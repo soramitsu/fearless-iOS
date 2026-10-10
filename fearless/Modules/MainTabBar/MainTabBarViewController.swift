@@ -8,7 +8,7 @@ final class MainTabBarViewController: UITabBarController {
 
     private let tabBarBackgroundView = TabBarBackgroundView()
     private let middleButton = TabBarMiddleButton(frame: .zero)
-    private let middleButtonTouchTarget = UIControl()
+    private let middleButtonTouchTarget = TabBarMiddleButtonTouchTarget()
     private var accessibleTabs: [MainTabBarDestination: TabBarAccessibilityElement] = [:]
 
     init(
@@ -41,11 +41,20 @@ final class MainTabBarViewController: UITabBarController {
 
         tabBar.sendSubviewToBack(tabBarBackgroundView)
         tabBar.bringSubviewToFront(middleButton)
+        layoutMiddleButtonTouchTarget()
         view.bringSubviewToFront(middleButtonTouchTarget)
-        middleButtonTouchTarget.isHidden = tabBar.isHidden
-        middleButtonTouchTarget.alpha = tabBar.alpha
         viewControllers?.forEach { reserveRaisedButtonSpace(in: $0) }
         updateAccessibleTabs()
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        view.setNeedsLayout()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        view.setNeedsLayout()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -109,14 +118,17 @@ final class MainTabBarViewController: UITabBarController {
         }
         // UIKit's tab bar ignores touches above its bounds. Extend the artwork's
         // touch region in the parent view while retaining its single AX button.
+        // iOS 27 attaches the tab bar to its own container only after this
+        // runs, so a constraint to it crosses hierarchies and throws. The
+        // target follows the artwork by frame in `layoutMiddleButtonTouchTarget`.
         middleButtonTouchTarget.isAccessibilityElement = false
         middleButtonTouchTarget.accessibilityElementsHidden = true
-        view.addSubview(middleButtonTouchTarget)
-        middleButtonTouchTarget.snp.makeConstraints { make in
-            make.size.equalTo(56)
-            make.centerX.equalTo(tabBar)
-            make.centerY.equalTo(tabBar.snp.top)
+        middleButtonTouchTarget.translatesAutoresizingMaskIntoConstraints = true
+        middleButtonTouchTarget.isHidden = true
+        middleButtonTouchTarget.acceptsTouches = { [weak self] in
+            self?.isMiddleButtonOnScreen ?? false
         }
+        view.addSubview(middleButtonTouchTarget)
         middleButtonTouchTarget.addAction { [weak self] in
             self?.middleButton.sendActions(for: .touchUpInside)
         }
@@ -131,6 +143,40 @@ final class MainTabBarViewController: UITabBarController {
             destination == .polkaswap ? middleButton : accessibleTabs[destination]
         }
         updateMiddleButtonSelection()
+    }
+
+    private var isMiddleButtonOnScreen: Bool {
+        guard let window = view.window, middleButton.window === window else {
+            return false
+        }
+
+        // A pushed screen may hide the tab bar or its system container.
+        var current: UIView? = middleButton
+        while let ancestor = current, ancestor !== window {
+            if ancestor.isHidden || ancestor.alpha < 0.01 {
+                return false
+            }
+            current = ancestor.superview
+        }
+        return true
+    }
+
+    private func layoutMiddleButtonTouchTarget() {
+        guard isMiddleButtonOnScreen else {
+            middleButtonTouchTarget.isHidden = true
+            return
+        }
+
+        // Resolve the artwork's constraints before reading its geometry.
+        tabBar.layoutIfNeeded()
+        // Use bounds and center so the selected 1.05 transform never inflates the target.
+        let centerInWindow = middleButton.convert(
+            CGPoint(x: middleButton.bounds.midX, y: middleButton.bounds.midY),
+            to: nil
+        )
+        middleButtonTouchTarget.bounds = CGRect(origin: .zero, size: middleButton.bounds.size)
+        middleButtonTouchTarget.center = view.convert(centerInWindow, from: nil)
+        middleButtonTouchTarget.isHidden = false
     }
 
     private func reserveRaisedButtonSpace(in controller: UIViewController) {

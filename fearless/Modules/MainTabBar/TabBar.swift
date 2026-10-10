@@ -36,6 +36,17 @@ final class TabBarMiddleButton: UIButton {
     }
 }
 
+/// Extends the raised artwork's touch region above the tab bar. UIKit can hide
+/// the bar after an animated push without laying out its controller again, so
+/// every touch re-checks that the artwork is still on screen.
+final class TabBarMiddleButtonTouchTarget: UIControl {
+    var acceptsTouches: () -> Bool = { false }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        acceptsTouches() && super.point(inside: point, with: event)
+    }
+}
+
 final class TabBarBackgroundView: UIVisualEffectView {
     init() {
         super.init(effect: nil)

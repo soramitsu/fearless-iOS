@@ -510,6 +510,178 @@ final class MainTabBarTests: XCTestCase {
         }
     }
 
+    func testLoadViewDoesNotCreateCrossHierarchyConstraints() throws {
+        let (viewController, _) = makeViewController()
+
+        // iOS 27 attaches the tab bar to the controller's view only after
+        // viewDidLoad, so a constraint to it raised NSGenericException at launch.
+        viewController.loadViewIfNeeded()
+
+        let touchTarget = try XCTUnwrap(middleButtonTouchTarget(in: viewController))
+        let tabBar = viewController.tabBar
+        let constraints = viewController.view.constraints + touchTarget.constraints + tabBar.constraints
+        for constraint in constraints {
+            let items = [constraint.firstItem, constraint.secondItem].compactMap { $0 }
+            let referencesTarget = items.contains { $0 === touchTarget }
+            let referencesTabBar = items.contains { item in
+                item === tabBar || (item as? UILayoutGuide)?.owningView === tabBar
+            }
+            XCTAssertFalse(referencesTarget && referencesTabBar, "Cross-hierarchy constraint: \(constraint)")
+        }
+        XCTAssertTrue(touchTarget.translatesAutoresizingMaskIntoConstraints)
+        XCTAssertTrue(touchTarget.isHidden, "The raised target must not accept touches before it is in a window")
+    }
+
+    func testTouchTargetTracksMiddleButtonInWindow() throws {
+        let sizes = [CGSize(width: 320, height: 568), CGSize(width: 393, height: 852), CGSize(width: 430, height: 932)]
+        for size in sizes {
+            let (viewController, _) = makeViewController()
+            let window = host(viewController, in: CGRect(origin: .zero, size: size))
+            defer {
+                window.isHidden = true
+                window.rootViewController = nil
+            }
+
+            let middleButton = try XCTUnwrap(middleButton(in: viewController))
+            let touchTarget = try XCTUnwrap(middleButtonTouchTarget(in: viewController))
+            for destination in [MainTabBarDestination.portfolio, .polkaswap] {
+                viewController.select(destination: destination)
+                viewController.view.setNeedsLayout()
+                viewController.view.layoutIfNeeded()
+
+                XCTAssertEqual(middleButton.isSelected, destination == .polkaswap)
+                XCTAssertFalse(touchTarget.isHidden, "\(size) \(destination)")
+                assertFrame(
+                    touchTarget.convert(touchTarget.bounds, to: nil),
+                    equals: untransformedWindowFrame(of: middleButton),
+                    "\(size) \(destination)"
+                )
+            }
+
+            // A resize (split view, display zoom) moves the target on UIKit's own layout pass.
+            window.frame = CGRect(x: 0, y: 0, width: size.width + 40, height: size.height + 60)
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+            XCTAssertFalse(touchTarget.isHidden, "\(size) resized")
+            assertFrame(
+                touchTarget.convert(touchTarget.bounds, to: nil),
+                equals: untransformedWindowFrame(of: middleButton),
+                "\(size) resized"
+            )
+        }
+    }
+
+    func testTouchAboveTabBarTopActivatesPolkaswap() throws {
+        let (viewController, _) = makeViewController()
+        let window = host(viewController, in: CGRect(x: 0, y: 0, width: 393, height: 852))
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        XCTAssertEqual(viewController.selectedIndex, MainTabBarDestination.portfolio.rawValue)
+
+        let middleButton = try XCTUnwrap(middleButton(in: viewController))
+        let touchTarget = try XCTUnwrap(middleButtonTouchTarget(in: viewController))
+        let tabBarTop = viewController.tabBar.convert(viewController.tabBar.bounds, to: nil).minY
+        let buttonFrame = untransformedWindowFrame(of: middleButton)
+        XCTAssertLessThan(buttonFrame.minY, tabBarTop, "The artwork must be raised above the tab bar")
+
+        let raisedPoint = CGPoint(x: buttonFrame.midX, y: (buttonFrame.minY + tabBarTop) / 2)
+        let hitView = viewController.view.hitTest(viewController.view.convert(raisedPoint, from: nil), with: nil)
+        XCTAssertTrue(hitView === touchTarget, "Hit \(String(describing: hitView))")
+        let windowHitView = window.hitTest(raisedPoint, with: nil)
+        XCTAssertTrue(
+            windowHitView === touchTarget || windowHitView === middleButton,
+            "The raised half must reach Polkaswap, hit \(String(describing: windowHitView))"
+        )
+
+        touchTarget.sendActions(for: .touchUpInside)
+        XCTAssertEqual(viewController.selectedIndex, MainTabBarDestination.polkaswap.rawValue)
+        XCTAssertTrue(middleButton.isSelected)
+    }
+
+    func testTouchTargetHiddenWhenTabBarHidden() throws {
+        let (viewController, _) = makeViewController(embeddingInNavigation: true)
+        let window = host(viewController, in: CGRect(x: 0, y: 0, width: 393, height: 852))
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        let touchTarget = try XCTUnwrap(middleButtonTouchTarget(in: viewController))
+        let navigationController = try XCTUnwrap(viewController.selectedViewController as? UINavigationController)
+        let targetCenter = touchTarget.convert(
+            CGPoint(x: touchTarget.bounds.midX, y: touchTarget.bounds.midY),
+            to: nil
+        )
+        XCTAssertFalse(touchTarget.isHidden)
+
+        let pushedController = UIViewController()
+        pushedController.hidesBottomBarWhenPushed = true
+        navigationController.pushViewController(pushedController, animated: false)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+
+        XCTAssertTrue(viewController.tabBar.isHidden)
+        XCTAssertTrue(touchTarget.isHidden, "A screen that hides the tab bar must own its bottom-center touches")
+        let hitView = window.hitTest(targetCenter, with: nil)
+        XCTAssertTrue(hitView?.isDescendant(of: pushedController.view) == true, "Hit \(String(describing: hitView))")
+
+        navigationController.popViewController(animated: false)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+
+        XCTAssertFalse(touchTarget.isHidden, "Returning to the tab root must restore the raised target")
+        let restoredHitView = window.hitTest(targetCenter, with: nil)
+        XCTAssertTrue(
+            restoredHitView === touchTarget || restoredHitView === middleButton(in: viewController),
+            "Hit \(String(describing: restoredHitView))"
+        )
+    }
+
+    func testAnimatedPushThatHidesTabBarKeepsBottomTouchesOnPushedScreen() throws {
+        // Animations only finish in a window that belongs to the host app's scene.
+        let scene = try XCTUnwrap(
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        )
+        let (viewController, _) = makeViewController(embeddingInNavigation: true)
+        let window = host(viewController, in: CGRect(x: 0, y: 0, width: 393, height: 852), scene: scene)
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        let touchTarget = try XCTUnwrap(middleButtonTouchTarget(in: viewController))
+        let navigationController = try XCTUnwrap(viewController.selectedViewController as? UINavigationController)
+        let targetCenter = touchTarget.convert(
+            CGPoint(x: touchTarget.bounds.midX, y: touchTarget.bounds.midY),
+            to: nil
+        )
+        XCTAssertTrue(window.hitTest(targetCenter, with: nil) === touchTarget)
+
+        let pushedController = UIViewController()
+        pushedController.hidesBottomBarWhenPushed = true
+        navigationController.pushViewController(pushedController, animated: true)
+        waitForTransition(of: navigationController, in: window)
+
+        // UIKit hides the bar at the end of the push without laying out the
+        // tab bar controller again (iOS 26.5 and 27.0), so the target's hit
+        // test must not rely on a layout pass to stop taking touches.
+        XCTAssertTrue(viewController.tabBar.isHidden)
+        let hitView = window.hitTest(targetCenter, with: nil)
+        XCTAssertFalse(hitView === touchTarget)
+        XCTAssertTrue(hitView?.isDescendant(of: pushedController.view) == true, "Hit \(String(describing: hitView))")
+        XCTAssertEqual(viewController.selectedIndex, MainTabBarDestination.portfolio.rawValue)
+
+        navigationController.popViewController(animated: true)
+        waitForTransition(of: navigationController, in: window)
+
+        let restoredHitView = window.hitTest(targetCenter, with: nil) as? UIControl
+        XCTAssertTrue(
+            restoredHitView === touchTarget || restoredHitView === middleButton(in: viewController),
+            "Hit \(String(describing: restoredHitView))"
+        )
+        restoredHitView?.sendActions(for: .touchUpInside)
+        XCTAssertEqual(viewController.selectedIndex, MainTabBarDestination.polkaswap.rawValue)
+    }
+
     func testWalletAssetRowWrapsAtMaximumTextAndDoesNotAccumulateSwipeActions() {
         let traits = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
         traits.performAsCurrent {
@@ -3007,9 +3179,13 @@ final class MainTabBarTests: XCTestCase {
         XCTAssertTrue(PolkaswapDisclaimerPolicy.isAccepted(in: storage))
     }
 
-    private func makeViewController() -> (MainTabBarViewController, MainTabBarPresenterStub) {
+    private func makeViewController(
+        embeddingInNavigation: Bool = false
+    ) -> (MainTabBarViewController, MainTabBarPresenterStub) {
         let viewControllers = MainTabBarDestination.allCases.map { destination -> UIViewController in
-            let viewController = UIViewController()
+            let viewController = embeddingInNavigation
+                ? UINavigationController(rootViewController: UIViewController())
+                : UIViewController()
             viewController.tabBarItem = MainTabBarViewFactory.createTabBarItem(for: destination)
             return viewController
         }
@@ -3205,6 +3381,67 @@ final class MainTabBarTests: XCTestCase {
     ) {
         viewController.beginAppearanceTransition(appearing, animated: false)
         viewController.endAppearanceTransition()
+    }
+
+    private func host(
+        _ viewController: UIViewController,
+        in frame: CGRect,
+        scene: UIWindowScene? = nil
+    ) -> UIWindow {
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        window.frame = frame
+        window.rootViewController = viewController
+        window.makeKeyAndVisible()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        viewController.view.layoutIfNeeded()
+        return window
+    }
+
+    private func waitForTransition(of navigationController: UINavigationController, in window: UIWindow) {
+        // Let UIKit finish the animation and its own layout passes; the test
+        // must not lay the controller out by hand to observe the result.
+        let deadline = Date(timeIntervalSinceNow: 3)
+        repeat {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        } while navigationController.transitionCoordinator != nil && Date() < deadline
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+        XCTAssertNil(navigationController.transitionCoordinator)
+        XCTAssertTrue(navigationController.view.window === window)
+    }
+
+    private func middleButton(in viewController: MainTabBarViewController) -> TabBarMiddleButton? {
+        controls(in: viewController.tabBar).compactMap { $0 as? TabBarMiddleButton }.first
+    }
+
+    private func middleButtonTouchTarget(
+        in viewController: MainTabBarViewController
+    ) -> TabBarMiddleButtonTouchTarget? {
+        let targets = viewController.view.subviews.compactMap { $0 as? TabBarMiddleButtonTouchTarget }
+        XCTAssertEqual(targets.count, 1)
+        return targets.first
+    }
+
+    private func untransformedWindowFrame(of view: UIView) -> CGRect {
+        let center = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        return CGRect(
+            x: center.x - view.bounds.width / 2,
+            y: center.y - view.bounds.height / 2,
+            width: view.bounds.width,
+            height: view.bounds.height
+        )
+    }
+
+    private func assertFrame(
+        _ frame: CGRect,
+        equals expectedFrame: CGRect,
+        _ message: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertEqual(frame.minX, expectedFrame.minX, accuracy: 0.5, message, file: file, line: line)
+        XCTAssertEqual(frame.minY, expectedFrame.minY, accuracy: 0.5, message, file: file, line: line)
+        XCTAssertEqual(frame.width, expectedFrame.width, accuracy: 0.5, message, file: file, line: line)
+        XCTAssertEqual(frame.height, expectedFrame.height, accuracy: 0.5, message, file: file, line: line)
     }
 
     private func controls(in view: UIView) -> [UIControl] {
