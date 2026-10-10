@@ -14,13 +14,11 @@ final class UniversalSendReleasePolicyTests: XCTestCase {
         super.setUp()
         defaultsSuiteName = "UniversalSendReleasePolicyTests.\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: defaultsSuiteName)
-        MultiChainFeaturePolicy.useKillSwitchStoreForTests(RemoteKillSwitchStore(defaults: defaults))
-        MultiChainFeaturePolicy.update(.defaultConfig)
+        MultiChainFeaturePolicy.liftRememberedVetoes()
     }
 
     override func tearDown() {
-        MultiChainFeaturePolicy.useKillSwitchStoreForTests(RemoteKillSwitchStore())
-        MultiChainFeaturePolicy.update(.defaultConfig)
+        MultiChainFeaturePolicy.liftRememberedVetoes()
         defaults.removePersistentDomain(forName: defaultsSuiteName)
         defaults = nil
         super.tearDown()
@@ -47,19 +45,21 @@ final class UniversalSendReleasePolicyTests: XCTestCase {
         }
     }
 
-    func testRemoteTrue_whenCompiledOff_thenCannotEnableSend() throws {
-        let compiledOff = UniversalSendReleasePolicy.compiledForTests(isBitcoinEnabled: false, isSolanaEnabled: false)
-        let remoteTrue = try decode(#"{"bitcoin_send_enabled":true,"solana_send_enabled":true}"#)
-        let gate = UniversalSendGate(policy: compiledOff, remoteConfig: { remoteTrue })
+    #if DEBUG
+        func testRemoteTrue_whenCompiledOff_thenCannotEnableSend() throws {
+            let compiledOff = UniversalSendReleasePolicy.compiledForTests(isBitcoinEnabled: false, isSolanaEnabled: false)
+            let remoteTrue = try decode(#"{"bitcoin_send_enabled":true,"solana_send_enabled":true}"#)
+            let gate = UniversalSendGate(policy: compiledOff, remoteConfig: { remoteTrue })
 
-        XCTAssertFalse(gate.isEnabled(.bitcoin))
-        XCTAssertFalse(gate.isEnabled(.solana))
-        XCTAssertThrowsError(try gate.requireTransfer(on: .solana)) { error in
-            guard case TransferServiceError.solanaSendPaused = error else {
-                return XCTFail("Unexpected error: \(error)")
+            XCTAssertFalse(gate.isEnabled(.bitcoin))
+            XCTAssertFalse(gate.isEnabled(.solana))
+            XCTAssertThrowsError(try gate.requireTransfer(on: .solana)) { error in
+                guard case TransferServiceError.solanaSendPaused = error else {
+                    return XCTFail("Unexpected error: \(error)")
+                }
             }
         }
-    }
+    #endif
 
     func testStoredVeto_whenLaterFetchFails_thenVetoSurvives() throws {
         try MultiChainFeaturePolicy.update(decode(#"{"bitcoin_send_enabled":false,"solana_send_enabled":false}"#))
@@ -72,15 +72,13 @@ final class UniversalSendReleasePolicyTests: XCTestCase {
         XCTAssertFalse(UniversalSendGate.production.isEnabled(.bitcoin))
     }
 
-    func testStoredVeto_whenAppRelaunchesOffline_thenVetoSurvives() throws {
-        try MultiChainFeaturePolicy.update(decode(#"{"solana_send_enabled":false}"#))
+    func testStoredVeto_whenAppRelaunchesOffline_thenVetoSurvives() {
+        RemoteKillSwitchStore(defaults: defaults).record([.solanaSend: false, .bitcoinSend: true])
 
         // A new process reads the same defaults before any fetch completes.
-        MultiChainFeaturePolicy.useKillSwitchStoreForTests(RemoteKillSwitchStore(defaults: defaults))
-        MultiChainFeaturePolicy.update(.defaultConfig)
+        let relaunched = RemoteKillSwitchStore(defaults: defaults)
 
-        XCTAssertTrue(MultiChainFeaturePolicy.current.bitcoinSendEnabled)
-        XCTAssertFalse(MultiChainFeaturePolicy.current.solanaSendEnabled)
+        XCTAssertEqual(relaunched.vetoes, [.solanaSend])
     }
 
     func testSuccessfulFetchWithoutKey_whenVetoRemembered_thenVetoStays() throws {
@@ -98,6 +96,16 @@ final class UniversalSendReleasePolicyTests: XCTestCase {
 
         XCTAssertTrue(MultiChainFeaturePolicy.current.bitcoinSendEnabled)
         XCTAssertFalse(MultiChainFeaturePolicy.current.polkaswapMutationsEnabled)
+    }
+
+    func testStore_whenExplicitValuesArrive_thenOnlyFalseIsPersistedAndTrueRemovesIt() {
+        let store = RemoteKillSwitchStore(defaults: defaults)
+
+        store.record([.bitcoinSend: false, .polkaswapMutations: false])
+        store.record([.bitcoinSend: true])
+        store.record([:])
+
+        XCTAssertEqual(store.vetoes, [.polkaswapMutations])
         XCTAssertNil(defaults.object(forKey: RemoteKillSwitch.bitcoinSend.storageKey))
         XCTAssertEqual(defaults.object(forKey: RemoteKillSwitch.polkaswapMutations.storageKey) as? Bool, false)
     }
@@ -112,13 +120,14 @@ final class UniversalSendReleasePolicyTests: XCTestCase {
     }
 
     func testUpgradeFromStoreBuild_whenNoKillSwitchWasEverStored_thenOfflineFirstLaunchKeepsEverythingOn() {
-        // App Store 4.0.4 and earlier never wrote these keys; unrelated preferences must not
-        // read as a veto on the first offline launch of 4.2.0.
+        // App Store 4.0.4 and earlier never wrote these keys; unrelated or malformed values
+        // must not read as a veto on the first offline launch of 4.2.0.
         defaults.set(true, forKey: "feature.kill_switch.unknown")
         defaults.set("false", forKey: RemoteKillSwitch.bitcoinSend.storageKey)
-        MultiChainFeaturePolicy.useKillSwitchStoreForTests(RemoteKillSwitchStore(defaults: defaults))
-        MultiChainFeaturePolicy.update(.defaultConfig)
+        defaults.set(true, forKey: RemoteKillSwitch.solanaSend.storageKey)
 
+        XCTAssertTrue(RemoteKillSwitchStore(defaults: defaults).vetoes.isEmpty)
+        MultiChainFeaturePolicy.update(.defaultConfig)
         XCTAssertTrue(MultiChainFeaturePolicy.current.bitcoinSendEnabled)
         XCTAssertTrue(MultiChainFeaturePolicy.current.solanaSendEnabled)
         XCTAssertTrue(MultiChainFeaturePolicy.current.polkaswapMutationsEnabled)
@@ -169,6 +178,19 @@ final class UniversalSendReleasePolicyTests: XCTestCase {
         case .none:
             throw ProviderFetchError.missingResult
         }
+    }
+}
+
+extension MultiChainFeaturePolicy {
+    /// Lifts every remembered veto through the real remote-config path (an explicit `true`
+    /// for each kill switch), so a test never leaves a veto behind in the host app's defaults.
+    static func liftRememberedVetoes() {
+        update(FeatureToggleConfig(
+            pendulumCaseEnabled: false,
+            nftEnabled: true,
+            explicitKillSwitches: Dictionary(uniqueKeysWithValues: RemoteKillSwitch.allCases.map { ($0, true) })
+        ))
+        update(.defaultConfig)
     }
 }
 

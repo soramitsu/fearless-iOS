@@ -32,10 +32,12 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
             ),
             (
                 ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset),
-                Self.container(gate: UniversalSendGate(policy: .production, remoteConfig: { Self.bitcoinVeto })),
+                Self.productionContainer(),
                 .bitcoinSendPaused
             )
         ]
+        MultiChainFeaturePolicy.update(Self.bitcoinVeto)
+        defer { MultiChainFeaturePolicy.liftRememberedVetoes() }
 
         for (chainAsset, container, expectedError) in cases {
             let output = SendInteractorOutputSpy()
@@ -282,15 +284,6 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         SendDepencyContainer(
             wallet: AccountGenerator.generateMetaAccount(),
             operationManager: fearless.OperationManagerFacade.sharedManager
-        )
-    }
-
-    private static func container(gate: UniversalSendGate) -> SendDepencyContainer {
-        SendDepencyContainer(
-            wallet: AccountGenerator.generateMetaAccount(),
-            operationManager: fearless.OperationManagerFacade.sharedManager,
-            tonSendReleasePolicy: .production,
-            universalSendGate: gate
         )
     }
 

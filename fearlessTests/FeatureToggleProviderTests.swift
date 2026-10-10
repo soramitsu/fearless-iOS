@@ -4,22 +4,15 @@ import XCTest
 @testable import fearless
 
 final class FeatureToggleProviderTests: XCTestCase {
-    private var killSwitchSuiteName = ""
-
     override func setUp() {
         super.setUp()
-        // Fetched payloads with an explicit false record a remembered veto; keep those out of
-        // the host app's standard defaults so they cannot leak into other tests or runs.
-        killSwitchSuiteName = "FeatureToggleProviderTests.\(UUID().uuidString)"
-        MultiChainFeaturePolicy.useKillSwitchStoreForTests(
-            RemoteKillSwitchStore(defaults: UserDefaults(suiteName: killSwitchSuiteName)!)
-        )
+        MultiChainFeaturePolicy.liftRememberedVetoes()
     }
 
     override func tearDown() {
-        MultiChainFeaturePolicy.useKillSwitchStoreForTests(RemoteKillSwitchStore())
-        MultiChainFeaturePolicy.update(.defaultConfig)
-        UserDefaults().removePersistentDomain(forName: killSwitchSuiteName)
+        // Fetched payloads with an explicit false record a remembered veto; lift it so it
+        // cannot leak into other tests or later runs on the same simulator.
+        MultiChainFeaturePolicy.liftRememberedVetoes()
         super.tearDown()
     }
 

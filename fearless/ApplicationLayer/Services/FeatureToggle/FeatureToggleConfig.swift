@@ -175,7 +175,7 @@ final class RemoteKillSwitchStore {
 enum MultiChainFeaturePolicy {
     private static let lock = NSLock()
     private static var config = FeatureToggleConfig.defaultConfig
-    private static var killSwitchStore = RemoteKillSwitchStore()
+    private static let killSwitchStore = RemoteKillSwitchStore()
     private static var vetoes = killSwitchStore.vetoes
     // Missing/unprovisioned release trust denies new mutations. Public keys and
     // exact artifact/route bindings must be reviewed and bundled before enabling.
@@ -256,13 +256,4 @@ enum MultiChainFeaturePolicy {
         self.config = config
         lock.unlock()
     }
-
-    #if DEBUG
-        static func useKillSwitchStoreForTests(_ store: RemoteKillSwitchStore) {
-            lock.lock()
-            defer { lock.unlock() }
-            killSwitchStore = store
-            vetoes = store.vetoes
-        }
-    #endif
 }

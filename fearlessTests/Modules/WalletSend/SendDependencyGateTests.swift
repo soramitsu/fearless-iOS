@@ -7,11 +7,19 @@ import SSFModels
 /// cache access or transport construction) and again inside `submit`, so a veto that
 /// arrives after the fee quote still prevents key access, signing and broadcast.
 final class SendDependencyGateTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        MultiChainFeaturePolicy.liftRememberedVetoes()
+    }
+
+    override func tearDown() {
+        MultiChainFeaturePolicy.liftRememberedVetoes()
+        super.tearDown()
+    }
+
     func testPrepareDependencies_whenBitcoinPaused_thenThrowsPausedBeforeAccountLookup() async {
-        let container = makeContainer(
-            wallet: AccountGenerator.generateMetaAccount(),
-            remoteConfig: RemoteConfigBox(Self.vetoConfig(bitcoin: false))
-        )
+        let container = Self.productionContainer(wallet: AccountGenerator.generateMetaAccount())
+        MultiChainFeaturePolicy.update(Self.vetoConfig(bitcoin: false))
 
         for chainId in [UniversalWalletRegistry.bitcoinMainnet.chainId, UniversalWalletRegistry.bitcoinTestnet.id] {
             do {
@@ -26,10 +34,8 @@ final class SendDependencyGateTests: XCTestCase {
     }
 
     func testPrepareDependencies_whenSolanaPaused_thenThrowsPausedBeforeAccountLookup() async {
-        let container = makeContainer(
-            wallet: AccountGenerator.generateMetaAccount(),
-            remoteConfig: RemoteConfigBox(Self.vetoConfig(solana: false))
-        )
+        let container = Self.productionContainer(wallet: AccountGenerator.generateMetaAccount())
+        MultiChainFeaturePolicy.update(Self.vetoConfig(solana: false))
 
         for chainId in [UniversalWalletRegistry.solanaMainnet.chainId, UniversalWalletRegistry.solanaDevnet.id] {
             do {
@@ -44,10 +50,8 @@ final class SendDependencyGateTests: XCTestCase {
     }
 
     func testPrepareDependencies_whenOnlyBitcoinIsVetoed_thenSolanaStillRoutes() async {
-        let container = makeContainer(
-            wallet: AccountGenerator.generateMetaAccount(),
-            remoteConfig: RemoteConfigBox(Self.vetoConfig(bitcoin: false))
-        )
+        let container = Self.productionContainer(wallet: AccountGenerator.generateMetaAccount())
+        MultiChainFeaturePolicy.update(Self.vetoConfig(bitcoin: false))
 
         do {
             _ = try await container.prepareDepencies(
@@ -62,11 +66,7 @@ final class SendDependencyGateTests: XCTestCase {
     }
 
     func testPrepareDependencies_whenEnabledByDefault_thenRoutesBitcoinToGatedTransferService() async throws {
-        let wallet = try Self.walletWithBitcoinAccount()
-        let container = SendDepencyContainer(
-            wallet: wallet,
-            operationManager: fearless.OperationManagerFacade.sharedManager
-        )
+        let container = try Self.productionContainer(wallet: Self.walletWithBitcoinAccount())
 
         let dependencies = try await container.prepareDepencies(
             chainAsset: Self.chainAsset(chainId: UniversalWalletRegistry.bitcoinMainnet.chainId, asset: Self.btcAsset)
@@ -76,13 +76,11 @@ final class SendDependencyGateTests: XCTestCase {
     }
 
     func testPrepareDependencies_whenVetoArrivesAfterRouting_thenCachedServiceIsNotReturned() async throws {
-        let wallet = try Self.walletWithBitcoinAccount()
-        let remoteConfig = RemoteConfigBox(.defaultConfig)
-        let container = makeContainer(wallet: wallet, remoteConfig: remoteConfig)
+        let container = try Self.productionContainer(wallet: Self.walletWithBitcoinAccount())
         let chainAsset = Self.chainAsset(chainId: UniversalWalletRegistry.bitcoinMainnet.chainId, asset: Self.btcAsset)
         _ = try await container.prepareDepencies(chainAsset: chainAsset)
 
-        remoteConfig.config = Self.vetoConfig(bitcoin: false)
+        MultiChainFeaturePolicy.update(Self.vetoConfig(bitcoin: false))
 
         do {
             _ = try await container.prepareDepencies(chainAsset: chainAsset)
@@ -185,12 +183,10 @@ final class SendDependencyGateTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeContainer(wallet: MetaAccountModel, remoteConfig: RemoteConfigBox) -> SendDepencyContainer {
+    private static func productionContainer(wallet: MetaAccountModel) -> SendDepencyContainer {
         SendDepencyContainer(
             wallet: wallet,
-            operationManager: fearless.OperationManagerFacade.sharedManager,
-            tonSendReleasePolicy: .production,
-            universalSendGate: UniversalSendGate(policy: .production, remoteConfig: { remoteConfig.config })
+            operationManager: fearless.OperationManagerFacade.sharedManager
         )
     }
 
@@ -423,24 +419,15 @@ private enum SolanaRpcClientSpyError: Error {
 /// `bitcoind -regtest` behind an Esplora-compatible shim, and `solana-test-validator`. Skipped
 /// when the runner's endpoints are absent; every request is confined to 127.0.0.1.
 final class SendLocalChainE2ETests: XCTestCase {
-    private var defaultsSuiteName = ""
-    private var defaults: UserDefaults!
-
     override func setUp() {
         super.setUp()
-        // The release gate reads the process-wide remote config; give it an empty remembered
-        // state so "enabled by default" is what the build ships, not a leftover veto.
-        defaultsSuiteName = "SendLocalChainE2ETests.\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: defaultsSuiteName)
-        MultiChainFeaturePolicy.useKillSwitchStoreForTests(RemoteKillSwitchStore(defaults: defaults))
-        MultiChainFeaturePolicy.update(.defaultConfig)
+        // The release gate reads the process-wide remote config; start from no remembered veto
+        // so "enabled by default" is what the build ships, not a leftover from another test.
+        MultiChainFeaturePolicy.liftRememberedVetoes()
     }
 
     override func tearDown() {
-        MultiChainFeaturePolicy.useKillSwitchStoreForTests(RemoteKillSwitchStore())
-        MultiChainFeaturePolicy.update(.defaultConfig)
-        defaults.removePersistentDomain(forName: defaultsSuiteName)
-        defaults = nil
+        MultiChainFeaturePolicy.liftRememberedVetoes()
         super.tearDown()
     }
 

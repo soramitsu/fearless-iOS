@@ -125,7 +125,7 @@ final class SendDepencyContainer {
     private let tonMnemonicProvider: UniversalWalletMnemonicProviding
     private let tonPendingCoordinator: TonPendingIntentCoordinator?
     private let tonSendReleasePolicy: TonProductionSendReleasePolicy
-    private let universalSendGate: UniversalSendGate
+    private let universalSendGate = UniversalSendGate.production
     private var currentDependecies: SendDependencies?
     private var currentDependenciesKey: ChainAssetKey?
     private var cachedDependencies: [ChainAssetKey: SendDependencies] = [:]
@@ -142,8 +142,7 @@ final class SendDepencyContainer {
             tonRemote: tonRemote,
             tonMnemonicProvider: tonMnemonicProvider,
             tonPendingCoordinator: nil,
-            releasePolicy: .production,
-            universalSendGate: .production
+            releasePolicy: .production
         )
     }
 
@@ -154,8 +153,7 @@ final class SendDepencyContainer {
             tonRemote: TonTransferRemoteProtocol? = nil,
             tonMnemonicProvider: UniversalWalletMnemonicProviding = KeychainUniversalWalletMnemonicProvider(),
             tonPendingCoordinator: TonPendingIntentCoordinator = TonPendingIntentCoordinator(),
-            tonSendReleasePolicy: TonProductionSendReleasePolicy,
-            universalSendGate: UniversalSendGate = .production
+            tonSendReleasePolicy: TonProductionSendReleasePolicy
         ) {
             self.init(
                 wallet: wallet,
@@ -163,8 +161,7 @@ final class SendDepencyContainer {
                 tonRemote: tonRemote,
                 tonMnemonicProvider: tonMnemonicProvider,
                 tonPendingCoordinator: tonPendingCoordinator,
-                releasePolicy: tonSendReleasePolicy,
-                universalSendGate: universalSendGate
+                releasePolicy: tonSendReleasePolicy
             )
         }
     #endif
@@ -175,8 +172,7 @@ final class SendDepencyContainer {
         tonRemote: TonTransferRemoteProtocol?,
         tonMnemonicProvider: UniversalWalletMnemonicProviding,
         tonPendingCoordinator: TonPendingIntentCoordinator?,
-        releasePolicy: TonProductionSendReleasePolicy,
-        universalSendGate: UniversalSendGate
+        releasePolicy: TonProductionSendReleasePolicy
     ) {
         self.wallet = wallet
         self.operationManager = operationManager
@@ -184,7 +180,6 @@ final class SendDepencyContainer {
         self.tonMnemonicProvider = tonMnemonicProvider
         self.tonPendingCoordinator = tonPendingCoordinator
         tonSendReleasePolicy = releasePolicy
-        self.universalSendGate = universalSendGate
     }
 
     @MainActor
