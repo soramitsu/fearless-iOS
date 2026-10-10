@@ -670,6 +670,41 @@ class CaptureControllerTests(unittest.TestCase):
         self.assertEqual(receipt["readyMarkerCount"], 1)
         self.assertEqual(receipt["failedMarkerCount"], 0)
 
+    def test_safe_upgrade_release_and_its_predecessor_are_allowlisted(self) -> None:
+        self.assertEqual(CAPTURE.SAFE_UPGRADE_BUILD_NUMBER, "2026.10.1")
+        self.assertEqual(CAPTURE.SUPPORTED_CAPTURE_BUILD_NUMBERS[-2:], ("2026.9.6", "2026.10.1"))
+        self.assertEqual(
+            len(set(CAPTURE.SUPPORTED_CAPTURE_BUILD_NUMBERS)),
+            len(CAPTURE.SUPPORTED_CAPTURE_BUILD_NUMBERS),
+        )
+        release = CAPTURE.AppIdentity(
+            CAPTURE.EXPECTED_BUNDLE_IDENTIFIER,
+            CAPTURE.EXPECTED_MARKETING_VERSION,
+            CAPTURE.SAFE_UPGRADE_BUILD_NUMBER,
+        )
+        backend = FakeBackend(
+            identity=release,
+            snapshots=[
+                CAPTURE.ProcessSnapshot(False, None),
+                CAPTURE.ProcessSnapshot(False, None),
+                CAPTURE.ProcessSnapshot(True, 823),
+                CAPTURE.ProcessSnapshot(True, 823),
+            ],
+            pipeline=FakePipeline(
+                batches=[[safe_record("FEARLESS_STARTUP_READY")]],
+            ),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            receipt = CAPTURE.CaptureController(
+                backend,
+                self.output_path(directory),
+                self.settings(expected_build=CAPTURE.SAFE_UPGRADE_BUILD_NUMBER),
+            ).run()
+
+        self.assertEqual(receipt["buildNumber"], CAPTURE.SAFE_UPGRADE_BUILD_NUMBER)
+        self.assertEqual(receipt["readyMarkerCount"], 1)
+        self.assertEqual(receipt["failedMarkerCount"], 0)
+
     def test_ready_marker_holds_observation_without_delaying_failure(self) -> None:
         ready_backend = FakeBackend(
             snapshots=[

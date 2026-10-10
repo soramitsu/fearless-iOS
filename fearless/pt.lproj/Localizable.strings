@@ -725,7 +725,6 @@ Estes documentos são cruciais para uma experiência segura e positiva do utiliz
 "profile.logout.title" = "Sair";
 "profile.network.title" = "Redes";
 "profile.pincode.change.title" = "Alterar código PIN";
-"profile.soracard.title" = "Cartão SORA";
 "profile.title" = "Configurações";
 "profile.wallets.title" = "Carteiras";
 "receive.note.text" = "NOTA: Esta é uma carteira Polkadot & Kusama. Envie apenas ativos da blockchain Polkadot & Kusama.";
@@ -779,13 +778,6 @@ Estes documentos são cruciais para uma experiência segura e positiva do utiliz
 "sora.bridge.amount.less.fee" = "The amount you're trying to transfer is insufficient to cover the transaction fees on the %s network. Although the transaction won't process, you'll still be charged the fees on the Sora network.";
 "sora.bridge.low.amaunt.polkadot.alert" = "Currently, there's a min. amount 1.1 DOT for bridging to ensure the stability and security. We appreciate your understanding.";
 "sora.bridge.low.amount.alert" = "Currently, there's a min. amount 0.05 KSM for bridging to ensure the stability and security of the SORA Network. We appreciate your understanding.";
-"sora.card.status.failure.text" = "O KYC foi encerrado ou falhou.";
-"sora.card.status.failure.title" = "Falha na verificação";
-"sora.card.status.pending.title" = "Verificação em andamento";
-"sora.card.status.rejected.text" = "Seu aplicativo falhou. Para ler mais sobre o motivo da falha, leia a seguinte descrição adicional.";
-"sora.card.status.rejected.title" = "Verificação rejeitada";
-"sora.card.status.success.text" = "A sua verificação KYC foi bem sucedida e já estamos a preparar o envio do cartão SORA!";
-"sora.card.status.success.title" = "Verificação bem-sucedida";
 "sr25519.selection.subtitle" = "sr25519 (recomendado)";
 "sr25519.selection.title" = "Schnorrkel";
 "stacking.stash.account" = "Conta stash";
@@ -1082,13 +1074,6 @@ Lembre-se de fazer uma cópia de segurança da sua chave e guardá-la num local 
 "tabbar.crowdloan.title" = "Crowdloans";
 "tabbar.crowdloan.title_v1.9.0" = "Crowdloans";
 "tabbar.settings.title" = "Configurações";
-"terms.and.conditions.accept.and.continue" = "Aceitar e continuar";
-"terms.and.conditions.description" = "Queremos que você saiba exatamente como funcionam os serviços do Cartão SORA, quem e por que precisa dos seus dados. A revisão dessas políticas ajudará você a continuar usando o aplicativo com tranquilidade.";
-"terms.and.conditions.general.terms" = "Termos gerais de utilização";
-"terms.and.conditions.privacy.policy" = "Política de Privacidade";
-"terms.and.conditions.sora.community.alert.main" = "A comunidade SORA não coleta nenhum dos seus dados pessoais,";
-"terms.and.conditions.sora.community.alert.secondary" = "mas para obter o cartão SORA e a conta IBAN você precisa passar pelo processo KYC com um emissor do cartão.";
-"terms.and.conditions.title" = "Termos e Condições";
 "tranaction.history.others.tab.title" = "Others";
 "transaction.detail.date" = "Data";
 "transaction.detail.status" = "Status";
@@ -1118,7 +1103,6 @@ Lembre-se de fazer uma cópia de segurança da sua chave e guardá-la num local 
 "validator.info.min.stake.alert.text" = "Minimum stake among active nominators is %s. To get rewards you have to stake more.";
 "validator.info.min.stake.among.active.nominators.text" = "Minimum stake among active nominators";
 "validators.list.empty.message" = "Não foram encontrados validadores";
-"verify.phone.number.title" = "Verify your phone number";
 "vesting.claim.disclaimer.text" = "Due to the unique vesting schedules of each parachain, our app is unable to display the quantity of locked tokens eligible for claiming. Please be advised that initiating a claim may be impractical if the prospective amount is marginal and comparable to the transaction fee involved. For comprehensive insights into your locked balances, consult the Subscan blockexplorer. We urge you to assess the information carefully and proceed at your own discretion.";
 "vesting.claim.disclaimer.title" = "Important Notice Regarding Token Claims:";
 "vesting.locked.title" = "Vesting Locked";

@@ -720,7 +720,6 @@ Xin lưu ý rằng việc ký giao dịch này sẽ phải chịu phí giao dị
 "profile.logout.title" = "Đăng xuất";
 "profile.network.title" = "Mạng";
 "profile.pincode.change.title" = "Thay đổi mã pin";
-"profile.soracard.title" = "Thẻ SORA";
 "profile.title" = "Cài đặt";
 "profile.wallets.title" = "Ví";
 "receive.note.text" = "LƯU Ý: Đây là ví Polkadot & Kusama. Vui lòng chỉ gửi nội dung từ chuỗi khối Polkadot & Kusama.";
@@ -774,13 +773,6 @@ Xin lưu ý rằng việc ký giao dịch này sẽ phải chịu phí giao dị
 "sora.bridge.amount.less.fee" = "Số tiền bạn đang cố chuyển không đủ để trả phí giao dịch trên mạng %s . Mặc dù giao dịch không được xử lý nhưng bạn vẫn sẽ bị tính phí trên mạng Sora.";
 "sora.bridge.low.amaunt.polkadot.alert" = "Hiện tại, có một phút. số tiền 1,1 DOT để bắc cầu để đảm bảo sự ổn định và bảo mật. Chúng tôi đánh giá cao sự hiểu biết của bạn.";
 "sora.bridge.low.amount.alert" = "Hiện tại, có một phút. số tiền 0,05 KSM để bắc cầu nhằm đảm bảo tính ổn định và bảo mật của Mạng SORA. Chúng tôi đánh giá cao sự hiểu biết của bạn.";
-"sora.card.status.failure.text" = "KYC đã bị hủy hoặc không thành công.";
-"sora.card.status.failure.title" = "Xác minh không thành công";
-"sora.card.status.pending.title" = "Đang xác minh";
-"sora.card.status.rejected.text" = "Thất bại. Để đọc thêm về lý do thất bại, vui lòng đọc mô tả bổ sung sau đây.";
-"sora.card.status.rejected.title" = "Xác minh bị từ chối";
-"sora.card.status.success.text" = "Xác minh KYC của bạn thành công và chúng tôi đang chuẩn bị gửi cho bạn thẻ SORA!";
-"sora.card.status.success.title" = "Xác minh thành công!";
 "sr25519.selection.subtitle" = "sr25519 (khuyến nghị)";
 "sr25519.selection.title" = "Schnorrkel";
 "stacking.stash.account" = "Tài khoản Stash";
@@ -1077,13 +1069,6 @@ vào tài khoản của bạn để phân biệt với lượng stake còn lại
 "tabbar.crowdloan.title" = "Các chương trình Crowdloan";
 "tabbar.crowdloan.title_v1.9.0" = "Crowdloans";
 "tabbar.settings.title" = "Cài đặt";
-"terms.and.conditions.accept.and.continue" = "Chấp nhận & Tiếp tục";
-"terms.and.conditions.description" = "Chúng tôi muốn bạn biết chính xác cách thức hoạt động của các dịch vụ Thẻ SORA, ai và tại sao cần thông tin chi tiết của bạn. Việc xem xét các chính sách này sẽ giúp bạn yên tâm tiếp tục sử dụng ứng dụng.";
-"terms.and.conditions.general.terms" = "Điều khoản sử dụng chung";
-"terms.and.conditions.privacy.policy" = "Chính sách bảo mật";
-"terms.and.conditions.sora.community.alert.main" = "Cộng đồng SORA không thu thập bất kỳ dữ liệu cá nhân nào của bạn,";
-"terms.and.conditions.sora.community.alert.secondary" = "nhưng để có được Thẻ SORA và tài khoản IBAN, bạn cần thực hiện quy trình KYC với nhà phát hành thẻ.";
-"terms.and.conditions.title" = "Điều khoản & Điều kiện";
 "tranaction.history.others.tab.title" = "Khác";
 "transaction.detail.date" = "Ngày";
 "transaction.detail.status" = "Trạng thái";
@@ -1113,7 +1098,6 @@ vào tài khoản của bạn để phân biệt với lượng stake còn lại
 "validator.info.min.stake.alert.text" = "Lượng token tối thiểu để stake ở nominator này là %s . Để nhận được phần thưởng, bạn phải stake nhiều hơn.";
 "validator.info.min.stake.among.active.nominators.text" = "Lượng token tối thiểu để stake với những nominator đang hoạt động";
 "validators.list.empty.message" = "Không tìm thấy validator nào";
-"verify.phone.number.title" = "Xác minh số điện thoại của bạn";
 "vesting.claim.disclaimer.text" = "Do lịch trình trao quyền duy nhất của mỗi parachain, ứng dụng của chúng tôi không thể hiển thị số lượng mã thông báo bị khóa đủ điều kiện để yêu cầu. Xin lưu ý rằng việc bắt đầu yêu cầu bồi thường có thể không thực tế nếu số tiền tiềm năng là rất nhỏ và có thể so sánh được với phí giao dịch liên quan. Để có thông tin chi tiết toàn diện về số dư bị khóa của bạn, hãy tham khảo Subscan blockexplorer. Chúng tôi khuyên bạn nên đánh giá thông tin một cách cẩn thận và tiến hành theo ý riêng của bạn.";
 "vesting.claim.disclaimer.title" = "Thông báo quan trọng về yêu cầu token:";
 "vesting.locked.title" = "Vesting Locked";

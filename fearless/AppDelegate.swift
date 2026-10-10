@@ -1,6 +1,8 @@
 import UIKit
 
 class AppDelegate: UIResponder, UIApplicationDelegate {
+    private lazy var retiredSoraCardDataCleanup = RetiredSoraCardDataCleanup()
+
     var isUnitTesting: Bool {
         ProcessInfo.processInfo.arguments.contains("-UNITTEST")
     }
@@ -16,6 +18,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         URLHandlingService.shared.setup(children: [
             IrohaConnectURLHandler.shared, LegacyTonConnectURLHandler.shared, GoogleDriveBackupURLHandler.shared
         ])
+
+        // Not part of startup: it never blocks or fails the wallet opening.
+        retiredSoraCardDataCleanup.runIfNeeded()
         return true
     }
 }

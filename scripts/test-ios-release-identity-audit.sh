@@ -41,7 +41,7 @@ jq -n '[
     buildSettings: {
       PRODUCT_BUNDLE_IDENTIFIER: "jp.co.soramitsu.fearlesswallet",
       MARKETING_VERSION: "4.2.0",
-      CURRENT_PROJECT_VERSION: "2026.7.28",
+      CURRENT_PROJECT_VERSION: "2026.10.1",
       IPHONEOS_DEPLOYMENT_TARGET: "15.0",
       CODE_SIGN_ENTITLEMENTS: "fearless/WalletConnect.entitlements",
       CODE_SIGN_IDENTITY: "Apple Distribution: Soramitsu Co., Ltd. (YLWWUD25VZ)",
@@ -77,7 +77,7 @@ run_audit() {
   local debug_entitlements_file="${7:-$dev_entitlements}"
 
   IOS_RELEASE_AUDIT_TEST_HARNESS=1 \
-  IOS_EXPECTED_BUILD_NUMBER=2026.7.28 \
+  IOS_EXPECTED_BUILD_NUMBER=2026.10.1 \
   IOS_RELEASE_SETTINGS_JSON="$1" \
   IOS_DEBUG_SETTINGS_JSON="$debug_settings_file" \
   IOS_RELEASE_SCHEME_FILE="$2" \
@@ -142,6 +142,10 @@ run_reject wrong-version run_audit "$wrong_version" "$scheme" "$entitlements"
 wrong_build="$FIXTURES/wrong-build.json"
 mutate_setting CURRENT_PROJECT_VERSION 7 "$wrong_build"
 run_reject wrong-build run_audit "$wrong_build" "$scheme" "$entitlements"
+
+consumed_build="$FIXTURES/consumed-build.json"
+mutate_setting CURRENT_PROJECT_VERSION 2026.9.6 "$consumed_build"
+run_reject consumed-build run_audit "$consumed_build" "$scheme" "$entitlements"
 
 minimum_os_too_low="$FIXTURES/minimum-os-too-low.json"
 mutate_setting IPHONEOS_DEPLOYMENT_TARGET 14.1 "$minimum_os_too_low"

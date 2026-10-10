@@ -93,6 +93,8 @@ try {
     sh label: 'Run fail-closed release gate contract tests', script: '''
       set -euo pipefail
       bash scripts/test-ios-release-identity-audit.sh
+      bash scripts/check-ios-build-number.sh
+      bash scripts/test-check-ios-build-number.sh
       bash scripts/test-ios-signed-release-artifact-audit.sh
       bash scripts/test-coredata-release-gate.sh
       bash scripts/test-coredata-simulator-rehearsal.sh
@@ -135,7 +137,7 @@ try {
           echo "Exact Release gate requires dispatch to an arm64 macOS agent." >&2
           exit 78
         }
-        IOS_EXPECTED_BUILD_NUMBER=2026.8.34 \
+        IOS_EXPECTED_BUILD_NUMBER=2026.10.1 \
           IOS_RELEASE_SOURCE_PACKAGES_DIR="$PWD/SourcePackages" \
           bash scripts/ci/audit-ios-release-identity.sh
         bash scripts/storage/audit-user-storage-compatibility-models.sh

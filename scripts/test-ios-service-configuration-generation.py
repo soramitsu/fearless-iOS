@@ -40,6 +40,28 @@ class ServiceConfigurationGenerationTests(unittest.TestCase):
                 self.assertIn('"fixture-' + variable + '"', rendered)
         self.assertNotIn("{{", rendered)
 
+    def test_retired_sora_card_paywings_and_x1_settings_are_not_generated(self):
+        # SORA Card (with its PayWings sign-in and X1 top-up widget) was removed;
+        # its credentials must not come back into signed builds. MoonPay stays.
+        environment = {name: "fixture-" + name for name in GENERATOR.ARGUMENT_ENVIRONMENT.values()}
+        rendered = GENERATOR.render(TEMPLATE, environment)
+        for retired in ["SoraCardCIKeys", "PayWingsCIKeys", "XOneCIKeys", "soraCard", "paywings", "x1"]:
+            with self.subTest(retired=retired):
+                self.assertNotIn(retired, TEMPLATE)
+                self.assertNotIn(retired, rendered)
+        for variable in GENERATOR.ARGUMENT_ENVIRONMENT.values():
+            with self.subTest(variable=variable):
+                self.assertFalse(variable.startswith(("SORA_CARD_", "PAY_WINGS_", "X1_")))
+        self.assertEqual(
+            {argument: GENERATOR.ARGUMENT_ENVIRONMENT[argument] for argument in ["moonPaySecretKey", "moonPayTestSecretKey", "moonPayPublicKey"]},
+            {
+                "moonPaySecretKey": "MOONPAY_PRODUCTION_SECRET",
+                "moonPayTestSecretKey": "MOONPAY_TEST_SECRET",
+                "moonPayPublicKey": "MOONPAY_PUBLIC_KEY",
+            },
+        )
+        self.assertIn('enum MoonPayCIKeys {', rendered)
+
     def test_unset_optional_values_are_empty_not_sourcery_booleans(self):
         rendered = GENERATOR.render(TEMPLATE, {"FL_TON_API_KEY": "fixture-ton-key"})
         self.assertIn('tonApiKey: String = "fixture-ton-key"', rendered)

@@ -47,17 +47,17 @@ class FearlessTestFlightTest < Minitest::Test
   def test_release_identity_accepts_numeric_version_and_build
     assert FearlessTestFlight.validate_release_identity!(
       version: "4.2.0",
-      build_number: "2026.8.33"
+      build_number: "2026.10.1"
     )
   end
 
   def test_release_identity_rejects_path_and_glob_characters
     ["../4.2.0", "4.2.*", "4/2/0"].each do |version|
       assert_raises(FearlessTestFlight::ContractError) do
-        FearlessTestFlight.validate_release_identity!(version: version, build_number: "2026.8.33")
+        FearlessTestFlight.validate_release_identity!(version: version, build_number: "2026.10.1")
       end
     end
-    ["../33", "2026.*.33", "2026/8/33"].each do |build_number|
+    ["../1", "2026.*.1", "2026/10/1"].each do |build_number|
       assert_raises(FearlessTestFlight::ContractError) do
         FearlessTestFlight.validate_release_identity!(version: "4.2.0", build_number: build_number)
       end
@@ -144,21 +144,34 @@ class FearlessTestFlightTest < Minitest::Test
 
   def test_exact_build_rejects_duplicate_records
     builds = 2.times.map do |index|
-      Build.new(id: index.to_s, app_version: "4.2.0", version: "2026.8.33")
+      Build.new(id: index.to_s, app_version: "4.2.0", version: "2026.10.1")
     end
     assert_raises(FearlessTestFlight::ContractError) do
-      FearlessTestFlight.exact_build(builds, version: "4.2.0", build_number: "2026.8.33")
+      FearlessTestFlight.exact_build(builds, version: "4.2.0", build_number: "2026.10.1")
     end
+  end
+
+  def test_exact_build_never_matches_consumed_or_lookalike_builds
+    consumed = [
+      Build.new(id: "8.34", app_version: "4.2.0", version: "2026.8.34"),
+      Build.new(id: "9.6", app_version: "4.2.0", version: "2026.9.6"),
+      Build.new(id: "10.10", app_version: "4.2.0", version: "2026.10.10"),
+      Build.new(id: "1.1", app_version: "4.2.0", version: "2026.1.1")
+    ]
+    assert_nil FearlessTestFlight.exact_build(consumed, version: "4.2.0", build_number: "2026.10.1")
+
+    target = Build.new(id: "target", app_version: "4.2.0", version: "2026.10.1")
+    assert_equal "target", FearlessTestFlight.exact_build(consumed + [target], version: "4.2.0", build_number: "2026.10.1").id
   end
 
   def test_wait_for_exact_build_rejects_invalid_processing_state
     invalid = Build.new(
-      id: "build-1", app_version: "4.2.0", version: "2026.8.33", processing_state: "INVALID"
+      id: "build-1", app_version: "4.2.0", version: "2026.10.1", processing_state: "INVALID"
     )
     assert_raises(FearlessTestFlight::ContractError) do
       FearlessTestFlight.wait_for_exact_build(
         version: "4.2.0",
-        build_number: "2026.8.33",
+        build_number: "2026.10.1",
         timeout: 10,
         poll_interval: 1,
         fetch_builds: -> { [invalid] },
@@ -172,8 +185,8 @@ class FearlessTestFlightTest < Minitest::Test
     first = Group.new("one", "One", true)
     second = Group.new("two", "Two", true)
     builds = {
-      "one" => [Build.new(id: "target", app_version: "4.2.0", version: "2026.8.33")],
-      "two" => [Build.new(id: "other", app_version: "4.2.0", version: "2026.8.33")]
+      "one" => [Build.new(id: "target", app_version: "4.2.0", version: "2026.10.1")],
+      "two" => [Build.new(id: "other", app_version: "4.2.0", version: "2026.10.1")]
     }
     result = FearlessTestFlight.groups_containing_build(
       groups: [first, second],
@@ -190,7 +203,7 @@ class FearlessTestFlightTest < Minitest::Test
         signed_audit_path: signed_path,
         upload_receipt_path: upload_path,
         version: "4.2.0",
-        build_number: "2026.8.33"
+        build_number: "2026.10.1"
       )
       assert_equal "a" * 40, result[:git_commit]
       assert_equal Digest::SHA256.file(upload_path).hexdigest, result[:upload_receipt_sha256]
@@ -205,7 +218,7 @@ class FearlessTestFlightTest < Minitest::Test
           signed_audit_path: signed_path,
           upload_receipt_path: upload_path,
           version: "4.2.0",
-          build_number: "2026.8.33"
+          build_number: "2026.10.1"
         )
       end
     end
@@ -236,7 +249,7 @@ class FearlessTestFlightTest < Minitest::Test
       evidence: evidence,
       auth_mode: "app-store-connect-api-key",
       app: App.new("1537251089", FearlessTestFlight::BUNDLE_IDENTIFIER),
-      build: Build.new(id: "build-1", app_version: "4.2.0", version: "2026.8.33"),
+      build: Build.new(id: "build-1", app_version: "4.2.0", version: "2026.10.1"),
       tester_email: "Tester@Example.com",
       target_group: internal,
       assignment_performed: true,
@@ -256,7 +269,7 @@ class FearlessTestFlightTest < Minitest::Test
       "audit" => "fearless-ios-signed-production-archive",
       "bundleIdentifier" => FearlessTestFlight::BUNDLE_IDENTIFIER,
       "marketingVersion" => "4.2.0",
-      "buildNumber" => "2026.8.33",
+      "buildNumber" => "2026.10.1",
       "gitCommit" => "a" * 40,
       "archiveTreeSHA256" => "b" * 64,
       "executableSHA256" => "c" * 64
@@ -268,7 +281,7 @@ class FearlessTestFlightTest < Minitest::Test
       "appleUploadAccepted" => true,
       "bundleIdentifier" => FearlessTestFlight::BUNDLE_IDENTIFIER,
       "marketingVersion" => "4.2.0",
-      "buildVersion" => "2026.8.33",
+      "buildVersion" => "2026.10.1",
       "gitCommit" => upload_commit,
       "archiveTreeSHA256" => "b" * 64,
       "executableSHA256" => "c" * 64,

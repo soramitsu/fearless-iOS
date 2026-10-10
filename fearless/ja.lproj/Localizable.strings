@@ -715,7 +715,6 @@
 "profile.logout.title" = "ログアウト";
 "profile.network.title" = "通信網";
 "profile.pincode.change.title" = "PINコードを変更する";
-"profile.soracard.title" = "SORAカード";
 "profile.title" = "設定";
 "profile.wallets.title" = "ウォレット";
 "receive.note.text" = "注：これはポルカドット(Polkadot)とクサマ(Kusama)用のウォレットです。ポルカドット(Polkadot)とクサマ(Kusama)ブロックチェーンからのアセットのみ送信してください";
@@ -766,13 +765,6 @@
 "sora.bridge.amount.less.fee" = "The amount you're trying to transfer is insufficient to cover the transaction fees on the %s network. Although the transaction won't process, you'll still be charged the fees on the Sora network.";
 "sora.bridge.low.amaunt.polkadot.alert" = "Currently, there's a min. amount 1.1 DOT for bridging to ensure the stability and security. We appreciate your understanding.";
 "sora.bridge.low.amount.alert" = "現在、SORAネットワークの安定性と安全性を確保するため、ブリッジングには最低0.05 KSMが設定されています。ご理解のほどよろしくお願いいたします。";
-"sora.card.status.failure.text" = "本人確認(KYC)処理が終了したか、そうでなければ失敗しました";
-"sora.card.status.failure.title" = "検証失敗";
-"sora.card.status.pending.title" = "検証中";
-"sora.card.status.rejected.text" = "アプリが失敗しました。失敗の理由については、次の追加説明をお読みください";
-"sora.card.status.rejected.title" = "検証が拒否されました";
-"sora.card.status.success.text" = "本人確認(KYC)の検証を通過し、すでにSORAカードをお送りする準備を進めています！";
-"sora.card.status.success.title" = "検証成功！";
 "sr25519.selection.subtitle" = "sr25519（推奨）";
 "sr25519.selection.title" = "Schnorrkel";
 "stacking.stash.account" = "スタッシュ・アカウント";
@@ -1066,13 +1058,6 @@
 "tabbar.crowdloan.title" = "クラウドローン";
 "tabbar.crowdloan.title_v1.9.0" = "クラウドローン";
 "tabbar.settings.title" = "設定";
-"terms.and.conditions.accept.and.continue" = "同意して続行";
-"terms.and.conditions.description" = "SORAカードのサービスがどのように機能し、誰が、何のためにあなたの詳細情報を必要としているのかを正確に知っていただきたいと思います。これらのポリシーを確認することで、安心してアプリを使い続けることができます";
-"terms.and.conditions.general.terms" = "一般利用規約";
-"terms.and.conditions.privacy.policy" = "個人情報保護方針";
-"terms.and.conditions.sora.community.alert.main" = "SORAコミュニティはあなたの個人データを収集しません";
-"terms.and.conditions.sora.community.alert.secondary" = "ただし、SORAカードと IBANアカウントを取得するには、カード発行会社との本人確認(KYC)の処理を通過する必要があります";
-"terms.and.conditions.title" = "規約と条件";
 "tranaction.history.others.tab.title" = "Others";
 "transaction.detail.date" = "日付";
 "transaction.detail.status" = "状態";
@@ -1102,7 +1087,6 @@
 "validator.info.min.stake.alert.text" = "Minimum stake among active nominators is %s. To get rewards you have to stake more.";
 "validator.info.min.stake.among.active.nominators.text" = "Minimum stake among active nominators";
 "validators.list.empty.message" = "バリデーターが見つかりません";
-"verify.phone.number.title" = "Verify your phone number";
 "vesting.claim.disclaimer.text" = "Due to the unique vesting schedules of each parachain, our app is unable to display the quantity of locked tokens eligible for claiming. Please be advised that initiating a claim may be impractical if the prospective amount is marginal and comparable to the transaction fee involved. For comprehensive insights into your locked balances, consult the Subscan blockexplorer. We urge you to assess the information carefully and proceed at your own discretion.";
 "vesting.claim.disclaimer.title" = "Important Notice Regarding Token Claims:";
 "vesting.locked.title" = "Vesting Locked";
