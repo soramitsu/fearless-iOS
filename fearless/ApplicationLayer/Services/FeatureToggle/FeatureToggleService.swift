@@ -100,6 +100,8 @@ final class FeatureToggleProvider {
     }
 
     private func handleDefault() {
+        // The default states no kill switch, so a failed or undecodable fetch keeps
+        // every remembered remote veto (`RemoteKillSwitchStore`).
         complete(with: FeatureToggleConfig.defaultConfig)
     }
 

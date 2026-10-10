@@ -67,6 +67,7 @@ final class WalletSendConfirmPresenter {
     private var pendingTonFeePresentation: BigUInt?
     private var confirmingTonFeePresentation: BigUInt?
     private var viewModelGeneration: UInt64 = 0
+    private var isPresentingSendUnavailable = false
 
     private var loadingCollector = SendLoadingCollector()
     private var priceData: PriceData? {
@@ -440,6 +441,40 @@ final class WalletSendConfirmPresenter {
         }
     }
 
+    /// A remote veto can land after Send routed the network. Nothing was signed or sent;
+    /// the user leaves the flow or goes to Receive for the same network.
+    private func presentSendUnavailable(_ reason: SendUnavailableReason) {
+        guard !isPresentingSendUnavailable else {
+            return
+        }
+        isPresentingSendUnavailable = true
+
+        let languages = selectedLocale.rLanguages
+        var showsReceive = false
+        let receiveAction = SheetAlertPresentableAction(
+            title: R.string.localizable.commonActionReceive(preferredLanguages: languages),
+            style: .pinkBackgroundWhiteText
+        ) {
+            showsReceive = true
+        }
+        let viewModel = SheetAlertPresentableViewModel(
+            title: reason.title(for: selectedLocale),
+            message: reason.message(for: selectedLocale),
+            actions: reason.offersReceive ? [receiveAction] : [],
+            closeAction: R.string.localizable.commonClose(preferredLanguages: languages),
+            dismissCompletion: { [weak self] in
+                guard let self else { return }
+                if showsReceive {
+                    wireframe.presentReceive(leavingSendFlowFrom: view, chainAsset: chainAsset, wallet: wallet)
+                } else {
+                    wireframe.finish(view: view)
+                }
+            },
+            icon: R.image.iconWarningBig()
+        )
+        wireframe.present(viewModel: viewModel, from: view)
+    }
+
     private func tonRecoveryLocalizedString(key: String, fallback: String) -> String {
         for language in selectedLocale.rLanguages ?? [] {
             if let path = Bundle.main.path(forResource: language, ofType: "lproj"),
@@ -531,6 +566,11 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
 
             if case let TransferServiceError.tonBroadcastOutcomeUnknown(messageHashHex) = error,
                presentTonUnknownOutcome(messageHashHex: messageHashHex) {
+                return
+            }
+
+            if let reason = SendUnavailableReason(transferError: error) {
+                presentSendUnavailable(reason)
                 return
             }
 
@@ -627,6 +667,9 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
                 view?.didReceive(isLoading: true)
             }
             logger?.error("Did receive fee error: \(error)")
+            if let reason = SendUnavailableReason(transferError: error) {
+                presentSendUnavailable(reason)
+            }
         }
     }
 

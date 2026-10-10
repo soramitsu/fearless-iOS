@@ -1,5 +1,19 @@
 import Foundation
 
+/// Remote keys for fund-moving features this build ships enabled. The remote
+/// feature_toggle may only veto them: an explicit `false` pauses the feature and
+/// is remembered, only a later explicit `true` lifts the veto, and an absent key
+/// or a failed fetch changes nothing (critique C3, release invariant 7).
+enum RemoteKillSwitch: String, CaseIterable {
+    case polkaswapMutations = "polkaswap_mutations"
+    case bitcoinSend = "bitcoin_send"
+    case solanaSend = "solana_send"
+
+    var storageKey: String {
+        "feature.kill_switch.\(rawValue)"
+    }
+}
+
 struct FeatureToggleConfig: Decodable, Equatable {
     let pendulumCaseEnabled: Bool?
     let nftEnabled: Bool?
@@ -7,8 +21,13 @@ struct FeatureToggleConfig: Decodable, Equatable {
     let demeterMutationsEnabled: Bool
     let polkamarktMutationsEnabled: Bool
     let crossChainMutationsEnabled: Bool
+    let bitcoinSendEnabled: Bool
+    let solanaSendEnabled: Bool
     let assetDiscoveryShadowMode: Bool
     let signedMutationAuthorization: String?
+    /// Kill-switch values the payload stated explicitly. Only these record or
+    /// lift a remembered veto; a key the payload omits leaves it untouched.
+    let explicitKillSwitches: [RemoteKillSwitch: Bool]
 
     init(
         pendulumCaseEnabled: Bool?,
@@ -17,8 +36,11 @@ struct FeatureToggleConfig: Decodable, Equatable {
         demeterMutationsEnabled: Bool = false,
         polkamarktMutationsEnabled: Bool = false,
         crossChainMutationsEnabled: Bool = false,
+        bitcoinSendEnabled: Bool = true,
+        solanaSendEnabled: Bool = true,
         assetDiscoveryShadowMode: Bool = true,
-        signedMutationAuthorization: String? = nil
+        signedMutationAuthorization: String? = nil,
+        explicitKillSwitches: [RemoteKillSwitch: Bool] = [:]
     ) {
         self.pendulumCaseEnabled = pendulumCaseEnabled
         self.nftEnabled = nftEnabled
@@ -26,8 +48,11 @@ struct FeatureToggleConfig: Decodable, Equatable {
         self.demeterMutationsEnabled = demeterMutationsEnabled
         self.polkamarktMutationsEnabled = polkamarktMutationsEnabled
         self.crossChainMutationsEnabled = crossChainMutationsEnabled
+        self.bitcoinSendEnabled = bitcoinSendEnabled
+        self.solanaSendEnabled = solanaSendEnabled
         self.assetDiscoveryShadowMode = assetDiscoveryShadowMode
         self.signedMutationAuthorization = signedMutationAuthorization
+        self.explicitKillSwitches = explicitKillSwitches
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -38,6 +63,10 @@ struct FeatureToggleConfig: Decodable, Equatable {
         case demeterMutationsEnabled
         case polkamarktMutationsEnabled
         case crossChainMutationsEnabled
+        case bitcoinSendEnabled
+        case bitcoinSendEnabledLegacy = "bitcoin_send_enabled"
+        case solanaSendEnabled
+        case solanaSendEnabledLegacy = "solana_send_enabled"
         case assetDiscoveryShadowMode
         case signedMutationAuthorization = "mutation_authorization"
         case normalizedMutationAuthorization = "mutationAuthorization"
@@ -47,13 +76,36 @@ struct FeatureToggleConfig: Decodable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         pendulumCaseEnabled = try container.decodeIfPresent(Bool.self, forKey: .pendulumCaseEnabled)
         nftEnabled = try container.decodeIfPresent(Bool.self, forKey: .nftEnabled)
-        polkaswapMutationsEnabled = try container.decodeIfPresent(
+        let remotePolkaswap = try container.decodeIfPresent(
             Bool.self,
             forKey: .polkaswapMutationsEnabled
         ) ?? container.decodeIfPresent(
             Bool.self,
             forKey: .polkaswapMutationsEnabledLegacy
-        ) ?? true
+        )
+        let remoteBitcoinSend = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .bitcoinSendEnabled
+        ) ?? container.decodeIfPresent(
+            Bool.self,
+            forKey: .bitcoinSendEnabledLegacy
+        )
+        let remoteSolanaSend = try container.decodeIfPresent(
+            Bool.self,
+            forKey: .solanaSendEnabled
+        ) ?? container.decodeIfPresent(
+            Bool.self,
+            forKey: .solanaSendEnabledLegacy
+        )
+        polkaswapMutationsEnabled = remotePolkaswap ?? true
+        bitcoinSendEnabled = remoteBitcoinSend ?? true
+        solanaSendEnabled = remoteSolanaSend ?? true
+        let remoteKillSwitches: [RemoteKillSwitch: Bool?] = [
+            .polkaswapMutations: remotePolkaswap,
+            .bitcoinSend: remoteBitcoinSend,
+            .solanaSend: remoteSolanaSend
+        ]
+        explicitKillSwitches = remoteKillSwitches.compactMapValues { $0 }
         demeterMutationsEnabled = try container.decodeIfPresent(
             Bool.self,
             forKey: .demeterMutationsEnabled
@@ -87,13 +139,44 @@ struct FeatureToggleConfig: Decodable, Equatable {
     }
 }
 
+/// Remembers remote vetoes across launches, offline starts and failed fetches.
+/// A veto is written only from a successfully fetched payload that states the key
+/// as `false`, and is cleared only by a later payload that states it as `true`.
+/// It stores presentation policy flags only, never wallet or key material.
+final class RemoteKillSwitchStore {
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    var vetoes: Set<RemoteKillSwitch> {
+        Set(RemoteKillSwitch.allCases.filter {
+            defaults.object(forKey: $0.storageKey) as? Bool == false
+        })
+    }
+
+    func record(_ explicitValues: [RemoteKillSwitch: Bool]) {
+        for (killSwitch, isEnabled) in explicitValues {
+            if isEnabled {
+                defaults.removeObject(forKey: killSwitch.storageKey)
+            } else {
+                defaults.set(false, forKey: killSwitch.storageKey)
+            }
+        }
+    }
+}
+
 /// Process-wide, read-only-at-call-site policy for remote action kill switches.
-/// Polkaswap is an existing production feature, so it remains available when
-/// its newer key is absent from the legacy remote payload; an explicit false
-/// still pauses mutations. New destinations continue to default fail-closed.
+/// Polkaswap, Bitcoin send and Solana send ship enabled, so they stay available
+/// when their keys are absent from the legacy remote payload; an explicit false
+/// pauses them and is remembered until an explicit true (`RemoteKillSwitchStore`).
+/// New destinations continue to default fail-closed.
 enum MultiChainFeaturePolicy {
     private static let lock = NSLock()
     private static var config = FeatureToggleConfig.defaultConfig
+    private static var killSwitchStore = RemoteKillSwitchStore()
+    private static var vetoes = killSwitchStore.vetoes
     // Missing/unprovisioned release trust denies new mutations. Public keys and
     // exact artifact/route bindings must be reviewed and bundled before enabling.
     private static var authority = try? MutationAuthorizationReleaseBinding.makeAuthority()
@@ -104,10 +187,12 @@ enum MultiChainFeaturePolicy {
         return FeatureToggleConfig(
             pendulumCaseEnabled: config.pendulumCaseEnabled,
             nftEnabled: config.nftEnabled,
-            polkaswapMutationsEnabled: config.polkaswapMutationsEnabled,
+            polkaswapMutationsEnabled: config.polkaswapMutationsEnabled && !vetoes.contains(.polkaswapMutations),
             demeterMutationsEnabled: config.demeterMutationsEnabled && authority?.isAllowed(.demeter) == true,
             polkamarktMutationsEnabled: config.polkamarktMutationsEnabled && authority?.isAllowed(.polkamarkt) == true,
             crossChainMutationsEnabled: config.crossChainMutationsEnabled && authority?.isAllowed(.xcm) == true,
+            bitcoinSendEnabled: config.bitcoinSendEnabled && !vetoes.contains(.bitcoinSend),
+            solanaSendEnabled: config.solanaSendEnabled && !vetoes.contains(.solanaSend),
             assetDiscoveryShadowMode: config.assetDiscoveryShadowMode
         )
     }
@@ -164,7 +249,20 @@ enum MultiChainFeaturePolicy {
         } else {
             authority?.refreshFailed()
         }
+        // The failed-fetch default carries no explicit kill switches, so it can
+        // neither record nor lift a veto.
+        killSwitchStore.record(config.explicitKillSwitches)
+        vetoes = killSwitchStore.vetoes
         self.config = config
         lock.unlock()
     }
+
+    #if DEBUG
+        static func useKillSwitchStoreForTests(_ store: RemoteKillSwitchStore) {
+            lock.lock()
+            defer { lock.unlock() }
+            killSwitchStore = store
+            vetoes = store.vetoes
+        }
+    #endif
 }

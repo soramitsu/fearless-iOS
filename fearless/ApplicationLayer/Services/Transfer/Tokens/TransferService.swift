@@ -20,6 +20,8 @@ enum TransferServiceError: Error {
     case tonProductionSendDisabled
     case tonPriorTransferConfirmed(identity: TonTransferIntentIdentity, messageHashHex: String)
     case tonBroadcastOutcomeUnknown(messageHashHex: String)
+    case bitcoinSendPaused
+    case solanaSendPaused
     case unexpected
 }
 
@@ -133,6 +135,7 @@ final class BitcoinTransferService: TransferServiceProtocol {
     private let sendService: BitcoinSendService
     private let balanceSync: BitcoinBalanceSync
     private let mnemonicProvider: BitcoinMnemonicProviding
+    private let sendGate: UniversalSendGate
     private let feeQuoteStore = BitcoinTransferFeeQuoteStore()
     private var feeTask: Task<Void, Never>?
 
@@ -140,7 +143,8 @@ final class BitcoinTransferService: TransferServiceProtocol {
         wallet: MetaAccountModel,
         chain: ChainModel,
         client: BitcoinIndexerClientProtocol = BitcoinIndexerClient(),
-        mnemonicProvider: BitcoinMnemonicProviding = KeychainBitcoinMnemonicProvider()
+        mnemonicProvider: BitcoinMnemonicProviding = KeychainBitcoinMnemonicProvider(),
+        sendGate: UniversalSendGate = .production
     ) {
         self.wallet = wallet
         self.chain = chain
@@ -150,6 +154,7 @@ final class BitcoinTransferService: TransferServiceProtocol {
             discovery: BitcoinReceiveDiscovery(client: client)
         )
         self.mnemonicProvider = mnemonicProvider
+        self.sendGate = sendGate
     }
 
     func estimateFee(for transfer: Transfer) async throws -> BigUInt {
@@ -209,6 +214,9 @@ final class BitcoinTransferService: TransferServiceProtocol {
     }
 
     func submit(transfer: Transfer) async throws -> String {
+        // A remote veto that arrived after the fee was quoted must stop the transfer before
+        // any key access, signing or broadcast.
+        try sendGate.requireTransfer(on: .bitcoin)
         let context = try resolveContext(failure: TransferServiceError.transferFailed(reason:))
         let amountSats = try resolveAmountSats(
             transfer.amount,
@@ -909,6 +917,7 @@ final class SolanaTransferService: TransferServiceProtocol {
     private let sendService: SolanaSendService
     private let balanceSync: SolanaBalanceSyncing
     private let mnemonicProvider: UniversalWalletMnemonicProviding
+    private let sendGate: UniversalSendGate
     private var feeTask: Task<Void, Never>?
 
     init(
@@ -916,10 +925,12 @@ final class SolanaTransferService: TransferServiceProtocol {
         chain: ChainModel,
         rpcClient: SolanaRpcClientProtocol? = nil,
         balanceSync: SolanaBalanceSyncing = SolanaBalanceSync(client: SolanaIndexerClient()),
-        mnemonicProvider: UniversalWalletMnemonicProviding = KeychainUniversalWalletMnemonicProvider()
+        mnemonicProvider: UniversalWalletMnemonicProviding = KeychainUniversalWalletMnemonicProvider(),
+        sendGate: UniversalSendGate = .production
     ) throws {
         self.wallet = wallet
         self.chain = chain
+        self.sendGate = sendGate
         if let rpcClient {
             self.rpcClient = rpcClient
         } else {
@@ -1030,6 +1041,9 @@ final class SolanaTransferService: TransferServiceProtocol {
     }
 
     func submit(transfer: Transfer) async throws -> String {
+        // A remote veto that arrived after the fee was quoted must stop the transfer before
+        // any key access, signing or broadcast.
+        try sendGate.requireTransfer(on: .solana)
         let context = try resolveContext(
             for: transfer,
             failure: TransferServiceError.transferFailed(reason:)

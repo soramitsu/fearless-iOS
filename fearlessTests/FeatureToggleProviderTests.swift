@@ -4,6 +4,25 @@ import XCTest
 @testable import fearless
 
 final class FeatureToggleProviderTests: XCTestCase {
+    private var killSwitchSuiteName = ""
+
+    override func setUp() {
+        super.setUp()
+        // Fetched payloads with an explicit false record a remembered veto; keep those out of
+        // the host app's standard defaults so they cannot leak into other tests or runs.
+        killSwitchSuiteName = "FeatureToggleProviderTests.\(UUID().uuidString)"
+        MultiChainFeaturePolicy.useKillSwitchStoreForTests(
+            RemoteKillSwitchStore(defaults: UserDefaults(suiteName: killSwitchSuiteName)!)
+        )
+    }
+
+    override func tearDown() {
+        MultiChainFeaturePolicy.useKillSwitchStoreForTests(RemoteKillSwitchStore())
+        MultiChainFeaturePolicy.update(.defaultConfig)
+        UserDefaults().removePersistentDomain(forName: killSwitchSuiteName)
+        super.tearDown()
+    }
+
     func testUnsignedAndMalformedSignedConfigurationCannotEnableNewMutations() throws {
         defer { MultiChainFeaturePolicy.update(.defaultConfig) }
         for token in [nil, "invalid", String(repeating: "a", count: 8193)] as [String?] {

@@ -97,7 +97,19 @@ final class SendInteractor: RuntimeConstantFetching {
 
     private func updateDependencies(for chainAsset: ChainAsset) {
         Task {
-            let dependencies = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset)
+            let dependencies: SendDependencies
+            do {
+                dependencies = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset)
+            } catch {
+                // Routing refusals (paused or unavailable sends, missing accounts) and connection
+                // failures must reach the screen; otherwise Send waits for a fee that never comes.
+                // The previous network's services must not quote fees for this one.
+                self.dependencies = nil
+                await MainActor.run {
+                    output?.didReceiveDependenciesError(error, for: chainAsset)
+                }
+                return
+            }
             self.dependencies = dependencies
 
             if UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) != nil {

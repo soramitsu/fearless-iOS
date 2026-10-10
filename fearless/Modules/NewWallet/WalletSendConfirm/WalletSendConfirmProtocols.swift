@@ -54,7 +54,8 @@ protocol WalletSendConfirmWireframeProtocol:
     ErrorPresentable,
     BaseErrorPresentable,
     ModalAlertPresenting,
-    SheetAlertPresentable {
+    SheetAlertPresentable,
+    SendUnavailableReceivePresenting {
     func close(view: ControllerBackedProtocol?)
     func finish(view: ControllerBackedProtocol?)
     func complete(

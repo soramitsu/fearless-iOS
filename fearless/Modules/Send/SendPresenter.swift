@@ -16,6 +16,12 @@ final class SendPresenter {
         case validateAll
     }
 
+    private enum UnavailableNextStep {
+        case close
+        case receive
+        case retry
+    }
+
     // MARK: Private properties
 
     private weak var view: SendViewInput?
@@ -54,6 +60,7 @@ final class SendPresenter {
     private var state: State = .normal
     private var eqUilibriumTotalBalance: Decimal?
     private var sendAllEnabled: Bool = false
+    private var isPresentingUnavailableReason = false
     private var balanceMinusFeeAndTip: Decimal {
         let feePaymentChainAsset = interactor.getFeePaymentChainAsset(for: selectedChainAsset)
         if feePaymentChainAsset?.identifier != selectedChainAsset?.identifier {
@@ -409,6 +416,51 @@ final class SendPresenter {
             }
         )
         router.present(viewModel: alertViewModel, from: view)
+    }
+
+    private func presentUnavailable(reason: SendUnavailableReason, chainAsset: ChainAsset) {
+        isPresentingUnavailableReason = true
+        let languages = selectedLocale.rLanguages
+        var nextStep = UnavailableNextStep.close
+        var actions: [SheetAlertPresentableAction] = []
+        if reason.offersReceive {
+            actions.append(SheetAlertPresentableAction(
+                title: R.string.localizable.commonActionReceive(preferredLanguages: languages),
+                style: .pinkBackgroundWhiteText
+            ) {
+                nextStep = .receive
+            })
+        }
+        if reason.offersRetry {
+            actions.append(SheetAlertPresentableAction(
+                title: R.string.localizable.commonRetry(preferredLanguages: languages),
+                style: .pinkBackgroundWhiteText
+            ) {
+                nextStep = .retry
+            })
+        }
+
+        let viewModel = SheetAlertPresentableViewModel(
+            title: reason.title(for: selectedLocale),
+            message: reason.message(for: selectedLocale),
+            actions: actions,
+            closeAction: R.string.localizable.commonClose(preferredLanguages: languages),
+            // Every way out of the sheet ends here, so the choice decides the next screen.
+            dismissCompletion: { [weak self] in
+                guard let self else { return }
+                switch nextStep {
+                case .close:
+                    router.dismiss(view: view)
+                case .receive:
+                    router.presentReceive(leavingSendFlowFrom: view, chainAsset: chainAsset, wallet: wallet)
+                case .retry:
+                    isPresentingUnavailableReason = false
+                    interactor.updateSubscriptions(for: chainAsset)
+                }
+            },
+            icon: R.image.iconWarningBig()
+        )
+        router.present(viewModel: viewModel, from: view)
     }
 
     private func showUnsupportedAssetAlert() {
@@ -1130,6 +1182,24 @@ extension SendPresenter: SendInteractorOutput {
 
     func didReceiveDependencies(for chainAsset: ChainAsset) {
         refreshFee(for: chainAsset, address: recipientAddress)
+    }
+
+    func didReceiveDependenciesError(_ error: Error, for chainAsset: ChainAsset) {
+        logger?.error("Did receive send dependencies error: \(error)")
+        // A late result for a network the user already left, or a repeat while the sheet is
+        // up (each recipient edit re-routes), must not stack another sheet.
+        guard
+            !isPresentingUnavailableReason,
+            selectedChainAsset?.chainAssetId == chainAsset.chainAssetId
+        else {
+            return
+        }
+
+        view?.didStopFeeCalculation()
+        presentUnavailable(
+            reason: SendUnavailableReason(dependenciesError: error, chain: chainAsset.chain),
+            chainAsset: chainAsset
+        )
     }
 }
 

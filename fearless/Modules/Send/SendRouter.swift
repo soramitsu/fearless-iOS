@@ -1,5 +1,37 @@
-import Foundation
 import SSFModels
+import UIKit
+
+/// Leaves the Send flow and opens Receive for the same network: the next step when
+/// sending is paused or unavailable there (design 11.8, no dead ends).
+protocol SendUnavailableReceivePresenting {
+    func presentReceive(
+        leavingSendFlowFrom view: ControllerBackedProtocol?,
+        chainAsset: ChainAsset,
+        wallet: MetaAccountModel
+    )
+}
+
+extension SendUnavailableReceivePresenting {
+    func presentReceive(
+        leavingSendFlowFrom view: ControllerBackedProtocol?,
+        chainAsset: ChainAsset,
+        wallet: MetaAccountModel
+    ) {
+        let flowController = view?.controller.navigationController ?? view?.controller
+        let presenter = flowController?.presentingViewController
+
+        flowController?.dismiss(animated: true) {
+            guard
+                let presenter,
+                let module = ReceiveAndRequestAssetAssembly.configureModule(wallet: wallet, chainAsset: chainAsset)
+            else {
+                return
+            }
+
+            presenter.present(module.view.controller, animated: true)
+        }
+    }
+}
 
 final class SendRouter: SendRouterInput {
     func presentConfirm(

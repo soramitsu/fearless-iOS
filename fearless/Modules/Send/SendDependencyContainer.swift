@@ -30,6 +30,8 @@ enum UniversalWalletSendRoutingError: Error, Equatable {
     case unsupported(chainId: String)
     case tonProductionSendDisabled
     case irohaProductionSendDisabled
+    case bitcoinSendPaused
+    case solanaSendPaused
 }
 
 /// Native TON routing remains disabled in production until funded mainnet evidence is recorded.
@@ -47,6 +49,75 @@ struct TonProductionSendReleasePolicy: Equatable {
     #endif
 }
 
+/// Bitcoin and Solana sends ship enabled in 4.2.0 (CEO release decision: nobody
+/// wants a receive-only wallet). The remote feature_toggle can only veto them,
+/// through `bitcoin_send_enabled` / `solana_send_enabled` set to false; it can
+/// never enable a send this policy compiles off.
+struct UniversalSendReleasePolicy: Equatable {
+    let isBitcoinEnabled: Bool
+    let isSolanaEnabled: Bool
+
+    private init(isBitcoinEnabled: Bool, isSolanaEnabled: Bool) {
+        self.isBitcoinEnabled = isBitcoinEnabled
+        self.isSolanaEnabled = isSolanaEnabled
+    }
+
+    static let production = UniversalSendReleasePolicy(isBitcoinEnabled: true, isSolanaEnabled: true)
+    #if DEBUG
+        static func compiledForTests(
+            isBitcoinEnabled: Bool,
+            isSolanaEnabled: Bool
+        ) -> UniversalSendReleasePolicy {
+            UniversalSendReleasePolicy(isBitcoinEnabled: isBitcoinEnabled, isSolanaEnabled: isSolanaEnabled)
+        }
+    #endif
+}
+
+enum UniversalSendNetwork: Equatable {
+    case bitcoin
+    case solana
+}
+
+/// Combines the compiled send policy with remembered remote vetoes. Send checks it
+/// when it routes a network and again right before a transfer is signed, so a veto
+/// that arrives while the confirm screen is open still prevents the broadcast.
+struct UniversalSendGate {
+    private let policy: UniversalSendReleasePolicy
+    private let remoteConfig: () -> FeatureToggleConfig
+
+    init(
+        policy: UniversalSendReleasePolicy,
+        remoteConfig: @escaping () -> FeatureToggleConfig = { MultiChainFeaturePolicy.current }
+    ) {
+        self.policy = policy
+        self.remoteConfig = remoteConfig
+    }
+
+    static let production = UniversalSendGate(policy: .production)
+
+    func isEnabled(_ network: UniversalSendNetwork) -> Bool {
+        let config = remoteConfig()
+        switch network {
+        case .bitcoin:
+            return policy.isBitcoinEnabled && config.bitcoinSendEnabled
+        case .solana:
+            return policy.isSolanaEnabled && config.solanaSendEnabled
+        }
+    }
+
+    func requireTransfer(on network: UniversalSendNetwork) throws {
+        guard !isEnabled(network) else {
+            return
+        }
+        switch network {
+        case .bitcoin:
+            throw TransferServiceError.bitcoinSendPaused
+        case .solana:
+            throw TransferServiceError.solanaSendPaused
+        }
+    }
+}
+
 final class SendDepencyContainer {
     private let wallet: MetaAccountModel
     private let operationManager: OperationManagerProtocol
@@ -54,6 +125,7 @@ final class SendDepencyContainer {
     private let tonMnemonicProvider: UniversalWalletMnemonicProviding
     private let tonPendingCoordinator: TonPendingIntentCoordinator?
     private let tonSendReleasePolicy: TonProductionSendReleasePolicy
+    private let universalSendGate: UniversalSendGate
     private var currentDependecies: SendDependencies?
     private var currentDependenciesKey: ChainAssetKey?
     private var cachedDependencies: [ChainAssetKey: SendDependencies] = [:]
@@ -70,7 +142,8 @@ final class SendDepencyContainer {
             tonRemote: tonRemote,
             tonMnemonicProvider: tonMnemonicProvider,
             tonPendingCoordinator: nil,
-            releasePolicy: .production
+            releasePolicy: .production,
+            universalSendGate: .production
         )
     }
 
@@ -81,7 +154,8 @@ final class SendDepencyContainer {
             tonRemote: TonTransferRemoteProtocol? = nil,
             tonMnemonicProvider: UniversalWalletMnemonicProviding = KeychainUniversalWalletMnemonicProvider(),
             tonPendingCoordinator: TonPendingIntentCoordinator = TonPendingIntentCoordinator(),
-            tonSendReleasePolicy: TonProductionSendReleasePolicy
+            tonSendReleasePolicy: TonProductionSendReleasePolicy,
+            universalSendGate: UniversalSendGate = .production
         ) {
             self.init(
                 wallet: wallet,
@@ -89,7 +163,8 @@ final class SendDepencyContainer {
                 tonRemote: tonRemote,
                 tonMnemonicProvider: tonMnemonicProvider,
                 tonPendingCoordinator: tonPendingCoordinator,
-                releasePolicy: tonSendReleasePolicy
+                releasePolicy: tonSendReleasePolicy,
+                universalSendGate: universalSendGate
             )
         }
     #endif
@@ -100,7 +175,8 @@ final class SendDepencyContainer {
         tonRemote: TonTransferRemoteProtocol?,
         tonMnemonicProvider: UniversalWalletMnemonicProviding,
         tonPendingCoordinator: TonPendingIntentCoordinator?,
-        releasePolicy: TonProductionSendReleasePolicy
+        releasePolicy: TonProductionSendReleasePolicy,
+        universalSendGate: UniversalSendGate
     ) {
         self.wallet = wallet
         self.operationManager = operationManager
@@ -108,6 +184,7 @@ final class SendDepencyContainer {
         self.tonMnemonicProvider = tonMnemonicProvider
         self.tonPendingCoordinator = tonPendingCoordinator
         tonSendReleasePolicy = releasePolicy
+        self.universalSendGate = universalSendGate
     }
 
     @MainActor
@@ -117,6 +194,9 @@ final class SendDepencyContainer {
         if chainAsset.chain.isTonCompatibilityChain, !tonSendReleasePolicy.isEnabled, wallet.legacyTonAccount == nil {
             throw UniversalWalletSendRoutingError.tonProductionSendDisabled
         }
+        // A remote Bitcoin/Solana veto is checked here too, before the cache can hand back a
+        // service that was built while sending was still allowed.
+        try requireUniversalSendEnabled(for: chainAsset.chain)
         if isUniversalWalletIroha(chainAsset.chain) {
             throw UniversalWalletSendRoutingError.irohaProductionSendDisabled
         }
@@ -205,11 +285,13 @@ final class SendDepencyContainer {
         }
 
         if isUniversalWalletBitcoin(chainAsset.chain) {
-            return BitcoinTransferService(wallet: wallet, chain: chainAsset.chain)
+            try requireUniversalSendEnabled(for: chainAsset.chain)
+            return BitcoinTransferService(wallet: wallet, chain: chainAsset.chain, sendGate: universalSendGate)
         }
 
         if isUniversalWalletSolana(chainAsset.chain) {
-            return try SolanaTransferService(wallet: wallet, chain: chainAsset.chain)
+            try requireUniversalSendEnabled(for: chainAsset.chain)
+            return try SolanaTransferService(wallet: wallet, chain: chainAsset.chain, sendGate: universalSendGate)
         }
 
         if isUniversalWalletIroha(chainAsset.chain) {
@@ -313,6 +395,15 @@ final class SendDepencyContainer {
         }
 
         throw UniversalWalletSendRoutingError.unsupported(chainId: chainAsset.chain.chainId)
+    }
+
+    private func requireUniversalSendEnabled(for chain: ChainModel) throws {
+        if isUniversalWalletBitcoin(chain), !universalSendGate.isEnabled(.bitcoin) {
+            throw UniversalWalletSendRoutingError.bitcoinSendPaused
+        }
+        if isUniversalWalletSolana(chain), !universalSendGate.isEnabled(.solana) {
+            throw UniversalWalletSendRoutingError.solanaSendPaused
+        }
     }
 
     private func isUniversalWalletBitcoin(_ chain: ChainModel) -> Bool {
