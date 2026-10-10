@@ -1,3 +1,4 @@
+import CoreData
 import CryptoKit
 import XCTest
 @testable import fearless
@@ -57,6 +58,70 @@ final class ProjectResourcesTests: XCTestCase {
         }
         XCTAssertNil(Bundle.main.url(forResource: "chains_v13_20261009", withExtension: "json"))
         XCTAssertNil(Bundle.main.url(forResource: "manifest", withExtension: "json", subdirectory: "HistoricalStoreModels"))
+    }
+
+    func testHistoricalStoreModelsShipExactlyTheLandingModels() throws {
+        // IK-1: only models the release does not otherwise recognise ship in the app.
+        let models = try UpgradeFixtureLoader.historicalStoreModels()
+        let expected = Set(models.filter(\.isAppBundled).map(\.resource))
+        let shipped = Set(
+            (Bundle.main.urls(forResourcesWithExtension: "mom", subdirectory: "HistoricalStoreModels") ?? [])
+                .map { $0.deletingPathExtension().lastPathComponent }
+        )
+
+        XCTAssertFalse(expected.isEmpty)
+        XCTAssertEqual(shipped, expected)
+    }
+
+    func testHistoricalStoreModelsLoadWithTheirManifestIdentity() throws {
+        for model in try UpgradeFixtureLoader.historicalStoreModels() {
+            let fixture = try UpgradeFixtureLoader.fixtureModel(for: model)
+
+            XCTAssertEqual(UpgradeFixtureLoader.schemaDigest(of: fixture), model.digest, model.resource)
+            if #available(iOS 17.0, *) {
+                // Core Data only computes a stable checksum once the model is in use.
+                let coordinator = NSPersistentStoreCoordinator(managedObjectModel: fixture)
+                XCTAssertEqual(fixture.versionChecksum, model.versionChecksum, model.resource)
+                withExtendedLifetime(coordinator) {}
+            }
+
+            guard model.isAppBundled else { continue }
+
+            let url = try XCTUnwrap(
+                Bundle.main.url(forResource: model.resource, withExtension: "mom", subdirectory: "HistoricalStoreModels"),
+                model.resource
+            )
+            let shipped = try XCTUnwrap(NSManagedObjectModel(contentsOf: url), model.resource)
+            XCTAssertEqual(UpgradeFixtureLoader.schemaDigest(of: shipped), model.digest, model.resource)
+        }
+    }
+
+    func testHistoricalFixturesMatchTheModelsTheAppAlreadyBundles() throws {
+        // The offline audit compares against this checkout's sources; this checks
+        // the models the app really resolves (User lineage from shared-features).
+        for model in try UpgradeFixtureLoader.historicalStoreModels() {
+            guard let bundledName = model.matchesBundled else { continue }
+
+            let url = bundledModelURL(named: bundledName, store: model.store)
+            let bundled = try XCTUnwrap(url.flatMap(NSManagedObjectModel.init(contentsOf:)), bundledName)
+
+            XCTAssertEqual(UpgradeFixtureLoader.schemaDigest(of: bundled), model.digest, model.resource)
+        }
+    }
+
+    private func bundledModelURL(named name: String, store: UpgradeFixtureLoader.HistoricalStoreModel.Store) -> URL? {
+        switch store {
+        case .substrate:
+            return SubstrateStorageVersion(rawValue: name)?.modelURL(
+                in: .main,
+                modelDirectory: SubstrateStorageParams.modelDirectory
+            )
+        case .user:
+            return UserStorageVersion(rawValue: name)?.modelURL(
+                in: .main,
+                legacyModelDirectory: UserStorageParams.modelDirectory
+            )
+        }
     }
 
     private func isDirectory(_ url: URL) -> Bool {

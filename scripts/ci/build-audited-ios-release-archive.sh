@@ -176,6 +176,7 @@ IOS_RELEASE_SOURCE_PACKAGES_DIR="${IOS_RELEASE_SOURCE_PACKAGES_DIR:-}" \
   bash "$SCRIPT_DIR/audit-ios-release-identity.sh"
 bash "$REPO_ROOT/scripts/storage/audit-user-storage-compatibility-models.sh"
 bash "$REPO_ROOT/scripts/storage/audit-substrate-storage-compatibility-models.sh"
+bash "$REPO_ROOT/scripts/storage/audit-historical-store-models.sh"
 
 xcodebuild_arguments=(
   -workspace "$REPO_ROOT/fearless.xcworkspace"
