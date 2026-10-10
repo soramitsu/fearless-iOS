@@ -1663,6 +1663,15 @@ class RootTests: XCTestCase {
             ),
             RootFailureMappingScenario(
                 phase: .substrateMigration,
+                error: SubstrateStorageMigrationError.ambiguousStoreVersion(
+                    URL(fileURLWithPath: "/sanitized/SubstrateDataModel.sqlite")
+                ),
+                incidentCode: .substrateCompatibilityMissing,
+                stableCode: "SUBSTRATE_COMPATIBILITY_MISSING",
+                recoveryAction: .installLatestBuild
+            ),
+            RootFailureMappingScenario(
+                phase: .substrateMigration,
                 error: SubstrateStorageMigrationError
                     .stagedStoreRowCountMismatch("sanitized", 1, 0),
                 incidentCode: .substrateIntegrityRejected,

@@ -1246,6 +1246,7 @@ final class RootInteractor {
             if let migrationError = error as? SubstrateStorageMigrationError {
                 switch migrationError {
                 case .unknownStoreVersion,
+                     .ambiguousStoreVersion,
                      .modelUnavailable,
                      .migrationPathUnavailable,
                      .mappingUnavailable:

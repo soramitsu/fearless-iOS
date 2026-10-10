@@ -1424,22 +1424,34 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                 SubstrateStorageParams.databaseName
             )
             let sourceModel = try model(for: sourceVersion)
+            // Historical models predate some of these entities (1.x has no
+            // CDAsset; 0.4.0–1.2.2 has no CDRuntimeMetadataItem either).
+            let sourceEntityNames = Set(sourceModel.entitiesByName.keys)
+            func expectedCount(of entityName: String) -> Int {
+                sourceEntityNames.contains(entityName) ? 1 : 0
+            }
             try createStore(at: caseStoreURL, model: sourceModel) { context in
-                try self.insertRuntimeItem(
-                    identifier: "runtime-\(sourceVersion.rawValue)",
-                    in: context,
-                    model: sourceModel
-                )
-                try self.insertChainStorageItem(
-                    identifier: "storage-\(sourceVersion.rawValue)",
-                    in: context,
-                    model: sourceModel
-                )
-                try self.insertMigrationAsset(
-                    identifier: "asset-\(sourceVersion.rawValue)",
-                    in: context,
-                    model: sourceModel
-                )
+                if sourceEntityNames.contains("CDRuntimeMetadataItem") {
+                    try self.insertRuntimeItem(
+                        identifier: "runtime-\(sourceVersion.rawValue)",
+                        in: context,
+                        model: sourceModel
+                    )
+                }
+                if sourceEntityNames.contains("CDChainStorageItem") {
+                    try self.insertChainStorageItem(
+                        identifier: "storage-\(sourceVersion.rawValue)",
+                        in: context,
+                        model: sourceModel
+                    )
+                }
+                if sourceEntityNames.contains("CDAsset") {
+                    try self.insertMigrationAsset(
+                        identifier: "asset-\(sourceVersion.rawValue)",
+                        in: context,
+                        model: sourceModel
+                    )
+                }
             }
 
             let migrator = makeMigrator(
@@ -1471,7 +1483,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                     at: caseStoreURL,
                     model: targetModel
                 ),
-                1,
+                expectedCount(of: "CDRuntimeMetadataItem"),
                 "\(sourceVersion.rawValue) lost runtime metadata"
             )
             XCTAssertEqual(
@@ -1480,7 +1492,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                     at: caseStoreURL,
                     model: targetModel
                 ),
-                1,
+                expectedCount(of: "CDChainStorageItem"),
                 "\(sourceVersion.rawValue) lost chain storage"
             )
             XCTAssertEqual(
@@ -1489,7 +1501,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                     at: caseStoreURL,
                     model: targetModel
                 ),
-                1,
+                expectedCount(of: "CDAsset"),
                 "\(sourceVersion.rawValue) lost an asset"
             )
         }
@@ -7109,8 +7121,30 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             )
         }
 
+        // Detection evaluates every bundled model, so a test bundle carries
+        // the historical models too.
+        let historicalModelDirectory = bundleURL.appendingPathComponent(
+            SubstrateStorageVersion.historicalModelDirectory,
+            isDirectory: true
+        )
+        try FileManager.default.copyItem(
+            at: try XCTUnwrap(
+                appBundle.url(
+                    forResource: SubstrateStorageVersion.historicalModelDirectory,
+                    withExtension: nil
+                )
+            ),
+            to: historicalModelDirectory
+        )
+
         if let omittedVersion {
-            if !omittedVersion.isCompatibilityResource {
+            if omittedVersion.isHistoricalResource {
+                try FileManager.default.removeItem(
+                    at: historicalModelDirectory.appendingPathComponent(
+                        "\(omittedVersion.rawValue).mom"
+                    )
+                )
+            } else if !omittedVersion.isCompatibilityResource {
                 for fileExtension in ["omo", "mom"] {
                     let omittedModelURL = destinationModelDirectory
                         .appendingPathComponent(
