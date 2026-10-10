@@ -21,11 +21,17 @@ protocol ChainAssetListViewModelFactoryProtocol {
 
 final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtocol {
     internal let assetBalanceFormatterFactory: AssetBalanceFormatterFactoryProtocol
+    private let zeroDefaults: PortfolioZeroDefaultList
+    private let testnets: PortfolioTestnetChainList
 
     init(
-        assetBalanceFormatterFactory: AssetBalanceFormatterFactoryProtocol
+        assetBalanceFormatterFactory: AssetBalanceFormatterFactoryProtocol,
+        zeroDefaults: PortfolioZeroDefaultList = .bundled,
+        testnets: PortfolioTestnetChainList = .bundled
     ) {
         self.assetBalanceFormatterFactory = assetBalanceFormatterFactory
+        self.zeroDefaults = zeroDefaults
+        self.testnets = testnets
     }
 
     func buildViewModel(
@@ -52,10 +58,20 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             wallet: wallet,
             search: nil
         )
+        let visibility = PortfolioVisibilityContext(
+            wallet: wallet,
+            accountInfos: accountInfos,
+            networkFilter: networkFilter,
+            zeroDefaults: zeroDefaults,
+            testnets: testnets
+        )
+        let placements = Dictionary(
+            sectionChainAssets.map { ($0.chainAssetId, visibility.placement(for: $0)) },
+            uniquingKeysWith: { first, _ in first }
+        )
         let enabledChainAssets = portfolioAssets(
             from: displayedChainAssets,
-            accountInfos: accountInfos,
-            wallet: wallet
+            placements: placements
         )
 
         let chainAssetCellModels: [ChainAccountBalanceCellViewModel] = enabledChainAssets.compactMap { chainAsset in
@@ -81,16 +97,15 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             sectionChainAssets: sectionChainAssets,
             catalogChainAssets: chainAssets,
             accountInfos: accountInfos,
+            placements: placements,
+            visibility: visibility,
             wallet: wallet,
             locale: locale
         )
 
-        let isColdBoot = chainAssets.allSatisfy {
-            AssetVisibilityPreferenceStore.preference(
-                walletId: wallet.metaId,
-                assetKey: $0.assetKey
-            ) == .auto
-        }
+        // Nothing is stored for Auto assets, so "cold" means no balance has
+        // arrived yet rather than no preference written.
+        let isColdBoot = !accountInfos.values.contains { $0 != nil }
         let shouldRunManageAssetAnimate = shouldRunManageAssetAnimate && !isColdBoot
 
         let displayState: AssetListState = createDisplayState(
@@ -115,21 +130,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         _ chainAsset: ChainAsset,
         wallet: MetaAccountModel
     ) -> Bool {
-        guard chainAsset.asset.isUtility else {
-            return false
-        }
-
-        let isAppOwned = UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) ==
-            UniversalWalletRegistry.bitcoinMainnet ||
-            UniversalWalletChainAccountSupport.chainId(
-                chainAsset.chain.chainId,
-                matches: UniversalWalletRegistry.taira.chainId
-            )
-
-        return isAppOwned && !UniversalWalletChainAccountSupport.hasValidDedicatedAccount(
-            in: wallet,
-            for: chainAsset.chain.chainId
-        )
+        PortfolioVisibilityContext.offersAccountSetup(chainAsset, wallet: wallet)
     }
 
     private func isTaira(_ chain: ChainModel) -> Bool {
@@ -141,44 +142,21 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
 
     private func portfolioAssets(
         from chainAssets: [ChainAsset],
-        accountInfos: [ChainAssetKey: AccountInfo?],
-        wallet: MetaAccountModel
+        placements: [ChainAssetId: PortfolioPlacement]
     ) -> [ChainAsset] {
-        chainAssets.filter { chainAsset in
-            let preference = AssetVisibilityPreferenceStore.preference(
-                walletId: wallet.metaId,
-                assetKey: chainAsset.assetKey
-            )
-            guard preference != .hidden else {
-                return false
-            }
+        let isShadowMode = MultiChainFeaturePolicy.current.assetDiscoveryShadowMode
 
-            if isAccountlessAppOwnedChain(chainAsset, wallet: wallet) {
+        return chainAssets.filter { chainAsset in
+            switch placements[chainAsset.chainAssetId] {
+            case .visible:
                 return true
-            }
-
-            guard let account = wallet.fetch(for: chainAsset.chain.accountRequest()) else {
-                // Keep app-owned utility assets discoverable while this wallet
-                // still needs its ecosystem-specific account. Row actions are
-                // routed to the dedicated mnemonic import flow by the presenter.
+            case .detected:
+                // Shadow mode keeps unverified Auto holdings out of the list;
+                // an explicit Show still lists them (placement `.visible`).
+                return !isShadowMode
+            case .hidden, .zeroCollapsed, .none:
                 return false
             }
-
-            let accountInfo = accountInfos[chainAsset.uniqueKey(accountId: account.accountId)] ?? nil
-            let balance = getBalance(for: chainAsset, accountInfo: accountInfo)
-            let isPinnedDefault = chainAsset.asset.isUtility && (
-                chainAsset.chain.rank != nil ||
-                    wallet.favouriteChainIds.contains(chainAsset.chain.chainId)
-            )
-            let isShadowedDetection = MultiChainFeaturePolicy.current.assetDiscoveryShadowMode &&
-                preference == .auto &&
-                AssetTrustResolver.metadataTrust(for: chainAsset).trust != .verified
-
-            guard !isShadowedDetection else {
-                return false
-            }
-
-            return balance > .zero || isPinnedDefault
         }
         .sorted {
             ($0.chain.name, $0.asset.symbolUppercased, $0.identifier) <
@@ -191,6 +169,8 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         sectionChainAssets: [ChainAsset],
         catalogChainAssets: [ChainAsset],
         accountInfos: [ChainAssetKey: AccountInfo?],
+        placements: [ChainAssetId: PortfolioPlacement],
+        visibility: PortfolioVisibilityContext,
         wallet: MetaAccountModel,
         locale: Locale
     ) -> [AssetNetworkSectionViewModel] {
@@ -216,20 +196,17 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             }
             let detectedAssetKeys = Set(detectedCells.map { $0.chainAsset.assetKey })
             let visibleCells = cells.filter { !detectedAssetKeys.contains($0.chainAsset.assetKey) }
-            let hasPositiveHolding = (catalogByChain[chainId] ?? []).contains { chainAsset in
+            // A testnet header stays out of the default list like its rows.
+            let hidesNetwork = visibility.hidesNetworkByDefault(chain)
+            let hasPositiveHolding = !hidesNetwork && (catalogByChain[chainId] ?? []).contains { chainAsset in
                 let accountInfo = wallet.fetch(for: chain.accountRequest()).flatMap { account in
                     accountInfos[chainAsset.uniqueKey(accountId: account.accountId)] ?? nil
                 }
                 return getBalance(for: chainAsset, accountInfo: accountInfo) > .zero
             }
-            let hasPinnedDefault = sectionAssets.contains {
-                $0.asset.isUtility && (
-                    $0.chain.rank != nil ||
-                        wallet.favouriteChainIds.contains($0.chain.chainId)
-                )
-            }
+            let hasDefaultRow = sectionAssets.contains { placements[$0.chainAssetId] == .visible }
 
-            guard cells.isNotEmpty || hasPositiveHolding || hasPinnedDefault else {
+            guard cells.isNotEmpty || hasPositiveHolding || hasDefaultRow else {
                 return nil
             }
             let subtotal = (catalogByChain[chainId] ?? []).reduce(Decimal.zero) { result, chainAsset in

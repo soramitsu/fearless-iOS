@@ -461,15 +461,14 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
         includeTestnets: Bool = false,
         trigger: AssetDiscoveryTrigger
     ) async -> MetaAccountModel {
-        let result = await assetDiscoveryService.scan(
+        // Scans update balances, not presentation intent: zero rows follow
+        // PortfolioVisibilityPolicy, and a positive unverified holding stays
+        // `.auto` in Detected assets until the user chooses Show or Hide.
+        _ = await assetDiscoveryService.scan(
             wallet: scannedWallet,
             chains: chains,
             includeTestnets: includeTestnets,
             trigger: trigger
-        )
-        updateCurrentWallet(
-            with: result.accountInfosByChain,
-            wallet: scannedWallet
         )
         return scannedWallet
     }
@@ -546,11 +545,29 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
         guard catalog.isComplete else {
             throw AssetDiscoveryChainCatalogError.incomplete
         }
-        AssetVisibilityPreferenceStore.migrateLegacyHides(
+        let migratedAssetKeys = AssetVisibilityPreferenceStore.migrateLegacyHides(
             wallet: wallet,
             chainAssets: catalog.chainAssets,
             catalogIsComplete: true
         )
+        let repairedAssetKeys = AssetVisibilityPreferenceStore.repairAutoShownTestnets(
+            walletId: wallet.metaId,
+            chainAssets: catalog.chainAssets + UniversalWalletRegistry.appOwnedProductionChains.flatMap(\.chainAssets)
+        )
+        if let assetKey = (migratedAssetKeys + repairedAssetKeys).first {
+            // The portfolio rebuilds every row from the store, so one event
+            // per wallet refreshes it.
+            eventCenter.notify(
+                with: AssetVisibilityPreferenceChangedEvent(
+                    walletId: wallet.metaId,
+                    assetKey: assetKey,
+                    preference: AssetVisibilityPreferenceStore.preference(
+                        walletId: wallet.metaId,
+                        assetKey: assetKey
+                    )
+                )
+            )
+        }
         return catalog
     }
 
@@ -563,58 +580,10 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
     }
 
     private func finishDiscovery(wallet: MetaAccountModel) {
-        // Discovery only updates canonical visibility preferences and remote
-        // balance caches. Re-saving its captured wallet can overwrite a newer
-        // account migration (notably the asynchronously provisioned BTC key).
+        // Discovery only updates remote balance caches. Re-saving its captured
+        // wallet can overwrite a newer account migration (notably the
+        // asynchronously provisioned BTC key).
         markAsMigrated(wallet)
-    }
-
-    private func updateCurrentWallet(
-        with resultMap: [ChainModel: [ChainAssetId: AccountInfo?]],
-        wallet: MetaAccountModel
-    ) {
-        // Scans update balances, not presentation intent. In particular, a
-        // positive unverified holding must remain `.auto` in Detected assets
-        // until the user explicitly chooses Show or Hide.
-        let chains = resultMap.keys.map { $0 }
-        setDefaultVisibilitiesIfNeeded(chains: chains, wallet: wallet)
-    }
-
-    private func setDefaultVisibilitiesIfNeeded(
-        chains: [ChainModel],
-        wallet: MetaAccountModel
-    ) {
-        let chainAssets: [ChainAsset] = chains
-            .map { $0.chainAssets }
-            .reduce([], +)
-        chainAssets.forEach { chainAsset in
-            let isPinnedNative = chainAsset.chain.rank != nil && chainAsset.asset.isUtility
-            let isSoraNexusXor = chainAsset.asset.isUtility
-                && chainAsset.asset.symbol.caseInsensitiveCompare("XOR") == .orderedSame
-                && chainAsset.chain.name.lowercased().contains("sora")
-                && chainAsset.chain.name.lowercased().contains("nexus")
-
-            guard isPinnedNative || isSoraNexusXor,
-                  AssetVisibilityPreferenceStore.preference(
-                      walletId: wallet.metaId,
-                      assetKey: chainAsset.assetKey
-                  ) == .auto else {
-                return
-            }
-
-            AssetVisibilityPreferenceStore.setPreference(
-                .shown,
-                walletId: wallet.metaId,
-                assetKey: chainAsset.assetKey
-            )
-            eventCenter.notify(
-                with: AssetVisibilityPreferenceChangedEvent(
-                    walletId: wallet.metaId,
-                    assetKey: chainAsset.assetKey,
-                    preference: .shown
-                )
-            )
-        }
     }
 
     private func markAsMigrated(_ wallet: MetaAccountModel) {
@@ -650,8 +619,17 @@ struct AssetVisibilityPreferenceChangedEvent: EventProtocol, Equatable {
 
 enum AssetVisibilityPreferenceStore {
     private static let prefix = "asset.presentation.explicit.hidden"
+    /// Marker of the first AssetKey migration (TestFlight 2026.9.x builds).
     private static let migrationPrefix = "asset.presentation.asset_key.migrated"
+    private static let migrationV2Prefix = "asset.presentation.asset_key.migrated.v2"
+    private static let testnetShownRepairPrefix = "asset.presentation.testnet_shown_repair.v1"
+    /// Assets App Store 4.0.4 hid automatically while they held nothing.
+    private static let legacyZeroHiddenPrefix = "asset.presentation.legacy_zero_hidden"
+    /// Explicit Hidden preferences carried over from 4.0.4 TON wallets, so the
+    /// portfolio can say "Hidden in previous version".
+    private static let hiddenInPreviousVersionPrefix = "asset.presentation.hidden_in_previous_version"
     private static let migrationLock = NSLock()
+    private static let legacyHintsLock = NSLock()
 
     static func setExplicitlyHidden(
         _ hidden: Bool,
@@ -743,11 +721,14 @@ enum AssetVisibilityPreferenceStore {
         assetKey: AssetKey,
         userDefaults: UserDefaults = .standard
     ) {
-        let storageKey = key(walletId: walletId, assetKey: assetKey)
-        if preference == .auto {
-            userDefaults.removeObject(forKey: storageKey)
-        } else {
-            userDefaults.set(preference.rawValue, forKey: storageKey)
+        writePreference(preference, walletId: walletId, assetKey: assetKey, userDefaults: userDefaults)
+
+        // Any choice the user makes here, "Reset to automatic" included,
+        // replaces what the previous version recorded for the asset.
+        legacyHintsLock.lock()
+        defer { legacyHintsLock.unlock() }
+        for hintPrefix in [legacyZeroHiddenPrefix, hiddenInPreviousVersionPrefix] {
+            remove([assetKey], from: hintPrefix, walletId: walletId, userDefaults: userDefaults)
         }
     }
 
@@ -786,49 +767,201 @@ enum AssetVisibilityPreferenceStore {
         return .auto
     }
 
+    static func legacyZeroHidden(
+        walletId: String,
+        userDefaults: UserDefaults = .standard
+    ) -> AssetKeySet {
+        let identifiers = storedIdentifiers(legacyZeroHiddenPrefix, walletId: walletId, userDefaults: userDefaults)
+        return AssetKeySet(identifiers: identifiers)
+    }
+
+    static func isLegacyZeroHidden(
+        walletId: String,
+        assetKey: AssetKey,
+        userDefaults: UserDefaults = .standard
+    ) -> Bool {
+        legacyZeroHidden(walletId: walletId, userDefaults: userDefaults).contains(assetKey)
+    }
+
+    /// Explicit Hidden preferences the migration carried over from a 4.0.4 TON
+    /// wallet and the user has not changed since.
+    static func hiddenInPreviousVersion(
+        walletId: String,
+        userDefaults: UserDefaults = .standard
+    ) -> AssetKeySet {
+        let identifiers = storedIdentifiers(
+            hiddenInPreviousVersionPrefix,
+            walletId: walletId,
+            userDefaults: userDefaults
+        )
+        return AssetKeySet(identifiers: identifiers)
+    }
+
+    /// Maps the App Store 4.0.4 rows (`wallet.assetsVisibility`, never modified)
+    /// onto AssetKey preferences once per wallet after a complete catalog read,
+    /// and returns the asset keys whose presentation changed. 4.0.4 rewrote
+    /// `hidden = isZero` on every scan of a regular wallet, so a regular hide
+    /// only means "held nothing then": Auto plus a hide-while-zero hint. TON
+    /// wallets listed every row not hidden, so their hides stay explicit Hidden.
+    @discardableResult
     static func migrateLegacyHides(
         wallet: MetaAccountModel,
         chainAssets: [ChainAsset],
         catalogIsComplete: Bool,
         userDefaults: UserDefaults = .standard
-    ) {
+    ) -> [AssetKey] {
         guard catalogIsComplete else {
-            return
+            return []
         }
 
         migrationLock.lock()
         defer { migrationLock.unlock() }
 
-        let migrationKey = [migrationPrefix, wallet.metaId].joined(separator: ":")
+        let walletId = wallet.metaId
+        let migrationKey = [migrationV2Prefix, walletId].joined(separator: ":")
         guard !userDefaults.bool(forKey: migrationKey) else {
+            return []
+        }
+
+        let index = LegacyVisibilityIndex(chainAssets: chainAssets)
+        var changed: [AssetKey] = []
+
+        // The first migration turned every legacy row into an explicit choice,
+        // so funded assets that 4.0.4 had hidden at zero stayed hidden. Undo
+        // exactly what it wrote and nobody changed since; choices made later,
+        // on these or any other assets, stay.
+        if userDefaults.bool(forKey: [migrationPrefix, walletId].joined(separator: ":")) {
+            for (assetKey, written) in index.firstMigrationPreferences(for: wallet.assetsVisibility)
+                where preference(walletId: walletId, assetKey: assetKey, userDefaults: userDefaults) == written {
+                writePreference(.auto, walletId: walletId, assetKey: assetKey, userDefaults: userDefaults)
+                changed.append(assetKey)
+            }
+        }
+
+        let isLegacyTonWallet = wallet.legacyTonAccount != nil && wallet.substratePublicKey == nil
+        // Only Auto assets take the legacy mapping: a choice made in this
+        // version before the migration ran always wins.
+        let legacyHidden = index.hiddenAssetKeys(
+            for: wallet.assetsVisibility,
+            allowsBroadMatches: !isLegacyTonWallet
+        ).filter {
+            preference(walletId: walletId, assetKey: $0, userDefaults: userDefaults) == .auto
+        }
+
+        if isLegacyTonWallet {
+            for assetKey in legacyHidden {
+                writePreference(.hidden, walletId: walletId, assetKey: assetKey, userDefaults: userDefaults)
+            }
+        }
+
+        legacyHintsLock.lock()
+        insert(
+            legacyHidden,
+            into: isLegacyTonWallet ? hiddenInPreviousVersionPrefix : legacyZeroHiddenPrefix,
+            walletId: walletId,
+            userDefaults: userDefaults
+        )
+        legacyHintsLock.unlock()
+
+        userDefaults.set(true, forKey: migrationKey)
+
+        var seen = Set<AssetKey>()
+        return (changed + legacyHidden).filter { seen.insert($0).inserted }
+    }
+
+    /// TestFlight builds wrote Shown for the utility asset of every ranked
+    /// network, Taira Testnet included. Testnet values go back to Auto once per
+    /// wallet; mainnet ones cannot be told apart from choices and stay.
+    @discardableResult
+    static func repairAutoShownTestnets(
+        walletId: String,
+        chainAssets: [ChainAsset],
+        testnets: PortfolioTestnetChainList = .bundled,
+        userDefaults: UserDefaults = .standard
+    ) -> [AssetKey] {
+        migrationLock.lock()
+        defer { migrationLock.unlock() }
+
+        let repairKey = [testnetShownRepairPrefix, walletId].joined(separator: ":")
+        guard !userDefaults.bool(forKey: repairKey) else {
+            return []
+        }
+
+        var seen = Set<AssetKey>()
+        let repaired = chainAssets
+            .filter { testnets.isTestnet($0.chain) && $0.chain.rank != nil && $0.asset.isUtility }
+            .map(\.assetKey)
+            .filter { seen.insert($0).inserted }
+            .filter { preference(walletId: walletId, assetKey: $0, userDefaults: userDefaults) == .shown }
+
+        for assetKey in repaired {
+            writePreference(.auto, walletId: walletId, assetKey: assetKey, userDefaults: userDefaults)
+        }
+        userDefaults.set(true, forKey: repairKey)
+        return repaired
+    }
+
+    static func storageIdentifier(for assetKey: AssetKey) -> String {
+        [assetKey.ecosystem, assetKey.chainId, assetKey.assetId].joined(separator: ":")
+    }
+
+    private static func writePreference(
+        _ preference: AssetPreference,
+        walletId: String,
+        assetKey: AssetKey,
+        userDefaults: UserDefaults
+    ) {
+        let storageKey = key(walletId: walletId, assetKey: assetKey)
+        if preference == .auto {
+            userDefaults.removeObject(forKey: storageKey)
+        } else {
+            userDefaults.set(preference.rawValue, forKey: storageKey)
+        }
+    }
+
+    private static func storedIdentifiers(
+        _ hintPrefix: String,
+        walletId: String,
+        userDefaults: UserDefaults
+    ) -> Set<String> {
+        Set(userDefaults.stringArray(forKey: [hintPrefix, walletId].joined(separator: ":")) ?? [])
+    }
+
+    /// Caller holds `legacyHintsLock`.
+    private static func insert(
+        _ assetKeys: [AssetKey],
+        into hintPrefix: String,
+        walletId: String,
+        userDefaults: UserDefaults
+    ) {
+        guard !assetKeys.isEmpty else {
             return
         }
 
-        wallet.assetsVisibility.forEach { visibility in
-            // Take one immutable snapshot of every canonical asset represented
-            // by the legacy row/group. Once the marker below is written, assets
-            // discovered later never consult the legacy identifier again.
-            let candidates = chainAssets.filter {
-                $0.identifier == visibility.assetId ||
-                    $0.asset.id.caseInsensitiveCompare(visibility.assetId) == .orderedSame ||
-                    $0.asset.canonicalAssetId.caseInsensitiveCompare(visibility.assetId) == .orderedSame ||
-                    $0.asset.symbol.caseInsensitiveCompare(visibility.assetId) == .orderedSame ||
-                    $0.asset.name.caseInsensitiveCompare(visibility.assetId) == .orderedSame
-            }
+        let identifiers = storedIdentifiers(hintPrefix, walletId: walletId, userDefaults: userDefaults)
+            .union(assetKeys.map(storageIdentifier(for:)))
+        userDefaults.set(identifiers.sorted(), forKey: [hintPrefix, walletId].joined(separator: ":"))
+    }
 
-            Dictionary(grouping: candidates, by: \.assetKey)
-                .compactMapValues(\.first)
-                .values
-                .forEach {
-                    setPreference(
-                        visibility.hidden ? .hidden : .shown,
-                        walletId: wallet.metaId,
-                        assetKey: $0.assetKey,
-                        userDefaults: userDefaults
-                    )
-                }
+    /// Caller holds `legacyHintsLock`.
+    private static func remove(
+        _ assetKeys: [AssetKey],
+        from hintPrefix: String,
+        walletId: String,
+        userDefaults: UserDefaults
+    ) {
+        let stored = storedIdentifiers(hintPrefix, walletId: walletId, userDefaults: userDefaults)
+        let identifiers = stored.subtracting(assetKeys.map(storageIdentifier(for:)))
+        guard identifiers.count != stored.count else {
+            return
         }
-        userDefaults.set(true, forKey: migrationKey)
+
+        let storageKey = [hintPrefix, walletId].joined(separator: ":")
+        if identifiers.isEmpty {
+            userDefaults.removeObject(forKey: storageKey)
+        } else {
+            userDefaults.set(identifiers.sorted(), forKey: storageKey)
+        }
     }
 
     private static func key(walletId: String, assetId: String) -> String {
