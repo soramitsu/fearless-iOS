@@ -74,19 +74,5 @@
         <string>era</string>
       </dict>
     </dict>
-    <key>verification.rejected.screen.attempts.left</key>
-    <dict>
-      <key>NSStringLocalizedFormatKey</key>
-      <string>%#@format@</string>
-      <key>format</key>
-      <dict>
-        <key>NSStringFormatSpecTypeKey</key>
-        <string>NSStringPluralRuleType</string>
-        <key>NSStringFormatValueTypeKey</key>
-        <string>li</string>
-        <key>other</key>
-        <string>Bạn còn %li lần thử KYC miễn phí nữa</string>
-      </dict>
-    </dict>
   </dict>
 </plist>
