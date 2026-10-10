@@ -558,6 +558,18 @@ mutate_plist "$SIGNED_ENTITLEMENTS" \
   'value["com.apple.security.application-groups"] = ["group.com.walletconnect.sdk"]'
 expect_failure replaced-walletconnect-group "signed entitlements or embedded distribution profile"
 
+# WalletConnect sessions, pairings and keys from earlier releases are moved into
+# this group on first launch. A build without it would strand them.
+prepare_case missing-walletconnect-group
+mutate_plist "$SIGNED_ENTITLEMENTS" \
+  'del value["com.apple.security.application-groups"]'
+expect_failure missing-walletconnect-group "signed entitlements or embedded distribution profile"
+
+prepare_case profile-missing-walletconnect-group
+mutate_plist "$PROFILE" \
+  'del value["Entitlements"]["com.apple.security.application-groups"]'
+expect_failure profile-missing-walletconnect-group "signed entitlements or embedded distribution profile"
+
 prepare_case unexpected-signed-keychain-group
 mutate_plist "$SIGNED_ENTITLEMENTS" \
   'value["keychain-access-groups"] = ["group.jp.co.soramitsu.fearlesswallet"]'
@@ -669,4 +681,4 @@ assert_contains "only in the explicit test harness" "$CASE_DIR/stderr"
 printf '%s\n' "[ios-signed-release-audit-test] PASS (rejected): override without harness"
 
 printf '%s\n' \
-  "[ios-signed-release-audit-test] PASS: 1 positive + 58 negative/adversarial contracts"
+  "[ios-signed-release-audit-test] PASS: 1 positive + 60 negative/adversarial contracts"

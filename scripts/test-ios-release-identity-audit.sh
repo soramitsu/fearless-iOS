@@ -284,6 +284,12 @@ mutate_entitlements \
   "$wrong_group"
 run_reject wrong-group run_audit "$settings" "$scheme" "$wrong_group"
 
+missing_group="$FIXTURES/missing-group.entitlements"
+mutate_entitlements \
+  'del(.["com.apple.security.application-groups"])' \
+  "$missing_group"
+run_reject missing-group run_audit "$settings" "$scheme" "$missing_group"
+
 keychain_group="$FIXTURES/keychain-group.entitlements"
 mutate_entitlements \
   '.["keychain-access-groups"] = ["group.jp.co.soramitsu.fearlesswallet"]' \
