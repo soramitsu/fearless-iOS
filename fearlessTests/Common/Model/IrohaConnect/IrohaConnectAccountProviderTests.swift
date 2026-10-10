@@ -36,47 +36,51 @@ final class IrohaConnectAccountProviderTests: XCTestCase {
         XCTAssertFalse(loadedPrivateMaterial)
     }
 
-    func testSignProducesVerifiableEd25519Signature() throws {
-        let seed = Data(repeating: 9, count: 32)
-        let key = try Curve25519.Signing.PrivateKey(rawRepresentation: seed)
-        let descriptor = IrohaConnectAccountDescriptor(
-            walletName: "Sakura",
-            accountID: "iroha-account",
-            publicKey: key.publicKey.rawRepresentation
-        )
-        let provider = KeychainIrohaConnectAccountProvider {
-            (descriptor, key.rawRepresentation)
+    // Signing is compiled off in production (IOSUX-1); these tests keep the
+    // signing path itself covered for when the safe design re-enables it.
+    #if DEBUG
+        func testSignProducesVerifiableEd25519Signature() throws {
+            let seed = Data(repeating: 9, count: 32)
+            let key = try Curve25519.Signing.PrivateKey(rawRepresentation: seed)
+            let descriptor = IrohaConnectAccountDescriptor(
+                walletName: "Sakura",
+                accountID: "iroha-account",
+                publicKey: key.publicKey.rawRepresentation
+            )
+            let provider = KeychainIrohaConnectAccountProvider(policy: .enabledForTests) {
+                (descriptor, key.rawRepresentation)
+            }
+            let message = Data("canonical Uranai contract call".utf8)
+
+            let signature = try provider.sign(message, for: descriptor)
+
+            let verifier = try Curve25519.Signing.PublicKey(rawRepresentation: descriptor.publicKey)
+            XCTAssertTrue(verifier.isValidSignature(signature, for: message))
+            XCTAssertEqual(key.rawRepresentation, seed)
+            XCTAssertEqual(key.publicKey.rawRepresentation, descriptor.publicKey)
         }
-        let message = Data("canonical Uranai contract call".utf8)
 
-        let signature = try provider.sign(message, for: descriptor)
+        func testSignRejectsAccountChangedAfterApproval() throws {
+            let key = try Curve25519.Signing.PrivateKey(rawRepresentation: Data(repeating: 11, count: 32))
+            let descriptor = IrohaConnectAccountDescriptor(
+                walletName: "Sakura",
+                accountID: "iroha-account",
+                publicKey: key.publicKey.rawRepresentation
+            )
+            let provider = KeychainIrohaConnectAccountProvider(policy: .enabledForTests) {
+                (descriptor, key.rawRepresentation)
+            }
+            let changed = IrohaConnectAccountDescriptor(
+                walletName: descriptor.walletName,
+                accountID: "different-account",
+                publicKey: descriptor.publicKey
+            )
 
-        let verifier = try Curve25519.Signing.PublicKey(rawRepresentation: descriptor.publicKey)
-        XCTAssertTrue(verifier.isValidSignature(signature, for: message))
-        XCTAssertEqual(key.rawRepresentation, seed)
-        XCTAssertEqual(key.publicKey.rawRepresentation, descriptor.publicKey)
-    }
-
-    func testSignRejectsAccountChangedAfterApproval() throws {
-        let key = try Curve25519.Signing.PrivateKey(rawRepresentation: Data(repeating: 11, count: 32))
-        let descriptor = IrohaConnectAccountDescriptor(
-            walletName: "Sakura",
-            accountID: "iroha-account",
-            publicKey: key.publicKey.rawRepresentation
-        )
-        let provider = KeychainIrohaConnectAccountProvider {
-            (descriptor, key.rawRepresentation)
+            XCTAssertThrowsError(try provider.sign(Data([1]), for: changed)) { error in
+                XCTAssertEqual(error as? IrohaConnectAccountProviderError, .accountMismatch)
+            }
         }
-        let changed = IrohaConnectAccountDescriptor(
-            walletName: descriptor.walletName,
-            accountID: "different-account",
-            publicKey: descriptor.publicKey
-        )
-
-        XCTAssertThrowsError(try provider.sign(Data([1]), for: changed)) { error in
-            XCTAssertEqual(error as? IrohaConnectAccountProviderError, .accountMismatch)
-        }
-    }
+    #endif
 }
 
 final class IrohaConnectPromptTests: XCTestCase {

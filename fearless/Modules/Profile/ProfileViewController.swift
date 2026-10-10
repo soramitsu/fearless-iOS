@@ -53,7 +53,9 @@ final class ProfileViewController: UIViewController, ViewHolder {
             case .networksAssets:
                 return [.networkAssets]
             case .connections:
-                return [.walletConnect, .tonConnect, .irohaConnect]
+                return IrohaConnectReleasePolicy.production.isEnabled
+                    ? [.walletConnect, .tonConnect, .irohaConnect]
+                    : [.walletConnect, .tonConnect]
             case .security:
                 return [.changePincode, .biometry]
             case .preferences:

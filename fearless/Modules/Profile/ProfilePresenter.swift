@@ -11,6 +11,7 @@ final class ProfilePresenter {
     private let settings: SettingsManagerProtocol
     private let viewModelFactory: ProfileViewModelFactoryProtocol
     private let eventCenter: EventCenter
+    private let irohaConnectPolicy: IrohaConnectReleasePolicy
 
     private var selectedWallet: MetaAccountModel?
     private var selectedCurrency: Currency?
@@ -24,7 +25,8 @@ final class ProfilePresenter {
         logger: LoggerProtocol,
         settings: SettingsManagerProtocol,
         eventCenter: EventCenter,
-        localizationManager: LocalizationManagerProtocol
+        localizationManager: LocalizationManagerProtocol,
+        irohaConnectPolicy: IrohaConnectReleasePolicy = .production
     ) {
         self.viewModelFactory = viewModelFactory
         self.interactor = interactor
@@ -32,6 +34,7 @@ final class ProfilePresenter {
         self.logger = logger
         self.settings = settings
         self.eventCenter = eventCenter
+        self.irohaConnectPolicy = irohaConnectPolicy
         self.localizationManager = localizationManager
 
         self.eventCenter.add(
@@ -107,6 +110,7 @@ extension ProfilePresenter: ProfilePresenterProtocol {
             }
             wireframe.showTonConnectCapability(from: view, hasTonAccount: hasTonAccount)
         case .irohaConnect:
+            guard irohaConnectPolicy.isEnabled else { return }
             wireframe.showIrohaConnect(from: view)
         }
     }

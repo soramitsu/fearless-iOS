@@ -1,4 +1,5 @@
 import CryptoKit
+import SoraFoundation
 import UIKit
 
 struct IrohaConnectPrompt: Equatable {
@@ -322,7 +323,12 @@ final class IrohaConnectPromptViewController: UIViewController, ControllerBacked
             makeDetailRow(label: "APP CLAIM", value: prompt.appName),
             makeDetailRow(label: "NETWORK", value: prompt.networkName),
             makeDetailRow(label: "ACCOUNT", value: IrohaConnectPrompt.shortenedAccountID(prompt.accountID)),
-            makeDetailRow(label: "PERMISSION", value: "Sign Uranai contract calls only")
+            // Never truncated: the caveat is the point of this row.
+            makeDetailRow(
+                label: "PERMISSION",
+                value: "Signs data supplied by this app. Fearless can't decode it.",
+                numberOfLines: 0
+            )
         ]
 
         if let appURL = prompt.appURL {
@@ -339,13 +345,13 @@ final class IrohaConnectPromptViewController: UIViewController, ControllerBacked
         return rows
     }
 
-    private func makeDetailRow(label: String, value: String) -> UIView {
+    private func makeDetailRow(label: String, value: String, numberOfLines: Int = 2) -> UIView {
         let key = makeLabel(text: label, style: .caption2, weight: .semibold)
         key.textColor = UIColor.white.withAlphaComponent(0.48)
         key.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         let detail = makeLabel(text: value, style: .subheadline, weight: .medium)
-        detail.numberOfLines = 2
+        detail.numberOfLines = numberOfLines
         detail.textAlignment = .right
 
         let row = UIStackView(arrangedSubviews: [key, detail])
@@ -464,8 +470,9 @@ final class IrohaConnectLandingViewController: UIViewController, ControllerBacke
         pasteButton.configuration?.baseBackgroundColor = UIColor.white.withAlphaComponent(0.1)
 
         let safety = UILabel()
-        safety.text = "Fearless accepts only the canonical Taira endpoint and Uranai’s scoped " +
-            "contract-signing permission. Private keys remain in Keychain-backed wallet storage."
+        safety.text = "Fearless accepts only the canonical Taira endpoint. Signature requests carry data " +
+            "Fearless can't decode, so approve only requests you started. " +
+            "Private keys remain in Keychain-backed wallet storage."
         safety.textColor = UIColor.white.withAlphaComponent(0.52)
         safety.textAlignment = .center
         safety.numberOfLines = 0
@@ -517,5 +524,69 @@ final class IrohaConnectLandingViewController: UIViewController, ControllerBacke
 
     @objc private func close() {
         onClose?()
+    }
+}
+
+/// Tells the user that an IrohaConnect link or QR code was ignored because the
+/// feature is off in this version. It uses the standard Fearless sheet without a
+/// warning icon (nothing went wrong), and closes with its Close button, the close
+/// mark, a tap outside, or a swipe down. The info variant of the sheet is not
+/// used because it renders no buttons at all.
+final class IrohaConnectUnavailableNoticePresenter: IrohaConnectUnavailableNoticePresenting {
+    private let topViewController: () -> UIViewController?
+    private let isApplicationActive: () -> Bool
+    private weak var noticeController: UIViewController?
+
+    init(
+        topViewController: @escaping () -> UIViewController? = { UIApplication.topViewController() },
+        isApplicationActive: @escaping () -> Bool = { UIApplication.shared.applicationState == .active }
+    ) {
+        self.topViewController = topViewController
+        self.isApplicationActive = isApplicationActive
+    }
+
+    var isPresentingNotice: Bool {
+        noticeController?.presentingViewController != nil
+    }
+
+    func presentUnavailableNotice() -> Bool {
+        guard isApplicationActive(), let presenter = topViewController() else {
+            return false
+        }
+
+        let controller = SheetAletViewController(
+            viewModel: Self.makeViewModel(locale: LocalizationManager.shared.selectedLocale)
+        )
+        controller.modalPresentationStyle = .custom
+        controller.modalTransitioningFactory = ModalSheetBlurPresentationFactory(configuration: .fearlessBlur)
+        presenter.present(controller, animated: true)
+
+        // UIKit refuses the presentation when the presenter is already presenting
+        // or mid-transition; report that so the coordinator keeps it pending.
+        guard controller.presentingViewController != nil else {
+            return false
+        }
+
+        noticeController = controller
+        return true
+    }
+
+    static func makeViewModel(locale: Locale) -> SheetAlertPresentableViewModel {
+        SheetAlertPresentableViewModel(
+            title: NSLocalizedString(
+                "irohaconnect.unavailable.title",
+                value: "IrohaConnect isn't available in this version",
+                comment: ""
+            ),
+            message: NSLocalizedString(
+                "irohaconnect.unavailable.message",
+                value: "Fearless didn't connect to the app and nothing was signed. " +
+                    "You can keep using your wallet as usual.",
+                comment: ""
+            ),
+            actions: [],
+            closeAction: R.string.localizable.commonClose(preferredLanguages: locale.rLanguages),
+            icon: nil
+        )
     }
 }
