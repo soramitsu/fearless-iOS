@@ -95,7 +95,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>This App needs Camera Permission to scan QR code</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>This app require the access to Microphone to pass KYC</string>
+	<string>Fearless Wallet does not use the microphone.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>sora-Bold.otf</string>
