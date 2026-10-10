@@ -1252,3 +1252,6 @@ belongs to the right network";
 "portfolio.balance.update_failed" = "Balance update failed";
 "portfolio.balance.outdated" = "Balances may be outdated";
 "portfolio.balance.not_loaded" = "Balances not loaded";
+
+/* Opens the current wallet address in its network explorer when history cannot be loaded. */
+"wallet.transaction.history.view.explorer" = "View on explorer";

@@ -1248,3 +1248,5 @@ Euro cash";
 "portfolio.balance.update_failed" = "Не удалось обновить балансы";
 "portfolio.balance.outdated" = "Балансы могут быть устаревшими";
 "portfolio.balance.not_loaded" = "Балансы не загружены";
+
+"wallet.transaction.history.view.explorer" = "Открыть в обозревателе блоков";
