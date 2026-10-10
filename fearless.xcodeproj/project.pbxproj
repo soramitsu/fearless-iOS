@@ -3310,6 +3310,7 @@
 		F717412793637A5DB8822D01 /* AppStore404ProvenanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F342087720683DFC7A48B7B /* AppStore404ProvenanceTests.swift */; };
 		A5090600A1C0000000000002 /* AlchemyHistoryOperationFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5090600A1C0000000000001 /* AlchemyHistoryOperationFactoryTests.swift */; };
 		02BFDF245724236F801AC98B /* RetiredSoraCardDataCleanupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFFF55023CFA198499247216 /* RetiredSoraCardDataCleanupTests.swift */; };
+		46BCF969912A279E6D20B6FD /* RetiredSoraCardResourcesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AD335804676168C727E862F /* RetiredSoraCardResourcesTests.swift */; };
 		62AC3C6E4FC6E9C772757D9A /* RetiredSoraCardDataCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14E598D8005233BC46EA2AB5 /* RetiredSoraCardDataCleanup.swift */; };
 /* End PBXBuildFile section */
 
@@ -6668,6 +6669,7 @@
 		A5090600A1C0000000000001 /* AlchemyHistoryOperationFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearlessTests/AlchemyHistoryOperationFactoryTests.swift; sourceTree = SOURCE_ROOT; };
 		14E598D8005233BC46EA2AB5 /* RetiredSoraCardDataCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetiredSoraCardDataCleanup.swift; sourceTree = "<group>"; };
 		CFFF55023CFA198499247216 /* RetiredSoraCardDataCleanupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetiredSoraCardDataCleanupTests.swift; sourceTree = "<group>"; };
+		5AD335804676168C727E862F /* RetiredSoraCardResourcesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetiredSoraCardResourcesTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -9557,6 +9559,7 @@
 				F10BA9E7374A8C7EFEB52B88 /* ReleaseUpgradeMatrixTests.swift */,
 				92B20ABE522A23A08E238CB7 /* Support */,
 				CFFF55023CFA198499247216 /* RetiredSoraCardDataCleanupTests.swift */,
+				5AD335804676168C727E862F /* RetiredSoraCardResourcesTests.swift */,
 			);
 			path = Migration;
 			sourceTree = "<group>";
@@ -20236,6 +20239,7 @@
 				E0A2D17E31592A00676F3445 /* WalletConnectSessionContinuityTests.swift in Sources */,
 				CD58C269EF909D96E1D20823 /* SendGateContinuityTests.swift in Sources */,
 				02BFDF245724236F801AC98B /* RetiredSoraCardDataCleanupTests.swift in Sources */,
+				46BCF969912A279E6D20B6FD /* RetiredSoraCardResourcesTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
