@@ -2,6 +2,8 @@
 set -euo pipefail
 
 # Selects a concrete iOS simulator UDID suitable for xcodebuild test.
+# When several runtimes have a matching device, the newest iOS runtime wins,
+# so a machine that still keeps old runtimes does not test on the oldest one.
 # If no available iPhone simulator exists and ALLOW_CREATE=1 (default),
 # attempts to create one from an available iOS runtime/device type.
 #
@@ -23,38 +25,56 @@ log() {
   echo "${LOG_PREFIX} $*" >&2
 }
 
-pick_udid_by_pattern() {
-  local pattern="$1"
-  xcrun simctl list devices available | awk -v pattern="$pattern" '
-    $0 ~ pattern {
-      if (match($0, /[A-Fa-f0-9-]{36}/)) {
-        print substr($0, RSTART, RLENGTH)
-        exit
-      }
-    }
-  '
-}
-
-pick_udid_by_exact_name() {
-  local target_name="$1"
-  xcrun simctl list devices available | awk -v target="$target_name" '
+# Prints the UDID of the first device whose name matches, taken from the
+# newest iOS runtime section of `simctl list devices available`.
+#   $1  exact | pattern
+#   $2  exact device name, or an awk regular expression matched against the line
+pick_newest_runtime_udid() {
+  local mode="$1"
+  local target="$2"
+  xcrun simctl list devices available | awk -v mode="$mode" -v target="$target" '
     function trim(s) {
       sub(/^[[:space:]]+/, "", s)
       sub(/[[:space:]]+$/, "", s)
       return s
     }
-    {
-      if (match($0, /\([A-Fa-f0-9-]{36}\)/)) {
-        udid = substr($0, RSTART + 1, RLENGTH - 2)
-        name = substr($0, 1, RSTART - 1)
-        name = trim(name)
-        if (name == target) {
-          print udid
-          exit
-        }
+    function version_key(version,    parts, n, i, key) {
+      n = split(version, parts, /\./)
+      key = ""
+      for (i = 1; i <= 4; i++) {
+        key = key sprintf("%06d", (i <= n ? parts[i] + 0 : 0))
+      }
+      return key
+    }
+    /^-- / {
+      runtime_key = ""
+      if (match($0, /^-- iOS [0-9][0-9.]* --/)) {
+        version = substr($0, 8, RLENGTH - 10)
+        runtime_key = version_key(version)
+      }
+      next
+    }
+    runtime_key != "" && match($0, /\([A-Fa-f0-9-]{36}\)/) {
+      udid = substr($0, RSTART + 1, RLENGTH - 2)
+      name = trim(substr($0, 1, RSTART - 1))
+      matched = (mode == "exact") ? (name == target) : ($0 ~ target)
+      if (matched && (best == "" || runtime_key > best_key)) {
+        best = udid
+        best_key = runtime_key
       }
     }
+    END {
+      if (best != "") print best
+    }
   '
+}
+
+pick_udid_by_pattern() {
+  pick_newest_runtime_udid pattern "$1"
+}
+
+pick_udid_by_exact_name() {
+  pick_newest_runtime_udid exact "$1"
 }
 
 pick_any_iphone_udid() {

@@ -102,6 +102,7 @@ else
   exit 1
 fi
 
+bash "$WORKSPACE_DIR/scripts/test-select-simulator.sh"
 SIM_UDID_RAW="$(
   LOG_PREFIX="[run-pr]" PREFERRED_NAME="iPhone 16" ALLOW_CREATE=1 BOOT_SIMULATOR=0 \
     "$WORKSPACE_DIR/scripts/ci/select-simulator.sh"
