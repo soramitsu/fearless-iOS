@@ -1139,6 +1139,7 @@
 "wallet.history.title_v1.9.0" = "历史";
 "wallet.manage.assets" = "管理资产";
 "wallet.managment.select.wallet.title" = "选择您的钱包";
+"wallet.name.unnamed" = "未命名钱包";
 "wallet.options.delete" = "删除钱包";
 "wallet.options.details" = "钱包详情";
 "wallet.options.export" = "导出钱包";

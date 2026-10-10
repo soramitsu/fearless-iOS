@@ -1138,6 +1138,7 @@ operations will appear here";
 "wallet.history.title_v1.9.0" = "History";
 "wallet.manage.assets" = "Manage assets";
 "wallet.managment.select.wallet.title" = "Select your wallet";
+"wallet.name.unnamed" = "Unnamed wallet";
 "wallet.options.delete" = "Delete Wallet";
 "wallet.options.details" = "Wallet Details";
 "wallet.options.export" = "Export Wallet";

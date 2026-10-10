@@ -1141,6 +1141,7 @@ sẽ xuất hiện ở đây";
 "wallet.history.title_v1.9.0" = "Lịch sử";
 "wallet.manage.assets" = "Quản lý tài sản";
 "wallet.managment.select.wallet.title" = "Chọn ví của bạn";
+"wallet.name.unnamed" = "Ví chưa đặt tên";
 "wallet.options.delete" = "Xóa ví";
 "wallet.options.details" = "Chi tiết Ví";
 "wallet.options.export" = "Xuất Ví";

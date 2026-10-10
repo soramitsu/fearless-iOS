@@ -1129,6 +1129,7 @@
 "wallet.history.title_v1.9.0" = "履歴";
 "wallet.manage.assets" = "アセットの管理";
 "wallet.managment.select.wallet.title" = "ウォレットを選択";
+"wallet.name.unnamed" = "名前のないウォレット";
 "wallet.options.delete" = "ウォレットを削除";
 "wallet.options.details" = "ウォレットの詳細";
 "wallet.options.export" = "ウォレットをエクスポート";

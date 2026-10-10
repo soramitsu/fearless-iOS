@@ -1087,6 +1087,7 @@ as operações aparecerão aqui";
 "wallet.history.title_v1.9.0" = "Histórico";
 "wallet.manage.assets" = "Gerir ativos";
 "wallet.managment.select.wallet.title" = "Selecione sua carteira";
+"wallet.name.unnamed" = "Carteira sem nome";
 "wallet.options.delete" = "Deletar carteira";
 "wallet.options.details" = "Detalhes da carteira";
 "wallet.options.export" = "Exportar carteira";

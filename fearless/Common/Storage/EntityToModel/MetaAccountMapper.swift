@@ -1,6 +1,7 @@
 import Foundation
 import RobinHood
 import CoreData
+import SoraFoundation
 import SSFModels
 #if canImport(SSFAccountManagmentStorage)
     import SSFAccountManagmentStorage
@@ -28,6 +29,22 @@ final class MetaAccountMapper {
 
     typealias DataProviderModel = MetaAccountModel
     typealias CoreDataEntity = CDMetaAccount
+
+    private let fallbackName: () -> String
+
+    init(fallbackName: @escaping () -> String = MetaAccountMapper.localizedFallbackName) {
+        self.fallbackName = fallbackName
+    }
+
+    static func localizedFallbackName() -> String {
+        R.string.localizable.walletNameUnnamed(
+            preferredLanguages: LocalizationManager.shared.selectedLocale.rLanguages
+        )
+    }
+
+    private static func isBlank(_ name: String) -> Bool {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 }
 
 extension MetaAccountMapper: CoreDataMapperProtocol {
@@ -60,11 +77,15 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
             let metaId = entity.metaId,
             !metaId.isEmpty,
             metaId == metaId.trimmingCharacters(in: .whitespacesAndNewlines),
-            let name = entity.name,
-            !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let storedName = entity.name
         else {
             throw MetaAccountMapperError.invalidWalletRecord
         }
+
+        // Earlier releases accepted whitespace-only names. Such a wallet is still
+        // the user's wallet: show it under a localized fallback instead of hiding
+        // it. Non-blank names are kept verbatim, and nothing is written on read.
+        let name = Self.isBlank(storedName) ? fallbackName() : storedName
 
         let substrateAccountId: Data?
         let substratePublicKey: Data?
@@ -285,10 +306,11 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
         using context: NSManagedObjectContext,
         replaceChildrenExactly: Bool
     ) throws {
-        guard (model.substrateAccountId == nil) == (model.substratePublicKey == nil),
-              (model.ethereumAddress == nil) == (model.ethereumPublicKey == nil) else {
+        guard (model.substrateAccountId == nil) == (model.substratePublicKey == nil) else {
             throw MetaAccountMapperError.invalidWalletRecord
         }
+        let ethereumColumns = try persistedEthereumColumns(for: model, in: entity)
+        let name = persistedName(for: model.name, in: entity)
         if model.substrateAccountId == nil, model.substratePublicKey == nil,
            model.legacyTonAccount == nil {
             guard let publicKey = model.ethereumPublicKey,
@@ -306,7 +328,7 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
         try validateStoredChainAccountsBeforeMutation(storedChainAccounts)
 
         entity.metaId = model.metaId
-        entity.name = model.name
+        entity.name = name
         entity.substrateAccountId = model.substrateAccountId?.toHex()
         if model.substrateAccountId != nil {
             entity.substrateCryptoType = Int16(bitPattern: UInt16(model.substrateCryptoType))
@@ -315,8 +337,8 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
             model.legacyTonAccount, in: entity, replaceExactly: replaceChildrenExactly
         )
         entity.substratePublicKey = model.substratePublicKey
-        entity.ethereumPublicKey = model.ethereumPublicKey
-        entity.ethereumAddress = model.ethereumAddress?.toHex()
+        entity.ethereumPublicKey = ethereumColumns.publicKey
+        entity.ethereumAddress = ethereumColumns.address
         entity.assetKeysOrder = model.assetKeysOrder as? NSArray
         entity.canExportEthereumMnemonic = model.canExportEthereumMnemonic
         entity.unusedChainIds = model.unusedChainIds as? NSArray
@@ -398,6 +420,53 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
                 entity.setValue(nil, forKey: column)
             }
         }
+    }
+
+    /// Earlier releases could store only one half of the Ethereum pair. Such a wallet
+    /// must stay saveable for unrelated edits such as a rename, so a save may carry
+    /// exactly the stored half, which is then kept byte for byte. A save never
+    /// introduces or changes a partial pair, and the missing half is never derived:
+    /// that could show a receive address the app cannot sign for.
+    private func persistedEthereumColumns(
+        for model: DataProviderModel, in entity: CoreDataEntity
+    ) throws -> (address: String?, publicKey: Data?) {
+        guard (model.ethereumAddress == nil) != (model.ethereumPublicKey == nil) else {
+            return (model.ethereumAddress?.toHex(), model.ethereumPublicKey)
+        }
+        guard entity.metaId != nil, entity.metaId == model.metaId else {
+            throw MetaAccountMapperError.invalidWalletRecord
+        }
+
+        let storedAddress: Data?
+        if let storedAddressHex = entity.ethereumAddress {
+            guard let address = try? Data(hexStringSSF: storedAddressHex) else {
+                throw MetaAccountMapperError.invalidWalletRecord
+            }
+            storedAddress = address
+        } else {
+            storedAddress = nil
+        }
+
+        guard model.ethereumAddress == storedAddress,
+              model.ethereumPublicKey == entity.ethereumPublicKey else {
+            throw MetaAccountMapperError.invalidWalletRecord
+        }
+
+        return (entity.ethereumAddress, entity.ethereumPublicKey)
+    }
+
+    /// A blank stored name is presented with the localized fallback. Saving that
+    /// presentation back would pin one language into the record, so an unchanged
+    /// fallback keeps the stored name. Any other name is persisted.
+    private func persistedName(for name: String, in entity: CoreDataEntity) -> String {
+        guard entity.metaId != nil,
+              let storedName = entity.name,
+              Self.isBlank(storedName),
+              name == fallbackName() else {
+            return name
+        }
+
+        return storedName
     }
 
     private func replaceVisibilityRows(

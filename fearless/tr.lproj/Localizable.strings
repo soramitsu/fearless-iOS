@@ -1138,6 +1138,7 @@ burada görünecektir";
 "wallet.history.title_v1.9.0" = "Geçmiş";
 "wallet.manage.assets" = "Varlıkları yönetin";
 "wallet.managment.select.wallet.title" = "Cüzdanınızı seçin";
+"wallet.name.unnamed" = "Adsız cüzdan";
 "wallet.options.delete" = "Cüzdanı Sil";
 "wallet.options.details" = "Cüzdan Detayları";
 "wallet.options.export" = "Cüzdanı Dışa Aktar";

@@ -1123,6 +1123,7 @@ akan muncul di sini";
 "wallet.history.title_v1.9.0" = "Riwayat";
 "wallet.manage.assets" = "Kelola aset";
 "wallet.managment.select.wallet.title" = "Pilih dompetmu";
+"wallet.name.unnamed" = "Dompet tanpa nama";
 "wallet.options.delete" = "Hapus dompet";
 "wallet.options.details" = "Detail dompet";
 "wallet.options.export" = "Ekspor dompet";

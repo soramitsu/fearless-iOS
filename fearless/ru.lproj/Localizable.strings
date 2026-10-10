@@ -1141,6 +1141,7 @@ Euro cash";
 "wallet.history.title_v1.9.0" = "История";
 "wallet.manage.assets" = "Управление активами";
 "wallet.managment.select.wallet.title" = "Select your wallet";
+"wallet.name.unnamed" = "Кошелёк без названия";
 "wallet.options.delete" = "Удалить кошелек";
 "wallet.options.details" = "Детали кошелька";
 "wallet.options.export" = "Экспортировать кошелек";
