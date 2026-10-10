@@ -70,4 +70,6 @@ cross-platform template and its checker live in the workspace root:
 
 `FeatureToggleKillSwitchDecodingTests`, `UniversalSendReleasePolicyTests`,
 `SendDependencyGateTests`, `SendDependencyErrorSurfacingTests` and `FeatureToggleProviderTests`
-in the `fearless.tests` scheme.
+in the `fearless.tests` scheme. `SendLocalChainE2ETests` proves the same gate with the real send
+code on local `bitcoind -regtest` and `solana-test-validator` chains
+(`docs/local-chain-send-tests.md`).
