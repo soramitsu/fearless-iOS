@@ -720,7 +720,6 @@
 "profile.logout.title" = "登出";
 "profile.network.title" = "网路";
 "profile.pincode.change.title" = "更改PIN码";
-"profile.soracard.title" = "SORA卡";
 "profile.title" = "设置";
 "profile.wallets.title" = "钱包";
 "receive.note.text" = "注意：这是一个Polkadot和Kusama钱包。请只从Polkadot和Kusama区块链发送资产。";
@@ -774,13 +773,6 @@
 "sora.bridge.amount.less.fee" = "您尝试转账的金额不足以支付%s网络上的交易费用。尽管交易无法完成，您仍将在Sora网络上被收取费用。";
 "sora.bridge.low.amaunt.polkadot.alert" = "目前，为了确保稳定性和安全性，跨链最低金额为1.1 DOT。感谢您的理解。";
 "sora.bridge.low.amount.alert" = "目前，为了确保SORA网络的稳定性和安全性，跨链桥转账的最低金额为0.05 KSM。感谢您的理解。";
-"sora.card.status.failure.text" = "KYC已终止或以其他方式失败。";
-"sora.card.status.failure.title" = "验证失败";
-"sora.card.status.pending.title" = "验证正在进行中";
-"sora.card.status.rejected.text" = "您的申请未通过。要了解更多关于失败原因的信息，请阅读以下附加说明。";
-"sora.card.status.rejected.title" = "验证被拒绝";
-"sora.card.status.success.text" = "您的KYC验证已成功，我们正在准备发送给您SORA卡！";
-"sora.card.status.success.title" = "验证成功！";
 "sr25519.selection.subtitle" = "sr25519（推荐）";
 "sr25519.selection.title" = "施诺克尔";
 "stacking.stash.account" = "存储账户";
@@ -1075,13 +1067,6 @@
 "tabbar.crowdloan.title" = "众贷";
 "tabbar.crowdloan.title_v1.9.0" = "众贷";
 "tabbar.settings.title" = "设置";
-"terms.and.conditions.accept.and.continue" = "接受并继续";
-"terms.and.conditions.description" = "我们希望您了解SORA卡服务的工作原理，以及谁需要您的详细信息和为什么。审阅这些政策将有助于您放心地继续使用该应用程序。";
-"terms.and.conditions.general.terms" = "使用条款";
-"terms.and.conditions.privacy.policy" = "隐私政策";
-"terms.and.conditions.sora.community.alert.main" = "SORA社区不会收集您的任何个人数据，";
-"terms.and.conditions.sora.community.alert.secondary" = "但是要获得SORA卡和IBAN账户，您需要通过一家发卡机构进行KYC验证。";
-"terms.and.conditions.title" = "条款与条件";
 "tranaction.history.others.tab.title" = "其他";
 "transaction.detail.date" = "日期";
 "transaction.detail.status" = "状态";
@@ -1111,7 +1096,6 @@
 "validator.info.min.stake.alert.text" = "活跃提名人中的最低质押金额为%s。要获得奖励,您需要质押更多。";
 "validator.info.min.stake.among.active.nominators.text" = "活跃提名人的最低质押";
 "validators.list.empty.message" = "未找到验证人";
-"verify.phone.number.title" = "验证您的电话号码";
 "vesting.claim.disclaimer.text" = "由于每个平行链的独特归属计划，我们的应用无法显示可认领的锁定代币数量。请注意，如果预计金额微不足道且与涉及的交易费用相当，发起认领可能是不切实际的。要全面了解您的锁定余额，请咨询Subscan区块浏览器。我们敦促您仔细评估信息，并根据自己的判断继续操作。";
 "vesting.claim.disclaimer.title" = "关于代币申领的重要通知：";
 "vesting.locked.title" = "归属锁定";

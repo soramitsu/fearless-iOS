@@ -78,7 +78,7 @@ class AuditTests(unittest.TestCase):
 
     def test_valid_preflight_allows_empty_source_plist_and_optional_settings(self):
         result = A.audit(self.root)
-        self.assertEqual(44, len(result['fields']))
+        self.assertEqual(32, len(result['fields']))
         self.assertEqual(len(A.REQUIRED), sum(f['required'] for f in result['fields'].values()))
         self.assertTrue(all(not row['present'] and row['sha256'] is None for name, row in result['fields'].items() if name not in A.REQUIRED))
         encoded = json.dumps(result)
@@ -108,6 +108,12 @@ class AuditTests(unittest.TestCase):
         source = (REPO / 'fearless/Common/Helpers/EthereumNodeFetching.swift').read_text()
         self.assertNotIn('EthereumNodesApiKeys', source)
         self.assertNotIn('appendingPathComponent', source)
+
+    def test_retired_sora_card_paywings_and_x1_settings_are_not_in_the_schema(self):
+        retired = ('SoraCardCIKeys.', 'PayWingsCIKeys.', 'XOneCIKeys.')
+        self.assertEqual([], [name for name in SCHEMA if name.startswith(retired)])
+        self.assertFalse(any(name.startswith(retired) for name in A.REQUIRED))
+        self.assertTrue({'MoonPayCIKeys.secretKey', 'MoonPayCIKeys.testSecretKey', 'MoonPayCIKeys.publicKey'} <= set(SCHEMA))
 
     def test_dwellir_is_optional_with_catalog_connection_fallback(self):
         field = 'DwellirNodeApiKey.dwellirApiKey'

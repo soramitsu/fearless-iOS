@@ -3309,6 +3309,8 @@
 		F55CE496E412929DAFAD4F0E /* LegacyVisibilityMigrationV2Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E9A742138600DB5752EE190 /* LegacyVisibilityMigrationV2Tests.swift */; };
 		F717412793637A5DB8822D01 /* AppStore404ProvenanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F342087720683DFC7A48B7B /* AppStore404ProvenanceTests.swift */; };
 		A5090600A1C0000000000002 /* AlchemyHistoryOperationFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5090600A1C0000000000001 /* AlchemyHistoryOperationFactoryTests.swift */; };
+		02BFDF245724236F801AC98B /* RetiredSoraCardDataCleanupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFFF55023CFA198499247216 /* RetiredSoraCardDataCleanupTests.swift */; };
+		62AC3C6E4FC6E9C772757D9A /* RetiredSoraCardDataCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14E598D8005233BC46EA2AB5 /* RetiredSoraCardDataCleanup.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -6664,6 +6666,8 @@
 		FC68058BE5582EDE376EAD4B /* LegacySettingsCarryOverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacySettingsCarryOverTests.swift; sourceTree = "<group>"; };
 		FF8C80578A762EA4085334B4 /* RetainedDataRestoreViewLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetainedDataRestoreViewLayout.swift; sourceTree = "<group>"; };
 		A5090600A1C0000000000001 /* AlchemyHistoryOperationFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearlessTests/AlchemyHistoryOperationFactoryTests.swift; sourceTree = SOURCE_ROOT; };
+		14E598D8005233BC46EA2AB5 /* RetiredSoraCardDataCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetiredSoraCardDataCleanup.swift; sourceTree = "<group>"; };
+		CFFF55023CFA198499247216 /* RetiredSoraCardDataCleanupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetiredSoraCardDataCleanupTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -9552,6 +9556,7 @@
 				039D1072F32DF8D9F5FC606A /* RetainedSubstrateContactSalvageTests.swift */,
 				F10BA9E7374A8C7EFEB52B88 /* ReleaseUpgradeMatrixTests.swift */,
 				92B20ABE522A23A08E238CB7 /* Support */,
+				CFFF55023CFA198499247216 /* RetiredSoraCardDataCleanupTests.swift */,
 			);
 			path = Migration;
 			sourceTree = "<group>";
@@ -15556,6 +15561,7 @@
 				FACD42962A5BE811009975AA /* Migrating.swift */,
 				EDF06E69FEA8D8D9E7B31BC3 /* RetainedStoreSetAside.swift */,
 				3B9AA8C3591236E76EC3678C /* RetainedSubstrateContactSalvage.swift */,
+				14E598D8005233BC46EA2AB5 /* RetiredSoraCardDataCleanup.swift */,
 			);
 			path = Migration;
 			sourceTree = "<group>";
@@ -19925,6 +19931,7 @@
 				711C4F31D49B74679A10476B /* FWGlow.swift in Sources */,
 				5FA842F158E934BF010C362F /* FWNeuView.swift in Sources */,
 				4F4874C35612CFE970D14CBB /* UIFont+FW.swift in Sources */,
+				62AC3C6E4FC6E9C772757D9A /* RetiredSoraCardDataCleanup.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -20228,6 +20235,7 @@
 				134E7A7698377A35072C4D02 /* LegacyAssetVisibilityUpgradeTests.swift in Sources */,
 				E0A2D17E31592A00676F3445 /* WalletConnectSessionContinuityTests.swift in Sources */,
 				CD58C269EF909D96E1D20823 /* SendGateContinuityTests.swift in Sources */,
+				02BFDF245724236F801AC98B /* RetiredSoraCardDataCleanupTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

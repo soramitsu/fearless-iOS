@@ -30,7 +30,7 @@ REQUIRED = frozenset({
 # keys remain in the generated schema for compatibility but are not needed by
 # Etherscan V2 history. Rejected OKLink credentials are omitted;
 # replacement history providers and explicit explorer recovery handle its catalog routes.
-# These, Debug credentials and optional partner/card integrations may be empty.
+# These, Debug credentials and optional partner integrations may be empty.
 # No generated setting may contain a nonempty placeholder.
 PLACEHOLDER = re.compile(
     r'^(?:true|false|yes|no|nil|null|none|undefined|0|1|todo|tbd|dummy|placeholder|'
