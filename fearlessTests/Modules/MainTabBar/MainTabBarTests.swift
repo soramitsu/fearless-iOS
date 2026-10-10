@@ -534,9 +534,10 @@ final class MainTabBarTests: XCTestCase {
 
     func testTouchTargetTracksMiddleButtonInWindow() throws {
         let sizes = [CGSize(width: 320, height: 568), CGSize(width: 393, height: 852), CGSize(width: 430, height: 932)]
+        let scene = try hostAppWindowScene()
         for size in sizes {
             let (viewController, _) = makeViewController()
-            let window = host(viewController, in: CGRect(origin: .zero, size: size))
+            let window = host(viewController, in: CGRect(origin: .zero, size: size), scene: scene)
             defer {
                 window.isHidden = true
                 window.rootViewController = nil
@@ -600,8 +601,9 @@ final class MainTabBarTests: XCTestCase {
     }
 
     func testTouchTargetHiddenWhenTabBarHidden() throws {
+        let scene = try hostAppWindowScene()
         let (viewController, _) = makeViewController(embeddingInNavigation: true)
-        let window = host(viewController, in: CGRect(x: 0, y: 0, width: 393, height: 852))
+        let window = host(viewController, in: CGRect(x: 0, y: 0, width: 393, height: 852), scene: scene)
         defer {
             window.isHidden = true
             window.rootViewController = nil
@@ -637,10 +639,7 @@ final class MainTabBarTests: XCTestCase {
     }
 
     func testAnimatedPushThatHidesTabBarKeepsBottomTouchesOnPushedScreen() throws {
-        // Animations only finish in a window that belongs to the host app's scene.
-        let scene = try XCTUnwrap(
-            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        )
+        let scene = try hostAppWindowScene()
         let (viewController, _) = makeViewController(embeddingInNavigation: true)
         let window = host(viewController, in: CGRect(x: 0, y: 0, width: 393, height: 852), scene: scene)
         defer {
@@ -3395,6 +3394,16 @@ final class MainTabBarTests: XCTestCase {
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
         viewController.view.layoutIfNeeded()
         return window
+    }
+
+    private func hostAppWindowScene() throws -> UIWindowScene {
+        // Only a window in the host app's scene gets UIKit's own layout and
+        // transition passes on every supported iOS version. On iOS 18 a
+        // scene-less window never moves the target after a resize and never
+        // shows a pushed screen, even without animation.
+        try XCTUnwrap(
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        )
     }
 
     private func waitForTransition(of navigationController: UINavigationController, in window: UIWindow) {

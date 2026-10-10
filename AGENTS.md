@@ -47,6 +47,7 @@ CI note
 - Naming: mirror the class under test, e.g., `AccountRepositoryTests.swift`; test methods `testX_whenY_thenZ`.
 - Coverage: maintain/raise coverage for changed code.
 - New code policy: whenever you add a function, add at least one unit test covering it.
+- UIKit layout and hit-testing changes (for example `MainTabBar`): run the tests on the newest iOS runtime and on one runtime older than iOS 26 (for example iOS 18.x), because the deployment target is iOS 15.0. Host test windows in the app's `UIWindowScene`; a scene-less `UIWindow` gets no UIKit layout or transition passes on iOS 18.
 
 ## Commit & Pull Requests
 - Commits: concise, imperative subjects; reference issues (`#123`). Conventional Commit prefixes (`feat:`, `fix:`, `refactor:`) encouraged.
