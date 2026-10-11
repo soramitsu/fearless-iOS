@@ -22,6 +22,23 @@ struct TonUnknownOutcomeRecoveryModel: Equatable {
     }
 }
 
+/// A Bitcoin transaction ID as the wallet computed it. Only the exact 64 lowercase hex
+/// characters are shown or copied, so a malformed value can never dress up an alert.
+struct BitcoinUnresolvedTransferModel: Equatable {
+    let txid: String
+
+    init?(txid: String) {
+        guard txid.utf8.count == 64,
+              txid.utf8.allSatisfy({ byte in
+                  (48 ... 57).contains(byte) || (97 ... 102).contains(byte)
+              })
+        else {
+            return nil
+        }
+        self.txid = txid
+    }
+}
+
 struct SendLoadingCollector {
     var feeReady: Bool = false
     var balanceReady: Bool = false
@@ -67,6 +84,9 @@ final class WalletSendConfirmPresenter {
     private var pendingTonFeePresentation: BigUInt?
     private var confirmingTonFeePresentation: BigUInt?
     private var viewModelGeneration: UInt64 = 0
+    private var isPresentingSendUnavailable = false
+    private var isAwaitingBitcoinRequote = false
+    private var bitcoinFeeRateSatPerVbyte: Double?
 
     private var loadingCollector = SendLoadingCollector()
     private var priceData: PriceData? {
@@ -253,7 +273,29 @@ final class WalletSendConfirmPresenter {
                 )
             }?
             .value(for: selectedLocale)
-        feeViewModel = viewModel
+        feeViewModel = viewModel.map { withBitcoinFeeRate($0) }
+    }
+
+    /// "0.00000282 BTC · 2 sat/vB": a Bitcoin fee is shown with the rate of the exact quote,
+    /// which is what decides how fast it confirms.
+    private func withBitcoinFeeRate(_ viewModel: BalanceViewModelProtocol) -> BalanceViewModelProtocol {
+        guard isBitcoinTransfer, let rate = bitcoinFeeRateSatPerVbyte else {
+            return viewModel
+        }
+        return BalanceViewModel(
+            amount: "\(viewModel.amount) · \(Self.formatFeeRate(rate, locale: selectedLocale))",
+            price: viewModel.price
+        )
+    }
+
+    static func formatFeeRate(_ satPerVbyte: Double, locale: Locale) -> String {
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = satPerVbyte < 10 ? 2 : 0
+        let value = formatter.string(from: NSNumber(value: satPerVbyte)) ?? String(satPerVbyte)
+        return "\(value) sat/vB"
     }
 
     private func buildBalanceViewModelFactory(
@@ -413,6 +455,389 @@ final class WalletSendConfirmPresenter {
         return true
     }
 
+    private enum BitcoinRecoveryChoice {
+        case close
+        case retry
+        case replace
+    }
+
+    private var isBitcoinTransfer: Bool {
+        UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) != nil
+    }
+
+    private func bitcoinCopyAction(_ recovery: BitcoinUnresolvedTransferModel) -> SheetAlertPresentableAction {
+        SheetAlertPresentableAction(
+            title: recoveryLocalizedString(
+                key: "bitcoin.transfer.copy_txid",
+                fallback: "Copy transaction ID"
+            )
+        ) {
+            UIPasteboard.general.string = recovery.txid
+        }
+    }
+
+    /// The signed transaction may be with the network. Retrying sends those same bytes again,
+    /// which can only ever be the one payment.
+    private func presentBitcoinUnknownOutcome(txid: String) -> Bool {
+        guard let recovery = BitcoinUnresolvedTransferModel(txid: txid) else {
+            return false
+        }
+
+        var choice = BitcoinRecoveryChoice.close
+        let retryAction = SheetAlertPresentableAction(
+            title: recoveryLocalizedString(
+                key: "bitcoin.transfer.unknown.retry",
+                fallback: "Retry sending"
+            ),
+            style: .pinkBackgroundWhiteText
+        ) {
+            choice = .retry
+        }
+        let messageTemplate = recoveryLocalizedString(
+            key: "bitcoin.transfer.unknown.message",
+            fallback: "The Bitcoin network may have accepted this transfer. Don't send it again from " +
+                "another wallet or app. Fearless kept the signed transaction: retrying sends that same " +
+                "transaction, so it can't pay twice.\n%@"
+        )
+        let viewModel = SheetAlertPresentableViewModel(
+            title: recoveryLocalizedString(
+                key: "bitcoin.transfer.unknown.title",
+                fallback: "Transfer status is unknown"
+            ),
+            message: String(format: messageTemplate, locale: selectedLocale, recovery.txid),
+            actions: [retryAction, bitcoinCopyAction(recovery)],
+            closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
+            dismissCompletion: { [weak self] in
+                if choice == .retry {
+                    self?.retryUnresolvedBitcoinTransfer(recovery)
+                }
+            },
+            icon: R.image.iconWarningBig()
+        )
+        wireframe.present(viewModel: viewModel, from: view)
+        return true
+    }
+
+    /// An earlier transfer is still unresolved, so this one was not built. The user either
+    /// retries the earlier one or replaces it; a replacement spends the same coins.
+    private func presentBitcoinPriorTransferUnresolved(txid: String) -> Bool {
+        guard let recovery = BitcoinUnresolvedTransferModel(txid: txid) else {
+            return false
+        }
+
+        var choice = BitcoinRecoveryChoice.close
+        let retryAction = SheetAlertPresentableAction(
+            title: recoveryLocalizedString(
+                key: "bitcoin.transfer.prior_unresolved.retry",
+                fallback: "Retry the earlier transfer"
+            ),
+            style: .pinkBackgroundWhiteText
+        ) {
+            choice = .retry
+        }
+        let replaceAction = SheetAlertPresentableAction(
+            title: recoveryLocalizedString(
+                key: "bitcoin.transfer.prior_unresolved.replace",
+                fallback: "Replace it with this transfer"
+            )
+        ) {
+            choice = .replace
+        }
+        let messageTemplate = recoveryLocalizedString(
+            key: "bitcoin.transfer.prior_unresolved.message",
+            fallback: "Fearless couldn't confirm whether your earlier Bitcoin transfer was sent, so this " +
+                "one was not sent. Retry the earlier transfer, or replace it with this one. A replacement " +
+                "spends the same coins, so only one of the two can ever be confirmed.\n%@"
+        )
+        let viewModel = SheetAlertPresentableViewModel(
+            title: recoveryLocalizedString(
+                key: "bitcoin.transfer.prior_unresolved.title",
+                fallback: "An earlier transfer is unresolved"
+            ),
+            message: String(format: messageTemplate, locale: selectedLocale, recovery.txid),
+            actions: [retryAction, replaceAction, bitcoinCopyAction(recovery)],
+            closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
+            dismissCompletion: { [weak self] in
+                switch choice {
+                case .retry:
+                    self?.retryUnresolvedBitcoinTransfer(recovery)
+                case .replace:
+                    self?.replaceUnresolvedBitcoinTransfer(recovery)
+                case .close:
+                    break
+                }
+            },
+            icon: R.image.iconWarningBig()
+        )
+        wireframe.present(viewModel: viewModel, from: view)
+        return true
+    }
+
+    /// The earlier transfer did reach the network. Nothing new was sent; the fee and balance
+    /// are read again so a deliberate second transfer starts from the real coin set.
+    private func presentBitcoinPriorTransferConfirmed(txid: String) -> Bool {
+        guard let recovery = BitcoinUnresolvedTransferModel(txid: txid) else {
+            return false
+        }
+
+        let messageTemplate = recoveryLocalizedString(
+            key: "bitcoin.transfer.prior_sent.message",
+            fallback: "Your earlier Bitcoin transfer reached the network, so this one was not sent. " +
+                "Check the balance and fee before you send again.\n%@"
+        )
+        let viewModel = SheetAlertPresentableViewModel(
+            title: recoveryLocalizedString(
+                key: "bitcoin.transfer.prior_sent.title",
+                fallback: "Your earlier transfer was sent"
+            ),
+            message: String(format: messageTemplate, locale: selectedLocale, recovery.txid),
+            actions: [bitcoinCopyAction(recovery)],
+            closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
+            dismissCompletion: { [weak self] in
+                self?.requoteBitcoinTransfer()
+            },
+            icon: R.image.iconWarningBig()
+        )
+        wireframe.present(viewModel: viewModel, from: view)
+        return true
+    }
+
+    /// Nothing left the wallet and the reason is known; the user may simply try again.
+    private func presentBitcoinTransferNotSent(_ reason: BitcoinTransferNotSentReason) {
+        let message: String
+        switch reason {
+        case .noConnection:
+            message = recoveryLocalizedString(
+                key: "bitcoin.transfer.not_sent.no_connection",
+                fallback: "Fearless couldn't reach the Bitcoin network, so nothing left your wallet. " +
+                    "Check your connection and try again."
+            )
+        case .rejectedByNetwork:
+            message = recoveryLocalizedString(
+                key: "bitcoin.transfer.not_sent.rejected",
+                fallback: "The Bitcoin network didn't accept this transfer, so nothing left your wallet. " +
+                    "Review the amount and fee, then try again."
+            )
+        case .coinsAlreadySpent:
+            message = recoveryLocalizedString(
+                key: "bitcoin.transfer.not_sent.coins_spent",
+                fallback: "The earlier transfer can no longer be confirmed, because another transaction " +
+                    "spent its coins. Nothing more was sent. You can send again."
+            )
+        }
+        let viewModel = SheetAlertPresentableViewModel(
+            title: recoveryLocalizedString(
+                key: "bitcoin.transfer.not_sent.title",
+                fallback: "This transfer wasn't sent"
+            ),
+            message: message,
+            actions: [],
+            closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
+            dismissCompletion: { [weak self] in
+                self?.requoteBitcoinTransfer()
+            },
+            icon: R.image.iconWarningBig()
+        )
+        wireframe.present(viewModel: viewModel, from: view)
+    }
+
+    private var isSolanaTransfer: Bool {
+        UniversalWalletRegistry.solanaNetwork(for: chainAsset.chain.chainId) != nil
+    }
+
+    private func solanaCopyAction(_ signature: String) -> SheetAlertPresentableAction {
+        SheetAlertPresentableAction(
+            title: recoveryLocalizedString(
+                key: "solana.transfer.copy_signature",
+                fallback: "Copy transaction ID"
+            )
+        ) {
+            UIPasteboard.general.string = signature
+        }
+    }
+
+    /// The cluster may have the transfer. Retrying sends the same signed bytes, which carry the
+    /// same signature and can land at most once; the blockhash bounds the wait to minutes.
+    private func presentSolanaUnknownOutcome(signature: String) -> Bool {
+        guard let signature = try? SolanaRpcRoutes.normalizeSignature(signature) else {
+            return false
+        }
+
+        var retries = false
+        let retryAction = SheetAlertPresentableAction(
+            title: recoveryLocalizedString(
+                key: "solana.transfer.unknown.retry",
+                fallback: "Retry sending"
+            ),
+            style: .pinkBackgroundWhiteText
+        ) {
+            retries = true
+        }
+        let messageTemplate = recoveryLocalizedString(
+            key: "solana.transfer.unknown.message",
+            fallback: "The Solana network may have accepted this transfer. Don't send it again from another " +
+                "wallet or app. Fearless kept the signed transaction: retrying sends that same transaction, so " +
+                "it can't pay twice. A Solana transfer completes or expires within about two minutes.\n%@"
+        )
+        let viewModel = SheetAlertPresentableViewModel(
+            title: recoveryLocalizedString(
+                key: "solana.transfer.unknown.title",
+                fallback: "Transfer status is unknown"
+            ),
+            message: String(format: messageTemplate, locale: selectedLocale, signature),
+            actions: [retryAction, solanaCopyAction(signature)],
+            closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
+            dismissCompletion: { [weak self] in
+                if retries {
+                    self?.view?.didStartLoading()
+                    self?.interactor.retryUnresolvedTransfer(hash: signature)
+                }
+            },
+            icon: R.image.iconWarningBig()
+        )
+        wireframe.present(viewModel: viewModel, from: view)
+        return true
+    }
+
+    /// Nothing was signed for this transfer. Every case reads the fee and balance again on close.
+    private func presentSolanaPriorTransfer(_ error: TransferServiceError) -> Bool {
+        let titleKey: String
+        let titleFallback: String
+        let messageKey: String
+        let messageFallback: String
+        let signature: String
+
+        switch error {
+        case let .solanaPriorTransferUnresolved(value):
+            signature = value
+            titleKey = "solana.transfer.prior_unresolved.title"
+            titleFallback = "An earlier transfer is still in progress"
+            messageKey = "solana.transfer.prior_unresolved.message"
+            messageFallback = "Fearless is still checking whether your earlier Solana transfer was sent, so this " +
+                "one was not sent. A Solana transfer completes or expires within about two minutes. Try again " +
+                "then.\n%@"
+        case let .solanaPriorTransferConfirmed(value):
+            signature = value
+            titleKey = "solana.transfer.prior_sent.title"
+            titleFallback = "Your earlier transfer was sent"
+            messageKey = "solana.transfer.prior_sent.message"
+            messageFallback = "Your earlier Solana transfer reached the network, so this one was not sent. Check " +
+                "the balance and fee before you send again.\n%@"
+        case let .solanaPriorTransferNotSent(value):
+            signature = value
+            titleKey = "solana.transfer.prior_not_sent.title"
+            titleFallback = "Your earlier transfer didn't go through"
+            messageKey = "solana.transfer.prior_not_sent.message"
+            messageFallback = "Your earlier Solana transfer was not confirmed by the network, so nothing left your " +
+                "wallet for it. This transfer was not sent either. Review it and send again.\n%@"
+        case let .solanaTransferFailed(value):
+            signature = value
+            titleKey = "solana.transfer.failed.title"
+            titleFallback = "The transfer failed"
+            messageKey = "solana.transfer.failed.message"
+            messageFallback = "The Solana network processed this transfer but it failed, so the amount did not " +
+                "leave your wallet. The network fee was charged.\n%@"
+        default:
+            return false
+        }
+
+        let viewModel = SheetAlertPresentableViewModel(
+            title: recoveryLocalizedString(key: titleKey, fallback: titleFallback),
+            message: String(
+                format: recoveryLocalizedString(key: messageKey, fallback: messageFallback),
+                locale: selectedLocale,
+                signature
+            ),
+            actions: [solanaCopyAction(signature)],
+            closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
+            dismissCompletion: { [weak self] in
+                self?.requoteBitcoinTransfer()
+            },
+            icon: R.image.iconWarningBig()
+        )
+        wireframe.present(viewModel: viewModel, from: view)
+        return true
+    }
+
+    /// Nothing left the wallet and the reason is known; the user may simply try again.
+    private func presentSolanaTransferNotSent(_ reason: SolanaTransferNotSentReason) {
+        let message: String
+        switch reason {
+        case .noConnection:
+            message = recoveryLocalizedString(
+                key: "solana.transfer.not_sent.no_connection",
+                fallback: "Fearless couldn't reach the Solana network, so nothing left your wallet. Check your " +
+                    "connection and try again."
+            )
+        case .rejectedByNetwork:
+            message = recoveryLocalizedString(
+                key: "solana.transfer.not_sent.rejected",
+                fallback: "The Solana network didn't accept this transfer, so nothing left your wallet. Review " +
+                    "the amount and fee, then try again."
+            )
+        case .expired:
+            message = recoveryLocalizedString(
+                key: "solana.transfer.not_sent.expired",
+                fallback: "This transfer expired before the Solana network confirmed it, so nothing left your " +
+                    "wallet. You can send it again."
+            )
+        }
+        let viewModel = SheetAlertPresentableViewModel(
+            title: recoveryLocalizedString(
+                key: "solana.transfer.not_sent.title",
+                fallback: "This transfer wasn't sent"
+            ),
+            message: message,
+            actions: [],
+            closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
+            dismissCompletion: { [weak self] in
+                self?.requoteBitcoinTransfer()
+            },
+            icon: R.image.iconWarningBig()
+        )
+        wireframe.present(viewModel: viewModel, from: view)
+    }
+
+    private func retryUnresolvedBitcoinTransfer(_ recovery: BitcoinUnresolvedTransferModel) {
+        view?.didStartLoading()
+        interactor.retryUnresolvedTransfer(hash: recovery.txid)
+    }
+
+    private func replaceUnresolvedBitcoinTransfer(_ recovery: BitcoinUnresolvedTransferModel) {
+        view?.didStartLoading()
+        interactor.allowReplacingUnresolvedTransfer(hash: recovery.txid) { [weak self] allowed in
+            guard let self else { return }
+            view?.didStopLoading()
+            if allowed {
+                // The replacement must spend the earlier transfer's coins, which changes its
+                // fee: show that fee before the user confirms.
+                requoteBitcoinTransfer()
+            } else if let view {
+                wireframe.presentExtrinsicFailed(from: view, locale: selectedLocale)
+            }
+        }
+    }
+
+    /// A Bitcoin fee quote is good for one attempt. After any attempt the fee and the
+    /// spendable balance are read again, so the next Confirm is quoted on the current coins.
+    /// Solana does the same after an attempt, because the balance it was quoted on changed.
+    private func requoteBitcoinTransfer() {
+        guard isBitcoinTransfer || isSolanaTransfer else {
+            return
+        }
+        isAwaitingBitcoinRequote = true
+        view?.didStartLoading()
+        interactor.refreshFee()
+    }
+
+    private func finishBitcoinRequote() {
+        guard isAwaitingBitcoinRequote else {
+            return
+        }
+        isAwaitingBitcoinRequote = false
+        view?.didStopLoading()
+    }
+
     private func completeTransferAfterVisibleReceipt(hash: String) {
         guard chainAsset.chain.isTonCompatibilityChain else {
             wireframe.complete(on: view, title: hash, chainAsset: chainAsset)
@@ -438,6 +863,45 @@ final class WalletSendConfirmPresenter {
                 }
             }
         }
+    }
+
+    /// A remote veto can land after Send routed the network. Nothing was signed or sent;
+    /// the user leaves the flow or goes to Receive for the same network.
+    private func presentSendUnavailable(_ reason: SendUnavailableReason) {
+        guard !isPresentingSendUnavailable else {
+            return
+        }
+        isPresentingSendUnavailable = true
+
+        let languages = selectedLocale.rLanguages
+        var showsReceive = false
+        let receiveAction = SheetAlertPresentableAction(
+            title: R.string.localizable.commonActionReceive(preferredLanguages: languages),
+            style: .pinkBackgroundWhiteText
+        ) {
+            showsReceive = true
+        }
+        let viewModel = SheetAlertPresentableViewModel(
+            title: reason.title(for: selectedLocale),
+            message: reason.message(for: selectedLocale),
+            actions: reason.offersReceive ? [receiveAction] : [],
+            closeAction: R.string.localizable.commonClose(preferredLanguages: languages),
+            dismissCompletion: { [weak self] in
+                guard let self else { return }
+                if showsReceive {
+                    wireframe.presentReceive(leavingSendFlowFrom: view, chainAsset: chainAsset, wallet: wallet)
+                } else {
+                    wireframe.finish(view: view)
+                }
+            },
+            icon: R.image.iconWarningBig()
+        )
+        wireframe.present(viewModel: viewModel, from: view)
+    }
+
+    /// The same lookup for the Bitcoin recovery copy; nothing in it is specific to TON.
+    private func recoveryLocalizedString(key: String, fallback: String) -> String {
+        tonRecoveryLocalizedString(key: key, fallback: fallback)
     }
 
     private func tonRecoveryLocalizedString(key: String, fallback: String) -> String {
@@ -510,6 +974,10 @@ extension WalletSendConfirmPresenter: WalletSendConfirmPresenterProtocol {
 }
 
 extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol {
+    func didReceiveFeeRate(satPerVbyte: Double) {
+        bitcoinFeeRateSatPerVbyte = satPerVbyte
+    }
+
     func didTransfer(result: Result<String, Error>) {
         view?.didStopLoading()
 
@@ -534,6 +1002,45 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
                 return
             }
 
+            if case let TransferServiceError.bitcoinBroadcastOutcomeUnknown(txid) = error,
+               presentBitcoinUnknownOutcome(txid: txid) {
+                return
+            }
+
+            if case let TransferServiceError.bitcoinPriorTransferUnresolved(txid) = error,
+               presentBitcoinPriorTransferUnresolved(txid: txid) {
+                return
+            }
+
+            if case let TransferServiceError.bitcoinPriorTransferConfirmed(txid) = error,
+               presentBitcoinPriorTransferConfirmed(txid: txid) {
+                return
+            }
+
+            if case let TransferServiceError.bitcoinTransferNotSent(reason) = error {
+                presentBitcoinTransferNotSent(reason)
+                return
+            }
+
+            if case let TransferServiceError.solanaBroadcastOutcomeUnknown(signature) = error,
+               presentSolanaUnknownOutcome(signature: signature) {
+                return
+            }
+
+            if let transferError = error as? TransferServiceError, presentSolanaPriorTransfer(transferError) {
+                return
+            }
+
+            if case let TransferServiceError.solanaTransferNotSent(reason) = error {
+                presentSolanaTransferNotSent(reason)
+                return
+            }
+
+            if let reason = SendUnavailableReason(transferError: error) {
+                presentSendUnavailable(reason)
+                return
+            }
+
             if let rpcError = error as? RPCResponse<EthereumData>.Error, rpcError.code == -32000 {
                 wireframe.presentAmountTooHigh(from: view, locale: selectedLocale)
                 return
@@ -541,6 +1048,11 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
 
             if !wireframe.present(error: error, from: view, locale: selectedLocale) {
                 wireframe.presentExtrinsicFailed(from: view, locale: selectedLocale)
+            }
+            if isBitcoinTransfer || isSolanaTransfer {
+                // The failed attempt used up its fee quote; fetch a new one in the background so
+                // Confirm works again once the user has read the error.
+                interactor.refreshFee()
             }
         }
     }
@@ -619,7 +1131,9 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
                 loadingCollector.feeReady = true
                 checkLoadingState()
             }
+            finishBitcoinRequote()
         case let .failure(error):
+            finishBitcoinRequote()
             if chainAsset.chain.isTonCompatibilityChain {
                 pendingTonFeePresentation = nil
                 confirmingTonFeePresentation = nil
@@ -627,6 +1141,9 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
                 view?.didReceive(isLoading: true)
             }
             logger?.error("Did receive fee error: \(error)")
+            if let reason = SendUnavailableReason(transferError: error) {
+                presentSendUnavailable(reason)
+            }
         }
     }
 

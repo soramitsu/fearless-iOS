@@ -4,6 +4,10 @@ import SSFModels
 enum UniversalWalletRegistry {
     static let bitcoinMainnetIndexerBaseURL = URL(string: "https://mempool.space/api")!
     static let bitcoinTestnetIndexerBaseURL = URL(string: "https://mempool.space/testnet/api")!
+    /// A second public Esplora service. Balances, fee estimates and broadcasts fail over to it
+    /// when mempool.space is unreachable or rate limits the app.
+    static let bitcoinMainnetFallbackIndexerBaseURL = URL(string: "https://blockstream.info/api")!
+    static let bitcoinTestnetFallbackIndexerBaseURL = URL(string: "https://blockstream.info/testnet/api")!
     static let bitcoinIconURL = URL(
         string: "https://bitcoin.org/img/icons/logotop.svg"
     )!
@@ -17,9 +21,24 @@ enum UniversalWalletRegistry {
 
     static let tonIndexerBaseURL = URL(string: "https://ti.soramitsu.io")!
     static let tonNativeAssetId = TonConstants.tonAssetId
+    /// The SORA Solana indexer. It serves Solana testnet and has no `/service-info`, so the
+    /// wallet never uses it for mainnet balances, fees, simulation or broadcast; mainnet reads
+    /// go straight to JSON-RPC (`solanaMainnetRPCURLs`).
     static let solanaIndexerBaseURL = URL(string: "https://si.soramitsu.io")!
     static let solanaMainnetRPCURL = URL(string: "https://api.mainnet-beta.solana.com")!
+    /// Public mainnet JSON-RPC nodes in the order the wallet asks them. Reads, fees,
+    /// simulation and broadcasts fail over down this list; a build may put its own provider in
+    /// front of it (`SolanaRpcEndpoints.configuredProviderURL`). Checked 2026-10-11: both
+    /// answer `getHealth`; solana.drpc.org (used by the extension) refuses free-plan Solana
+    /// requests and ankr requires a key, so neither is listed.
+    static let solanaMainnetRPCURLs = [
+        solanaMainnetRPCURL,
+        URL(string: "https://solana-rpc.publicnode.com")!
+    ]
     static let solanaDevnetRPCURL = URL(string: "https://api.devnet.solana.com")!
+    static let solanaIconURL = URL(
+        string: "https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/So11111111111111111111111111111111111111112/logo.png"
+    )!
 
     static let bitcoinMainnet = BitcoinNetwork(
         id: "bitcoin-mainnet",
@@ -130,6 +149,23 @@ enum UniversalWalletRegistry {
         }
     }
 
+    static func solanaNetwork(for chainId: String) -> SolanaNetwork? {
+        switch chainId.lowercased() {
+        case solanaMainnet.chainId, solanaMainnet.id:
+            return solanaMainnet
+        case solanaDevnet.chainId, solanaDevnet.id:
+            return solanaDevnet
+        default:
+            return nil
+        }
+    }
+
+    /// Bitcoin and Solana balances come from their own services, not from the Substrate
+    /// account store, and neither network has an existential deposit.
+    static func readsBalanceRemotely(_ chainId: String) -> Bool {
+        bitcoinNetwork(for: chainId) != nil || solanaNetwork(for: chainId) != nil
+    }
+
     static let solanaMainnet = SolanaNetwork(
         id: "solana-mainnet",
         chainId: "solana:mainnet",
@@ -143,6 +179,57 @@ enum UniversalWalletRegistry {
             decimals: 9
         )
     )
+
+    /// Solana is an app-owned network like Bitcoin: the shared registry does not publish a
+    /// Solana row, so the wallet merges this one in at runtime. Its nodes are the JSON-RPC
+    /// endpoints balances and sends use; nothing here talks to the testnet indexer.
+    static let solanaMainnetChainModel: ChainModel = {
+        let asset = AssetModel(
+            id: solanaMainnet.nativeAsset.id,
+            name: solanaMainnet.name,
+            symbol: solanaMainnet.nativeAsset.symbol,
+            precision: UInt16(solanaMainnet.nativeAsset.decimals),
+            icon: solanaIconURL,
+            currencyId: solanaMainnet.nativeAsset.id,
+            color: "9945FF",
+            isUtility: true,
+            isNative: true,
+            staking: nil,
+            purchaseProviders: nil,
+            type: nil,
+            ethereumType: nil,
+            priceProvider: PriceProvider(
+                type: .coingecko,
+                id: "solana",
+                precision: nil
+            ),
+            coingeckoPriceId: "solana"
+        )
+        let nodes = solanaMainnetRPCURLs.map {
+            ChainNodeModel(url: $0, name: $0.host ?? $0.absoluteString, apikey: nil)
+        }
+
+        return ChainModel(
+            rank: 3,
+            disabled: false,
+            chainId: solanaMainnet.chainId,
+            parentId: nil,
+            paraId: nil,
+            name: solanaMainnet.name,
+            assets: [asset],
+            xcm: nil,
+            nodes: Set(nodes),
+            addressPrefix: 0,
+            types: nil,
+            icon: solanaIconURL,
+            options: nil,
+            externalApi: nil,
+            selectedNode: nil,
+            customNodes: nil,
+            iosMinAppVersion: nil,
+            identityChain: nil
+        )
+    }()
 
     static let solanaDevnet = SolanaNetwork(
         id: "solana-devnet",
@@ -247,7 +334,8 @@ enum UniversalWalletRegistry {
 
     static let appOwnedProductionChains = [
         bitcoinMainnetChainModel,
-        tairaChainModel
+        tairaChainModel,
+        solanaMainnetChainModel
     ]
 
     static let nexus = IrohaNetwork(
@@ -493,6 +581,7 @@ enum UniversalWalletAccountProvisioning {
         }) {
             updatedWallet = try addingTairaTestnetAccount(to: updatedWallet, mnemonic: mnemonic)
         }
+        updatedWallet = try addingSolanaMainnetAccount(to: updatedWallet, mnemonic: mnemonic)
         return updatedWallet
     }
 
@@ -535,6 +624,10 @@ enum UniversalWalletAccountProvisioning {
                 mnemonic: mnemonic
             )
         }
+        updatedWallet = try addingSolanaMainnetAccount(
+            to: updatedWallet,
+            mnemonic: mnemonic
+        )
 
         return updatedWallet
     }
@@ -583,6 +676,42 @@ enum UniversalWalletAccountProvisioning {
             accountId: account.publicKey,
             publicKey: account.publicKey,
             cryptoType: CryptoType.ecdsa.rawValue,
+            ethereumBased: false
+        )
+
+        var chainAccounts = wallet.chainAccounts
+        chainAccounts.insert(chainAccount)
+
+        guard chainAccounts != wallet.chainAccounts else {
+            return wallet
+        }
+
+        return wallet.replacingChainAccounts(chainAccounts)
+    }
+
+    /// Adds the Solana account the phrase derives (m/44'/501'/0'/0', the address Phantom, the
+    /// extension and Android show for the same phrase) when the wallet has no usable Solana
+    /// account. An existing Solana account, including one imported from another phrase, is
+    /// kept as it is: no Solana account was ever created by an earlier iOS release, so there
+    /// is nothing to validate against, and replacing one could hide funds. A malformed row is
+    /// kept too; the new account sits beside it. Only public keys are written.
+    static func addingSolanaMainnetAccount(
+        to wallet: MetaAccountModel,
+        mnemonic: String
+    ) throws -> MetaAccountModel {
+        let chainId = UniversalWalletRegistry.solanaMainnet.chainId
+        guard !wallet.chainAccounts.contains(where: {
+            UniversalWalletChainAccountSupport.isValidSolanaAccount($0, chainId: chainId)
+        }) else {
+            return wallet
+        }
+
+        let account = try SolanaKeyDerivation.deriveAccount(mnemonic: mnemonic)
+        let chainAccount = ChainAccountModel(
+            chainId: chainId,
+            accountId: account.publicKey,
+            publicKey: account.publicKey,
+            cryptoType: CryptoType.ed25519.rawValue,
             ethereumBased: false
         )
 

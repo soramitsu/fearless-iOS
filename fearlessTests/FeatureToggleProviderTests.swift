@@ -4,6 +4,18 @@ import XCTest
 @testable import fearless
 
 final class FeatureToggleProviderTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        MultiChainFeaturePolicy.liftRememberedVetoes()
+    }
+
+    override func tearDown() {
+        // Fetched payloads with an explicit false record a remembered veto; lift it so it
+        // cannot leak into other tests or later runs on the same simulator.
+        MultiChainFeaturePolicy.liftRememberedVetoes()
+        super.tearDown()
+    }
+
     func testUnsignedAndMalformedSignedConfigurationCannotEnableNewMutations() throws {
         defer { MultiChainFeaturePolicy.update(.defaultConfig) }
         for token in [nil, "invalid", String(repeating: "a", count: 8193)] as [String?] {

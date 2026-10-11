@@ -30,6 +30,7 @@ REQUIRED = frozenset({
 # keys remain in the generated schema for compatibility but are not needed by
 # Etherscan V2 history. Rejected OKLink credentials are omitted;
 # replacement history providers and explicit explorer recovery handle its catalog routes.
+# The Solana RPC provider is optional: without it Solana uses the public mainnet nodes.
 # These, Debug credentials and optional partner integrations may be empty.
 # No generated setting may contain a nonempty placeholder.
 PLACEHOLDER = re.compile(

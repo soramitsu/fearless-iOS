@@ -50,7 +50,7 @@ final class SendInteractor: RuntimeConstantFetching {
             return
         }
 
-        if UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) != nil {
+        if UniversalWalletRegistry.readsBalanceRemotely(chainAsset.chain.chainId) {
             Task { [weak self] in
                 guard let self else {
                     return
@@ -97,12 +97,28 @@ final class SendInteractor: RuntimeConstantFetching {
 
     private func updateDependencies(for chainAsset: ChainAsset) {
         Task {
-            let dependencies = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset)
+            let dependencies: SendDependencies
+            do {
+                dependencies = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset)
+            } catch {
+                // Routing refusals (paused or unavailable sends, missing accounts) and connection
+                // failures must reach the screen; otherwise Send waits for a fee that never comes.
+                // The previous network's services must not quote fees for this one.
+                self.dependencies = nil
+                await MainActor.run {
+                    output?.didReceiveDependenciesError(error, for: chainAsset)
+                }
+                return
+            }
             self.dependencies = dependencies
 
-            if UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) != nil {
+            if UniversalWalletRegistry.readsBalanceRemotely(chainAsset.chain.chainId) {
                 output?.didReceiveAssetAccountInfo(assetAccountInfo: nil)
                 subscribeToAccountInfo(for: chainAsset)
+                // A Solana token transfer pays its fee in SOL, so Send needs that balance too.
+                if !chainAsset.isUtility, let utilityAsset = getFeePaymentChainAsset(for: chainAsset) {
+                    subscribeToAccountInfo(for: utilityAsset)
+                }
                 output?.didReceiveMinimumBalance(result: .success(.zero))
                 output?.didReceiveDependencies(for: chainAsset)
                 return

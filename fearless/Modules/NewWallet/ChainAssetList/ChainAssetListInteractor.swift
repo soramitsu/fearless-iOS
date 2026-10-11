@@ -143,8 +143,32 @@ final class ChainAssetListInteractor {
             isValid: UniversalWalletChainAccountSupport.isValidTairaAccount,
             into: &mergedAccounts
         )
+        mergeStoredSeedSolanaAccount(
+            adoptedAccounts: adoptedWallet.chainAccounts,
+            currentAccounts: currentWallet.chainAccounts,
+            into: &mergedAccounts
+        )
 
         return currentWallet.replacingChainAccounts(mergedAccounts)
+    }
+
+    /// Solana only fills an absent network (see
+    /// `UniversalWalletAccountProvisioning.addingSolanaMainnetAccount`): a Solana account the
+    /// wallet already has, or gained while adoption was running, is kept and is never a
+    /// conflict.
+    private static func mergeStoredSeedSolanaAccount(
+        adoptedAccounts: Set<ChainAccountModel>,
+        currentAccounts: Set<ChainAccountModel>,
+        into mergedAccounts: inout Set<ChainAccountModel>
+    ) {
+        let isValid: (ChainAccountModel) -> Bool = {
+            UniversalWalletChainAccountSupport.isValidSolanaAccount($0)
+        }
+        guard !currentAccounts.contains(where: isValid) else {
+            return
+        }
+
+        adoptedAccounts.filter(isValid).forEach { mergedAccounts.insert($0) }
     }
 
     static func performAndPersistStoredSeedAdoption(

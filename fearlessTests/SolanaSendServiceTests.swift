@@ -41,7 +41,8 @@ final class SolanaSendServiceTests: XCTestCase {
             chain: chain,
             rpcClient: rpc,
             balanceSync: balanceSync,
-            mnemonicProvider: FakeUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic)
+            mnemonicProvider: FakeUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic),
+            pendingStore: Self.isolatedPendingStore()
         )
         let transfer = Self.nativeTransfer(chain: chain)
 
@@ -50,12 +51,29 @@ final class SolanaSendServiceTests: XCTestCase {
 
         XCTAssertEqual(fee, BigUInt(5_000))
         XCTAssertEqual(signature, rpc.sentSignature)
-        XCTAssertEqual(rpc.urls, Array(repeating: Self.mainnetRPC, count: 6))
+        XCTAssertEqual(Set(rpc.urls), [Self.mainnetRPC])
+        // Quote: recipient check, priority fee, blockhash, fee. Submit: recipient and rent
+        // checks, then sign, simulate, send once, and confirm the signature; nothing goes to
+        // the SORA indexer named in the chain's history URL.
+        XCTAssertEqual(rpc.methods, [
+            "getAccountInfo",
+            "getRecentPrioritizationFees",
+            "getLatestBlockhash",
+            "getFeeForMessage",
+            "getAccountInfo",
+            "getMinimumBalanceForRentExemption",
+            "getLatestBlockhash",
+            "getFeeForMessage",
+            "simulateTransaction",
+            "sendTransaction",
+            "getBlockHeight",
+            "getSignatureStatuses"
+        ])
         XCTAssertEqual(balanceSync.invocations, [
             FakeSolanaTransferBalanceSync.Invocation(
                 wallet: Self.sender,
                 network: UniversalWalletRegistry.solanaMainnet,
-                baseURL: "https://si.soramitsu.io/",
+                baseURL: nil,
                 includeTokenMetadata: false
             )
         ])
@@ -70,12 +88,13 @@ final class SolanaSendServiceTests: XCTestCase {
             chain: chain,
             rpcClient: rpc,
             balanceSync: FakeSolanaTransferBalanceSync(nativeLamports: "2000000000"),
-            mnemonicProvider: FakeUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic)
+            mnemonicProvider: FakeUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic),
+            pendingStore: Self.isolatedPendingStore()
         )
 
         _ = try await service.estimateFee(for: Self.nativeTransfer(chain: chain))
 
-        XCTAssertEqual(rpc.urls, Array(repeating: Self.devnetRPC, count: 2))
+        XCTAssertEqual(rpc.urls, Array(repeating: Self.devnetRPC, count: 4))
     }
 
     func testSolanaTransferServiceEstimatesFeeAndSendsStandardSPLToken() async throws {
@@ -91,7 +110,8 @@ final class SolanaSendServiceTests: XCTestCase {
             chain: chain,
             rpcClient: rpc,
             balanceSync: balanceSync,
-            mnemonicProvider: FakeUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic)
+            mnemonicProvider: FakeUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic),
+            pendingStore: Self.isolatedPendingStore()
         )
         let transfer = Transfer(
             chainAsset: ChainAsset(chain: chain, asset: Self.usdcAsset),
@@ -109,10 +129,13 @@ final class SolanaSendServiceTests: XCTestCase {
             tokenProgram: .splToken
         )
 
-        XCTAssertEqual(fee, BigUInt(5_000))
+        // The recipient holds no token account yet: the quote is the network fee plus the rent
+        // Solana takes from the sender's SOL to open one, because both leave the wallet.
+        XCTAssertEqual(fee, BigUInt(5_000 + 2_039_280))
         XCTAssertEqual(signature, rpc.sentSignature)
-        XCTAssertEqual(rpc.accountExistsRequests, [destinationTokenAccount, destinationTokenAccount])
-        XCTAssertEqual(rpc.urls, Array(repeating: Self.mainnetRPC, count: 9))
+        XCTAssertEqual(rpc.accountExistsRequests, Array(repeating: destinationTokenAccount, count: 3))
+        XCTAssertEqual(rpc.rentDataLengthRequests, [165, 165])
+        XCTAssertEqual(Set(rpc.urls), [Self.mainnetRPC])
         XCTAssertEqual(balanceSync.invocations, Array(
             repeating: FakeSolanaTransferBalanceSync.Invocation(
                 wallet: Self.sender,
@@ -141,7 +164,8 @@ final class SolanaSendServiceTests: XCTestCase {
                     )
                 ]
             ),
-            mnemonicProvider: FakeUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic)
+            mnemonicProvider: FakeUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic),
+            pendingStore: Self.isolatedPendingStore()
         )
         let transfer = Transfer(
             chainAsset: ChainAsset(chain: chain, asset: Self.usdcAsset),
@@ -154,8 +178,10 @@ final class SolanaSendServiceTests: XCTestCase {
         do {
             _ = try await service.estimateFee(for: transfer)
             XCTFail("Expected Token-2022 transfer fee rejection")
-        } catch let TransferServiceError.cannotEstimateFee(reason) {
-            XCTAssertTrue(reason.contains("SPL Token"))
+        } catch let refusal as SolanaTransferRefusal {
+            // The user is told the token stays in the wallet and can still be received.
+            XCTAssertEqual(refusal, .unsupportedTokenProgram)
+            XCTAssertTrue(refusal.toErrorContent(for: nil).message.contains("Token-2022"))
         } catch {
             XCTFail("Unexpected Token-2022 transfer fee error: \(error)")
         }
@@ -500,11 +526,16 @@ final class SolanaSendServiceTests: XCTestCase {
         private let signatureOverride: String?
         private let rentLamports: Int64
         private let existingAccounts: Set<String>
+        private let accountInfos: [String: SolanaAccountInfo]
+        private let recentFees: [Int64]
         private(set) var feeMessages: [String] = []
+        private(set) var accountInfoRequests: [String] = []
+        private(set) var prioritizationFeeRequests: [[String]] = []
         private(set) var simulatedTransactions: [String] = []
         private(set) var rentDataLengthRequests: [Int] = []
         private(set) var accountExistsRequests: [String] = []
         private(set) var urls: [String?] = []
+        private(set) var methods: [String] = []
         private(set) var broadcastOptions: SolanaBroadcastOptions?
         private(set) var calls = 0
         private(set) var sentTransaction: String?
@@ -515,13 +546,17 @@ final class SolanaSendServiceTests: XCTestCase {
             simulationError: String? = nil,
             signatureOverride: String? = nil,
             rentLamports: Int64 = 2_039_280,
-            existingAccounts: Set<String> = []
+            existingAccounts: Set<String> = [],
+            accountInfos: [String: SolanaAccountInfo] = [:],
+            recentFees: [Int64] = []
         ) {
             self.fee = fee
             self.simulationError = simulationError
             self.signatureOverride = signatureOverride
             self.rentLamports = rentLamports
             self.existingAccounts = existingAccounts
+            self.accountInfos = accountInfos
+            self.recentFees = recentFees
         }
 
         func latestBlockhash(
@@ -530,6 +565,7 @@ final class SolanaSendServiceTests: XCTestCase {
         ) async throws -> SolanaLatestBlockhashResponse {
             calls += 1
             urls.append(rpcURL)
+            methods.append("getLatestBlockhash")
             return SolanaLatestBlockhashResponse(
                 context: SolanaRpcContext(apiVersion: nil, slot: 1),
                 value: SolanaLatestBlockhash(blockhash: SolanaSendServiceTests.blockhash, lastValidBlockHeight: 99)
@@ -544,6 +580,7 @@ final class SolanaSendServiceTests: XCTestCase {
             calls += 1
             urls.append(rpcURL)
             feeMessages.append(messageBase64)
+            methods.append("getFeeForMessage")
             return SolanaFeeForMessageResponse(
                 context: SolanaRpcContext(apiVersion: nil, slot: 2),
                 value: fee
@@ -558,7 +595,9 @@ final class SolanaSendServiceTests: XCTestCase {
             calls += 1
             urls.append(rpcURL)
             rentDataLengthRequests.append(dataLength)
-            return rentLamports
+            methods.append("getMinimumBalanceForRentExemption")
+            // An empty system account and a token account have different minimums on chain.
+            return dataLength == 0 ? Self.emptyAccountRentLamports : rentLamports
         }
 
         func accountExists(
@@ -569,6 +608,7 @@ final class SolanaSendServiceTests: XCTestCase {
             calls += 1
             urls.append(rpcURL)
             accountExistsRequests.append(address)
+            methods.append("getAccountInfo(exists)")
             return existingAccounts.contains(address)
         }
 
@@ -580,6 +620,7 @@ final class SolanaSendServiceTests: XCTestCase {
             calls += 1
             urls.append(rpcURL)
             simulatedTransactions.append(transactionBase64)
+            methods.append("simulateTransaction")
             return SolanaSimulationResponse(
                 context: SolanaRpcContext(apiVersion: nil, slot: 3),
                 value: SolanaSimulationValue(
@@ -599,6 +640,7 @@ final class SolanaSendServiceTests: XCTestCase {
             calls += 1
             urls.append(rpcURL)
             broadcastOptions = options
+            methods.append("sendTransaction")
             sentTransaction = transactionBase64
 
             if let signatureOverride {
@@ -610,6 +652,67 @@ final class SolanaSendServiceTests: XCTestCase {
             sentSignature = signature
             return signature
         }
+
+        func accountInfo(
+            address: String,
+            commitment _: SolanaRpcCommitment,
+            rpcURL: String?
+        ) async throws -> SolanaAccountInfo? {
+            calls += 1
+            urls.append(rpcURL)
+            accountInfoRequests.append(address)
+            methods.append("getAccountInfo")
+            return accountInfos[address]
+        }
+
+        func balance(address _: String, commitment _: SolanaRpcCommitment, rpcURL: String?) async throws -> Int64 {
+            calls += 1
+            urls.append(rpcURL)
+            return 0
+        }
+
+        func tokenAccountsByOwner(
+            owner _: String,
+            programId _: String,
+            commitment _: SolanaRpcCommitment,
+            rpcURL: String?
+        ) async throws -> [SolanaParsedTokenAccount] {
+            calls += 1
+            urls.append(rpcURL)
+            return []
+        }
+
+        /// A transaction this fake accepted is reported confirmed, as a healthy cluster would.
+        func signatureStatuses(
+            _ signatures: [String],
+            searchTransactionHistory _: Bool,
+            rpcURL: String?
+        ) async throws -> [SolanaSignatureStatus?] {
+            calls += 1
+            urls.append(rpcURL)
+            methods.append("getSignatureStatuses")
+            let landed = try sentTransaction.map(Self.firstSignature)
+            return signatures.map {
+                $0 == landed ? SolanaSignatureStatus(slot: 7, confirmationStatus: .confirmed, errorJSON: nil) : nil
+            }
+        }
+
+        func blockHeight(commitment _: SolanaRpcCommitment, rpcURL: String?) async throws -> Int64 {
+            calls += 1
+            urls.append(rpcURL)
+            methods.append("getBlockHeight")
+            return 50
+        }
+
+        func recentPrioritizationFees(accounts: [String], rpcURL: String?) async throws -> [Int64] {
+            calls += 1
+            urls.append(rpcURL)
+            prioritizationFeeRequests.append(accounts)
+            methods.append("getRecentPrioritizationFees")
+            return recentFees
+        }
+
+        static let emptyAccountRentLamports: Int64 = 890_880
 
         private static func firstSignature(_ transactionBase64: String) throws -> String {
             let transaction = try XCTUnwrap(Data(base64Encoded: transactionBase64))
@@ -886,6 +989,11 @@ final class SolanaSendServiceTests: XCTestCase {
             iosMinAppVersion: nil,
             identityChain: nil
         )
+    }
+
+    /// The real record store over a throwaway defaults suite, so no test shares a record.
+    static func isolatedPendingStore() -> SolanaPendingBroadcastStore {
+        SolanaPendingBroadcastStore(userDefaults: UserDefaults(suiteName: "solana-send-tests-\(UUID().uuidString)")!)
     }
 
     private static let mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"

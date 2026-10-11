@@ -7,11 +7,14 @@ enum SolanaTransferTransactionBuilder {
     static let splTokenProgramAddress = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
     static let token2022ProgramAddress = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
     static let associatedTokenProgramAddress = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+    static let computeBudgetProgramAddress = "ComputeBudget111111111111111111111111111111"
 
     private static let publicKeyBytes = 32
     private static let signatureBytes = 64
     private static let systemTransferInstruction: UInt32 = 2
     private static let tokenTransferCheckedInstruction: UInt8 = 12
+    private static let setComputeUnitLimitInstruction: UInt8 = 2
+    private static let setComputeUnitPriceInstruction: UInt8 = 3
     private static let maxExtraTokenAccounts = 32
     private static let programDerivedAddressMarker = Data("ProgramDerivedAddress".utf8)
     private static let ed25519Prime = (BigUInt(1) << 255) - BigUInt(19)
@@ -21,11 +24,14 @@ enum SolanaTransferTransactionBuilder {
     private static let base58Alphabet = Array("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz")
     private static let base58Index = Dictionary(uniqueKeysWithValues: base58Alphabet.enumerated().map { ($0.element, $0.offset) })
 
+    /// `computeBudget` adds the ComputeBudget instructions (unit limit, then unit price) in
+    /// front of the transfer; without it the message is the plain one-instruction transfer.
     static func buildNativeTransfer(
         senderAddress: String,
         recipientAddress: String,
         lamports: Int64,
-        recentBlockhash: String
+        recentBlockhash: String,
+        computeBudget: SolanaComputeBudget? = nil
     ) throws -> SolanaUnsignedTransferTransaction {
         try requireLamports(lamports)
 
@@ -36,14 +42,24 @@ enum SolanaTransferTransactionBuilder {
         let recipient = try decodePublicKey(normalizedRecipient, error: .invalidRecipient)
         let systemProgram = try decodePublicKey(systemProgramAddress, error: .invalidSender)
         let blockhash = try decodePublicKey(normalizedBlockhash, error: .invalidRecentBlockhash)
+        let budgetInstructions = computeBudget.map(Self.computeBudgetInstructionData) ?? []
 
-        var message = Data([1, 0, 1])
-        message.append(compactU16(3))
+        var message = Data([1, 0, budgetInstructions.isEmpty ? 1 : 2])
+        message.append(compactU16(budgetInstructions.isEmpty ? 3 : 4))
         message.append(sender)
         message.append(recipient)
         message.append(systemProgram)
+        if !budgetInstructions.isEmpty {
+            try message.append(decodePublicKey(computeBudgetProgramAddress, error: .invalidSender))
+        }
         message.append(blockhash)
-        message.append(compactU16(1))
+        message.append(compactU16(budgetInstructions.count + 1))
+        for data in budgetInstructions {
+            message.append(3)
+            message.append(compactU16(0))
+            message.append(compactU16(data.count))
+            message.append(data)
+        }
         message.append(2)
         message.append(compactU16(2))
         message.append(contentsOf: [0, 1])
@@ -95,8 +111,8 @@ enum SolanaTransferTransactionBuilder {
         let normalizedProgram = try normalizePublicKey(tokenProgram.programAddress, error: .invalidTokenProgram)
         let normalizedBlockhash = try normalizeRecentBlockhash(recentBlockhash)
         let normalizedExtras = try extraAccounts.map {
-            SolanaTokenTransferExtraAccount(
-                address: try normalizePublicKey($0.address, error: .invalidExtraAccount),
+            try SolanaTokenTransferExtraAccount(
+                address: normalizePublicKey($0.address, error: .invalidExtraAccount),
                 isWritable: $0.isWritable
             )
         }
@@ -136,9 +152,9 @@ enum SolanaTransferTransactionBuilder {
         var message = Data([1, 0, UInt8(2 + readonlyExtras.count)])
         message.append(compactU16(accountKeys.count))
         for accountKey in accountKeys {
-            message.append(try decodePublicKey(accountKey, error: .invalidExtraAccount))
+            try message.append(decodePublicKey(accountKey, error: .invalidExtraAccount))
         }
-        message.append(try decodePublicKey(normalizedBlockhash, error: .invalidRecentBlockhash))
+        try message.append(decodePublicKey(normalizedBlockhash, error: .invalidRecentBlockhash))
         message.append(compactU16(1))
         message.append(UInt8(accountIndex[normalizedProgram]!))
         message.append(compactU16(instructionAccounts.count))
@@ -236,9 +252,9 @@ enum SolanaTransferTransactionBuilder {
         var message = Data([1, 0, UInt8(readonlyAccounts.count)])
         message.append(compactU16(accountKeys.count))
         for accountKey in accountKeys {
-            message.append(try decodePublicKey(accountKey, error: .invalidAssociatedTokenAccount))
+            try message.append(decodePublicKey(accountKey, error: .invalidAssociatedTokenAccount))
         }
-        message.append(try decodePublicKey(normalizedBlockhash, error: .invalidRecentBlockhash))
+        try message.append(decodePublicKey(normalizedBlockhash, error: .invalidRecentBlockhash))
         message.append(compactU16(1))
         message.append(UInt8(accountIndex[normalizedAssociatedProgram]!))
         message.append(compactU16(instructionAccounts.count))
@@ -274,7 +290,8 @@ enum SolanaTransferTransactionBuilder {
         tokenProgram: SolanaTokenProgram = .splToken,
         extraAccounts: [SolanaTokenTransferExtraAccount] = [],
         destinationWalletAddress: String? = nil,
-        associatedTokenAccountInstruction: SolanaAssociatedTokenAccountInstruction = .createIdempotent
+        associatedTokenAccountInstruction: SolanaAssociatedTokenAccountInstruction = .createIdempotent,
+        computeBudget: SolanaComputeBudget? = nil
     ) throws -> SolanaUnsignedTokenSendTransaction {
         guard rawAmount > 0 else {
             throw SolanaTransferTransactionError.invalidTokenAmount
@@ -317,8 +334,8 @@ enum SolanaTransferTransactionBuilder {
         }
         let normalizedBlockhash = try normalizeRecentBlockhash(recentBlockhash)
         let normalizedExtras = try extraAccounts.map {
-            SolanaTokenTransferExtraAccount(
-                address: try normalizePublicKey($0.address, error: .invalidExtraAccount),
+            try SolanaTokenTransferExtraAccount(
+                address: normalizePublicKey($0.address, error: .invalidExtraAccount),
                 isWritable: $0.isWritable
             )
         }
@@ -340,6 +357,9 @@ enum SolanaTransferTransactionBuilder {
             uniqueRoleKeys.append(normalizedAssociatedProgram)
         }
         uniqueRoleKeys.append(contentsOf: normalizedExtras.map(\.address))
+        if computeBudget != nil {
+            uniqueRoleKeys.append(computeBudgetProgramAddress)
+        }
         guard Set(uniqueRoleKeys).count == uniqueRoleKeys.count else {
             throw SolanaTransferTransactionError.duplicateAccount
         }
@@ -363,10 +383,19 @@ enum SolanaTransferTransactionBuilder {
             unsignedReadonlyAccounts.append(normalizedAssociatedProgram)
         }
         unsignedReadonlyAccounts.append(contentsOf: readonlyExtras.map(\.address))
+        if computeBudget != nil {
+            unsignedReadonlyAccounts.append(computeBudgetProgramAddress)
+        }
 
         let accountKeys = [normalizedOwner] + unsignedWritableAccounts + unsignedReadonlyAccounts
         let accountIndex = Dictionary(uniqueKeysWithValues: accountKeys.enumerated().map { ($0.element, $0.offset) })
-        var instructions: [CompiledSolanaInstruction] = []
+        var instructions: [CompiledSolanaInstruction] = (computeBudget.map(Self.computeBudgetInstructionData) ?? []).map {
+            CompiledSolanaInstruction(
+                programAddress: computeBudgetProgramAddress,
+                accountAddresses: [],
+                data: $0
+            )
+        }
 
         if let normalizedDestinationWallet {
             instructions.append(
@@ -404,9 +433,9 @@ enum SolanaTransferTransactionBuilder {
         var message = Data([1, 0, UInt8(unsignedReadonlyAccounts.count)])
         message.append(compactU16(accountKeys.count))
         for accountKey in accountKeys {
-            message.append(try decodePublicKey(accountKey, error: .invalidExtraAccount))
+            try message.append(decodePublicKey(accountKey, error: .invalidExtraAccount))
         }
-        message.append(try decodePublicKey(normalizedBlockhash, error: .invalidRecentBlockhash))
+        try message.append(decodePublicKey(normalizedBlockhash, error: .invalidRecentBlockhash))
         message.append(compactU16(instructions.count))
         for instruction in instructions {
             message.append(UInt8(accountIndex[instruction.programAddress]!))
@@ -528,7 +557,17 @@ enum SolanaTransferTransactionBuilder {
         return isOnEd25519Curve(candidate) ? nil : candidate
     }
 
-    private static func isOnEd25519Curve(_ publicKey: Data) -> Bool {
+    /// Whether a base58 address is a point on the ed25519 curve, i.e. could have a private
+    /// key. Program-derived addresses, including associated token accounts, are off curve.
+    static func isOnEd25519Curve(address: String) -> Bool {
+        guard let publicKey = try? decodePublicKey(address, error: .invalidRecipient) else {
+            return false
+        }
+
+        return isOnEd25519Curve(publicKey)
+    }
+
+    static func isOnEd25519Curve(_ publicKey: Data) -> Bool {
         guard publicKey.count == publicKeyBytes else {
             return false
         }
@@ -655,6 +694,20 @@ enum SolanaTransferTransactionBuilder {
         return Data(bytes: &littleEndianValue, count: MemoryLayout<UInt64>.size)
     }
 
+    /// SetComputeUnitLimit, then SetComputeUnitPrice when a price is set. A zero price adds
+    /// nothing to the fee, so the instruction is left out.
+    private static func computeBudgetInstructionData(_ budget: SolanaComputeBudget) -> [Data] {
+        var limit = Data([setComputeUnitLimitInstruction])
+        limit.append(littleEndian(budget.unitLimit))
+        guard budget.unitPriceMicroLamports > 0 else {
+            return [limit]
+        }
+
+        var price = Data([setComputeUnitPriceInstruction])
+        price.append(littleEndian(budget.unitPriceMicroLamports))
+        return [limit, price]
+    }
+
     private static func transactionWithSingleEmptySignature(_ message: Data) -> Data {
         var transaction = compactU16(1)
         transaction.append(Data(repeating: 0, count: signatureBytes))
@@ -667,6 +720,19 @@ enum SolanaTransferTransactionBuilder {
         let programAddress: String
         let accountAddresses: [String]
         let data: Data
+    }
+}
+
+/// The compute-unit limit and price (micro-lamports per unit) a transaction requests. The
+/// priority fee it adds is `ceil(unitLimit * unitPriceMicroLamports / 1_000_000)` lamports.
+struct SolanaComputeBudget: Equatable {
+    let unitLimit: UInt32
+    let unitPriceMicroLamports: UInt64
+
+    var priorityFeeLamports: UInt64 {
+        let product = UInt64(unitLimit).multipliedFullWidth(by: unitPriceMicroLamports)
+        let (quotient, remainder) = UInt64(1_000_000).dividingFullWidth(product)
+        return remainder > 0 ? quotient + 1 : quotient
     }
 }
 

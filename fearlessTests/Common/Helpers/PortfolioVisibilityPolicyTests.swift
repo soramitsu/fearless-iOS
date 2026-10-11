@@ -186,6 +186,22 @@ final class PortfolioVisibilityPolicyTests: XCTestCase {
         XCTAssertEqual(vetoed.placement(for: bitcoin), .zeroCollapsed, "a vetoed network never invites deposits")
     }
 
+    func testSolanaAccountlessProducesSetupRow() throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let solana = try XCTUnwrap(UniversalWalletRegistry.solanaMainnetChainModel.chainAssets.first {
+            $0.asset.isUtility
+        })
+
+        let input = context(wallet: wallet).input(for: solana)
+
+        XCTAssertTrue(input.offersAccountSetup)
+        XCTAssertFalse(input.hasAccount)
+        XCTAssertEqual(PortfolioVisibilityPolicy.placement(input), .visible)
+
+        let vetoed = context(wallet: wallet, sendVetoedChainIds: [solana.chain.chainId])
+        XCTAssertEqual(vetoed.placement(for: solana), .zeroCollapsed, "a vetoed network never invites deposits")
+    }
+
     func testProvisionedBitcoinAtZeroIsAListedZeroDefault() throws {
         let wallet = try UniversalWalletAccountProvisioning.addingBitcoinMainnetAccount(
             to: AccountGenerator.generateMetaAccount(),

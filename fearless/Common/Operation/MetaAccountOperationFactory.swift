@@ -382,6 +382,10 @@ private extension MetaAccountOperationFactory {
             UniversalWalletChainAccountSupport.chainId(
                 chainId,
                 matches: UniversalWalletRegistry.taira.chainId
+            ) ||
+            UniversalWalletChainAccountSupport.chainId(
+                chainId,
+                matches: UniversalWalletRegistry.solanaMainnet.chainId
             )
     }
 
@@ -706,6 +710,9 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
         if UniversalWalletChainAccountSupport.chainId(
             request.chainId,
             matches: UniversalWalletRegistry.taira.chainId
+        ) || UniversalWalletChainAccountSupport.chainId(
+            request.chainId,
+            matches: UniversalWalletRegistry.solanaMainnet.chainId
         ) {
             return UniversalRootRecoveryOperation(
                 keystore: keystore,

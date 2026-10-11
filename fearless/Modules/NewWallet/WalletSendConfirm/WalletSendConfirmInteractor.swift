@@ -40,32 +40,14 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
     }
 
     private func subscribeToAccountInfo() {
-        if UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) != nil {
-            Task { [weak self] in
-                guard let self else {
-                    return
-                }
-
-                do {
-                    let accountInfo = try await self.accountInfoRemoteService.fetchAccountInfo(
-                        for: self.chainAsset,
-                        wallet: self.wallet
-                    )
-                    await MainActor.run {
-                        self.presenter?.didReceiveAccountInfo(
-                            result: .success(accountInfo),
-                            for: self.chainAsset
-                        )
-                    }
-                } catch {
-                    await MainActor.run {
-                        self.presenter?.didReceiveAccountInfo(
-                            result: .failure(error),
-                            for: self.chainAsset
-                        )
-                    }
-                }
+        if UniversalWalletRegistry.readsBalanceRemotely(chainAsset.chain.chainId) {
+            // A Solana token transfer pays its fee in SOL, so that balance is read as well.
+            var chainAssets = [chainAsset]
+            if !chainAsset.isUtility,
+               let utilityAsset = getFeePaymentChainAsset(for: chainAsset) {
+                chainAssets.append(utilityAsset)
             }
+            chainAssets.forEach(fetchRemoteAccountInfo)
             return
         }
 
@@ -165,8 +147,36 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
         }
     }
 
+    private func fetchRemoteAccountInfo(for chainAsset: ChainAsset) {
+        Task { [weak self] in
+            guard let self else {
+                return
+            }
+
+            do {
+                let accountInfo = try await self.accountInfoRemoteService.fetchAccountInfo(
+                    for: chainAsset,
+                    wallet: self.wallet
+                )
+                await MainActor.run {
+                    self.presenter?.didReceiveAccountInfo(
+                        result: .success(accountInfo),
+                        for: chainAsset
+                    )
+                }
+            } catch {
+                await MainActor.run {
+                    self.presenter?.didReceiveAccountInfo(
+                        result: .failure(error),
+                        for: chainAsset
+                    )
+                }
+            }
+        }
+    }
+
     func provideConstants() {
-        if UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) != nil {
+        if UniversalWalletRegistry.readsBalanceRemotely(chainAsset.chain.chainId) {
             presenter?.didReceiveMinimumBalance(result: .success(.zero))
             return
         }
@@ -247,7 +257,41 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
 
     func refreshFee() {
         tonFeePresentation = nil
+        if UniversalWalletRegistry.readsBalanceRemotely(chainAsset.chain.chainId) {
+            // A Bitcoin or Solana balance is fetched once, not subscribed to; after a transfer
+            // attempt the spendable balance may have changed along with the fee.
+            subscribeToAccountInfo()
+        }
         subscribeToFee()
+    }
+
+    func retryUnresolvedTransfer(hash: String) {
+        Task {
+            do {
+                let transferService = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService
+                let txHash = try await transferService.retryUnresolvedTransfer(hash: hash)
+
+                await MainActor.run {
+                    presenter?.didTransfer(result: .success(txHash))
+                }
+            } catch {
+                await MainActor.run {
+                    presenter?.didTransfer(result: .failure(error))
+                }
+            }
+        }
+    }
+
+    func allowReplacingUnresolvedTransfer(hash: String, completion: @escaping (Bool) -> Void) {
+        Task {
+            let allowed: Bool
+            if let service = try? await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService {
+                allowed = await service.allowReplacingUnresolvedTransfer(hash: hash)
+            } else {
+                allowed = false
+            }
+            await MainActor.run { completion(allowed) }
+        }
     }
 }
 
@@ -272,6 +316,16 @@ extension WalletSendConfirmInteractor: TransferFeeEstimationListener {
     func didReceiveFeeError(feeError: Error) {
         DispatchQueue.main.async { [weak self] in
             self?.presenter?.didReceiveFee(result: .failure(feeError))
+        }
+    }
+}
+
+extension WalletSendConfirmInteractor: BitcoinTransferFeeRateListener {
+    func didReceiveBitcoinFee(fee: BigUInt, feeRateSatPerVbyte: Double) {
+        tonFeePresentation = nil
+        DispatchQueue.main.async { [weak self] in
+            self?.presenter?.didReceiveFeeRate(satPerVbyte: feeRateSatPerVbyte)
+            self?.presenter?.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)))
         }
     }
 }

@@ -71,3 +71,7 @@ enum TonNodeApiKey {
 enum TonNodeApiKeyDebug {
     static var tonApiKey: String = "{{ argument.tonApiKeyDebug }}"
 }
+
+enum SolanaRpcCIKeys {
+    static var providerURL: String = "{{ argument.solanaRpcProviderURL }}"
+}

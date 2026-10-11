@@ -183,8 +183,8 @@ final class ChainAssetListPresenter {
 
         return SheetAlertPresentableViewModel(
             title: "One recovery phrase",
-            message: "Bitcoin and Taira use the same recovery phrase as this wallet. " +
-                "Adding either network configures both, and no new phrase is created.",
+            message: "Bitcoin, Solana and Taira use the same recovery phrase as this wallet. " +
+                "Adding one of them configures all three, and no new phrase is created.",
             actions: [storedSeedAction],
             closeAction: R.string.localizable.commonCancel(
                 preferredLanguages: locale?.rLanguages
@@ -210,8 +210,8 @@ final class ChainAssetListPresenter {
         return SheetAlertPresentableViewModel(
             title: "Wallet phrase required",
             message: "Enter the recovery phrase used to create or restore this wallet. " +
-                "It will be verified against the existing wallet before Bitcoin and " +
-                "Taira are added. A second phrase is never created. Raw-seed and JSON " +
+                "It will be verified against the existing wallet before Bitcoin, " +
+                "Solana and Taira are added. A second phrase is never created. Raw-seed and JSON " +
                 "wallets require a new mnemonic wallet and an asset migration.",
             actions: [importAction],
             closeAction: R.string.localizable.commonCancel(
@@ -271,6 +271,7 @@ final class ChainAssetListPresenter {
 
     private func requiresDedicatedUniversalAccount(for chain: ChainModel) -> Bool {
         UniversalWalletRegistry.bitcoinNetwork(for: chain.chainId) != nil ||
+            UniversalWalletRegistry.solanaNetwork(for: chain.chainId) != nil ||
             UniversalWalletChainAccountSupport.chainId(
                 chain.chainId,
                 matches: UniversalWalletRegistry.taira.chainId

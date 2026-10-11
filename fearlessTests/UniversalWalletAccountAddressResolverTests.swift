@@ -298,11 +298,16 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         XCTAssertEqual(upgraded.substratePublicKey, imported.substratePublicKey)
         XCTAssertEqual(upgraded.ethereumAddress, imported.ethereumAddress)
         XCTAssertEqual(upgraded.ethereumPublicKey, imported.ethereumPublicKey)
-        XCTAssertEqual(upgraded.chainAccounts.count, imported.chainAccounts.count + 1)
+        // Taira and Solana were missing; the imported Bitcoin account is kept as it is.
+        XCTAssertEqual(upgraded.chainAccounts.count, imported.chainAccounts.count + 2)
         let taira = try XCTUnwrap(upgraded.chainAccounts.first {
             $0.chainId == UniversalWalletRegistry.taira.chainId
         })
         XCTAssertEqual(taira.publicKey, try IrohaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).publicKey)
+        let solana = try XCTUnwrap(upgraded.chainAccounts.first {
+            $0.chainId == UniversalWalletRegistry.solanaMainnet.chainId
+        })
+        XCTAssertEqual(solana.publicKey, try SolanaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).publicKey)
         XCTAssertEqual(
             try UniversalWalletAccountProvisioning.addingMissingAppOwnedAccounts(to: upgraded, mnemonic: Self.mnemonic),
             upgraded
@@ -320,7 +325,8 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         let wallet = AccountGenerator.generateMetaAccount(with: [existing])
         let upgraded = try UniversalWalletAccountProvisioning.addingMissingAppOwnedAccounts(to: wallet, mnemonic: Self.mnemonic)
         XCTAssertTrue(upgraded.chainAccounts.contains(existing))
-        XCTAssertEqual(upgraded.chainAccounts.count, 2)
+        // The malformed Bitcoin row stays; Taira and Solana are added beside it.
+        XCTAssertEqual(upgraded.chainAccounts.count, 3)
         XCTAssertEqual(try UniversalWalletAccountProvisioning.addingMissingAppOwnedAccounts(to: upgraded, mnemonic: Self.mnemonic), upgraded)
     }
 
@@ -332,7 +338,131 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         XCTAssertThrowsError(try UniversalWalletAccountProvisioning.addingTairaTestnetAccount(to: original, mnemonic: Self.mnemonic))
         let upgraded = try UniversalWalletAccountProvisioning.addingMissingAppOwnedAccounts(to: original, mnemonic: Self.mnemonic)
         XCTAssertTrue(original.chainAccounts.isSubset(of: upgraded.chainAccounts))
-        XCTAssertEqual(upgraded.chainAccounts.count, original.chainAccounts.count + 1)
+        // Bitcoin and Solana were missing; the other phrase's Taira account is kept.
+        XCTAssertEqual(upgraded.chainAccounts.count, original.chainAccounts.count + 2)
+    }
+
+    // MARK: - Solana (IOSUX-4)
+
+    /// App Store 4.0.4 stored a mnemonic wallet's entropy under `<metaId>-entropy` and never
+    /// created a Solana account. The first 4.2.0 launch adds the account the phrase derives
+    /// (the address Phantom, Android and the extension show) and touches nothing else.
+    func testUpgradeFrom404MnemonicWallet_addsTheSolanaAccountThePhraseDerivesAndNothingElse() throws {
+        let shipped = AccountGenerator.generateMetaAccount()
+        let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+        let entropy = try IRMnemonicCreator().mnemonic(fromList: phrase).entropy()
+        let keystore = DictionaryKeystore(keys: [shipped.metaId + "-entropy": entropy])
+        let keysBefore = keystore.storedKeys
+        let provider = KeychainUniversalWalletMnemonicProvider(keystore: keystore)
+
+        let root = try XCTUnwrap(provider.rootMnemonic(for: shipped))
+        let upgraded = try UniversalWalletAccountProvisioning.addingMissingAppOwnedAccounts(to: shipped, mnemonic: root)
+        let solanaChain = UniversalWalletRegistry.solanaMainnetChainModel
+
+        XCTAssertEqual(UniversalWalletAccountAddressResolver.address(for: solanaChain, wallet: upgraded), "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk")
+        XCTAssertTrue(shipped.chainAccounts.isSubset(of: upgraded.chainAccounts))
+        XCTAssertEqual(upgraded.metaId, shipped.metaId)
+        XCTAssertEqual(upgraded.substrateAccountId, shipped.substrateAccountId)
+        XCTAssertEqual(upgraded.substratePublicKey, shipped.substratePublicKey)
+        XCTAssertEqual(upgraded.ethereumAddress, shipped.ethereumAddress)
+        XCTAssertEqual(upgraded.ethereumPublicKey, shipped.ethereumPublicKey)
+        XCTAssertEqual(keystore.storedKeys, keysBefore, "Only public keys are written; no secret is added or changed")
+        // The send signs with the same root phrase, and a second launch changes nothing.
+        XCTAssertEqual(try provider.mnemonic(for: upgraded, chain: solanaChain), root)
+        XCTAssertEqual(try UniversalWalletAccountProvisioning.addingMissingAppOwnedAccounts(to: upgraded, mnemonic: root), upgraded)
+    }
+
+    /// A Solana account the wallet already has (for example one carried over from Android with
+    /// another phrase) is kept as it is, even on the stricter root-recovery path: replacing
+    /// it could hide funds, and no earlier iOS release created one to compare against.
+    func testExistingSolanaAccountIsNeverReplacedOrTreatedAsAConflict() throws {
+        let other = try SolanaKeyDerivation.deriveAccount(mnemonic: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about")
+        let existing = ChainAccountModel(
+            chainId: UniversalWalletRegistry.solanaMainnet.chainId,
+            accountId: other.publicKey,
+            publicKey: other.publicKey,
+            cryptoType: CryptoType.ed25519.rawValue,
+            ethereumBased: false
+        )
+        let wallet = AccountGenerator.generateMetaAccount(with: [existing])
+
+        let recovered = try UniversalWalletAccountProvisioning.addingAppOwnedAccounts(to: wallet, mnemonic: Self.mnemonic)
+        let upgraded = try UniversalWalletAccountProvisioning.addingMissingAppOwnedAccounts(to: wallet, mnemonic: Self.mnemonic)
+
+        for result in [recovered, upgraded] {
+            let solanaRows = result.chainAccounts.filter { $0.chainId == UniversalWalletRegistry.solanaMainnet.chainId }
+            XCTAssertEqual(solanaRows, [existing])
+            XCTAssertEqual(
+                UniversalWalletAccountAddressResolver.address(for: UniversalWalletRegistry.solanaMainnetChainModel, wallet: result),
+                other.address
+            )
+        }
+    }
+
+    func testMalformedSolanaRowStaysAndTheDerivedAccountIsTheOneShown() throws {
+        let malformed = ChainAccountModel(
+            chainId: UniversalWalletRegistry.solanaMainnet.id,
+            accountId: Data(repeating: 9, count: 32),
+            publicKey: Data(repeating: 8, count: 32),
+            cryptoType: CryptoType.sr25519.rawValue,
+            ethereumBased: false
+        )
+        let wallet = AccountGenerator.generateMetaAccount(with: [malformed])
+
+        let upgraded = try UniversalWalletAccountProvisioning.addingMissingAppOwnedAccounts(to: wallet, mnemonic: Self.mnemonic)
+
+        XCTAssertTrue(upgraded.chainAccounts.contains(malformed))
+        XCTAssertFalse(UniversalWalletChainAccountSupport.isValidSolanaAccount(malformed))
+        XCTAssertEqual(
+            UniversalWalletAccountAddressResolver.address(for: UniversalWalletRegistry.solanaMainnetChainModel, wallet: upgraded),
+            try SolanaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).address
+        )
+    }
+
+    func testSolanaProductionChainIsAnAppOwnedMainnetOnJSONRPC() throws {
+        let chain = UniversalWalletRegistry.solanaMainnetChainModel
+        let asset = try XCTUnwrap(chain.assets.first)
+
+        XCTAssertTrue(UniversalWalletRegistry.appOwnedProductionChains.contains(chain))
+        XCTAssertEqual(chain.chainId, "solana:mainnet")
+        XCTAssertEqual(chain.name, "Solana")
+        XCTAssertFalse(chain.disabled)
+        XCTAssertFalse(chain.isTestnet)
+        XCTAssertNotNil(chain.rank)
+        XCTAssertEqual(asset.symbol, "SOL")
+        XCTAssertEqual(asset.precision, 9)
+        XCTAssertTrue(asset.isUtility)
+        XCTAssertTrue(asset.isNative)
+        XCTAssertEqual(asset.coingeckoPriceId, "solana")
+        XCTAssertEqual(Set(chain.nodes.map(\.url)), Set(UniversalWalletRegistry.solanaMainnetRPCURLs))
+        XCTAssertFalse(chain.nodes.contains { $0.url.host?.contains("soramitsu") == true })
+        XCTAssertNil(chain.externalApi?.history, "No mainnet indexer: history says it is not supported rather than erroring")
+        XCTAssertTrue(UniversalWalletChainAccountSupport.isUniversalWalletChain(chain.chainId))
+        XCTAssertTrue(UniversalWalletRegistry.readsBalanceRemotely(chain.chainId))
+        XCTAssertEqual(
+            ChainSyncService.mergingAppOwnedProductionChains(into: []).filter { $0.chainId == chain.chainId },
+            [chain]
+        )
+    }
+
+    func testSolanaDetailsExposeTheReceiveAddressAndSend() throws {
+        let wallet = try UniversalWalletAccountProvisioning.addingAppOwnedAccounts(
+            to: AccountGenerator.generateMetaAccount(),
+            mnemonic: Self.mnemonic
+        )
+        let chain = UniversalWalletRegistry.solanaMainnetChainModel
+        let asset = try XCTUnwrap(chain.assets.first)
+        let viewModel = ChainAccountViewModelFactory(
+            assetBalanceFormatterFactory: AssetBalanceFormatterFactory()
+        ).buildChainAccountViewModel(
+            chainAsset: ChainAsset(chain: chain, asset: asset),
+            wallet: wallet,
+            mode: .extended
+        )
+        let derived = try SolanaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).address
+
+        XCTAssertEqual(viewModel.address, derived)
+        XCTAssertTrue(viewModel.sendButtonVisible, "Solana send ships enabled; only a remote veto stops it")
     }
 
     func testTairaProductionChainIsEnabledRankedTestnetWithCanonicalXOR() throws {
@@ -1294,6 +1424,10 @@ private final class DictionaryKeystore: KeystoreProtocol {
 
     func deleteKey(for tag: String) throws {
         keys[tag] = nil
+    }
+
+    var storedKeys: [String: Data] {
+        keys
     }
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import SSFModels
 
 protocol SolanaRpcClientProtocol {
     func latestBlockhash(commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> SolanaLatestBlockhashResponse
@@ -7,12 +8,42 @@ protocol SolanaRpcClientProtocol {
     func accountExists(address: String, commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> Bool
     func simulateTransaction(_ transactionBase64: String, options: SolanaSimulationOptions, rpcURL: String?) async throws -> SolanaSimulationResponse
     func sendRawTransaction(_ transactionBase64: String, options: SolanaBroadcastOptions, rpcURL: String?) async throws -> String
+    /// The account's owner program, lamports and whether it is a program; nil when the
+    /// account does not exist.
+    func accountInfo(address: String, commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> SolanaAccountInfo?
+    func balance(address: String, commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> Int64
+    func tokenAccountsByOwner(
+        owner: String,
+        programId: String,
+        commitment: SolanaRpcCommitment,
+        rpcURL: String?
+    ) async throws -> [SolanaParsedTokenAccount]
+    /// One entry per signature, nil when the cluster has never seen it.
+    func signatureStatuses(
+        _ signatures: [String],
+        searchTransactionHistory: Bool,
+        rpcURL: String?
+    ) async throws -> [SolanaSignatureStatus?]
+    func blockHeight(commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> Int64
+    /// Recent compute-unit prices (micro-lamports) paid by transactions that wrote the given
+    /// accounts.
+    func recentPrioritizationFees(accounts: [String], rpcURL: String?) async throws -> [Int64]
+    /// Whether a signed transaction landed, expired or may still land. A default
+    /// implementation asks one node; the failover client asks each node in turn.
+    func resolveSignature(
+        _ signature: String,
+        lastValidBlockHeight: Int64,
+        rpcURL: String?
+    ) async throws -> SolanaSignatureResolution
 }
 
 final class SolanaRpcClient: SolanaRpcClientProtocol {
     private let transport: UniversalWalletHTTPTransport
     private let defaultRPCURL: String
+    /// One client serves every screen's requests at once (the failover client and the app's
+    /// mainnet balance reader are shared), so ids are handed out under a lock.
     private var nextId: Int64 = 1
+    private let idLock = NSLock()
 
     init(
         transport: UniversalWalletHTTPTransport = URLSessionUniversalWalletHTTPTransport(),
@@ -43,7 +74,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         try await request(
             method: "getFeeForMessage",
             params: [
-                try SolanaRpcRoutes.normalizeTransactionBase64(messageBase64),
+                SolanaRpcRoutes.normalizeTransactionBase64(messageBase64),
                 ["commitment": commitment.rawValue]
             ],
             rpcURL: rpcURL,
@@ -59,7 +90,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         try await request(
             method: "getMinimumBalanceForRentExemption",
             params: [
-                try SolanaRpcRoutes.normalizeDataLength(dataLength),
+                SolanaRpcRoutes.normalizeDataLength(dataLength),
                 ["commitment": commitment.rawValue]
             ],
             rpcURL: rpcURL
@@ -76,7 +107,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         try await request(
             method: "getAccountInfo",
             params: [
-                try SolanaRpcRoutes.normalizePublicKey(address),
+                SolanaRpcRoutes.normalizePublicKey(address),
                 [
                     "commitment": commitment.rawValue,
                     "encoding": "base64"
@@ -99,7 +130,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         return try await request(
             method: "simulateTransaction",
             params: [
-                try SolanaRpcRoutes.normalizeTransactionBase64(transactionBase64),
+                SolanaRpcRoutes.normalizeTransactionBase64(transactionBase64),
                 [
                     "commitment": options.commitment.rawValue,
                     "encoding": "base64",
@@ -133,12 +164,141 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         return try await request(
             method: "sendTransaction",
             params: [
-                try SolanaRpcRoutes.normalizeTransactionBase64(transactionBase64),
+                SolanaRpcRoutes.normalizeTransactionBase64(transactionBase64),
                 rpcOptions
             ],
             rpcURL: rpcURL,
             normalize: normalizeSignature
         )
+    }
+
+    func accountInfo(
+        address: String,
+        commitment: SolanaRpcCommitment = .confirmed,
+        rpcURL: String? = nil
+    ) async throws -> SolanaAccountInfo? {
+        try await request(
+            method: "getAccountInfo",
+            params: [
+                SolanaRpcRoutes.normalizePublicKey(address),
+                [
+                    "commitment": commitment.rawValue,
+                    "encoding": "base64",
+                    // Only the owner, lamports and program flag are needed, never the data.
+                    "dataSlice": ["offset": 0, "length": 0]
+                ]
+            ],
+            rpcURL: rpcURL,
+            normalize: normalizeAccountInfo
+        )
+    }
+
+    func balance(
+        address: String,
+        commitment: SolanaRpcCommitment = .confirmed,
+        rpcURL: String? = nil
+    ) async throws -> Int64 {
+        try await request(
+            method: "getBalance",
+            params: [
+                SolanaRpcRoutes.normalizePublicKey(address),
+                ["commitment": commitment.rawValue]
+            ],
+            rpcURL: rpcURL
+        ) { value in
+            guard let object = value as? [String: Any] else {
+                throw SolanaRpcClientError.invalidBalanceResponse
+            }
+            _ = try Self.normalizeContext(object["context"], error: .invalidBalanceResponse)
+            return try Self.requireUnsignedInt64(object["value"], error: .invalidBalanceResponse)
+        }
+    }
+
+    func tokenAccountsByOwner(
+        owner: String,
+        programId: String,
+        commitment: SolanaRpcCommitment = .confirmed,
+        rpcURL: String? = nil
+    ) async throws -> [SolanaParsedTokenAccount] {
+        let normalizedOwner = try SolanaRpcRoutes.normalizePublicKey(owner)
+        return try await request(
+            method: "getTokenAccountsByOwner",
+            params: [
+                normalizedOwner,
+                ["programId": SolanaRpcRoutes.normalizePublicKey(programId)],
+                [
+                    "commitment": commitment.rawValue,
+                    "encoding": "jsonParsed"
+                ]
+            ],
+            rpcURL: rpcURL
+        ) { value in
+            try Self.normalizeTokenAccounts(value, programId: programId)
+        }
+    }
+
+    func signatureStatuses(
+        _ signatures: [String],
+        searchTransactionHistory: Bool = true,
+        rpcURL: String? = nil
+    ) async throws -> [SolanaSignatureStatus?] {
+        guard (1 ... SolanaRpcRoutes.maxSignatureStatuses).contains(signatures.count) else {
+            throw SolanaRpcClientError.invalidSignature
+        }
+        let normalized = try signatures.map(SolanaRpcRoutes.normalizeSignature)
+
+        return try await request(
+            method: "getSignatureStatuses",
+            params: [
+                normalized,
+                ["searchTransactionHistory": searchTransactionHistory]
+            ],
+            rpcURL: rpcURL
+        ) { value in
+            try Self.normalizeSignatureStatuses(value, count: normalized.count)
+        }
+    }
+
+    func blockHeight(
+        commitment: SolanaRpcCommitment = .confirmed,
+        rpcURL: String? = nil
+    ) async throws -> Int64 {
+        try await request(
+            method: "getBlockHeight",
+            params: [["commitment": commitment.rawValue]],
+            rpcURL: rpcURL
+        ) { value in
+            try Self.requireUnsignedInt64(value, error: .invalidBlockHeightResponse)
+        }
+    }
+
+    func recentPrioritizationFees(
+        accounts: [String],
+        rpcURL: String? = nil
+    ) async throws -> [Int64] {
+        guard accounts.count <= SolanaRpcRoutes.maxPrioritizationFeeAccounts else {
+            throw SolanaRpcClientError.invalidAccountAddress
+        }
+        let normalized = try accounts.map(SolanaRpcRoutes.normalizePublicKey)
+
+        return try await request(
+            method: "getRecentPrioritizationFees",
+            params: [normalized],
+            rpcURL: rpcURL
+        ) { value in
+            guard let entries = value as? [Any] else {
+                throw SolanaRpcClientError.invalidPrioritizationFeeResponse
+            }
+            return try entries.map { entry in
+                guard let object = entry as? [String: Any] else {
+                    throw SolanaRpcClientError.invalidPrioritizationFeeResponse
+                }
+                return try Self.requireUnsignedInt64(
+                    object["prioritizationFee"],
+                    error: .invalidPrioritizationFeeResponse
+                )
+            }
+        }
     }
 
     private func request<T>(
@@ -147,8 +307,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         rpcURL: String?,
         normalize: (Any) throws -> T
     ) async throws -> T {
-        let id = nextId
-        nextId += 1
+        let id = makeRequestId()
         let url = try URL(string: SolanaRpcRoutes.normalizeRPCURL(rpcURL ?? defaultRPCURL)).orThrow(.invalidRPCURL)
         let body: [String: Any] = [
             "id": id,
@@ -166,6 +325,8 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         do {
             data = try await transport.perform(request)
         } catch let UniversalWalletHTTPTransportError.httpStatusCode(status, _) {
+            throw SolanaRpcClientError.httpStatusCode(status)
+        } catch let UniversalWalletHTTPTransportError.rateLimited(status, _) {
             throw SolanaRpcClientError.httpStatusCode(status)
         }
 
@@ -190,13 +351,21 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         return try normalize(result)
     }
 
+    private func makeRequestId() -> Int64 {
+        idLock.lock()
+        defer { idLock.unlock() }
+        let id = nextId
+        nextId += 1
+        return id
+    }
+
     private func normalizeLatestBlockhashResponse(_ value: Any) throws -> SolanaLatestBlockhashResponse {
         guard let object = value as? [String: Any] else {
             throw SolanaRpcClientError.invalidBlockhashResponse
         }
-        return SolanaLatestBlockhashResponse(
-            context: try Self.normalizeContext(object["context"], error: .invalidBlockhashResponse),
-            value: try Self.normalizeLatestBlockhash(object["value"], error: .invalidBlockhashResponse)
+        return try SolanaLatestBlockhashResponse(
+            context: Self.normalizeContext(object["context"], error: .invalidBlockhashResponse),
+            value: Self.normalizeLatestBlockhash(object["value"], error: .invalidBlockhashResponse)
         )
     }
 
@@ -208,8 +377,8 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
             ? nil
             : try Self.requireUnsignedInt64(object["value"], error: .invalidFeeResponse)
 
-        return SolanaFeeForMessageResponse(
-            context: try Self.normalizeContext(object["context"], error: .invalidFeeResponse),
+        return try SolanaFeeForMessageResponse(
+            context: Self.normalizeContext(object["context"], error: .invalidFeeResponse),
             value: fee
         )
     }
@@ -240,8 +409,8 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
             errorJSON = nil
         }
 
-        return SolanaSimulationResponse(
-            context: try Self.normalizeContext(object["context"], error: .invalidSimulationResponse),
+        return try SolanaSimulationResponse(
+            context: Self.normalizeContext(object["context"], error: .invalidSimulationResponse),
             value: SolanaSimulationValue(
                 errorJSON: errorJSON,
                 logs: logs,
@@ -268,9 +437,9 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
             throw error
         }
 
-        return SolanaRpcContext(
+        return try SolanaRpcContext(
             apiVersion: object["apiVersion"] as? String,
-            slot: try requireUnsignedInt64(object["slot"], error: error)
+            slot: requireUnsignedInt64(object["slot"], error: error)
         )
     }
 
@@ -292,6 +461,108 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         return true
     }
 
+    private func normalizeAccountInfo(_ value: Any) throws -> SolanaAccountInfo? {
+        guard let object = value as? [String: Any] else {
+            throw SolanaRpcClientError.invalidAccountInfoResponse
+        }
+        _ = try Self.normalizeContext(object["context"], error: .invalidAccountInfoResponse)
+        guard let accountValue = object["value"] else {
+            throw SolanaRpcClientError.invalidAccountInfoResponse
+        }
+        if Self.isJSONNull(accountValue) {
+            return nil
+        }
+        guard let account = accountValue as? [String: Any],
+              let owner = account["owner"] as? String,
+              let executable = account["executable"] as? Bool,
+              Self.matches(owner, #"^[1-9A-HJ-NP-Za-km-z]{32,44}$"#) else {
+            throw SolanaRpcClientError.invalidAccountInfoResponse
+        }
+
+        return try SolanaAccountInfo(
+            owner: owner,
+            lamports: Self.requireUnsignedInt64(account["lamports"], error: .invalidAccountInfoResponse),
+            executable: executable
+        )
+    }
+
+    private static func normalizeTokenAccounts(_ value: Any, programId: String) throws -> [SolanaParsedTokenAccount] {
+        guard let object = value as? [String: Any],
+              let entries = object["value"] as? [Any] else {
+            throw SolanaRpcClientError.invalidTokenAccountsResponse
+        }
+        _ = try normalizeContext(object["context"], error: .invalidTokenAccountsResponse)
+
+        // An entry the node cannot parse (an unknown extension layout) is skipped rather than
+        // failing the whole wallet: the other token balances are still true.
+        return entries.compactMap { entry in
+            guard let entry = entry as? [String: Any],
+                  let pubkey = entry["pubkey"] as? String,
+                  matches(pubkey, #"^[1-9A-HJ-NP-Za-km-z]{32,44}$"#),
+                  let account = entry["account"] as? [String: Any],
+                  account["owner"] as? String == programId,
+                  let data = account["data"] as? [String: Any],
+                  let parsed = data["parsed"] as? [String: Any],
+                  parsed["type"] as? String == "account",
+                  let info = parsed["info"] as? [String: Any],
+                  let mint = info["mint"] as? String,
+                  matches(mint, #"^[1-9A-HJ-NP-Za-km-z]{32,44}$"#),
+                  let owner = info["owner"] as? String,
+                  let tokenAmount = info["tokenAmount"] as? [String: Any],
+                  let amount = tokenAmount["amount"] as? String,
+                  matches(amount, #"^(0|[1-9][0-9]*)$"#),
+                  let decimals = int64(tokenAmount["decimals"]),
+                  (0 ... 255).contains(decimals) else {
+                return nil
+            }
+
+            return SolanaParsedTokenAccount(
+                address: pubkey,
+                mint: mint,
+                owner: owner,
+                amount: amount,
+                decimals: Int(decimals),
+                uiAmountString: tokenAmount["uiAmountString"] as? String,
+                programId: programId,
+                program: data["program"] as? String,
+                state: info["state"] as? String,
+                isNative: info["isNative"] as? Bool ?? false
+            )
+        }
+    }
+
+    private static func normalizeSignatureStatuses(_ value: Any, count: Int) throws -> [SolanaSignatureStatus?] {
+        guard let object = value as? [String: Any],
+              let entries = object["value"] as? [Any],
+              entries.count == count else {
+            throw SolanaRpcClientError.invalidSignatureStatusResponse
+        }
+        _ = try normalizeContext(object["context"], error: .invalidSignatureStatusResponse)
+
+        return try entries.map { entry in
+            if isJSONNull(entry) {
+                return nil
+            }
+            guard let status = entry as? [String: Any] else {
+                throw SolanaRpcClientError.invalidSignatureStatusResponse
+            }
+            let confirmationStatus = (status["confirmationStatus"] as? String)
+                .flatMap(SolanaRpcCommitment.init(rawValue:))
+            let errorJSON: String?
+            if let errorValue = status["err"], !isJSONNull(errorValue) {
+                errorJSON = jsonString(errorValue) ?? String(describing: errorValue)
+            } else {
+                errorJSON = nil
+            }
+
+            return try SolanaSignatureStatus(
+                slot: requireUnsignedInt64(status["slot"], error: .invalidSignatureStatusResponse),
+                confirmationStatus: confirmationStatus,
+                errorJSON: errorJSON
+            )
+        }
+    }
+
     private static func normalizeLatestBlockhash(_ value: Any?, error: SolanaRpcClientError) throws -> SolanaLatestBlockhash {
         guard let object = value as? [String: Any],
               let blockhash = object["blockhash"] as? String,
@@ -299,9 +570,9 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
             throw error
         }
 
-        return SolanaLatestBlockhash(
+        return try SolanaLatestBlockhash(
             blockhash: blockhash,
-            lastValidBlockHeight: try requireUnsignedInt64(object["lastValidBlockHeight"], error: error)
+            lastValidBlockHeight: requireUnsignedInt64(object["lastValidBlockHeight"], error: error)
         )
     }
 
@@ -395,8 +666,19 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
 }
 
 enum SolanaRpcRoutes {
+    static let maxSignatureStatuses = 256
+    static let maxPrioritizationFeeAccounts = 128
     private static let maxTransactionBase64Length = 1_000_000
     private static let maxRentDataLength = 10_000_000
+
+    static func normalizeSignature(_ signature: String) throws -> String {
+        let trimmed = signature.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.range(of: #"^[1-9A-HJ-NP-Za-km-z]{64,128}$"#, options: .regularExpression) != nil else {
+            throw SolanaRpcClientError.invalidSignature
+        }
+
+        return trimmed
+    }
 
     static func normalizeRPCURL(_ rpcURL: String) throws -> String {
         let trimmed = rpcURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -527,10 +809,43 @@ struct SolanaJsonRpcErrorPayload: Equatable {
     let dataJSON: String?
 }
 
+struct SolanaAccountInfo: Equatable {
+    let owner: String
+    let lamports: Int64
+    let executable: Bool
+}
+
+/// A token account as `getTokenAccountsByOwner` with `jsonParsed` encoding reports it.
+struct SolanaParsedTokenAccount: Equatable {
+    let address: String
+    let mint: String
+    let owner: String
+    let amount: String
+    let decimals: Int
+    let uiAmountString: String?
+    let programId: String
+    let program: String?
+    let state: String?
+    let isNative: Bool
+}
+
+struct SolanaSignatureStatus: Equatable {
+    let slot: Int64
+    /// nil while the transaction has only been processed by the answering node.
+    let confirmationStatus: SolanaRpcCommitment?
+    /// The on-chain error when the transaction was included but failed.
+    let errorJSON: String?
+
+    var isConfirmed: Bool {
+        confirmationStatus == .confirmed || confirmationStatus == .finalized
+    }
+}
+
 enum SolanaRpcClientError: Error, Equatable {
     case invalidRPCURL
     case invalidAccountAddress
     case invalidTransaction
+    case invalidSignature
     case invalidMaxRetries
     case invalidDataLength
     case invalidSimulationOptions
@@ -543,6 +858,11 @@ enum SolanaRpcClientError: Error, Equatable {
     case invalidAccountInfoResponse
     case invalidSimulationResponse
     case invalidSignatureResponse
+    case invalidBalanceResponse
+    case invalidTokenAccountsResponse
+    case invalidSignatureStatusResponse
+    case invalidBlockHeightResponse
+    case invalidPrioritizationFeeResponse
 }
 
 private extension Optional where Wrapped == URL {
@@ -552,5 +872,474 @@ private extension Optional where Wrapped == URL {
         }
 
         return value
+    }
+}
+
+/// What the cluster can prove about a signed transaction whose broadcast outcome is unknown.
+enum SolanaSignatureResolution: Equatable {
+    /// A confirmed or finalized block holds it; `errorJSON` tells whether it failed on chain.
+    case landed(SolanaSignatureStatus)
+    /// No node has a trace of it and the blockhash it was signed with has expired: it can
+    /// never be processed. Nothing left the wallet.
+    case expired
+    /// No confirmed trace yet, but it could still land.
+    case pending
+}
+
+extension SolanaRpcClientProtocol {
+    /// The height is read before the status: a node that has finalized past the transaction's
+    /// last valid block height and still has no trace of it afterwards will never see it land.
+    func resolveSignature(
+        _ signature: String,
+        lastValidBlockHeight: Int64,
+        rpcURL: String?
+    ) async throws -> SolanaSignatureResolution {
+        let height = try await blockHeight(commitment: .finalized, rpcURL: rpcURL)
+        let status = try await signatureStatuses(
+            [signature],
+            searchTransactionHistory: true,
+            rpcURL: rpcURL
+        ).first ?? nil
+        if let status, status.isConfirmed {
+            return .landed(status)
+        }
+        if status == nil, height > lastValidBlockHeight {
+            return .expired
+        }
+
+        return .pending
+    }
+}
+
+/// How one node answered a broadcast. Only `ambiguous` can mean the transaction is with the
+/// cluster without the wallet knowing.
+enum SolanaBroadcastAttemptOutcome: Equatable {
+    /// The request never reached a node that could forward it (no connection, DNS, TLS) or
+    /// the node turned the app away before reading it (HTTP 401/403/429).
+    case notSent
+    /// The node read the transaction and refused it (preflight simulation, signature check,
+    /// expired blockhash).
+    case refused(SolanaJsonRpcErrorPayload?)
+    /// A timeout, a dropped connection, a 5xx or an unreadable reply: the node may have
+    /// forwarded it.
+    case ambiguous
+
+    init(error: Error) {
+        switch error {
+        case let SolanaRpcClientError.httpStatusCode(status):
+            self = [401, 403, 404, 405, 413, 429].contains(status) ? .notSent : .ambiguous
+        case let SolanaRpcClientError.rpcError(payload):
+            self = Self.isDefinitiveRefusal(payload) ? .refused(payload) : .ambiguous
+        case SolanaRpcClientError.invalidRPCURL,
+             SolanaRpcClientError.invalidTransaction,
+             SolanaRpcClientError.invalidMaxRetries:
+            self = .notSent
+        case let error as URLError:
+            self = Self.neverConnected.contains(error.code) ? .notSent : .ambiguous
+        default:
+            self = .ambiguous
+        }
+    }
+
+    /// Preflight simulation failed (-32002), the signature check failed (-32003), the request
+    /// was malformed (-32602, -32600) or the node was too far behind to accept it (-32005): the
+    /// node did not forward the transaction.
+    private static func isDefinitiveRefusal(_ payload: SolanaJsonRpcErrorPayload) -> Bool {
+        [-32002, -32003, -32005, -32600, -32602].contains(payload.code)
+    }
+
+    private static let neverConnected: Set<URLError.Code> = [
+        .notConnectedToInternet,
+        .cannotFindHost,
+        .cannotConnectToHost,
+        .dnsLookupFailed,
+        .secureConnectionFailed,
+        .serverCertificateUntrusted,
+        .serverCertificateHasBadDate,
+        .serverCertificateNotYetValid,
+        .serverCertificateHasUnknownRoot,
+        .clientCertificateRejected,
+        .clientCertificateRequired,
+        .appTransportSecurityRequiresSecureConnection,
+        .dataNotAllowed,
+        .internationalRoamingOff,
+        .callIsActive,
+        .unsupportedURL,
+        .badURL
+    ]
+}
+
+/// Every node refused or was unreachable; `attempts` says how each one answered.
+struct SolanaBroadcastFailure: Error, Equatable {
+    let attempts: [SolanaBroadcastAttemptOutcome]
+
+    /// Some node may have forwarded the transaction, so the wallet must look it up before
+    /// it may say "not sent".
+    var mayHaveReachedCluster: Bool {
+        attempts.isEmpty || attempts.contains(.ambiguous)
+    }
+
+    /// At least one node read the transaction and refused it.
+    var someNodeRefused: Bool {
+        attempts.contains {
+            if case .refused = $0 {
+                return true
+            }
+            return false
+        }
+    }
+}
+
+/// Sends each Solana JSON-RPC request to the first healthy node of the wallet's list and,
+/// when that node is unreachable, failing, rate limiting or turning the app away (HTTP
+/// 401/403), to the next one. Public nodes answer the same JSON-RPC, so a refusal from one
+/// (for example publicnode's "Request blocked" for token accounts) is retried on the others.
+/// A caller that names a node outside the list talks to that node only.
+final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
+    /// Solana mainnet: the build's provider, if any, then the public nodes.
+    static let mainnet: SolanaFailoverRpcClient? = try? SolanaFailoverRpcClient(
+        endpoints: SolanaRpcEndpoints.endpoints(
+            for: UniversalWalletRegistry.solanaMainnetChainModel,
+            network: UniversalWalletRegistry.solanaMainnet
+        )
+    )
+
+    let endpoints: [String]
+
+    private let client: SolanaRpcClientProtocol
+    private let health: UniversalWalletEndpointHealth
+
+    init(
+        endpoints: [String],
+        transport: UniversalWalletHTTPTransport = URLSessionUniversalWalletHTTPTransport(),
+        health: UniversalWalletEndpointHealth = .solanaRpc
+    ) throws {
+        let normalized = try endpoints.map(SolanaRpcRoutes.normalizeRPCURL)
+        guard let first = normalized.first else {
+            throw SolanaRpcClientError.invalidRPCURL
+        }
+        self.endpoints = normalized.reduce(into: [String]()) { result, endpoint in
+            if !result.contains(endpoint) {
+                result.append(endpoint)
+            }
+        }
+        client = try SolanaRpcClient(transport: transport, defaultRPCURL: first)
+        self.health = health
+    }
+
+    func latestBlockhash(commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> SolanaLatestBlockhashResponse {
+        try await read(rpcURL) { try await self.client.latestBlockhash(commitment: commitment, rpcURL: $0) }
+    }
+
+    func feeForMessage(
+        _ messageBase64: String,
+        commitment: SolanaRpcCommitment,
+        rpcURL: String?
+    ) async throws -> SolanaFeeForMessageResponse {
+        try await read(rpcURL) { try await self.client.feeForMessage(messageBase64, commitment: commitment, rpcURL: $0) }
+    }
+
+    func minimumBalanceForRentExemption(
+        dataLength: Int,
+        commitment: SolanaRpcCommitment,
+        rpcURL: String?
+    ) async throws -> Int64 {
+        try await read(rpcURL) {
+            try await self.client.minimumBalanceForRentExemption(dataLength: dataLength, commitment: commitment, rpcURL: $0)
+        }
+    }
+
+    func accountExists(address: String, commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> Bool {
+        try await read(rpcURL) { try await self.client.accountExists(address: address, commitment: commitment, rpcURL: $0) }
+    }
+
+    func simulateTransaction(
+        _ transactionBase64: String,
+        options: SolanaSimulationOptions,
+        rpcURL: String?
+    ) async throws -> SolanaSimulationResponse {
+        try await read(rpcURL) { try await self.client.simulateTransaction(transactionBase64, options: options, rpcURL: $0) }
+    }
+
+    /// Offers the same signed transaction to each node until one accepts it. The bytes, and so
+    /// the signature, are identical every time: a second node can only accept or refuse the
+    /// same payment, never make a second one.
+    func sendRawTransaction(
+        _ transactionBase64: String,
+        options: SolanaBroadcastOptions,
+        rpcURL: String?
+    ) async throws -> String {
+        var attempts: [SolanaBroadcastAttemptOutcome] = []
+
+        for endpoint in healthOrdered(candidates(rpcURL)) {
+            do {
+                let signature = try await client.sendRawTransaction(transactionBase64, options: options, rpcURL: endpoint)
+                health.markSuccess(endpoint)
+                return signature
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                let outcome = SolanaBroadcastAttemptOutcome(error: error)
+                // A node that turned the app away is backed off; one that read the transaction
+                // and refused it (a failed simulation, an expired blockhash) did its job.
+                if outcome == .notSent, Self.isServiceProblem(error) {
+                    health.markFailure(endpoint)
+                }
+                attempts.append(outcome)
+            }
+        }
+
+        throw SolanaBroadcastFailure(attempts: attempts)
+    }
+
+    func accountInfo(address: String, commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> SolanaAccountInfo? {
+        try await read(rpcURL) { try await self.client.accountInfo(address: address, commitment: commitment, rpcURL: $0) }
+    }
+
+    func balance(address: String, commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> Int64 {
+        try await read(rpcURL) { try await self.client.balance(address: address, commitment: commitment, rpcURL: $0) }
+    }
+
+    func tokenAccountsByOwner(
+        owner: String,
+        programId: String,
+        commitment: SolanaRpcCommitment,
+        rpcURL: String?
+    ) async throws -> [SolanaParsedTokenAccount] {
+        try await read(rpcURL) {
+            try await self.client.tokenAccountsByOwner(owner: owner, programId: programId, commitment: commitment, rpcURL: $0)
+        }
+    }
+
+    /// Asks every node that answers: a signature counts as seen as soon as one node has it,
+    /// and as unseen only when at least one node answered and none had it.
+    func signatureStatuses(
+        _ signatures: [String],
+        searchTransactionHistory: Bool,
+        rpcURL: String?
+    ) async throws -> [SolanaSignatureStatus?] {
+        var merged: [SolanaSignatureStatus?]?
+        var lastError: Error?
+
+        for endpoint in candidates(rpcURL) {
+            do {
+                let statuses = try await client.signatureStatuses(
+                    signatures,
+                    searchTransactionHistory: searchTransactionHistory,
+                    rpcURL: endpoint
+                )
+                merged = zip(merged ?? statuses, statuses).map { current, next in
+                    Self.moreConfirmed(current, next)
+                }
+                if merged?.allSatisfy({ $0?.confirmationStatus == .finalized }) == true {
+                    break
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                lastError = error
+            }
+        }
+
+        guard let merged else {
+            throw lastError ?? SolanaRpcClientError.invalidSignatureStatusResponse
+        }
+        return merged
+    }
+
+    func blockHeight(commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> Int64 {
+        try await read(rpcURL) { try await self.client.blockHeight(commitment: commitment, rpcURL: $0) }
+    }
+
+    func recentPrioritizationFees(accounts: [String], rpcURL: String?) async throws -> [Int64] {
+        try await read(rpcURL) { try await self.client.recentPrioritizationFees(accounts: accounts, rpcURL: $0) }
+    }
+
+    /// Each node is asked for its own finalized height and then for the signature, so the
+    /// "expired" verdict always comes from one node that has seen past the transaction's last
+    /// valid block and still has no trace of it. Any node that has it wins.
+    func resolveSignature(
+        _ signature: String,
+        lastValidBlockHeight: Int64,
+        rpcURL: String?
+    ) async throws -> SolanaSignatureResolution {
+        var resolution: SolanaSignatureResolution?
+        var lastError: Error?
+
+        for endpoint in candidates(rpcURL) {
+            do {
+                let answer = try await client.resolveSignature(
+                    signature,
+                    lastValidBlockHeight: lastValidBlockHeight,
+                    rpcURL: endpoint
+                )
+                switch answer {
+                case .landed:
+                    return answer
+                case .expired:
+                    resolution = .expired
+                case .pending:
+                    if resolution == nil {
+                        resolution = .pending
+                    }
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                lastError = error
+            }
+        }
+
+        guard let resolution else {
+            throw lastError ?? SolanaRpcClientError.invalidSignatureStatusResponse
+        }
+        return resolution
+    }
+
+    private func candidates(_ rpcURL: String?) -> [String] {
+        guard let rpcURL, let normalized = try? SolanaRpcRoutes.normalizeRPCURL(rpcURL) else {
+            return endpoints
+        }
+        guard let index = endpoints.firstIndex(of: normalized) else {
+            return [normalized]
+        }
+
+        return Array(endpoints[index...] + endpoints[..<index])
+    }
+
+    /// Nodes that are not backing off come first. The others are still asked, last, rather
+    /// than leave the user with nothing: the backoff is a courtesy, not a contract.
+    private func healthOrdered(_ candidates: [String]) -> [String] {
+        let available = health.available(candidates)
+        return available + candidates.filter { !available.contains($0) }
+    }
+
+    private func read<T>(_ rpcURL: String?, _ request: (String) async throws -> T) async throws -> T {
+        var lastError: Error?
+        for endpoint in healthOrdered(candidates(rpcURL)) {
+            do {
+                let value = try await request(endpoint)
+                health.markSuccess(endpoint)
+                return value
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if Self.isRequestProblem(error) {
+                    // The request is wrong before any node saw it; no other node would help.
+                    throw error
+                }
+                if Self.isServiceProblem(error) {
+                    health.markFailure(endpoint)
+                }
+                lastError = error
+            }
+        }
+
+        throw lastError ?? SolanaRpcClientError.invalidRPCResponse
+    }
+
+    /// Errors raised by the wallet's own validation before anything was sent.
+    private static func isRequestProblem(_ error: Error) -> Bool {
+        switch error {
+        case SolanaRpcClientError.invalidAccountAddress,
+             SolanaRpcClientError.invalidTransaction,
+             SolanaRpcClientError.invalidSignature,
+             SolanaRpcClientError.invalidMaxRetries,
+             SolanaRpcClientError.invalidDataLength,
+             SolanaRpcClientError.invalidSimulationOptions,
+             SolanaRpcClientError.invalidRPCURL:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// The node is rate limiting, failing or refusing the app: leave it alone for a while.
+    /// Being offline is not the node's fault and does not hold it back.
+    private static func isServiceProblem(_ error: Error) -> Bool {
+        switch error {
+        case SolanaRpcClientError.httpStatusCode:
+            return true
+        case let SolanaRpcClientError.rpcError(payload):
+            // -32005 node behind, -32603 internal error, and the -32000...-32099 server
+            // range providers use for rate limits; -32602/-32601 are a node refusing a method.
+            return payload.code <= -32000 || payload.code == -32601
+        default:
+            return false
+        }
+    }
+
+    private static func moreConfirmed(
+        _ current: SolanaSignatureStatus?,
+        _ next: SolanaSignatureStatus?
+    ) -> SolanaSignatureStatus? {
+        guard let current else {
+            return next
+        }
+        guard let next else {
+            return current
+        }
+
+        return rank(next.confirmationStatus) > rank(current.confirmationStatus) ? next : current
+    }
+
+    private static func rank(_ commitment: SolanaRpcCommitment?) -> Int {
+        switch commitment {
+        case .finalized:
+            return 3
+        case .confirmed:
+            return 2
+        case .processed:
+            return 1
+        case nil:
+            return 0
+        }
+    }
+}
+
+/// The JSON-RPC nodes a Solana network is read from and broadcast to, in order.
+enum SolanaRpcEndpoints {
+    /// The build's own RPC provider (`FL_SOLANA_RPC_URL` in CI), asked before the public
+    /// nodes on mainnet. It must be an `https` URL that carries any key in its path, because
+    /// the client drops query strings. Empty or malformed means no provider.
+    static var configuredProviderURL: String? {
+        normalized(SolanaRpcCIKeys.providerURL)
+    }
+
+    static func endpoints(
+        for chain: ChainModel,
+        network: UniversalWalletRegistry.SolanaNetwork,
+        providerURL: String? = configuredProviderURL
+    ) -> [String] {
+        let isMainnet = network == UniversalWalletRegistry.solanaMainnet
+        let registryOrder = (isMainnet ? UniversalWalletRegistry.solanaMainnetRPCURLs : [network.rpcURL])
+            .compactMap { normalized($0.absoluteString) }
+        let chainNodes = chain.nodes
+            .compactMap { normalized($0.url.absoluteString) }
+            .sorted { lhs, rhs in
+                let lhsRank = registryOrder.firstIndex(of: lhs) ?? registryOrder.count
+                let rhsRank = registryOrder.firstIndex(of: rhs) ?? registryOrder.count
+                return lhsRank == rhsRank ? lhs < rhs : lhsRank < rhsRank
+            }
+
+        let ordered = [isMainnet ? providerURL.flatMap(normalized) : nil]
+            + [chain.selectedNode.flatMap { normalized($0.url.absoluteString) }]
+            + chainNodes
+            + (chainNodes.isEmpty ? registryOrder : [])
+
+        return ordered.compactMap { $0 }.reduce(into: [String]()) { result, endpoint in
+            if !result.contains(endpoint) {
+                result.append(endpoint)
+            }
+        }
+    }
+
+    private static func normalized(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, URLComponents(string: trimmed)?.query == nil else {
+            return nil
+        }
+
+        return try? SolanaRpcRoutes.normalizeRPCURL(trimmed)
     }
 }

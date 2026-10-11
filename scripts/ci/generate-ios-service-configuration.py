@@ -37,6 +37,8 @@ ARGUMENT_ENVIRONMENT = {
     "coinbaseAppId": "COINBASE_APP_ID",
     "tonApiKey": "FL_TON_API_KEY",
     "tonApiKeyDebug": "FL_TON_API_KEY_DEBUG",
+    # Optional: a Solana mainnet JSON-RPC provider asked before the public nodes.
+    "solanaRpcProviderURL": "FL_SOLANA_RPC_URL",
 }
 PLACEHOLDER = re.compile(r'"\{\{\s*argument\.(\w+)\s*\}\}"')
 ENVIRONMENT_ALIASES = {"FL_TON_API_KEY": ("FL_IOS_TON_API_KEY",)}

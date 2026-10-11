@@ -281,8 +281,8 @@ extension ServiceCoordinator {
         let accountInfoRemote = AccountInfoRemoteServiceDefault(
             ethereumRemoteBalanceFetching: ethereumRemoteBalanceFetching,
             tonRemoteBalanceFetching: tonRemoteBalanceFetching,
-            bitcoinBalanceSync: BitcoinBalanceSync(discovery: BitcoinReceiveDiscovery(client: BitcoinIndexerClient())),
-            solanaBalanceSync: SolanaBalanceSync(client: SolanaIndexerClient()),
+            bitcoinBalanceSync: BitcoinBalanceSync(discovery: BitcoinReceiveDiscovery(client: BitcoinFailoverIndexerClient())),
+            solanaBalanceSync: SolanaRpcBalanceSync.mainnet,
             dynamicAssetCatalogInjector: dynamicAssetCatalogInjector,
             storagePerformer: storagePerformer
         )

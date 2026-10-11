@@ -14,13 +14,54 @@ protocol TonTransferFeePresentationListener: TransferFeeEstimationListener {
     func didReceiveTonFee(fee: BigUInt, presentationID: String)
 }
 
+/// Bitcoin prices by size, so the confirm screen shows the rate of the exact quote (sat/vB)
+/// next to the fee.
+protocol BitcoinTransferFeeRateListener: TransferFeeEstimationListener {
+    func didReceiveBitcoinFee(fee: BigUInt, feeRateSatPerVbyte: Double)
+}
+
 enum TransferServiceError: Error {
     case cannotEstimateFee(reason: String)
     case transferFailed(reason: String)
     case tonProductionSendDisabled
     case tonPriorTransferConfirmed(identity: TonTransferIntentIdentity, messageHashHex: String)
     case tonBroadcastOutcomeUnknown(messageHashHex: String)
+    case bitcoinSendPaused
+    case solanaSendPaused
+    /// The signed transaction may have reached the Bitcoin network; the wallet kept it and
+    /// must not build another payment from other coins until it knows.
+    case bitcoinBroadcastOutcomeUnknown(txid: String)
+    /// An earlier transfer is still unresolved, so this one was not built or sent.
+    case bitcoinPriorTransferUnresolved(txid: String)
+    /// An earlier transfer turned out to have been sent, so this one was not built or sent.
+    case bitcoinPriorTransferConfirmed(txid: String)
+    /// Nothing left the wallet, and the reason is known.
+    case bitcoinTransferNotSent(BitcoinTransferNotSentReason)
+    /// The signed Solana transaction may have reached the cluster. Nothing new is signed until
+    /// it lands or its blockhash expires, about a minute later.
+    case solanaBroadcastOutcomeUnknown(signature: String)
+    /// An earlier Solana transfer could still land, so this one was not signed or sent.
+    case solanaPriorTransferUnresolved(signature: String)
+    /// An earlier Solana transfer whose outcome was unknown did land; this one was not sent.
+    case solanaPriorTransferConfirmed(signature: String)
+    /// An earlier Solana transfer reported as sent expired or failed without moving the
+    /// amount; this one was not sent either.
+    case solanaPriorTransferNotSent(signature: String)
+    /// Nothing left the wallet for this Solana transfer, and the reason is known.
+    case solanaTransferNotSent(SolanaTransferNotSentReason)
+    /// The cluster processed the transfer and it failed: the amount did not move; the network
+    /// fee was paid.
+    case solanaTransferFailed(signature: String)
     case unexpected
+}
+
+enum BitcoinTransferNotSentReason: Equatable {
+    /// No Bitcoin service could be reached.
+    case noConnection
+    /// A node refused the transaction.
+    case rejectedByNetwork
+    /// The coins of the earlier, unresolved transfer were spent by another transaction.
+    case coinsAlreadySpent
 }
 
 struct Transfer {
@@ -42,6 +83,10 @@ protocol TransferServiceProtocol {
         hash: String,
         identity: TonTransferIntentIdentity
     ) async -> Bool
+    /// Broadcasts the already signed transaction `hash` again; never builds a new one.
+    func retryUnresolvedTransfer(hash: String) async throws -> String
+    /// Lets the next transfer replace the unresolved transaction `hash` by spending its coins.
+    func allowReplacingUnresolvedTransfer(hash: String) async -> Bool
 
     func estimateFee(for transfer: XorlessTransfer) async throws -> BigUInt
     func submit(transfer: XorlessTransfer) async throws -> String
@@ -56,6 +101,11 @@ extension TransferServiceProtocol {
         hash _: String,
         identity _: TonTransferIntentIdentity
     ) async -> Bool { true }
+    func retryUnresolvedTransfer(hash _: String) async throws -> String {
+        throw TransferServiceError.unexpected
+    }
+
+    func allowReplacingUnresolvedTransfer(hash _: String) async -> Bool { false }
 }
 
 private struct BitcoinTransferFeeQuoteIdentity: Equatable {
@@ -70,6 +120,29 @@ private struct BitcoinTransferFeeQuote {
     let identity: BitcoinTransferFeeQuoteIdentity
     let feeRateSatPerVbyte: Double
     let feeSats: Int64
+    /// The coins the quoted plan had to spend because it replaces an unresolved transfer.
+    let requiredOutpoints: Set<BitcoinOutpoint>
+}
+
+/// One transfer at a time per wallet and network: a second `submit` racing the first could
+/// read the coin set before the first has recorded what it is about to spend.
+private final class BitcoinSubmissionRegistry {
+    static let shared = BitcoinSubmissionRegistry()
+
+    private let lock = NSLock()
+    private var active = Set<BitcoinPendingBroadcastScope>()
+
+    func begin(_ scope: BitcoinPendingBroadcastScope) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return active.insert(scope).inserted
+    }
+
+    func end(_ scope: BitcoinPendingBroadcastScope) {
+        lock.lock()
+        defer { lock.unlock() }
+        active.remove(scope)
+    }
 }
 
 private final class BitcoinTransferFeeQuoteStore {
@@ -133,26 +206,37 @@ final class BitcoinTransferService: TransferServiceProtocol {
     private let sendService: BitcoinSendService
     private let balanceSync: BitcoinBalanceSync
     private let mnemonicProvider: BitcoinMnemonicProviding
+    private let sendGate: UniversalSendGate
+    private let pendingStore: BitcoinPendingBroadcastStoring
     private let feeQuoteStore = BitcoinTransferFeeQuoteStore()
     private var feeTask: Task<Void, Never>?
 
     init(
         wallet: MetaAccountModel,
         chain: ChainModel,
-        client: BitcoinIndexerClientProtocol = BitcoinIndexerClient(),
-        mnemonicProvider: BitcoinMnemonicProviding = KeychainBitcoinMnemonicProvider()
+        client: BitcoinIndexerClientProtocol = BitcoinFailoverIndexerClient(),
+        mnemonicProvider: BitcoinMnemonicProviding = KeychainBitcoinMnemonicProvider(),
+        sendGate: UniversalSendGate = .production,
+        pendingStore: BitcoinPendingBroadcastStoring = BitcoinPendingBroadcastStore.shared,
+        statusPolling: BitcoinSendService.StatusPolling = .standard
     ) {
         self.wallet = wallet
         self.chain = chain
         planner = BitcoinSendPlanner(client: client)
-        sendService = BitcoinSendService(client: client)
+        sendService = BitcoinSendService(client: client, pendingStore: pendingStore, statusPolling: statusPolling)
         balanceSync = BitcoinBalanceSync(
             discovery: BitcoinReceiveDiscovery(client: client)
         )
         self.mnemonicProvider = mnemonicProvider
+        self.sendGate = sendGate
+        self.pendingStore = pendingStore
     }
 
     func estimateFee(for transfer: Transfer) async throws -> BigUInt {
+        BigUInt(UInt64(try await estimateFeeQuote(for: transfer).feeSats))
+    }
+
+    private func estimateFeeQuote(for transfer: Transfer) async throws -> (feeSats: Int64, feeRateSatPerVbyte: Double) {
         let context = try resolveContext(failure: TransferServiceError.cannotEstimateFee(reason:))
         let amountSats = try resolveAmountSats(
             transfer.amount,
@@ -181,19 +265,52 @@ final class BitcoinTransferService: TransferServiceProtocol {
                 mnemonic: mnemonic,
                 failure: TransferServiceError.cannotEstimateFee(reason:)
             )
-            let plan = try await planner.plan(
-                amountSats: amountSats,
-                sources: sources,
-                recipientAddress: quoteIdentity.recipientAddress,
-                changeAddress: context.sourceAddress,
-                network: context.network,
-                baseURL: context.baseURL
-            )
+            // A transfer that replaces an unresolved one must spend that one's coins, so the
+            // fee shown is the fee of exactly that transaction.
+            var requiredOutpoints = replacementOutpoints(for: context)
+            let plan: BitcoinSendPlan
+            do {
+                plan = try await planQuote(
+                    amountSats: amountSats,
+                    sources: sources,
+                    quoteIdentity: quoteIdentity,
+                    context: context,
+                    requiredOutpoints: requiredOutpoints
+                )
+            } catch BitcoinUtxoSelectionError.requiredInputUnavailable {
+                // One of those coins is gone, so the unresolved transfer is about to resolve;
+                // `submit` finds out how before it builds anything.
+                requiredOutpoints = []
+                plan = try await planQuote(
+                    amountSats: amountSats,
+                    sources: sources,
+                    quoteIdentity: quoteIdentity,
+                    context: context,
+                    requiredOutpoints: requiredOutpoints
+                )
+            } catch BitcoinUtxoSelectionError.insufficientFunds {
+                // "Max" asks for the whole spendable balance before it can know the fee. Answer
+                // with the fee of sending everything; the amount that fits is the balance minus
+                // this fee, and the confirm screen quotes that amount again.
+                let maxSend = try await planner.maxSend(
+                    sources: sources,
+                    recipientAddress: quoteIdentity.recipientAddress,
+                    network: context.network,
+                    baseURL: context.baseURL
+                )
+                guard amountSats <= maxSend.spendableSats, maxSend.maxAmountSats >= maxSend.minimumAmountSats else {
+                    throw BitcoinUtxoSelectionError.insufficientFunds
+                }
+                try Task.checkCancellation()
+                feeQuoteStore.fail(generation: generation)
+                return (maxSend.feeSats, maxSend.feeRateSatPerVbyte)
+            }
             try Task.checkCancellation()
             let quote = BitcoinTransferFeeQuote(
                 identity: quoteIdentity,
                 feeRateSatPerVbyte: plan.feeRateSatPerVbyte,
-                feeSats: plan.feeSats
+                feeSats: plan.feeSats,
+                requiredOutpoints: Set(requiredOutpoints)
             )
             guard feeQuoteStore.commit(quote, generation: generation) else {
                 throw TransferServiceError.cannotEstimateFee(
@@ -201,7 +318,7 @@ final class BitcoinTransferService: TransferServiceProtocol {
                 )
             }
 
-            return BigUInt(UInt64(plan.feeSats))
+            return (plan.feeSats, plan.feeRateSatPerVbyte)
         } catch {
             feeQuoteStore.fail(generation: generation)
             throw error
@@ -209,6 +326,9 @@ final class BitcoinTransferService: TransferServiceProtocol {
     }
 
     func submit(transfer: Transfer) async throws -> String {
+        // A remote veto that arrived after the fee was quoted must stop the transfer before
+        // any key access, signing or broadcast.
+        try sendGate.requireTransfer(on: .bitcoin)
         let context = try resolveContext(failure: TransferServiceError.transferFailed(reason:))
         let amountSats = try resolveAmountSats(
             transfer.amount,
@@ -220,9 +340,26 @@ final class BitcoinTransferService: TransferServiceProtocol {
             context: context,
             failure: TransferServiceError.transferFailed(reason:)
         )
+        let scope = pendingScope
+        guard BitcoinSubmissionRegistry.shared.begin(scope) else {
+            throw TransferServiceError.transferFailed(
+                reason: "Another Bitcoin transfer from this wallet is still being sent"
+            )
+        }
+        defer { BitcoinSubmissionRegistry.shared.end(scope) }
+
+        // Double-pay guard. If an earlier transfer may still be in flight, nothing is planned or
+        // signed: a new plan would pick other coins, and both payments could confirm.
+        let replacing = try await requireNoTransferInFlight(scope: scope, context: context)
         guard let quote = feeQuoteStore.consume(identity: quoteIdentity) else {
             throw TransferServiceError.transferFailed(
                 reason: "Bitcoin fee quote is missing or expired; review the fee again"
+            )
+        }
+        let requiredOutpoints = replacing?.inputs.map(\.outpoint.normalized) ?? []
+        guard quote.requiredOutpoints == Set(requiredOutpoints) else {
+            throw TransferServiceError.transferFailed(
+                reason: "Bitcoin fee quote no longer matches the coins to spend; review the fee again"
             )
         }
 
@@ -241,25 +378,154 @@ final class BitcoinTransferService: TransferServiceProtocol {
             failure: TransferServiceError.transferFailed(reason:)
         )
 
-        let result = try await sendService.send(
-            BitcoinSendRequest(
-                mnemonic: mnemonic,
-                amountSats: amountSats,
-                sources: sources,
-                recipientAddress: quoteIdentity.recipientAddress,
-                changeAddress: context.sourceAddress,
-                feeRateSatPerVbyte: quote.feeRateSatPerVbyte,
-                expectedFeeSats: quote.feeSats,
+        let result: BitcoinSentTransaction
+        do {
+            result = try await sendService.send(
+                BitcoinSendRequest(
+                    mnemonic: mnemonic,
+                    amountSats: amountSats,
+                    sources: sources,
+                    recipientAddress: quoteIdentity.recipientAddress,
+                    changeAddress: context.sourceAddress,
+                    feeRateSatPerVbyte: quote.feeRateSatPerVbyte,
+                    expectedFeeSats: quote.feeSats,
+                    requiredOutpoints: requiredOutpoints,
+                    network: context.network,
+                    baseURL: context.baseURL
+                ),
+                scope: scope,
+                replacing: replacing
+            )
+        } catch BitcoinUtxoSelectionError.requiredInputUnavailable {
+            // The replacement can no longer spend the earlier transfer's coins, so it could not
+            // conflict with it. Stay blocked until the indexers show what spent them.
+            throw TransferServiceError.bitcoinPriorTransferUnresolved(txid: replacing?.txid ?? "")
+        } catch let error as BitcoinSendServiceError {
+            await invalidateBalance(for: context)
+            throw Self.transferError(for: error)
+        }
+
+        await invalidateBalance(for: context)
+
+        return result.broadcastTxid
+    }
+
+    func retryUnresolvedTransfer(hash: String) async throws -> String {
+        try sendGate.requireTransfer(on: .bitcoin)
+        let context = try resolveContext(failure: TransferServiceError.transferFailed(reason:))
+        let scope = pendingScope
+        guard let record = pendingStore.pending(for: scope), record.txid == hash else {
+            throw TransferServiceError.transferFailed(reason: "There is no unresolved Bitcoin transfer to retry")
+        }
+        guard BitcoinSubmissionRegistry.shared.begin(scope) else {
+            throw TransferServiceError.transferFailed(
+                reason: "Another Bitcoin transfer from this wallet is still being sent"
+            )
+        }
+        defer { BitcoinSubmissionRegistry.shared.end(scope) }
+
+        do {
+            let txid = try await sendService.rebroadcast(
+                record,
+                scope: scope,
                 network: context.network,
                 baseURL: context.baseURL
             )
-        )
+            await invalidateBalance(for: context)
+            return txid
+        } catch let error as BitcoinSendServiceError {
+            await invalidateBalance(for: context)
+            throw Self.transferError(for: error)
+        }
+    }
 
+    func allowReplacingUnresolvedTransfer(hash: String) async -> Bool {
+        let scope = pendingScope
+        guard var record = pendingStore.pending(for: scope), record.txid == hash else {
+            return false
+        }
+        record.replacementAllowedAt = Date()
+        do {
+            try pendingStore.save(record, for: scope)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private var pendingScope: BitcoinPendingBroadcastScope {
+        BitcoinPendingBroadcastScope(walletId: wallet.metaId, chainId: chain.chainId)
+    }
+
+    /// Returns the unresolved transfer the user chose to replace, or `nil` when nothing is in
+    /// flight. Throws when an earlier transfer was sent after all, or is unresolved and the
+    /// user has not chosen what to do about it.
+    private func requireNoTransferInFlight(
+        scope: BitcoinPendingBroadcastScope,
+        context: BitcoinTransferContext
+    ) async throws -> BitcoinPendingBroadcast? {
+        switch await sendService.checkPending(scope: scope, network: context.network, baseURL: context.baseURL) {
+        case .none:
+            return nil
+        case let .sent(txid):
+            await invalidateBalance(for: context)
+            throw TransferServiceError.bitcoinPriorTransferConfirmed(txid: txid)
+        case let .unresolved(record):
+            guard record.replacementAllowedAt != nil else {
+                throw TransferServiceError.bitcoinPriorTransferUnresolved(txid: record.txid)
+            }
+            return record
+        }
+    }
+
+    private func replacementOutpoints(for _: BitcoinTransferContext) -> [BitcoinOutpoint] {
+        guard let record = pendingStore.pending(for: pendingScope), record.replacementAllowedAt != nil else {
+            return []
+        }
+        return record.inputs.map(\.outpoint.normalized)
+    }
+
+    private func planQuote(
+        amountSats: Int64,
+        sources: [BitcoinUtxoSource],
+        quoteIdentity: BitcoinTransferFeeQuoteIdentity,
+        context: BitcoinTransferContext,
+        requiredOutpoints: [BitcoinOutpoint]
+    ) async throws -> BitcoinSendPlan {
+        try await planner.plan(
+            amountSats: amountSats,
+            sources: sources,
+            recipientAddress: quoteIdentity.recipientAddress,
+            changeAddress: context.sourceAddress,
+            requiredOutpoints: requiredOutpoints,
+            network: context.network,
+            baseURL: context.baseURL
+        )
+    }
+
+    private func invalidateBalance(for context: BitcoinTransferContext) async {
         await BitcoinWalletBalanceCache.shared.invalidate(
             balanceCacheKey(for: context)
         )
+    }
 
-        return result.broadcastTxid
+    private static func transferError(for error: BitcoinSendServiceError) -> TransferServiceError {
+        switch error {
+        case let .broadcastOutcomeUnknown(txid):
+            return .bitcoinBroadcastOutcomeUnknown(txid: txid)
+        case let .replacedTransferSent(txid):
+            return .bitcoinPriorTransferConfirmed(txid: txid)
+        case .broadcastNotSent:
+            return .bitcoinTransferNotSent(.noConnection)
+        case .broadcastRejected:
+            return .bitcoinTransferNotSent(.rejectedByNetwork)
+        case .pendingTransferCannotConfirm:
+            return .bitcoinTransferNotSent(.coinsAlreadySpent)
+        case .feeQuoteMismatch:
+            return .transferFailed(reason: "Bitcoin fee changed since it was quoted; review the fee again")
+        case .pendingBroadcastNotRecorded, .plannedTransactionMismatch, .replacementDoesNotConflict:
+            return .transferFailed(reason: "Bitcoin transfer could not be prepared safely; nothing was sent")
+        }
     }
 
     func subscribeForFee(transfer: Transfer, listener: TransferFeeEstimationListener) {
@@ -270,12 +536,17 @@ final class BitcoinTransferService: TransferServiceProtocol {
             }
 
             do {
-                let fee = try await self.estimateFee(for: transfer)
+                let quote = try await self.estimateFeeQuote(for: transfer)
                 guard !Task.isCancelled else {
                     return
                 }
 
-                listener?.didReceiveFee(fee: fee)
+                let fee = BigUInt(UInt64(quote.feeSats))
+                if let listener = listener as? BitcoinTransferFeeRateListener {
+                    listener.didReceiveBitcoinFee(fee: fee, feeRateSatPerVbyte: quote.feeRateSatPerVbyte)
+                } else {
+                    listener?.didReceiveFee(fee: fee)
+                }
             } catch {
                 guard !Task.isCancelled else {
                     return
@@ -345,20 +616,13 @@ final class BitcoinTransferService: TransferServiceProtocol {
         failure: (String) -> TransferServiceError
     ) throws -> BitcoinTransferFeeQuoteIdentity {
         let keyNetwork = bitcoinKeyDerivationNetwork(for: context.network)
-        let recipientAddress: String
-        do {
-            recipientAddress = try BitcoinTransactionBuilder
-                .normalizeP2wpkhAddress(
-                    transfer.receiver,
-                    network: keyNetwork
-                )
-        } catch {
+        guard let recipient = BitcoinAddressSupport.recipient(transfer.receiver, network: keyNetwork) else {
             throw failure("Bitcoin recipient address is invalid")
         }
 
         return BitcoinTransferFeeQuoteIdentity(
             amountSats: amountSats,
-            recipientAddress: recipientAddress,
+            recipientAddress: recipient.address,
             sourceAddress: context.sourceAddress,
             network: context.network,
             baseURL: context.baseURL
@@ -417,7 +681,8 @@ final class BitcoinTransferService: TransferServiceProtocol {
         do {
             let keyNetwork = bitcoinKeyDerivationNetwork(for: context.network)
             let result = try await BitcoinWalletBalanceCache.shared.value(
-                for: balanceCacheKey(for: context)
+                for: balanceCacheKey(for: context),
+                staleOnFailure: true
             ) {
                 try await self.balanceSync.balance(
                     mnemonic: mnemonic,
@@ -427,18 +692,9 @@ final class BitcoinTransferService: TransferServiceProtocol {
                     maxLookahead: BitcoinReceiveDiscovery.defaultMaxLookahead
                 )
             }
-            let fundedSources = result.discovery.addresses
-                .filter { $0.totalSats > 0 }
-                .sorted { lhs, rhs in
-                    if lhs.totalSats != rhs.totalSats {
-                        return lhs.totalSats > rhs.totalSats
-                    }
-                    return lhs.path < rhs.path
-                }
-                .prefix(BitcoinSendPlanner.maxSources)
-                .map {
-                    BitcoinUtxoSource(address: $0.address, derivationPath: $0.path)
-                }
+            let fundedSources = BitcoinBalanceSync.spendSources(in: result.discovery).map {
+                BitcoinUtxoSource(address: $0.address, derivationPath: $0.path)
+            }
 
             return fundedSources.isEmpty ? [firstSource] : fundedSources
         } catch is CancellationError {
@@ -905,45 +1161,66 @@ final class TonTransferService: TransferServiceProtocol {
 final class SolanaTransferService: TransferServiceProtocol {
     private let wallet: MetaAccountModel
     private let chain: ChainModel
+    private let network: UniversalWalletRegistry.SolanaNetwork
     private let rpcClient: SolanaRpcClientProtocol
+    /// The node requests start at; the failover client moves down its list from here.
+    private let rpcURL: String
     private let sendService: SolanaSendService
     private let balanceSync: SolanaBalanceSyncing
     private let mnemonicProvider: UniversalWalletMnemonicProviding
+    private let sendGate: UniversalSendGate
+    private let broadcaster: SolanaTransactionBroadcaster
+    private let budgetQuotes = SolanaComputeBudgetQuoteStore()
     private var feeTask: Task<Void, Never>?
 
     init(
         wallet: MetaAccountModel,
         chain: ChainModel,
         rpcClient: SolanaRpcClientProtocol? = nil,
-        balanceSync: SolanaBalanceSyncing = SolanaBalanceSync(client: SolanaIndexerClient()),
-        mnemonicProvider: UniversalWalletMnemonicProviding = KeychainUniversalWalletMnemonicProvider()
+        balanceSync: SolanaBalanceSyncing? = nil,
+        mnemonicProvider: UniversalWalletMnemonicProviding = KeychainUniversalWalletMnemonicProvider(),
+        sendGate: UniversalSendGate = .production,
+        pendingStore: SolanaPendingBroadcastStoring = SolanaPendingBroadcastStore.shared,
+        confirmationPolicy: SolanaConfirmationPolicy = .standard,
+        providerRPCURL: String? = SolanaRpcEndpoints.configuredProviderURL
     ) throws {
         self.wallet = wallet
         self.chain = chain
-        if let rpcClient {
-            self.rpcClient = rpcClient
-        } else {
-            self.rpcClient = try SolanaRpcClient()
+        self.sendGate = sendGate
+        network = try Self.solanaNetwork(for: chain)
+        let endpoints = SolanaRpcEndpoints.endpoints(for: chain, network: network, providerURL: providerRPCURL)
+        guard let primary = endpoints.first else {
+            throw TransferServiceError.transferFailed(reason: "No Solana RPC node is configured for \(chain.chainId)")
         }
-        self.balanceSync = balanceSync
+        rpcURL = primary
+        let client = try rpcClient ?? SolanaFailoverRpcClient(endpoints: endpoints)
+        self.rpcClient = client
+        // Balances come from the same nodes as everything else; the SORA indexer serves
+        // Solana testnet only.
+        let balances = balanceSync ?? SolanaRpcBalanceSync(rpcClient: client)
+        self.balanceSync = balances
         self.mnemonicProvider = mnemonicProvider
-        let network = try Self.solanaNetwork(for: chain)
         sendService = SolanaSendService(
-            rpcClient: self.rpcClient,
+            rpcClient: client,
             balanceProvider: SolanaTransferBalanceProvider(
-                balanceSync: balanceSync,
+                balanceSync: balances,
                 network: network,
-                baseURL: chain.externalApi?.history?.url.absoluteString
+                baseURL: nil
             )
+        )
+        broadcaster = SolanaTransactionBroadcaster(
+            rpcClient: client,
+            store: pendingStore,
+            policy: confirmationPolicy
         )
     }
 
+    /// The network fee in lamports, including the priority fee. For a token transfer to a
+    /// holder without a token account it also includes the rent Solana takes to open that
+    /// account, because the sender's SOL pays both.
     func estimateFee(for transfer: Transfer) async throws -> BigUInt {
-        let context = try resolveContext(
-            for: transfer,
-            failure: TransferServiceError.cannotEstimateFee(reason:)
-        )
-        if isNativeSolAsset(transfer.chainAsset.asset, network: context.network) {
+        let context = try resolveContext(failure: TransferServiceError.cannotEstimateFee(reason:))
+        if isNativeSolAsset(transfer.chainAsset.asset) {
             return try await estimateNativeFee(for: transfer, context: context)
         }
 
@@ -958,21 +1235,28 @@ final class SolanaTransferService: TransferServiceProtocol {
             transfer.amount,
             failure: TransferServiceError.cannotEstimateFee(reason:)
         )
-
-        let blockhash = try await rpcClient.latestBlockhash(
-            commitment: .confirmed,
-            rpcURL: context.rpcURL
+        let recipient = try await SolanaRecipientValidator.validateRecipientAddress(
+            transfer.receiver,
+            purpose: .nativeTransfer,
+            rpcClient: rpcClient,
+            rpcURL: rpcURL
         )
+        let budget = await computeBudget(
+            for: SolanaComputeBudgetQuoteKey(kind: .nativeTransfer, recipient: recipient.address, assetId: transfer.chainAsset.asset.id),
+            writableAccounts: [context.sourceAddress, recipient.address]
+        )
+        let blockhash = try await rpcClient.latestBlockhash(commitment: .confirmed, rpcURL: rpcURL)
         let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(
             senderAddress: context.sourceAddress,
-            recipientAddress: transfer.receiver,
+            recipientAddress: recipient.address,
             lamports: lamports,
-            recentBlockhash: blockhash.value.blockhash
+            recentBlockhash: blockhash.value.blockhash,
+            computeBudget: budget
         )
         let fee = try await rpcClient.feeForMessage(
             unsigned.messageBase64,
             commitment: .confirmed,
-            rpcURL: context.rpcURL
+            rpcURL: rpcURL
         ).value
 
         guard let fee else {
@@ -991,20 +1275,31 @@ final class SolanaTransferService: TransferServiceProtocol {
             context: context,
             failure: TransferServiceError.cannotEstimateFee(reason:)
         )
+        let recipient = try await SolanaRecipientValidator.validateRecipientAddress(
+            transfer.receiver,
+            purpose: .tokenTransfer,
+            rpcClient: rpcClient,
+            rpcURL: rpcURL
+        )
         let destinationTokenAccount = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
-            walletAddress: transfer.receiver,
+            walletAddress: recipient.address,
             mintAddress: token.mintAddress,
             tokenProgram: .splToken
         )
         let destinationTokenAccountExists = try await rpcClient.accountExists(
             address: destinationTokenAccount,
             commitment: .confirmed,
-            rpcURL: context.rpcURL
+            rpcURL: rpcURL
         )
-        let blockhash = try await rpcClient.latestBlockhash(
-            commitment: .confirmed,
-            rpcURL: context.rpcURL
+        let budget = await computeBudget(
+            for: SolanaComputeBudgetQuoteKey(
+                kind: destinationTokenAccountExists ? .tokenTransfer : .tokenTransferOpeningAccount,
+                recipient: recipient.address,
+                assetId: transfer.chainAsset.asset.id
+            ),
+            writableAccounts: [context.sourceAddress, token.sourceTokenAccount, destinationTokenAccount]
         )
+        let blockhash = try await rpcClient.latestBlockhash(commitment: .confirmed, rpcURL: rpcURL)
         let unsigned = try SolanaTransferTransactionBuilder.buildTokenSendChecked(
             ownerAddress: context.sourceAddress,
             sourceTokenAccount: token.sourceTokenAccount,
@@ -1014,26 +1309,35 @@ final class SolanaTransferService: TransferServiceProtocol {
             decimals: token.decimals,
             recentBlockhash: blockhash.value.blockhash,
             tokenProgram: .splToken,
-            destinationWalletAddress: destinationTokenAccountExists ? nil : transfer.receiver
+            destinationWalletAddress: destinationTokenAccountExists ? nil : recipient.address,
+            computeBudget: budget
         )
         let fee = try await rpcClient.feeForMessage(
             unsigned.messageBase64,
             commitment: .confirmed,
-            rpcURL: context.rpcURL
+            rpcURL: rpcURL
         ).value
 
         guard let fee else {
             throw TransferServiceError.cannotEstimateFee(reason: "Solana token transfer fee is unavailable")
         }
+        guard !destinationTokenAccountExists else {
+            return BigUInt(UInt64(fee))
+        }
 
-        return BigUInt(UInt64(fee))
+        let rent = try await rpcClient.minimumBalanceForRentExemption(
+            dataLength: SolanaRecipientValidator.tokenAccountDataLength,
+            commitment: .confirmed,
+            rpcURL: rpcURL
+        )
+        return BigUInt(UInt64(fee)) + BigUInt(UInt64(rent))
     }
 
     func submit(transfer: Transfer) async throws -> String {
-        let context = try resolveContext(
-            for: transfer,
-            failure: TransferServiceError.transferFailed(reason:)
-        )
+        // A remote veto that arrived after the fee was quoted must stop the transfer before
+        // any key access, signing or broadcast.
+        try sendGate.requireTransfer(on: .solana)
+        let context = try resolveContext(failure: TransferServiceError.transferFailed(reason:))
 
         guard let mnemonic = try mnemonicProvider.mnemonic(for: wallet, chain: chain) else {
             throw TransferServiceError.transferFailed(reason: "Solana mnemonic root material is unavailable")
@@ -1050,58 +1354,214 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw TransferServiceError.transferFailed(reason: "Solana mnemonic does not match selected wallet")
         }
 
-        if isNativeSolAsset(transfer.chainAsset.asset, network: context.network) {
-            return try await submitNative(transfer: transfer, context: context, mnemonic: mnemonic)
+        let scope = pendingScope
+        guard SolanaSubmissionRegistry.shared.begin(scope) else {
+            throw TransferServiceError.transferFailed(reason: "Another Solana transfer from this wallet is still being sent")
+        }
+        defer { SolanaSubmissionRegistry.shared.end(scope) }
+
+        // Double-pay guard: while an earlier transfer could still land, nothing new is signed.
+        try await requireNoTransferInFlight(scope: scope)
+
+        let prepared: (signed: SignedSolanaTransaction, lastValidBlockHeight: Int64)
+        do {
+            if isNativeSolAsset(transfer.chainAsset.asset) {
+                prepared = try await prepareNative(transfer: transfer, context: context, mnemonic: mnemonic)
+            } else {
+                prepared = try await prepareToken(transfer: transfer, context: context, mnemonic: mnemonic)
+            }
+        } catch let error as SolanaSendServiceError {
+            throw Self.transferError(for: error)
         }
 
-        return try await submitToken(transfer: transfer, context: context, mnemonic: mnemonic)
+        let outcome = try await broadcaster.broadcast(
+            prepared.signed,
+            lastValidBlockHeight: prepared.lastValidBlockHeight,
+            scope: scope,
+            options: Self.broadcastOptions,
+            rpcURL: rpcURL
+        )
+        return try Self.signature(from: outcome)
     }
 
-    private func submitNative(
+    /// Re-sends the stored bytes of the unresolved transfer `hash`: the same signature, so it
+    /// can land at most once.
+    func retryUnresolvedTransfer(hash: String) async throws -> String {
+        try sendGate.requireTransfer(on: .solana)
+        let scope = pendingScope
+        guard SolanaSubmissionRegistry.shared.begin(scope) else {
+            throw TransferServiceError.transferFailed(reason: "Another Solana transfer from this wallet is still being sent")
+        }
+        defer { SolanaSubmissionRegistry.shared.end(scope) }
+
+        guard let outcome = await broadcaster.retry(
+            signature: hash,
+            scope: scope,
+            options: Self.broadcastOptions,
+            rpcURL: rpcURL
+        ) else {
+            throw TransferServiceError.transferFailed(reason: "There is no unresolved Solana transfer to retry")
+        }
+        return try Self.signature(from: outcome)
+    }
+
+    private func requireNoTransferInFlight(scope: SolanaPendingBroadcastScope) async throws {
+        switch await broadcaster.priorTransferState(scope: scope, rpcURL: rpcURL) {
+        case .clear:
+            return
+        case let .sentAfterAll(signature):
+            throw TransferServiceError.solanaPriorTransferConfirmed(signature: signature)
+        case let .notSentAfterAll(signature):
+            throw TransferServiceError.solanaPriorTransferNotSent(signature: signature)
+        case let .unresolved(signature):
+            throw TransferServiceError.solanaPriorTransferUnresolved(signature: signature)
+        }
+    }
+
+    private func prepareNative(
         transfer: Transfer,
         context: SolanaTransferContext,
         mnemonic: String
-    ) async throws -> String {
+    ) async throws -> (signed: SignedSolanaTransaction, lastValidBlockHeight: Int64) {
         let lamports = try resolveLamports(
             transfer.amount,
             failure: TransferServiceError.transferFailed(reason:)
         )
-        let result = try await sendService.send(
+        let recipient = try await SolanaRecipientValidator.validateRecipientAddress(
+            transfer.receiver,
+            purpose: .nativeTransfer,
+            rpcClient: rpcClient,
+            rpcURL: rpcURL
+        )
+        let rentExemptMinimum = try await rpcClient.minimumBalanceForRentExemption(
+            dataLength: 0,
+            commitment: .confirmed,
+            rpcURL: rpcURL
+        )
+        let budget = await computeBudget(
+            for: SolanaComputeBudgetQuoteKey(kind: .nativeTransfer, recipient: recipient.address, assetId: transfer.chainAsset.asset.id),
+            writableAccounts: [context.sourceAddress, recipient.address]
+        )
+        let prepared = try await sendService.prepare(
             SolanaSendRequest(
                 mnemonic: mnemonic,
-                recipientAddress: transfer.receiver,
+                recipientAddress: recipient.address,
                 lamports: lamports,
-                rpcURL: context.rpcURL
+                rpcURL: rpcURL,
+                computeBudget: budget,
+                rentRules: SolanaRentRules(
+                    rentExemptMinimumLamports: rentExemptMinimum,
+                    recipientExists: recipient.account != nil
+                )
             )
         )
 
-        return result.signature
+        return (prepared.signed, prepared.blockhash.value.lastValidBlockHeight)
     }
 
-    private func submitToken(
+    private func prepareToken(
         transfer: Transfer,
         context: SolanaTransferContext,
         mnemonic: String
-    ) async throws -> String {
+    ) async throws -> (signed: SignedSolanaTransaction, lastValidBlockHeight: Int64) {
         let token = try await resolveTokenTransferContext(
             for: transfer,
             context: context,
             failure: TransferServiceError.transferFailed(reason:)
         )
-        let result = try await sendService.sendTokenTransfer(
+        let recipient = try await SolanaRecipientValidator.validateRecipientAddress(
+            transfer.receiver,
+            purpose: .tokenTransfer,
+            rpcClient: rpcClient,
+            rpcURL: rpcURL
+        )
+        let destinationTokenAccount = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
+            walletAddress: recipient.address,
+            mintAddress: token.mintAddress,
+            tokenProgram: .splToken
+        )
+        let destinationTokenAccountExists = try await rpcClient.accountExists(
+            address: destinationTokenAccount,
+            commitment: .confirmed,
+            rpcURL: rpcURL
+        )
+        let budget = await computeBudget(
+            for: SolanaComputeBudgetQuoteKey(
+                kind: destinationTokenAccountExists ? .tokenTransfer : .tokenTransferOpeningAccount,
+                recipient: recipient.address,
+                assetId: transfer.chainAsset.asset.id
+            ),
+            writableAccounts: [context.sourceAddress, token.sourceTokenAccount, destinationTokenAccount]
+        )
+        let prepared = try await sendService.prepareTokenTransfer(
             SolanaTokenSendRequest(
                 mnemonic: mnemonic,
                 sourceTokenAccount: token.sourceTokenAccount,
                 mintAddress: token.mintAddress,
                 rawAmount: token.rawAmount,
                 decimals: token.decimals,
-                rpcURL: context.rpcURL,
+                rpcURL: rpcURL,
                 tokenProgram: .splToken,
-                destinationWalletAddress: transfer.receiver
+                destinationWalletAddress: recipient.address,
+                computeBudget: budget
             )
         )
 
-        return result.signature
+        return (prepared.signed, prepared.blockhash.value.lastValidBlockHeight)
+    }
+
+    /// The price is read from recent fees once per recipient and asset and reused for two
+    /// minutes, so the transfer pays the fee the user reviewed.
+    private func computeBudget(
+        for key: SolanaComputeBudgetQuoteKey,
+        writableAccounts: [String]
+    ) async -> SolanaComputeBudget {
+        if let quoted = budgetQuotes.budget(for: key) {
+            return quoted
+        }
+
+        let recentFees = (try? await rpcClient.recentPrioritizationFees(accounts: writableAccounts, rpcURL: rpcURL)) ?? []
+        let budget = SolanaComputeBudget(
+            unitLimit: SolanaPriorityFeePolicy.unitLimit(for: key.kind),
+            unitPriceMicroLamports: SolanaPriorityFeePolicy.unitPrice(recentFees: recentFees)
+        )
+        budgetQuotes.save(budget, for: key)
+        return budget
+    }
+
+    private static let broadcastOptions = SolanaBroadcastOptions(preflightCommitment: .confirmed)
+
+    private var pendingScope: SolanaPendingBroadcastScope {
+        SolanaPendingBroadcastScope(walletId: wallet.metaId, chainId: chain.chainId)
+    }
+
+    private static func signature(from outcome: SolanaTransferOutcome) throws -> String {
+        switch outcome {
+        case let .sent(signature, _):
+            return signature
+        case let .failedOnChain(signature):
+            throw TransferServiceError.solanaTransferFailed(signature: signature)
+        case let .notSent(reason):
+            throw TransferServiceError.solanaTransferNotSent(reason)
+        case let .unknown(signature):
+            throw TransferServiceError.solanaBroadcastOutcomeUnknown(signature: signature)
+        }
+    }
+
+    private static func transferError(for error: SolanaSendServiceError) -> Error {
+        switch error {
+        case .insufficientSolBalance:
+            return SolanaTransferRefusal.insufficientSol
+        case .insufficientTokenBalance, .tokenBalanceMismatch:
+            return SolanaTransferRefusal.insufficientTokenBalance
+        case .simulationFailed:
+            // Simulation runs before anything is sent; the network would refuse the same.
+            return TransferServiceError.solanaTransferNotSent(.rejectedByNetwork)
+        case .invalidAccount, .feeUnavailable, .broadcastSignatureMismatch, .tokenMetadataMismatch,
+             .token2022TransferFeeNotAcknowledged, .token2022TransferHookAccountsMissing,
+             .unsupportedToken2022Extension:
+            return TransferServiceError.transferFailed(reason: "Solana transfer could not be prepared: \(error)")
+        }
     }
 
     func subscribeForFee(transfer: Transfer, listener: TransferFeeEstimationListener) {
@@ -1133,12 +1593,7 @@ final class SolanaTransferService: TransferServiceProtocol {
         feeTask = nil
     }
 
-    private func resolveContext(
-        for _: Transfer,
-        failure: (String) -> TransferServiceError
-    ) throws -> SolanaTransferContext {
-        let network = try Self.solanaNetwork(for: chain)
-
+    private func resolveContext(failure: (String) -> TransferServiceError) throws -> SolanaTransferContext {
         guard let sourceAddress = UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet) else {
             throw failure("Solana account address is unavailable for \(chain.chainId)")
         }
@@ -1150,12 +1605,7 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw failure("Solana source address is invalid")
         }
 
-        return SolanaTransferContext(
-            sourceAddress: normalizedSourceAddress,
-            network: network,
-            indexerBaseURL: chain.externalApi?.history?.url.absoluteString,
-            rpcURL: rpcURL(for: network)
-        )
+        return SolanaTransferContext(sourceAddress: normalizedSourceAddress, network: network)
     }
 
     private static func solanaNetwork(for chain: ChainModel) throws -> UniversalWalletRegistry.SolanaNetwork {
@@ -1169,10 +1619,7 @@ final class SolanaTransferService: TransferServiceProtocol {
         }
     }
 
-    private func isNativeSolAsset(
-        _ asset: AssetModel,
-        network: UniversalWalletRegistry.SolanaNetwork
-    ) -> Bool {
+    private func isNativeSolAsset(_ asset: AssetModel) -> Bool {
         asset.isNative &&
             asset.id.uppercased() == network.nativeAsset.id &&
             asset.symbol.uppercased() == network.nativeAsset.symbol &&
@@ -1216,6 +1663,8 @@ final class SolanaTransferService: TransferServiceProtocol {
         return rawAmount
     }
 
+    /// The token account to send from: the sender's associated token account when it holds the
+    /// mint, otherwise the account with the largest balance.
     private func resolveTokenTransferContext(
         for transfer: Transfer,
         context: SolanaTransferContext,
@@ -1229,18 +1678,33 @@ final class SolanaTransferService: TransferServiceProtocol {
         let balances = try await balanceSync.balances(
             wallet: context.sourceAddress,
             network: context.network,
-            baseURL: context.indexerBaseURL,
+            baseURL: nil,
             includeTokenMetadata: false
         )
-        guard let balance = balances.tokenBalances.first(where: { matchesTokenBalance($0, asset: transfer.chainAsset.asset) }) else {
+        let holdings = balances.tokenBalances.filter { matchesTokenBalance($0, asset: transfer.chainAsset.asset) }
+        guard !holdings.isEmpty else {
             throw failure("Solana token balance is unavailable for \(transfer.chainAsset.asset.symbol)")
         }
 
-        guard balance.tokenProgram == Self.splTokenProgramName else {
-            throw failure("Solana token transfers currently support only SPL Token assets")
+        let splHoldings = holdings.filter { $0.tokenProgram == Self.splTokenProgramName }
+        guard !splHoldings.isEmpty else {
+            throw SolanaTransferRefusal.unsupportedTokenProgram
         }
 
-        guard let sourceTokenAccount = balance.tokenAccountId?.nonEmpty else {
+        let associated = splHoldings.first.flatMap { holding -> String? in
+            guard let mint = holding.contractAddress?.nonEmpty ?? holding.assetId.nonEmpty else {
+                return nil
+            }
+            return try? SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
+                walletAddress: context.sourceAddress,
+                mintAddress: mint,
+                tokenProgram: .splToken
+            )
+        }
+        let balance = splHoldings.first { $0.tokenAccountId == associated }
+            ?? splHoldings.max { (BigUInt($0.amount) ?? .zero) < (BigUInt($1.amount) ?? .zero) }
+
+        guard let balance, let sourceTokenAccount = balance.tokenAccountId?.nonEmpty else {
             throw failure("Solana token source account is unavailable for \(transfer.chainAsset.asset.symbol)")
         }
 
@@ -1268,19 +1732,76 @@ final class SolanaTransferService: TransferServiceProtocol {
         return identifiers.contains { $0 == balance.assetId || $0 == balance.contractAddress }
     }
 
-    private func rpcURL(for network: UniversalWalletRegistry.SolanaNetwork) -> String {
-        if let selectedNode = chain.selectedNode?.url.absoluteString {
-            return selectedNode
-        }
+    private static let splTokenProgramName = "spl-token"
+}
 
-        return chain.nodes
-            .sorted { $0.url.absoluteString < $1.url.absoluteString }
-            .first?
-            .url
-            .absoluteString ?? network.rpcURL.absoluteString
+/// How large a compute budget each kind of transfer asks for and what it bids per unit.
+enum SolanaPriorityFeePolicy {
+    enum TransferKind: Hashable {
+        case nativeTransfer
+        case tokenTransfer
+        case tokenTransferOpeningAccount
     }
 
-    private static let splTokenProgramName = "spl-token"
+    /// A price that keeps the transaction in line with the cluster even when it is quiet.
+    static let minimumUnitPriceMicroLamports: UInt64 = 1000
+    /// Bounds the priority fee during spikes: 2,000,000 micro-lamports per unit is at most
+    /// 0.0002 SOL for the largest budget below.
+    static let maximumUnitPriceMicroLamports: UInt64 = 2_000_000
+
+    /// Limits with a wide margin over what the transfers consumed on solana-test-validator 4.3
+    /// (see docs/solana-send.md). A transaction that ran out would fail in simulation, before
+    /// anything is sent.
+    static func unitLimit(for kind: TransferKind) -> UInt32 {
+        switch kind {
+        case .nativeTransfer:
+            return 2000
+        case .tokenTransfer:
+            return 40000
+        case .tokenTransferOpeningAccount:
+            return 100_000
+        }
+    }
+
+    /// The 75th percentile of what recent transactions touching the same accounts paid,
+    /// within the bounds above.
+    static func unitPrice(recentFees: [Int64]) -> UInt64 {
+        let sorted = recentFees.filter { $0 >= 0 }.map { UInt64($0) }.sorted()
+        guard !sorted.isEmpty else {
+            return minimumUnitPriceMicroLamports
+        }
+
+        let index = min(sorted.count - 1, (sorted.count * 3) / 4)
+        return min(max(sorted[index], minimumUnitPriceMicroLamports), maximumUnitPriceMicroLamports)
+    }
+}
+
+private struct SolanaComputeBudgetQuoteKey: Hashable {
+    let kind: SolanaPriorityFeePolicy.TransferKind
+    let recipient: String
+    let assetId: String
+}
+
+private final class SolanaComputeBudgetQuoteStore {
+    private static let maxAge: TimeInterval = 120
+
+    private let lock = NSLock()
+    private var quotes: [SolanaComputeBudgetQuoteKey: (budget: SolanaComputeBudget, quotedAt: Date)] = [:]
+
+    func budget(for key: SolanaComputeBudgetQuoteKey) -> SolanaComputeBudget? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let quote = quotes[key], Date().timeIntervalSince(quote.quotedAt) < Self.maxAge else {
+            return nil
+        }
+        return quote.budget
+    }
+
+    func save(_ budget: SolanaComputeBudget, for key: SolanaComputeBudgetQuoteKey) {
+        lock.lock()
+        defer { lock.unlock() }
+        quotes[key] = (budget, Date())
+    }
 }
 
 protocol IrohaTransferSigning {
@@ -1727,8 +2248,6 @@ private struct BitcoinTransferContext {
 private struct SolanaTransferContext {
     let sourceAddress: String
     let network: UniversalWalletRegistry.SolanaNetwork
-    let indexerBaseURL: String?
-    let rpcURL: String
 }
 
 private struct SolanaTokenTransferContext {

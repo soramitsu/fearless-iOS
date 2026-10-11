@@ -234,6 +234,123 @@ final class SolanaBalanceSync {
     }
 }
 
+/// Reads SOL and SPL token balances straight from Solana JSON-RPC (`getBalance` and
+/// `getTokenAccountsByOwner` for the SPL Token and Token-2022 programs) through the failover
+/// node list. Mainnet balances never depend on the SORA indexer, which serves testnet.
+final class SolanaRpcBalanceSync {
+    /// Solana mainnet over the public nodes (and the build's provider, if it has one).
+    static let mainnet: SolanaRpcBalanceSync? = SolanaFailoverRpcClient.mainnet.map {
+        SolanaRpcBalanceSync(rpcClient: $0)
+    }
+
+    private let rpcClient: SolanaRpcClientProtocol
+    private let now: () -> Date
+
+    init(rpcClient: SolanaRpcClientProtocol, now: @escaping () -> Date = Date.init) {
+        self.rpcClient = rpcClient
+        self.now = now
+    }
+
+    /// `rpcURL` names the node to start with; nil starts at the top of the client's list.
+    func balances(
+        wallet: String,
+        network: UniversalWalletRegistry.SolanaNetwork,
+        rpcURL: String? = nil
+    ) async throws -> SolanaBalanceSyncResult {
+        let normalizedWallet = try SolanaRpcRoutes.normalizePublicKey(wallet)
+        guard normalizedWallet == wallet else {
+            throw SolanaBalanceSyncError.walletMismatch
+        }
+
+        let lamports = try await rpcClient.balance(address: wallet, commitment: .confirmed, rpcURL: rpcURL)
+        var tokenAccounts: [SolanaParsedTokenAccount] = []
+        for program in Self.tokenPrograms {
+            tokenAccounts += try await rpcClient.tokenAccountsByOwner(
+                owner: wallet,
+                programId: program.programAddress,
+                commitment: .confirmed,
+                rpcURL: rpcURL
+            )
+        }
+
+        let syncedAtMillis = Int64(now().timeIntervalSince1970 * 1000)
+        let native = UniversalWalletIndexedAssetBalance(
+            accountId: network.id,
+            ecosystem: .solana,
+            chainId: network.chainId,
+            assetId: network.nativeAsset.id,
+            amount: String(lamports),
+            decimals: network.nativeAsset.decimals,
+            isNative: true,
+            symbol: network.nativeAsset.symbol,
+            name: network.name,
+            syncedAtMillis: syncedAtMillis
+        )
+        guard native.validationErrors().isEmpty else {
+            throw SolanaBalanceSyncError.invalidNativeBalance
+        }
+
+        let tokens = tokenAccounts.compactMap { account -> UniversalWalletIndexedAssetBalance? in
+            // Wrapped SOL is SOL the wallet already counts natively once unwrapped; an account
+            // another owner holds is not this wallet's balance.
+            guard account.owner == wallet, !account.isNative,
+                  let programName = Self.programName(account.programId) else {
+                return nil
+            }
+
+            let balance = UniversalWalletIndexedAssetBalance(
+                accountId: network.id,
+                ecosystem: .solana,
+                chainId: network.chainId,
+                assetId: account.mint,
+                amount: account.amount,
+                decimals: account.decimals,
+                isNative: false,
+                symbol: Self.shortenMint(account.mint),
+                name: account.mint,
+                uiAmountString: account.uiAmountString,
+                tokenAccountId: account.address,
+                contractAddress: account.mint,
+                tokenProgram: programName,
+                syncedAtMillis: syncedAtMillis
+            )
+            return balance.validationErrors().isEmpty ? balance : nil
+        }
+
+        return SolanaBalanceSyncResult(
+            wallet: wallet,
+            networkId: network.id,
+            chainId: network.chainId,
+            syncedAtMillis: syncedAtMillis,
+            nativeBalance: native,
+            tokenBalances: tokens,
+            balances: [native] + tokens
+        )
+    }
+
+    private static let tokenPrograms: [SolanaTokenProgram] = [.splToken, .token2022]
+
+    /// The names the SORA indexer contract used, which the rest of the wallet already checks.
+    private static func programName(_ programId: String) -> String? {
+        switch programId {
+        case SolanaTransferTransactionBuilder.splTokenProgramAddress:
+            return "spl-token"
+        case SolanaTransferTransactionBuilder.token2022ProgramAddress:
+            return "token-2022"
+        default:
+            return nil
+        }
+    }
+
+    private static func shortenMint(_ mint: String) -> String {
+        guard mint.count > 12 else {
+            return mint
+        }
+
+        return "\(mint.prefix(4))...\(mint.suffix(4))"
+    }
+}
+
 struct SolanaBalanceSyncResult: Equatable {
     let wallet: String
     let networkId: String

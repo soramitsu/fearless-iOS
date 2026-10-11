@@ -62,8 +62,9 @@ enum ChainAccountViewFactory {
         )
         let accountInfoRemoteService = AccountInfoRemoteServiceDefault(
             bitcoinBalanceSync: BitcoinBalanceSync(
-                discovery: BitcoinReceiveDiscovery(client: BitcoinIndexerClient())
+                discovery: BitcoinReceiveDiscovery(client: BitcoinFailoverIndexerClient())
             ),
+            solanaBalanceSync: SolanaRpcBalanceSync.mainnet,
             storagePerformer: storagePerformer
         )
         let interactor = ChainAccountInteractor(

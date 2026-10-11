@@ -96,6 +96,29 @@ final class BitcoinReceiveDiscovery {
         )
     }
 
+    /// The confirmed, unspent value at an address: what a transfer can spend right now. Esplora
+    /// leaves out coins a mempool transaction already spends, and unconfirmed coins (incoming
+    /// payments, the wallet's own pending change) are not spendable until they confirm.
+    func confirmedSpendableSats(
+        address: String,
+        network: BitcoinKeyDerivation.Network,
+        baseURL: String? = nil
+    ) async throws -> Int64 {
+        let utxos = try await client.utxos(address: address, network: network.indexerNetwork, baseURL: baseURL)
+        var total: Int64 = 0
+        for utxo in utxos where utxo.status.confirmed {
+            guard utxo.value > 0 else {
+                throw BitcoinBalanceSyncError.invalidAddressBalance
+            }
+            let sum = total.addingReportingOverflow(utxo.value)
+            guard !sum.overflow else {
+                throw BitcoinBalanceSyncError.balanceOverflow
+            }
+            total = sum.partialValue
+        }
+        return total
+    }
+
     private func discoverBranch(
         mnemonic: String,
         passphrase: String,

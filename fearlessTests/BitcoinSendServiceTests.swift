@@ -29,14 +29,56 @@ final class BitcoinSendServiceTests: XCTestCase {
         XCTAssertEqual(client.lastBroadcastBaseURL, "https://bitcoin.example/api")
     }
 
-    func testRejectsBroadcastTxidMismatches() async {
+    /// "Max": the fee is quoted for every coin into one output, and the amount is the balance
+    /// minus that fee. The signed transaction then has no change output and pays exactly the
+    /// quoted fee; nothing is silently absorbed.
+    func testSendAllProducesNoChangeTransactionMatchingQuote() async throws {
+        let client = FakeBitcoinIndexerClient()
+        let planner = BitcoinSendPlanner(client: client)
+        let quote = try await planner.maxSend(
+            sources: [BitcoinUtxoSource(address: Self.mainnetAddress)],
+            recipientAddress: Self.mainnetRecipient,
+            feeRateSatPerVbyte: 2
+        )
+        XCTAssertEqual(quote.spendableSats, 100_000)
+        XCTAssertEqual(quote.feeSats, 220, "110 vB at 2 sat/vB")
+
+        let prepared = try await BitcoinSendService(client: client).prepare(
+            BitcoinSendRequest(
+                mnemonic: Self.mnemonic,
+                amountSats: quote.maxAmountSats,
+                sources: [BitcoinUtxoSource(address: Self.mainnetAddress)],
+                recipientAddress: Self.mainnetRecipient,
+                changeAddress: Self.mainnetAddress,
+                feeRateSatPerVbyte: 2,
+                expectedFeeSats: quote.feeSats
+            )
+        )
+
+        XCTAssertEqual(prepared.plan.amountSats, 99780)
+        XCTAssertEqual(prepared.plan.feeSats, quote.feeSats)
+        XCTAssertEqual(prepared.plan.changeSats, 0)
+        XCTAssertNil(prepared.plan.changeAddress)
+        XCTAssertEqual(prepared.transaction.feeSats, quote.feeSats)
+        XCTAssertEqual(prepared.transaction.changeSats, 0)
+        XCTAssertEqual(prepared.transaction.outputTotalSats, 99780)
+        XCTAssertEqual(prepared.transaction.vsize, 110)
+    }
+
+    /// A node that answers with a different transaction ID took something. The wallet cannot
+    /// call that a failure and plan again; it reports the outcome of its own transaction as
+    /// unknown.
+    func testBroadcastTxidMismatch_thenOutcomeIsUnknownForTheSignedTransaction() async {
         let client = FakeBitcoinIndexerClient(broadcastResponse: String(repeating: "22", count: 32))
 
         do {
-            _ = try await BitcoinSendService(client: client).send(Self.request())
+            _ = try await BitcoinSendService(client: client, statusPolling: .once).send(Self.request())
             XCTFail("Expected Bitcoin send service txid mismatch")
         } catch {
-            XCTAssertEqual(error as? BitcoinSendServiceError, .broadcastTxidMismatch)
+            XCTAssertEqual(
+                error as? BitcoinSendServiceError,
+                .broadcastOutcomeUnknown(txid: Self.expectedTxid)
+            )
         }
     }
 

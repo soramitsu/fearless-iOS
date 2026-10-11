@@ -99,6 +99,9 @@ extension MetaAccountModel {
             ) {
                 return UniversalWalletChainAccountSupport.isValidTairaAccount($0)
             }
+            if UniversalWalletRegistry.solanaNetwork(for: request.chainId) != nil {
+                return UniversalWalletChainAccountSupport.isValidSolanaAccount($0, chainId: request.chainId)
+            }
             return true
         }) {
             guard let cryptoType = CryptoType(rawValue: chainAccount.cryptoType) else {

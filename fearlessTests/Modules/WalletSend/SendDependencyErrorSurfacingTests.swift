@@ -1,5 +1,914 @@
 import XCTest
+import BigInt
+import RobinHood
+import SoraFoundation
+import SSFModels
+import SSFUtils
+#if canImport(SSFAssetManagmentStorage)
+    import SSFAssetManagmentStorage
+#endif
 @testable import fearless
 
-// IOSUX-2: placeholder registered in fearless.xcodeproj by IOSUX-0.
-final class SendDependencyErrorSurfacingTests: XCTestCase {}
+/// Send used to swallow every error thrown while preparing dependencies, leaving universal
+/// TON, Iroha and any paused network on a screen that never loads a fee. Routing errors now
+/// reach the presenter, which explains them and always offers a next step.
+final class SendDependencyErrorSurfacingTests: XCTestCase {
+    // MARK: - Interactor
+
+    func testUpdateDependencies_whenRoutingThrows_thenOutputReceivesErrorOnMainThread() throws {
+        let cases: [(ChainAsset, SendDepencyContainer, UniversalWalletSendRoutingError)] = try [
+            (
+                ChainAsset(chain: Self.tonChain, asset: Self.tonAsset),
+                Self.productionContainer(),
+                .tonProductionSendDisabled
+            ),
+            (
+                ChainAsset(
+                    chain: UniversalWalletRegistry.tairaChainModel,
+                    asset: XCTUnwrap(UniversalWalletRegistry.tairaChainModel.assets.first)
+                ),
+                Self.productionContainer(),
+                .irohaProductionSendDisabled
+            ),
+            (
+                ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset),
+                Self.productionContainer(),
+                .bitcoinSendPaused
+            )
+        ]
+        MultiChainFeaturePolicy.update(Self.bitcoinVeto)
+        defer { MultiChainFeaturePolicy.liftRememberedVetoes() }
+
+        for (chainAsset, container, expectedError) in cases {
+            let output = SendInteractorOutputSpy()
+            output.errorExpectation = expectation(description: "dependency error for \(chainAsset.chain.chainId)")
+            let interactor = Self.makeInteractor(container: container)
+            interactor.setup(with: output)
+
+            interactor.updateSubscriptions(for: chainAsset)
+            try wait(for: [XCTUnwrap(output.errorExpectation)], timeout: 5)
+
+            XCTAssertEqual(output.receivedErrors.count, 1)
+            XCTAssertEqual(output.receivedErrors.first?.0 as? UniversalWalletSendRoutingError, expectedError)
+            XCTAssertEqual(output.receivedErrors.first?.1, chainAsset)
+            XCTAssertEqual(output.receivedOnMainThread, [true])
+            XCTAssertEqual(output.dependenciesReceivedCount, 0)
+        }
+    }
+
+    // MARK: - Presenter
+
+    func testPresenter_whenBitcoinPaused_thenShowsSheetWithReceiveAction() throws {
+        let context = makePresenter(chainAsset: ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset))
+
+        context.presenter.didReceiveDependenciesError(
+            UniversalWalletSendRoutingError.bitcoinSendPaused,
+            for: context.chainAsset
+        )
+
+        let sheet = try XCTUnwrap(context.router.presentedSheets.first)
+        XCTAssertEqual(context.router.presentedSheets.count, 1)
+        XCTAssertEqual(sheet.title, "Bitcoin sending is paused right now")
+        XCTAssertEqual(sheet.actions.first?.title, R.string.localizable.commonActionReceive(preferredLanguages: nil))
+        XCTAssertNotNil(sheet.closeAction)
+        XCTAssertNotNil(sheet.dismissCompletion)
+
+        sheet.actions.first?.handler?()
+        sheet.dismissCompletion?()
+
+        XCTAssertEqual(context.router.receiveChainAssets, [context.chainAsset])
+        XCTAssertEqual(context.router.dismissCount, 0)
+    }
+
+    func testPresenter_whenPausedSheetIsClosed_thenSendFlowCloses() throws {
+        let context = makePresenter(chainAsset: ChainAsset(chain: Self.solanaChain, asset: Self.solAsset))
+
+        context.presenter.didReceiveDependenciesError(TransferServiceError.solanaSendPaused, for: context.chainAsset)
+        let sheet = try XCTUnwrap(context.router.presentedSheets.first)
+        sheet.dismissCompletion?()
+
+        XCTAssertEqual(sheet.title, "Solana sending is paused right now")
+        XCTAssertEqual(context.router.dismissCount, 1)
+        XCTAssertTrue(context.router.receiveChainAssets.isEmpty)
+    }
+
+    func testPresenter_whenUnknownPreparationFailure_thenOffersRetryThatReroutes() throws {
+        let context = makePresenter(chainAsset: ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset))
+        let routedBeforeError = context.interactor.updatedChainAssets.count
+
+        context.presenter.didReceiveDependenciesError(ChainRegistryError.connectionUnavailable, for: context.chainAsset)
+        let sheet = try XCTUnwrap(context.router.presentedSheets.first)
+        sheet.actions.first?.handler?()
+        sheet.dismissCompletion?()
+
+        XCTAssertEqual(sheet.title, "Couldn't prepare this transfer")
+        XCTAssertEqual(sheet.actions.map(\.title), [R.string.localizable.commonRetry(preferredLanguages: nil)])
+        XCTAssertEqual(context.interactor.updatedChainAssets.count, routedBeforeError + 1)
+        XCTAssertEqual(context.router.dismissCount, 0)
+
+        // After a retry a new failure is explained again instead of being swallowed.
+        context.presenter.didReceiveDependenciesError(ChainRegistryError.connectionUnavailable, for: context.chainAsset)
+        XCTAssertEqual(context.router.presentedSheets.count, 2)
+    }
+
+    func testPresenter_whenErrorRepeatsWhileSheetIsShown_thenPresentsOnce() {
+        let context = makePresenter(chainAsset: ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset))
+
+        for _ in 0 ..< 3 {
+            context.presenter.didReceiveDependenciesError(
+                UniversalWalletSendRoutingError.bitcoinSendPaused,
+                for: context.chainAsset
+            )
+        }
+
+        XCTAssertEqual(context.router.presentedSheets.count, 1)
+    }
+
+    func testPresenter_whenErrorBelongsToNetworkTheUserLeft_thenItIsIgnored() {
+        let context = makePresenter(chainAsset: ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset))
+
+        context.presenter.didReceiveDependenciesError(
+            UniversalWalletSendRoutingError.solanaSendPaused,
+            for: ChainAsset(chain: Self.solanaChain, asset: Self.solAsset)
+        )
+
+        XCTAssertTrue(context.router.presentedSheets.isEmpty)
+    }
+
+    func testUnavailableReasons_whenMapped_thenEachHasTruthfulCopyAndANextStep() {
+        let chain = Self.bitcoinChain
+        let reasons: [(Error, SendUnavailableReason)] = [
+            (UniversalWalletSendRoutingError.bitcoinSendPaused, .bitcoinSendPaused),
+            (TransferServiceError.bitcoinSendPaused, .bitcoinSendPaused),
+            (UniversalWalletSendRoutingError.solanaSendPaused, .solanaSendPaused),
+            (UniversalWalletSendRoutingError.tonProductionSendDisabled, .tonWalletSendUnavailable),
+            (TransferServiceError.tonProductionSendDisabled, .tonWalletSendUnavailable),
+            (UniversalWalletSendRoutingError.irohaProductionSendDisabled, .irohaSendUnavailable(networkName: chain.name)),
+            (UniversalWalletSendRoutingError.unsupported(chainId: "x"), .assetUnsupported(networkName: chain.name)),
+            (ChainAccountFetchingError.accountNotExists, .accountMissing(networkName: chain.name)),
+            (ChainRegistryError.runtimeMetadaUnavailable, .notPrepared(networkName: chain.name))
+        ]
+        let locale = Locale(identifier: "en")
+
+        for (error, expected) in reasons {
+            let reason = SendUnavailableReason(dependenciesError: error, chain: chain)
+
+            XCTAssertEqual(reason, expected, "\(error)")
+            XCTAssertFalse(reason.title(for: locale).isEmpty)
+            XCTAssertFalse(reason.message(for: locale).isEmpty)
+            XCTAssertFalse(reason.message(for: locale).localizedCaseInsensitiveContains("safe"), "\(reason)")
+            XCTAssertFalse(reason.message(for: locale).localizedCaseInsensitiveContains("reinstall"), "\(reason)")
+        }
+
+        // Only refusals that a later step can hit map from transfer errors; ordinary transfer
+        // failures keep their existing handling on the confirm screen.
+        XCTAssertNil(SendUnavailableReason(transferError: TransferServiceError.transferFailed(reason: "x")))
+        XCTAssertNil(SendUnavailableReason(transferError: ChainAccountFetchingError.accountNotExists))
+        XCTAssertEqual(SendUnavailableReason(transferError: TransferServiceError.solanaSendPaused), .solanaSendPaused)
+    }
+
+    // MARK: - Confirm screen
+
+    func testConfirm_whenVetoArrivesAtSubmit_thenShowsPausedSheetInsteadOfGenericFailure() throws {
+        let context = makeConfirmPresenter()
+
+        context.presenter.didTransfer(result: .failure(TransferServiceError.bitcoinSendPaused))
+
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        XCTAssertEqual(context.wireframe.presentedSheets.count, 1)
+        XCTAssertEqual(sheet.title, "Bitcoin sending is paused right now")
+        XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0)
+
+        sheet.actions.first?.handler?()
+        sheet.dismissCompletion?()
+        XCTAssertEqual(context.wireframe.receiveChainAssets, [context.chainAsset])
+        XCTAssertEqual(context.wireframe.finishCount, 0)
+    }
+
+    func testConfirm_whenRoutingVetoAppearsAtFeeAndSubmit_thenPresentsOnceAndCloseLeavesFlow() throws {
+        let context = makeConfirmPresenter()
+
+        context.presenter.didReceiveFee(result: .failure(UniversalWalletSendRoutingError.bitcoinSendPaused))
+        context.presenter.didTransfer(result: .failure(UniversalWalletSendRoutingError.bitcoinSendPaused))
+
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        XCTAssertEqual(context.wireframe.presentedSheets.count, 1)
+        sheet.dismissCompletion?()
+        XCTAssertEqual(context.wireframe.finishCount, 1)
+        XCTAssertTrue(context.wireframe.receiveChainAssets.isEmpty)
+    }
+
+    func testConfirm_whenOrdinaryTransferFails_thenKeepsExistingFailureHandling() {
+        let context = makeConfirmPresenter()
+
+        context.presenter.didTransfer(result: .failure(TransferServiceError.transferFailed(reason: "rejected")))
+
+        XCTAssertTrue(context.wireframe.presentedSheets.isEmpty)
+        XCTAssertEqual(context.wireframe.extrinsicFailedCount, 1)
+    }
+
+    // MARK: - Bitcoin transfers whose outcome is unknown (IOSUX-3 B1)
+
+    func testBitcoinUnknownOutcomeSheetOffersCopyAndSameHexRetry() throws {
+        let context = makeConfirmPresenter()
+        let txid = String(repeating: "ab", count: 32)
+
+        context.presenter.didTransfer(result: .failure(TransferServiceError.bitcoinBroadcastOutcomeUnknown(txid: txid)))
+
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        XCTAssertEqual(context.wireframe.presentedSheets.count, 1)
+        XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0, "Never the generic \"failed\" message")
+        XCTAssertEqual(sheet.title, "Transfer status is unknown")
+        XCTAssertTrue(sheet.message?.contains("Don't send it again") == true)
+        XCTAssertTrue(sheet.message?.contains(txid) == true)
+        XCTAssertEqual(sheet.actions.map(\.title), ["Retry sending", "Copy transaction ID"])
+
+        sheet.actions[1].handler?()
+        XCTAssertEqual(UIPasteboard.general.string, txid)
+
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        // Retry hands back the stored transaction; nothing is planned or signed again.
+        XCTAssertEqual(context.interactor.retriedHashes, [txid])
+        XCTAssertEqual(context.interactor.refreshFeeCount, 0)
+    }
+
+    func testBitcoinUnknownOutcomeSheet_whenClosed_thenNothingIsRetried() throws {
+        let context = makeConfirmPresenter()
+
+        context.presenter.didTransfer(
+            result: .failure(TransferServiceError.bitcoinBroadcastOutcomeUnknown(txid: String(repeating: "cd", count: 32)))
+        )
+        try XCTUnwrap(context.wireframe.presentedSheets.first).dismissCompletion?()
+
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
+    }
+
+    func testBitcoinPriorTransferUnresolvedOffersRetryOrConflictingReplacement() throws {
+        let context = makeConfirmPresenter()
+        let txid = String(repeating: "ef", count: 32)
+
+        context.presenter.didTransfer(result: .failure(TransferServiceError.bitcoinPriorTransferUnresolved(txid: txid)))
+
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        XCTAssertEqual(sheet.title, "An earlier transfer is unresolved")
+        XCTAssertEqual(
+            sheet.actions.map(\.title),
+            ["Retry the earlier transfer", "Replace it with this transfer", "Copy transaction ID"]
+        )
+
+        sheet.actions[1].handler?()
+        sheet.dismissCompletion?()
+        XCTAssertEqual(context.interactor.replacementRequests, [txid])
+        // The replacement spends the earlier coins, so its fee is quoted again before Confirm.
+        XCTAssertEqual(context.interactor.refreshFeeCount, 1)
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
+    }
+
+    func testBitcoinPriorTransferSentIsReportedAndTheFeeRequoted() throws {
+        let context = makeConfirmPresenter()
+        let txid = String(repeating: "12", count: 32)
+
+        context.presenter.didTransfer(result: .failure(TransferServiceError.bitcoinPriorTransferConfirmed(txid: txid)))
+
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        XCTAssertEqual(sheet.title, "Your earlier transfer was sent")
+        sheet.dismissCompletion?()
+        XCTAssertEqual(context.interactor.refreshFeeCount, 1)
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
+        XCTAssertTrue(context.interactor.replacementRequests.isEmpty)
+    }
+
+    func testBitcoinTransferNotSentSaysSoAndOffersATryAgain() throws {
+        for reason in [BitcoinTransferNotSentReason.noConnection, .rejectedByNetwork, .coinsAlreadySpent] {
+            let context = makeConfirmPresenter()
+
+            context.presenter.didTransfer(result: .failure(TransferServiceError.bitcoinTransferNotSent(reason)))
+
+            let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+            XCTAssertEqual(sheet.title, "This transfer wasn't sent")
+            XCTAssertFalse(sheet.message?.isEmpty ?? true)
+            sheet.dismissCompletion?()
+            XCTAssertEqual(context.interactor.refreshFeeCount, 1, "\(reason)")
+        }
+    }
+
+    /// Only a well-formed transaction ID is ever shown or copied, so an odd value from a
+    /// service can never dress up the recovery sheet.
+    func testBitcoinRecoverySheetsRefuseMalformedTransactionIds() {
+        for txid in ["", "ab", String(repeating: "AB", count: 32), String(repeating: "zz", count: 32), "\u{202E}" + String(repeating: "ab", count: 32)] {
+            let context = makeConfirmPresenter()
+
+            context.presenter.didTransfer(result: .failure(TransferServiceError.bitcoinBroadcastOutcomeUnknown(txid: txid)))
+
+            XCTAssertTrue(context.wireframe.presentedSheets.isEmpty, txid)
+            XCTAssertEqual(context.wireframe.extrinsicFailedCount, 1, txid)
+        }
+    }
+
+    // MARK: - Solana transfers (IOSUX-4)
+
+    func testSolanaUnknownOutcomeSheetOffersCopyAndSameTransactionRetry() throws {
+        let context = makeSolanaConfirmPresenter()
+
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        XCTAssertEqual(context.wireframe.presentedSheets.count, 1)
+        XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0, "Never the generic \"failed\" message")
+        XCTAssertEqual(sheet.title, "Transfer status is unknown")
+        XCTAssertTrue(sheet.message?.contains("can't pay twice") == true)
+        XCTAssertTrue(sheet.message?.contains(Self.solanaSignature) == true)
+        XCTAssertEqual(sheet.actions.map(\.title), ["Retry sending", "Copy transaction ID"])
+
+        sheet.actions[1].handler?()
+        XCTAssertEqual(UIPasteboard.general.string, Self.solanaSignature)
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        XCTAssertEqual(context.interactor.retriedHashes, [Self.solanaSignature])
+        XCTAssertEqual(context.interactor.refreshFeeCount, 0, "Retry re-sends the signed transaction; nothing is quoted or signed")
+    }
+
+    func testSolanaUnknownOutcomeSheet_whenClosed_thenNothingIsRetried() throws {
+        let context = makeSolanaConfirmPresenter()
+
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        try XCTUnwrap(context.wireframe.presentedSheets.first).dismissCompletion?()
+
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
+    }
+
+    func testSolanaEarlierTransferSheetsSayWhatHappenedAndRequote() throws {
+        let cases: [(TransferServiceError, String)] = [
+            (.solanaPriorTransferUnresolved(signature: Self.solanaSignature), "An earlier transfer is still in progress"),
+            (.solanaPriorTransferConfirmed(signature: Self.solanaSignature), "Your earlier transfer was sent"),
+            (.solanaPriorTransferNotSent(signature: Self.solanaSignature), "Your earlier transfer didn't go through"),
+            (.solanaTransferFailed(signature: Self.solanaSignature), "The transfer failed")
+        ]
+        for (error, title) in cases {
+            let context = makeSolanaConfirmPresenter()
+
+            context.presenter.didTransfer(result: .failure(error))
+
+            let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first, "\(error)")
+            XCTAssertEqual(sheet.title, title)
+            XCTAssertTrue(sheet.message?.contains(Self.solanaSignature) == true, "\(error)")
+            XCTAssertEqual(sheet.actions.map(\.title), ["Copy transaction ID"])
+            sheet.dismissCompletion?()
+            XCTAssertEqual(context.interactor.refreshFeeCount, 1, "\(error)")
+            XCTAssertTrue(context.interactor.retriedHashes.isEmpty, "\(error)")
+            XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0)
+        }
+    }
+
+    func testSolanaTransferNotSentSaysSoForEveryReason() throws {
+        for reason in [SolanaTransferNotSentReason.noConnection, .rejectedByNetwork, .expired(signature: Self.solanaSignature)] {
+            let context = makeSolanaConfirmPresenter()
+
+            context.presenter.didTransfer(result: .failure(TransferServiceError.solanaTransferNotSent(reason)))
+
+            let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+            XCTAssertEqual(sheet.title, "This transfer wasn't sent")
+            XCTAssertTrue(sheet.message?.contains("nothing left your wallet") == true, "\(reason)")
+            sheet.dismissCompletion?()
+            XCTAssertEqual(context.interactor.refreshFeeCount, 1, "\(reason)")
+        }
+    }
+
+    func testSolanaRecoverySheetsRefuseMalformedSignatures() {
+        for signature in ["", "abc", "0" + String(Self.solanaSignature.dropFirst()), "\u{202E}" + Self.solanaSignature] {
+            let context = makeSolanaConfirmPresenter()
+
+            context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: signature)))
+
+            XCTAssertTrue(context.wireframe.presentedSheets.isEmpty, signature)
+        }
+    }
+
+    func testSolanaRefusalAtConfirmExplainsItAndRequotes() {
+        let context = makeSolanaConfirmPresenter()
+
+        context.presenter.didTransfer(result: .failure(SolanaTransferRefusal.recipientIsTokenAccount))
+
+        XCTAssertEqual(context.view.presentedSheetTitles, ["This is a token account, not a wallet"])
+        XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0)
+        XCTAssertEqual(context.interactor.refreshFeeCount, 1)
+    }
+
+    func testSendScreen_whenTheFeeQuoteFindsATokenAccount_thenExplainsOncePerAddress() {
+        let context = makePresenter(chainAsset: ChainAsset(chain: Self.solanaChain, asset: Self.solAsset))
+
+        context.presenter.didReceiveFee(result: .failure(SolanaTransferRefusal.recipientIsTokenAccount))
+        context.presenter.didReceiveFee(result: .failure(SolanaTransferRefusal.recipientIsTokenAccount))
+        context.presenter.didReceiveFee(result: .failure(SolanaTransferRefusal.recipientIsProgram))
+        context.presenter.didReceiveFee(result: .failure(TransferServiceError.cannotEstimateFee(reason: "offline")))
+
+        XCTAssertEqual(
+            context.view.presentedSheetTitles,
+            ["This is a token account, not a wallet", "This is a program, not a wallet"]
+        )
+    }
+
+    private func makeSolanaConfirmPresenter() -> ConfirmContext {
+        makeConfirmPresenter(
+            chainAsset: ChainAsset(chain: Self.solanaChain, asset: Self.solAsset),
+            receiver: "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
+        )
+    }
+
+    private static let solanaSignature =
+        "5NfHnqDyzT9qyfxZDq2sSskAMGuFZ3VRqW4EQxghKqrKYdKq6cZNW1J34w7qE6nGx1eDQe5s2eKxB2ZtE1xU9qgN"
+
+    // MARK: - Builders
+
+    private struct PresenterContext {
+        let presenter: SendPresenter
+        let interactor: SendInteractorStub
+        let router: SendRouterSpy
+        let view: SendViewStub
+        let chainAsset: ChainAsset
+    }
+
+    private func makePresenter(chainAsset: ChainAsset) -> PresenterContext {
+        let interactor = SendInteractorStub(container: Self.productionContainer())
+        let router = SendRouterSpy()
+        let view = SendViewStub()
+        let presenter = SendPresenter(
+            interactor: interactor,
+            router: router,
+            localizationManager: LocalizationManager.shared,
+            viewModelFactory: SendViewModelFactoryStub(),
+            dataValidatingFactory: SendDataValidatingFactory(presentable: router),
+            wallet: AccountGenerator.generateMetaAccount(),
+            initialData: .chainAsset(chainAsset)
+        )
+        presenter.didLoad(view: view)
+        return PresenterContext(
+            presenter: presenter,
+            interactor: interactor,
+            router: router,
+            view: view,
+            chainAsset: chainAsset
+        )
+    }
+
+    private struct ConfirmContext {
+        let presenter: WalletSendConfirmPresenter
+        let interactor: WalletSendConfirmInteractorStub
+        let wireframe: WalletSendConfirmWireframeSpy
+        let view: WalletSendConfirmViewStub
+        let chainAsset: ChainAsset
+    }
+
+    private func makeConfirmPresenter(
+        chainAsset: ChainAsset = ChainAsset(chain: SendDependencyErrorSurfacingTests.bitcoinChain, asset: SendDependencyErrorSurfacingTests.btcAsset),
+        receiver: String = "bc1qslk39wvggqa0vl8nd6jckaz54dw3vk45c5w60m"
+    ) -> ConfirmContext {
+        let wireframe = WalletSendConfirmWireframeSpy()
+        let view = WalletSendConfirmViewStub()
+        let interactor = WalletSendConfirmInteractorStub(container: Self.productionContainer())
+        let presenter = WalletSendConfirmPresenter(
+            interactor: interactor,
+            wireframe: wireframe,
+            accountViewModelFactory: AccountViewModelFactory(iconGenerator: UniversalIconGenerator()),
+            dataValidatingFactory: SendDataValidatingFactory(presentable: wireframe),
+            walletSendConfirmViewModelFactory: WalletSendConfirmViewModelFactory(
+                amountFormatterFactory: AssetBalanceFormatterFactory(),
+                assetInfo: chainAsset.asset.displayInfo(with: chainAsset.chain.icon)
+            ),
+            logger: nil,
+            chainAsset: chainAsset,
+            wallet: AccountGenerator.generateMetaAccount(),
+            call: .transfer(
+                Transfer(
+                    chainAsset: chainAsset,
+                    amount: BigUInt(50000),
+                    receiver: receiver,
+                    tip: nil,
+                    appId: nil
+                )
+            ),
+            scamInfo: nil,
+            feeViewModel: nil,
+            localizationManager: LocalizationManager.shared
+        )
+        presenter.view = view
+        return ConfirmContext(
+            presenter: presenter,
+            interactor: interactor,
+            wireframe: wireframe,
+            view: view,
+            chainAsset: chainAsset
+        )
+    }
+
+    private static func productionContainer() -> SendDepencyContainer {
+        SendDepencyContainer(
+            wallet: AccountGenerator.generateMetaAccount(),
+            operationManager: fearless.OperationManagerFacade.sharedManager
+        )
+    }
+
+    private static func makeInteractor(container: SendDepencyContainer) -> SendInteractor {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let chainRepository = ChainRepositoryFactory().createRepository(
+            for: NSPredicate.enabledCHain(),
+            sortDescriptors: [NSSortDescriptor.chainsByAddressPrefix]
+        )
+        let runtimeMetadataRepository: AsyncCoreDataRepositoryDefault<fearless.RuntimeMetadataItem, SSFAssetManagmentStorage.CDRuntimeMetadataItem> =
+            SubstrateDataStorageFacade.shared.createAsyncRepository()
+
+        return SendInteractor(
+            accountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapter(
+                walletLocalSubscriptionFactory: WalletLocalSubscriptionFactory.shared,
+                selectedMetaAccount: wallet
+            ),
+            operationManager: fearless.OperationManagerFacade.sharedManager,
+            scamInfoFetching: ScamInfoFetchingStub(),
+            chainAssetFetching: ChainAssetsFetching(
+                chainRepository: AnyDataProviderRepository(chainRepository),
+                operationQueue: OperationQueue()
+            ),
+            dependencyContainer: container,
+            addressChainDefiner: AddressChainDefiner(
+                operationManager: fearless.OperationManagerFacade.sharedManager,
+                chainModelRepository: AnyDataProviderRepository(chainRepository),
+                wallet: wallet
+            ),
+            runtimeItemRepository: AsyncAnyRepository(runtimeMetadataRepository),
+            accountInfoRemoteService: AccountInfoRemoteServiceStub()
+        )
+    }
+
+    private static let bitcoinVeto = FeatureToggleConfig(
+        pendulumCaseEnabled: false,
+        nftEnabled: true,
+        bitcoinSendEnabled: false,
+        explicitKillSwitches: [.bitcoinSend: false]
+    )
+
+    private static let btcAsset = AssetModel(
+        id: "BTC",
+        name: "Bitcoin",
+        symbol: "BTC",
+        precision: 8,
+        isUtility: true,
+        isNative: true
+    )
+    private static let solAsset = AssetModel(
+        id: "SOL",
+        name: "Solana",
+        symbol: "SOL",
+        precision: 9,
+        isUtility: true,
+        isNative: true
+    )
+    private static let tonAsset = AssetModel(
+        id: "TON",
+        name: "Toncoin",
+        symbol: "TON",
+        precision: 9,
+        isUtility: true,
+        isNative: true
+    )
+    private static let bitcoinChain = chain(chainId: UniversalWalletRegistry.bitcoinMainnet.chainId, name: "Bitcoin", asset: btcAsset)
+    private static let solanaChain = chain(chainId: UniversalWalletRegistry.solanaMainnet.chainId, name: "Solana", asset: solAsset)
+    private static let tonChain = chain(chainId: TonChainSelection.mainnetChainId, name: "TON", asset: tonAsset)
+
+    private static func chain(chainId: String, name: String, asset: AssetModel) -> ChainModel {
+        ChainModel(
+            rank: nil,
+            disabled: false,
+            chainId: chainId,
+            parentId: nil,
+            paraId: nil,
+            name: name,
+            assets: [asset],
+            xcm: nil,
+            nodes: [],
+            addressPrefix: 0,
+            types: nil,
+            icon: nil,
+            options: nil,
+            externalApi: nil,
+            selectedNode: nil,
+            customNodes: nil,
+            iosMinAppVersion: nil,
+            identityChain: nil
+        )
+    }
+}
+
+// MARK: - Doubles
+
+private final class SendInteractorOutputSpy: SendInteractorOutput {
+    var errorExpectation: XCTestExpectation?
+    private(set) var receivedErrors: [(Error, ChainAsset)] = []
+    private(set) var receivedOnMainThread: [Bool] = []
+    private(set) var dependenciesReceivedCount = 0
+
+    func didReceiveDependenciesError(_ error: Error, for chainAsset: ChainAsset) {
+        receivedErrors.append((error, chainAsset))
+        receivedOnMainThread.append(Thread.isMainThread)
+        errorExpectation?.fulfill()
+    }
+
+    func didReceiveDependencies(for _: ChainAsset) {
+        dependenciesReceivedCount += 1
+    }
+
+    func didReceiveAccountInfo(result _: Result<AccountInfo?, Error>, for _: ChainAsset) {}
+    func didReceiveMinimumBalance(result _: Result<BigUInt, Error>) {}
+    func didReceiveFee(result _: Result<RuntimeDispatchInfo, Error>) {}
+    func didReceiveTip(result _: Result<BigUInt, Error>) {}
+    func didReceive(scamInfo _: ScamInfo?) {}
+    func didReceive(possibleChains _: [ChainModel]?) {}
+    func didReceive(eqTotalBalance _: Decimal) {}
+    func didReceiveAssetAccountInfo(assetAccountInfo _: AssetAccountInfo?) {}
+    func didReceiveAssetAccountInfoError(error _: Error) {}
+}
+
+private final class SendInteractorStub: SendInteractorInput {
+    let dependencyContainer: SendDepencyContainer
+    private(set) var updatedChainAssets: [ChainAsset] = []
+
+    init(container: SendDepencyContainer) {
+        dependencyContainer = container
+    }
+
+    func setup(with _: SendInteractorOutput) {}
+
+    func updateSubscriptions(for chainAsset: ChainAsset) {
+        updatedChainAssets.append(chainAsset)
+    }
+
+    func defineAvailableChains(
+        for _: AssetModel,
+        wallet _: MetaAccountModel,
+        completionBlock: @escaping ([ChainModel]?) -> Void
+    ) {
+        completionBlock(nil)
+    }
+
+    func estimateFee(for _: BigUInt, tip _: BigUInt?, for _: String?, chainAsset _: ChainAsset) {}
+
+    func validate(address: String?, for _: ChainModel) -> AddressValidationResult {
+        .invalid(address)
+    }
+
+    func fetchScamInfo(for _: String, chain _: ChainModel) {}
+
+    func getFeePaymentChainAsset(for chainAsset: ChainAsset?) -> ChainAsset? {
+        chainAsset
+    }
+
+    func getPossibleChains(for _: String) async -> [ChainModel]? {
+        nil
+    }
+
+    func calculateEquilibriumBalance(chainAsset _: ChainAsset, amount _: Decimal) {}
+    func didReceive(xorlessTransfer _: XorlessTransfer) {}
+
+    func convert(chainAsset _: ChainAsset, toChainAsset _: ChainAsset, amount _: BigUInt) async throws -> SwapValues? {
+        nil
+    }
+
+    func provideConstants(for _: ChainAsset) {}
+}
+
+private final class SendRouterSpy: SendRouterInput {
+    private(set) var presentedSheets: [SheetAlertPresentableViewModel] = []
+    private(set) var receiveChainAssets: [ChainAsset] = []
+    private(set) var dismissCount = 0
+
+    func present(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) {
+        presentedSheets.append(viewModel)
+    }
+
+    func presentReceive(
+        leavingSendFlowFrom _: ControllerBackedProtocol?,
+        chainAsset: ChainAsset,
+        wallet _: MetaAccountModel
+    ) {
+        receiveChainAssets.append(chainAsset)
+    }
+
+    func dismiss(view _: ControllerBackedProtocol?) {
+        dismissCount += 1
+    }
+
+    func presentConfirm(
+        from _: ControllerBackedProtocol?,
+        wallet _: MetaAccountModel,
+        chainAsset _: ChainAsset,
+        call _: SendConfirmTransferCall,
+        scamInfo _: ScamInfo?,
+        feeViewModel _: BalanceViewModelProtocol?
+    ) {}
+
+    func presentScan(from _: ControllerBackedProtocol?, moduleOutput _: ScanQRModuleOutput) {}
+
+    func presentHistory(
+        from _: ControllerBackedProtocol?,
+        wallet _: MetaAccountModel,
+        chainAsset _: ChainAsset,
+        moduleOutput _: ContactsModuleOutput
+    ) {}
+
+    func showSelectNetwork(
+        from _: ControllerBackedProtocol?,
+        wallet _: MetaAccountModel,
+        selectedChainId _: ChainModel.Id?,
+        chainModels _: [ChainModel]?,
+        delegate _: SelectNetworkDelegate?
+    ) {}
+
+    func showSelectAsset(
+        from _: ControllerBackedProtocol?,
+        wallet _: MetaAccountModel,
+        selectedAssetId _: AssetModel.Id?,
+        chainAssets _: [ChainAsset]?,
+        output _: SelectAssetModuleOutput
+    ) {}
+
+    func showManageAsset(from _: ControllerBackedProtocol?, wallet _: MetaAccountModel) {}
+}
+
+private struct SendViewModelFactoryStub: SendViewModelFactoryProtocol {
+    func buildRecipientViewModel(address: String, isValid: Bool, canEditing: Bool) -> RecipientViewModel {
+        RecipientViewModel(address: address, icon: nil, isValid: isValid, canEditing: canEditing)
+    }
+
+    func buildNetworkViewModel(chain: ChainModel, canEdit: Bool) -> SelectNetworkViewModel {
+        SelectNetworkViewModel(chainName: chain.name, iconViewModel: nil, canEdit: canEdit)
+    }
+
+    func buildAccountScoreViewModel(address _: String?, chain _: ChainModel) -> AccountScoreViewModel? {
+        nil
+    }
+}
+
+private final class SendViewStub: UIViewController, SendViewInput {
+    /// Error messages reach the screen as a sheet presented on the view itself.
+    private(set) var presentedSheetTitles: [String] = []
+
+    override func present(_ controller: UIViewController, animated _: Bool, completion _: (() -> Void)? = nil) {
+        let viewModel = Mirror(reflecting: controller).children.first { $0.label == "viewModel" }?.value
+        if let viewModel = viewModel as? SheetAlertPresentableViewModel {
+            presentedSheetTitles.append(viewModel.title)
+        }
+    }
+
+    var loadableContentView: UIView {
+        view
+    }
+
+    var shouldDisableInteractionWhenLoading: Bool {
+        false
+    }
+
+    func didStartLoading() {}
+    func didStopLoading() {}
+    func didReceive(assetBalanceViewModel _: AssetBalanceViewModelProtocol?) {}
+    func didReceive(amountInputViewModel _: IAmountInputViewModel?) {}
+    func didReceive(selectNetworkViewModel _: SelectNetworkViewModel) {}
+    func didReceive(feeViewModel _: BalanceViewModelProtocol?) {}
+    func didReceive(tipViewModel _: TipViewModel?) {}
+    func didReceive(scamInfo _: ScamInfo?) {}
+    func didStartFeeCalculation() {}
+    func didStopFeeCalculation() {}
+    func didStopTipCalculation() {}
+    func didReceive(viewModel _: RecipientViewModel) {}
+    func didReceive(accountScoreViewModel _: AccountScoreViewModel?) {}
+    func didBlockUserInteractive(isUserInteractiveAmount _: Bool) {}
+    func setInputAccessoryView(visible _: Bool) {}
+    func setHistoryButton(isVisible _: Bool) {}
+    func switchEnableSendAllState(enabled _: Bool) {}
+    func switchEnableSendAllVisibility(isVisible _: Bool) {}
+}
+
+private final class WalletSendConfirmInteractorStub: WalletSendConfirmInteractorInputProtocol {
+    let dependencyContainer: SendDepencyContainer
+
+    init(container: SendDepencyContainer) {
+        dependencyContainer = container
+    }
+
+    func setup() {}
+    func submitExtrinsic() {}
+
+    func getFeePaymentChainAsset(for chainAsset: ChainAsset?) -> ChainAsset? {
+        chainAsset
+    }
+
+    func fetchEquilibriumTotalBalance(chainAsset _: ChainAsset, amount _: Decimal) {}
+    func provideConstants() {}
+
+    func confirmFeePresentation(fee _: BigUInt, completion: @escaping (Bool) -> Void) {
+        completion(true)
+    }
+
+    func acknowledgeSubmittedTransfer(
+        hash _: String,
+        recoveredIdentity _: TonTransferIntentIdentity?,
+        completion: @escaping (Bool) -> Void
+    ) {
+        completion(true)
+    }
+
+    private(set) var refreshFeeCount = 0
+    private(set) var retriedHashes: [String] = []
+    private(set) var replacementRequests: [String] = []
+    var allowsReplacement = true
+
+    func refreshFee() {
+        refreshFeeCount += 1
+    }
+
+    func retryUnresolvedTransfer(hash: String) {
+        retriedHashes.append(hash)
+    }
+
+    func allowReplacingUnresolvedTransfer(hash: String, completion: @escaping (Bool) -> Void) {
+        replacementRequests.append(hash)
+        completion(allowsReplacement)
+    }
+}
+
+private final class WalletSendConfirmWireframeSpy: WalletSendConfirmWireframeProtocol {
+    private(set) var presentedSheets: [SheetAlertPresentableViewModel] = []
+    private(set) var receiveChainAssets: [ChainAsset] = []
+    private(set) var finishCount = 0
+    private(set) var extrinsicFailedCount = 0
+
+    func present(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) {
+        presentedSheets.append(viewModel)
+    }
+
+    func presentReceive(
+        leavingSendFlowFrom _: ControllerBackedProtocol?,
+        chainAsset: ChainAsset,
+        wallet _: MetaAccountModel
+    ) {
+        receiveChainAssets.append(chainAsset)
+    }
+
+    func presentExtrinsicFailed(from _: ControllerBackedProtocol, locale _: Locale?) {
+        extrinsicFailedCount += 1
+    }
+
+    func close(view _: ControllerBackedProtocol?) {}
+
+    func finish(view _: ControllerBackedProtocol?) {
+        finishCount += 1
+    }
+
+    func complete(on _: ControllerBackedProtocol?, title _: String, chainAsset _: ChainAsset) {}
+
+    func presentSuccessNotification(
+        _: String,
+        from _: ControllerBackedProtocol?,
+        completion _: (() -> Void)?
+    ) {}
+}
+
+private final class WalletSendConfirmViewStub: UIViewController, WalletSendConfirmViewProtocol {
+    /// Error messages reach the screen as a sheet presented on the view itself.
+    private(set) var presentedSheetTitles: [String] = []
+
+    override func present(_ controller: UIViewController, animated _: Bool, completion _: (() -> Void)? = nil) {
+        let viewModel = Mirror(reflecting: controller).children.first { $0.label == "viewModel" }?.value
+        if let viewModel = viewModel as? SheetAlertPresentableViewModel {
+            presentedSheetTitles.append(viewModel.title)
+        }
+    }
+
+    var loadableContentView: UIView {
+        view
+    }
+
+    var shouldDisableInteractionWhenLoading: Bool {
+        false
+    }
+
+    func didStartLoading() {}
+    func didStopLoading() {}
+    func didReceive(state _: WalletSendConfirmViewState) {}
+    func didReceive(isLoading _: Bool) {}
+}
+
+private struct ScamInfoFetchingStub: ScamInfoFetching {
+    func fetch(address _: String, chain _: ChainModel) async throws -> ScamInfo? {
+        nil
+    }
+}
+
+private struct AccountInfoRemoteServiceStub: AccountInfoRemoteService {
+    func fetchAccountInfos(for _: ChainModel, wallet _: MetaAccountModel) async throws -> [ChainAssetId: AccountInfo?] {
+        [:]
+    }
+
+    func fetchAccountInfo(for _: ChainAsset, wallet _: MetaAccountModel) async throws -> AccountInfo? {
+        nil
+    }
+}

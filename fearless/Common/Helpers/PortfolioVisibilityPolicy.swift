@@ -39,7 +39,7 @@ struct PortfolioVisibilityInput: Equatable {
     var isSendVetoed = false
     /// App Store 4.0.4 hid this asset automatically while it held nothing.
     var isLegacyZeroHidden = false
-    /// An app-owned mainnet (Bitcoin) whose account the wallet can add in
+    /// An app-owned mainnet (Bitcoin, Solana) whose account the wallet can add in
     /// place: a setup row rather than a zero balance.
     var offersAccountSetup = false
 }
@@ -240,7 +240,7 @@ final class PortfolioVisibilityContext {
         testnets.isTestnet(chain) && !isOnlySelectedNetwork(chain)
     }
 
-    /// Bitcoin and Taira utility assets of a wallet that still needs its
+    /// Bitcoin, Solana and Taira utility assets of a wallet that still needs its
     /// dedicated account. The row routes to the in-place account setup.
     static func offersAccountSetup(_ chainAsset: ChainAsset, wallet: MetaAccountModel) -> Bool {
         guard chainAsset.asset.isUtility else {
@@ -249,6 +249,8 @@ final class PortfolioVisibilityContext {
 
         let isAppOwned = UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) ==
             UniversalWalletRegistry.bitcoinMainnet ||
+            UniversalWalletRegistry.solanaNetwork(for: chainAsset.chain.chainId) ==
+            UniversalWalletRegistry.solanaMainnet ||
             UniversalWalletChainAccountSupport.chainId(
                 chainAsset.chain.chainId,
                 matches: UniversalWalletRegistry.taira.chainId

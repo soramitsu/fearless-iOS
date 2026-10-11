@@ -190,6 +190,8 @@ final class ChainAccountViewLayout: UIView {
 
         transferableBalanceView.bindBalance(viewModel: balanceViewModel?.transferrableValue.value(for: locale))
         balanceLocksView.bindBalance(viewModel: balanceViewModel?.lockedValue.value(for: locale))
+        balanceLocksView.titleLabel.text = balanceViewModel?.lockedTitle?.value(for: locale)
+            ?? R.string.localizable.walletBalanceLocked(preferredLanguages: locale.rLanguages)
         infoButton.isHidden = !(balanceViewModel?.hasLockedTokens == true)
     }
 
