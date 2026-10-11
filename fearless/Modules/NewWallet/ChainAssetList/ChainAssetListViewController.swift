@@ -127,6 +127,21 @@ private extension ChainAssetListViewController {
     }
 
     func bindActions() {
+        rootView.exclusionsView.onTapHiddenAssets = { [weak self] in
+            self?.output.didTapHiddenAssetsNotIncluded()
+        }
+        rootView.exclusionsView.onTapTestnetAssets = { [weak self] in
+            self?.output.didTapTestnetAssetsNotIncluded()
+        }
+        rootView.hiddenFundsNoticeView.onReview = { [weak self] in
+            self?.output.didTapReviewHiddenFunds()
+        }
+        rootView.hiddenFundsNoticeView.onKeepHidden = { [weak self] in
+            guard let notice = self?.viewModel?.hiddenFundsNotice else {
+                return
+            }
+            self?.output.didTapKeepHiddenFunds(assetKeys: notice.assetKeys)
+        }
         rootView.footerButton.addAction { [weak self] in
             guard let self, let viewModel = self.viewModel else {
                 return
@@ -167,6 +182,8 @@ extension ChainAssetListViewController: ChainAssetListViewInput {
         rootView.footerButton.isHidden = viewModel.displayState.isSearch
         rootView.bannersView?.isHidden = viewModel.displayState.isSearch
         rootView.footerButton.set(loading: false)
+        rootView.exclusionsView.bind(captions: viewModel.exclusions)
+        rootView.hiddenFundsNoticeView.bind(viewModel.hiddenFundsNotice)
 
         switch viewModel.displayState {
         case let .defaultList(_, withAnimate):

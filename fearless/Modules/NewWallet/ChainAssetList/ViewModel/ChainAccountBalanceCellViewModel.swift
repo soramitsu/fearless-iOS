@@ -18,10 +18,13 @@ struct ChainAccountBalanceCellViewModel: Hashable {
     let locale: Locale
     let hideButtonIsVisible: Bool
     let swipeActionsEnabled: Bool
+    /// "Transferable X" under the total balance when part of it is staked, locked or reserved.
+    var transferableString: String?
 
     func hash(into hasher: inout Hasher) {
         hasher.combine(chainAsset.chainAssetId)
         hasher.combine(balanceString)
+        hasher.combine(transferableString)
         hasher.combine(isColdBoot)
         hasher.combine(swipeActionsEnabled)
     }
@@ -39,6 +42,7 @@ extension ChainAccountBalanceCellViewModel: Equatable {
             lhs.priceAttributedString == rhs.priceAttributedString &&
             lhs.totalAmountString == rhs.totalAmountString &&
             lhs.options == rhs.options &&
-            lhs.swipeActionsEnabled == rhs.swipeActionsEnabled
+            lhs.swipeActionsEnabled == rhs.swipeActionsEnabled &&
+            lhs.transferableString == rhs.transferableString
     }
 }

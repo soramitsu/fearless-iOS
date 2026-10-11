@@ -82,16 +82,25 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
 
         let chainAssetCellModels: [ChainAccountBalanceCellViewModel] = enabledChainAssets.compactMap { chainAsset in
             let metadataTrust = AssetTrustResolver.metadataTrust(for: chainAsset)
-            // Unverified assets and assets whose registry price is not
-            // trusted show no price and add no fiat.
-            let priceData = AssetTrustResolver.trustedPrice(
+            let accountInfo = wallet.fetch(for: chainAsset.chain.accountRequest()).flatMap { account in
+                accountInfos[chainAsset.uniqueKey(accountId: account.accountId)] ?? nil
+            }
+            let value = portfolioValue(
                 for: chainAsset,
-                currency: wallet.selectedCurrency
+                accountInfo: accountInfo,
+                wallet: wallet,
+                testnets: testnets
             )
+            // Only counted holdings show a price: unverified, untrusted, unpriced
+            // and testnet assets add no fiat.
+            let priceData = value.role == .counted
+                ? AssetTrustResolver.trustedPrice(for: chainAsset, currency: wallet.selectedCurrency)
+                : nil
 
             return buildChainAccountBalanceCellViewModel(
                 chainAssets: [chainAsset],
                 chainAsset: chainAsset,
+                value: value,
                 metadataTrust: metadataTrust,
                 priceData: priceData,
                 accountInfos: accountInfos,
@@ -126,9 +135,19 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             shouldRunManageAssetAnimate: shouldRunManageAssetAnimate,
             cells: chainAssetCellModels
         )
+        // The header total is wallet-wide, so what it leaves out is counted over the
+        // whole catalog, whatever the network filter shows.
+        let exclusions = displayType == .search ? PortfolioExclusions() : portfolioTotals(
+            for: chainAssets,
+            accountInfos: accountInfos,
+            wallet: wallet,
+            testnets: testnets
+        ).exclusions
         let viewModel = ChainAssetListViewModel(
             displayState: displayState,
-            networkSections: networkSections
+            networkSections: networkSections,
+            exclusions: Self.exclusionCaptions(for: exclusions),
+            hiddenFundsNotice: Self.hiddenFundsNotice(for: exclusions, walletId: wallet.metaId)
         )
         return viewModel
     }
@@ -207,38 +226,38 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             let visibleCells = cells.filter { !detectedAssetKeys.contains($0.chainAsset.assetKey) }
             // A testnet header stays out of the default list like its rows.
             let hidesNetwork = visibility.hidesNetworkByDefault(chain)
-            let hasPositiveHolding = !hidesNetwork && (catalogByChain[chainId] ?? []).contains { chainAsset in
-                let accountInfo = wallet.fetch(for: chain.accountRequest()).flatMap { account in
-                    accountInfos[chainAsset.uniqueKey(accountId: account.accountId)] ?? nil
+            let chainAccount = wallet.fetch(for: chain.accountRequest())
+            let fundedAssets: [(ChainAsset, AccountInfo)] = (catalogByChain[chainId] ?? []).compactMap { chainAsset in
+                guard let chainAccount,
+                      let accountInfo = accountInfos[chainAsset.uniqueKey(accountId: chainAccount.accountId)] ?? nil,
+                      accountInfo.data.total > 0 else {
+                    return nil
                 }
-                return getBalance(for: chainAsset, accountInfo: accountInfo) > .zero
+                return (chainAsset, accountInfo)
+            }
+            // Hidden holdings are reported under the list ("N hidden assets not
+            // included"), so they keep no bare network header.
+            let hasPositiveHolding = !hidesNetwork && fundedAssets.contains { chainAsset, _ in
+                AssetVisibilityPreferenceStore.preference(
+                    walletId: wallet.metaId,
+                    assetKey: chainAsset.assetKey
+                ) != .hidden
             }
             let hasDefaultRow = sectionAssets.contains { placements[$0.chainAssetId] == .visible }
 
             guard cells.isNotEmpty || hasPositiveHolding || hasDefaultRow else {
                 return nil
             }
-            let subtotal = (catalogByChain[chainId] ?? []).reduce(Decimal.zero) { result, chainAsset in
-                guard AssetTrustResolver.metadataTrust(for: chainAsset).trust == .verified else {
-                    return result
-                }
-                let accountInfo = wallet.fetch(for: chain.accountRequest()).flatMap { account in
-                    accountInfos[chainAsset.uniqueKey(accountId: account.accountId)] ?? nil
-                }
-                guard getBalance(for: chainAsset, accountInfo: accountInfo) > .zero else {
-                    return result
-                }
-                guard AssetTrustResolver.priceTrust(
-                    for: chainAsset,
-                    currency: wallet.selectedCurrency
-                ).contributesToPortfolioTotal else {
-                    return result
-                }
-                return result + getFiatBalance(
-                    for: chainAsset,
-                    accountInfo: accountInfo,
-                    priceData: chainAsset.asset.getPrice(for: wallet.selectedCurrency)
+            // The header's set: total balance × trusted price of holdings neither hidden,
+            // nor on a testnet, nor unverified, so the rows add up to the header.
+            let subtotal = fundedAssets.reduce(Decimal.zero) { result, holding in
+                let value = portfolioValue(
+                    for: holding.0,
+                    accountInfo: holding.1,
+                    wallet: wallet,
+                    testnets: testnets
                 )
+                return value.role == .counted ? result + value.fiat : result
             }
             let formattedSubtotal = subtotal > .zero
                 ? fiatFormatter(for: wallet.selectedCurrency, locale: locale).stringFromDecimal(subtotal)
@@ -357,6 +376,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
     private func buildChainAccountBalanceCellViewModel(
         chainAssets: [ChainAsset],
         chainAsset: ChainAsset,
+        value: PortfolioHoldingValue,
         metadataTrust: AssetMetadataTrustInfo,
         priceData: PriceData?,
         accountInfos: [ChainAssetKey: AccountInfo?],
@@ -369,31 +389,33 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             priceData: priceData,
             locale: locale,
             currency: wallet.selectedCurrency
-        )
+        ) ?? noPriceAttributedString(for: value)
         let options = buildChainOptionsViewModel(chainAsset: chainAsset)
 
         let chainsAssetsWithBalance = chainAssets.filter { chainAsset in
             if let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId,
                let accountInfo = accountInfos[chainAsset.uniqueKey(accountId: accountId)] {
-                return getBalance(for: chainAsset, accountInfo: accountInfo) != Decimal.zero
+                return getPortfolioBalance(for: chainAsset, accountInfo: accountInfo) != Decimal.zero
             }
             return false
         }
 
-        let totalAssetBalance = getBalanceString(
-            for: chainAssets,
-            accountInfos: accountInfos,
-            locale: locale,
-            wallet: wallet
+        // The row shows the total balance (free + reserved), so staked and locked funds
+        // have a row and add up to the header; Transferable follows when it differs.
+        let totalAssetBalance = amountString(value.amount, locale: locale)
+        let transferableAmount = amountString(value.transferable, locale: locale)
+        let transferableString = transferableAmount == totalAssetBalance ? nil : String(
+            format: NSLocalizedString(
+                "portfolio.asset.transferable",
+                value: "Transferable %@",
+                comment: "Portfolio row: the part of the balance that can be sent now"
+            ),
+            transferableAmount ?? "0"
         )
 
-        let totalFiatBalance = getFiatBalanceString(
-            for: chainAssets,
-            accountInfos: accountInfos,
-            locale: locale,
-            wallet: wallet,
-            shouldShowZero: false
-        )
+        let totalFiatBalance = value.role == .counted && !value.fiat.isZero
+            ? fiatFormatter(for: wallet.selectedCurrency, locale: locale).stringFromDecimal(value.fiat)
+            : nil
 
         var haveBalance: Bool = false
         chainAssets.forEach { chainAsset in
@@ -458,10 +480,168 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             hideButtonIsVisible: displayType == AssetListDisplayType.chain || metadataTrust.trust != .verified,
             swipeActionsEnabled: !isAccountlessAppOwnedChain(chainAsset, wallet: wallet) &&
                 wallet.fetch(for: chainAsset.chain.accountRequest()) != nil &&
-                !isTaira(chainAsset.chain)
+                !isTaira(chainAsset.chain),
+            transferableString: transferableString
         )
 
         return viewModel
+    }
+
+    /// The amount as rows have always shown it: three decimals, or "0".
+    private func amountString(_ amount: Decimal, locale: Locale) -> String? {
+        let digits = amount > 0 ? 3 : 0
+        return amount.toString(locale: locale, minimumDigits: digits, maximumDigits: digits)
+    }
+
+    /// Why a row has no fiat: test tokens have no value, and a verified holding
+    /// without a trusted price says so.
+    private func noPriceAttributedString(for value: PortfolioHoldingValue) -> NSAttributedString? {
+        let text: String
+        switch value.role {
+        case .testnet:
+            text = NSLocalizedString(
+                "portfolio.asset.testnet_no_value",
+                value: "No value",
+                comment: "Portfolio row of a testnet token"
+            )
+        case .unpriced where value.isFunded:
+            text = NSLocalizedString(
+                "portfolio.asset.price_unavailable",
+                value: "Price unavailable",
+                comment: "Portfolio row of a funded asset without a trusted price"
+            )
+        case .counted, .hidden, .unpriced, .unverified:
+            return nil
+        }
+
+        guard let color = R.color.colorLightGray() else {
+            return NSAttributedString(string: text)
+        }
+        return NSAttributedString(string: text, attributes: [.foregroundColor: color])
+    }
+}
+
+// MARK: - What the header total leaves out
+
+extension ChainAssetListViewModelFactory {
+    /// Hides the previous version kept (4.0.4 TON wallets) on assets that now hold funds, until
+    /// the user reviews them or keeps them hidden. Hides made in this version need no notice:
+    /// the caption under the list labels them.
+    static func hiddenFundsNotice(
+        for exclusions: PortfolioExclusions,
+        walletId: MetaAccountId,
+        userDefaults: UserDefaults = .standard
+    ) -> PortfolioHiddenFundsNotice? {
+        let hiddenInPreviousVersion = AssetVisibilityPreferenceStore.hiddenInPreviousVersion(
+            walletId: walletId,
+            userDefaults: userDefaults
+        )
+        let reviewed = AssetVisibilityPreferenceStore.reviewedHiddenFunds(
+            walletId: walletId,
+            userDefaults: userDefaults
+        )
+        let assetKeys = exclusions.hiddenFundedAssetKeys.filter {
+            hiddenInPreviousVersion.contains($0) && !reviewed.contains($0)
+        }
+        guard !assetKeys.isEmpty else {
+            return nil
+        }
+
+        let format = assetKeys.count == 1
+            ? NSLocalizedString(
+                "portfolio.hidden_funds.title.one",
+                value: "%d hidden asset holds funds",
+                comment: "Notice above the portfolio"
+            )
+            : NSLocalizedString(
+                "portfolio.hidden_funds.title.other",
+                value: "%d hidden assets hold funds",
+                comment: "Notice above the portfolio"
+            )
+        return PortfolioHiddenFundsNotice(
+            assetKeys: assetKeys,
+            title: String(format: format, assetKeys.count),
+            message: NSLocalizedString(
+                "portfolio.hidden_funds.message",
+                value: "Hidden assets are not included in your total. Review them, or keep them hidden.",
+                comment: "Notice above the portfolio"
+            )
+        )
+    }
+
+    /// The labels under the list for what the header total leaves out (portfolio
+    /// contract §3 and §9), in the extension's order.
+    static func exclusionCaptions(for exclusions: PortfolioExclusions) -> [PortfolioExclusionCaption] {
+        [
+            hiddenAssetsCaption(count: exclusions.hiddenCount),
+            testnetAssetsCaption(count: exclusions.testnetCount),
+            unpricedAssetsCaption(count: exclusions.unpricedCount),
+            exclusions.poolStakesExcluded ? PortfolioExclusionCaption(
+                kind: .poolStakes,
+                text: NSLocalizedString(
+                    "portfolio.exclusions.pool_stakes",
+                    value: "Pool stakes not included",
+                    comment: "Under the portfolio"
+                )
+            ) : nil
+        ].compactMap { $0 }
+    }
+
+    private static func hiddenAssetsCaption(count: Int) -> PortfolioExclusionCaption? {
+        guard count > 0 else {
+            return nil
+        }
+
+        let format = count == 1
+            ? NSLocalizedString(
+                "portfolio.exclusions.hidden.one",
+                value: "%d hidden asset not included · Manage",
+                comment: "Under the portfolio; opens Manage assets"
+            )
+            : NSLocalizedString(
+                "portfolio.exclusions.hidden.other",
+                value: "%d hidden assets not included · Manage",
+                comment: "Under the portfolio; opens Manage assets"
+            )
+        return PortfolioExclusionCaption(kind: .hiddenAssets, text: String(format: format, count))
+    }
+
+    private static func testnetAssetsCaption(count: Int) -> PortfolioExclusionCaption? {
+        guard count > 0 else {
+            return nil
+        }
+
+        let format = count == 1
+            ? NSLocalizedString(
+                "portfolio.exclusions.testnet.one",
+                value: "%d testnet asset not included · Manage",
+                comment: "Under the portfolio; opens Manage assets. Test tokens have no value"
+            )
+            : NSLocalizedString(
+                "portfolio.exclusions.testnet.other",
+                value: "%d testnet assets not included · Manage",
+                comment: "Under the portfolio; opens Manage assets. Test tokens have no value"
+            )
+        return PortfolioExclusionCaption(kind: .testnetAssets, text: String(format: format, count))
+    }
+
+    private static func unpricedAssetsCaption(count: Int) -> PortfolioExclusionCaption? {
+        guard count > 0 else {
+            return nil
+        }
+
+        let format = count == 1
+            ? NSLocalizedString(
+                "portfolio.exclusions.unpriced.one",
+                value: "%d asset without price not included",
+                comment: "Under the portfolio"
+            )
+            : NSLocalizedString(
+                "portfolio.exclusions.unpriced.other",
+                value: "%d assets without price not included",
+                comment: "Under the portfolio"
+            )
+        return PortfolioExclusionCaption(kind: .unpricedAssets, text: String(format: format, count))
     }
 }
 

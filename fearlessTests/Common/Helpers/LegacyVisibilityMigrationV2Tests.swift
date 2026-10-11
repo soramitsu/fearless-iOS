@@ -43,7 +43,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
 
     func testFundedAssetIsNeverHiddenByLegacyData() throws {
         for name in Self.fixtureNames {
-            let scenario = try Scenario(fixture: name, userDefaults: userDefaults)
+            let scenario = try LegacyVisibilityScenario(fixture: name, userDefaults: userDefaults)
             scenario.applyTestFlightState()
             scenario.migrate()
 
@@ -62,7 +62,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
 
     func testNoTestnetIsVisibleAfterAnyUpgrade() throws {
         for name in Self.fixtureNames {
-            let scenario = try Scenario(fixture: name, userDefaults: userDefaults)
+            let scenario = try LegacyVisibilityScenario(fixture: name, userDefaults: userDefaults)
             scenario.applyTestFlightState()
             scenario.migrate()
 
@@ -75,7 +75,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
 
     func testMigrationIdempotent() throws {
         for name in Self.fixtureNames {
-            let scenario = try Scenario(fixture: name, userDefaults: userDefaults)
+            let scenario = try LegacyVisibilityScenario(fixture: name, userDefaults: userDefaults)
             scenario.applyTestFlightState()
 
             XCTAssertFalse(scenario.migrate().isEmpty, name)
@@ -87,7 +87,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     }
 
     func testLegacyArrayNeverMutatedAndTheMappingCanBeRederived() throws {
-        let scenario = try Scenario(fixture: "404-regular-scanned", userDefaults: userDefaults)
+        let scenario = try LegacyVisibilityScenario(fixture: "404-regular-scanned", userDefaults: userDefaults)
         let legacyRows = scenario.wallet.assetsVisibility
 
         scenario.migrate()
@@ -96,7 +96,11 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
         XCTAssertEqual(scenario.wallet.assetsVisibility, legacyRows)
         XCTAssertEqual(legacyRows, scenario.fixture.wallet.assetsVisibility.map { AssetVisibility(assetId: $0.assetId, hidden: $0.hidden) })
 
-        let rerun = try Scenario(fixture: "404-regular-scanned", userDefaults: userDefaults, metaId: "rederived")
+        let rerun = try LegacyVisibilityScenario(
+            fixture: "404-regular-scanned",
+            userDefaults: userDefaults,
+            metaId: "rederived"
+        )
         rerun.migrate()
         XCTAssertEqual(
             AssetVisibilityPreferenceStore.legacyZeroHidden(walletId: "rederived", userDefaults: userDefaults),
@@ -107,7 +111,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     // MARK: - Regular wallets
 
     func testRegular404NoExplicitPrefsWrittenFundedVisibleZeroCollapsed() throws {
-        let scenario = try Scenario(fixture: "404-regular-scanned", userDefaults: userDefaults)
+        let scenario = try LegacyVisibilityScenario(fixture: "404-regular-scanned", userDefaults: userDefaults)
 
         scenario.migrate()
 
@@ -131,7 +135,11 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
 
     func testRegular404ThroughThePortfolioFactory() throws {
         let metaId = "iosux6-factory-\(UUID().uuidString)"
-        let scenario = try Scenario(fixture: "404-regular-scanned", userDefaults: .standard, metaId: metaId)
+        let scenario = try LegacyVisibilityScenario(
+            fixture: "404-regular-scanned",
+            userDefaults: .standard,
+            metaId: metaId
+        )
         defer { scenario.removeStoredState() }
 
         scenario.migrate()
@@ -178,7 +186,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     }
 
     func testAutoHiddenThenFundedIsVisible() throws {
-        let scenario = try Scenario(fixture: "404-auto-hidden-then-funded", userDefaults: userDefaults)
+        let scenario = try LegacyVisibilityScenario(fixture: "404-auto-hidden-then-funded", userDefaults: userDefaults)
 
         scenario.migrate()
 
@@ -198,7 +206,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     }
 
     func testMigratorOutputBehavesLikeAScan() throws {
-        let scenario = try Scenario(fixture: "374-migrator", userDefaults: userDefaults)
+        let scenario = try LegacyVisibilityScenario(fixture: "374-migrator", userDefaults: userDefaults)
 
         scenario.migrate()
 
@@ -210,7 +218,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     }
 
     func testV9BareIdsOnlyProduceZeroHiddenHints() throws {
-        let scenario = try Scenario(fixture: "v9-asset-ids-enabled", userDefaults: userDefaults)
+        let scenario = try LegacyVisibilityScenario(fixture: "v9-asset-ids-enabled", userDefaults: userDefaults)
 
         scenario.migrate()
 
@@ -231,7 +239,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     }
 
     func testIncompleteCatalogDoesNotWriteMarker() throws {
-        let scenario = try Scenario(fixture: "v9-asset-ids-enabled", userDefaults: userDefaults)
+        let scenario = try LegacyVisibilityScenario(fixture: "v9-asset-ids-enabled", userDefaults: userDefaults)
 
         let changed = AssetVisibilityPreferenceStore.migrateLegacyHides(
             wallet: scenario.wallet,
@@ -249,7 +257,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     }
 
     func testChoiceMadeBeforeTheMigrationWins() throws {
-        let scenario = try Scenario(fixture: "404-regular-scanned", userDefaults: userDefaults)
+        let scenario = try LegacyVisibilityScenario(fixture: "404-regular-scanned", userDefaults: userDefaults)
         let kusama = try XCTUnwrap(scenario.asset(byNetwork: "Kusama", symbol: "ksm"))
         let acala = try XCTUnwrap(scenario.asset(byNetwork: "Acala", symbol: "aca"))
         AssetVisibilityPreferenceStore.setPreference(.hidden, walletId: scenario.wallet.metaId, assetKey: kusama.assetKey, userDefaults: userDefaults)
@@ -264,7 +272,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     }
 
     func testUserChoiceReplacesTheLegacyHint() throws {
-        let scenario = try Scenario(fixture: "404-regular-scanned", userDefaults: userDefaults)
+        let scenario = try LegacyVisibilityScenario(fixture: "404-regular-scanned", userDefaults: userDefaults)
         let acala = try XCTUnwrap(scenario.asset(byNetwork: "Acala", symbol: "aca"))
         let walletId = scenario.wallet.metaId
         scenario.migrate()
@@ -283,7 +291,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     // MARK: - TON wallets
 
     func testTonOptOutHidesStayHidden() throws {
-        let scenario = try Scenario(fixture: "404-ton-optout", userDefaults: userDefaults)
+        let scenario = try LegacyVisibilityScenario(fixture: "404-ton-optout", userDefaults: userDefaults)
         let walletId = scenario.wallet.metaId
 
         scenario.migrate()
@@ -320,7 +328,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     }
 
     func testTonChoiceMadeBeforeTheMigrationIsNotOverwritten() throws {
-        let scenario = try Scenario(fixture: "404-ton-optout", userDefaults: userDefaults)
+        let scenario = try LegacyVisibilityScenario(fixture: "404-ton-optout", userDefaults: userDefaults)
         let jettonB = try XCTUnwrap(scenario.extraAssets.first { $0.asset.name == "Jetton B" })
         AssetVisibilityPreferenceStore.setPreference(.shown, walletId: scenario.wallet.metaId, assetKey: jettonB.assetKey, userDefaults: userDefaults)
 
@@ -336,7 +344,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     // MARK: - TestFlight
 
     func testTestFlightV1PrefsRevertedButPostUpgradeUserChoicesKept() throws {
-        let scenario = try Scenario(fixture: "testflight-v1-applied", userDefaults: userDefaults)
+        let scenario = try LegacyVisibilityScenario(fixture: "testflight-v1-applied", userDefaults: userDefaults)
         let fixture = scenario.fixture
         let firstMigration = try XCTUnwrap(fixture.firstMigrationPreferences)
         let postUpgrade = try XCTUnwrap(fixture.postUpgradeChoices)
@@ -378,7 +386,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     }
 
     func testTestFlightScanWrittenShownGoesBackToAutoButUserChoicesStay() throws {
-        let scenario = try Scenario(fixture: "testflight-new-wallet", userDefaults: userDefaults)
+        let scenario = try LegacyVisibilityScenario(fixture: "testflight-new-wallet", userDefaults: userDefaults)
         let walletId = scenario.wallet.metaId
         let autoShown = try XCTUnwrap(scenario.fixture.autoShown)
         let choices = try XCTUnwrap(scenario.fixture.postUpgradeChoices)
@@ -432,7 +440,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     func testShownWithoutTheFirstMigrationMarkerIsAUserChoice() throws {
         // Only TestFlight builds stored the first-migration marker, and only they stored Shown from a
         // scan. On an App Store 4.0.4 upgrade or a fresh install every Shown is the user's.
-        let scenario = try Scenario(fixture: "404-regular-scanned", userDefaults: userDefaults)
+        let scenario = try LegacyVisibilityScenario(fixture: "404-regular-scanned", userDefaults: userDefaults)
         let walletId = scenario.wallet.metaId
         let shown = [
             try XCTUnwrap(scenario.asset("iroha3-taira : 6TEAJqbb8oEPmLncoNiMRbLEK6tw")),
@@ -455,7 +463,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     func testTestFlightStoredKeysAreReadByTheRelease() throws {
         // `storedPreferences` holds the UserDefaults keys as TestFlight 9415f7f7b derived them.
         for name in ["testflight-v1-applied", "testflight-new-wallet"] {
-            let scenario = try Scenario(fixture: name, userDefaults: userDefaults)
+            let scenario = try LegacyVisibilityScenario(fixture: name, userDefaults: userDefaults)
             let preferences = try XCTUnwrap(scenario.fixture.preferences)
             XCTAssertFalse(try XCTUnwrap(scenario.fixture.storedPreferences).isEmpty)
             scenario.applyTestFlightState()
@@ -481,7 +489,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     /// TestFlight builds answered every scan by storing Shown for the ranked networks' utility
     /// assets. The release's scan stores nothing, and the observer runs the migration before it.
     func testScanThroughTheObserverUndoesScanWrittenShownAndStoresNothing() async throws {
-        let scenario = try Scenario(fixture: "testflight-new-wallet", userDefaults: .standard)
+        let scenario = try LegacyVisibilityScenario(fixture: "testflight-new-wallet", userDefaults: .standard)
         defer { scenario.removeStoredState() }
         let choices = try XCTUnwrap(scenario.fixture.postUpgradeChoices)
         scenario.applyTestFlightState()
@@ -522,7 +530,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     }
 
     func testScanThroughTheObserverLeavesAnAppStoreWalletOnAuto() async throws {
-        let scenario = try Scenario(fixture: "404-regular-scanned", userDefaults: .standard)
+        let scenario = try LegacyVisibilityScenario(fixture: "404-regular-scanned", userDefaults: .standard)
         defer { scenario.removeStoredState() }
         let discovery = FundedDiscoveryStub(scenario: scenario)
         let observer = WalletAssetsObserverImpl(
@@ -555,7 +563,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     /// The 4.0.4 rows as its Core Data model (ecosystem line, v12) stored them, taken through the
     /// release's own store migration and wallet mapper before the visibility migration reads them.
     func testAppStore404StoreRowsReachTheMigrationThroughTheStoreUpgrade() throws {
-        let fixture = try Scenario.loadFixture("404-regular-scanned")
+        let fixture = try LegacyVisibilityScenario.loadFixture("404-regular-scanned")
         let rows = fixture.wallet.assetsVisibility.map { AssetVisibility(assetId: $0.assetId, hidden: $0.hidden) }
         let wallet = try ShippedUserStore.upgradedWallet(from: .version13) { wallet, context, model in
             for row in rows {
@@ -570,7 +578,11 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
         XCTAssertEqual(wallet.assetsVisibility.count, rows.count)
         XCTAssertEqual(Set(wallet.assetsVisibility), Set(rows), "the store upgrade keeps every row as written")
 
-        let scenario = try Scenario(fixture: "404-regular-scanned", userDefaults: userDefaults, wallet: wallet)
+        let scenario = try LegacyVisibilityScenario(
+            fixture: "404-regular-scanned",
+            userDefaults: userDefaults,
+            wallet: wallet
+        )
         scenario.migrate()
 
         XCTAssertTrue(scenario.explicitPreferences().isEmpty)
@@ -587,7 +599,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
     /// A 3.x store (v8 model) whose `assetIdsEnabled` list the shipped V9 policy turns into hidden
     /// rows on the way to the current model.
     func testV8AssetIdsEnabledStoreBecomesZeroHiddenHintsThroughTheShippedPolicy() throws {
-        let fixture = try Scenario.loadFixture("v9-asset-ids-enabled")
+        let fixture = try LegacyVisibilityScenario.loadFixture("v9-asset-ids-enabled")
         let assetIdsEnabled = fixture.wallet.assetsVisibility.map(\.assetId)
         XCTAssertTrue(fixture.wallet.assetsVisibility.allSatisfy(\.hidden))
         let wallet = try ShippedUserStore.upgradedWallet(from: .version9) { wallet, _, _ in
@@ -600,7 +612,11 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
             Set(assetIdsEnabled.map { AssetVisibility(assetId: $0, hidden: true) })
         )
 
-        let scenario = try Scenario(fixture: "v9-asset-ids-enabled", userDefaults: userDefaults, wallet: wallet)
+        let scenario = try LegacyVisibilityScenario(
+            fixture: "v9-asset-ids-enabled",
+            userDefaults: userDefaults,
+            wallet: wallet
+        )
         scenario.migrate()
 
         let hints = AssetVisibilityPreferenceStore.legacyZeroHidden(walletId: wallet.metaId, userDefaults: userDefaults)
@@ -618,7 +634,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
 
     func testFixturesWereGeneratedFromTheReviewedRegistry() throws {
         for name in Self.fixtureNames {
-            let fixture = try Scenario.loadFixture(name)
+            let fixture = try LegacyVisibilityScenario.loadFixture(name)
             XCTAssertEqual(fixture.format, "fearless.ios-legacy-visibility-fixture", name)
             XCTAssertEqual(fixture.registrySha256, Self.registrySnapshotSha256, name)
             XCTAssertEqual(fixture.id, name)
@@ -628,7 +644,7 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
 
 // MARK: - Fixture model
 
-private struct LegacyVisibilityFixture: Decodable {
+struct LegacyVisibilityFixture: Decodable {
     struct Wallet: Decodable {
         struct Row: Decodable {
             let assetId: String
@@ -670,7 +686,7 @@ private struct LegacyVisibilityFixture: Decodable {
 /// One fixture wallet on one device: the catalog the release reads (registry snapshot, app-owned
 /// networks and any jettons the fixture declares), the wallet as the release decodes it, and the
 /// fixture balances.
-private final class Scenario {
+final class LegacyVisibilityScenario {
     let fixture: LegacyVisibilityFixture
     let wallet: MetaAccountModel
     let chains: [ChainModel]
@@ -894,7 +910,8 @@ private final class Scenario {
             "asset.presentation.asset_key.migrated",
             "asset.presentation.asset_key.migrated.v2",
             "asset.presentation.legacy_zero_hidden",
-            "asset.presentation.hidden_in_previous_version"
+            "asset.presentation.hidden_in_previous_version",
+            "asset.presentation.hidden_funds_reviewed"
         ] {
             userDefaults.removeObject(forKey: "\(prefix):\(wallet.metaId)")
         }
@@ -943,11 +960,11 @@ private struct FixedChainCatalog: AssetDiscoveryChainCatalogProviding {
 /// Answers every scan with the scenario's balances for each requested network, as a successful
 /// scan does.
 private final class FundedDiscoveryStub: AssetDiscoveryService, @unchecked Sendable {
-    private let scenario: Scenario
+    private let scenario: LegacyVisibilityScenario
     private let lock = NSLock()
     private var scans: [Set<ChainModel.Id>] = []
 
-    init(scenario: Scenario) {
+    init(scenario: LegacyVisibilityScenario) {
         self.scenario = scenario
     }
 

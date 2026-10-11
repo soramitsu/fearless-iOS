@@ -5,6 +5,32 @@ import SSFModels
 struct ChainAssetListViewModel {
     let displayState: AssetListState
     let networkSections: [AssetNetworkSectionViewModel]
+    /// What the header total leaves out, labelled under the list.
+    var exclusions: [PortfolioExclusionCaption] = []
+    /// Above the list until answered: assets hidden in the previous version now hold funds.
+    var hiddenFundsNotice: PortfolioHiddenFundsNotice?
+}
+
+/// "N hidden assets hold funds" with Review and Keep hidden (portfolio contract §5).
+struct PortfolioHiddenFundsNotice: Equatable {
+    let assetKeys: [AssetKey]
+    let title: String
+    let message: String
+}
+
+struct PortfolioExclusionCaption: Equatable {
+    enum Kind: Equatable {
+        /// "N hidden assets not included · Manage": opens Manage assets.
+        case hiddenAssets
+        /// "N testnet assets not included · Manage": opens Manage assets, where a testnet
+        /// can be shown; its value is never counted.
+        case testnetAssets
+        case unpricedAssets
+        case poolStakes
+    }
+
+    let kind: Kind
+    let text: String
 }
 
 enum AssetNetworkSectionKind: Equatable {

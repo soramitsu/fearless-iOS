@@ -1214,3 +1214,34 @@ pertence à rede certa";
 "portfolio.balance.update_failed" = "Falha ao atualizar os saldos";
 "portfolio.balance.outdated" = "Os saldos podem estar desatualizados";
 "portfolio.balance.not_loaded" = "Saldos não carregados";
+
+/* Wallet cards: the balance counts assets hidden from the portfolio. */
+"portfolio.balance.incl_hidden" = "incl. ocultos";
+
+/* Under the wallet-wide total: the selected networks and their part of it. */
+"portfolio.header.showing_filtered" = "Mostrando %@ · %@";
+
+/* Portfolio row: the part of the balance that can be sent now. */
+"portfolio.asset.transferable" = "Transferível %@";
+
+/* Portfolio row of a testnet token. */
+"portfolio.asset.testnet_no_value" = "Sem valor";
+
+/* Portfolio row of a funded asset without a trusted price. */
+"portfolio.asset.price_unavailable" = "Preço indisponível";
+
+/* Under the portfolio: what the total leaves out. Hidden and testnet captions open Manage assets. */
+"portfolio.exclusions.hidden.one" = "%d ativo oculto não incluído · Gerir";
+"portfolio.exclusions.hidden.other" = "%d ativos ocultos não incluídos · Gerir";
+"portfolio.exclusions.testnet.one" = "%d ativo de rede de testes não incluído · Gerir";
+"portfolio.exclusions.testnet.other" = "%d ativos de redes de testes não incluídos · Gerir";
+"portfolio.exclusions.unpriced.one" = "%d ativo sem preço não incluído";
+"portfolio.exclusions.unpriced.other" = "%d ativos sem preço não incluídos";
+"portfolio.exclusions.pool_stakes" = "Stakes em pools não incluídos";
+
+/* Notice above the portfolio: assets hidden in the previous version now hold funds. */
+"portfolio.hidden_funds.title.one" = "%d ativo oculto tem fundos";
+"portfolio.hidden_funds.title.other" = "%d ativos ocultos têm fundos";
+"portfolio.hidden_funds.message" = "Ativos ocultos não entram no seu total. Revise-os ou mantenha-os ocultos.";
+"portfolio.hidden_funds.review" = "Revisar";
+"portfolio.hidden_funds.keep_hidden" = "Manter ocultos";

@@ -46,6 +46,14 @@ final class WalletsManagmentTableCell: UITableViewCell {
         return label
     }()
 
+    private let balanceCaptionLabel: UILabel = {
+        let label = UILabel()
+        label.font = .p3Paragraph
+        label.textColor = R.color.colorStrokeGray()
+        label.isHidden = true
+        return label
+    }()
+
     private let dayChangeLabel: UILabel = {
         let label = UILabel()
         label.font = .p3Paragraph
@@ -93,6 +101,8 @@ final class WalletsManagmentTableCell: UITableViewCell {
         backgroundTriangularedView.setGradientBorder(highlighted: viewModel.isSelected, animated: false)
 
         fiatBalanceLabel.text = viewModel.fiatBalance
+        balanceCaptionLabel.text = viewModel.balanceCaption
+        balanceCaptionLabel.isHidden = viewModel.balanceCaption == nil
 
         if viewModel.fiatBalance == nil {
             startLoadingIfNeeded()
@@ -140,8 +150,15 @@ final class WalletsManagmentTableCell: UITableViewCell {
             make.top.bottom.equalToSuperview().inset(UIConstants.minimalOffset)
         }
 
+        let balanceRow = UIFactory.default.createHorizontalStackView(spacing: UIConstants.minimalOffset)
+        balanceRow.alignment = .firstBaseline
+        balanceRow.addArrangedSubview(fiatBalanceLabel)
+        balanceRow.addArrangedSubview(balanceCaptionLabel)
+        fiatBalanceLabel.setContentHuggingPriority(.required, for: .horizontal)
+        balanceCaptionLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+
         vStackView.addArrangedSubview(walletNameLabel)
-        vStackView.addArrangedSubview(fiatBalanceLabel)
+        vStackView.addArrangedSubview(balanceRow)
         vStackView.addArrangedSubview(dayChangeLabel)
 
         backgroundTriangularedView.addSubview(optionsButton)
@@ -190,6 +207,7 @@ extension WalletsManagmentTableCell: SkeletonLoadable {
         }
 
         fiatBalanceLabel.alpha = 0.0
+        balanceCaptionLabel.alpha = 0.0
         dayChangeLabel.alpha = 0.0
 
         setupSkeleton()
@@ -205,6 +223,7 @@ extension WalletsManagmentTableCell: SkeletonLoadable {
         skeletonView = nil
 
         fiatBalanceLabel.alpha = 1.0
+        balanceCaptionLabel.alpha = 1.0
         dayChangeLabel.alpha = 1.0
     }
 

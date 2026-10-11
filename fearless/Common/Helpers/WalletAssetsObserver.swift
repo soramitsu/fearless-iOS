@@ -626,6 +626,9 @@ enum AssetVisibilityPreferenceStore {
     /// Explicit Hidden preferences carried over from 4.0.4 TON wallets, so the
     /// portfolio can say "Hidden in previous version".
     private static let hiddenInPreviousVersionPrefix = "asset.presentation.hidden_in_previous_version"
+    /// Assets hidden in the previous version that hold funds and that the user
+    /// chose to keep hidden from the portfolio notice.
+    private static let hiddenFundsReviewedPrefix = "asset.presentation.hidden_funds_reviewed"
     private static let migrationLock = NSLock()
     private static let legacyHintsLock = NSLock()
 
@@ -793,6 +796,23 @@ enum AssetVisibilityPreferenceStore {
             userDefaults: userDefaults
         )
         return AssetKeySet(identifiers: identifiers)
+    }
+
+    /// Assets the "N hidden assets hold funds" notice no longer asks about.
+    static func reviewedHiddenFunds(walletId: String, userDefaults: UserDefaults = .standard) -> AssetKeySet {
+        let identifiers = storedIdentifiers(hiddenFundsReviewedPrefix, walletId: walletId, userDefaults: userDefaults)
+        return AssetKeySet(identifiers: identifiers)
+    }
+
+    /// "Keep hidden" on the notice; writes no preference, the assets stay Hidden.
+    static func markHiddenFundsReviewed(
+        _ assetKeys: [AssetKey],
+        walletId: String,
+        userDefaults: UserDefaults = .standard
+    ) {
+        legacyHintsLock.lock()
+        defer { legacyHintsLock.unlock() }
+        insert(assetKeys, into: hiddenFundsReviewedPrefix, walletId: walletId, userDefaults: userDefaults)
     }
 
     /// Maps the App Store 4.0.4 rows (`wallet.assetsVisibility`, never modified)

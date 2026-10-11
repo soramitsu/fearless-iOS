@@ -565,11 +565,13 @@ final class CanonicalTokenGroupCatalogTests: XCTestCase {
                 "only the list withholds the price"
             )
 
-            // Header total.
+            // Header total, and the wallet-management total.
             let header = try XCTUnwrap(
                 WalletBalanceBuilder().buildBalance(for: accountInfos, [wallet], [untrusted, control])?[wallet.metaId]
             )
+            XCTAssertEqual(header.enabledAssetFiatBalance, 5, entry.assetId)
             XCTAssertEqual(header.totalFiatValue, 5, entry.assetId)
+            XCTAssertEqual(header.exclusions.unpricedCount, 1, "counted as an asset without price")
 
             // Portfolio row and network subtotal.
             let viewModel = ChainAssetListViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
@@ -589,7 +591,14 @@ final class CanonicalTokenGroupCatalogTests: XCTestCase {
             let untrustedRow = try XCTUnwrap(untrustedSection.rows.first { $0.chainAsset.assetKey == untrusted.assetKey })
             XCTAssertNil(untrustedSection.fiatSubtotal, "the holding keeps its row but has no fiat subtotal")
             XCTAssertEqual(untrustedRow.totalAmountString, .normal(nil))
-            XCTAssertEqual(untrustedRow.priceAttributedString, .normalAttributed(nil))
+            guard case let .normalAttributed(priceText) = untrustedRow.priceAttributedString else {
+                return XCTFail("the row explains its missing fiat")
+            }
+            XCTAssertEqual(priceText?.string, PortfolioTestCopy.text("portfolio.asset.price_unavailable"))
+            XCTAssertEqual(
+                viewModel.exclusions,
+                [PortfolioExclusionCaption(kind: .unpricedAssets, text: PortfolioTestCopy.text("portfolio.exclusions.unpriced.one", 1))]
+            )
 
             let controlSection = try XCTUnwrap(viewModel.networkSections.first { $0.chainId == control.chain.chainId })
             let controlRow = try XCTUnwrap(controlSection.rows.first { $0.chainAsset.assetKey == control.assetKey })

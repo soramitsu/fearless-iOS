@@ -1204,3 +1204,34 @@
 "portfolio.balance.update_failed" = "余额更新失败";
 "portfolio.balance.outdated" = "余额可能已过时";
 "portfolio.balance.not_loaded" = "余额尚未加载";
+
+/* Wallet cards: the balance counts assets hidden from the portfolio. */
+"portfolio.balance.incl_hidden" = "含隐藏资产";
+
+/* Under the wallet-wide total: the selected networks and their part of it. */
+"portfolio.header.showing_filtered" = "显示 %@ · %@";
+
+/* Portfolio row: the part of the balance that can be sent now. */
+"portfolio.asset.transferable" = "可转让 %@";
+
+/* Portfolio row of a testnet token. */
+"portfolio.asset.testnet_no_value" = "无价值";
+
+/* Portfolio row of a funded asset without a trusted price. */
+"portfolio.asset.price_unavailable" = "价格不可用";
+
+/* Under the portfolio: what the total leaves out. Hidden and testnet captions open Manage assets. */
+"portfolio.exclusions.hidden.one" = "%d 个隐藏资产未计入 · 管理";
+"portfolio.exclusions.hidden.other" = "%d 个隐藏资产未计入 · 管理";
+"portfolio.exclusions.testnet.one" = "%d 个测试网资产未计入 · 管理";
+"portfolio.exclusions.testnet.other" = "%d 个测试网资产未计入 · 管理";
+"portfolio.exclusions.unpriced.one" = "%d 个无价格资产未计入";
+"portfolio.exclusions.unpriced.other" = "%d 个无价格资产未计入";
+"portfolio.exclusions.pool_stakes" = "未计入资金池质押";
+
+/* Notice above the portfolio: assets hidden in the previous version now hold funds. */
+"portfolio.hidden_funds.title.one" = "%d 个隐藏资产持有资金";
+"portfolio.hidden_funds.title.other" = "%d 个隐藏资产持有资金";
+"portfolio.hidden_funds.message" = "隐藏的资产不计入总额。请查看它们，或继续隐藏。";
+"portfolio.hidden_funds.review" = "查看";
+"portfolio.hidden_funds.keep_hidden" = "继续隐藏";

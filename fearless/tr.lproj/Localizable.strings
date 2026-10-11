@@ -1205,3 +1205,34 @@ ait olduğundan emin olun.";
 "portfolio.balance.update_failed" = "Bakiyeler güncellenemedi";
 "portfolio.balance.outdated" = "Bakiyeler güncel olmayabilir";
 "portfolio.balance.not_loaded" = "Bakiyeler yüklenmedi";
+
+/* Wallet cards: the balance counts assets hidden from the portfolio. */
+"portfolio.balance.incl_hidden" = "gizliler dahil";
+
+/* Under the wallet-wide total: the selected networks and their part of it. */
+"portfolio.header.showing_filtered" = "Gösterilen: %@ · %@";
+
+/* Portfolio row: the part of the balance that can be sent now. */
+"portfolio.asset.transferable" = "Aktarılabilir %@";
+
+/* Portfolio row of a testnet token. */
+"portfolio.asset.testnet_no_value" = "Değeri yok";
+
+/* Portfolio row of a funded asset without a trusted price. */
+"portfolio.asset.price_unavailable" = "Fiyat yok";
+
+/* Under the portfolio: what the total leaves out. Hidden and testnet captions open Manage assets. */
+"portfolio.exclusions.hidden.one" = "%d gizli varlık dahil edilmedi · Yönet";
+"portfolio.exclusions.hidden.other" = "%d gizli varlık dahil edilmedi · Yönet";
+"portfolio.exclusions.testnet.one" = "%d test ağı varlığı dahil edilmedi · Yönet";
+"portfolio.exclusions.testnet.other" = "%d test ağı varlığı dahil edilmedi · Yönet";
+"portfolio.exclusions.unpriced.one" = "Fiyatı olmayan %d varlık dahil edilmedi";
+"portfolio.exclusions.unpriced.other" = "Fiyatı olmayan %d varlık dahil edilmedi";
+"portfolio.exclusions.pool_stakes" = "Havuzdaki stake'ler dahil değil";
+
+/* Notice above the portfolio: assets hidden in the previous version now hold funds. */
+"portfolio.hidden_funds.title.one" = "%d gizli varlıkta bakiye var";
+"portfolio.hidden_funds.title.other" = "%d gizli varlıkta bakiye var";
+"portfolio.hidden_funds.message" = "Gizli varlıklar toplamınıza dahil edilmez. Onları inceleyin veya gizli tutun.";
+"portfolio.hidden_funds.review" = "İncele";
+"portfolio.hidden_funds.keep_hidden" = "Gizli tut";

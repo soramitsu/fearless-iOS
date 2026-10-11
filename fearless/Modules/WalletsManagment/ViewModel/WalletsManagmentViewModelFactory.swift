@@ -80,10 +80,12 @@ final class WalletsManagmentViewModelFactory: WalletsManagmentViewModelFactoryPr
                 )
             }
 
+            // Every holding, hidden ones included, so nobody deletes or backs up a wallet
+            // that looks empty because its funds are hidden.
             let dayChange = getDayChangeAttributedString(
                 currency: walletBalance.currency,
-                dayChange: walletBalance.dayChangePercent,
-                dayChangeValue: walletBalance.dayChangeValue,
+                dayChange: walletBalance.totalDayChangePercent,
+                dayChangeValue: walletBalance.totalDayChangeValue,
                 locale: locale
             )
 
@@ -92,7 +94,8 @@ final class WalletsManagmentViewModelFactory: WalletsManagmentViewModelFactoryPr
                 walletName: managedMetaAccount.info.name,
                 fiatBalance: totalFiatValue,
                 dayChange: dayChange,
-                accountScoreViewModel: accountScoreViewModel
+                accountScoreViewModel: accountScoreViewModel,
+                balanceCaption: walletBalance.allHoldingsCaption
             )
             return viewModel
         }

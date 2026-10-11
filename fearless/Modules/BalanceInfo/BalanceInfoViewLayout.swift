@@ -23,6 +23,17 @@ final class BalanceInfoViewLayout: UIView {
         return label
     }()
 
+    private let filteredPartLabel: UILabel = {
+        let label = UILabel()
+        label.font = .p2Paragraph
+        label.textColor = R.color.colorLightGray()
+        label.textAlignment = .center
+        label.numberOfLines = 0
+        label.adjustsFontForContentSizeCategory = true
+        label.isHidden = true
+        return label
+    }()
+
     private var skeletonView: SkrullableView?
 
     override init(frame: CGRect) {
@@ -38,6 +49,8 @@ final class BalanceInfoViewLayout: UIView {
     func bind(viewModel: BalanceInfoViewModel?) {
         priceLabel.attributedText = viewModel?.dayChangeAttributedString
         balanceLabel.text = viewModel?.balanceString
+        filteredPartLabel.text = viewModel?.filteredPartString
+        filteredPartLabel.isHidden = viewModel?.filteredPartString == nil
 
         if viewModel == nil {
             balanceLabel.layoutIfNeeded()
@@ -60,6 +73,7 @@ final class BalanceInfoViewLayout: UIView {
 
         vStackView.addArrangedSubview(priceLabel)
         vStackView.addArrangedSubview(balanceContainerView)
+        vStackView.addArrangedSubview(filteredPartLabel)
 
         balanceLabel.setContentCompressionResistancePriority(.required, for: .vertical)
         priceLabel.setContentCompressionResistancePriority(.required, for: .vertical)

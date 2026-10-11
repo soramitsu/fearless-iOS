@@ -138,8 +138,8 @@ final class WalletConnectSessionViewModelFactoryImpl: WalletConnectSessionViewMo
 
         let dayChange = getDayChangeAttributedString(
             currency: balance.currency,
-            dayChange: balance.dayChangePercent,
-            dayChangeValue: balance.dayChangeValue,
+            dayChange: balance.totalDayChangePercent,
+            dayChangeValue: balance.totalDayChangeValue,
             locale: locale
         )
 
@@ -148,7 +148,8 @@ final class WalletConnectSessionViewModelFactoryImpl: WalletConnectSessionViewMo
             walletName: wallet.name,
             fiatBalance: totalFiatValue,
             dayChange: dayChange,
-            accountScoreViewModel: accountScoreViewModel
+            accountScoreViewModel: accountScoreViewModel,
+            balanceCaption: balance.allHoldingsCaption
         )
 
         return viewModel

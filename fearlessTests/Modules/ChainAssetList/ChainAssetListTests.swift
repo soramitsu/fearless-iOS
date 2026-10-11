@@ -220,6 +220,42 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertEqual(router.presentedErrors.count, 0)
     }
 
+    /// IOSUX-7: the captions under the list and the hidden-funds notice lead to Manage assets on
+    /// every network, whatever the portfolio filter shows, because the header they explain is
+    /// wallet-wide. "Keep hidden" only retires the notice: nothing is unhidden or written.
+    func testExclusionCaptionsAndHiddenFundsNoticeOpenManageOnEveryNetwork() {
+        let wallet = AccountGenerator.generateMetaAccount()
+            .replacingNetworkManagmentFilter(NetworkManagmentFilter.popular.identifier)
+        let router = ChainAssetListRouterSpy()
+        let presenter = ChainAssetListPresenter(
+            interactor: ChainAssetListInteractorInputSpy(),
+            router: router,
+            localizationManager: LocalizationManager.shared,
+            wallet: wallet,
+            viewModelFactory: makeFactory()
+        )
+        let chainAsset = makeChainAsset(chain: makeChain(name: "Kept"), id: "kept", symbol: "KPT")
+        let walletId = wallet.metaId
+        defer {
+            UserDefaults.standard.removeObject(forKey: "asset.presentation.hidden_funds_reviewed:\(walletId)")
+        }
+
+        presenter.didTapHiddenAssetsNotIncluded()
+        presenter.didTapTestnetAssetsNotIncluded()
+        presenter.didTapReviewHiddenFunds()
+        presenter.didTapKeepHiddenFunds(assetKeys: [chainAsset.assetKey])
+
+        XCTAssertEqual(router.manageAssetFilters, ["all", "all", "all"])
+        XCTAssertTrue(
+            AssetVisibilityPreferenceStore.reviewedHiddenFunds(walletId: walletId).contains(chainAsset.assetKey)
+        )
+        XCTAssertEqual(
+            AssetVisibilityPreferenceStore.preference(walletId: walletId, assetKey: chainAsset.assetKey),
+            .auto,
+            "Keep hidden writes no preference"
+        )
+    }
+
     func testCancelledRecoverySheetDoesNotLeaveAStaleImportTarget() throws {
         let wallet = AccountGenerator.generateMetaAccount()
         let interactor = ChainAssetListInteractorInputSpy()
@@ -1143,7 +1179,9 @@ final class ChainAssetListTests: XCTestCase {
         AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: asset.assetKey)
     }
 
-    func testHiddenVerifiedAssetStaysInNetworkSubtotalAndWalletNetWorth() throws {
+    /// IOSUX-7 (audit IOS-G-07): a hidden asset leaves the network subtotal and the portfolio
+    /// header, is labelled under the list, and still counts in the wallet-management total.
+    func testHiddenVerifiedAssetLeavesSubtotalAndHeaderButStaysInWalletManagement() throws {
         let pricedChain = makeChain(name: "Priced")
         let unpricedChain = makeChain(name: "Unpriced")
         let priced = makeChainAsset(chain: pricedChain, id: "priced", symbol: "USD", price: 2)
@@ -1151,6 +1189,9 @@ final class ChainAssetListTests: XCTestCase {
         let wallet = AccountGenerator.generateMetaAccount()
         let accountInfos = balances(wallet: wallet, values: [priced: 10, unpriced: 100])
         AssetVisibilityPreferenceStore.setPreference(.hidden, walletId: wallet.metaId, assetKey: priced.assetKey)
+        defer {
+            AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: priced.assetKey)
+        }
 
         let viewModel = makeFactory().buildViewModel(
             wallet: wallet,
@@ -1166,16 +1207,21 @@ final class ChainAssetListTests: XCTestCase {
         )
 
         let assetSections = viewModel.networkSections.filter { $0.kind == .assets }
-        XCTAssertEqual(assetSections.first?.chainId, pricedChain.chainId)
-        XCTAssertNotNil(assetSections.first?.fiatSubtotal)
-        XCTAssertTrue(assetSections.first?.rows.isEmpty == true)
+        XCTAssertEqual(assetSections.map(\.chainId), [unpricedChain.chainId], "no bare header for the hidden holding")
+        XCTAssertTrue(assetSections.allSatisfy { $0.fiatSubtotal == nil })
+        XCTAssertEqual(viewModel.exclusions, [
+            PortfolioExclusionCaption(kind: .hiddenAssets, text: PortfolioTestCopy.text("portfolio.exclusions.hidden.one", 1)),
+            PortfolioExclusionCaption(kind: .unpricedAssets, text: PortfolioTestCopy.text("portfolio.exclusions.unpriced.one", 1))
+        ])
 
         let walletBalance = try XCTUnwrap(
             WalletBalanceBuilder().buildBalance(for: accountInfos, [wallet], [priced, unpriced])?[wallet.metaId]
         )
+        XCTAssertEqual(walletBalance.enabledAssetFiatBalance, 0)
         XCTAssertEqual(walletBalance.totalFiatValue, 20)
-
-        AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: priced.assetKey)
+        XCTAssertEqual(walletBalance.exclusions.hiddenCount, 1)
+        XCTAssertEqual(walletBalance.exclusions.hiddenFiat, 20)
+        XCTAssertEqual(walletBalance.allHoldingsCaption, PortfolioTestCopy.text("portfolio.balance.incl_hidden"))
     }
 
     func testExactLivePriceUpdatePreservesCurrencyAndIgnoresLegacyScalar() throws {
@@ -1316,6 +1362,45 @@ final class ChainAssetListTests: XCTestCase {
             search: nil
         )
         XCTAssertTrue(viewModel.networkSections.flatMap(\.rows).isEmpty)
+    }
+
+    /// IOSUX-7: the header total leaves hidden assets out, so a swipe Hide or Show in the list
+    /// goes out as an event the wallet balance rebuilds on, not only as a list refresh.
+    func testSwipeHideAndShowNotifyTheWalletBalance() throws {
+        let suiteName = "ChainAssetListTests.swipe.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let chainAsset = makeChainAsset(chain: makeChain(name: "Swipe"), id: "swipe", symbol: "SWP")
+        let walletId = AccountGenerator.generateMetaAccount().metaId
+        let output = ChainAssetListInteractorOutputSpy()
+        let events = VisibilityEventCenterRecorder()
+
+        ChainAssetListInteractor.setExplicitlyHidden(
+            true,
+            chainAsset: chainAsset,
+            walletId: walletId,
+            eventCenter: events,
+            output: output,
+            userDefaults: defaults
+        )
+        ChainAssetListInteractor.setExplicitlyHidden(
+            false,
+            chainAsset: chainAsset,
+            walletId: walletId,
+            eventCenter: events,
+            output: output,
+            userDefaults: defaults
+        )
+
+        XCTAssertEqual(output.updateViewModelCalls, 2)
+        XCTAssertEqual(events.events.map(\.preference), [.hidden, .shown])
+        XCTAssertTrue(events.events.allSatisfy { $0.walletId == walletId && $0.assetKey == chainAsset.assetKey })
+        let stored = AssetVisibilityPreferenceStore.preference(
+            walletId: walletId,
+            assetKey: chainAsset.assetKey,
+            userDefaults: defaults
+        )
+        XCTAssertEqual(stored, .shown)
     }
 
     func testZeroBalancePricedNativeDoesNotPromoteUnpricedFundedNetwork() {
@@ -2209,15 +2294,32 @@ private final class ChainAssetListRouterSpy: ChainAssetListRouterInput {
         createdChainModels.append(uniqueChainModel)
     }
 
+    private(set) var manageAssetFilters: [String?] = []
+
     func showManageAsset(
         from _: ControllerBackedProtocol?,
         wallet _: MetaAccountModel,
-        filter _: NetworkManagmentFilter?
-    ) {}
+        filter: NetworkManagmentFilter?
+    ) {
+        manageAssetFilters.append(filter?.identifier)
+    }
 
     func showIssueNotification(
         from _: ControllerBackedProtocol?,
         issues _: [ChainIssue],
         wallet _: MetaAccountModel
     ) {}
+}
+
+private final class VisibilityEventCenterRecorder: EventCenterProtocol {
+    private(set) var events: [AssetVisibilityPreferenceChangedEvent] = []
+
+    func notify(with event: EventProtocol) {
+        if let event = event as? AssetVisibilityPreferenceChangedEvent {
+            events.append(event)
+        }
+    }
+
+    func add(observer _: EventVisitorProtocol, dispatchIn _: DispatchQueue?) {}
+    func remove(observer _: EventVisitorProtocol) {}
 }
