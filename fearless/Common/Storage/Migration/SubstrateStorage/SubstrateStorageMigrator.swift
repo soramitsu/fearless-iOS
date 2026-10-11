@@ -228,6 +228,50 @@ enum SubstrateStorageMigrationError: LocalizedError {
         return !SubstrateStoreEnvironmentFailure.isPresent(in: self)
     }
 
+    /// Whether no model this build bundles can read the store, so a retry cannot get past
+    /// the failure and the store is set aside at once. Every other failure that allows a
+    /// set-aside is retried first (`SubstrateStorageMigrator.migrate()`): the store holds the
+    /// user's contacts, custom nodes and TON Connect sessions, and a failure that passes on
+    /// a second attempt must not cost them.
+    var setsStoreAsideWithoutRetry: Bool {
+        switch self {
+        case .metadataUnreadable,
+             .unknownStoreVersion,
+             .ambiguousStoreVersion,
+             .modelUnavailable,
+             .migrationPathUnavailable,
+             .mappingUnavailable:
+            return true
+        case .sourceSnapshotFailed,
+             .walCheckpointFailed,
+             .transformableSanitizationFailed,
+             .unsupportedTransformableAttribute,
+             .objectiveCException,
+             .temporaryDirectoryCreationFailed,
+             .temporaryStoreCleanupFailed,
+             .migrationStepFailed,
+             .sourceStoreInspectionFailed,
+             .protectedDataInspectionRejected,
+             .stagedStoreMetadataUnreadable,
+             .stagedStoreInvalid,
+             .stagedStoreInspectionFailed,
+             .stagedStoreRowCountMismatch,
+             .stagedStoreProtectedDataMismatch,
+             .storeReplacementFailed,
+             .cacheRecoveryBlockedByProtectedData,
+             .pendingCacheRecoveryFailed,
+             .cacheRecoveryFailed,
+             .pendingStoreSetAsideFailed,
+             .storeSetAsideFailed:
+            return false
+        }
+    }
+
+    /// A failure startup reports once with Retry before the store is set aside.
+    var isRetriedBeforeStoreSetAside: Bool {
+        allowsStoreSetAside && !setsStoreAsideWithoutRetry
+    }
+
     /// The errors this one wraps.
     var underlyingErrors: [Error] {
         switch self {
@@ -3068,6 +3112,11 @@ final class SubstrateStorageMigrator {
         String,
         Int
     ) -> Void
+    /// Set when startup reported a retried failure (`isRetriedBeforeStoreSetAside`) and
+    /// cleared by a successful check. Kept for the life of this migrator, which is the
+    /// startup's: its Retry runs the same instance again.
+    private let retryLock = NSLock()
+    private var hasReportedRetriedFailure = false
 
     init(
         targetVersion: SubstrateStorageVersion,
@@ -3464,6 +3513,26 @@ final class SubstrateStorageMigrator {
     /// (`allowsStoreSetAside`, or the current model is missing, so a fresh
     /// store could not open either) and while a replacement or cache-recovery
     /// transaction still owns the family; the next launch reconciles those.
+    /// Whether `failure` is reported for a retry instead of setting the store aside: true for
+    /// the first such failure only. The next one, if the retry fails too, sets the store aside
+    /// so the app still opens.
+    func reportsForRetryBeforeSetAside(_ failure: SubstrateStorageMigrationError) -> Bool {
+        retryLock.lock()
+        defer { retryLock.unlock() }
+
+        guard failure.isRetriedBeforeStoreSetAside, !hasReportedRetriedFailure else {
+            return false
+        }
+        hasReportedRetriedFailure = true
+        return true
+    }
+
+    func clearReportedRetry() {
+        retryLock.lock()
+        hasReportedRetriedFailure = false
+        retryLock.unlock()
+    }
+
     func setAsideUnusableStore(after failure: Error) throws -> URL {
         let allowsStoreSetAside: Bool
         if let migrationError = failure as? SubstrateStorageMigrationError {
@@ -6979,6 +7048,15 @@ extension SubstrateStorageMigrator: StorageMigrating {
             do {
                 try self.migrate()
                 completedSafely = true
+            } catch let error as SubstrateStorageMigrationError where error.isRetriedBeforeStoreSetAside {
+                // Nobody can tap Retry here: the second attempt migrates the store or
+                // sets it aside.
+                do {
+                    try self.migrate()
+                    completedSafely = true
+                } catch {
+                    Logger.shared.error(error.localizedDescription)
+                }
             } catch {
                 Logger.shared.error(error.localizedDescription)
             }

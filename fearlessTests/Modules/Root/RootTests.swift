@@ -1670,13 +1670,26 @@ class RootTests: XCTestCase {
                 stableCode: "SUBSTRATE_COMPATIBILITY_MISSING",
                 recoveryAction: .installLatestBuild
             ),
+            // Reported once with Retry before the store is set aside: the retry
+            // migrates the store or sets it aside, so the app opens.
             RootFailureMappingScenario(
                 phase: .substrateMigration,
                 error: SubstrateStorageMigrationError
                     .stagedStoreRowCountMismatch("sanitized", 1, 0),
-                incidentCode: .substrateIntegrityRejected,
-                stableCode: "SUBSTRATE_INTEGRITY_REJECTED",
-                recoveryAction: .installLatestBuild
+                incidentCode: .substrateMigrationFailed,
+                stableCode: "SUBSTRATE_MIGRATION_FAILED",
+                recoveryAction: .retry
+            ),
+            RootFailureMappingScenario(
+                phase: .substrateMigration,
+                error: SubstrateStorageMigrationError.migrationStepFailed(
+                    .version8,
+                    .version9,
+                    RootSetupTestError.migrationFailed
+                ),
+                incidentCode: .substrateMigrationFailed,
+                stableCode: "SUBSTRATE_MIGRATION_FAILED",
+                recoveryAction: .retry
             ),
             // Setting the unusable store aside is what failed, and a retry
             // attempts it again, whatever made the store unusable.

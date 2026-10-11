@@ -1248,6 +1248,12 @@ final class RootInteractor {
                 default:
                     break
                 }
+
+                if migrationError.isRetriedBeforeStoreSetAside {
+                    // Reported once so a passing failure can succeed; the retry
+                    // migrates the store or sets it aside, and the app opens.
+                    return .substrateMigrationFailed
+                }
             }
 
             if containsError(error, matching: isIntegrityError) {

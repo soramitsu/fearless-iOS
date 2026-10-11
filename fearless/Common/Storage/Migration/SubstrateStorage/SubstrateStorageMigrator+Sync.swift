@@ -11,7 +11,14 @@ extension SubstrateStorageMigrator: Migrating {
                     """
                 )
             }
+            clearReportedRetry()
         } catch let migrationError as SubstrateStorageMigrationError {
+            // Retry first: startup offers Retry for a failure that can pass, such as a
+            // mapping step that ran out of memory, before saved contacts, custom nodes and
+            // TON Connect sessions are set aside with the store.
+            if reportsForRetryBeforeSetAside(migrationError) {
+                throw migrationError
+            }
             try continueWithFreshStore(after: migrationError)
         } catch let replacementError as CrashConsistentStoreReplacementError {
             try continueWithFreshStore(after: replacementError)
@@ -25,6 +32,7 @@ extension SubstrateStorageMigrator: Migrating {
     /// stack creates a fresh store.
     private func continueWithFreshStore(after failure: Error) throws {
         let retainedURL = try setAsideUnusableStore(after: failure)
+        clearReportedRetry()
 
         Logger.shared.warning(
             """

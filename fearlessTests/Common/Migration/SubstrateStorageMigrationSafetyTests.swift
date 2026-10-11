@@ -3747,9 +3747,81 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         XCTAssertEqual(try durableStoreFamilySnapshot(at: storeURL), before)
         XCTAssertTrue(try recoveryDirectories().isEmpty)
 
-        // Startup keeps the contact's store whole instead of stopping.
+        // Startup reports it once with Retry, then keeps the contact's store whole instead
+        // of stopping.
         try assertStartupSetsWholeStoreAside(migrator, family: before)
-        XCTAssertEqual(checkpointCount, 2)
+        XCTAssertEqual(checkpointCount, 3)
+    }
+
+    /// A failure that passes on a second attempt (here a WAL checkpoint, as under memory
+    /// pressure) must not cost the user's saved contacts: startup reports it once with
+    /// Retry, the store stays installed, and the retry migrates it with the contact.
+    func testSyncMigration_whenAFailurePassesOnRetry_thenTheContactIsMigratedAndNothingIsSetAside() throws {
+        let sourceModel = try model(for: .version3)
+        try createStore(at: storeURL, model: sourceModel) { context in
+            let contact = try self.insert(
+                entityName: "CDContact",
+                in: context,
+                model: sourceModel
+            )
+            contact.setValue("Retry User", forKey: "name")
+            contact.setValue("5RetryProtected", forKey: "address")
+            contact.setValue("retry-chain", forKey: "chainId")
+        }
+        let before = try durableStoreFamilySnapshot(at: storeURL)
+        var checkpointCount = 0
+        let migrator = makeMigrator(
+            checkpointStoreHook: { _, _ in
+                checkpointCount += 1
+                if checkpointCount == 1 {
+                    throw InjectedSubstrateCheckpointError.failure
+                }
+            }
+        )
+
+        XCTAssertThrowsError(try migrator.migrate()) { error in
+            XCTAssertEqual(
+                (error as? SubstrateStorageMigrationError)?.isRetriedBeforeStoreSetAside, true, "\(error)"
+            )
+        }
+        XCTAssertEqual(try durableStoreFamilySnapshot(at: storeURL), before)
+        XCTAssertTrue(try retainedDirectories().isEmpty)
+
+        try migrator.migrate()
+
+        XCTAssertTrue(try retainedDirectories().isEmpty, "nothing is set aside")
+        XCTAssertFalse(migrator.requiresMigration())
+        XCTAssertEqual(
+            try count(entityName: "CDContact", at: storeURL, model: model(for: migrator.targetVersion)),
+            1
+        )
+    }
+
+    func testRetriedFailures_areOnlyThoseABundledModelCanStillRead() {
+        let readableByNoModel: [SubstrateStorageMigrationError] = [
+            .metadataUnreadable(storeURL, InjectedSubstrateCheckpointError.failure),
+            .unknownStoreVersion(storeURL),
+            .ambiguousStoreVersion(storeURL),
+            .modelUnavailable(.version3),
+            .migrationPathUnavailable(.version3, .version4),
+            .mappingUnavailable(.version3, .version4, InjectedSubstrateCheckpointError.failure)
+        ]
+        for error in readableByNoModel {
+            XCTAssertTrue(error.setsStoreAsideWithoutRetry, "\(error)")
+            XCTAssertFalse(error.isRetriedBeforeStoreSetAside, "\(error)")
+        }
+
+        let retried: [SubstrateStorageMigrationError] = [
+            .migrationStepFailed(.version8, .version9, InjectedSubstrateCheckpointError.failure),
+            .objectiveCException(.stagedMigration),
+            .protectedDataInspectionRejected(storeURL, InjectedSubstrateCheckpointError.failure),
+            .stagedStoreProtectedDataMismatch,
+            .cacheRecoveryBlockedByProtectedData(storeURL, InjectedSubstrateCheckpointError.failure, ["CDContact": 1])
+        ]
+        for error in retried {
+            XCTAssertTrue(error.allowsStoreSetAside, "\(error)")
+            XCTAssertTrue(error.isRetriedBeforeStoreSetAside, "\(error)")
+        }
     }
 
     func testSyncMigration_whenCheckpointFails_thenFinalRecoveryInspectionNeverCheckpointsAgain() throws {
@@ -5863,7 +5935,15 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
     ) throws -> URL {
         XCTAssertFalse(family.isEmpty, file: file, line: line)
 
-        try migrator.migrate()
+        do {
+            try migrator.migrate()
+        } catch let error as SubstrateStorageMigrationError where error.isRetriedBeforeStoreSetAside {
+            // Startup reports a failure that can pass once, with Retry, and keeps the store
+            // installed; the retry sets it aside when it fails again.
+            XCTAssertEqual(try durableStoreFamilySnapshot(at: storeURL), family, file: file, line: line)
+            XCTAssertTrue(try retainedDirectories().isEmpty, file: file, line: line)
+            try migrator.migrate()
+        }
 
         XCTAssertTrue(
             try durableStoreFamilySnapshot(at: storeURL).isEmpty,
