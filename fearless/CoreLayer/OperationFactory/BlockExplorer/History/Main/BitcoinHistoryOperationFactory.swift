@@ -16,7 +16,7 @@ final class BitcoinHistoryOperationFactory {
 
     private let sync: BitcoinTransactionHistorySync
 
-    init(client: BitcoinIndexerClientProtocol = BitcoinIndexerClient()) {
+    init(client: BitcoinIndexerClientProtocol = BitcoinFailoverIndexerClient()) {
         sync = BitcoinTransactionHistorySync(client: client)
     }
 

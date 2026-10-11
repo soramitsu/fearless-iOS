@@ -29,6 +29,10 @@ protocol WalletSendConfirmInteractorInputProtocol: AnyObject {
         completion: @escaping (Bool) -> Void
     )
     func refreshFee()
+    /// Broadcasts an already signed, unresolved transaction again; reports through `didTransfer`.
+    func retryUnresolvedTransfer(hash: String)
+    /// Lets the next transfer replace an unresolved one by spending the same coins.
+    func allowReplacingUnresolvedTransfer(hash: String, completion: @escaping (Bool) -> Void)
 }
 
 /// Production success routing invokes the callback only after the all-done controller has
@@ -48,6 +52,12 @@ protocol WalletSendConfirmInteractorOutputProtocol: AnyObject {
     func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>)
     func didReceive(eqTotalBalance: Decimal)
     func didTransfer(result: Result<String, Error>)
+    /// The rate of the fee that follows, for networks that price by size (Bitcoin, sat/vB).
+    func didReceiveFeeRate(satPerVbyte: Double)
+}
+
+extension WalletSendConfirmInteractorOutputProtocol {
+    func didReceiveFeeRate(satPerVbyte _: Double) {}
 }
 
 protocol WalletSendConfirmWireframeProtocol:

@@ -1,5 +1,6 @@
 import XCTest
 import BigInt
+import IrohaCrypto
 import SSFModels
 @testable import fearless
 
@@ -691,6 +692,372 @@ final class SendLocalChainE2ETests: XCTestCase {
     }
 }
 
+// MARK: - Bitcoin send correctness on a local regtest chain (IOSUX-3)
+
+/// Drives the real `BitcoinTransferService` (planner, builder, signer, pending-broadcast record,
+/// failover indexer client) against `bitcoind -regtest` behind the Esplora shim, which plays
+/// both of the app's production services (mempool.space and blockstream.info) and can fail
+/// the way public indexers do. Every test uses a fresh random wallet; nothing leaves 127.0.0.1.
+final class BitcoinLocalChainE2ETests: XCTestCase {
+    private var suiteName = ""
+    private var defaults: UserDefaults!
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        MultiChainFeaturePolicy.liftRememberedVetoes()
+        suiteName = "BitcoinLocalChainE2ETests.\(UUID().uuidString)"
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+    }
+
+    override func tearDown() async throws {
+        if let esplora = try? LocalRegtestEsplora(baseURL: localEndpoint()) {
+            try? await esplora.reset()
+        }
+        defaults?.removePersistentDomain(forName: suiteName)
+        MultiChainFeaturePolicy.liftRememberedVetoes()
+        try await super.tearDown()
+    }
+
+    /// The audit's double payment: the node takes the transaction, the reply is lost and the
+    /// indexers cannot be asked. The wallet must neither call it failed nor build a second
+    /// payment from the other coin, and must report the first payment once it can see it.
+    func testAmbiguousBroadcast_whenTheNodeTookItAndTheReplyWasLost_thenNoSecondPaymentIsEverBuilt() async throws {
+        let esplora = try LocalRegtestEsplora(baseURL: localEndpoint())
+        let context = try await makeContext(esplora: esplora)
+        _ = try await esplora.fund(address: context.address, sats: 600_000)
+        let otherCoin = try await esplora.fund(address: context.address, sats: 500_000)
+        let recipient = try await esplora.newAddress(type: "bech32")
+        let transfer = Self.transfer(sats: 250_000, recipient: recipient)
+        try await esplora.fault(service: "mempool", route: "broadcast", mode: "accept_then_drop")
+        try await esplora.fault(service: "blockstream", route: "broadcast", mode: "accept_then_502")
+        try await esplora.fault(service: "*", route: "lookup", mode: "drop", count: 1000)
+
+        _ = try await context.service.estimateFee(for: transfer)
+        let txid = try await assertOutcomeUnknown { try await context.service.submit(transfer: transfer) }
+
+        let mempool = try await esplora.mempool()
+        XCTAssertEqual(mempool, [txid], "The first payment is on the network")
+        XCTAssertEqual(context.store.pending(for: context.scope)?.txid, txid)
+
+        // The user tries again. The indexer no longer lists the spent coin, so a fresh plan
+        // would take the other one: refused before anything is planned or signed.
+        _ = try await context.service.estimateFee(for: transfer)
+        await assertTransferError(.bitcoinPriorTransferUnresolved(txid: txid)) {
+            _ = try await context.service.submit(transfer: transfer)
+        }
+        let mempoolAfterRetry = try await esplora.mempool()
+        XCTAssertEqual(mempoolAfterRetry, [txid])
+
+        // The indexers answer again: the wallet learns the payment went out and says so.
+        try await esplora.reset()
+        await assertTransferError(.bitcoinPriorTransferConfirmed(txid: txid)) {
+            _ = try await context.service.submit(transfer: transfer)
+        }
+        XCTAssertNil(context.store.pending(for: context.scope))
+
+        _ = try await esplora.mine(blocks: 1)
+        let transaction = try await esplora.transaction(txid)
+        XCTAssertTrue(transaction.status.confirmed)
+        XCTAssertEqual(transaction.vout.filter { $0.scriptpubkeyAddress == recipient }.map(\.value), [250_000])
+        let utxos = try await esplora.utxos(address: context.address)
+        XCTAssertTrue(utxos.contains { $0.txid == otherCoin }, "The other coin was never spent")
+        let finalMempool = try await esplora.mempool()
+        XCTAssertTrue(finalMempool.isEmpty)
+    }
+
+    /// The broadcast never reached the node. electrs answers `/tx/:txid/status` for such an
+    /// unknown transaction with `{"confirmed":false}`, so a wallet reading that route would
+    /// call it sent; this one asks `/tx/:txid`, keeps the transfer unresolved and, on Retry,
+    /// sends the very same signed bytes once.
+    func testAmbiguousBroadcast_whenNothingReachedTheNode_thenRetrySendsTheSameTransactionOnce() async throws {
+        let esplora = try LocalRegtestEsplora(baseURL: localEndpoint())
+        let context = try await makeContext(esplora: esplora)
+        _ = try await esplora.fund(address: context.address, sats: 400_000)
+        let recipient = try await esplora.newAddress(type: "bech32")
+        let transfer = Self.transfer(sats: 120_000, recipient: recipient)
+        try await esplora.fault(service: "*", route: "broadcast", mode: "drop", count: 2)
+
+        let fee = try await context.service.estimateFee(for: transfer)
+        let txid = try await assertOutcomeUnknown { try await context.service.submit(transfer: transfer) }
+
+        let mempool = try await esplora.mempool()
+        XCTAssertTrue(mempool.isEmpty, "Nothing reached the node")
+        let isKnown = await esplora.isKnown(txid)
+        XCTAssertFalse(isKnown)
+        let record = try XCTUnwrap(context.store.pending(for: context.scope))
+        XCTAssertEqual(record.txid, txid)
+
+        let retriedTxid = try await context.service.retryUnresolvedTransfer(hash: txid)
+
+        XCTAssertEqual(retriedTxid, txid)
+        let mempoolAfterRetry = try await esplora.mempool()
+        XCTAssertEqual(mempoolAfterRetry, [txid])
+        XCTAssertNil(context.store.pending(for: context.scope))
+        _ = try await esplora.mine(blocks: 1)
+        let transaction = try await esplora.transaction(txid)
+        XCTAssertTrue(transaction.status.confirmed)
+        XCTAssertEqual(transaction.fee, Int64(fee))
+        XCTAssertEqual(transaction.vout.filter { $0.scriptpubkeyAddress == recipient }.map(\.value), [120_000])
+    }
+
+    /// The user chose to replace an unresolved transfer. The replacement spends the earlier
+    /// transfer's coin, so the network can accept at most one of them.
+    func testReplacement_whenTheEarlierTransferNeverLeft_thenOnlyOneOfTheTwoCanConfirm() async throws {
+        let esplora = try LocalRegtestEsplora(baseURL: localEndpoint())
+        let context = try await makeContext(esplora: esplora)
+        let stuckCoin = try await esplora.fund(address: context.address, sats: 300_000)
+        let recipient = try await esplora.newAddress(type: "bech32")
+        try await esplora.fault(service: "*", route: "broadcast", mode: "drop", count: 2)
+        let first = Self.transfer(sats: 100_000, recipient: recipient)
+        _ = try await context.service.estimateFee(for: first)
+        let firstTxid = try await assertOutcomeUnknown { try await context.service.submit(transfer: first) }
+        let firstHex = try XCTUnwrap(context.store.pending(for: context.scope)?.txHex)
+        // A larger coin arrives; largest-first selection alone would now ignore the stuck coin.
+        _ = try await esplora.fund(address: context.address, sats: 900_000)
+
+        let allowed = await context.service.allowReplacingUnresolvedTransfer(hash: firstTxid)
+        XCTAssertTrue(allowed)
+        let replacement = Self.transfer(sats: 150_000, recipient: recipient)
+        let fee = try await context.service.estimateFee(for: replacement)
+        let replacementTxid = try await context.service.submit(transfer: replacement)
+
+        let transaction = try await esplora.transaction(replacementTxid)
+        XCTAssertTrue(transaction.vin.contains { $0.txid == stuckCoin }, "The replacement spends the earlier coin")
+        XCTAssertEqual(transaction.fee, Int64(fee))
+        do {
+            _ = try await esplora.broadcastRaw(firstHex)
+            XCTFail("The earlier transaction must conflict with the replacement")
+        } catch {
+            // Expected: the node refuses the conflicting earlier transaction.
+        }
+        _ = try await esplora.mine(blocks: 1)
+        let confirmed = try await esplora.transaction(replacementTxid)
+        XCTAssertTrue(confirmed.status.confirmed)
+        let firstKnown = await esplora.isKnown(firstTxid)
+        XCTAssertFalse(firstKnown, "The earlier transfer can never confirm")
+        XCTAssertNil(context.store.pending(for: context.scope))
+    }
+
+    /// mempool.space rate limits the app. Reads and the broadcast move to blockstream.info, and
+    /// the rate-limited service is not asked again for reads while its Retry-After lasts.
+    func testRateLimitedPrimary_thenTheTransferCompletesThroughTheFallback() async throws {
+        let esplora = try LocalRegtestEsplora(baseURL: localEndpoint())
+        let context = try await makeContext(esplora: esplora)
+        _ = try await esplora.fund(address: context.address, sats: 500_000)
+        let recipient = try await esplora.newAddress(type: "bech32")
+        let transfer = Self.transfer(sats: 200_000, recipient: recipient)
+        try await esplora.reset()
+        try await esplora.fault(service: "mempool", route: "any", mode: "429", count: 1000, retryAfter: 60)
+
+        let fee = try await context.service.estimateFee(for: transfer)
+        let txid = try await context.service.submit(transfer: transfer)
+
+        let requests = try await esplora.requests()
+        let primaryReads = (requests["mempool"] ?? []).filter { $0.hasPrefix("GET") }
+        XCTAssertEqual(primaryReads.count, 1, "After the first 429 the primary is left alone: \(primaryReads)")
+        XCTAssertTrue((requests["blockstream"] ?? []).contains("POST /tx"))
+        let mempool = try await esplora.mempool()
+        XCTAssertEqual(mempool, [txid])
+        _ = try await esplora.mine(blocks: 1)
+        let transaction = try await esplora.transaction(txid)
+        XCTAssertEqual(transaction.fee, Int64(fee))
+        XCTAssertEqual(transaction.vout.filter { $0.scriptpubkeyAddress == recipient }.map(\.value), [200_000])
+    }
+
+    /// Every recipient type the wallet supports receives exactly the amount sent, at exactly
+    /// the quoted fee, with the change back on the wallet's own address.
+    func testEveryPayableAddressType_receivesTheExactAmountAtTheQuotedFee() async throws {
+        let esplora = try LocalRegtestEsplora(baseURL: localEndpoint())
+        let context = try await makeContext(esplora: esplora)
+        _ = try await esplora.fund(address: context.address, sats: 5_000_000)
+
+        for type in ["legacy", "p2sh-segwit", "bech32", "p2wsh", "bech32m"] {
+            let recipient = try await esplora.newAddress(type: type)
+            let transfer = Self.transfer(sats: 100_000, recipient: recipient)
+
+            let fee = try await context.service.estimateFee(for: transfer)
+            let txid = try await context.service.submit(transfer: transfer)
+            _ = try await esplora.mine(blocks: 1)
+
+            let transaction = try await esplora.transaction(txid)
+            XCTAssertTrue(transaction.status.confirmed, type)
+            XCTAssertEqual(transaction.fee, Int64(fee), type)
+            XCTAssertEqual(
+                transaction.vout.filter { $0.scriptpubkeyAddress == recipient }.map(\.value),
+                [100_000],
+                "\(type) \(recipient)"
+            )
+            XCTAssertEqual(transaction.vout.filter { $0.scriptpubkeyAddress == context.address }.count, 1, type)
+        }
+    }
+
+    /// Max with an unconfirmed incoming payment: the portfolio counts both coins, Send offers
+    /// only the confirmed one, and sending all of it leaves no change and pays the shown fee.
+    func testSendAll_spendsOnlyConfirmedCoinsWithoutChange() async throws {
+        let esplora = try LocalRegtestEsplora(baseURL: localEndpoint())
+        let context = try await makeContext(esplora: esplora)
+        let confirmedCoin = try await esplora.fund(address: context.address, sats: 300_000)
+        _ = try await esplora.fund(address: context.address, sats: 200_000, confirm: false)
+        let recipient = try await esplora.newAddress(type: "bech32m")
+        let balance = try await BitcoinBalanceSync(discovery: BitcoinReceiveDiscovery(client: context.client))
+            .balance(mnemonic: context.mnemonic, network: .testnet)
+        XCTAssertEqual(balance.totalSats, 500_000)
+        XCTAssertEqual(balance.confirmedSpendableSats, 300_000)
+        XCTAssertEqual(balance.pendingSats, 200_000)
+
+        let maxFee = try await context.service.estimateFee(
+            for: Self.transfer(sats: balance.confirmedSpendableSats, recipient: recipient)
+        )
+        let amount = balance.confirmedSpendableSats - Int64(maxFee)
+        let transfer = Self.transfer(sats: amount, recipient: recipient)
+        let fee = try await context.service.estimateFee(for: transfer)
+        let txid = try await context.service.submit(transfer: transfer)
+
+        XCTAssertEqual(fee, maxFee)
+        let transaction = try await esplora.transaction(txid)
+        XCTAssertEqual(transaction.vin.map(\.txid), [confirmedCoin])
+        XCTAssertEqual(transaction.vout.count, 1, "No change output")
+        XCTAssertEqual(transaction.vout.first?.scriptpubkeyAddress, recipient)
+        XCTAssertEqual(transaction.vout.first?.value, amount)
+        XCTAssertEqual(transaction.fee, Int64(fee))
+    }
+
+    // MARK: - Builders
+
+    private struct Context {
+        let mnemonic: String
+        let address: String
+        let wallet: MetaAccountModel
+        let client: BitcoinIndexerClientProtocol
+        let store: BitcoinPendingBroadcastStore
+        let service: BitcoinTransferService
+
+        var scope: BitcoinPendingBroadcastScope {
+            BitcoinPendingBroadcastScope(walletId: wallet.metaId, chainId: UniversalWalletRegistry.bitcoinTestnet.chainId)
+        }
+    }
+
+    private func makeContext(esplora: LocalRegtestEsplora) async throws -> Context {
+        try await esplora.reset()
+        // Start from an empty mempool, whatever the previous test left in it.
+        _ = try await esplora.mine(blocks: 1)
+        let mnemonic = try IRMnemonicCreator().randomMnemonic(.entropy128).toString()
+        let account = try BitcoinKeyDerivation.deriveAccount(mnemonic: mnemonic, network: .testnet)
+        let wallet = AccountGenerator.generateMetaAccount(with: [
+            ChainAccountModel(
+                chainId: UniversalWalletRegistry.bitcoinTestnet.chainId,
+                accountId: account.publicKey,
+                publicKey: account.publicKey,
+                cryptoType: CryptoType.ecdsa.rawValue,
+                ethereumBased: false
+            )
+        ])
+        // The production failover client and endpoint list; only the transport is local.
+        let client = BitcoinFailoverIndexerClient(
+            client: BitcoinIndexerClient(transport: esplora.transport),
+            health: BitcoinIndexerEndpointHealth()
+        )
+        let store = BitcoinPendingBroadcastStore(userDefaults: defaults, logger: nil)
+        let service = BitcoinTransferService(
+            wallet: wallet,
+            chain: Self.bitcoinChain,
+            client: client,
+            mnemonicProvider: LocalChainMnemonicProvider(mnemonic: mnemonic),
+            sendGate: .production,
+            pendingStore: store,
+            statusPolling: BitcoinSendService.StatusPolling(attempts: 2, interval: 0.3)
+        )
+        return Context(
+            mnemonic: mnemonic,
+            address: account.firstReceiveAddress,
+            wallet: wallet,
+            client: client,
+            store: store,
+            service: service
+        )
+    }
+
+    private func localEndpoint() throws -> URL {
+        let name = "FEARLESS_E2E_ESPLORA_URL"
+        guard let value = ProcessInfo.processInfo.environment[name], let url = URL(string: value) else {
+            throw XCTSkip("\(name) is not set; run scripts/test-local-chain-sends.sh to start the local chains")
+        }
+        guard url.scheme == "http", ["127.0.0.1", "localhost"].contains(url.host ?? "") else {
+            XCTFail("\(name) must point at a local chain on 127.0.0.1, got \(value)")
+            throw LocalChainError.notLocal(value)
+        }
+        return url
+    }
+
+    private func assertOutcomeUnknown(
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ submit: () async throws -> String
+    ) async throws -> String {
+        do {
+            let txid = try await submit()
+            XCTFail("Expected the broadcast outcome to be unknown, got success \(txid)", file: file, line: line)
+            throw LocalChainError.unexpectedRequest("success")
+        } catch let TransferServiceError.bitcoinBroadcastOutcomeUnknown(txid) {
+            return txid
+        }
+    }
+
+    private func assertTransferError(
+        _ expected: BitcoinTestTransferError,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ block: () async throws -> Void
+    ) async {
+        do {
+            try await block()
+            XCTFail("Expected \(expected)", file: file, line: line)
+        } catch {
+            XCTAssertEqual(BitcoinTestTransferError(error), expected, "\(error)", file: file, line: line)
+        }
+    }
+
+    private static let btcAsset = AssetModel(
+        id: "BTC",
+        name: "Bitcoin",
+        symbol: "BTC",
+        precision: 8,
+        isUtility: true,
+        isNative: true
+    )
+
+    private static let bitcoinChain = ChainModel(
+        rank: nil,
+        disabled: false,
+        chainId: UniversalWalletRegistry.bitcoinTestnet.chainId,
+        parentId: nil,
+        paraId: nil,
+        name: "Bitcoin Testnet",
+        assets: [btcAsset],
+        xcm: nil,
+        nodes: [],
+        addressPrefix: 0,
+        types: nil,
+        icon: nil,
+        options: [.testnet],
+        externalApi: nil,
+        selectedNode: nil,
+        customNodes: nil,
+        iosMinAppVersion: nil,
+        identityChain: nil
+    )
+
+    private static func transfer(sats: Int64, recipient: String) -> Transfer {
+        Transfer(
+            chainAsset: ChainAsset(chain: bitcoinChain, asset: btcAsset),
+            amount: BigUInt(UInt64(sats)),
+            receiver: recipient,
+            tip: nil,
+            appId: nil
+        )
+    }
+}
+
 private enum LocalChainError: Error {
     case notLocal(String)
     case unexpectedRequest(String)
@@ -707,16 +1074,24 @@ private struct LocalChainMnemonicProvider: BitcoinMnemonicProviding {
 }
 
 /// Points the app's real `BitcoinIndexerClient` at the regtest shim. Only requests for the
-/// testnet Esplora base the transfer service resolves are rewritten; anything else is refused,
-/// so a test can never reach a public indexer.
+/// app's own testnet Esplora services are rewritten, each to its own simulated service on the
+/// shim (`/svc/mempool`, `/svc/blockstream`); anything else is refused, so a test can never
+/// reach a public indexer.
 private struct LocalEsploraTransport: UniversalWalletHTTPTransport {
+    static let services: [(upstream: String, service: String)] = [
+        (BitcoinIndexerNetwork.testnet.baseURLs[0].absoluteString, "mempool"),
+        (BitcoinIndexerNetwork.testnet.baseURLs[1].absoluteString, "blockstream")
+    ]
+
     let localBaseURL: URL
     private let inner = URLSessionUniversalWalletHTTPTransport()
 
     func perform(_ request: URLRequest) async throws -> Data {
-        let upstream = BitcoinIndexerNetwork.testnet.defaultBaseURL.absoluteString
-        guard let url = request.url?.absoluteString, url.hasPrefix(upstream),
-              let local = URL(string: localBaseURL.absoluteString + url.dropFirst(upstream.count))
+        guard let url = request.url?.absoluteString,
+              let match = Self.services.first(where: { url.hasPrefix($0.upstream + "/") }),
+              let local = URL(
+                  string: localBaseURL.absoluteString + "/svc/\(match.service)" + url.dropFirst(match.upstream.count)
+              )
         else {
             throw LocalChainError.unexpectedRequest(request.url?.absoluteString ?? "nil")
         }
@@ -771,6 +1146,56 @@ private struct LocalRegtestEsplora {
 
     func mempool() async throws -> [String] {
         try await request("regtest/mempool")
+    }
+
+    func fund(address: String, sats: Int64, confirm: Bool) async throws -> String {
+        struct Response: Decodable { let txid: String }
+        let body = try JSONSerialization.data(withJSONObject: ["address": address, "sats": sats, "confirm": confirm])
+        let response: Response = try await request("regtest/fund", method: "POST", body: body)
+        return response.txid
+    }
+
+    /// Makes `service` ("mempool", "blockstream" or "*") fail the next `count` requests of
+    /// `route` ("broadcast", "lookup" for `/tx/...`, "read" for everything else, or "any").
+    func fault(service: String, route: String, mode: String, count: Int = 1, retryAfter: Int? = nil) async throws {
+        var fault: [String: Any] = ["service": service, "route": route, "mode": mode, "count": count]
+        fault["retry_after"] = retryAfter
+        let _: [String: String] = try await request(
+            "regtest/faults",
+            method: "POST",
+            body: try JSONSerialization.data(withJSONObject: fault)
+        )
+    }
+
+    /// Clears every fault and the request log.
+    func reset() async throws {
+        let _: [String: String] = try await request("regtest/reset", method: "POST", body: Data("{}".utf8))
+    }
+
+    /// "METHOD /path" for every request each simulated service received since the last reset.
+    func requests() async throws -> [String: [String]] {
+        try await request("regtest/requests")
+    }
+
+    /// A node-wallet address of a Bitcoin Core address type ("legacy", "p2sh-segwit",
+    /// "bech32", "bech32m") or "p2wsh", spelled for the wallet's testnet code.
+    func newAddress(type: String) async throws -> String {
+        struct Response: Decodable { let address: String }
+        let body = try JSONSerialization.data(withJSONObject: ["type": type])
+        let response: Response = try await request("regtest/address", method: "POST", body: body)
+        return response.address
+    }
+
+    /// Hands a raw transaction to the node directly, as another wallet or a stale retry would.
+    func broadcastRaw(_ txHex: String) async throws -> String {
+        var request = URLRequest(url: baseURL.appendingPathComponent("tx"))
+        request.httpMethod = "POST"
+        request.httpBody = Data(txHex.utf8)
+        return String(decoding: try await URLSessionUniversalWalletHTTPTransport().perform(request), as: UTF8.self)
+    }
+
+    func isKnown(_ txid: String) async -> Bool {
+        (try? await transaction(txid)) != nil
     }
 
     func transaction(_ txid: String) async throws -> Transaction {

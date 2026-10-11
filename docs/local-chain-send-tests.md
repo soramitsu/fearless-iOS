@@ -1,10 +1,12 @@
 # Local-chain send tests
 
-`SendLocalChainE2ETests` (in `fearlessTests/Modules/WalletSend/SendDependencyGateTests.swift`)
-drives the app's real Bitcoin and Solana transfer services against private local chains. The
-chains hold no value, and every request is confined to `127.0.0.1`: the Bitcoin indexer
-transport refuses any URL other than the testnet Esplora base it rewrites, and the Solana RPC
-URL must be a loopback `http` address. Nothing here can broadcast to mainnet or testnet.
+`SendLocalChainE2ETests` and `BitcoinLocalChainE2ETests` (both in
+`fearlessTests/Modules/WalletSend/SendDependencyGateTests.swift`) drive the app's real Bitcoin
+and Solana transfer services against private local chains. The chains hold no value, and every
+request is confined to `127.0.0.1`: the Bitcoin indexer transport refuses any URL other than
+the two testnet Esplora bases it rewrites (mempool.space and blockstream.info, each onto its
+own simulated service on the shim), and the Solana RPC URL must be a loopback `http` address.
+Nothing here can broadcast to mainnet or testnet.
 
 ## Run
 
@@ -22,7 +24,12 @@ Build first (`build-for-testing`). The runner starts, on free loopback ports und
   wallet, behind `scripts/local-chains/esplora_regtest_shim.py`, a small Esplora-compatible
   HTTP server for the endpoints the wallet calls (address stats, UTXOs, fee estimates,
   broadcast, transaction, status, outspend) plus `/regtest/fund`, `/regtest/mine` and
-  `/regtest/mempool` for the tests;
+  `/regtest/mempool` for the tests. It answers like electrs where safety depends on it
+  (`/tx/:txid` is 404 for an unknown transaction, `/tx/:txid/status` is
+  `{"confirmed":false}`), serves `/svc/<name>/...` as separate services over the one node,
+  and has test controls: `/regtest/faults` (429/5xx, dropped connections, a broadcast the node
+  accepts whose reply is lost), `/regtest/requests` (what each service was asked),
+  `/regtest/reset` and `/regtest/address` (node-wallet addresses of every type);
 - `solana-test-validator` (`/opt/homebrew/bin`), funded through its faucet with
   `requestAirdrop`.
 
@@ -42,6 +49,20 @@ maps `tb1...` addresses onto regtest `bcrt1...` scripts. The signed bytes are id
   own address and pays exactly the quoted fee.
 - Bitcoin, a remote veto delivered through the real feature_toggle decoding after the fee
   quote: `submit` throws `bitcoinSendPaused`, the mempool is unchanged and the UTXO is unspent.
+- Bitcoin double-pay guard (`BitcoinLocalChainE2ETests`): the node takes a transaction but
+  the reply is lost and lookups fail → "status unknown", exactly one transaction in the
+  mempool, a second Confirm is refused before anything is planned or signed, the other coin
+  stays unspent, and once lookups work the wallet reports the first transfer as sent. A
+  broadcast that never reached the node → "status unknown" (not the false "sent" that
+  `/tx/:txid/status` would give), and Retry sends the same bytes once. A replacement spends
+  the unresolved transfer's coin, so the node refuses the earlier transaction and only the
+  replacement confirms.
+- Bitcoin failover: with mempool.space answering 429, reads and the broadcast go to
+  blockstream.info and mempool.space gets no further reads during its Retry-After.
+- Bitcoin recipients: P2PKH, P2SH, P2WPKH, P2WSH and Taproot each receive the exact amount at
+  the quoted fee, with change on the wallet's own address.
+- Bitcoin "Max" with an unconfirmed incoming payment: the total counts it, the spendable
+  balance does not, and the transfer spends only the confirmed coin with no change.
 - Solana, sending enabled by default: the transfer confirms; the recipient gains the exact
   lamports and the sender pays the amount plus exactly the quoted fee.
 - Solana, vetoed: `submit` throws `solanaSendPaused`; no new signature for the sender and an

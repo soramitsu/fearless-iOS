@@ -207,6 +207,105 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         XCTAssertEqual(context.wireframe.extrinsicFailedCount, 1)
     }
 
+    // MARK: - Bitcoin transfers whose outcome is unknown (IOSUX-3 B1)
+
+    func testBitcoinUnknownOutcomeSheetOffersCopyAndSameHexRetry() throws {
+        let context = makeConfirmPresenter()
+        let txid = String(repeating: "ab", count: 32)
+
+        context.presenter.didTransfer(result: .failure(TransferServiceError.bitcoinBroadcastOutcomeUnknown(txid: txid)))
+
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        XCTAssertEqual(context.wireframe.presentedSheets.count, 1)
+        XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0, "Never the generic \"failed\" message")
+        XCTAssertEqual(sheet.title, "Transfer status is unknown")
+        XCTAssertTrue(sheet.message?.contains("Don't send it again") == true)
+        XCTAssertTrue(sheet.message?.contains(txid) == true)
+        XCTAssertEqual(sheet.actions.map(\.title), ["Retry sending", "Copy transaction ID"])
+
+        sheet.actions[1].handler?()
+        XCTAssertEqual(UIPasteboard.general.string, txid)
+
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        // Retry hands back the stored transaction; nothing is planned or signed again.
+        XCTAssertEqual(context.interactor.retriedHashes, [txid])
+        XCTAssertEqual(context.interactor.refreshFeeCount, 0)
+    }
+
+    func testBitcoinUnknownOutcomeSheet_whenClosed_thenNothingIsRetried() throws {
+        let context = makeConfirmPresenter()
+
+        context.presenter.didTransfer(
+            result: .failure(TransferServiceError.bitcoinBroadcastOutcomeUnknown(txid: String(repeating: "cd", count: 32)))
+        )
+        try XCTUnwrap(context.wireframe.presentedSheets.first).dismissCompletion?()
+
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
+    }
+
+    func testBitcoinPriorTransferUnresolvedOffersRetryOrConflictingReplacement() throws {
+        let context = makeConfirmPresenter()
+        let txid = String(repeating: "ef", count: 32)
+
+        context.presenter.didTransfer(result: .failure(TransferServiceError.bitcoinPriorTransferUnresolved(txid: txid)))
+
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        XCTAssertEqual(sheet.title, "An earlier transfer is unresolved")
+        XCTAssertEqual(
+            sheet.actions.map(\.title),
+            ["Retry the earlier transfer", "Replace it with this transfer", "Copy transaction ID"]
+        )
+
+        sheet.actions[1].handler?()
+        sheet.dismissCompletion?()
+        XCTAssertEqual(context.interactor.replacementRequests, [txid])
+        // The replacement spends the earlier coins, so its fee is quoted again before Confirm.
+        XCTAssertEqual(context.interactor.refreshFeeCount, 1)
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
+    }
+
+    func testBitcoinPriorTransferSentIsReportedAndTheFeeRequoted() throws {
+        let context = makeConfirmPresenter()
+        let txid = String(repeating: "12", count: 32)
+
+        context.presenter.didTransfer(result: .failure(TransferServiceError.bitcoinPriorTransferConfirmed(txid: txid)))
+
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        XCTAssertEqual(sheet.title, "Your earlier transfer was sent")
+        sheet.dismissCompletion?()
+        XCTAssertEqual(context.interactor.refreshFeeCount, 1)
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
+        XCTAssertTrue(context.interactor.replacementRequests.isEmpty)
+    }
+
+    func testBitcoinTransferNotSentSaysSoAndOffersATryAgain() throws {
+        for reason in [BitcoinTransferNotSentReason.noConnection, .rejectedByNetwork, .coinsAlreadySpent] {
+            let context = makeConfirmPresenter()
+
+            context.presenter.didTransfer(result: .failure(TransferServiceError.bitcoinTransferNotSent(reason)))
+
+            let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+            XCTAssertEqual(sheet.title, "This transfer wasn't sent")
+            XCTAssertFalse(sheet.message?.isEmpty ?? true)
+            sheet.dismissCompletion?()
+            XCTAssertEqual(context.interactor.refreshFeeCount, 1, "\(reason)")
+        }
+    }
+
+    /// Only a well-formed transaction ID is ever shown or copied, so an odd value from a
+    /// service can never dress up the recovery sheet.
+    func testBitcoinRecoverySheetsRefuseMalformedTransactionIds() {
+        for txid in ["", "ab", String(repeating: "AB", count: 32), String(repeating: "zz", count: 32), "\u{202E}" + String(repeating: "ab", count: 32)] {
+            let context = makeConfirmPresenter()
+
+            context.presenter.didTransfer(result: .failure(TransferServiceError.bitcoinBroadcastOutcomeUnknown(txid: txid)))
+
+            XCTAssertTrue(context.wireframe.presentedSheets.isEmpty, txid)
+            XCTAssertEqual(context.wireframe.extrinsicFailedCount, 1, txid)
+        }
+    }
+
     // MARK: - Builders
 
     private struct PresenterContext {
@@ -242,6 +341,7 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
 
     private struct ConfirmContext {
         let presenter: WalletSendConfirmPresenter
+        let interactor: WalletSendConfirmInteractorStub
         let wireframe: WalletSendConfirmWireframeSpy
         let view: WalletSendConfirmViewStub
         let chainAsset: ChainAsset
@@ -251,8 +351,9 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         let chainAsset = ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset)
         let wireframe = WalletSendConfirmWireframeSpy()
         let view = WalletSendConfirmViewStub()
+        let interactor = WalletSendConfirmInteractorStub(container: Self.productionContainer())
         let presenter = WalletSendConfirmPresenter(
-            interactor: WalletSendConfirmInteractorStub(container: Self.productionContainer()),
+            interactor: interactor,
             wireframe: wireframe,
             accountViewModelFactory: AccountViewModelFactory(iconGenerator: UniversalIconGenerator()),
             dataValidatingFactory: SendDataValidatingFactory(presentable: wireframe),
@@ -277,7 +378,13 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
             localizationManager: LocalizationManager.shared
         )
         presenter.view = view
-        return ConfirmContext(presenter: presenter, wireframe: wireframe, view: view, chainAsset: chainAsset)
+        return ConfirmContext(
+            presenter: presenter,
+            interactor: interactor,
+            wireframe: wireframe,
+            view: view,
+            chainAsset: chainAsset
+        )
     }
 
     private static func productionContainer() -> SendDepencyContainer {
@@ -584,7 +691,23 @@ private final class WalletSendConfirmInteractorStub: WalletSendConfirmInteractor
         completion(true)
     }
 
-    func refreshFee() {}
+    private(set) var refreshFeeCount = 0
+    private(set) var retriedHashes: [String] = []
+    private(set) var replacementRequests: [String] = []
+    var allowsReplacement = true
+
+    func refreshFee() {
+        refreshFeeCount += 1
+    }
+
+    func retryUnresolvedTransfer(hash: String) {
+        retriedHashes.append(hash)
+    }
+
+    func allowReplacingUnresolvedTransfer(hash: String, completion: @escaping (Bool) -> Void) {
+        replacementRequests.append(hash)
+        completion(allowsReplacement)
+    }
 }
 
 private final class WalletSendConfirmWireframeSpy: WalletSendConfirmWireframeProtocol {

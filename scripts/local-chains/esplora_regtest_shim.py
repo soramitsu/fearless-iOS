@@ -7,6 +7,18 @@ Bitcoin code calls (address stats, UTXOs, fee estimates, broadcast, transaction
 status, outspends) plus a few `/regtest/...` controls the tests use to fund a
 wallet, mine blocks and inspect the mempool.
 
+It behaves like Blockstream's electrs where the wallet's safety depends on it:
+`/tx/:txid` answers 404 for a transaction it has never seen, while
+`/tx/:txid/status` answers `{"confirmed": false}` for the same unknown
+transaction, exactly as for a mempool transaction.
+
+Several Esplora services can be simulated over the one node: a path that starts
+with `/svc/<name>/` is served as service `<name>` (the tests map mempool.space
+and blockstream.info onto two of them). `/regtest/faults` makes a service fail
+in the ways a public indexer does (rate limits, server errors, a broadcast the
+node accepted whose reply is lost), and `/regtest/requests` reports what each
+service was asked, so failover and backoff can be asserted.
+
 The wallet's Bitcoin code knows mainnet and testnet. Regtest shares testnet's
 BIP84 coin type and differs only in the bech32 prefix, so the shim accepts
 testnet `tb1...` addresses and maps them onto regtest `bcrt1...` scripts, and
@@ -212,13 +224,19 @@ class ChainIndex:
         ]
 
 
+class DropConnection(Exception):
+    """Closes the connection without any response, like a reply lost on the way back."""
+
+
 class Shim:
     def __init__(self, rpc, miner_wallet):
         self.rpc = rpc
         self.miner_wallet = miner_wallet
         self.block_cache = {}
-        self.requests = []
+        self.requests = {}
+        self.faults = []
         self.lock = threading.Lock()
+        self.faults_lock = threading.Lock()
 
     def index(self):
         with self.lock:
@@ -250,13 +268,21 @@ class Shim:
             }
             for output in raw["vout"]
         ]
+        fee = to_sats(raw["fee"]) if "fee" in raw else None
+        if fee is None:
+            # Bitcoin Core reports the fee of a mempool transaction only in its mempool entry;
+            # Esplora reports it for mempool transactions too.
+            try:
+                fee = to_sats(self.rpc.call("getmempoolentry", [txid])["fees"]["base"])
+            except RpcError:
+                fee = None
         return {
             "txid": raw["txid"],
             "version": raw["version"],
             "locktime": raw["locktime"],
             "size": raw["size"],
             "weight": raw["weight"],
-            "fee": to_sats(raw["fee"]) if "fee" in raw else None,
+            "fee": fee,
             "vin": vin,
             "vout": vout,
             "status": index.statuses.get(txid, {"confirmed": False}),
@@ -266,9 +292,31 @@ class Shim:
         address = self.rpc.call("getnewaddress", [], wallet=self.miner_wallet)
         return self.rpc.call("generatetoaddress", [blocks, address])
 
+    def take_fault(self, service, route):
+        """Returns the next fault armed for this service and route, if any, and uses it up."""
+        with self.faults_lock:
+            for fault in self.faults:
+                if fault["service"] in (service, "*") and fault["route"] in (route, "any") and fault["count"] > 0:
+                    fault["count"] -= 1
+                    return fault
+        return None
+
     def handle(self, method, path, body):
         parts = [part for part in path.split("?")[0].split("/") if part]
-        self.requests.append(f"{method} {path}")
+        service = "default"
+        if parts[:1] == ["svc"] and len(parts) >= 2:
+            service = parts[1]
+            parts = parts[2:]
+
+        if parts[:1] != ["regtest"]:
+            with self.faults_lock:
+                self.requests.setdefault(service, []).append(f"{method} /{'/'.join(parts)}")
+            route = "broadcast" if method == "POST" and parts == ["tx"] else "lookup" if parts[:1] == ["tx"] else "read"
+            fault = self.take_fault(service, route)
+            if fault is not None:
+                outcome = self.apply_fault(fault, method, parts, body)
+                if outcome is not None:
+                    return outcome
 
         if method == "POST" and parts == ["tx"]:
             try:
@@ -279,6 +327,23 @@ class Shim:
 
         if method == "POST" and parts[:1] == ["regtest"]:
             request = json.loads(body or "{}")
+            if parts[1:] == ["faults"]:
+                with self.faults_lock:
+                    self.faults.append({
+                        "service": request.get("service", "*"),
+                        "route": request.get("route", "any"),
+                        "mode": request["mode"],
+                        "count": int(request.get("count", 1)),
+                        "retry_after": request.get("retry_after"),
+                    })
+                return 200, "application/json", "{}"
+            if parts[1:] == ["reset"]:
+                with self.faults_lock:
+                    self.faults = []
+                    self.requests = {}
+                return 200, "application/json", "{}"
+            if parts[1:] == ["address"]:
+                return 200, "application/json", json.dumps({"address": self.new_address(request["type"])})
             if parts[1:] == ["fund"]:
                 address = to_regtest_address(request["address"])
                 txid = self.rpc.call(
@@ -299,6 +364,9 @@ class Shim:
             return 200, "application/json", json.dumps(STATIC_FEE_ESTIMATES)
         if parts == ["regtest", "mempool"]:
             return 200, "application/json", json.dumps(self.rpc.call("getrawmempool"))
+        if parts == ["regtest", "requests"]:
+            with self.faults_lock:
+                return 200, "application/json", json.dumps(self.requests)
         if parts == ["blocks", "tip", "height"]:
             return 200, "text/plain", str(self.rpc.call("getblockcount"))
 
@@ -320,10 +388,9 @@ class Shim:
                 except RpcError:
                     return 404, "text/plain", "Transaction not found"
             if parts[2] == "status":
-                status = index.statuses.get(txid)
-                if status is None:
-                    return 404, "text/plain", "Transaction not found"
-                return 200, "application/json", json.dumps(status)
+                # electrs answers an unknown transaction like a mempool one, so this route
+                # cannot tell "never seen" from "waiting for a block".
+                return 200, "application/json", json.dumps(index.statuses.get(txid, {"confirmed": False}))
             if parts[2] == "hex":
                 try:
                     return 200, "text/plain", self.rpc.call("getrawtransaction", [txid, False])
@@ -335,20 +402,61 @@ class Shim:
                 return 200, "application/json", json.dumps(payload)
         return 404, "text/plain", "Not found"
 
+    def apply_fault(self, fault, method, parts, body):
+        mode = fault["mode"]
+        if mode == "429":
+            headers = {"Retry-After": str(fault["retry_after"])} if fault.get("retry_after") is not None else {}
+            return 429, "text/plain", "Too Many Requests", headers
+        if mode in ("500", "502", "503"):
+            return int(mode), "text/plain", "Service unavailable"
+        if mode == "drop":
+            raise DropConnection()
+        if mode in ("accept_then_502", "accept_then_drop") and method == "POST" and parts == ["tx"]:
+            try:
+                self.rpc.call("sendrawtransaction", [body.strip()])
+            except RpcError:
+                pass
+            if mode == "accept_then_drop":
+                raise DropConnection()
+            return 502, "text/plain", "Bad Gateway"
+        return None
+
+    def new_address(self, kind):
+        """A miner-wallet address of the given type, spelled for the wallet's testnet code."""
+        if kind == "p2wsh":
+            pubkey = self.rpc.call(
+                "getaddressinfo",
+                [self.rpc.call("getnewaddress", ["", "bech32"], wallet=self.miner_wallet)],
+                wallet=self.miner_wallet,
+            )["pubkey"]
+            address = self.rpc.call("createmultisig", [1, [pubkey], "bech32"])["address"]
+        else:
+            address = self.rpc.call("getnewaddress", ["", kind], wallet=self.miner_wallet)
+        return to_testnet_address(address)
+
 
 def make_handler(shim):
     class Handler(BaseHTTPRequestHandler):
         def _respond(self, method):
             length = int(self.headers.get("Content-Length") or 0)
             body = self.rfile.read(length).decode() if length else ""
+            headers = {}
             try:
-                status, content_type, payload = shim.handle(method, self.path, body)
+                result = shim.handle(method, self.path, body)
+                status, content_type, payload = result[:3]
+                if len(result) > 3:
+                    headers = result[3]
+            except DropConnection:
+                self.close_connection = True
+                return
             except Exception as error:  # noqa: BLE001 - report any shim failure to the test
                 status, content_type, payload = 500, "text/plain", str(error)
             data = payload.encode()
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
+            for name, value in headers.items():
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(data)
 

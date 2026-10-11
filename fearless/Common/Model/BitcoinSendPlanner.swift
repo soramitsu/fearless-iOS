@@ -24,40 +24,32 @@ final class BitcoinSendPlanner {
         feeTargetBlocks: Int = BitcoinFeeEstimator.defaultTargetBlocks,
         includeUnconfirmed: Bool = false,
         maxInputs: Int = BitcoinUtxoSelector.defaultMaxInputs,
+        requiredOutpoints: [BitcoinOutpoint] = [],
         network: BitcoinIndexerNetwork = .mainnet,
         baseURL: String? = nil
     ) async throws -> BitcoinSendPlan {
         let normalizedSources = try normalizeSources(sources, network: network)
-        let normalizedRecipient = try normalizeAddress(
-            recipientAddress,
-            network: network,
-            error: .invalidRecipientAddress
-        )
+        let recipient = try normalizeRecipient(recipientAddress, network: network)
+        if amountSats > 0, amountSats < recipient.kind.dustSats {
+            throw BitcoinUtxoSelectionError.amountBelowDust
+        }
         let normalizedChange = try normalizeAddress(
             changeAddress ?? normalizedSources[0].address,
             network: network,
             error: .invalidChangeAddress
         )
-        let resolvedFeeRate: Double
-        if let feeRateSatPerVbyte {
-            resolvedFeeRate = feeRateSatPerVbyte
-        } else {
-            resolvedFeeRate = try await feeEstimator.estimate(
-                network: network,
-                baseURL: baseURL,
-                targetBlocks: feeTargetBlocks
-            ).feeRateSatPerVbyte
-        }
-        try validateFeeRate(resolvedFeeRate)
-
-        let spendableUtxos = try await normalizedSources.asyncFlatMap { source in
-            try utxoSelector.spendableUtxos(
-                source: source,
-                utxos: try await client.utxos(address: source.address, network: network, baseURL: baseURL),
-                network: network,
-                includeUnconfirmed: includeUnconfirmed
-            )
-        }
+        let resolvedFeeRate = try await resolveFeeRate(
+            feeRateSatPerVbyte,
+            feeTargetBlocks: feeTargetBlocks,
+            network: network,
+            baseURL: baseURL
+        )
+        let spendableUtxos = try await spendableUtxos(
+            sources: normalizedSources,
+            includeUnconfirmed: includeUnconfirmed,
+            network: network,
+            baseURL: baseURL
+        )
 
         guard !spendableUtxos.isEmpty else {
             throw BitcoinSendPlannerError.noSpendableUtxos
@@ -69,12 +61,14 @@ final class BitcoinSendPlanner {
             feeRateSatPerVbyte: resolvedFeeRate,
             maxInputs: maxInputs,
             network: network,
-            utxos: spendableUtxos
+            utxos: spendableUtxos,
+            requiredOutpoints: requiredOutpoints,
+            recipientOutputVbytes: recipient.kind.outputVbytes
         )
 
         return BitcoinSendPlan(
             amountSats: amountSats,
-            recipientAddress: normalizedRecipient,
+            recipientAddress: recipient.address,
             changeAddress: selection.changeAddress,
             feeRateSatPerVbyte: resolvedFeeRate,
             feeTargetBlocks: feeRateSatPerVbyte == nil ? feeTargetBlocks : nil,
@@ -87,6 +81,104 @@ final class BitcoinSendPlanner {
             changeSats: selection.changeSats,
             absorbedDustSats: selection.absorbedDustSats
         )
+    }
+
+    /// What sending everything the wallet can spend would cost: every spendable coin in, one
+    /// output to the recipient, no change. "Max" needs this fee before it can know the amount.
+    func maxSend(
+        sources: [BitcoinUtxoSource],
+        recipientAddress: String,
+        feeRateSatPerVbyte: Double? = nil,
+        feeTargetBlocks: Int = BitcoinFeeEstimator.defaultTargetBlocks,
+        includeUnconfirmed: Bool = false,
+        maxInputs: Int = BitcoinUtxoSelector.defaultMaxInputs,
+        network: BitcoinIndexerNetwork = .mainnet,
+        baseURL: String? = nil
+    ) async throws -> BitcoinMaxSendQuote {
+        let normalizedSources = try normalizeSources(sources, network: network)
+        let recipient = try normalizeRecipient(recipientAddress, network: network)
+        let resolvedFeeRate = try await resolveFeeRate(
+            feeRateSatPerVbyte,
+            feeTargetBlocks: feeTargetBlocks,
+            network: network,
+            baseURL: baseURL
+        )
+        let spendableUtxos = try await spendableUtxos(
+            sources: normalizedSources,
+            includeUnconfirmed: includeUnconfirmed,
+            network: network,
+            baseURL: baseURL
+        )
+        guard !spendableUtxos.isEmpty else {
+            throw BitcoinSendPlannerError.noSpendableUtxos
+        }
+        let sweep = try utxoSelector.sweep(
+            feeRateSatPerVbyte: resolvedFeeRate,
+            maxInputs: maxInputs,
+            utxos: spendableUtxos,
+            recipientOutputVbytes: recipient.kind.outputVbytes
+        )
+
+        return BitcoinMaxSendQuote(
+            spendableSats: sweep.inputTotalSats,
+            feeSats: sweep.feeSats,
+            feeRateSatPerVbyte: resolvedFeeRate,
+            minimumAmountSats: recipient.kind.dustSats
+        )
+    }
+
+    private func resolveFeeRate(
+        _ feeRateSatPerVbyte: Double?,
+        feeTargetBlocks: Int,
+        network: BitcoinIndexerNetwork,
+        baseURL: String?
+    ) async throws -> Double {
+        let resolvedFeeRate: Double
+        if let feeRateSatPerVbyte {
+            resolvedFeeRate = feeRateSatPerVbyte
+        } else {
+            resolvedFeeRate = try await feeEstimator.estimate(
+                network: network,
+                baseURL: baseURL,
+                targetBlocks: feeTargetBlocks
+            ).feeRateSatPerVbyte
+        }
+        try validateFeeRate(resolvedFeeRate)
+
+        return resolvedFeeRate
+    }
+
+    private func spendableUtxos(
+        sources: [BitcoinUtxoSource],
+        includeUnconfirmed: Bool,
+        network: BitcoinIndexerNetwork,
+        baseURL: String?
+    ) async throws -> [BitcoinSpendableUtxo] {
+        try await sources.asyncFlatMap { source in
+            try utxoSelector.spendableUtxos(
+                source: source,
+                utxos: try await client.utxos(address: source.address, network: network, baseURL: baseURL),
+                network: network,
+                includeUnconfirmed: includeUnconfirmed
+            )
+        }
+    }
+
+    /// The recipient may be any address type the wallet can pay; sources and change are the
+    /// wallet's own native SegWit addresses.
+    private func normalizeRecipient(
+        _ address: String,
+        network: BitcoinIndexerNetwork
+    ) throws -> BitcoinAddressSupport.Recipient {
+        let keyNetwork: BitcoinKeyDerivation.Network = network == .mainnet ? .mainnet : .testnet
+        switch BitcoinAddressSupport.classify(address, network: keyNetwork) {
+        case let .supported(recipient):
+            return recipient
+        case .unsupported:
+            throw BitcoinSendPlannerError.unsupportedRecipientAddress
+        case .wrongNetwork, .invalid:
+            throw BitcoinSendPlannerError.invalidRecipientAddress
+        }
     }
 
     private func normalizeSources(
@@ -177,6 +269,20 @@ enum BitcoinSendPlannerError: Error, Equatable {
     case noSpendableUtxos
     case sourcesRequired
     case tooManySources
+    case unsupportedRecipientAddress
+}
+
+struct BitcoinMaxSendQuote: Equatable {
+    /// Confirmed coins the transaction would spend.
+    let spendableSats: Int64
+    let feeSats: Int64
+    let feeRateSatPerVbyte: Double
+    /// The recipient output type's dust limit.
+    let minimumAmountSats: Int64
+
+    var maxAmountSats: Int64 {
+        max(0, spendableSats - feeSats)
+    }
 }
 
 private extension Array {

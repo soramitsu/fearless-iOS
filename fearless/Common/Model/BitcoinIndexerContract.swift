@@ -19,6 +19,17 @@ enum BitcoinIndexerNetwork: Equatable, Hashable {
             return UniversalWalletRegistry.bitcoinTestnetIndexerBaseURL
         }
     }
+
+    /// Esplora services for this network in order of preference. Every entry serves the same
+    /// chain, so a request that one cannot answer may be repeated against the next.
+    var baseURLs: [URL] {
+        switch self {
+        case .mainnet:
+            return [defaultBaseURL, UniversalWalletRegistry.bitcoinMainnetFallbackIndexerBaseURL]
+        case .testnet:
+            return [defaultBaseURL, UniversalWalletRegistry.bitcoinTestnetFallbackIndexerBaseURL]
+        }
+    }
 }
 
 enum BitcoinIndexerRoutes {
@@ -74,6 +85,35 @@ enum BitcoinIndexerRoutes {
         baseURL: String? = nil
     ) throws -> URL {
         try makeURL("\(normalizeBaseURL(baseURL ?? network.defaultBaseURL.absoluteString))/tx")
+    }
+
+    /// `GET /tx/:txid`. This, not `/tx/:txid/status`, is how the wallet asks whether a service
+    /// has a transaction: electrs (blockstream.info) answers `/status` for a transaction it has
+    /// never seen with `{"confirmed":false}`, the same answer it gives for a mempool transaction,
+    /// whereas `/tx/:txid` answers 404.
+    static func transactionURL(
+        txid: String,
+        network: BitcoinIndexerNetwork = .mainnet,
+        baseURL: String? = nil
+    ) throws -> URL {
+        try makeURL(
+            "\(normalizeBaseURL(baseURL ?? network.defaultBaseURL.absoluteString))/tx/\(normalizeTxid(txid))"
+        )
+    }
+
+    static func outspendURL(
+        txid: String,
+        vout: Int64,
+        network: BitcoinIndexerNetwork = .mainnet,
+        baseURL: String? = nil
+    ) throws -> URL {
+        guard vout >= 0, vout <= Int64(UInt32.max) else {
+            throw BitcoinIndexerRouteError.invalidTxid
+        }
+
+        return try makeURL(
+            "\(normalizeBaseURL(baseURL ?? network.defaultBaseURL.absoluteString))/tx/\(normalizeTxid(txid))/outspend/\(vout)"
+        )
     }
 
     static func normalizeBroadcastTransactionBody(_ txHex: String) throws -> String {
@@ -189,6 +229,21 @@ struct BitcoinEsploraTxStatus: Codable, Equatable {
         case blockHash = "block_hash"
         case blockHeight = "block_height"
         case blockTime = "block_time"
+    }
+}
+
+/// `GET /tx/:txid/outspend/:vout`: whether an output is spent, and by which transaction.
+struct BitcoinEsploraOutspend: Codable, Equatable {
+    let spent: Bool
+    let txid: String?
+    let vin: Int64?
+    let status: BitcoinEsploraTxStatus?
+
+    init(spent: Bool, txid: String? = nil, vin: Int64? = nil, status: BitcoinEsploraTxStatus? = nil) {
+        self.spent = spent
+        self.txid = txid
+        self.vin = vin
+        self.status = status
     }
 }
 

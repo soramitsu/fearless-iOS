@@ -33,7 +33,7 @@ shift
 BITCOIND="${FEARLESS_BITCOIND:-$(command -v bitcoind || echo /opt/homebrew/bin/bitcoind)}"
 BITCOIN_CLI="${FEARLESS_BITCOIN_CLI:-$(command -v bitcoin-cli || echo /opt/homebrew/bin/bitcoin-cli)}"
 SOLANA_TEST_VALIDATOR="${FEARLESS_SOLANA_TEST_VALIDATOR:-$(command -v solana-test-validator || echo /opt/homebrew/bin/solana-test-validator)}"
-SUITES="${FEARLESS_LOCAL_CHAIN_SUITES:-fearlessTests/SendLocalChainE2ETests}"
+SUITES="${FEARLESS_LOCAL_CHAIN_SUITES:-fearlessTests/SendLocalChainE2ETests fearlessTests/BitcoinLocalChainE2ETests}"
 
 mkdir -p "$WORK_DIR"
 WORK_DIR="$(cd "$WORK_DIR" && pwd)"

@@ -51,7 +51,14 @@ enum BitcoinTransactionBuilder {
             guard change >= BitcoinUtxoSelector.bitcoinP2wpkhDustSats else {
                 throw BitcoinTransactionError.changeBelowDust
             }
-            finalOutputs.append(try normalizeOutput(BitcoinPaymentOutput(address: changeAddress, valueSats: change), network: network))
+            // Change always returns to one of the wallet's own native SegWit addresses.
+            let normalizedChangeAddress: String
+            do {
+                normalizedChangeAddress = try normalizeP2wpkhAddress(changeAddress, network: network)
+            } catch {
+                throw BitcoinTransactionError.invalidOutputAddress
+            }
+            finalOutputs.append(BitcoinPaymentOutput(address: normalizedChangeAddress, valueSats: change))
         }
 
         let signingInputs = try normalizedInputs.map { input in
@@ -94,7 +101,7 @@ enum BitcoinTransactionBuilder {
             )
         }
         let serializedOutputs = try finalOutputs.map {
-            BitcoinSerializedOutput(script: try p2wpkhOutputScript(fromAddress: $0.address), valueSats: $0.valueSats)
+            BitcoinSerializedOutput(script: try outputScript(for: $0.address, network: network), valueSats: $0.valueSats)
         }
         let witnesses = try signingInputs.map { try signP2wpkhInput(inputs: signingInputs, outputs: serializedOutputs, input: $0) }
         let baseTransaction = try serializeTransaction(inputs: signingInputs, outputs: serializedOutputs)
@@ -195,24 +202,28 @@ enum BitcoinTransactionBuilder {
         return try outputs.map { try normalizeOutput($0, network: network) }
     }
 
+    /// A payment may go to any address type `BitcoinAddressSupport` can pay; the amount must
+    /// clear that output type's own dust limit or nodes will not relay the transaction.
     private static func normalizeOutput(_ output: BitcoinPaymentOutput, network: BitcoinKeyDerivation.Network) throws -> BitcoinPaymentOutput {
-        let normalizedAddress: String
-        do {
-            normalizedAddress = try normalizeP2wpkhAddress(
-                output.address,
-                network: network
-            )
-        } catch {
+        guard let recipient = BitcoinAddressSupport.recipient(output.address, network: network) else {
             throw BitcoinTransactionError.invalidOutputAddress
         }
         guard
-            output.valueSats >= BitcoinUtxoSelector.bitcoinP2wpkhDustSats,
+            output.valueSats >= recipient.kind.dustSats,
             output.valueSats <= BitcoinUtxoSelector.maxSatoshi
         else {
             throw BitcoinTransactionError.invalidOutputValue
         }
 
-        return BitcoinPaymentOutput(address: normalizedAddress, valueSats: output.valueSats)
+        return BitcoinPaymentOutput(address: recipient.address, valueSats: output.valueSats)
+    }
+
+    private static func outputScript(for address: String, network: BitcoinKeyDerivation.Network) throws -> Data {
+        guard let recipient = BitcoinAddressSupport.recipient(address, network: network) else {
+            throw BitcoinTransactionError.invalidOutputAddress
+        }
+
+        return recipient.scriptPubKey
     }
 
     private static func normalizeFee(

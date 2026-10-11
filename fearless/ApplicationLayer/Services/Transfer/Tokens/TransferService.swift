@@ -14,6 +14,12 @@ protocol TonTransferFeePresentationListener: TransferFeeEstimationListener {
     func didReceiveTonFee(fee: BigUInt, presentationID: String)
 }
 
+/// Bitcoin prices by size, so the confirm screen shows the rate of the exact quote (sat/vB)
+/// next to the fee.
+protocol BitcoinTransferFeeRateListener: TransferFeeEstimationListener {
+    func didReceiveBitcoinFee(fee: BigUInt, feeRateSatPerVbyte: Double)
+}
+
 enum TransferServiceError: Error {
     case cannotEstimateFee(reason: String)
     case transferFailed(reason: String)
@@ -22,7 +28,25 @@ enum TransferServiceError: Error {
     case tonBroadcastOutcomeUnknown(messageHashHex: String)
     case bitcoinSendPaused
     case solanaSendPaused
+    /// The signed transaction may have reached the Bitcoin network; the wallet kept it and
+    /// must not build another payment from other coins until it knows.
+    case bitcoinBroadcastOutcomeUnknown(txid: String)
+    /// An earlier transfer is still unresolved, so this one was not built or sent.
+    case bitcoinPriorTransferUnresolved(txid: String)
+    /// An earlier transfer turned out to have been sent, so this one was not built or sent.
+    case bitcoinPriorTransferConfirmed(txid: String)
+    /// Nothing left the wallet, and the reason is known.
+    case bitcoinTransferNotSent(BitcoinTransferNotSentReason)
     case unexpected
+}
+
+enum BitcoinTransferNotSentReason: Equatable {
+    /// No Bitcoin service could be reached.
+    case noConnection
+    /// A node refused the transaction.
+    case rejectedByNetwork
+    /// The coins of the earlier, unresolved transfer were spent by another transaction.
+    case coinsAlreadySpent
 }
 
 struct Transfer {
@@ -44,6 +68,10 @@ protocol TransferServiceProtocol {
         hash: String,
         identity: TonTransferIntentIdentity
     ) async -> Bool
+    /// Broadcasts the already signed transaction `hash` again; never builds a new one.
+    func retryUnresolvedTransfer(hash: String) async throws -> String
+    /// Lets the next transfer replace the unresolved transaction `hash` by spending its coins.
+    func allowReplacingUnresolvedTransfer(hash: String) async -> Bool
 
     func estimateFee(for transfer: XorlessTransfer) async throws -> BigUInt
     func submit(transfer: XorlessTransfer) async throws -> String
@@ -58,6 +86,11 @@ extension TransferServiceProtocol {
         hash _: String,
         identity _: TonTransferIntentIdentity
     ) async -> Bool { true }
+    func retryUnresolvedTransfer(hash _: String) async throws -> String {
+        throw TransferServiceError.unexpected
+    }
+
+    func allowReplacingUnresolvedTransfer(hash _: String) async -> Bool { false }
 }
 
 private struct BitcoinTransferFeeQuoteIdentity: Equatable {
@@ -72,6 +105,29 @@ private struct BitcoinTransferFeeQuote {
     let identity: BitcoinTransferFeeQuoteIdentity
     let feeRateSatPerVbyte: Double
     let feeSats: Int64
+    /// The coins the quoted plan had to spend because it replaces an unresolved transfer.
+    let requiredOutpoints: Set<BitcoinOutpoint>
+}
+
+/// One transfer at a time per wallet and network: a second `submit` racing the first could
+/// read the coin set before the first has recorded what it is about to spend.
+private final class BitcoinSubmissionRegistry {
+    static let shared = BitcoinSubmissionRegistry()
+
+    private let lock = NSLock()
+    private var active = Set<BitcoinPendingBroadcastScope>()
+
+    func begin(_ scope: BitcoinPendingBroadcastScope) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return active.insert(scope).inserted
+    }
+
+    func end(_ scope: BitcoinPendingBroadcastScope) {
+        lock.lock()
+        defer { lock.unlock() }
+        active.remove(scope)
+    }
 }
 
 private final class BitcoinTransferFeeQuoteStore {
@@ -136,28 +192,36 @@ final class BitcoinTransferService: TransferServiceProtocol {
     private let balanceSync: BitcoinBalanceSync
     private let mnemonicProvider: BitcoinMnemonicProviding
     private let sendGate: UniversalSendGate
+    private let pendingStore: BitcoinPendingBroadcastStoring
     private let feeQuoteStore = BitcoinTransferFeeQuoteStore()
     private var feeTask: Task<Void, Never>?
 
     init(
         wallet: MetaAccountModel,
         chain: ChainModel,
-        client: BitcoinIndexerClientProtocol = BitcoinIndexerClient(),
+        client: BitcoinIndexerClientProtocol = BitcoinFailoverIndexerClient(),
         mnemonicProvider: BitcoinMnemonicProviding = KeychainBitcoinMnemonicProvider(),
-        sendGate: UniversalSendGate = .production
+        sendGate: UniversalSendGate = .production,
+        pendingStore: BitcoinPendingBroadcastStoring = BitcoinPendingBroadcastStore.shared,
+        statusPolling: BitcoinSendService.StatusPolling = .standard
     ) {
         self.wallet = wallet
         self.chain = chain
         planner = BitcoinSendPlanner(client: client)
-        sendService = BitcoinSendService(client: client)
+        sendService = BitcoinSendService(client: client, pendingStore: pendingStore, statusPolling: statusPolling)
         balanceSync = BitcoinBalanceSync(
             discovery: BitcoinReceiveDiscovery(client: client)
         )
         self.mnemonicProvider = mnemonicProvider
         self.sendGate = sendGate
+        self.pendingStore = pendingStore
     }
 
     func estimateFee(for transfer: Transfer) async throws -> BigUInt {
+        BigUInt(UInt64(try await estimateFeeQuote(for: transfer).feeSats))
+    }
+
+    private func estimateFeeQuote(for transfer: Transfer) async throws -> (feeSats: Int64, feeRateSatPerVbyte: Double) {
         let context = try resolveContext(failure: TransferServiceError.cannotEstimateFee(reason:))
         let amountSats = try resolveAmountSats(
             transfer.amount,
@@ -186,19 +250,52 @@ final class BitcoinTransferService: TransferServiceProtocol {
                 mnemonic: mnemonic,
                 failure: TransferServiceError.cannotEstimateFee(reason:)
             )
-            let plan = try await planner.plan(
-                amountSats: amountSats,
-                sources: sources,
-                recipientAddress: quoteIdentity.recipientAddress,
-                changeAddress: context.sourceAddress,
-                network: context.network,
-                baseURL: context.baseURL
-            )
+            // A transfer that replaces an unresolved one must spend that one's coins, so the
+            // fee shown is the fee of exactly that transaction.
+            var requiredOutpoints = replacementOutpoints(for: context)
+            let plan: BitcoinSendPlan
+            do {
+                plan = try await planQuote(
+                    amountSats: amountSats,
+                    sources: sources,
+                    quoteIdentity: quoteIdentity,
+                    context: context,
+                    requiredOutpoints: requiredOutpoints
+                )
+            } catch BitcoinUtxoSelectionError.requiredInputUnavailable {
+                // One of those coins is gone, so the unresolved transfer is about to resolve;
+                // `submit` finds out how before it builds anything.
+                requiredOutpoints = []
+                plan = try await planQuote(
+                    amountSats: amountSats,
+                    sources: sources,
+                    quoteIdentity: quoteIdentity,
+                    context: context,
+                    requiredOutpoints: requiredOutpoints
+                )
+            } catch BitcoinUtxoSelectionError.insufficientFunds {
+                // "Max" asks for the whole spendable balance before it can know the fee. Answer
+                // with the fee of sending everything; the amount that fits is the balance minus
+                // this fee, and the confirm screen quotes that amount again.
+                let maxSend = try await planner.maxSend(
+                    sources: sources,
+                    recipientAddress: quoteIdentity.recipientAddress,
+                    network: context.network,
+                    baseURL: context.baseURL
+                )
+                guard amountSats <= maxSend.spendableSats, maxSend.maxAmountSats >= maxSend.minimumAmountSats else {
+                    throw BitcoinUtxoSelectionError.insufficientFunds
+                }
+                try Task.checkCancellation()
+                feeQuoteStore.fail(generation: generation)
+                return (maxSend.feeSats, maxSend.feeRateSatPerVbyte)
+            }
             try Task.checkCancellation()
             let quote = BitcoinTransferFeeQuote(
                 identity: quoteIdentity,
                 feeRateSatPerVbyte: plan.feeRateSatPerVbyte,
-                feeSats: plan.feeSats
+                feeSats: plan.feeSats,
+                requiredOutpoints: Set(requiredOutpoints)
             )
             guard feeQuoteStore.commit(quote, generation: generation) else {
                 throw TransferServiceError.cannotEstimateFee(
@@ -206,7 +303,7 @@ final class BitcoinTransferService: TransferServiceProtocol {
                 )
             }
 
-            return BigUInt(UInt64(plan.feeSats))
+            return (plan.feeSats, plan.feeRateSatPerVbyte)
         } catch {
             feeQuoteStore.fail(generation: generation)
             throw error
@@ -228,9 +325,26 @@ final class BitcoinTransferService: TransferServiceProtocol {
             context: context,
             failure: TransferServiceError.transferFailed(reason:)
         )
+        let scope = pendingScope
+        guard BitcoinSubmissionRegistry.shared.begin(scope) else {
+            throw TransferServiceError.transferFailed(
+                reason: "Another Bitcoin transfer from this wallet is still being sent"
+            )
+        }
+        defer { BitcoinSubmissionRegistry.shared.end(scope) }
+
+        // Double-pay guard. If an earlier transfer may still be in flight, nothing is planned or
+        // signed: a new plan would pick other coins, and both payments could confirm.
+        let replacing = try await requireNoTransferInFlight(scope: scope, context: context)
         guard let quote = feeQuoteStore.consume(identity: quoteIdentity) else {
             throw TransferServiceError.transferFailed(
                 reason: "Bitcoin fee quote is missing or expired; review the fee again"
+            )
+        }
+        let requiredOutpoints = replacing?.inputs.map(\.outpoint.normalized) ?? []
+        guard quote.requiredOutpoints == Set(requiredOutpoints) else {
+            throw TransferServiceError.transferFailed(
+                reason: "Bitcoin fee quote no longer matches the coins to spend; review the fee again"
             )
         }
 
@@ -249,25 +363,154 @@ final class BitcoinTransferService: TransferServiceProtocol {
             failure: TransferServiceError.transferFailed(reason:)
         )
 
-        let result = try await sendService.send(
-            BitcoinSendRequest(
-                mnemonic: mnemonic,
-                amountSats: amountSats,
-                sources: sources,
-                recipientAddress: quoteIdentity.recipientAddress,
-                changeAddress: context.sourceAddress,
-                feeRateSatPerVbyte: quote.feeRateSatPerVbyte,
-                expectedFeeSats: quote.feeSats,
+        let result: BitcoinSentTransaction
+        do {
+            result = try await sendService.send(
+                BitcoinSendRequest(
+                    mnemonic: mnemonic,
+                    amountSats: amountSats,
+                    sources: sources,
+                    recipientAddress: quoteIdentity.recipientAddress,
+                    changeAddress: context.sourceAddress,
+                    feeRateSatPerVbyte: quote.feeRateSatPerVbyte,
+                    expectedFeeSats: quote.feeSats,
+                    requiredOutpoints: requiredOutpoints,
+                    network: context.network,
+                    baseURL: context.baseURL
+                ),
+                scope: scope,
+                replacing: replacing
+            )
+        } catch BitcoinUtxoSelectionError.requiredInputUnavailable {
+            // The replacement can no longer spend the earlier transfer's coins, so it could not
+            // conflict with it. Stay blocked until the indexers show what spent them.
+            throw TransferServiceError.bitcoinPriorTransferUnresolved(txid: replacing?.txid ?? "")
+        } catch let error as BitcoinSendServiceError {
+            await invalidateBalance(for: context)
+            throw Self.transferError(for: error)
+        }
+
+        await invalidateBalance(for: context)
+
+        return result.broadcastTxid
+    }
+
+    func retryUnresolvedTransfer(hash: String) async throws -> String {
+        try sendGate.requireTransfer(on: .bitcoin)
+        let context = try resolveContext(failure: TransferServiceError.transferFailed(reason:))
+        let scope = pendingScope
+        guard let record = pendingStore.pending(for: scope), record.txid == hash else {
+            throw TransferServiceError.transferFailed(reason: "There is no unresolved Bitcoin transfer to retry")
+        }
+        guard BitcoinSubmissionRegistry.shared.begin(scope) else {
+            throw TransferServiceError.transferFailed(
+                reason: "Another Bitcoin transfer from this wallet is still being sent"
+            )
+        }
+        defer { BitcoinSubmissionRegistry.shared.end(scope) }
+
+        do {
+            let txid = try await sendService.rebroadcast(
+                record,
+                scope: scope,
                 network: context.network,
                 baseURL: context.baseURL
             )
-        )
+            await invalidateBalance(for: context)
+            return txid
+        } catch let error as BitcoinSendServiceError {
+            await invalidateBalance(for: context)
+            throw Self.transferError(for: error)
+        }
+    }
 
+    func allowReplacingUnresolvedTransfer(hash: String) async -> Bool {
+        let scope = pendingScope
+        guard var record = pendingStore.pending(for: scope), record.txid == hash else {
+            return false
+        }
+        record.replacementAllowedAt = Date()
+        do {
+            try pendingStore.save(record, for: scope)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private var pendingScope: BitcoinPendingBroadcastScope {
+        BitcoinPendingBroadcastScope(walletId: wallet.metaId, chainId: chain.chainId)
+    }
+
+    /// Returns the unresolved transfer the user chose to replace, or `nil` when nothing is in
+    /// flight. Throws when an earlier transfer was sent after all, or is unresolved and the
+    /// user has not chosen what to do about it.
+    private func requireNoTransferInFlight(
+        scope: BitcoinPendingBroadcastScope,
+        context: BitcoinTransferContext
+    ) async throws -> BitcoinPendingBroadcast? {
+        switch await sendService.checkPending(scope: scope, network: context.network, baseURL: context.baseURL) {
+        case .none:
+            return nil
+        case let .sent(txid):
+            await invalidateBalance(for: context)
+            throw TransferServiceError.bitcoinPriorTransferConfirmed(txid: txid)
+        case let .unresolved(record):
+            guard record.replacementAllowedAt != nil else {
+                throw TransferServiceError.bitcoinPriorTransferUnresolved(txid: record.txid)
+            }
+            return record
+        }
+    }
+
+    private func replacementOutpoints(for _: BitcoinTransferContext) -> [BitcoinOutpoint] {
+        guard let record = pendingStore.pending(for: pendingScope), record.replacementAllowedAt != nil else {
+            return []
+        }
+        return record.inputs.map(\.outpoint.normalized)
+    }
+
+    private func planQuote(
+        amountSats: Int64,
+        sources: [BitcoinUtxoSource],
+        quoteIdentity: BitcoinTransferFeeQuoteIdentity,
+        context: BitcoinTransferContext,
+        requiredOutpoints: [BitcoinOutpoint]
+    ) async throws -> BitcoinSendPlan {
+        try await planner.plan(
+            amountSats: amountSats,
+            sources: sources,
+            recipientAddress: quoteIdentity.recipientAddress,
+            changeAddress: context.sourceAddress,
+            requiredOutpoints: requiredOutpoints,
+            network: context.network,
+            baseURL: context.baseURL
+        )
+    }
+
+    private func invalidateBalance(for context: BitcoinTransferContext) async {
         await BitcoinWalletBalanceCache.shared.invalidate(
             balanceCacheKey(for: context)
         )
+    }
 
-        return result.broadcastTxid
+    private static func transferError(for error: BitcoinSendServiceError) -> TransferServiceError {
+        switch error {
+        case let .broadcastOutcomeUnknown(txid):
+            return .bitcoinBroadcastOutcomeUnknown(txid: txid)
+        case let .replacedTransferSent(txid):
+            return .bitcoinPriorTransferConfirmed(txid: txid)
+        case .broadcastNotSent:
+            return .bitcoinTransferNotSent(.noConnection)
+        case .broadcastRejected:
+            return .bitcoinTransferNotSent(.rejectedByNetwork)
+        case .pendingTransferCannotConfirm:
+            return .bitcoinTransferNotSent(.coinsAlreadySpent)
+        case .feeQuoteMismatch:
+            return .transferFailed(reason: "Bitcoin fee changed since it was quoted; review the fee again")
+        case .pendingBroadcastNotRecorded, .plannedTransactionMismatch, .replacementDoesNotConflict:
+            return .transferFailed(reason: "Bitcoin transfer could not be prepared safely; nothing was sent")
+        }
     }
 
     func subscribeForFee(transfer: Transfer, listener: TransferFeeEstimationListener) {
@@ -278,12 +521,17 @@ final class BitcoinTransferService: TransferServiceProtocol {
             }
 
             do {
-                let fee = try await self.estimateFee(for: transfer)
+                let quote = try await self.estimateFeeQuote(for: transfer)
                 guard !Task.isCancelled else {
                     return
                 }
 
-                listener?.didReceiveFee(fee: fee)
+                let fee = BigUInt(UInt64(quote.feeSats))
+                if let listener = listener as? BitcoinTransferFeeRateListener {
+                    listener.didReceiveBitcoinFee(fee: fee, feeRateSatPerVbyte: quote.feeRateSatPerVbyte)
+                } else {
+                    listener?.didReceiveFee(fee: fee)
+                }
             } catch {
                 guard !Task.isCancelled else {
                     return
@@ -353,20 +601,13 @@ final class BitcoinTransferService: TransferServiceProtocol {
         failure: (String) -> TransferServiceError
     ) throws -> BitcoinTransferFeeQuoteIdentity {
         let keyNetwork = bitcoinKeyDerivationNetwork(for: context.network)
-        let recipientAddress: String
-        do {
-            recipientAddress = try BitcoinTransactionBuilder
-                .normalizeP2wpkhAddress(
-                    transfer.receiver,
-                    network: keyNetwork
-                )
-        } catch {
+        guard let recipient = BitcoinAddressSupport.recipient(transfer.receiver, network: keyNetwork) else {
             throw failure("Bitcoin recipient address is invalid")
         }
 
         return BitcoinTransferFeeQuoteIdentity(
             amountSats: amountSats,
-            recipientAddress: recipientAddress,
+            recipientAddress: recipient.address,
             sourceAddress: context.sourceAddress,
             network: context.network,
             baseURL: context.baseURL
@@ -425,7 +666,8 @@ final class BitcoinTransferService: TransferServiceProtocol {
         do {
             let keyNetwork = bitcoinKeyDerivationNetwork(for: context.network)
             let result = try await BitcoinWalletBalanceCache.shared.value(
-                for: balanceCacheKey(for: context)
+                for: balanceCacheKey(for: context),
+                staleOnFailure: true
             ) {
                 try await self.balanceSync.balance(
                     mnemonic: mnemonic,
@@ -435,18 +677,9 @@ final class BitcoinTransferService: TransferServiceProtocol {
                     maxLookahead: BitcoinReceiveDiscovery.defaultMaxLookahead
                 )
             }
-            let fundedSources = result.discovery.addresses
-                .filter { $0.totalSats > 0 }
-                .sorted { lhs, rhs in
-                    if lhs.totalSats != rhs.totalSats {
-                        return lhs.totalSats > rhs.totalSats
-                    }
-                    return lhs.path < rhs.path
-                }
-                .prefix(BitcoinSendPlanner.maxSources)
-                .map {
-                    BitcoinUtxoSource(address: $0.address, derivationPath: $0.path)
-                }
+            let fundedSources = BitcoinBalanceSync.spendSources(in: result.discovery).map {
+                BitcoinUtxoSource(address: $0.address, derivationPath: $0.path)
+            }
 
             return fundedSources.isEmpty ? [firstSource] : fundedSources
         } catch is CancellationError {

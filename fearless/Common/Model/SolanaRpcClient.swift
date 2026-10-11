@@ -167,6 +167,8 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
             data = try await transport.perform(request)
         } catch let UniversalWalletHTTPTransportError.httpStatusCode(status, _) {
             throw SolanaRpcClientError.httpStatusCode(status)
+        } catch let UniversalWalletHTTPTransportError.rateLimited(status, _) {
+            throw SolanaRpcClientError.httpStatusCode(status)
         }
 
         let json: Any

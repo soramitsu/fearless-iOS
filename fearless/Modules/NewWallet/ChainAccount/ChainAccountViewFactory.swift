@@ -62,7 +62,7 @@ enum ChainAccountViewFactory {
         )
         let accountInfoRemoteService = AccountInfoRemoteServiceDefault(
             bitcoinBalanceSync: BitcoinBalanceSync(
-                discovery: BitcoinReceiveDiscovery(client: BitcoinIndexerClient())
+                discovery: BitcoinReceiveDiscovery(client: BitcoinFailoverIndexerClient())
             ),
             storagePerformer: storagePerformer
         )

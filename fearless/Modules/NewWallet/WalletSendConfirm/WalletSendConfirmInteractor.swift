@@ -247,7 +247,41 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
 
     func refreshFee() {
         tonFeePresentation = nil
+        if UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) != nil {
+            // A Bitcoin balance is fetched once, not subscribed to; after a transfer attempt
+            // the spendable coins may have changed along with the fee.
+            subscribeToAccountInfo()
+        }
         subscribeToFee()
+    }
+
+    func retryUnresolvedTransfer(hash: String) {
+        Task {
+            do {
+                let transferService = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService
+                let txHash = try await transferService.retryUnresolvedTransfer(hash: hash)
+
+                await MainActor.run {
+                    presenter?.didTransfer(result: .success(txHash))
+                }
+            } catch {
+                await MainActor.run {
+                    presenter?.didTransfer(result: .failure(error))
+                }
+            }
+        }
+    }
+
+    func allowReplacingUnresolvedTransfer(hash: String, completion: @escaping (Bool) -> Void) {
+        Task {
+            let allowed: Bool
+            if let service = try? await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService {
+                allowed = await service.allowReplacingUnresolvedTransfer(hash: hash)
+            } else {
+                allowed = false
+            }
+            await MainActor.run { completion(allowed) }
+        }
     }
 }
 
@@ -272,6 +306,16 @@ extension WalletSendConfirmInteractor: TransferFeeEstimationListener {
     func didReceiveFeeError(feeError: Error) {
         DispatchQueue.main.async { [weak self] in
             self?.presenter?.didReceiveFee(result: .failure(feeError))
+        }
+    }
+}
+
+extension WalletSendConfirmInteractor: BitcoinTransferFeeRateListener {
+    func didReceiveBitcoinFee(fee: BigUInt, feeRateSatPerVbyte: Double) {
+        tonFeePresentation = nil
+        DispatchQueue.main.async { [weak self] in
+            self?.presenter?.didReceiveFeeRate(satPerVbyte: feeRateSatPerVbyte)
+            self?.presenter?.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)))
         }
     }
 }

@@ -115,14 +115,40 @@ final class ChainAccountPresenter {
 
         let transferrableBalance = freeBalance - frozenValue.or(.zero)
         let transferrableValue = balanceViewModelFactory.balanceFromPrice(transferrableBalance, priceData: priceData, usageCase: .detailsCrypto)
-        let totalLocked = balanceLocksValue.or(.zero) + frozenValue.or(.zero)
-        let lockedValue = balanceViewModelFactory.balanceFromPrice(totalLocked, priceData: priceData, usageCase: .detailsCrypto)
 
-        let balanceViewModel = ChainAccountBalanceViewModel(
-            transferrableValue: transferrableValue,
-            lockedValue: lockedValue,
-            hasLockedTokens: totalLocked > Decimal.zero
-        )
+        let balanceViewModel: ChainAccountBalanceViewModel
+        if UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) != nil {
+            // Bitcoin has no locks. Its second row is what the wallet received or got back as
+            // change that still waits for a block: counted in the total, not yet spendable.
+            let pendingBalance = Decimal.fromSubstrateAmount(
+                accountInfoValue?.data.frozen ?? .zero,
+                precision: Int16(chainAsset.asset.precision)
+            ) ?? Decimal.zero
+            balanceViewModel = ChainAccountBalanceViewModel(
+                transferrableValue: transferrableValue,
+                lockedValue: balanceViewModelFactory.balanceFromPrice(
+                    pendingBalance,
+                    priceData: priceData,
+                    usageCase: .detailsCrypto
+                ),
+                hasLockedTokens: false,
+                lockedTitle: LocalizableResource { _ in
+                    NSLocalizedString(
+                        "bitcoin.balance.pending_confirmation",
+                        value: "Pending confirmation",
+                        comment: "Bitcoin received or returned as change, waiting for its first confirmation"
+                    )
+                }
+            )
+        } else {
+            let totalLocked = balanceLocksValue.or(.zero) + frozenValue.or(.zero)
+            let lockedValue = balanceViewModelFactory.balanceFromPrice(totalLocked, priceData: priceData, usageCase: .detailsCrypto)
+            balanceViewModel = ChainAccountBalanceViewModel(
+                transferrableValue: transferrableValue,
+                lockedValue: lockedValue,
+                hasLockedTokens: totalLocked > Decimal.zero
+            )
+        }
 
         DispatchQueue.main.async { [weak self] in
             self?.view?.didReceive(balanceViewModel: balanceViewModel)

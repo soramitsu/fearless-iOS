@@ -103,10 +103,8 @@ final class AddressChainDefiner {
             return nil
         }
 
-        guard let normalizedAddress = try? BitcoinTransactionBuilder.normalizeP2wpkhAddress(
-            address,
-            network: network
-        ) else {
+        // Any address type the wallet can pay (1…, 3…, bc1q…, bc1p…), on this network only.
+        guard let normalizedAddress = BitcoinAddressSupport.recipient(address, network: network)?.address else {
             return .invalid(address)
         }
 

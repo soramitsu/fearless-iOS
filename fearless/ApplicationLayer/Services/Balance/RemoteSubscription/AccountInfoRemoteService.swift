@@ -60,8 +60,10 @@ enum RemoteLastKnownBalanceStore {
                 // zero. Successful scanners materialize omissions as zero.
                 return
             }
+            // What the wallet owns, not only what it can send this minute: a Bitcoin payment
+            // waiting for its first confirmation must not vanish from a retained balance.
             userDefaults.set(
-                accountInfo.data.sendAvailable.description,
+                accountInfo.data.total.description,
                 forKey: key(walletId: walletId, assetKey: chainAsset.assetKey)
             )
         }
@@ -759,7 +761,19 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
             return nil
         }
 
-        return AccountInfo(ethBalance: BigUInt(UInt64(balanceResult.totalSats)))
+        // The portfolio counts everything the wallet owns; Send may only offer confirmed coins,
+        // because those are the only ones the planner selects. The difference (an incoming
+        // payment or the wallet's own change still waiting for a block) is carried as frozen.
+        return AccountInfo(
+            nonce: 0,
+            consumers: 0,
+            providers: 0,
+            data: AccountData(
+                free: BigUInt(UInt64(balanceResult.totalSats)),
+                reserved: .zero,
+                frozen: BigUInt(UInt64(balanceResult.pendingSats))
+            )
+        )
     }
 
     private func isSupportedNativeBitcoinAsset(

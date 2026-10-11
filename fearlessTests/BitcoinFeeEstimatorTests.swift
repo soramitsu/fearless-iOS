@@ -33,6 +33,36 @@ final class BitcoinFeeEstimatorTests: XCTestCase {
         }
     }
 
+    /// IOSUX-3 B3: Esplora can estimate below 1 sat/vB for slow targets. Nodes do not relay
+    /// below 1 sat/vB, and the wallet does not signal replace-by-fee, so such a transaction
+    /// would be stuck for good.
+    func testSubOneSatEstimateIsFlooredToOne() throws {
+        let estimator = BitcoinFeeEstimator(client: FakeBitcoinIndexerClient())
+
+        XCTAssertEqual(try estimator.select(estimates: ["2": 0.6], targetBlocks: 2).feeRateSatPerVbyte, 1.0)
+        XCTAssertEqual(try estimator.select(estimates: ["144": 0.101], targetBlocks: 144).feeRateSatPerVbyte, 1.0)
+    }
+
+    func testNormalEstimatePassesThrough() throws {
+        let estimator = BitcoinFeeEstimator(client: FakeBitcoinIndexerClient())
+
+        XCTAssertEqual(try estimator.select(estimates: ["2": 12.4], targetBlocks: 2).feeRateSatPerVbyte, 12.4)
+        XCTAssertEqual(try estimator.select(estimates: ["2": 1.0], targetBlocks: 2).feeRateSatPerVbyte, 1.0)
+    }
+
+    /// A faulty or hostile indexer must not drain the user's coins in fees: anything above
+    /// 1,000 sat/vB (next block in every spike so far) is capped, anything above 10,000 sat/vB
+    /// is malformed and refused. The extension applies the same bounds.
+    func testExtremeEstimateIsCappedAndMalformedOneRefused() throws {
+        let estimator = BitcoinFeeEstimator(client: FakeBitcoinIndexerClient())
+
+        XCTAssertEqual(try estimator.select(estimates: ["2": 1000], targetBlocks: 2).feeRateSatPerVbyte, 1000)
+        XCTAssertEqual(try estimator.select(estimates: ["2": 4800], targetBlocks: 2).feeRateSatPerVbyte, 1000)
+        assertFeeError(.invalidFeeRate) {
+            _ = try estimator.select(estimates: ["2": 10_001], targetBlocks: 2)
+        }
+    }
+
     func testFetchesEstimatesThroughSelectedBitcoinIndexerNetwork() async throws {
         let client = FakeBitcoinIndexerClient(estimates: ["3": 5])
         let estimator = BitcoinFeeEstimator(client: client)
