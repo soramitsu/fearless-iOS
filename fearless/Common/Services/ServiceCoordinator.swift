@@ -79,6 +79,7 @@ extension ServiceCoordinator: ServiceCoordinatorProtocol {
         polkaswapSettingsService.syncUp()
         walletConnect.setup()
         LegacyTonConnectCoordinator.shared.setup()
+        IrohaConnectCoordinator.shared.setup()
         walletAssetsObserver.setup()
         pricesService.setup()
         observeAppOwnedProvisioningRetryEvents()
@@ -93,6 +94,7 @@ extension ServiceCoordinator: ServiceCoordinatorProtocol {
         accountInfoService.throttle()
         walletConnect.throttle()
         LegacyTonConnectCoordinator.shared.throttle()
+        IrohaConnectCoordinator.shared.throttle()
         walletAssetsObserver.throttle()
         removeAppOwnedProvisioningObservers()
     }

@@ -204,6 +204,11 @@ Use this checklist for every release PR from `develop` to `master`.
   - deployed-node compatibility and funded Taira and Nexus broadcast evidence.
   A local unpublished upstream correction is diagnostic only and cannot satisfy
   a release criterion.
+- Confirm IrohaConnect is off: `IrohaConnectReleasePolicy.production` is
+  `isEnabled: false`, Settings → Connections has no IrohaConnect row, and
+  opening `irohaconnect://connect` on the release build shows only the
+  "IrohaConnect isn't available in this version" sheet. Re-enabling requires the
+  design and security review in `docs/irohaconnect-safe-signing.md`.
 - From the workspace root, run
   `bash scripts/audit-passkey-backup-prerequisites.sh` and confirm
   `config/passkey-backup-production.json` still matches iOS passkey code,

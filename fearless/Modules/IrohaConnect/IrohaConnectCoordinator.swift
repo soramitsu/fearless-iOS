@@ -1,5 +1,32 @@
 import UIKit
 
+/// IrohaConnect stays off until the safe signing design in
+/// `docs/irohaconnect-safe-signing.md` ships and passes a security review.
+/// Today the wallet would sign opaque dApp bytes with the same Ed25519 key that
+/// controls SORA Nexus mainnet funds. There is intentionally no
+/// environment-variable, remote-config, or runtime-toggle override.
+struct IrohaConnectReleasePolicy: Equatable {
+    let isEnabled: Bool
+
+    private init(isEnabled: Bool) {
+        self.isEnabled = isEnabled
+    }
+
+    static let production = IrohaConnectReleasePolicy(isEnabled: false)
+    #if DEBUG
+        static let enabledForTests = IrohaConnectReleasePolicy(isEnabled: true)
+    #endif
+}
+
+protocol IrohaConnectUnavailableNoticePresenting: AnyObject {
+    /// `true` while the notice is on screen, so repeated links don't stack sheets.
+    var isPresentingNotice: Bool { get }
+
+    /// Shows the notice over the visible screen. Returns `false` when nothing can
+    /// present it yet; the coordinator then keeps it pending and tries again.
+    func presentUnavailableNotice() -> Bool
+}
+
 final class IrohaConnectURLHandler: URLHandlingServiceProtocol {
     static let shared = IrohaConnectURLHandler()
 
@@ -37,6 +64,11 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
         case signature(IrohaConnectAccountDescriptor, IrohaConnectSignRawRequest)
     }
 
+    private let policy: IrohaConnectReleasePolicy
+    private let sessionFactory: (IrohaConnectWalletURI) throws -> IrohaConnectSessionService
+    private let unavailableNotice: IrohaConnectUnavailableNoticePresenting
+    private let notificationCenter: NotificationCenter
+
     private var session: IrohaConnectSessionService?
     private var pendingApproval: PendingApproval?
     private var coveringWindow: UIWindow?
@@ -44,10 +76,23 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     private weak var promptViewController: IrohaConnectPromptViewController?
     private var appName = "SORA dApp"
     private var appURL: URL?
+    private var isWalletInterfaceReady = false
+    private var isUnavailableNoticePending = false
 
-    override private init() {
+    init(
+        policy: IrohaConnectReleasePolicy = .production,
+        sessionFactory: @escaping (IrohaConnectWalletURI) throws -> IrohaConnectSessionService = { handoff in
+            try IrohaConnectSessionService(handoff: handoff)
+        },
+        unavailableNotice: IrohaConnectUnavailableNoticePresenting = IrohaConnectUnavailableNoticePresenter(),
+        notificationCenter: NotificationCenter = .default
+    ) {
+        self.policy = policy
+        self.sessionFactory = sessionFactory
+        self.unavailableNotice = unavailableNotice
+        self.notificationCenter = notificationCenter
         super.init()
-        NotificationCenter.default.addObserver(
+        notificationCenter.addObserver(
             self,
             selector: #selector(applicationDidBecomeActive),
             name: UIApplication.didBecomeActiveNotification,
@@ -56,11 +101,34 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     }
 
     deinit {
-        NotificationCenter.default.removeObserver(self)
+        notificationCenter.removeObserver(self)
+    }
+
+    /// Called once the unlocked wallet interface is in place. A link that arrived
+    /// during launch or behind the PIN screen is answered only from here on.
+    func setup() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            isWalletInterfaceReady = true
+            presentUnavailableNoticeIfPossible()
+        }
+    }
+
+    func throttle() {
+        DispatchQueue.main.async { [weak self] in
+            self?.isWalletInterfaceReady = false
+        }
     }
 
     func start(with url: URL) {
         precondition(Thread.isMainThread)
+
+        // Checked before the link is parsed: a disabled build never opens a
+        // socket, creates a session, or loads signing material.
+        guard policy.isEnabled else {
+            requestUnavailableNotice()
+            return
+        }
 
         do {
             let handoff = try IrohaConnectWalletURI.parse(url)
@@ -71,7 +139,7 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
             appName = "SORA dApp"
             appURL = nil
 
-            let service = try IrohaConnectSessionService(handoff: handoff)
+            let service = try sessionFactory(handoff)
             service.delegate = self
             session = service
             service.start()
@@ -84,6 +152,11 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     }
 
     func presentLanding(from presentingViewController: UIViewController?) {
+        guard policy.isEnabled else {
+            requestUnavailableNotice()
+            return
+        }
+
         guard let presentingViewController else {
             return
         }
@@ -250,8 +323,30 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
         presenter.present(alert, animated: true)
     }
 
+    private func requestUnavailableNotice() {
+        guard !isUnavailableNoticePending, !unavailableNotice.isPresentingNotice else {
+            return
+        }
+
+        isUnavailableNoticePending = true
+        presentUnavailableNoticeIfPossible()
+    }
+
+    private func presentUnavailableNoticeIfPossible() {
+        guard isUnavailableNoticePending,
+              isWalletInterfaceReady,
+              !unavailableNotice.isPresentingNotice else {
+            return
+        }
+
+        if unavailableNotice.presentUnavailableNotice() {
+            isUnavailableNoticePending = false
+        }
+    }
+
     @objc private func applicationDidBecomeActive() {
         presentPendingApprovalIfPossible()
+        presentUnavailableNoticeIfPossible()
     }
 }
 

@@ -40,6 +40,7 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
     private let settings: SettingsManagerProtocol
     private lazy var assetBalanceFormatterFactory = AssetBalanceFormatterFactory()
     private let accountScoreFetcher: AccountStatisticsFetching
+    private let irohaConnectPolicy: IrohaConnectReleasePolicy
 
     // MARK: - Constructors
 
@@ -47,12 +48,14 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
         iconGenerator: IconGenerating,
         biometry: BiometryAuthProtocol,
         settings: SettingsManagerProtocol,
-        accountScoreFetcher: AccountStatisticsFetching
+        accountScoreFetcher: AccountStatisticsFetching,
+        irohaConnectPolicy: IrohaConnectReleasePolicy = .production
     ) {
         self.iconGenerator = iconGenerator
         self.biometry = biometry
         self.settings = settings
         self.accountScoreFetcher = accountScoreFetcher
+        self.irohaConnectPolicy = irohaConnectPolicy
     }
 
     // MARK: - Public methods
@@ -166,7 +169,7 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
                 }
                 return createTonConnectViewModel(hasTonAccount: hasTonAccount)
             case .irohaConnect:
-                return createIrohaConnectViewModel()
+                return irohaConnectPolicy.isEnabled ? createIrohaConnectViewModel() : nil
             }
         }
 

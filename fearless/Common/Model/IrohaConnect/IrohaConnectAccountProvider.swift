@@ -8,6 +8,7 @@ enum IrohaConnectAccountProviderError: LocalizedError, Equatable {
     case rootMaterialUnavailable
     case accountMismatch
     case signingFailed
+    case signingDisabled
 
     var errorDescription: String? {
         switch self {
@@ -23,6 +24,8 @@ enum IrohaConnectAccountProviderError: LocalizedError, Equatable {
             return "The selected Taira account does not match this wallet's protected signing key."
         case .signingFailed:
             return "Fearless could not create the requested Iroha signature."
+        case .signingDisabled:
+            return "IrohaConnect signing is disabled in this version."
         }
     }
 }
@@ -46,18 +49,25 @@ final class KeychainIrohaConnectAccountProvider: IrohaConnectAccountProviding {
 
     private let descriptorLoader: () throws -> IrohaConnectAccountDescriptor
     private let materialLoader: () throws -> (IrohaConnectAccountDescriptor, Data)
+    private let policy: IrohaConnectReleasePolicy
 
-    init(materialLoader: @escaping () throws -> (IrohaConnectAccountDescriptor, Data)) {
+    init(
+        policy: IrohaConnectReleasePolicy = .production,
+        materialLoader: @escaping () throws -> (IrohaConnectAccountDescriptor, Data)
+    ) {
         descriptorLoader = { try materialLoader().0 }
         self.materialLoader = materialLoader
+        self.policy = policy
     }
 
     init(
+        policy: IrohaConnectReleasePolicy = .production,
         descriptorLoader: @escaping () throws -> IrohaConnectAccountDescriptor,
         materialLoader: @escaping () throws -> (IrohaConnectAccountDescriptor, Data)
     ) {
         self.descriptorLoader = descriptorLoader
         self.materialLoader = materialLoader
+        self.policy = policy
     }
 
     convenience init() {
@@ -72,6 +82,12 @@ final class KeychainIrohaConnectAccountProvider: IrohaConnectAccountProviding {
     }
 
     func sign(_ message: Data, for account: IrohaConnectAccountDescriptor) throws -> Data {
+        // Second layer behind the coordinator: refuse before any key material is
+        // loaded, so a disabled build can never produce an IrohaConnect signature.
+        guard policy.isEnabled else {
+            throw IrohaConnectAccountProviderError.signingDisabled
+        }
+
         var material = try loadMaterial()
         defer { material.privateKey.resetBytes(in: 0 ..< material.privateKey.count) }
 
