@@ -24,6 +24,7 @@ protocol WalletMainContainerViewOutput: AnyObject {
 protocol WalletMainContainerInteractorInput: AnyObject {
     func setup(with output: WalletMainContainerInteractorOutput)
     func walletConnect(uri: String) async throws
+    func acknowledge(_ notice: StoredWalletRecordsNotice)
 }
 
 protocol WalletMainContainerInteractorOutput: AnyObject {
@@ -33,6 +34,7 @@ protocol WalletMainContainerInteractorOutput: AnyObject {
     func didReceiveControllerAccountIssue(issue: ControllerAccountIssue, hasStashItem: Bool)
     func didReceiveStashAccountIssue(address: String)
     func didReceiveNftAvailability(isNftAvailable: Bool)
+    func didReceiveStoredWalletRecordsNotices(_ notices: [StoredWalletRecordsNotice])
 }
 
 protocol WalletMainContainerRouterInput: SheetAlertPresentable, ErrorPresentable, ApplicationStatusPresentable, AccountManagementPresentable, AccountScorePresentable {
@@ -65,6 +67,7 @@ protocol WalletMainContainerRouterInput: SheetAlertPresentable, ErrorPresentable
     )
 
     func showMainStaking(from view: WalletMainContainerViewInput?)
+    func showWalletDetails(from view: WalletMainContainerViewInput?, wallet: MetaAccountModel)
 }
 
 protocol WalletMainContainerModuleInput: AnyObject {}

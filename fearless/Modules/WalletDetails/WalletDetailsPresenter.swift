@@ -13,6 +13,8 @@ final class WalletDetailsPresenter {
 
     private var chains: [ChainModel] = []
     private var searchText: String?
+    /// Per-chain accounts the wallet keeps stored but does not use at the moment.
+    private var storedChainAccounts: [ChainAccountModel] = []
 
     init(
         interactor: WalletDetailsInteractorInputProtocol,
@@ -116,7 +118,9 @@ extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
         guard let address = chainAccount.account.toAddress() else {
             return
         }
+        let storedAccounts = storedAccountsByAddress(for: chainAccount.chain)
         let items: [ChainAction] = createActions(for: chainAccount.chain, address: address)
+            + accountSelectionActions(for: chainAccount, storedAddresses: storedAccounts.keys.sorted())
         let selectionCallback: ModalPickerSelectionCallback = { [weak self] selectedIndex in
             guard let self = self,
                   let view = self.view
@@ -167,6 +171,8 @@ extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
                 )
             case let .oklink(url: url):
                 self.wireframe.present(from: view, url: url)
+            case .useStoredAccount, .useWalletAccount:
+                self.confirmAccountSelection(for: action, storedAccounts: storedAccounts, chain: chainAccount.chain)
             }
         }
         wireframe.presentActions(
@@ -186,6 +192,11 @@ extension WalletDetailsPresenter: WalletDetailsInteractorOutputProtocol {
         flow = updatedFlow
         provideViewModel(chains: chains)
     }
+
+    func didReceive(storedChainAccounts: [ChainAccountModel]) {
+        self.storedChainAccounts = storedChainAccounts
+        provideViewModel(chains: chains)
+    }
 }
 
 private extension WalletDetailsPresenter {
@@ -195,6 +206,7 @@ private extension WalletDetailsPresenter {
             let viewModel = viewModelFactory.buildNormalViewModel(
                 flow: flow,
                 chains: chains,
+                chainsWithStoredAccounts: chains.filter { !storedAccountsByAddress(for: $0).isEmpty },
                 locale: selectedLocale,
                 searchText: searchText
             )
@@ -208,6 +220,89 @@ private extension WalletDetailsPresenter {
             )
             view?.didReceive(state: .export(viewModel: viewModel))
         }
+    }
+
+    /// The stored accounts the user can switch to on this chain, by the address each has there.
+    func storedAccountsByAddress(for chain: ChainModel) -> [String: ChainAccountModel] {
+        guard flow.actionsAvailable, !UniversalWalletChainAccountSupport.isUniversalWalletChain(chain.chainId) else {
+            return [:]
+        }
+
+        var accounts: [String: ChainAccountModel] = [:]
+        for storedAccount in storedChainAccounts {
+            if let address = flow.wallet.response(for: storedAccount, request: chain.accountRequest())?.toAddress() {
+                accounts[address] = storedAccount
+            }
+        }
+
+        return accounts
+    }
+
+    /// The address the wallet's own account has on this chain, if the wallet has one for it.
+    func walletAccountAddress(for chain: ChainModel) -> String? {
+        let withoutChainAccounts = flow.wallet.replacingChainAccounts([])
+        return withoutChainAccounts.fetch(for: chain.accountRequest())?.toAddress()
+    }
+
+    func accountSelectionActions(for chainAccount: ChainAccountInfo, storedAddresses: [String]) -> [ChainAction] {
+        var actions: [ChainAction] = storedAddresses.map { .useStoredAccount(address: $0) }
+
+        if
+            flow.actionsAvailable,
+            chainAccount.account.isChainAccount,
+            !UniversalWalletChainAccountSupport.isUniversalWalletChain(chainAccount.chain.chainId),
+            walletAccountAddress(for: chainAccount.chain) != nil {
+            actions.append(.useWalletAccount)
+        }
+
+        return actions
+    }
+
+    func confirmAccountSelection(
+        for action: ChainAction,
+        storedAccounts: [String: ChainAccountModel],
+        chain: ChainModel
+    ) {
+        switch action {
+        case let .useStoredAccount(storedAddress):
+            guard let storedAccount = storedAccounts[storedAddress] else {
+                return
+            }
+            confirmAccountSelection(
+                .chainAccount(accountId: storedAccount.accountId, publicKey: storedAccount.publicKey),
+                address: storedAddress,
+                chain: chain
+            )
+        case .useWalletAccount:
+            guard let walletAddress = walletAccountAddress(for: chain) else {
+                return
+            }
+            confirmAccountSelection(.walletAccount, address: walletAddress, chain: chain)
+        default:
+            break
+        }
+    }
+
+    /// Switching changes the address shown and used on the chain, so it is never done on one tap.
+    func confirmAccountSelection(_ selection: ChainAccountSelection, address: String, chain: ChainModel) {
+        let languages = selectedLocale.rLanguages
+        let confirmAction = SheetAlertPresentableAction(
+            title: R.string.localizable.walletChainAccountsSwitchConfirm(preferredLanguages: languages),
+            style: .pinkBackgroundWhiteText
+        ) { [weak self] in
+            self?.interactor.selectChainAccount(selection, chain: chain)
+        }
+        let viewModel = SheetAlertPresentableViewModel(
+            title: R.string.localizable.walletChainAccountsSwitchTitle(chain.name, preferredLanguages: languages),
+            message: R.string.localizable.walletChainAccountsSwitchMessage(
+                address, chain.name, preferredLanguages: languages
+            ),
+            actions: [confirmAction],
+            closeAction: R.string.localizable.commonCancel(preferredLanguages: languages),
+            icon: R.image.iconWarningBig()
+        )
+
+        wireframe.present(viewModel: viewModel, from: view)
     }
 
     func createActions(for chain: ChainModel, address: String) -> [ChainAction] {

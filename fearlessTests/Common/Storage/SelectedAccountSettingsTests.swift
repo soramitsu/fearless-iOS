@@ -309,7 +309,7 @@ class SelectedAccountSettingsTests: XCTestCase {
             AccountGenerator.generateMetaAccount(generatingChainAccounts: 1),
             identifier: "healthy-wallet"
         )
-        let corruptions = PersistedSupportedWalletCorruption.allCases
+        let corruptions = PersistedSupportedWalletCorruption.walletIdentityCases
         let corruptIdentifiers = corruptions.map {
             "corrupt-\($0.identifier)"
         }
@@ -491,6 +491,60 @@ class SelectedAccountSettingsTests: XCTestCase {
         )
     }
 
+    func testDamagedChainAccountRowKeepsItsWalletShownAndEveryStoredFieldUnchanged() throws {
+        let operationQueue = OperationQueue()
+        let facade = UserDataStorageTestFacade()
+        let settings = SelectedWalletSettings(
+            storageFacade: facade,
+            operationQueue: operationQueue
+        )
+        let corruptions = PersistedSupportedWalletCorruption.chainAccountRowCases
+        let identifiers = corruptions.map { "row-\($0.identifier)" }
+        let orders = Set(corruptions.indices.map { Int32($0 + 300) })
+
+        for (index, corruption) in corruptions.enumerated() {
+            try insertCorruptSupportedWallet(
+                identifier: identifiers[index],
+                corruption: corruption,
+                isSelected: index == 0,
+                order: Int32(index + 300),
+                in: facade,
+                using: operationQueue
+            )
+        }
+        let rowsBefore = try rawStoredWalletSnapshots(orders: orders, in: facade)
+
+        let projections = try execute(
+            facade.createRepository(mapper: AnyCoreDataMapper(MetaAccountSelectionMapper()))
+                .fetchAllOperation(with: RepositoryFetchOptions(includesProperties: true, includesSubentities: true)),
+            using: operationQueue
+        )
+        XCTAssertEqual(Set(projections.map(\.identifier)), Set(identifiers))
+        for projection in projections {
+            XCTAssertEqual(projection.recordState, .supported, projection.identifier)
+            XCTAssertEqual(projection.wallet?.chainAccounts, [], projection.identifier)
+            XCTAssertEqual(projection.chainAccountRecords?.unusable.count, 1, projection.identifier)
+        }
+
+        let repository = AccountRepositoryFactory(storageFacade: facade)
+            .createMetaAccountRepository(for: nil, sortDescriptors: [])
+        XCTAssertEqual(
+            Set(try execute(repository.fetchAllOperation(with: RepositoryFetchOptions()), using: operationQueue)
+                .map(\.identifier)),
+            Set(identifiers)
+        )
+        let selected = try XCTUnwrap(try setup(settings))
+        XCTAssertEqual(selected.identifier, identifiers[0])
+        XCTAssertEqual(settings.storeState, .ready)
+        XCTAssertEqual(try rawStoredWalletSnapshots(orders: orders, in: facade), rowsBefore)
+
+        // An ordinary save of the wallet succeeds and leaves the damaged row as it was.
+        let renamed = try save(selected.replacingName("Renamed"), in: settings)
+        XCTAssertEqual(renamed.name, "Renamed")
+        let after = try rawStoredWalletSnapshots(orders: orders, in: facade)
+        XCTAssertEqual(after.map(\.chainAccounts), rowsBefore.map(\.chainAccounts))
+    }
+
     func testCorruptOnlyStoreReportsUnavailableAndPreservesEveryStoredField() throws {
         let operationQueue = OperationQueue()
         let facade = UserDataStorageTestFacade()
@@ -501,9 +555,7 @@ class SelectedAccountSettingsTests: XCTestCase {
         let corruptions: [PersistedSupportedWalletCorruption] = [
             .malformedSubstrateAccountId,
             .emptyMetaId,
-            .whitespaceMetaId,
-            .emptyName,
-            .whitespaceName
+            .whitespaceMetaId
         ]
         let corruptOrders = Set(
             corruptions.indices.map { Int32($0 + 500) }
@@ -535,6 +587,150 @@ class SelectedAccountSettingsTests: XCTestCase {
             ),
             before
         )
+    }
+
+    func testBlankNamedWalletIsSupportedWithFallbackAndUnchangedRow() throws {
+        let fallback = MetaAccountMapper.localizedFallbackName()
+
+        for (index, storedName) in ["", " \n\t ", " "].enumerated() {
+            let operationQueue = OperationQueue()
+            let facade = UserDataStorageTestFacade()
+            let settings = SelectedWalletSettings(
+                storageFacade: facade,
+                operationQueue: operationQueue
+            )
+            let wallet = copyWallet(
+                AccountGenerator.generateMetaAccount(generatingChainAccounts: 1),
+                identifier: "blank-name-\(index)"
+            )
+            let order = Int32(index + 600)
+            try seed(
+                [ManagedMetaAccountModel(info: wallet, isSelected: true)],
+                in: facade,
+                using: operationQueue
+            )
+            try editStoredWallet(identifier: wallet.identifier, in: facade) {
+                $0.name = storedName
+                $0.order = order
+            }
+            let before = try rawStoredWalletSnapshots(orders: [order], in: facade)
+            let label = "stored name \(storedName.debugDescription)"
+
+            XCTAssertEqual(try setup(settings), wallet.replacingName(fallback), label)
+            XCTAssertEqual(settings.value?.name, fallback, label)
+            XCTAssertEqual(settings.storeState, .ready, label)
+            XCTAssertEqual(
+                try execute(
+                    AccountRepositoryFactory(storageFacade: facade)
+                        .createMetaAccountRepository(for: nil, sortDescriptors: [])
+                        .fetchAllOperation(with: RepositoryFetchOptions()),
+                    using: operationQueue
+                ),
+                [wallet.replacingName(fallback)],
+                label
+            )
+            XCTAssertEqual(try rawStoredWalletSnapshots(orders: [order], in: facade), before, label)
+            XCTAssertEqual(before.map(\.name), [storedName], label)
+        }
+    }
+
+    func testSelectionRepairOfBlankNamedWalletWritesOnlySelection() throws {
+        let operationQueue = OperationQueue()
+        let facade = UserDataStorageTestFacade()
+        let settings = SelectedWalletSettings(
+            storageFacade: facade,
+            operationQueue: operationQueue
+        )
+        let blankNamed = copyWallet(
+            AccountGenerator.generateMetaAccount(generatingChainAccounts: 1),
+            identifier: "blank-name-first"
+        )
+        let named = copyWallet(
+            AccountGenerator.generateMetaAccount(generatingChainAccounts: 1),
+            identifier: "named-second",
+            name: " Main "
+        )
+        try seed(
+            [
+                ManagedMetaAccountModel(info: blankNamed, isSelected: false, order: 1),
+                ManagedMetaAccountModel(info: named, isSelected: false, order: 2)
+            ],
+            in: facade,
+            using: operationQueue
+        )
+        try editStoredWallet(identifier: blankNamed.identifier, in: facade) {
+            $0.name = " "
+            $0.order = 700
+        }
+        try editStoredWallet(identifier: named.identifier, in: facade) { $0.order = 701 }
+        let before = try rawStoredWalletSnapshots(orders: [700, 701], in: facade)
+
+        let fallback = MetaAccountMapper.localizedFallbackName()
+        XCTAssertEqual(try setup(settings), blankNamed.replacingName(fallback))
+        XCTAssertEqual(settings.storeState, .ready)
+
+        let after = try rawStoredWalletSnapshots(orders: [700, 701], in: facade)
+        let expected = before.map { snapshot -> RawStoredWalletSnapshot in
+            var repaired = snapshot
+            repaired.isSelected = snapshot.metaId == blankNamed.identifier
+            return repaired
+        }
+        XCTAssertEqual(after, expected)
+        XCTAssertEqual(after.map(\.name).sorted { ($0 ?? "") < ($1 ?? "") }, [" ", " Main "])
+    }
+
+    func testRenameThroughSettingsKeepsBlankNameUntilChangedAndLegacyEthereumHalfUnchanged() throws {
+        let fallback = MetaAccountMapper.localizedFallbackName()
+        let operationQueue = OperationQueue()
+        let facade = UserDataStorageTestFacade()
+        let settings = SelectedWalletSettings(
+            storageFacade: facade,
+            operationQueue: operationQueue
+        )
+        let wallet = copyWallet(
+            AccountGenerator.generateMetaAccount(generatingChainAccounts: 1),
+            identifier: "blank-name-legacy-ethereum"
+        )
+        let storedAddress = try XCTUnwrap(wallet.ethereumAddress).toHex(includePrefix: true)
+        try seed(
+            [ManagedMetaAccountModel(info: wallet, isSelected: true)],
+            in: facade,
+            using: operationQueue
+        )
+        try editStoredWallet(identifier: wallet.identifier, in: facade) {
+            $0.name = "\n\t"
+            $0.ethereumAddress = storedAddress
+            $0.ethereumPublicKey = nil
+            $0.order = 900
+        }
+        let before = try XCTUnwrap(try rawStoredWalletSnapshots(orders: [900], in: facade).first)
+
+        let loaded = try XCTUnwrap(try setup(settings))
+        XCTAssertEqual(settings.storeState, .ready)
+        XCTAssertEqual(loaded.name, fallback)
+        XCTAssertEqual(loaded.ethereumAddress, wallet.ethereumAddress)
+        XCTAssertNil(loaded.ethereumPublicKey)
+
+        _ = try save(loaded.replacingIsBackuped(!loaded.hasBackup), in: settings)
+        let afterUnrelatedSave = try XCTUnwrap(
+            try rawStoredWalletSnapshots(orders: [900], in: facade).first
+        )
+        XCTAssertEqual(afterUnrelatedSave.name, "\n\t")
+        XCTAssertEqual(afterUnrelatedSave.hasBackup, !before.hasBackup)
+        XCTAssertEqual(afterUnrelatedSave.ethereumAddress, storedAddress)
+        XCTAssertNil(afterUnrelatedSave.ethereumPublicKey)
+
+        _ = try save(loaded.replacingName("Renamed"), in: settings)
+        let afterRename = try XCTUnwrap(try rawStoredWalletSnapshots(orders: [900], in: facade).first)
+        XCTAssertEqual(afterRename.name, "Renamed")
+        XCTAssertEqual(afterRename.ethereumAddress, storedAddress)
+        XCTAssertNil(afterRename.ethereumPublicKey)
+
+        let reloadedSettings = SelectedWalletSettings(
+            storageFacade: facade,
+            operationQueue: operationQueue
+        )
+        XCTAssertEqual(try setup(reloadedSettings)?.name, "Renamed")
     }
 
     func testStructurallyValidUnsupportedWalletKeepsUnsupportedOnlyWithCorruptSibling() throws {
@@ -980,7 +1176,7 @@ class SelectedAccountSettingsTests: XCTestCase {
         )
         try insertCorruptSupportedWallet(
             identifier: "c-corrupt-inside",
-            corruption: .shortChainPublicKey,
+            corruption: .shortSubstratePublicKey,
             isSelected: false,
             order: 801,
             in: facade,
@@ -988,7 +1184,7 @@ class SelectedAccountSettingsTests: XCTestCase {
         )
         try insertCorruptSupportedWallet(
             identifier: "f-corrupt-after",
-            corruption: .emptyName,
+            corruption: .shortEthereumAddress,
             isSelected: false,
             order: 802,
             in: facade,
@@ -2205,7 +2401,7 @@ class SelectedAccountSettingsTests: XCTestCase {
             )
             entity.isSelected = true
             entity.order = 900
-            entity.name = ""
+            entity.ethereumAddress = corruptEthereumAddress
             let child = try XCTUnwrap(
                 entity.chainAccounts?.allObjects.first as? CDChainAccount
             )
@@ -2228,7 +2424,7 @@ class SelectedAccountSettingsTests: XCTestCase {
             )
             duplicateEntity.isSelected = true
             duplicateEntity.order = 899
-            duplicateEntity.name = ""
+            duplicateEntity.ethereumAddress = corruptEthereumAddress
             let duplicateChild = try XCTUnwrap(
                 duplicateEntity.chainAccounts?.allObjects.first as? CDChainAccount
             )
@@ -2407,7 +2603,7 @@ class SelectedAccountSettingsTests: XCTestCase {
                 transitionWallet.identifier
             )
             let entity = try XCTUnwrap(context.fetch(request).first)
-            entity.name = " \n\t "
+            entity.ethereumAddress = corruptEthereumAddress
             try context.save()
         }
         wait(
@@ -2423,6 +2619,7 @@ class SelectedAccountSettingsTests: XCTestCase {
             )
             let entity = try XCTUnwrap(context.fetch(request).first)
             entity.name = restoredName
+            entity.ethereumAddress = transitionWallet.ethereumAddress?.toHex()
             try context.save()
         }
         wait(
@@ -2440,12 +2637,10 @@ class SelectedAccountSettingsTests: XCTestCase {
             )
             let entity = try XCTUnwrap(
                 context.fetch(request).first {
-                    ($0.name ?? "").trimmingCharacters(
-                        in: .whitespacesAndNewlines
-                    ).isEmpty
+                    $0.ethereumAddress == corruptEthereumAddress
                 }
             )
-            entity.name = " \n\t "
+            entity.name = "Provider Duplicate Still Corrupt Wallet"
             try context.save()
             context.delete(entity)
             try context.save()
@@ -2465,7 +2660,7 @@ class SelectedAccountSettingsTests: XCTestCase {
             )
             entity.isSelected = true
             entity.order = 901
-            entity.name = ""
+            entity.ethereumAddress = corruptEthereumAddress
             let child = try XCTUnwrap(
                 entity.chainAccounts?.allObjects.first as? CDChainAccount
             )
@@ -2473,7 +2668,7 @@ class SelectedAccountSettingsTests: XCTestCase {
             try context.save()
 
             // Exercise an update notification for the same still-corrupt matching row.
-            entity.name = " \n\t "
+            entity.name = "Inserted Still Corrupt Wallet"
             try context.save()
 
             // A corrupt duplicate was never tracked as valid, so its raw identifier
@@ -2551,7 +2746,7 @@ class SelectedAccountSettingsTests: XCTestCase {
         }
         wait(for: [startExpectation], timeout: Constants.defaultExpectationDuration)
 
-        func updateWalletName(_ name: String) throws {
+        func updateWalletName(_ name: String, corrupt: Bool = false) throws {
             try performCoreData(in: facade) { context in
                 let request = NSFetchRequest<CDMetaAccount>(entityName: "CDMetaAccount")
                 request.predicate = NSPredicate(
@@ -2561,6 +2756,9 @@ class SelectedAccountSettingsTests: XCTestCase {
                 )
                 let entity = try XCTUnwrap(context.fetch(request).first)
                 entity.name = name
+                entity.ethereumAddress = corrupt
+                    ? corruptEthereumAddress
+                    : wallet.ethereumAddress?.toHex()
                 try context.save()
             }
             processingQueue.sync {}
@@ -2568,7 +2766,7 @@ class SelectedAccountSettingsTests: XCTestCase {
 
         // Reconcile the exact activation race: valid -> corrupt -> valid completes
         // after start but before RobinHood asynchronously registers its observer.
-        try updateWalletName(" \n\t ")
+        try updateWalletName("Observer Gap Wallet Corrupt", corrupt: true)
         let restoredName = "Observer Gap Wallet Restored"
         try updateWalletName(restoredName)
 
@@ -2652,7 +2850,7 @@ class SelectedAccountSettingsTests: XCTestCase {
         // callback is already in flight when the provider loses its last user.
         // Removal remains asynchronous, and the repair mutation happens without
         // draining that removal first.
-        try updateWalletName("")
+        try updateWalletName("Observer Gap Wallet Corrupt Again", corrupt: true)
         observable.removeObserver(teardownObserver)
         let resubscribedName = "Observer Gap Wallet Resubscribed"
         try updateWalletName(resubscribedName)
@@ -2830,7 +3028,7 @@ class SelectedAccountSettingsTests: XCTestCase {
             )
             entity.isSelected = true
             entity.order = 900
-            entity.name = ""
+            entity.ethereumAddress = corruptEthereumAddress
             try context.save()
         }
 
@@ -2887,14 +3085,11 @@ class SelectedAccountSettingsTests: XCTestCase {
                     entities.first { $0.name == oldName }
                 )
                 let corruptEntity = try XCTUnwrap(
-                    entities.first {
-                        ($0.name ?? "").trimmingCharacters(
-                            in: .whitespacesAndNewlines
-                        ).isEmpty
-                    }
+                    entities.first { $0.name == newName }
                 )
-                healthyEntity.name = ""
-                corruptEntity.name = newName
+                XCTAssertEqual(corruptEntity.ethereumAddress, corruptEthereumAddress)
+                corruptEntity.ethereumAddress = healthyEntity.ethereumAddress
+                healthyEntity.ethereumAddress = corruptEthereumAddress
                 try context.save()
             }
         }
@@ -3205,7 +3400,7 @@ class SelectedAccountSettingsTests: XCTestCase {
         }
     }
 
-    func testPersistedDuplicateAndUniversalAliasChainAccountsAreAlwaysQuarantinedWithoutMutation() throws {
+    func testPersistedDuplicateAndUniversalAliasChainAccountsKeepTheWalletAndUseOneAccountWithoutMutation() throws {
         typealias ChildSpec = (chainId: String, marker: UInt8)
         typealias Fixture = (identifier: String, children: [ChildSpec])
 
@@ -3292,27 +3487,29 @@ class SelectedAccountSettingsTests: XCTestCase {
             in: facade
         )
         let fixtureIdentifiers = Set(fixtures.map(\.identifier))
-        let mappingStates = try performCoreData(in: facade) { context in
+        // IK-11: several rows for one network are a row problem, never a wallet problem.
+        // Every wallet maps, one account per network is used whatever the stored row
+        // order, and the other rows are kept: offered for an ordinary network, reported
+        // for a network whose account the app derives itself.
+        let mappedChainAccounts = try performCoreData(in: facade) { context in
             let request = NSFetchRequest<CDMetaAccount>(entityName: "CDMetaAccount")
             request.predicate = NSPredicate(
                 format: "%K IN %@",
                 #keyPath(CDMetaAccount.metaId),
                 Array(fixtureIdentifiers)
             )
-            return try context.fetch(request).reduce(into: [String: Bool]()) {
+            return try context.fetch(request).reduce(into: [String: Set<ChainAccountModel>]()) {
                 result,
                 entity in
-                let identifier = try XCTUnwrap(entity.metaId)
-                do {
-                    _ = try MetaAccountMapper().transform(entity: entity)
-                    result[identifier] = false
-                } catch MetaAccountMapperError.invalidWalletRecord {
-                    result[identifier] = true
-                }
+                result[try XCTUnwrap(entity.metaId)] = try MetaAccountMapper().transform(entity: entity).chainAccounts
             }
         }
-        XCTAssertEqual(Set(mappingStates.keys), fixtureIdentifiers)
-        XCTAssertTrue(mappingStates.values.allSatisfy { $0 })
+        XCTAssertEqual(Set(mappedChainAccounts.keys), fixtureIdentifiers)
+        XCTAssertTrue(mappedChainAccounts.values.allSatisfy { $0.count == 1 })
+        for fixture in fixtures where fixture.identifier.hasSuffix("-forward") {
+            let reverse = fixture.identifier.replacingOccurrences(of: "-forward", with: "-reverse")
+            XCTAssertEqual(mappedChainAccounts[fixture.identifier], mappedChainAccounts[reverse], fixture.identifier)
+        }
 
         let projectionRepository = facade.createRepository(
             mapper: AnyCoreDataMapper(MetaAccountSelectionMapper())
@@ -3330,8 +3527,17 @@ class SelectedAccountSettingsTests: XCTestCase {
             fixtureIdentifiers.contains($0.identifier)
         }
         XCTAssertEqual(duplicateProjections.count, fixtures.count)
-        XCTAssertTrue(duplicateProjections.allSatisfy { $0.recordState == .corrupt })
-        XCTAssertTrue(duplicateProjections.allSatisfy { $0.wallet == nil })
+        XCTAssertTrue(duplicateProjections.allSatisfy { $0.recordState == .supported })
+        for projection in duplicateProjections {
+            let records = try XCTUnwrap(projection.chainAccountRecords, projection.identifier)
+            if projection.identifier.hasPrefix("duplicate-exact") {
+                XCTAssertEqual(records.alternatives.count, 1, projection.identifier)
+                XCTAssertEqual(records.unusable, [], projection.identifier)
+            } else {
+                XCTAssertEqual(records.alternatives, [], projection.identifier)
+                XCTAssertEqual(records.unusable.map(\.issue), [.duplicateDerivedAccount], projection.identifier)
+            }
+        }
 
         let tolerantRepository = AccountRepositoryFactory(storageFacade: facade)
             .createMetaAccountRepository(for: nil, sortDescriptors: [])
@@ -3344,8 +3550,8 @@ class SelectedAccountSettingsTests: XCTestCase {
                     )
                 ),
                 using: operationQueue
-            ).map(\.identifier),
-            [healthyWallet.identifier]
+            ).map(\.identifier).sorted(),
+            ([healthyWallet.identifier] + fixtures.map(\.identifier)).sorted()
         )
         XCTAssertEqual(
             try rawStoredWalletSnapshots(orders: fixtureOrders, in: facade),
@@ -3616,10 +3822,6 @@ class SelectedAccountSettingsTests: XCTestCase {
                 storedWallet.metaId = " \n\t "
             case .paddedMetaId:
                 storedWallet.metaId = " \(identifier) "
-            case .emptyName:
-                storedWallet.name = ""
-            case .whitespaceName:
-                storedWallet.name = " \n\t "
             }
 
             try context.save()
@@ -3740,6 +3942,24 @@ class SelectedAccountSettingsTests: XCTestCase {
         }
     }
 
+    /// Writes stored columns directly, as an earlier release could have left them.
+    private func editStoredWallet(
+        identifier: String,
+        in facade: UserDataStorageTestFacade,
+        _ edit: @escaping (CDMetaAccount) -> Void
+    ) throws {
+        try performCoreData(in: facade) { context in
+            let request = NSFetchRequest<CDMetaAccount>(entityName: "CDMetaAccount")
+            request.predicate = NSPredicate(
+                format: "%K == %@",
+                #keyPath(CDMetaAccount.metaId),
+                identifier
+            )
+            try edit(XCTUnwrap(context.fetch(request).first))
+            try context.save()
+        }
+    }
+
     private func setRawWalletOrder(
         identifier: String,
         order: Int32,
@@ -3816,6 +4036,11 @@ class SelectedAccountSettingsTests: XCTestCase {
     }
 }
 
+/// A stored Ethereum address that the wallet mapper rejects. Observable tests use it to
+/// toggle a row's validity; blank names no longer work for that because legacy wallets
+/// with blank names are shown under a fallback name.
+private let corruptEthereumAddress = "not-hex"
+
 private struct WalletCorruptionTestFixtureError: Error, CustomStringConvertible {
     let message: String
 
@@ -3827,6 +4052,27 @@ private struct WalletCorruptionTestFixtureError: Error, CustomStringConvertible 
 /// Corruptions that the current Core Data model can persist. Required-field `nil` cases are
 /// exercised directly against unsaved entities in `MetaAccountMapperTests`.
 private enum PersistedSupportedWalletCorruption: CaseIterable {
+    /// Corruptions of the wallet's own identity. A damaged per-chain account row is a row
+    /// problem, not a wallet problem (IK-11): the row is skipped and the wallet stays shown.
+    static var walletIdentityCases: [PersistedSupportedWalletCorruption] {
+        allCases.filter { !$0.affectsOnlyChainAccountRow }
+    }
+
+    static var chainAccountRowCases: [PersistedSupportedWalletCorruption] {
+        allCases.filter(\.affectsOnlyChainAccountRow)
+    }
+
+    var affectsOnlyChainAccountRow: Bool {
+        switch self {
+        case .emptyChainAccountId, .malformedChainAccountId, .emptyChainId, .whitespaceChainId,
+             .paddedChainId, .emptyChainPublicKey, .shortChainPublicKey,
+             .ecdsaWithWrongChainPublicKeyLength, .invalidChainCryptoType:
+            return true
+        default:
+            return false
+        }
+    }
+
     case malformedSubstrateAccountId
     case shortSubstrateAccountId
     case emptySubstratePublicKey
@@ -3848,8 +4094,6 @@ private enum PersistedSupportedWalletCorruption: CaseIterable {
     case emptyMetaId
     case whitespaceMetaId
     case paddedMetaId
-    case emptyName
-    case whitespaceName
 
     var identifier: String {
         switch self {
@@ -3895,10 +4139,6 @@ private enum PersistedSupportedWalletCorruption: CaseIterable {
             return "whitespace-meta-id"
         case .paddedMetaId:
             return "padded-meta-id"
-        case .emptyName:
-            return "empty-name"
-        case .whitespaceName:
-            return "whitespace-name"
         }
     }
 }
@@ -3907,7 +4147,7 @@ private struct RawStoredWalletSnapshot: Equatable {
     let objectIdentifier: String
     let metaId: String?
     let name: String?
-    let isSelected: Bool
+    var isSelected: Bool
     let order: Int32
     let substrateAccountId: String?
     let substratePublicKey: Data?

@@ -169,8 +169,11 @@ extension AccountFetching {
                         }
 
                         for chainAccount in meta.chainAccounts {
+                            // A 20-byte Ethereum account has no address on a Substrate chain,
+                            // and a Substrate account has none on an Ethereum chain.
                             guard
                                 chainAccount.chainId != chain.chainId,
+                                chainAccount.ethereumBased == chain.isEthereumBased,
                                 !UniversalWalletChainAccountSupport.isUniversalWalletChain(chainAccount.chainId)
                             else {
                                 continue

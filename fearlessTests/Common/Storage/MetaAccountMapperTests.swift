@@ -513,7 +513,7 @@ class MetaAccountMapperTests: XCTestCase {
         XCTAssertTrue(didRejectPartialTon)
     }
 
-    func testNonPersistableNilRequiredFieldsAreQuarantinedByMappersWithoutSaving() throws {
+    func testNonPersistableNilRequiredFieldsQuarantineTheWalletOrSkipTheRowWithoutSaving() throws {
         let facade = UserDataStorageTestFacade()
         let callbackExpectation = expectation(
             description: "unsaved required-field corruptions are mapped"
@@ -610,6 +610,8 @@ class MetaAccountMapperTests: XCTestCase {
                     observations.append(
                         NonPersistableCorruptionObservation(
                             identifier: corruption.identifier,
+                            affectsOnlyChainAccountRow: corruption.affectsOnlyChainAccountRow,
+                            skippedRowIssues: projection.chainAccountRecords?.unusable.map(\.issue) ?? [],
                             coreDataRejectsInsert: coreDataRejectsInsert,
                             directMapperRejectsAsInvalid: directMapperRejectsAsInvalid,
                             recordState: projection.recordState,
@@ -648,15 +650,179 @@ class MetaAccountMapperTests: XCTestCase {
             NonPersistableSupportedWalletCorruption.allCases.map(\.identifier)
         )
         XCTAssertTrue(observations.allSatisfy(\.coreDataRejectsInsert))
-        XCTAssertTrue(observations.allSatisfy(\.directMapperRejectsAsInvalid))
-        XCTAssertTrue(observations.allSatisfy { $0.recordState == .corrupt })
-        XCTAssertTrue(observations.allSatisfy { !$0.hasProjectedWallet })
-        XCTAssertTrue(observations.allSatisfy { !$0.allowsStoredRecordUpdates })
+
+        let walletCorruptions = observations.filter { !$0.affectsOnlyChainAccountRow }
+        XCTAssertFalse(walletCorruptions.isEmpty)
+        XCTAssertTrue(walletCorruptions.allSatisfy(\.directMapperRejectsAsInvalid))
+        XCTAssertTrue(walletCorruptions.allSatisfy { $0.recordState == .corrupt })
+        XCTAssertTrue(walletCorruptions.allSatisfy { !$0.hasProjectedWallet })
+        XCTAssertTrue(walletCorruptions.allSatisfy { !$0.allowsStoredRecordUpdates })
         XCTAssertTrue(
-            observations.allSatisfy { !$0.replacementUpdatesWalletPayload }
+            walletCorruptions.allSatisfy { !$0.replacementUpdatesWalletPayload }
         )
         XCTAssertTrue(
-            observations.allSatisfy { !$0.replacementUpdatesSelection }
+            walletCorruptions.allSatisfy { !$0.replacementUpdatesSelection }
+        )
+
+        // A per-chain row without a required field is skipped and reported on its own.
+        let rowCorruptions = observations.filter(\.affectsOnlyChainAccountRow)
+        XCTAssertFalse(rowCorruptions.isEmpty)
+        XCTAssertTrue(rowCorruptions.allSatisfy { !$0.directMapperRejectsAsInvalid })
+        XCTAssertTrue(rowCorruptions.allSatisfy { $0.recordState == .supported })
+        XCTAssertTrue(rowCorruptions.allSatisfy(\.hasProjectedWallet))
+        XCTAssertTrue(rowCorruptions.allSatisfy { $0.skippedRowIssues == [.missingField] })
+    }
+
+    func testBlankStoredNamesMapToLocalizedFallbackWithoutWritingTheRow() throws {
+        XCTAssertEqual(
+            R.string.localizable.walletNameUnnamed(preferredLanguages: ["en"]),
+            "Unnamed wallet"
+        )
+        XCTAssertEqual(
+            R.string.localizable.walletNameUnnamed(preferredLanguages: ["ja"]),
+            "名前のないウォレット"
+        )
+        let fallback = MetaAccountMapper.localizedFallbackName()
+        XCTAssertFalse(fallback.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+        for storedName in [" ", "\n\t", ""] {
+            let facade = UserDataStorageTestFacade()
+            let wallet = AccountGenerator.generateMetaAccount(generatingChainAccounts: 1)
+            try seedStoredWallet(wallet, in: facade) { $0.name = storedName }
+
+            let observation = try performCoreData(in: facade) { context in
+                let entity = try self.storedWallet(wallet.metaId, in: context)
+                let mapped = try MetaAccountMapper().transform(entity: entity)
+                let injected = try MetaAccountMapper(fallbackName: { "Injected fallback" })
+                    .transform(entity: entity)
+                let projection = try MetaAccountSelectionMapper().transform(entity: entity)
+
+                return (
+                    mapped: mapped,
+                    injectedName: injected.name,
+                    recordState: projection.recordState,
+                    projectedName: projection.wallet?.name,
+                    storedName: entity.name,
+                    hasChanges: context.hasChanges
+                )
+            }
+
+            let label = "stored name \(storedName.debugDescription)"
+            XCTAssertEqual(observation.mapped, wallet.replacingName(fallback), label)
+            XCTAssertEqual(observation.injectedName, "Injected fallback", label)
+            XCTAssertEqual(observation.recordState, .supported, label)
+            XCTAssertEqual(observation.projectedName, fallback, label)
+            XCTAssertEqual(observation.storedName, storedName, label)
+            XCTAssertFalse(observation.hasChanges, label)
+            XCTAssertEqual(try storedFields(wallet.metaId, in: facade).name, storedName, label)
+        }
+    }
+
+    func testPaddedStoredNameIsKeptVerbatim() throws {
+        let facade = UserDataStorageTestFacade()
+        let wallet = AccountGenerator.generateMetaAccount(generatingChainAccounts: 1)
+        try seedStoredWallet(wallet, in: facade) { $0.name = " Main " }
+
+        let mapped = try XCTUnwrap(try fetchWallets(in: facade).first)
+
+        XCTAssertEqual(mapped.name, " Main ")
+        XCTAssertEqual(try storedFields(wallet.metaId, in: facade).name, " Main ")
+    }
+
+    func testBlankNamedWalletKeepsStoredNameOnUnrelatedSaveAndPersistsRename() throws {
+        let facade = UserDataStorageTestFacade()
+        let wallet = AccountGenerator.generateMetaAccount(generatingChainAccounts: 1)
+        try seedStoredWallet(wallet, in: facade) { $0.name = " " }
+        let mapped = try XCTUnwrap(try fetchWallets(in: facade).first)
+        XCTAssertEqual(mapped.name, MetaAccountMapper.localizedFallbackName())
+
+        // Saving the presented fallback back must not pin one language into the record.
+        try saveWallet(mapped.replacingIsBackuped(!mapped.hasBackup), in: facade)
+
+        XCTAssertEqual(
+            try storedFields(wallet.metaId, in: facade),
+            StoredWalletFields(
+                name: " ",
+                ethereumAddress: wallet.ethereumAddress?.toHex(),
+                ethereumPublicKey: wallet.ethereumPublicKey,
+                hasBackup: !wallet.hasBackup
+            )
+        )
+
+        try saveWallet(mapped.replacingName("Renamed"), in: facade)
+
+        XCTAssertEqual(try storedFields(wallet.metaId, in: facade).name, "Renamed")
+        XCTAssertEqual(try fetchWallets(in: facade).map(\.name), ["Renamed"])
+    }
+
+    func testLegacyPartialEthereumPairStaysSaveableWithoutChangingStoredFields() throws {
+        for keepsPublicKey in [true, false] {
+            let facade = UserDataStorageTestFacade()
+            let wallet = AccountGenerator.generateMetaAccount(generatingChainAccounts: 1)
+            let storedAddress = try XCTUnwrap(wallet.ethereumAddress).toHex(includePrefix: true)
+            try seedStoredWallet(wallet, in: facade) { entity in
+                if keepsPublicKey {
+                    entity.ethereumAddress = nil
+                } else {
+                    // A prefixed address proves that the stored bytes are not re-encoded.
+                    entity.ethereumAddress = storedAddress
+                    entity.ethereumPublicKey = nil
+                }
+            }
+            let before = try storedFields(wallet.metaId, in: facade)
+
+            let mapped = try XCTUnwrap(try fetchWallets(in: facade).first)
+            XCTAssertEqual(mapped.ethereumAddress, keepsPublicKey ? nil : wallet.ethereumAddress)
+            XCTAssertEqual(mapped.ethereumPublicKey, keepsPublicKey ? wallet.ethereumPublicKey : nil)
+
+            try saveWallet(mapped.replacingName("Renamed legacy"), in: facade)
+
+            let after = try storedFields(wallet.metaId, in: facade)
+            XCTAssertEqual(after.name, "Renamed legacy")
+            XCTAssertEqual(after.ethereumAddress, before.ethereumAddress)
+            XCTAssertEqual(after.ethereumPublicKey, before.ethereumPublicKey)
+            XCTAssertEqual(
+                try fetchWallets(in: facade),
+                [mapped.replacingName("Renamed legacy")]
+            )
+        }
+    }
+
+    func testSaveRejectsNewOrChangedPartialEthereumPairWithoutMutatingStore() throws {
+        let facade = UserDataStorageTestFacade()
+        let complete = AccountGenerator.generateMetaAccount(generatingChainAccounts: 1)
+        let legacy = AccountGenerator.generateMetaAccount(generatingChainAccounts: 1)
+        try seedStoredWallet(complete, in: facade)
+        try seedStoredWallet(legacy, in: facade) { $0.ethereumAddress = nil }
+        let completeBefore = try storedFields(complete.metaId, in: facade)
+        let legacyBefore = try storedFields(legacy.metaId, in: facade)
+        let storedLegacy = legacy.replacingEthereumAddress(nil)
+        let otherPublicKey = Data(repeating: 0x5A, count: 33)
+
+        let newWallet = AccountGenerator.generateMetaAccount()
+        let rejectedSaves: [(String, MetaAccountModel)] = [
+            ("complete record loses its address", complete.replacingEthereumAddress(nil)),
+            ("complete record loses its public key", complete.replacingEthereumPublicKey(nil)),
+            ("new wallet with only a public key", newWallet.replacingEthereumAddress(nil)),
+            ("new wallet with only an address", newWallet.replacingEthereumPublicKey(nil)),
+            ("partial record changes its public key", storedLegacy.replacingEthereumPublicKey(otherPublicKey)),
+            (
+                "partial record swaps to the other half",
+                storedLegacy.replacingEthereumAddress(legacy.ethereumAddress).replacingEthereumPublicKey(nil)
+            )
+        ]
+
+        for (label, model) in rejectedSaves {
+            XCTAssertThrowsError(try saveWallet(model.replacingName("Rejected"), in: facade), label) { error in
+                XCTAssertEqual(error as? MetaAccountMapperError, .invalidWalletRecord, label)
+            }
+        }
+
+        XCTAssertEqual(try storedFields(complete.metaId, in: facade), completeBefore)
+        XCTAssertEqual(try storedFields(legacy.metaId, in: facade), legacyBefore)
+        XCTAssertEqual(
+            try Set(fetchWallets(in: facade).map(\.metaId)),
+            [complete.metaId, legacy.metaId]
         )
     }
 
@@ -742,6 +908,90 @@ class MetaAccountMapperTests: XCTestCase {
                 )
             }
         }
+    }
+
+    private func seedStoredWallet(
+        _ wallet: MetaAccountModel,
+        in facade: UserDataStorageTestFacade,
+        rawEdit: @escaping (CDMetaAccount) -> Void = { _ in }
+    ) throws {
+        try saveWallet(wallet, in: facade)
+        try performCoreData(in: facade) { context in
+            try rawEdit(self.storedWallet(wallet.metaId, in: context))
+            try context.save()
+        }
+    }
+
+    private func saveWallet(_ wallet: MetaAccountModel, in facade: UserDataStorageTestFacade) throws {
+        let queue = OperationQueue()
+        let repository = facade.createRepository(mapper: AnyCoreDataMapper(ManagedMetaAccountMapper()))
+        let save = repository.saveOperation(
+            { [ManagedMetaAccountModel(info: wallet, isSelected: false)] }, { [] }
+        )
+        queue.addOperations([save], waitUntilFinished: true)
+        _ = try XCTUnwrap(save.result).get()
+    }
+
+    private func fetchWallets(in facade: UserDataStorageTestFacade) throws -> [MetaAccountModel] {
+        let queue = OperationQueue()
+        let repository = facade.createRepository(mapper: AnyCoreDataMapper(ManagedMetaAccountMapper()))
+        let fetch = repository.fetchAllOperation(with: RepositoryFetchOptions(
+            includesProperties: true, includesSubentities: true
+        ))
+        queue.addOperations([fetch], waitUntilFinished: true)
+        return try XCTUnwrap(fetch.result).get().map(\.info)
+    }
+
+    private func storedFields(
+        _ metaId: String, in facade: UserDataStorageTestFacade
+    ) throws -> StoredWalletFields {
+        try performCoreData(in: facade) { context in
+            let entity = try self.storedWallet(metaId, in: context)
+            return StoredWalletFields(
+                name: entity.name,
+                ethereumAddress: entity.ethereumAddress,
+                ethereumPublicKey: entity.ethereumPublicKey,
+                hasBackup: entity.hasBackup
+            )
+        }
+    }
+
+    private func storedWallet(_ metaId: String, in context: NSManagedObjectContext) throws -> CDMetaAccount {
+        let request = NSFetchRequest<CDMetaAccount>(entityName: "CDMetaAccount")
+        request.predicate = NSPredicate(format: "%K == %@", #keyPath(CDMetaAccount.metaId), metaId)
+        guard let entity = try context.fetch(request).first else {
+            throw MetaAccountMapperTestFixtureError(message: "Stored wallet \(metaId) was not found")
+        }
+        return entity
+    }
+
+    private func performCoreData<T>(
+        in facade: UserDataStorageTestFacade,
+        _ body: @escaping (NSManagedObjectContext) throws -> T
+    ) throws -> T {
+        let completed = expectation(description: "Core Data operation completes")
+        var result: Result<T, Error>?
+
+        facade.databaseService.performAsync { context, error in
+            defer { completed.fulfill() }
+            do {
+                if let error {
+                    throw error
+                }
+                guard let context else {
+                    throw MetaAccountMapperTestFixtureError(message: "Core Data setup returned no context")
+                }
+                result = try .success(body(context))
+            } catch {
+                result = .failure(error)
+            }
+        }
+
+        wait(for: [completed], timeout: Constants.defaultExpectationDuration)
+        guard let result else {
+            throw MetaAccountMapperTestFixtureError(message: "Core Data callback produced no result")
+        }
+        return try result.get()
     }
 
     private func makeMetaAccountWithThrowingChainAccountRelationship()
@@ -877,6 +1127,16 @@ private enum NonPersistableSupportedWalletCorruption: CaseIterable {
     case missingChildChainId
     case missingChildPublicKey
 
+    /// A per-chain row problem costs only that row (IK-11); the wallet stays shown.
+    var affectsOnlyChainAccountRow: Bool {
+        switch self {
+        case .missingChildAccountId, .missingChildChainId, .missingChildPublicKey:
+            return true
+        case .missingMetaId, .missingName:
+            return false
+        }
+    }
+
     var identifier: String {
         switch self {
         case .missingMetaId:
@@ -895,6 +1155,8 @@ private enum NonPersistableSupportedWalletCorruption: CaseIterable {
 
 private struct NonPersistableCorruptionObservation {
     let identifier: String
+    let affectsOnlyChainAccountRow: Bool
+    let skippedRowIssues: [StoredChainAccountIssue]
     let coreDataRejectsInsert: Bool
     let directMapperRejectsAsInvalid: Bool
     let recordState: MetaAccountSelectionRecordState
@@ -902,6 +1164,13 @@ private struct NonPersistableCorruptionObservation {
     let allowsStoredRecordUpdates: Bool
     let replacementUpdatesWalletPayload: Bool
     let replacementUpdatesSelection: Bool
+}
+
+private struct StoredWalletFields: Equatable {
+    let name: String?
+    let ethereumAddress: String?
+    let ethereumPublicKey: Data?
+    let hasBackup: Bool
 }
 
 private struct MetaAccountMapperTestFixtureError: Error, CustomStringConvertible {

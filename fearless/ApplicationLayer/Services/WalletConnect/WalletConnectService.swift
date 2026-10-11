@@ -2,6 +2,7 @@ import Foundation
 import SoraFoundation
 import Combine
 import WalletConnectSign
+import WalletConnectRelay
 import ReownWalletKit
 #if canImport(FearlessKeys)
     import FearlessKeys
@@ -12,6 +13,7 @@ protocol WalletConnectService: ApplicationServiceProtocol {
     func connect(uri: String) async throws
     func disconnect(topic: String) async throws
     func getSessions() -> [Session]
+    func legacySessionsNeedingReconnect() -> [WalletConnectLegacySession]
 
     func submit(proposalDecision: WalletConnectProposalDecision) async throws
     func submit(signDecision: WalletConnectSignDecision) async throws
@@ -51,10 +53,14 @@ enum WalletConnectGroupIdentifierResolver {
 final class WalletConnectServiceImpl: WalletConnectService {
     static let shared = WalletConnectServiceImpl()
 
+    private let socketFactory: WebSocketFactory
     private var listeners: [WeakWrapper] = []
     private var cancellablesBag = Set<AnyCancellable>()
+    private var legacyStorageMigrator: WalletConnectLegacyStorageMigrator?
 
-    private init() {}
+    init(socketFactory: WebSocketFactory = WalletConnectSocketFactory()) {
+        self.socketFactory = socketFactory
+    }
 
     // MARK: - ApplicationServiceProtocol
 
@@ -70,6 +76,12 @@ final class WalletConnectServiceImpl: WalletConnectService {
             return
         }
 
+        // The SDK moves storage left outside the app group by earlier releases into the group once its stores
+        // are created below; remember the legacy sessions before that happens.
+        let legacyStorageMigrator = WalletConnectLegacyStorageMigrator(groupIdentifier: groupIdentifier)
+        legacyStorageMigrator.recordLegacySessionsIfNeeded()
+        self.legacyStorageMigrator = legacyStorageMigrator
+
         #if canImport(FearlessKeys)
             #if F_DEV
                 let projectId = WalletConnectDebug.projectId
@@ -82,13 +94,14 @@ final class WalletConnectServiceImpl: WalletConnectService {
         Networking.configure(
             groupIdentifier: groupIdentifier,
             projectId: projectId,
-            socketFactory: WalletConnectSocketFactory()
+            socketFactory: socketFactory
         )
         WalletKit.configure(
             metadata: AppMetadata.createFearlessMetadata(),
             crypto: DefaultCryptoProvider()
         )
         setupSubscription()
+        legacyStorageMigrator.logContinuity(activeTopics: Set(getSessions().map(\.topic)))
     }
 
     func throttle() {
@@ -123,6 +136,16 @@ final class WalletConnectServiceImpl: WalletConnectService {
 
     func getSessions() -> [Session] {
         WalletKit.instance.getSessions()
+    }
+
+    func legacySessionsNeedingReconnect() -> [WalletConnectLegacySession] {
+        guard let legacyStorageMigrator = legacyStorageMigrator else {
+            return []
+        }
+
+        return legacyStorageMigrator.legacySessionsNeedingReconnect(
+            activeTopics: Set(getSessions().map(\.topic))
+        )
     }
 
     func submit(proposalDecision: WalletConnectProposalDecision) async throws {

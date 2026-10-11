@@ -18,6 +18,7 @@ protocol WalletDetailsInteractorInputProtocol: AnyObject {
     func setup()
     func getAvailableExportOptions(for chainAccount: ChainAccountInfo)
     func markUnused(chain: ChainModel)
+    func selectChainAccount(_ selection: ChainAccountSelection, chain: ChainModel)
 }
 
 protocol WalletDetailsInteractorOutputProtocol: AnyObject {
@@ -25,6 +26,7 @@ protocol WalletDetailsInteractorOutputProtocol: AnyObject {
     func didReceiveExportOptions(options: [ExportOption], for chainAccount: ChainAccountInfo)
     func didReceive(error: Error)
     func didReceive(updatedFlow: WalletDetailsFlow)
+    func didReceive(storedChainAccounts: [ChainAccountModel])
 }
 
 protocol WalletDetailsWireframeProtocol: ErrorPresentable,

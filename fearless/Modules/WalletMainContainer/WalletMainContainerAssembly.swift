@@ -54,7 +54,10 @@ final class WalletMainContainerAssembly {
             deprecatedAccountsCheckService: deprecatedAccountsCheckService,
             applicationHandler: ApplicationHandler(),
             walletConnectService: walletConnect,
-            featureToggleService: featureToggleProvider
+            featureToggleService: featureToggleProvider,
+            walletRecordsInspector: AccountRepositoryFactory(storageFacade: UserDataStorageFacade.shared)
+                .createStoredWalletRecordsInspector(),
+            walletRecordsNoticeTracker: StoredWalletRecordsNoticeTracker(settings: SettingsManager.shared)
         )
 
         let router = WalletMainContainerRouter()

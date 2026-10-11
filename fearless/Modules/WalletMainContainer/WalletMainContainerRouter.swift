@@ -123,4 +123,13 @@ final class WalletMainContainerRouter: WalletMainContainerRouterInput {
 
         defiHub.showStaking()
     }
+
+    func showWalletDetails(from view: WalletMainContainerViewInput?, wallet: MetaAccountModel) {
+        let module = WalletDetailsViewFactory.createView(flow: .normal(wallet: wallet))
+        let navigationController = FearlessNavigationController(
+            rootViewController: module.controller
+        )
+
+        view?.controller.present(navigationController, animated: true)
+    }
 }

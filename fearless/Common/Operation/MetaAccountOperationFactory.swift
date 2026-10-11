@@ -149,6 +149,37 @@ final class MetaAccountOperationFactory {
             cryptoType: cryptoType, ethereumBased: ethereumBased
         ).publicKey
     }
+
+    /// Reuses the released raw-seed import recipe without writing Keychain or Core Data.
+    /// A stored seed may only be shown for export if this reproduces the persisted
+    /// public key of the account it is shown for.
+    func publicKeyForExportSeed(
+        _ seed: Data,
+        derivationPath: String,
+        cryptoType: CryptoType,
+        ethereumBased: Bool
+    ) throws -> Data {
+        try getQuery(
+            seedSource: .seed(seed), derivationPath: derivationPath,
+            cryptoType: cryptoType, ethereumBased: ethereumBased
+        ).publicKey
+    }
+
+    /// The raw Substrate seed the released mnemonic import stores for this entropy and
+    /// path, with the public key it produces. Nothing is written.
+    func exportSeedForEntropy(
+        _ entropy: Data,
+        derivationPath: String,
+        cryptoType: CryptoType
+    ) throws -> (seed: Data, publicKey: Data) {
+        let mnemonic = try IRMnemonicCreator().mnemonic(fromEntropy: entropy)
+        let query = try getQuery(
+            seedSource: .mnemonic(mnemonic), derivationPath: derivationPath,
+            cryptoType: cryptoType, ethereumBased: false
+        )
+
+        return (query.seed, query.publicKey)
+    }
 }
 
 private extension MetaAccountOperationFactory {

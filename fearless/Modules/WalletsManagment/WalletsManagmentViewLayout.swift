@@ -1,5 +1,6 @@
 import UIKit
 import SoraUI
+import SnapKit
 
 enum WalletsManagmentType {
     case wallets
@@ -33,6 +34,13 @@ final class WalletsManagmentViewLayout: UIView {
         return titleLabel
     }()
 
+    /// Says how many stored wallets or accounts the list leaves out. Hidden while there are none.
+    let recordsNoticeView: WalletRecordsNoticeControl = {
+        let view = WalletRecordsNoticeControl()
+        view.isHidden = true
+        return view
+    }()
+
     let tableView: SelfSizingTableView = {
         let tableView = SelfSizingTableView()
         tableView.backgroundColor = R.color.colorBlack19()
@@ -60,6 +68,8 @@ final class WalletsManagmentViewLayout: UIView {
     }
 
     private let type: WalletsManagmentType
+    private var tableTopToNavigation: Constraint?
+    private var tableTopToRecordsNotice: Constraint?
 
     init(type: WalletsManagmentType) {
         self.type = type
@@ -70,6 +80,21 @@ final class WalletsManagmentViewLayout: UIView {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    func bind(recordsNotice: String?) {
+        recordsNoticeView.titleLabel.text = recordsNotice
+        recordsNoticeView.accessibilityLabel = recordsNotice
+        recordsNoticeView.isHidden = recordsNotice == nil
+
+        // Deactivate first, so the two top constraints are never active together.
+        if recordsNotice == nil {
+            tableTopToRecordsNotice?.deactivate()
+            tableTopToNavigation?.activate()
+        } else {
+            tableTopToNavigation?.deactivate()
+            tableTopToRecordsNotice?.activate()
+        }
     }
 
     private func applyLocale() {
@@ -132,9 +157,23 @@ final class WalletsManagmentViewLayout: UIView {
         buttonsVStackView.addArrangedSubview(addNewWalletButton)
         buttonsVStackView.addArrangedSubview(importWalletButton)
 
+        setupListLayout(below: navView, above: buttonsVStackView)
+    }
+
+    /// The list sits right below the title unless there is something to report.
+    private func setupListLayout(below navView: UIView, above buttonsVStackView: UIView) {
+        addSubview(recordsNoticeView)
+        recordsNoticeView.snp.makeConstraints { make in
+            make.top.equalTo(navView.snp.bottom).offset(UIConstants.defaultOffset)
+            make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
+        }
+
         addSubview(tableView)
         tableView.snp.makeConstraints { make in
-            make.top.equalTo(navView.snp.bottom).offset(UIConstants.defaultOffset)
+            tableTopToNavigation = make.top.equalTo(navView.snp.bottom)
+                .offset(UIConstants.defaultOffset).constraint
+            tableTopToRecordsNotice = make.top.equalTo(recordsNoticeView.snp.bottom)
+                .offset(UIConstants.defaultOffset).constraint
             make.leading.trailing.equalToSuperview()
             switch type {
             case .wallets:
@@ -143,6 +182,77 @@ final class WalletsManagmentViewLayout: UIView {
                 buttonsVStackView.isHidden = true
                 make.bottom.equalTo(safeAreaLayoutGuide).inset(UIConstants.actionBottomInset)
             }
+        }
+        tableTopToRecordsNotice?.deactivate()
+    }
+}
+
+/// A tappable warning row with a message that may wrap over several lines.
+final class WalletRecordsNoticeControl: UIControl {
+    private enum Constants {
+        static let iconSize: CGFloat = 24.0
+        static let arrowSize: CGFloat = 16.0
+    }
+
+    let titleLabel: UILabel = {
+        let label = UILabel()
+        label.font = .p1Paragraph
+        label.textColor = R.color.colorWhite()
+        label.numberOfLines = 0
+        label.adjustsFontForContentSizeCategory = true
+        return label
+    }()
+
+    private let iconImageView: UIImageView = {
+        let imageView = UIImageView(image: R.image.iconWarning())
+        imageView.contentMode = .scaleAspectFit
+        return imageView
+    }()
+
+    private let arrowImageView: UIImageView = {
+        let imageView = UIImageView(image: R.image.iconSmallArrow())
+        imageView.contentMode = .scaleAspectFit
+        return imageView
+    }()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        setupLayout()
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    private func setupLayout() {
+        backgroundColor = R.color.colorSemiBlack()
+        layer.cornerRadius = UIConstants.defaultOffset
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+
+        let hStackView = UIFactory.default.createHorizontalStackView(spacing: UIConstants.defaultOffset)
+        hStackView.alignment = .center
+        hStackView.isUserInteractionEnabled = false
+        addSubview(hStackView)
+        hStackView.snp.makeConstraints { make in
+            make.edges.equalToSuperview().inset(UIConstants.defaultOffset)
+        }
+
+        iconImageView.snp.makeConstraints { make in
+            make.size.equalTo(Constants.iconSize)
+        }
+        arrowImageView.snp.makeConstraints { make in
+            make.size.equalTo(Constants.arrowSize)
+        }
+
+        hStackView.addArrangedSubview(iconImageView)
+        hStackView.addArrangedSubview(titleLabel)
+        hStackView.addArrangedSubview(arrowImageView)
+
+        // Spare height in the sheet goes to the header, never to the warning row.
+        titleLabel.snp.makeConstraints { make in
+            make.top.bottom.equalToSuperview().priority(.high)
         }
     }
 }
