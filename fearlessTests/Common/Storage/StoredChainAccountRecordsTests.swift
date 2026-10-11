@@ -1,6 +1,7 @@
 import XCTest
 @testable import fearless
 import CoreData
+import IrohaCrypto
 import RobinHood
 import SSFModels
 
@@ -244,6 +245,97 @@ final class StoredChainAccountRecordsTests: XCTestCase {
         )
     }
 
+    /// A per-network account replaced by another one created or imported for the same network
+    /// (Wallet details, or a per-network account from a new phrase) used to be overwritten in
+    /// its row, leaving its keys with no index. It now stays stored as an alternative: listed,
+    /// selectable and exportable.
+    func testNewAccountForANetworkInUse_whenSaved_thenThePreviousOneStaysStoredSelectableAndExportable() throws {
+        let facade = UserDataStorageTestFacade()
+        let keystore = InMemoryKeychain()
+        let factory = MetaAccountOperationFactory(keystore: keystore)
+        let firstPhrase = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+        let secondPhrase = "letter advice cage absurd amount doctor acoustic avoid letter advice cage above"
+        let wallet = try run(factory.newMetaAccountOperation(
+            request: MetaAccountImportMnemonicRequest(
+                mnemonic: try IRMnemonicCreator().mnemonic(fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk"),
+                username: "Wallet", substrateDerivationPath: "",
+                ethereumDerivationPath: DerivationPathConstants.defaultEthereum, cryptoType: .sr25519, defaultChainId: nil
+            ),
+            isBackuped: false
+        ))
+        try ChainAccountRecordsFixture.save(wallet, in: facade)
+        let importKusama = { (phrase: String, into: MetaAccountModel) in
+            try self.run(factory.importChainAccountOperation(request: ChainAccountImportMnemonicRequest(
+                mnemonic: try IRMnemonicCreator().mnemonic(fromList: phrase), username: into.name,
+                derivationPath: "", cryptoType: .sr25519, isEthereum: false, meta: into, chainId: self.kusama.chainId
+            )))
+        }
+
+        let withFirst = try importKusama(firstPhrase, try XCTUnwrap(try ChainAccountRecordsFixture.wallets(in: facade).first))
+        try ChainAccountRecordsFixture.save(withFirst, in: facade)
+        let first = try XCTUnwrap(withFirst.chainAccounts.first { $0.chainId == kusama.chainId })
+        let withSecond = try importKusama(secondPhrase, try XCTUnwrap(try ChainAccountRecordsFixture.wallets(in: facade).first))
+        XCTAssertFalse(withSecond.chainAccounts.contains(first), "the model drops the replaced account")
+        try ChainAccountRecordsFixture.save(withSecond, in: facade)
+        let second = try XCTUnwrap(withSecond.chainAccounts.first { $0.chainId == kusama.chainId })
+        XCTAssertNotEqual(first.accountId, second.accountId)
+
+        var mapped = try XCTUnwrap(try ChainAccountRecordsFixture.wallets(in: facade).first)
+        XCTAssertEqual(mapped.fetch(for: kusama.accountRequest())?.accountId, second.accountId, "the new account is in use")
+        XCTAssertEqual(try ChainAccountRecordsFixture.projections(in: facade).first?.chainAccountRecords?.alternatives, [first])
+        let rows = try ChainAccountRecordsFixture.rawRows(of: wallet.metaId, in: facade).filter { $0.chainId == kusama.chainId }
+        XCTAssertEqual(Set(rows.compactMap(\.accountId)), Set([first, second].map { $0.accountId.toHex() }))
+
+        // The replaced account can be switched back to, and its own phrase and seed are still read.
+        try ChainAccountRecordsFixture.select(
+            .chainAccount(accountId: first.accountId, publicKey: first.publicKey),
+            chainId: kusama.chainId, walletId: wallet.metaId, facade: facade
+        )
+        mapped = try XCTUnwrap(try ChainAccountRecordsFixture.wallets(in: facade).first)
+        XCTAssertEqual(mapped.fetch(for: kusama.accountRequest())?.accountId, first.accountId)
+        XCTAssertEqual(
+            try keystore.fetchKey(for: fearless.KeystoreTagV2.entropyTagForMetaId(wallet.metaId, accountId: first.accountId)),
+            try IRMnemonicCreator().mnemonic(fromList: firstPhrase).entropy()
+        )
+        XCTAssertNoThrow(try VerifiedSeedExportReader(keystore: keystore).fetchSeed(
+            metaId: wallet.metaId, accountId: first.accountId, publicKey: first.publicKey,
+            cryptoType: .sr25519, ethereumBased: false
+        ))
+    }
+
+    /// Codex #3: Wallet options keeps the wallet from when it opened. Switching a network to a
+    /// stored per-chain account in Details and then renaming from the older copy must not
+    /// publish the address the user switched away from.
+    func testStaleWalletCopy_whenSavedAfterAnExplicitSwitch_thenTheSaveReturnsTheSwitchedAccount() throws {
+        let facade = UserDataStorageTestFacade()
+        let wallet = AccountGenerator.generateMetaAccount(generatingChainAccounts: 0)
+        let hidden = ChainAccountRecordsFixture.substrateAccount(chainId: polkadot.chainId, marker: 0xB1)
+        try ChainAccountRecordsFixture.save(wallet, in: facade)
+        try ChainAccountRecordsFixture.insertHiddenRow(hidden, in: wallet.metaId, facade: facade)
+        let staleCopy = try XCTUnwrap(try ChainAccountRecordsFixture.wallets(in: facade).first)
+        XCTAssertEqual(staleCopy.fetch(for: polkadot.accountRequest())?.accountId, wallet.substrateAccountId)
+
+        try ChainAccountRecordsFixture.select(
+            .chainAccount(accountId: hidden.accountId, publicKey: hidden.publicKey),
+            chainId: polkadot.chainId, walletId: wallet.metaId, facade: facade
+        )
+        let settings = SelectedWalletSettings(storageFacade: facade, operationQueue: OperationQueue())
+        let saved = expectation(description: "rename saved")
+        var result: Result<MetaAccountModel, Error>?
+        settings.performSave(value: staleCopy.replacingName("Renamed")) {
+            result = $0
+            saved.fulfill()
+        }
+        wait(for: [saved], timeout: 10)
+
+        let returned = try XCTUnwrap(result).get()
+        XCTAssertEqual(returned.name, "Renamed")
+        XCTAssertEqual(returned.fetch(for: polkadot.accountRequest())?.accountId, hidden.accountId)
+        let stored = try XCTUnwrap(try ChainAccountRecordsFixture.wallets(in: facade).first)
+        XCTAssertEqual(stored.fetch(for: polkadot.accountRequest())?.accountId, hidden.accountId)
+        XCTAssertEqual(returned.chainAccounts, stored.chainAccounts, "the app holds what the store holds")
+    }
+
     func testExplicitSelection_whenAccountIsNotStored_thenFailsWithoutChanges() throws {
         let facade = UserDataStorageTestFacade()
         let wallet = AccountGenerator.generateMetaAccount(generatingChainAccounts: 0)
@@ -334,6 +426,15 @@ final class StoredChainAccountRecordsTests: XCTestCase {
         XCTAssertEqual(projection.wallet?.chainAccounts, [])
         XCTAssertEqual(projection.chainAccountRecords?.alternatives, [hidden])
         XCTAssertEqual(projection.chainAccountRecords?.unusable.map(\.chainId), ["broken-chain"])
+    }
+}
+
+private extension StoredChainAccountRecordsTests {
+    func run(_ operation: BaseOperation<MetaAccountModel>) throws -> MetaAccountModel {
+        OperationQueue().addOperations([operation], waitUntilFinished: true)
+        let result = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        (operation as? PersistenceBoundKeychainOperation)?.commitKeychainChanges()
+        return result
     }
 }
 

@@ -34,12 +34,11 @@ struct StoredChainAccountRecords: Equatable {
 
     /// The wallet with its per-chain accounts as an ordinary save stores them: an account
     /// the model still carries but the store keeps as an alternative gives way to the
-    /// account in use on that chain (or to the wallet's own account when none is).
+    /// account in use on that chain (or to the wallet's own account when none is), and an
+    /// account in use on a chain the model does not carry stays in use, because an ordinary
+    /// save never removes a row. A copy of the wallet from before an explicit switch
+    /// therefore comes back with the account chosen since.
     func keepingAccountsInUse(in wallet: MetaAccountModel) -> MetaAccountModel {
-        guard !alternatives.isEmpty else {
-            return wallet
-        }
-
         var accounts = Set<ChainAccountModel>()
         for account in wallet.chainAccounts {
             let chainId = UniversalWalletChainAccountSupport.canonicalChainId(for: account.chainId)
@@ -58,6 +57,19 @@ struct StoredChainAccountRecords: Equatable {
             if let inUse = active.first(where: onSameChain) {
                 accounts.insert(inUse)
             }
+        }
+
+        let carriedChainIds = Set(accounts.map {
+            UniversalWalletChainAccountSupport.canonicalChainId(for: $0.chainId)
+        })
+        for inUse in active where !carriedChainIds.contains(
+            UniversalWalletChainAccountSupport.canonicalChainId(for: inUse.chainId)
+        ) {
+            accounts.insert(inUse)
+        }
+
+        guard accounts != wallet.chainAccounts else {
+            return wallet
         }
 
         return wallet.replacingChainAccounts(accounts)

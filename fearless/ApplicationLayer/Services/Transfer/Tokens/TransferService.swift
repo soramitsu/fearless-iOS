@@ -1732,7 +1732,7 @@ final class SolanaTransferService: TransferServiceProtocol {
         let balance = try Self.sourceTokenHolding(
             among: splHoldings,
             associatedTokenAccount: associated,
-            rawAmount: rawAmount
+            rawAmount: BigUInt(rawAmount)
         )
 
         guard let balance, let sourceTokenAccount = balance.tokenAccountId?.nonEmpty else {

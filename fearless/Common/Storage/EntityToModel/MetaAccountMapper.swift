@@ -352,10 +352,20 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
             // A verified restore names this account as the one in use.
             inUse?.removeLabel()
             target = stored.entity
-        } else if let inUse {
-            // Replacing the account of a chain keeps its released behaviour: the row in
-            // use takes the new account.
+        } else if let inUse,
+                  UniversalWalletChainAccountSupport.isUniversalWalletChain(chainAccount.chainId) {
+            // The networks the app derives itself hold one account each; their provisioning
+            // never replaces a valid one (`UniversalWalletAccountProvisioning`).
             target = inUse.entity
+        } else if let inUse {
+            // A new account created or imported for a chain that already has one in use.
+            // The new account gets its own row and takes over; the previous one stays stored
+            // as an alternative, with its keys, so it can be switched back to and exported.
+            // A row is never rewritten with another account.
+            inUse.removeLabel()
+            let newEntity = CDChainAccount(context: context)
+            entity.addToChainAccounts(newEntity)
+            target = newEntity
         } else {
             let newEntity = CDChainAccount(context: context)
             entity.addToChainAccounts(newEntity)
