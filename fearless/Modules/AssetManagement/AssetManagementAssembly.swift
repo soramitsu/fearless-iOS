@@ -83,7 +83,7 @@ final class AssetManagementAssembly {
             ethereumRemoteBalanceFetching: ethereumRemoteBalanceFetching,
             tonRemoteBalanceFetching: tonRemoteBalanceFetching,
             bitcoinBalanceSync: BitcoinBalanceSync(discovery: BitcoinReceiveDiscovery(client: BitcoinFailoverIndexerClient())),
-            solanaBalanceSync: SolanaBalanceSync(client: SolanaIndexerClient()),
+            solanaBalanceSync: SolanaRpcBalanceSync.mainnet,
             dynamicAssetCatalogInjector: dynamicAssetCatalogInjector,
             storagePerformer: storagePerformer
         )

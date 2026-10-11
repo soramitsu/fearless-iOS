@@ -40,32 +40,14 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
     }
 
     private func subscribeToAccountInfo() {
-        if UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) != nil {
-            Task { [weak self] in
-                guard let self else {
-                    return
-                }
-
-                do {
-                    let accountInfo = try await self.accountInfoRemoteService.fetchAccountInfo(
-                        for: self.chainAsset,
-                        wallet: self.wallet
-                    )
-                    await MainActor.run {
-                        self.presenter?.didReceiveAccountInfo(
-                            result: .success(accountInfo),
-                            for: self.chainAsset
-                        )
-                    }
-                } catch {
-                    await MainActor.run {
-                        self.presenter?.didReceiveAccountInfo(
-                            result: .failure(error),
-                            for: self.chainAsset
-                        )
-                    }
-                }
+        if UniversalWalletRegistry.readsBalanceRemotely(chainAsset.chain.chainId) {
+            // A Solana token transfer pays its fee in SOL, so that balance is read as well.
+            var chainAssets = [chainAsset]
+            if !chainAsset.isUtility,
+               let utilityAsset = getFeePaymentChainAsset(for: chainAsset) {
+                chainAssets.append(utilityAsset)
             }
+            chainAssets.forEach(fetchRemoteAccountInfo)
             return
         }
 
@@ -165,8 +147,36 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
         }
     }
 
+    private func fetchRemoteAccountInfo(for chainAsset: ChainAsset) {
+        Task { [weak self] in
+            guard let self else {
+                return
+            }
+
+            do {
+                let accountInfo = try await self.accountInfoRemoteService.fetchAccountInfo(
+                    for: chainAsset,
+                    wallet: self.wallet
+                )
+                await MainActor.run {
+                    self.presenter?.didReceiveAccountInfo(
+                        result: .success(accountInfo),
+                        for: chainAsset
+                    )
+                }
+            } catch {
+                await MainActor.run {
+                    self.presenter?.didReceiveAccountInfo(
+                        result: .failure(error),
+                        for: chainAsset
+                    )
+                }
+            }
+        }
+    }
+
     func provideConstants() {
-        if UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) != nil {
+        if UniversalWalletRegistry.readsBalanceRemotely(chainAsset.chain.chainId) {
             presenter?.didReceiveMinimumBalance(result: .success(.zero))
             return
         }
@@ -247,9 +257,9 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
 
     func refreshFee() {
         tonFeePresentation = nil
-        if UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) != nil {
-            // A Bitcoin balance is fetched once, not subscribed to; after a transfer attempt
-            // the spendable coins may have changed along with the fee.
+        if UniversalWalletRegistry.readsBalanceRemotely(chainAsset.chain.chainId) {
+            // A Bitcoin or Solana balance is fetched once, not subscribed to; after a transfer
+            // attempt the spendable balance may have changed along with the fee.
             subscribeToAccountInfo()
         }
         subscribeToFee()

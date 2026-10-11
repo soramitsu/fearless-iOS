@@ -29,6 +29,13 @@ enum UniversalWalletAccountAddressResolver {
                     )
                 }
 
+                if UniversalWalletRegistry.solanaNetwork(for: chain.chainId) != nil {
+                    return UniversalWalletChainAccountSupport.isValidSolanaAccount(
+                        $0,
+                        chainId: chain.chainId
+                    )
+                }
+
                 return true
             }) else {
                 return nil
@@ -65,6 +72,10 @@ enum UniversalWalletChainAccountSupport {
                 return isValidBitcoinAccount(account, chainId: chainId)
             }
 
+            if UniversalWalletRegistry.solanaNetwork(for: chainId) != nil {
+                return isValidSolanaAccount(account, chainId: chainId)
+            }
+
             return address(for: chainId, publicKey: account.publicKey) != nil
         }
     }
@@ -78,6 +89,19 @@ enum UniversalWalletChainAccountSupport {
             !account.ethereumBased &&
             account.accountId == account.publicKey &&
             account.publicKey.count == 33 &&
+            address(for: chainId, publicKey: account.publicKey) != nil
+    }
+
+    /// A Solana account is an ed25519 public key that is its own account id.
+    static func isValidSolanaAccount(
+        _ account: ChainAccountModel,
+        chainId: ChainModel.Id = UniversalWalletRegistry.solanaMainnet.chainId
+    ) -> Bool {
+        self.chainId(account.chainId, matches: chainId) &&
+            account.cryptoType == CryptoType.ed25519.rawValue &&
+            !account.ethereumBased &&
+            account.accountId == account.publicKey &&
+            account.publicKey.count == 32 &&
             address(for: chainId, publicKey: account.publicKey) != nil
     }
 

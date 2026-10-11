@@ -36,6 +36,8 @@ final class SendPresenter {
     private weak var moduleOutput: SendModuleOutput?
 
     private var recipientAddress: String?
+    /// The Solana recipient refusal last shown, so it is explained once per address.
+    private var presentedTransferRefusal: String?
     private var selectedChain: ChainModel?
     private var selectedChainAsset: ChainAsset? {
         didSet {
@@ -1130,7 +1132,24 @@ extension SendPresenter: SendInteractorOutput {
             }
         case let .failure(error):
             logger?.error("Did receive fee error: \(error)")
+            presentTransferRefusalIfNeeded(error)
         }
+    }
+
+    /// Solana refuses some recipients before anything is signed (a token account, a program).
+    /// The fee quote finds out first, so the reason is shown here, once per address, instead
+    /// of leaving the fee empty with no explanation.
+    private func presentTransferRefusalIfNeeded(_ error: Error) {
+        guard let refusal = error as? SolanaTransferRefusal else {
+            return
+        }
+
+        let key = "\(recipientAddress ?? "")|\(refusal)"
+        guard presentedTransferRefusal != key else {
+            return
+        }
+        presentedTransferRefusal = key
+        router.present(error: refusal, from: view, locale: selectedLocale)
     }
 
     func didReceiveTip(result: Result<BigUInt, Error>) {

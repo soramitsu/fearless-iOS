@@ -81,7 +81,7 @@ final class UniversalWalletStoredSeedAdopter: UniversalWalletStoredSeedAdopting 
         var errorDescription: String? {
             switch self {
             case .storedWalletSeedUnavailable:
-                return "This device does not have the wallet recovery phrase. Enter the original phrase to add Bitcoin and Taira."
+                return "This device does not have the wallet recovery phrase. Enter the original phrase to add Bitcoin, Solana and Taira."
             case .unsupportedSecretSource:
                 return "This legacy wallet cannot be converted safely to one recovery phrase in place. Create or restore a mnemonic wallet and move the assets to it."
             case .conflictingUniversalWalletAccount:
@@ -94,7 +94,7 @@ final class UniversalWalletStoredSeedAdopter: UniversalWalletStoredSeedAdopting 
                 title: R.string.localizable.commonErrorGeneralTitle(
                     preferredLanguages: locale?.rLanguages
                 ),
-                message: errorDescription ?? "Bitcoin and Taira accounts were not created."
+                message: errorDescription ?? "Bitcoin, Solana and Taira accounts were not created."
             )
         }
     }

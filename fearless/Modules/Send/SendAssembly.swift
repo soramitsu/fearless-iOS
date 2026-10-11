@@ -72,6 +72,7 @@ final class SendAssembly {
             bitcoinBalanceSync: BitcoinBalanceSync(
                 discovery: BitcoinReceiveDiscovery(client: BitcoinFailoverIndexerClient())
             ),
+            solanaBalanceSync: SolanaRpcBalanceSync.mainnet,
             storagePerformer: storagePerformer
         )
         let interactor = SendInteractor(

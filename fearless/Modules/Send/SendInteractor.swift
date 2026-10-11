@@ -50,7 +50,7 @@ final class SendInteractor: RuntimeConstantFetching {
             return
         }
 
-        if UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) != nil {
+        if UniversalWalletRegistry.readsBalanceRemotely(chainAsset.chain.chainId) {
             Task { [weak self] in
                 guard let self else {
                     return
@@ -112,9 +112,13 @@ final class SendInteractor: RuntimeConstantFetching {
             }
             self.dependencies = dependencies
 
-            if UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) != nil {
+            if UniversalWalletRegistry.readsBalanceRemotely(chainAsset.chain.chainId) {
                 output?.didReceiveAssetAccountInfo(assetAccountInfo: nil)
                 subscribeToAccountInfo(for: chainAsset)
+                // A Solana token transfer pays its fee in SOL, so Send needs that balance too.
+                if !chainAsset.isUtility, let utilityAsset = getFeePaymentChainAsset(for: chainAsset) {
+                    subscribeToAccountInfo(for: utilityAsset)
+                }
                 output?.didReceiveMinimumBalance(result: .success(.zero))
                 output?.didReceiveDependencies(for: chainAsset)
                 return

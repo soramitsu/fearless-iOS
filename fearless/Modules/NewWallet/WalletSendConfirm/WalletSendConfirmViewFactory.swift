@@ -115,6 +115,7 @@ enum WalletSendConfirmViewFactory {
             bitcoinBalanceSync: BitcoinBalanceSync(
                 discovery: BitcoinReceiveDiscovery(client: BitcoinFailoverIndexerClient())
             ),
+            solanaBalanceSync: SolanaRpcBalanceSync.mainnet,
             storagePerformer: storagePerformer
         )
         return WalletSendConfirmInteractor(

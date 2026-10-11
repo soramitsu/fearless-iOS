@@ -121,6 +121,8 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
 
         let isAppOwned = UniversalWalletRegistry.bitcoinNetwork(for: chainAsset.chain.chainId) ==
             UniversalWalletRegistry.bitcoinMainnet ||
+            UniversalWalletRegistry.solanaNetwork(for: chainAsset.chain.chainId) ==
+            UniversalWalletRegistry.solanaMainnet ||
             UniversalWalletChainAccountSupport.chainId(
                 chainAsset.chain.chainId,
                 matches: UniversalWalletRegistry.taira.chainId

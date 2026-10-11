@@ -55,6 +55,7 @@ final class NetworkManagmentViewModelFactoryImpl: NetworkManagmentViewModelFacto
             if case let .chain(chain) = item {
                 return wallet.fetch(for: chain.accountRequest()) != nil ||
                     UniversalWalletRegistry.bitcoinNetwork(for: chain.chainId) != nil ||
+                    UniversalWalletRegistry.solanaNetwork(for: chain.chainId) != nil ||
                     UniversalWalletChainAccountSupport.chainId(
                         chain.chainId,
                         matches: UniversalWalletRegistry.taira.chainId

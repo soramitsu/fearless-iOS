@@ -173,10 +173,16 @@ final class BitcoinIndexerClient: BitcoinIndexerClientProtocol {
     }
 }
 
-/// Remembers which Esplora services recently failed or asked the app to slow down, so the
-/// next request goes to a healthy one first instead of hammering a service that said no.
-final class BitcoinIndexerEndpointHealth {
-    static let shared = BitcoinIndexerEndpointHealth()
+typealias BitcoinIndexerEndpointHealth = UniversalWalletEndpointHealth
+
+/// Remembers which public services (Esplora indexers, Solana RPC nodes) recently failed or
+/// asked the app to slow down, so the next request goes to a healthy one first instead of
+/// hammering a service that said no.
+final class UniversalWalletEndpointHealth {
+    /// The Bitcoin indexers' record.
+    static let shared = UniversalWalletEndpointHealth()
+    /// The Solana RPC nodes' record, kept apart from Bitcoin's.
+    static let solanaRpc = UniversalWalletEndpointHealth()
     static let initialBackoff: TimeInterval = 30
     static let maxBackoff: TimeInterval = 15 * 60
 

@@ -64,6 +64,7 @@ enum ChainAccountViewFactory {
             bitcoinBalanceSync: BitcoinBalanceSync(
                 discovery: BitcoinReceiveDiscovery(client: BitcoinFailoverIndexerClient())
             ),
+            solanaBalanceSync: SolanaRpcBalanceSync.mainnet,
             storagePerformer: storagePerformer
         )
         let interactor = ChainAccountInteractor(

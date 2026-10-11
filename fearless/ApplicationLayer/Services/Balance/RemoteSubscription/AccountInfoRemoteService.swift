@@ -112,6 +112,19 @@ protocol SolanaBalanceSyncing {
 
 extension SolanaBalanceSync: SolanaBalanceSyncing {}
 
+/// `baseURL` named the SORA indexer; the JSON-RPC reader starts from the top of its own node
+/// list instead, and token metadata is not on chain, so both are ignored.
+extension SolanaRpcBalanceSync: SolanaBalanceSyncing {
+    func balances(
+        wallet: String,
+        network: UniversalWalletRegistry.SolanaNetwork,
+        baseURL _: String?,
+        includeTokenMetadata _: Bool
+    ) async throws -> SolanaBalanceSyncResult {
+        try await balances(wallet: wallet, network: network)
+    }
+}
+
 protocol BitcoinBalanceSyncing {
     func balance(
         mnemonic: String,
@@ -804,11 +817,17 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
         }
 
         do {
+            // Balances come from Solana JSON-RPC; the SORA indexer serves testnet only.
             let result = try await solanaBalanceSync.balances(
                 wallet: address,
                 network: network,
-                baseURL: solanaBalanceBaseURL(for: chain),
+                baseURL: nil,
                 includeTokenMetadata: true
+            )
+            NetworkScanStateStore.markSuccess(
+                for: chain,
+                coverage: .complete,
+                walletId: wallet.metaId
             )
 
             let discoveredAssets = discoveredSolanaAssets(from: result, chain: chain)
@@ -893,10 +912,6 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
             AssetTrustResolver.markUnverified(ChainAsset(chain: chain, asset: asset))
             return asset
         }
-    }
-
-    private func solanaBalanceBaseURL(for chain: ChainModel) -> String? {
-        chain.externalApi?.history?.url.absoluteString
     }
 
     private func solanaAccountInfo(
