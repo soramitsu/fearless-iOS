@@ -3,6 +3,8 @@ import CryptoKit
 import Foundation
 import IrohaCrypto
 import SoraKeystore
+import SSFModels
+import SSFUtils
 
 protocol StorageMigrating {
     func requiresMigration() -> Bool
@@ -574,6 +576,12 @@ final class UserStorageMigrator {
         let destinationModel = try createManagedObjectModel(
             for: destinationVersion
         )
+        if Self.predatesEcosystemLine(sourceVersion) {
+            try labelPreEcosystemChainAccounts(
+                at: currentURL,
+                model: destinationModel
+            )
+        }
         let expectedCommittedIntegrity = try stagedStoreIntegritySnapshot(
             at: currentURL,
             model: destinationModel,
@@ -624,6 +632,124 @@ final class UserStorageMigrator {
                     "Unable to remove temporary user-storage migration store"
                 )
             }
+        }
+    }
+
+    /// Whether a store at `version` was written before the 4.0.x ecosystem line
+    /// (`version13`). No release that wrote or read such a store hid a per-chain row.
+    static func predatesEcosystemLine(_ version: UserStorageVersion) -> Bool {
+        version != .version13 && version != .version14
+    }
+
+    /// Releases 2.0.0 to 3.7.4 read a per-chain row without `ethereumBased` as the account in
+    /// use for its chain, and 2.0.9 to 3.7.4 added the field only when they saved the wallet
+    /// again. Such a row arrives in the current model in the shape the 4.0.x releases left
+    /// the rows they hid, which `StoredChainAccountClassifier` keeps out of use. A store that
+    /// never ran 4.0.x gets, once and before it is committed, the label those releases read,
+    /// taken from the account itself (a 20-byte ECDSA account is an Ethereum address). Only
+    /// that label is written: no row is added or removed and no account, key or chain changes.
+    private func labelPreEcosystemChainAccounts(
+        at storeURL: URL,
+        model: NSManagedObjectModel
+    ) throws {
+        guard
+            let chainAccountEntity = model.entitiesByName["CDChainAccount"],
+            chainAccountEntity.propertiesByName["ecosystem"] != nil,
+            chainAccountEntity.propertiesByName["ethereumBased"] != nil
+        else {
+            return
+        }
+
+        let coordinator = NSPersistentStoreCoordinator(managedObjectModel: model)
+        var persistentStore: NSPersistentStore?
+
+        try performWithObjectiveCExceptionBoundary(
+            phase: "pre-ecosystem chain account labels open"
+        ) {
+            persistentStore = try coordinator.addPersistentStore(
+                ofType: NSSQLiteStoreType,
+                configurationName: nil,
+                at: storeURL,
+                options: [
+                    NSSQLitePragmasOption: ["journal_mode": "DELETE"],
+                    NSMigratePersistentStoresAutomaticallyOption: false,
+                    NSInferMappingModelAutomaticallyOption: false
+                ]
+            )
+        }
+
+        defer {
+            if let persistentStore {
+                try? coordinator.remove(persistentStore)
+            }
+        }
+
+        let context = NSManagedObjectContext(
+            concurrencyType: .privateQueueConcurrencyType
+        )
+        context.persistentStoreCoordinator = coordinator
+
+        var contextError: Error?
+        context.performAndWait {
+            do {
+                try self.performWithObjectiveCExceptionBoundary(
+                    phase: "pre-ecosystem chain account labels"
+                ) {
+                    let request = NSFetchRequest<NSManagedObject>(
+                        entityName: "CDChainAccount"
+                    )
+                    request.predicate = NSPredicate(
+                        format: "ecosystem == nil AND ethereumBased == nil"
+                    )
+                    request.includesSubentities = false
+                    request.affectedStores = persistentStore.map { [$0] }
+
+                    let rowCount = try context.count(for: request)
+                    guard
+                        rowCount != NSNotFound,
+                        rowCount <= self.integrityValidationLimits
+                        .maximumRowsPerEntity
+                    else {
+                        throw UserStorageMigrationError
+                            .stagedStoreValidationFailed
+                    }
+                    guard rowCount > 0 else {
+                        return
+                    }
+
+                    for row in try context.fetch(request) {
+                        guard
+                            let accountIdHex = row.value(forKey: "accountId") as? String,
+                            let accountId = try? Data(hexStringSSF: accountIdHex)
+                        else {
+                            // An unreadable row stays exactly as it is.
+                            continue
+                        }
+                        let storedCryptoType =
+                            (row.value(forKey: "cryptoType") as? NSNumber)?.int16Value ?? 0
+                        let cryptoType = CryptoType(
+                            rawValue: UInt8(truncatingIfNeeded: storedCryptoType)
+                        )
+                        let isEthereumBased = cryptoType.map {
+                            StoredChainAccountClassifier.isStructurallyEthereumBased(
+                                accountId: accountId,
+                                cryptoType: $0
+                            )
+                        } ?? false
+                        row.setValue(isEthereumBased, forKey: "ethereumBased")
+                    }
+
+                    if context.hasChanges {
+                        try context.save()
+                    }
+                }
+            } catch {
+                contextError = error
+            }
+        }
+
+        if let contextError {
+            throw contextError
         }
     }
 

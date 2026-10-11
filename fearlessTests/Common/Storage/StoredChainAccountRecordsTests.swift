@@ -3,6 +3,7 @@ import XCTest
 import CoreData
 import IrohaCrypto
 import RobinHood
+import SoraKeystore
 import SSFModels
 
 /// IK-11: stored per-chain account rows are judged one by one. One bad row never hides or

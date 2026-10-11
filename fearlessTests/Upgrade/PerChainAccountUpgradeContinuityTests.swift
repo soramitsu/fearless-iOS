@@ -162,6 +162,74 @@ final class PerChainAccountUpgradeContinuityTests: XCTestCase {
     }
 }
 
+// MARK: - Before 2.0.9 -> this release
+
+extension PerChainAccountUpgradeContinuityTests {
+    /// Releases 2.0.0 to 2.0.8 stored per-chain rows before `ethereumBased` existed
+    /// (MultiassetUserDataModel_v2), and 2.0.9 to 3.7.4 added the field only when they saved
+    /// the wallet again; all of them used such a row for its network. The shipped hops bring
+    /// the row to the current model without either label, the shape 4.0.x left the rows it
+    /// hid. Opened directly, without 4.0.x in between, the store keeps the per-chain
+    /// addresses those releases showed.
+    func testStoreWrittenBefore209_whenOpenedDirectly_thenThePerChainAccountsStayInUse() throws {
+        let store = directory.appendingPathComponent("208/UserDataModel.sqlite")
+        try FileManager.default.createDirectory(
+            at: store.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        let root = Fixture.mainRoot
+        try use(store, model: model(.version3), create: true) { context in
+            let wallet = NSEntityDescription.insertNewObject(forEntityName: "CDMetaAccount", into: context)
+            wallet.setValue(root.metaId, forKey: "metaId")
+            wallet.setValue(root.name, forKey: "name")
+            wallet.setValue(true, forKey: "isSelected")
+            wallet.setValue(Int32(1), forKey: "order")
+            wallet.setValue(root.substrateAccountId.toHex(), forKey: "substrateAccountId")
+            wallet.setValue(root.substratePublicKey, forKey: "substratePublicKey")
+            wallet.setValue(Int16(CryptoType.sr25519.rawValue), forKey: "substrateCryptoType")
+            wallet.setValue(root.ethereumAddress?.toHex(), forKey: "ethereumAddress")
+            wallet.setValue(root.ethereumPublicKey, forKey: "ethereumPublicKey")
+            wallet.setValue(true, forKey: "canExportEthereumMnemonic")
+            for account in [Fixture.mainPolkadot, Fixture.mainMoonbeam] {
+                let row = NSEntityDescription.insertNewObject(forEntityName: "CDChainAccount", into: context)
+                row.setValue(account.chainId, forKey: "chainId")
+                row.setValue(account.accountId.toHex(), forKey: "accountId")
+                row.setValue(account.publicKey, forKey: "publicKey")
+                row.setValue(Int16(account.cryptoType), forKey: "cryptoType")
+                row.setValue(wallet, forKey: "metaAccount")
+            }
+        }
+
+        XCTAssertTrue(try makeMigrator(storeURL: store).performMigration())
+        let facade = try FileBackedUserStorageFacade(storeURL: store, model: model(.version14))
+        let main = try XCTUnwrap(try fetchWallets(in: facade).first { $0.metaId == root.metaId })
+
+        XCTAssertEqual(main.fetch(for: polkadot.accountRequest())?.accountId, Fixture.mainPolkadot.accountId)
+        XCTAssertEqual(main.fetch(for: moonbeam.accountRequest())?.accountId, Fixture.mainMoonbeam.accountId)
+        XCTAssertEqual(main.fetch(for: kusama.accountRequest())?.accountId, root.substrateAccountId)
+        XCTAssertEqual(try fetchReport(in: facade).wallets.flatMap(\.alternatives), [])
+
+        // Only the label those releases read was written; accounts, keys and networks are as stored.
+        let rows = try chainRows(in: store, model: model(.version14))
+        XCTAssertEqual(
+            Set(rows.map(\.identity)),
+            Set([Fixture.mainPolkadot, Fixture.mainMoonbeam].map {
+                "\(root.metaId)|\($0.chainId)|\($0.accountId.toHex())|\($0.publicKey.toHex())|\($0.cryptoType)"
+            })
+        )
+        XCTAssertEqual(rows.first { $0.chainId == polkadot.chainId }?.ethereumBased, false)
+        XCTAssertEqual(rows.first { $0.chainId == moonbeam.chainId }?.ethereumBased, true)
+        XCTAssertTrue(rows.allSatisfy { $0.ecosystem == nil })
+    }
+
+    func testOnlyStoresThatNeverRanTheEcosystemLineAreLabelled() {
+        XCTAssertFalse(UserStorageMigrator.predatesEcosystemLine(.version13), "4.0.x hid rows; its choice stays")
+        XCTAssertFalse(UserStorageMigrator.predatesEcosystemLine(.version14))
+        for version in UserStorageVersion.allCases where ![.version13, .version14].contains(version) {
+            XCTAssertTrue(UserStorageMigrator.predatesEcosystemLine(version), version.rawValue)
+        }
+    }
+}
+
 // MARK: - Fixture
 
 private enum Fixture {

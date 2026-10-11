@@ -149,10 +149,10 @@ struct StoredChainAccountClassification {
 /// that wrote it and stays in use.
 ///
 /// Releases 2.0.0 to 2.0.8 also wrote rows without `ethereumBased`, and 2.0.9 to 3.7.4
-/// added it only when they saved that wallet again. A 3.x user who never saved such a
-/// wallet and skipped every 4.0.x release therefore also arrives with rows in the hidden
-/// shape. Nothing stored can tell those rows apart, so they follow the same rule: the
-/// wallet's own account is used and the per-chain account is offered with a notice.
+/// added it only when they saved that wallet again; those releases used such a row. A
+/// store that never ran 4.0.x is labelled the way they read it when it is migrated
+/// (`UserStorageMigrator.labelPreEcosystemChainAccounts`), so only rows 4.0.x actually
+/// hid reach this rule.
 ///
 /// Accounts for the networks the app derives itself (`isUniversalWalletChain`) were
 /// first written by the 4.2 line, always labelled, and cannot be switched. A second row
