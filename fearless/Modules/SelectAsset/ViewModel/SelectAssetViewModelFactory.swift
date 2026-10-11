@@ -66,7 +66,7 @@ final class SelectAssetViewModelFactory: SelectAssetViewModelFactoryProtocol {
             }
             let accountInfo = accountInfos[chainAsset.uniqueKey(accountId: accountId)] ?? nil
 
-            let priceData = chainAsset.asset.getPrice(for: wallet.selectedCurrency)
+            let priceData = AssetTrustResolver.displayPrice(for: chainAsset, currency: wallet.selectedCurrency)
             fiatBalanceByChainAsset[chainAsset] = getFiatBalance(
                 for: chainAsset,
                 accountInfo: accountInfo,
@@ -75,7 +75,7 @@ final class SelectAssetViewModelFactory: SelectAssetViewModelFactoryProtocol {
         }
 
         let selectAssetCellModels: [SelectAssetCellViewModel] = chainAssets.compactMap { chainAsset in
-            let priceData = chainAsset.asset.getPrice(for: wallet.selectedCurrency)
+            let priceData = AssetTrustResolver.displayPrice(for: chainAsset, currency: wallet.selectedCurrency)
 
             return buildSelectAssetCellViewModel(
                 chainAsset: chainAsset,
@@ -286,8 +286,8 @@ private extension SelectAssetViewModelFactory {
             let ca1AccountInfo = accountInfos[ca1.uniqueKey(accountId: accountIds.ca1AccountId)] ?? nil
             let ca2AccountInfo = accountInfos[ca2.uniqueKey(accountId: accountIds.ca2AccountId)] ?? nil
 
-            let ca1PriceData = ca1.asset.getPrice(for: wallet.selectedCurrency)
-            let ca2PriceData = ca2.asset.getPrice(for: wallet.selectedCurrency)
+            let ca1PriceData = AssetTrustResolver.displayPrice(for: ca1, currency: wallet.selectedCurrency)
+            let ca2PriceData = AssetTrustResolver.displayPrice(for: ca2, currency: wallet.selectedCurrency)
 
             let fiatBalanceCa1 = getFiatBalance(for: ca1, accountInfo: ca1AccountInfo, priceData: ca1PriceData)
             let fiatBalanceCa2 = getFiatBalance(for: ca2, accountInfo: ca2AccountInfo, priceData: ca2PriceData)

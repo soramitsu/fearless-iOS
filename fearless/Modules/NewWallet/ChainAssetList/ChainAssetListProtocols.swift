@@ -14,6 +14,13 @@ protocol ChainAssetListViewOutput: AnyObject {
     func didTapAction(actionType: SwipableCellButtonType, viewModel: ChainAccountBalanceCellViewModel)
     func didPullToRefresh()
     func didTapManageAsset()
+    /// "N hidden assets not included · Manage" under the list.
+    func didTapHiddenAssetsNotIncluded()
+    /// "N testnet assets not included · Manage" under the list.
+    func didTapTestnetAssetsNotIncluded()
+    /// The "N hidden assets hold funds" notice.
+    func didTapReviewHiddenFunds()
+    func didTapKeepHiddenFunds(assetKeys: [AssetKey])
     func didFinishManageAssetAnimate()
     func didTapResolveNetworkIssue(for chain: ChainModel)
     func didTapResolveAccountIssue(for chain: ChainModel)

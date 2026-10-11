@@ -1218,3 +1218,34 @@ akan muncul di sini";
 "portfolio.balance.not_loaded" = "Saldo belum dimuat";
 
 "wallet.transaction.history.view.explorer" = "Lihat di penjelajah blok";
+
+/* Wallet cards: the balance counts assets hidden from the portfolio. */
+"portfolio.balance.incl_hidden" = "termasuk tersembunyi";
+
+/* Under the wallet-wide total: the selected networks and their part of it. */
+"portfolio.header.showing_filtered" = "Menampilkan %@ · %@";
+
+/* Portfolio row: the part of the balance that can be sent now. */
+"portfolio.asset.transferable" = "Bisa ditransfer %@";
+
+/* Portfolio row of a testnet token. */
+"portfolio.asset.testnet_no_value" = "Tidak bernilai";
+
+/* Portfolio row of a funded asset without a trusted price. */
+"portfolio.asset.price_unavailable" = "Harga tidak tersedia";
+
+/* Under the portfolio: what the total leaves out. Hidden and testnet captions open Manage assets. */
+"portfolio.exclusions.hidden.one" = "%d aset tersembunyi tidak termasuk · Kelola";
+"portfolio.exclusions.hidden.other" = "%d aset tersembunyi tidak termasuk · Kelola";
+"portfolio.exclusions.testnet.one" = "%d aset testnet tidak termasuk · Kelola";
+"portfolio.exclusions.testnet.other" = "%d aset testnet tidak termasuk · Kelola";
+"portfolio.exclusions.unpriced.one" = "%d aset tanpa harga tidak termasuk";
+"portfolio.exclusions.unpriced.other" = "%d aset tanpa harga tidak termasuk";
+"portfolio.exclusions.pool_stakes" = "Stake di pool tidak termasuk";
+
+/* Notice above the portfolio: assets hidden in the previous version now hold funds. */
+"portfolio.hidden_funds.title.one" = "%d aset tersembunyi memiliki dana";
+"portfolio.hidden_funds.title.other" = "%d aset tersembunyi memiliki dana";
+"portfolio.hidden_funds.message" = "Aset tersembunyi tidak termasuk dalam total Anda. Tinjau, atau tetap sembunyikan.";
+"portfolio.hidden_funds.review" = "Tinjau";
+"portfolio.hidden_funds.keep_hidden" = "Tetap sembunyikan";

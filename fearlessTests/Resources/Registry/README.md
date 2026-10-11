@@ -10,3 +10,8 @@
 Do not edit snapshots in place. Add a new dated file instead, so tests that pin a snapshot keep their meaning.
 This folder is an Xcode folder reference: files added here are bundled into `fearlessTests` under
 `Registry/` without editing `project.pbxproj`.
+
+`parity-cases.v1.json` is a byte copy of the root workspace file `config/portfolio/parity-cases.v1.json`
+(sha256 `aab5746a3bf2aa75d661266c75ebea37138cde8aacd426e08508c06d2e5daa81`), the golden cases each app
+reproduces (critique T-5). `CanonicalTokenGroupCatalogTests` pins its sha256; copy the root file again
+and update the pin when the root cases change.

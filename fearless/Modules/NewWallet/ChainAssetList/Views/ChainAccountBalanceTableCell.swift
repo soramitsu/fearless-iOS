@@ -60,6 +60,17 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
         return view
     }()
 
+    /// "Transferable X" under the total balance when they differ.
+    private let transferableLabel: UILabel = {
+        let label = UILabel()
+        label.font = .p2Paragraph
+        label.textColor = R.color.colorLightGray()
+        label.textAlignment = .right
+        label.adjustsFontForContentSizeCategory = true
+        label.isHidden = true
+        return label
+    }()
+
     private var priceView: HorizontalKeyValueView = {
         let view = HorizontalKeyValueView()
         let style = HorizontalKeyValueView.Style(
@@ -114,6 +125,8 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
         viewModel.imageViewModel?.cancel(on: assetIconImageView)
 
         balanceView.valueLabel.apply(state: viewModel.balanceString)
+        transferableLabel.text = viewModel.transferableString
+        transferableLabel.isHidden = viewModel.transferableString == nil
         priceView.valueLabel.apply(state: viewModel.totalAmountString)
         priceView.keyLabel.apply(state: viewModel.priceAttributedString)
 
@@ -160,7 +173,14 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
             ? .vertical : .horizontal
         balanceView.axis = axis
         priceView.axis = axis
-        [chainNameLabel, balanceView.keyLabel, balanceView.valueLabel, priceView.keyLabel, priceView.valueLabel].forEach {
+        [
+            chainNameLabel,
+            balanceView.keyLabel,
+            balanceView.valueLabel,
+            transferableLabel,
+            priceView.keyLabel,
+            priceView.valueLabel
+        ].forEach {
             $0.numberOfLines = 0
             $0.lineBreakMode = .byCharWrapping
             $0.setContentCompressionResistancePriority(.required, for: .vertical)
@@ -235,6 +255,9 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
             make.trailing.equalToSuperview()
         }
 
+        contentStackView.addArrangedSubview(transferableLabel)
+        transferableLabel.setContentHuggingPriority(.defaultHigh, for: .vertical)
+
         contentStackView.addArrangedSubview(priceView)
         priceView.setContentHuggingPriority(.defaultLow, for: .vertical)
         priceView.snp.makeConstraints { make in
@@ -258,7 +281,7 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
 
 extension ChainAccountBalanceTableCell: DeactivatableView {
     var deactivatableViews: [UIView] {
-        [assetIconImageView, chainNameLabel, balanceView, priceView]
+        [assetIconImageView, chainNameLabel, balanceView, transferableLabel, priceView]
     }
 }
 
@@ -302,6 +325,7 @@ extension ChainAccountBalanceTableCell {
         priceView.keyLabel.alpha = 0
         priceView.valueLabel.alpha = 0
         balanceView.valueLabel.alpha = 0
+        transferableLabel.alpha = 0
 
         setupLoadingSkeleton()
     }
@@ -318,6 +342,7 @@ extension ChainAccountBalanceTableCell {
         priceView.keyLabel.alpha = 1
         priceView.valueLabel.alpha = 1
         balanceView.valueLabel.alpha = 1
+        transferableLabel.alpha = 1
     }
 
     private func setupLoadingSkeleton() {

@@ -1232,3 +1232,34 @@ thuộc đúng mạng";
 "portfolio.balance.not_loaded" = "Chưa tải số dư";
 
 "wallet.transaction.history.view.explorer" = "Xem trên trình khám phá khối";
+
+/* Wallet cards: the balance counts assets hidden from the portfolio. */
+"portfolio.balance.incl_hidden" = "gồm tài sản ẩn";
+
+/* Under the wallet-wide total: the selected networks and their part of it. */
+"portfolio.header.showing_filtered" = "Đang hiển thị %@ · %@";
+
+/* Portfolio row: the part of the balance that can be sent now. */
+"portfolio.asset.transferable" = "Có thể chuyển %@";
+
+/* Portfolio row of a testnet token. */
+"portfolio.asset.testnet_no_value" = "Không có giá trị";
+
+/* Portfolio row of a funded asset without a trusted price. */
+"portfolio.asset.price_unavailable" = "Không có giá";
+
+/* Under the portfolio: what the total leaves out. Hidden and testnet captions open Manage assets. */
+"portfolio.exclusions.hidden.one" = "%d tài sản ẩn không được tính · Quản lý";
+"portfolio.exclusions.hidden.other" = "%d tài sản ẩn không được tính · Quản lý";
+"portfolio.exclusions.testnet.one" = "%d tài sản testnet không được tính · Quản lý";
+"portfolio.exclusions.testnet.other" = "%d tài sản testnet không được tính · Quản lý";
+"portfolio.exclusions.unpriced.one" = "%d tài sản không có giá không được tính";
+"portfolio.exclusions.unpriced.other" = "%d tài sản không có giá không được tính";
+"portfolio.exclusions.pool_stakes" = "Không tính phần stake trong pool";
+
+/* Notice above the portfolio: assets hidden in the previous version now hold funds. */
+"portfolio.hidden_funds.title.one" = "%d tài sản ẩn đang có số dư";
+"portfolio.hidden_funds.title.other" = "%d tài sản ẩn đang có số dư";
+"portfolio.hidden_funds.message" = "Tài sản ẩn không được tính vào tổng số dư. Hãy xem lại hoặc tiếp tục ẩn chúng.";
+"portfolio.hidden_funds.review" = "Xem lại";
+"portfolio.hidden_funds.keep_hidden" = "Tiếp tục ẩn";

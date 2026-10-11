@@ -1273,3 +1273,34 @@ Euro cash";
 "portfolio.balance.not_loaded" = "Балансы не загружены";
 
 "wallet.transaction.history.view.explorer" = "Открыть в обозревателе блоков";
+
+/* Wallet cards: the balance counts assets hidden from the portfolio. */
+"portfolio.balance.incl_hidden" = "вкл. скрытые";
+
+/* Under the wallet-wide total: the selected networks and their part of it. */
+"portfolio.header.showing_filtered" = "Показано: %@ · %@";
+
+/* Portfolio row: the part of the balance that can be sent now. */
+"portfolio.asset.transferable" = "Доступно %@";
+
+/* Portfolio row of a testnet token. */
+"portfolio.asset.testnet_no_value" = "Без стоимости";
+
+/* Portfolio row of a funded asset without a trusted price. */
+"portfolio.asset.price_unavailable" = "Цена недоступна";
+
+/* Under the portfolio: what the total leaves out. Hidden and testnet captions open Manage assets. */
+"portfolio.exclusions.hidden.one" = "%d скрытый актив не учтён · Управление";
+"portfolio.exclusions.hidden.other" = "Не учтено скрытых активов: %d · Управление";
+"portfolio.exclusions.testnet.one" = "%d актив тестовой сети не учтён · Управление";
+"portfolio.exclusions.testnet.other" = "Не учтено активов тестовых сетей: %d · Управление";
+"portfolio.exclusions.unpriced.one" = "%d актив без цены не учтён";
+"portfolio.exclusions.unpriced.other" = "Не учтено активов без цены: %d";
+"portfolio.exclusions.pool_stakes" = "Стейки в пулах не учтены";
+
+/* Notice above the portfolio: assets hidden in the previous version now hold funds. */
+"portfolio.hidden_funds.title.one" = "%d скрытый актив содержит средства";
+"portfolio.hidden_funds.title.other" = "Скрытых активов со средствами: %d";
+"portfolio.hidden_funds.message" = "Скрытые активы не учитываются в общем балансе. Проверьте их или оставьте скрытыми.";
+"portfolio.hidden_funds.review" = "Проверить";
+"portfolio.hidden_funds.keep_hidden" = "Оставить скрытыми";

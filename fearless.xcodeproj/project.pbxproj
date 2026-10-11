@@ -3321,6 +3321,8 @@
 		02BFDF245724236F801AC98B /* RetiredSoraCardDataCleanupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFFF55023CFA198499247216 /* RetiredSoraCardDataCleanupTests.swift */; };
 		46BCF969912A279E6D20B6FD /* RetiredSoraCardResourcesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AD335804676168C727E862F /* RetiredSoraCardResourcesTests.swift */; };
 		62AC3C6E4FC6E9C772757D9A /* RetiredSoraCardDataCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14E598D8005233BC46EA2AB5 /* RetiredSoraCardDataCleanup.swift */; };
+		4DFC5467FD152251CA2D7BD1 /* default-visible-at-zero.v1.json in Resources */ = {isa = PBXBuildFile; fileRef = A3AEBBBDA7E848F2C4F99941 /* default-visible-at-zero.v1.json */; };
+		EEA245A6C2CD2B908DC7E3BA /* testnet-chain-ids.v1.json in Resources */ = {isa = PBXBuildFile; fileRef = 1ADC3A9D8A92FB3727385A21 /* testnet-chain-ids.v1.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -6687,6 +6689,8 @@
 		A5090600A1C0000000000001 /* AlchemyHistoryOperationFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearlessTests/AlchemyHistoryOperationFactoryTests.swift; sourceTree = SOURCE_ROOT; };
 		14E598D8005233BC46EA2AB5 /* RetiredSoraCardDataCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetiredSoraCardDataCleanup.swift; sourceTree = "<group>"; };
 		CFFF55023CFA198499247216 /* RetiredSoraCardDataCleanupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetiredSoraCardDataCleanupTests.swift; sourceTree = "<group>"; };
+		1ADC3A9D8A92FB3727385A21 /* testnet-chain-ids.v1.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "testnet-chain-ids.v1.json"; sourceTree = "<group>"; };
+		A3AEBBBDA7E848F2C4F99941 /* default-visible-at-zero.v1.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "default-visible-at-zero.v1.json"; sourceTree = "<group>"; };
 		5AD335804676168C727E862F /* RetiredSoraCardResourcesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetiredSoraCardResourcesTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -16348,6 +16352,8 @@
 			isa = PBXGroup;
 			children = (
 				B02C5F3CB107F6F487F52EC5 /* canonical-asset-groups.v1.json */,
+				1ADC3A9D8A92FB3727385A21 /* testnet-chain-ids.v1.json */,
+				A3AEBBBDA7E848F2C4F99941 /* default-visible-at-zero.v1.json */,
 			);
 			path = CanonicalTokenGroups;
 			sourceTree = "<group>";
@@ -16727,6 +16733,8 @@
 				D42026080100000000000002 /* LegacyPublicSubstrateDataModel_v9.mom in Resources */,
 				75E897BB3D7E459642076FB7 /* canonical-asset-groups.v1.json in Resources */,
 				9C81044906361FD7188C00A4 /* HistoricalStoreModels in Resources */,
+				EEA245A6C2CD2B908DC7E3BA /* testnet-chain-ids.v1.json in Resources */,
+				4DFC5467FD152251CA2D7BD1 /* default-visible-at-zero.v1.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

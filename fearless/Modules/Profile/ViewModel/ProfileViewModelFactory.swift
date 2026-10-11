@@ -110,8 +110,8 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
             fiatBalance = formatter.stringFromDecimal(balance.totalFiatValue) ?? ""
             dayChange = getDayChangeAttributedString(
                 currency: balance.currency,
-                dayChange: balance.dayChangePercent,
-                dayChangeValue: balance.dayChangeValue,
+                dayChange: balance.totalDayChangePercent,
+                dayChangeValue: balance.totalDayChangeValue,
                 locale: locale
             )
         }
@@ -124,7 +124,8 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
             walletName: wallet.name,
             fiatBalance: fiatBalance,
             dayChange: dayChange,
-            accountScoreViewModel: accountScoreViewModel
+            accountScoreViewModel: accountScoreViewModel,
+            balanceCaption: balance?.allHoldingsCaption
         )
     }
 

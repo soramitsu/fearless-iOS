@@ -1265,3 +1265,34 @@
 "portfolio.balance.not_loaded" = "残高が読み込まれていません";
 
 "wallet.transaction.history.view.explorer" = "エクスプローラーで表示";
+
+/* Wallet cards: the balance counts assets hidden from the portfolio. */
+"portfolio.balance.incl_hidden" = "非表示を含む";
+
+/* Under the wallet-wide total: the selected networks and their part of it. */
+"portfolio.header.showing_filtered" = "表示中：%@ · %@";
+
+/* Portfolio row: the part of the balance that can be sent now. */
+"portfolio.asset.transferable" = "送信可能 %@";
+
+/* Portfolio row of a testnet token. */
+"portfolio.asset.testnet_no_value" = "価値なし";
+
+/* Portfolio row of a funded asset without a trusted price. */
+"portfolio.asset.price_unavailable" = "価格を取得できません";
+
+/* Under the portfolio: what the total leaves out. Hidden and testnet captions open Manage assets. */
+"portfolio.exclusions.hidden.one" = "非表示のアセット%d件は含まれていません · 管理";
+"portfolio.exclusions.hidden.other" = "非表示のアセット%d件は含まれていません · 管理";
+"portfolio.exclusions.testnet.one" = "テストネットのアセット%d件は含まれていません · 管理";
+"portfolio.exclusions.testnet.other" = "テストネットのアセット%d件は含まれていません · 管理";
+"portfolio.exclusions.unpriced.one" = "価格のないアセット%d件は含まれていません";
+"portfolio.exclusions.unpriced.other" = "価格のないアセット%d件は含まれていません";
+"portfolio.exclusions.pool_stakes" = "プールのステークは含まれていません";
+
+/* Notice above the portfolio: assets hidden in the previous version now hold funds. */
+"portfolio.hidden_funds.title.one" = "非表示のアセット%d件に資金があります";
+"portfolio.hidden_funds.title.other" = "非表示のアセット%d件に資金があります";
+"portfolio.hidden_funds.message" = "非表示のアセットは合計に含まれません。確認するか、非表示のままにしてください。";
+"portfolio.hidden_funds.review" = "確認する";
+"portfolio.hidden_funds.keep_hidden" = "非表示のままにする";

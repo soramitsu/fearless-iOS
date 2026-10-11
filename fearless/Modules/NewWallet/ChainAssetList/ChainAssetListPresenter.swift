@@ -379,6 +379,40 @@ extension ChainAssetListPresenter: ChainAssetListViewOutput {
         )
     }
 
+    func didTapHiddenAssetsNotIncluded() {
+        // The count is wallet-wide like the header total, so Manage opens on every
+        // network: a hidden asset is reachable whatever the portfolio filter shows.
+        router.showManageAsset(
+            from: view,
+            wallet: wallet,
+            filter: .all
+        )
+    }
+
+    func didTapTestnetAssetsNotIncluded() {
+        // Testnets stay out of the list until the user shows one, which Manage offers
+        // on every network.
+        router.showManageAsset(
+            from: view,
+            wallet: wallet,
+            filter: .all
+        )
+    }
+
+    func didTapReviewHiddenFunds() {
+        router.showManageAsset(
+            from: view,
+            wallet: wallet,
+            filter: .all
+        )
+    }
+
+    func didTapKeepHiddenFunds(assetKeys: [AssetKey]) {
+        // Nothing is unhidden or written as a preference; only the notice goes.
+        AssetVisibilityPreferenceStore.markHiddenFundsReviewed(assetKeys, walletId: wallet.metaId)
+        provideViewModel()
+    }
+
     func didFinishManageAssetAnimate() {
         interactor.shouldRunManageAssetAnimate = false
     }

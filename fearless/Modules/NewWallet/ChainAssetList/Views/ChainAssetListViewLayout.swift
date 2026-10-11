@@ -43,6 +43,11 @@ final class ChainAssetListViewLayout: UIView {
 
     var isAnimating = false
 
+    /// What the header total leaves out, above Manage assets.
+    let exclusionsView = PortfolioExclusionsView()
+    /// Above the list until answered: hidden assets from the previous version hold funds.
+    let hiddenFundsNoticeView = PortfolioHiddenFundsNoticeView()
+
     // MARK: - Manage button
 
     let footerButton: TriangularedButton = {
@@ -83,18 +88,36 @@ final class ChainAssetListViewLayout: UIView {
     }
 
     func setFooterView() {
-        let size = CGSize(width: tableView.bounds.width, height: UIConstants.actionHeight + 32)
-        let footerContainer = UIView(frame: CGRect(origin: .zero, size: size))
+        // Before the first layout pass the table has no width yet; the captions wrap
+        // against the screen width then.
+        let width = tableView.bounds.width > 0 ? tableView.bounds.width : UIScreen.main.bounds.width
+        let footerContainer = UIView(frame: CGRect(origin: .zero, size: CGSize(width: width, height: 0)))
+        footerContainer.addSubview(exclusionsView)
         footerContainer.addSubview(footerButton)
+        exclusionsView.snp.remakeConstraints { make in
+            make.top.equalToSuperview().inset(exclusionsView.isHidden ? 0 : 16)
+            make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
+            if exclusionsView.isHidden {
+                make.height.equalTo(0)
+            }
+        }
         footerButton.snp.remakeConstraints { make in
-            make.top.bottom.equalToSuperview().inset(16)
+            make.top.equalTo(exclusionsView.snp.bottom).offset(16)
+            make.bottom.equalToSuperview().inset(16)
             make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
             make.height.equalTo(UIConstants.actionHeight)
         }
+        let height = footerContainer.systemLayoutSizeFitting(
+            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        ).height
+        footerContainer.frame.size.height = max(height, UIConstants.actionHeight + 32)
         tableView.tableFooterView = footerContainer
     }
 
     func removeFooterView() {
+        exclusionsView.removeFromSuperview()
         footerButton.removeFromSuperview()
         tableView.tableFooterView = nil
     }
@@ -180,6 +203,11 @@ final class ChainAssetListViewLayout: UIView {
     }
 
     private func setupLayout() {
+        headerViewContainer.addArrangedSubview(hiddenFundsNoticeView)
+        hiddenFundsNoticeView.snp.makeConstraints { make in
+            make.width.equalToSuperview().inset(UIConstants.bigOffset)
+        }
+
         addSubview(containerView)
         containerView.snp.makeConstraints { make in
             make.leading.top.trailing.equalToSuperview()
@@ -204,6 +232,205 @@ final class ChainAssetListViewLayout: UIView {
             return R.string.localizable.accountNeededMessage(preferredLanguages: locale?.rLanguages)
         case .search:
             return R.string.localizable.emptyViewDescription(preferredLanguages: locale?.rLanguages)
+        }
+    }
+}
+
+/// The labels under the portfolio for what the header total leaves out: hidden and testnet
+/// assets (buttons that open Manage assets), assets without a trusted price and pool stakes.
+final class PortfolioExclusionsView: UIView {
+    var onTapHiddenAssets: (() -> Void)?
+    var onTapTestnetAssets: (() -> Void)?
+
+    private let stackView: UIStackView = {
+        let stackView = UIFactory.default.createVerticalStackView(spacing: UIConstants.minimalOffset)
+        stackView.alignment = .leading
+        return stackView
+    }()
+
+    private(set) var captions: [PortfolioExclusionCaption] = []
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        addSubview(stackView)
+        stackView.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
+        }
+        isHidden = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func bind(captions: [PortfolioExclusionCaption]) {
+        self.captions = captions
+        for subview in stackView.arrangedSubviews {
+            subview.removeFromSuperview()
+        }
+        for caption in captions {
+            stackView.addArrangedSubview(view(for: caption))
+        }
+        isHidden = captions.isEmpty
+    }
+
+    private func view(for caption: PortfolioExclusionCaption) -> UIView {
+        switch caption.kind {
+        case .hiddenAssets:
+            return manageButton(title: caption.text, action: #selector(didTapHiddenAssets))
+        case .testnetAssets:
+            return manageButton(title: caption.text, action: #selector(didTapTestnetAssets))
+        case .unpricedAssets, .poolStakes:
+            let label = UILabel()
+            label.text = caption.text
+            label.font = .p2Paragraph
+            label.textColor = R.color.colorLightGray()
+            label.numberOfLines = 0
+            label.adjustsFontForContentSizeCategory = true
+            return label
+        }
+    }
+
+    private func manageButton(title: String, action: Selector) -> UIButton {
+        let button = UIButton(type: .system)
+        button.setTitle(title, for: .normal)
+        button.setTitleColor(R.color.colorPink(), for: .normal)
+        button.titleLabel?.font = .p2Paragraph
+        button.titleLabel?.numberOfLines = 0
+        button.titleLabel?.adjustsFontForContentSizeCategory = true
+        button.contentHorizontalAlignment = .leading
+        button.accessibilityTraits = .button
+        button.addTarget(self, action: action, for: .touchUpInside)
+        button.snp.makeConstraints { make in
+            make.height.greaterThanOrEqualTo(44)
+        }
+        return button
+    }
+
+    @objc private func didTapHiddenAssets() {
+        onTapHiddenAssets?()
+    }
+
+    @objc private func didTapTestnetAssets() {
+        onTapTestnetAssets?()
+    }
+}
+
+/// "N hidden assets hold funds": Review opens Manage assets, Keep hidden dismisses the notice
+/// for those assets. Nothing is unhidden on the user's behalf.
+final class PortfolioHiddenFundsNoticeView: UIView {
+    var onReview: (() -> Void)?
+    var onKeepHidden: (() -> Void)?
+
+    private let backgroundView: TriangularedView = {
+        let view = TriangularedView()
+        view.fillColor = R.color.colorWhite8()!
+        view.highlightedFillColor = R.color.colorWhite8()!
+        view.shadowOpacity = 0
+        return view
+    }()
+
+    private let titleLabel: UILabel = {
+        let label = UILabel()
+        label.font = .h5Title
+        label.textColor = R.color.colorWhite()
+        label.numberOfLines = 0
+        label.adjustsFontForContentSizeCategory = true
+        label.accessibilityTraits = .header
+        return label
+    }()
+
+    private let messageLabel: UILabel = {
+        let label = UILabel()
+        label.font = .p2Paragraph
+        label.textColor = R.color.colorLightGray()
+        label.numberOfLines = 0
+        label.adjustsFontForContentSizeCategory = true
+        return label
+    }()
+
+    let reviewButton = PortfolioHiddenFundsNoticeView.makeButton()
+    let keepHiddenButton = PortfolioHiddenFundsNoticeView.makeButton()
+    private let buttonsStack = UIFactory.default.createHorizontalStackView(spacing: UIConstants.defaultOffset)
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        setupLayout()
+        isHidden = true
+        reviewButton.addAction { [weak self] in
+            self?.onReview?()
+        }
+        keepHiddenButton.addAction { [weak self] in
+            self?.onKeepHidden?()
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        updateButtonsAxis()
+    }
+
+    func bind(_ notice: PortfolioHiddenFundsNotice?) {
+        titleLabel.text = notice?.title
+        messageLabel.text = notice?.message
+        reviewButton.imageWithTitleView?.title = NSLocalizedString(
+            "portfolio.hidden_funds.review",
+            value: "Review",
+            comment: "Notice above the portfolio: opens Manage assets"
+        )
+        keepHiddenButton.imageWithTitleView?.title = NSLocalizedString(
+            "portfolio.hidden_funds.keep_hidden",
+            value: "Keep hidden",
+            comment: "Notice above the portfolio: dismisses it"
+        )
+        isHidden = notice == nil
+    }
+
+    private static func makeButton() -> TriangularedButton {
+        let button = TriangularedButton()
+        button.triangularedView?.shadowOpacity = 0
+        button.triangularedView?.fillColor = R.color.colorWhite8()!
+        button.triangularedView?.highlightedFillColor = R.color.colorWhite8()!
+        button.imageWithTitleView?.titleColor = R.color.colorWhite()!
+        button.imageWithTitleView?.titleFont = .h6Title
+        return button
+    }
+
+    private func updateButtonsAxis() {
+        let isLargeText = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        buttonsStack.axis = isLargeText ? .vertical : .horizontal
+    }
+
+    private func setupLayout() {
+        addSubview(backgroundView)
+        backgroundView.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
+        }
+
+        let contentStack = UIFactory.default.createVerticalStackView(spacing: UIConstants.minimalOffset)
+        contentStack.addArrangedSubview(titleLabel)
+        contentStack.addArrangedSubview(messageLabel)
+        contentStack.setCustomSpacing(UIConstants.defaultOffset, after: messageLabel)
+        contentStack.addArrangedSubview(buttonsStack)
+        buttonsStack.distribution = .fillEqually
+        buttonsStack.addArrangedSubview(reviewButton)
+        buttonsStack.addArrangedSubview(keepHiddenButton)
+        for button in [reviewButton, keepHiddenButton] {
+            button.snp.makeConstraints { make in
+                make.height.greaterThanOrEqualTo(44)
+            }
+        }
+        updateButtonsAxis()
+
+        backgroundView.addSubview(contentStack)
+        contentStack.snp.makeConstraints { make in
+            make.edges.equalToSuperview().inset(UIConstants.bigOffset)
         }
     }
 }

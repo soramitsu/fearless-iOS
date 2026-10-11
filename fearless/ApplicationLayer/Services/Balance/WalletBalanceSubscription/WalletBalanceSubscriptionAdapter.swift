@@ -59,7 +59,7 @@ enum WalletBalanceListenerType {
     case networkManagement(wallet: MetaAccountModel)
 }
 
-final class WalletBalanceSubscriptionAdapter: WalletBalanceSubscriptionAdapterProtocol, ChainAssetListBuilder {
+final class WalletBalanceSubscriptionAdapter: WalletBalanceSubscriptionAdapterProtocol {
     static let shared = createWalletBalanceAdapter()
 
     // MARK: - Private properties
@@ -171,14 +171,8 @@ final class WalletBalanceSubscriptionAdapter: WalletBalanceSubscriptionAdapterPr
             self?.listeners.append(weakListener)
         }
         updateWalletsIfNeeded(with: wallet)
-        let selectedChainAssets = filterChainAssets(
-            with: NetworkManagmentFilter(identifier: wallet.networkManagmentFilter),
-            chainAssets: chainAssets,
-            wallet: wallet,
-            search: nil
-        )
 
-        if let balances = buildBalance(for: [wallet], chainAssets: selectedChainAssets) {
+        if let balances = buildPortfolioHeaderBalance(for: wallet) {
             notify(listener: listener, result: .success(balances))
         }
     }
@@ -207,6 +201,16 @@ final class WalletBalanceSubscriptionAdapter: WalletBalanceSubscriptionAdapterPr
             chainAssets
         )
         return walletBalances
+    }
+
+    /// Wallet-wide under every network filter; the filtered networks' part comes along
+    /// for the header caption.
+    private func buildPortfolioHeaderBalance(for wallet: MetaAccountModel) -> WalletBalanceInfos? {
+        walletBalanceBuilder.buildPortfolioHeaderBalance(
+            for: accountInfos,
+            wallet: wallet,
+            chainAssets: chainAssets
+        )
     }
 
     private func handle(_ wallets: [MetaAccountModel], _ chainAssets: [ChainAsset]) {
@@ -329,14 +333,8 @@ final class WalletBalanceSubscriptionAdapter: WalletBalanceSubscriptionAdapterPr
                     notify(listener: listener, result: .success(balances))
                 }
             case let .networkManagement(wallet):
-                let selectedChainAssets = filterChainAssets(
-                    with: NetworkManagmentFilter(identifier: wallet.networkManagmentFilter),
-                    chainAssets: chainAssets,
-                    wallet: wallet,
-                    search: nil
-                )
                 if updatedWalletsIds.contains(wallet.metaId),
-                   let balances = buildBalance(for: [wallet], chainAssets: selectedChainAssets) {
+                   let balances = buildPortfolioHeaderBalance(for: wallet) {
                     notify(listener: listener, result: .success(balances))
                 }
             }
@@ -432,6 +430,15 @@ extension WalletBalanceSubscriptionAdapter: EventVisitorProtocol {
             )
             subscribeToAccountInfo(for: wallets, chainAssets)
         }
+    }
+
+    /// Hidden assets leave the portfolio total, so a Show or Hide changes it.
+    func processAssetVisibilityPreferenceChanged(event: AssetVisibilityPreferenceChangedEvent) {
+        guard wallets.contains(where: { $0.metaId == event.walletId }) else {
+            return
+        }
+
+        buildAndNotifyIfNeeded(with: [event.walletId], updatedChainAssets: chainAssets)
     }
 
     func processPricesUpdated() {

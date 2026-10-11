@@ -220,6 +220,42 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertEqual(router.presentedErrors.count, 0)
     }
 
+    /// IOSUX-7: the captions under the list and the hidden-funds notice lead to Manage assets on
+    /// every network, whatever the portfolio filter shows, because the header they explain is
+    /// wallet-wide. "Keep hidden" only retires the notice: nothing is unhidden or written.
+    func testExclusionCaptionsAndHiddenFundsNoticeOpenManageOnEveryNetwork() {
+        let wallet = AccountGenerator.generateMetaAccount()
+            .replacingNetworkManagmentFilter(NetworkManagmentFilter.popular.identifier)
+        let router = ChainAssetListRouterSpy()
+        let presenter = ChainAssetListPresenter(
+            interactor: ChainAssetListInteractorInputSpy(),
+            router: router,
+            localizationManager: LocalizationManager.shared,
+            wallet: wallet,
+            viewModelFactory: makeFactory()
+        )
+        let chainAsset = makeChainAsset(chain: makeChain(name: "Kept"), id: "kept", symbol: "KPT")
+        let walletId = wallet.metaId
+        defer {
+            UserDefaults.standard.removeObject(forKey: "asset.presentation.hidden_funds_reviewed:\(walletId)")
+        }
+
+        presenter.didTapHiddenAssetsNotIncluded()
+        presenter.didTapTestnetAssetsNotIncluded()
+        presenter.didTapReviewHiddenFunds()
+        presenter.didTapKeepHiddenFunds(assetKeys: [chainAsset.assetKey])
+
+        XCTAssertEqual(router.manageAssetFilters, ["all", "all", "all"])
+        XCTAssertTrue(
+            AssetVisibilityPreferenceStore.reviewedHiddenFunds(walletId: walletId).contains(chainAsset.assetKey)
+        )
+        XCTAssertEqual(
+            AssetVisibilityPreferenceStore.preference(walletId: walletId, assetKey: chainAsset.assetKey),
+            .auto,
+            "Keep hidden writes no preference"
+        )
+    }
+
     func testCancelledRecoverySheetDoesNotLeaveAStaleImportTarget() throws {
         let wallet = AccountGenerator.generateMetaAccount()
         let interactor = ChainAssetListInteractorInputSpy()
@@ -712,25 +748,35 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertEqual(chain.chainId, UniversalWalletRegistry.bitcoinMainnet.chainId)
     }
 
-    func testProvisionedTairaAppearsAtZeroBalanceWithReceiveOnlyActions() throws {
+    func testProvisionedTairaIsHiddenByDefaultAndKeepsReceiveOnlyActionsWhenShown() throws {
         let wallet = try UniversalWalletAccountProvisioning.addingTairaTestnetAccount(
             to: AccountGenerator.generateMetaAccount(),
             mnemonic: "legal winner thank year wave sausage worth useful legal winner thank yellow"
         )
         let taira = try XCTUnwrap(UniversalWalletRegistry.tairaChainModel.chainAssets.first)
+        let build = {
+            self.makeFactory().buildViewModel(
+                wallet: wallet,
+                chainAssets: [taira],
+                locale: Locale(identifier: "en_US"),
+                accountInfos: self.balances(wallet: wallet, values: [taira: 0]),
+                chainsWithIssue: [],
+                shouldRunManageAssetAnimate: false,
+                displayType: .assetChains,
+                chainSettings: [],
+                networkFilter: nil,
+                search: nil
+            )
+        }
 
-        let viewModel = makeFactory().buildViewModel(
-            wallet: wallet,
-            chainAssets: [taira],
-            locale: Locale(identifier: "en_US"),
-            accountInfos: balances(wallet: wallet, values: [taira: 0]),
-            chainsWithIssue: [],
-            shouldRunManageAssetAnimate: false,
-            displayType: .assetChains,
-            chainSettings: [],
-            networkFilter: nil,
-            search: nil
-        )
+        // Testnets stay out of the portfolio, header included, until the user shows them.
+        XCTAssertTrue(build().networkSections.isEmpty)
+
+        AssetVisibilityPreferenceStore.setPreference(.shown, walletId: wallet.metaId, assetKey: taira.assetKey)
+        defer {
+            AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: taira.assetKey)
+        }
+        let viewModel = build()
 
         let row = try XCTUnwrap(viewModel.displayState.rows.first)
         XCTAssertEqual(row.chainAsset.assetKey, taira.assetKey)
@@ -739,7 +785,7 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertFalse(row.swipeActionsEnabled, "Taira Send must stay closed while receive remains in details")
     }
 
-    func testAccountlessTairaIsDiscoverableAndOffersAccountSetup() throws {
+    func testAccountlessTairaIsHiddenButOffersAccountSetupWhenSelected() throws {
         let wallet = AccountGenerator.generateMetaAccount()
         let taira = try XCTUnwrap(UniversalWalletRegistry.tairaChainModel.chainAssets.first)
 
@@ -776,7 +822,8 @@ final class ChainAssetListTests: XCTestCase {
             locale: Locale(identifier: "en_US")
         )
 
-        XCTAssertEqual(portfolio.displayState.rows.map(\.chainAsset.assetKey), [taira.assetKey])
+        XCTAssertTrue(portfolio.displayState.rows.isEmpty, "testnets are hidden by default")
+        XCTAssertTrue(portfolio.networkSections.isEmpty)
         guard case let .chainHasAccountIssue(chain) = filtered.displayState else {
             return XCTFail("Taira without an I105 account must offer account setup")
         }
@@ -784,6 +831,90 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertTrue(networkPicker.cells.contains(where: {
             $0.networkSelectType.identifier == UniversalWalletRegistry.taira.chainId
         }))
+
+        AssetVisibilityPreferenceStore.setPreference(.shown, walletId: wallet.metaId, assetKey: taira.assetKey)
+        defer {
+            AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: taira.assetKey)
+        }
+        let shown = makeFactory().buildViewModel(
+            wallet: wallet,
+            chainAssets: [taira],
+            locale: Locale(identifier: "en_US"),
+            accountInfos: [:],
+            chainsWithIssue: [],
+            shouldRunManageAssetAnimate: false,
+            displayType: .assetChains,
+            chainSettings: [],
+            networkFilter: nil,
+            search: nil
+        )
+        XCTAssertEqual(shown.displayState.rows.map(\.chainAsset.assetKey), [taira.assetKey])
+        XCTAssertFalse(try XCTUnwrap(shown.displayState.rows.first).swipeActionsEnabled)
+    }
+
+    func testFundedTestnetStaysOutOfPortfolioUntilSelectedOrShown() throws {
+        let wallet = try UniversalWalletAccountProvisioning.addingTairaTestnetAccount(
+            to: AccountGenerator.generateMetaAccount(),
+            mnemonic: "legal winner thank year wave sausage worth useful legal winner thank yellow"
+        )
+        let taira = try XCTUnwrap(UniversalWalletRegistry.tairaChainModel.chainAssets.first)
+        let build = { (filter: NetworkManagmentFilter?) in
+            self.makeFactory().buildViewModel(
+                wallet: wallet,
+                chainAssets: [taira],
+                locale: Locale(identifier: "en_US"),
+                accountInfos: self.balances(wallet: wallet, values: [taira: 10]),
+                chainsWithIssue: [],
+                shouldRunManageAssetAnimate: false,
+                displayType: filter == nil ? .assetChains : .chain,
+                chainSettings: [],
+                networkFilter: filter,
+                search: nil
+            )
+        }
+
+        // Neither the row nor an empty network header: test tokens have no value.
+        XCTAssertTrue(build(nil).networkSections.isEmpty)
+        XCTAssertEqual(
+            build(.chain(taira.chain.chainId)).displayState.rows.map(\.chainAsset.assetKey),
+            [taira.assetKey]
+        )
+    }
+
+    func testLegacyZeroHiddenUtilityLeavesNoEmptyNetworkHeader() throws {
+        let chain = makeChain(name: "Ranked legacy", rank: 3)
+        let native = makeChainAsset(chain: chain, id: "native", symbol: "NAT", isUtility: true, isNative: true)
+        let wallet = AccountGenerator.generateMetaAccount().replacingAssetsVisibility([
+            AssetVisibility(assetId: native.identifier, hidden: true)
+        ])
+        let factory = ChainAssetListViewModelFactory(
+            assetBalanceFormatterFactory: AssetBalanceFormatterFactory(),
+            zeroDefaults: PortfolioZeroDefaultList(entries: [])
+        )
+        let build = { (value: UInt64) in
+            factory.buildViewModel(
+                wallet: wallet,
+                chainAssets: [native],
+                locale: Locale(identifier: "en_US"),
+                accountInfos: self.balances(wallet: wallet, values: [native: value]),
+                chainsWithIssue: [],
+                shouldRunManageAssetAnimate: false,
+                displayType: .assetChains,
+                chainSettings: [],
+                networkFilter: nil,
+                search: nil
+            )
+        }
+        XCTAssertEqual(build(0).networkSections.flatMap(\.rows).map(\.chainAsset.assetKey), [native.assetKey])
+
+        AssetVisibilityPreferenceStore.migrateLegacyHides(wallet: wallet, chainAssets: [native], catalogIsComplete: true)
+        defer {
+            AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: native.assetKey)
+            UserDefaults.standard.removeObject(forKey: "asset.presentation.asset_key.migrated.v2:\(wallet.metaId)")
+        }
+
+        XCTAssertTrue(build(0).networkSections.isEmpty, "4.0.4 had hidden it while it held nothing")
+        XCTAssertEqual(build(4).networkSections.flatMap(\.rows).map(\.chainAsset.assetKey), [native.assetKey])
     }
 
     func testMalformedDedicatedUniversalAccountsRemainActionableSetupRows() throws {
@@ -809,18 +940,28 @@ final class ChainAssetListTests: XCTestCase {
         )
         let taira = try XCTUnwrap(UniversalWalletRegistry.tairaChainModel.chainAssets.first)
 
-        let viewModel = makeFactory().buildViewModel(
-            wallet: wallet,
-            chainAssets: [bitcoin, taira],
-            locale: Locale(identifier: "en_US"),
-            accountInfos: [:],
-            chainsWithIssue: [],
-            shouldRunManageAssetAnimate: false,
-            displayType: .assetChains,
-            chainSettings: [],
-            networkFilter: nil,
-            search: nil
-        )
+        let build = {
+            self.makeFactory().buildViewModel(
+                wallet: wallet,
+                chainAssets: [bitcoin, taira],
+                locale: Locale(identifier: "en_US"),
+                accountInfos: [:],
+                chainsWithIssue: [],
+                shouldRunManageAssetAnimate: false,
+                displayType: .assetChains,
+                chainSettings: [],
+                networkFilter: nil,
+                search: nil
+            )
+        }
+        XCTAssertEqual(build().displayState.rows.map(\.chainAsset.assetKey), [bitcoin.assetKey])
+
+        // Taira is a testnet: its setup row appears once the user shows it.
+        AssetVisibilityPreferenceStore.setPreference(.shown, walletId: wallet.metaId, assetKey: taira.assetKey)
+        defer {
+            AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: taira.assetKey)
+        }
+        let viewModel = build()
 
         XCTAssertEqual(
             Set(viewModel.displayState.rows.map(\.chainAsset.assetKey)),
@@ -1038,7 +1179,9 @@ final class ChainAssetListTests: XCTestCase {
         AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: asset.assetKey)
     }
 
-    func testHiddenVerifiedAssetStaysInNetworkSubtotalAndWalletNetWorth() throws {
+    /// IOSUX-7 (audit IOS-G-07): a hidden asset leaves the network subtotal and the portfolio
+    /// header, is labelled under the list, and still counts in the wallet-management total.
+    func testHiddenVerifiedAssetLeavesSubtotalAndHeaderButStaysInWalletManagement() throws {
         let pricedChain = makeChain(name: "Priced")
         let unpricedChain = makeChain(name: "Unpriced")
         let priced = makeChainAsset(chain: pricedChain, id: "priced", symbol: "USD", price: 2)
@@ -1046,6 +1189,9 @@ final class ChainAssetListTests: XCTestCase {
         let wallet = AccountGenerator.generateMetaAccount()
         let accountInfos = balances(wallet: wallet, values: [priced: 10, unpriced: 100])
         AssetVisibilityPreferenceStore.setPreference(.hidden, walletId: wallet.metaId, assetKey: priced.assetKey)
+        defer {
+            AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: priced.assetKey)
+        }
 
         let viewModel = makeFactory().buildViewModel(
             wallet: wallet,
@@ -1061,16 +1207,21 @@ final class ChainAssetListTests: XCTestCase {
         )
 
         let assetSections = viewModel.networkSections.filter { $0.kind == .assets }
-        XCTAssertEqual(assetSections.first?.chainId, pricedChain.chainId)
-        XCTAssertNotNil(assetSections.first?.fiatSubtotal)
-        XCTAssertTrue(assetSections.first?.rows.isEmpty == true)
+        XCTAssertEqual(assetSections.map(\.chainId), [unpricedChain.chainId], "no bare header for the hidden holding")
+        XCTAssertTrue(assetSections.allSatisfy { $0.fiatSubtotal == nil })
+        XCTAssertEqual(viewModel.exclusions, [
+            PortfolioExclusionCaption(kind: .hiddenAssets, text: PortfolioTestCopy.text("portfolio.exclusions.hidden.one", 1)),
+            PortfolioExclusionCaption(kind: .unpricedAssets, text: PortfolioTestCopy.text("portfolio.exclusions.unpriced.one", 1))
+        ])
 
         let walletBalance = try XCTUnwrap(
             WalletBalanceBuilder().buildBalance(for: accountInfos, [wallet], [priced, unpriced])?[wallet.metaId]
         )
+        XCTAssertEqual(walletBalance.enabledAssetFiatBalance, 0)
         XCTAssertEqual(walletBalance.totalFiatValue, 20)
-
-        AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: priced.assetKey)
+        XCTAssertEqual(walletBalance.exclusions.hiddenCount, 1)
+        XCTAssertEqual(walletBalance.exclusions.hiddenFiat, 20)
+        XCTAssertEqual(walletBalance.allHoldingsCaption, PortfolioTestCopy.text("portfolio.balance.incl_hidden"))
     }
 
     func testExactLivePriceUpdatePreservesCurrencyAndIgnoresLegacyScalar() throws {
@@ -1213,6 +1364,45 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertTrue(viewModel.networkSections.flatMap(\.rows).isEmpty)
     }
 
+    /// IOSUX-7: the header total leaves hidden assets out, so a swipe Hide or Show in the list
+    /// goes out as an event the wallet balance rebuilds on, not only as a list refresh.
+    func testSwipeHideAndShowNotifyTheWalletBalance() throws {
+        let suiteName = "ChainAssetListTests.swipe.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let chainAsset = makeChainAsset(chain: makeChain(name: "Swipe"), id: "swipe", symbol: "SWP")
+        let walletId = AccountGenerator.generateMetaAccount().metaId
+        let output = ChainAssetListInteractorOutputSpy()
+        let events = VisibilityEventCenterRecorder()
+
+        ChainAssetListInteractor.setExplicitlyHidden(
+            true,
+            chainAsset: chainAsset,
+            walletId: walletId,
+            eventCenter: events,
+            output: output,
+            userDefaults: defaults
+        )
+        ChainAssetListInteractor.setExplicitlyHidden(
+            false,
+            chainAsset: chainAsset,
+            walletId: walletId,
+            eventCenter: events,
+            output: output,
+            userDefaults: defaults
+        )
+
+        XCTAssertEqual(output.updateViewModelCalls, 2)
+        XCTAssertEqual(events.events.map(\.preference), [.hidden, .shown])
+        XCTAssertTrue(events.events.allSatisfy { $0.walletId == walletId && $0.assetKey == chainAsset.assetKey })
+        let stored = AssetVisibilityPreferenceStore.preference(
+            walletId: walletId,
+            assetKey: chainAsset.assetKey,
+            userDefaults: defaults
+        )
+        XCTAssertEqual(stored, .shown)
+    }
+
     func testZeroBalancePricedNativeDoesNotPromoteUnpricedFundedNetwork() {
         let pricedChain = makeChain(name: "Zulu", rank: 1)
         let unpricedChain = makeChain(name: "Alpha")
@@ -1254,7 +1444,7 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertTrue(assetSections.allSatisfy { $0.fiatSubtotal == nil })
     }
 
-    func testLegacyGroupHideOnlyCreatesTombstonesForAssetsKnownAtMigration() throws {
+    func testLegacyGroupHideOnlyHintsAssetsKnownAtMigration() throws {
         let suiteName = "ChainAssetListTests.legacy.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -1272,9 +1462,15 @@ final class ChainAssetListTests: XCTestCase {
             userDefaults: defaults
         )
 
-        XCTAssertEqual(preference(first, wallet: wallet, defaults: defaults), .hidden)
-        XCTAssertEqual(preference(second, wallet: wallet, defaults: defaults), .hidden)
-        XCTAssertEqual(preference(later, wallet: wallet, defaults: defaults), .auto)
+        // A 4.0.4 hide only meant "held nothing then": no explicit preference,
+        // a hide-while-zero hint on the assets the catalog had at migration.
+        let hints = AssetVisibilityPreferenceStore.legacyZeroHidden(walletId: wallet.metaId, userDefaults: defaults)
+        for chainAsset in [first, second, later] {
+            XCTAssertEqual(preference(chainAsset, wallet: wallet, defaults: defaults), .auto)
+        }
+        XCTAssertTrue(hints.contains(first.assetKey))
+        XCTAssertTrue(hints.contains(second.assetKey))
+        XCTAssertFalse(hints.contains(later.assetKey))
     }
 
     func testIncompleteLegacyMigrationDoesNotCommitAndRetriesWithDisabledNetworkAssets() throws {
@@ -1298,6 +1494,7 @@ final class ChainAssetListTests: XCTestCase {
             userDefaults: defaults
         )
         XCTAssertEqual(preference(enabled, wallet: wallet, defaults: defaults), .auto)
+        XCTAssertTrue(AssetVisibilityPreferenceStore.legacyZeroHidden(walletId: wallet.metaId, userDefaults: defaults).isEmpty)
 
         AssetVisibilityPreferenceStore.migrateLegacyHides(
             wallet: wallet,
@@ -1305,8 +1502,11 @@ final class ChainAssetListTests: XCTestCase {
             catalogIsComplete: true,
             userDefaults: defaults
         )
-        XCTAssertEqual(preference(enabled, wallet: wallet, defaults: defaults), .hidden)
-        XCTAssertEqual(preference(disabled, wallet: wallet, defaults: defaults), .hidden)
+        let hints = AssetVisibilityPreferenceStore.legacyZeroHidden(walletId: wallet.metaId, userDefaults: defaults)
+        XCTAssertEqual(preference(enabled, wallet: wallet, defaults: defaults), .auto)
+        XCTAssertEqual(preference(disabled, wallet: wallet, defaults: defaults), .auto)
+        XCTAssertTrue(hints.contains(enabled.assetKey))
+        XCTAssertTrue(hints.contains(disabled.assetKey))
     }
 
     func testEvmAssetKeyNormalizesCaseButOtherEcosystemsPreserveAssetIdCase() {
@@ -1544,7 +1744,7 @@ final class ChainAssetListTests: XCTestCase {
         AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: asset.assetKey)
     }
 
-    func testExplicitlyShownNonNativeAssetAtZeroRemainsPreferenceButLeavesPortfolio() {
+    func testExplicitlyShownNonNativeAssetAtZeroStaysInPortfolio() {
         let chain = makeChain(name: "Zero balance")
         let asset = makeChainAsset(chain: chain, id: "zero-token", symbol: "ZERO")
         let wallet = AccountGenerator.generateMetaAccount()
@@ -1568,7 +1768,7 @@ final class ChainAssetListTests: XCTestCase {
             search: nil
         )
 
-        XCTAssertTrue(viewModel.networkSections.flatMap(\.rows).isEmpty)
+        XCTAssertEqual(viewModel.networkSections.flatMap(\.rows).map(\.chainAsset.assetKey), [asset.assetKey])
         XCTAssertEqual(
             AssetVisibilityPreferenceStore.preference(
                 walletId: wallet.metaId,
@@ -1576,6 +1776,7 @@ final class ChainAssetListTests: XCTestCase {
             ),
             .shown
         )
+        AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: asset.assetKey)
     }
 
     func testZeroNativeAssetOnFavoritedUnrankedNetworkRemainsVisibleUnlessHidden() {
@@ -2093,15 +2294,32 @@ private final class ChainAssetListRouterSpy: ChainAssetListRouterInput {
         createdChainModels.append(uniqueChainModel)
     }
 
+    private(set) var manageAssetFilters: [String?] = []
+
     func showManageAsset(
         from _: ControllerBackedProtocol?,
         wallet _: MetaAccountModel,
-        filter _: NetworkManagmentFilter?
-    ) {}
+        filter: NetworkManagmentFilter?
+    ) {
+        manageAssetFilters.append(filter?.identifier)
+    }
 
     func showIssueNotification(
         from _: ControllerBackedProtocol?,
         issues _: [ChainIssue],
         wallet _: MetaAccountModel
     ) {}
+}
+
+private final class VisibilityEventCenterRecorder: EventCenterProtocol {
+    private(set) var events: [AssetVisibilityPreferenceChangedEvent] = []
+
+    func notify(with event: EventProtocol) {
+        if let event = event as? AssetVisibilityPreferenceChangedEvent {
+            events.append(event)
+        }
+    }
+
+    func add(observer _: EventVisitorProtocol, dispatchIn _: DispatchQueue?) {}
+    func remove(observer _: EventVisitorProtocol) {}
 }

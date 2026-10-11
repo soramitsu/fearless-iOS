@@ -70,7 +70,7 @@ final class WalletSendConfirmPresenter {
 
     private var loadingCollector = SendLoadingCollector()
     private var priceData: PriceData? {
-        chainAsset.asset.getPrice(for: wallet.selectedCurrency)
+        AssetTrustResolver.displayPrice(for: chainAsset, currency: wallet.selectedCurrency)
     }
 
     init(

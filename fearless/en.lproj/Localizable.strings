@@ -1278,3 +1278,34 @@ belongs to the right network";
 
 /* Opens the current wallet address in its network explorer when history cannot be loaded. */
 "wallet.transaction.history.view.explorer" = "View on explorer";
+
+/* Wallet cards: the balance counts assets hidden from the portfolio. */
+"portfolio.balance.incl_hidden" = "incl. hidden";
+
+/* Under the wallet-wide total: the selected networks and their part of it. */
+"portfolio.header.showing_filtered" = "Showing %@ · %@";
+
+/* Portfolio row: the part of the balance that can be sent now. */
+"portfolio.asset.transferable" = "Transferable %@";
+
+/* Portfolio row of a testnet token. */
+"portfolio.asset.testnet_no_value" = "No value";
+
+/* Portfolio row of a funded asset without a trusted price. */
+"portfolio.asset.price_unavailable" = "Price unavailable";
+
+/* Under the portfolio: what the total leaves out. Hidden and testnet captions open Manage assets. */
+"portfolio.exclusions.hidden.one" = "%d hidden asset not included · Manage";
+"portfolio.exclusions.hidden.other" = "%d hidden assets not included · Manage";
+"portfolio.exclusions.testnet.one" = "%d testnet asset not included · Manage";
+"portfolio.exclusions.testnet.other" = "%d testnet assets not included · Manage";
+"portfolio.exclusions.unpriced.one" = "%d asset without price not included";
+"portfolio.exclusions.unpriced.other" = "%d assets without price not included";
+"portfolio.exclusions.pool_stakes" = "Pool stakes not included";
+
+/* Notice above the portfolio: assets hidden in the previous version now hold funds. */
+"portfolio.hidden_funds.title.one" = "%d hidden asset holds funds";
+"portfolio.hidden_funds.title.other" = "%d hidden assets hold funds";
+"portfolio.hidden_funds.message" = "Hidden assets are not included in your total. Review them, or keep them hidden.";
+"portfolio.hidden_funds.review" = "Review";
+"portfolio.hidden_funds.keep_hidden" = "Keep hidden";

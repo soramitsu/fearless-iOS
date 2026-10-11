@@ -81,7 +81,7 @@ final class ReceiveAndRequestAssetPresenter {
         let inputAmount = inputResult?.absoluteValue(from: balance) ?? 0.0
         let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, chainAsset: chainAsset)
 
-        let priceData = chainAsset.asset.getPrice(for: wallet.selectedCurrency)
+        let priceData = AssetTrustResolver.displayPrice(for: chainAsset, currency: wallet.selectedCurrency)
 
         let viewModel = balanceViewModelFactory.createAssetBalanceViewModel(
             inputAmount,

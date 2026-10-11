@@ -552,21 +552,49 @@ extension ChainAssetListInteractor: ChainAssetListInteractorInput {
     }
 
     func hideChainAsset(_ chainAsset: ChainAsset) {
-        AssetVisibilityPreferenceStore.setExplicitlyHidden(
+        Self.setExplicitlyHidden(
             true,
+            chainAsset: chainAsset,
             walletId: wallet.metaId,
-            chainAsset: chainAsset
+            eventCenter: eventCenter,
+            output: output
         )
-        output?.updateViewModel(isInitSearchState: false)
     }
 
     func showChainAsset(_ chainAsset: ChainAsset) {
-        AssetVisibilityPreferenceStore.setExplicitlyHidden(
+        Self.setExplicitlyHidden(
             false,
+            chainAsset: chainAsset,
             walletId: wallet.metaId,
-            chainAsset: chainAsset
+            eventCenter: eventCenter,
+            output: output
+        )
+    }
+
+    /// The header total leaves hidden assets out, so the change goes out as an event
+    /// for the wallet balance as well as this list.
+    static func setExplicitlyHidden(
+        _ hidden: Bool,
+        chainAsset: ChainAsset,
+        walletId: MetaAccountId,
+        eventCenter: EventCenterProtocol,
+        output: ChainAssetListInteractorOutput?,
+        userDefaults: UserDefaults = .standard
+    ) {
+        AssetVisibilityPreferenceStore.setExplicitlyHidden(
+            hidden,
+            walletId: walletId,
+            chainAsset: chainAsset,
+            userDefaults: userDefaults
         )
         output?.updateViewModel(isInitSearchState: false)
+        eventCenter.notify(
+            with: AssetVisibilityPreferenceChangedEvent(
+                walletId: walletId,
+                assetKey: chainAsset.assetKey,
+                preference: hidden ? .hidden : .shown
+            )
+        )
     }
 
     func retryConnection(for chainId: ChainModel.Id) {
