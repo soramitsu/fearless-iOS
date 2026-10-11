@@ -445,6 +445,24 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         )
     }
 
+    func testSolanaDetailsExposeTheReceiveAddressAndSend() throws {
+        let wallet = try UniversalWalletAccountProvisioning.addingAppOwnedAccounts(
+            to: AccountGenerator.generateMetaAccount(),
+            mnemonic: Self.mnemonic
+        )
+        let chain = UniversalWalletRegistry.solanaMainnetChainModel
+        let viewModel = ChainAccountViewModelFactory(
+            assetBalanceFormatterFactory: AssetBalanceFormatterFactory()
+        ).buildChainAccountViewModel(
+            chainAsset: ChainAsset(chain: chain, asset: try XCTUnwrap(chain.assets.first)),
+            wallet: wallet,
+            mode: .extended
+        )
+
+        XCTAssertEqual(viewModel.address, try SolanaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).address)
+        XCTAssertTrue(viewModel.sendButtonVisible, "Solana send ships enabled; only a remote veto stops it")
+    }
+
     func testTairaProductionChainIsEnabledRankedTestnetWithCanonicalXOR() throws {
         let chain = UniversalWalletRegistry.tairaChainModel
         let asset = try XCTUnwrap(chain.assets.first)
