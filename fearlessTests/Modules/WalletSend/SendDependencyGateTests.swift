@@ -407,6 +407,41 @@ private final class SolanaRpcClientSpy: SolanaRpcClientProtocol {
         callCount += 1
         throw SolanaRpcClientSpyError.unexpectedCall
     }
+
+    func accountInfo(address _: String, commitment _: SolanaRpcCommitment, rpcURL _: String?) async throws -> SolanaAccountInfo? {
+        callCount += 1
+        throw SolanaRpcClientSpyError.unexpectedCall
+    }
+
+    func balance(address _: String, commitment _: SolanaRpcCommitment, rpcURL _: String?) async throws -> Int64 {
+        callCount += 1
+        throw SolanaRpcClientSpyError.unexpectedCall
+    }
+
+    func tokenAccountsByOwner(
+        owner _: String,
+        programId _: String,
+        commitment _: SolanaRpcCommitment,
+        rpcURL _: String?
+    ) async throws -> [SolanaParsedTokenAccount] {
+        callCount += 1
+        throw SolanaRpcClientSpyError.unexpectedCall
+    }
+
+    func signatureStatuses(_: [String], searchTransactionHistory _: Bool, rpcURL _: String?) async throws -> [SolanaSignatureStatus?] {
+        callCount += 1
+        throw SolanaRpcClientSpyError.unexpectedCall
+    }
+
+    func blockHeight(commitment _: SolanaRpcCommitment, rpcURL _: String?) async throws -> Int64 {
+        callCount += 1
+        throw SolanaRpcClientSpyError.unexpectedCall
+    }
+
+    func recentPrioritizationFees(accounts _: [String], rpcURL _: String?) async throws -> [Int64] {
+        callCount += 1
+        throw SolanaRpcClientSpyError.unexpectedCall
+    }
 }
 
 private enum SolanaRpcClientSpyError: Error {

@@ -500,7 +500,11 @@ final class SolanaSendServiceTests: XCTestCase {
         private let signatureOverride: String?
         private let rentLamports: Int64
         private let existingAccounts: Set<String>
+        private let accountInfos: [String: SolanaAccountInfo]
+        private let recentFees: [Int64]
         private(set) var feeMessages: [String] = []
+        private(set) var accountInfoRequests: [String] = []
+        private(set) var prioritizationFeeRequests: [[String]] = []
         private(set) var simulatedTransactions: [String] = []
         private(set) var rentDataLengthRequests: [Int] = []
         private(set) var accountExistsRequests: [String] = []
@@ -515,13 +519,17 @@ final class SolanaSendServiceTests: XCTestCase {
             simulationError: String? = nil,
             signatureOverride: String? = nil,
             rentLamports: Int64 = 2_039_280,
-            existingAccounts: Set<String> = []
+            existingAccounts: Set<String> = [],
+            accountInfos: [String: SolanaAccountInfo] = [:],
+            recentFees: [Int64] = []
         ) {
             self.fee = fee
             self.simulationError = simulationError
             self.signatureOverride = signatureOverride
             self.rentLamports = rentLamports
             self.existingAccounts = existingAccounts
+            self.accountInfos = accountInfos
+            self.recentFees = recentFees
         }
 
         func latestBlockhash(
@@ -609,6 +617,61 @@ final class SolanaSendServiceTests: XCTestCase {
             let signature = try Self.firstSignature(transactionBase64)
             sentSignature = signature
             return signature
+        }
+
+        func accountInfo(
+            address: String,
+            commitment _: SolanaRpcCommitment,
+            rpcURL: String?
+        ) async throws -> SolanaAccountInfo? {
+            calls += 1
+            urls.append(rpcURL)
+            accountInfoRequests.append(address)
+            return accountInfos[address]
+        }
+
+        func balance(address _: String, commitment _: SolanaRpcCommitment, rpcURL: String?) async throws -> Int64 {
+            calls += 1
+            urls.append(rpcURL)
+            return 0
+        }
+
+        func tokenAccountsByOwner(
+            owner _: String,
+            programId _: String,
+            commitment _: SolanaRpcCommitment,
+            rpcURL: String?
+        ) async throws -> [SolanaParsedTokenAccount] {
+            calls += 1
+            urls.append(rpcURL)
+            return []
+        }
+
+        /// A transaction this fake accepted is reported confirmed, as a healthy cluster would.
+        func signatureStatuses(
+            _ signatures: [String],
+            searchTransactionHistory _: Bool,
+            rpcURL: String?
+        ) async throws -> [SolanaSignatureStatus?] {
+            calls += 1
+            urls.append(rpcURL)
+            let landed = try sentTransaction.map(Self.firstSignature)
+            return signatures.map {
+                $0 == landed ? SolanaSignatureStatus(slot: 7, confirmationStatus: .confirmed, errorJSON: nil) : nil
+            }
+        }
+
+        func blockHeight(commitment _: SolanaRpcCommitment, rpcURL: String?) async throws -> Int64 {
+            calls += 1
+            urls.append(rpcURL)
+            return 50
+        }
+
+        func recentPrioritizationFees(accounts: [String], rpcURL: String?) async throws -> [Int64] {
+            calls += 1
+            urls.append(rpcURL)
+            prioritizationFeeRequests.append(accounts)
+            return recentFees
         }
 
         private static func firstSignature(_ transactionBase64: String) throws -> String {
