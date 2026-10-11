@@ -3,8 +3,10 @@ set -euo pipefail
 
 # Drives the app's real Bitcoin and Solana send code against local private chains:
 # `bitcoind -regtest` behind scripts/local-chains/esplora_regtest_shim.py, and
-# `solana-test-validator`. These chains hold no value and the tests refuse any
-# endpoint that is not on 127.0.0.1, so nothing here can reach mainnet or testnet.
+# `solana-test-validator` (with an SPL token from scripts/local-chains/solana_spl_fixture.py),
+# directly and behind scripts/local-chains/solana_rpc_proxy.py. These chains hold no value and
+# the tests refuse any endpoint that is not on 127.0.0.1, so nothing here can reach mainnet or
+# testnet.
 #
 # Usage:
 #   scripts/test-local-chain-sends.sh <work-dir> <xcodebuild arguments...>
@@ -22,7 +24,7 @@ set -euo pipefail
 # FEARLESS_LOCAL_CHAIN_SUITES (space separated -only-testing identifiers).
 
 if [[ $# -lt 2 ]]; then
-  sed -n '3,22p' "$0" >&2
+  sed -n '3,24p' "$0" >&2
   exit 64
 fi
 
@@ -33,7 +35,10 @@ shift
 BITCOIND="${FEARLESS_BITCOIND:-$(command -v bitcoind || echo /opt/homebrew/bin/bitcoind)}"
 BITCOIN_CLI="${FEARLESS_BITCOIN_CLI:-$(command -v bitcoin-cli || echo /opt/homebrew/bin/bitcoin-cli)}"
 SOLANA_TEST_VALIDATOR="${FEARLESS_SOLANA_TEST_VALIDATOR:-$(command -v solana-test-validator || echo /opt/homebrew/bin/solana-test-validator)}"
-SUITES="${FEARLESS_LOCAL_CHAIN_SUITES:-fearlessTests/SendLocalChainE2ETests fearlessTests/BitcoinLocalChainE2ETests}"
+SUITES="${FEARLESS_LOCAL_CHAIN_SUITES:-fearlessTests/SendLocalChainE2ETests fearlessTests/BitcoinLocalChainE2ETests fearlessTests/SolanaLocalChainE2ETests}"
+# The SPL fixture's token holder: the Solana address (m/44'/501'/0'/0') of the BIP39 test phrase
+# "abandon ... about", which SolanaLocalChainE2ETests signs with. Public test vector, no value.
+SPL_HOLDER="HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
 
 mkdir -p "$WORK_DIR"
 WORK_DIR="$(cd "$WORK_DIR" && pwd)"
@@ -77,7 +82,7 @@ sys.exit("no free port range")
 PY
 }
 
-read -r BTC_RPC_PORT BTC_P2P_PORT SHIM_PORT SOL_RPC_PORT SOL_FAUCET_PORT SOL_GOSSIP_PORT <<<"$(free_ports 6)"
+read -r BTC_RPC_PORT BTC_P2P_PORT SHIM_PORT SOL_RPC_PORT SOL_FAUCET_PORT SOL_GOSSIP_PORT SOL_PROXY_PORT <<<"$(free_ports 7)"
 SOL_DYNAMIC_START="$(free_port_range 30)"
 BTC_RPC_USER="fearless"
 BTC_RPC_PASSWORD="$(python3 -I -c 'import secrets; print(secrets.token_hex(16))')"
@@ -121,11 +126,25 @@ python3 -I "$ROOT_DIR/scripts/local-chains/esplora_regtest_shim.py" \
   --port "$SHIM_PORT" --miner-wallet miner 2>"$WORK_DIR/esplora-shim.stderr" &
 PIDS+=("$!")
 
+echo "[local-chains] writing the SPL token fixture"
+SPL_FIXTURE="$(python3 -I "$ROOT_DIR/scripts/local-chains/solana_spl_fixture.py" "$WORK_DIR/solana/spl" --owner "$SPL_HOLDER")"
+SPL_MINT="$(sed -n 's/^MINT=//p' <<<"$SPL_FIXTURE")"
+SPL_SOURCE="$(sed -n 's/^TOKEN_ACCOUNT_0=//p' <<<"$SPL_FIXTURE")"
+SPL_ACCOUNTS=()
+for file in "$WORK_DIR"/solana/spl/*.json; do
+  SPL_ACCOUNTS+=(--account "$(basename "$file" .json)" "$file")
+done
+
 echo "[local-chains] starting solana-test-validator (rpc 127.0.0.1:$SOL_RPC_PORT)"
 "$SOLANA_TEST_VALIDATOR" --ledger "$WORK_DIR/solana/ledger" --reset --quiet --bind-address 127.0.0.1 \
   --rpc-port "$SOL_RPC_PORT" --faucet-port "$SOL_FAUCET_PORT" --gossip-port "$SOL_GOSSIP_PORT" \
-  --dynamic-port-range "$SOL_DYNAMIC_START-$((SOL_DYNAMIC_START + 29))" \
+  --dynamic-port-range "$SOL_DYNAMIC_START-$((SOL_DYNAMIC_START + 29))" "${SPL_ACCOUNTS[@]}" \
   >"$WORK_DIR/solana-test-validator.stdout" 2>"$WORK_DIR/solana-test-validator.stderr" &
+PIDS+=("$!")
+
+echo "[local-chains] starting the Solana RPC proxy (http://127.0.0.1:$SOL_PROXY_PORT)"
+python3 -I "$ROOT_DIR/scripts/local-chains/solana_rpc_proxy.py" \
+  --validator-url "http://127.0.0.1:$SOL_RPC_PORT" --port "$SOL_PROXY_PORT" 2>"$WORK_DIR/solana-rpc-proxy.stderr" &
 PIDS+=("$!")
 
 wait_http() {
@@ -142,6 +161,8 @@ wait_http() {
 
 wait_http "http://127.0.0.1:$SHIM_PORT/fee-estimates" ""
 wait_http "http://127.0.0.1:$SOL_RPC_PORT" '{"jsonrpc":"2.0","id":1,"method":"getHealth"}'
+wait_http "http://127.0.0.1:$SOL_PROXY_PORT/svc/a-primary" '{"jsonrpc":"2.0","id":1,"method":"getHealth"}'
+wait_http "http://127.0.0.1:$SOL_RPC_PORT" '{"jsonrpc":"2.0","id":1,"method":"getAccountInfo","params":["'"$SPL_SOURCE"'"]}'
 
 ONLY_TESTING=()
 for suite in $SUITES; do
@@ -152,6 +173,9 @@ echo "[local-chains] running ${SUITES}"
 set +e
 TEST_RUNNER_FEARLESS_E2E_ESPLORA_URL="http://127.0.0.1:$SHIM_PORT" \
 TEST_RUNNER_FEARLESS_E2E_SOLANA_RPC_URL="http://127.0.0.1:$SOL_RPC_PORT" \
+TEST_RUNNER_FEARLESS_E2E_SOLANA_PROXY_URL="http://127.0.0.1:$SOL_PROXY_PORT" \
+TEST_RUNNER_FEARLESS_E2E_SOLANA_SPL_MINT="$SPL_MINT" \
+TEST_RUNNER_FEARLESS_E2E_SOLANA_SPL_SOURCE="$SPL_SOURCE" \
   xcodebuild "${ONLY_TESTING[@]}" "$@"
 STATUS=$?
 set -e

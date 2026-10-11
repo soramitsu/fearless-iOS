@@ -591,7 +591,9 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
 
         XCTAssertEqual(solanaSync.invocations.count, 1)
         XCTAssertEqual(solanaSync.invocations.first?.network, UniversalWalletRegistry.solanaMainnet)
-        XCTAssertEqual(solanaSync.invocations.first?.baseURL, "https://si.soramitsu.io/")
+        // Mainnet balances come from JSON-RPC: the chain's history URL (the SORA indexer, which
+        // serves Solana testnet) is never handed to the balance reader.
+        XCTAssertNil(solanaSync.invocations.first?.baseURL)
         XCTAssertEqual(solanaSync.invocations.first?.includeTokenMetadata, true)
         XCTAssertEqual(storagePerformer.performMixInvocations, 0)
 

@@ -913,7 +913,9 @@ final class SolanaTransactionBroadcaster {
         // "blockhash not found") proves nothing and only the chain can answer.
         if isFirstAttempt, !failure.mayHaveReachedCluster {
             store.clear(signature: record.signature, for: scope)
-            return .notSent(failure.wasRefused ? .rejectedByNetwork : .noConnection)
+            // A node that read the transaction and refused it says more than one that could
+            // not be reached.
+            return .notSent(failure.someNodeRefused ? .rejectedByNetwork : .noConnection)
         }
 
         return await settle(record, scope: scope, rpcURL: rpcURL, acceptedByNode: false)

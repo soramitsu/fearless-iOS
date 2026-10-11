@@ -357,3 +357,109 @@ private extension SolanaTokenBalance {
         )
     }
 }
+
+/// IOSUX-4: Solana mainnet balances are read from JSON-RPC, not from the SORA indexer (which
+/// serves Solana testnet).
+final class SolanaRpcBalanceSyncTests: XCTestCase {
+    func testReadsSolAndBothTokenProgramsFromTheNode() async throws {
+        let rpc = ScriptedSolanaRpc()
+        rpc.accounts[Self.wallet] = SolanaAccountInfo(owner: "11111111111111111111111111111111", lamports: 2_500_000_000, executable: false)
+        rpc.tokenAccounts = [
+            SolanaTransferTransactionBuilder.splTokenProgramAddress: [
+                Self.tokenAccount(address: Self.splAccount, mint: Self.usdcMint, amount: "12500000", decimals: 6, program: .splToken),
+                // Wrapped SOL is the wallet's own SOL in a token account: not a second balance.
+                Self.tokenAccount(address: Self.wrappedSolAccount, mint: "So11111111111111111111111111111111111111112", amount: "1", decimals: 9, program: .splToken, isNative: true),
+                // Reported for this owner but held by someone else: not this wallet's balance.
+                Self.tokenAccount(address: Self.foreignAccount, mint: Self.usdcMint, amount: "99", decimals: 6, program: .splToken, owner: Self.otherWallet)
+            ],
+            SolanaTransferTransactionBuilder.token2022ProgramAddress: [
+                Self.tokenAccount(address: Self.token2022Account, mint: Self.token2022Mint, amount: "7", decimals: 2, program: .token2022)
+            ]
+        ]
+        let now = Date(timeIntervalSince1970: 1_760_000_000)
+
+        let result = try await SolanaRpcBalanceSync(rpcClient: rpc, now: { now }).balances(
+            wallet: Self.wallet,
+            network: UniversalWalletRegistry.solanaMainnet
+        )
+
+        XCTAssertEqual(rpc.methods, ["getBalance", "getTokenAccountsByOwner(Token)", "getTokenAccountsByOwner(Token)"])
+        XCTAssertEqual(result.wallet, Self.wallet)
+        XCTAssertEqual(result.chainId, "solana:mainnet")
+        XCTAssertEqual(result.nativeBalance.amount, "2500000000")
+        XCTAssertEqual(result.nativeBalance.decimals, 9)
+        XCTAssertTrue(result.nativeBalance.isNative)
+        XCTAssertEqual(result.syncedAtMillis, 1_760_000_000_000)
+        XCTAssertEqual(result.tokenBalances.map(\.tokenAccountId), [Self.splAccount, Self.token2022Account])
+        XCTAssertEqual(result.tokenBalances.map(\.tokenProgram), ["spl-token", "token-2022"])
+        XCTAssertEqual(result.tokenBalances.map(\.contractAddress), [Self.usdcMint, Self.token2022Mint])
+        XCTAssertEqual(result.tokenBalances.first?.amount, "12500000")
+        XCTAssertEqual(result.tokenBalances.first?.symbol, "EPjF...Dt1v", "Unknown mints are named by their address")
+        XCTAssertEqual(result.balances.count, 3)
+    }
+
+    func testNodeFailurePropagatesSoTheLastKnownBalanceIsKept() async {
+        let rpc = ScriptedSolanaRpc()
+        rpc.readError = SolanaRpcClientError.httpStatusCode(429)
+
+        do {
+            _ = try await SolanaRpcBalanceSync(rpcClient: rpc).balances(wallet: Self.wallet, network: UniversalWalletRegistry.solanaMainnet)
+            XCTFail("A failed read must not become a zero balance")
+        } catch {
+            XCTAssertEqual(error as? SolanaRpcClientError, .httpStatusCode(429))
+        }
+    }
+
+    func testRejectsAWalletThatIsNotACanonicalAddress() async {
+        let rpc = ScriptedSolanaRpc()
+
+        for wallet in ["not-base58", " \(Self.wallet)"] {
+            do {
+                _ = try await SolanaRpcBalanceSync(rpcClient: rpc).balances(wallet: wallet, network: UniversalWalletRegistry.solanaMainnet)
+                XCTFail("Expected \(wallet.debugDescription) to be refused")
+            } catch {}
+        }
+        XCTAssertTrue(rpc.methods.isEmpty)
+    }
+
+    func testAppReadsMainnetBalancesThroughTheFailoverNodes() throws {
+        let sync = try XCTUnwrap(SolanaRpcBalanceSync.mainnet)
+        XCTAssertNotNil(sync as SolanaBalanceSyncing)
+        XCTAssertEqual(SolanaFailoverRpcClient.mainnet?.endpoints, [
+            "https://api.mainnet-beta.solana.com",
+            "https://solana-rpc.publicnode.com"
+        ])
+    }
+
+    private static func tokenAccount(
+        address: String,
+        mint: String,
+        amount: String,
+        decimals: Int,
+        program: SolanaTokenProgram,
+        owner: String = wallet,
+        isNative: Bool = false
+    ) -> SolanaParsedTokenAccount {
+        SolanaParsedTokenAccount(
+            address: address,
+            mint: mint,
+            owner: owner,
+            amount: amount,
+            decimals: decimals,
+            uiAmountString: nil,
+            programId: program.programAddress,
+            program: program == .splToken ? "spl-token" : "spl-token-2022",
+            state: "initialized",
+            isNative: isNative
+        )
+    }
+
+    private static let wallet = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
+    private static let otherWallet = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+    private static let usdcMint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+    private static let token2022Mint = "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo"
+    private static let splAccount = "5N3f1tj9v1vc5TUZ8S7mCAnVmjVKrfnzXWhxLaxyZAgt"
+    private static let wrappedSolAccount = "3Mc6vR8ZuxJ7S6oRAQJ8rvxk8nBBWqfnXWDE6QvzgSkd"
+    private static let foreignAccount = "4Desus4e9nuCQLgzwnHf87NijwBTi4xJmPg7EzBNkeVE"
+    private static let token2022Account = "7Np41oeYqPefeNQEHSv1UDhYrehxin3NStELsSKCT4K2"
+}

@@ -271,6 +271,92 @@ final class SolanaTransferTransactionBuilderTests: XCTestCase {
         )
     }
 
+    // MARK: - Priority fee (IOSUX-4)
+
+    func testNativeTransferWithComputeBudgetPutsLimitThenPriceBeforeTheTransfer() throws {
+        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(
+            senderAddress: Self.sender,
+            recipientAddress: Self.recipient,
+            lamports: 123_456_789,
+            recentBlockhash: Self.blockhash,
+            computeBudget: SolanaComputeBudget(unitLimit: 2_000, unitPriceMicroLamports: 1_000)
+        )
+        let parsed = try SolanaTransactionSigner.parseSerializedTransaction(unsigned.transaction)
+
+        XCTAssertEqual(parsed.readonlyUnsignedAccounts, 2)
+        XCTAssertEqual(parsed.accountKeys, [
+            Self.sender,
+            Self.recipient,
+            SolanaTransferTransactionBuilder.systemProgramAddress,
+            SolanaTransferTransactionBuilder.computeBudgetProgramAddress
+        ])
+        XCTAssertEqual(parsed.instructionCount, 3)
+        var expected = Data([3])
+        // SetComputeUnitLimit(2_000): program 3, no accounts, [2, u32 LE].
+        expected.append(contentsOf: [3, 0, 5, 2, 0xD0, 0x07, 0, 0])
+        // SetComputeUnitPrice(1_000 micro-lamports): program 3, no accounts, [3, u64 LE].
+        expected.append(contentsOf: [3, 0, 9, 3, 0xE8, 0x03, 0, 0, 0, 0, 0, 0])
+        // System transfer: program 2, accounts [0, 1], [2 as u32 LE, lamports as u64 LE].
+        expected.append(contentsOf: [2, 2, 0, 1, 12, 2, 0, 0, 0])
+        expected.append(contentsOf: withUnsafeBytes(of: UInt64(123_456_789).littleEndian, Array.init))
+        XCTAssertEqual(unsigned.message.suffix(expected.count), expected)
+        XCTAssertEqual(unsigned.message.count, 3 + 1 + 4 * 32 + 32 + expected.count)
+    }
+
+    func testZeroPriceSetsOnlyTheUnitLimit() throws {
+        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(
+            senderAddress: Self.sender,
+            recipientAddress: Self.recipient,
+            lamports: 1,
+            recentBlockhash: Self.blockhash,
+            computeBudget: SolanaComputeBudget(unitLimit: 2_000, unitPriceMicroLamports: 0)
+        )
+
+        XCTAssertEqual(try SolanaTransactionSigner.parseSerializedTransaction(unsigned.transaction).instructionCount, 2)
+    }
+
+    func testTokenSendWithComputeBudgetKeepsTheBudgetProgramReadonlyAndFirst() throws {
+        let unsigned = try SolanaTransferTransactionBuilder.buildTokenSendChecked(
+            ownerAddress: Self.sender,
+            sourceTokenAccount: Self.sourceTokenAccount,
+            mintAddress: Self.mint,
+            rawAmount: 1_000_000,
+            decimals: 6,
+            recentBlockhash: Self.blockhash,
+            destinationWalletAddress: Self.destinationWallet,
+            computeBudget: SolanaComputeBudget(unitLimit: 100_000, unitPriceMicroLamports: 2_000_000)
+        )
+        let parsed = try SolanaTransactionSigner.parseSerializedTransaction(unsigned.transaction)
+        let budgetIndex = try XCTUnwrap(parsed.accountKeys.firstIndex(of: SolanaTransferTransactionBuilder.computeBudgetProgramAddress))
+
+        XCTAssertTrue(unsigned.createsDestinationAssociatedTokenAccount)
+        XCTAssertEqual(parsed.instructionCount, 4)
+        XCTAssertGreaterThanOrEqual(budgetIndex, parsed.accountKeys.count - parsed.readonlyUnsignedAccounts, "Read-only")
+        let instructions = unsigned.message.suffix(from: unsigned.message.startIndex + 3 + 1 + parsed.accountKeys.count * 32 + 32)
+        XCTAssertEqual(Array(instructions.prefix(9)), [4, UInt8(budgetIndex), 0, 5, 2, 0xA0, 0x86, 0x01, 0])
+    }
+
+    func testPriorityFeeIsRoundedUpToWholeLamports() {
+        XCTAssertEqual(SolanaComputeBudget(unitLimit: 2_000, unitPriceMicroLamports: 1_000).priorityFeeLamports, 2)
+        XCTAssertEqual(SolanaComputeBudget(unitLimit: 100_000, unitPriceMicroLamports: 2_000_000).priorityFeeLamports, 200_000)
+        XCTAssertEqual(SolanaComputeBudget(unitLimit: 1, unitPriceMicroLamports: 1).priorityFeeLamports, 1)
+        XCTAssertEqual(SolanaComputeBudget(unitLimit: 2_000, unitPriceMicroLamports: 0).priorityFeeLamports, 0)
+    }
+
+    func testPriorityFeeFollowsRecentFeesWithinBounds() {
+        XCTAssertEqual(SolanaPriorityFeePolicy.unitPrice(recentFees: []), 1_000, "A quiet cluster still gets a price")
+        XCTAssertEqual(SolanaPriorityFeePolicy.unitPrice(recentFees: [0, 0, 0, 0]), 1_000)
+        XCTAssertEqual(SolanaPriorityFeePolicy.unitPrice(recentFees: Array(1 ... 100).map { Int64($0 * 1_000) }), 76_000)
+        XCTAssertEqual(SolanaPriorityFeePolicy.unitPrice(recentFees: [50_000_000]), 2_000_000, "A spike is capped")
+        XCTAssertEqual(SolanaPriorityFeePolicy.unitPrice(recentFees: [-5, 3_000]), 3_000)
+        // The cap bounds the priority fee of the largest transfer at 0.0002 SOL.
+        let largest = SolanaComputeBudget(
+            unitLimit: SolanaPriorityFeePolicy.unitLimit(for: .tokenTransferOpeningAccount),
+            unitPriceMicroLamports: SolanaPriorityFeePolicy.maximumUnitPriceMicroLamports
+        )
+        XCTAssertEqual(largest.priorityFeeLamports, 200_000)
+    }
+
     func testDerivesAssociatedTokenAccountsForSPLTokenAndToken2022() throws {
         XCTAssertEqual(
             try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(

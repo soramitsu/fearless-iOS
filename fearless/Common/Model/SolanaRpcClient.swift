@@ -969,23 +969,14 @@ struct SolanaBroadcastFailure: Error, Equatable {
         attempts.isEmpty || attempts.contains(.ambiguous)
     }
 
-    /// Every node read the transaction and refused it.
-    var wasRefused: Bool {
-        !attempts.isEmpty && attempts.allSatisfy {
+    /// At least one node read the transaction and refused it.
+    var someNodeRefused: Bool {
+        attempts.contains {
             if case .refused = $0 {
                 return true
             }
             return false
         }
-    }
-
-    var refusal: SolanaJsonRpcErrorPayload? {
-        for attempt in attempts {
-            if case let .refused(payload) = attempt {
-                return payload
-            }
-        }
-        return nil
     }
 }
 
@@ -1070,7 +1061,7 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
     ) async throws -> String {
         var attempts: [SolanaBroadcastAttemptOutcome] = []
 
-        for endpoint in candidates(rpcURL) {
+        for endpoint in healthOrdered(candidates(rpcURL)) {
             do {
                 let signature = try await client.sendRawTransaction(transactionBase64, options: options, rpcURL: endpoint)
                 health.markSuccess(endpoint)
@@ -1079,7 +1070,9 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
                 throw CancellationError()
             } catch {
                 let outcome = SolanaBroadcastAttemptOutcome(error: error)
-                if outcome != .ambiguous, Self.isServiceProblem(error) {
+                // A node that turned the app away is backed off; one that read the transaction
+                // and refused it (a failed simulation, an expired blockhash) did its job.
+                if outcome == .notSent, Self.isServiceProblem(error) {
                     health.markFailure(endpoint)
                 }
                 attempts.append(outcome)
@@ -1204,15 +1197,16 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
         return Array(endpoints[index...] + endpoints[..<index])
     }
 
-    private func read<T>(_ rpcURL: String?, _ request: (String) async throws -> T) async throws -> T {
-        let candidates = candidates(rpcURL)
+    /// Nodes that are not backing off come first. The others are still asked, last, rather
+    /// than leave the user with nothing: the backoff is a courtesy, not a contract.
+    private func healthOrdered(_ candidates: [String]) -> [String] {
         let available = health.available(candidates)
-        // When every node is backing off, ask them anyway rather than leave the user with
-        // nothing: a wallet's read is cheap and the backoff is a courtesy, not a contract.
-        let ordered = available.isEmpty ? candidates : available + candidates.filter { !available.contains($0) }
+        return available + candidates.filter { !available.contains($0) }
+    }
 
+    private func read<T>(_ rpcURL: String?, _ request: (String) async throws -> T) async throws -> T {
         var lastError: Error?
-        for endpoint in ordered {
+        for endpoint in healthOrdered(candidates(rpcURL)) {
             do {
                 let value = try await request(endpoint)
                 health.markSuccess(endpoint)

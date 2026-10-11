@@ -306,6 +306,119 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         }
     }
 
+    // MARK: - Solana transfers (IOSUX-4)
+
+    func testSolanaUnknownOutcomeSheetOffersCopyAndSameTransactionRetry() throws {
+        let context = makeSolanaConfirmPresenter()
+
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        XCTAssertEqual(context.wireframe.presentedSheets.count, 1)
+        XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0, "Never the generic \"failed\" message")
+        XCTAssertEqual(sheet.title, "Transfer status is unknown")
+        XCTAssertTrue(sheet.message?.contains("can't pay twice") == true)
+        XCTAssertTrue(sheet.message?.contains(Self.solanaSignature) == true)
+        XCTAssertEqual(sheet.actions.map(\.title), ["Retry sending", "Copy transaction ID"])
+
+        sheet.actions[1].handler?()
+        XCTAssertEqual(UIPasteboard.general.string, Self.solanaSignature)
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        XCTAssertEqual(context.interactor.retriedHashes, [Self.solanaSignature])
+        XCTAssertEqual(context.interactor.refreshFeeCount, 0, "Retry re-sends the signed transaction; nothing is quoted or signed")
+    }
+
+    func testSolanaUnknownOutcomeSheet_whenClosed_thenNothingIsRetried() throws {
+        let context = makeSolanaConfirmPresenter()
+
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        try XCTUnwrap(context.wireframe.presentedSheets.first).dismissCompletion?()
+
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
+    }
+
+    func testSolanaEarlierTransferSheetsSayWhatHappenedAndRequote() throws {
+        let cases: [(TransferServiceError, String)] = [
+            (.solanaPriorTransferUnresolved(signature: Self.solanaSignature), "An earlier transfer is still in progress"),
+            (.solanaPriorTransferConfirmed(signature: Self.solanaSignature), "Your earlier transfer was sent"),
+            (.solanaPriorTransferNotSent(signature: Self.solanaSignature), "Your earlier transfer didn't go through"),
+            (.solanaTransferFailed(signature: Self.solanaSignature), "The transfer failed")
+        ]
+        for (error, title) in cases {
+            let context = makeSolanaConfirmPresenter()
+
+            context.presenter.didTransfer(result: .failure(error))
+
+            let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first, "\(error)")
+            XCTAssertEqual(sheet.title, title)
+            XCTAssertTrue(sheet.message?.contains(Self.solanaSignature) == true, "\(error)")
+            XCTAssertEqual(sheet.actions.map(\.title), ["Copy transaction ID"])
+            sheet.dismissCompletion?()
+            XCTAssertEqual(context.interactor.refreshFeeCount, 1, "\(error)")
+            XCTAssertTrue(context.interactor.retriedHashes.isEmpty, "\(error)")
+            XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0)
+        }
+    }
+
+    func testSolanaTransferNotSentSaysSoForEveryReason() throws {
+        for reason in [SolanaTransferNotSentReason.noConnection, .rejectedByNetwork, .expired(signature: Self.solanaSignature)] {
+            let context = makeSolanaConfirmPresenter()
+
+            context.presenter.didTransfer(result: .failure(TransferServiceError.solanaTransferNotSent(reason)))
+
+            let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+            XCTAssertEqual(sheet.title, "This transfer wasn't sent")
+            XCTAssertTrue(sheet.message?.contains("nothing left your wallet") == true, "\(reason)")
+            sheet.dismissCompletion?()
+            XCTAssertEqual(context.interactor.refreshFeeCount, 1, "\(reason)")
+        }
+    }
+
+    func testSolanaRecoverySheetsRefuseMalformedSignatures() {
+        for signature in ["", "abc", "0" + String(Self.solanaSignature.dropFirst()), "\u{202E}" + Self.solanaSignature] {
+            let context = makeSolanaConfirmPresenter()
+
+            context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: signature)))
+
+            XCTAssertTrue(context.wireframe.presentedSheets.isEmpty, signature)
+        }
+    }
+
+    func testSolanaRefusalAtConfirmExplainsItAndRequotes() throws {
+        let context = makeSolanaConfirmPresenter()
+
+        context.presenter.didTransfer(result: .failure(SolanaTransferRefusal.recipientIsTokenAccount))
+
+        XCTAssertEqual(context.view.presentedSheetTitles, ["This is a token account, not a wallet"])
+        XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0)
+        XCTAssertEqual(context.interactor.refreshFeeCount, 1)
+    }
+
+    func testSendScreen_whenTheFeeQuoteFindsATokenAccount_thenExplainsOncePerAddress() {
+        let context = makePresenter(chainAsset: ChainAsset(chain: Self.solanaChain, asset: Self.solAsset))
+
+        context.presenter.didReceiveFee(result: .failure(SolanaTransferRefusal.recipientIsTokenAccount))
+        context.presenter.didReceiveFee(result: .failure(SolanaTransferRefusal.recipientIsTokenAccount))
+        context.presenter.didReceiveFee(result: .failure(SolanaTransferRefusal.recipientIsProgram))
+        context.presenter.didReceiveFee(result: .failure(TransferServiceError.cannotEstimateFee(reason: "offline")))
+
+        XCTAssertEqual(
+            context.view.presentedSheetTitles,
+            ["This is a token account, not a wallet", "This is a program, not a wallet"]
+        )
+    }
+
+    private func makeSolanaConfirmPresenter() -> ConfirmContext {
+        makeConfirmPresenter(
+            chainAsset: ChainAsset(chain: Self.solanaChain, asset: Self.solAsset),
+            receiver: "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
+        )
+    }
+
+    private static let solanaSignature =
+        "5NfHnqDyzT9qyfxZDq2sSskAMGuFZ3VRqW4EQxghKqrKYdKq6cZNW1J34w7qE6nGx1eDQe5s2eKxB2ZtE1xU9qgN"
+
     // MARK: - Builders
 
     private struct PresenterContext {
@@ -347,8 +460,10 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         let chainAsset: ChainAsset
     }
 
-    private func makeConfirmPresenter() -> ConfirmContext {
-        let chainAsset = ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset)
+    private func makeConfirmPresenter(
+        chainAsset: ChainAsset = ChainAsset(chain: SendDependencyErrorSurfacingTests.bitcoinChain, asset: SendDependencyErrorSurfacingTests.btcAsset),
+        receiver: String = "bc1qslk39wvggqa0vl8nd6jckaz54dw3vk45c5w60m"
+    ) -> ConfirmContext {
         let wireframe = WalletSendConfirmWireframeSpy()
         let view = WalletSendConfirmViewStub()
         let interactor = WalletSendConfirmInteractorStub(container: Self.productionContainer())
@@ -368,7 +483,7 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
                 Transfer(
                     chainAsset: chainAsset,
                     amount: BigUInt(50000),
-                    receiver: "bc1qslk39wvggqa0vl8nd6jckaz54dw3vk45c5w60m",
+                    receiver: receiver,
                     tip: nil,
                     appId: nil
                 )
@@ -634,6 +749,16 @@ private struct SendViewModelFactoryStub: SendViewModelFactoryProtocol {
 }
 
 private final class SendViewStub: UIViewController, SendViewInput {
+    /// Error messages reach the screen as a sheet presented on the view itself.
+    private(set) var presentedSheetTitles: [String] = []
+
+    override func present(_ controller: UIViewController, animated _: Bool, completion _: (() -> Void)? = nil) {
+        let viewModel = Mirror(reflecting: controller).children.first { $0.label == "viewModel" }?.value
+        if let viewModel = viewModel as? SheetAlertPresentableViewModel {
+            presentedSheetTitles.append(viewModel.title)
+        }
+    }
+
     var loadableContentView: UIView {
         view
     }
@@ -748,6 +873,16 @@ private final class WalletSendConfirmWireframeSpy: WalletSendConfirmWireframePro
 }
 
 private final class WalletSendConfirmViewStub: UIViewController, WalletSendConfirmViewProtocol {
+    /// Error messages reach the screen as a sheet presented on the view itself.
+    private(set) var presentedSheetTitles: [String] = []
+
+    override func present(_ controller: UIViewController, animated _: Bool, completion _: (() -> Void)? = nil) {
+        let viewModel = Mirror(reflecting: controller).children.first { $0.label == "viewModel" }?.value
+        if let viewModel = viewModel as? SheetAlertPresentableViewModel {
+            presentedSheetTitles.append(viewModel.title)
+        }
+    }
+
     var loadableContentView: UIView {
         view
     }

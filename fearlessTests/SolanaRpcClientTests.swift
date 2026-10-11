@@ -144,6 +144,444 @@ final class SolanaRpcClientTests: XCTestCase {
         }
     }
 
+    // MARK: - Methods added for mainnet sends (IOSUX-4)
+
+    func testEncodesBalanceTokenAccountStatusHeightAndPriorityFeeRequests() async throws {
+        let transport = RoutedSolanaTransport { _, method, _ in
+            switch method {
+            case "getAccountInfo":
+                return .success(#"{"context":{"slot":5},"value":{"owner":"11111111111111111111111111111111","lamports":7,"executable":false,"data":["","base64"]}}"#)
+            case "getBalance":
+                return .success(#"{"context":{"slot":5},"value":2000000000}"#)
+            case "getTokenAccountsByOwner":
+                return .success(Self.tokenAccountsResult)
+            case "getSignatureStatuses":
+                return .success(#"{"context":{"slot":5},"value":[null,{"slot":4,"confirmations":null,"err":{"InstructionError":[0,"Custom"]},"confirmationStatus":"finalized"}]}"#)
+            case "getBlockHeight":
+                return .success("4242")
+            case "getRecentPrioritizationFees":
+                return .success(#"[{"slot":1,"prioritizationFee":0},{"slot":2,"prioritizationFee":1500}]"#)
+            default:
+                return .success("null")
+            }
+        }
+        let client = try SolanaRpcClient(transport: transport, defaultRPCURL: Self.devnetRPC)
+
+        let account = try await client.accountInfo(address: Self.accountAddress, commitment: .confirmed)
+        let balance = try await client.balance(address: Self.accountAddress, commitment: .confirmed)
+        let tokens = try await client.tokenAccountsByOwner(
+            owner: Self.owner,
+            programId: SolanaTransferTransactionBuilder.splTokenProgramAddress,
+            commitment: .confirmed
+        )
+        let statuses = try await client.signatureStatuses([Self.signature, Self.signature], searchTransactionHistory: true)
+        let height = try await client.blockHeight(commitment: .finalized)
+        let fees = try await client.recentPrioritizationFees(accounts: [Self.accountAddress])
+
+        XCTAssertEqual(account, SolanaAccountInfo(owner: "11111111111111111111111111111111", lamports: 7, executable: false))
+        XCTAssertEqual(balance, 2_000_000_000)
+        // A malformed entry, and an account of another token program than the one asked for,
+        // are skipped; the other balances stay true.
+        XCTAssertEqual(tokens.map(\.address), ["3Mc6vR8ZuxJ7S6oRAQJ8rvxk8nBBWqfnXWDE6QvzgSkd"])
+        XCTAssertEqual(tokens.first?.amount, "1250000")
+        XCTAssertEqual(tokens.first?.decimals, 6)
+        XCTAssertEqual(statuses.first ?? nil, nil)
+        XCTAssertEqual(statuses.last??.confirmationStatus, .finalized)
+        XCTAssertNotNil(statuses.last??.errorJSON)
+        XCTAssertEqual(height, 4242)
+        XCTAssertEqual(fees, [0, 1500])
+
+        let accountOptions = (transport.bodies[0]["params"] as? [Any])?[1] as? [String: Any]
+        XCTAssertEqual(accountOptions?["dataSlice"] as? [String: Int], ["offset": 0, "length": 0], "Never downloads account data")
+        let tokenParams = transport.bodies[2]["params"] as? [Any]
+        XCTAssertEqual((tokenParams?[1] as? [String: String])?["programId"], SolanaTransferTransactionBuilder.splTokenProgramAddress)
+        XCTAssertEqual((tokenParams?[2] as? [String: Any])?["encoding"] as? String, "jsonParsed")
+        XCTAssertEqual(((transport.bodies[3]["params"] as? [Any])?[1] as? [String: Bool])?["searchTransactionHistory"], true)
+        XCTAssertEqual(((transport.bodies[4]["params"] as? [Any])?.first as? [String: String])?["commitment"], "finalized")
+    }
+
+    // MARK: - Failover across mainnet nodes (IOSUX-4)
+
+    func testFailoverReadsMoveOnFromRateLimitedRefusingAndFailingNodes() async throws {
+        let transport = RoutedSolanaTransport { url, _, _ in
+            switch url {
+            case Self.provider:
+                return .failure(UniversalWalletHTTPTransportError.rateLimited(statusCode: 429, retryAfter: nil))
+            case Self.mainnetBeta:
+                return .failure(UniversalWalletHTTPTransportError.httpStatusCode(403, Data()))
+            default:
+                return .success(#"{"context":{"slot":9},"value":123}"#)
+            }
+        }
+        let client = try SolanaFailoverRpcClient(
+            endpoints: [Self.provider, Self.mainnetBeta, Self.publicNode],
+            transport: transport,
+            health: UniversalWalletEndpointHealth()
+        )
+
+        let first = try await client.balance(address: Self.accountAddress, commitment: .confirmed, rpcURL: nil)
+        let second = try await client.balance(address: Self.accountAddress, commitment: .confirmed, rpcURL: nil)
+
+        XCTAssertEqual(first, 123)
+        XCTAssertEqual(second, 123)
+        // The nodes that said no are left alone while they back off.
+        XCTAssertEqual(transport.urls, [Self.provider, Self.mainnetBeta, Self.publicNode, Self.publicNode])
+    }
+
+    func testFailoverMovesOnFromNodeThatBlocksAMethod() async throws {
+        // solana-rpc.publicnode.com answers getTokenAccountsByOwner with HTTP 403 and a JSON-RPC
+        // "Request blocked" error (checked 2026-10-11).
+        let transport = RoutedSolanaTransport { url, _, id in
+            if url == Self.publicNode {
+                return .failure(UniversalWalletHTTPTransportError.httpStatusCode(
+                    403,
+                    Data(#"{"jsonrpc":"2.0","error":{"code":-32602,"message":"Request blocked"},"id":\#(id)}"#.utf8)
+                ))
+            }
+            return .success(Self.tokenAccountsResult)
+        }
+        let client = try SolanaFailoverRpcClient(
+            endpoints: [Self.publicNode, Self.mainnetBeta],
+            transport: transport,
+            health: UniversalWalletEndpointHealth()
+        )
+
+        let tokens = try await client.tokenAccountsByOwner(
+            owner: Self.owner,
+            programId: SolanaTransferTransactionBuilder.splTokenProgramAddress,
+            commitment: .confirmed,
+            rpcURL: nil
+        )
+
+        XCTAssertEqual(tokens.count, 1)
+        XCTAssertEqual(transport.urls, [Self.publicNode, Self.mainnetBeta])
+    }
+
+    func testFailoverStillAsksEveryNodeWhenAllAreBackingOff() async throws {
+        var failing = true
+        let transport = RoutedSolanaTransport { _, _, _ in
+            failing ? .failure(UniversalWalletHTTPTransportError.httpStatusCode(502, Data())) : .success("650240")
+        }
+        let client = try SolanaFailoverRpcClient(
+            endpoints: [Self.mainnetBeta, Self.publicNode],
+            transport: transport,
+            health: UniversalWalletEndpointHealth()
+        )
+
+        await assertFailoverError(.httpStatusCode(502)) {
+            _ = try await client.minimumBalanceForRentExemption(dataLength: 0, commitment: .confirmed, rpcURL: nil)
+        }
+        failing = false
+        let rent = try await client.minimumBalanceForRentExemption(dataLength: 0, commitment: .confirmed, rpcURL: nil)
+
+        XCTAssertEqual(rent, 650_240)
+        XCTAssertEqual(transport.urls, [Self.mainnetBeta, Self.publicNode, Self.mainnetBeta])
+    }
+
+    func testFailoverNeverRetriesARequestTheWalletItselfRejected() async throws {
+        let transport = RoutedSolanaTransport { _, _, _ in .success("null") }
+        let client = try SolanaFailoverRpcClient(
+            endpoints: [Self.mainnetBeta, Self.publicNode],
+            transport: transport,
+            health: UniversalWalletEndpointHealth()
+        )
+
+        await assertFailoverError(.invalidAccountAddress) {
+            _ = try await client.balance(address: "not-base58", commitment: .confirmed, rpcURL: nil)
+        }
+        XCTAssertTrue(transport.urls.isEmpty)
+    }
+
+    func testFailoverStartsAtTheNamedNodeAndKeepsAForeignNodeAlone() async throws {
+        let transport = RoutedSolanaTransport { url, _, _ in
+            url == Self.mainnetBeta
+                ? .success("1")
+                : .failure(URLError(.cannotConnectToHost))
+        }
+        let client = try SolanaFailoverRpcClient(
+            endpoints: [Self.mainnetBeta, Self.publicNode],
+            transport: transport,
+            health: UniversalWalletEndpointHealth()
+        )
+
+        _ = try await client.blockHeight(commitment: .confirmed, rpcURL: Self.publicNode)
+        await assertFailoverError(nil) {
+            _ = try await client.blockHeight(commitment: .confirmed, rpcURL: "http://127.0.0.1:1")
+        }
+
+        XCTAssertEqual(transport.urls, [Self.publicNode, Self.mainnetBeta, "http://127.0.0.1:1"])
+    }
+
+    func testBroadcastOffersTheSameBytesToEachNodeUntilOneAccepts() async throws {
+        let transport = RoutedSolanaTransport { url, _, _ in
+            switch url {
+            case Self.provider:
+                return .failure(URLError(.timedOut))
+            case Self.mainnetBeta:
+                return .success(#"null"#, error: #"{"code":-32005,"message":"Node is behind"}"#)
+            default:
+                return .success(#""\#(Self.signature)""#)
+            }
+        }
+        let client = try SolanaFailoverRpcClient(
+            endpoints: [Self.provider, Self.mainnetBeta, Self.publicNode],
+            transport: transport,
+            health: UniversalWalletEndpointHealth()
+        )
+
+        let signature = try await client.sendRawTransaction(Self.transaction, options: SolanaBroadcastOptions(), rpcURL: nil)
+
+        XCTAssertEqual(signature, Self.signature)
+        XCTAssertEqual(transport.urls, [Self.provider, Self.mainnetBeta, Self.publicNode])
+        XCTAssertEqual(Set(transport.bodies.compactMap { ($0["params"] as? [Any])?.first as? String }), [Self.transaction])
+    }
+
+    func testBroadcastFailureSaysHowEachNodeAnswered() async throws {
+        let transport = RoutedSolanaTransport { url, _, _ in
+            switch url {
+            case Self.provider:
+                return .failure(UniversalWalletHTTPTransportError.httpStatusCode(403, Data()))
+            case Self.mainnetBeta:
+                return .failure(UniversalWalletHTTPTransportError.httpStatusCode(502, Data()))
+            default:
+                return .success("null", error: #"{"code":-32002,"message":"Transaction simulation failed"}"#)
+            }
+        }
+        let client = try SolanaFailoverRpcClient(
+            endpoints: [Self.provider, Self.mainnetBeta, Self.publicNode],
+            transport: transport,
+            health: UniversalWalletEndpointHealth()
+        )
+
+        do {
+            _ = try await client.sendRawTransaction(Self.transaction, options: SolanaBroadcastOptions(), rpcURL: nil)
+            XCTFail("Expected every node to refuse")
+        } catch let failure as SolanaBroadcastFailure {
+            XCTAssertEqual(failure.attempts, [
+                .notSent,
+                .ambiguous,
+                .refused(SolanaJsonRpcErrorPayload(code: -32002, message: "Transaction simulation failed", dataJSON: nil))
+            ])
+            XCTAssertTrue(failure.mayHaveReachedCluster, "A 502 may have forwarded it")
+            XCTAssertTrue(failure.someNodeRefused)
+        }
+    }
+
+    func testBroadcastAttemptOutcomes() {
+        let payload = SolanaJsonRpcErrorPayload(code: -32003, message: "signature verification failure", dataJSON: nil)
+        let cases: [(Error, SolanaBroadcastAttemptOutcome)] = [
+            (SolanaRpcClientError.httpStatusCode(401), .notSent),
+            (SolanaRpcClientError.httpStatusCode(403), .notSent),
+            (SolanaRpcClientError.httpStatusCode(429), .notSent),
+            (SolanaRpcClientError.httpStatusCode(500), .ambiguous),
+            (SolanaRpcClientError.httpStatusCode(504), .ambiguous),
+            (SolanaRpcClientError.rpcError(payload), .refused(payload)),
+            (SolanaRpcClientError.rpcError(SolanaJsonRpcErrorPayload(code: -32603, message: "internal", dataJSON: nil)), .ambiguous),
+            (SolanaRpcClientError.invalidRPCResponse, .ambiguous),
+            (SolanaRpcClientError.invalidSignatureResponse, .ambiguous),
+            (URLError(.notConnectedToInternet), .notSent),
+            (URLError(.cannotFindHost), .notSent),
+            (URLError(.serverCertificateUntrusted), .notSent),
+            (URLError(.timedOut), .ambiguous),
+            (URLError(.networkConnectionLost), .ambiguous),
+            (CocoaError(.featureUnsupported), .ambiguous)
+        ]
+        for (error, expected) in cases {
+            XCTAssertEqual(SolanaBroadcastAttemptOutcome(error: error), expected, "\(error)")
+        }
+        XCTAssertTrue(SolanaBroadcastFailure(attempts: []).mayHaveReachedCluster, "No answer at all proves nothing")
+        XCTAssertFalse(SolanaBroadcastFailure(attempts: [.notSent, .refused(nil)]).mayHaveReachedCluster)
+    }
+
+    func testSignatureStatusesTakeTheMostConfirmedAnswerOfAnyNode() async throws {
+        let transport = RoutedSolanaTransport { url, _, _ in
+            switch url {
+            case Self.provider:
+                return .failure(URLError(.cannotConnectToHost))
+            case Self.mainnetBeta:
+                return .success(#"{"context":{"slot":9},"value":[null,{"slot":8,"err":null,"confirmationStatus":"processed"}]}"#)
+            default:
+                return .success(#"{"context":{"slot":9},"value":[{"slot":7,"err":null,"confirmationStatus":"confirmed"},null]}"#)
+            }
+        }
+        let client = try SolanaFailoverRpcClient(
+            endpoints: [Self.provider, Self.mainnetBeta, Self.publicNode],
+            transport: transport,
+            health: UniversalWalletEndpointHealth()
+        )
+
+        let statuses = try await client.signatureStatuses([Self.signature, Self.signature], searchTransactionHistory: true, rpcURL: nil)
+
+        XCTAssertEqual(statuses.map { $0?.confirmationStatus }, [.confirmed, .processed])
+        XCTAssertEqual(transport.urls, [Self.provider, Self.mainnetBeta, Self.publicNode])
+    }
+
+    func testResolveSignatureNeedsANodeThatProvesExpiryAndAnySightingWins() async throws {
+        func client(_ answers: [String: (height: String, status: String)]) throws -> SolanaFailoverRpcClient {
+            try SolanaFailoverRpcClient(
+                endpoints: [Self.mainnetBeta, Self.publicNode],
+                transport: RoutedSolanaTransport { url, method, _ in
+                    guard let answer = answers[url] else {
+                        return .failure(URLError(.cannotConnectToHost))
+                    }
+                    return .success(method == "getBlockHeight" ? answer.height : #"{"context":{"slot":1},"value":[\#(answer.status)]}"#)
+                },
+                health: UniversalWalletEndpointHealth()
+            )
+        }
+        let seen = #"{"slot":3,"err":null,"confirmationStatus":"confirmed"}"#
+
+        let expiredThenSeen = try await client([Self.mainnetBeta: ("1001", "null"), Self.publicNode: ("1001", seen)])
+            .resolveSignature(Self.signature, lastValidBlockHeight: 1000, rpcURL: nil)
+        let expiredAndBehind = try await client([Self.mainnetBeta: ("1001", "null"), Self.publicNode: ("990", "null")])
+            .resolveSignature(Self.signature, lastValidBlockHeight: 1000, rpcURL: nil)
+        let bothBehind = try await client([Self.mainnetBeta: ("990", "null"), Self.publicNode: ("1000", "null")])
+            .resolveSignature(Self.signature, lastValidBlockHeight: 1000, rpcURL: nil)
+        let oneUnreachable = try await client([Self.publicNode: ("990", "null")])
+            .resolveSignature(Self.signature, lastValidBlockHeight: 1000, rpcURL: nil)
+
+        if case .landed = expiredThenSeen {} else {
+            XCTFail("A node that has the transaction wins: \(expiredThenSeen)")
+        }
+        XCTAssertEqual(expiredAndBehind, .expired)
+        XCTAssertEqual(bothBehind, .pending, "Height equal to the last valid one can still include it")
+        XCTAssertEqual(oneUnreachable, .pending)
+        do {
+            _ = try await client([:]).resolveSignature(Self.signature, lastValidBlockHeight: 1000, rpcURL: nil)
+            XCTFail("No node answered; nothing may be concluded")
+        } catch {}
+    }
+
+    func testMainnetNodesAreTheProviderThenPublicJSONRPCNeverTheIndexer() throws {
+        let mainnet = UniversalWalletRegistry.solanaMainnetChainModel
+        let provider = "https://solana-mainnet.example-provider.com/v2/key123"
+
+        XCTAssertEqual(
+            SolanaRpcEndpoints.endpoints(for: mainnet, network: UniversalWalletRegistry.solanaMainnet, providerURL: provider),
+            [provider, Self.mainnetBeta, Self.publicNode]
+        )
+        XCTAssertEqual(
+            SolanaRpcEndpoints.endpoints(for: mainnet, network: UniversalWalletRegistry.solanaMainnet, providerURL: nil),
+            [Self.mainnetBeta, Self.publicNode]
+        )
+        // A key in a query string would be dropped by the client, so such a provider is ignored,
+        // as is anything that is not https.
+        for unusable in ["https://rpc.example.com/?api-key=secret", "http://rpc.example.com", "", "   "] {
+            XCTAssertEqual(
+                SolanaRpcEndpoints.endpoints(for: mainnet, network: UniversalWalletRegistry.solanaMainnet, providerURL: unusable),
+                [Self.mainnetBeta, Self.publicNode],
+                unusable
+            )
+        }
+        // The build's mainnet provider is never used for another cluster.
+        let devnet = ChainModel(
+            rank: nil,
+            disabled: false,
+            chainId: UniversalWalletRegistry.solanaDevnet.chainId,
+            parentId: nil,
+            paraId: nil,
+            name: "Solana Devnet",
+            assets: [],
+            xcm: nil,
+            nodes: [],
+            addressPrefix: 0,
+            types: nil,
+            icon: nil,
+            options: [.testnet],
+            externalApi: nil,
+            selectedNode: nil,
+            customNodes: nil,
+            iosMinAppVersion: nil,
+            identityChain: nil
+        )
+        XCTAssertEqual(
+            SolanaRpcEndpoints.endpoints(for: devnet, network: UniversalWalletRegistry.solanaDevnet, providerURL: provider),
+            [Self.devnetRPC]
+        )
+        XCTAssertEqual(SolanaFailoverRpcClient.mainnet?.endpoints, [Self.mainnetBeta, Self.publicNode])
+        XCTAssertFalse(
+            (SolanaFailoverRpcClient.mainnet?.endpoints ?? []).contains { $0.contains("soramitsu") },
+            "Mainnet never depends on the SORA indexer, which serves testnet"
+        )
+        XCTAssertEqual(Set(mainnet.nodes.map(\.url.absoluteString)), [Self.mainnetBeta, Self.publicNode])
+    }
+
+    func testUserSelectedNodeIsAskedFirst() throws {
+        let selected = ChainNodeModel(url: URL(string: Self.publicNode)!, name: "publicnode", apikey: nil)
+        let mainnet = UniversalWalletRegistry.solanaMainnetChainModel.replacingSelectedNode(selected)
+
+        XCTAssertEqual(
+            SolanaRpcEndpoints.endpoints(for: mainnet, network: UniversalWalletRegistry.solanaMainnet, providerURL: nil),
+            [Self.publicNode, Self.mainnetBeta]
+        )
+    }
+
+    private func assertFailoverError(
+        _ expected: SolanaRpcClientError?,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        block: () async throws -> Void
+    ) async {
+        do {
+            try await block()
+            XCTFail("Expected an error", file: file, line: line)
+        } catch {
+            if let expected {
+                XCTAssertEqual(error as? SolanaRpcClientError, expected, file: file, line: line)
+            }
+        }
+    }
+
+    /// Answers each JSON-RPC request by node URL and method, echoing the request id.
+    private final class RoutedSolanaTransport: UniversalWalletHTTPTransport {
+        enum Answer {
+            case success(String, error: String? = nil)
+            case failure(Error)
+        }
+
+        private let route: (String, String, Int) -> Answer
+        private(set) var urls: [String] = []
+        private(set) var bodies: [[String: Any]] = []
+
+        init(route: @escaping (_ url: String, _ method: String, _ id: Int) -> Answer) {
+            self.route = route
+        }
+
+        func perform(_ request: URLRequest) async throws -> Data {
+            let url = request.url?.absoluteString ?? ""
+            let body = (try request.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] }) ?? [:]
+            urls.append(url)
+            bodies.append(body)
+            let id = body["id"] as? Int ?? 0
+
+            switch route(url, body["method"] as? String ?? "", id) {
+            case let .success(result, error):
+                if let error {
+                    return Data(#"{"jsonrpc":"2.0","id":\#(id),"error":\#(error)}"#.utf8)
+                }
+                return SolanaRpcClientTests.rpcResponse(id: id, result: result)
+            case let .failure(error):
+                throw error
+            }
+        }
+    }
+
+    private static let provider = "https://solana-mainnet.example-provider.com/v2/key123"
+    private static let mainnetBeta = "https://api.mainnet-beta.solana.com"
+    private static let publicNode = "https://solana-rpc.publicnode.com"
+    private static let owner = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
+    private static let tokenAccountsResult = #"""
+    {"context":{"slot":5},"value":[
+      {"pubkey":"3Mc6vR8ZuxJ7S6oRAQJ8rvxk8nBBWqfnXWDE6QvzgSkd","account":{"owner":"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","lamports":2039280,"executable":false,
+        "data":{"program":"spl-token","space":165,"parsed":{"type":"account","info":{"mint":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v","owner":"HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk","state":"initialized","isNative":false,
+          "tokenAmount":{"amount":"1250000","decimals":6,"uiAmountString":"1.25"}}}}}},
+      {"pubkey":"not a key","account":{}},
+      {"pubkey":"5N3f1tj9v1vc5TUZ8S7mCAnVmjVKrfnzXWhxLaxyZAgt","account":{"owner":"TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb","lamports":2039280,"executable":false,
+        "data":{"program":"spl-token-2022","space":165,"parsed":{"type":"account","info":{"mint":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v","owner":"HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk",
+          "tokenAmount":{"amount":"1","decimals":6}}}}}}
+    ]}
+    """#
+
     private final class FakeSolanaRpcTransport: UniversalWalletHTTPTransport {
         private let fixedResponse: Data?
         private(set) var requests: [URLRequest] = []
