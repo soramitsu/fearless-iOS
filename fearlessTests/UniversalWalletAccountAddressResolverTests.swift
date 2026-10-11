@@ -451,15 +451,17 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
             mnemonic: Self.mnemonic
         )
         let chain = UniversalWalletRegistry.solanaMainnetChainModel
+        let asset = try XCTUnwrap(chain.assets.first)
         let viewModel = ChainAccountViewModelFactory(
             assetBalanceFormatterFactory: AssetBalanceFormatterFactory()
         ).buildChainAccountViewModel(
-            chainAsset: ChainAsset(chain: chain, asset: try XCTUnwrap(chain.assets.first)),
+            chainAsset: ChainAsset(chain: chain, asset: asset),
             wallet: wallet,
             mode: .extended
         )
+        let derived = try SolanaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).address
 
-        XCTAssertEqual(viewModel.address, try SolanaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic).address)
+        XCTAssertEqual(viewModel.address, derived)
         XCTAssertTrue(viewModel.sendButtonVisible, "Solana send ships enabled; only a remote veto stops it")
     }
 
