@@ -1684,7 +1684,7 @@ class RootTests: XCTestCase {
                 phase: .substrateMigration,
                 error: SubstrateStorageMigrationError.migrationStepFailed(
                     .version8,
-                    .version9,
+                    .version10,
                     RootSetupTestError.migrationFailed
                 ),
                 incidentCode: .substrateMigrationFailed,

@@ -3812,7 +3812,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         }
 
         let retried: [SubstrateStorageMigrationError] = [
-            .migrationStepFailed(.version8, .version9, InjectedSubstrateCheckpointError.failure),
+            .migrationStepFailed(.version8, .version10, InjectedSubstrateCheckpointError.failure),
             .objectiveCException(.stagedMigration),
             .protectedDataInspectionRejected(storeURL, InjectedSubstrateCheckpointError.failure),
             .stagedStoreProtectedDataMismatch,
