@@ -2905,6 +2905,7 @@
 		FAD428A62A865636001D6A16 /* BackupWalletNameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD4289E2A865635001D6A16 /* BackupWalletNameTests.swift */; };
 		FAD428A72A865636001D6A16 /* BackupSelectWalletTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428A02A865635001D6A16 /* BackupSelectWalletTests.swift */; };
 		FAD428A82A865636001D6A16 /* BackupPasswordTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428A22A865635001D6A16 /* BackupPasswordTests.swift */; };
+		DFA79F126A13D87E6E99A401 /* GoogleDriveWalletBackupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE4C58A1C1F281A86BF1B311 /* GoogleDriveWalletBackupTests.swift */; };
 		FAD428A92A865636001D6A16 /* BackupWalletImportedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428A42A865635001D6A16 /* BackupWalletImportedTests.swift */; };
 		FAD428AB2A86565B001D6A16 /* ExportRestoreJsonInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428AA2A86565B001D6A16 /* ExportRestoreJsonInteractor.swift */; };
 		FAD428F32A86567F001D6A16 /* BackupPasswordViewLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428AD2A86567E001D6A16 /* BackupPasswordViewLayout.swift */; };
@@ -2925,6 +2926,7 @@
 		FAD429022A86567F001D6A16 /* BackupCreatePasswordViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428BE2A86567E001D6A16 /* BackupCreatePasswordViewController.swift */; };
 		FAD429032A86567F001D6A16 /* BackupCreatePasswordAssembly.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428BF2A86567E001D6A16 /* BackupCreatePasswordAssembly.swift */; };
 		FAD429042A86567F001D6A16 /* BackupCreatePasswordInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428C02A86567E001D6A16 /* BackupCreatePasswordInteractor.swift */; };
+		CEA25F5B194C43EAE9E06A5B /* GoogleDriveBackupContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DC93895C224D22D41754788 /* GoogleDriveBackupContent.swift */; };
 		FAD429052A86567F001D6A16 /* BackupCreatePasswordRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428C12A86567E001D6A16 /* BackupCreatePasswordRouter.swift */; };
 		FAD429062A86567F001D6A16 /* BackupCreatePasswordPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428C22A86567E001D6A16 /* BackupCreatePasswordPresenter.swift */; };
 		FAD429072A86567F001D6A16 /* BackupCreatePasswordProtocols.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428C32A86567E001D6A16 /* BackupCreatePasswordProtocols.swift */; };
@@ -6266,6 +6268,7 @@
 		FAD4289E2A865635001D6A16 /* BackupWalletNameTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupWalletNameTests.swift; sourceTree = "<group>"; };
 		FAD428A02A865635001D6A16 /* BackupSelectWalletTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupSelectWalletTests.swift; sourceTree = "<group>"; };
 		FAD428A22A865635001D6A16 /* BackupPasswordTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupPasswordTests.swift; sourceTree = "<group>"; };
+		AE4C58A1C1F281A86BF1B311 /* GoogleDriveWalletBackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleDriveWalletBackupTests.swift; sourceTree = "<group>"; };
 		FAD428A42A865635001D6A16 /* BackupWalletImportedTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupWalletImportedTests.swift; sourceTree = "<group>"; };
 		FAD428AA2A86565B001D6A16 /* ExportRestoreJsonInteractor.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = ExportRestoreJsonInteractor.swift; sourceTree = "<group>"; };
 		FAD428AD2A86567E001D6A16 /* BackupPasswordViewLayout.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupPasswordViewLayout.swift; sourceTree = "<group>"; };
@@ -6286,6 +6289,7 @@
 		FAD428BE2A86567E001D6A16 /* BackupCreatePasswordViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupCreatePasswordViewController.swift; sourceTree = "<group>"; };
 		FAD428BF2A86567E001D6A16 /* BackupCreatePasswordAssembly.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupCreatePasswordAssembly.swift; sourceTree = "<group>"; };
 		FAD428C02A86567E001D6A16 /* BackupCreatePasswordInteractor.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupCreatePasswordInteractor.swift; sourceTree = "<group>"; };
+		5DC93895C224D22D41754788 /* GoogleDriveBackupContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleDriveBackupContent.swift; sourceTree = "<group>"; };
 		FAD428C12A86567E001D6A16 /* BackupCreatePasswordRouter.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupCreatePasswordRouter.swift; sourceTree = "<group>"; };
 		FAD428C22A86567E001D6A16 /* BackupCreatePasswordPresenter.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupCreatePasswordPresenter.swift; sourceTree = "<group>"; };
 		FAD428C32A86567E001D6A16 /* BackupCreatePasswordProtocols.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupCreatePasswordProtocols.swift; sourceTree = "<group>"; };
@@ -15718,6 +15722,7 @@
 			isa = PBXGroup;
 			children = (
 				FAD428A22A865635001D6A16 /* BackupPasswordTests.swift */,
+				AE4C58A1C1F281A86BF1B311 /* GoogleDriveWalletBackupTests.swift */,
 			);
 			path = BackupPassword;
 			sourceTree = "<group>";
@@ -15765,6 +15770,7 @@
 				FAD428BE2A86567E001D6A16 /* BackupCreatePasswordViewController.swift */,
 				FAD428BF2A86567E001D6A16 /* BackupCreatePasswordAssembly.swift */,
 				FAD428C02A86567E001D6A16 /* BackupCreatePasswordInteractor.swift */,
+				5DC93895C224D22D41754788 /* GoogleDriveBackupContent.swift */,
 				FAD428C12A86567E001D6A16 /* BackupCreatePasswordRouter.swift */,
 				FAD428C22A86567E001D6A16 /* BackupCreatePasswordPresenter.swift */,
 				FAD428C32A86567E001D6A16 /* BackupCreatePasswordProtocols.swift */,
@@ -18265,6 +18271,7 @@
 				84DED410266659EC00A153BB /* CustomCrowdloanDelegate.swift in Sources */,
 				FA4CC6642817C3AC00A7E85F /* StackedTableView.swift in Sources */,
 				FAD429042A86567F001D6A16 /* BackupCreatePasswordInteractor.swift in Sources */,
+				CEA25F5B194C43EAE9E06A5B /* GoogleDriveBackupContent.swift in Sources */,
 				FAA0138B28DA1303000A5230 /* StakingPayoutConfirmationFlow.swift in Sources */,
 				8418E7202617602000DCF6C8 /* WalletRemoteHistoryProtocols.swift in Sources */,
 				FAD428F62A86567F001D6A16 /* BackupPasswordAssembly.swift in Sources */,
@@ -20034,6 +20041,7 @@
 				8467FD3924EACE08005D486C /* AccountCreationHelper.swift in Sources */,
 				8476CA0625EFB072003EEAE1 /* SingleValueProviderFactoryStub.swift in Sources */,
 				FAD428A82A865636001D6A16 /* BackupPasswordTests.swift in Sources */,
+				DFA79F126A13D87E6E99A401 /* GoogleDriveWalletBackupTests.swift in Sources */,
 				8454C2832632FC2500657DAD /* ExtrinsicProcessingTests.swift in Sources */,
 				842D1E8E24D2091A00C30A7A /* CommonMocks.swift in Sources */,
 				8467FD0824E5E0BD005D486C /* KeystoreDefinition+Test.swift in Sources */,
