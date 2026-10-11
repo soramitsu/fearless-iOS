@@ -1130,7 +1130,11 @@ final class HistoricalUserStoreUpgradeTests: XCTestCase {
                     accountId: chainAccount.accountId.toHex(),
                     publicKey: chainAccount.publicKey,
                     cryptoType: chainAccount.cryptoType,
-                    ethereumBased: chainAccountProperties["ethereumBased"] != nil ? chainAccount.isEthereum : nil,
+                    // A build before the field read its absence as "in use"; a store that
+                    // never ran the 4.0.x ecosystem line gets that label when it is
+                    // migrated (`UserStorageMigrator.labelPreEcosystemChainAccounts`).
+                    ethereumBased: chainAccountProperties["ethereumBased"] != nil ||
+                        chainAccountProperties["ecosystem"] == nil ? chainAccount.isEthereum : nil,
                     ecosystem: chainAccountProperties["ecosystem"] != nil
                         ? (chainAccount.isEthereum ? UniversalWalletEcosystem.evm : .substrate).rawValue
                         : nil
