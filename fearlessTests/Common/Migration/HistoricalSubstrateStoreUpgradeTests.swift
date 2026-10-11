@@ -4,7 +4,9 @@ import XCTest
 @testable import fearless
 
 /// IK-2: every Substrate store model a build ever wrote is recognised by
-/// exactly one model and reaches v10 without losing protected local data.
+/// exactly one model and reaches v10 without losing protected local data. A
+/// store that still cannot be used never stops the app from opening: it is
+/// kept whole in the retained archive (addendum U0.5).
 ///
 /// The stores are created from the verbatim Git-history models (IK-1 test
 /// fixtures) and migrated with the app bundle, so these tests exercise the
@@ -243,16 +245,25 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
         }
     }
 
-    func testDetection_whenModelIsExcluded_thenFailsClosedWithUnknownVersionAndPreservesStore() throws {
+    func testDetection_whenModelIsExcluded_thenMigrationFailsClosedAndStartupKeepsTheStoreWhole() throws {
         let excludedEntries = try substrateEntries().filter { $0.excluded != nil }
         XCTAssertFalse(excludedEntries.isEmpty)
 
         for entry in excludedEntries {
             let storeURL = try caseStoreURL(entry.resource)
-            try createStore(at: storeURL, model: UpgradeFixtureLoader.fixtureModel(for: entry)) { _ in }
+            let fixtureModel = try UpgradeFixtureLoader.fixtureModel(for: entry)
+            try createStore(at: storeURL, model: fixtureModel) { context in
+                try self.insertObject(
+                    "CDContact",
+                    values: ["name": "Alice", "address": "5Alice"],
+                    in: context,
+                    model: fixtureModel
+                )
+            }
             let before = try durableStoreFamilySnapshot(at: storeURL)
+            let migrator = makeMigrator(storeURL: storeURL)
 
-            XCTAssertThrowsError(try makeMigrator(storeURL: storeURL).migrate()) { error in
+            XCTAssertThrowsError(try migrator.performMigration()) { error in
                 guard
                     let migrationError = error as? SubstrateStorageMigrationError,
                     case .unknownStoreVersion = migrationError
@@ -261,10 +272,12 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
                 }
             }
             XCTAssertEqual(try durableStoreFamilySnapshot(at: storeURL), before, entry.resource)
+
+            try assertStartupSetsWholeStoreAside(migrator, at: storeURL, family: before, label: entry.resource)
         }
     }
 
-    func testDetection_whenTwoBundledModelsMatchTheStore_thenFailsClosedAndPreservesStore() throws {
+    func testDetection_whenTwoBundledModelsMatchTheStore_thenFailsClosedAndStartupKeepsTheStoreWhole() throws {
         // A bundle in which a historical resource is a copy of the v10 model.
         let modelBundle = try makeModelBundle { historicalDirectory in
             let currentModelURL = try XCTUnwrap(
@@ -289,7 +302,7 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
 
         XCTAssertTrue(migrator.requiresMigration())
         for _ in 0 ..< 2 {
-            XCTAssertThrowsError(try migrator.migrate()) { error in
+            XCTAssertThrowsError(try migrator.performMigrationWithRecovery()) { error in
                 guard
                     let migrationError = error as? SubstrateStorageMigrationError,
                     case .ambiguousStoreVersion = migrationError
@@ -301,6 +314,8 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
             XCTAssertEqual(try durableStoreFamilySnapshot(at: storeURL), before)
             XCTAssertTrue(try recoveryDirectories(besides: storeURL).isEmpty)
         }
+
+        try assertStartupSetsWholeStoreAside(migrator, at: storeURL, family: before, label: "ambiguous")
     }
 
     // MARK: - Every release
@@ -528,7 +543,7 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
 
     // MARK: - Failing closed
 
-    func testUpgrade_historicalUnexpectedDrop_failsClosedAndPreservesLiveFamily() throws {
+    func testUpgrade_historicalUnexpectedDrop_failsClosedAndNeverDropsTheValue() throws {
         let entry = try substrateEntry(digest: "d484c09eddea88ca")
         let version = try XCTUnwrap(SubstrateStorageVersion(rawValue: entry.resource))
         // The same resource name, but with a contact attribute the landing
@@ -578,8 +593,8 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
         }
         XCTAssertEqual(try durableStoreFamilySnapshot(at: storeURL), before)
 
-        // The production entry point refuses to rebuild a store with contacts.
-        XCTAssertThrowsError(try migrator.migrate()) { error in
+        // A store with contacts never enters the prunable cache quarantine.
+        XCTAssertThrowsError(try migrator.performMigrationWithRecovery()) { error in
             guard
                 let migrationError = error as? SubstrateStorageMigrationError,
                 case .cacheRecoveryBlockedByProtectedData = migrationError
@@ -589,6 +604,8 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
         }
         XCTAssertEqual(try durableStoreFamilySnapshot(at: storeURL), before)
         XCTAssertTrue(try recoveryDirectories(besides: storeURL).isEmpty)
+
+        try assertStartupSetsWholeStoreAside(migrator, at: storeURL, family: before, label: "unexpected drop")
     }
 
     func testUpgrade_historical_whenStagedStoreMutated_rejectsAndPreservesSource() throws {
@@ -607,7 +624,7 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
         )
 
         for _ in 0 ..< 2 {
-            XCTAssertThrowsError(try migrator.migrate()) { error in
+            XCTAssertThrowsError(try migrator.performMigrationWithRecovery()) { error in
                 guard
                     let migrationError = error as? SubstrateStorageMigrationError,
                     case .stagedStoreProtectedDataMismatch = migrationError
@@ -618,6 +635,9 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
             XCTAssertEqual(try durableStoreFamilySnapshot(at: storeURL), before)
             XCTAssertTrue(try recoveryDirectories(besides: storeURL).isEmpty)
         }
+
+        // The changed copy is discarded; the store the release wrote is kept.
+        try assertStartupSetsWholeStoreAside(migrator, at: storeURL, family: before, label: entry.resource)
     }
 
     func testUpgrade_historical_processDeathAtEveryReplacementBoundary_converges() throws {
@@ -718,6 +738,194 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
         XCTAssertEqual(try count("CDChainStorageItem", at: storeURL, model: currentModel), storageItemCount)
         XCTAssertEqual(try count("CDTransactionHistoryItem", at: storeURL, model: currentModel), historyItemCount)
         XCTAssertFalse(migrator.requiresMigration())
+    }
+
+    /// A store family a shipped build wrote on a device or simulator, too
+    /// large to keep in the repository. Point
+    /// `FEARLESS_SHIPPED_SUBSTRATE_STORE` at its `SubstrateDataModel.sqlite`
+    /// (pass `TEST_RUNNER_FEARLESS_SHIPPED_SUBSTRATE_STORE` to xcodebuild).
+    /// The family is copied first; the original is only read.
+    func testUpgrade_storeWrittenByAShippedBuild_keepsEveryRowAndCompletesWithinMigrationDeadline() throws {
+        guard
+            let shippedPath = ProcessInfo.processInfo.environment["FEARLESS_SHIPPED_SUBSTRATE_STORE"],
+            !shippedPath.isEmpty
+        else {
+            throw XCTSkip("FEARLESS_SHIPPED_SUBSTRATE_STORE is not set")
+        }
+
+        let shippedStoreURL = URL(fileURLWithPath: shippedPath)
+        let shippedFamily = try durableStoreFamilySnapshot(at: shippedStoreURL)
+        XCTAssertNotNil(shippedFamily[shippedStoreURL.lastPathComponent])
+
+        let storeURL = try caseStoreURL("shipped")
+        for (fileName, data) in shippedFamily {
+            let name = SubstrateStorageParams.databaseName +
+                fileName.dropFirst(shippedStoreURL.lastPathComponent.count)
+            try data.write(to: storeURL.deletingLastPathComponent().appendingPathComponent(name))
+        }
+
+        let metadata = try NSPersistentStoreCoordinator.metadataForPersistentStore(
+            ofType: NSSQLiteStoreType,
+            at: storeURL,
+            options: nil
+        )
+        let sourceVersions = try SubstrateStorageVersion.allCases.filter {
+            try appModel(for: $0).isConfiguration(withName: nil, compatibleWithStoreMetadata: metadata)
+        }
+        XCTAssertEqual(sourceVersions.count, 1, "\(sourceVersions.map(\.rawValue))")
+        let sourceVersion = try XCTUnwrap(sourceVersions.first)
+        let sourceModel = try appModel(for: sourceVersion)
+        let currentModel = try appModel(for: .version10)
+
+        var expectedCounts: [String: Int] = [:]
+        try inspectStore(at: storeURL, model: sourceModel) { context in
+            for entityName in sourceModel.entitiesByName.keys
+                where currentModel.entitiesByName[entityName] != nil && entityName != "CDChainAsset" {
+                expectedCounts[entityName] = try context.count(
+                    for: NSFetchRequest<NSFetchRequestResult>(entityName: entityName)
+                )
+            }
+        }
+        XCTContext.runActivity(named: "\(sourceVersion.rawValue) \(expectedCounts.sorted { $0.key < $1.key })") { _ in }
+
+        let migrator = makeMigrator(storeURL: storeURL)
+        let start = Date()
+        try migrator.migrate()
+        let elapsed = Date().timeIntervalSince(start)
+
+        XCTAssertLessThan(elapsed, 60, "Migrating the shipped store took \(elapsed) s")
+        XCTAssertTrue(try retainedDirectories(besides: storeURL).isEmpty, "the shipped store was set aside")
+        for (entityName, expectedCount) in expectedCounts {
+            XCTAssertEqual(try count(entityName, at: storeURL, model: currentModel), expectedCount, entityName)
+        }
+        XCTAssertTrue(
+            currentModel.isConfiguration(
+                withName: nil,
+                compatibleWithStoreMetadata: try NSPersistentStoreCoordinator.metadataForPersistentStore(
+                    ofType: NSSQLiteStoreType,
+                    at: storeURL,
+                    options: nil
+                )
+            )
+        )
+        XCTAssertFalse(migrator.requiresMigration())
+        XCTAssertEqual(try durableStoreFamilySnapshot(at: shippedStoreURL), shippedFamily, "the original was changed")
+    }
+
+    // MARK: - Starting up with a store that cannot be used
+
+    func testStartup_whenAShippedStoreCannotBeMigrated_thenKeepsItWholeAndTheArchiveStillMigratesLosslessly() throws {
+        // App Store 0.4.0–1.2.2, 3.2.2–3.5.3, and public 4.0.2 / private 4.0.4.
+        for digest in ["27378408dc2e9402", "d484c09eddea88ca", "186efaedb554f36c"] {
+            try XCTContext.runActivity(named: digest) { _ in
+                let entry = try substrateEntry(digest: digest)
+                let fixtureModel = try UpgradeFixtureLoader.fixtureModel(for: entry)
+                let storeURL = try caseStoreURL(entry.resource)
+                try createStore(at: storeURL, model: fixtureModel) { context in
+                    try self.populate(context, model: fixtureModel)
+                }
+                let expected = try expectations(for: entry, at: storeURL, model: fixtureModel)
+                let before = try durableStoreFamilySnapshot(at: storeURL)
+
+                // Stands in for any defect that makes this build fail on the store.
+                let failingMigrator = makeMigrator(
+                    storeURL: storeURL,
+                    stagedStoreMutationHook: { _, _ in throw InjectedMigrationDefect.failure }
+                )
+                let archiveURL = try assertStartupSetsWholeStoreAside(
+                    failingMigrator,
+                    at: storeURL,
+                    family: before,
+                    label: digest
+                )
+
+                // The next launch finds the fresh store the Core Data stack created.
+                try createStore(at: storeURL, model: appModel(for: .version10)) { _ in }
+                let relaunchedMigrator = makeMigrator(storeURL: storeURL)
+                try relaunchedMigrator.migrate()
+                XCTAssertFalse(relaunchedMigrator.requiresMigration(), digest)
+                XCTAssertEqual(try retainedDirectories(besides: storeURL), [archiveURL], digest)
+
+                // The archive is still exactly what the release wrote: a build
+                // without the defect migrates it with every protected value.
+                let restoredStoreURL = try caseStoreURL("\(entry.resource)-restored")
+                for fileName in try FileManager.default.contentsOfDirectory(atPath: archiveURL.path) {
+                    try FileManager.default.copyItem(
+                        at: archiveURL.appendingPathComponent(fileName),
+                        to: restoredStoreURL.deletingLastPathComponent().appendingPathComponent(fileName)
+                    )
+                }
+                let restoringMigrator = makeMigrator(storeURL: restoredStoreURL)
+                try restoringMigrator.performMigration()
+
+                try assertMigrated(expected, at: restoredStoreURL, entry: entry)
+                try assertIsCurrentStore(at: restoredStoreURL, migrator: restoringMigrator, entry: entry)
+                XCTAssertEqual(
+                    try durableStoreFamilySnapshot(at: archiveURL.appendingPathComponent(storeURL.lastPathComponent)),
+                    before,
+                    digest
+                )
+            }
+        }
+    }
+
+    func testStartup_whenProcessDiesWhileSettingAStoreAside_thenRelaunchKeepsEveryByte() throws {
+        let entry = try XCTUnwrap(try substrateEntries().first { $0.excluded != nil })
+        let fixtureModel = try UpgradeFixtureLoader.fixtureModel(for: entry)
+
+        // Every run installs the same family, with a rollback journal beside
+        // the WAL sidecars, so the recorded boundaries are the ones each run
+        // crosses.
+        func installFamily(at storeURL: URL) throws {
+            try createStore(at: storeURL, model: fixtureModel) { _ in }
+            try Data("uncheckpointed".utf8).write(to: URL(fileURLWithPath: storeURL.path + "-journal"))
+        }
+
+        var boundaries: [RetainedStoreSetAsideBoundary] = []
+        let recordingURL = try caseStoreURL("set-aside-recording")
+        try installFamily(at: recordingURL)
+        try makeMigrator(storeURL: recordingURL, storeSetAsideBoundaryHook: { boundaries.append($0) }).migrate()
+        XCTAssertEqual(boundaries.first, .markerPersisted)
+        XCTAssertTrue(boundaries.contains(.familyMemberMoved("-journal")))
+        XCTAssertEqual(boundaries.last, .markerRemoved)
+
+        for (boundaryIndex, boundary) in boundaries.enumerated() {
+            try XCTContext.runActivity(named: "dies at \(boundary)") { _ in
+                let storeURL = try caseStoreURL("set-aside-boundary-\(boundaryIndex)")
+                try installFamily(at: storeURL)
+                let before = try durableStoreFamilySnapshot(at: storeURL)
+                var crossedBoundaryCount = 0
+                let interruptedMigrator = makeMigrator(
+                    storeURL: storeURL,
+                    storeSetAsideBoundaryHook: { _ in
+                        defer { crossedBoundaryCount += 1 }
+                        guard crossedBoundaryCount == boundaryIndex else { return }
+                        throw RetainedStoreSetAsideInterruption.simulatedProcessDeath
+                    }
+                )
+
+                XCTAssertThrowsError(try interruptedMigrator.migrate()) { error in
+                    XCTAssertTrue(error is RetainedStoreSetAsideInterruption, "\(error)")
+                }
+
+                let relaunchedMigrator = makeMigrator(storeURL: storeURL)
+                XCTAssertEqual(relaunchedMigrator.requiresMigration(), boundary != .markerRemoved)
+                try relaunchedMigrator.migrate()
+
+                XCTAssertTrue(try durableStoreFamilySnapshot(at: storeURL).isEmpty)
+                let archiveURL = try XCTUnwrap(try retainedDirectories(besides: storeURL).first)
+                XCTAssertEqual(try retainedDirectories(besides: storeURL).count, 1)
+                XCTAssertEqual(
+                    try durableStoreFamilySnapshot(at: archiveURL.appendingPathComponent(storeURL.lastPathComponent)),
+                    before
+                )
+                XCTAssertEqual(
+                    Set(try FileManager.default.contentsOfDirectory(atPath: archiveURL.path)),
+                    Set(before.keys)
+                )
+                XCTAssertFalse(relaunchedMigrator.requiresMigration())
+            }
+        }
     }
 
     // MARK: - Expectations
@@ -891,6 +1099,11 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
         migrator: SubstrateStorageMigrator,
         entry: HistoricalModel
     ) throws {
+        // migrate() never fails on a store it cannot use, so a store that was
+        // set aside instead of migrated must not pass for an upgrade.
+        XCTAssertTrue(try retainedDirectories(besides: storeURL).isEmpty, "\(entry.resource) was set aside")
+        XCTAssertTrue(try recoveryDirectories(besides: storeURL).isEmpty, "\(entry.resource) was quarantined")
+
         let metadata = try NSPersistentStoreCoordinator.metadataForPersistentStore(
             ofType: NSSQLiteStoreType,
             at: storeURL,
@@ -1224,7 +1437,8 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
         storeURL: URL,
         modelBundle: Bundle? = nil,
         stagedStoreMutationHook: @escaping (URL, NSManagedObjectModel) throws -> Void = { _, _ in },
-        storeReplacementBoundaryHook: @escaping (CrashConsistentStoreReplacementBoundary) throws -> Void = { _ in }
+        storeReplacementBoundaryHook: @escaping (CrashConsistentStoreReplacementBoundary) throws -> Void = { _ in },
+        storeSetAsideBoundaryHook: @escaping (RetainedStoreSetAsideBoundary) throws -> Void = { _ in }
     ) -> SubstrateStorageMigrator {
         SubstrateStorageMigrator(
             targetVersion: SubstrateStorageParams.modelVersion,
@@ -1233,8 +1447,53 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
             fileManager: .default,
             modelBundle: modelBundle ?? appBundle,
             stagedStoreMutationHook: stagedStoreMutationHook,
-            storeReplacementBoundaryHook: storeReplacementBoundaryHook
+            storeReplacementBoundaryHook: storeReplacementBoundaryHook,
+            storeSetAsideBoundaryHook: storeSetAsideBoundaryHook
         )
+    }
+
+    /// The production entry point never fails for a store it cannot use. The
+    /// family is kept, byte for byte, in the retained archive (never in the
+    /// prunable cache quarantine) and nothing stays installed, so the Core
+    /// Data stack starts a fresh store.
+    @discardableResult
+    private func assertStartupSetsWholeStoreAside(
+        _ migrator: SubstrateStorageMigrator,
+        at storeURL: URL,
+        family: [String: Data],
+        label: String
+    ) throws -> URL {
+        XCTAssertFalse(family.isEmpty, label)
+
+        try migrator.migrate()
+
+        XCTAssertTrue(try durableStoreFamilySnapshot(at: storeURL).isEmpty, label)
+        let archiveURLs = try retainedDirectories(besides: storeURL)
+        XCTAssertEqual(archiveURLs.count, 1, label)
+        let archiveURL = try XCTUnwrap(archiveURLs.first, label)
+        XCTAssertEqual(
+            try durableStoreFamilySnapshot(at: archiveURL.appendingPathComponent(storeURL.lastPathComponent)),
+            family,
+            label
+        )
+        XCTAssertEqual(
+            Set(try FileManager.default.contentsOfDirectory(atPath: archiveURL.path)),
+            Set(family.keys),
+            label
+        )
+        XCTAssertTrue(try recoveryDirectories(besides: storeURL).isEmpty, label)
+        XCTAssertFalse(migrator.requiresMigration(), label)
+
+        // A relaunch before the fresh store exists changes nothing.
+        try migrator.migrate()
+        XCTAssertEqual(try retainedDirectories(besides: storeURL), archiveURLs, label)
+        XCTAssertEqual(
+            try durableStoreFamilySnapshot(at: archiveURL.appendingPathComponent(storeURL.lastPathComponent)),
+            family,
+            label
+        )
+
+        return archiveURL
     }
 
     /// A copy of the app's Substrate models and mappings whose historical
@@ -1389,13 +1648,22 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
     }
 
     private func recoveryDirectories(besides storeURL: URL) throws -> [URL] {
-        let recoveryRoot = storeURL.deletingLastPathComponent()
-            .appendingPathComponent("SubstrateStoreRecovery", isDirectory: true)
-        guard FileManager.default.fileExists(atPath: recoveryRoot.path) else {
+        try directories(named: "SubstrateStoreRecovery", besides: storeURL)
+    }
+
+    private func retainedDirectories(besides storeURL: URL) throws -> [URL] {
+        try directories(named: RetainedStoreSetAside.substrateRootName, besides: storeURL)
+    }
+
+    private func directories(named rootName: String, besides storeURL: URL) throws -> [URL] {
+        let root = storeURL.deletingLastPathComponent().appendingPathComponent(rootName, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: root.path) else {
             return []
         }
 
-        return try FileManager.default.contentsOfDirectory(at: recoveryRoot, includingPropertiesForKeys: nil)
+        return try FileManager.default.contentsOfDirectory(atPath: root.path)
+            .sorted()
+            .map { root.appendingPathComponent($0, isDirectory: true) }
     }
 
     private func executeSQLite(_ sql: String, at url: URL) throws {
@@ -1421,4 +1689,8 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
             )
         }
     }
+}
+
+private enum InjectedMigrationDefect: Error {
+    case failure
 }

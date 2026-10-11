@@ -1239,6 +1239,17 @@ final class RootInteractor {
 
             return .userStorageMigrationFailed
         case .substrateMigration:
+            if let migrationError = error as? SubstrateStorageMigrationError {
+                switch migrationError {
+                case .pendingStoreSetAsideFailed, .storeSetAsideFailed:
+                    // The unusable store is already identified. What failed
+                    // is setting it aside, which a retry attempts again.
+                    return .substrateMigrationFailed
+                default:
+                    break
+                }
+            }
+
             if containsError(error, matching: isIntegrityError) {
                 return .substrateIntegrityRejected
             }
@@ -1397,38 +1408,7 @@ final class RootInteractor {
         }
 
         if let migrationError = error as? SubstrateStorageMigrationError {
-            switch migrationError {
-            case let .metadataUnreadable(_, error),
-                 let .sourceSnapshotFailed(_, error),
-                 let .walCheckpointFailed(_, error),
-                 let .transformableSanitizationFailed(_, error),
-                 let .temporaryDirectoryCreationFailed(_, error),
-                 let .temporaryStoreCleanupFailed(_, error),
-                 let .sourceStoreInspectionFailed(_, error),
-                 let .protectedDataInspectionRejected(_, error),
-                 let .stagedStoreMetadataUnreadable(_, error),
-                 let .stagedStoreInspectionFailed(_, error),
-                 let .storeReplacementFailed(_, error),
-                 let .pendingCacheRecoveryFailed(_, error):
-                return [error]
-            case let .mappingUnavailable(_, _, error),
-                 let .migrationStepFailed(_, _, error):
-                return [error]
-            case let .cacheRecoveryBlockedByProtectedData(
-                _,
-                migrationError,
-                _
-            ):
-                return [migrationError]
-            case let .cacheRecoveryFailed(
-                _,
-                migrationError,
-                recoveryError
-            ):
-                return [migrationError, recoveryError]
-            default:
-                return []
-            }
+            return migrationError.underlyingErrors
         }
 
         return []

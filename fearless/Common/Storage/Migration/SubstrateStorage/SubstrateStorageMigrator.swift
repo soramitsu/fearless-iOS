@@ -40,6 +40,8 @@ enum SubstrateStorageMigrationError: LocalizedError {
     case cacheRecoveryBlockedByProtectedData(URL, Error, [String: Int])
     case pendingCacheRecoveryFailed(URL, Error)
     case cacheRecoveryFailed(URL, Error, Error)
+    case pendingStoreSetAsideFailed(URL, Error)
+    case storeSetAsideFailed(URL, Error, Error)
 
     var errorDescription: String? {
         switch self {
@@ -134,6 +136,16 @@ enum SubstrateStorageMigrationError: LocalizedError {
             Unable to quarantine the rebuildable Substrate cache at \(url.path) after \
             \(migrationError.localizedDescription): \(recoveryError.localizedDescription)
             """
+        case let .pendingStoreSetAsideFailed(url, error):
+            return """
+            Unable to finish setting aside the unusable Substrate store at \(url.path): \
+            \(error.localizedDescription)
+            """
+        case let .storeSetAsideFailed(url, failure, setAsideError):
+            return """
+            Unable to set aside the unusable Substrate store at \(url.path) after \
+            \(failure.localizedDescription): \(setAsideError.localizedDescription)
+            """
         }
     }
 
@@ -156,7 +168,9 @@ enum SubstrateStorageMigrationError: LocalizedError {
              .storeReplacementFailed,
              .cacheRecoveryBlockedByProtectedData,
              .pendingCacheRecoveryFailed,
-             .cacheRecoveryFailed:
+             .cacheRecoveryFailed,
+             .pendingStoreSetAsideFailed,
+             .storeSetAsideFailed:
             return false
         case .mappingUnavailable,
              .walCheckpointFailed,
@@ -167,6 +181,222 @@ enum SubstrateStorageMigrationError: LocalizedError {
              .stagedStoreRowCountMismatch:
             return true
         }
+    }
+
+    /// Whether keeping the installed store whole in the retained archive and
+    /// starting from a fresh one gets the app past this failure. A fresh
+    /// store needs no migration, so that is every failure except three
+    /// kinds: one of the set-aside or cache-recovery transactions is itself
+    /// stuck (its next reconcile owns the family), the condition clears up
+    /// without touching the store and would stop a fresh store too (see
+    /// `SubstrateStoreEnvironmentFailure`), or the current model itself is
+    /// missing from the build (the migrator checks that one, because only it
+    /// knows the target).
+    var allowsStoreSetAside: Bool {
+        switch self {
+        case .pendingCacheRecoveryFailed,
+             .pendingStoreSetAsideFailed,
+             .storeSetAsideFailed:
+            return false
+        case .metadataUnreadable,
+             .unknownStoreVersion,
+             .ambiguousStoreVersion,
+             .modelUnavailable,
+             .migrationPathUnavailable,
+             .mappingUnavailable,
+             .sourceSnapshotFailed,
+             .walCheckpointFailed,
+             .transformableSanitizationFailed,
+             .unsupportedTransformableAttribute,
+             .objectiveCException,
+             .migrationStepFailed,
+             .temporaryDirectoryCreationFailed,
+             .temporaryStoreCleanupFailed,
+             .sourceStoreInspectionFailed,
+             .protectedDataInspectionRejected,
+             .stagedStoreMetadataUnreadable,
+             .stagedStoreInvalid,
+             .stagedStoreInspectionFailed,
+             .stagedStoreRowCountMismatch,
+             .stagedStoreProtectedDataMismatch,
+             .storeReplacementFailed,
+             .cacheRecoveryBlockedByProtectedData,
+             .cacheRecoveryFailed:
+            break
+        }
+
+        return !SubstrateStoreEnvironmentFailure.isPresent(in: self)
+    }
+
+    /// The errors this one wraps.
+    var underlyingErrors: [Error] {
+        switch self {
+        case let .metadataUnreadable(_, error),
+             let .sourceSnapshotFailed(_, error),
+             let .walCheckpointFailed(_, error),
+             let .transformableSanitizationFailed(_, error),
+             let .temporaryDirectoryCreationFailed(_, error),
+             let .temporaryStoreCleanupFailed(_, error),
+             let .sourceStoreInspectionFailed(_, error),
+             let .protectedDataInspectionRejected(_, error),
+             let .stagedStoreMetadataUnreadable(_, error),
+             let .stagedStoreInspectionFailed(_, error),
+             let .storeReplacementFailed(_, error),
+             let .pendingCacheRecoveryFailed(_, error),
+             let .pendingStoreSetAsideFailed(_, error):
+            return [error]
+        case let .mappingUnavailable(_, _, error),
+             let .migrationStepFailed(_, _, error):
+            return [error]
+        case let .cacheRecoveryBlockedByProtectedData(_, migrationError, _):
+            return [migrationError]
+        case let .cacheRecoveryFailed(_, migrationError, recoveryError):
+            return [migrationError, recoveryError]
+        case let .storeSetAsideFailed(_, failure, setAsideError):
+            return [failure, setAsideError]
+        case .unknownStoreVersion,
+             .ambiguousStoreVersion,
+             .modelUnavailable,
+             .migrationPathUnavailable,
+             .unsupportedTransformableAttribute,
+             .objectiveCException,
+             .stagedStoreInvalid,
+             .stagedStoreRowCountMismatch,
+             .stagedStoreProtectedDataMismatch:
+            return []
+        }
+    }
+}
+
+/// Failures that clear up without any change to the store: the device is out
+/// of free space, or its files are not accessible until it is unlocked. A
+/// store is never set aside for one of these.
+private enum SubstrateStoreEnvironmentFailure {
+    private static let posixErrorCodes: Set<Int32> = [
+        EPERM,
+        EACCES,
+        ENOSPC,
+        EDQUOT,
+        EROFS
+    ]
+    private static let cocoaErrorCodes: Set<Int> = [
+        NSFileReadNoPermissionError,
+        NSFileWriteNoPermissionError,
+        NSFileWriteOutOfSpaceError
+    ]
+    private static let sqliteResultCodes: Set<Int32> = [
+        SQLITE_PERM,
+        SQLITE_FULL,
+        SQLITE_AUTH
+    ]
+
+    // One walk over every error type the migrator wraps.
+    // swiftlint:disable:next cyclomatic_complexity
+    static func isPresent(
+        in error: Error,
+        remainingDepth: Int = 8
+    ) -> Bool {
+        guard remainingDepth > 0 else {
+            return false
+        }
+
+        // Test-only interruptions stand for a process that died: no code
+        // runs after one, so none may act on it.
+        if
+            error is CrashConsistentStoreReplacementInterruption ||
+            error is SubstrateCacheRecoveryInterruption ||
+            error is RetainedStoreSetAsideInterruption {
+            return true
+        }
+
+        if
+            let replacementError =
+            error as? CrashConsistentStoreReplacementError,
+            case .insufficientStorageCapacity = replacementError {
+            return true
+        }
+
+        let nsError = error as NSError
+        switch nsError.domain {
+        case NSPOSIXErrorDomain:
+            if posixErrorCodes.contains(Int32(truncatingIfNeeded: nsError.code)) {
+                return true
+            }
+        case NSCocoaErrorDomain:
+            if cocoaErrorCodes.contains(nsError.code) {
+                return true
+            }
+        case NSSQLiteErrorDomain:
+            if isEnvironmentSQLiteResult(nsError.code) {
+                return true
+            }
+        default:
+            break
+        }
+
+        if
+            let sqliteResult =
+            nsError.userInfo[NSSQLiteErrorDomain] as? NSNumber,
+            isEnvironmentSQLiteResult(sqliteResult.intValue) {
+            return true
+        }
+
+        return nestedErrors(in: error).contains {
+            isPresent(in: $0, remainingDepth: remainingDepth - 1)
+        }
+    }
+
+    /// Extended SQLite result codes carry the primary code in the low byte.
+    private static func isEnvironmentSQLiteResult(_ code: Int) -> Bool {
+        sqliteResultCodes.contains(Int32(truncatingIfNeeded: code & 0xFF))
+    }
+
+    // swiftlint:disable:next cyclomatic_complexity
+    private static func nestedErrors(in error: Error) -> [Error] {
+        if let migrationError = error as? SubstrateStorageMigrationError {
+            return migrationError.underlyingErrors
+        }
+
+        if let replacementError =
+            error as? CrashConsistentStoreReplacementError {
+            switch replacementError {
+            case let .destinationValidationFailed(error),
+                 let .fileSynchronizationFailed(_, error),
+                 let .directorySynchronizationFailed(_, error):
+                return [error]
+            case let .rollbackFailed(replacementError, rollbackError):
+                return [replacementError, rollbackError]
+            default:
+                return []
+            }
+        }
+
+        if let recoveryError =
+            error as? SubstrateCacheRecoveryTransactionError {
+            switch recoveryError {
+            case let .backupExclusionFailed(_, error),
+                 let .fileSynchronizationFailed(_, error),
+                 let .directorySynchronizationFailed(_, error):
+                return [error]
+            default:
+                return []
+            }
+        }
+
+        if let setAsideError = error as? RetainedStoreSetAsideError {
+            return setAsideError.underlyingError.map { [$0] } ?? []
+        }
+
+        let userInfo = (error as NSError).userInfo
+        var nestedErrors: [Error] = []
+        if let underlyingError = userInfo[NSUnderlyingErrorKey] as? Error {
+            nestedErrors.append(underlyingError)
+        }
+        if let detailedErrors = userInfo[NSDetailedErrorsKey] as? [Error] {
+            nestedErrors.append(contentsOf: detailedErrors)
+        }
+
+        return nestedErrors
     }
 }
 
@@ -2814,6 +3044,7 @@ final class SubstrateStorageMigrator {
     private let crashConsistentStoreReplacer: CrashConsistentStoreReplacer
     private let crashConsistentCacheRecovery:
         CrashConsistentSubstrateCacheRecovery
+    private let retainedStoreSetAside: RetainedStoreSetAside
     private let stagedStoreMutationHook: (URL, NSManagedObjectModel) throws -> Void
     private let checkpointStoreHook: ((URL, NSManagedObjectModel) throws -> Void)?
     private let privateSourceCopyLimits:
@@ -2866,6 +3097,9 @@ final class SubstrateStorageMigrator {
         cacheRecoveryBoundaryHook: @escaping (
             SubstrateCacheRecoveryBoundary
         ) throws -> Void = { _ in },
+        storeSetAsideBoundaryHook: @escaping (
+            RetainedStoreSetAsideBoundary
+        ) throws -> Void = { _ in },
         protectedDataInspectionLimits:
         SubstrateProtectedDataInspectionLimits = .production,
         transformableObjectIDPageDidFetch: @escaping (
@@ -2908,6 +3142,12 @@ final class SubstrateStorageMigrator {
                 fileManager: fileManager,
                 boundaryHook: cacheRecoveryBoundaryHook
             )
+        retainedStoreSetAside = RetainedStoreSetAside(
+            storeURL: storeURL,
+            rootName: RetainedStoreSetAside.substrateRootName,
+            fileManager: fileManager,
+            boundaryHook: storeSetAsideBoundaryHook
+        )
         self.stagedStoreMutationHook = stagedStoreMutationHook
         self.checkpointStoreHook = checkpointStoreHook
         self.privateSourceCopyLimits = privateSourceCopyLimits
@@ -2924,6 +3164,7 @@ final class SubstrateStorageMigrator {
     }
 
     func performMigrationWithRecovery() throws -> URL? {
+        try reconcilePendingStoreSetAside()
         try reconcilePendingCacheRecovery()
         try reconcilePendingStoreReplacement()
 
@@ -2986,6 +3227,7 @@ final class SubstrateStorageMigrator {
     }
 
     func performMigration() throws {
+        try reconcilePendingStoreSetAside()
         try reconcilePendingCacheRecovery()
         try reconcilePendingStoreReplacement()
 
@@ -3116,10 +3358,13 @@ final class SubstrateStorageMigrator {
             sourceProtectedData = try inspectProtectedDataSnapshot(
                 at: source.snapshot.workingStoreURL,
                 model: compatibleStore.model,
-                normalizingMissingSelectedNode: compatibleStore.version == .version1,
+                normalizingMissingSelectedNode: migrationPlan.contains {
+                    $0.sourceVersion == .version1
+                },
                 toleratingLegacySourceShape:
                 compatibleStore.version.isHistoricalResource,
-                absentAttributeValues: [:]
+                absentAttributeValues:
+                compatibleStore.version.historicalRequiredConstants
             )
         } catch let migrationError as SubstrateStorageMigrationError {
             throw migrationError
@@ -3205,6 +3450,83 @@ final class SubstrateStorageMigrator {
         } catch {
             throw SubstrateStorageMigrationError
                 .storeReplacementFailed(storeURL, error)
+        }
+    }
+
+    /// The Substrate store holds network data and local conveniences
+    /// (contacts, custom nodes, TON Connect sessions) but no wallet and no
+    /// key, so a store this build cannot read or migrate must never keep the
+    /// app from opening. The whole family is renamed, unchanged, into the
+    /// retained archive and the app continues with a fresh store; nothing is
+    /// deleted, so the previous data stays restorable.
+    ///
+    /// The store stays where it is when setting it aside would not help
+    /// (`allowsStoreSetAside`, or the current model is missing, so a fresh
+    /// store could not open either) and while a replacement or cache-recovery
+    /// transaction still owns the family; the next launch reconciles those.
+    func setAsideUnusableStore(after failure: Error) throws -> URL {
+        let allowsStoreSetAside: Bool
+        if let migrationError = failure as? SubstrateStorageMigrationError {
+            if case let .modelUnavailable(version) = migrationError,
+               version == targetVersion {
+                allowsStoreSetAside = false
+            } else {
+                allowsStoreSetAside = migrationError.allowsStoreSetAside
+            }
+        } else if let replacementError =
+            failure as? CrashConsistentStoreReplacementError {
+            // What the installed-family check itself rejects: a member that
+            // is not a regular file, or sidecars left without their store.
+            switch replacementError {
+            case .unsafeFile, .markerMissingForInterruptedStore:
+                allowsStoreSetAside = true
+            default:
+                allowsStoreSetAside = false
+            }
+        } else {
+            allowsStoreSetAside = false
+        }
+
+        guard
+            allowsStoreSetAside,
+            !crashConsistentStoreReplacer.hasPendingTransaction,
+            !crashConsistentCacheRecovery.hasPendingTransaction
+        else {
+            throw failure
+        }
+
+        let archiveURL: URL?
+        do {
+            archiveURL = try retainedStoreSetAside.setAside()
+        } catch is RetainedStoreSetAsideInterruption {
+            throw RetainedStoreSetAsideInterruption.simulatedProcessDeath
+        } catch {
+            throw SubstrateStorageMigrationError.storeSetAsideFailed(
+                storeURL,
+                failure,
+                error
+            )
+        }
+
+        guard let archiveURL else {
+            throw failure
+        }
+
+        return archiveURL
+    }
+
+    /// Runs before the other reconciliations: an interrupted set-aside
+    /// leaves part of the family installed, which they would reject.
+    private func reconcilePendingStoreSetAside() throws {
+        do {
+            try retainedStoreSetAside.reconcile()
+        } catch is RetainedStoreSetAsideInterruption {
+            throw RetainedStoreSetAsideInterruption.simulatedProcessDeath
+        } catch {
+            throw SubstrateStorageMigrationError.pendingStoreSetAsideFailed(
+                storeURL,
+                error
+            )
         }
     }
 
@@ -6020,6 +6342,10 @@ final class SubstrateStorageMigrator {
     }
 
     private func checkIfMigrationNeeded(to version: SubstrateStorageVersion) -> Bool {
+        if retainedStoreSetAside.hasPendingTransaction {
+            return true
+        }
+
         if crashConsistentCacheRecovery.hasPendingTransaction {
             return true
         }
@@ -6102,13 +6428,24 @@ final class SubstrateStorageMigrator {
 
     /// Every bundled model is evaluated and exactly one must match. A store
     /// that two models claim fails closed instead of depending on case order.
+    ///
+    /// A store the target model opens needs no other model, so a resource
+    /// missing from the build never touches a current store. Any other store
+    /// is identified only with every model present.
     private func compatibleStore(
         for metadata: [String: Any]
     ) throws -> CompatibleStore? {
         var compatibleStores: [CompatibleStore] = []
+        var firstUnavailableVersion: SubstrateStorageVersion?
 
         for version in SubstrateStorageVersion.allCases {
-            let model = try createManagedObjectModel(for: version)
+            let model: NSManagedObjectModel
+            do {
+                model = try createManagedObjectModel(for: version)
+            } catch SubstrateStorageMigrationError.modelUnavailable {
+                firstUnavailableVersion = firstUnavailableVersion ?? version
+                continue
+            }
 
             // The models declare no configurations; nil is the default one.
             if model.isConfiguration(
@@ -6123,6 +6460,14 @@ final class SubstrateStorageMigrator {
 
         guard compatibleStores.count <= 1 else {
             throw SubstrateStorageMigrationError.ambiguousStoreVersion(storeURL)
+        }
+
+        if
+            let firstUnavailableVersion,
+            compatibleStores.first?.version != targetVersion {
+            throw SubstrateStorageMigrationError.modelUnavailable(
+                firstUnavailableVersion
+            )
         }
 
         return compatibleStores.first

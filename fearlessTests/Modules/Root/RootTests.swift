@@ -1678,6 +1678,31 @@ class RootTests: XCTestCase {
                 stableCode: "SUBSTRATE_INTEGRITY_REJECTED",
                 recoveryAction: .installLatestBuild
             ),
+            // Setting the unusable store aside is what failed, and a retry
+            // attempts it again, whatever made the store unusable.
+            RootFailureMappingScenario(
+                phase: .substrateMigration,
+                error: SubstrateStorageMigrationError.storeSetAsideFailed(
+                    URL(fileURLWithPath: "/sanitized/SubstrateDataModel.sqlite"),
+                    SubstrateStorageMigrationError
+                        .stagedStoreRowCountMismatch("sanitized", 1, 0),
+                    RootSetupTestError.migrationFailed
+                ),
+                incidentCode: .substrateMigrationFailed,
+                stableCode: "SUBSTRATE_MIGRATION_FAILED",
+                recoveryAction: .retry
+            ),
+            RootFailureMappingScenario(
+                phase: .substrateMigration,
+                error: SubstrateStorageMigrationError
+                    .pendingStoreSetAsideFailed(
+                        URL(fileURLWithPath: "/sanitized/SubstrateDataModel.sqlite"),
+                        RootSetupTestError.migrationFailed
+                    ),
+                incidentCode: .substrateMigrationFailed,
+                stableCode: "SUBSTRATE_MIGRATION_FAILED",
+                recoveryAction: .retry
+            ),
             RootFailureMappingScenario(
                 phase: .substrateMigration,
                 error: RootSetupTestError.migrationFailed,
@@ -2162,6 +2187,164 @@ class RootTests: XCTestCase {
         XCTAssertEqual(readinessReporter.failureCount, 0)
         verify(chainRegistry, times(1)).performHotBoot()
         verify(chainRegistry, times(0)).performColdBoot()
+    }
+
+    func testUnusableSubstrateStoreIsKeptWholeAndStartupStillRoutesSelectedWalletToPin() throws {
+        // given: a wallet behind a PIN, and an installed network-data store
+        // written with a development model this build does not migrate
+
+        let recorder = RootSetupEventRecorder()
+        let storageFacade = RecordingUserDataStorageTestFacade(recorder: recorder)
+        let settings = SelectedWalletSettings(
+            storageFacade: storageFacade,
+            operationQueue: OperationQueue()
+        )
+        let selectedAccount = AccountGenerator.generateMetaAccount()
+        let saveExpectation = XCTestExpectation(description: "selected account is saved")
+
+        settings.save(value: selectedAccount, runningCompletionIn: .main) { result in
+            if case let .failure(error) = result {
+                XCTFail("Unexpected save error: \(error)")
+            }
+            saveExpectation.fulfill()
+        }
+        wait(for: [saveExpectation], timeout: Constants.defaultExpectationDuration)
+        recorder.reset()
+
+        let keystore = InMemoryKeychain()
+        try keystore.saveKey(
+            Data("123456".utf8),
+            with: KeystoreTag.pincode.rawValue
+        )
+
+        let databaseDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("RootTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: databaseDirectory,
+            withIntermediateDirectories: true
+        )
+        let storeURL = databaseDirectory
+            .appendingPathComponent(SubstrateStorageParams.databaseName)
+        let unsupportedEntry = try XCTUnwrap(
+            UpgradeFixtureLoader.historicalStoreModels().first {
+                $0.store == .substrate && $0.excluded != nil
+            }
+        )
+        let unsupportedCoordinator = NSPersistentStoreCoordinator(
+            managedObjectModel: try UpgradeFixtureLoader
+                .fixtureModel(for: unsupportedEntry)
+        )
+        try unsupportedCoordinator.remove(
+            unsupportedCoordinator.addPersistentStore(
+                ofType: NSSQLiteStoreType,
+                configurationName: nil,
+                at: storeURL,
+                options: nil
+            )
+        )
+        let installedFamily = try rootStoreFamilySnapshot(at: storeURL)
+        XCTAssertNotNil(installedFamily[storeURL.lastPathComponent])
+
+        let appBundle = Bundle(for: SubstrateDataStorageFacade.self)
+        let substrateMigrator = SubstrateStorageMigrator(
+            targetVersion: SubstrateStorageParams.modelVersion,
+            storeURL: storeURL,
+            modelDirectory: SubstrateStorageParams.modelDirectory,
+            fileManager: .default,
+            modelBundle: appBundle
+        )
+        let substrateFacade = SubstrateDataStorageFacade(
+            modelURL: try XCTUnwrap(
+                appBundle.url(
+                    forResource: "SubstrateDataModel",
+                    withExtension: "momd"
+                )
+            ),
+            databaseDirectory: databaseDirectory
+        )
+        let storagePreflight = RootCoreDataStoragePreflight(
+            databaseService: substrateFacade.databaseService
+        )
+        defer {
+            try? substrateFacade.databaseService.close()
+            try? FileManager.default.removeItem(at: databaseDirectory)
+        }
+
+        let chainRegistry = MockChainRegistryProtocol()
+        let wireframe = MockRootWireframeProtocol()
+        let readinessReporter = RecordingRootStartupReadinessReporter()
+        let pinExpectation = XCTestExpectation(description: "selected wallet routes to pin")
+
+        stub(chainRegistry) { stub in
+            stub.performHotBoot().thenDoNothing()
+        }
+        stub(wireframe) { stub in
+            stub.showSplash(splashView: any(), on: any()).thenDoNothing()
+            stub.showLocalAuthentication(on: any()).then { _ in
+                pinExpectation.fulfill()
+            }
+        }
+
+        let presenter = createPresenter(
+            wireframe: wireframe,
+            settings: settings,
+            keystore: keystore,
+            userDefaultsStorage: InMemorySettingsManager(),
+            migrationSteps: [
+                rootMigrationStep(substrateMigrator, phase: .substrateMigration)
+            ],
+            chainRegistryProvider: { chainRegistry },
+            storagePreflightProvider: { storagePreflight },
+            startupReadinessReporter: readinessReporter
+        )
+
+        // when
+
+        presenter.loadOnLaunch()
+
+        // then: the wallet opens, on a fresh store, and the previous store
+        // is still on the device byte for byte
+
+        wait(for: [pinExpectation], timeout: Constants.defaultExpectationDuration)
+        XCTAssertEqual(readinessReporter.readyCount, 1)
+        XCTAssertEqual(readinessReporter.failureCount, 0)
+        XCTAssertTrue(try keystore.checkKey(for: KeystoreTag.pincode.rawValue))
+
+        let retainedRootURL = databaseDirectory.appendingPathComponent(
+            RetainedStoreSetAside.substrateRootName,
+            isDirectory: true
+        )
+        let archiveNames = try FileManager.default
+            .contentsOfDirectory(atPath: retainedRootURL.path)
+        XCTAssertEqual(archiveNames.count, 1)
+        let archivedStoreURL = retainedRootURL
+            .appendingPathComponent(try XCTUnwrap(archiveNames.first))
+            .appendingPathComponent(storeURL.lastPathComponent)
+        XCTAssertEqual(
+            try rootStoreFamilySnapshot(at: archivedStoreURL),
+            installedFamily
+        )
+
+        let currentModel = try XCTUnwrap(
+            SubstrateStorageParams.modelVersion
+                .modelURL(
+                    in: appBundle,
+                    modelDirectory: SubstrateStorageParams.modelDirectory
+                )
+                .flatMap(NSManagedObjectModel.init(contentsOf:))
+        )
+        XCTAssertTrue(
+            currentModel.isConfiguration(
+                withName: nil,
+                compatibleWithStoreMetadata: try NSPersistentStoreCoordinator
+                    .metadataForPersistentStore(
+                        ofType: NSSQLiteStoreType,
+                        at: storeURL,
+                        options: nil
+                    )
+            )
+        )
+        XCTAssertFalse(substrateMigrator.requiresMigration())
     }
 
     func testPresenterSlowStateShowsNonterminalGuidanceAndStructuredPhase() {
@@ -3137,6 +3320,17 @@ class RootTests: XCTestCase {
         wait(for: [operationExpectation], timeout: Constants.defaultExpectationDuration)
         return try XCTUnwrap(operationResult).get()
     }
+}
+
+private func rootStoreFamilySnapshot(at storeURL: URL) throws -> [String: Data] {
+    let directoryURL = storeURL.deletingLastPathComponent()
+
+    return try Dictionary(
+        uniqueKeysWithValues: FileManager.default
+            .contentsOfDirectory(atPath: directoryURL.path)
+            .filter { $0.hasPrefix(storeURL.lastPathComponent) }
+            .map { ($0, try Data(contentsOf: directoryURL.appendingPathComponent($0))) }
+    )
 }
 
 private struct RootTonOnlyWalletSnapshot: Equatable {

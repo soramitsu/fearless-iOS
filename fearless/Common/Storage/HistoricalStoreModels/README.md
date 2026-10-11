@@ -65,7 +65,9 @@ entry and list the other blobs in `equivalentGitBlobs`.
     app name, so those connected apps get an empty name and keep everything else).
   - `excluded`: inventoried but not migrated automatically (the two August
     2024 development models whose `CDAsset.priceData` transformable is not in
-    the migrator's allowlist); guided recovery handles those stores.
+    the migrator's allowlist). Like any Substrate store the release cannot
+    use, such a store is moved whole into `SubstrateStoreRetained/<uuid>/`
+    beside it and the app opens with fresh network data; nothing is deleted.
 
 ## Rules
 
@@ -74,6 +76,8 @@ entry and list the other blobs in `equivalentGitBlobs`.
 - Landing policy lives in `POLICY` in the extractor and is reviewed there.
 - The migrator recognises an app-bundled entry by its digest and must fail
   closed if the inferred mapping would drop anything outside `allowedDrops`.
+  Failing closed never stops the app from opening: the unchanged store is set
+  aside (`RetainedStoreSetAside`), so a later build can still migrate it.
 
 ## Commands
 
