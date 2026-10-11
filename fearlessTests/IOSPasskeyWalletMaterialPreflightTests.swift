@@ -127,11 +127,12 @@ final class IOSPasskeyWalletMaterialPreflightTests: XCTestCase {
         ])
         XCTAssertNil(try KeychainUniversalWalletMnemonicProvider(keystore: keys)
             .rootMnemonic(for: wallet))
-        XCTAssertEqual(
+        XCTAssertThrowsError(
             try UniversalWalletStoredSeedAdopter(keystore: keys)
-                .adoptStoredSecret(for: wallet),
-            wallet
-        )
+                .adoptStoredSecret(for: wallet)
+        ) {
+            XCTAssertEqual($0 as? UniversalWalletStoredSeedAdopter.AdoptionError, .unsupportedSecretSource)
+        }
         XCTAssertTrue(wallet.chainAccounts.isEmpty)
         XCTAssertEqual(
             wallet.backupAddress,

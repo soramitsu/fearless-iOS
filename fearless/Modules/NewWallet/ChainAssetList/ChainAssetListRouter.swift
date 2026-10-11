@@ -144,4 +144,15 @@ final class ChainAssetListRouter: ChainAssetListRouterInput {
 
         view?.controller.present(module.view.controller, animated: true)
     }
+
+    func showWalletManagment(from view: ControllerBackedProtocol?) {
+        guard let module = WalletsManagmentAssembly.configureModule(
+            shouldSaveSelected: true,
+            moduleOutput: nil
+        ) else {
+            return
+        }
+
+        view?.controller.present(module.view.controller, animated: true)
+    }
 }

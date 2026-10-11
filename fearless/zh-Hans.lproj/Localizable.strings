@@ -1260,3 +1260,22 @@
 "portfolio.hidden_funds.message" = "隐藏的资产不计入总额。请查看它们，或继续隐藏。";
 "portfolio.hidden_funds.review" = "查看";
 "portfolio.hidden_funds.keep_hidden" = "继续隐藏";
+
+/* Bitcoin, Solana and Taira account setup from the wallet's own recovery phrase. */
+"universal.setup.title" = "同一个助记词";
+"universal.setup.message" = "Bitcoin、Solana 和 Taira 使用与此钱包相同的助记词。添加其中任意一个即可同时配置这三个网络，不会创建新的助记词。";
+"universal.setup.action" = "通过钱包助记词添加";
+"universal.recovery.title" = "需要钱包助记词";
+"universal.recovery.message" = "请输入创建或恢复此钱包时使用的助记词。添加 Bitcoin、Solana 和 Taira 之前，会先与现有钱包核对。绝不会创建第二个助记词。通过原始种子词或 JSON 文件导入且没有助记词的钱包无法添加它们：请在钱包列表中创建或恢复一个带助记词的钱包，并将资产转移过去。";
+"universal.recovery.action" = "输入钱包助记词";
+"universal.open.wallets.action" = "打开钱包列表";
+"universal.unsupported.title" = "需要带助记词的钱包";
+"universal.unsupported.message" = "此钱包仅由 TON 助记词或 Ethereum 密钥创建，因此无法添加 Bitcoin、Solana 和 Taira 账户。未做任何更改。如需使用它们，请在钱包列表中创建或恢复一个带助记词的钱包，然后将资产转移过去。";
+"universal.unsupported.source.message" = "为此钱包存储的密钥无法安全地转换为一个助记词，因此未添加 Bitcoin、Solana 和 Taira。未做任何更改。请在钱包列表中创建或恢复一个带助记词的钱包，并将资产转移过去。";
+"universal.adoption.seed.unavailable" = "此设备上没有该钱包的助记词。请输入原始助记词以添加 Bitcoin、Solana 和 Taira。";
+"universal.adoption.conflict" = "此钱包已包含来自另一个助记词的 Bitcoin 或 Taira 账户。其地址和密钥均已保留，未替换任何内容；在切换到此钱包助记词的账户之前，请先转出其中的资金。";
+"universal.seed.unreadable" = "无法读取钱包种子。请解锁此设备后重试。如果仍然失败，请导入钱包的助记词。";
+"universal.recovery.mismatch.title" = "助记词不匹配";
+"universal.recovery.mismatch.message" = "该助记词无法还原此钱包。未更改任何账户或密钥。";
+"universal.recovery.different.phrase.title" = "检测到不同的助记词";
+"universal.recovery.different.phrase.message" = "此钱包已包含来自另一个助记词的 Bitcoin 或 Taira 账户。为避免资金被隐藏，未将其替换。";

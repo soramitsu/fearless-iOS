@@ -40,7 +40,8 @@ struct PortfolioVisibilityInput: Equatable {
     /// App Store 4.0.4 hid this asset automatically while it held nothing.
     var isLegacyZeroHidden = false
     /// An app-owned mainnet (Bitcoin, Solana) whose account the wallet can add in
-    /// place: a setup row rather than a zero balance.
+    /// place: tapping the row sets the account up. Like any network without an
+    /// account it stays out of the zero rows unless the user shows it.
     var offersAccountSetup = false
 }
 
@@ -81,10 +82,9 @@ enum PortfolioVisibilityPolicy {
             return .zeroCollapsed
         }
 
-        if input.offersAccountSetup {
-            return .visible
-        }
-
+        // A network the wallet has no account on gets no zero row, Bitcoin and Solana
+        // included (contract §4 `walletHoldsAccountFor`, critique C2). Their setup stays one
+        // tap away in the collapsed networks and on an explicit Show.
         guard input.hasAccount else {
             return .zeroCollapsed
         }
@@ -185,7 +185,7 @@ final class PortfolioVisibilityContext {
             ).trust == .verified,
             isTestnet: testnets.isTestnet(chain),
             isOnlySelectedNetwork: isOnlySelectedNetwork(chain),
-            hasAccount: account != nil && !offersAccountSetup,
+            hasAccount: account != nil && !Self.lacksAppOwnedAccount(chainAsset, wallet: wallet),
             isListedZeroDefault: isListedZeroDefault,
             isPrimaryUtility: isPrimaryUtility(chainAsset),
             isFavouriteNetwork: wallet.favouriteChainIds.contains(chain.chainId),
@@ -250,8 +250,17 @@ final class PortfolioVisibilityContext {
     }
 
     /// Bitcoin, Solana and Taira utility assets of a wallet that still needs its
-    /// dedicated account. The row routes to the in-place account setup.
+    /// dedicated account and can add it in place. The row routes to the account
+    /// setup. Native TON and EVM-only wallets cannot hold these accounts, so they
+    /// are never offered one (`UniversalWalletStoredSeedAdopter.canAddAppOwnedAccounts`).
     static func offersAccountSetup(_ chainAsset: ChainAsset, wallet: MetaAccountModel) -> Bool {
+        lacksAppOwnedAccount(chainAsset, wallet: wallet) &&
+            UniversalWalletStoredSeedAdopter.canAddAppOwnedAccounts(to: wallet)
+    }
+
+    /// Bitcoin, Solana and Taira utility assets of a wallet without a valid
+    /// dedicated account on that network, whether or not it can add one.
+    static func lacksAppOwnedAccount(_ chainAsset: ChainAsset, wallet: MetaAccountModel) -> Bool {
         guard chainAsset.asset.isUtility else {
             return false
         }

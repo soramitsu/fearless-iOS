@@ -1296,3 +1296,22 @@
 "portfolio.hidden_funds.message" = "非表示のアセットは合計に含まれません。確認するか、非表示のままにしてください。";
 "portfolio.hidden_funds.review" = "確認する";
 "portfolio.hidden_funds.keep_hidden" = "非表示のままにする";
+
+/* Bitcoin, Solana and Taira account setup from the wallet's own recovery phrase. */
+"universal.setup.title" = "ひとつの復元フレーズ";
+"universal.setup.message" = "Bitcoin、Solana、Taira はこのウォレットと同じ復元フレーズを使います。いずれかを追加すると 3 つすべてが設定され、新しいフレーズは作成されません。";
+"universal.setup.action" = "ウォレットのフレーズから追加";
+"universal.recovery.title" = "ウォレットのフレーズが必要です";
+"universal.recovery.message" = "このウォレットの作成または復元に使った復元フレーズを入力してください。Bitcoin、Solana、Taira を追加する前に、既存のウォレットと一致するか確認されます。2 つ目のフレーズが作成されることはありません。フレーズなしでシードまたは JSON ファイルからインポートしたウォレットには追加できません。ウォレット一覧で復元フレーズ付きのウォレットを作成または復元し、資産をそちらへ移してください。";
+"universal.recovery.action" = "ウォレットの復元フレーズを入力";
+"universal.open.wallets.action" = "ウォレット一覧を開く";
+"universal.unsupported.title" = "復元フレーズのウォレットが必要です";
+"universal.unsupported.message" = "このウォレットは TON のフレーズまたは Ethereum の鍵だけから作成されているため、Bitcoin、Solana、Taira のアカウントを追加できません。何も変更されていません。これらを使うには、ウォレット一覧で復元フレーズ付きのウォレットを作成または復元し、資産をそちらへ移してください。";
+"universal.unsupported.source.message" = "このウォレットに保存された鍵は安全にひとつの復元フレーズへ変換できないため、Bitcoin、Solana、Taira は追加されませんでした。何も変更されていません。ウォレット一覧で復元フレーズ付きのウォレットを作成または復元し、資産をそちらへ移してください。";
+"universal.adoption.seed.unavailable" = "この端末にはウォレットの復元フレーズがありません。Bitcoin、Solana、Taira を追加するには元のフレーズを入力してください。";
+"universal.adoption.conflict" = "このウォレットには別の復元フレーズから作られた Bitcoin または Taira のアカウントがすでにあります。そのアドレスと鍵は保持され、何も置き換えられていません。このウォレットのフレーズのアカウントに切り替える前に、そこにある資金を移してください。";
+"universal.seed.unreadable" = "ウォレットのシードを読み取れませんでした。端末のロックを解除してもう一度お試しください。それでも失敗する場合は、ウォレットの復元フレーズをインポートしてください。";
+"universal.recovery.mismatch.title" = "復元フレーズが一致しません";
+"universal.recovery.mismatch.message" = "その復元フレーズではこのウォレットを再現できません。アカウントや鍵は変更されていません。";
+"universal.recovery.different.phrase.title" = "別の復元フレーズが検出されました";
+"universal.recovery.different.phrase.message" = "このウォレットには別の復元フレーズから作られた Bitcoin または Taira のアカウントがすでにあります。置き換えると資金が見えなくなるおそれがあるため、置き換えていません。";

@@ -154,11 +154,13 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
 
     // MARK: - Private methods
 
+    /// A Bitcoin, Solana or Taira row without its account: tapping it sets the account up,
+    /// or explains why this wallet cannot hold one and leads to the wallet list.
     private func isAccountlessAppOwnedChain(
         _ chainAsset: ChainAsset,
         wallet: MetaAccountModel
     ) -> Bool {
-        PortfolioVisibilityContext.offersAccountSetup(chainAsset, wallet: wallet)
+        PortfolioVisibilityContext.lacksAppOwnedAccount(chainAsset, wallet: wallet)
     }
 
     private func isTaira(_ chain: ChainModel) -> Bool {

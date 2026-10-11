@@ -106,6 +106,8 @@ protocol ChainAssetListRouterInput:
         issues: [ChainIssue],
         wallet: MetaAccountModel
     )
+    /// The wallet list, where another wallet is created, restored or selected.
+    func showWalletManagment(from view: ControllerBackedProtocol?)
 }
 
 protocol ChainAssetListModuleInput: AnyObject {

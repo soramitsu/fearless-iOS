@@ -1309,3 +1309,22 @@ belongs to the right network";
 "portfolio.hidden_funds.message" = "Hidden assets are not included in your total. Review them, or keep them hidden.";
 "portfolio.hidden_funds.review" = "Review";
 "portfolio.hidden_funds.keep_hidden" = "Keep hidden";
+
+/* Bitcoin, Solana and Taira account setup from the wallet's own recovery phrase. */
+"universal.setup.title" = "One recovery phrase";
+"universal.setup.message" = "Bitcoin, Solana and Taira use the same recovery phrase as this wallet. Adding one of them configures all three, and no new phrase is created.";
+"universal.setup.action" = "Add from wallet phrase";
+"universal.recovery.title" = "Wallet phrase required";
+"universal.recovery.message" = "Enter the recovery phrase used to create or restore this wallet. It will be verified against the existing wallet before Bitcoin, Solana and Taira are added. A second phrase is never created. A wallet imported from a raw seed or JSON file without its phrase cannot add them: create or restore a wallet with a recovery phrase in the wallet list and move your assets to it.";
+"universal.recovery.action" = "Enter wallet recovery phrase";
+"universal.open.wallets.action" = "Open wallet list";
+"universal.unsupported.title" = "Recovery phrase wallet needed";
+"universal.unsupported.message" = "This wallet was created from a TON phrase or an Ethereum key alone, so Bitcoin, Solana and Taira accounts cannot be added to it. Nothing was changed. To use them, create or restore a wallet with a recovery phrase in the wallet list, then move your assets to it.";
+"universal.unsupported.source.message" = "The key stored for this wallet cannot be turned into one recovery phrase safely, so Bitcoin, Solana and Taira were not added. Nothing was changed. Create or restore a wallet with a recovery phrase in the wallet list and move your assets to it.";
+"universal.adoption.seed.unavailable" = "This device does not have the wallet recovery phrase. Enter the original phrase to add Bitcoin, Solana and Taira.";
+"universal.adoption.conflict" = "This wallet already contains a Bitcoin or Taira account from a different recovery phrase. Its address and key were kept and nothing was replaced; move any funds from it before switching to the accounts of this wallet's phrase.";
+"universal.seed.unreadable" = "The wallet seed could not be read. Unlock this device and try again. If it still fails, import the wallet's recovery phrase.";
+"universal.recovery.mismatch.title" = "Recovery phrase does not match";
+"universal.recovery.mismatch.message" = "That recovery phrase does not recreate this wallet. No accounts or keys were changed.";
+"universal.recovery.different.phrase.title" = "Different recovery phrase detected";
+"universal.recovery.different.phrase.message" = "This wallet already contains a Bitcoin or Taira account from a different recovery phrase. It was not replaced because doing so could hide funds.";

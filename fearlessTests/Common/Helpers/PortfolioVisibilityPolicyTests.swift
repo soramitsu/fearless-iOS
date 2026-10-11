@@ -172,7 +172,9 @@ final class PortfolioVisibilityPolicyTests: XCTestCase {
 
     // MARK: - Context
 
-    func testBitcoinAccountlessProducesSetupRow() throws {
+    /// Contract §4 `walletHoldsAccountFor`: no zero row without an account, Bitcoin included
+    /// (critique C2). The row still offers setup, and an explicit Show lists it.
+    func testBitcoinAccountlessOffersSetupButIsNoZeroDefault() throws {
         let wallet = AccountGenerator.generateMetaAccount()
         let bitcoin = try XCTUnwrap(UniversalWalletRegistry.bitcoinMainnetChainModel.chainAssets.first)
 
@@ -180,13 +182,15 @@ final class PortfolioVisibilityPolicyTests: XCTestCase {
 
         XCTAssertTrue(input.offersAccountSetup)
         XCTAssertFalse(input.hasAccount)
-        XCTAssertEqual(PortfolioVisibilityPolicy.placement(input), .visible)
+        XCTAssertEqual(PortfolioVisibilityPolicy.placement(input), .zeroCollapsed)
 
-        let vetoed = context(wallet: wallet, sendVetoedChainIds: [bitcoin.chain.chainId])
-        XCTAssertEqual(vetoed.placement(for: bitcoin), .zeroCollapsed, "a vetoed network never invites deposits")
+        AssetVisibilityPreferenceStore.setPreference(
+            .shown, walletId: wallet.metaId, assetKey: bitcoin.assetKey, userDefaults: userDefaults
+        )
+        XCTAssertEqual(context(wallet: wallet).placement(for: bitcoin), .visible, "Show lists the setup row")
     }
 
-    func testSolanaAccountlessProducesSetupRow() throws {
+    func testSolanaAccountlessOffersSetupButIsNoZeroDefault() throws {
         let wallet = AccountGenerator.generateMetaAccount()
         let solana = try XCTUnwrap(UniversalWalletRegistry.solanaMainnetChainModel.chainAssets.first {
             $0.asset.isUtility
@@ -196,10 +200,38 @@ final class PortfolioVisibilityPolicyTests: XCTestCase {
 
         XCTAssertTrue(input.offersAccountSetup)
         XCTAssertFalse(input.hasAccount)
-        XCTAssertEqual(PortfolioVisibilityPolicy.placement(input), .visible)
+        XCTAssertEqual(PortfolioVisibilityPolicy.placement(input), .zeroCollapsed)
 
         let vetoed = context(wallet: wallet, sendVetoedChainIds: [solana.chain.chainId])
         XCTAssertEqual(vetoed.placement(for: solana), .zeroCollapsed, "a vetoed network never invites deposits")
+    }
+
+    /// A 4.0.4 native TON wallet and an EVM-only wallet can never hold these accounts, so
+    /// they are never offered a Bitcoin or Solana setup row, shown or not.
+    func testNativeTonAndEvmOnlyWalletsAreNeverOfferedBitcoinOrSolanaSetup() throws {
+        let base = AccountGenerator.generateMetaAccount(generatingChainAccounts: 0)
+        let ethereumOnly = MetaAccountModel(
+            metaId: base.metaId, name: base.name, substrateAccountId: nil, substrateCryptoType: 0,
+            substratePublicKey: nil, ethereumAddress: base.ethereumAddress, ethereumPublicKey: base.ethereumPublicKey,
+            chainAccounts: [], assetKeysOrder: nil, canExportEthereumMnemonic: true, unusedChainIds: nil,
+            selectedCurrency: base.selectedCurrency, networkManagmentFilter: nil, assetsVisibility: [],
+            hasBackup: false, favouriteChainIds: []
+        )
+        let bitcoin = try XCTUnwrap(UniversalWalletRegistry.bitcoinMainnetChainModel.chainAssets.first)
+        let solana = try XCTUnwrap(UniversalWalletRegistry.solanaMainnetChainModel.chainAssets.first {
+            $0.asset.isUtility
+        })
+
+        for wallet in [try LegacyNativeTonFixture.wallet(), ethereumOnly] {
+            for chainAsset in [bitcoin, solana] {
+                let input = context(wallet: wallet).input(for: chainAsset)
+                XCTAssertFalse(input.offersAccountSetup, chainAsset.chain.name)
+                XCTAssertFalse(input.hasAccount, chainAsset.chain.name)
+                XCTAssertEqual(PortfolioVisibilityPolicy.placement(input), .zeroCollapsed, chainAsset.chain.name)
+                XCTAssertTrue(PortfolioVisibilityContext.lacksAppOwnedAccount(chainAsset, wallet: wallet))
+            }
+            XCTAssertFalse(UniversalWalletStoredSeedAdopter.canAddAppOwnedAccounts(to: wallet))
+        }
     }
 
     func testProvisionedBitcoinAtZeroIsAListedZeroDefault() throws {

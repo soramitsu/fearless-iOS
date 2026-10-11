@@ -1263,3 +1263,22 @@ thuộc đúng mạng";
 "portfolio.hidden_funds.message" = "Tài sản ẩn không được tính vào tổng số dư. Hãy xem lại hoặc tiếp tục ẩn chúng.";
 "portfolio.hidden_funds.review" = "Xem lại";
 "portfolio.hidden_funds.keep_hidden" = "Tiếp tục ẩn";
+
+/* Bitcoin, Solana and Taira account setup from the wallet's own recovery phrase. */
+"universal.setup.title" = "Một cụm từ khôi phục";
+"universal.setup.message" = "Bitcoin, Solana và Taira dùng chung cụm từ khôi phục với ví này. Thêm một mạng sẽ thiết lập cả ba, và không có cụm từ mới nào được tạo.";
+"universal.setup.action" = "Thêm từ cụm từ của ví";
+"universal.recovery.title" = "Cần cụm từ của ví";
+"universal.recovery.message" = "Nhập cụm từ khôi phục đã dùng để tạo hoặc khôi phục ví này. Cụm từ sẽ được đối chiếu với ví hiện có trước khi thêm Bitcoin, Solana và Taira. Không bao giờ tạo cụm từ thứ hai. Ví được nhập từ Raw seed hoặc tệp JSON mà không có cụm từ thì không thể thêm các mạng này: hãy tạo hoặc khôi phục một ví có cụm từ khôi phục trong danh sách ví rồi chuyển tài sản sang ví đó.";
+"universal.recovery.action" = "Nhập cụm từ khôi phục của ví";
+"universal.open.wallets.action" = "Mở danh sách ví";
+"universal.unsupported.title" = "Cần ví có cụm từ khôi phục";
+"universal.unsupported.message" = "Ví này chỉ được tạo từ cụm từ TON hoặc khóa Ethereum, nên không thể thêm tài khoản Bitcoin, Solana và Taira vào ví. Không có gì bị thay đổi. Để sử dụng các mạng này, hãy tạo hoặc khôi phục một ví có cụm từ khôi phục trong danh sách ví rồi chuyển tài sản sang ví đó.";
+"universal.unsupported.source.message" = "Không thể chuyển khóa đã lưu của ví này thành một cụm từ khôi phục một cách an toàn, nên Bitcoin, Solana và Taira chưa được thêm. Không có gì bị thay đổi. Hãy tạo hoặc khôi phục một ví có cụm từ khôi phục trong danh sách ví rồi chuyển tài sản sang ví đó.";
+"universal.adoption.seed.unavailable" = "Thiết bị này không có cụm từ khôi phục của ví. Hãy nhập cụm từ gốc để thêm Bitcoin, Solana và Taira.";
+"universal.adoption.conflict" = "Ví này đã có tài khoản Bitcoin hoặc Taira từ một cụm từ khôi phục khác. Địa chỉ và khóa của tài khoản đó được giữ nguyên, không có gì bị thay thế; hãy chuyển tiền ra khỏi tài khoản đó trước khi chuyển sang các tài khoản của cụm từ ví này.";
+"universal.seed.unreadable" = "Không thể đọc seed của ví. Hãy mở khóa thiết bị này rồi thử lại. Nếu vẫn lỗi, hãy nhập cụm từ khôi phục của ví.";
+"universal.recovery.mismatch.title" = "Cụm từ khôi phục không khớp";
+"universal.recovery.mismatch.message" = "Cụm từ khôi phục đó không tạo lại được ví này. Không có tài khoản hay khóa nào bị thay đổi.";
+"universal.recovery.different.phrase.title" = "Phát hiện cụm từ khôi phục khác";
+"universal.recovery.different.phrase.message" = "Ví này đã có tài khoản Bitcoin hoặc Taira từ một cụm từ khôi phục khác. Tài khoản đó không bị thay thế vì việc này có thể làm ẩn tiền.";

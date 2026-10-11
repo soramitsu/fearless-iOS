@@ -1220,3 +1220,22 @@ pertence à rede certa";
 "portfolio.hidden_funds.message" = "Os ativos ocultos não estão incluídos no seu total. Reveja-os ou mantenha-os ocultos.";
 "portfolio.hidden_funds.review" = "Rever";
 "portfolio.hidden_funds.keep_hidden" = "Manter ocultos";
+
+/* Bitcoin, Solana and Taira account setup from the wallet's own recovery phrase. */
+"universal.setup.title" = "Uma única frase de recuperação";
+"universal.setup.message" = "Bitcoin, Solana e Taira utilizam a mesma frase de recuperação desta carteira. Adicionar uma delas configura as três, e não é criada nenhuma frase nova.";
+"universal.setup.action" = "Adicionar a partir da frase da carteira";
+"universal.recovery.title" = "É necessária a frase da carteira";
+"universal.recovery.message" = "Introduza a frase de recuperação utilizada para criar ou restaurar esta carteira. Será verificada com a carteira existente antes de Bitcoin, Solana e Taira serem adicionadas. Nunca é criada uma segunda frase. Uma carteira importada a partir de uma seed primária ou de um ficheiro JSON sem a frase não as pode adicionar: crie ou restaure uma carteira com frase de recuperação na lista de carteiras e transfira os seus ativos para ela.";
+"universal.recovery.action" = "Introduzir a frase de recuperação da carteira";
+"universal.open.wallets.action" = "Abrir lista de carteiras";
+"universal.unsupported.title" = "É necessária uma carteira com frase de recuperação";
+"universal.unsupported.message" = "Esta carteira foi criada apenas a partir de uma frase TON ou de uma chave Ethereum, pelo que não é possível adicionar-lhe contas Bitcoin, Solana e Taira. Nada foi alterado. Para as utilizar, crie ou restaure uma carteira com frase de recuperação na lista de carteiras e depois transfira os seus ativos para ela.";
+"universal.unsupported.source.message" = "A chave guardada para esta carteira não pode ser convertida com segurança numa única frase de recuperação, pelo que Bitcoin, Solana e Taira não foram adicionadas. Nada foi alterado. Crie ou restaure uma carteira com frase de recuperação na lista de carteiras e transfira os seus ativos para ela.";
+"universal.adoption.seed.unavailable" = "Este dispositivo não tem a frase de recuperação da carteira. Introduza a frase original para adicionar Bitcoin, Solana e Taira.";
+"universal.adoption.conflict" = "Esta carteira já contém uma conta Bitcoin ou Taira de outra frase de recuperação. O endereço e a chave foram mantidos e nada foi substituído; transfira os fundos dessa conta antes de passar para as contas da frase desta carteira.";
+"universal.seed.unreadable" = "Não foi possível ler a seed da carteira. Desbloqueie este dispositivo e tente novamente. Se continuar a falhar, importe a frase de recuperação da carteira.";
+"universal.recovery.mismatch.title" = "A frase de recuperação não corresponde";
+"universal.recovery.mismatch.message" = "Essa frase de recuperação não recria esta carteira. Nenhuma conta ou chave foi alterada.";
+"universal.recovery.different.phrase.title" = "Detetada outra frase de recuperação";
+"universal.recovery.different.phrase.message" = "Esta carteira já contém uma conta Bitcoin ou Taira de outra frase de recuperação. Não foi substituída porque isso poderia ocultar fundos.";

@@ -95,9 +95,11 @@ final class ChainAssetListTests: XCTestCase {
 
     func testUniversalWalletRecoveryOffersOnlyTheOriginalWalletPhrase() throws {
         var importCalls = 0
+        var walletListOpens = 0
         let viewModel = ChainAssetListPresenter.makeUniversalWalletRecoveryViewModel(
             locale: Locale(identifier: "en_US"),
-            importWalletPhrase: { importCalls += 1 }
+            importWalletPhrase: { importCalls += 1 },
+            openWalletList: { walletListOpens += 1 }
         )
         let importAction = try XCTUnwrap(
             viewModel.actions.first(where: { $0.title == "Enter wallet recovery phrase" })
@@ -108,8 +110,28 @@ final class ChainAssetListTests: XCTestCase {
         viewModel.dismissCompletion?()
 
         XCTAssertEqual(importCalls, 1)
-        XCTAssertEqual(viewModel.actions.count, 1)
+        XCTAssertEqual(walletListOpens, 0)
+        // The wallet's own phrase, or a phrase wallet from the wallet list for a wallet that
+        // never had one; never a new phrase for this wallet.
+        XCTAssertEqual(viewModel.actions.map(\.title), ["Enter wallet recovery phrase", "Open wallet list"])
         XCTAssertTrue(viewModel.message?.contains("second phrase is never created") == true)
+    }
+
+    func testUniversalWalletRecoveryWithoutAPhraseLeadsToTheWalletList() throws {
+        var importCalls = 0
+        var walletListOpens = 0
+        let viewModel = ChainAssetListPresenter.makeUniversalWalletRecoveryViewModel(
+            locale: Locale(identifier: "en_US"),
+            importWalletPhrase: { importCalls += 1 },
+            openWalletList: { walletListOpens += 1 }
+        )
+
+        try XCTUnwrap(viewModel.actions.first(where: { $0.title == "Open wallet list" })).handler?()
+        viewModel.dismissCompletion?()
+
+        XCTAssertEqual(importCalls, 0)
+        XCTAssertEqual(walletListOpens, 1)
+        XCTAssertTrue(viewModel.message?.contains("raw seed or JSON file") == true)
     }
 
     func testEveryStoredSeedAdoptionErrorHasVisibleContent() {
@@ -202,7 +224,7 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertTrue(router.createdChainModels.isEmpty)
         XCTAssertEqual(router.presentedSetupViewModels.count, 2)
         let recovery = try XCTUnwrap(router.presentedSetupViewModels.last)
-        XCTAssertEqual(recovery.actions.map(\.title), ["Enter wallet recovery phrase"])
+        XCTAssertEqual(recovery.actions.map(\.title), ["Enter wallet recovery phrase", "Open wallet list"])
 
         let importAction = try XCTUnwrap(
             recovery.actions.first(where: { $0.title == "Enter wallet recovery phrase" })
@@ -684,24 +706,36 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertEqual(viewModel.displayState.rows.first?.chainAsset.asset.symbol, "BTC")
     }
 
-    func testAccountlessBitcoinAppearsInPortfolioAsActionableSetupRow() throws {
+    /// Contract §4: a zero row needs an account on the network (`walletHoldsAccountFor`), so an
+    /// accountless Bitcoin row is not a zero default (critique C2). The startup provisioning adds
+    /// the account for every wallet with a stored phrase; for the rest, Bitcoin is one Show or
+    /// one network filter away and the row then routes to the account setup.
+    func testAccountlessBitcoinHasNoZeroRowUntilShownAndThenIsActionableSetup() throws {
         let wallet = AccountGenerator.generateMetaAccount()
         let bitcoin = try XCTUnwrap(
             UniversalWalletRegistry.bitcoinMainnetChainModel.chainAssets.first
         )
+        let build = {
+            self.makeFactory().buildViewModel(
+                wallet: wallet,
+                chainAssets: [bitcoin],
+                locale: Locale(identifier: "en_US"),
+                accountInfos: [:],
+                chainsWithIssue: [],
+                shouldRunManageAssetAnimate: false,
+                displayType: .assetChains,
+                chainSettings: [],
+                networkFilter: nil,
+                search: nil
+            )
+        }
+        XCTAssertTrue(build().displayState.rows.isEmpty)
 
-        let viewModel = makeFactory().buildViewModel(
-            wallet: wallet,
-            chainAssets: [bitcoin],
-            locale: Locale(identifier: "en_US"),
-            accountInfos: [:],
-            chainsWithIssue: [],
-            shouldRunManageAssetAnimate: false,
-            displayType: .assetChains,
-            chainSettings: [],
-            networkFilter: nil,
-            search: nil
-        )
+        AssetVisibilityPreferenceStore.setPreference(.shown, walletId: wallet.metaId, assetKey: bitcoin.assetKey)
+        defer {
+            AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: bitcoin.assetKey)
+        }
+        let viewModel = build()
 
         let row = try XCTUnwrap(viewModel.displayState.rows.first)
         XCTAssertEqual(row.chainAsset.assetKey, bitcoin.assetKey)
@@ -751,6 +785,105 @@ final class ChainAssetListTests: XCTestCase {
             return XCTFail("Bitcoin without a BIP-84 account must offer account setup")
         }
         XCTAssertEqual(chain.chainId, UniversalWalletRegistry.bitcoinMainnet.chainId)
+    }
+
+    /// A 4.0.4 native TON wallet and an EVM-only wallet cannot hold Bitcoin or Solana accounts:
+    /// no setup is offered, and a Bitcoin or Solana network they open explains why and leads to
+    /// the wallet list instead of claiming the wallet's phrase covers them.
+    func testWalletsThatCannotHoldBitcoinOrSolanaAreLedToTheWalletList() throws {
+        let tonWallet = try LegacyNativeTonFixture.wallet()
+        for wallet in [tonWallet, ethereumOnlyWallet()] {
+            for chain in [UniversalWalletRegistry.bitcoinMainnetChainModel, UniversalWalletRegistry.solanaMainnetChainModel] {
+                let chainAsset = try XCTUnwrap(chain.chainAssets.first { $0.asset.isUtility })
+                XCTAssertFalse(PortfolioVisibilityContext.offersAccountSetup(chainAsset, wallet: wallet))
+                XCTAssertTrue(makeFactory().buildViewModel(
+                    wallet: wallet, chainAssets: [chainAsset], locale: Locale(identifier: "en_US"),
+                    accountInfos: [:], chainsWithIssue: [], shouldRunManageAssetAnimate: false,
+                    displayType: .assetChains, chainSettings: [], networkFilter: nil, search: nil
+                ).displayState.rows.isEmpty, "\(chain.name)")
+                guard case .chainHasAccountIssue = makeFactory().buildViewModel(
+                    wallet: wallet, chainAssets: [chainAsset], locale: Locale(identifier: "en_US"),
+                    accountInfos: [:], chainsWithIssue: [], shouldRunManageAssetAnimate: false,
+                    displayType: .chain, chainSettings: [], networkFilter: .chain(chain.chainId), search: nil
+                ).displayState else {
+                    return XCTFail("\(chain.name) opened alone must explain the missing account")
+                }
+
+                let interactor = ChainAssetListInteractorInputSpy()
+                let router = ChainAssetListRouterSpy()
+                let presenter = ChainAssetListPresenter(
+                    interactor: interactor,
+                    router: router,
+                    localizationManager: LocalizationManager.shared,
+                    wallet: wallet,
+                    viewModelFactory: makeFactory()
+                )
+
+                presenter.didTapResolveAccountIssue(for: chain)
+
+                let sheet = try XCTUnwrap(router.presentedSetupViewModels.last)
+                XCTAssertEqual(sheet.title, "Recovery phrase wallet needed")
+                XCTAssertTrue(sheet.message?.contains("TON phrase or an Ethereum key") == true)
+                XCTAssertFalse(sheet.message?.contains("same recovery phrase as this wallet") == true)
+                XCTAssertEqual(sheet.actions.map(\.title), ["Open wallet list"])
+                sheet.actions.first?.handler?()
+                sheet.dismissCompletion?()
+                XCTAssertEqual(router.walletListOpens, 1)
+                XCTAssertEqual(interactor.storedSeedAdoptionCalls, 0, "nothing is attempted on this wallet")
+                XCTAssertTrue(router.importedChainModels.isEmpty)
+                XCTAssertTrue(router.presentedErrors.isEmpty)
+            }
+        }
+    }
+
+    /// The setup and recovery copy is in every shipped locale, not English literals.
+    func testUniversalSetupCopyIsTranslatedInEveryShippedLocale() {
+        ShippedLocaleParity.assertTranslated(keys: [
+            "universal.setup.title", "universal.setup.message", "universal.setup.action",
+            "universal.recovery.title", "universal.recovery.message", "universal.recovery.action",
+            "universal.open.wallets.action", "universal.unsupported.title", "universal.unsupported.message",
+            "universal.unsupported.source.message", "universal.adoption.seed.unavailable",
+            "universal.adoption.conflict", "universal.seed.unreadable", "universal.recovery.mismatch.title",
+            "universal.recovery.mismatch.message", "universal.recovery.different.phrase.title",
+            "universal.recovery.different.phrase.message"
+        ])
+        let russian = Locale(identifier: "ru")
+        XCTAssertEqual(
+            UniversalWalletStoredSeedAdopter.AdoptionError.unsupportedSecretSource.toErrorContent(for: russian).message,
+            R.string.localizable.universalUnsupportedSourceMessage(preferredLanguages: russian.rLanguages)
+        )
+        XCTAssertNotEqual(
+            ChainAssetListPresenter.makeUniversalWalletSetupViewModel(locale: russian, useStoredSeed: {}).title,
+            "One recovery phrase"
+        )
+    }
+
+    func testStoredSeedOfUnknownOriginLeadsToTheWalletListNotAFalseError() throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let interactor = ChainAssetListInteractorInputSpy()
+        let router = ChainAssetListRouterSpy()
+        let presenter = ChainAssetListPresenter(
+            interactor: interactor,
+            router: router,
+            localizationManager: LocalizationManager.shared,
+            wallet: wallet,
+            viewModelFactory: makeFactory()
+        )
+        presenter.didTapResolveAccountIssue(for: UniversalWalletRegistry.solanaMainnetChainModel)
+        let setup = try XCTUnwrap(router.presentedSetupViewModels.last)
+        setup.actions.first?.handler?()
+        setup.dismissCompletion?()
+        XCTAssertEqual(interactor.storedSeedAdoptionCalls, 1)
+
+        presenter.didAdoptStoredWalletSeed(
+            result: .failure(UniversalWalletStoredSeedAdopter.AdoptionError.unsupportedSecretSource)
+        )
+
+        let sheet = try XCTUnwrap(router.presentedSetupViewModels.last)
+        XCTAssertEqual(router.presentedSetupViewModels.count, 2)
+        XCTAssertEqual(sheet.actions.map(\.title), ["Open wallet list"])
+        XCTAssertTrue(sheet.message?.contains("cannot be turned into one recovery phrase safely") == true)
+        XCTAssertTrue(router.presentedErrors.isEmpty)
     }
 
     func testProvisionedTairaIsHiddenByDefaultAndKeepsReceiveOnlyActionsWhenShown() throws {
@@ -959,12 +1092,16 @@ final class ChainAssetListTests: XCTestCase {
                 search: nil
             )
         }
-        XCTAssertEqual(build().displayState.rows.map(\.chainAsset.assetKey), [bitcoin.assetKey])
+        XCTAssertTrue(build().displayState.rows.isEmpty, "no account, no zero row")
 
-        // Taira is a testnet: its setup row appears once the user shows it.
-        AssetVisibilityPreferenceStore.setPreference(.shown, walletId: wallet.metaId, assetKey: taira.assetKey)
+        // Shown, both rows appear and route to the account setup.
+        for chainAsset in [bitcoin, taira] {
+            AssetVisibilityPreferenceStore.setPreference(.shown, walletId: wallet.metaId, assetKey: chainAsset.assetKey)
+        }
         defer {
-            AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: taira.assetKey)
+            for chainAsset in [bitcoin, taira] {
+                AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: chainAsset.assetKey)
+            }
         }
         let viewModel = build()
 
@@ -2314,6 +2451,24 @@ private final class ChainAssetListRouterSpy: ChainAssetListRouterInput {
         issues _: [ChainIssue],
         wallet _: MetaAccountModel
     ) {}
+
+    private(set) var walletListOpens = 0
+
+    func showWalletManagment(from _: ControllerBackedProtocol?) {
+        walletListOpens += 1
+    }
+}
+
+/// A wallet with an Ethereum key and no Substrate key (an EVM-only import).
+private func ethereumOnlyWallet() -> MetaAccountModel {
+    let wallet = AccountGenerator.generateMetaAccount(generatingChainAccounts: 0)
+    return MetaAccountModel(
+        metaId: wallet.metaId, name: wallet.name, substrateAccountId: nil, substrateCryptoType: 0,
+        substratePublicKey: nil, ethereumAddress: wallet.ethereumAddress, ethereumPublicKey: wallet.ethereumPublicKey,
+        chainAccounts: [], assetKeysOrder: nil, canExportEthereumMnemonic: true, unusedChainIds: nil,
+        selectedCurrency: wallet.selectedCurrency, networkManagmentFilter: nil, assetsVisibility: [],
+        hasBackup: false, favouriteChainIds: []
+    )
 }
 
 private final class VisibilityEventCenterRecorder: EventCenterProtocol {
@@ -2327,4 +2482,25 @@ private final class VisibilityEventCenterRecorder: EventCenterProtocol {
 
     func add(observer _: EventVisitorProtocol, dispatchIn _: DispatchQueue?) {}
     func remove(observer _: EventVisitorProtocol) {}
+}
+
+/// Every shipped locale has its own text for `keys` (decisions.md: no English fallbacks in a
+/// shipped locale).
+enum ShippedLocaleParity {
+    static let locales = ["ru", "ja", "zh-Hans", "id", "pt", "pt-PT", "tr", "vi"]
+
+    static func assertTranslated(keys: [String], file: StaticString = #filePath, line: UInt = #line) {
+        let appBundle = Bundle(for: ChainAssetListPresenter.self)
+        let english = appBundle.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:))
+        for key in keys {
+            let englishValue = english?.localizedString(forKey: key, value: nil, table: "Localizable")
+            XCTAssertNotEqual(englishValue, key, "\(key) missing in en", file: file, line: line)
+            for locale in locales {
+                let bundle = appBundle.path(forResource: locale, ofType: "lproj").flatMap(Bundle.init(path:))
+                let value = bundle?.localizedString(forKey: key, value: "", table: "Localizable") ?? ""
+                XCTAssertFalse(value.isEmpty || value == key, "\(key) missing in \(locale)", file: file, line: line)
+                XCTAssertNotEqual(value, englishValue, "\(key) left in English in \(locale)", file: file, line: line)
+            }
+        }
+    }
 }

@@ -111,6 +111,10 @@ final class ChainAssetListPresenter {
         )
 
         if requiresDedicatedUniversalAccount(for: chain) {
+            guard UniversalWalletStoredSeedAdopter.canAddAppOwnedAccounts(to: wallet) else {
+                presentUniversalWalletUnsupported()
+                return
+            }
             presentUniversalWalletSetupOptions(uniqueChainModel: uniqueChainModel)
             return
         }
@@ -173,21 +177,21 @@ final class ChainAssetListPresenter {
         locale: Locale?,
         useStoredSeed: @escaping () -> Void
     ) -> SheetAlertPresentableViewModel {
+        let languages = locale?.rLanguages
         let actionCoordinator = DeferredSheetActionCoordinator()
         let storedSeedAction = SheetAlertPresentableAction(
-            title: "Add from wallet phrase",
+            title: R.string.localizable.universalSetupAction(preferredLanguages: languages),
             style: .pinkBackgroundWhiteText
         ) {
             actionCoordinator.select(useStoredSeed)
         }
 
         return SheetAlertPresentableViewModel(
-            title: "One recovery phrase",
-            message: "Bitcoin, Solana and Taira use the same recovery phrase as this wallet. " +
-                "Adding one of them configures all three, and no new phrase is created.",
+            title: R.string.localizable.universalSetupTitle(preferredLanguages: languages),
+            message: R.string.localizable.universalSetupMessage(preferredLanguages: languages),
             actions: [storedSeedAction],
             closeAction: R.string.localizable.commonCancel(
-                preferredLanguages: locale?.rLanguages
+                preferredLanguages: languages
             ),
             dismissCompletion: {
                 actionCoordinator.dismiss()
@@ -195,32 +199,82 @@ final class ChainAssetListPresenter {
         )
     }
 
+    /// The stored phrase or seed could not be found. The wallet's own phrase, verified against
+    /// it, adds the accounts; a wallet that never had one (raw seed or JSON without a phrase)
+    /// can still reach Bitcoin, Solana and Taira through a phrase wallet in the wallet list.
     static func makeUniversalWalletRecoveryViewModel(
         locale: Locale?,
-        importWalletPhrase: @escaping () -> Void
+        importWalletPhrase: @escaping () -> Void,
+        openWalletList: @escaping () -> Void
     ) -> SheetAlertPresentableViewModel {
+        let languages = locale?.rLanguages
         let actionCoordinator = DeferredSheetActionCoordinator()
         let importAction = SheetAlertPresentableAction(
-            title: "Enter wallet recovery phrase",
+            title: R.string.localizable.universalRecoveryAction(preferredLanguages: languages),
             style: .pinkBackgroundWhiteText
         ) {
             actionCoordinator.select(importWalletPhrase)
         }
+        let walletListAction = SheetAlertPresentableAction(
+            title: R.string.localizable.universalOpenWalletsAction(preferredLanguages: languages)
+        ) {
+            actionCoordinator.select(openWalletList)
+        }
 
         return SheetAlertPresentableViewModel(
-            title: "Wallet phrase required",
-            message: "Enter the recovery phrase used to create or restore this wallet. " +
-                "It will be verified against the existing wallet before Bitcoin, " +
-                "Solana and Taira are added. A second phrase is never created. Raw-seed and JSON " +
-                "wallets require a new mnemonic wallet and an asset migration.",
-            actions: [importAction],
+            title: R.string.localizable.universalRecoveryTitle(preferredLanguages: languages),
+            message: R.string.localizable.universalRecoveryMessage(preferredLanguages: languages),
+            actions: [importAction, walletListAction],
             closeAction: R.string.localizable.commonCancel(
-                preferredLanguages: locale?.rLanguages
+                preferredLanguages: languages
             ),
             dismissCompletion: {
                 actionCoordinator.dismiss()
             }
         )
+    }
+
+    /// Native TON and EVM-only wallets, and seeds of an unknown origin, cannot hold Bitcoin,
+    /// Solana and Taira accounts. Say so truthfully and lead to the wallet list, where a
+    /// phrase wallet that can hold them is created or restored.
+    static func makeUniversalWalletUnsupportedViewModel(
+        wallet: MetaAccountModel,
+        locale: Locale?,
+        openWalletList: @escaping () -> Void
+    ) -> SheetAlertPresentableViewModel {
+        let languages = locale?.rLanguages
+        let actionCoordinator = DeferredSheetActionCoordinator()
+        let walletListAction = SheetAlertPresentableAction(
+            title: R.string.localizable.universalOpenWalletsAction(preferredLanguages: languages),
+            style: .pinkBackgroundWhiteText
+        ) {
+            actionCoordinator.select(openWalletList)
+        }
+
+        return SheetAlertPresentableViewModel(
+            title: R.string.localizable.universalUnsupportedTitle(preferredLanguages: languages),
+            message: UniversalWalletStoredSeedAdopter.canAddAppOwnedAccounts(to: wallet)
+                ? R.string.localizable.universalUnsupportedSourceMessage(preferredLanguages: languages)
+                : R.string.localizable.universalUnsupportedMessage(preferredLanguages: languages),
+            actions: [walletListAction],
+            closeAction: R.string.localizable.commonCancel(
+                preferredLanguages: languages
+            ),
+            dismissCompletion: {
+                actionCoordinator.dismiss()
+            }
+        )
+    }
+
+    private func presentUniversalWalletUnsupported() {
+        let viewModel = Self.makeUniversalWalletUnsupportedViewModel(
+            wallet: wallet,
+            locale: selectedLocale,
+            openWalletList: { [weak self] in
+                self?.router.showWalletManagment(from: self?.view)
+            }
+        )
+        router.present(viewModel: viewModel, from: view)
     }
 
     private func presentUniversalWalletRecoveryOptions(
@@ -241,6 +295,9 @@ final class ChainAssetListPresenter {
                     ),
                     from: self.view
                 )
+            },
+            openWalletList: { [weak self] in
+                self?.router.showWalletManagment(from: self?.view)
             }
         )
         router.present(viewModel: viewModel, from: view)
@@ -260,7 +317,7 @@ final class ChainAssetListPresenter {
             title: R.string.localizable.commonErrorGeneralTitle(
                 preferredLanguages: locale?.rLanguages
             ),
-            message: "The wallet seed could not be read. Unlock this device and try again. If it still fails, import the wallet's recovery phrase."
+            message: R.string.localizable.universalSeedUnreadable(preferredLanguages: locale?.rLanguages)
         )
     }
 
@@ -447,6 +504,11 @@ extension ChainAssetListPresenter {
                 presentUniversalWalletRecoveryOptions(
                     uniqueChainModel: recovery
                 )
+                return
+            }
+
+            if (error as? UniversalWalletStoredSeedAdopter.AdoptionError) == .unsupportedSecretSource {
+                presentUniversalWalletUnsupported()
                 return
             }
 

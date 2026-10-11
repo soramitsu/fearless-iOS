@@ -1249,3 +1249,22 @@ akan muncul di sini";
 "portfolio.hidden_funds.message" = "Aset tersembunyi tidak termasuk dalam total Anda. Tinjau, atau tetap sembunyikan.";
 "portfolio.hidden_funds.review" = "Tinjau";
 "portfolio.hidden_funds.keep_hidden" = "Tetap sembunyikan";
+
+/* Bitcoin, Solana and Taira account setup from the wallet's own recovery phrase. */
+"universal.setup.title" = "Satu frasa pemulihan";
+"universal.setup.message" = "Bitcoin, Solana, dan Taira menggunakan frasa pemulihan yang sama dengan dompet ini. Menambahkan salah satunya akan mengatur ketiganya, dan tidak ada frasa baru yang dibuat.";
+"universal.setup.action" = "Tambahkan dari frasa dompet";
+"universal.recovery.title" = "Frasa dompet diperlukan";
+"universal.recovery.message" = "Masukkan frasa pemulihan yang digunakan untuk membuat atau memulihkan dompet ini. Frasa akan dicocokkan dengan dompet yang ada sebelum Bitcoin, Solana, dan Taira ditambahkan. Frasa kedua tidak pernah dibuat. Dompet yang diimpor dari raw seed atau berkas JSON tanpa frasanya tidak dapat menambahkannya: buat atau pulihkan dompet dengan frasa pemulihan di daftar dompet, lalu pindahkan aset Anda ke sana.";
+"universal.recovery.action" = "Masukkan frasa pemulihan dompet";
+"universal.open.wallets.action" = "Buka daftar dompet";
+"universal.unsupported.title" = "Diperlukan dompet dengan frasa pemulihan";
+"universal.unsupported.message" = "Dompet ini dibuat hanya dari frasa TON atau kunci Ethereum, sehingga akun Bitcoin, Solana, dan Taira tidak dapat ditambahkan ke dalamnya. Tidak ada yang diubah. Untuk menggunakannya, buat atau pulihkan dompet dengan frasa pemulihan di daftar dompet, lalu pindahkan aset Anda ke sana.";
+"universal.unsupported.source.message" = "Kunci yang tersimpan untuk dompet ini tidak dapat diubah dengan aman menjadi satu frasa pemulihan, sehingga Bitcoin, Solana, dan Taira tidak ditambahkan. Tidak ada yang diubah. Buat atau pulihkan dompet dengan frasa pemulihan di daftar dompet, lalu pindahkan aset Anda ke sana.";
+"universal.adoption.seed.unavailable" = "Perangkat ini tidak memiliki frasa pemulihan dompet. Masukkan frasa asli untuk menambahkan Bitcoin, Solana, dan Taira.";
+"universal.adoption.conflict" = "Dompet ini sudah berisi akun Bitcoin atau Taira dari frasa pemulihan yang berbeda. Alamat dan kuncinya tetap disimpan dan tidak ada yang diganti; pindahkan dana dari akun itu sebelum beralih ke akun dari frasa dompet ini.";
+"universal.seed.unreadable" = "Seed dompet tidak dapat dibaca. Buka kunci perangkat ini dan coba lagi. Jika masih gagal, impor frasa pemulihan dompet.";
+"universal.recovery.mismatch.title" = "Frasa pemulihan tidak cocok";
+"universal.recovery.mismatch.message" = "Frasa pemulihan itu tidak membuat ulang dompet ini. Tidak ada akun atau kunci yang diubah.";
+"universal.recovery.different.phrase.title" = "Terdeteksi frasa pemulihan yang berbeda";
+"universal.recovery.different.phrase.message" = "Dompet ini sudah berisi akun Bitcoin atau Taira dari frasa pemulihan yang berbeda. Akun itu tidak diganti karena hal itu dapat menyembunyikan dana.";

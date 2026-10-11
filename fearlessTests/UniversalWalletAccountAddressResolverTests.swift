@@ -1560,7 +1560,9 @@ final class LegacyNativeTonUpgradeTests: XCTestCase {
         let keys = DictionaryKeystore(keys: [fearless.KeystoreTagV2.entropyTagForMetaId(wallet.metaId): stored])
         XCTAssertEqual(AvailableExportOptionsProvider(keystore: keys).getAvailableExportOptions(for: wallet, accountId: nil), [.mnemonic])
         XCTAssertNil(try KeychainUniversalWalletMnemonicProvider(keystore: keys).rootMnemonic(for: wallet))
-        XCTAssertEqual(try UniversalWalletStoredSeedAdopter(keystore: keys).adoptStoredSecret(for: wallet), wallet)
+        XCTAssertThrowsError(try UniversalWalletStoredSeedAdopter(keystore: keys).adoptStoredSecret(for: wallet)) {
+            XCTAssertEqual($0 as? UniversalWalletStoredSeedAdopter.AdoptionError, .unsupportedSecretSource)
+        }
         XCTAssertEqual(try keys.fetchKey(for: fearless.KeystoreTagV2.entropyTagForMetaId(wallet.metaId)), stored)
     }
 

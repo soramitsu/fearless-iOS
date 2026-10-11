@@ -1261,3 +1261,22 @@ ait olduğundan emin olun.";
 "portfolio.hidden_funds.message" = "Gizli varlıklar toplamınıza dahil edilmez. Onları inceleyin veya gizli tutun.";
 "portfolio.hidden_funds.review" = "İncele";
 "portfolio.hidden_funds.keep_hidden" = "Gizli tut";
+
+/* Bitcoin, Solana and Taira account setup from the wallet's own recovery phrase. */
+"universal.setup.title" = "Tek kurtarma ifadesi";
+"universal.setup.message" = "Bitcoin, Solana ve Taira bu cüzdanla aynı kurtarma ifadesini kullanır. Birini eklemek üçünü birden ayarlar ve yeni bir ifade oluşturulmaz.";
+"universal.setup.action" = "Cüzdan ifadesinden ekle";
+"universal.recovery.title" = "Cüzdan ifadesi gerekli";
+"universal.recovery.message" = "Bu cüzdanı oluşturmak veya geri yüklemek için kullanılan kurtarma ifadesini girin. Bitcoin, Solana ve Taira eklenmeden önce mevcut cüzdanla karşılaştırılarak doğrulanır. Asla ikinci bir ifade oluşturulmaz. İfadesi olmadan ham kaynaktan veya JSON dosyasından içe aktarılan bir cüzdan bunları ekleyemez: cüzdan listesinde kurtarma ifadeli bir cüzdan oluşturun veya geri yükleyin ve varlıklarınızı oraya taşıyın.";
+"universal.recovery.action" = "Cüzdan kurtarma ifadesini gir";
+"universal.open.wallets.action" = "Cüzdan listesini aç";
+"universal.unsupported.title" = "Kurtarma ifadeli bir cüzdan gerekli";
+"universal.unsupported.message" = "Bu cüzdan yalnızca bir TON ifadesinden veya bir Ethereum anahtarından oluşturuldu, bu yüzden Bitcoin, Solana ve Taira hesapları eklenemez. Hiçbir şey değiştirilmedi. Bunları kullanmak için cüzdan listesinde kurtarma ifadeli bir cüzdan oluşturun veya geri yükleyin, ardından varlıklarınızı oraya taşıyın.";
+"universal.unsupported.source.message" = "Bu cüzdan için saklanan anahtar güvenli bir şekilde tek bir kurtarma ifadesine dönüştürülemediğinden Bitcoin, Solana ve Taira eklenmedi. Hiçbir şey değiştirilmedi. Cüzdan listesinde kurtarma ifadeli bir cüzdan oluşturun veya geri yükleyin ve varlıklarınızı oraya taşıyın.";
+"universal.adoption.seed.unavailable" = "Bu cihazda cüzdanın kurtarma ifadesi yok. Bitcoin, Solana ve Taira eklemek için orijinal ifadeyi girin.";
+"universal.adoption.conflict" = "Bu cüzdanda farklı bir kurtarma ifadesinden gelen bir Bitcoin veya Taira hesabı zaten var. Adresi ve anahtarı korundu, hiçbir şey değiştirilmedi; bu cüzdanın ifadesindeki hesaplara geçmeden önce oradaki fonları taşıyın.";
+"universal.seed.unreadable" = "Cüzdan kaynağı okunamadı. Bu cihazın kilidini açıp tekrar deneyin. Yine başarısız olursa cüzdanın kurtarma ifadesini içe aktarın.";
+"universal.recovery.mismatch.title" = "Kurtarma ifadesi eşleşmiyor";
+"universal.recovery.mismatch.message" = "Bu kurtarma ifadesi bu cüzdanı yeniden oluşturmuyor. Hiçbir hesap veya anahtar değiştirilmedi.";
+"universal.recovery.different.phrase.title" = "Farklı bir kurtarma ifadesi algılandı";
+"universal.recovery.different.phrase.message" = "Bu cüzdanda farklı bir kurtarma ifadesinden gelen bir Bitcoin veya Taira hesabı zaten var. Fonları gizleyebileceği için değiştirilmedi.";

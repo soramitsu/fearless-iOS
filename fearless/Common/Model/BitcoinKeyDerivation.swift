@@ -40,31 +40,34 @@ enum UniversalWalletRootRecoveryError: LocalizedError, ErrorContentConvertible, 
     case unsupportedWalletIdentity
 
     var errorDescription: String? {
-        switch self {
-        case .phraseDoesNotMatchWallet:
-            return "That recovery phrase does not recreate this wallet. No accounts or keys were changed."
-        case .existingAccountUsesDifferentPhrase:
-            return "This wallet already contains a Bitcoin or Taira account from a different recovery phrase. It was not replaced because doing so could hide funds."
-        case .unsupportedWalletIdentity:
-            return "This legacy wallet cannot be converted safely to one recovery phrase in place. Create or restore a mnemonic wallet and move the assets to it."
-        }
+        message(for: nil)
     }
 
-    func toErrorContent(for _: Locale?) -> ErrorContent {
+    func toErrorContent(for locale: Locale?) -> ErrorContent {
+        let languages = locale?.rLanguages
         let title: String
         switch self {
         case .phraseDoesNotMatchWallet:
-            title = "Recovery phrase does not match"
+            title = R.string.localizable.universalRecoveryMismatchTitle(preferredLanguages: languages)
         case .existingAccountUsesDifferentPhrase:
-            title = "Different recovery phrase detected"
+            title = R.string.localizable.universalRecoveryDifferentPhraseTitle(preferredLanguages: languages)
         case .unsupportedWalletIdentity:
-            title = "Wallet migration required"
+            title = R.string.localizable.universalUnsupportedTitle(preferredLanguages: languages)
         }
 
-        return ErrorContent(
-            title: title,
-            message: errorDescription ?? "The wallet was not changed."
-        )
+        return ErrorContent(title: title, message: message(for: locale))
+    }
+
+    private func message(for locale: Locale?) -> String {
+        let languages = locale?.rLanguages
+        switch self {
+        case .phraseDoesNotMatchWallet:
+            return R.string.localizable.universalRecoveryMismatchMessage(preferredLanguages: languages)
+        case .existingAccountUsesDifferentPhrase:
+            return R.string.localizable.universalRecoveryDifferentPhraseMessage(preferredLanguages: languages)
+        case .unsupportedWalletIdentity:
+            return R.string.localizable.universalUnsupportedSourceMessage(preferredLanguages: languages)
+        }
     }
 }
 
@@ -79,14 +82,7 @@ final class UniversalWalletStoredSeedAdopter: UniversalWalletStoredSeedAdopting 
         case conflictingUniversalWalletAccount
 
         var errorDescription: String? {
-            switch self {
-            case .storedWalletSeedUnavailable:
-                return "This device does not have the wallet recovery phrase. Enter the original phrase to add Bitcoin, Solana and Taira."
-            case .unsupportedSecretSource:
-                return "This legacy wallet cannot be converted safely to one recovery phrase in place. Create or restore a mnemonic wallet and move the assets to it."
-            case .conflictingUniversalWalletAccount:
-                return "This wallet already contains a Bitcoin or Taira account from a different recovery phrase. Its address and key were preserved; move any funds before migrating to the wallet root."
-            }
+            message(for: nil)
         }
 
         func toErrorContent(for locale: Locale?) -> ErrorContent {
@@ -94,9 +90,29 @@ final class UniversalWalletStoredSeedAdopter: UniversalWalletStoredSeedAdopting 
                 title: R.string.localizable.commonErrorGeneralTitle(
                     preferredLanguages: locale?.rLanguages
                 ),
-                message: errorDescription ?? "Bitcoin, Solana and Taira accounts were not created."
+                message: message(for: locale)
             )
         }
+
+        private func message(for locale: Locale?) -> String {
+            let languages = locale?.rLanguages
+            switch self {
+            case .storedWalletSeedUnavailable:
+                return R.string.localizable.universalAdoptionSeedUnavailable(preferredLanguages: languages)
+            case .unsupportedSecretSource:
+                return R.string.localizable.universalUnsupportedSourceMessage(preferredLanguages: languages)
+            case .conflictingUniversalWalletAccount:
+                return R.string.localizable.universalAdoptionConflict(preferredLanguages: languages)
+            }
+        }
+    }
+
+    /// Whether Bitcoin, Solana and Taira can be added to `wallet` in place: only a wallet with
+    /// its own Substrate key has the recovery contract (`adoptStoredSecret(for:)`) that
+    /// authorizes them. Native TON and EVM-only wallets never can, so they are never offered
+    /// the setup.
+    static func canAddAppOwnedAccounts(to wallet: MetaAccountModel) -> Bool {
+        wallet.substrateAccountId != nil && wallet.substratePublicKey != nil
     }
 
     private let keystore: KeystoreProtocol
@@ -108,7 +124,10 @@ final class UniversalWalletStoredSeedAdopter: UniversalWalletStoredSeedAdopting 
     func adoptStoredSecret(for wallet: MetaAccountModel) throws -> MetaAccountModel {
         // EVM-only and native TON roots have no Substrate recovery contract to
         // authorize adding Bitcoin or Taira accounts from an incidental entropy tag.
-        if wallet.substrateAccountId == nil { return wallet }
+        // Say so instead of returning the wallet unchanged, which reads as success.
+        guard Self.canAddAppOwnedAccounts(to: wallet) else {
+            throw AdoptionError.unsupportedSecretSource
+        }
         try validateNoConflictingAccounts(in: wallet)
 
         if let rootEntropy = try fetchIfPresent(
