@@ -28,7 +28,7 @@ final class ExportSeedViewFactory: ExportSeedViewFactoryProtocol {
         )
 
         let interactor = ExportSeedInteractor(
-            keystore: keychain,
+            seedReader: VerifiedSeedExportReader(keystore: keychain),
             accountRepository: AnyDataProviderRepository(repository),
             operationManager: OperationManagerFacade.sharedManager,
             chainRepository: AnyDataProviderRepository(chainRepository),

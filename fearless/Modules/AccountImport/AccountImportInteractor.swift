@@ -3,10 +3,12 @@ import IrohaCrypto
 import SSFUtils
 import RobinHood
 import SoraKeystore
+import SSFModels
 
 final class AccountImportInteractor: BaseAccountImportInteractor {
     private(set) var settings: SelectedWalletSettings
     private(set) var eventCenter: EventCenterProtocol
+    private let walletRecordsInspector: StoredWalletRecordsInspecting
 
     init(
         accountOperationFactory: MetaAccountOperationFactoryProtocol,
@@ -15,10 +17,13 @@ final class AccountImportInteractor: BaseAccountImportInteractor {
         settings: SelectedWalletSettings,
         keystoreImportService: KeystoreImportServiceProtocol,
         eventCenter: EventCenterProtocol,
-        defaultSource: AccountImportSource
+        defaultSource: AccountImportSource,
+        walletRecordsInspector: StoredWalletRecordsInspecting =
+            AccountRepositoryFactory(storageFacade: UserDataStorageFacade.shared).createStoredWalletRecordsInspector()
     ) {
         self.settings = settings
         self.eventCenter = eventCenter
+        self.walletRecordsInspector = walletRecordsInspector
 
         super.init(
             accountOperationFactory: accountOperationFactory,
@@ -50,8 +55,10 @@ final class AccountImportInteractor: BaseAccountImportInteractor {
                             case let .success(savedAccount):
                                 (importOperation as? PersistenceBoundKeychainOperation)?
                                     .commitKeychainChanges()
-                                self?.eventCenter.notify(with: SelectedAccountChanged(account: savedAccount))
-                                self?.presenter?.didCompleteAccountImport()
+                                self?.useImportedChainAccount(from: accountItem, in: savedAccount) { wallet in
+                                    self?.eventCenter.notify(with: SelectedAccountChanged(account: wallet))
+                                    self?.presenter?.didCompleteAccountImport()
+                                }
                             case let .failure(error):
                                 do {
                                     try (importOperation as? PersistenceBoundKeychainOperation)?
@@ -86,5 +93,52 @@ final class AccountImportInteractor: BaseAccountImportInteractor {
             operations: [importOperation, saveOperation],
             in: .transient
         )
+    }
+
+    /// A save never makes a stored alternative the account in use. Importing for a network
+    /// an account the wallet already keeps there, unused, is the user's choice to use it,
+    /// so switch to it. If the switch fails the import still stands and the account stays
+    /// offered in the wallet's details.
+    private func useImportedChainAccount(
+        from importedWallet: MetaAccountModel,
+        in savedWallet: MetaAccountModel,
+        completion: @escaping (MetaAccountModel) -> Void
+    ) {
+        guard
+            let chainId = uniqueChainImportChainId,
+            let imported = importedWallet.chainAccounts.first(where: {
+                UniversalWalletChainAccountSupport.chainId($0.chainId, matches: chainId)
+            }),
+            !savedWallet.chainAccounts.contains(imported)
+        else {
+            completion(savedWallet)
+            return
+        }
+
+        let selectOperation = walletRecordsInspector.selectChainAccountOperation(
+            ChainAccountSelectionUpdate(
+                chainId: imported.chainId,
+                selection: .chainAccount(accountId: imported.accountId, publicKey: imported.publicKey)
+            ),
+            walletId: savedWallet.metaId
+        )
+
+        selectOperation.completionBlock = { [weak self] in
+            DispatchQueue.main.async {
+                guard
+                    let self,
+                    let selectedWallet = try? selectOperation.extractNoCancellableResultData()
+                else {
+                    completion(savedWallet)
+                    return
+                }
+
+                self.settings.save(value: selectedWallet, runningCompletionIn: .main) { result in
+                    completion((try? result.get()) ?? selectedWallet)
+                }
+            }
+        }
+
+        operationManager.enqueue(operations: [selectOperation], in: .transient)
     }
 }

@@ -1343,6 +1343,98 @@ class AccountImportTests: XCTestCase {
         )
     }
 
+    func testReimportingStoredUnusedNetworkAccountMakesItTheAccountInUse() throws {
+        // IK-11: a save never makes a stored alternative the account in use, but importing
+        // that same account for its network is the user's explicit choice to use it.
+        let keychain = InMemoryKeychain()
+        let operationFactory = MetaAccountOperationFactory(keystore: keychain)
+        let storageFacade = UserDataStorageTestFacade()
+        let settings = SelectedWalletSettings(storageFacade: storageFacade, operationQueue: OperationQueue())
+        let polkadot = ChainAccountRecordsFixture.chain(id: ChainAccountRecordsFixture.polkadotChainId)
+        let olderSeed = "0x" + String(repeating: "3c", count: 32)
+
+        let walletOperation = operationFactory.newMetaAccountOperation(
+            request: MetaAccountImportMnemonicRequest(
+                mnemonic: try IRMnemonicCreator().mnemonic(
+                    fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk"
+                ),
+                username: "Main", substrateDerivationPath: "",
+                ethereumDerivationPath: DerivationPathConstants.defaultEthereum,
+                cryptoType: .sr25519, defaultChainId: nil
+            ),
+            isBackuped: true
+        )
+        OperationQueue().addOperations([walletOperation], waitUntilFinished: true)
+        let wallet = try walletOperation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        try ChainAccountRecordsFixture.save(wallet, in: storageFacade)
+
+        // The older Polkadot account as the 4.0.x releases left it: stored but not in use.
+        let olderOperation = operationFactory.importChainAccountOperation(request: ChainAccountImportSeedRequest(
+            seed: olderSeed, username: wallet.name, derivationPath: "", cryptoType: .sr25519,
+            isEthereum: false, meta: wallet, chainId: polkadot.chainId
+        ))
+        OperationQueue().addOperations([olderOperation], waitUntilFinished: true)
+        let olderAccount = try XCTUnwrap(
+            try olderOperation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+                .chainAccounts.first { $0.chainId == polkadot.chainId }
+        )
+        try ChainAccountRecordsFixture.insertHiddenRow(olderAccount, in: wallet.metaId, facade: storageFacade)
+        XCTAssertEqual(
+            try ChainAccountRecordsFixture.wallets(in: storageFacade).first?
+                .fetch(for: polkadot.accountRequest())?.accountId,
+            wallet.substrateAccountId
+        )
+
+        let eventCenter = MockEventCenterProtocol()
+        stub(eventCenter) { stub in
+            when(stub.notify(with: any())).thenDoNothing()
+        }
+        let interactor = AccountImportInteractor(
+            accountOperationFactory: operationFactory,
+            accountRepository: AnyDataProviderRepository(
+                AccountRepositoryFactory(storageFacade: storageFacade).createMetaAccountRepository(
+                    for: nil, sortDescriptors: []
+                )
+            ),
+            operationManager: OperationManager(),
+            settings: settings,
+            keystoreImportService: KeystoreImportService(logger: Logger.shared),
+            eventCenter: eventCenter,
+            defaultSource: .seed,
+            walletRecordsInspector: StoredWalletRecordsInspector(storageFacade: storageFacade)
+        )
+        let presenter = MockAccountImportInteractorOutputProtocol()
+        interactor.presenter = presenter
+        let completed = expectation(description: "Per-chain import completes")
+        stub(presenter) { stub in
+            when(stub.didCompleteAccountImport()).then { completed.fulfill() }
+            when(stub.didReceiveAccountImport(error: any())).then { error in
+                XCTFail("Unexpected import error: \(error)")
+            }
+        }
+
+        interactor.importUniqueChain(request: UniqueChainImportRequest(
+            source: .seed(data: .init(seed: olderSeed, derivationPath: "")),
+            username: wallet.name,
+            cryptoType: .sr25519,
+            meta: wallet,
+            chain: polkadot
+        ))
+        wait(for: [completed], timeout: 10)
+
+        XCTAssertEqual(settings.value?.fetch(for: polkadot.accountRequest())?.accountId, olderAccount.accountId)
+        XCTAssertEqual(
+            try ChainAccountRecordsFixture.wallets(in: storageFacade).first?
+                .fetch(for: polkadot.accountRequest())?.accountId,
+            olderAccount.accountId
+        )
+        XCTAssertEqual(
+            try ChainAccountRecordsFixture.projections(in: storageFacade).first?.chainAccountRecords?.alternatives,
+            []
+        )
+        verify(eventCenter).notify(with: any())
+    }
+
     func testMnemonicRestore() {
         // given
 

@@ -1,4 +1,5 @@
 import SoraKeystore
+import SSFModels
 protocol AvailableExportOptionsProviderProtocol {
     func getAvailableExportOptions(
         for account: MetaAccountModel,
@@ -94,6 +95,28 @@ private extension AvailableExportOptionsProvider {
             accountId: accountId
         )
         let substrateSeed = try? keystore.fetchKey(for: substrateTag)
-        return ethereumSeed != nil || substrateSeed != nil
+        if ethereumSeed != nil || substrateSeed != nil {
+            return true
+        }
+
+        // The 4.0.x releases kept a per-chain account's seed only under the wallet-level tag.
+        // Offer it for that account only if it recreates the account.
+        guard
+            let accountId,
+            let chainAccount = account.chainAccounts.first(where: { $0.accountId == accountId }),
+            !chainAccount.ethereumBased,
+            let cryptoType = CryptoType(rawValue: chainAccount.cryptoType)
+        else {
+            return false
+        }
+
+        let export = try? VerifiedSeedExportReader(keystore: keystore).fetchSeed(
+            metaId: account.metaId,
+            accountId: accountId,
+            publicKey: chainAccount.publicKey,
+            cryptoType: cryptoType,
+            ethereumBased: false
+        )
+        return export != nil
     }
 }

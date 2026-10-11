@@ -309,7 +309,7 @@ class SelectedAccountSettingsTests: XCTestCase {
             AccountGenerator.generateMetaAccount(generatingChainAccounts: 1),
             identifier: "healthy-wallet"
         )
-        let corruptions = PersistedSupportedWalletCorruption.allCases
+        let corruptions = PersistedSupportedWalletCorruption.walletIdentityCases
         let corruptIdentifiers = corruptions.map {
             "corrupt-\($0.identifier)"
         }
@@ -489,6 +489,60 @@ class SelectedAccountSettingsTests: XCTestCase {
             ),
             [healthyWallet]
         )
+    }
+
+    func testDamagedChainAccountRowKeepsItsWalletShownAndEveryStoredFieldUnchanged() throws {
+        let operationQueue = OperationQueue()
+        let facade = UserDataStorageTestFacade()
+        let settings = SelectedWalletSettings(
+            storageFacade: facade,
+            operationQueue: operationQueue
+        )
+        let corruptions = PersistedSupportedWalletCorruption.chainAccountRowCases
+        let identifiers = corruptions.map { "row-\($0.identifier)" }
+        let orders = Set(corruptions.indices.map { Int32($0 + 300) })
+
+        for (index, corruption) in corruptions.enumerated() {
+            try insertCorruptSupportedWallet(
+                identifier: identifiers[index],
+                corruption: corruption,
+                isSelected: index == 0,
+                order: Int32(index + 300),
+                in: facade,
+                using: operationQueue
+            )
+        }
+        let rowsBefore = try rawStoredWalletSnapshots(orders: orders, in: facade)
+
+        let projections = try execute(
+            facade.createRepository(mapper: AnyCoreDataMapper(MetaAccountSelectionMapper()))
+                .fetchAllOperation(with: RepositoryFetchOptions(includesProperties: true, includesSubentities: true)),
+            using: operationQueue
+        )
+        XCTAssertEqual(Set(projections.map(\.identifier)), Set(identifiers))
+        for projection in projections {
+            XCTAssertEqual(projection.recordState, .supported, projection.identifier)
+            XCTAssertEqual(projection.wallet?.chainAccounts, [], projection.identifier)
+            XCTAssertEqual(projection.chainAccountRecords?.unusable.count, 1, projection.identifier)
+        }
+
+        let repository = AccountRepositoryFactory(storageFacade: facade)
+            .createMetaAccountRepository(for: nil, sortDescriptors: [])
+        XCTAssertEqual(
+            Set(try execute(repository.fetchAllOperation(with: RepositoryFetchOptions()), using: operationQueue)
+                .map(\.identifier)),
+            Set(identifiers)
+        )
+        let selected = try XCTUnwrap(try setup(settings))
+        XCTAssertEqual(selected.identifier, identifiers[0])
+        XCTAssertEqual(settings.storeState, .ready)
+        XCTAssertEqual(try rawStoredWalletSnapshots(orders: orders, in: facade), rowsBefore)
+
+        // An ordinary save of the wallet succeeds and leaves the damaged row as it was.
+        let renamed = try save(selected.replacingName("Renamed"), in: settings)
+        XCTAssertEqual(renamed.name, "Renamed")
+        let after = try rawStoredWalletSnapshots(orders: orders, in: facade)
+        XCTAssertEqual(after.map(\.chainAccounts), rowsBefore.map(\.chainAccounts))
     }
 
     func testCorruptOnlyStoreReportsUnavailableAndPreservesEveryStoredField() throws {
@@ -1122,7 +1176,7 @@ class SelectedAccountSettingsTests: XCTestCase {
         )
         try insertCorruptSupportedWallet(
             identifier: "c-corrupt-inside",
-            corruption: .shortChainPublicKey,
+            corruption: .shortSubstratePublicKey,
             isSelected: false,
             order: 801,
             in: facade,
@@ -3346,7 +3400,7 @@ class SelectedAccountSettingsTests: XCTestCase {
         }
     }
 
-    func testPersistedDuplicateAndUniversalAliasChainAccountsAreAlwaysQuarantinedWithoutMutation() throws {
+    func testPersistedDuplicateAndUniversalAliasChainAccountsKeepTheWalletAndUseOneAccountWithoutMutation() throws {
         typealias ChildSpec = (chainId: String, marker: UInt8)
         typealias Fixture = (identifier: String, children: [ChildSpec])
 
@@ -3433,27 +3487,29 @@ class SelectedAccountSettingsTests: XCTestCase {
             in: facade
         )
         let fixtureIdentifiers = Set(fixtures.map(\.identifier))
-        let mappingStates = try performCoreData(in: facade) { context in
+        // IK-11: several rows for one network are a row problem, never a wallet problem.
+        // Every wallet maps, one account per network is used whatever the stored row
+        // order, and the other rows are kept: offered for an ordinary network, reported
+        // for a network whose account the app derives itself.
+        let mappedChainAccounts = try performCoreData(in: facade) { context in
             let request = NSFetchRequest<CDMetaAccount>(entityName: "CDMetaAccount")
             request.predicate = NSPredicate(
                 format: "%K IN %@",
                 #keyPath(CDMetaAccount.metaId),
                 Array(fixtureIdentifiers)
             )
-            return try context.fetch(request).reduce(into: [String: Bool]()) {
+            return try context.fetch(request).reduce(into: [String: Set<ChainAccountModel>]()) {
                 result,
                 entity in
-                let identifier = try XCTUnwrap(entity.metaId)
-                do {
-                    _ = try MetaAccountMapper().transform(entity: entity)
-                    result[identifier] = false
-                } catch MetaAccountMapperError.invalidWalletRecord {
-                    result[identifier] = true
-                }
+                result[try XCTUnwrap(entity.metaId)] = try MetaAccountMapper().transform(entity: entity).chainAccounts
             }
         }
-        XCTAssertEqual(Set(mappingStates.keys), fixtureIdentifiers)
-        XCTAssertTrue(mappingStates.values.allSatisfy { $0 })
+        XCTAssertEqual(Set(mappedChainAccounts.keys), fixtureIdentifiers)
+        XCTAssertTrue(mappedChainAccounts.values.allSatisfy { $0.count == 1 })
+        for fixture in fixtures where fixture.identifier.hasSuffix("-forward") {
+            let reverse = fixture.identifier.replacingOccurrences(of: "-forward", with: "-reverse")
+            XCTAssertEqual(mappedChainAccounts[fixture.identifier], mappedChainAccounts[reverse], fixture.identifier)
+        }
 
         let projectionRepository = facade.createRepository(
             mapper: AnyCoreDataMapper(MetaAccountSelectionMapper())
@@ -3471,8 +3527,17 @@ class SelectedAccountSettingsTests: XCTestCase {
             fixtureIdentifiers.contains($0.identifier)
         }
         XCTAssertEqual(duplicateProjections.count, fixtures.count)
-        XCTAssertTrue(duplicateProjections.allSatisfy { $0.recordState == .corrupt })
-        XCTAssertTrue(duplicateProjections.allSatisfy { $0.wallet == nil })
+        XCTAssertTrue(duplicateProjections.allSatisfy { $0.recordState == .supported })
+        for projection in duplicateProjections {
+            let records = try XCTUnwrap(projection.chainAccountRecords, projection.identifier)
+            if projection.identifier.hasPrefix("duplicate-exact") {
+                XCTAssertEqual(records.alternatives.count, 1, projection.identifier)
+                XCTAssertEqual(records.unusable, [], projection.identifier)
+            } else {
+                XCTAssertEqual(records.alternatives, [], projection.identifier)
+                XCTAssertEqual(records.unusable.map(\.issue), [.duplicateDerivedAccount], projection.identifier)
+            }
+        }
 
         let tolerantRepository = AccountRepositoryFactory(storageFacade: facade)
             .createMetaAccountRepository(for: nil, sortDescriptors: [])
@@ -3485,8 +3550,8 @@ class SelectedAccountSettingsTests: XCTestCase {
                     )
                 ),
                 using: operationQueue
-            ).map(\.identifier),
-            [healthyWallet.identifier]
+            ).map(\.identifier).sorted(),
+            ([healthyWallet.identifier] + fixtures.map(\.identifier)).sorted()
         )
         XCTAssertEqual(
             try rawStoredWalletSnapshots(orders: fixtureOrders, in: facade),
@@ -3987,6 +4052,27 @@ private struct WalletCorruptionTestFixtureError: Error, CustomStringConvertible 
 /// Corruptions that the current Core Data model can persist. Required-field `nil` cases are
 /// exercised directly against unsaved entities in `MetaAccountMapperTests`.
 private enum PersistedSupportedWalletCorruption: CaseIterable {
+    /// Corruptions of the wallet's own identity. A damaged per-chain account row is a row
+    /// problem, not a wallet problem (IK-11): the row is skipped and the wallet stays shown.
+    static var walletIdentityCases: [PersistedSupportedWalletCorruption] {
+        allCases.filter { !$0.affectsOnlyChainAccountRow }
+    }
+
+    static var chainAccountRowCases: [PersistedSupportedWalletCorruption] {
+        allCases.filter(\.affectsOnlyChainAccountRow)
+    }
+
+    var affectsOnlyChainAccountRow: Bool {
+        switch self {
+        case .emptyChainAccountId, .malformedChainAccountId, .emptyChainId, .whitespaceChainId,
+             .paddedChainId, .emptyChainPublicKey, .shortChainPublicKey,
+             .ecdsaWithWrongChainPublicKeyLength, .invalidChainCryptoType:
+            return true
+        default:
+            return false
+        }
+    }
+
     case malformedSubstrateAccountId
     case shortSubstrateAccountId
     case emptySubstratePublicKey

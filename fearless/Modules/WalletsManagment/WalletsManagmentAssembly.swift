@@ -36,7 +36,8 @@ final class WalletsManagmentAssembly {
             operationQueue: sharedDefaultQueue,
             settings: SelectedWalletSettings.shared,
             eventCenter: eventCenter,
-            featureToggleService: featureToggleProvider
+            featureToggleService: featureToggleProvider,
+            walletRecordsInspector: accountRepositoryFactory.createStoredWalletRecordsInspector()
         )
         let router = WalletsManagmentRouter()
 

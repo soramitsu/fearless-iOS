@@ -363,42 +363,26 @@ final class BackupCreatePasswordInteractor: BaseAccountConfirmInteractor {
     ) {
         var seeds: [ExportSeedData] = []
 
+        // A seed that does not recreate its account must never be uploaded as its backup.
+        let seedReader = VerifiedSeedExportReader(keystore: keystore)
+
         for chainAccount in accounts {
             let chain = chainAccount.chain
             let account = chainAccount.account
             let accountId = account.isChainAccount ? account.accountId : nil
 
             do {
-                let seedTag = chain.isEthereumBased
-                    ? KeystoreTagV2.ethereumSecretKeyTagForMetaId(wallet.metaId, accountId: accountId)
-                    : KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId, accountId: accountId)
-
-                var optionalSeed: Data? = try keystore.fetchKey(for: seedTag)
-
-                let keyTag = chain.isEthereumBased
-                    ? KeystoreTagV2.ethereumSecretKeyTagForMetaId(wallet.metaId, accountId: accountId)
-                    : KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId, accountId: accountId)
-
-                if optionalSeed == nil, account.cryptoType.supportsSeedFromSecretKey {
-                    optionalSeed = try keystore.fetchKey(for: keyTag)
-                }
-
-                guard let seed = optionalSeed else {
-                    throw ExportSeedInteractorError.missingSeed
-                }
-
-                //  We shouldn't show derivation path for ethereum seed. So just provide nil to hide it
-                let derivationPathTag = chain.isEthereumBased
-                    ? nil : KeystoreTagV2.substrateDerivationTagForMetaId(wallet.metaId, accountId: accountId)
-
-                var derivationPath: String?
-                if let tag = derivationPathTag {
-                    derivationPath = try keystore.fetchDeriviationForAddress(tag)
-                }
+                let export = try seedReader.fetchSeed(
+                    metaId: wallet.metaId,
+                    accountId: accountId,
+                    publicKey: account.publicKey,
+                    cryptoType: account.cryptoType,
+                    ethereumBased: chain.isEthereumBased
+                )
 
                 let seedData = ExportSeedData(
-                    seed: seed,
-                    derivationPath: derivationPath,
+                    seed: export.seed,
+                    derivationPath: export.derivationPath,
                     chain: chain,
                     cryptoType: account.cryptoType
                 )

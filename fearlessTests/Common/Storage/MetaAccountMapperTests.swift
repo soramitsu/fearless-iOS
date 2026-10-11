@@ -513,7 +513,7 @@ class MetaAccountMapperTests: XCTestCase {
         XCTAssertTrue(didRejectPartialTon)
     }
 
-    func testNonPersistableNilRequiredFieldsAreQuarantinedByMappersWithoutSaving() throws {
+    func testNonPersistableNilRequiredFieldsQuarantineTheWalletOrSkipTheRowWithoutSaving() throws {
         let facade = UserDataStorageTestFacade()
         let callbackExpectation = expectation(
             description: "unsaved required-field corruptions are mapped"
@@ -610,6 +610,8 @@ class MetaAccountMapperTests: XCTestCase {
                     observations.append(
                         NonPersistableCorruptionObservation(
                             identifier: corruption.identifier,
+                            affectsOnlyChainAccountRow: corruption.affectsOnlyChainAccountRow,
+                            skippedRowIssues: projection.chainAccountRecords?.unusable.map(\.issue) ?? [],
                             coreDataRejectsInsert: coreDataRejectsInsert,
                             directMapperRejectsAsInvalid: directMapperRejectsAsInvalid,
                             recordState: projection.recordState,
@@ -648,16 +650,27 @@ class MetaAccountMapperTests: XCTestCase {
             NonPersistableSupportedWalletCorruption.allCases.map(\.identifier)
         )
         XCTAssertTrue(observations.allSatisfy(\.coreDataRejectsInsert))
-        XCTAssertTrue(observations.allSatisfy(\.directMapperRejectsAsInvalid))
-        XCTAssertTrue(observations.allSatisfy { $0.recordState == .corrupt })
-        XCTAssertTrue(observations.allSatisfy { !$0.hasProjectedWallet })
-        XCTAssertTrue(observations.allSatisfy { !$0.allowsStoredRecordUpdates })
+
+        let walletCorruptions = observations.filter { !$0.affectsOnlyChainAccountRow }
+        XCTAssertFalse(walletCorruptions.isEmpty)
+        XCTAssertTrue(walletCorruptions.allSatisfy(\.directMapperRejectsAsInvalid))
+        XCTAssertTrue(walletCorruptions.allSatisfy { $0.recordState == .corrupt })
+        XCTAssertTrue(walletCorruptions.allSatisfy { !$0.hasProjectedWallet })
+        XCTAssertTrue(walletCorruptions.allSatisfy { !$0.allowsStoredRecordUpdates })
         XCTAssertTrue(
-            observations.allSatisfy { !$0.replacementUpdatesWalletPayload }
+            walletCorruptions.allSatisfy { !$0.replacementUpdatesWalletPayload }
         )
         XCTAssertTrue(
-            observations.allSatisfy { !$0.replacementUpdatesSelection }
+            walletCorruptions.allSatisfy { !$0.replacementUpdatesSelection }
         )
+
+        // A per-chain row without a required field is skipped and reported on its own.
+        let rowCorruptions = observations.filter(\.affectsOnlyChainAccountRow)
+        XCTAssertFalse(rowCorruptions.isEmpty)
+        XCTAssertTrue(rowCorruptions.allSatisfy { !$0.directMapperRejectsAsInvalid })
+        XCTAssertTrue(rowCorruptions.allSatisfy { $0.recordState == .supported })
+        XCTAssertTrue(rowCorruptions.allSatisfy(\.hasProjectedWallet))
+        XCTAssertTrue(rowCorruptions.allSatisfy { $0.skippedRowIssues == [.missingField] })
     }
 
     func testBlankStoredNamesMapToLocalizedFallbackWithoutWritingTheRow() throws {
@@ -1114,6 +1127,16 @@ private enum NonPersistableSupportedWalletCorruption: CaseIterable {
     case missingChildChainId
     case missingChildPublicKey
 
+    /// A per-chain row problem costs only that row (IK-11); the wallet stays shown.
+    var affectsOnlyChainAccountRow: Bool {
+        switch self {
+        case .missingChildAccountId, .missingChildChainId, .missingChildPublicKey:
+            return true
+        case .missingMetaId, .missingName:
+            return false
+        }
+    }
+
     var identifier: String {
         switch self {
         case .missingMetaId:
@@ -1132,6 +1155,8 @@ private enum NonPersistableSupportedWalletCorruption: CaseIterable {
 
 private struct NonPersistableCorruptionObservation {
     let identifier: String
+    let affectsOnlyChainAccountRow: Bool
+    let skippedRowIssues: [StoredChainAccountIssue]
     let coreDataRejectsInsert: Bool
     let directMapperRejectsAsInvalid: Bool
     let recordState: MetaAccountSelectionRecordState

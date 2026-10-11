@@ -15,6 +15,8 @@ enum SettingsKey: String {
     case selectedCurrency
     case shouldPlayAssetManagementAnimateKey
     case accountScoreEnabled
+    case acknowledgedRecordsNotShown
+    case acknowledgedStoredChainAccounts
 }
 
 extension SettingsManagerProtocol {
@@ -90,6 +92,32 @@ extension SettingsManagerProtocol {
             } else {
                 removeValue(for: SettingsKey.accountScoreEnabled.rawValue)
             }
+        }
+    }
+
+    /// The counts of stored records that could not be shown when the user was last told.
+    var acknowledgedRecordsNotShown: String? {
+        get {
+            string(for: SettingsKey.acknowledgedRecordsNotShown.rawValue)
+        }
+
+        set {
+            if let existingValue = newValue {
+                set(value: existingValue, for: SettingsKey.acknowledgedRecordsNotShown.rawValue)
+            } else {
+                removeValue(for: SettingsKey.acknowledgedRecordsNotShown.rawValue)
+            }
+        }
+    }
+
+    /// The stored per-chain accounts the user was already told about.
+    var acknowledgedStoredChainAccounts: [String] {
+        get {
+            value(of: [String].self, for: SettingsKey.acknowledgedStoredChainAccounts.rawValue) ?? []
+        }
+
+        set {
+            set(value: newValue, for: SettingsKey.acknowledgedStoredChainAccounts.rawValue)
         }
     }
 }

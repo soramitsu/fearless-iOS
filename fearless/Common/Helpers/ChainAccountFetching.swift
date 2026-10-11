@@ -49,6 +49,33 @@ extension ChainAccountResponse {
 }
 
 extension MetaAccountModel {
+    /// The response a stored per-chain account of this wallet gives on its own chain,
+    /// whether or not it is the account in use there.
+    func response(
+        for chainAccount: ChainAccountModel,
+        request: ChainAccountRequest
+    ) -> ChainAccountResponse? {
+        guard
+            UniversalWalletChainAccountSupport.chainId(chainAccount.chainId, matches: request.chainId),
+            chainAccount.ethereumBased == request.isEthereumBased,
+            let cryptoType = CryptoType(rawValue: chainAccount.cryptoType)
+        else {
+            return nil
+        }
+
+        return ChainAccountResponse(
+            chainId: request.chainId,
+            accountId: chainAccount.accountId,
+            publicKey: chainAccount.publicKey,
+            name: name,
+            cryptoType: cryptoType,
+            addressPrefix: request.addressPrefix,
+            isEthereumBased: request.isEthereumBased,
+            isChainAccount: true,
+            walletId: metaId
+        )
+    }
+
     func fetch(for request: ChainAccountRequest) -> ChainAccountResponse? {
         if UniversalWalletChainAccountSupport.chainId(request.chainId, matches: TonChainSelection.mainnetChainId),
            let legacyTonAccount {

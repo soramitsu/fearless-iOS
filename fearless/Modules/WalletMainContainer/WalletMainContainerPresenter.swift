@@ -21,6 +21,7 @@ final class WalletMainContainerPresenter {
 
     private var selectedChains: [ChainModel]?
     private var selectedNetworkManagmentFilter: NetworkManagmentFilter?
+    private var pendingStoredRecordsNotices: [StoredWalletRecordsNotice] = []
 
     // MARK: - Constructors
 
@@ -226,6 +227,122 @@ extension WalletMainContainerPresenter: WalletMainContainerInteractorOutput {
 
     func didReceiveNftAvailability(isNftAvailable: Bool) {
         view?.didReceiveNftAvailability(isNftAvailable: isNftAvailable)
+    }
+
+    func didReceiveStoredWalletRecordsNotices(_ notices: [StoredWalletRecordsNotice]) {
+        pendingStoredRecordsNotices = notices
+        presentNextStoredRecordsNotice(retriesLeft: StoredRecordsNoticeConstants.presentationRetries)
+    }
+}
+
+// MARK: - Stored wallet records notices
+
+private struct StoredRecordsNoticeContent {
+    let title: String
+    let message: String
+    let actions: [SheetAlertPresentableAction]
+}
+
+private enum StoredRecordsNoticeConstants {
+    static let presentationRetries = 5
+    static let retryDelay: TimeInterval = 1
+}
+
+private extension WalletMainContainerPresenter {
+    /// Shows the pending notices one after another. A notice counts as shown only once the
+    /// user has closed it; one that could not be presented stays pending for the next launch.
+    func presentNextStoredRecordsNotice(retriesLeft: Int) {
+        guard let notice = pendingStoredRecordsNotices.first else {
+            return
+        }
+
+        guard
+            let controller = view?.controller,
+            controller.viewIfLoaded?.window != nil,
+            controller.presentedViewController == nil
+        else {
+            guard retriesLeft > 0 else {
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + StoredRecordsNoticeConstants.retryDelay) { [weak self] in
+                self?.presentNextStoredRecordsNotice(retriesLeft: retriesLeft - 1)
+            }
+            return
+        }
+
+        // The sheet closes before its action runs, so the next screen opens once it is gone.
+        var followUp: (() -> Void)?
+        let content = storedRecordsNoticeContent(for: notice) { followUp = $0 }
+        let viewModel = SheetAlertPresentableViewModel(
+            title: content.title,
+            message: content.message,
+            actions: content.actions,
+            closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
+            dismissCompletion: { [weak self] in
+                self?.interactor.acknowledge(notice)
+                self?.pendingStoredRecordsNotices.removeAll { $0 == notice }
+
+                if let followUp {
+                    followUp()
+                } else {
+                    self?.presentNextStoredRecordsNotice(
+                        retriesLeft: StoredRecordsNoticeConstants.presentationRetries
+                    )
+                }
+            },
+            icon: R.image.iconWarningBig()
+        )
+
+        router.present(viewModel: viewModel, from: view)
+    }
+
+    func storedRecordsNoticeContent(
+        for notice: StoredWalletRecordsNotice,
+        onAction: @escaping (@escaping () -> Void) -> Void
+    ) -> StoredRecordsNoticeContent {
+        let languages = selectedLocale.rLanguages
+
+        switch notice {
+        case let .recordsNotShown(wallets, chainAccounts):
+            let importAction = SheetAlertPresentableAction(
+                title: R.string.localizable.importWallet(preferredLanguages: languages),
+                style: .pinkBackgroundWhiteText
+            ) { [weak self] in
+                onAction {
+                    self?.router.showImportWallet(defaultSource: .mnemonic, from: self?.view)
+                }
+            }
+
+            return StoredRecordsNoticeContent(
+                title: R.string.localizable.walletRecordsSheetTitle(preferredLanguages: languages),
+                message: StoredWalletRecordsNoticeText.explanation(
+                    wallets: wallets, chainAccounts: chainAccounts, locale: selectedLocale
+                ),
+                actions: [importAction]
+            )
+        case let .storedChainAccounts(walletIds, walletNames):
+            var actions: [SheetAlertPresentableAction] = []
+            if walletIds.contains(wallet.metaId) {
+                let detailsAction = SheetAlertPresentableAction(
+                    title: R.string.localizable.walletChainAccountsNoticeAction(preferredLanguages: languages),
+                    style: .pinkBackgroundWhiteText
+                ) { [weak self] in
+                    onAction {
+                        guard let self else { return }
+                        self.router.showWalletDetails(from: self.view, wallet: self.wallet)
+                    }
+                }
+                actions.append(detailsAction)
+            }
+
+            return StoredRecordsNoticeContent(
+                title: R.string.localizable.walletChainAccountsNoticeTitle(preferredLanguages: languages),
+                message: R.string.localizable.walletChainAccountsNoticeMessage(
+                    walletNames.joined(separator: ", "), preferredLanguages: languages
+                ),
+                actions: actions
+            )
+        }
     }
 }
 

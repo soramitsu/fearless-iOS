@@ -257,6 +257,7 @@ final class SelectedWalletSettings: PersistentValueSettings<MetaAccountModel> {
         try repair()
     }
 
+    // swiftlint:disable:next function_body_length
     override func performSave(
         value: MetaAccountModel,
         completionClosure: @escaping (Result<MetaAccountModel, Error>) -> Void
@@ -267,6 +268,8 @@ final class SelectedWalletSettings: PersistentValueSettings<MetaAccountModel> {
         )
         let options = RepositoryFetchOptions(includesProperties: true, includesSubentities: true)
         let allAccountsOperation = repository.fetchAllOperation(with: options)
+        // What the store keeps for `value`, handed back to the caller once the save is done.
+        let savedValue = SavedWalletBox(value)
 
         let saveOperation = repository.saveOperation({
             let existingAccounts = try allAccountsOperation.extractNoCancellableResultData()
@@ -295,10 +298,17 @@ final class SelectedWalletSettings: PersistentValueSettings<MetaAccountModel> {
                 return account.replacingSelection(false)
             }
 
+            // A save never makes a stored alternative per-chain account the one in use; only an
+            // explicit switch does. A copy of the wallet from before such a switch therefore
+            // keeps the account chosen since, and the app holds what the store holds, so no
+            // address changes on the next launch.
+            let wallet = existingTarget?.chainAccountRecords?.keepingAccountsInUse(in: value) ?? value
+            savedValue.value = wallet
+
             accountsToSave.append(
                 MetaAccountSelectionModel(
                     identifier: value.identifier,
-                    wallet: value,
+                    wallet: wallet,
                     isSelected: true,
                     order: existingTarget?.order ?? ManagedMetaAccountModel.noOrder,
                     updatesWalletPayload: true
@@ -314,7 +324,7 @@ final class SelectedWalletSettings: PersistentValueSettings<MetaAccountModel> {
             do {
                 _ = try saveOperation.extractNoCancellableResultData()
                 self?.updateStoreState(.ready)
-                completionClosure(.success(value))
+                completionClosure(.success(savedValue.value))
             } catch {
                 completionClosure(.failure(error))
             }
@@ -341,5 +351,28 @@ final class SelectedWalletSettings: PersistentValueSettings<MetaAccountModel> {
         storeStateLock.lock()
         internalStoreState = state
         storeStateLock.unlock()
+    }
+}
+
+/// Carries the wallet a save writes from the save closure to its completion.
+private final class SavedWalletBox {
+    private let lock = NSLock()
+    private var storedValue: MetaAccountModel
+
+    init(_ value: MetaAccountModel) {
+        storedValue = value
+    }
+
+    var value: MetaAccountModel {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return storedValue
+        }
+        set {
+            lock.lock()
+            storedValue = newValue
+            lock.unlock()
+        }
     }
 }

@@ -6,6 +6,7 @@ protocol WalletDetailsViewModelFactoryProtocol {
     func buildNormalViewModel(
         flow: WalletDetailsFlow,
         chains: [ChainModel],
+        chainsWithStoredAccounts: [ChainModel],
         locale: Locale,
         searchText: String?
     ) -> WalletDetailsViewModel
@@ -51,17 +52,23 @@ class WalletDetailsViewModelFactory {
     private func buildSections(
         flow: WalletDetailsFlow,
         chains: [ChainModel],
+        chainsWithStoredAccounts: [ChainModel] = [],
         locale: Locale,
         searchText: String?
     ) -> [WalletDetailsSection] {
         let sortedChains = chains.sorted(by: { $0.name < $1.name })
-        let filteredChains = sortedChains.filter { chain in
+        let matchingChains = sortedChains.filter { chain in
             guard let searchText = searchText, searchText.isNotEmpty else {
                 return true
             }
 
             return chain.name.lowercased().contains(searchText.lowercased())
         }
+        // Chains where another stored account can be chosen get their own section at the
+        // top, so the user finds them without knowing which networks are affected.
+        let storedAccountChainIds = Set(chainsWithStoredAccounts.map(\.chainId))
+        let storedAccountChains = matchingChains.filter { storedAccountChainIds.contains($0.chainId) }
+        let filteredChains = matchingChains.filter { !storedAccountChainIds.contains($0.chainId) }
 
         let emptyAccounts = filteredChains.filter {
             flow.wallet.fetch(for: $0.accountRequest()) == nil
@@ -81,6 +88,16 @@ class WalletDetailsViewModelFactory {
         }
 
         var sections: [WalletDetailsSection] = []
+
+        if !storedAccountChains.isEmpty {
+            let storedAccountsSection = buildSection(
+                flow: flow,
+                chains: storedAccountChains,
+                title: R.string.localizable.walletChainAccountsSection(preferredLanguages: locale.rLanguages),
+                locale: locale
+            )
+            sections.append(storedAccountsSection)
+        }
 
         if !emptyAccounts.isEmpty {
             let customSection = buildSection(
@@ -120,10 +137,17 @@ extension WalletDetailsViewModelFactory: WalletDetailsViewModelFactoryProtocol {
     func buildNormalViewModel(
         flow: WalletDetailsFlow,
         chains: [ChainModel],
+        chainsWithStoredAccounts: [ChainModel],
         locale: Locale,
         searchText: String?
     ) -> WalletDetailsViewModel {
-        let sections = buildSections(flow: flow, chains: chains, locale: locale, searchText: searchText)
+        let sections = buildSections(
+            flow: flow,
+            chains: chains,
+            chainsWithStoredAccounts: chainsWithStoredAccounts,
+            locale: locale,
+            searchText: searchText
+        )
         return WalletDetailsViewModel(
             navigationTitle: R.string.localizable.commonWallet(preferredLanguages: locale.rLanguages),
             walletName: flow.wallet.name,

@@ -49,30 +49,39 @@ final class MetaAccountMapper {
 
 extension MetaAccountMapper: CoreDataMapperProtocol {
     func transform(entity: CoreDataEntity) throws -> DataProviderModel {
-        var mappedAccount: DataProviderModel?
+        try transformWithChainAccountRecords(entity: entity).wallet
+    }
+
+    /// Maps the wallet together with the account of what its per-chain rows hold:
+    /// the accounts in use, the stored alternatives and the rows that were skipped.
+    func transformWithChainAccountRecords(
+        entity: CoreDataEntity
+    ) throws -> (wallet: DataProviderModel, chainAccountRecords: StoredChainAccountRecords) {
+        var mapped: (wallet: DataProviderModel, chainAccountRecords: StoredChainAccountRecords)?
 
         // A generated Core Data getter may raise NSException when an old or
         // damaged row cannot materialize. Keep the complete read graph,
         // including every child relationship traversal, inside one Objective-C
         // exception boundary so startup receives a catchable Swift error.
         try SafeObjectiveCExceptionBoundary.perform {
-            mappedAccount = try self.transformWithoutExceptionBoundary(
+            mapped = try self.transformWithoutExceptionBoundary(
                 entity: entity
             )
         }
 
-        guard let mappedAccount else {
+        guard let mapped else {
             throw MetaAccountMapperError.invalidWalletRecord
         }
 
-        return mappedAccount
+        return mapped
     }
 
-    // Wallet validation remains one fail-closed mapping.
+    // Wallet identity validation remains one fail-closed mapping. Per-chain account
+    // rows are validated one by one, so a single bad row never rejects the wallet.
     // swiftlint:disable:next function_body_length
     private func transformWithoutExceptionBoundary(
         entity: CoreDataEntity
-    ) throws -> DataProviderModel {
+    ) throws -> (wallet: DataProviderModel, chainAccountRecords: StoredChainAccountRecords) {
         guard
             let metaId = entity.metaId,
             !metaId.isEmpty,
@@ -145,65 +154,7 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
             substrateCryptoType = .ed25519
         }
 
-        let chainAccountEntities = entity.chainAccounts?.allObjects as? [CDChainAccount] ?? []
-        var chainAccounts: [ChainAccountModel] = []
-        var canonicalChainIds = Set<String>()
-        for chainAccountEntity in chainAccountEntities {
-            guard
-                let accountIdHex = chainAccountEntity.accountId,
-                let chainId = chainAccountEntity.chainId,
-                !chainId.isEmpty,
-                chainId == chainId.trimmingCharacters(in: .whitespacesAndNewlines),
-                let publicKey = chainAccountEntity.publicKey,
-                let cryptoType = CryptoType(
-                    rawValue: UInt8(truncatingIfNeeded: chainAccountEntity.cryptoType)
-                ),
-                Int16(cryptoType.rawValue) == chainAccountEntity.cryptoType
-            else {
-                throw MetaAccountMapperError.invalidWalletRecord
-            }
-
-            let accountId = try Data(hexStringSSF: accountIdHex)
-            guard !accountId.isEmpty else {
-                throw MetaAccountMapperError.invalidWalletRecord
-            }
-
-            let expectedPublicKeyLength = cryptoType == .ecdsa ? 33 : 32
-            guard publicKey.count == expectedPublicKeyLength else {
-                throw MetaAccountMapperError.invalidWalletRecord
-            }
-
-            let canonicalChainId =
-                UniversalWalletChainAccountSupport.canonicalChainId(for: chainId)
-            guard canonicalChainIds.insert(canonicalChainId).inserted else {
-                // `chainAccounts` is stored as an unordered Core Data relationship. Allowing
-                // two rows for one chain would make the selected account depend on fetch order.
-                throw MetaAccountMapperError.invalidWalletRecord
-            }
-
-            let storedEcosystem: String?
-            if chainAccountEntity.entity.propertiesByName["ecosystem"] != nil {
-                storedEcosystem = chainAccountEntity.value(forKey: "ecosystem") as? String
-            } else {
-                storedEcosystem = nil
-            }
-
-            let isEthereumBased =
-                storedEcosystem == UniversalWalletEcosystem.evm.rawValue ||
-                storedEcosystem == "ethereum" ||
-                storedEcosystem == "ethereumBased" ||
-                chainAccountEntity.ethereumBased
-
-            chainAccounts.append(
-                ChainAccountModel(
-                    chainId: chainId,
-                    accountId: accountId,
-                    publicKey: publicKey,
-                    cryptoType: cryptoType.rawValue,
-                    ethereumBased: isEthereumBased
-                )
-            )
-        }
+        let chainAccountRecords = StoredChainAccountClassifier.classify(chainAccountsOf: entity).records
 
         var selectedCurrency: Currency?
         if let currency = entity.selectedCurrency,
@@ -261,7 +212,7 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
                 key: "favouriteChainIds"
             )) ?? []
 
-        return DataProviderModel(
+        let wallet = DataProviderModel(
             metaId: metaId,
             name: name,
             substrateAccountId: substrateAccountId,
@@ -269,7 +220,7 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
             substratePublicKey: substratePublicKey,
             ethereumAddress: ethereumAddress,
             ethereumPublicKey: entity.ethereumPublicKey,
-            chainAccounts: Set(chainAccounts),
+            chainAccounts: Set(chainAccountRecords.active),
             assetKeysOrder: assetKeysOrder,
             canExportEthereumMnemonic: entity.canExportEthereumMnemonic,
             unusedChainIds: unusedChainIds,
@@ -280,6 +231,8 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
             favouriteChainIds: favouriteChainIds,
             legacyTonAccount: legacyTonAccount
         )
+
+        return (wallet, chainAccountRecords)
     }
 
     func populate(
@@ -324,8 +277,10 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
         // contain distinct `ChainAccountModel` values whose chain IDs are aliases of one chain.
         // Persisting both would make subsequent account selection depend on NSSet iteration order.
         try validateChainAccountsBeforeMutation(model.chainAccounts)
-        let storedChainAccounts = entity.chainAccounts?.allObjects as? [CDChainAccount] ?? []
-        try validateStoredChainAccountsBeforeMutation(storedChainAccounts)
+        // Stored rows are sorted before the wallet fields change, the way the read path sees
+        // them. A stored row that fails validation is left exactly as it is and never blocks
+        // the save.
+        let storedChainAccounts = StoredChainAccountClassifier.classify(chainAccountsOf: entity)
 
         entity.metaId = model.metaId
         entity.name = name
@@ -351,52 +306,130 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
             replaceExactly: replaceChildrenExactly
         )
         if replaceChildrenExactly {
-            try removeObsoleteChainRows(
+            removeObsoleteChainRows(
                 storedChainAccounts, keeping: model.chainAccounts,
                 in: entity, using: context
             )
         }
 
         for chainAccount in model.chainAccounts {
-            let canonicalChainId =
-                UniversalWalletChainAccountSupport.canonicalChainId(for: chainAccount.chainId)
-            var chainAccountEntity = entity.chainAccounts?.first {
-                if let entity = $0 as? CDChainAccount,
-                   let storedChainId = entity.chainId,
-                   UniversalWalletChainAccountSupport.canonicalChainId(for: storedChainId) ==
-                   canonicalChainId {
-                    return true
-                } else {
-                    return false
-                }
-            } as? CDChainAccount
-
-            if chainAccountEntity == nil {
-                let newEntity = CDChainAccount(context: context)
-                entity.addToChainAccounts(newEntity)
-                chainAccountEntity = newEntity
-            }
-
-            chainAccountEntity?.accountId = chainAccount.accountId.toHex()
-            chainAccountEntity?.chainId = chainAccount.chainId
-            chainAccountEntity?.cryptoType = Int16(bitPattern: UInt16(chainAccount.cryptoType))
-            chainAccountEntity?.publicKey = chainAccount.publicKey
-            chainAccountEntity?.ethereumBased = chainAccount.ethereumBased
-
-            if
-                let chainAccountEntity,
-                chainAccountEntity.entity.propertiesByName["ecosystem"] != nil,
-                replaceChildrenExactly || chainAccountEntity.value(forKey: "ecosystem") == nil {
-                chainAccountEntity.setValue(
-                    chainAccount.ethereumBased
-                        ? UniversalWalletEcosystem.evm.rawValue
-                        : UniversalWalletEcosystem.substrate.rawValue,
-                    forKey: "ecosystem"
-                )
-            }
+            populateChainAccount(
+                chainAccount, storedChainAccounts: storedChainAccounts, in: entity,
+                using: context, replaceExactly: replaceChildrenExactly
+            )
         }
 
         updatedEntityCurrency(for: entity, from: model, context: context)
+    }
+
+    /// Writes one per-chain account of the model without ever taking over a row that
+    /// holds another stored account.
+    ///
+    /// The wallet may hold several rows for one chain: the account in use and alternatives
+    /// that stay stored. A model that still carries an account the user switched away from
+    /// must neither bring that account back nor overwrite the one chosen instead, so an
+    /// ordinary save leaves such a chain untouched. Only the explicit selection in
+    /// `applyChainAccountSelection` changes which stored account is in use.
+    private func populateChainAccount(
+        _ chainAccount: ChainAccountModel,
+        storedChainAccounts: StoredChainAccountClassification,
+        in entity: CDMetaAccount,
+        using context: NSManagedObjectContext,
+        replaceExactly: Bool
+    ) {
+        let canonicalChainId =
+            UniversalWalletChainAccountSupport.canonicalChainId(for: chainAccount.chainId)
+        let inUse = storedChainAccounts.activeRow(forCanonicalChainId: canonicalChainId)
+        let alternatives = storedChainAccounts.alternativeRows(forCanonicalChainId: canonicalChainId)
+
+        let target: NSManagedObject
+        if let inUse, inUse.hasIdentity(of: chainAccount) {
+            target = inUse.entity
+        } else if let stored = alternatives.first(where: { $0.hasIdentity(of: chainAccount) }) {
+            guard replaceExactly else {
+                return
+            }
+            // A verified restore names this account as the one in use.
+            inUse?.removeLabel()
+            target = stored.entity
+        } else if let inUse {
+            // Replacing the account of a chain keeps its released behaviour: the row in
+            // use takes the new account.
+            target = inUse.entity
+        } else {
+            let newEntity = CDChainAccount(context: context)
+            entity.addToChainAccounts(newEntity)
+            target = newEntity
+        }
+
+        target.setValue(chainAccount.accountId.toHex(), forKey: "accountId")
+        target.setValue(chainAccount.chainId, forKey: "chainId")
+        target.setValue(Int16(bitPattern: UInt16(chainAccount.cryptoType)), forKey: "cryptoType")
+        target.setValue(chainAccount.publicKey, forKey: "publicKey")
+        target.setValue(chainAccount.ethereumBased, forKey: "ethereumBased")
+
+        guard target.entity.propertiesByName["ecosystem"] != nil else {
+            return
+        }
+        let storedEcosystem = target.value(forKey: "ecosystem") as? String
+        // An earlier 4.2 build labelled every resurfaced row as Substrate. Correct that
+        // label for an Ethereum account; any other stored label is kept.
+        let isMislabelledEthereumAccount =
+            chainAccount.ethereumBased &&
+            storedEcosystem == UniversalWalletEcosystem.substrate.rawValue
+        if replaceExactly || storedEcosystem == nil || isMislabelledEthereumAccount {
+            target.setValue(
+                StoredChainAccountClassifier.ecosystem(for: chainAccount),
+                forKey: "ecosystem"
+            )
+        }
+    }
+
+    /// Switches what the wallet uses on one chain. Only the in-use marking of that chain's
+    /// rows changes: no row is deleted and no account, key or chain identifier is rewritten.
+    func applyChainAccountSelection(
+        _ update: ChainAccountSelectionUpdate,
+        to entity: CoreDataEntity
+    ) throws {
+        // The wallet itself must be readable before any of its rows is touched.
+        _ = try transform(entity: entity)
+
+        let chainAccountEntity = entity.entity.relationshipsByName["chainAccounts"]?.destinationEntity
+        guard
+            !UniversalWalletChainAccountSupport.isUniversalWalletChain(update.chainId),
+            chainAccountEntity?.propertiesByName["ecosystem"] != nil
+        else {
+            throw ChainAccountSelectionError.unsupportedChain
+        }
+
+        let storedChainAccounts = StoredChainAccountClassifier.classify(chainAccountsOf: entity)
+        let canonicalChainId =
+            UniversalWalletChainAccountSupport.canonicalChainId(for: update.chainId)
+        let inUse = storedChainAccounts.activeRow(forCanonicalChainId: canonicalChainId)
+        let rows = [inUse].compactMap { $0 } +
+            storedChainAccounts.alternativeRows(forCanonicalChainId: canonicalChainId)
+
+        switch update.selection {
+        case .walletAccount:
+            guard let anyRow = rows.first else {
+                // Without a stored per-chain account the wallet account is already in use.
+                return
+            }
+            guard StoredChainAccountClassifier.walletAccountExists(
+                in: entity, ethereumBased: anyRow.account.ethereumBased
+            ) else {
+                throw ChainAccountSelectionError.walletAccountUnavailable
+            }
+            rows.forEach { $0.removeLabel() }
+        case let .chainAccount(accountId, publicKey):
+            guard let selected = rows.first(where: {
+                $0.account.accountId == accountId && $0.account.publicKey == publicKey
+            }) else {
+                throw ChainAccountSelectionError.accountNotStored
+            }
+            rows.filter { $0.entity !== selected.entity }.forEach { $0.removeLabel() }
+            selected.label()
+        }
     }
 
     private func populateTonIdentity(
@@ -510,21 +543,18 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
     }
 
     private func removeObsoleteChainRows(
-        _ storedRows: [CDChainAccount], keeping accounts: Set<ChainAccountModel>,
+        _ storedChainAccounts: StoredChainAccountClassification, keeping accounts: Set<ChainAccountModel>,
         in entity: CDMetaAccount, using context: NSManagedObjectContext
-    ) throws {
+    ) {
         // Core Data's cascade rule only applies when deleting the whole wallet.
         let wantedIDs = Set(accounts.map {
             UniversalWalletChainAccountSupport.canonicalChainId(for: $0.chainId)
         })
-        for stored in storedRows {
-            guard let chainID = stored.chainId else {
-                throw MetaAccountMapperError.invalidWalletRecord
-            }
-            if !wantedIDs.contains(UniversalWalletChainAccountSupport.canonicalChainId(for: chainID)) {
-                entity.mutableSetValue(forKey: "chainAccounts").remove(stored)
-                context.delete(stored)
-            }
+        // Only an account that was in use is replaced. Stored alternatives and rows that
+        // could not be read are not part of the wallet being replaced, so they stay.
+        for stored in storedChainAccounts.active where !wantedIDs.contains(stored.canonicalChainId) {
+            entity.mutableSetValue(forKey: "chainAccounts").remove(stored.entity)
+            context.delete(stored.entity)
         }
     }
 
@@ -547,43 +577,6 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
 
             let expectedPublicKeyLength = cryptoType == .ecdsa ? 33 : 32
             guard chainAccount.publicKey.count == expectedPublicKeyLength else {
-                throw MetaAccountMapperError.invalidWalletRecord
-            }
-
-            let canonicalChainId =
-                UniversalWalletChainAccountSupport.canonicalChainId(for: chainId)
-            guard canonicalChainIds.insert(canonicalChainId).inserted else {
-                throw MetaAccountMapperError.invalidWalletRecord
-            }
-        }
-    }
-
-    private func validateStoredChainAccountsBeforeMutation(
-        _ chainAccounts: [CDChainAccount]
-    ) throws {
-        var canonicalChainIds = Set<String>()
-
-        for chainAccount in chainAccounts {
-            guard
-                let accountIdHex = chainAccount.accountId,
-                let chainId = chainAccount.chainId,
-                !chainId.isEmpty,
-                chainId == chainId.trimmingCharacters(in: .whitespacesAndNewlines),
-                let publicKey = chainAccount.publicKey,
-                let cryptoType = CryptoType(
-                    rawValue: UInt8(truncatingIfNeeded: chainAccount.cryptoType)
-                ),
-                Int16(cryptoType.rawValue) == chainAccount.cryptoType
-            else {
-                throw MetaAccountMapperError.invalidWalletRecord
-            }
-
-            let accountId = try Data(hexStringSSF: accountIdHex)
-            let expectedPublicKeyLength = cryptoType == .ecdsa ? 33 : 32
-            guard
-                !accountId.isEmpty,
-                publicKey.count == expectedPublicKeyLength
-            else {
                 throw MetaAccountMapperError.invalidWalletRecord
             }
 
@@ -637,9 +630,14 @@ struct MetaAccountSelectionModel: Identifiable {
     let order: UInt32
     let displayPreferences: PersistedWalletDisplayPreferences?
     let recordState: MetaAccountSelectionRecordState
+    /// What the per-chain account rows of a supported wallet hold. Read-only.
+    let chainAccountRecords: StoredChainAccountRecords?
     let updatesWalletPayload: Bool
     let updatesSelection: Bool
     let replacesWalletChildrenExactly: Bool
+    /// An explicit switch of the account one chain uses. Applied on its own, without the
+    /// wallet payload, so it can never be combined with a stale copy of the wallet.
+    let chainAccountSelection: ChainAccountSelectionUpdate?
 
     init(
         identifier: String,
@@ -648,9 +646,11 @@ struct MetaAccountSelectionModel: Identifiable {
         order: UInt32,
         displayPreferences: PersistedWalletDisplayPreferences? = nil,
         recordState: MetaAccountSelectionRecordState = .supported,
+        chainAccountRecords: StoredChainAccountRecords? = nil,
         updatesWalletPayload: Bool = false,
         updatesSelection: Bool = true,
-        replacesWalletChildrenExactly: Bool = false
+        replacesWalletChildrenExactly: Bool = false,
+        chainAccountSelection: ChainAccountSelectionUpdate? = nil
     ) {
         self.identifier = identifier
         self.wallet = wallet
@@ -658,9 +658,11 @@ struct MetaAccountSelectionModel: Identifiable {
         self.order = order
         self.displayPreferences = displayPreferences
         self.recordState = recordState
+        self.chainAccountRecords = chainAccountRecords
         self.updatesWalletPayload = updatesWalletPayload
         self.updatesSelection = updatesSelection
         self.replacesWalletChildrenExactly = replacesWalletChildrenExactly
+        self.chainAccountSelection = chainAccountSelection
     }
 
     func replacingSelection(_ isSelected: Bool) -> MetaAccountSelectionModel {
@@ -671,6 +673,7 @@ struct MetaAccountSelectionModel: Identifiable {
             order: order,
             displayPreferences: displayPreferences,
             recordState: recordState,
+            chainAccountRecords: chainAccountRecords,
             updatesSelection: recordState.allowsStoredRecordUpdates
         )
     }
@@ -777,16 +780,22 @@ extension MetaAccountSelectionMapper: CoreDataMapperProtocol {
             )
         }
 
+        let chainAccountRecords: StoredChainAccountRecords?
+
         do {
-            wallet = try metaAccountMapper.transform(entity: entity)
+            let mapped = try metaAccountMapper.transformWithChainAccountRecords(entity: entity)
+            wallet = mapped.wallet
+            chainAccountRecords = mapped.chainAccountRecords
             recordState = .supported
         } catch MetaAccountMapperError.unsupportedWalletRecord {
             wallet = nil
+            chainAccountRecords = nil
             recordState = .unsupported
         } catch {
             // A damaged app-local row must not abort mapping of its healthy siblings.
             // Keep it as an immutable projection so no read or selection repair rewrites it.
             wallet = nil
+            chainAccountRecords = nil
             recordState = .corrupt
         }
 
@@ -821,10 +830,12 @@ extension MetaAccountSelectionMapper: CoreDataMapperProtocol {
             isSelected: storedIsSelected,
             order: storedOrder,
             displayPreferences: displayPreferences,
-            recordState: recordState
+            recordState: recordState,
+            chainAccountRecords: chainAccountRecords
         )
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     func populate(
         entity: CDMetaAccount,
         from model: MetaAccountSelectionModel,
@@ -834,7 +845,8 @@ extension MetaAccountSelectionMapper: CoreDataMapperProtocol {
             guard
                 let wallet = model.wallet,
                 wallet.metaId == model.identifier,
-                entity.metaId == nil || entity.metaId == model.identifier
+                entity.metaId == nil || entity.metaId == model.identifier,
+                model.chainAccountSelection == nil
             else {
                 throw MetaAccountMapperError.invalidWalletRecord
             }
@@ -874,6 +886,10 @@ extension MetaAccountSelectionMapper: CoreDataMapperProtocol {
                 // Corrupt projections are read-only, including their selection metadata.
                 throw MetaAccountMapperError.invalidWalletRecord
             }
+        }
+
+        if let chainAccountSelection = model.chainAccountSelection {
+            try metaAccountMapper.applyChainAccountSelection(chainAccountSelection, to: entity)
         }
 
         if model.updatesSelection {
