@@ -23,15 +23,20 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
     internal let assetBalanceFormatterFactory: AssetBalanceFormatterFactoryProtocol
     private let zeroDefaults: PortfolioZeroDefaultList
     private let testnets: PortfolioTestnetChainList
+    private let sendVetoedChainIds: () -> Set<ChainModel.Id>
 
+    /// - Parameter sendVetoedChainIds: read on every build, so a kill switch
+    ///   that arrives while the list is open removes the network's zero row.
     init(
         assetBalanceFormatterFactory: AssetBalanceFormatterFactoryProtocol,
         zeroDefaults: PortfolioZeroDefaultList = .bundled,
-        testnets: PortfolioTestnetChainList = .bundled
+        testnets: PortfolioTestnetChainList = .bundled,
+        sendVetoedChainIds: @escaping () -> Set<ChainModel.Id> = { [] }
     ) {
         self.assetBalanceFormatterFactory = assetBalanceFormatterFactory
         self.zeroDefaults = zeroDefaults
         self.testnets = testnets
+        self.sendVetoedChainIds = sendVetoedChainIds
     }
 
     func buildViewModel(
@@ -63,7 +68,8 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             accountInfos: accountInfos,
             networkFilter: networkFilter,
             zeroDefaults: zeroDefaults,
-            testnets: testnets
+            testnets: testnets,
+            sendVetoedChainIds: sendVetoedChainIds()
         )
         let placements = Dictionary(
             sectionChainAssets.map { ($0.chainAssetId, visibility.placement(for: $0)) },
@@ -76,9 +82,12 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
 
         let chainAssetCellModels: [ChainAccountBalanceCellViewModel] = enabledChainAssets.compactMap { chainAsset in
             let metadataTrust = AssetTrustResolver.metadataTrust(for: chainAsset)
-            let priceData = metadataTrust.trust == .verified
-                ? chainAsset.asset.getPrice(for: wallet.selectedCurrency)
-                : nil
+            // Unverified assets and assets whose registry price is not
+            // trusted show no price and add no fiat.
+            let priceData = AssetTrustResolver.trustedPrice(
+                for: chainAsset,
+                currency: wallet.selectedCurrency
+            )
 
             return buildChainAccountBalanceCellViewModel(
                 chainAssets: [chainAsset],

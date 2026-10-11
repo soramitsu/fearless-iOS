@@ -285,6 +285,154 @@ final class PortfolioVisibilityPolicyTests: XCTestCase {
         XCTAssertEqual(bundled.placement(for: ranked), .zeroCollapsed, "with the list loaded only listed assets are zero defaults")
     }
 
+    func testSendVetoedChainIdsNameThePausedNetworks() throws {
+        let bitcoin = UniversalWalletRegistry.bitcoinMainnet.chainId
+        let solana = UniversalWalletRegistry.solanaMainnet.chainId
+
+        XCTAssertEqual(
+            PortfolioVisibilityContext.sendVetoedChainIds(bitcoinSendEnabled: true, solanaSendEnabled: true),
+            []
+        )
+        XCTAssertEqual(
+            PortfolioVisibilityContext.sendVetoedChainIds(bitcoinSendEnabled: false, solanaSendEnabled: true),
+            [bitcoin]
+        )
+        XCTAssertEqual(
+            PortfolioVisibilityContext.sendVetoedChainIds(bitcoinSendEnabled: false, solanaSendEnabled: false),
+            [bitcoin, solana]
+        )
+
+        // The ids are the ones the shared zero list and the bundled network use.
+        let listed = Set(PortfolioZeroDefaultList.bundled.entries.map(\.chainId))
+        XCTAssertTrue(listed.isSuperset(of: [bitcoin, solana]))
+        XCTAssertEqual(UniversalWalletRegistry.bitcoinMainnetChainModel.chainId, bitcoin)
+    }
+
+    func testPausedBitcoinSendRemovesItsZeroRowFromThePortfolio() throws {
+        let wallet = try UniversalWalletAccountProvisioning.addingBitcoinMainnetAccount(
+            to: AccountGenerator.generateMetaAccount(),
+            mnemonic: "legal winner thank year wave sausage worth useful legal winner thank yellow"
+        )
+        let bitcoin = try XCTUnwrap(UniversalWalletRegistry.bitcoinMainnetChainModel.chainAssets.first)
+        var bitcoinSendEnabled = true
+        let factory = ChainAssetListViewModelFactory(
+            assetBalanceFormatterFactory: AssetBalanceFormatterFactory(),
+            sendVetoedChainIds: {
+                PortfolioVisibilityContext.sendVetoedChainIds(
+                    bitcoinSendEnabled: bitcoinSendEnabled,
+                    solanaSendEnabled: true
+                )
+            }
+        )
+        let rows = { (accountInfos: [ChainAssetKey: AccountInfo?]) in
+            factory.buildViewModel(
+                wallet: wallet,
+                chainAssets: [bitcoin],
+                locale: Locale(identifier: "en_US"),
+                accountInfos: accountInfos,
+                chainsWithIssue: [],
+                shouldRunManageAssetAnimate: false,
+                displayType: .assetChains,
+                chainSettings: [],
+                networkFilter: nil,
+                search: nil
+            ).networkSections.flatMap(\.rows).map(\.chainAsset.assetKey)
+        }
+
+        XCTAssertEqual(rows([:]), [bitcoin.assetKey])
+
+        // The factory reads the switch on every build.
+        bitcoinSendEnabled = false
+        XCTAssertEqual(rows([:]), [], "a paused network does not invite deposits")
+        XCTAssertEqual(
+            rows(balances(wallet: wallet, values: [bitcoin: (free: 1000, reserved: 0)])),
+            [bitcoin.assetKey],
+            "funds stay visible whatever the switch says"
+        )
+    }
+
+    /// Critique G10: this build routes no TON send for a universal wallet (`TonProductionSendReleasePolicy`),
+    /// so its TON zero row would invite deposits that cannot leave. A 4.0.4 TON wallet still sends, and
+    /// keeps the row; funds always show.
+    func testTonZeroRowFollowsTheTonSendPolicyOfTheWallet() throws {
+        let ton = try XCTUnwrap(try registryChains().first { $0.chainId == "-239" })
+        let tonAsset = try XCTUnwrap(ton.chainAssets.first { PortfolioZeroDefaultList.bundled.contains($0) })
+        let universal = AccountGenerator.generateMetaAccount(with: [
+            ChainAccountModel(
+                chainId: ton.chainId,
+                accountId: Data(repeating: 0x07, count: 32),
+                publicKey: Data(repeating: 0x07, count: 32),
+                cryptoType: CryptoType.ed25519.rawValue,
+                ethereumBased: false
+            )
+        ])
+        let legacy = try LegacyNativeTonFixture.wallet()
+
+        let universalInput = context(wallet: universal).input(for: tonAsset)
+        XCTAssertTrue(universalInput.hasAccount)
+        XCTAssertTrue(universalInput.isListedZeroDefault)
+        XCTAssertTrue(universalInput.isSendVetoed)
+        XCTAssertEqual(PortfolioVisibilityPolicy.placement(universalInput), .zeroCollapsed)
+        XCTAssertEqual(
+            context(wallet: universal, accountInfos: balances(wallet: universal, values: [tonAsset: (free: 1, reserved: 0)]))
+                .placement(for: tonAsset),
+            .visible,
+            "funds stay visible"
+        )
+
+        let legacyInput = context(wallet: legacy).input(for: tonAsset)
+        XCTAssertTrue(legacyInput.hasAccount)
+        XCTAssertFalse(legacyInput.isSendVetoed, "4.0.4 TON wallets keep their send")
+        XCTAssertEqual(PortfolioVisibilityPolicy.placement(legacyInput), .visible)
+
+        #if DEBUG
+            // The row comes back by itself once TON send is enabled for every wallet.
+            let enabled = PortfolioVisibilityContext(
+                wallet: universal,
+                accountInfos: [:],
+                networkFilter: nil,
+                tonSendReleasePolicy: .enabledForTests,
+                userDefaults: userDefaults
+            )
+            XCTAssertEqual(enabled.placement(for: tonAsset), .visible)
+        #endif
+    }
+
+    func testIrohaNetworksThisBuildCannotSendFromHaveNoZeroRow() throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let nexus = makeChain(name: "SORA Nexus", chainId: UniversalWalletRegistry.nexus.chainId)
+        let control = makeChain(name: "Control")
+
+        XCTAssertTrue(PortfolioVisibilityContext.isSendPaused(on: nexus, wallet: wallet))
+        XCTAssertTrue(PortfolioVisibilityContext.isSendPaused(on: UniversalWalletRegistry.tairaChainModel, wallet: wallet))
+        XCTAssertFalse(PortfolioVisibilityContext.isSendPaused(on: control, wallet: wallet))
+        XCTAssertFalse(PortfolioVisibilityContext.isSendPaused(on: UniversalWalletRegistry.bitcoinMainnetChainModel, wallet: wallet))
+        let ethereum = try XCTUnwrap(try registryChains().first { $0.name == "Ethereum" })
+        XCTAssertFalse(PortfolioVisibilityContext.isSendPaused(on: ethereum, wallet: wallet))
+
+        // The primary utility asset of an only-selected network is a zero row, unless sending is paused.
+        let paused = PortfolioVisibilityInput(isOnlySelectedNetwork: true, isPrimaryUtility: true, isSendVetoed: true)
+        XCTAssertEqual(PortfolioVisibilityPolicy.placement(paused), .zeroCollapsed)
+        var funded = paused
+        funded.balanceIsPositive = true
+        XCTAssertEqual(PortfolioVisibilityPolicy.placement(funded), .visible)
+        var shown = paused
+        shown.preference = .shown
+        XCTAssertEqual(PortfolioVisibilityPolicy.placement(shown), .visible, "an explicit Show still lists it")
+    }
+
+    /// IOSUX-2 (lane I1-send) adds `bitcoinSendEnabled` and `solanaSendEnabled` to the feature policy.
+    /// Until it is merged the portfolio has no switch to read, and `ChainAssetListAssembly` builds
+    /// the factory without one. When this fails, pass
+    /// `PortfolioVisibilityContext.sendVetoedChainIds(bitcoinSendEnabled:solanaSendEnabled:)` over
+    /// `MultiChainFeaturePolicy.current` as the factory's `sendVetoedChainIds` there and delete this test.
+    func testSendKillSwitchesAreNotYetAvailableToThePortfolio() {
+        let properties = Mirror(reflecting: MultiChainFeaturePolicy.current).children.compactMap(\.label)
+
+        XCTAssertFalse(properties.contains("bitcoinSendEnabled"), "wire the send kill switches into the portfolio")
+        XCTAssertFalse(properties.contains("solanaSendEnabled"), "wire the send kill switches into the portfolio")
+    }
+
     func testPrimaryUtilityPrefersListedAssetThenNativeThenLowestId() throws {
         let xLayer = try XCTUnwrap(try registryChains().first { $0.name == "X Layer Mainnet" })
         let utilitySymbols = xLayer.assets.filter(\.isUtility).map { $0.symbol.lowercased() }
@@ -306,7 +454,7 @@ final class PortfolioVisibilityPolicyTests: XCTestCase {
     }
 
     /// Contract §10: the zero-default golden cases reproduced with the app's real visibility code over
-    /// the reviewed registry snapshot (Solana is not part of the iOS registry snapshot).
+    /// the reviewed registry snapshot. The shared expectation is compared unchanged.
     func testZeroDefaultParityCasesThroughThePolicy() throws {
         let data = try Data(contentsOf: XCTUnwrap(
             Bundle(for: Self.self).url(forResource: "parity-cases.v1", withExtension: "json", subdirectory: "Registry")
@@ -324,7 +472,15 @@ final class PortfolioVisibilityPolicyTests: XCTestCase {
             let zeroDefaults: [ZeroDefaultCase]
         }
 
-        let chainAssets = try registryChains().flatMap(\.chainAssets)
+        // The iOS portfolio has no Solana network model yet (audit ADD-3), so the shared SOL row is
+        // checked on a stand-in built from the root app-owned-chains entry. This fails as soon as the
+        // app ships the network; drop the stand-in then.
+        let solanaChainId = UniversalWalletRegistry.solanaMainnet.chainId
+        XCTAssertFalse(try registryChains().contains { $0.chainId == solanaChainId })
+        let solana = makeChain(name: "Solana", chainId: solanaChainId)
+        _ = makeChainAsset(chain: solana, id: "SOL", symbol: "SOL", isUtility: true, isNative: true)
+
+        let chainAssets = try (registryChains() + [solana]).flatMap(\.chainAssets)
         let zeroDefaults = PortfolioZeroDefaultList.bundled
         let testnets = PortfolioTestnetChainList.bundled
         let familyByEcosystem = ["substrate": "substrate", "evm": "evm", "ton": "ton", "bitcoin": "bitcoin", "solana": "solana", "iroha": "iroha"]
@@ -352,8 +508,7 @@ final class PortfolioVisibilityPolicyTests: XCTestCase {
             }
 
             let labels = Set(visible.map { "\($0.asset.symbol)@\($0.chain.name)" })
-            let expected = Set(parityCase.expected.filter { $0 != "SOL@Solana" })
-            XCTAssertEqual(labels, expected, parityCase.id)
+            XCTAssertEqual(labels, Set(parityCase.expected), parityCase.id)
         }
     }
 
@@ -397,11 +552,16 @@ final class PortfolioVisibilityPolicyTests: XCTestCase {
         })
     }
 
-    private func makeChain(name: String, rank: UInt16? = nil, options: [ChainOptions]? = nil) -> ChainModel {
+    private func makeChain(
+        name: String,
+        rank: UInt16? = nil,
+        options: [ChainOptions]? = nil,
+        chainId: ChainModel.Id = UUID().uuidString.lowercased()
+    ) -> ChainModel {
         ChainModel(
             rank: rank,
             disabled: false,
-            chainId: UUID().uuidString.lowercased(),
+            chainId: chainId,
             parentId: nil,
             paraId: nil,
             name: name,

@@ -9,7 +9,8 @@ Byte copies of the files the root workspace repository owns (see its `docs/portf
 | `default-visible-at-zero.v1.json` | `config/portfolio/default-visible-at-zero.v1.json` |
 
 `CanonicalTokenGroupCatalog`, `PortfolioTestnetChainList` and `PortfolioZeroDefaultList` read them
-from the app bundle. There is no remote override in 4.2.0.
+from the app bundle; `PortfolioUntrustedPriceList` reads `untrustedAssets` from the groups file. There
+is no remote override in 4.2.0.
 
 Never edit these copies by hand. Change the root file, then from the workspace root run
 

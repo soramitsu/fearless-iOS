@@ -106,8 +106,11 @@ final class ChainAccountPresenter {
         }
 
         let free = accountInfoValue?.data.sendAvailable ?? BigUInt.zero
-        let priceData = balanceValue?.prices.first(where: { $0.priceId == chainAsset.asset.priceId })
+        let registryPrice = balanceValue?.prices.first(where: { $0.priceId == chainAsset.asset.priceId })
             ?? chainAsset.asset.getPrice(for: wallet.selectedCurrency)
+        // `untrustedAssets` withholds the registry price of a look-alike token,
+        // whatever its shared price id is worth.
+        let priceData = PortfolioUntrustedPriceList.bundled.contains(chainAsset) ? nil : registryPrice
         let freeBalance = Decimal.fromSubstrateAmount(
             free,
             precision: Int16(chainAsset.asset.precision)

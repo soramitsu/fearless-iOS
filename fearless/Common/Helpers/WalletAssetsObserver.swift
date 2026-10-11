@@ -545,16 +545,15 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
         guard catalog.isComplete else {
             throw AssetDiscoveryChainCatalogError.incomplete
         }
+        // Bitcoin and Taira are persisted with the registry rows; naming them
+        // here keeps the one-time migration complete if that write is pending.
+        let appOwnedChainAssets = UniversalWalletRegistry.appOwnedProductionChains.flatMap(\.chainAssets)
         let migratedAssetKeys = AssetVisibilityPreferenceStore.migrateLegacyHides(
             wallet: wallet,
-            chainAssets: catalog.chainAssets,
+            chainAssets: (catalog.chainAssets + appOwnedChainAssets).uniq(predicate: { $0.chainAssetId }),
             catalogIsComplete: true
         )
-        let repairedAssetKeys = AssetVisibilityPreferenceStore.repairAutoShownTestnets(
-            walletId: wallet.metaId,
-            chainAssets: catalog.chainAssets + UniversalWalletRegistry.appOwnedProductionChains.flatMap(\.chainAssets)
-        )
-        if let assetKey = (migratedAssetKeys + repairedAssetKeys).first {
+        if let assetKey = migratedAssetKeys.first {
             // The portfolio rebuilds every row from the store, so one event
             // per wallet refreshes it.
             eventCenter.notify(
@@ -622,7 +621,6 @@ enum AssetVisibilityPreferenceStore {
     /// Marker of the first AssetKey migration (TestFlight 2026.9.x builds).
     private static let migrationPrefix = "asset.presentation.asset_key.migrated"
     private static let migrationV2Prefix = "asset.presentation.asset_key.migrated.v2"
-    private static let testnetShownRepairPrefix = "asset.presentation.testnet_shown_repair.v1"
     /// Assets App Store 4.0.4 hid automatically while they held nothing.
     private static let legacyZeroHiddenPrefix = "asset.presentation.legacy_zero_hidden"
     /// Explicit Hidden preferences carried over from 4.0.4 TON wallets, so the
@@ -803,6 +801,8 @@ enum AssetVisibilityPreferenceStore {
     /// `hidden = isZero` on every scan of a regular wallet, so a regular hide
     /// only means "held nothing then": Auto plus a hide-while-zero hint. TON
     /// wallets listed every row not hidden, so their hides stay explicit Hidden.
+    /// Preferences the TestFlight 2026.9.x builds stored on their own go back
+    /// to Auto first; only user actions write Shown or Hidden from here on.
     @discardableResult
     static func migrateLegacyHides(
         wallet: MetaAccountModel,
@@ -831,8 +831,21 @@ enum AssetVisibilityPreferenceStore {
         // exactly what it wrote and nobody changed since; choices made later,
         // on these or any other assets, stay.
         if userDefaults.bool(forKey: [migrationPrefix, walletId].joined(separator: ":")) {
-            for (assetKey, written) in index.firstMigrationPreferences(for: wallet.assetsVisibility)
+            let firstMigration = index.firstMigrationPreferences(for: wallet.assetsVisibility)
+            for (assetKey, written) in firstMigration
                 where preference(walletId: walletId, assetKey: assetKey, userDefaults: userDefaults) == written {
+                writePreference(.auto, walletId: walletId, assetKey: assetKey, userDefaults: userDefaults)
+                changed.append(assetKey)
+            }
+
+            // The same builds stored Shown on every scan for each ranked
+            // network's utility asset (Taira Testnet included) that was still
+            // Auto. An asset the first migration had given a preference was
+            // never Auto, so a Shown there is the user's and stays; the rest
+            // go back to Auto, where the zero rule shows them as before.
+            let firstMigrationKeys = Set(firstMigration.map(\.0))
+            for assetKey in index.scanShownAssetKeys() where !firstMigrationKeys.contains(assetKey) &&
+                preference(walletId: walletId, assetKey: assetKey, userDefaults: userDefaults) == .shown {
                 writePreference(.auto, walletId: walletId, assetKey: assetKey, userDefaults: userDefaults)
                 changed.append(assetKey)
             }
@@ -867,38 +880,6 @@ enum AssetVisibilityPreferenceStore {
 
         var seen = Set<AssetKey>()
         return (changed + legacyHidden).filter { seen.insert($0).inserted }
-    }
-
-    /// TestFlight builds wrote Shown for the utility asset of every ranked
-    /// network, Taira Testnet included. Testnet values go back to Auto once per
-    /// wallet; mainnet ones cannot be told apart from choices and stay.
-    @discardableResult
-    static func repairAutoShownTestnets(
-        walletId: String,
-        chainAssets: [ChainAsset],
-        testnets: PortfolioTestnetChainList = .bundled,
-        userDefaults: UserDefaults = .standard
-    ) -> [AssetKey] {
-        migrationLock.lock()
-        defer { migrationLock.unlock() }
-
-        let repairKey = [testnetShownRepairPrefix, walletId].joined(separator: ":")
-        guard !userDefaults.bool(forKey: repairKey) else {
-            return []
-        }
-
-        var seen = Set<AssetKey>()
-        let repaired = chainAssets
-            .filter { testnets.isTestnet($0.chain) && $0.chain.rank != nil && $0.asset.isUtility }
-            .map(\.assetKey)
-            .filter { seen.insert($0).inserted }
-            .filter { preference(walletId: walletId, assetKey: $0, userDefaults: userDefaults) == .shown }
-
-        for assetKey in repaired {
-            writePreference(.auto, walletId: walletId, assetKey: assetKey, userDefaults: userDefaults)
-        }
-        userDefaults.set(true, forKey: repairKey)
-        return repaired
     }
 
     static func storageIdentifier(for assetKey: AssetKey) -> String {

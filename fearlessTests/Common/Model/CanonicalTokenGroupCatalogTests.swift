@@ -1,3 +1,4 @@
+import BigInt
 import CryptoKit
 import XCTest
 @testable import fearless
@@ -10,7 +11,7 @@ final class CanonicalTokenGroupCatalogTests: XCTestCase {
     // sha256 pins of the bundled copies (critique T-17). The root
     // scripts/sync-canonical-asset-groups.mjs copies the files and rewrites these constants;
     // never edit a bundled copy by hand.
-    private static let CANONICAL_ASSET_GROUPS_SHA256 = "3d82b68cc6b8162154aaf95b4393cc47b49200c04c3d25baf6da3580a66f1908"
+    private static let CANONICAL_ASSET_GROUPS_SHA256 = "c8875a2e1b8e3a1a0fb4e90962004ce219033a9d5c5dbd49067b5a7ebcfa454e"
     private static let TESTNET_CHAIN_IDS_SHA256 = "a3a5433f496e5575c770fdc253277be80fbcf3c97eaa7b37a6b199a2b6e44629"
     private static let DEFAULT_VISIBLE_AT_ZERO_SHA256 = "a331788fbcd263ccaf4bcc7d3c83c7430d7c25ac7f9b4e2513606f67b68f20b6"
 
@@ -36,6 +37,7 @@ final class CanonicalTokenGroupCatalogTests: XCTestCase {
         userDefaults.removePersistentDomain(forName: suiteName)
         userDefaults = nil
         cachedRegistryChains = nil
+        ExactAssetPriceCache.shared.clear()
         super.tearDown()
     }
 
@@ -424,6 +426,229 @@ final class CanonicalTokenGroupCatalogTests: XCTestCase {
         XCTAssertNil(catalog.group(for: try registryChainAsset(symbol: "eth", network: "Ethereum")))
     }
 
+    // MARK: - Untrusted prices (contract §3 and §10)
+
+    func testBundledUntrustedPriceListNamesExactlyItsRegistryAssets() throws {
+        let list = PortfolioUntrustedPriceList.bundled
+        let chainAssets = try registryChainAssets()
+
+        XCTAssertFalse(list.entries.isEmpty)
+        XCTAssertEqual(try bundledCatalog().untrustedPrices.entries, list.entries)
+        for entry in list.entries {
+            let matches = chainAssets.filter { $0.chain.chainId == entry.chainId && $0.asset.id == entry.assetId }
+            XCTAssertEqual(matches.count, 1, "\(entry.chainId) \(entry.assetId)")
+            XCTAssertTrue(matches.allSatisfy(list.contains))
+            // The registry still prices it, which is why the list exists.
+            XCTAssertNotNil(matches.first?.asset.priceId, entry.assetId)
+        }
+        XCTAssertEqual(chainAssets.filter(list.contains).count, list.entries.count, "nothing else is distrusted")
+
+        // The third-party Kusama AssetHub "USDT" (Assets id 11), not Tether's own deployments.
+        XCTAssertTrue(list.contains(try registryChainAsset(symbol: "usdt", network: "Kusama AssetHub")))
+        XCTAssertFalse(list.contains(try registryChainAsset(symbol: "usdt", network: "Polkadot AssetHub")))
+        XCTAssertFalse(list.contains(try registryChainAsset(symbol: "ksm", network: "Kusama AssetHub")))
+    }
+
+    func testUntrustedAssetIsNeverGroupedEvenIfAGroupListsIt() throws {
+        let untrusted = try registryChainAsset(symbol: "usdt", network: "Kusama AssetHub")
+        let valid = try bundledJSON(CanonicalTokenGroupCatalog.resourceName)
+        let addingMember: (inout [String: Any]) throws -> Void = { document in
+            var groups = document["groups"] as? [[String: Any]] ?? []
+            let index = try XCTUnwrap(groups.firstIndex { $0["id"] as? String == "usdt" })
+            var members = groups[index]["members"] as? [[String: Any]] ?? []
+            members.append([
+                "chainId": untrusted.chain.chainId,
+                "assetId": untrusted.asset.id,
+                "symbol": untrusted.asset.symbol,
+                "precision": Int(untrusted.asset.precision)
+            ])
+            groups[index]["members"] = members
+            document["groups"] = groups
+        }
+        let catalog = { (data: Data) in
+            CanonicalTokenGroupCatalog(data: data, testnets: .bundled, userDefaults: self.userDefaults)
+        }
+
+        let listed = catalog(try mutated(valid, addingMember))
+        XCTAssertNil(listed.group(for: untrusted))
+        XCTAssertFalse(listed.isSameGroup(untrusted, try registryChainAsset(symbol: "usdt", network: "Ethereum")))
+
+        // Without the list the same file would group it with Tether, so the list is what keeps it out.
+        let unlisted = catalog(try mutated(valid) { document in
+            try addingMember(&document)
+            document.removeValue(forKey: "untrustedAssets")
+        })
+        XCTAssertTrue(unlisted.untrustedPrices.entries.isEmpty)
+        XCTAssertEqual(unlisted.group(for: untrusted)?.id, "usdt")
+    }
+
+    func testUntrustedPriceListIsReadWithoutTheGroups() throws {
+        let valid = try bundledJSON(CanonicalTokenGroupCatalog.resourceName)
+        let untrusted = try registryChainAsset(symbol: "usdt", network: "Kusama AssetHub")
+
+        // Unusable for grouping (two groups share an id), yet the prices stay withheld.
+        let duplicateGroupIds = try mutated(valid) { document in
+            var groups = document["groups"] as? [[String: Any]] ?? []
+            groups[1]["id"] = groups[0]["id"]
+            document["groups"] = groups
+        }
+        let catalog = CanonicalTokenGroupCatalog(data: duplicateGroupIds, testnets: .bundled, userDefaults: userDefaults)
+        XCTAssertTrue(catalog.groups.isEmpty)
+        XCTAssertTrue(catalog.untrustedPrices.contains(untrusted))
+        XCTAssertTrue(PortfolioUntrustedPriceList(data: try mutated(valid) { $0.removeValue(forKey: "groups") }).contains(untrusted))
+
+        let unreadable: [Data?] = [
+            nil,
+            Data("not json".utf8),
+            try mutated(valid) { $0["format"] = "fearless.token-groups" },
+            try mutated(valid) { $0["version"] = 2 },
+            try mutated(valid) { $0.removeValue(forKey: "untrustedAssets") },
+            try mutated(valid) { $0["untrustedAssets"] = [["chainId": untrusted.chain.chainId]] }
+        ]
+        for (index, data) in unreadable.enumerated() {
+            XCTAssertTrue(PortfolioUntrustedPriceList(data: data).entries.isEmpty, "document \(index)")
+        }
+    }
+
+    func testUntrustedAssetIdsCompareExactlyExceptOnEvmNetworks() throws {
+        let substrate = try registryChainAsset(symbol: "usdt", network: "Kusama AssetHub")
+        let substrateList = PortfolioUntrustedPriceList(entries: [
+            .init(chainId: substrate.chain.chainId.uppercased(), assetId: substrate.asset.id)
+        ])
+        XCTAssertTrue(substrateList.contains(substrate), "chain ids compare lowercased")
+        XCTAssertFalse(substrateList.contains(replacing(substrate, assetId: substrate.asset.id.uppercased())))
+        XCTAssertFalse(substrateList.contains(try registryChainAsset(symbol: "ksm", network: "Kusama AssetHub")))
+
+        let evm = try registryChainAsset(symbol: "usdt", network: "Ethereum")
+        let evmList = PortfolioUntrustedPriceList(entries: [
+            .init(chainId: evm.chain.chainId, assetId: evm.asset.id.uppercased())
+        ])
+        XCTAssertTrue(evmList.contains(evm))
+    }
+
+    /// Contract §10: every `untrustedAssets` entry, given a balance and its registry price, adds no
+    /// fiat to the header total, the network subtotal or its row, and counts as having no price.
+    func testUntrustedAssetsWithABalanceAndARegistryPriceAddNoFiat() throws {
+        let usd = Currency.defaultCurrency()
+        let wallet = AccountGenerator.generateMetaAccount()
+        let control = try registryChainAsset(symbol: "usdt", network: "Polkadot AssetHub")
+        let controlPriceId = try XCTUnwrap(control.asset.priceId)
+        let chainAssets = try registryChainAssets()
+
+        for entry in PortfolioUntrustedPriceList.bundled.entries {
+            let untrusted = try XCTUnwrap(chainAssets.first {
+                $0.chain.chainId == entry.chainId && $0.asset.id == entry.assetId
+            })
+            let priceId = try XCTUnwrap(untrusted.asset.priceId)
+            ExactAssetPriceCache.shared.upsert(Set([priceId, controlPriceId]).map {
+                PriceData(currencyId: usd.id, priceId: $0, price: "1", fiatDayChange: nil, coingeckoPriceId: $0)
+            })
+            // 1,000,000 whole tokens of the untrusted asset, 5 USDT of the control.
+            let accountInfos = try balances(wallet: wallet, values: [
+                untrusted: BigUInt(1_000_000) * BigUInt(10).power(Int(untrusted.asset.precision)),
+                control: BigUInt(5) * BigUInt(10).power(Int(control.asset.precision))
+            ])
+
+            XCTAssertNotNil(untrusted.asset.getPrice(for: usd), "the registry price is there to be distrusted")
+            XCTAssertEqual(AssetTrustResolver.priceTrust(for: untrusted, currency: usd), .unavailable)
+            XCTAssertFalse(AssetTrustResolver.priceTrust(for: untrusted, currency: usd).contributesToPortfolioTotal)
+            XCTAssertNil(AssetTrustResolver.trustedPrice(for: untrusted, currency: usd))
+            XCTAssertEqual(AssetTrustResolver.priceTrust(for: control, currency: usd), .canonicalAsset)
+            XCTAssertEqual(AssetTrustResolver.trustedPrice(for: control, currency: usd)?.price, "1")
+            XCTAssertEqual(
+                AssetTrustResolver.priceTrust(
+                    for: untrusted,
+                    currency: usd,
+                    untrustedPrices: PortfolioUntrustedPriceList(entries: [])
+                ),
+                .canonicalAsset,
+                "only the list withholds the price"
+            )
+
+            // Header total.
+            let header = try XCTUnwrap(
+                WalletBalanceBuilder().buildBalance(for: accountInfos, [wallet], [untrusted, control])?[wallet.metaId]
+            )
+            XCTAssertEqual(header.totalFiatValue, 5, entry.assetId)
+
+            // Portfolio row and network subtotal.
+            let viewModel = ChainAssetListViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
+                .buildViewModel(
+                    wallet: wallet,
+                    chainAssets: [untrusted, control],
+                    locale: Locale(identifier: "en_US"),
+                    accountInfos: accountInfos,
+                    chainsWithIssue: [],
+                    shouldRunManageAssetAnimate: false,
+                    displayType: .assetChains,
+                    chainSettings: [],
+                    networkFilter: nil,
+                    search: nil
+                )
+            let untrustedSection = try XCTUnwrap(viewModel.networkSections.first { $0.chainId == untrusted.chain.chainId })
+            let untrustedRow = try XCTUnwrap(untrustedSection.rows.first { $0.chainAsset.assetKey == untrusted.assetKey })
+            XCTAssertNil(untrustedSection.fiatSubtotal, "the holding keeps its row but has no fiat subtotal")
+            XCTAssertEqual(untrustedRow.totalAmountString, .normal(nil))
+            XCTAssertEqual(untrustedRow.priceAttributedString, .normalAttributed(nil))
+
+            let controlSection = try XCTUnwrap(viewModel.networkSections.first { $0.chainId == control.chain.chainId })
+            let controlRow = try XCTUnwrap(controlSection.rows.first { $0.chainAsset.assetKey == control.assetKey })
+            XCTAssertEqual(controlSection.fiatSubtotal, "$5")
+            XCTAssertEqual(controlRow.totalAmountString, .normal("$5"))
+            XCTAssertNotEqual(controlRow.priceAttributedString, .normalAttributed(nil))
+        }
+    }
+
+    /// The screens that show one holding (asset details, Send, Receive and the Send asset picker) read
+    /// `AssetTrustResolver.displayPrice`, so a listed asset shows no fiat there either.
+    func testUntrustedAssetsShowNoFiatOutsideThePortfolio() throws {
+        let usd = Currency.defaultCurrency()
+        let wallet = AccountGenerator.generateMetaAccount()
+        let control = try registryChainAsset(symbol: "usdt", network: "Polkadot AssetHub")
+        let chainAssets = try registryChainAssets()
+
+        for entry in PortfolioUntrustedPriceList.bundled.entries {
+            let untrusted = try XCTUnwrap(chainAssets.first {
+                $0.chain.chainId == entry.chainId && $0.asset.id == entry.assetId
+            })
+            ExactAssetPriceCache.shared.upsert(Set([untrusted.asset.priceId, control.asset.priceId].compactMap { $0 }).map {
+                PriceData(currencyId: usd.id, priceId: $0, price: "1", fiatDayChange: nil, coingeckoPriceId: $0)
+            })
+            let accountInfos = try balances(wallet: wallet, values: [
+                untrusted: BigUInt(1_000_000) * BigUInt(10).power(Int(untrusted.asset.precision)),
+                control: BigUInt(5) * BigUInt(10).power(Int(control.asset.precision))
+            ])
+
+            XCTAssertNil(AssetTrustResolver.displayPrice(for: untrusted, currency: usd), entry.assetId)
+            XCTAssertEqual(AssetTrustResolver.displayPrice(for: control, currency: usd)?.price, "1")
+            XCTAssertEqual(
+                AssetTrustResolver.displayPrice(
+                    for: untrusted,
+                    currency: usd,
+                    untrustedPrices: PortfolioUntrustedPriceList(entries: [])
+                )?.price,
+                "1",
+                "only the list withholds the price"
+            )
+
+            let picker = SelectAssetViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
+                .buildViewModel(
+                    wallet: wallet,
+                    chainAssets: [untrusted, control],
+                    accountInfos: accountInfos,
+                    locale: Locale(identifier: "en_US"),
+                    selectedAssetId: nil
+                )
+            let untrustedCell = try XCTUnwrap(picker.first { $0.name == untrusted.chain.name })
+            let controlCell = try XCTUnwrap(picker.first { $0.name == control.chain.name })
+            XCTAssertNil(untrustedCell.fiatBalanceString, "a million look-alike tokens are not a million dollars")
+            XCTAssertNil(untrustedCell.fiatBalanceDecimal)
+            XCTAssertEqual(untrustedCell.balanceDecimal, 1_000_000, "the balance itself stays")
+            XCTAssertEqual(controlCell.fiatBalanceDecimal, 5)
+            XCTAssertEqual(picker.first?.name, control.chain.name, "the picker no longer ranks it by a borrowed price")
+        }
+    }
+
     // MARK: - Testnet and zero-default lists
 
     func testTestnetListCoversNetworksWithoutTheRegistryOption() throws {
@@ -649,6 +874,24 @@ final class CanonicalTokenGroupCatalogTests: XCTestCase {
             identityChain: chain.identityChain
         )
         return ChainAsset(chain: replaced, asset: chainAsset.asset)
+    }
+
+    private func balances(
+        wallet: MetaAccountModel,
+        values: [ChainAsset: BigUInt]
+    ) throws -> [ChainAssetKey: AccountInfo?] {
+        try Dictionary(uniqueKeysWithValues: values.map { chainAsset, value in
+            let account = try XCTUnwrap(wallet.fetch(for: chainAsset.chain.accountRequest()), chainAsset.chain.name)
+            return (
+                chainAsset.uniqueKey(accountId: account.accountId),
+                AccountInfo(
+                    nonce: 0,
+                    consumers: 0,
+                    providers: 0,
+                    data: AccountData(free: value, reserved: 0, frozen: 0, flags: 0)
+                )
+            )
+        })
     }
 
     private func memberKey(_ chainId: String, _ assetId: String) -> String {

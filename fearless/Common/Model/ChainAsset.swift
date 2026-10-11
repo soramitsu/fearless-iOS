@@ -288,13 +288,54 @@ enum AssetTrustResolver {
         return AssetMetadataTrustInfo(trust: .verified, provenance: .registry)
     }
 
-    static func priceTrust(for chainAsset: ChainAsset, currency: Currency) -> PriceTrust {
+    /// An asset listed in `untrustedAssets` has no trusted price whatever
+    /// price id the registry gives it (portfolio contract §3).
+    static func priceTrust(
+        for chainAsset: ChainAsset,
+        currency: Currency,
+        untrustedPrices: PortfolioUntrustedPriceList = .bundled
+    ) -> PriceTrust {
         guard metadataTrust(for: chainAsset).trust == .verified,
+              !untrustedPrices.contains(chainAsset),
               chainAsset.asset.getPrice(for: currency) != nil else {
             return .unavailable
         }
 
         return .canonicalAsset
+    }
+
+    /// The asset's own registry price when the portfolio may use it, else nil:
+    /// the price a row shows and the only one a total may sum.
+    static func trustedPrice(
+        for chainAsset: ChainAsset,
+        currency: Currency,
+        untrustedPrices: PortfolioUntrustedPriceList = .bundled
+    ) -> PriceData? {
+        guard priceTrust(
+            for: chainAsset,
+            currency: currency,
+            untrustedPrices: untrustedPrices
+        ).contributesToPortfolioTotal else {
+            return nil
+        }
+
+        return chainAsset.asset.getPrice(for: currency)
+    }
+
+    /// The price a screen shows next to one holding (asset details, Send,
+    /// Receive, the asset picker): its registry price, unless `untrustedAssets`
+    /// withholds it. Totals use `trustedPrice`, which also leaves unverified
+    /// assets out.
+    static func displayPrice(
+        for chainAsset: ChainAsset,
+        currency: Currency,
+        untrustedPrices: PortfolioUntrustedPriceList = .bundled
+    ) -> PriceData? {
+        guard !untrustedPrices.contains(chainAsset) else {
+            return nil
+        }
+
+        return chainAsset.asset.getPrice(for: currency)
     }
 
     private static func storageIdentifier(for chainAsset: ChainAsset) -> String {

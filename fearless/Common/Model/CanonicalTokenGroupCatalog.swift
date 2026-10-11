@@ -37,6 +37,9 @@ final class CanonicalTokenGroupCatalog {
     /// Approved groups that survived validation, in file order.
     let groups: [CanonicalTokenGroup]
     let testnets: PortfolioTestnetChainList
+    /// Assets listed in the same file as having no trusted price. They are
+    /// never grouped, even if a group lists them.
+    let untrustedPrices: PortfolioUntrustedPriceList
 
     private let entriesByChainId: [ChainModel.Id: [Entry]]
     private let userDefaults: UserDefaults
@@ -64,6 +67,7 @@ final class CanonicalTokenGroupCatalog {
 
         self.groups = groups
         self.testnets = testnets
+        untrustedPrices = PortfolioUntrustedPriceList(data: data)
         self.userDefaults = userDefaults
 
         var entriesByChainId: [ChainModel.Id: [Entry]] = [:]
@@ -79,8 +83,9 @@ final class CanonicalTokenGroupCatalog {
 
     /// The group `chainAsset` belongs to, or nil. A listed member counts only
     /// while its chain is enabled and not a testnet, the registry still
-    /// reports the reviewed symbol, precision and price id, and the asset's
-    /// metadata comes from the registry rather than an indexer.
+    /// reports the reviewed symbol, precision and price id, the asset's
+    /// metadata comes from the registry rather than an indexer, and its
+    /// registry price is trusted.
     func group(for chainAsset: ChainAsset) -> CanonicalTokenGroup? {
         let chain = chainAsset.chain
         let asset = chainAsset.asset
@@ -88,6 +93,7 @@ final class CanonicalTokenGroupCatalog {
         guard
             !chain.disabled,
             !testnets.isTestnet(chain),
+            !untrustedPrices.contains(chainAsset),
             let entries = entriesByChainId[chain.chainId.lowercased()],
             let entry = entries.first(where: {
                 PortfolioSharedConfigResource.assetIdsMatch($0.member.assetId, asset.id, on: chain)
@@ -367,6 +373,57 @@ struct PortfolioZeroDefaultList {
     }
 }
 
+/// Registry assets whose registry price must not be trusted (`untrustedAssets`
+/// in `canonical-asset-groups.v1.json`, portfolio contract §3): for example a
+/// third-party token the registry prices as Tether. A listed asset keeps its
+/// row and its balance, but adds no fiat anywhere and is never grouped.
+struct PortfolioUntrustedPriceList {
+    static let bundled = PortfolioUntrustedPriceList(bundle: .main)
+
+    struct Entry: Equatable, Decodable {
+        let chainId: ChainModel.Id
+        let assetId: AssetModel.Id
+    }
+
+    /// Entries in file order. Empty when the file could not be read or lists
+    /// none.
+    let entries: [Entry]
+
+    private let assetIdsByChainId: [ChainModel.Id: [AssetModel.Id]]
+
+    init(entries: [Entry]) {
+        self.entries = entries
+        assetIdsByChainId = Dictionary(grouping: entries) { $0.chainId.lowercased() }
+            .mapValues { $0.map(\.assetId) }
+    }
+
+    /// Reads the list on its own, so a groups file that is unusable for
+    /// grouping still withholds these prices.
+    init(data: Data?) {
+        let file = data.flatMap { try? JSONDecoder().decode(UntrustedAssetsFile.self, from: $0) }
+        guard let file, file.format == CanonicalTokenGroupCatalog.format, file.version == 1 else {
+            self.init(entries: [])
+            return
+        }
+
+        self.init(entries: file.untrustedAssets ?? [])
+    }
+
+    init(bundle: Bundle) {
+        self.init(data: PortfolioSharedConfigResource.data(named: CanonicalTokenGroupCatalog.resourceName, in: bundle))
+    }
+
+    func contains(_ chainAsset: ChainAsset) -> Bool {
+        guard let assetIds = assetIdsByChainId[chainAsset.chain.chainId.lowercased()] else {
+            return false
+        }
+
+        return assetIds.contains {
+            PortfolioSharedConfigResource.assetIdsMatch($0, chainAsset.asset.id, on: chainAsset.chain)
+        }
+    }
+}
+
 /// Reading and matching rules shared by the three bundled portfolio files.
 enum PortfolioSharedConfigResource {
     static func data(named name: String, in bundle: Bundle) -> Data? {
@@ -381,6 +438,12 @@ enum PortfolioSharedConfigResource {
         }
         return listed == registry
     }
+}
+
+private struct UntrustedAssetsFile: Decodable {
+    let format: String
+    let version: Int
+    let untrustedAssets: [PortfolioUntrustedPriceList.Entry]?
 }
 
 private struct TestnetChainIdsFile: Decodable {

@@ -137,7 +137,7 @@ final class SendPresenter {
 
     private func provideAssetVewModel() {
         guard let chainAsset = selectedChainAsset, case .value = assetAccountInfo else { return }
-        let priceData = chainAsset.asset.getPrice(for: wallet.selectedCurrency)
+        let priceData = AssetTrustResolver.displayPrice(for: chainAsset, currency: wallet.selectedCurrency)
         let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, for: chainAsset)
         let inputAmount = inputResult?.absoluteValue(from: balanceMinusFeeAndTip) ?? 0.0
 
@@ -162,7 +162,7 @@ final class SendPresenter {
               let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, for: utilityAsset)
         else { return }
 
-        let priceData = chainAsset.asset.getPrice(for: wallet.selectedCurrency)
+        let priceData = AssetTrustResolver.displayPrice(for: chainAsset, currency: wallet.selectedCurrency)
         let viewModel = tip
             .map { balanceViewModelFactory
                 .balanceFromPrice(

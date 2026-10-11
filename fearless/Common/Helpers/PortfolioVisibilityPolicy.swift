@@ -33,8 +33,9 @@ struct PortfolioVisibilityInput: Equatable {
     /// The network's primary utility asset.
     var isPrimaryUtility = false
     var isFavouriteNetwork = false
-    /// A remote kill switch paused sending here. Such a network never invites
-    /// deposits with a zero row.
+    /// Sending is paused here: a remote kill switch vetoed it, or this build
+    /// cannot send from this wallet on the network yet. Such a network never
+    /// invites deposits with a zero row (critique G10).
     var isSendVetoed = false
     /// App Store 4.0.4 hid this asset automatically while it held nothing.
     var isLegacyZeroHidden = false
@@ -63,7 +64,7 @@ enum PortfolioVisibilityPolicy {
 
         // Testnets come before the balance: test tokens have no value and a
         // funded testnet must not appear in the portfolio by default.
-        if input.isTestnet, !input.isOnlySelectedNetwork, !input.balanceIsPositive {
+        if input.isTestnet, !input.isOnlySelectedNetwork {
             return .hidden
         }
 
@@ -129,6 +130,7 @@ final class PortfolioVisibilityContext {
     private let zeroDefaults: PortfolioZeroDefaultList
     private let testnets: PortfolioTestnetChainList
     private let sendVetoedChainIds: Set<ChainModel.Id>
+    private let tonSendReleasePolicy: TonProductionSendReleasePolicy
     private let userDefaults: UserDefaults
     private let legacyZeroHidden: AssetKeySet
     private var primaryUtilityAssetIds: [ChainModel.Id: AssetModel.Id?] = [:]
@@ -140,6 +142,7 @@ final class PortfolioVisibilityContext {
         zeroDefaults: PortfolioZeroDefaultList = .bundled,
         testnets: PortfolioTestnetChainList = .bundled,
         sendVetoedChainIds: Set<ChainModel.Id> = [],
+        tonSendReleasePolicy: TonProductionSendReleasePolicy = .production,
         userDefaults: UserDefaults = .standard
     ) {
         self.wallet = wallet
@@ -148,6 +151,7 @@ final class PortfolioVisibilityContext {
         self.zeroDefaults = zeroDefaults
         self.testnets = testnets
         self.sendVetoedChainIds = Set(sendVetoedChainIds.map { $0.lowercased() })
+        self.tonSendReleasePolicy = tonSendReleasePolicy
         self.userDefaults = userDefaults
         legacyZeroHidden = AssetVisibilityPreferenceStore.legacyZeroHidden(
             walletId: wallet.metaId,
@@ -185,10 +189,49 @@ final class PortfolioVisibilityContext {
             isListedZeroDefault: isListedZeroDefault,
             isPrimaryUtility: isPrimaryUtility(chainAsset),
             isFavouriteNetwork: wallet.favouriteChainIds.contains(chain.chainId),
-            isSendVetoed: sendVetoedChainIds.contains(chain.chainId.lowercased()),
+            isSendVetoed: sendVetoedChainIds.contains(chain.chainId.lowercased()) ||
+                Self.isSendPaused(on: chain, wallet: wallet, tonSendReleasePolicy: tonSendReleasePolicy),
             isLegacyZeroHidden: legacyZeroHidden.contains(chainAsset.assetKey),
             offersAccountSetup: offersAccountSetup
         )
+    }
+
+    /// Networks this build cannot send from for `wallet`, as `SendDepencyContainer`
+    /// routes them: TON for every wallet but a 4.0.4 TON wallet until
+    /// `TonProductionSendReleasePolicy` enables it, and the universal-wallet
+    /// Iroha networks. Their zero rows would invite deposits that cannot leave.
+    static func isSendPaused(
+        on chain: ChainModel,
+        wallet: MetaAccountModel,
+        tonSendReleasePolicy: TonProductionSendReleasePolicy = .production
+    ) -> Bool {
+        if chain.isTonCompatibilityChain {
+            return !tonSendReleasePolicy.isEnabled && wallet.legacyTonAccount == nil
+        }
+
+        switch chain.chainId.lowercased() {
+        case UniversalWalletRegistry.taira.chainId,
+             UniversalWalletRegistry.taira.id,
+             UniversalWalletRegistry.nexus.chainId,
+             UniversalWalletRegistry.nexus.id:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// The networks a remote kill switch has paused sending on, as
+    /// `sendVetoedChainIds`: Bitcoin and Solana ship with send enabled, and a
+    /// paused network never invites deposits with a zero row.
+    static func sendVetoedChainIds(bitcoinSendEnabled: Bool, solanaSendEnabled: Bool) -> Set<ChainModel.Id> {
+        var chainIds = Set<ChainModel.Id>()
+        if !bitcoinSendEnabled {
+            chainIds.insert(UniversalWalletRegistry.bitcoinMainnet.chainId)
+        }
+        if !solanaSendEnabled {
+            chainIds.insert(UniversalWalletRegistry.solanaMainnet.chainId)
+        }
+        return chainIds
     }
 
     /// Testnets are hidden by default, so their network headers are too,
@@ -264,11 +307,13 @@ struct AssetKeySet: Equatable {
 /// wrote `ChainAsset.identifier` ("chainId : assetId"); the Core Data V9 policy
 /// turned older `assetIdsEnabled` entries into bare ids.
 struct LegacyVisibilityIndex {
+    private let chainAssets: [ChainAsset]
     private var byIdentifier: [String: [ChainAsset]] = [:]
     private var byChainAndAssetId: [String: [ChainAsset]] = [:]
     private var byLooseId: [String: [ChainAsset]] = [:]
 
     init(chainAssets: [ChainAsset]) {
+        self.chainAssets = chainAssets
         for chainAsset in chainAssets {
             let asset = chainAsset.asset
             byIdentifier[chainAsset.identifier, default: []].append(chainAsset)
@@ -361,6 +406,26 @@ struct LegacyVisibilityIndex {
         }
 
         return order.compactMap { assetKey in written[assetKey].map { (assetKey, $0) } }
+    }
+
+    /// Assets the TestFlight 2026.9.x scans marked Shown while they were still
+    /// Auto (`setDefaultVisibilitiesIfNeeded`): the utility asset of every
+    /// ranked network, and SORA Nexus XOR.
+    func scanShownAssetKeys() -> [AssetKey] {
+        var seen = Set<AssetKey>()
+
+        return chainAssets.filter { chainAsset in
+            let chainName = chainAsset.chain.name.lowercased()
+            let isPinnedNative = chainAsset.chain.rank != nil && chainAsset.asset.isUtility
+            let isSoraNexusXor = chainAsset.asset.isUtility
+                && chainAsset.asset.symbol.caseInsensitiveCompare("XOR") == .orderedSame
+                && chainName.contains("sora")
+                && chainName.contains("nexus")
+
+            return isPinnedNative || isSoraNexusXor
+        }
+        .map(\.assetKey)
+        .filter { seen.insert($0).inserted }
     }
 
     private static func chainAndAssetId(_ chainId: String, _ assetId: String) -> String {

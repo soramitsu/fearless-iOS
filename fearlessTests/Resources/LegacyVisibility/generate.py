@@ -17,6 +17,9 @@ Writers re-implemented (paths at 195b02307 unless noted):
 - Manage switches (AssetManagementInteractor)            a user toggle writes one row
 - TestFlight 9415f7f7b AssetVisibilityPreferenceStore.migrateLegacyHides :789-832 (the first AssetKey migration)
 - TestFlight 9415f7f7b WalletAssetsObserverImpl.setDefaultVisibilitiesIfNeeded :583-618 (auto Shown)
+- TestFlight 9415f7f7b AssetKey (ChainAsset.swift:12-18, 52-118) and AssetVisibilityPreferenceStore.key
+  :838-846, so `storedPreferences` holds the UserDefaults keys those builds wrote, not keys the
+  release derives
 
 Usage: generate.py [--check]   (writes next to this script; --check only compares)
 """
@@ -31,17 +34,22 @@ REGISTRY = HERE.parent / "Registry" / "chains_v13_20261009.json"
 REGISTRY_SHA256 = "fa6f0e23cd87dfb3e5536980591dd22ae30e49bf59d04dc2a0b31fc53237ea66"
 
 # App-owned networks the TestFlight builds merged in at runtime
-# (UniversalWalletRegistry.appOwnedProductionChains). 4.0.4 had neither.
+# (UniversalWalletRegistry.appOwnedProductionChains at 9415f7f7b: bitcoinMainnetChainModel :45-102,
+# tairaChainModel :191-246). 4.0.4 had neither. The currency ids decide the stored AssetKey:
+# Taira's XOR is keyed by its alias, not by its asset definition id.
 APP_OWNED_CHAINS = [
     {
         "chainId": "bitcoin:mainnet", "name": "Bitcoin", "rank": 1, "ecosystem": "bitcoin",
         "options": [], "disabled": False,
-        "assets": [{"id": "BTC", "symbol": "BTC", "name": "Bitcoin", "isUtility": True}],
+        "assets": [{"id": "BTC", "currencyId": "BTC", "symbol": "BTC", "name": "Bitcoin", "isUtility": True}],
     },
     {
         "chainId": "iroha3-taira", "name": "Taira Testnet", "rank": 2, "ecosystem": "iroha",
         "options": ["testnet"], "disabled": False,
-        "assets": [{"id": "6TEAJqbb8oEPmLncoNiMRbLEK6tw", "symbol": "XOR", "name": "SORA XOR", "isUtility": True}],
+        "assets": [{
+            "id": "6TEAJqbb8oEPmLncoNiMRbLEK6tw", "currencyId": "xor#universal",
+            "symbol": "XOR", "name": "SORA XOR", "isUtility": True,
+        }],
     },
 ]
 
@@ -77,6 +85,34 @@ def account_family(chain):
 
 def is_ton(chain):
     return chain.get("ecosystem") == "ton"
+
+
+def asset_key_ecosystem(chain):
+    # AssetKey.ecosystem(for:) with ChainModel.isTonCompatibilityChain and isEthereumBased.
+    chain_id = chain["chainId"].lower()
+    name_tokens = "".join(ch if ch.isalnum() else " " for ch in chain["name"].lower()).split()
+    if "ton" in name_tokens or chain_id in ("ton", "-239", "-3") or chain_id.startswith(("ton-", "ton:")):
+        return "ton"
+    if chain_id.startswith("bitcoin:"):
+        return "bitcoin"
+    if chain_id.startswith("solana:"):
+        return "solana"
+    if chain_id.startswith("iroha") or chain_id.startswith("sora:nexus"):
+        return "iroha"
+    if {"ethereumBased", "ethereum"} & set(chain.get("options") or []):
+        return "evm"
+    return "substrate"
+
+
+def storage_key(chain, asset):
+    """The part of the UserDefaults key after "asset.presentation.explicit.hidden:<walletId>:":
+    ecosystem, lowercased chain id and canonical asset id (currencyId when present, lowercased
+    on EVM networks)."""
+    ecosystem = asset_key_ecosystem(chain)
+    asset_id = asset.get("currencyId") or asset["id"]
+    if ecosystem == "evm":
+        asset_id = asset_id.lower()
+    return ":".join([ecosystem, chain["chainId"].lower(), asset_id])
 
 
 class LegacyWallet:
@@ -136,10 +172,11 @@ class LegacyWallet:
         self.update(asset_id, hidden)
 
 
-def first_migration(rows, chains):
+def first_migration(rows, chains, stored):
     """TestFlight 9415f7f7b migrateLegacyHides: an explicit preference for every
     asset whose identifier, id, canonical id, symbol or name equals the row's
-    assetId (case-insensitively except the identifier); later rows overwrite."""
+    assetId (case-insensitively except the identifier); later rows overwrite.
+    `stored` receives the UserDefaults entries in write order."""
     prefs = {}
     for row in rows:
         wanted = row["assetId"]
@@ -147,19 +184,35 @@ def first_migration(rows, chains):
             loose = [asset["id"], asset.get("currencyId") or asset["id"], asset["symbol"], asset["name"]]
             if identifier(chain, asset) == wanted or wanted.lower() in [value.lower() for value in loose]:
                 prefs[identifier(chain, asset)] = "hidden" if row["hidden"] else "shown"
+                stored[storage_key(chain, asset)] = prefs[identifier(chain, asset)]
     return prefs
 
 
-def testflight_auto_shown(prefs, chains):
-    """TestFlight 9415f7f7b setDefaultVisibilitiesIfNeeded: Shown for every ranked
-    utility asset still on Auto (Taira Testnet included)."""
+def testflight_auto_shown(prefs, chains, stored):
+    """TestFlight 9415f7f7b setDefaultVisibilitiesIfNeeded: Shown for the utility
+    asset of every ranked network, and for SORA Nexus XOR, whose stored preference
+    is still Auto. Every ranked network is listed: the daily sweep covers mainnets
+    and a Manage pull-to-refresh covers the testnets it lists (Taira included)."""
     written = []
     for chain, asset in chain_assets(chains):
         key = identifier(chain, asset)
-        if chain.get("rank") is not None and asset.get("isUtility") and key not in prefs:
+        name = chain["name"].lower()
+        is_pinned_native = chain.get("rank") is not None and bool(asset.get("isUtility"))
+        is_sora_nexus_xor = bool(asset.get("isUtility")) and asset["symbol"].lower() == "xor" and "sora" in name and "nexus" in name
+        if (is_pinned_native or is_sora_nexus_xor) and storage_key(chain, asset) not in stored:
             prefs[key] = "shown"
+            stored[storage_key(chain, asset)] = "shown"
             written.append(key)
     return written
+
+
+def user_choices(choices, chains, prefs, stored):
+    """Manage switches and row actions in a TestFlight build: one stored preference each."""
+    by_identifier = {identifier(c, a): (c, a) for c, a in chain_assets(chains)}
+    for key, value in choices.items():
+        chain, asset = by_identifier[key]
+        prefs[key] = value
+        stored[storage_key(chain, asset)] = value
 
 
 def fixture(fixture_id, description, wallet, balances, ecosystem="regular", **extra):
@@ -308,9 +361,10 @@ def build(registry):
     wallet = LegacyWallet(["substrate", "evm"])
     wallet.pull_to_refresh(enabled, scan_balances)
     all_chains = registry + APP_OWNED_CHAINS
-    prefs = first_migration(wallet.rows, all_chains)
+    stored = {}
+    prefs = first_migration(wallet.rows, all_chains, stored)
     first_migration_prefs = dict(prefs)
-    auto_shown = testflight_auto_shown(prefs, all_chains)
+    auto_shown = testflight_auto_shown(prefs, all_chains, stored)
     changed_hidden_to_shown = find(registry, "Kusama", "ksm")
     changed_shown_to_hidden = find(registry, "Ethereum", "eth")
     post_upgrade = {
@@ -321,7 +375,7 @@ def build(registry):
     }
     assert first_migration_prefs[changed_hidden_to_shown] == "hidden"
     assert first_migration_prefs[changed_shown_to_hidden] == "shown"
-    prefs.update(post_upgrade)
+    user_choices(post_upgrade, all_chains, prefs, stored)
     current = dict(scan_balances)
     current[find(registry, "Acala", "aca")] = 2_000_000_000_000
     fixtures.append(fixture(
@@ -335,6 +389,39 @@ def build(registry):
         autoShown=auto_shown,
         postUpgradeChoices=post_upgrade,
         preferences=dict(sorted(prefs.items())),
+        storedPreferences=dict(sorted(stored.items())),
+    ))
+
+    # 7. A wallet created on a TestFlight 2026.9.x build: no 4.0.4 rows, so the
+    # first migration only left its marker and every scan stored Shown for the
+    # ranked networks' utility assets. The user then hid DOT (funded) and
+    # switched on ACA, which no scan ever touches.
+    wallet = LegacyWallet(["substrate", "evm"])
+    stored = {}
+    prefs = first_migration(wallet.rows, all_chains, stored)
+    assert prefs == {}
+    auto_shown = testflight_auto_shown(prefs, all_chains, stored)
+    hidden_after_scan = find(registry, "Polkadot", "dot")
+    shown_by_user = find(registry, "Acala", "aca")
+    assert hidden_after_scan in auto_shown and shown_by_user not in auto_shown
+    post_upgrade = {hidden_after_scan: "hidden", shown_by_user: "shown"}
+    user_choices(post_upgrade, all_chains, prefs, stored)
+    current = {
+        hidden_after_scan: 30_000_000_000,
+        find(registry, "Ethereum", "eth"): 20_000_000_000_000_000,
+    }
+    fixtures.append(fixture(
+        "testflight-new-wallet",
+        "Wallet created on a TestFlight build: no legacy rows, the first-migration marker, and Shown "
+        "stored by the scans for every ranked utility asset (testnets included). The user hid DOT, "
+        "which holds funds, and switched on ACA at zero.",
+        wallet, current,
+        firstMigrationMarker=True,
+        firstMigrationPreferences={},
+        autoShown=auto_shown,
+        postUpgradeChoices=post_upgrade,
+        preferences=dict(sorted(prefs.items())),
+        storedPreferences=dict(sorted(stored.items())),
     ))
 
     return fixtures
