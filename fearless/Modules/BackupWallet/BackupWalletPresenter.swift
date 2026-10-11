@@ -242,7 +242,10 @@ final class BackupWalletPresenter {
         if accountsNotRestored.count == 1,
            let chainAccount = accountsNotRestored.first,
            let chain = chains.first(where: { $0.chainId == chainAccount.chainId }),
-           let address = try? chainAccount.accountId.toAddress(using: chain.chainFormat) {
+           let address = UniversalWalletChainAccountSupport.address(
+               for: chainAccount.chainId,
+               publicKey: chainAccount.publicKey
+           ) ?? (try? chainAccount.accountId.toAddress(using: chain.chainFormat)) {
             message = R.string.localizable
                 .backupWalletReplaceAccountsAlert(chain.name, address, preferredLanguages: selectedLocale.rLanguages)
         } else {
@@ -297,8 +300,8 @@ extension BackupWalletPresenter: BackupWalletViewOutput {
             router.presentSuccessNotification(text, from: view)
             backupIsCompleted = false
         }
-        // Bitcoin and Taira accounts come back with the wallet's own phrase or seed; only
-        // accounts imported for one network need a backup of their own.
+        // Bitcoin, Solana and Taira accounts come back with the wallet's own phrase or seed;
+        // only accounts imported for one network need a backup of their own.
         if GoogleDriveBackupContent.accountsNotRestored(from: wallet).isNotEmpty,
            !googleAuthorized,
            !replacedAccountAlertDidShown {

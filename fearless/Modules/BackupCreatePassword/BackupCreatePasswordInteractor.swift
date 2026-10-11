@@ -8,7 +8,7 @@ import SSFModels
 protocol BackupCreatePasswordInteractorOutput: AnyObject {
     func didReceive(error: Error)
     /// The backup is on Google Drive and read back intact. `accountsNotRestored` are the
-    /// wallet's Bitcoin and Taira accounts that restoring it would not give back.
+    /// wallet's Bitcoin, Solana and Taira accounts that restoring it would not give back.
     func didComplete(accountsNotRestored: [ChainAccountModel])
 }
 
