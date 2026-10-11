@@ -393,7 +393,7 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
             }
             return url
         }
-        return nil
+        return UniversalWalletRegistry.addressExplorerURL(for: chainAsset.chain.chainId, address: address)
     }
 
     private func resetHistoryContext() {

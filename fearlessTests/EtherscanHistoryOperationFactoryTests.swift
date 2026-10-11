@@ -373,6 +373,26 @@ final class EtherscanHistoryOperationFactoryTests: XCTestCase {
         )
     }
 
+    func testUnsupportedHistoryWithAnExplorerOffersTheExplorerAndNoPointlessRetry() {
+        let controller = WalletTransactionHistoryViewController(
+            presenter: HistoryPresenterFixture(),
+            localizationManager: LocalizationManager.shared
+        )
+        controller.loadViewIfNeeded()
+        controller.didReceive(state: .unsupported)
+        controller.didReceiveHistoryFailure(canViewExplorer: true)
+
+        XCTAssertFalse(controller.rootView.recoveryView.isHidden)
+        XCTAssertFalse(controller.rootView.explorerButton.isHidden)
+        XCTAssertTrue(controller.rootView.retryButton.isHidden, "retrying an unsupported network gives the same answer")
+
+        // A provider outage can pass, so Retry comes back next to the explorer.
+        controller.didReceive(state: .unavailable)
+        controller.didReceiveHistoryFailure(canViewExplorer: true)
+        XCTAssertFalse(controller.rootView.retryButton.isHidden)
+        XCTAssertFalse(controller.rootView.explorerButton.isHidden)
+    }
+
     private func makeFactory() -> (EtherscanHistoryOperationFactory, URLSession) {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [EtherscanURLProtocol.self]

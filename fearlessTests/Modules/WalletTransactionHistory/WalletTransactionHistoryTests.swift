@@ -98,6 +98,48 @@ final class WalletTransactionHistoryTests: XCTestCase {
         XCTAssertEqual(interactor.historyExplorerURL()?.absoluteString.lowercased(), "https://etherscan.io/address/0x" + String(repeating: "22", count: 20))
     }
 
+    /// decisions.md: BTC/SOL history may degrade to an explorer link, never to an error dead end.
+    /// Solana has no history indexer and Bitcoin's can fail; neither network has registry
+    /// explorers, so the app-owned explorer of the wallet's own address is offered.
+    func testSolanaAndBitcoinHistoryOfferTheExplorerOfTheWalletsAddress() throws {
+        let phrase = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+        let wallet = try UniversalWalletAccountProvisioning.addingBitcoinMainnetAccount(
+            to: try UniversalWalletAccountProvisioning.addingSolanaMainnetAccount(
+                to: wallet(byte: 0x11), mnemonic: phrase
+            ),
+            mnemonic: phrase
+        )
+        let solana = try SolanaKeyDerivation.deriveAccount(mnemonic: phrase)
+        let bitcoinAccount = try XCTUnwrap(wallet.chainAccounts.first {
+            $0.chainId == UniversalWalletRegistry.bitcoinMainnet.chainId
+        })
+        let bitcoinAddress = try XCTUnwrap(
+            UniversalWalletChainAccountSupport.address(for: bitcoinAccount.chainId, publicKey: bitcoinAccount.publicKey)
+        )
+
+        let solanaHistory = makeInteractor(
+            chain: UniversalWalletRegistry.solanaMainnetChainModel, wallet: wallet,
+            dependencies: HistoryDependencies(remote: HistoryRecoveryRemote())
+        )
+        let bitcoinHistory = makeInteractor(
+            chain: UniversalWalletRegistry.bitcoinMainnetChainModel, wallet: wallet,
+            dependencies: HistoryDependencies(remote: HistoryRecoveryRemote())
+        )
+
+        XCTAssertEqual(
+            solanaHistory.historyExplorerURL()?.absoluteString,
+            "https://explorer.solana.com/address/\(solana.address)"
+        )
+        XCTAssertEqual(bitcoinHistory.historyExplorerURL()?.absoluteString, "https://mempool.space/address/\(bitcoinAddress)")
+        XCTAssertNil(
+            makeInteractor(
+                chain: UniversalWalletRegistry.solanaMainnetChainModel, wallet: self.wallet(byte: 0x12),
+                dependencies: HistoryDependencies(remote: HistoryRecoveryRemote())
+            ).historyExplorerURL(),
+            "no Solana account, no address page"
+        )
+    }
+
     func testStaleChainAndFilterResponsesAreDiscarded() throws {
         let (interactor, remote, output) = try fixture()
         interactor.chainAssetChanged(ChainAsset(chain: try chain(id: "196", explorer: "https://www.oklink.com/x-layer/{type}/{value}"), asset: asset))

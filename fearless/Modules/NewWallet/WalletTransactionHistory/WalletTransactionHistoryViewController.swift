@@ -193,6 +193,9 @@ extension WalletTransactionHistoryViewController: WalletTransactionHistoryViewPr
         }
         rootView.recoveryView.isHidden = false
         rootView.explorerButton.isHidden = !canViewExplorer
+        // Retrying a network this app has no history for gives the same answer; the explorer
+        // shows the transfers instead.
+        rootView.retryButton.isHidden = rootView.isHistoryUnsupported && canViewExplorer
         updateLoadingAndEmptyState(animated: true)
     }
 
