@@ -1465,7 +1465,15 @@ final class HistoricalSubstrateStoreUpgradeTests: XCTestCase {
     ) throws -> URL {
         XCTAssertFalse(family.isEmpty, label)
 
-        try migrator.migrate()
+        do {
+            try migrator.migrate()
+        } catch let error as SubstrateStorageMigrationError where error.isRetriedBeforeStoreSetAside {
+            // Startup reports a failure that can pass once, with Retry, and keeps the store
+            // installed; the retry sets it aside when it fails again.
+            XCTAssertEqual(try durableStoreFamilySnapshot(at: storeURL), family, label)
+            XCTAssertTrue(try retainedDirectories(besides: storeURL).isEmpty, label)
+            try migrator.migrate()
+        }
 
         XCTAssertTrue(try durableStoreFamilySnapshot(at: storeURL).isEmpty, label)
         let archiveURLs = try retainedDirectories(besides: storeURL)

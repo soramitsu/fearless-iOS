@@ -258,12 +258,15 @@ enum SubstrateStorageMigrationError: LocalizedError {
              .stagedStoreRowCountMismatch,
              .stagedStoreProtectedDataMismatch,
              .storeReplacementFailed,
-             .cacheRecoveryBlockedByProtectedData,
              .pendingCacheRecoveryFailed,
-             .cacheRecoveryFailed,
              .pendingStoreSetAsideFailed,
              .storeSetAsideFailed:
             return false
+        case let .cacheRecoveryBlockedByProtectedData(_, originalError, _),
+             let .cacheRecoveryFailed(_, originalError, _):
+            // Recovery was attempted for what failed first; that decides.
+            return (originalError as? SubstrateStorageMigrationError)?
+                .setsStoreAsideWithoutRetry ?? false
         }
     }
 

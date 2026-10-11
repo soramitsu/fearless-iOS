@@ -3804,7 +3804,13 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             .ambiguousStoreVersion(storeURL),
             .modelUnavailable(.version3),
             .migrationPathUnavailable(.version3, .version4),
-            .mappingUnavailable(.version3, .version4, InjectedSubstrateCheckpointError.failure)
+            .mappingUnavailable(.version3, .version4, InjectedSubstrateCheckpointError.failure),
+            // Recovery attempted for a store no model can read stays that kind of failure.
+            .cacheRecoveryBlockedByProtectedData(
+                storeURL,
+                SubstrateStorageMigrationError.unknownStoreVersion(storeURL),
+                ["CDContact": 1]
+            )
         ]
         for error in readableByNoModel {
             XCTAssertTrue(error.setsStoreAsideWithoutRetry, "\(error)")
