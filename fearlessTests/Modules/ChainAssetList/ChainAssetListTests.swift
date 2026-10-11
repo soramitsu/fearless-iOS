@@ -342,7 +342,12 @@ final class ChainAssetListTests: XCTestCase {
         wait(for: [reload], timeout: Constants.defaultExpectationDuration)
 
         XCTAssertEqual(reloadedWallet, adoptedWallet)
-        XCTAssertEqual(reloadedWallet?.chainAccounts.count, 2)
+        // Bitcoin, Taira and Solana, each derived from the bridged phrase, survive the reload.
+        XCTAssertEqual(reloadedWallet?.chainAccounts.count, 3)
+        XCTAssertEqual(
+            reloadedWallet?.chainAccounts.filter { UniversalWalletChainAccountSupport.isValidSolanaAccount($0) }.count,
+            1
+        )
     }
 
     func testMissingStoredSeedFailsVisiblyWithoutMutatingPersistedWallet() throws {
@@ -450,7 +455,7 @@ final class ChainAssetListTests: XCTestCase {
 
         XCTAssertEqual(savedWallet?.name, newerWallet.name)
         XCTAssertEqual(savedWallet?.unusedChainIds, newerWallet.unusedChainIds)
-        XCTAssertEqual(savedWallet?.chainAccounts.count, 2)
+        XCTAssertEqual(savedWallet?.chainAccounts.count, 3, "Bitcoin, Taira and Solana")
 
         let reloadedSettings = SelectedWalletSettings(
             storageFacade: storageFacade,
