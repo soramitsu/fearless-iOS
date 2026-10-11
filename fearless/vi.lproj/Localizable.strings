@@ -1282,3 +1282,6 @@ thuộc đúng mạng";
 "universal.recovery.mismatch.message" = "Cụm từ khôi phục đó không tạo lại được ví này. Không có tài khoản hay khóa nào bị thay đổi.";
 "universal.recovery.different.phrase.title" = "Phát hiện cụm từ khôi phục khác";
 "universal.recovery.different.phrase.message" = "Ví này đã có tài khoản Bitcoin hoặc Taira từ một cụm từ khôi phục khác. Tài khoản đó không bị thay thế vì việc này có thể làm ẩn tiền.";
+
+/* Import of Bitcoin, Solana or Taira: the wallet's own phrase restores the whole wallet. */
+"universal.import.entire.wallet" = "Toàn bộ ví";

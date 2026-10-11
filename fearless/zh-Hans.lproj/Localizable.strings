@@ -1279,3 +1279,6 @@
 "universal.recovery.mismatch.message" = "该助记词无法还原此钱包。未更改任何账户或密钥。";
 "universal.recovery.different.phrase.title" = "检测到不同的助记词";
 "universal.recovery.different.phrase.message" = "此钱包已包含来自另一个助记词的 Bitcoin 或 Taira 账户。为避免资金被隐藏，未将其替换。";
+
+/* Import of Bitcoin, Solana or Taira: the wallet's own phrase restores the whole wallet. */
+"universal.import.entire.wallet" = "整个钱包";

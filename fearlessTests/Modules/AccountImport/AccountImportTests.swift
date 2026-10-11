@@ -681,6 +681,87 @@ class AccountImportTests: XCTestCase {
         XCTAssertEqual(sourceSelectionEnabled, false)
     }
 
+    /// The Solana setup's "Enter wallet recovery phrase" opens the import for Solana: the
+    /// wallet's own phrase restores the entire wallet, so no raw seed, JSON, derivation path or
+    /// crypto type is offered (each would end at `unsupportedNetwork`).
+    func testSolanaRootRecoveryAllowsOnlyWalletMnemonicForTheEntireWallet() {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let view = MockAccountImportViewProtocol()
+        let interactor = MockAccountImportInteractorInputProtocol()
+        var sourceSelectionEnabled: Bool?
+        var shownChainType: AccountCreateChainType?
+        var uniqueChain: UniqueChainViewModel?
+        stub(view) { stub in
+            stub.setSource(viewModel: any(InputViewModelProtocol.self)).thenDoNothing()
+            stub.setName(
+                viewModel: any(InputViewModelProtocol.self),
+                visible: any(Bool.self)
+            ).thenDoNothing()
+            stub.setSource(
+                type: any(AccountImportSource.self),
+                chainType: any(AccountCreateChainType.self),
+                selectable: any(Bool.self)
+            ).then { sourceSelectionEnabled = $0.2 }
+            stub.show(chainType: any(AccountCreateChainType.self)).then { shownChainType = $0 }
+            stub.setUniqueChain(viewModel: any(UniqueChainViewModel.self)).then { uniqueChain = $0 }
+        }
+        stub(interactor) { stub in
+            stub.setup().thenDoNothing()
+        }
+        let presenter = AccountImportPresenter(
+            wireframe: MockAccountImportWireframeProtocol(),
+            interactor: interactor,
+            flow: .chain(
+                model: UniqueChainModel(
+                    meta: wallet,
+                    chain: UniversalWalletRegistry.solanaMainnetChainModel
+                )
+            )
+        )
+        presenter.view = view
+
+        presenter.setup()
+        presenter.didReceiveAccountImport(
+            metadata: MetaAccountImportMetadata(
+                availableSources: AccountImportSource.allCases,
+                defaultSource: .keystore,
+                availableCryptoTypes: CryptoType.allCases,
+                defaultCryptoType: .sr25519
+            )
+        )
+
+        XCTAssertEqual(presenter.metadata?.availableSources, [.mnemonic])
+        XCTAssertEqual(presenter.metadata?.defaultSource, .mnemonic)
+        XCTAssertEqual(presenter.metadata?.availableCryptoTypes, [.ed25519])
+        XCTAssertEqual(presenter.selectedSourceType, .mnemonic)
+        XCTAssertEqual(presenter.selectedCryptoType, .ed25519)
+        XCTAssertEqual(sourceSelectionEnabled, false)
+        XCTAssertEqual(shownChainType, .universal, "no Substrate derivation path or crypto type fields")
+        XCTAssertEqual(uniqueChain?.text, "Entire wallet")
+        XCTAssertNil(uniqueChain?.icon)
+    }
+
+    func testNetworkIssueForSolanaOffersOnlyTheWalletPhraseImport() {
+        for chain in [
+            UniversalWalletRegistry.solanaMainnetChainModel,
+            UniversalWalletRegistry.bitcoinMainnetChainModel,
+            UniversalWalletRegistry.tairaChainModel
+        ] {
+            XCTAssertEqual(
+                NetworkIssuesNotificationPresenter.missingAccountOptions(for: chain, unused: false),
+                [.import, .skip],
+                chain.name
+            )
+        }
+        XCTAssertEqual(
+            NetworkIssuesNotificationPresenter.missingAccountOptions(
+                for: ChainAccountRecordsFixture.chain(id: ChainAccountRecordsFixture.kusamaChainId, prefix: 2),
+                unused: true
+            ),
+            [.create, .import]
+        )
+    }
+
     func testTairaImportMetadataAllowsMnemonicEd25519Only() {
         let wallet = AccountGenerator.generateMetaAccount()
         let presenter = AccountImportPresenter(

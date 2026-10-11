@@ -154,7 +154,10 @@ private extension AccountImportPresenter {
             return false
         }
 
+        // Bitcoin, Solana and Taira come from the wallet's own recovery phrase
+        // (`UniversalRootRecoveryOperation`): no raw seed, JSON or derivation options.
         return isDedicatedBitcoinChainFlow ||
+            UniversalWalletRegistry.solanaNetwork(for: model.chain.chainId) != nil ||
             UniversalWalletChainAccountSupport.chainId(
                 model.chain.chainId,
                 matches: UniversalWalletRegistry.taira.chainId
@@ -163,6 +166,7 @@ private extension AccountImportPresenter {
 
     var dedicatedUniversalCryptoType: CryptoType {
         guard case let .chain(model) = flow,
+              UniversalWalletRegistry.solanaNetwork(for: model.chain.chainId) != nil ||
               UniversalWalletChainAccountSupport.chainId(
                   model.chain.chainId,
                   matches: UniversalWalletRegistry.taira.chainId
@@ -754,7 +758,11 @@ extension AccountImportPresenter: AccountImportPresenterProtocol {
         }
         if case let .chain(model) = flow {
             let viewModel = UniqueChainViewModel(
-                text: isDedicatedUniversalChainFlow ? "Entire wallet" : model.chain.name,
+                text: isDedicatedUniversalChainFlow
+                    ? R.string.localizable.universalImportEntireWallet(
+                        preferredLanguages: localizationManager?.selectedLocale.rLanguages
+                    )
+                    : model.chain.name,
                 icon: isDedicatedUniversalChainFlow
                     ? nil
                     : model.chain.icon.map { RemoteImageViewModel(url: $0) }

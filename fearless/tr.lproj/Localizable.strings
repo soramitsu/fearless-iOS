@@ -1280,3 +1280,6 @@ ait olduğundan emin olun.";
 "universal.recovery.mismatch.message" = "Bu kurtarma ifadesi bu cüzdanı yeniden oluşturmuyor. Hiçbir hesap veya anahtar değiştirilmedi.";
 "universal.recovery.different.phrase.title" = "Farklı bir kurtarma ifadesi algılandı";
 "universal.recovery.different.phrase.message" = "Bu cüzdanda farklı bir kurtarma ifadesinden gelen bir Bitcoin veya Taira hesabı zaten var. Fonları gizleyebileceği için değiştirilmedi.";
+
+/* Import of Bitcoin, Solana or Taira: the wallet's own phrase restores the whole wallet. */
+"universal.import.entire.wallet" = "Cüzdanın tamamı";

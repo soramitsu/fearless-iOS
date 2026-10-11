@@ -1328,3 +1328,6 @@ belongs to the right network";
 "universal.recovery.mismatch.message" = "That recovery phrase does not recreate this wallet. No accounts or keys were changed.";
 "universal.recovery.different.phrase.title" = "Different recovery phrase detected";
 "universal.recovery.different.phrase.message" = "This wallet already contains a Bitcoin or Taira account from a different recovery phrase. It was not replaced because doing so could hide funds.";
+
+/* Import of Bitcoin, Solana or Taira: the wallet's own phrase restores the whole wallet. */
+"universal.import.entire.wallet" = "Entire wallet";

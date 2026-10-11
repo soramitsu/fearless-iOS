@@ -1323,3 +1323,6 @@ Euro cash";
 "universal.recovery.mismatch.message" = "Эта фраза восстановления не воссоздаёт этот кошелёк. Аккаунты и ключи не изменены.";
 "universal.recovery.different.phrase.title" = "Обнаружена другая фраза восстановления";
 "universal.recovery.different.phrase.message" = "В этом кошельке уже есть аккаунт Bitcoin или Taira из другой фразы восстановления. Он не заменён, потому что это могло бы скрыть средства.";
+
+/* Import of Bitcoin, Solana or Taira: the wallet's own phrase restores the whole wallet. */
+"universal.import.entire.wallet" = "Весь кошелёк";

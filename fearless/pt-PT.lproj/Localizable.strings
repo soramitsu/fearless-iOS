@@ -1239,3 +1239,6 @@ pertence à rede certa";
 "universal.recovery.mismatch.message" = "Essa frase de recuperação não recria esta carteira. Nenhuma conta ou chave foi alterada.";
 "universal.recovery.different.phrase.title" = "Detetada outra frase de recuperação";
 "universal.recovery.different.phrase.message" = "Esta carteira já contém uma conta Bitcoin ou Taira de outra frase de recuperação. Não foi substituída porque isso poderia ocultar fundos.";
+
+/* Import of Bitcoin, Solana or Taira: the wallet's own phrase restores the whole wallet. */
+"universal.import.entire.wallet" = "Carteira completa";

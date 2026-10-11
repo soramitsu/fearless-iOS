@@ -1315,3 +1315,6 @@
 "universal.recovery.mismatch.message" = "その復元フレーズではこのウォレットを再現できません。アカウントや鍵は変更されていません。";
 "universal.recovery.different.phrase.title" = "別の復元フレーズが検出されました";
 "universal.recovery.different.phrase.message" = "このウォレットには別の復元フレーズから作られた Bitcoin または Taira のアカウントがすでにあります。置き換えると資金が見えなくなるおそれがあるため、置き換えていません。";
+
+/* Import of Bitcoin, Solana or Taira: the wallet's own phrase restores the whole wallet. */
+"universal.import.entire.wallet" = "ウォレット全体";
