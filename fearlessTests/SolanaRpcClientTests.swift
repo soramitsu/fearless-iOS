@@ -1,5 +1,5 @@
-import XCTest
 @testable import fearless
+import XCTest
 
 final class SolanaRpcClientTests: XCTestCase {
     func testPostsValidatedJSONRPCRequestsToConfiguredSolanaRPCEndpoints() async throws {
@@ -452,7 +452,22 @@ final class SolanaRpcClientTests: XCTestCase {
         } catch {}
     }
 
-    func testMainnetNodesAreTheProviderThenPublicJSONRPCNeverTheIndexer() throws {
+    func testConcurrentRequestsThroughOneClientGetDistinctIds() async throws {
+        let transport = EchoingHeightTransport()
+        let client = try SolanaRpcClient(transport: transport, defaultRPCURL: Self.devnetRPC)
+
+        let heights = try await withThrowingTaskGroup(of: Int64.self) { group in
+            for _ in 0 ..< 64 {
+                group.addTask { try await client.blockHeight(commitment: .confirmed) }
+            }
+            return try await group.reduce(into: [Int64]()) { $0.append($1) }
+        }
+
+        XCTAssertEqual(heights.count, 64)
+        XCTAssertEqual(Set(transport.ids).count, 64, "Every request carries its own id, so every reply matches")
+    }
+
+    func testMainnetNodesAreTheProviderThenPublicJSONRPCNeverTheIndexer() {
         let mainnet = UniversalWalletRegistry.solanaMainnetChainModel
         let provider = "https://solana-mainnet.example-provider.com/v2/key123"
 
@@ -507,7 +522,7 @@ final class SolanaRpcClientTests: XCTestCase {
     }
 
     func testUserSelectedNodeIsAskedFirst() throws {
-        let selected = ChainNodeModel(url: URL(string: Self.publicNode)!, name: "publicnode", apikey: nil)
+        let selected = try ChainNodeModel(url: XCTUnwrap(URL(string: Self.publicNode)), name: "publicnode", apikey: nil)
         let mainnet = UniversalWalletRegistry.solanaMainnetChainModel.replacingSelectedNode(selected)
 
         XCTAssertEqual(
@@ -532,6 +547,31 @@ final class SolanaRpcClientTests: XCTestCase {
         }
     }
 
+    /// Answers getBlockHeight with the request's own id, from any thread.
+    private final class EchoingHeightTransport: UniversalWalletHTTPTransport {
+        private let lock = NSLock()
+        private var seenIds: [Int] = []
+
+        var ids: [Int] {
+            lock.lock()
+            defer { lock.unlock() }
+            return seenIds
+        }
+
+        func perform(_ request: URLRequest) async throws -> Data {
+            let body = try XCTUnwrap(request.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+            let id = try XCTUnwrap(body["id"] as? Int)
+            record(id)
+            return SolanaRpcClientTests.rpcResponse(id: id, result: "\(id)")
+        }
+
+        private func record(_ id: Int) {
+            lock.lock()
+            seenIds.append(id)
+            lock.unlock()
+        }
+    }
+
     /// Answers each JSON-RPC request by node URL and method, echoing the request id.
     private final class RoutedSolanaTransport: UniversalWalletHTTPTransport {
         enum Answer {
@@ -549,7 +589,7 @@ final class SolanaRpcClientTests: XCTestCase {
 
         func perform(_ request: URLRequest) async throws -> Data {
             let url = request.url?.absoluteString ?? ""
-            let body = (try request.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] }) ?? [:]
+            let body = try (request.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] }) ?? [:]
             urls.append(url)
             bodies.append(body)
             let id = body["id"] as? Int ?? 0

@@ -1,11 +1,11 @@
 # Local-chain send tests
 
-`SendLocalChainE2ETests` and `BitcoinLocalChainE2ETests` (both in
+`SendLocalChainE2ETests`, `BitcoinLocalChainE2ETests` and `SolanaLocalChainE2ETests` (all in
 `fearlessTests/Modules/WalletSend/SendDependencyGateTests.swift`) drive the app's real Bitcoin
 and Solana transfer services against private local chains. The chains hold no value, and every
 request is confined to `127.0.0.1`: the Bitcoin indexer transport refuses any URL other than
 the two testnet Esplora bases it rewrites (mempool.space and blockstream.info, each onto its
-own simulated service on the shim), and the Solana RPC URL must be a loopback `http` address.
+own simulated service on the shim), and every Solana RPC URL must be a loopback `http` address.
 Nothing here can broadcast to mainnet or testnet.
 
 ## Run
@@ -30,12 +30,21 @@ Build first (`build-for-testing`). The runner starts, on free loopback ports und
   and has test controls: `/regtest/faults` (429/5xx, dropped connections, a broadcast the node
   accepts whose reply is lost), `/regtest/requests` (what each service was asked),
   `/regtest/reset` and `/regtest/address` (node-wallet addresses of every type);
-- `solana-test-validator` (`/opt/homebrew/bin`), funded through its faucet with
-  `requestAirdrop`.
+- `solana-test-validator` (`/opt/homebrew/bin`, Agave 4.3), funded through its faucet with
+  `requestAirdrop`, started with an SPL token written by
+  `scripts/local-chains/solana_spl_fixture.py`: a mint and a token account (1,000 tokens, 6
+  decimals) held by `HAgk14…`, the Solana address of the BIP39 test phrase "abandon … about",
+  loaded as genesis accounts in the SPL Token program's own layout;
+- `scripts/local-chains/solana_rpc_proxy.py` in front of the validator, serving it as two RPC
+  nodes (`/svc/a-primary`, `/svc/b-secondary`) with test controls: `/proxy/faults` (HTTP
+  403/429/5xx, publicnode's "Request blocked", a dropped connection before forwarding, and a
+  forwarded transaction whose reply is lost or turned into a 502), `/proxy/requests` and
+  `/proxy/reset`.
 
-It passes the endpoints as `TEST_RUNNER_FEARLESS_E2E_ESPLORA_URL` and
-`TEST_RUNNER_FEARLESS_E2E_SOLANA_RPC_URL`, runs only the local-chain suite, and stops every
-process on exit. Without those variables the suite skips, so the regular test run never needs
+It passes the endpoints as `TEST_RUNNER_FEARLESS_E2E_ESPLORA_URL`,
+`TEST_RUNNER_FEARLESS_E2E_SOLANA_RPC_URL`, `TEST_RUNNER_FEARLESS_E2E_SOLANA_PROXY_URL`,
+`TEST_RUNNER_FEARLESS_E2E_SOLANA_SPL_MINT` and `TEST_RUNNER_FEARLESS_E2E_SOLANA_SPL_SOURCE`, runs
+only the local-chain suites, and stops every process on exit. Without those variables the suite skips, so the regular test run never needs
 local chains.
 
 The wallet's Bitcoin code knows mainnet and testnet. Regtest shares testnet's BIP84 coin type
@@ -67,7 +76,25 @@ maps `tb1...` addresses onto regtest `bcrt1...` scripts. The signed bytes are id
   lamports and the sender pays the amount plus exactly the quoted fee.
 - Solana, vetoed: `submit` throws `solanaSendPaused`; no new signature for the sender and an
   unchanged balance.
+- Solana priority fee (`SolanaLocalChainE2ETests`): the validator charges exactly the quoted
+  5,002 lamports (base fee plus the ComputeBudget priority fee), and the app's own JSON-RPC
+  balance reader shows the new balance.
+- Solana rent: amounts below the validator's own rent-exempt minimum for a new account, and
+  transfers that would leave the sender between zero and that minimum, are refused before
+  signing; "Max" empties the account and is accepted.
+- SPL token: the first transfer to a wallet without a token account opens it and charges the
+  quoted network fee, priority fee and the account's rent exactly; the second pays no rent; the
+  token amounts move exactly. Sending tokens to a token account, or SOL to a token account, is
+  refused with no new signature.
+- Lost reply: one node forwards the transaction and the reply is lost, the other answers 502;
+  the signature status settles it as sent, with one payment.
+- Unreachable broadcast: no node takes it; "status unknown", a second Confirm signs and sends
+  nothing, and Retry sends the same transaction, which lands once. Waiting instead until the
+  blockhash expires (about 150 s on the test validator) lets the next transfer go ahead, and
+  only it is paid.
+- Failover: with the first node rate limiting everything, one request finds out and reads and
+  the broadcast go to the second node; with the first node blocking token lookups, token
+  balances come from the second.
 
-The Solana balance check in these tests reads `getBalance` from the validator in place of the
-indexer, which only serves public clusters; transfers still use the app's own RPC client,
-transaction builder, signer, simulation and broadcast.
+Every Solana transfer in these tests uses the app's own RPC client and failover, balance
+reader, recipient checks, builder, signer, simulation, pending-broadcast record and broadcast.

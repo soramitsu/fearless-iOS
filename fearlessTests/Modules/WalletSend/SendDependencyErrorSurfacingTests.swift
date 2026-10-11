@@ -385,7 +385,7 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         }
     }
 
-    func testSolanaRefusalAtConfirmExplainsItAndRequotes() throws {
+    func testSolanaRefusalAtConfirmExplainsItAndRequotes() {
         let context = makeSolanaConfirmPresenter()
 
         context.presenter.didTransfer(result: .failure(SolanaTransferRefusal.recipientIsTokenAccount))

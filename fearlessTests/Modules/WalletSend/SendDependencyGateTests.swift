@@ -768,11 +768,11 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         try await validator.waitUntilConfirmed(signature)
 
         // 5,000 lamports per signature plus ceil(2,000 units x 1,000 micro-lamports) = 2.
-        XCTAssertEqual(quotedFee, BigUInt(5_002))
+        XCTAssertEqual(quotedFee, BigUInt(5002))
         let senderAfter = try await validator.balance(of: context.address)
         let recipientAfter = try await validator.balance(of: recipient)
         XCTAssertEqual(recipientAfter, 10_000_000)
-        XCTAssertEqual(senderAfter, 2_000_000_000 - 10_000_000 - 5_002)
+        XCTAssertEqual(senderAfter, 2_000_000_000 - 10_000_000 - 5002)
         // The balance the wallet shows comes from the same node, not from the SORA indexer.
         let shown = try await SolanaRpcBalanceSync(rpcClient: context.client).balances(
             wallet: context.address,
@@ -789,13 +789,13 @@ final class SolanaLocalChainE2ETests: XCTestCase {
 
         await assertRefusal(.amountBelowNewAccountMinimum(minimumLamports: minimum)) {
             _ = try await context.service.submit(
-                transfer: Self.transfer(lamports: minimum - 1, recipient: try Self.freshAddress(), chain: context.chain)
+                transfer: Self.transfer(lamports: minimum - 1, recipient: Self.freshAddress(), chain: context.chain)
             )
         }
-        let fee: Int64 = 5_002
+        let fee: Int64 = 5002
         await assertRefusal(.remainderBelowAccountMinimum(minimumLamports: minimum)) {
             _ = try await context.service.submit(
-                transfer: Self.transfer(lamports: 1_000_000_000 - fee - 1_000, recipient: try Self.freshAddress(), chain: context.chain)
+                transfer: Self.transfer(lamports: 1_000_000_000 - fee - 1000, recipient: Self.freshAddress(), chain: context.chain)
             )
         }
 
@@ -852,7 +852,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         try await validator.waitUntilConfirmed(firstSignature)
 
         // Network fee, ceil(100,000 units x 1,000 micro-lamports) = 100, and the new account's rent.
-        XCTAssertEqual(firstFee, BigUInt(UInt64(5_000 + 100 + rent)))
+        XCTAssertEqual(firstFee, BigUInt(UInt64(5000 + 100 + rent)))
         let recipientAfterFirst = try await validator.tokenBalance(of: recipientTokenAccount)
         let solAfterFirst = try await validator.balance(of: context.address)
         XCTAssertEqual(recipientAfterFirst, 1_250_000)
@@ -863,13 +863,13 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let secondSignature = try await context.service.submit(transfer: second)
         try await validator.waitUntilConfirmed(secondSignature)
 
-        XCTAssertEqual(secondFee, BigUInt(5_000 + 40), "The account exists now: no rent, a smaller budget")
+        XCTAssertEqual(secondFee, BigUInt(5000 + 40), "The account exists now: no rent, a smaller budget")
         let recipientAfterSecond = try await validator.tokenBalance(of: recipientTokenAccount)
         let sourceAfter = try await validator.tokenBalance(of: source)
         let solAfterSecond = try await validator.balance(of: context.address)
         XCTAssertEqual(recipientAfterSecond, 1_500_000)
         XCTAssertEqual(sourceAfter, sourceBefore - 1_500_000)
-        XCTAssertEqual(solAfterSecond, solAfterFirst - 5_040)
+        XCTAssertEqual(solAfterSecond, solAfterFirst - 5040)
 
         // A token account is not a wallet: tokens or SOL sent there are refused before signing.
         let signaturesBefore = try await validator.signatureCount(for: context.address)
@@ -913,7 +913,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let remaining = try await validator.balance(of: context.address)
         let signatures = try await validator.signatureCount(for: context.address)
         XCTAssertEqual(received, 20_000_000)
-        XCTAssertEqual(remaining, 1_000_000_000 - 20_000_000 - 5_002)
+        XCTAssertEqual(remaining, 1_000_000_000 - 20_000_000 - 5002)
         XCTAssertEqual(signatures, 2, "The airdrop and one transfer")
         XCTAssertNil(context.store.pending(for: context.scope))
     }
@@ -1031,10 +1031,10 @@ final class SolanaLocalChainE2ETests: XCTestCase {
 
         let received = try await validator.balance(of: recipient)
         XCTAssertEqual(received, 50_000_000)
-        XCTAssertEqual(shown.nativeBalance.amount, String(1_000_000_000 - 50_000_000 - 5_002))
+        XCTAssertEqual(shown.nativeBalance.amount, String(1_000_000_000 - 50_000_000 - 5002))
         let requests = try await proxy.requests()
         // Status lookups ask every node on purpose; everything else stopped at the first "no".
-        let statusLookups: Set<String> = ["getBlockHeight", "getSignatureStatuses"]
+        let statusLookups: Set = ["getBlockHeight", "getSignatureStatuses"]
         XCTAssertEqual(requests["a-primary"]?.filter { !statusLookups.contains($0) }.count, 1)
         XCTAssertTrue(requests["b-secondary"]?.contains("sendTransaction") == true)
     }
@@ -1073,7 +1073,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let client = try SolanaFailoverRpcClient(endpoints: endpoints, health: UniversalWalletEndpointHealth())
         let suite = "SolanaLocalChainE2ETests.\(UUID().uuidString)"
         stores.append(suite)
-        let store = SolanaPendingBroadcastStore(userDefaults: try XCTUnwrap(UserDefaults(suiteName: suite)), logger: nil)
+        let store = try SolanaPendingBroadcastStore(userDefaults: XCTUnwrap(UserDefaults(suiteName: suite)), logger: nil)
         let service = try SolanaTransferService(
             wallet: wallet,
             chain: chain,
@@ -1665,7 +1665,7 @@ private struct LocalRegtestEsplora {
         let _: [String: String] = try await request(
             "regtest/faults",
             method: "POST",
-            body: try JSONSerialization.data(withJSONObject: fault)
+            body: JSONSerialization.data(withJSONObject: fault)
         )
     }
 
@@ -1693,7 +1693,7 @@ private struct LocalRegtestEsplora {
         var request = URLRequest(url: baseURL.appendingPathComponent("tx"))
         request.httpMethod = "POST"
         request.httpBody = Data(txHex.utf8)
-        return String(decoding: try await URLSessionUniversalWalletHTTPTransport().perform(request), as: UTF8.self)
+        return try String(decoding: await URLSessionUniversalWalletHTTPTransport().perform(request), as: UTF8.self)
     }
 
     func isKnown(_ txid: String) async -> Bool {

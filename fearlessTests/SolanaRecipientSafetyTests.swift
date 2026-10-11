@@ -1,7 +1,7 @@
 import BigInt
+@testable import fearless
 import SSFModels
 import XCTest
-@testable import fearless
 
 /// IOSUX-4: a Solana transfer never sends funds where nobody can spend them (S1), says why
 /// before signing when the network's rent rules would refuse it (S2), and never pays twice
@@ -82,7 +82,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         }
     }
 
-    func testProgramRecipientRejected() async throws {
+    func testProgramRecipientRejected() async {
         let rpc = ScriptedSolanaRpc()
         let program = SolanaTransferTransactionBuilder.associatedTokenProgramAddress
         rpc.accounts[program] = SolanaAccountInfo(
@@ -233,12 +233,12 @@ final class SolanaRecipientSafetyTests: XCTestCase {
     func testRentRulesAtTheirBoundaries() throws {
         let rules = SolanaRentRules(rentExemptMinimumLamports: 890_880, recipientExists: false)
 
-        XCTAssertNoThrow(try SolanaSendService.checkRentRules(rules, lamports: 890_880, feeLamports: 5_000, senderBalance: 895_880))
-        XCTAssertNoThrow(try SolanaSendService.checkRentRules(rules, lamports: 890_880, feeLamports: 5_000, senderBalance: 1_786_760))
-        XCTAssertThrowsError(try SolanaSendService.checkRentRules(rules, lamports: 890_880, feeLamports: 5_000, senderBalance: 1_786_759)) {
+        XCTAssertNoThrow(try SolanaSendService.checkRentRules(rules, lamports: 890_880, feeLamports: 5000, senderBalance: 895_880))
+        XCTAssertNoThrow(try SolanaSendService.checkRentRules(rules, lamports: 890_880, feeLamports: 5000, senderBalance: 1_786_760))
+        XCTAssertThrowsError(try SolanaSendService.checkRentRules(rules, lamports: 890_880, feeLamports: 5000, senderBalance: 1_786_759)) {
             XCTAssertEqual($0 as? SolanaTransferRefusal, .remainderBelowAccountMinimum(minimumLamports: 890_880))
         }
-        XCTAssertThrowsError(try SolanaSendService.checkRentRules(rules, lamports: 890_880, feeLamports: 5_000, senderBalance: 895_879)) {
+        XCTAssertThrowsError(try SolanaSendService.checkRentRules(rules, lamports: 890_880, feeLamports: 5000, senderBalance: 895_879)) {
             XCTAssertEqual($0 as? SolanaSendServiceError, .insufficientSolBalance)
         }
         XCTAssertThrowsError(try SolanaSendService.checkRentRules(rules, lamports: .max, feeLamports: .max, senderBalance: .max)) {
@@ -257,7 +257,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
 
         let outcome = try await makeBroadcaster(rpc: rpc, store: store).broadcast(
             signed,
-            lastValidBlockHeight: 1_000,
+            lastValidBlockHeight: 1000,
             scope: Self.scope,
             options: SolanaBroadcastOptions(),
             rpcURL: nil
@@ -271,13 +271,13 @@ final class SolanaRecipientSafetyTests: XCTestCase {
     func testExpiredBlockhashWithoutSignatureReportsNotSent() async throws {
         let rpc = ScriptedSolanaRpc()
         rpc.sendResults = [.failure(URLError(.networkConnectionLost))]
-        rpc.blockHeights = [900, 1_001]
+        rpc.blockHeights = [900, 1001]
         let store = Self.isolatedStore()
         let signed = try Self.signedTransfer()
 
         let outcome = try await makeBroadcaster(rpc: rpc, store: store).broadcast(
             signed,
-            lastValidBlockHeight: 1_000,
+            lastValidBlockHeight: 1000,
             scope: Self.scope,
             options: SolanaBroadcastOptions(),
             rpcURL: nil
@@ -326,7 +326,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
 
         let first = try await broadcaster.broadcast(
             signed,
-            lastValidBlockHeight: 1_000,
+            lastValidBlockHeight: 1000,
             scope: Self.scope,
             options: SolanaBroadcastOptions(),
             rpcURL: nil
@@ -364,7 +364,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         let store = Self.isolatedStore()
         let broadcaster = makeBroadcaster(rpc: rpc, store: store)
         let signed = try Self.signedTransfer()
-        _ = try await broadcaster.broadcast(signed, lastValidBlockHeight: 1_000, scope: Self.scope, options: SolanaBroadcastOptions(), rpcURL: nil)
+        _ = try await broadcaster.broadcast(signed, lastValidBlockHeight: 1000, scope: Self.scope, options: SolanaBroadcastOptions(), rpcURL: nil)
 
         rpc.statuses = [Self.confirmed]
         let retried = await broadcaster.retry(signature: signed.signatureBase58, scope: Self.scope, options: SolanaBroadcastOptions(), rpcURL: nil)
@@ -387,8 +387,8 @@ final class SolanaRecipientSafetyTests: XCTestCase {
             let store = Self.isolatedStore()
 
             let outcome = try await makeBroadcaster(rpc: rpc, store: store).broadcast(
-                try Self.signedTransfer(),
-                lastValidBlockHeight: 1_000,
+                Self.signedTransfer(),
+                lastValidBlockHeight: 1000,
                 scope: Self.scope,
                 options: SolanaBroadcastOptions(),
                 rpcURL: nil
@@ -405,8 +405,8 @@ final class SolanaRecipientSafetyTests: XCTestCase {
 
         do {
             _ = try await makeBroadcaster(rpc: rpc, store: UnwritableSolanaPendingStore()).broadcast(
-                try Self.signedTransfer(),
-                lastValidBlockHeight: 1_000,
+                Self.signedTransfer(),
+                lastValidBlockHeight: 1000,
                 scope: Self.scope,
                 options: SolanaBroadcastOptions(),
                 rpcURL: nil
@@ -424,14 +424,14 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         let broadcaster = makeBroadcaster(rpc: rpc, store: store)
         let signed = try Self.signedTransfer()
 
-        let outcome = try await broadcaster.broadcast(signed, lastValidBlockHeight: 1_000, scope: Self.scope, options: SolanaBroadcastOptions(), rpcURL: nil)
+        let outcome = try await broadcaster.broadcast(signed, lastValidBlockHeight: 1000, scope: Self.scope, options: SolanaBroadcastOptions(), rpcURL: nil)
         XCTAssertEqual(outcome, .sent(signature: signed.signatureBase58, confirmed: false))
         XCTAssertEqual(store.pending(for: Self.scope)?.reportedAsSent, true)
 
         let stillPending = await broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
         XCTAssertEqual(stillPending, .unresolved(signature: signed.signatureBase58))
 
-        rpc.blockHeights = [1_001]
+        rpc.blockHeights = [1001]
         let expired = await broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
         XCTAssertEqual(expired, .notSentAfterAll(signature: signed.signatureBase58), "The user is told it did not go through")
         let cleared = await broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
@@ -444,7 +444,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         let store = Self.isolatedStore()
         let broadcaster = makeBroadcaster(rpc: rpc, store: store)
         let signed = try Self.signedTransfer()
-        _ = try await broadcaster.broadcast(signed, lastValidBlockHeight: 1_000, scope: Self.scope, options: SolanaBroadcastOptions(), rpcURL: nil)
+        _ = try await broadcaster.broadcast(signed, lastValidBlockHeight: 1000, scope: Self.scope, options: SolanaBroadcastOptions(), rpcURL: nil)
 
         rpc.statuses = [Self.confirmed]
         let state = await broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
@@ -460,7 +460,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
 
         let outcome = try await makeBroadcaster(rpc: rpc, store: Self.isolatedStore()).broadcast(
             signed,
-            lastValidBlockHeight: 1_000,
+            lastValidBlockHeight: 1000,
             scope: Self.scope,
             options: SolanaBroadcastOptions(),
             rpcURL: nil
@@ -475,7 +475,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         let store = Self.isolatedStore()
         let broadcaster = makeBroadcaster(rpc: rpc, store: store)
         let signed = try Self.signedTransfer()
-        _ = try await broadcaster.broadcast(signed, lastValidBlockHeight: 1_000, scope: Self.scope, options: SolanaBroadcastOptions(), rpcURL: nil)
+        _ = try await broadcaster.broadcast(signed, lastValidBlockHeight: 1000, scope: Self.scope, options: SolanaBroadcastOptions(), rpcURL: nil)
 
         rpc.lookupError = URLError(.notConnectedToInternet)
         let state = await broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
@@ -495,7 +495,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
             chainId: Self.scope.chainId,
             signature: signed.signatureBase58,
             transactionBase64: signed.signedTransactionBase64,
-            lastValidBlockHeight: 1_000,
+            lastValidBlockHeight: 1000,
             createdAt: Date(timeIntervalSince1970: 1_760_000_000),
             reportedAsSent: false
         )
@@ -515,7 +515,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         XCTAssertEqual(restarted.pending(for: Self.scope), record)
         restarted.clear(signature: record.signature, for: Self.scope)
         XCTAssertNil(restarted.pending(for: Self.scope))
-        XCTAssertFalse(String(decoding: try JSONEncoder().encode(record), as: UTF8.self).contains(Self.mnemonic))
+        XCTAssertFalse(try String(decoding: JSONEncoder().encode(record), as: UTF8.self).contains(Self.mnemonic))
     }
 
     func testUnreadablePendingRecordIsSetAsideNotLockingSolanaForever() throws {
@@ -586,10 +586,10 @@ final class SolanaRecipientSafetyTests: XCTestCase {
     private static func signedTransfer() throws -> SignedSolanaTransaction {
         let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(
             senderAddress: referenceWallet,
-            recipientAddress: try address(index: 16),
+            recipientAddress: address(index: 16),
             lamports: 1_000_000,
             recentBlockhash: "7GjNiPun3AzEazTZoFEjZgcBMeuaXdpjHq2raZTmTrfs",
-            computeBudget: SolanaComputeBudget(unitLimit: 2_000, unitPriceMicroLamports: 1_000)
+            computeBudget: SolanaComputeBudget(unitLimit: 2000, unitPriceMicroLamports: 1000)
         )
         return try SolanaTransactionSigner.signSerializedTransaction(
             mnemonic: mnemonic,
@@ -692,12 +692,12 @@ final class SolanaRecipientSafetyTests: XCTestCase {
 /// A Solana cluster the test scripts: accounts, rent, fee, broadcast replies, block heights
 /// and signature statuses. It records every method it is asked, in order.
 final class ScriptedSolanaRpc: SolanaRpcClientProtocol {
-    static let feeLamports: Int64 = 5_000
+    static let feeLamports: Int64 = 5000
 
     var accounts: [String: SolanaAccountInfo] = [:]
     var emptyAccountRent: Int64 = 890_880
     var tokenAccountRent: Int64 = 2_039_280
-    var lastValidBlockHeight: Int64 = 1_000
+    var lastValidBlockHeight: Int64 = 1000
     /// Consumed one per call; the last value repeats. Defaults to a height below expiry.
     var blockHeights: [Int64] = [900]
     /// Consumed one per lookup; the last value repeats. Defaults to "not seen".
@@ -817,7 +817,7 @@ final class ScriptedSolanaRpc: SolanaRpcClientProtocol {
 
     func recentPrioritizationFees(accounts _: [String], rpcURL _: String?) async throws -> [Int64] {
         methods.append("getRecentPrioritizationFees")
-        return [0, 0, 2_000]
+        return [0, 0, 2000]
     }
 }
 

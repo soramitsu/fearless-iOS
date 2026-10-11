@@ -40,7 +40,10 @@ protocol SolanaRpcClientProtocol {
 final class SolanaRpcClient: SolanaRpcClientProtocol {
     private let transport: UniversalWalletHTTPTransport
     private let defaultRPCURL: String
+    /// One client serves every screen's requests at once (the failover client and the app's
+    /// mainnet balance reader are shared), so ids are handed out under a lock.
     private var nextId: Int64 = 1
+    private let idLock = NSLock()
 
     init(
         transport: UniversalWalletHTTPTransport = URLSessionUniversalWalletHTTPTransport(),
@@ -71,7 +74,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         try await request(
             method: "getFeeForMessage",
             params: [
-                try SolanaRpcRoutes.normalizeTransactionBase64(messageBase64),
+                SolanaRpcRoutes.normalizeTransactionBase64(messageBase64),
                 ["commitment": commitment.rawValue]
             ],
             rpcURL: rpcURL,
@@ -87,7 +90,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         try await request(
             method: "getMinimumBalanceForRentExemption",
             params: [
-                try SolanaRpcRoutes.normalizeDataLength(dataLength),
+                SolanaRpcRoutes.normalizeDataLength(dataLength),
                 ["commitment": commitment.rawValue]
             ],
             rpcURL: rpcURL
@@ -104,7 +107,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         try await request(
             method: "getAccountInfo",
             params: [
-                try SolanaRpcRoutes.normalizePublicKey(address),
+                SolanaRpcRoutes.normalizePublicKey(address),
                 [
                     "commitment": commitment.rawValue,
                     "encoding": "base64"
@@ -127,7 +130,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         return try await request(
             method: "simulateTransaction",
             params: [
-                try SolanaRpcRoutes.normalizeTransactionBase64(transactionBase64),
+                SolanaRpcRoutes.normalizeTransactionBase64(transactionBase64),
                 [
                     "commitment": options.commitment.rawValue,
                     "encoding": "base64",
@@ -161,7 +164,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         return try await request(
             method: "sendTransaction",
             params: [
-                try SolanaRpcRoutes.normalizeTransactionBase64(transactionBase64),
+                SolanaRpcRoutes.normalizeTransactionBase64(transactionBase64),
                 rpcOptions
             ],
             rpcURL: rpcURL,
@@ -177,7 +180,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         try await request(
             method: "getAccountInfo",
             params: [
-                try SolanaRpcRoutes.normalizePublicKey(address),
+                SolanaRpcRoutes.normalizePublicKey(address),
                 [
                     "commitment": commitment.rawValue,
                     "encoding": "base64",
@@ -198,7 +201,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         try await request(
             method: "getBalance",
             params: [
-                try SolanaRpcRoutes.normalizePublicKey(address),
+                SolanaRpcRoutes.normalizePublicKey(address),
                 ["commitment": commitment.rawValue]
             ],
             rpcURL: rpcURL
@@ -222,7 +225,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
             method: "getTokenAccountsByOwner",
             params: [
                 normalizedOwner,
-                ["programId": try SolanaRpcRoutes.normalizePublicKey(programId)],
+                ["programId": SolanaRpcRoutes.normalizePublicKey(programId)],
                 [
                     "commitment": commitment.rawValue,
                     "encoding": "jsonParsed"
@@ -304,8 +307,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         rpcURL: String?,
         normalize: (Any) throws -> T
     ) async throws -> T {
-        let id = nextId
-        nextId += 1
+        let id = makeRequestId()
         let url = try URL(string: SolanaRpcRoutes.normalizeRPCURL(rpcURL ?? defaultRPCURL)).orThrow(.invalidRPCURL)
         let body: [String: Any] = [
             "id": id,
@@ -349,13 +351,21 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         return try normalize(result)
     }
 
+    private func makeRequestId() -> Int64 {
+        idLock.lock()
+        defer { idLock.unlock() }
+        let id = nextId
+        nextId += 1
+        return id
+    }
+
     private func normalizeLatestBlockhashResponse(_ value: Any) throws -> SolanaLatestBlockhashResponse {
         guard let object = value as? [String: Any] else {
             throw SolanaRpcClientError.invalidBlockhashResponse
         }
-        return SolanaLatestBlockhashResponse(
-            context: try Self.normalizeContext(object["context"], error: .invalidBlockhashResponse),
-            value: try Self.normalizeLatestBlockhash(object["value"], error: .invalidBlockhashResponse)
+        return try SolanaLatestBlockhashResponse(
+            context: Self.normalizeContext(object["context"], error: .invalidBlockhashResponse),
+            value: Self.normalizeLatestBlockhash(object["value"], error: .invalidBlockhashResponse)
         )
     }
 
@@ -367,8 +377,8 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
             ? nil
             : try Self.requireUnsignedInt64(object["value"], error: .invalidFeeResponse)
 
-        return SolanaFeeForMessageResponse(
-            context: try Self.normalizeContext(object["context"], error: .invalidFeeResponse),
+        return try SolanaFeeForMessageResponse(
+            context: Self.normalizeContext(object["context"], error: .invalidFeeResponse),
             value: fee
         )
     }
@@ -399,8 +409,8 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
             errorJSON = nil
         }
 
-        return SolanaSimulationResponse(
-            context: try Self.normalizeContext(object["context"], error: .invalidSimulationResponse),
+        return try SolanaSimulationResponse(
+            context: Self.normalizeContext(object["context"], error: .invalidSimulationResponse),
             value: SolanaSimulationValue(
                 errorJSON: errorJSON,
                 logs: logs,
@@ -427,9 +437,9 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
             throw error
         }
 
-        return SolanaRpcContext(
+        return try SolanaRpcContext(
             apiVersion: object["apiVersion"] as? String,
-            slot: try requireUnsignedInt64(object["slot"], error: error)
+            slot: requireUnsignedInt64(object["slot"], error: error)
         )
     }
 
@@ -469,9 +479,9 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
             throw SolanaRpcClientError.invalidAccountInfoResponse
         }
 
-        return SolanaAccountInfo(
+        return try SolanaAccountInfo(
             owner: owner,
-            lamports: try Self.requireUnsignedInt64(account["lamports"], error: .invalidAccountInfoResponse),
+            lamports: Self.requireUnsignedInt64(account["lamports"], error: .invalidAccountInfoResponse),
             executable: executable
         )
     }
@@ -545,8 +555,8 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
                 errorJSON = nil
             }
 
-            return SolanaSignatureStatus(
-                slot: try requireUnsignedInt64(status["slot"], error: .invalidSignatureStatusResponse),
+            return try SolanaSignatureStatus(
+                slot: requireUnsignedInt64(status["slot"], error: .invalidSignatureStatusResponse),
                 confirmationStatus: confirmationStatus,
                 errorJSON: errorJSON
             )
@@ -560,9 +570,9 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
             throw error
         }
 
-        return SolanaLatestBlockhash(
+        return try SolanaLatestBlockhash(
             blockhash: blockhash,
-            lastValidBlockHeight: try requireUnsignedInt64(object["lastValidBlockHeight"], error: error)
+            lastValidBlockHeight: requireUnsignedInt64(object["lastValidBlockHeight"], error: error)
         )
     }
 

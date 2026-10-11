@@ -50,7 +50,7 @@ enum SolanaTransferTransactionBuilder {
         message.append(recipient)
         message.append(systemProgram)
         if !budgetInstructions.isEmpty {
-            message.append(try decodePublicKey(computeBudgetProgramAddress, error: .invalidSender))
+            try message.append(decodePublicKey(computeBudgetProgramAddress, error: .invalidSender))
         }
         message.append(blockhash)
         message.append(compactU16(budgetInstructions.count + 1))
@@ -111,8 +111,8 @@ enum SolanaTransferTransactionBuilder {
         let normalizedProgram = try normalizePublicKey(tokenProgram.programAddress, error: .invalidTokenProgram)
         let normalizedBlockhash = try normalizeRecentBlockhash(recentBlockhash)
         let normalizedExtras = try extraAccounts.map {
-            SolanaTokenTransferExtraAccount(
-                address: try normalizePublicKey($0.address, error: .invalidExtraAccount),
+            try SolanaTokenTransferExtraAccount(
+                address: normalizePublicKey($0.address, error: .invalidExtraAccount),
                 isWritable: $0.isWritable
             )
         }
@@ -152,9 +152,9 @@ enum SolanaTransferTransactionBuilder {
         var message = Data([1, 0, UInt8(2 + readonlyExtras.count)])
         message.append(compactU16(accountKeys.count))
         for accountKey in accountKeys {
-            message.append(try decodePublicKey(accountKey, error: .invalidExtraAccount))
+            try message.append(decodePublicKey(accountKey, error: .invalidExtraAccount))
         }
-        message.append(try decodePublicKey(normalizedBlockhash, error: .invalidRecentBlockhash))
+        try message.append(decodePublicKey(normalizedBlockhash, error: .invalidRecentBlockhash))
         message.append(compactU16(1))
         message.append(UInt8(accountIndex[normalizedProgram]!))
         message.append(compactU16(instructionAccounts.count))
@@ -252,9 +252,9 @@ enum SolanaTransferTransactionBuilder {
         var message = Data([1, 0, UInt8(readonlyAccounts.count)])
         message.append(compactU16(accountKeys.count))
         for accountKey in accountKeys {
-            message.append(try decodePublicKey(accountKey, error: .invalidAssociatedTokenAccount))
+            try message.append(decodePublicKey(accountKey, error: .invalidAssociatedTokenAccount))
         }
-        message.append(try decodePublicKey(normalizedBlockhash, error: .invalidRecentBlockhash))
+        try message.append(decodePublicKey(normalizedBlockhash, error: .invalidRecentBlockhash))
         message.append(compactU16(1))
         message.append(UInt8(accountIndex[normalizedAssociatedProgram]!))
         message.append(compactU16(instructionAccounts.count))
@@ -334,8 +334,8 @@ enum SolanaTransferTransactionBuilder {
         }
         let normalizedBlockhash = try normalizeRecentBlockhash(recentBlockhash)
         let normalizedExtras = try extraAccounts.map {
-            SolanaTokenTransferExtraAccount(
-                address: try normalizePublicKey($0.address, error: .invalidExtraAccount),
+            try SolanaTokenTransferExtraAccount(
+                address: normalizePublicKey($0.address, error: .invalidExtraAccount),
                 isWritable: $0.isWritable
             )
         }
@@ -433,9 +433,9 @@ enum SolanaTransferTransactionBuilder {
         var message = Data([1, 0, UInt8(unsignedReadonlyAccounts.count)])
         message.append(compactU16(accountKeys.count))
         for accountKey in accountKeys {
-            message.append(try decodePublicKey(accountKey, error: .invalidExtraAccount))
+            try message.append(decodePublicKey(accountKey, error: .invalidExtraAccount))
         }
-        message.append(try decodePublicKey(normalizedBlockhash, error: .invalidRecentBlockhash))
+        try message.append(decodePublicKey(normalizedBlockhash, error: .invalidRecentBlockhash))
         message.append(compactU16(instructions.count))
         for instruction in instructions {
             message.append(UInt8(accountIndex[instruction.programAddress]!))

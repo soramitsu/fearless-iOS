@@ -1,5 +1,5 @@
-import XCTest
 @testable import fearless
+import XCTest
 
 final class SolanaTransferTransactionBuilderTests: XCTestCase {
     func testBuildsCanonicalLegacySystemTransferTransactionEnvelope() throws {
@@ -222,7 +222,7 @@ final class SolanaTransferTransactionBuilderTests: XCTestCase {
             ownerAddress: Self.owner,
             sourceTokenAccount: Self.sourceTokenAccount,
             mintAddress: Self.mint,
-            rawAmount: 99_000,
+            rawAmount: 99000,
             decimals: 8,
             recentBlockhash: Self.blockhash,
             tokenProgram: .token2022,
@@ -266,7 +266,7 @@ final class SolanaTransferTransactionBuilderTests: XCTestCase {
             associatedDiscriminator: 1,
             tokenProgramIndex: 7,
             tokenAccountIndexes: [1, 5, 2, 0, 9, 3],
-            amount: 99_000,
+            amount: 99000,
             decimals: 8
         )
     }
@@ -279,7 +279,7 @@ final class SolanaTransferTransactionBuilderTests: XCTestCase {
             recipientAddress: Self.recipient,
             lamports: 123_456_789,
             recentBlockhash: Self.blockhash,
-            computeBudget: SolanaComputeBudget(unitLimit: 2_000, unitPriceMicroLamports: 1_000)
+            computeBudget: SolanaComputeBudget(unitLimit: 2000, unitPriceMicroLamports: 1000)
         )
         let parsed = try SolanaTransactionSigner.parseSerializedTransaction(unsigned.transaction)
 
@@ -309,7 +309,7 @@ final class SolanaTransferTransactionBuilderTests: XCTestCase {
             recipientAddress: Self.recipient,
             lamports: 1,
             recentBlockhash: Self.blockhash,
-            computeBudget: SolanaComputeBudget(unitLimit: 2_000, unitPriceMicroLamports: 0)
+            computeBudget: SolanaComputeBudget(unitLimit: 2000, unitPriceMicroLamports: 0)
         )
 
         XCTAssertEqual(try SolanaTransactionSigner.parseSerializedTransaction(unsigned.transaction).instructionCount, 2)
@@ -337,18 +337,18 @@ final class SolanaTransferTransactionBuilderTests: XCTestCase {
     }
 
     func testPriorityFeeIsRoundedUpToWholeLamports() {
-        XCTAssertEqual(SolanaComputeBudget(unitLimit: 2_000, unitPriceMicroLamports: 1_000).priorityFeeLamports, 2)
+        XCTAssertEqual(SolanaComputeBudget(unitLimit: 2000, unitPriceMicroLamports: 1000).priorityFeeLamports, 2)
         XCTAssertEqual(SolanaComputeBudget(unitLimit: 100_000, unitPriceMicroLamports: 2_000_000).priorityFeeLamports, 200_000)
         XCTAssertEqual(SolanaComputeBudget(unitLimit: 1, unitPriceMicroLamports: 1).priorityFeeLamports, 1)
-        XCTAssertEqual(SolanaComputeBudget(unitLimit: 2_000, unitPriceMicroLamports: 0).priorityFeeLamports, 0)
+        XCTAssertEqual(SolanaComputeBudget(unitLimit: 2000, unitPriceMicroLamports: 0).priorityFeeLamports, 0)
     }
 
     func testPriorityFeeFollowsRecentFeesWithinBounds() {
-        XCTAssertEqual(SolanaPriorityFeePolicy.unitPrice(recentFees: []), 1_000, "A quiet cluster still gets a price")
-        XCTAssertEqual(SolanaPriorityFeePolicy.unitPrice(recentFees: [0, 0, 0, 0]), 1_000)
-        XCTAssertEqual(SolanaPriorityFeePolicy.unitPrice(recentFees: Array(1 ... 100).map { Int64($0 * 1_000) }), 76_000)
+        XCTAssertEqual(SolanaPriorityFeePolicy.unitPrice(recentFees: []), 1000, "A quiet cluster still gets a price")
+        XCTAssertEqual(SolanaPriorityFeePolicy.unitPrice(recentFees: [0, 0, 0, 0]), 1000)
+        XCTAssertEqual(SolanaPriorityFeePolicy.unitPrice(recentFees: Array(1 ... 100).map { Int64($0 * 1000) }), 76000)
         XCTAssertEqual(SolanaPriorityFeePolicy.unitPrice(recentFees: [50_000_000]), 2_000_000, "A spike is capped")
-        XCTAssertEqual(SolanaPriorityFeePolicy.unitPrice(recentFees: [-5, 3_000]), 3_000)
+        XCTAssertEqual(SolanaPriorityFeePolicy.unitPrice(recentFees: [-5, 3000]), 3000)
         // The cap bounds the priority fee of the largest transfer at 0.0002 SOL.
         let largest = SolanaComputeBudget(
             unitLimit: SolanaPriorityFeePolicy.unitLimit(for: .tokenTransferOpeningAccount),
@@ -479,7 +479,7 @@ final class SolanaTransferTransactionBuilderTests: XCTestCase {
                 rawAmount: 1,
                 decimals: 6,
                 recentBlockhash: Self.blockhash,
-                extraAccounts: try (10 ..< 43).map { SolanaTokenTransferExtraAccount(address: try Self.deriveAddress($0)) }
+                extraAccounts: (10 ..< 43).map { try SolanaTokenTransferExtraAccount(address: Self.deriveAddress($0)) }
             )
         }
         assertTransferError(.invalidAssociatedTokenAccount) {
