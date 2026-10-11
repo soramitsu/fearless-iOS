@@ -124,12 +124,13 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
         XCTAssertEqual(hints.count, Set(hiddenRows.map(\.assetKey)).count)
         XCTAssertTrue(hiddenRows.allSatisfy { hints.contains($0.assetKey) })
 
-        // The six holdings, plus the Bitcoin account setup this wallet can add in place. Zero
-        // ranked assets were hidden by the 4.0.4 scan and stay out until funded.
+        // The six holdings, plus the Bitcoin and Solana account setup this wallet can add in
+        // place. Zero ranked assets were hidden by the 4.0.4 scan and stay out until funded.
         let bitcoin = try XCTUnwrap(scenario.asset("bitcoin:mainnet : BTC"))
+        let solana = try XCTUnwrap(scenario.asset("solana:mainnet : SOL"))
         XCTAssertEqual(
             Set(scenario.visibleIdentifiers()),
-            Set(scenario.fixture.balances.keys).union([bitcoin.identifier])
+            Set(scenario.fixture.balances.keys).union([bitcoin.identifier, solana.identifier])
         )
     }
 
@@ -161,7 +162,10 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
         let viewModel = build(scenario.accountInfos)
 
         let rows = viewModel.networkSections.flatMap(\.rows).map(\.chainAsset.identifier)
-        XCTAssertEqual(Set(rows), Set(scenario.fixture.balances.keys).union(["bitcoin:mainnet : BTC"]))
+        XCTAssertEqual(
+            Set(rows),
+            Set(scenario.fixture.balances.keys).union(["bitcoin:mainnet : BTC", "solana:mainnet : SOL"])
+        )
         XCTAssertFalse(viewModel.networkSections.contains { $0.networkName == "Taira Testnet" || $0.networkName == "Westend" })
         // The 4.0.4 zero-hides leave no bare network headers behind (audit ADD-1).
         XCTAssertEqual(viewModel.networkSections.filter(\.rows.isEmpty).map(\.networkName), [])
@@ -552,9 +556,10 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
             "the observer ran the migration"
         )
         let bitcoin = try XCTUnwrap(scenario.asset("bitcoin:mainnet : BTC"))
+        let solana = try XCTUnwrap(scenario.asset("solana:mainnet : SOL"))
         XCTAssertEqual(
             Set(scenario.visibleIdentifiers()),
-            Set(scenario.fixture.balances.keys).union([bitcoin.identifier])
+            Set(scenario.fixture.balances.keys).union([bitcoin.identifier, solana.identifier])
         )
     }
 
@@ -588,10 +593,11 @@ final class LegacyVisibilityMigrationV2Tests: XCTestCase {
         XCTAssertTrue(scenario.explicitPreferences().isEmpty)
         XCTAssertEqual(scenario.wallet.assetsVisibility, wallet.assetsVisibility)
         let bitcoin = try XCTUnwrap(scenario.asset("bitcoin:mainnet : BTC"))
+        let solana = try XCTUnwrap(scenario.asset("solana:mainnet : SOL"))
         XCTAssertEqual(
             Set(scenario.visibleIdentifiers()),
-            Set(fixture.balances.keys).union([bitcoin.identifier]),
-            "the six holdings and the Bitcoin setup row; nothing 4.0.4 hid at zero comes back"
+            Set(fixture.balances.keys).union([bitcoin.identifier, solana.identifier]),
+            "the six holdings and the Bitcoin and Solana setup rows; nothing 4.0.4 hid at zero comes back"
         )
         XCTAssertEqual(scenario.fundedCount, fixture.balances.count)
     }

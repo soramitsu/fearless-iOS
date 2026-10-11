@@ -738,13 +738,10 @@ final class CanonicalTokenGroupCatalogTests: XCTestCase {
         let testnets = PortfolioTestnetChainList.bundled
 
         XCTAssertEqual(list.entries.count, 18)
+        // The registry snapshot has no Solana row; Solana matches the network model the app
+        // merges in at runtime, like Bitcoin.
         for entry in list.entries {
             let matches = chainAssets.filter { $0.chain.chainId == entry.chainId && list.contains($0) }
-            guard entry.chainId != "solana:mainnet" else {
-                // The iOS registry snapshot has no Solana row; the app adds it at runtime.
-                XCTAssertTrue(matches.isEmpty)
-                continue
-            }
             XCTAssertEqual(matches.count, 1, "\(entry.symbol)@\(entry.network)")
             XCTAssertTrue(matches.allSatisfy { $0.isUtility && !testnets.isTestnet($0.chain) }, entry.network)
             XCTAssertNotNil(entry.accountFamily, entry.ecosystem)

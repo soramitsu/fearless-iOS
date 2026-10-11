@@ -234,6 +234,15 @@ final class PortfolioVisibilityContext {
         return chainIds
     }
 
+    /// The networks `gate` lets nobody send on right now: the compiled release
+    /// policy plus remembered remote vetoes, exactly what Send itself checks.
+    static func sendVetoedChainIds(gate: UniversalSendGate) -> Set<ChainModel.Id> {
+        sendVetoedChainIds(
+            bitcoinSendEnabled: gate.isEnabled(.bitcoin),
+            solanaSendEnabled: gate.isEnabled(.solana)
+        )
+    }
+
     /// Testnets are hidden by default, so their network headers are too,
     /// unless the user picked the testnet as the only network.
     func hidesNetworkByDefault(_ chain: ChainModel) -> Bool {

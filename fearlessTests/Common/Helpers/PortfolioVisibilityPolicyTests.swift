@@ -437,16 +437,26 @@ final class PortfolioVisibilityPolicyTests: XCTestCase {
         XCTAssertEqual(PortfolioVisibilityPolicy.placement(shown), .visible, "an explicit Show still lists it")
     }
 
-    /// IOSUX-2 (lane I1-send) adds `bitcoinSendEnabled` and `solanaSendEnabled` to the feature policy.
-    /// Until it is merged the portfolio has no switch to read, and `ChainAssetListAssembly` builds
-    /// the factory without one. When this fails, pass
-    /// `PortfolioVisibilityContext.sendVetoedChainIds(bitcoinSendEnabled:solanaSendEnabled:)` over
-    /// `MultiChainFeaturePolicy.current` as the factory's `sendVetoedChainIds` there and delete this test.
-    func testSendKillSwitchesAreNotYetAvailableToThePortfolio() {
-        let properties = Mirror(reflecting: MultiChainFeaturePolicy.current).children.compactMap(\.label)
+    /// `ChainAssetListAssembly` reads the vetoes from the same gate Send checks, so a network the
+    /// gate pauses loses its zero row and a network it allows keeps it.
+    func testSendVetoesFollowTheSendGate() {
+        let gate = { (bitcoin: Bool, solana: Bool) in
+            UniversalSendGate(policy: .production) {
+                FeatureToggleConfig(
+                    pendulumCaseEnabled: nil,
+                    nftEnabled: nil,
+                    bitcoinSendEnabled: bitcoin,
+                    solanaSendEnabled: solana
+                )
+            }
+        }
+        let bitcoinId = UniversalWalletRegistry.bitcoinMainnet.chainId
+        let solanaId = UniversalWalletRegistry.solanaMainnet.chainId
 
-        XCTAssertFalse(properties.contains("bitcoinSendEnabled"), "wire the send kill switches into the portfolio")
-        XCTAssertFalse(properties.contains("solanaSendEnabled"), "wire the send kill switches into the portfolio")
+        XCTAssertEqual(PortfolioVisibilityContext.sendVetoedChainIds(gate: gate(true, true)), [])
+        XCTAssertEqual(PortfolioVisibilityContext.sendVetoedChainIds(gate: gate(false, true)), [bitcoinId])
+        XCTAssertEqual(PortfolioVisibilityContext.sendVetoedChainIds(gate: gate(true, false)), [solanaId])
+        XCTAssertEqual(PortfolioVisibilityContext.sendVetoedChainIds(gate: gate(false, false)), [bitcoinId, solanaId])
     }
 
     func testPrimaryUtilityPrefersListedAssetThenNativeThenLowestId() throws {
@@ -488,15 +498,12 @@ final class PortfolioVisibilityPolicyTests: XCTestCase {
             let zeroDefaults: [ZeroDefaultCase]
         }
 
-        // The iOS portfolio has no Solana network model yet (audit ADD-3), so the shared SOL row is
-        // checked on a stand-in built from the root app-owned-chains entry. This fails as soon as the
-        // app ships the network; drop the stand-in then.
+        // The shared SOL row is checked on the app's own Solana network model (IOSUX-4), which
+        // `registryChains()` merges in with the other app-owned networks.
         let solanaChainId = UniversalWalletRegistry.solanaMainnet.chainId
-        XCTAssertFalse(try registryChains().contains { $0.chainId == solanaChainId })
-        let solana = makeChain(name: "Solana", chainId: solanaChainId)
-        _ = makeChainAsset(chain: solana, id: "SOL", symbol: "SOL", isUtility: true, isNative: true)
+        XCTAssertTrue(try registryChains().contains { $0.chainId == solanaChainId })
 
-        let chainAssets = try (registryChains() + [solana]).flatMap(\.chainAssets)
+        let chainAssets = try registryChains().flatMap(\.chainAssets)
         let zeroDefaults = PortfolioZeroDefaultList.bundled
         let testnets = PortfolioTestnetChainList.bundled
         let familyByEcosystem = ["substrate": "substrate", "evm": "evm", "ton": "ton", "bitcoin": "bitcoin", "solana": "solana", "iroha": "iroha"]

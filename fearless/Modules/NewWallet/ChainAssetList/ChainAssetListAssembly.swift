@@ -118,7 +118,8 @@ final class ChainAssetListAssembly {
         )
         let router = ChainAssetListRouter()
         let viewModelFactory = ChainAssetListViewModelFactory(
-            assetBalanceFormatterFactory: AssetBalanceFormatterFactory()
+            assetBalanceFormatterFactory: AssetBalanceFormatterFactory(),
+            sendVetoedChainIds: { PortfolioVisibilityContext.sendVetoedChainIds(gate: .production) }
         )
 
         let presenter = ChainAssetListPresenter(
