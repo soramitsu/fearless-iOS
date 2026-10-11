@@ -8,6 +8,19 @@ import SSFUtils
 #endif
 
 final class OklinkHistoryOperationFactory {
+    static func decodeResponse(_ data: Data?, response: URLResponse?) throws -> OklinkHistoryResponse {
+        guard let response = response as? HTTPURLResponse,
+              (200 ... 299).contains(response.statusCode) else {
+            throw OklinkHistoryError.invalidHTTPResponse
+        }
+        guard let data else {
+            throw SubqueryHistoryOperationFactoryError.incorrectInputData
+        }
+        let decoded = try JSONDecoder().decode(OklinkHistoryResponse.self, from: data)
+        _ = try decoded.validatedData()
+        return decoded
+    }
+
     private func createOperation(
         address: String,
         url: URL,
@@ -51,16 +64,7 @@ final class OklinkHistoryOperationFactory {
                 if let error {
                     return .failure(error)
                 }
-                guard let response = response as? HTTPURLResponse,
-                      (200 ... 299).contains(response.statusCode) else {
-                    throw OklinkHistoryError.invalidHTTPResponse
-                }
-                guard let data else {
-                    return .failure(SubqueryHistoryOperationFactoryError.incorrectInputData)
-                }
-                let decoded = try JSONDecoder().decode(OklinkHistoryResponse.self, from: data)
-                _ = try decoded.validatedData()
-                return .success(decoded)
+                return .success(try Self.decodeResponse(data, response: response))
             } catch {
                 return .failure(error)
             }

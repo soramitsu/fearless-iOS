@@ -1263,3 +1263,5 @@
 "portfolio.balance.update_failed" = "残高を更新できませんでした";
 "portfolio.balance.outdated" = "残高が古い可能性があります";
 "portfolio.balance.not_loaded" = "残高が読み込まれていません";
+
+"wallet.transaction.history.view.explorer" = "エクスプローラーで表示";

@@ -5,6 +5,8 @@ enum EtherscanHistoryError: Error, Equatable {
     case missingAPIKey
     case providerRejected
     case invalidHTTPResponse
+    case invalidCursor
+    case requestFailed
 }
 
 struct EtherscanHistoryResponse: Decodable {

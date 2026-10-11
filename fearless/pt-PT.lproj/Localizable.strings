@@ -1187,3 +1187,5 @@ pertence à rede certa";
 "portfolio.balance.update_failed" = "Falha ao atualizar os saldos";
 "portfolio.balance.outdated" = "Os saldos podem estar desatualizados";
 "portfolio.balance.not_loaded" = "Saldos não carregados";
+
+"wallet.transaction.history.view.explorer" = "Ver no explorador";

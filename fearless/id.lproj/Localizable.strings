@@ -1216,3 +1216,5 @@ akan muncul di sini";
 "portfolio.balance.update_failed" = "Gagal memperbarui saldo";
 "portfolio.balance.outdated" = "Saldo mungkin sudah tidak terkini";
 "portfolio.balance.not_loaded" = "Saldo belum dimuat";
+
+"wallet.transaction.history.view.explorer" = "Lihat di penjelajah blok";

@@ -1228,3 +1228,5 @@ ait olduğundan emin olun.";
 "portfolio.balance.update_failed" = "Bakiyeler güncellenemedi";
 "portfolio.balance.outdated" = "Bakiyeler güncel olmayabilir";
 "portfolio.balance.not_loaded" = "Bakiyeler yüklenmedi";
+
+"wallet.transaction.history.view.explorer" = "Blok gezgininde görüntüle";
