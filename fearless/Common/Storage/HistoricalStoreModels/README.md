@@ -78,6 +78,14 @@ entry and list the other blobs in `equivalentGitBlobs`.
   closed if the inferred mapping would drop anything outside `allowedDrops`.
   Failing closed never stops the app from opening: the unchanged store is set
   aside (`RetainedStoreSetAside`), so a later build can still migrate it.
+- User landings only add attributes (`allowedDrops` is empty), and every
+  landing hop runs the same per-hop integrity and wallet-count checks as the
+  lineage hops. The one same-named attribute whose definition changes,
+  `CDMetaAccount.hasBackup` from TestFlight 2.4.1.1–2.4.1.2 (optional, read
+  as `false` when empty, then required with default `NO`), is checked by its
+  own semantic snapshot instead. A User store holds wallet identity, so one
+  that fails closed is never moved: it stays in place, untouched, for guided
+  startup recovery.
 
 ## Commands
 

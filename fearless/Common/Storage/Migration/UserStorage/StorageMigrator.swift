@@ -220,6 +220,7 @@ final class UserStorageMigrator {
             visibilityRowCount: Int
         )
         case networkManagementFilters(IntegrityDigest)
+        case backupFlags(IntegrityDigest)
     }
 
     private static let resilientMetaAccountTransformableKeys = [
@@ -486,7 +487,12 @@ final class UserStorageMigrator {
             try keystoreMigrator.switchVersion()
             try settingsMigrator.switchVersion()
 
-            let mapping = try createMapping(from: currentModel, nextModel: nextModel)
+            let mapping = try createMapping(
+                from: currentModel,
+                sourceVersion: currentVersion,
+                nextModel: nextModel,
+                destinationVersion: nextVersion
+            )
 
             let manager = NSMigrationManager(sourceModel: currentModel, destinationModel: nextModel)
 
@@ -1078,11 +1084,22 @@ final class UserStorageMigrator {
              (.version10, .version11),
              (.version11, .version12),
              (.version12, .version14),
-             (.version13, .version14):
+             (.version13, .version14),
+             (.historical0470cf6e, .version4),
+             (.historical399fe7c2, .version10):
             // Intentional renames, additions, and removals are outside the
             // common-schema contract. No same-named field is allowed to
             // change value on any supported hop.
             return .none
+        case (.historicalEa8584ec, .version11):
+            // `hasBackup` turns from optional into required with the default
+            // `false`, so an empty flag changes value by design. The
+            // backup-flag semantic snapshot checks that column instead.
+            return StagedStoreIntegrityAllowlist(
+                entityNames: [],
+                attributeNamesByEntity: ["CDMetaAccount": ["hasBackup"]],
+                relationshipNamesByEntity: [:]
+            )
         default:
             throw UserStorageMigrationError.migrationPathUnavailable(
                 sourceVersion,
@@ -1169,6 +1186,25 @@ final class UserStorageMigrator {
 
                 return try self.networkFilterDestinationSnapshot(
                     context: context
+                )
+            }
+        case (.historicalEa8584ec, .version11):
+            guard
+                storeVersion == sourceVersion ||
+                storeVersion == destinationVersion
+            else {
+                throw UserStorageMigrationError
+                    .stagedStoreValidationFailed
+            }
+
+            return try readStagedStoreSemanticSnapshot(
+                at: storeURL,
+                model: model,
+                phase: "backup flag semantic validation"
+            ) { context in
+                try self.backupFlagSnapshot(
+                    context: context,
+                    requiresStoredValue: storeVersion == destinationVersion
                 )
             }
         default:
@@ -1530,6 +1566,46 @@ final class UserStorageMigrator {
         }
 
         return .networkManagementFilters(digest)
+    }
+
+    /// TestFlight 2.4.1.1–2.4.1.2 stored `hasBackup` as an optional scalar
+    /// and showed an empty one as `false`. Every wallet keeps the flag those
+    /// builds showed; a landing wallet that reads back without a flag fails
+    /// closed.
+    private func backupFlagSnapshot(
+        context: NSManagedObjectContext,
+        requiresStoredValue: Bool
+    ) throws -> StagedStoreSemanticSnapshot {
+        let digest = try stagedSemanticDigest(
+            context: context,
+            entityName: "CDMetaAccount"
+        ) { wallet in
+            guard
+                let metaId = wallet.value(
+                    forKey: "metaId"
+                ) as? String
+            else {
+                throw UserStorageMigrationError
+                    .stagedStoreValidationFailed
+            }
+
+            let storedValue = wallet.value(forKey: "hasBackup")
+            let hasBackup: Bool
+            if let storedFlag = storedValue as? NSNumber {
+                hasBackup = storedFlag.boolValue
+            } else if storedValue == nil, !requiresStoredValue {
+                hasBackup = false
+            } else {
+                throw UserStorageMigrationError
+                    .stagedStoreValidationFailed
+            }
+
+            return try self.canonicalSemanticStrings(
+                [metaId, hasBackup ? "true" : "false"]
+            )
+        }
+
+        return .backupFlags(digest)
     }
 
     // Digest construction remains one canonical pass.
@@ -2779,8 +2855,26 @@ final class UserStorageMigrator {
 
     private func createMapping(
         from sourceModel: NSManagedObjectModel,
-        nextModel: NSManagedObjectModel
+        sourceVersion: UserStorageVersion,
+        nextModel: NSManagedObjectModel,
+        destinationVersion: UserStorageVersion
     ) throws -> NSMappingModel {
+        if sourceVersion.isHistoricalResource {
+            // A landing hop is reviewed as a lossless inferred mapping; it
+            // never picks up a lineage mapping model from the bundle.
+            try requireLosslessHistoricalLanding(
+                from: sourceModel,
+                sourceVersion: sourceVersion,
+                to: nextModel,
+                destinationVersion: destinationVersion
+            )
+
+            return try NSMappingModel.inferredMappingModel(
+                forSourceModel: sourceModel,
+                destinationModel: nextModel
+            )
+        }
+
         let maybeCustomMapping = NSMappingModel(
             from: [modelBundle],
             forSourceModel: sourceModel,
@@ -2795,6 +2889,43 @@ final class UserStorageMigrator {
             forSourceModel: sourceModel,
             destinationModel: nextModel
         )
+    }
+
+    /// The inferred mapping silently drops every source entity and property
+    /// the landing model does not have. The reviewed User landings only add
+    /// attributes, so any drop (a rename counts as one) fails closed.
+    private func requireLosslessHistoricalLanding(
+        from sourceModel: NSManagedObjectModel,
+        sourceVersion: UserStorageVersion,
+        to destinationModel: NSManagedObjectModel,
+        destinationVersion: UserStorageVersion
+    ) throws {
+        var droppedNames = Set(sourceModel.entitiesByName.keys)
+            .subtracting(destinationModel.entitiesByName.keys)
+
+        for (entityName, sourceEntity) in sourceModel.entitiesByName {
+            guard
+                let destinationEntity =
+                destinationModel.entitiesByName[entityName]
+            else {
+                continue
+            }
+
+            for propertyName in sourceEntity.propertiesByName.keys
+                where destinationEntity.propertiesByName[propertyName] == nil {
+                droppedNames.insert("\(entityName).\(propertyName)")
+            }
+        }
+
+        guard droppedNames.isEmpty else {
+            Logger.shared.error(
+                "User-storage landing \(sourceVersion.rawValue) would drop \(droppedNames.sorted())"
+            )
+            throw UserStorageMigrationError.migrationPathUnavailable(
+                sourceVersion,
+                destinationVersion
+            )
+        }
     }
 }
 
