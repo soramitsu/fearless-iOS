@@ -1295,3 +1295,7 @@ pertence à rede certa";
 
 /* Raw seed export of a wallet: accounts whose seed is not shown. */
 "export.seed.partial.message" = "A seed primária das contas abaixo não é exibida, porque este dispositivo não a tem ou a que tem restauraria outro endereço:\n%@\nElas continuam funcionando como antes. Faça backup delas com um arquivo JSON. Esta carteira não é marcada como com backup até que isso seja feito.";
+
+/* Solana token send: the amount is only held across several token accounts of the mint. */
+"solana.transfer.token_balance_split.title" = "Saldo dividido em várias contas de token";
+"solana.transfer.token_balance_split.message" = "O saldo deste token está dividido entre várias contas de token, e nenhuma delas tem esse valor sozinha. Envie primeiro um valor menor e depois o restante. Nada foi enviado.";

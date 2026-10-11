@@ -1321,3 +1321,7 @@
 
 /* Raw seed export of a wallet: accounts whose seed is not shown. */
 "export.seed.partial.message" = "以下のアカウントのシードは表示されません。この端末に保存されていないか、保存されているシードでは別のアドレスが復元されるためです:\n%@\nこれらのアカウントはこれまでどおり使えます。JSON ファイルでバックアップしてください。バックアップするまで、このウォレットはバックアップ済みとして扱われません。";
+
+/* Solana token send: the amount is only held across several token accounts of the mint. */
+"solana.transfer.token_balance_split.title" = "残高が複数のトークンアカウントに分かれています";
+"solana.transfer.token_balance_split.message" = "このトークンの残高は複数のトークンアカウントに分かれていて、この金額を単独で保有しているアカウントはありません。まず少ない金額を送り、その後で残りを送ってください。何も送信されていません。";

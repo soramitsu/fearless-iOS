@@ -1288,3 +1288,7 @@ thuộc đúng mạng";
 
 /* Raw seed export of a wallet: accounts whose seed is not shown. */
 "export.seed.partial.message" = "Raw seed của các tài khoản dưới đây không được hiển thị, vì thiết bị này không lưu hoặc seed đã lưu sẽ khôi phục ra một địa chỉ khác:\n%@\nCác tài khoản này vẫn hoạt động như trước. Hãy sao lưu chúng bằng tệp JSON. Ví này chưa được đánh dấu là đã sao lưu cho đến khi bạn làm vậy.";
+
+/* Solana token send: the amount is only held across several token accounts of the mint. */
+"solana.transfer.token_balance_split.title" = "Số dư nằm ở nhiều tài khoản token";
+"solana.transfer.token_balance_split.message" = "Số dư token này được chia ra nhiều tài khoản token và không tài khoản nào tự giữ đủ số tiền này. Hãy gửi một số nhỏ hơn trước, rồi gửi phần còn lại. Chưa có gì được gửi.";

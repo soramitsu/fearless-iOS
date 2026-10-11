@@ -1274,3 +1274,7 @@ akan muncul di sini";
 
 /* Raw seed export of a wallet: accounts whose seed is not shown. */
 "export.seed.partial.message" = "Raw seed akun di bawah ini tidak ditampilkan, karena perangkat ini tidak menyimpannya atau seed yang tersimpan akan memulihkan alamat yang berbeda:\n%@\nAkun-akun tersebut tetap berfungsi seperti biasa. Cadangkan dengan berkas JSON. Dompet ini tidak ditandai sudah dicadangkan sampai akun-akun tersebut dicadangkan.";
+
+/* Solana token send: the amount is only held across several token accounts of the mint. */
+"solana.transfer.token_balance_split.title" = "Saldo tersimpan di beberapa akun token";
+"solana.transfer.token_balance_split.message" = "Saldo token ini terbagi di beberapa akun token, dan tidak ada satu pun yang menyimpan jumlah ini sendirian. Kirim jumlah yang lebih kecil terlebih dahulu, lalu kirim sisanya. Tidak ada yang dikirim.";

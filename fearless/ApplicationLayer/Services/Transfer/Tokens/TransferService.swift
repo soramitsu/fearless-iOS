@@ -1664,7 +1664,35 @@ final class SolanaTransferService: TransferServiceProtocol {
     }
 
     /// The token account to send from: the sender's associated token account when it holds the
-    /// mint, otherwise the account with the largest balance.
+    /// amount, otherwise the largest account that does. The balance shown is the sum over every
+    /// token account of the mint, so an amount no single account holds is refused with
+    /// `tokenBalanceSplit` rather than as a missing balance.
+    static func sourceTokenHolding(
+        among holdings: [UniversalWalletIndexedAssetBalance],
+        associatedTokenAccount: String?,
+        rawAmount: BigUInt
+    ) throws -> UniversalWalletIndexedAssetBalance? {
+        func amount(_ holding: UniversalWalletIndexedAssetBalance) -> BigUInt {
+            BigUInt(holding.amount) ?? .zero
+        }
+
+        let associated = holdings.first { $0.tokenAccountId != nil && $0.tokenAccountId == associatedTokenAccount }
+        if let associated, amount(associated) >= rawAmount {
+            return associated
+        }
+        if let covering = holdings.filter({ amount($0) >= rawAmount }).max(by: { amount($0) < amount($1) }) {
+            return covering
+        }
+
+        let total = holdings.reduce(BigUInt.zero) { $0 + amount($1) }
+        if holdings.count > 1, total >= rawAmount {
+            throw SolanaTransferRefusal.tokenBalanceSplit
+        }
+
+        // Not enough in all accounts together: the balance check reports it.
+        return associated ?? holdings.max { amount($0) < amount($1) }
+    }
+
     private func resolveTokenTransferContext(
         for transfer: Transfer,
         context: SolanaTransferContext,
@@ -1701,8 +1729,11 @@ final class SolanaTransferService: TransferServiceProtocol {
                 tokenProgram: .splToken
             )
         }
-        let balance = splHoldings.first { $0.tokenAccountId == associated }
-            ?? splHoldings.max { (BigUInt($0.amount) ?? .zero) < (BigUInt($1.amount) ?? .zero) }
+        let balance = try Self.sourceTokenHolding(
+            among: splHoldings,
+            associatedTokenAccount: associated,
+            rawAmount: rawAmount
+        )
 
         guard let balance, let sourceTokenAccount = balance.tokenAccountId?.nonEmpty else {
             throw failure("Solana token source account is unavailable for \(transfer.chainAsset.asset.symbol)")

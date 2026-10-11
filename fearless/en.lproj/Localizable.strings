@@ -1334,3 +1334,7 @@ belongs to the right network";
 
 /* Raw seed export of a wallet: accounts whose seed is not shown. */
 "export.seed.partial.message" = "The raw seed of the accounts below is not shown, because this device holds none for them or the one it holds would restore a different address:\n%@\nThey work as before. Back them up with a JSON file. This wallet is not marked as backed up until they are.";
+
+/* Solana token send: the amount is only held across several token accounts of the mint. */
+"solana.transfer.token_balance_split.title" = "Balance held in several token accounts";
+"solana.transfer.token_balance_split.message" = "Your balance of this token is split across several token accounts, and none of them holds this amount alone. Send a smaller amount first, then send the rest. Nothing was sent.";

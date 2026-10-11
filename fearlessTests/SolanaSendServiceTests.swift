@@ -147,6 +147,82 @@ final class SolanaSendServiceTests: XCTestCase {
         ))
     }
 
+    /// The balance shown sums every token account of the mint; the send picks one account that
+    /// holds the amount. An empty associated token account next to a funded one must not make
+    /// every send fail as "not enough tokens".
+    func testTokenSendSourceIsAnAccountThatHoldsTheAmount() throws {
+        let associated = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
+            walletAddress: Self.sender,
+            mintAddress: Self.mint,
+            tokenProgram: .splToken
+        )
+        let pick = { (holdings: [UniversalWalletIndexedAssetBalance], amount: BigUInt) in
+            try SolanaTransferService.sourceTokenHolding(
+                among: holdings, associatedTokenAccount: associated, rawAmount: amount
+            )?.tokenAccountId
+        }
+        let emptyAssociated = Self.tokenIndexedBalance(amount: "0", tokenAccount: associated)
+        let smallAssociated = Self.tokenIndexedBalance(amount: "5", tokenAccount: associated)
+        let other = Self.tokenIndexedBalance(amount: "100")
+
+        XCTAssertEqual(try pick([emptyAssociated, other], 100), Self.sourceTokenAccount)
+        XCTAssertEqual(try pick([smallAssociated, other], 6), Self.sourceTokenAccount)
+        XCTAssertEqual(try pick([smallAssociated, other], 5), associated, "the associated account first when it holds the amount")
+        XCTAssertEqual(try pick([other], 101), Self.sourceTokenAccount, "too little in total is the balance check's to report")
+        XCTAssertThrowsError(try pick([smallAssociated, other], 104)) {
+            XCTAssertEqual($0 as? SolanaTransferRefusal, .tokenBalanceSplit)
+        }
+    }
+
+    func testSolanaTransferServiceSendsFromAFundedSecondaryTokenAccountWhenTheAssociatedOneIsEmpty() async throws {
+        let chain = Self.solanaChain(assets: [Self.solAsset, Self.usdcAsset])
+        let wallet = try Self.walletWithSolanaAccount(chainId: chain.chainId)
+        let associated = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
+            walletAddress: Self.sender,
+            mintAddress: Self.mint,
+            tokenProgram: .splToken
+        )
+        let transfer = Transfer(
+            chainAsset: ChainAsset(chain: chain, asset: Self.usdcAsset),
+            amount: BigUInt(1_250_000),
+            receiver: Self.recipient,
+            tip: nil,
+            appId: nil
+        )
+        let service = { (tokenBalances: [UniversalWalletIndexedAssetBalance], rpc: FakeSolanaRpcClient) in
+            try SolanaTransferService(
+                wallet: wallet,
+                chain: chain,
+                rpcClient: rpc,
+                balanceSync: FakeSolanaTransferBalanceSync(nativeLamports: "2000000000", tokenBalances: tokenBalances),
+                mnemonicProvider: FakeUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic),
+                pendingStore: Self.isolatedPendingStore()
+            )
+        }
+
+        let rpc = FakeSolanaRpcClient()
+        let signature = try await service(
+            [Self.tokenIndexedBalance(amount: "0", tokenAccount: associated), Self.tokenIndexedBalance(amount: "5000000")],
+            rpc
+        ).submit(transfer: transfer)
+        XCTAssertEqual(signature, rpc.sentSignature)
+
+        let splitRpc = FakeSolanaRpcClient()
+        do {
+            _ = try await service(
+                [
+                    Self.tokenIndexedBalance(amount: "1000000", tokenAccount: associated),
+                    Self.tokenIndexedBalance(amount: "1000000")
+                ],
+                splitRpc
+            ).estimateFee(for: transfer)
+            XCTFail("an amount no single token account holds is refused")
+        } catch {
+            XCTAssertEqual(error as? SolanaTransferRefusal, .tokenBalanceSplit)
+        }
+        XCTAssertNil(splitRpc.sentSignature)
+    }
+
     func testSolanaTransferServiceRejectsToken2022UntilPolicyUIIsSupported() async throws {
         let chain = Self.solanaChain(assets: [Self.solAsset, Self.usdcAsset])
         let wallet = try Self.walletWithSolanaAccount(chainId: chain.chainId)

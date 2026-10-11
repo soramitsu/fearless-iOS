@@ -81,6 +81,9 @@ enum SolanaTransferRefusal: Error, Equatable {
     /// transfer opens.
     case insufficientSol
     case insufficientTokenBalance
+    /// The wallet holds the amount only across several token accounts of the mint, and one
+    /// transfer moves tokens out of one account.
+    case tokenBalanceSplit
     /// The token is held under a program this version cannot send yet (Token-2022).
     case unsupportedTokenProgram
 }
@@ -202,6 +205,23 @@ extension SolanaTransferRefusal: ErrorContentConvertible {
                     bundle: bundle,
                     value: "This wallet doesn't hold that many of this token in one account. Lower the " +
                         "amount and try again. Nothing was sent.",
+                    comment: ""
+                )
+            )
+        case .tokenBalanceSplit:
+            return ErrorContent(
+                title: NSLocalizedString(
+                    "solana.transfer.token_balance_split.title",
+                    bundle: bundle,
+                    value: "Balance held in several token accounts",
+                    comment: ""
+                ),
+                message: NSLocalizedString(
+                    "solana.transfer.token_balance_split.message",
+                    bundle: bundle,
+                    value: "Your balance of this token is split across several token accounts, and none " +
+                        "of them holds this amount alone. Send a smaller amount first, then send the rest. " +
+                        "Nothing was sent.",
                     comment: ""
                 )
             )
