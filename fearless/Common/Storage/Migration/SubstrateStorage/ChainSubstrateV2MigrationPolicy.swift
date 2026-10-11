@@ -12,14 +12,18 @@ class ChainSubstrateV2MigrationPolicy: NSEntityMigrationPolicy {
 
         guard chainModel.value(forKey: "selectedNode") == nil,
               let nodes = chainModel.value(forKey: "nodes") as? Set<NSManagedObject>,
-              let node = nodes.min(by: isOrderedBefore) else {
+              let node = nodes.min(by: Self.isOrderedBefore) else {
             return
         }
 
         chainModel.setValue(node, forKey: "selectedNode")
     }
 
-    private func isOrderedBefore(
+    /// Picks the default node of a chain without a selected one. Node URLs
+    /// are unique in every model this policy migrates, so the choice is
+    /// deterministic and the migrator's protected-data check repeats it on
+    /// the source store.
+    static func isOrderedBefore(
         _ lhs: NSManagedObject,
         _ rhs: NSManagedObject
     ) -> Bool {

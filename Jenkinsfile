@@ -100,6 +100,8 @@ try {
       bash scripts/test-coredata-simulator-rehearsal.sh
       bash scripts/storage/test-user-storage-compatibility-model-audit.sh
       bash scripts/storage/test-substrate-storage-compatibility-model-audit.sh
+      bash scripts/storage/test-historical-store-model-audit.sh
+      PYTHONDONTWRITEBYTECODE=1 python3 scripts/storage/test-extract-historical-store-models.py
     '''
   }
 
@@ -142,6 +144,7 @@ try {
           bash scripts/ci/audit-ios-release-identity.sh
         bash scripts/storage/audit-user-storage-compatibility-models.sh
         bash scripts/storage/audit-substrate-storage-compatibility-models.sh
+        bash scripts/storage/audit-historical-store-models.sh
         bash scripts/ci/run-coredata-release-gate.sh --stage core
       '''
     }

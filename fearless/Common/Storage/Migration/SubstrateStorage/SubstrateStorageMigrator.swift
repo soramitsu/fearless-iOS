@@ -17,6 +17,7 @@ enum SubstrateStorageMigrationOperation: String {
 enum SubstrateStorageMigrationError: LocalizedError {
     case metadataUnreadable(URL, Error)
     case unknownStoreVersion(URL)
+    case ambiguousStoreVersion(URL)
     case modelUnavailable(SubstrateStorageVersion)
     case migrationPathUnavailable(SubstrateStorageVersion, SubstrateStorageVersion)
     case mappingUnavailable(SubstrateStorageVersion, SubstrateStorageVersion, Error)
@@ -39,6 +40,8 @@ enum SubstrateStorageMigrationError: LocalizedError {
     case cacheRecoveryBlockedByProtectedData(URL, Error, [String: Int])
     case pendingCacheRecoveryFailed(URL, Error)
     case cacheRecoveryFailed(URL, Error, Error)
+    case pendingStoreSetAsideFailed(URL, Error)
+    case storeSetAsideFailed(URL, Error, Error)
 
     var errorDescription: String? {
         switch self {
@@ -46,6 +49,8 @@ enum SubstrateStorageMigrationError: LocalizedError {
             return "Unable to read Substrate store metadata at \(url.path): \(error.localizedDescription)"
         case let .unknownStoreVersion(url):
             return "Unsupported Substrate store version at \(url.path)"
+        case let .ambiguousStoreVersion(url):
+            return "More than one Substrate store model matches the store at \(url.path)"
         case let .modelUnavailable(version):
             return "Substrate store model is unavailable for \(version.rawValue)"
         case let .migrationPathUnavailable(source, destination):
@@ -131,6 +136,16 @@ enum SubstrateStorageMigrationError: LocalizedError {
             Unable to quarantine the rebuildable Substrate cache at \(url.path) after \
             \(migrationError.localizedDescription): \(recoveryError.localizedDescription)
             """
+        case let .pendingStoreSetAsideFailed(url, error):
+            return """
+            Unable to finish setting aside the unusable Substrate store at \(url.path): \
+            \(error.localizedDescription)
+            """
+        case let .storeSetAsideFailed(url, failure, setAsideError):
+            return """
+            Unable to set aside the unusable Substrate store at \(url.path) after \
+            \(failure.localizedDescription): \(setAsideError.localizedDescription)
+            """
         }
     }
 
@@ -143,6 +158,7 @@ enum SubstrateStorageMigrationError: LocalizedError {
              .temporaryStoreCleanupFailed,
              .metadataUnreadable,
              .unknownStoreVersion,
+             .ambiguousStoreVersion,
              .transformableSanitizationFailed,
              .unsupportedTransformableAttribute,
              .objectiveCException,
@@ -152,7 +168,9 @@ enum SubstrateStorageMigrationError: LocalizedError {
              .storeReplacementFailed,
              .cacheRecoveryBlockedByProtectedData,
              .pendingCacheRecoveryFailed,
-             .cacheRecoveryFailed:
+             .cacheRecoveryFailed,
+             .pendingStoreSetAsideFailed,
+             .storeSetAsideFailed:
             return false
         case .mappingUnavailable,
              .walCheckpointFailed,
@@ -164,6 +182,222 @@ enum SubstrateStorageMigrationError: LocalizedError {
             return true
         }
     }
+
+    /// Whether keeping the installed store whole in the retained archive and
+    /// starting from a fresh one gets the app past this failure. A fresh
+    /// store needs no migration, so that is every failure except three
+    /// kinds: one of the set-aside or cache-recovery transactions is itself
+    /// stuck (its next reconcile owns the family), the condition clears up
+    /// without touching the store and would stop a fresh store too (see
+    /// `SubstrateStoreEnvironmentFailure`), or the current model itself is
+    /// missing from the build (the migrator checks that one, because only it
+    /// knows the target).
+    var allowsStoreSetAside: Bool {
+        switch self {
+        case .pendingCacheRecoveryFailed,
+             .pendingStoreSetAsideFailed,
+             .storeSetAsideFailed:
+            return false
+        case .metadataUnreadable,
+             .unknownStoreVersion,
+             .ambiguousStoreVersion,
+             .modelUnavailable,
+             .migrationPathUnavailable,
+             .mappingUnavailable,
+             .sourceSnapshotFailed,
+             .walCheckpointFailed,
+             .transformableSanitizationFailed,
+             .unsupportedTransformableAttribute,
+             .objectiveCException,
+             .migrationStepFailed,
+             .temporaryDirectoryCreationFailed,
+             .temporaryStoreCleanupFailed,
+             .sourceStoreInspectionFailed,
+             .protectedDataInspectionRejected,
+             .stagedStoreMetadataUnreadable,
+             .stagedStoreInvalid,
+             .stagedStoreInspectionFailed,
+             .stagedStoreRowCountMismatch,
+             .stagedStoreProtectedDataMismatch,
+             .storeReplacementFailed,
+             .cacheRecoveryBlockedByProtectedData,
+             .cacheRecoveryFailed:
+            break
+        }
+
+        return !SubstrateStoreEnvironmentFailure.isPresent(in: self)
+    }
+
+    /// The errors this one wraps.
+    var underlyingErrors: [Error] {
+        switch self {
+        case let .metadataUnreadable(_, error),
+             let .sourceSnapshotFailed(_, error),
+             let .walCheckpointFailed(_, error),
+             let .transformableSanitizationFailed(_, error),
+             let .temporaryDirectoryCreationFailed(_, error),
+             let .temporaryStoreCleanupFailed(_, error),
+             let .sourceStoreInspectionFailed(_, error),
+             let .protectedDataInspectionRejected(_, error),
+             let .stagedStoreMetadataUnreadable(_, error),
+             let .stagedStoreInspectionFailed(_, error),
+             let .storeReplacementFailed(_, error),
+             let .pendingCacheRecoveryFailed(_, error),
+             let .pendingStoreSetAsideFailed(_, error):
+            return [error]
+        case let .mappingUnavailable(_, _, error),
+             let .migrationStepFailed(_, _, error):
+            return [error]
+        case let .cacheRecoveryBlockedByProtectedData(_, migrationError, _):
+            return [migrationError]
+        case let .cacheRecoveryFailed(_, migrationError, recoveryError):
+            return [migrationError, recoveryError]
+        case let .storeSetAsideFailed(_, failure, setAsideError):
+            return [failure, setAsideError]
+        case .unknownStoreVersion,
+             .ambiguousStoreVersion,
+             .modelUnavailable,
+             .migrationPathUnavailable,
+             .unsupportedTransformableAttribute,
+             .objectiveCException,
+             .stagedStoreInvalid,
+             .stagedStoreRowCountMismatch,
+             .stagedStoreProtectedDataMismatch:
+            return []
+        }
+    }
+}
+
+/// Failures that clear up without any change to the store: the device is out
+/// of free space, or its files are not accessible until it is unlocked. A
+/// store is never set aside for one of these.
+private enum SubstrateStoreEnvironmentFailure {
+    private static let posixErrorCodes: Set<Int32> = [
+        EPERM,
+        EACCES,
+        ENOSPC,
+        EDQUOT,
+        EROFS
+    ]
+    private static let cocoaErrorCodes: Set<Int> = [
+        NSFileReadNoPermissionError,
+        NSFileWriteNoPermissionError,
+        NSFileWriteOutOfSpaceError
+    ]
+    private static let sqliteResultCodes: Set<Int32> = [
+        SQLITE_PERM,
+        SQLITE_FULL,
+        SQLITE_AUTH
+    ]
+
+    // One walk over every error type the migrator wraps.
+    // swiftlint:disable:next cyclomatic_complexity
+    static func isPresent(
+        in error: Error,
+        remainingDepth: Int = 8
+    ) -> Bool {
+        guard remainingDepth > 0 else {
+            return false
+        }
+
+        // Test-only interruptions stand for a process that died: no code
+        // runs after one, so none may act on it.
+        if
+            error is CrashConsistentStoreReplacementInterruption ||
+            error is SubstrateCacheRecoveryInterruption ||
+            error is RetainedStoreSetAsideInterruption {
+            return true
+        }
+
+        if
+            let replacementError =
+            error as? CrashConsistentStoreReplacementError,
+            case .insufficientStorageCapacity = replacementError {
+            return true
+        }
+
+        let nsError = error as NSError
+        switch nsError.domain {
+        case NSPOSIXErrorDomain:
+            if posixErrorCodes.contains(Int32(truncatingIfNeeded: nsError.code)) {
+                return true
+            }
+        case NSCocoaErrorDomain:
+            if cocoaErrorCodes.contains(nsError.code) {
+                return true
+            }
+        case NSSQLiteErrorDomain:
+            if isEnvironmentSQLiteResult(nsError.code) {
+                return true
+            }
+        default:
+            break
+        }
+
+        if
+            let sqliteResult =
+            nsError.userInfo[NSSQLiteErrorDomain] as? NSNumber,
+            isEnvironmentSQLiteResult(sqliteResult.intValue) {
+            return true
+        }
+
+        return nestedErrors(in: error).contains {
+            isPresent(in: $0, remainingDepth: remainingDepth - 1)
+        }
+    }
+
+    /// Extended SQLite result codes carry the primary code in the low byte.
+    private static func isEnvironmentSQLiteResult(_ code: Int) -> Bool {
+        sqliteResultCodes.contains(Int32(truncatingIfNeeded: code & 0xFF))
+    }
+
+    // swiftlint:disable:next cyclomatic_complexity
+    private static func nestedErrors(in error: Error) -> [Error] {
+        if let migrationError = error as? SubstrateStorageMigrationError {
+            return migrationError.underlyingErrors
+        }
+
+        if let replacementError =
+            error as? CrashConsistentStoreReplacementError {
+            switch replacementError {
+            case let .destinationValidationFailed(error),
+                 let .fileSynchronizationFailed(_, error),
+                 let .directorySynchronizationFailed(_, error):
+                return [error]
+            case let .rollbackFailed(replacementError, rollbackError):
+                return [replacementError, rollbackError]
+            default:
+                return []
+            }
+        }
+
+        if let recoveryError =
+            error as? SubstrateCacheRecoveryTransactionError {
+            switch recoveryError {
+            case let .backupExclusionFailed(_, error),
+                 let .fileSynchronizationFailed(_, error),
+                 let .directorySynchronizationFailed(_, error):
+                return [error]
+            default:
+                return []
+            }
+        }
+
+        if let setAsideError = error as? RetainedStoreSetAsideError {
+            return setAsideError.underlyingError.map { [$0] } ?? []
+        }
+
+        let userInfo = (error as NSError).userInfo
+        var nestedErrors: [Error] = []
+        if let underlyingError = userInfo[NSUnderlyingErrorKey] as? Error {
+            nestedErrors.append(underlyingError)
+        }
+        if let detailedErrors = userInfo[NSDetailedErrorsKey] as? [Error] {
+            nestedErrors.append(contentsOf: detailedErrors)
+        }
+
+        return nestedErrors
+    }
 }
 
 private enum SubstrateCustomMappingError: LocalizedError {
@@ -171,6 +405,8 @@ private enum SubstrateCustomMappingError: LocalizedError {
     case resourceUnreadable(String)
     case incompatible(String)
     case policyUnavailable(String, String)
+    case unexpectedHistoricalDrop([String])
+    case historicalConstantUnavailable(String)
 
     var errorDescription: String? {
         switch self {
@@ -185,6 +421,13 @@ private enum SubstrateCustomMappingError: LocalizedError {
             Required Substrate mapping \(resourceName).cdm does not use \
             \(policyClassName) for CDChain
             """
+        case let .unexpectedHistoricalDrop(names):
+            return """
+            The historical Substrate mapping differs from its reviewed drops at \
+            \(names.joined(separator: ", "))
+            """
+        case let .historicalConstantUnavailable(name):
+            return "The historical Substrate mapping cannot supply \(name)"
         }
     }
 }
@@ -2801,6 +3044,7 @@ final class SubstrateStorageMigrator {
     private let crashConsistentStoreReplacer: CrashConsistentStoreReplacer
     private let crashConsistentCacheRecovery:
         CrashConsistentSubstrateCacheRecovery
+    private let retainedStoreSetAside: RetainedStoreSetAside
     private let stagedStoreMutationHook: (URL, NSManagedObjectModel) throws -> Void
     private let checkpointStoreHook: ((URL, NSManagedObjectModel) throws -> Void)?
     private let privateSourceCopyLimits:
@@ -2853,6 +3097,9 @@ final class SubstrateStorageMigrator {
         cacheRecoveryBoundaryHook: @escaping (
             SubstrateCacheRecoveryBoundary
         ) throws -> Void = { _ in },
+        storeSetAsideBoundaryHook: @escaping (
+            RetainedStoreSetAsideBoundary
+        ) throws -> Void = { _ in },
         protectedDataInspectionLimits:
         SubstrateProtectedDataInspectionLimits = .production,
         transformableObjectIDPageDidFetch: @escaping (
@@ -2895,6 +3142,12 @@ final class SubstrateStorageMigrator {
                 fileManager: fileManager,
                 boundaryHook: cacheRecoveryBoundaryHook
             )
+        retainedStoreSetAside = RetainedStoreSetAside(
+            storeURL: storeURL,
+            rootName: RetainedStoreSetAside.substrateRootName,
+            fileManager: fileManager,
+            boundaryHook: storeSetAsideBoundaryHook
+        )
         self.stagedStoreMutationHook = stagedStoreMutationHook
         self.checkpointStoreHook = checkpointStoreHook
         self.privateSourceCopyLimits = privateSourceCopyLimits
@@ -2911,6 +3164,7 @@ final class SubstrateStorageMigrator {
     }
 
     func performMigrationWithRecovery() throws -> URL? {
+        try reconcilePendingStoreSetAside()
         try reconcilePendingCacheRecovery()
         try reconcilePendingStoreReplacement()
 
@@ -2973,6 +3227,7 @@ final class SubstrateStorageMigrator {
     }
 
     func performMigration() throws {
+        try reconcilePendingStoreSetAside()
         try reconcilePendingCacheRecovery()
         try reconcilePendingStoreReplacement()
 
@@ -3096,11 +3351,20 @@ final class SubstrateStorageMigrator {
                 entityNames: preservedEntityNames,
                 operation: .sourceRowInspection
             )
+            // Historical sources are compared with the values their landing
+            // hop writes: ChainSubstrateV2MigrationPolicy selects a node for
+            // every chain that reaches v1, and attributes a historical model
+            // lacks are nil unless the mapping supplies a constant.
             sourceProtectedData = try inspectProtectedDataSnapshot(
                 at: source.snapshot.workingStoreURL,
                 model: compatibleStore.model,
-                normalizingMissingSelectedNode:
-                compatibleStore.version == .version1
+                normalizingMissingSelectedNode: migrationPlan.contains {
+                    $0.sourceVersion == .version1
+                },
+                toleratingLegacySourceShape:
+                compatibleStore.version.isHistoricalResource,
+                absentAttributeValues:
+                compatibleStore.version.historicalRequiredConstants
             )
         } catch let migrationError as SubstrateStorageMigrationError {
             throw migrationError
@@ -3186,6 +3450,83 @@ final class SubstrateStorageMigrator {
         } catch {
             throw SubstrateStorageMigrationError
                 .storeReplacementFailed(storeURL, error)
+        }
+    }
+
+    /// The Substrate store holds network data and local conveniences
+    /// (contacts, custom nodes, TON Connect sessions) but no wallet and no
+    /// key, so a store this build cannot read or migrate must never keep the
+    /// app from opening. The whole family is renamed, unchanged, into the
+    /// retained archive and the app continues with a fresh store; nothing is
+    /// deleted, so the previous data stays restorable.
+    ///
+    /// The store stays where it is when setting it aside would not help
+    /// (`allowsStoreSetAside`, or the current model is missing, so a fresh
+    /// store could not open either) and while a replacement or cache-recovery
+    /// transaction still owns the family; the next launch reconciles those.
+    func setAsideUnusableStore(after failure: Error) throws -> URL {
+        let allowsStoreSetAside: Bool
+        if let migrationError = failure as? SubstrateStorageMigrationError {
+            if case let .modelUnavailable(version) = migrationError,
+               version == targetVersion {
+                allowsStoreSetAside = false
+            } else {
+                allowsStoreSetAside = migrationError.allowsStoreSetAside
+            }
+        } else if let replacementError =
+            failure as? CrashConsistentStoreReplacementError {
+            // What the installed-family check itself rejects: a member that
+            // is not a regular file, or sidecars left without their store.
+            switch replacementError {
+            case .unsafeFile, .markerMissingForInterruptedStore:
+                allowsStoreSetAside = true
+            default:
+                allowsStoreSetAside = false
+            }
+        } else {
+            allowsStoreSetAside = false
+        }
+
+        guard
+            allowsStoreSetAside,
+            !crashConsistentStoreReplacer.hasPendingTransaction,
+            !crashConsistentCacheRecovery.hasPendingTransaction
+        else {
+            throw failure
+        }
+
+        let archiveURL: URL?
+        do {
+            archiveURL = try retainedStoreSetAside.setAside()
+        } catch is RetainedStoreSetAsideInterruption {
+            throw RetainedStoreSetAsideInterruption.simulatedProcessDeath
+        } catch {
+            throw SubstrateStorageMigrationError.storeSetAsideFailed(
+                storeURL,
+                failure,
+                error
+            )
+        }
+
+        guard let archiveURL else {
+            throw failure
+        }
+
+        return archiveURL
+    }
+
+    /// Runs before the other reconciliations: an interrupted set-aside
+    /// leaves part of the family installed, which they would reject.
+    private func reconcilePendingStoreSetAside() throws {
+        do {
+            try retainedStoreSetAside.reconcile()
+        } catch is RetainedStoreSetAsideInterruption {
+            throw RetainedStoreSetAsideInterruption.simulatedProcessDeath
+        } catch {
+            throw SubstrateStorageMigrationError.pendingStoreSetAsideFailed(
+                storeURL,
+                error
+            )
         }
     }
 
@@ -3303,7 +3644,9 @@ final class SubstrateStorageMigrator {
 
         return try inspectProtectedData(
             at: inspectionStoreURL,
-            model: source.compatibleStore.model
+            model: source.compatibleStore.model,
+            toleratingLegacySourceShape:
+            source.compatibleStore.version.isHistoricalResource
         )
     }
 
@@ -4023,8 +4366,9 @@ final class SubstrateStorageMigrator {
             )
         }
 
+        // The models declare no configurations; nil is the default one.
         guard targetModel.isConfiguration(
-            withName: targetVersion.rawValue,
+            withName: nil,
             compatibleWithStoreMetadata: metadata
         ) else {
             throw SubstrateStorageMigrationError.stagedStoreInvalid(
@@ -4144,18 +4488,22 @@ final class SubstrateStorageMigrator {
 
         return try inspectProtectedData(
             at: snapshot.workingStoreURL,
-            model: compatibleStore.model
+            model: compatibleStore.model,
+            toleratingLegacySourceShape:
+            compatibleStore.version.isHistoricalResource
         )
     }
 
     private func inspectProtectedData(
         at url: URL,
-        model: NSManagedObjectModel
+        model: NSManagedObjectModel,
+        toleratingLegacySourceShape: Bool
     ) throws -> ProtectedDataFootprint {
         do {
             return try inspectProtectedDataUnchecked(
                 at: url,
-                model: model
+                model: model,
+                toleratingLegacySourceShape: toleratingLegacySourceShape
             )
         } catch let migrationError as SubstrateStorageMigrationError {
             throw migrationError
@@ -4169,7 +4517,8 @@ final class SubstrateStorageMigrator {
 
     private func inspectProtectedDataUnchecked(
         at url: URL,
-        model: NSManagedObjectModel
+        model: NSManagedObjectModel,
+        toleratingLegacySourceShape: Bool
     ) throws -> ProtectedDataFootprint {
         var footprint: ProtectedDataFootprint?
         try performWithObjectiveCExceptionBoundary(
@@ -4177,7 +4526,8 @@ final class SubstrateStorageMigrator {
         ) {
             footprint = try self.inspectProtectedDataWithoutExceptionBoundary(
                 at: url,
-                model: model
+                model: model,
+                toleratingLegacySourceShape: toleratingLegacySourceShape
             )
         }
 
@@ -4192,23 +4542,13 @@ final class SubstrateStorageMigrator {
     // swiftlint:disable:next function_body_length
     private func inspectProtectedDataWithoutExceptionBoundary(
         at url: URL,
-        model: NSManagedObjectModel
+        model: NSManagedObjectModel,
+        toleratingLegacySourceShape: Bool
     ) throws -> ProtectedDataFootprint {
-        guard let chainEntity = model.entitiesByName["CDChain"] else {
-            throw SubstrateProtectedDataInspectionError.entityUnavailable("CDChain")
-        }
-        guard model.entitiesByName["CDChainNode"] != nil else {
-            throw SubstrateProtectedDataInspectionError.entityUnavailable("CDChainNode")
-        }
-
-        for relationshipName in ["nodes", "customNodes", "selectedNode"] {
-            guard chainEntity.relationshipsByName[relationshipName] != nil else {
-                throw SubstrateProtectedDataInspectionError.relationshipUnavailable(
-                    "CDChain",
-                    relationshipName
-                )
-            }
-        }
+        let chainRelationshipNames = try protectedChainRelationshipNames(
+            in: model,
+            toleratingLegacySourceShape: toleratingLegacySourceShape
+        )
 
         let coordinator = NSPersistentStoreCoordinator(managedObjectModel: model)
         let store = try coordinator.addPersistentStore(
@@ -4264,14 +4604,18 @@ final class SubstrateStorageMigrator {
                 ) { chains in
                     for chain in chains {
                         let defaultNodeCount = try self
-                            .boundedRelationshipMemberCount(
+                            .boundedProtectedNodeCount(
                                 inRelationship: "nodes",
-                                of: chain
+                                of: chain,
+                                availableRelationshipNames:
+                                chainRelationshipNames
                             )
                         let customNodeCount = try self
-                            .boundedRelationshipMemberCount(
+                            .boundedProtectedNodeCount(
                                 inRelationship: "customNodes",
-                                of: chain
+                                of: chain,
+                                availableRelationshipNames:
+                                chainRelationshipNames
                             )
                         try self.addRelationshipMembers(
                             defaultNodeCount,
@@ -4283,16 +4627,20 @@ final class SubstrateStorageMigrator {
                         )
 
                         let defaultNodes = try self
-                            .boundedManagedObjects(
+                            .boundedProtectedNodes(
                                 inRelationship: "nodes",
                                 of: chain,
-                                expectedMemberCount: defaultNodeCount
+                                expectedMemberCount: defaultNodeCount,
+                                availableRelationshipNames:
+                                chainRelationshipNames
                             )
                         let customNodes = try self
-                            .boundedManagedObjects(
+                            .boundedProtectedNodes(
                                 inRelationship: "customNodes",
                                 of: chain,
-                                expectedMemberCount: customNodeCount
+                                expectedMemberCount: customNodeCount,
+                                availableRelationshipNames:
+                                chainRelationshipNames
                             )
                         referencedNodeIDs.formUnion(
                             defaultNodes.map(\.objectID)
@@ -4303,9 +4651,10 @@ final class SubstrateStorageMigrator {
                         customNodeRelationshipCount +=
                             customNodes.count
 
-                        if let selectedNode = chain.value(
-                            forKey: "selectedNode"
-                        ) as? NSManagedObject {
+                        if chainRelationshipNames.contains("selectedNode"),
+                           let selectedNode = chain.value(
+                               forKey: "selectedNode"
+                           ) as? NSManagedObject {
                             try self.addRelationshipMembers(
                                 1,
                                 to: &totalRelationshipCount
@@ -5302,10 +5651,87 @@ final class SubstrateStorageMigrator {
         totalCount = addition.partialValue
     }
 
+    /// The CDChain node relationships the protected-data inspection reads.
+    /// Only a historical source may lack them: 1.x models predate CDChain
+    /// and 2.0.0–2.0.3 predate custom and selected nodes. Their absence
+    /// reads as no nodes, which is all an inferred mapping can produce.
+    /// Every other model must have the complete topology.
+    private func protectedChainRelationshipNames(
+        in model: NSManagedObjectModel,
+        toleratingLegacySourceShape: Bool
+    ) throws -> Set<String> {
+        guard
+            let chainEntity = model.entitiesByName["CDChain"],
+            model.entitiesByName["CDChainNode"] != nil
+        else {
+            guard toleratingLegacySourceShape else {
+                throw SubstrateProtectedDataInspectionError.entityUnavailable(
+                    model.entitiesByName["CDChain"] == nil
+                        ? "CDChain"
+                        : "CDChainNode"
+                )
+            }
+
+            return []
+        }
+
+        var availableNames = Set<String>()
+        for relationshipName in ["nodes", "customNodes", "selectedNode"] {
+            guard chainEntity.relationshipsByName[relationshipName] != nil else {
+                guard toleratingLegacySourceShape else {
+                    throw SubstrateProtectedDataInspectionError.relationshipUnavailable(
+                        "CDChain",
+                        relationshipName
+                    )
+                }
+
+                continue
+            }
+
+            availableNames.insert(relationshipName)
+        }
+
+        return availableNames
+    }
+
+    private func boundedProtectedNodeCount(
+        inRelationship relationshipName: String,
+        of chain: NSManagedObject,
+        availableRelationshipNames: Set<String>
+    ) throws -> Int {
+        guard availableRelationshipNames.contains(relationshipName) else {
+            return 0
+        }
+
+        return try boundedRelationshipMemberCount(
+            inRelationship: relationshipName,
+            of: chain
+        )
+    }
+
+    private func boundedProtectedNodes(
+        inRelationship relationshipName: String,
+        of chain: NSManagedObject,
+        expectedMemberCount: Int,
+        availableRelationshipNames: Set<String>
+    ) throws -> [NSManagedObject] {
+        guard availableRelationshipNames.contains(relationshipName) else {
+            return []
+        }
+
+        return try boundedManagedObjects(
+            inRelationship: relationshipName,
+            of: chain,
+            expectedMemberCount: expectedMemberCount
+        )
+    }
+
     private func inspectProtectedDataSnapshot(
         at url: URL,
         model: NSManagedObjectModel,
-        normalizingMissingSelectedNode: Bool = false
+        normalizingMissingSelectedNode: Bool = false,
+        toleratingLegacySourceShape: Bool = false,
+        absentAttributeValues: [String: String] = [:]
     ) throws -> ProtectedDataSnapshot {
         var snapshot: ProtectedDataSnapshot?
         try performWithObjectiveCExceptionBoundary(
@@ -5316,7 +5742,10 @@ final class SubstrateStorageMigrator {
                     at: url,
                     model: model,
                     normalizingMissingSelectedNode:
-                    normalizingMissingSelectedNode
+                    normalizingMissingSelectedNode,
+                    toleratingLegacySourceShape:
+                    toleratingLegacySourceShape,
+                    absentAttributeValues: absentAttributeValues
                 )
         }
 
@@ -5332,7 +5761,9 @@ final class SubstrateStorageMigrator {
     private func inspectProtectedDataSnapshotWithoutExceptionBoundary(
         at url: URL,
         model: NSManagedObjectModel,
-        normalizingMissingSelectedNode: Bool
+        normalizingMissingSelectedNode: Bool,
+        toleratingLegacySourceShape: Bool,
+        absentAttributeValues: [String: String]
     ) throws -> ProtectedDataSnapshot {
         let coordinator = NSPersistentStoreCoordinator(
             managedObjectModel: model
@@ -5372,7 +5803,8 @@ final class SubstrateStorageMigrator {
                     ],
                     model: model,
                     context: context,
-                    rowCount: rowCounts["CDContact"] ?? 0
+                    rowCount: rowCounts["CDContact"] ?? 0,
+                    absentAttributeValues: absentAttributeValues
                 )
                 let contactItems = try self.semanticDigest(
                     entityName: "CDContactItem",
@@ -5385,7 +5817,8 @@ final class SubstrateStorageMigrator {
                     ],
                     model: model,
                     context: context,
-                    rowCount: rowCounts["CDContactItem"] ?? 0
+                    rowCount: rowCounts["CDContactItem"] ?? 0,
+                    absentAttributeValues: absentAttributeValues
                 )
                 let transactionHistory = try self.semanticDigest(
                     entityName: "CDTransactionHistoryItem",
@@ -5405,36 +5838,16 @@ final class SubstrateStorageMigrator {
                     model: model,
                     context: context,
                     rowCount:
-                    rowCounts["CDTransactionHistoryItem"] ?? 0
+                    rowCounts["CDTransactionHistoryItem"] ?? 0,
+                    absentAttributeValues: absentAttributeValues
                 )
 
-                guard let chainEntity =
-                    model.entitiesByName["CDChain"] else {
-                    throw SubstrateProtectedDataInspectionError
-                        .entityUnavailable("CDChain")
-                }
-                guard model.entitiesByName["CDChainNode"] != nil else {
-                    throw SubstrateProtectedDataInspectionError
-                        .entityUnavailable("CDChainNode")
-                }
-
-                for relationshipName in [
-                    "nodes",
-                    "customNodes",
-                    "selectedNode"
-                ] {
-                    guard
-                        chainEntity.relationshipsByName[
-                            relationshipName
-                        ] != nil
-                    else {
-                        throw SubstrateProtectedDataInspectionError
-                            .relationshipUnavailable(
-                                "CDChain",
-                                relationshipName
-                            )
-                    }
-                }
+                let chainRelationshipNames = try self
+                    .protectedChainRelationshipNames(
+                        in: model,
+                        toleratingLegacySourceShape:
+                        toleratingLegacySourceShape
+                    )
 
                 let nodeAttributeNames = [
                     "apiKeyName",
@@ -5454,14 +5867,18 @@ final class SubstrateStorageMigrator {
                 ) { chains in
                     for chain in chains {
                         let defaultNodeCount = try self
-                            .boundedRelationshipMemberCount(
+                            .boundedProtectedNodeCount(
                                 inRelationship: "nodes",
-                                of: chain
+                                of: chain,
+                                availableRelationshipNames:
+                                chainRelationshipNames
                             )
                         let customNodeCount = try self
-                            .boundedRelationshipMemberCount(
+                            .boundedProtectedNodeCount(
                                 inRelationship: "customNodes",
-                                of: chain
+                                of: chain,
+                                availableRelationshipNames:
+                                chainRelationshipNames
                             )
                         try self.addRelationshipMembers(
                             defaultNodeCount,
@@ -5473,16 +5890,20 @@ final class SubstrateStorageMigrator {
                         )
 
                         let defaultNodes = try self
-                            .boundedManagedObjects(
+                            .boundedProtectedNodes(
                                 inRelationship: "nodes",
                                 of: chain,
-                                expectedMemberCount: defaultNodeCount
+                                expectedMemberCount: defaultNodeCount,
+                                availableRelationshipNames:
+                                chainRelationshipNames
                             )
                         let customNodes = try self
-                            .boundedManagedObjects(
+                            .boundedProtectedNodes(
                                 inRelationship: "customNodes",
                                 of: chain,
-                                expectedMemberCount: customNodeCount
+                                expectedMemberCount: customNodeCount,
+                                availableRelationshipNames:
+                                chainRelationshipNames
                             )
 
                         let defaultNodeDigest = try self
@@ -5497,19 +5918,20 @@ final class SubstrateStorageMigrator {
                                 attributeNames: nodeAttributeNames,
                                 category: "CDChain.customNodes"
                             )
-                        let storedSelectedNode = chain.value(
-                            forKey: "selectedNode"
-                        ) as? NSManagedObject
+                        let storedSelectedNode =
+                            chainRelationshipNames.contains("selectedNode")
+                                ? chain.value(
+                                    forKey: "selectedNode"
+                                ) as? NSManagedObject
+                                : nil
                         let selectedNode: NSManagedObject?
                         if let storedSelectedNode {
                             selectedNode = storedSelectedNode
                         } else if normalizingMissingSelectedNode {
-                            selectedNode = try self
-                                .stableSemanticMinimum(
-                                    defaultNodes,
-                                    attributeNames:
-                                    nodeAttributeNames
-                                )
+                            selectedNode = defaultNodes.min(
+                                by: ChainSubstrateV2MigrationPolicy
+                                    .isOrderedBefore
+                            )
                         } else {
                             selectedNode = nil
                         }
@@ -5592,7 +6014,8 @@ final class SubstrateStorageMigrator {
                     .compatibilitySemanticDigest(
                         model: model,
                         context: context,
-                        rowCounts: rowCounts
+                        rowCounts: rowCounts,
+                        absentAttributeValues: absentAttributeValues
                     )
 
                 return ProtectedDataSnapshot(
@@ -5614,51 +6037,14 @@ final class SubstrateStorageMigrator {
         return try result.get()
     }
 
-    private func stableSemanticMinimum(
-        _ objects: [NSManagedObject],
-        attributeNames: [String]
-    ) throws -> NSManagedObject? {
-        var selected: (
-            record: String,
-            objectID: String,
-            object: NSManagedObject
-        )?
-
-        for object in objects {
-            let candidate = (
-                record: try canonicalRecord(
-                    for: object,
-                    attributeNames: attributeNames
-                ),
-                objectID: object.objectID
-                    .uriRepresentation().absoluteString,
-                object: object
-            )
-            guard let currentSelection = selected else {
-                selected = candidate
-                continue
-            }
-            if
-                candidate.record < currentSelection.record ||
-                (
-                    candidate.record ==
-                        currentSelection.record &&
-                        candidate.objectID <
-                        currentSelection.objectID
-                ) {
-                selected = candidate
-            }
-        }
-
-        return selected?.object
-    }
-
+    // swiftlint:disable:next function_parameter_count
     private func semanticDigest(
         entityName: String,
         attributeNames: [String],
         model: NSManagedObjectModel,
         context: NSManagedObjectContext,
-        rowCount: Int
+        rowCount: Int,
+        absentAttributeValues: [String: String]
     ) throws -> ProtectedDataDigest {
         guard model.entitiesByName[entityName] != nil else {
             return ProtectedDataDigestAccumulator().finalize()
@@ -5673,7 +6059,8 @@ final class SubstrateStorageMigrator {
             for object in objects {
                 let record = try self.canonicalRecord(
                     for: object,
-                    attributeNames: attributeNames
+                    attributeNames: attributeNames,
+                    absentAttributeValues: absentAttributeValues
                 )
                 try accumulator.append(
                     record,
@@ -5691,7 +6078,8 @@ final class SubstrateStorageMigrator {
     private func compatibilitySemanticDigest(
         model: NSManagedObjectModel,
         context: NSManagedObjectContext,
-        rowCounts: [String: Int]
+        rowCounts: [String: Int],
+        absentAttributeValues: [String: String]
     ) throws -> ProtectedDataDigest {
         var accumulator = ProtectedDataDigestAccumulator()
 
@@ -5706,9 +6094,10 @@ final class SubstrateStorageMigrator {
                 context: context
             ) { objects in
                 for object in objects {
-                    let record = try self.canonicalCompatibilityRecord(
+                    let record = try self.canonicalRecord(
                         for: object,
-                        attributeNames: specification.attributeNames
+                        attributeNames: specification.attributeNames,
+                        absentAttributeValues: absentAttributeValues
                     )
                     try accumulator.append(
                         record,
@@ -5746,29 +6135,23 @@ final class SubstrateStorageMigrator {
         return accumulator.finalize()
     }
 
+    /// An attribute the entity lacks is recorded as nil, the only value an
+    /// inferred mapping can give it, or as the constant the historical
+    /// mapping writes (`absentAttributeValues`, keyed by `Entity.attribute`).
+    /// Absence is a property of the model, so this cannot hide a lost value.
     private func canonicalRecord(
         for object: NSManagedObject,
-        attributeNames: [String]
-    ) throws -> String {
-        try attributeNames.compactMap { key in
-            guard object.entity.attributesByName[key] != nil else {
-                return nil
-            }
-
-            return """
-            \(key)=\(try canonicalAttributeValue(in: object, key: key))
-            """
-        }
-        .joined(separator: "|")
-    }
-
-    private func canonicalCompatibilityRecord(
-        for object: NSManagedObject,
-        attributeNames: [String]
+        attributeNames: [String],
+        absentAttributeValues: [String: String] = [:]
     ) throws -> String {
         try attributeNames.map { key in
             guard object.entity.attributesByName[key] != nil else {
-                return "\(key)=nil"
+                let identifier = "\(object.entity.name ?? "unknown").\(key)"
+                guard let value = absentAttributeValues[identifier] else {
+                    return "\(key)=nil"
+                }
+
+                return "\(key)=string:\(canonicalString(value))"
             }
 
             return """
@@ -5959,6 +6342,10 @@ final class SubstrateStorageMigrator {
     }
 
     private func checkIfMigrationNeeded(to version: SubstrateStorageVersion) -> Bool {
+        if retainedStoreSetAside.hasPendingTransaction {
+            return true
+        }
+
         if crashConsistentCacheRecovery.hasPendingTransaction {
             return true
         }
@@ -6039,21 +6426,51 @@ final class SubstrateStorageMigrator {
         return compatibleStore
     }
 
+    /// Every bundled model is evaluated and exactly one must match. A store
+    /// that two models claim fails closed instead of depending on case order.
+    ///
+    /// A store the target model opens needs no other model, so a resource
+    /// missing from the build never touches a current store. Any other store
+    /// is identified only with every model present.
     private func compatibleStore(
         for metadata: [String: Any]
     ) throws -> CompatibleStore? {
-        for version in SubstrateStorageVersion.allCases {
-            let model = try createManagedObjectModel(for: version)
+        var compatibleStores: [CompatibleStore] = []
+        var firstUnavailableVersion: SubstrateStorageVersion?
 
+        for version in SubstrateStorageVersion.allCases {
+            let model: NSManagedObjectModel
+            do {
+                model = try createManagedObjectModel(for: version)
+            } catch SubstrateStorageMigrationError.modelUnavailable {
+                firstUnavailableVersion = firstUnavailableVersion ?? version
+                continue
+            }
+
+            // The models declare no configurations; nil is the default one.
             if model.isConfiguration(
-                withName: version.rawValue,
+                withName: nil,
                 compatibleWithStoreMetadata: metadata
             ) {
-                return CompatibleStore(version: version, model: model)
+                compatibleStores.append(
+                    CompatibleStore(version: version, model: model)
+                )
             }
         }
 
-        return nil
+        guard compatibleStores.count <= 1 else {
+            throw SubstrateStorageMigrationError.ambiguousStoreVersion(storeURL)
+        }
+
+        if
+            let firstUnavailableVersion,
+            compatibleStores.first?.version != targetVersion {
+            throw SubstrateStorageMigrationError.modelUnavailable(
+                firstUnavailableVersion
+            )
+        }
+
+        return compatibleStores.first
     }
 
     private func createManagedObjectModel(
@@ -6098,7 +6515,170 @@ final class SubstrateStorageMigrator {
             try configureLegacyXcmTransforms(in: mapping)
         }
 
+        if sourceVersion.isHistoricalResource {
+            try requireReviewedHistoricalDrops(
+                from: sourceModel,
+                sourceVersion: sourceVersion,
+                to: nextModel
+            )
+            try configureHistoricalRequiredConstants(
+                in: mapping,
+                sourceModel: sourceModel,
+                sourceVersion: sourceVersion,
+                destinationModel: nextModel
+            )
+        }
+
         return mapping
+    }
+
+    /// The inferred mapping silently drops every source entity and property
+    /// the landing model does not have. Compare names exactly (a rename
+    /// counts as a drop, which can only be stricter) and fail closed unless
+    /// the drop set is exactly the reviewed one.
+    private func requireReviewedHistoricalDrops(
+        from sourceModel: NSManagedObjectModel,
+        sourceVersion: SubstrateStorageVersion,
+        to destinationModel: NSManagedObjectModel
+    ) throws {
+        let droppedEntities = Set(sourceModel.entitiesByName.keys)
+            .subtracting(destinationModel.entitiesByName.keys)
+        var droppedProperties = Set<String>()
+
+        for (entityName, sourceEntity) in sourceModel.entitiesByName {
+            guard
+                let destinationEntity =
+                destinationModel.entitiesByName[entityName]
+            else {
+                continue
+            }
+
+            for propertyName in sourceEntity.propertiesByName.keys
+                where destinationEntity.propertiesByName[propertyName] == nil {
+                droppedProperties.insert("\(entityName).\(propertyName)")
+            }
+        }
+
+        let allowedDrops = sourceVersion.historicalAllowedDrops
+        let unexpectedDrops = droppedEntities
+            .symmetricDifference(allowedDrops.entities)
+            .union(
+                droppedProperties.symmetricDifference(
+                    allowedDrops.attributes
+                )
+            )
+
+        guard unexpectedDrops.isEmpty else {
+            throw SubstrateCustomMappingError.unexpectedHistoricalDrop(
+                unexpectedDrops.sorted()
+            )
+        }
+    }
+
+    /// Supplies the reviewed constants for mandatory landing attributes the
+    /// historical model does not have. Like the legacy XCM transform, the
+    /// affected entity mappings are rebuilt as complete custom mappings so
+    /// Core Data evaluates the constant expressions.
+    private func configureHistoricalRequiredConstants(
+        in mapping: NSMappingModel,
+        sourceModel: NSManagedObjectModel,
+        sourceVersion: SubstrateStorageVersion,
+        destinationModel: NSManagedObjectModel
+    ) throws {
+        var constantsByEntityName: [String: [String: String]] = [:]
+
+        for (identifier, value) in sourceVersion.historicalRequiredConstants {
+            let components = identifier.split(separator: ".").map(String.init)
+            guard
+                components.count == 2,
+                let sourceEntity = sourceModel.entitiesByName[components[0]],
+                sourceEntity.propertiesByName[components[1]] == nil,
+                destinationModel.entitiesByName[components[0]]?
+                .attributesByName[components[1]]?
+                .attributeType == .stringAttributeType
+            else {
+                throw SubstrateCustomMappingError
+                    .historicalConstantUnavailable(identifier)
+            }
+
+            constantsByEntityName[components[0], default: [:]][components[1]] =
+                value
+        }
+
+        guard !constantsByEntityName.isEmpty else {
+            return
+        }
+
+        var configuredEntityNames = Set<String>()
+
+        mapping.entityMappings = mapping.entityMappings.map { inferredMapping in
+            guard
+                let entityName = inferredMapping.sourceEntityName,
+                let constants = constantsByEntityName[entityName],
+                inferredMapping.destinationEntityName == entityName
+            else {
+                return inferredMapping
+            }
+
+            configuredEntityNames.insert(entityName)
+
+            return historicalConstantMapping(
+                rebuilding: inferredMapping,
+                entityName: entityName,
+                constants: constants
+            )
+        }
+
+        for entityName in constantsByEntityName.keys
+            where !configuredEntityNames.contains(entityName) {
+            throw SubstrateCustomMappingError
+                .historicalConstantUnavailable(entityName)
+        }
+    }
+
+    private func historicalConstantMapping(
+        rebuilding inferredMapping: NSEntityMapping,
+        entityName: String,
+        constants: [String: String]
+    ) -> NSEntityMapping {
+        var attributeMappings = (inferredMapping.attributeMappings ?? [])
+            .filter { propertyMapping in
+                guard let name = propertyMapping.name else {
+                    return true
+                }
+
+                return constants[name] == nil
+            }
+        for (attributeName, value) in constants.sorted(by: { $0.key < $1.key }) {
+            let constantMapping = NSPropertyMapping()
+            constantMapping.name = attributeName
+            constantMapping.valueExpression = NSExpression(
+                forConstantValue: value
+            )
+            attributeMappings.append(constantMapping)
+        }
+
+        let customMapping = NSEntityMapping()
+        customMapping.name = "HistoricalConstants_\(entityName)"
+        customMapping.mappingType = .customEntityMappingType
+        customMapping.sourceEntityName = inferredMapping.sourceEntityName
+        customMapping.destinationEntityName =
+            inferredMapping.destinationEntityName
+        customMapping.sourceEntityVersionHash =
+            inferredMapping.sourceEntityVersionHash
+        customMapping.destinationEntityVersionHash =
+            inferredMapping.destinationEntityVersionHash
+        customMapping.sourceExpression = NSExpression(
+            format: "FETCH(FUNCTION($manager, " +
+                "'fetchRequestForSourceEntityNamed:predicateString:', " +
+                "'\(entityName)', 'TRUEPREDICATE'), " +
+                "$manager.sourceContext, NO)"
+        )
+        customMapping.attributeMappings = attributeMappings
+        customMapping.relationshipMappings =
+            inferredMapping.relationshipMappings
+
+        return customMapping
     }
 
     private func configureLegacyXcmTransforms(
