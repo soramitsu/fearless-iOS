@@ -8,11 +8,15 @@ protocol ExportSeedInteractorInputProtocol: AnyObject {
 }
 
 protocol ExportSeedInteractorOutputProtocol: AnyObject {
-    func didReceive(exportData: [ExportSeedData])
+    /// `notShown` lists the requested accounts whose seed is not in `exportData`.
+    func didReceive(exportData: [ExportSeedData], notShown: [ExportSeedNotShown])
     func didReceive(error: Error)
 }
 
-protocol ExportSeedWireframeProtocol: ExportGenericWireframeProtocol {}
+protocol ExportSeedWireframeProtocol: ExportGenericWireframeProtocol {
+    /// The JSON export of the same accounts; the user has already authenticated.
+    func showJsonExport(flow: ExportFlow, from view: ExportGenericViewProtocol?)
+}
 
 protocol ExportSeedViewFactoryProtocol: AnyObject {
     static func createViewForAddress(flow: ExportFlow) -> ExportGenericViewProtocol?

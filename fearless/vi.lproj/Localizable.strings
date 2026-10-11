@@ -1285,3 +1285,6 @@ thuộc đúng mạng";
 
 /* Import of Bitcoin, Solana or Taira: the wallet's own phrase restores the whole wallet. */
 "universal.import.entire.wallet" = "Toàn bộ ví";
+
+/* Raw seed export of a wallet: accounts whose seed is not shown. */
+"export.seed.partial.message" = "Raw seed của các tài khoản dưới đây không được hiển thị, vì thiết bị này không lưu hoặc seed đã lưu sẽ khôi phục ra một địa chỉ khác:\n%@\nCác tài khoản này vẫn hoạt động như trước. Hãy sao lưu chúng bằng tệp JSON. Ví này chưa được đánh dấu là đã sao lưu cho đến khi bạn làm vậy.";

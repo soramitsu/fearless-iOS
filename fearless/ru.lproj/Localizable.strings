@@ -1326,3 +1326,6 @@ Euro cash";
 
 /* Import of Bitcoin, Solana or Taira: the wallet's own phrase restores the whole wallet. */
 "universal.import.entire.wallet" = "Весь кошелёк";
+
+/* Raw seed export of a wallet: accounts whose seed is not shown. */
+"export.seed.partial.message" = "Сид аккаунтов ниже не показан: на этом устройстве его нет, либо сохранённый сид восстановил бы другой адрес:\n%@\nОни работают как прежде. Сохраните их резервную копию в виде файла JSON. Пока вы этого не сделаете, кошелёк не будет отмечен как сохранённый.";

@@ -53,7 +53,7 @@ extension ExportSeedInteractor: ExportSeedInteractorInputProtocol {
 
     func fetchExportDataForWallet(_ wallet: MetaAccountModel, accounts: [ChainAccountInfo]) {
         var seeds: [ExportSeedData] = []
-        var firstError: Error?
+        var notShown: [ExportSeedNotShown] = []
 
         for chainAccount in accounts {
             let chain = chainAccount.chain
@@ -78,16 +78,17 @@ extension ExportSeedInteractor: ExportSeedInteractorInputProtocol {
                     )
                 )
             } catch {
-                firstError = firstError ?? error
+                notShown.append(ExportSeedNotShown(chain: chain, error: error))
             }
         }
 
         DispatchQueue.main.async { [weak self] in
-            if seeds.isEmpty, let firstError {
+            if seeds.isEmpty, let firstError = notShown.first?.error {
                 // Say why nothing can be exported instead of showing an empty screen.
                 self?.presenter.didReceive(error: firstError)
             } else {
-                self?.presenter.didReceive(exportData: seeds)
+                // Every account left out is reported: a partial export is never a backup.
+                self?.presenter.didReceive(exportData: seeds, notShown: notShown)
             }
         }
     }
@@ -149,7 +150,7 @@ extension ExportSeedInteractor: ExportSeedInteractorInputProtocol {
                     let model = try exportOperation
                         .extractResultData(throwing: BaseOperationError.parentOperationCancelled)
 
-                    self?.presenter.didReceive(exportData: [model])
+                    self?.presenter.didReceive(exportData: [model], notShown: [])
                 } catch {
                     self?.presenter.didReceive(error: error)
                 }

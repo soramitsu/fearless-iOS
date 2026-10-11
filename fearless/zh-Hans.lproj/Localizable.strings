@@ -1282,3 +1282,6 @@
 
 /* Import of Bitcoin, Solana or Taira: the wallet's own phrase restores the whole wallet. */
 "universal.import.entire.wallet" = "整个钱包";
+
+/* Raw seed export of a wallet: accounts whose seed is not shown. */
+"export.seed.partial.message" = "以下账户的原始种子词未显示，因为此设备上没有保存，或保存的种子词会恢复出不同的地址：\n%@\n这些账户仍可照常使用。请用 JSON 文件备份它们。在完成备份之前，此钱包不会被标记为已备份。";

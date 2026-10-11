@@ -1283,3 +1283,6 @@ ait olduğundan emin olun.";
 
 /* Import of Bitcoin, Solana or Taira: the wallet's own phrase restores the whole wallet. */
 "universal.import.entire.wallet" = "Cüzdanın tamamı";
+
+/* Raw seed export of a wallet: accounts whose seed is not shown. */
+"export.seed.partial.message" = "Aşağıdaki hesapların ham kaynağı gösterilmiyor; çünkü bu cihazda saklanmıyor veya saklanan kaynak farklı bir adresi geri yükler:\n%@\nBu hesaplar eskisi gibi çalışır. Onları bir JSON dosyasıyla yedekleyin. Bu yapılana kadar cüzdan yedeklenmiş olarak işaretlenmez.";

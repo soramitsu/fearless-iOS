@@ -10,6 +10,12 @@ final class ExportSeedPresenter {
     let localizationManager: LocalizationManager
 
     private var valueForBackup: [String]?
+    /// Requested accounts whose raw seed is not shown. The wallet is never marked backed up
+    /// while any is left, and the user is told which ones once the export warning is closed.
+    private var notShown: [ExportSeedNotShown] = []
+    private var isWarningOpen = false
+    private var isLeaving = false
+    private var notShownNoticePresented = false
 
     init(flow: ExportFlow, localizationManager: LocalizationManager) {
         self.flow = flow
@@ -53,10 +59,43 @@ final class ExportSeedPresenter {
 
     private func checkBackuped(for value: String) {
         valueForBackup?.removeAll(where: { $0 == value })
-        guard valueForBackup.or([]).isEmpty else {
+        guard valueForBackup.or([]).isEmpty, notShown.isEmpty else {
             return
         }
         interactor.didBackupSeed(wallet: flow.wallet)
+    }
+
+    private func presentNotShownIfNeeded() {
+        guard !isWarningOpen, !isLeaving, !notShownNoticePresented, !notShown.isEmpty else {
+            return
+        }
+        notShownNoticePresented = true
+
+        let languages = localizationManager.selectedLocale.rLanguages
+        let networks = notShown.map(\.chain.name).joined(separator: "\n")
+        let jsonAction = SheetAlertPresentableAction(
+            title: R.string.localizable.backupWalletJson(preferredLanguages: languages),
+            style: .pinkBackgroundWhiteText
+        ) { [weak self] in
+            guard let self else {
+                return
+            }
+            self.wireframe.showJsonExport(flow: self.flow, from: self.view)
+        }
+        let viewModel = SheetAlertPresentableViewModel(
+            title: R.string.localizable.exportSeedUnavailableTitle(preferredLanguages: languages),
+            message: R.string.localizable.exportSeedPartialMessage(networks, preferredLanguages: languages),
+            actions: [jsonAction],
+            closeAction: R.string.localizable.commonClose(preferredLanguages: languages),
+            icon: R.image.iconWarningBig()
+        )
+
+        wireframe.present(viewModel: viewModel, from: view)
+    }
+
+    private func warningDidClose() {
+        isWarningOpen = false
+        presentNotShownIfNeeded()
     }
 }
 
@@ -72,6 +111,7 @@ extension ExportSeedPresenter: ExportGenericPresenterProtocol {
 
         let cancelTitle = R.string.localizable.commonCancel(preferredLanguages: locale.rLanguages)
         let cancelAction = SheetAlertPresentableAction(title: cancelTitle) { [weak self] in
+            self?.isLeaving = true
             self?.wireframe.back(view: self?.view)
         }
         let viewModel = SheetAlertPresentableViewModel(
@@ -79,9 +119,13 @@ extension ExportSeedPresenter: ExportGenericPresenterProtocol {
             message: message,
             actions: [exportAction, cancelAction],
             closeAction: nil,
+            dismissCompletion: { [weak self] in
+                self?.warningDidClose()
+            },
             icon: R.image.iconWarningBig()
         )
 
+        isWarningOpen = true
         wireframe.present(viewModel: viewModel, from: view)
     }
 
@@ -96,7 +140,9 @@ extension ExportSeedPresenter: ExportGenericPresenterProtocol {
 }
 
 extension ExportSeedPresenter: ExportSeedInteractorOutputProtocol {
-    func didReceive(exportData: [ExportSeedData]) {
+    func didReceive(exportData: [ExportSeedData], notShown: [ExportSeedNotShown]) {
+        self.notShown = notShown
+
         let viewModels = exportData.compactMap { seedData in
             ExportStringViewModel(
                 option: .seed,
@@ -117,6 +163,7 @@ extension ExportSeedPresenter: ExportSeedInteractorOutputProtocol {
         )
 
         view?.set(viewModel: multipleExportViewModel)
+        presentNotShownIfNeeded()
     }
 
     func didReceive(error: Error) {

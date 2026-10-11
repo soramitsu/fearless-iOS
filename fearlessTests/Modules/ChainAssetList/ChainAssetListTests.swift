@@ -187,6 +187,7 @@ final class ChainAssetListTests: XCTestCase {
         let wallet = AccountGenerator.generateMetaAccount()
         let interactor = ChainAssetListInteractorInputSpy()
         let router = ChainAssetListRouterSpy()
+        let languages = LocalizationManager.shared.selectedLocale.rLanguages
         let presenter = ChainAssetListPresenter(
             interactor: interactor,
             router: router,
@@ -200,7 +201,9 @@ final class ChainAssetListTests: XCTestCase {
         )
         let setup = try XCTUnwrap(router.presentedSetupViewModels.last)
         let useStoredSeed = try XCTUnwrap(
-            setup.actions.first(where: { $0.title == "Add from wallet phrase" })
+            setup.actions.first(where: {
+                $0.title == R.string.localizable.universalSetupAction(preferredLanguages: languages)
+            })
         )
         useStoredSeed.handler?()
         setup.dismissCompletion?()
@@ -224,10 +227,15 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertTrue(router.createdChainModels.isEmpty)
         XCTAssertEqual(router.presentedSetupViewModels.count, 2)
         let recovery = try XCTUnwrap(router.presentedSetupViewModels.last)
-        XCTAssertEqual(recovery.actions.map(\.title), ["Enter wallet recovery phrase", "Open wallet list"])
+        XCTAssertEqual(recovery.actions.map(\.title), [
+            R.string.localizable.universalRecoveryAction(preferredLanguages: languages),
+            R.string.localizable.universalOpenWalletsAction(preferredLanguages: languages)
+        ])
 
         let importAction = try XCTUnwrap(
-            recovery.actions.first(where: { $0.title == "Enter wallet recovery phrase" })
+            recovery.actions.first(where: {
+                $0.title == R.string.localizable.universalRecoveryAction(preferredLanguages: languages)
+            })
         )
         importAction.handler?()
         recovery.dismissCompletion?()
@@ -822,10 +830,17 @@ final class ChainAssetListTests: XCTestCase {
                 presenter.didTapResolveAccountIssue(for: chain)
 
                 let sheet = try XCTUnwrap(router.presentedSetupViewModels.last)
-                XCTAssertEqual(sheet.title, "Recovery phrase wallet needed")
-                XCTAssertTrue(sheet.message?.contains("TON phrase or an Ethereum key") == true)
-                XCTAssertFalse(sheet.message?.contains("same recovery phrase as this wallet") == true)
-                XCTAssertEqual(sheet.actions.map(\.title), ["Open wallet list"])
+                let languages = LocalizationManager.shared.selectedLocale.rLanguages
+                XCTAssertEqual(sheet.title, R.string.localizable.universalUnsupportedTitle(preferredLanguages: languages))
+                XCTAssertEqual(
+                    sheet.message,
+                    R.string.localizable.universalUnsupportedMessage(preferredLanguages: languages),
+                    "says the wallet came from a TON phrase or an Ethereum key, not that its phrase covers Bitcoin"
+                )
+                XCTAssertEqual(
+                    sheet.actions.map(\.title),
+                    [R.string.localizable.universalOpenWalletsAction(preferredLanguages: languages)]
+                )
                 sheet.actions.first?.handler?()
                 sheet.dismissCompletion?()
                 XCTAssertEqual(router.walletListOpens, 1)
@@ -880,9 +895,16 @@ final class ChainAssetListTests: XCTestCase {
         )
 
         let sheet = try XCTUnwrap(router.presentedSetupViewModels.last)
+        let languages = LocalizationManager.shared.selectedLocale.rLanguages
         XCTAssertEqual(router.presentedSetupViewModels.count, 2)
-        XCTAssertEqual(sheet.actions.map(\.title), ["Open wallet list"])
-        XCTAssertTrue(sheet.message?.contains("cannot be turned into one recovery phrase safely") == true)
+        XCTAssertEqual(
+            sheet.actions.map(\.title),
+            [R.string.localizable.universalOpenWalletsAction(preferredLanguages: languages)]
+        )
+        XCTAssertEqual(sheet.message, R.string.localizable.universalUnsupportedSourceMessage(preferredLanguages: languages))
+        sheet.actions.first?.handler?()
+        sheet.dismissCompletion?()
+        XCTAssertEqual(router.walletListOpens, 1)
         XCTAssertTrue(router.presentedErrors.isEmpty)
     }
 
@@ -2487,7 +2509,8 @@ private final class VisibilityEventCenterRecorder: EventCenterProtocol {
 /// Every shipped locale has its own text for `keys` (decisions.md: no English fallbacks in a
 /// shipped locale).
 enum ShippedLocaleParity {
-    static let locales = ["ru", "ja", "zh-Hans", "id", "pt", "pt-PT", "tr", "vi"]
+    /// The locales the app target ships (`pt.lproj` is in the repository but not in the target).
+    static let locales = ["ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"]
 
     static func assertTranslated(keys: [String], file: StaticString = #filePath, line: UInt = #line) {
         let appBundle = Bundle(for: ChainAssetListPresenter.self)

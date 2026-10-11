@@ -1331,3 +1331,6 @@ belongs to the right network";
 
 /* Import of Bitcoin, Solana or Taira: the wallet's own phrase restores the whole wallet. */
 "universal.import.entire.wallet" = "Entire wallet";
+
+/* Raw seed export of a wallet: accounts whose seed is not shown. */
+"export.seed.partial.message" = "The raw seed of the accounts below is not shown, because this device holds none for them or the one it holds would restore a different address:\n%@\nThey work as before. Back them up with a JSON file. This wallet is not marked as backed up until they are.";

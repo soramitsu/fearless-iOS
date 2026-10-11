@@ -1318,3 +1318,6 @@
 
 /* Import of Bitcoin, Solana or Taira: the wallet's own phrase restores the whole wallet. */
 "universal.import.entire.wallet" = "ウォレット全体";
+
+/* Raw seed export of a wallet: accounts whose seed is not shown. */
+"export.seed.partial.message" = "以下のアカウントのシードは表示されません。この端末に保存されていないか、保存されているシードでは別のアドレスが復元されるためです:\n%@\nこれらのアカウントはこれまでどおり使えます。JSON ファイルでバックアップしてください。バックアップするまで、このウォレットはバックアップ済みとして扱われません。";

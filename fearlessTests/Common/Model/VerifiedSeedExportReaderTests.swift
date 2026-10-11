@@ -3,6 +3,7 @@ import XCTest
 import IrohaCrypto
 import RobinHood
 import SoraKeystore
+import SoraFoundation
 import SSFModels
 
 /// IK-11 (d): a raw seed is shown for export only when importing it recreates the account
@@ -14,6 +15,7 @@ final class VerifiedSeedExportReaderTests: XCTestCase {
     private let chainPhrase = "legal winner thank year wave sausage worth useful legal winner thank yellow"
     private let walletRawSeed = "0x" + String(repeating: "1f", count: 32)
     private let chainRawSeed = "0x" + String(repeating: "2e", count: 32)
+    private let ethereumRawSeed = "0x" + String(repeating: "3c", count: 32)
     private let chainId = ChainAccountRecordsFixture.polkadotChainId
 
     func testHealthyMnemonicWallet_whenExported_thenStoredSeedIsShownWithItsPath() throws {
@@ -177,7 +179,7 @@ final class VerifiedSeedExportReaderTests: XCTestCase {
         )
     }
 
-    func testWalletExport_whenSomeSeedsCannotBeVerified_thenOnlyVerifiedSeedsAreListed() {
+    func testWalletExport_whenSomeSeedsCannotBeVerified_thenOnlyVerifiedSeedsAreListedAndTheRestReported() {
         let shown = Data(repeating: 0x0A, count: 32)
         let output = recordWalletExport(
             seeds: [Data(repeating: 1, count: 32): .success(VerifiedSeedExport(seed: shown, derivationPath: "//1")),
@@ -185,7 +187,76 @@ final class VerifiedSeedExportReaderTests: XCTestCase {
         )
 
         XCTAssertEqual(output.exportData?.map(\.seed), [shown])
+        XCTAssertEqual(output.notShown?.map(\.chain.chainId), [Data(repeating: 2, count: 32).toHex()])
+        XCTAssertEqual(output.notShown?.first?.error as? VerifiedSeedExportError, .seedDoesNotMatchAccount)
         XCTAssertNil(output.error)
+    }
+
+    /// Codex #5: a 4.0.x per-chain raw-seed import replaced a raw-seed wallet's own Substrate
+    /// seed (the layout `importChainAccountAs40x` rebuilds). The export can show the Ethereum
+    /// seed only. Copying it must not mark the wallet backed up, and the Substrate account is
+    /// named with a JSON export that does back it up.
+    func testRawSeedWalletWhoseSubstrateSeedWasReplaced_whenOnlyEthereumIsCopied_thenItIsNotMarkedBackedUp() throws {
+        let keystore = InMemoryKeychain()
+        let wallet = try importWallet(rawSeed: walletRawSeed, ethereumSeed: ethereumRawSeed, keystore: keystore)
+        _ = try importChainAccountAs40x(rawSeed: chainRawSeed, into: wallet, keystore: keystore)
+        let polkadot = ChainAccountRecordsFixture.chain(id: ChainAccountRecordsFixture.polkadotChainId)
+        let moonbeam = ChainAccountRecordsFixture.chain(id: ChainAccountRecordsFixture.moonbeamChainId, ethereumBased: true)
+        let accounts = try [polkadot, moonbeam].map { chain in
+            ChainAccountInfo(chain: chain, account: try XCTUnwrap(wallet.fetch(for: chain.accountRequest())))
+        }
+        let flow = ExportFlow.multiple(wallet: wallet, accounts: accounts)
+
+        let output = recordWalletExport(reader: reader(keystore), wallet: wallet, accounts: flow.exportingAccounts)
+        let screen = SeedExportScreen(flow: flow)
+        screen.presenter.didLoadView()
+        screen.presenter.didReceive(exportData: try XCTUnwrap(output.exportData), notShown: try XCTUnwrap(output.notShown))
+
+        XCTAssertEqual(output.exportData?.map(\.chain.chainId), [moonbeam.chainId])
+        XCTAssertEqual(output.notShown?.map(\.chain.chainId), [polkadot.chainId])
+        XCTAssertEqual(screen.wireframe.sheets.count, 1, "the notice waits for the export warning to close")
+
+        try XCTUnwrap(screen.wireframe.sheets.first?.dismissCompletion)()
+        let notice = try XCTUnwrap(screen.wireframe.sheets.last)
+        let languages = LocalizationManager.shared.selectedLocale.rLanguages
+        XCTAssertEqual(screen.wireframe.sheets.count, 2)
+        XCTAssertEqual(notice.title, R.string.localizable.exportSeedUnavailableTitle(preferredLanguages: languages))
+        XCTAssertEqual(
+            notice.message,
+            R.string.localizable.exportSeedPartialMessage(polkadot.name, preferredLanguages: languages)
+        )
+
+        screen.presenter.share(try XCTUnwrap(output.exportData?.first).seed.toHex(includePrefix: true))
+        XCTAssertEqual(screen.wireframe.shares, 1)
+        XCTAssertEqual(screen.interactor.backups, 0, "a backup without the Substrate key is no backup")
+
+        notice.actions.first?.handler?()
+        XCTAssertEqual(screen.wireframe.jsonExports, 1)
+    }
+
+    func testWalletExport_whenEverySeedIsShownAndCopied_thenTheWalletIsMarkedBackedUpOnce() throws {
+        let keystore = InMemoryKeychain()
+        let wallet = try importWallet(rawSeed: walletRawSeed, ethereumSeed: ethereumRawSeed, keystore: keystore)
+        let accounts = try [
+            ChainAccountRecordsFixture.chain(id: ChainAccountRecordsFixture.polkadotChainId),
+            ChainAccountRecordsFixture.chain(id: ChainAccountRecordsFixture.moonbeamChainId, ethereumBased: true)
+        ].map { chain in
+            ChainAccountInfo(chain: chain, account: try XCTUnwrap(wallet.fetch(for: chain.accountRequest())))
+        }
+        let flow = ExportFlow.multiple(wallet: wallet, accounts: accounts)
+
+        let output = recordWalletExport(reader: reader(keystore), wallet: wallet, accounts: flow.exportingAccounts)
+        let screen = SeedExportScreen(flow: flow)
+        screen.presenter.didLoadView()
+        screen.presenter.didReceive(exportData: try XCTUnwrap(output.exportData), notShown: try XCTUnwrap(output.notShown))
+        try XCTUnwrap(screen.wireframe.sheets.first?.dismissCompletion)()
+
+        XCTAssertEqual(output.notShown?.count, 0)
+        XCTAssertEqual(screen.wireframe.sheets.count, 1, "no notice when every seed is shown")
+        for seed in try XCTUnwrap(output.exportData) {
+            screen.presenter.share(seed.seed.toHex(includePrefix: true))
+        }
+        XCTAssertEqual(screen.interactor.backups, 1)
     }
 
     func testWalletExport_whenNoSeedCanBeShown_thenTheReasonIsShownInsteadOfAnEmptyScreen() {
@@ -248,13 +319,13 @@ private extension VerifiedSeedExportReaderTests {
         ))
     }
 
-    func importWallet(rawSeed: String, keystore: KeystoreProtocol) throws -> MetaAccountModel {
+    func importWallet(rawSeed: String, ethereumSeed: String? = nil, keystore: KeystoreProtocol) throws -> MetaAccountModel {
         let request = MetaAccountImportSeedRequest(
             substrateSeed: rawSeed,
-            ethereumSeed: nil,
+            ethereumSeed: ethereumSeed,
             username: "Raw seed wallet",
             substrateDerivationPath: "",
-            ethereumDerivationPath: nil,
+            ethereumDerivationPath: ethereumSeed == nil ? nil : DerivationPathConstants.defaultEthereum,
             cryptoType: .sr25519
         )
         return try run(MetaAccountOperationFactory(keystore: keystore).newMetaAccountOperation(
@@ -310,8 +381,16 @@ private extension VerifiedSeedExportReaderTests {
                 )
             )
         }
+        return recordWalletExport(reader: StubSeedReader(results: seeds), wallet: wallet, accounts: accounts)
+    }
+
+    func recordWalletExport(
+        reader: VerifiedSeedExportReading,
+        wallet: MetaAccountModel,
+        accounts: [ChainAccountInfo]
+    ) -> RecordingExportSeedOutput {
         let interactor = ExportSeedInteractor(
-            seedReader: StubSeedReader(results: seeds),
+            seedReader: reader,
             accountRepository: AnyDataProviderRepository(
                 AccountRepositoryFactory(storageFacade: UserDataStorageTestFacade())
                     .createMetaAccountRepository(for: nil, sortDescriptors: [])
@@ -397,19 +476,74 @@ private final class StubSeedReader: VerifiedSeedExportReading {
 private final class RecordingExportSeedOutput: ExportSeedInteractorOutputProtocol {
     let expectation: XCTestExpectation
     private(set) var exportData: [ExportSeedData]?
+    private(set) var notShown: [ExportSeedNotShown]?
     private(set) var error: Error?
 
     init(expectation: XCTestExpectation) {
         self.expectation = expectation
     }
 
-    func didReceive(exportData: [ExportSeedData]) {
+    func didReceive(exportData: [ExportSeedData], notShown: [ExportSeedNotShown]) {
         self.exportData = exportData
+        self.notShown = notShown
         expectation.fulfill()
     }
 
     func didReceive(error: Error) {
         self.error = error
         expectation.fulfill()
+    }
+}
+
+/// The seed export screen's presenter with recording doubles.
+private final class SeedExportScreen {
+    let presenter: ExportSeedPresenter
+    let wireframe = ExportSeedWireframeStub()
+    let interactor = ExportSeedInteractorSpy()
+
+    init(flow: ExportFlow) {
+        presenter = ExportSeedPresenter(flow: flow, localizationManager: LocalizationManager.shared)
+        presenter.wireframe = wireframe
+        presenter.interactor = interactor
+    }
+}
+
+private final class ExportSeedInteractorSpy: ExportSeedInteractorInputProtocol {
+    private(set) var backups = 0
+
+    func fetchExportDataForAddress(_: String, chain _: ChainModel, wallet _: MetaAccountModel) {}
+    func fetchExportDataForWallet(_: MetaAccountModel, accounts _: [ChainAccountInfo]) {}
+
+    func didBackupSeed(wallet _: MetaAccountModel) {
+        backups += 1
+    }
+}
+
+private final class ExportSeedWireframeStub: ExportSeedWireframeProtocol {
+    private(set) var sheets: [SheetAlertPresentableViewModel] = []
+    private(set) var shares = 0
+    private(set) var jsonExports = 0
+
+    func back(view _: ExportGenericViewProtocol?) {}
+
+    func showJsonExport(flow _: ExportFlow, from _: ExportGenericViewProtocol?) {
+        jsonExports += 1
+    }
+
+    func present(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) {
+        sheets.append(viewModel)
+    }
+
+    func present(error _: Error, from _: ControllerBackedProtocol?, locale _: Locale?) -> Bool {
+        true
+    }
+
+    func share(
+        source _: UIActivityItemSource,
+        from _: ControllerBackedProtocol?,
+        with completionHandler: SharingCompletionHandler?
+    ) {
+        shares += 1
+        completionHandler?(true)
     }
 }

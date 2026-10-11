@@ -1271,3 +1271,6 @@ akan muncul di sini";
 
 /* Import of Bitcoin, Solana or Taira: the wallet's own phrase restores the whole wallet. */
 "universal.import.entire.wallet" = "Seluruh dompet";
+
+/* Raw seed export of a wallet: accounts whose seed is not shown. */
+"export.seed.partial.message" = "Raw seed akun di bawah ini tidak ditampilkan, karena perangkat ini tidak menyimpannya atau seed yang tersimpan akan memulihkan alamat yang berbeda:\n%@\nAkun-akun tersebut tetap berfungsi seperti biasa. Cadangkan dengan berkas JSON. Dompet ini tidak ditandai sudah dicadangkan sampai akun-akun tersebut dicadangkan.";

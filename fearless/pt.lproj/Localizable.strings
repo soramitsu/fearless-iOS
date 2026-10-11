@@ -1292,3 +1292,6 @@ pertence à rede certa";
 
 /* Import of Bitcoin, Solana or Taira: the wallet's own phrase restores the whole wallet. */
 "universal.import.entire.wallet" = "Carteira inteira";
+
+/* Raw seed export of a wallet: accounts whose seed is not shown. */
+"export.seed.partial.message" = "A seed primária das contas abaixo não é exibida, porque este dispositivo não a tem ou a que tem restauraria outro endereço:\n%@\nElas continuam funcionando como antes. Faça backup delas com um arquivo JSON. Esta carteira não é marcada como com backup até que isso seja feito.";

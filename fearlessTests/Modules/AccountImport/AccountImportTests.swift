@@ -737,7 +737,13 @@ class AccountImportTests: XCTestCase {
         XCTAssertEqual(presenter.selectedCryptoType, .ed25519)
         XCTAssertEqual(sourceSelectionEnabled, false)
         XCTAssertEqual(shownChainType, .universal, "no Substrate derivation path or crypto type fields")
-        XCTAssertEqual(uniqueChain?.text, "Entire wallet")
+        XCTAssertEqual(
+            uniqueChain?.text,
+            R.string.localizable.universalImportEntireWallet(
+                preferredLanguages: LocalizationManager.shared.selectedLocale.rLanguages
+            )
+        )
+        XCTAssertNotEqual(uniqueChain?.text, UniversalWalletRegistry.solanaMainnetChainModel.name)
         XCTAssertNil(uniqueChain?.icon)
     }
 
