@@ -252,6 +252,10 @@ Use this checklist for every release PR from `develop` to `master`.
 - Run or confirm green CI for branch-flow audit, public artifact audit,
   TODO-debt audit, Iroha mobile SDK release asset contract, private-overlay
   audit self-test, simulator build, and tests.
+- Run `Sr25519KnownAnswerTests` on a physical iPhone with the Release
+  configuration (command in `docs/sr25519-native-provenance.md`) whenever
+  `sr25519lib.xcframework` or the `shared-features-spm` pin changes, and attach
+  the result. The simulator run does not execute the device slice.
 - Confirm Universal Wallet migrations, legacy export-only access, and supported
   network registry changes are documented in the PR.
 - Confirm rollback owner, monitoring owner, and release communication channel.
