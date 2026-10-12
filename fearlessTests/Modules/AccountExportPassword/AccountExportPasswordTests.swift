@@ -270,6 +270,8 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
 
     func testExportPasswordLiveLocaleTypeAndKeyboardContinuity() async throws {
         try XCTSkipUnless(FWAppearance.accountExportPasswordRestyled)
+        let probe = KeyboardProbe()
+        defer { probe.close() }
         let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
         let (controller, presenter) = makeController(localization: localization)
         let window = try show(controller, category: .large)
@@ -310,6 +312,7 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
             fields[0].textFont?.pointSize,
             UIFont.fw(.bodyL, locale: locale, compatibleWith: controller.traitCollection).pointSize
         )
+        await settleNativeKeyboard(probe, window: window)
         let keyboard = window.convert(CGRect(x: 0, y: 340, width: 320, height: 228), to: nil)
         controller.updateWhileKeyboardFrameChanging(keyboard)
         await settleKeyboardScroll(editor: editor, window: window, bottom: 340)
@@ -332,6 +335,8 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
 
     func testExportPasswordLiveWidthBoldAndConfirmationEditor() async throws {
         try XCTSkipUnless(FWAppearance.accountExportPasswordRestyled)
+        let probe = KeyboardProbe()
+        defer { probe.close() }
         let localization = try XCTUnwrap(LocalizationManager(localization: "ja"))
         let (controller, presenter) = makeController(localization: localization)
         let window = try show(controller, category: .accessibilityExtraExtraExtraLarge)
@@ -409,6 +414,96 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
     private func fontWeight(_ font: UIFont) -> CGFloat {
         let traits = font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
         return (traits?[.weight] as? NSNumber).map { CGFloat(truncating: $0) } ?? 0
+    }
+
+    private final class KeyboardProbe {
+        private var tokens: [NSObjectProtocol] = []
+        private var pending = false
+        private var latest = Date()
+        private(set) var observations: [String] = []
+
+        init() {
+            for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification,
+                         UIResponder.keyboardWillChangeFrameNotification,
+                         UIResponder.keyboardDidChangeFrameNotification,
+                         UIResponder.keyboardWillHideNotification, UIResponder.keyboardDidHideNotification] {
+                tokens
+                    .append(
+                        NotificationCenter.default
+                            .addObserver(forName: name, object: nil, queue: .main) { [weak self] event in
+                                self?.latest = Date()
+                                self?.pending = event.name.rawValue.contains("Will")
+                                self?.observations
+                                    .append(
+                                        "time=\(Date().timeIntervalSince1970); name=\(event.name.rawValue); frame=\(String(describing: event.userInfo?[UIResponder.keyboardFrameEndUserInfoKey]))"
+                                    )
+                            }
+                    )
+            }
+        }
+
+        var isIdle: Bool { !pending && Date().timeIntervalSince(latest) >= 0.25 }
+        func close() { tokens.forEach { NotificationCenter.default.removeObserver($0) }; tokens = [] }
+    }
+
+    private func settleNativeKeyboard(_ probe: KeyboardProbe, window: UIWindow) async {
+        for _ in 0 ..< 80 {
+            window.layoutIfNeeded()
+            if probe.isIdle { break }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertTrue(
+            probe.isIdle,
+            "Native keyboard notifications must settle before injecting the constrained viewport"
+        )
+        let attachment = XCTAttachment(string: probe.observations.joined(separator: "\n"))
+        attachment.name = "export-password-native-keyboard-notifications"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testExportPasswordKeyboardNotificationsRevealAndHide() async throws {
+        try XCTSkipUnless(FWAppearance.accountExportPasswordRestyled)
+        let probe = KeyboardProbe()
+        defer { probe.close() }
+        let localization = try XCTUnwrap(LocalizationManager(localization: "ja"))
+        let (controller, presenter) = makeController(localization: localization)
+        let window = try show(controller, category: .accessibilityExtraExtraExtraLarge)
+        defer { close(window) }
+        await settle(window)
+        let fields = try inputFields(controller)
+        let editor = fields[0].textField!
+        enter("public-fixture", into: fields[0], controller: controller)
+        XCTAssertTrue(fields[0].becomeFirstResponder())
+        await settleNativeKeyboard(probe, window: window)
+        let scroll = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? UIScrollView }.first)
+        let keyboard = window.convert(CGRect(x: 0, y: 340, width: 320, height: 228), to: nil)
+        NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil, userInfo: [
+            UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: keyboard),
+            UIResponder.keyboardAnimationDurationUserInfoKey: 0.0
+        ])
+        await settleKeyboardScroll(editor: editor, window: window, bottom: 340)
+        XCTAssertEqual(scroll.contentInset.bottom, 228, accuracy: 0.5)
+        XCTAssertLessThanOrEqual(editor.convert(editor.bounds, to: window).maxY, 340.5)
+        XCTAssertTrue(editor.isFirstResponder)
+        XCTAssertEqual(editor.text, "public-fixture")
+        XCTAssertTrue(editor.isSecureTextEntry)
+        XCTAssertEqual(presenter.setups, 1)
+        capture(window, name: "posted-keyboard-show")
+        NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil, userInfo: [
+            UIResponder
+                .keyboardFrameEndUserInfoKey: NSValue(
+                    cgRect: window
+                        .convert(CGRect(x: 0, y: 568, width: 320, height: 228), to: nil)
+                ),
+            UIResponder.keyboardAnimationDurationUserInfoKey: 0.0
+        ])
+        await settle(window)
+        XCTAssertEqual(scroll.contentInset.bottom, 0, accuracy: 0.5)
+        XCTAssertTrue(editor.isFirstResponder)
+        capture(window, name: "posted-keyboard-hide")
+        controller.viewDidDisappear(false)
+        XCTAssertNil(controller.keyboardHandler)
     }
 
     private func makeController(
