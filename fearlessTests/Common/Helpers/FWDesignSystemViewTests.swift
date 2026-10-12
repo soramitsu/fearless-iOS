@@ -52,7 +52,7 @@ final class FWDesignSystemViewTests: XCTestCase {
                     hit === gallery.button || hit.isDescendant(of: gallery.button),
                     "Chrome and decorative layers must not consume the control's touch"
                 )
-                XCTAssertGreaterThanOrEqual(gallery.button.bounds.height, 48)
+                assertButtonVisible(gallery)
                 if category.isAccessibilityCategory {
                     capture(gallery.window, "\(mode)-AX5-actions")
                 }
@@ -76,6 +76,8 @@ final class FWDesignSystemViewTests: XCTestCase {
                 gallery.scroll.setContentOffset(CGPoint(x: 0, y: max(0, (gallery.scroll.contentSize.height - gallery.scroll.bounds.height) / 2)), animated: false)
                 capture(gallery.window, "mixed-script-AX5-middle")
                 gallery.scroll.scrollRectToVisible(gallery.button.convert(gallery.button.bounds, to: gallery.scroll), animated: false)
+                gallery.window.layoutIfNeeded()
+                assertButtonVisible(gallery)
                 capture(gallery.window, "mixed-script-AX5-actions")
             }
         }
@@ -90,6 +92,7 @@ final class FWDesignSystemViewTests: XCTestCase {
         window.overrideUserInterfaceStyle = .dark
         if #available(iOS 17.0, *) {
             window.traitOverrides.preferredContentSizeCategory = category
+            window.traitOverrides.accessibilityContrast = effects.highContrast ? .high : .normal
         }
         let root = UIViewController()
         window.rootViewController = root
@@ -156,13 +159,21 @@ final class FWDesignSystemViewTests: XCTestCase {
             chrome.bottomAnchor.constraint(equalTo: host.bottomAnchor)
         ])
         let button = UIButton(type: .custom)
-        button.setTitle(mixedScript ? "続ける · Continue" : "Continue", for: .normal)
-        button.setTitleColor(R.color.fwTextOnAccent(), for: .normal)
-        button.backgroundColor = R.color.fwFillTop()
-        button.titleLabel?.font = .fw(.labelL, compatibleWith: traits)
+        var configuration = UIButton.Configuration.plain()
+        configuration.title = mixedScript ? "続ける · Continue" : "Continue"
+        configuration.baseForegroundColor = R.color.fwTextOnAccent()
+        configuration.background.backgroundColor = R.color.fwFillTop()
+        configuration.background.cornerRadius = 0
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
+        configuration.titleLineBreakMode = .byWordWrapping
+        configuration.titleAlignment = .center
+        configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = UIFont.fw(.labelL, compatibleWith: traits)
+            return attributes
+        }
+        button.configuration = configuration
         button.titleLabel?.numberOfLines = 0
-        button.titleLabel?.textAlignment = .center
-        button.contentEdgeInsets = UIEdgeInsets(top: 12, left: 16, bottom: 12, right: 16)
         button.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
         embed([button], in: host)
         stack.addArrangedSubview(host)
@@ -201,6 +212,17 @@ final class FWDesignSystemViewTests: XCTestCase {
                 line: line
             )
         }
+    }
+
+    private func assertButtonVisible(_ gallery: Gallery, file: StaticString = #filePath, line: UInt = #line) {
+        let button = gallery.button
+        XCTAssertGreaterThanOrEqual(button.bounds.height, 48, file: file, line: line)
+        if let title = button.titleLabel {
+            XCTAssertTrue(button.bounds.insetBy(dx: -1, dy: -1).contains(title.frame), "The entire multiline caption belongs inside the control", file: file, line: line)
+        }
+        let visible = gallery.scroll.convert(gallery.scroll.bounds, to: gallery.window)
+        let frame = button.convert(button.bounds, to: gallery.window)
+        XCTAssertTrue(visible.insetBy(dx: -1, dy: -1).contains(frame), "The complete control must be reachable by scrolling", file: file, line: line)
     }
 
     private func capture(_ window: UIWindow, _ name: String) {
