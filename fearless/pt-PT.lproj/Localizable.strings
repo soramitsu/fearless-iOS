@@ -1297,3 +1297,7 @@ pertence à rede certa";
 "portfolio.collapse" = "Recolher";
 "portfolio.hide_group" = "Ocultar %@?";
 "portfolio.choose_network" = "Escolher uma rede";
+
+"ux.collapsed" = "Recolhido";
+
+"ux.expanded" = "Expandido";

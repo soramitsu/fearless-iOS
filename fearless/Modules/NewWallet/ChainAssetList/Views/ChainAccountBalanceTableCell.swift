@@ -93,10 +93,11 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
 
     private var locale: Locale?
     private var showsNetwork = false
+    private var isNestedToken = false
 
     override var cloudViewEdgeInsets: UIEdgeInsets {
         var insets = super.cloudViewEdgeInsets
-        if showsNetwork { insets.left += 16 }
+        if isNestedToken { insets.left += 16 }
         return insets
     }
 
@@ -128,8 +129,9 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
 
     // MARK: - Public methods
 
-    func bind(to viewModel: ChainAccountBalanceCellViewModel, showsNetwork: Bool = false) {
+    func bind(to viewModel: ChainAccountBalanceCellViewModel, showsNetwork: Bool = false, indented: Bool = false) {
         self.showsNetwork = showsNetwork
+        isNestedToken = indented
         cloudView.snp.updateConstraints { make in
             make.leading.equalToSuperview().offset(cloudViewEdgeInsets.left)
         }

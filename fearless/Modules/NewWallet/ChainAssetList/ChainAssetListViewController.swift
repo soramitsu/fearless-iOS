@@ -366,7 +366,7 @@ extension ChainAssetListViewController: UITableViewDataSource {
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        if case let .token(row) = tokenRow(at: indexPath),
+        if case let .token(row) = tokenRow(at: indexPath), !row.model.isSingleNetwork,
            let cell = tableView.dequeueReusableCellWithType(TokenGroupBalanceTableCell.self),
            let walletId = presentationWalletId {
             cell.delegate = self
@@ -399,7 +399,11 @@ extension ChainAssetListViewController: UITableViewDataSource {
             return UITableViewCell()
         }
         cell.delegate = self
-        if let viewModel = cellViewModel(for: indexPath) { cell.bind(to: viewModel, showsNetwork: usesTokenLens) }
+        if let viewModel = cellViewModel(for: indexPath) {
+            let indented: Bool
+            if case .asset = tokenRow(at: indexPath) { indented = true } else { indented = false }
+            cell.bind(to: viewModel, showsNetwork: usesTokenLens, indented: indented)
+        }
         return cell
     }
 }
