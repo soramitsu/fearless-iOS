@@ -1422,3 +1422,4 @@ Euro cash";
 "welcome.restore" = "У меня уже есть кошелёк";
 
 "import.legacy_ton_phrase" = "Фраза восстановления старого TON-кошелька";
+"import.legacy_ton_phrase_placeholder" = "Введите фразу восстановления TON-кошелька старого формата";

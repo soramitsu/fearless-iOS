@@ -1414,3 +1414,4 @@
 "welcome.restore" = "すでにウォレットを持っている";
 
 "import.legacy_ton_phrase" = "旧形式の TON リカバリーフレーズ";
+"import.legacy_ton_phrase_placeholder" = "旧形式の TON リカバリーフレーズを入力してください";

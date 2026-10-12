@@ -1379,3 +1379,4 @@ ait olduğundan emin olun.";
 "welcome.restore" = "Zaten bir cüzdanım var";
 
 "import.legacy_ton_phrase" = "Eski TON kurtarma ifadesi";
+"import.legacy_ton_phrase_placeholder" = "Eski TON kurtarma ifadenizi girin";

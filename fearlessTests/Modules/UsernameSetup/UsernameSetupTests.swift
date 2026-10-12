@@ -48,7 +48,16 @@ final class UsernameSetupTests: XCTestCase {
                 XCTAssertEqual(presenter.loads, 1)
                 XCTAssertEqual(controller.title, R.string.localizable.onboardingCreateWallet(preferredLanguages: [language]))
                 XCTAssertEqual(controller.rootView.usernameTextField.text, "Public wallet")
-                capture(window, name: "name-" + language + "-" + category.rawValue)
+                let captureName = "name-" + language + "-" + category.rawValue
+                capture(window, name: captureName)
+                if controller.rootView.adaptiveEntry {
+                    assertInputFits(controller.rootView.usernameTextField, in: window)
+                    assertLabelFits(controller.rootView.hintLabel)
+                    reveal(controller.rootView.nextButton, in: controller.rootView.contentView.scrollView)
+                    window.layoutIfNeeded()
+                    assertActionReachable(controller.rootView.nextButton, in: window)
+                    capture(window, name: captureName + "-action")
+                }
                 XCTAssertTrue(controller.rootView.nextButton.isEnabled)
                 controller.rootView.nextButton.sendActions(for: .touchUpInside)
                 XCTAssertEqual(presenter.proceeds, 1)
@@ -71,6 +80,15 @@ final class UsernameSetupTests: XCTestCase {
                     XCTAssertEqual(controller.title, R.string.localizable.importWallet(preferredLanguages: [language]))
                     XCTAssertEqual(controller.rootView.sourceTypeView.actionControl.contentView.subtitleLabelView.text, source.titleForLocale(localization.selectedLocale))
                     let name = "import-" + String(describing: source) + "-" + language + "-" + category.rawValue
+                    if controller.rootView.adaptiveEntry {
+                        assertRowFits(controller.rootView.sourceTypeView, in: window)
+                        assertInputFits(controller.rootView.usernameTextField, in: window)
+                        if source == .keystore {
+                            assertInputFits(controller.rootView.passwordTextField, in: window)
+                            assertLabelFits(controller.rootView.uploadView.titleLabel)
+                            if let subtitle = controller.rootView.uploadView.subtitleLabel { assertLabelFits(subtitle) }
+                        }
+                    }
                     capture(window, name: name + "-top")
                     let scroll = controller.rootView.contentView.scrollView
                     scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height)), animated: false)
@@ -86,6 +104,26 @@ final class UsernameSetupTests: XCTestCase {
                         scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height)), animated: false)
                         window.layoutIfNeeded()
                         capture(window, name: name + "-advanced")
+                        if controller.rootView.adaptiveEntry {
+                            let root = controller.rootView
+                            for row in [root.substrateCryptoTypeView, root.ethereumCryptoTypeView] {
+                                assertRowFits(row, in: window)
+                                reveal(row, in: scroll)
+                                window.layoutIfNeeded()
+                                capture(window, name: name + "-advanced-row-" + (row === root.substrateCryptoTypeView ? "substrate" : "ethereum"))
+                            }
+                            for label in [root.substrateDerivationPathLabel, root.ethereumDerivationPathLabel] { assertLabelFits(label) }
+                            for field in [root.substrateDerivationPathField, root.ethereumDerivationPathField] {
+                                XCTAssertGreaterThanOrEqual(field.bounds.height + 1, field.font?.lineHeight ?? 0)
+                                XCTAssertFalse(field.accessibilityLabel?.isEmpty ?? true)
+                            }
+                        }
+                    }
+                    if controller.rootView.adaptiveEntry {
+                        reveal(controller.rootView.nextButton, in: scroll)
+                        window.layoutIfNeeded()
+                        assertActionReachable(controller.rootView.nextButton, in: window)
+                        capture(window, name: name + "-action")
                     }
                     XCTAssertTrue(controller.rootView.nextButton.isEnabled)
                     controller.rootView.nextButton.sendActions(for: .touchUpInside)
@@ -111,6 +149,14 @@ final class UsernameSetupTests: XCTestCase {
         XCTAssertEqual(name.title, R.string.localizable.onboardingCreateWallet(preferredLanguages: ["ja"]))
         XCTAssertEqual(name.rootView.hintLabel.text, R.string.localizable.usernameSetupHint(preferredLanguages: ["ja"]))
         XCTAssertGreaterThan(name.rootView.hintLabel.font.pointSize, nameFont)
+        if name.rootView.adaptiveEntry {
+            assertInputFits(name.rootView.usernameTextField, in: nameWindow)
+            let regular = name.rootView.usernameTextField.animatedInputField.textFont
+            if #available(iOS 17.0, *) { nameWindow.traitOverrides.legibilityWeight = .bold }
+            await settle(nameWindow)
+            XCTAssertNotEqual(name.rootView.usernameTextField.animatedInputField.textFont, regular)
+            capture(nameWindow, name: "name-live-ja-AX5-bold")
+        }
 
         let importLocalization = try XCTUnwrap(LocalizationManager(localization: "en"))
         let imported = AccountImportViewController(presenter: ImportPresenter())
@@ -128,6 +174,14 @@ final class UsernameSetupTests: XCTestCase {
         XCTAssertEqual(imported.title, R.string.localizable.importWallet(preferredLanguages: ["ja"]))
         XCTAssertEqual(imported.rootView.sourceTypeView.actionControl.contentView.titleLabel.text, R.string.localizable.importSourcePickerTitle(preferredLanguages: ["ja"]))
         XCTAssertGreaterThan(imported.rootView.usernameFooterLabel.font.pointSize, importFont)
+        if imported.rootView.adaptiveEntry {
+            assertInputFits(imported.rootView.usernameTextField, in: importWindow)
+            assertRowFits(imported.rootView.sourceTypeView, in: importWindow)
+            XCTAssertEqual(
+                imported.rootView.sourceTypeView.actionControl.contentView.subtitleLabelView.text,
+                AccountImportSource.mnemonic.titleForLocale(Locale(identifier: "ja"))
+            )
+        }
     }
 
     func testRealPresenterLocaleRefreshPreservesDraftInputsAndExpansion() async throws {
@@ -181,6 +235,51 @@ final class UsernameSetupTests: XCTestCase {
             XCTAssertTrue(controller.rootView.passwordTextField.animatedInputField.textField.isSecureTextEntry)
             capture(window, name: "real-presenter-locale-" + String(describing: source))
         }
+    }
+
+    private func assertLabelFits(_ label: UILabel, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertGreaterThan(label.bounds.width, 0, file: file, line: line)
+        let fitting = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+        XCTAssertLessThanOrEqual(fitting.height, label.bounds.height + 1, label.text ?? "", file: file, line: line)
+    }
+
+    private func assertInputFits(_ input: CommonInputView, in window: UIWindow) {
+        assertLabelFits(input.captionLabel)
+        let editor = input.animatedInputField.textField!
+        XCTAssertEqual(editor.font?.pointSize ?? 0, UIFont.fw(.bodyL, compatibleWith: window.traitCollection).pointSize, accuracy: 0.1)
+        XCTAssertEqual(input.captionLabel.font.pointSize, UIFont.fw(.bodyS, compatibleWith: window.traitCollection).pointSize, accuracy: 0.1)
+        let caption = input.captionLabel.convert(input.captionLabel.bounds, to: input)
+        let value = editor.convert(editor.bounds, to: input)
+        XCTAssertLessThanOrEqual(caption.maxY, value.minY)
+        XCTAssertGreaterThanOrEqual(editor.bounds.height + 1, editor.font?.lineHeight ?? 0)
+        XCTAssertLessThanOrEqual(value.maxY, input.bounds.height + 1)
+        XCTAssertFalse(editor.isHidden)
+        XCTAssertEqual(editor.accessibilityLabel, input.title)
+    }
+
+    private func assertRowFits(_ row: BorderedSubtitleActionView, in window: UIWindow) {
+        let title = row.actionControl.contentView.titleLabel
+        let subtitle = row.actionControl.contentView.subtitleLabelView
+        XCTAssertEqual(subtitle.font.pointSize, UIFont.fw(.bodyL, compatibleWith: window.traitCollection).pointSize, accuracy: 0.1)
+        assertLabelFits(title)
+        assertLabelFits(subtitle)
+        XCTAssertLessThanOrEqual(title.convert(title.bounds, to: row).maxY, subtitle.convert(subtitle.bounds, to: row).minY)
+        XCTAssertLessThanOrEqual(subtitle.convert(subtitle.bounds, to: row).maxY, row.bounds.height + 1)
+    }
+
+    private func reveal(_ view: UIView, in scroll: UIScrollView) {
+        scroll.scrollRectToVisible(view.convert(view.bounds, to: scroll), animated: false)
+    }
+
+    private func assertActionReachable(_ button: TriangularedButton, in window: UIWindow) {
+        guard let label = button.wrappingLabel else { return XCTFail("Missing adaptive action title") }
+        assertLabelFits(label)
+        XCTAssertEqual(label.font.pointSize, UIFont.fw(.labelL, compatibleWith: window.traitCollection).pointSize, accuracy: 0.1)
+        let frame = button.convert(button.bounds, to: window)
+        XCTAssertGreaterThanOrEqual(frame.minY, 0)
+        XCTAssertLessThanOrEqual(frame.maxY, window.bounds.maxY + 1)
+        let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+        XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true)
     }
 
     private func configure(_ controller: AccountImportViewController, source: AccountImportSource) {

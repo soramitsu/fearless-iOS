@@ -1427,3 +1427,4 @@ belongs to the right network";
 "welcome.restore" = "I already have a wallet";
 
 "import.legacy_ton_phrase" = "Legacy TON recovery phrase";
+"import.legacy_ton_phrase_placeholder" = "Enter your native TON recovery phrase";

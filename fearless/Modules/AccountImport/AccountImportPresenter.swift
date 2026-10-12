@@ -114,6 +114,7 @@ final class AccountImportPresenter: NSObject {
 
     private(set) var selectedSourceType: AccountImportSource?
     private(set) var selectedCryptoType: CryptoType?
+    private var cryptoTypeSelectable = false
 
     private(set) var sourceViewModel: InputViewModelProtocol?
     private(set) var usernameViewModel: InputViewModelProtocol?
@@ -233,53 +234,35 @@ private extension AccountImportPresenter {
         }
     }
 
-    func applySourceTextViewModel(_ value: String = "") {
-        guard let selectedSourceType = selectedSourceType else {
-            return
-        }
-
-        let viewModel: InputViewModelProtocol
-
+    func sourcePlaceholder(for source: AccountImportSource) -> String {
         let locale = localizationManager?.selectedLocale ?? Locale.current
+        switch source {
+        case .mnemonic:
+            return R.string.localizable.importMnemonic(preferredLanguages: locale.rLanguages)
+        case .legacyTonMnemonic:
+            return R.string.localizable.importLegacy_ton_phrase_placeholder(preferredLanguages: locale.rLanguages)
+        case .seed:
+            return flow.isEthereumFlow ?
+                R.string.localizable.accountImportEthereumRawSeedPlaceholder(preferredLanguages: locale.rLanguages) :
+                R.string.localizable.accountImportSubstrateRawSeedPlaceholder(preferredLanguages: locale.rLanguages)
+        case .keystore:
+            return R.string.localizable.accountImportRecoveryJsonPlaceholder(preferredLanguages: locale.rLanguages)
+        }
+    }
 
+    func applySourceTextViewModel(_ value: String = "") {
+        guard let selectedSourceType = selectedSourceType else { return }
+        let inputHandler: InputHandling
         switch selectedSourceType {
         case .mnemonic, .legacyTonMnemonic:
-            let placeholder = selectedSourceType == .legacyTonMnemonic
-                ? NSLocalizedString("import.legacy_ton_phrase_placeholder", value: "Enter your native TON recovery phrase", comment: "")
-                : R.string.localizable.importMnemonic(preferredLanguages: locale.rLanguages)
-            let normalizer = MnemonicTextNormalizer()
-            let inputHandler = InputHandler(
-                value: value,
-                normalizer: normalizer
-            )
-            viewModel = InputViewModel(inputHandler: inputHandler, placeholder: placeholder)
-        case .seed:
-            var placeholder: String
-            if flow.isEthereumFlow {
-                placeholder = R.string.localizable
-                    .accountImportEthereumRawSeedPlaceholder(preferredLanguages: locale.rLanguages)
-            } else {
-                placeholder = R.string.localizable
-                    .accountImportSubstrateRawSeedPlaceholder(preferredLanguages: locale.rLanguages)
-            }
-            let inputHandler = InputHandler(
-                value: value
-            )
-            viewModel = InputViewModel(inputHandler: inputHandler, placeholder: placeholder)
-        case .keystore:
-            let placeholder = R.string.localizable
-                .accountImportRecoveryJsonPlaceholder(preferredLanguages: locale.rLanguages)
-            let inputHandler = InputHandler(
-                value: value
-            )
-            viewModel = InputViewModel(
-                inputHandler: inputHandler,
-                placeholder: placeholder
-            )
+            inputHandler = InputHandler(value: value, normalizer: MnemonicTextNormalizer())
+        case .seed, .keystore:
+            inputHandler = InputHandler(value: value)
         }
-
+        let viewModel = InputViewModel(
+            inputHandler: inputHandler, placeholder: sourcePlaceholder(for: selectedSourceType)
+        )
         sourceViewModel = viewModel
-
         view?.setSource(viewModel: viewModel)
     }
 
@@ -369,7 +352,9 @@ private extension AccountImportPresenter {
         }
     }
 
-    func applyCryptoTypeViewModel(_ preselectedCryptoType: CryptoType? = nil) {
+    func applyCryptoTypeViewModel(
+        _ preselectedCryptoType: CryptoType? = nil, preservingSelectability: Bool = false
+    ) {
         guard let cryptoType = selectedCryptoType else {
             return
         }
@@ -383,12 +368,15 @@ private extension AccountImportPresenter {
 
         let selectable: Bool
 
-        if preselectedCryptoType != nil {
+        if preservingSelectability {
+            selectable = cryptoTypeSelectable
+        } else if preselectedCryptoType != nil {
             selectable = false
         } else {
             selectable = (metadata?.availableCryptoTypes.count ?? 0) > 1
         }
 
+        cryptoTypeSelectable = selectable
         view?.setSelectedCrypto(model: SelectableViewModel(
             underlyingViewModel: viewModel,
             selectable: selectable
@@ -1148,9 +1136,18 @@ extension AccountImportPresenter: ModalPickerViewControllerDelegate {
 
 extension AccountImportPresenter: Localizable {
     func applyLocalization() {
-        if let view = view, view.isSetup {
-            applySourceType()
+        guard let view = view, view.isSetup else { return }
+        // A locale change only changes captions. Keep every draft handler, its
+        // normalizer, metadata restrictions and the expanded/validation state.
+        if let current = sourceViewModel, let source = selectedSourceType {
+            let localized = InputViewModel(
+                inputHandler: current.inputHandler, title: current.title,
+                placeholder: sourcePlaceholder(for: source), autocapitalization: current.autocapitalization
+            )
+            sourceViewModel = localized
+            view.setSource(viewModel: localized)
         }
+        applyCryptoTypeViewModel(preservingSelectability: true)
     }
 }
 
