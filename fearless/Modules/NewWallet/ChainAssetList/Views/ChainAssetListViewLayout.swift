@@ -69,6 +69,8 @@ final class ChainAssetListViewLayout: UIView {
     }()
 
     var isAnimating = false
+    private var footerSizingWidth: CGFloat = 0
+    private var footerSizingCategory: UIContentSizeCategory?
 
     /// What the header total leaves out, above Manage assets.
     let exclusionsView = PortfolioExclusionsView()
@@ -95,6 +97,14 @@ final class ChainAssetListViewLayout: UIView {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if tableView.tableFooterView != nil,
+           footerSizingWidth != tableView.bounds.width || footerSizingCategory != traitCollection.preferredContentSizeCategory {
+            setFooterView()
+        }
     }
 
     func addBanners(view: UIView) {
@@ -134,12 +144,19 @@ final class ChainAssetListViewLayout: UIView {
             make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
             make.height.equalTo(UIConstants.actionHeight)
         }
+        // Attach before measuring so Dynamic Type uses this controller's traits.
+        // Measuring a detached footer gives it the app window's default font size.
+        tableView.tableFooterView = footerContainer
+        footerContainer.setNeedsLayout()
+        footerContainer.layoutIfNeeded()
         let height = footerContainer.systemLayoutSizeFitting(
             CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
             withHorizontalFittingPriority: .required,
             verticalFittingPriority: .fittingSizeLevel
         ).height
         footerContainer.frame.size.height = max(height, UIConstants.actionHeight + 32)
+        footerSizingWidth = tableView.bounds.width
+        footerSizingCategory = traitCollection.preferredContentSizeCategory
         tableView.tableFooterView = footerContainer
     }
 

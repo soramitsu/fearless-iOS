@@ -145,6 +145,25 @@ final class TokenLensViewControllerTests: XCTestCase {
         attachment.name = "token-lens-small-largest-text"
         attachment.lifetime = .keepAlways
         add(attachment)
+        let table = controller.rootView.tableView
+        let footer = try XCTUnwrap(table.tableFooterView)
+        table.scrollRectToVisible(footer.frame, animated: false)
+        window.layoutIfNeeded()
+        var pending: [UIView] = [footer]
+        while let next = pending.popLast() {
+            if let label = next as? UILabel, !label.isHidden, label.text?.isEmpty == false {
+                let needed = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+                XCTAssertGreaterThanOrEqual(label.bounds.height + 1, needed.height, label.text ?? "")
+            }
+            pending += next.subviews
+        }
+        XCTAssertFalse(controller.rootView.footerButton.imageWithTitleView?.title?.isEmpty ?? true)
+        let footerAttachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: controller.view.bounds).image { _ in
+            controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
+        })
+        footerAttachment.name = "token-lens-footer-small-largest-text"
+        footerAttachment.lifetime = .keepAlways
+        add(footerAttachment)
     }
 
     func testPortfolioStringsResolveEveryShippedLocale() {
