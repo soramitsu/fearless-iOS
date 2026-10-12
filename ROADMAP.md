@@ -2,6 +2,12 @@
 
 This document mirrors the structure used in the Android repository’s roadmap and adapts it for iOS. The authoritative product roadmap and delivery plans are maintained in Aha! and on the public dev board.
 
+## Empty-wallet funding qualification — 2026-10-12
+
+Empty wallets now show Receive and Buy with an exact asset/network picker and a clear unavailable state. The shared asset picker also selects by chain/asset ID when symbols and display names collide. Wallet switches, a new deposit, changed provider metadata and stale callbacks invalidate pending funding choices. Buy remains limited to repository-proven native DOT on Polkadot and explicitly declared existing providers; MoonPay configuration is unchanged.
+
+Source `5907745e6` passes the same 120 selected tests on iOS 27.0 and 18.1 (240 executions, zero failures/skips), with 48 normal/maximum-text captures across English, Russian and Japanese. All nine bundled locales have the new copy. [The validation record](docs/empty-wallet-funding-validation.json) pins source, commands, captures, results, the separate exact-picker fix and earlier attempts. New production files lint clean; existing factory lint debt remains explicitly recorded. This is a scoped simulator gate, with native group sheets, broader design primitives, complete navigation and signed-release checks still open.
+
 ## Manage assets qualification — 2026-10-12
 
 Approved-group visibility controls, conditional Reset order persistence, the scrolling Manage header, and action-button Dynamic Type now pass the same 256 focused tests on iOS 27.0 and 18.1 (zero failures or skips). The tests cover stale wallet/confirmation callbacks, preservation of visibility, first-pass header sizing, eight shipped locales, and font changes while visible. Source, commands, result bundles, ten reviewed captures, and earlier failed attempts are pinned in [the validation record](docs/manage-assets-group-reset-validation.json).
