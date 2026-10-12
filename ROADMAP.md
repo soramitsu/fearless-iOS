@@ -2,6 +2,12 @@
 
 This document mirrors the structure used in the Android repository’s roadmap and adapts it for iOS. The authoritative product roadmap and delivery plans are maintained in Aha! and on the public dev board.
 
+## Native design foundations — 2026-10-12
+
+I-A2 replaces registered effects, glass, chrome, glow, neumorphic and font placeholders with paint-only helpers. Automatic follows accessibility and low-power signals; Lite/Reduced are persisted ordinary UI preferences. Calm and High Contrast suppress translucent paint and glow. New number styles use scaled SF Pro tabular digits, with locale-safe title/HUD fallback and optional future Sora 2/JetBrains Mono names.
+
+Source `bdd14af7f` passes the same 12 focused tests on iOS 27.0 and 18.1 (24 executions, zero failures/skips), with 38 reviewed real-window normal/maximum-text captures across all paint modes and mixed scripts. [The validation record](docs/design-foundation-validation.json) pins the source, commands, results, captures, geometry and preserved attempts. Six new production files lint clean. No production screen consumes these helpers yet; glow placement is unit-qualified only. Global palette migration, font-file replacement, Appearance settings, hitch-based automatic Lite selection, physical-device accessibility and release sweeps remain separate gates.
+
 ## Token-group native actions qualification — 2026-10-12
 
 Group Send and Receive use the exact-network native picker; Send choices are ordered by transferable balance. Group Hide has a feature-local, scrollable confirmation with a fixed close control. Final actions recheck the current wallet session, exact group member and spendable balance; Hide requires the visible members to match the reviewed list and writes once after dismissal.
@@ -12,7 +18,7 @@ Source `e4490a833` passes 126 selected tests on each of iOS 27.0 and 18.1 (252 e
 
 Empty wallets now show Receive and Buy with an exact asset/network picker and a clear unavailable state. The shared asset picker also selects by chain/asset ID when symbols and display names collide. Wallet switches, a new deposit, changed provider metadata and stale callbacks invalidate pending funding choices. Buy remains limited to repository-proven native DOT on Polkadot and explicitly declared existing providers; MoonPay configuration is unchanged.
 
-Source `5907745e6` passes the same 120 selected tests on iOS 27.0 and 18.1 (240 executions, zero failures/skips), with 48 normal/maximum-text captures across English, Russian and Japanese. All nine bundled locales have the new copy. [The validation record](docs/empty-wallet-funding-validation.json) pins source, commands, captures, results, the separate exact-picker fix and earlier attempts. New production files lint clean; existing factory lint debt remains explicitly recorded. This is a scoped simulator gate, with native group sheets, broader design primitives, complete navigation and signed-release checks still open.
+Source `5907745e6` passes the same 120 selected tests on iOS 27.0 and 18.1 (240 executions, zero failures/skips), with 48 normal/maximum-text captures across English, Russian and Japanese. The eight shipped locales and the legacy unbundled Portuguese resource have the new copy. [The validation record](docs/empty-wallet-funding-validation.json) pins source, commands, captures, results, the separate exact-picker fix and earlier attempts. New production files lint clean; existing factory lint debt remains explicitly recorded. This is a scoped simulator gate, with native group sheets, broader design primitives, complete navigation and signed-release checks still open.
 
 ## Manage assets qualification — 2026-10-12
 

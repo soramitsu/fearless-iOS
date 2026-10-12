@@ -3331,6 +3331,9 @@
 		62AC3C6E4FC6E9C772757D9A /* RetiredSoraCardDataCleanup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14E598D8005233BC46EA2AB5 /* RetiredSoraCardDataCleanup.swift */; };
 		4DFC5467FD152251CA2D7BD1 /* default-visible-at-zero.v1.json in Resources */ = {isa = PBXBuildFile; fileRef = A3AEBBBDA7E848F2C4F99941 /* default-visible-at-zero.v1.json */; };
 		EEA245A6C2CD2B908DC7E3BA /* testnet-chain-ids.v1.json in Resources */ = {isa = PBXBuildFile; fileRef = 1ADC3A9D8A92FB3727385A21 /* testnet-chain-ids.v1.json */; };
+		93794E501BD9506BDD7A7230 /* FWChromeBackgroundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E065059504CAF84EBDED538 /* FWChromeBackgroundView.swift */; };
+		586694D7DB2A10673A22421B /* FWDesignSystemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9EE4560DAD43E5490212023 /* FWDesignSystemTests.swift */; };
+		BD3F694EAB5F538418BF1EAF /* FWDesignSystemViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81A614B3A3BB8FF6E26BBE03 /* FWDesignSystemViewTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -6708,6 +6711,9 @@
 		1ADC3A9D8A92FB3727385A21 /* testnet-chain-ids.v1.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "testnet-chain-ids.v1.json"; sourceTree = "<group>"; };
 		A3AEBBBDA7E848F2C4F99941 /* default-visible-at-zero.v1.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "default-visible-at-zero.v1.json"; sourceTree = "<group>"; };
 		5AD335804676168C727E862F /* RetiredSoraCardResourcesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetiredSoraCardResourcesTests.swift; sourceTree = "<group>"; };
+		0E065059504CAF84EBDED538 /* FWChromeBackgroundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FWChromeBackgroundView.swift; sourceTree = "<group>"; };
+		E9EE4560DAD43E5490212023 /* FWDesignSystemTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FWDesignSystemTests.swift; sourceTree = "<group>"; };
+		81A614B3A3BB8FF6E26BBE03 /* FWDesignSystemViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FWDesignSystemViewTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11353,6 +11359,8 @@
 				84452F5C25D5CB3B00F47EC5 /* FileManagerTests.swift */,
 				84BAFCCF26AF585900871E86 /* SharedArrayTests.swift */,
 				F106A880F9F30D8D683E1644 /* PortfolioVisibilityPolicyTests.swift */,
+				81A614B3A3BB8FF6E26BBE03 /* FWDesignSystemViewTests.swift */,
+				E9EE4560DAD43E5490212023 /* FWDesignSystemTests.swift */,
 				2E9A742138600DB5752EE190 /* LegacyVisibilityMigrationV2Tests.swift */,
 			);
 			path = Helpers;
@@ -16414,6 +16422,7 @@
 				030CBB14AFDD737545A8B65B /* FWTokens.swift */,
 				F5656D4C348A559153A494D0 /* FWEffects.swift */,
 				C0C01E241A09B331EB656BC4 /* FWGlassPanelView.swift */,
+				0E065059504CAF84EBDED538 /* FWChromeBackgroundView.swift */,
 				6C925273640C6C33863067A2 /* FWChamferPath.swift */,
 				6C49B35467AE1B15CED81861 /* FWGlow.swift */,
 				A04522F1D84740AA16491346 /* FWNeuView.swift */,
@@ -20002,6 +20011,7 @@
 				1EB1329BEC4711485F09FFAE /* FWTokens.swift in Sources */,
 				63F203EE5824A30420CCB7B5 /* FWEffects.swift in Sources */,
 				DA6B82D1DA6B25C25848A75C /* FWGlassPanelView.swift in Sources */,
+				93794E501BD9506BDD7A7230 /* FWChromeBackgroundView.swift in Sources */,
 				AE2487ADBA31F5F76C26B54E /* FWChamferPath.swift in Sources */,
 				711C4F31D49B74679A10476B /* FWGlow.swift in Sources */,
 				5FA842F158E934BF010C362F /* FWNeuView.swift in Sources */,
@@ -20285,6 +20295,8 @@
 				B98E89BD435B047C27DC443E /* CanonicalTokenGroupCatalogTests.swift in Sources */,
 				A7AD10974DB86EDCB8BDD6B5 /* VerifiedSeedExportReaderTests.swift in Sources */,
 				24C739E2B96855CAFEC8FBC9 /* PortfolioVisibilityPolicyTests.swift in Sources */,
+				BD3F694EAB5F538418BF1EAF /* FWDesignSystemViewTests.swift in Sources */,
+				586694D7DB2A10673A22421B /* FWDesignSystemTests.swift in Sources */,
 				F55CE496E412929DAFAD4F0E /* LegacyVisibilityMigrationV2Tests.swift in Sources */,
 				99EB28E35DE569EF96143B37 /* WalletBalanceTotalsTests.swift in Sources */,
 				10D947C50774D424158D0253 /* NetworkLensPresentationTests.swift in Sources */,
