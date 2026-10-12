@@ -1,5 +1,5 @@
-"about.font_licenses" = "Lisensi font";
-"about.font_licenses.unavailable" = "Lisensi font tidak dapat dimuat.";
+"about.font.licenses" = "Lisensi font";
+"about.font.licenses.unavailable" = "Lisensi font tidak dapat dimuat.";
 "NSCameraUsageDescription" = "Kamera digunakan untuk mengambil kode QR";
 "NSFaceIDUsageDescription" = "Face ID digunakan untuk mengotorisasi dalam aplikasi";
 "NSPhotoLibraryAddUsageDescription" = "Simpan permintaan transfer sebagai kode QR";
