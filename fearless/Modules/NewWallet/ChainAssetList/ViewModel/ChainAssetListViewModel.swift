@@ -6,10 +6,22 @@ struct ChainAssetListViewModel {
     let displayState: AssetListState
     let networkSections: [AssetNetworkSectionViewModel]
     var walletId: String?
+    var lens: PortfolioLens = .token
+    var tokenRows: [TokenGroupRowViewModel] = []
+    var zeroTokenRows: [TokenGroupRowViewModel] = []
+    var tokenChildCells: [AssetKey: ChainAccountBalanceCellViewModel] = [:]
+    var usesCustomOrder = false
+    var isWalletEmpty = false
     /// What the header total leaves out, labelled under the list.
     var exclusions: [PortfolioExclusionCaption] = []
     /// Above the list until answered: assets hidden in the previous version now hold funds.
     var hiddenFundsNotice: PortfolioHiddenFundsNotice?
+}
+
+struct TokenGroupRowViewModel: Equatable {
+    let model: TokenGroupRowModel
+    let amountText: String
+    let fiatText: String?
 }
 
 /// "N hidden assets hold funds" with Review and Keep hidden (portfolio contract §5).

@@ -15,7 +15,8 @@ protocol ChainAssetListViewModelFactoryProtocol {
         displayType: AssetListDisplayType,
         chainSettings: [ChainSettings],
         networkFilter: NetworkManagmentFilter?,
-        search: String?
+        search: String?,
+        lens: PortfolioLens
     ) -> ChainAssetListViewModel
 }
 
@@ -24,6 +25,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
     private let zeroDefaults: PortfolioZeroDefaultList
     private let testnets: PortfolioTestnetChainList
     private let sendVetoedChainIds: () -> Set<ChainModel.Id>
+    private let tokenCatalog: CanonicalTokenGroupCatalog
 
     /// - Parameter sendVetoedChainIds: read on every build, so a kill switch
     ///   that arrives while the list is open removes the network's zero row.
@@ -31,12 +33,14 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         assetBalanceFormatterFactory: AssetBalanceFormatterFactoryProtocol,
         zeroDefaults: PortfolioZeroDefaultList = .bundled,
         testnets: PortfolioTestnetChainList = .bundled,
-        sendVetoedChainIds: @escaping () -> Set<ChainModel.Id> = { [] }
+        sendVetoedChainIds: @escaping () -> Set<ChainModel.Id> = { [] },
+        tokenCatalog: CanonicalTokenGroupCatalog = .bundled
     ) {
         self.assetBalanceFormatterFactory = assetBalanceFormatterFactory
         self.zeroDefaults = zeroDefaults
         self.testnets = testnets
         self.sendVetoedChainIds = sendVetoedChainIds
+        self.tokenCatalog = tokenCatalog
     }
 
     func buildViewModel(
@@ -49,7 +53,8 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         displayType: AssetListDisplayType,
         chainSettings: [ChainSettings],
         networkFilter: NetworkManagmentFilter?,
-        search: String?
+        search: String?,
+        lens: PortfolioLens = .token
     ) -> ChainAssetListViewModel {
         let displayedChainAssets = filterChainAssets(
             with: networkFilter,
@@ -80,7 +85,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             placements: placements
         )
 
-        let chainAssetCellModels: [ChainAccountBalanceCellViewModel] = enabledChainAssets.compactMap { chainAsset in
+        func cell(for chainAsset: ChainAsset) -> ChainAccountBalanceCellViewModel? {
             let metadataTrust = AssetTrustResolver.metadataTrust(for: chainAsset)
             let accountInfo = wallet.fetch(for: chainAsset.chain.accountRequest()).flatMap { account in
                 accountInfos[chainAsset.uniqueKey(accountId: account.accountId)] ?? nil
@@ -110,6 +115,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
                 displayType: displayType
             )
         }
+        let chainAssetCellModels = enabledChainAssets.compactMap { cell(for: $0) }
         let networkSections = buildNetworkSections(
             cells: chainAssetCellModels,
             sectionChainAssets: sectionChainAssets,
@@ -144,10 +150,47 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             wallet: wallet,
             testnets: testnets
         ).exclusions
+        let candidates = sectionChainAssets.map { asset -> TokenGroupChildModel in
+            let info = wallet.fetch(for: asset.chain.accountRequest()).flatMap { accountInfos[asset.uniqueKey(accountId: $0.accountId)] ?? nil }
+            return TokenGroupChildModel(
+                chainAsset: asset,
+                value: portfolioValue(for: asset, accountInfo: info, wallet: wallet, testnets: testnets),
+                placement: placements[asset.chainAssetId] ?? .hidden
+            )
+        }
+        let tokenModels = TokenGroupPortfolioBuilder(catalog: tokenCatalog).build(candidates: candidates, wallet: wallet, search: search)
+        let tokenRows = tokenModels.map { model in
+            TokenGroupRowViewModel(
+                model: model,
+                amountText: (model.amount.toString(locale: locale, minimumDigits: 0, maximumDigits: Int(model.allChildren.map { $0.chainAsset.asset.precision }.max() ?? 0)) ?? "0") + " " + model.symbol,
+                fiatText: model.fiat > .zero ? fiatFormatter(for: wallet.selectedCurrency, locale: locale).stringFromDecimal(model.fiat) : nil
+            )
+        }
+        let shouldCollapseZero = { if case .chain = networkFilter { return false }; return search?.isEmpty != false }()
+        let zeroRows = shouldCollapseZero ? tokenRows.filter { row in
+            row.model.amount == .zero && row.model.allChildren.allSatisfy {
+                AssetVisibilityPreferenceStore.preference(walletId: wallet.metaId, assetKey: $0.chainAsset.assetKey) == .auto
+            }
+        } : []
+        let zeroIds = Set(zeroRows.map { $0.model.id })
+        var tokenCells = Dictionary(chainAssetCellModels.map { ($0.chainAsset.assetKey, $0) }, uniquingKeysWith: { first, _ in first })
+        for member in tokenModels.flatMap(\.allChildren) where tokenCells[member.chainAsset.assetKey] == nil {
+            tokenCells[member.chainAsset.assetKey] = cell(for: member.chainAsset)
+        }
+        let isWalletEmpty = !chainAssets.contains { asset in
+            let info = wallet.fetch(for: asset.chain.accountRequest()).flatMap { accountInfos[asset.uniqueKey(accountId: $0.accountId)] ?? nil }
+            return portfolioValue(for: asset, accountInfo: info, wallet: wallet, testnets: testnets).isFunded
+        }
         let viewModel = ChainAssetListViewModel(
             displayState: displayState,
             networkSections: networkSections,
             walletId: wallet.metaId,
+            lens: lens,
+            tokenRows: tokenRows.filter { !zeroIds.contains($0.model.id) },
+            zeroTokenRows: zeroRows,
+            tokenChildCells: tokenCells,
+            usesCustomOrder: wallet.assetKeysOrder?.isEmpty == false,
+            isWalletEmpty: isWalletEmpty,
             exclusions: Self.exclusionCaptions(for: exclusions),
             hiddenFundsNotice: Self.hiddenFundsNotice(for: exclusions, walletId: wallet.metaId)
         )
