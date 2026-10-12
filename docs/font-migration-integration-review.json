@@ -1,0 +1,88 @@
+{
+  "recordedAt": "2026-10-12T14:44:29.605412+00:00",
+  "status": "Scoped font resource, registration and offline licence route checkpoint accepted. Broader I-A3 and release remain open.",
+  "integrationMerge": "d98578d0a62e6887fb773a5ffa22f924a2003785",
+  "testedSource": "573703435fb87da3d3d697f5a445246956ce956b",
+  "checkpointCommit": "36b8c8edf",
+  "manifest": "docs/font-migration-validation.json",
+  "manifestSha256": "8a479802d236b308694937a7bf4ba4ed3a957446a6d5049e196a30b9467ced34",
+  "sourcePinsVerified": 89,
+  "evidencePinsVerified": 494,
+  "mismatches": [],
+  "changedNonDocumentationFilesCovered": true,
+  "productionReview": "Root reviewed font registration, safe fallback roles, unmodified licence resources, explicit About actions, navigation route and final-width multiline sizing. Later changes before qualification were tests only.",
+  "nativeRuns": [
+    {
+      "name": "font-migration-27-v9",
+      "sourceCommit": "573703435fb87da3d3d697f5a445246956ce956b",
+      "command": "build/reports/ios-ux8/font-migration-27-v9-command.json",
+      "log": "build/reports/ios-ux8/font-migration-27-v9.log",
+      "summary": "build/reports/ios-ux8/font-migration-27-v9-summary.json",
+      "resultBundle": "build/reports/ios-ux8/font-migration-27-v9.xcresult",
+      "passed": 28,
+      "failed": 0,
+      "skipped": 0,
+      "pngCount": 145,
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      }
+    },
+    {
+      "name": "font-migration-18-v3",
+      "sourceCommit": "573703435fb87da3d3d697f5a445246956ce956b",
+      "command": "build/reports/ios-ux8/font-migration-18-v3-command.json",
+      "log": "build/reports/ios-ux8/font-migration-18-v3.log",
+      "summary": "build/reports/ios-ux8/font-migration-18-v3-summary.json",
+      "resultBundle": "build/reports/ios-ux8/font-migration-18-v3.xcresult",
+      "passed": 28,
+      "failed": 0,
+      "skipped": 0,
+      "pngCount": 145,
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "7642F6B8-B54A-41DB-B5B1-B4ADA4B46CC7",
+        "deviceName": "Fearless-I1-Codex-18.1",
+        "modelName": "iPhone 16",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      }
+    }
+  ],
+  "rootVisualReview": [
+    {
+      "runtime": "27.0",
+      "capture": "BD56887A-1705-491F-AA6A-315AA57D0CF7.png",
+      "observation": "Settled English AX5 licence top is readable and scrollable."
+    },
+    {
+      "runtime": "18.1",
+      "capture": "945E41DD-5736-49B0-B78F-CC5F346AC0AF.png",
+      "observation": "Settled English AX5 licence end includes final punctuation."
+    },
+    {
+      "runtime": "27.0",
+      "capture": "30B72BBF-700F-446B-A97D-17D51F98FD9C.png",
+      "observation": "Indonesian AX5 licence row wraps; fixed About header and viewport limitations remain open."
+    },
+    {
+      "runtime": "27.0",
+      "capture": "F56FE88B-349B-405A-836F-7E7D2E209E99.png",
+      "observation": "Japanese PIN heading and instruction visibly overlap. This is an open broader layout gate, not qualified by the font registration pass."
+    }
+  ],
+  "limitations": [
+    "Every direct and transitive Sora screen snapshot diff, default and AX5; 31 direct reference files are not 31 qualified screens.",
+    "Fix compact PIN title/instruction overlap and migrate touched PIN typography/layout through public SoraUI properties.",
+    "Complete About accessibility viewport behavior for very tall rows/header, including Russian AX5 full title reachability evidence.",
+    "Onboarding English headline/localization and fixed-size legacy typography.",
+    "Broader I-A6 safety-surface rollout, Appearance, accessibility and complete UI matrix; no production or release-readiness claim."
+  ],
+  "scope": "The 31 direct-reference files are an inventory, not 31 qualified screens. Preserve prior checkpoint reviews and diagnostics."
+}
