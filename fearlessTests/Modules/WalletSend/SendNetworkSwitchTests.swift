@@ -4,6 +4,60 @@ import BigInt
 @testable import fearless
 
 final class SendNetworkSwitchTests: XCTestCase {
+    @MainActor
+    func testLiveBalanceListenerRejectsOldSelectionAndWrongAccount() async throws {
+        let asset = try XCTUnwrap(SendNetworkFixture.assets().first { $0.chain.name == "Ethereum" })
+        let wallet = AccountGenerator.generateMetaAccount()
+        let account = try XCTUnwrap(wallet.fetch(for: asset.chain.accountRequest()))
+        let scope = SendRequestScope()
+        var deliveries: [String] = []
+        let old = SendScopedAccountInfoListener(wallet: wallet, scope: scope, request: scope.snapshot()) { _, _ in deliveries.append("old") }
+        old.handleAccountInfo(result: .success(nil), accountId: account.accountId, chainAsset: asset)
+        scope.begin()
+        let current = SendScopedAccountInfoListener(wallet: wallet, scope: scope, request: scope.begin()) { _, returnedAsset in
+            XCTAssertTrue(Thread.isMainThread)
+            XCTAssertEqual(returnedAsset.assetKey, asset.assetKey)
+            deliveries.append("current")
+        }
+        old.handleAccountInfo(result: .success(nil), accountId: account.accountId, chainAsset: asset)
+        current.handleAccountInfo(result: .success(nil), accountId: Data([0]), chainAsset: asset)
+        current.handleAccountInfo(result: .success(nil), accountId: account.accountId, chainAsset: asset)
+        let drained = expectation(description: "balance delivery")
+        DispatchQueue.main.async { drained.fulfill() }
+        await fulfillment(of: [drained], timeout: 2)
+        XCTAssertEqual(deliveries, ["current"])
+    }
+
+    func testAdapterKeepsQueuedRecipientAndDropsQueuedDeliveryAfterReset() throws {
+        let asset = try XCTUnwrap(SendNetworkFixture.assets().first { $0.chain.name == "Ethereum" })
+        let wallet = AccountGenerator.generateMetaAccount()
+        let account = try XCTUnwrap(wallet.fetch(for: asset.chain.accountRequest()))
+        let adapter = AccountInfoSubscriptionAdapter(walletLocalSubscriptionFactory: WalletLocalSubscriptionFactoryStub(), selectedMetaAccount: wallet)
+        let first = SendBalanceDeliverySpy(), second = SendBalanceDeliverySpy()
+        let queue = DispatchQueue(label: "send-subscription-test")
+        queue.suspend()
+        adapter.subscribe(chainsAssets: [], handler: first, deliveryOn: queue, notifyJustWhenUpdated: false)
+        adapter.handleAccountInfo(result: .success(nil), accountId: account.accountId, chainAsset: asset)
+        adapter.subscribe(chainsAssets: [], handler: second, deliveryOn: queue, notifyJustWhenUpdated: false)
+        let firstDrained = expectation(description: "original recipient delivered")
+        queue.async { firstDrained.fulfill() }
+        queue.resume()
+        wait(for: [firstDrained], timeout: 2)
+        XCTAssertEqual(first.count, 1)
+        XCTAssertEqual(second.count, 0)
+        queue.suspend()
+        adapter.handleAccountInfo(result: .success(nil), accountId: account.accountId, chainAsset: asset)
+        adapter.reset()
+        adapter.subscribe(chainsAssets: [], handler: first, deliveryOn: queue, notifyJustWhenUpdated: false)
+        adapter.handleAccountInfo(result: .success(nil), accountId: account.accountId, chainAsset: asset)
+        let resetDrained = expectation(description: "reset rejected old queue")
+        queue.async { resetDrained.fulfill() }
+        queue.resume()
+        wait(for: [resetDrained], timeout: 2)
+        XCTAssertEqual(first.count, 2)
+        XCTAssertEqual(second.count, 0)
+    }
+
     func testRequestScopeRejectsOldRequestEvenAfterSwitchingBack() {
         let scope = SendRequestScope()
         let first = scope.snapshot()
@@ -72,6 +126,11 @@ final class SendNetworkSwitchTests: XCTestCase {
         let kusama = try XCTUnwrap(assets.first { $0.chain.name == "Kusama" })
         XCTAssertNil(SendNetworkSelection.member(for: source, on: kusama.chain))
     }
+}
+
+private final class SendBalanceDeliverySpy: AccountInfoSubscriptionAdapterHandler {
+    var count = 0
+    func handleAccountInfo(result _: Result<AccountInfo?, Error>, accountId _: AccountId, chainAsset _: ChainAsset) { count += 1 }
 }
 
 enum SendNetworkFixture {
