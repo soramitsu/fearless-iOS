@@ -31,7 +31,7 @@ final class ManageAssetsTests: XCTestCase {
                 controller.didReceive(viewModel: model)
                 controller.view.layoutIfNeeded()
                 let button = controller.rootView.resetOrderButton
-                let scroll = controller.rootView.visibilityFilterScrollView
+                let scroll = controller.rootView.tableView
                 scroll.scrollRectToVisible(button.convert(button.bounds, to: scroll), animated: false)
                 controller.view.layoutIfNeeded()
                 XCTAssertFalse(button.isHidden)
@@ -39,6 +39,11 @@ final class ManageAssetsTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
                 XCTAssertLessThanOrEqual(button.bounds.width, scroll.bounds.width + 1)
                 XCTAssertTrue(scroll.bounds.insetBy(dx: -1, dy: -1).contains(button.convert(button.bounds, to: scroll)))
+                for control in [controller.rootView.doneButton, controller.rootView.filterNetworksButton] {
+                    let title = try XCTUnwrap(control.titleLabel)
+                    XCTAssertGreaterThanOrEqual(title.bounds.height + 1, title.sizeThatFits(CGSize(width: title.bounds.width, height: .greatestFiniteMagnitude)).height)
+                    XCTAssertTrue(control.bounds.contains(title.convert(title.bounds, to: control)))
+                }
                 let label = try XCTUnwrap(button.titleLabel)
                 XCTAssertGreaterThanOrEqual(label.bounds.height + 1, label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height)
                 XCTAssertTrue(button.bounds.contains(label.convert(label.bounds, to: button)))
@@ -54,6 +59,12 @@ final class ManageAssetsTests: XCTestCase {
                 model.canResetOrder = false
                 controller.didReceive(viewModel: model)
                 XCTAssertTrue(button.isHidden)
+                model.list = []
+                controller.didReceive(viewModel: model)
+                controller.view.layoutIfNeeded()
+                XCTAssertFalse(controller.rootView.emptyResultsLabel.isHidden)
+                XCTAssertTrue(controller.rootView.tableView.isUserInteractionEnabled)
+                XCTAssertTrue(controller.rootView.headerStack.isDescendant(of: controller.rootView.tableView))
             }
         }
     }

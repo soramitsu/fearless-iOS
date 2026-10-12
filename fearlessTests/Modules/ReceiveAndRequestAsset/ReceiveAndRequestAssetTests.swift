@@ -312,7 +312,7 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                             label.bounds.height + 1,
                             label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height
                         )
-                        XCTAssertLessThanOrEqual(label.convert(label.bounds, to: view).maxY, view.searchTextField.frame.minY)
+                        XCTAssertLessThanOrEqual(label.convert(label.bounds, to: view).maxY, view.searchTextField.convert(view.searchTextField.bounds, to: view).minY)
                     }
                 }
                 attachFixture(view, name: "manage-assets-header-320pt-maximum-text")
