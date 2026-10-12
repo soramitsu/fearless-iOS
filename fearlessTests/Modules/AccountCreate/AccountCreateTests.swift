@@ -203,6 +203,117 @@ final class AccountCreatePresentationTests: XCTestCase {
         }
     }
 
+    func testCreateAndBackupLayoutFitsAllLocalesAndTypeSizes() async throws {
+        for language in languages {
+            for category in categories {
+                for (name, flow) in [("wallet", AccountCreateFlow.wallet), ("backup", .backup)] {
+                    let localization = try XCTUnwrap(LocalizationManager(localization: language))
+                    let presenter = Presenter(flow: flow)
+                    let controller = AccountCreateViewController(presenter: presenter)
+                    controller.localizationManager = localization
+                    let window = try show(controller, category: category)
+                    defer { close(window) }
+                    configure(controller)
+                    await settle(window)
+                    let grid = try XCTUnwrap(controller.rootView.mnemonicView)
+                    let scroll = controller.rootView.contentView.scrollView
+                    let captureName = "create-layout-" + name + "-" + language + "-" + category.rawValue
+                    capture(window, name: captureName + "-top")
+                    XCTAssertEqual(grid.wordFontInColumn.pointSize, UIFont.fw(.phraseWord, locale: localization.selectedLocale, compatibleWith: grid.traitCollection).pointSize, accuracy: 0.1)
+                    assertDisplayedWords(grid, equal: fixtures("fixture", count: 24))
+                    for label in descendants(grid).compactMap({ $0 as? UILabel }) {
+                        assertInside(label, ancestor: grid)
+                        assertFits(label)
+                    }
+                    if name == "wallet" {
+                        let expandable = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? ExpandableActionControl }.first)
+                        scroll.scrollRectToVisible(expandable.convert(expandable.bounds, to: scroll), animated: false)
+                        await settle(window)
+                        expandable.sendActions(for: .touchUpInside)
+                        await settle(window)
+                        for field in [controller.rootView.substrateDerivationPathField, controller.rootView.ethereumDerivationPathField] {
+                            assertInside(field, ancestor: try XCTUnwrap(field.superview))
+                            XCTAssertGreaterThanOrEqual(field.bounds.height, ceil(try XCTUnwrap(field.font).lineHeight))
+                        }
+                        for label in [controller.rootView.substrateDerivationPathLabel, controller.rootView.ethereumDerivationPathLabel] { assertFits(label) }
+                        for control in [controller.rootView.substrateCryptoTypeView, controller.rootView.ethereumCryptoTypeView] {
+                            for label in descendants(control).compactMap({ $0 as? UILabel }).filter({ isVisible($0) }) {
+                                assertInside(label, ancestor: control)
+                                assertFits(label)
+                            }
+                        }
+                        capture(window, name: captureName + "-advanced")
+                    }
+                    let actions = name == "wallet" ? [controller.rootView.nextButton, controller.rootView.backupButton] : [controller.rootView.nextButton]
+                    for (index, button) in actions.enumerated() {
+                        scroll.scrollRectToVisible(button.convert(button.bounds, to: scroll), animated: false)
+                        await settle(window)
+                        for label in descendants(button).compactMap({ $0 as? UILabel }).filter({ isVisible($0) }) {
+                            assertInside(label, ancestor: button)
+                            assertFits(label)
+                        }
+                        let center = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: window)
+                        let hit = window.hitTest(center, with: nil)
+                        XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true, "Actual action hit path must reach the button")
+                        capture(window, name: captureName + "-action-" + String(index))
+                        button.sendActions(for: .touchUpInside)
+                    }
+                    XCTAssertEqual(presenter.actions.filter { $0 == "proceed" }.count, 1)
+                    XCTAssertEqual(presenter.actions.filter { $0 == "backup" }.count, name == "wallet" ? 1 : 0)
+                }
+            }
+        }
+    }
+
+    func testCreateLocaleRefreshPreservesActiveDerivationEditor() async throws {
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let presenter = Presenter(flow: .wallet)
+        let controller = AccountCreateViewController(presenter: presenter)
+        controller.localizationManager = localization
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        configure(controller)
+        let expandable = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? ExpandableActionControl }.first)
+        expandable.sendActions(for: .touchUpInside)
+        await settle(window)
+        let field = controller.rootView.substrateDerivationPathField
+        XCTAssertTrue(field.becomeFirstResponder())
+        let start = try XCTUnwrap(field.position(from: field.beginningOfDocument, offset: 2))
+        field.selectedTextRange = field.textRange(from: start, to: start)
+        let previous = field.text
+        localization.selectedLocalization = "ja"
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+        await settle(window)
+        capture(window, name: "create-live-ja-AX5-active-editor")
+        XCTAssertTrue(field.isFirstResponder)
+        XCTAssertEqual(field.text, previous)
+        XCTAssertEqual(field.offset(from: field.beginningOfDocument, to: try XCTUnwrap(field.selectedTextRange).start), 2)
+        XCTAssertTrue(expandable.isActivated)
+        XCTAssertEqual(presenter.actions, ["setup"])
+        XCTAssertEqual(controller.rootView.substrateDerivationPathLabel.text, R.string.localizable.example("//Alice", preferredLanguages: ["ja"]))
+        XCTAssertEqual(controller.rootView.substrateDerivationPathField.attributedPlaceholder?.string, R.string.localizable.substrateSecretDerivationPath(preferredLanguages: ["ja"]))
+        XCTAssertEqual(controller.navigationItem.rightBarButtonItem?.customView?.accessibilityLabel, R.string.localizable.commonInfo(preferredLanguages: ["ja"]))
+    }
+
+    private func isVisible(_ view: UIView) -> Bool {
+        if view.isHidden || view.alpha == 0 { return false }
+        return view.superview.map { isVisible($0) } ?? true
+    }
+
+    private func assertInside(_ view: UIView, ancestor: UIView, file: StaticString = #filePath, line: UInt = #line) {
+        let frame = view.convert(view.bounds, to: ancestor)
+        XCTAssertGreaterThanOrEqual(frame.minX, -1, file: file, line: line)
+        XCTAssertLessThanOrEqual(frame.maxX, ancestor.bounds.width + 1, file: file, line: line)
+        XCTAssertGreaterThanOrEqual(frame.minY, -1, file: file, line: line)
+        XCTAssertLessThanOrEqual(frame.maxY, ancestor.bounds.height + 1, file: file, line: line)
+    }
+
+    private func assertFits(_ label: UILabel, file: StaticString = #filePath, line: UInt = #line) {
+        let fitting = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+        XCTAssertLessThanOrEqual(fitting.width, label.bounds.width + 1, file: file, line: line)
+        XCTAssertLessThanOrEqual(fitting.height, label.bounds.height + 1, file: file, line: line)
+    }
+
     func testLiveLocaleAndTypeReachCreatePresentation() async throws {
         let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
         let controller = AccountCreateViewController(presenter: Presenter(flow: .wallet))
