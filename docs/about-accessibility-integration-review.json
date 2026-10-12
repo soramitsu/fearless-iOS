@@ -1,0 +1,52 @@
+{
+  "recordedAt": "2026-10-12T15:04:26.371333+00:00",
+  "status": "Accepted scoped About accessibility checkpoint; overall iOS audit remains active.",
+  "integratedMerge": "772c50f367de44658d8ea04aa3ca226ad2fed101",
+  "sourceCommit": "4866fdaf507746a66573c1b067c9dcd735072bcd",
+  "manifest": "docs/about-accessibility-validation.json",
+  "manifestSha256": "8125177077f148271e7f1183bdce069add1f83a3347e0c096b8d230de499d95f",
+  "verification": {
+    "sourcePins": 89,
+    "evidencePins": 816,
+    "mismatches": [],
+    "changedNonDocumentationFilesCovered": true
+  },
+  "sourceReview": "Reviewed all three production-file changes against 36b8c8edf: scrollable auto-sized table header, Dynamic Type/locale layout invalidation, chevron dimensions and full document heading. No scoped blocker found. Native checks exercise live type and locale changes, viewport bounds, route ownership and return navigation.",
+  "rawCapturesReviewed": [
+    {
+      "path": "build/reports/ios-ux8/about-accessibility-18-v3-attachments/FE5156DB-7EB9-4FF0-A702-401D977900BE.png",
+      "sha256": "2e9c4b9cdef7440e3bbe90110a49bbbf803baae96b30b6a66603fffa62648809",
+      "name": "font-migration-legacy-320x568-about-UICTContentSizeCategoryL-top_0_BF3B19BE-3889-443F-B77D-848EBCD41399.png",
+      "test": "FWLegacyFontViewTests/testActualAboutTypographyAtNormalAndMaximumType()",
+      "observation": "iOS 18.1 normal About: title, logo and row chevrons remain proportionate; readable titles/subtitles."
+    },
+    {
+      "path": "build/reports/ios-ux8/about-accessibility-27-v3-attachments/501308B2-15ED-4213-AD1E-FAA654DF888C.png",
+      "sha256": "ff73a8812cd76d0179799f08eba21a3e80c04fbf99aaad8ee0d27dd7f7150b6b",
+      "name": "font-licences-320x568-id-UICTContentSizeCategoryAccessibilityXXXL-about-row_0_F9EDC659-A9C6-4CEE-A9F5-26A4D767E456.png",
+      "test": "FontLicensesTests/testActualOfflineLicenseRouteIsScrollableAtNormalAndMaximumType()",
+      "observation": "iOS 27 Indonesian AX5: complete multiline licence row and subtitle fit the visible scrolled table; disclosure stays small."
+    },
+    {
+      "path": "build/reports/ios-ux8/about-accessibility-18-v3-attachments/C616D60B-0691-4CAF-81C6-7BBAD1D85A03.png",
+      "sha256": "1a8fe318f30b2e67a2aba83ebbd42e53b52ba3655cefa3424cc509144091ab8b",
+      "name": "font-licences-320x568-pt-PT-UICTContentSizeCategoryAccessibilityXXXL-top_0_41476847-9A43-48A9-9546-EE0CA67A075D.png",
+      "test": "FontLicensesTests/testActualOfflineLicenseRouteIsScrollableAtNormalAndMaximumType()",
+      "observation": "iOS 18.1 Portuguese AX5: full document heading wraps in content; first licence section remains reachable by scrolling."
+    },
+    {
+      "path": "build/reports/ios-ux8/about-accessibility-27-v3-attachments/ACE57214-FD9F-46E2-ADC3-71A2241B56D1.png",
+      "sha256": "8f70bdb90c512d878130761e881ee78094b313a51500493882112b3796e588ef",
+      "name": "font-licences-320x568-en-UICTContentSizeCategoryAccessibilityXXXL-end_0_3616F8B2-8FCE-4CE6-906A-E68927CF7641.png",
+      "test": "FontLicensesTests/testActualOfflineLicenseRouteIsScrollableAtNormalAndMaximumType()",
+      "observation": "iOS 27 English AX5: final licence words and final punctuation visible; native Back remains in navigation bar."
+    }
+  ],
+  "limitations": [
+    "No claim of a complete every-Sora-screen sweep. Textual inventory counts 234 direct Swift role-consumer files/728 use lines, in addition to 31 raw-name references; it is not a reachability graph.",
+    "Existing PIN top title/instruction overlap and fixed typography remain.",
+    "Existing onboarding English headline and fixed typography remain.",
+    "Physical-device VoiceOver/Bold Text user interaction, broad app suite, release builds and overall release acceptance remain separate gates.",
+    "Logs preserve existing UIKit compact host appearance warnings and deprecated statusBarStyle diagnostics."
+  ]
+}
