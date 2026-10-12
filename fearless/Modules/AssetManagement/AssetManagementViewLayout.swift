@@ -47,7 +47,7 @@ final class AssetManagementViewLayout: UIView {
     let visibilityFilterScrollView = UIScrollView()
     let visibilityFilterStack = UIStackView()
     let visibilityFilterButtons: [(ManageAssetsFilter, UIButton)] = ManageAssetsFilter.allCases.map { filter in
-        let button = UIButton(type: .system)
+        let button = UIButton(type: .custom)
         button.titleLabel?.font = .p2Paragraph
         button.titleLabel?.adjustsFontForContentSizeCategory = true
         button.contentEdgeInsets = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
@@ -56,13 +56,27 @@ final class AssetManagementViewLayout: UIView {
         return (filter, button)
     }
 
+    private var pendingVisibleFilter: ManageAssetsFilter?
+
     func setVisibilityFilter(_ filter: ManageAssetsFilter) {
+        pendingVisibleFilter = filter
+        setNeedsLayout()
         for (item, button) in visibilityFilterButtons {
             button.isSelected = item == filter
             button.accessibilityTraits = item == filter ? [.button, .selected] : [.button]
             button.backgroundColor = item == filter ? R.color.colorWhite8() : .clear
-            button.setTitleColor(item == filter ? R.color.colorPink() : R.color.colorWhite(), for: .normal)
+            button.setTitleColor(R.color.colorWhite(), for: .normal)
+            button.setTitleColor(R.color.colorPink(), for: .selected)
         }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let filter = pendingVisibleFilter,
+              let button = visibilityFilterButtons.first(where: { $0.0 == filter })?.1,
+              button.bounds.width > 0, visibilityFilterScrollView.bounds.width > 0 else { return }
+        visibilityFilterScrollView.scrollRectToVisible(button.convert(button.bounds, to: visibilityFilterScrollView), animated: false)
+        pendingVisibleFilter = nil
     }
 
     let manageAssetStubLabel: UILabel = {
