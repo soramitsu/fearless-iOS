@@ -1,0 +1,194 @@
+{
+  "recordedAt": "2026-10-12T16:38:41.925210+00:00",
+  "status": "Accepted scoped Welcome presentation, callback and compiled appearance rollback checkpoint; overall iOS audit remains active.",
+  "integratedMerge": "0ecc83296385aca7b774c55f81a0f093a6b8155c",
+  "sourceCommit": "4dbe9027f7745f222b7250437c1110360fdd5674",
+  "manifest": "docs/welcome-validation.json",
+  "manifestSha256": "9cf88211c69bbc04f569a98a6e0d0630596ee1cb4ae70ed6dee6bbd769849b4d",
+  "verification": {
+    "sourcePins": 124,
+    "readOnlyDependencyPins": 5,
+    "evidencePins": 3967,
+    "mismatches": [],
+    "changedNonDocumentationFilesCovered": true
+  },
+  "sourceReview": "Reviewed production controllers, wrapping action/scroll hierarchy and final Russian localization. Marketing introduction retains its existing Continue gateway through the presenter; wallet choices retain existing create/restore/preinstalled/terms/privacy callbacks. Previous app data remains on the authenticated RetainedDataRestoreRouter route. Localizable calls before view loading are guarded. Missing/NO appearance flag retains legacy layout; no presenter, keystore or authentication implementation changes.",
+  "nativeRuns": [
+    {
+      "name": "welcome-final-27-v3",
+      "sourceCommit": "4dbe9027f7745f222b7250437c1110360fdd5674",
+      "passed": 18,
+      "failed": 0,
+      "skipped": 0,
+      "compiledFlag": "YES",
+      "pngCount": 189,
+      "pngCountByTest": {
+        "FWLegacyFontViewTests/testActualLegacyOnboardingTypographyAtNormalAndMaximumType()": 16,
+        "OnboardingStartTests/testEffectsRemainStaticAndReducedPaintRemovesGlowWithoutChangingContent()": 10,
+        "OnboardingStartTests/testJapaneseSystemGlyphsMatchSansRatherThanSerifReference()": 1,
+        "OnboardingStartTests/testLiveLanguageDynamicTypeAndBoldTextReflowWithoutActivatingRoutes()": 2,
+        "OnboardingStartTests/testWelcomeActionsFitAndKeepTheirExistingRoutesInAllLocales()": 144,
+        "OnboardingStartTests/testWelcomeBaselineNormalAndMaximumType()": 16
+      },
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      },
+      "command": "build/reports/ios-ux8/welcome-final-27-v3-command.json",
+      "summary": "build/reports/ios-ux8/welcome-final-27-v3-summary.json",
+      "log": "build/reports/ios-ux8/welcome-final-27-v3.log",
+      "resultBundle": "build/reports/ios-ux8/welcome-final-27-v3.xcresult",
+      "builtProduct": {
+        "plist": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/fearless.app/Info.plist",
+        "sha256": "fd2e8f8fdff51f92a0190a890c5d4e41f75cc6310b5c605e78a5bf8ba4b2765a",
+        "FWRestyleWelcome": "YES",
+        "CFBundleIdentifier": "jp.co.soramitsu.fearlesswallet.dev"
+      }
+    },
+    {
+      "name": "welcome-final-18-v3",
+      "sourceCommit": "4dbe9027f7745f222b7250437c1110360fdd5674",
+      "passed": 18,
+      "failed": 0,
+      "skipped": 0,
+      "compiledFlag": "YES",
+      "pngCount": 189,
+      "pngCountByTest": {
+        "FWLegacyFontViewTests/testActualLegacyOnboardingTypographyAtNormalAndMaximumType()": 16,
+        "OnboardingStartTests/testEffectsRemainStaticAndReducedPaintRemovesGlowWithoutChangingContent()": 10,
+        "OnboardingStartTests/testJapaneseSystemGlyphsMatchSansRatherThanSerifReference()": 1,
+        "OnboardingStartTests/testLiveLanguageDynamicTypeAndBoldTextReflowWithoutActivatingRoutes()": 2,
+        "OnboardingStartTests/testWelcomeActionsFitAndKeepTheirExistingRoutesInAllLocales()": 144,
+        "OnboardingStartTests/testWelcomeBaselineNormalAndMaximumType()": 16
+      },
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "7642F6B8-B54A-41DB-B5B1-B4ADA4B46CC7",
+        "deviceName": "Fearless-I1-Codex-18.1",
+        "modelName": "iPhone 16",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      },
+      "command": "build/reports/ios-ux8/welcome-final-18-v3-command.json",
+      "summary": "build/reports/ios-ux8/welcome-final-18-v3-summary.json",
+      "log": "build/reports/ios-ux8/welcome-final-18-v3.log",
+      "resultBundle": "build/reports/ios-ux8/welcome-final-18-v3.xcresult",
+      "builtProduct": {
+        "plist": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/fearless.app/Info.plist",
+        "sha256": "fd2e8f8fdff51f92a0190a890c5d4e41f75cc6310b5c605e78a5bf8ba4b2765a",
+        "FWRestyleWelcome": "YES",
+        "CFBundleIdentifier": "jp.co.soramitsu.fearlesswallet.dev"
+      }
+    },
+    {
+      "name": "welcome-rollback-27-v2",
+      "sourceCommit": "4dbe9027f7745f222b7250437c1110360fdd5674",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "compiledFlag": "NO",
+      "pngCount": 32,
+      "pngCountByTest": {
+        "FWLegacyFontViewTests/testActualLegacyOnboardingTypographyAtNormalAndMaximumType()": 16,
+        "OnboardingStartTests/testWelcomeBaselineNormalAndMaximumType()": 16
+      },
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      },
+      "command": "build/reports/ios-ux8/welcome-rollback-27-v2-command.json",
+      "summary": "build/reports/ios-ux8/welcome-rollback-27-v2-summary.json",
+      "log": "build/reports/ios-ux8/welcome-rollback-27-v2.log",
+      "resultBundle": "build/reports/ios-ux8/welcome-rollback-27-v2.xcresult",
+      "builtProduct": {
+        "plist": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/fearless.app/Info.plist",
+        "sha256": "0aa0b7acc18fa44fc8c5df834274c00152f3e3069f82545466406c201c943561",
+        "FWRestyleWelcome": "NO",
+        "CFBundleIdentifier": "jp.co.soramitsu.fearlesswallet.dev"
+      }
+    },
+    {
+      "name": "welcome-rollback-18-v2",
+      "sourceCommit": "4dbe9027f7745f222b7250437c1110360fdd5674",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0,
+      "compiledFlag": "NO",
+      "pngCount": 32,
+      "pngCountByTest": {
+        "FWLegacyFontViewTests/testActualLegacyOnboardingTypographyAtNormalAndMaximumType()": 16,
+        "OnboardingStartTests/testWelcomeBaselineNormalAndMaximumType()": 16
+      },
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "7642F6B8-B54A-41DB-B5B1-B4ADA4B46CC7",
+        "deviceName": "Fearless-I1-Codex-18.1",
+        "modelName": "iPhone 16",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      },
+      "command": "build/reports/ios-ux8/welcome-rollback-18-v2-command.json",
+      "summary": "build/reports/ios-ux8/welcome-rollback-18-v2-summary.json",
+      "log": "build/reports/ios-ux8/welcome-rollback-18-v2.log",
+      "resultBundle": "build/reports/ios-ux8/welcome-rollback-18-v2.xcresult",
+      "builtProduct": {
+        "plist": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/fearless.app/Info.plist",
+        "sha256": "0aa0b7acc18fa44fc8c5df834274c00152f3e3069f82545466406c201c943561",
+        "FWRestyleWelcome": "NO",
+        "CFBundleIdentifier": "jp.co.soramitsu.fearlesswallet.dev"
+      }
+    }
+  ],
+  "rawCapturesReviewed": [
+    {
+      "path": "build/reports/ios-ux8/welcome-final-27-v3-attachments/BB3F6F63-C932-46AB-B502-4E8E6A372664.png",
+      "sha256": "b9f35e0e5182952f0d83d96b756bf4b9a9758a38f48f18f2b0d91f4c45707a76",
+      "name": "welcome-320x568-walletChoice-en-UICTContentSizeCategoryL-top_0_399CFB2B-42C1-4FF9-A7FD-C168B648A6AF.png",
+      "test": "OnboardingStartTests/testWelcomeActionsFitAndKeepTheirExistingRoutesInAllLocales()",
+      "observation": "iOS 27 normal English: heading and body wrap; primary action is visible and secondary action continues below the viewport."
+    },
+    {
+      "path": "build/reports/ios-ux8/welcome-final-27-v3-attachments/DB6BCE98-F3A6-4692-B193-94E9A8CDDDFF.png",
+      "sha256": "23d033594e48a4fd0d5b4ea70af7521c341ea61b593804d45469ae170770504f",
+      "name": "welcome-320x568-walletChoice-ru-UICTContentSizeCategoryAccessibilityXXXL-preinstalled_0_5B00E157-CD1D-4D8B-B0CA-120FBF741A92.png",
+      "test": "OnboardingStartTests/testWelcomeActionsFitAndKeepTheirExistingRoutesInAllLocales()",
+      "observation": "iOS 27 Russian AX5: preinstalled-wallet label wraps completely within its action; previous-data link wraps below it."
+    },
+    {
+      "path": "build/reports/ios-ux8/welcome-final-18-v3-attachments/0ACC81EE-F3BF-4D88-9A07-98513EE057AD.png",
+      "sha256": "540be83b14c74a19aff008c6863481887549e454f2c19089176354b2c436464a",
+      "name": "welcome-320x568-walletChoice-id-UICTContentSizeCategoryAccessibilityXXXL-welcomePrivacy_0_2B2DD394-DD52-4E9E-83C6-4FCFEB20F060.png",
+      "test": "OnboardingStartTests/testWelcomeActionsFitAndKeepTheirExistingRoutesInAllLocales()",
+      "observation": "iOS 18.1 Indonesian AX5 scrolled bottom: previous-data, terms and privacy links remain legible and reachable."
+    },
+    {
+      "path": "build/reports/ios-ux8/welcome-rollback-18-v2-attachments/7CD8E89F-7123-40BB-8911-3E2590870134.png",
+      "sha256": "cc049ed0f9ff5cf7f46d82e026b7ee6d804b7b9083a1fbccaa669abbba20b170",
+      "name": "welcome-before-ru-UICTContentSizeCategoryAccessibilityXXXL_0_5C557451-1A86-4932-81A9-F348CA75DB95.png",
+      "test": "OnboardingStartTests/testWelcomeBaselineNormalAndMaximumType()",
+      "observation": "iOS 18.1 compiled-NO legacy layout returns. Russian wallet buttons coexist with a Japanese previous-data toolbar title because the legacy recovery title uses the system locale. This is a retained fallback limitation, not all-locale fallback acceptance."
+    }
+  ],
+  "limitations": [
+    "The existing two-stage marketing/onboarding gateway remains; the first introduction does not directly offer create/import because it is also entered by existing wallets. The single-stage design-spec gateway remains an explicit gap rather than an auth bypass.",
+    "Physical touch, VoiceOver/focus traversal, CVD inspection, real-device performance/jank and native-speaker review remain open. UIControl.sendActions and hit testing are not physical accessibility acceptance.",
+    "Recovery fixture validates target, layout and a separate existing startup recovery test; it does not rerun real retained-data authentication, key reading, biometric hardware, lockout or complete launch/create/import flows.",
+    "The existing navigation controller safe-area region remains reserved; at compact sizes and AX5, full content requires scrolling. No claim that all text/actions fit simultaneously.",
+    "Phase-0 press morph/haptic, disabled-state treatment, broader create/restore/PIN visual specification and Phase-1 motion remain separate work. Current Welcome actions are always enabled.",
+    "A complete every-Sora-screen before/after sweep is still missing; the historical inventory has 31 raw-name reference files and 234 direct Swift role-consumer files.",
+    "Build logs retain existing R.swift translation warnings outside this scope and simulator/CoreImage/UIKit diagnostics. Broad app suite, Dev/Release archives, physical-device qualification and overall release approval remain separate gates.",
+    "Compiled-NO raw rollback capture retains a legacy previous-data toolbar localization mismatch (system Japanese title with Russian wallet buttons). Rollback checks prove selection and callbacks, not complete legacy accessibility/localization acceptance."
+  ]
+}
