@@ -1347,3 +1347,13 @@ pertence à rede certa";
 "portfolio.collapse" = "Recolher";
 "portfolio.hide_group" = "Ocultar %@?";
 "portfolio.choose_network" = "Escolher uma rede";
+
+// Manage assets visibility and separate network sections.
+"manage_assets.auto" = "Automático";
+"manage_assets.auto_zero" = "Automático · sem saldo";
+"manage_assets.shown" = "Visível";
+"manage_assets.hidden" = "Oculto";
+"manage_assets.testnets" = "Redes de teste";
+"manage_assets.testnets_caption" = "Os tokens de teste não têm valor e são excluídos dos totais.";
+"manage_assets.unverified" = "Não verificados";
+"manage_assets.unverified_caption" = "Os tokens não verificados podem não ser seguros. São excluídos dos totais.";

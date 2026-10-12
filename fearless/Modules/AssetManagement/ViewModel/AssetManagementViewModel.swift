@@ -7,6 +7,9 @@ struct AssetManagementViewModel {
     let filterButtonTitle: String
     let addAssetButtonIsHidden: Bool
     let dispayedChainAssets: [ChainAsset]
+    var allChainAssets: [ChainAsset] = []
+    var networkFilter: NetworkManagmentFilter?
+    var search: String?
 }
 
 struct AssetManagementTableSection {
@@ -20,6 +23,7 @@ struct AssetManagementTableSection {
     let totalBalance: Decimal
     let totalFiatBalance: Decimal
     let rank: UInt16
+    var id: String = ""
 }
 
 struct AssetManagementTableCellViewModel {
@@ -30,6 +34,10 @@ struct AssetManagementTableCellViewModel {
     var balance: BalanceViewModelProtocol
     var decimalPrice: Decimal
     var hidden: Bool
-    let hasGroup: Bool
+    var hasGroup: Bool
     var isLoadingBalance: Bool
+    var preference: AssetPreference = .auto
+    var preferenceCaption: String = ""
+    var amount: Decimal = .zero
+    var valueRole: PortfolioValueRole = .unpriced
 }

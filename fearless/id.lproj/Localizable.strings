@@ -1326,3 +1326,13 @@ akan muncul di sini";
 "portfolio.collapse" = "Ciutkan";
 "portfolio.hide_group" = "Sembunyikan %@?";
 "portfolio.choose_network" = "Pilih jaringan";
+
+// Manage assets visibility and separate network sections.
+"manage_assets.auto" = "Otomatis";
+"manage_assets.auto_zero" = "Otomatis · tanpa saldo";
+"manage_assets.shown" = "Ditampilkan";
+"manage_assets.hidden" = "Disembunyikan";
+"manage_assets.testnets" = "Jaringan uji";
+"manage_assets.testnets_caption" = "Token uji tidak memiliki nilai dan tidak termasuk dalam total.";
+"manage_assets.unverified" = "Belum diverifikasi";
+"manage_assets.unverified_caption" = "Token yang belum diverifikasi mungkin tidak aman. Token ini tidak termasuk dalam total.";

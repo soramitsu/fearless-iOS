@@ -1373,3 +1373,13 @@
 "portfolio.collapse" = "折りたたむ";
 "portfolio.hide_group" = "%@を非表示にしますか？";
 "portfolio.choose_network" = "ネットワークを選択";
+
+// Manage assets visibility and separate network sections.
+"manage_assets.auto" = "自動";
+"manage_assets.auto_zero" = "自動 · 残高なし";
+"manage_assets.shown" = "表示";
+"manage_assets.hidden" = "非表示";
+"manage_assets.testnets" = "テストネット";
+"manage_assets.testnets_caption" = "テスト用トークンに価値はなく、合計には含まれません。";
+"manage_assets.unverified" = "未検証";
+"manage_assets.unverified_caption" = "未検証のトークンは安全でない可能性があります。合計には含まれません。";

@@ -1340,3 +1340,13 @@ thuộc đúng mạng";
 "portfolio.collapse" = "Thu gọn";
 "portfolio.hide_group" = "Ẩn %@?";
 "portfolio.choose_network" = "Chọn mạng";
+
+// Manage assets visibility and separate network sections.
+"manage_assets.auto" = "Tự động";
+"manage_assets.auto_zero" = "Tự động · không có số dư";
+"manage_assets.shown" = "Hiển thị";
+"manage_assets.hidden" = "Ẩn";
+"manage_assets.testnets" = "Mạng thử nghiệm";
+"manage_assets.testnets_caption" = "Token thử nghiệm không có giá trị và không được tính vào tổng.";
+"manage_assets.unverified" = "Chưa xác minh";
+"manage_assets.unverified_caption" = "Token chưa xác minh có thể không an toàn. Chúng không được tính vào tổng.";

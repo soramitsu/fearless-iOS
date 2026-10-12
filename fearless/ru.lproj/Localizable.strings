@@ -1381,3 +1381,13 @@ Euro cash";
 "portfolio.collapse" = "Свернуть";
 "portfolio.hide_group" = "Скрыть %@?";
 "portfolio.choose_network" = "Выберите сеть";
+
+// Manage assets visibility and separate network sections.
+"manage_assets.auto" = "Автоматически";
+"manage_assets.auto_zero" = "Автоматически · нет баланса";
+"manage_assets.shown" = "Показан";
+"manage_assets.hidden" = "Скрыт";
+"manage_assets.testnets" = "Тестовые сети";
+"manage_assets.testnets_caption" = "Тестовые токены не имеют стоимости и не учитываются в общей сумме.";
+"manage_assets.unverified" = "Непроверенные";
+"manage_assets.unverified_caption" = "Непроверенные токены могут быть небезопасны. Они не учитываются в общей сумме.";
