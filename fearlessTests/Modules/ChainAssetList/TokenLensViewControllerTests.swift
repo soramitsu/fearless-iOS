@@ -6,6 +6,44 @@ import SoraFoundation
 
 final class TokenLensViewControllerTests: XCTestCase {
     @MainActor
+    func testSingletonStaysFlatAndKeepsNetworkAndTrustLabel() throws {
+        let (model, _) = try fixture(single: true)
+        let output = TokenLensOutputSpy()
+        let controller = ChainAssetListViewController(bannersViewController: nil, output: output, keyboardAdoptable: false, localizationManager: LocalizationManager.shared)
+        let window = try host(controller)
+        defer { window.isHidden = true }
+        controller.didReceive(viewModel: model)
+        let table = controller.rootView.tableView
+        let cell = try XCTUnwrap(controller.tableView(table, cellForRowAt: IndexPath(row: 0, section: 0)) as? ChainAccountBalanceTableCell)
+        XCTAssertEqual(cell.cloudViewEdgeInsets.left, UIConstants.bigOffset)
+        var pending: [UIView] = [cell]
+        var labels: [String] = []
+        while let next = pending.popLast() {
+            if let label = next as? UILabel, let text = label.text { labels.append(text) }
+            pending += next.subviews
+        }
+        let member = try XCTUnwrap(model.tokenRows.first?.model.children.first)
+        XCTAssertTrue(labels.contains { $0.contains(member.networkName) && $0.contains("VERIFIED") })
+        controller.tableView(table, didSelectRowAt: IndexPath(row: 0, section: 0))
+        XCTAssertEqual(output.selectedAssets, [member.chainAsset.assetKey])
+        XCTAssertEqual(controller.tableView(table, numberOfRowsInSection: 0), 1)
+    }
+
+    @MainActor
+    func testPartialAndUnavailableGroupPricesRemainExplicit() throws {
+        let (model, _) = try fixture()
+        let original = try XCTUnwrap(model.tokenRows.first)
+        let partial = TokenGroupRowModel(id: original.model.id, symbol: original.model.symbol, name: original.model.name, icon: nil, amount: 2, fiat: 1, unpricedNetworkCount: 1, children: original.model.children, zeroChildren: original.model.zeroChildren, isSingleNetwork: false)
+        let cell = TokenGroupBalanceTableCell(style: .default, reuseIdentifier: nil)
+        cell.bind(TokenGroupRowViewModel(model: partial, amountText: "2 USDT", fiatText: "$1.00"), expanded: false, locale: Locale(identifier: "en"))
+        XCTAssertEqual(cell.pricingLabel.text, "1 networks without a price")
+        XCTAssertFalse(cell.pricingLabel.isHidden)
+        cell.bind(TokenGroupRowViewModel(model: partial, amountText: "2 USDT", fiatText: nil), expanded: false, locale: Locale(identifier: "en"))
+        XCTAssertEqual(cell.fiatLabel.text, "Price unavailable")
+        XCTAssertTrue(cell.pricingLabel.isHidden)
+    }
+
+    @MainActor
     func testExpandInsertsExactChildRowsAndKeepsZeroNetworksCollapsed() throws {
         let (model, _) = try fixture()
         let output = TokenLensOutputSpy()
@@ -120,11 +158,14 @@ final class TokenLensViewControllerTests: XCTestCase {
             }
         }
         XCTAssertEqual(PortfolioStrings.text("portfolio.lens.networks", locale: Locale(identifier: "ja")), "ネットワーク")
+        XCTAssertEqual(PortfolioStrings.text("ux.collapsed", locale: Locale(identifier: "pt-PT")), "Recolhido")
+        XCTAssertEqual(PortfolioStrings.text("ux.expanded", locale: Locale(identifier: "pt-PT")), "Expandido")
     }
 
-    private func fixture() throws -> (ChainAssetListViewModel, MetaAccountModel) {
-        let assets = try SendNetworkFixture.assets().filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }.sorted { $0.chain.name < $1.chain.name }
+    private func fixture(single: Bool = false) throws -> (ChainAssetListViewModel, MetaAccountModel) {
+        var assets = try SendNetworkFixture.assets().filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }.sorted { $0.chain.name < $1.chain.name }
         XCTAssertEqual(assets.count, 3)
+        if single { assets = Array(assets.prefix(1)) }
         let wallet = AccountGenerator.generateMetaAccount()
         var infos: [ChainAssetKey: AccountInfo?] = [:]
         for asset in assets.prefix(2) {
