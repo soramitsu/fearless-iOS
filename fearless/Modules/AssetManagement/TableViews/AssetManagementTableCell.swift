@@ -45,6 +45,8 @@ final class AssetManagementTableCell: UITableViewCell {
         let switchView = UISwitch()
         switchView.onTintColor = R.color.colorPink()
         switchView.isUserInteractionEnabled = false
+        switchView.setContentCompressionResistancePriority(.required, for: .horizontal)
+        switchView.setContentHuggingPriority(.required, for: .horizontal)
         return switchView
     }()
 
