@@ -99,6 +99,12 @@ extension AssetManagementInteractor: AssetManagementInteractorInput {
         )
     }
 
+    func resetToAutomatic(chainAsset: ChainAsset, wallet: MetaAccountModel) async {
+        guard selectionScope.isCurrent(selectionRequest) else { return }
+        AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: chainAsset.assetKey)
+        eventCenter.notify(with: AssetVisibilityPreferenceChangedEvent(walletId: wallet.metaId, assetKey: chainAsset.assetKey, preference: .auto))
+    }
+
     func setup(with output: AssetManagementInteractorOutput) async {
         self.output = output
         if !selectionScope.isCurrent(selectionRequest) { output.didChangeSelectedWallet() }

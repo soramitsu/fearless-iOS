@@ -156,7 +156,7 @@ final class ManageAssetsGroupingTests: XCTestCase {
         XCTAssertEqual(model.list.count, assets.count)
         XCTAssertTrue(model.list.allSatisfy { !$0.hasView })
         for locale in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
-            for suffix in ["all", "auto", "auto_zero", "shown", "hidden", "testnets", "testnets_caption", "unverified", "unverified_caption"] {
+            for suffix in ["reset_auto", "all", "auto", "auto_zero", "shown", "hidden", "testnets", "testnets_caption", "unverified", "unverified_caption"] {
                 let key = "manage_assets." + suffix
                 XCTAssertNotEqual(PortfolioStrings.text(key, locale: Locale(identifier: locale)), key)
             }

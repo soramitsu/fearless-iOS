@@ -1385,3 +1385,5 @@
 "manage_assets.unverified_caption" = "未検証のトークンは安全でない可能性があります。合計には含まれません。";
 
 "manage_assets.all" = "すべて";
+
+"manage_assets.reset_auto" = "自動に戻す";

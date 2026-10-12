@@ -1393,3 +1393,5 @@ Euro cash";
 "manage_assets.unverified_caption" = "Непроверенные токены могут быть небезопасны. Они не учитываются в общей сумме.";
 
 "manage_assets.all" = "Все";
+
+"manage_assets.reset_auto" = "Сбросить на автоматически";

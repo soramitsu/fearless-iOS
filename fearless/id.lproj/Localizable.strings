@@ -1338,3 +1338,5 @@ akan muncul di sini";
 "manage_assets.unverified_caption" = "Token yang belum diverifikasi mungkin tidak aman. Token ini tidak termasuk dalam total.";
 
 "manage_assets.all" = "Semua";
+
+"manage_assets.reset_auto" = "Atur ulang ke otomatis";

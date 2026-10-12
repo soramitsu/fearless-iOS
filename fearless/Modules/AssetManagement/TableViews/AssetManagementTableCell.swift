@@ -64,6 +64,7 @@ final class AssetManagementTableCell: UITableViewCell {
         preferenceLabel.text = nil
         accessibilityLabel = nil
         accessibilityValue = nil
+        accessibilityCustomActions = nil
         iconImageView.image = nil
         iconImageView.highlightedImage = nil
         viewModel?.assetImage?.cancel(on: iconImageView)
