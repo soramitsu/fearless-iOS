@@ -88,21 +88,11 @@ final class AssetManagementAssembly {
             storagePerformer: storagePerformer
         )
 
-        let walletAssetsObserver = WalletAssetsObserverImpl(
-            wallet: wallet,
-            chainRegistry: chainRegistry,
-            assetDiscoveryService: AssetDiscoveryServiceAdapter(accountInfoRemote: accountInfoRemote),
-            eventCenter: EventCenter.shared,
-            logger: Logger.shared,
-            userDefaultsStorage: SettingsManager.shared
-        )
-
         let interactor = AssetManagementInteractor(
             chainAssetFetching: chainAssetFetching,
             accountInfoFetchingProvider: accountInfoFetchingProvider,
             eventCenter: EventCenter.shared,
-            accountInfoRemoteService: accountInfoRemote,
-            walletAssetObserver: walletAssetsObserver
+            accountInfoRemoteService: accountInfoRemote
         )
         let router = AssetManagementRouter()
 

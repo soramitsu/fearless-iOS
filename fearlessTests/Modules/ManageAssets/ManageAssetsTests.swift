@@ -1,16 +1,215 @@
 import XCTest
+import UIKit
+import SoraFoundation
+import SSFModels
+import RobinHood
+import BigInt
+@testable import fearless
 
-class ManageAssetsTests: XCTestCase {
-
-    override func setUp() {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
+final class ManageAssetsTests: XCTestCase {
+    @MainActor func testCurrentRowsWriteExplicitPreferencesAndRejectStaleRows() async throws {
+        let f = try await fixture()
+        let initial = try XCTUnwrap(f.view.models.last)
+        f.presenter.didSelectRow(at: IndexPath(row: 0, section: 0), viewModel: initial)
+        await settle { f.interactor.changes.count == 1 && (f.view.models.last?.revision != initial.revision) }
+        XCTAssertEqual(f.interactor.changes.first?.0, false)
+        let changedAsset = try XCTUnwrap(f.interactor.changes.first?.1)
+        XCTAssertEqual(AssetVisibilityPreferenceStore.preference(walletId: f.wallet.metaId, assetKey: changedAsset.assetKey), .shown)
+        let current = try XCTUnwrap(f.view.models.last)
+        XCTAssertFalse(try XCTUnwrap(current.list.flatMap(\.cells).first { $0.chainAsset.assetKey == changedAsset.assetKey }).hidden)
+        f.presenter.didSelectRow(at: IndexPath(row: 0, section: 0), viewModel: initial)
+        await drain()
+        XCTAssertEqual(f.interactor.changes.count, 1)
+        f.presenter.didSelectRow(at: IndexPath(row: 0, section: 0), viewModel: current)
+        await settle { f.interactor.changes.count == 2 }
+        XCTAssertEqual(f.interactor.changes.last?.0, true)
+        f.presenter.doneButtonDidTapped()
+        AssetVisibilityPreferenceStore.setPreference(.auto, walletId: f.wallet.metaId, assetKey: changedAsset.assetKey)
     }
 
-    override func tearDown() {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
+    @MainActor func testNewestRefreshWinsAndSelectedWalletChangeDropsLateRefresh() async throws {
+        let f = try await fixture()
+        var pending: [CheckedContinuation<[ChainAssetKey: AccountInfo?], Error>] = []
+        f.interactor.refresh = { try await withCheckedThrowingContinuation { pending.append($0) } }
+        f.presenter.didPullToRefresh()
+        await settle { pending.count == 1 }
+        f.presenter.didPullToRefresh()
+        await settle { pending.count == 2 }
+        guard pending.count == 2 else { return }
+        let asset = try XCTUnwrap(f.interactor.assets.first)
+        let account = try XCTUnwrap(f.wallet.fetch(for: asset.chain.accountRequest()))
+        let key = asset.uniqueKey(accountId: account.accountId)
+        pending[1].resume(returning: [key: info(2_000_000)])
+        await settle { f.view.models.last?.list.flatMap(\.cells).first { $0.chainAsset.assetKey == asset.assetKey }?.amount == 2 }
+        let count = f.view.models.count
+        pending[0].resume(returning: [key: info(99_000_000)])
+        await drain()
+        XCTAssertEqual(f.view.models.count, count)
+        f.presenter.didPullToRefresh()
+        await settle { pending.count == 3 }
+        guard pending.count == 3 else { return }
+        f.presenter.didChangeSelectedWallet()
+        pending[2].resume(returning: [key: info(88_000_000)])
+        await settle { f.router.dismissals == 1 }
+        await drain()
+        XCTAssertEqual(f.view.models.count, count)
     }
 
-    func testExample() throws {
-        throw XCTSkip("Placeholder test: to be implemented")
+    @MainActor func testAnotherWalletEventCannotRebindActionsAndDismissInvalidatesThem() async throws {
+        let f = try await fixture()
+        f.presenter.didReceiveUpdated(wallet: AccountGenerator.generateMetaAccount())
+        await drain()
+        f.presenter.allNetworkButtonDidTapped()
+        await settle { f.router.networkWalletIds.count == 1 }
+        XCTAssertEqual(f.router.networkWalletIds, [f.wallet.metaId])
+        let old = try XCTUnwrap(f.view.models.last)
+        f.presenter.doneButtonDidTapped()
+        f.presenter.didSelectRow(at: IndexPath(row: 0, section: 0), viewModel: old)
+        f.presenter.allNetworkButtonDidTapped()
+        await settle { f.router.dismissals == 1 }
+        await drain()
+        XCTAssertTrue(f.interactor.changes.isEmpty)
+        XCTAssertEqual(f.router.networkWalletIds.count, 1)
     }
+
+    @MainActor func testExpansionSearchNetworkAndLocaleRebuildCurrentModel() async throws {
+        let f = try await fixture()
+        let first = try XCTUnwrap(f.view.models.last)
+        f.presenter.didTap(on: 0, viewModel: first)
+        await settle { f.view.models.last?.list.first?.isExpanded == true }
+        let expanded = try XCTUnwrap(f.view.models.last)
+        f.presenter.didTap(on: 0, viewModel: first)
+        await drain()
+        XCTAssertEqual(f.view.models.last?.revision, expanded.revision)
+        f.presenter.searchTextDidChanged("no such asset")
+        await settle { f.view.models.last?.list.isEmpty == true }
+        f.presenter.searchTextDidChanged(nil)
+        await settle { f.view.models.last?.list.isEmpty == false }
+        let asset = try XCTUnwrap(f.interactor.assets.first)
+        f.presenter.did(select: .chain(id: asset.chain.chainId), contextTag: nil)
+        await settle { f.view.models.last?.list.flatMap(\.cells).count == 1 }
+        XCTAssertEqual(f.view.models.last?.list.flatMap(\.cells).first?.chainAsset.assetKey, asset.assetKey)
+        let count = f.view.models.count
+        f.presenter.applyLocalization()
+        await settle { f.view.models.count > count }
+        f.presenter.doneButtonDidTapped()
+    }
+
+    @MainActor func testDismissBeforeInitialDataPreventsLatePresentation() async throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let interactor = ManageInteractorStub()
+        var pending: CheckedContinuation<[ChainAsset], Error>?
+        interactor.load = { try await withCheckedThrowingContinuation { pending = $0 } }
+        let view = ManageViewStub(), router = ManageRouterStub()
+        let presenter = makePresenter(wallet, interactor, router)
+        presenter.didLoad(view: view)
+        await settle { pending != nil }
+        presenter.doneButtonDidTapped()
+        pending?.resume(returning: try SendNetworkFixture.assets())
+        await settle { router.dismissals == 1 }
+        await drain()
+        XCTAssertTrue(view.models.isEmpty)
+    }
+
+    func testRefreshScansBalancesWithoutWritingPreferencesOrSavingWallet() async throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let asset = try XCTUnwrap(try SendNetworkFixture.assets().first)
+        let remote = ManageRemoteStub(), events = ManageEventStub()
+        let interactor = AssetManagementInteractor(chainAssetFetching: ManageAssetsFetcherStub(), accountInfoFetchingProvider: ManageCacheStub(), eventCenter: events, accountInfoRemoteService: remote)
+        AssetVisibilityPreferenceStore.setPreference(.hidden, walletId: wallet.metaId, assetKey: asset.assetKey)
+        defer { AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: asset.assetKey) }
+        let result = try await interactor.refreshAccountInfos(for: [asset, asset], wallet: wallet)
+        XCTAssertEqual(remote.requests, [asset.assetKey])
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(AssetVisibilityPreferenceStore.preference(walletId: wallet.metaId, assetKey: asset.assetKey), .hidden)
+        XCTAssertEqual(events.notifications, 0)
+        interactor.processSelectedAccountChanged(event: SelectedAccountChanged(account: AccountGenerator.generateMetaAccount()))
+        _ = await interactor.change(hidden: false, chainAsset: asset, wallet: wallet)
+        XCTAssertEqual(AssetVisibilityPreferenceStore.preference(walletId: wallet.metaId, assetKey: asset.assetKey), .hidden)
+        do { _ = try await interactor.refreshAccountInfos(for: [asset], wallet: wallet); XCTFail("Changed wallet must invalidate the old Manage session") } catch { XCTAssertTrue(error is CancellationError) }
+        XCTAssertEqual(remote.requests.count, 1)
+    }
+
+    @MainActor private func fixture() async throws -> (presenter: AssetManagementPresenter, interactor: ManageInteractorStub, view: ManageViewStub, router: ManageRouterStub, wallet: MetaAccountModel) {
+        let wallet = AccountGenerator.generateMetaAccount(), interactor = ManageInteractorStub()
+        interactor.assets = try SendNetworkFixture.assets().filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }
+        let view = ManageViewStub(), router = ManageRouterStub(), presenter = makePresenter(wallet, interactor, router)
+        presenter.didLoad(view: view)
+        await settle { !view.models.isEmpty }
+        return (presenter, interactor, view, router, wallet)
+    }
+
+    private func makePresenter(_ wallet: MetaAccountModel, _ interactor: ManageInteractorStub, _ router: ManageRouterStub) -> AssetManagementPresenter {
+        AssetManagementPresenter(wallet: wallet, networkFilter: nil, logger: Logger.shared, viewModelFactory: AssetManagementViewModelFactoryDefault(assetBalanceFormatterFactory: AssetBalanceFormatterFactory()), interactor: interactor, router: router, localizationManager: LocalizationManager.shared)
+    }
+
+    @MainActor private func settle(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0 ..< 200 where !condition() { try? await Task.sleep(nanoseconds: 1_000_000) }
+        XCTAssertTrue(condition(), "Expected asynchronous operation to settle", file: file, line: line)
+    }
+
+    @MainActor private func drain() async { for _ in 0 ..< 8 { await Task.yield() } }
+    private func info(_ value: UInt64) -> AccountInfo { AccountInfo(nonce: 0, consumers: 0, providers: 0, data: AccountData(free: BigUInt(value), reserved: 0, frozen: 0, flags: 0)) }
+}
+
+private final class ManageInteractorStub: AssetManagementInteractorInput {
+    var assets: [ChainAsset] = []
+    var changes: [(Bool, ChainAsset)] = []
+    var load: (() async throws -> [ChainAsset])?
+    var refresh: (() async throws -> [ChainAssetKey: AccountInfo?])?
+    func setup(with _: AssetManagementInteractorOutput) async {}
+    func getAvailableChainAssets() async throws -> [ChainAsset] { try await load?() ?? assets }
+    func getAccountInfos(for _: [ChainAsset], wallet _: MetaAccountModel) async throws -> [ChainAssetKey: AccountInfo?] { [:] }
+    func change(hidden _: Bool, assetId _: String, wallet: MetaAccountModel) async -> MetaAccountModel { wallet }
+    func change(hidden: Bool, chainAsset: ChainAsset, wallet: MetaAccountModel) async -> MetaAccountModel {
+        changes.append((hidden, chainAsset))
+        AssetVisibilityPreferenceStore.setExplicitlyHidden(hidden, walletId: wallet.metaId, chainAsset: chainAsset)
+        return wallet
+    }
+
+    func fetchAccountInfo(for _: ChainAsset, wallet _: MetaAccountModel) async throws -> AccountInfo? { nil }
+    func refreshAccountInfos(for _: [ChainAsset], wallet _: MetaAccountModel) async throws -> [ChainAssetKey: AccountInfo?] { try await refresh?() ?? [:] }
+}
+
+@MainActor private final class ManageViewStub: AssetManagementViewInput {
+    let controller = UIViewController()
+    var models: [AssetManagementViewModel] = []
+    func didReceive(viewModel: AssetManagementViewModel) { models.append(viewModel) }
+    func didReceive(viewModel: AssetManagementViewModel, on _: Int) { models.append(viewModel) }
+}
+
+private final class ManageRouterStub: AssetManagementRouterInput {
+    var dismissals = 0
+    var networkWalletIds: [String] = []
+    func showSelectNetwork(from _: ControllerBackedProtocol?, wallet: MetaAccountModel, delegate _: NetworkManagmentModuleOutput?) { networkWalletIds.append(wallet.metaId) }
+    func dismiss(view _: ControllerBackedProtocol?) { dismissals += 1 }
+    func present(error _: Error, from _: ControllerBackedProtocol?, locale _: Locale?) -> Bool { true }
+}
+
+private final class ManageRemoteStub: AccountInfoRemoteService {
+    var requests: [AssetKey] = []
+    func fetchAccountInfos(for _: ChainModel, wallet _: MetaAccountModel) async throws -> [ChainAssetId: AccountInfo?] { [:] }
+    func fetchAccountInfo(for chainAsset: ChainAsset, wallet _: MetaAccountModel) async throws -> AccountInfo? {
+        requests.append(chainAsset.assetKey)
+        return AccountInfo(nonce: 0, consumers: 0, providers: 0, data: AccountData(free: 1, reserved: 0, frozen: 0, flags: 0))
+    }
+}
+
+private final class ManageEventStub: EventCenterProtocolStub {
+    var notifications = 0
+    override func notify(with _: EventProtocol) { notifications += 1 }
+}
+
+private final class ManageAssetsFetcherStub: ChainAssetFetchingProtocol {
+    func fetch(shouldUseCache _: Bool, filters _: [ChainAssetsFetching.Filter], sortDescriptors _: [ChainAssetsFetching.SortDescriptor], completionBlock: @escaping (Result<[ChainAsset], Error>?) -> Void) { completionBlock(.success([])) }
+    func fetchAwaitOperation(shouldUseCache _: Bool, filters _: [ChainAssetsFetching.Filter], sortDescriptors _: [ChainAssetsFetching.SortDescriptor]) -> BaseOperation<[ChainAsset]> { ClosureOperation { [] } }
+    func fetchAwait(shouldUseCache _: Bool, filters _: [ChainAssetsFetching.Filter], sortDescriptors _: [ChainAssetsFetching.SortDescriptor]) async throws -> [ChainAsset] { [] }
+}
+
+private final class ManageCacheStub: AccountInfoFetchingProtocol {
+    func fetch(for chainAsset: ChainAsset, accountId _: AccountId, completionBlock: @escaping (ChainAsset, AccountInfo?) -> Void) { completionBlock(chainAsset, nil) }
+    func fetch(for _: [ChainAsset], wallet _: MetaAccountModel, completionBlock: @escaping ([ChainAsset: AccountInfo?]) -> Void) { completionBlock([:]) }
+    func fetch(for chainAsset: ChainAsset, accountId _: AccountId) async throws -> (ChainAsset, AccountInfo?) { (chainAsset, nil) }
+    func fetch(for _: [ChainAsset], wallet _: MetaAccountModel) async throws -> [ChainAsset: AccountInfo?] { [:] }
+    func fetchByUniqKey(for _: [ChainAsset], wallet _: MetaAccountModel) async throws -> [ChainAssetKey: AccountInfo?] { [:] }
 }
