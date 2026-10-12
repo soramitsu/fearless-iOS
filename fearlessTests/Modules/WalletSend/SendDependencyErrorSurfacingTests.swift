@@ -91,7 +91,7 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
 
     func testAssetPickerPreservesExactIdentityWhenSymbolsCollideAndClearsAmount() {
         let original = ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset)
-        let selected = ChainAsset(chain: Self.bitcoinChain, asset: AssetModel(id: "different-btc", name: "Other asset", symbol: "BTC", precision: 2))
+        let selected = ChainAsset(chain: Self.bitcoinChain, asset: AssetModel(id: "different-btc", name: "Other asset", symbol: "BTC", precision: 2, isUtility: false, isNative: false))
         let context = makePresenter(chainAsset: original)
         context.presenter.updateAmount(9)
         context.presenter.didSwitchSendAll(true)
