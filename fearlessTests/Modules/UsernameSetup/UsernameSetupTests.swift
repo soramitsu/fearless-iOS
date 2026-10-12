@@ -194,7 +194,7 @@ final class UsernameSetupTests: XCTestCase {
             XCTAssertFalse(root.nextButton.isEnabled)
             XCTAssertTrue(editor.becomeFirstResponder())
             await waitForLayoutAnimations(window)
-            try type("Public wallet", into: editor)
+            try enterText("Public wallet", into: editor)
             XCTAssertEqual(model.inputHandler.value, "Public wallet")
             XCTAssertEqual(editor.text, "Public wallet")
             XCTAssertTrue(root.nextButton.isEnabled)
@@ -245,11 +245,11 @@ final class UsernameSetupTests: XCTestCase {
             let passwordEditor = root.passwordTextField.animatedInputField.textField!
             XCTAssertFalse(root.nextButton.isEnabled)
             XCTAssertTrue(nameEditor.becomeFirstResponder())
-            try type("Public wallet", into: nameEditor)
+            try enterText("Public wallet", into: nameEditor)
             XCTAssertEqual(name.inputHandler.value, "Public wallet")
             XCTAssertFalse(root.nextButton.isEnabled)
             XCTAssertTrue(passwordEditor.becomeFirstResponder())
-            try type("public-password", into: passwordEditor)
+            try enterText("public-password", into: passwordEditor)
             XCTAssertEqual(password.inputHandler.value, "public-password")
             XCTAssertTrue(passwordEditor.isSecureTextEntry)
             XCTAssertTrue(root.nextButton.isEnabled)
@@ -505,7 +505,7 @@ final class UsernameSetupTests: XCTestCase {
         add(attachment)
     }
 
-    private func type(_ text: String, into editor: UITextField) throws {
+    private func enterText(_ text: String, into editor: UITextField) throws {
         // insertText does not ask UITextFieldDelegate for validation. Reproduce
         // UIKit's delegate → text insertion → editingChanged event sequence.
         let range = NSRange(location: (editor.text ?? "").utf16.count, length: 0)
