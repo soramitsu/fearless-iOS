@@ -10,6 +10,7 @@ struct AssetManagementViewModel {
     var allChainAssets: [ChainAsset] = []
     var networkFilter: NetworkManagmentFilter?
     var search: String?
+    var revision = UUID()
 }
 
 struct AssetManagementTableSection {

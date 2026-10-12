@@ -4,6 +4,7 @@ import RobinHood
 
 protocol AssetManagementInteractorOutput: AnyObject {
     func didReceiveUpdated(wallet: MetaAccountModel)
+    func didChangeSelectedWallet()
 }
 
 actor AssetManagementInteractor {
@@ -12,23 +13,23 @@ actor AssetManagementInteractor {
     private weak var output: AssetManagementInteractorOutput?
 
     private let chainAssetFetching: ChainAssetFetchingProtocol
-    private let accountInfoFetchingProvider: AccountInfoFetching
+    private let accountInfoFetchingProvider: AccountInfoFetchingProtocol
     private let eventCenter: EventCenterProtocol
     private let accountInfoRemoteService: AccountInfoRemoteService
-    private let walletAssetObserver: WalletAssetsObserver
+    private nonisolated let selectionScope = PortfolioCallbackScope()
+    private let selectionRequest: UUID
 
     init(
         chainAssetFetching: ChainAssetFetchingProtocol,
-        accountInfoFetchingProvider: AccountInfoFetching,
+        accountInfoFetchingProvider: AccountInfoFetchingProtocol,
         eventCenter: EventCenterProtocol,
-        accountInfoRemoteService: AccountInfoRemoteService,
-        walletAssetObserver: WalletAssetsObserver
+        accountInfoRemoteService: AccountInfoRemoteService
     ) {
         self.chainAssetFetching = chainAssetFetching
         self.accountInfoFetchingProvider = accountInfoFetchingProvider
         self.eventCenter = eventCenter
         self.accountInfoRemoteService = accountInfoRemoteService
-        self.walletAssetObserver = walletAssetObserver
+        selectionRequest = selectionScope.snapshot()
 
         self.eventCenter.add(observer: self)
     }
@@ -39,6 +40,7 @@ actor AssetManagementInteractor {
         chainAsset: ChainAsset? = nil,
         hidden: Bool
     ) async -> MetaAccountModel {
+        guard selectionScope.isCurrent(selectionRequest) else { return wallet }
         if let chainAsset {
             let preference: AssetPreference = hidden ? .hidden : .shown
             AssetVisibilityPreferenceStore.setExplicitlyHidden(
@@ -65,17 +67,6 @@ actor AssetManagementInteractor {
         // legacy identifiers would make a future same-id asset inherit a user
         // choice that predates its discovery.
         return wallet
-    }
-
-    private func performSave(wallet: MetaAccountModel) {
-        SelectedWalletSettings.shared.performSave(value: wallet) { [eventCenter] result in
-            switch result {
-            case .success:
-                eventCenter.notify(with: MetaAccountModelChangedEvent(account: wallet))
-            case .failure:
-                break
-            }
-        }
     }
 }
 
@@ -110,6 +101,7 @@ extension AssetManagementInteractor: AssetManagementInteractorInput {
 
     func setup(with output: AssetManagementInteractorOutput) async {
         self.output = output
+        if !selectionScope.isCurrent(selectionRequest) { output.didChangeSelectedWallet() }
     }
 
     func getAvailableChainAssets() async throws -> [ChainAsset] {
@@ -142,19 +134,34 @@ extension AssetManagementInteractor: AssetManagementInteractorInput {
         return accountInfo
     }
 
-    func updatedVisibility(
-        for chainAssets: [ChainAsset],
-        wallet: MetaAccountModel
-    ) async -> MetaAccountModel {
-        let updatedWallet = await walletAssetObserver.updateVisibility(wallet: wallet, chainAssets: chainAssets)
-        performSave(wallet: updatedWallet)
-        return updatedWallet
+    /// Refresh only balance evidence. It must never manufacture a user preference
+    /// or save a wallet snapshot merely because discovery found a zero balance.
+    func refreshAccountInfos(
+        for chainAssets: [ChainAsset], wallet: MetaAccountModel
+    ) async throws -> [ChainAssetKey: AccountInfo?] {
+        var result: [ChainAssetKey: AccountInfo?] = [:]
+        var seen = Set<AssetKey>()
+        for asset in chainAssets where seen.insert(asset.assetKey).inserted {
+            try Task.checkCancellation()
+            guard selectionScope.isCurrent(selectionRequest) else { throw CancellationError() }
+            guard let account = wallet.fetch(for: asset.chain.accountRequest()),
+                  !asset.chain.disabled, !(wallet.unusedChainIds ?? []).contains(asset.chain.chainId) else { continue }
+            let info = try await accountInfoRemoteService.fetchAccountInfo(for: asset, wallet: wallet)
+            guard selectionScope.isCurrent(selectionRequest) else { throw CancellationError() }
+            result[asset.uniqueKey(accountId: account.accountId)] = .some(info)
+        }
+        return result
     }
 }
 
 // MARK: - EventVisitorProtocol
 
 extension AssetManagementInteractor: EventVisitorProtocol {
+    nonisolated func processSelectedAccountChanged(event _: SelectedAccountChanged) {
+        selectionScope.invalidate()
+        Task { await output?.didChangeSelectedWallet() }
+    }
+
     nonisolated func processMetaAccountChanged(event: MetaAccountModelChangedEvent) {
         Task {
             await output?.didReceiveUpdated(wallet: event.account)
