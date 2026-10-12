@@ -33,6 +33,20 @@ final class OnboardingStartTests: XCTestCase {
         func close() { window.isHidden = true; window.rootViewController = nil }
     }
 
+    func testDefaultControllersFollowTheCompiledAppearanceFlag() throws {
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let intro = OnboardingStartViewController(output: Output(), localizationManager: localization)
+        XCTAssertFalse(intro.isViewLoaded, "Assigning localization must not load the intro early")
+        intro.loadViewIfNeeded()
+        XCTAssertEqual(intro.welcomeView != nil, FWAppearance.welcomeRestyled)
+        let main = OnboardingMainViewController(nib: R.nib.onbordingMain)
+        main.presenter = Presenter()
+        main.localizationManager = localization
+        main.loadViewIfNeeded()
+        XCTAssertEqual(main.welcomeView != nil, FWAppearance.welcomeRestyled)
+        XCTAssertNotNil(main.navigationItem.rightBarButtonItem)
+    }
+
     func testWelcomeActionsFitAndKeepTheirExistingRoutesInAllLocales() async throws {
         XCTAssertTrue(FWAppearance.welcomeRestyled, "The qualified build must enable the Welcome presentation")
         for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
@@ -89,6 +103,10 @@ final class OnboardingStartTests: XCTestCase {
             fixture.window.layoutIfNeeded()
             XCTAssertEqual(fixture.view.titleLabel.text, R.string.localizable.welcomeTitle(preferredLanguages: [language]))
             XCTAssertGreaterThan(fixture.view.titleLabel.font.pointSize, initial)
+            XCTAssertEqual(
+                fixture.controller.navigationItem.rightBarButtonItem?.title,
+                RecoveryText.string("previous_data", locale: language)
+            )
             assertLayout(fixture)
             for button in buttons(fixture.view) { try reveal(button, in: fixture) }
         }
@@ -218,6 +236,11 @@ final class OnboardingStartTests: XCTestCase {
         XCTAssertLessThanOrEqual(view.scrollView.contentSize.width, view.scrollView.bounds.width + 1)
         let labels = [view.titleLabel, view.bodyLabel] + buttons(view).map(\.label)
         for label in labels {
+            XCTAssertEqual(
+                label.attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont,
+                label.font,
+                "The actual attributed glyphs must use the role font, not an implicit fallback"
+            )
             let needed = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
             XCTAssertGreaterThan(label.bounds.width, 0)
             XCTAssertLessThanOrEqual(needed.height, label.bounds.height + 1, label.text ?? "")
