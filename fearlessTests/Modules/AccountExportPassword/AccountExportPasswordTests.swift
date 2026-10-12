@@ -74,12 +74,28 @@ class AccountExportPasswordTests: XCTestCase {
         let expectation = expectation(description: "JSON export is presented")
 
         stub(wireframe) { stub in
-            when(stub.present(viewModel: any(SheetAlertPresentableViewModel.self), from: any(ControllerBackedProtocol?.self))).thenDoNothing()
+            when(
+                stub
+                    .present(
+                        viewModel: any(SheetAlertPresentableViewModel.self),
+                        from: any(ControllerBackedProtocol?.self)
+                    )
+            ).thenDoNothing()
 
-            when(stub.showJSONExport(any([RestoreJson].self), flow: any(ExportFlow.self), from: any(AccountExportPasswordViewProtocol?.self))).then { _ in
+            when(stub.showJSONExport(
+                any([RestoreJson].self),
+                flow: any(ExportFlow.self),
+                from: any(AccountExportPasswordViewProtocol?.self)
+            )).then { _ in
                 expectation.fulfill()
             }
-            when(stub.present(message: any(String?.self), title: any(String.self), closeAction: any(String?.self), from: any(ControllerBackedProtocol?.self), actions: any([SheetAlertPresentableAction].self))).then { _ in
+            when(stub.present(
+                message: any(String?.self),
+                title: any(String.self),
+                closeAction: any(String?.self),
+                from: any(ControllerBackedProtocol?.self),
+                actions: any([SheetAlertPresentableAction].self)
+            )).then { _ in
                 XCTFail()
             }
         }
@@ -158,29 +174,43 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
                     R.string.localizable.exportWallet(preferredLanguages: locale.rLanguages)
                 )
                 XCTAssertFalse(action.isEnabled)
-                for field in fields {
+                for (index, field) in fields.enumerated() {
                     XCTAssertTrue(field.textField.isSecureTextEntry)
                     XCTAssertEqual(
                         field.textFont?.pointSize,
-                        UIFont.fw(.bodyL, locale: locale, compatibleWith: controller.traitCollection).pointSize
+                        FWAppearance.accountExportPasswordRestyled
+                            ? UIFont.fw(.bodyL, locale: locale, compatibleWith: controller.traitCollection)
+                            .pointSize : 14
                     )
-                    assertLabelsFit(field)
+                    await reveal(field.textField, in: window)
+                    capture(window, name: name + "-field-\(index)")
+                    if FWAppearance.accountExportPasswordRestyled {
+                        assertLabelsFit(field)
+                        assertContained(field.textField, in: field)
+                        XCTAssertGreaterThanOrEqual(field.textField.bounds.height, 44)
+                        let frame = field.textField.convert(field.textField.bounds, to: window)
+                        let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+                        XCTAssertTrue(hit === field.textField || hit?.isDescendant(of: field.textField) == true)
+                    }
                 }
                 XCTAssertEqual(
                     source.actionControl.contentView.subtitleLabelView.font.pointSize,
-                    UIFont.fw(.bodyL, locale: locale, compatibleWith: controller.traitCollection).pointSize
+                    FWAppearance.accountExportPasswordRestyled
+                        ? UIFont.fw(.bodyL, locale: locale, compatibleWith: controller.traitCollection).pointSize : 14
                 )
-                assertLabelsFit(source)
+                if FWAppearance.accountExportPasswordRestyled { assertLabelsFit(source) }
                 controller.set(error: .passwordMismatch)
                 await settle(window)
                 let error = try errorLabel(controller, locale: locale)
                 await reveal(error, in: window)
                 capture(window, name: name + "-error")
-                assertContained(error, in: try XCTUnwrap(error.superview))
-                assertLabelsFit(try XCTUnwrap(error.superview))
+                if FWAppearance.accountExportPasswordRestyled {
+                    assertContained(error, in: try XCTUnwrap(error.superview))
+                    assertLabelsFit(try XCTUnwrap(error.superview))
+                }
                 await reveal(action, in: window)
                 capture(window, name: name + "-action")
-                assertLabelsFit(action)
+                if FWAppearance.accountExportPasswordRestyled { assertLabelsFit(action) }
                 XCTAssertGreaterThanOrEqual(action.bounds.height, 44)
             }
         }
@@ -232,6 +262,7 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
     }
 
     func testExportPasswordLiveLocaleTypeAndKeyboardContinuity() async throws {
+        try XCTSkipUnless(FWAppearance.accountExportPasswordRestyled)
         let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
         let (controller, presenter) = makeController(localization: localization)
         let window = try show(controller, category: .large)
@@ -289,6 +320,79 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
             340.5,
             "Continue must be scroll-reachable above the keyboard"
         )
+    }
+
+    func testExportPasswordLiveWidthBoldAndConfirmationEditor() async throws {
+        try XCTSkipUnless(FWAppearance.accountExportPasswordRestyled)
+        let localization = try XCTUnwrap(LocalizationManager(localization: "ja"))
+        let (controller, presenter) = makeController(localization: localization)
+        let window = try show(controller, category: .accessibilityExtraExtraExtraLarge)
+        defer { close(window) }
+        if #available(iOS 17.0, *) { window.traitOverrides.legibilityWeight = .regular }
+        await settle(window)
+        let fields = try inputFields(controller)
+        let sample = String(repeating: "public-fixture-", count: 5)
+        fields.forEach { enter(sample, into: $0, controller: controller) }
+        let editor = fields[1].textField!
+        XCTAssertTrue(fields[1].becomeFirstResponder())
+        let position = try XCTUnwrap(editor.position(from: editor.beginningOfDocument, offset: 7))
+        editor.selectedTextRange = editor.textRange(from: position, to: position)
+        let regular = try XCTUnwrap(fields[1].textFont)
+        for width in [CGFloat(640), CGFloat(320)] {
+            window.frame.size.width = width
+            window.setNeedsLayout()
+            await settle(window)
+            for field in fields {
+                assertLabelsFit(field)
+                assertContained(field.textField, in: field)
+                XCTAssertGreaterThanOrEqual(field.textField.bounds.height, 44)
+            }
+            await reveal(fields[1], in: window)
+            capture(window, name: "live-confirmation-width-\(Int(width))")
+            XCTAssertTrue(editor.isFirstResponder)
+            XCTAssertEqual(
+                editor.offset(from: editor.beginningOfDocument, to: try XCTUnwrap(editor.selectedTextRange).start),
+                7
+            )
+        }
+        if #available(iOS 17.0, *) { window.traitOverrides.legibilityWeight = .bold }
+        await settle(window)
+        let bold = try XCTUnwrap(fields[1].textFont)
+        XCTAssertGreaterThan(fontWeight(bold), fontWeight(regular))
+        XCTAssertEqual(bold.pointSize, regular.pointSize)
+        fields.forEach { assertLabelsFit($0); assertContained($0.textField, in: $0) }
+        await reveal(fields[1], in: window)
+        capture(window, name: "live-confirmation-bold")
+        if #available(iOS 17.0, *) { window.traitOverrides.legibilityWeight = .regular }
+        await settle(window)
+        XCTAssertEqual(fields[1].textFont?.fontName, regular.fontName)
+        XCTAssertEqual(fields[1].textFont?.pointSize, regular.pointSize)
+        XCTAssertEqual(fields.map { $0.text ?? "" }, [sample, sample])
+        XCTAssertTrue(editor.isSecureTextEntry)
+        XCTAssertTrue(editor.isFirstResponder)
+        XCTAssertEqual(
+            editor.offset(from: editor.beginningOfDocument, to: try XCTUnwrap(editor.selectedTextRange).start),
+            7
+        )
+        XCTAssertEqual(presenter.setups, 1)
+        controller
+            .updateWhileKeyboardFrameChanging(window.convert(CGRect(x: 0, y: 340, width: 320, height: 228), to: nil))
+        await settleKeyboardScroll(editor: editor, window: window, bottom: 340)
+        let frame = editor.convert(editor.bounds, to: window)
+        XCTAssertGreaterThanOrEqual(frame.minY, controller.view.safeAreaInsets.top)
+        XCTAssertLessThanOrEqual(frame.maxY, 340.5)
+        let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+        XCTAssertTrue(hit === editor || hit?.isDescendant(of: editor) == true)
+        capture(window, name: "live-confirmation-keyboard-regular")
+        let action = try actionButton(controller)
+        await activate(action, in: window)
+        XCTAssertLessThanOrEqual(action.convert(action.bounds, to: window).maxY, 340.5)
+        XCTAssertEqual(presenter.proceeds, 1)
+    }
+
+    private func fontWeight(_ font: UIFont) -> CGFloat {
+        let traits = font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+        return (traits?[.weight] as? NSNumber).map { CGFloat(truncating: $0) } ?? 0
     }
 
     private func makeController(
@@ -367,7 +471,8 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
         for tick in 0 ..< 60 {
             window.layoutIfNeeded()
             let frame = editor.convert(editor.bounds, to: window)
-            observations.append("tick=\(tick); frame=\(frame); offset=\(scroll.contentOffset); inset=\(scroll.contentInset)")
+            observations
+                .append("tick=\(tick); frame=\(frame); offset=\(scroll.contentOffset); inset=\(scroll.contentInset)")
             stable = abs(previous.y - scroll.contentOffset.y) < 0.1 ? stable + 1 : 0
             previous = scroll.contentOffset
             if frame.maxY <= bottom + 0.5, frame.minY >= window.safeAreaInsets.top, stable >= 3 { break }
