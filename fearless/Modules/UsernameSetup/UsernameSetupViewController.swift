@@ -150,6 +150,7 @@ extension UsernameSetupViewController: UsernameSetupViewProtocol {
     func bindUniqueChain(viewModel: UniqueChainViewModel) {
         rootView.chainViewContainer.isHidden = false
         rootView.chainView.actionControl.contentView.subtitleLabelView.text = viewModel.text
+        rootView.chainView.invalidateLayout()
         let imageView = rootView.chainView.actionControl.contentView.subtitleImageView
         viewModel.icon?.loadImage(
             on: imageView,
