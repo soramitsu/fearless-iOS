@@ -47,7 +47,7 @@ final class OnboardingStartTests: XCTestCase {
         main.localizationManager = localization
         main.loadViewIfNeeded()
         XCTAssertEqual(main.welcomeView != nil, FWAppearance.welcomeRestyled)
-        XCTAssertNotNil(main.navigationItem.rightBarButtonItem)
+        XCTAssertEqual(main.navigationItem.rightBarButtonItem == nil, FWAppearance.welcomeRestyled)
         if let welcome = intro.welcomeView {
             welcome.primaryButton.sendActions(for: .touchUpInside)
         } else {
@@ -80,12 +80,17 @@ final class OnboardingStartTests: XCTestCase {
                     let name = "\(mode)-\(language)-\(category.rawValue)"
                     capture(fixture, name: name + "-top")
                     if let controller = fixture.controller as? OnboardingMainViewController {
-                        XCTAssertNotNil(controller.navigationItem.rightBarButtonItem)
-                        XCTAssertEqual(controller.navigationItem.rightBarButtonItem?.action, NSSelectorFromString("showRecoveryData"))
-                        XCTAssertEqual(controller.navigationItem.rightBarButtonItem?.title, RecoveryText.string("previous_data", locale: language))
+                        XCTAssertNil(controller.navigationItem.rightBarButtonItem)
+                        XCTAssertEqual(fixture.view.recoveryButton.actions(forTarget: controller, forControlEvent: .touchUpInside), ["showRecoveryData"])
+                        XCTAssertEqual(fixture.view.recoveryButton.accessibilityLabel, RecoveryText.string("previous_data", locale: language))
                         XCTAssertTrue(fixture.view.preinstalledButton.isHidden)
                         for button in buttons(fixture.view) {
-                            try tap(button, in: fixture)
+                            if button === fixture.view.recoveryButton {
+                                // Route target is checked above; opening real authentication is outside this layout fixture.
+                                try reveal(button, in: fixture)
+                            } else {
+                                try tap(button, in: fixture)
+                            }
                             capture(fixture, name: name + "-" + (button.accessibilityIdentifier ?? "action"))
                         }
                         XCTAssertEqual(fixture.presenter?.actions, ["setup", "create", "restore", "terms", "privacy"])
@@ -101,6 +106,7 @@ final class OnboardingStartTests: XCTestCase {
                         XCTAssertTrue(fixture.view.restoreButton.isHidden)
                         XCTAssertTrue(fixture.view.termsButton.isHidden)
                         XCTAssertTrue(fixture.view.privacyButton.isHidden)
+                        XCTAssertTrue(fixture.view.recoveryButton.isHidden)
                         XCTAssertEqual(fixture.output?.loads, 1)
                         try tap(fixture.view.primaryButton, in: fixture)
                         XCTAssertEqual(fixture.output?.starts, 1, "Continue must invoke the existing onboarding gateway")
@@ -124,7 +130,7 @@ final class OnboardingStartTests: XCTestCase {
             XCTAssertEqual(fixture.view.titleLabel.text, R.string.localizable.welcomeTitle(preferredLanguages: [language]))
             XCTAssertGreaterThan(fixture.view.titleLabel.font.pointSize, initial)
             XCTAssertEqual(
-                fixture.controller.navigationItem.rightBarButtonItem?.title,
+                fixture.view.recoveryButton.accessibilityLabel,
                 RecoveryText.string("previous_data", locale: language)
             )
             assertLayout(fixture)
@@ -248,7 +254,7 @@ final class OnboardingStartTests: XCTestCase {
     }
 
     private func buttons(_ view: FWWelcomeView) -> [FWWelcomeActionButton] {
-        [view.primaryButton, view.restoreButton, view.preinstalledButton, view.termsButton, view.privacyButton].filter { !$0.isHidden }
+        [view.primaryButton, view.restoreButton, view.preinstalledButton, view.recoveryButton, view.termsButton, view.privacyButton].filter { !$0.isHidden }
     }
 
     private func assertLayout(_ fixture: Fixture) {
@@ -274,7 +280,7 @@ final class OnboardingStartTests: XCTestCase {
         XCTAssertLessThanOrEqual(view.titleLabel.frame.maxY, view.bodyLabel.frame.minY)
         XCTAssertLessThanOrEqual(view.bodyLabel.frame.maxY, view.primaryButton.frame.minY)
         for button in buttons(view) {
-            let role: FWFontStyle = button === view.termsButton || button === view.privacyButton ? .bodyS : .labelL
+            let role: FWFontStyle = button === view.termsButton || button === view.privacyButton || button === view.recoveryButton ? .bodyS : .labelL
             XCTAssertEqual(button.label.font.pointSize, UIFont.fw(role, locale: view.locale, compatibleWith: view.traitCollection).pointSize, accuracy: 0.01)
             XCTAssertGreaterThanOrEqual(button.bounds.height, 48)
             XCTAssertEqual(button.accessibilityLabel, button.label.text)
