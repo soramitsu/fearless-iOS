@@ -1,3 +1,5 @@
+"about.font.licenses" = "Giấy phép phông chữ";
+"about.font.licenses.unavailable" = "Không thể tải giấy phép phông chữ.";
 "NSCameraUsageDescription" = "Máy ảnh được sử dụng để chụp mã QR";
 "NSFaceIDUsageDescription" = "Fearless sử dụng Face ID để hạn chế người dùng trái phép truy cập vào ứng dụng. Face ID được sử dụng để xác thực truy cập ứng dụng";
 "NSPhotoLibraryAddUsageDescription" = "Lưu yêu cầu chuyển dưới dạng mã QR";

@@ -3334,6 +3334,14 @@
 		93794E501BD9506BDD7A7230 /* FWChromeBackgroundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E065059504CAF84EBDED538 /* FWChromeBackgroundView.swift */; };
 		586694D7DB2A10673A22421B /* FWDesignSystemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9EE4560DAD43E5490212023 /* FWDesignSystemTests.swift */; };
 		BD3F694EAB5F538418BF1EAF /* FWDesignSystemViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81A614B3A3BB8FF6E26BBE03 /* FWDesignSystemViewTests.swift */; };
+		E2B6812B3A813622A2DF295D /* FWLegacyFontViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2968964C255261C401A98085 /* FWLegacyFontViewTests.swift */; };
+		5C6E63B12C5B9F11B451F256 /* FontLicensesViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E3AE761A29E579C49B910FE /* FontLicensesViewController.swift */; };
+		3499A053C06E5733C57D246B /* FWFontMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C99B7A358AFEB536C97F48B /* FWFontMigrationTests.swift */; };
+		F696F263D4D4C81B75CBE2F2 /* FontLicensesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15CC198E9449072B007C73F /* FontLicensesTests.swift */; };
+		3A66D62B0F1F4F4A27AE3DF6 /* JetBrainsMono-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D94A4BC943189EF8A987CE63 /* JetBrainsMono-Regular.ttf */; };
+		343C29AAD2D08CA6ED4470BD /* JetBrainsMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 979CA15FCAC2B10D75BA5935 /* JetBrainsMono-Medium.ttf */; };
+		862746157DE2666813C50EA0 /* Sora-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 265F068D0C2E1976697DACA5 /* Sora-OFL.txt */; };
+		EC48A31F7BB4BA506C4657E8 /* JetBrainsMono-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4625242F0661C6631F0C09A1 /* JetBrainsMono-OFL.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -6714,6 +6722,14 @@
 		0E065059504CAF84EBDED538 /* FWChromeBackgroundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FWChromeBackgroundView.swift; sourceTree = "<group>"; };
 		E9EE4560DAD43E5490212023 /* FWDesignSystemTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FWDesignSystemTests.swift; sourceTree = "<group>"; };
 		81A614B3A3BB8FF6E26BBE03 /* FWDesignSystemViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FWDesignSystemViewTests.swift; sourceTree = "<group>"; };
+		2968964C255261C401A98085 /* FWLegacyFontViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FWLegacyFontViewTests.swift; sourceTree = "<group>"; };
+		5E3AE761A29E579C49B910FE /* FontLicensesViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FontLicensesViewController.swift"; sourceTree = "<group>"; };
+		4C99B7A358AFEB536C97F48B /* FWFontMigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FWFontMigrationTests.swift"; sourceTree = "<group>"; };
+		A15CC198E9449072B007C73F /* FontLicensesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FontLicensesTests.swift"; sourceTree = "<group>"; };
+		D94A4BC943189EF8A987CE63 /* JetBrainsMono-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "JetBrainsMono-Regular.ttf"; sourceTree = "<group>"; };
+		979CA15FCAC2B10D75BA5935 /* JetBrainsMono-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "JetBrainsMono-Medium.ttf"; sourceTree = "<group>"; };
+		265F068D0C2E1976697DACA5 /* Sora-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Sora-OFL.txt"; sourceTree = "<group>"; };
+		4625242F0661C6631F0C09A1 /* JetBrainsMono-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "JetBrainsMono-OFL.txt"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -8613,6 +8629,7 @@
 				8428767724AE046300D91AD8 /* AboutViewFactory.swift */,
 				8428767824AE046300D91AD8 /* AboutPresenter.swift */,
 				8428767924AE046300D91AD8 /* View */,
+				5E3AE761A29E579C49B910FE /* FontLicensesViewController.swift */,
 				8428768024AE046300D91AD8 /* AboutWireframe.swift */,
 				8428768224AE046300D91AD8 /* AboutViewController.swift */,
 				84CE69DC2565BB6400559427 /* AboutViewModel.swift */,
@@ -10182,6 +10199,10 @@
 		8490141D24A93027008F705E /* Fonts */ = {
 			isa = PBXGroup;
 			children = (
+				D94A4BC943189EF8A987CE63 /* JetBrainsMono-Regular.ttf */,
+				979CA15FCAC2B10D75BA5935 /* JetBrainsMono-Medium.ttf */,
+				265F068D0C2E1976697DACA5 /* Sora-OFL.txt */,
+				4625242F0661C6631F0C09A1 /* JetBrainsMono-OFL.txt */,
 				8490141E24A93027008F705E /* sora-Regular.otf */,
 				8490141F24A93027008F705E /* sora-Bold.otf */,
 				8490142024A93027008F705E /* sora-ExtraBold.otf */,
@@ -11359,6 +11380,9 @@
 				84452F5C25D5CB3B00F47EC5 /* FileManagerTests.swift */,
 				84BAFCCF26AF585900871E86 /* SharedArrayTests.swift */,
 				F106A880F9F30D8D683E1644 /* PortfolioVisibilityPolicyTests.swift */,
+				2968964C255261C401A98085 /* FWLegacyFontViewTests.swift */,
+				4C99B7A358AFEB536C97F48B /* FWFontMigrationTests.swift */,
+				A15CC198E9449072B007C73F /* FontLicensesTests.swift */,
 				81A614B3A3BB8FF6E26BBE03 /* FWDesignSystemViewTests.swift */,
 				E9EE4560DAD43E5490212023 /* FWDesignSystemTests.swift */,
 				2E9A742138600DB5752EE190 /* LegacyVisibilityMigrationV2Tests.swift */,
@@ -16729,6 +16753,10 @@
 				FA66FE902779C9AE0037C989 /* runtime-empty.json in Resources */,
 				FA2569A5274CE6AD00875A53 /* polkadot-v14-runtime in Resources */,
 				8467FD4524ED5F60005D486C /* ProfileSectionTableViewCell.xib in Resources */,
+				3A66D62B0F1F4F4A27AE3DF6 /* JetBrainsMono-Regular.ttf in Resources */,
+				343C29AAD2D08CA6ED4470BD /* JetBrainsMono-Medium.ttf in Resources */,
+				862746157DE2666813C50EA0 /* Sora-OFL.txt in Resources */,
+				EC48A31F7BB4BA506C4657E8 /* JetBrainsMono-OFL.txt in Resources */,
 				8490142224A93027008F705E /* sora-Regular.otf in Resources */,
 				8490141424A92F6D008F705E /* OnbordingMain.xib in Resources */,
 				AEF5058B261EF27B0098574D /* PurchaseProviderPickerTableViewCell.xib in Resources */,
@@ -18285,6 +18313,7 @@
 				FAAA294A2B8DCF350089AFE6 /* AsyncStorageRequestFactory+Extension.swift in Sources */,
 				84786DA825F9F58E0089DFF7 /* EraValidatorService+Fetch.swift in Sources */,
 				FAD428FF2A86567F001D6A16 /* BackupRiskWarningsAssembly.swift in Sources */,
+				5C6E63B12C5B9F11B451F256 /* FontLicensesViewController.swift in Sources */,
 				8428769324AE046300D91AD8 /* AboutWireframe.swift in Sources */,
 				FA6261F22AC2A535005D3D95 /* MIME+PathExtensions.swift in Sources */,
 				07BF3D9D2B3D8C9B0046ABF4 /* AssetTransactionData+OklinkHistory.swift in Sources */,
@@ -20295,6 +20324,9 @@
 				B98E89BD435B047C27DC443E /* CanonicalTokenGroupCatalogTests.swift in Sources */,
 				A7AD10974DB86EDCB8BDD6B5 /* VerifiedSeedExportReaderTests.swift in Sources */,
 				24C739E2B96855CAFEC8FBC9 /* PortfolioVisibilityPolicyTests.swift in Sources */,
+				E2B6812B3A813622A2DF295D /* FWLegacyFontViewTests.swift in Sources */,
+				3499A053C06E5733C57D246B /* FWFontMigrationTests.swift in Sources */,
+				F696F263D4D4C81B75CBE2F2 /* FontLicensesTests.swift in Sources */,
 				BD3F694EAB5F538418BF1EAF /* FWDesignSystemViewTests.swift in Sources */,
 				586694D7DB2A10673A22421B /* FWDesignSystemTests.swift in Sources */,
 				F55CE496E412929DAFAD4F0E /* LegacyVisibilityMigrationV2Tests.swift in Sources */,

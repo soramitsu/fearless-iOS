@@ -1,3 +1,5 @@
+"about.font.licenses" = "Licenças de tipos de letra";
+"about.font.licenses.unavailable" = "Não foi possível carregar as licenças dos tipos de letra.";
 "NSCameraUsageDescription" = "A câmara é usada para capturar o código QR";
 "NSFaceIDUsageDescription" = "Identificação facial usada para autorização na aplicação";
 "NSPhotoLibraryAddUsageDescription" = "Guardar pedido de transferência como um código QR";

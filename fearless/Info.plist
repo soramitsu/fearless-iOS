@@ -102,6 +102,8 @@
 		<string>sora-ExtraBold.otf</string>
 		<string>sora-Regular.otf</string>
 		<string>sora-SemiBold.otf</string>
+		<string>JetBrainsMono-Regular.ttf</string>
+		<string>JetBrainsMono-Medium.ttf</string>
 	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>

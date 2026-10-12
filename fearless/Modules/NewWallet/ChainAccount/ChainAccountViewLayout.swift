@@ -1,5 +1,5 @@
-import UIKit
 import SoraUI
+import UIKit
 
 protocol ChainAccountViewDelegate: AnyObject {
     func selectNetworkDidTap()
@@ -130,13 +130,13 @@ final class ChainAccountViewLayout: UIView {
 
     let transferableBalanceView: TitleMultiValueView = {
         let view = UIFactory.default.createMultiView()
-        view.titleLabel.font = R.font.soraRc0040417Bold(size: 12)
+        view.titleLabel.font = UIFont.legacySora(size: 12, weight: .bold)
         return view
     }()
 
     let balanceLocksView: TitleMultiValueView = {
         let view = UIFactory.default.createMultiView()
-        view.titleLabel.font = R.font.soraRc0040417Bold(size: 12)
+        view.titleLabel.font = UIFont.legacySora(size: 12, weight: .bold)
         return view
     }()
 
