@@ -2,6 +2,12 @@
 
 This document mirrors the structure used in the Android repository’s roadmap and adapts it for iOS. The authoritative product roadmap and delivery plans are maintained in Aha! and on the public dev board.
 
+## Manage assets qualification — 2026-10-12
+
+Approved-group visibility controls, conditional Reset order persistence, the scrolling Manage header, and action-button Dynamic Type now pass the same 256 focused tests on iOS 27.0 and 18.1 (zero failures or skips). The tests cover stale wallet/confirmation callbacks, preservation of visibility, first-pass header sizing, eight shipped locales, and font changes while visible. Source, commands, result bundles, ten reviewed captures, and earlier failed attempts are pinned in [the validation record](docs/manage-assets-group-reset-validation.json).
+
+The actual native Reset order confirmation sheet remains the next visual gate. This checkpoint does not establish complete imported-wallet navigation, manual assistive-technology acceptance, or final signed-release readiness; the remaining audit and integration work stays open.
+
 ## Full support for Polkadot SDK release: polkadot-stable2503
 
 Why: Align the wallet with the latest stable Polkadot SDK, ensuring type/metadata compatibility and correct decoding/encoding across chains.
