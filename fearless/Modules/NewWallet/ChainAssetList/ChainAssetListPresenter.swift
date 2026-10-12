@@ -54,6 +54,7 @@ final class ChainAssetListPresenter {
     private var networkFilter: NetworkManagmentFilter?
     private var searchText: String?
     private var pendingUniversalWalletRecovery: UniqueChainModel?
+    private let collapseStore = PortfolioCollapseStore()
 
     // MARK: - Constructors
 
@@ -94,10 +95,12 @@ final class ChainAssetListPresenter {
                 displayType: self.displayType,
                 chainSettings: chainSettings,
                 networkFilter: self.networkFilter,
-                search: self.searchText
+                search: self.searchText,
+                lens: self.collapseStore.lens(walletId: self.wallet.metaId)
             )
 
             DispatchQueue.main.async {
+                guard self.wallet.metaId == viewModel.walletId else { return }
                 self.view?.didReceive(viewModel: viewModel)
             }
         }

@@ -1,8 +1,48 @@
 import XCTest
 import SSFModels
+import BigInt
 @testable import fearless
 
 final class TokenGroupPortfolioBuilderTests: XCTestCase {
+    func testFactoryLensesKeepValuationIdenticalAndProvideZeroChildCells() throws {
+        let assets = try usdt()
+        let wallet = AccountGenerator.generateMetaAccount()
+        let account = try XCTUnwrap(wallet.fetch(for: assets[0].chain.accountRequest()))
+        let info = AccountInfo(nonce: 0, consumers: 0, providers: 0, data: AccountData(free: 1_234_567, reserved: 1_000_000, frozen: 0, flags: 0))
+        let infos: [ChainAssetKey: AccountInfo?] = [assets[0].uniqueKey(accountId: account.accountId): info]
+        let factory = ChainAssetListViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
+        func model(_ lens: PortfolioLens) -> ChainAssetListViewModel {
+            factory.buildViewModel(wallet: wallet, chainAssets: assets, locale: Locale(identifier: "en_US"), accountInfos: infos, chainsWithIssue: [], shouldRunManageAssetAnimate: false, displayType: .assetChains, chainSettings: [], networkFilter: nil, search: nil, lens: lens)
+        }
+        let token = model(.token), network = model(.network)
+        XCTAssertEqual(token.lens, .token)
+        XCTAssertEqual(network.lens, .network)
+        XCTAssertEqual(token.tokenRows, network.tokenRows)
+        XCTAssertEqual(token.networkSections, network.networkSections)
+        XCTAssertEqual(token.exclusions, network.exclusions)
+        XCTAssertFalse(token.isWalletEmpty)
+        let row = try XCTUnwrap(token.tokenRows.first)
+        XCTAssertEqual(row.model.amount, Decimal(string: "2.234567"))
+        XCTAssertEqual(row.amountText, "2.234567 USDT")
+        XCTAssertEqual(row.model.children.count, 1)
+        XCTAssertEqual(row.model.zeroChildrenCount, 2)
+        XCTAssertEqual(token.tokenChildCells.count, 3)
+    }
+
+    func testFactoryExplicitShownZeroIsNotCollapsedWithAutomaticRows() throws {
+        let assets = try usdt()
+        let wallet = AccountGenerator.generateMetaAccount()
+        let shown = assets[0]
+        AssetVisibilityPreferenceStore.setPreference(.shown, walletId: wallet.metaId, assetKey: shown.assetKey)
+        defer { AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: shown.assetKey) }
+        let factory = ChainAssetListViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
+        let model = factory.buildViewModel(wallet: wallet, chainAssets: assets, locale: Locale(identifier: "en_US"), accountInfos: [:], chainsWithIssue: [], shouldRunManageAssetAnimate: false, displayType: .assetChains, chainSettings: [], networkFilter: nil, search: nil)
+        XCTAssertTrue(model.isWalletEmpty)
+        XCTAssertEqual(model.tokenRows.count, 1)
+        XCTAssertEqual(model.tokenRows.first?.model.amount, 0)
+        XCTAssertTrue(model.zeroTokenRows.isEmpty)
+    }
+
     func testGroupAmountAndFiatEqualSumOfChildren() throws {
         let assets = try usdt()
         let rows = build([child(assets[0], amount: 3, fiat: 6), child(assets[1], amount: 7, fiat: 21)])
