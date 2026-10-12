@@ -18,6 +18,8 @@ final class AccountExportPasswordViewController: UIViewController, ImportantView
     @IBOutlet private var passwordInputEye: RoundedButton!
     @IBOutlet private var passwordConfirmEye: RoundedButton!
     private var errorView: ImageWithTitleView?
+    private var displayedError: AccountExportPasswordError?
+    private var adaptiveLayout: AccountExportPasswordAdaptiveLayout?
 
     var presenter: AccountExportPasswordPresenterProtocol!
 
@@ -38,6 +40,7 @@ final class AccountExportPasswordViewController: UIViewController, ImportantView
 
         setupLocalization()
         setupTextFields()
+        setupAdaptiveLayout()
 
         updateNextButton()
 
@@ -56,6 +59,38 @@ final class AccountExportPasswordViewController: UIViewController, ImportantView
         super.viewDidDisappear(animated)
 
         clearKeyboardHandler()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        guard isViewLoaded,
+              previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory ||
+              previousTraitCollection?.legibilityWeight != traitCollection.legibilityWeight else { return }
+        refreshAdaptivePresentation()
+    }
+
+    private func setupAdaptiveLayout() {
+        guard FWAppearance.accountExportPasswordRestyled,
+              let password = passwordInputField as? AccountExportPasswordField,
+              let confirmation = passwordConfirmField as? AccountExportPasswordField else { return }
+        adaptiveLayout = AccountExportPasswordAdaptiveLayout(
+            root: view, scroll: scrollView, content: contentView, source: typeView, hint: hintLabel,
+            fields: [password, confirmation], action: actionButton, contentBottom: contentBottom
+        )
+        navigationItem.titleView = UIView()
+        refreshAdaptivePresentation()
+    }
+
+    private func refreshAdaptivePresentation() {
+        let locale = localizationManager?.selectedLocale ?? Locale.current
+        adaptiveLayout?.refresh(
+            title: title,
+            source: typeView,
+            action: actionButton,
+            locale: locale,
+            traits: traitCollection
+        )
+        adaptiveLayout?.setError(displayedError?.toErrorContent(for: locale).message)
     }
 
     private func setupLocalization() {
@@ -84,6 +119,7 @@ final class AccountExportPasswordViewController: UIViewController, ImportantView
 
         actionButton.imageWithTitleView?.title = R.string.localizable
             .commonContinue(preferredLanguages: locale?.rLanguages)
+        refreshAdaptivePresentation()
     }
 
     private func setupTextFields() {
@@ -127,6 +163,8 @@ final class AccountExportPasswordViewController: UIViewController, ImportantView
     }
 
     private func clearErrorView() {
+        displayedError = nil
+        adaptiveLayout?.setError(nil)
         errorView?.removeFromSuperview()
         errorView = nil
     }
@@ -167,7 +205,7 @@ final class AccountExportPasswordViewController: UIViewController, ImportantView
 
         updateNextButton()
 
-        if errorView != nil {
+        if errorView != nil || displayedError != nil {
             clearErrorView()
         }
     }
@@ -179,7 +217,7 @@ final class AccountExportPasswordViewController: UIViewController, ImportantView
 
         updateNextButton()
 
-        if errorView != nil {
+        if errorView != nil || displayedError != nil {
             clearErrorView()
         }
     }
@@ -209,6 +247,11 @@ extension AccountExportPasswordViewController: AccountExportPasswordViewProtocol
     }
 
     func set(error: AccountExportPasswordError) {
+        displayedError = error
+        if let adaptiveLayout {
+            adaptiveLayout.setError(error.toErrorContent(for: localizationManager?.selectedLocale).message)
+            return
+        }
         if errorView == nil {
             setupErrorView()
         }
@@ -273,7 +316,11 @@ extension AccountExportPasswordViewController: KeyboardAdoptable {
         if contentInsets.bottom > 0.0 {
             let targetView: UIView?
 
-            if passwordInputField.isFirstResponder {
+            if adaptiveLayout != nil, passwordInputField.textField.isFirstResponder {
+                targetView = passwordInputField.textField
+            } else if adaptiveLayout != nil, passwordConfirmField.textField.isFirstResponder {
+                targetView = passwordConfirmField.textField
+            } else if passwordInputField.isFirstResponder {
                 targetView = passwordInputField
             } else if passwordConfirmField.isFirstResponder {
                 targetView = passwordConfirmField
