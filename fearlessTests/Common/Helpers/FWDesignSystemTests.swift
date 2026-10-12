@@ -169,7 +169,7 @@ final class FWDesignSystemTests: XCTestCase {
             XCTAssertNotNil(layer.shadowPath)
         }
         view.style = .inset
-        view.focused = true
+        view.controlFocused = true
         view.layoutIfNeeded()
         let rim = try XCTUnwrap(layers.last as? CAShapeLayer)
         XCTAssertEqual(rim.lineWidth, 2)

@@ -140,7 +140,7 @@ final class FWDesignSystemViewTests: XCTestCase {
         let network = label(mixedScript ? "ネットワーク · Сеть" : "Ethereum", .bodyM)
         let well = FWNeuView(effects: effects)
         well.style = .inset
-        well.focused = true
+        well.controlFocused = true
         well.calm = calm
         embed([network, address], in: well)
         stack.addArrangedSubview(well)
