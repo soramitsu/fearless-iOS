@@ -49,6 +49,8 @@ private final class WordColumnView: UIView {
     }
 
     override var intrinsicContentSize: CGSize {
+        guard !words.isEmpty else { return .zero }
+
         let indexSize = indexes.reduce(CGSize(width: 0.0, height: 0.0)) { result, indexLabel in
             let indexSize = indexLabel.intrinsicContentSize
             return CGSize(
@@ -134,11 +136,14 @@ private final class WordColumnView: UIView {
             indexes.append(contentsOf: newIndexes)
             words.append(contentsOf: newWords)
         } else if words.count > count {
-            let removedIndexes = indexes.dropLast(words.count - count)
-            let removedWords = words.dropLast(words.count - count)
+            let removedCount = words.count - count
+            let removedIndexes = indexes.suffix(removedCount)
+            let removedWords = words.suffix(removedCount)
 
             removedIndexes.forEach { $0.removeFromSuperview() }
             removedWords.forEach { $0.removeFromSuperview() }
+            indexes.removeLast(removedCount)
+            words.removeLast(removedCount)
         }
     }
 
@@ -294,7 +299,14 @@ final class MnemonicDisplayView: UIView {
     }
 
     func bind(words: [String], columnsCount: Int) {
-        guard columnsCount > 0, words.count % columnsCount == 0 else {
+        defer {
+            invalidateIntrinsicContentSize()
+            setNeedsLayout()
+        }
+
+        guard !words.isEmpty, columnsCount > 0, words.count % columnsCount == 0 else {
+            setupColumns(count: 1)
+            mainColumn.bind(words: [], starting: 1)
             return
         }
 
@@ -336,8 +348,10 @@ final class MnemonicDisplayView: UIView {
 
             otherColumns.append(contentsOf: newColumns)
         } else if allColumns.count > count {
-            let removedColumns = otherColumns.dropLast(allColumns.count - count)
+            let removedCount = allColumns.count - count
+            let removedColumns = otherColumns.suffix(removedCount)
             removedColumns.forEach { $0.removeFromSuperview() }
+            otherColumns.removeLast(removedCount)
         }
     }
 }

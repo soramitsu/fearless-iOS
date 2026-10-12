@@ -5,6 +5,7 @@ import IrohaCrypto
 import RobinHood
 import Cuckoo
 import SoraFoundation
+import UIKit
 
 class AccountCreateTests: XCTestCase {
 
@@ -90,5 +91,229 @@ class AccountCreateTests: XCTestCase {
         interactor.setup()
 
         wait(for: [expectation], timeout: Constants.defaultExpectationDuration)
+    }
+}
+
+@MainActor
+final class AccountCreatePresentationTests: XCTestCase {
+    private let languages = ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"]
+    private let categories: [UIContentSizeCategory] = [.large, .accessibilityExtraExtraExtraLarge]
+
+    private final class Presenter: AccountCreatePresenterProtocol {
+        let flow: AccountCreateFlow
+        var actions: [String] = []
+
+        init(flow: AccountCreateFlow) { self.flow = flow }
+        func setup() { actions.append("setup") }
+        func selectSubstrateCryptoType() { actions.append("crypto") }
+        func activateInfo() { actions.append("info") }
+        func validateSubstrate() { actions.append("substrate") }
+        func validateEthereum() { actions.append("ethereum") }
+        func proceed(withReplaced _: AccountCreateFlow?) { actions.append("proceed") }
+        func didTapBackupButton() { actions.append("backup") }
+    }
+
+    func testMnemonicWordCountRebindingRemovesStaleLabels() throws {
+        let controller = UIViewController()
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        let grid = MnemonicDisplayView(frame: CGRect(x: 16, y: 100, width: 288, height: 420))
+        controller.view.addSubview(grid)
+        for (prefix, count) in [("old", 24), ("new", 12), ("next", 24), ("empty", 0)] {
+            let words = fixtures(prefix, count: count)
+            grid.bind(words: words, columnsCount: 2)
+            window.layoutIfNeeded()
+            capture(window, name: "rebind-words-" + prefix)
+            assertDisplayedWords(grid, equal: words)
+            XCTAssertGreaterThanOrEqual(grid.intrinsicContentSize.height, 0)
+        }
+    }
+
+    func testInvalidMnemonicBindingsClearPreviousWords() throws {
+        let controller = UIViewController()
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        let grid = MnemonicDisplayView(frame: CGRect(x: 16, y: 100, width: 288, height: 420))
+        controller.view.addSubview(grid)
+        for (name, count, columns) in [("uneven", 15, 2), ("zero", 24, 0), ("negative", 24, -2)] {
+            grid.bind(words: fixtures("prior", count: 24), columnsCount: 2)
+            window.layoutIfNeeded()
+            assertDisplayedWords(grid, equal: fixtures("prior", count: 24))
+            let supplied = fixtures(name, count: count)
+            grid.bind(words: supplied, columnsCount: columns)
+            window.layoutIfNeeded()
+            capture(window, name: "invalid-" + name)
+            assertDisplayedWords(grid, equal: [])
+            XCTAssertEqual(supplied, fixtures(name, count: count))
+            grid.bind(words: fixtures("restored", count: 24), columnsCount: 3)
+            window.layoutIfNeeded()
+            assertDisplayedWords(grid, equal: fixtures("restored", count: 24))
+        }
+    }
+
+    func testMnemonicColumnCountRebindingRemovesStaleLabels() throws {
+        let controller = UIViewController()
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        let grid = MnemonicDisplayView(frame: CGRect(x: 16, y: 100, width: 288, height: 420))
+        controller.view.addSubview(grid)
+        for (prefix, columns) in [("first", 3), ("second", 2), ("third", 1), ("fourth", 3)] {
+            let words = fixtures(prefix, count: 24)
+            grid.bind(words: words, columnsCount: columns)
+            window.layoutIfNeeded()
+            capture(window, name: "rebind-columns-" + prefix)
+            assertDisplayedWords(grid, equal: words)
+            XCTAssertEqual(grid.subviews.count, columns)
+        }
+    }
+
+    func testActualCreateAndBackupBaselineInAllLocalesAndTypeSizes() async throws {
+        for language in languages {
+            for category in categories {
+                for (name, flow) in [("wallet", AccountCreateFlow.wallet), ("backup", .backup)] {
+                    let localization = try XCTUnwrap(LocalizationManager(localization: language))
+                    let presenter = Presenter(flow: flow)
+                    let controller = AccountCreateViewController(presenter: presenter)
+                    controller.localizationManager = localization
+                    let window = try show(controller, category: category)
+                    defer { close(window) }
+                    configure(controller)
+                    await settle(window)
+                    XCTAssertEqual(presenter.actions, ["setup"])
+                    assertDisplayedWords(try XCTUnwrap(controller.rootView.mnemonicView), equal: fixtures("fixture", count: 24))
+                    let captureName = name + "-" + language + "-" + category.rawValue
+                    capture(window, name: captureName + "-top")
+                    let scroll = controller.rootView.contentView.scrollView
+                    scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height)), animated: false)
+                    window.layoutIfNeeded()
+                    capture(window, name: captureName + "-bottom")
+                    if name == "wallet" {
+                        let expandable = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? ExpandableActionControl }.first)
+                        expandable.sendActions(for: .touchUpInside)
+                        await settle(window)
+                        XCTAssertTrue(expandable.isActivated)
+                        scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height)), animated: false)
+                        window.layoutIfNeeded()
+                        capture(window, name: captureName + "-advanced")
+                    }
+                    controller.rootView.nextButton.sendActions(for: .touchUpInside)
+                    XCTAssertEqual(presenter.actions.filter { $0 == "proceed" }.count, 1)
+                }
+            }
+        }
+    }
+
+    func testLiveLocaleAndTypeReachCreatePresentation() async throws {
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let controller = AccountCreateViewController(presenter: Presenter(flow: .wallet))
+        controller.localizationManager = localization
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        configure(controller)
+        await settle(window)
+        let grid = try XCTUnwrap(controller.rootView.mnemonicView)
+        let originalFont = grid.wordFontInColumn.pointSize
+        capture(window, name: "live-en-large")
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+        localization.selectedLocalization = "ja"
+        await settle(window)
+        capture(window, name: "live-ja-AX5")
+        XCTAssertEqual(controller.title, R.string.localizable.accountCreateTitle(preferredLanguages: ["ja"]))
+        XCTAssertEqual(controller.rootView.nextButton.imageWithTitleView?.title, R.string.localizable.accountConfirmationTitle(preferredLanguages: ["ja"]))
+        XCTAssertGreaterThan(grid.wordFontInColumn.pointSize, originalFont)
+        assertDisplayedWords(grid, equal: fixtures("fixture", count: 24))
+    }
+
+    private func fixtures(_ prefix: String, count: Int) -> [String] {
+        (0 ..< count).map { prefix + String(format: "%02d", $0 + 1) }
+    }
+
+    private func assertDisplayedWords(_ grid: MnemonicDisplayView, equal words: [String], file: StaticString = #filePath, line: UInt = #line) {
+        let labels = descendants(grid).compactMap { $0 as? UILabel }.filter { !$0.isHidden }
+        let displayed = labels.compactMap(\.text).filter { Int($0) == nil }
+        XCTAssertEqual(displayed.sorted(), words.sorted(), file: file, line: line)
+        let indexes = labels.compactMap(\.text).compactMap { Int($0) }.sorted()
+        XCTAssertEqual(indexes, (0 ..< words.count).map { $0 + 1 }, file: file, line: line)
+        if words.isEmpty { XCTAssertEqual(grid.intrinsicContentSize, .zero, file: file, line: line) }
+        for column in grid.subviews {
+            let columnLabels = column.subviews.compactMap { $0 as? UILabel }.filter { !$0.isHidden }
+            for indexLabel in columnLabels {
+                guard let text = indexLabel.text, let index = Int(text), index > 0, index <= words.count else { continue }
+                let sameRow = columnLabels.filter { label in
+                    label !== indexLabel && Int(label.text ?? "") == nil && abs(label.frame.midY - indexLabel.frame.midY) < 0.1
+                }
+                XCTAssertEqual(sameRow.count, 1, file: file, line: line)
+                XCTAssertEqual(sameRow.first?.text, words[index - 1], file: file, line: line)
+            }
+            XCTAssertEqual(column.bounds.width, column.intrinsicContentSize.width, accuracy: 0.1, file: file, line: line)
+            XCTAssertEqual(column.bounds.height, column.intrinsicContentSize.height, accuracy: 0.1, file: file, line: line)
+        }
+    }
+
+    private func configure(_ controller: AccountCreateViewController) {
+        // Public synthetic presentation data only; no generator, keychain, derivation or import runs.
+        controller.set(mnemonic: fixtures("fixture", count: 24))
+        controller.set(chainType: .both)
+        controller.setSelectedSubstrateCrypto(model: SelectableViewModel(
+            underlyingViewModel: TitleWithSubtitleViewModel(title: "sr25519", subtitle: "Schnorrkel"), selectable: true
+        ))
+        controller.setEthereumCrypto(model: TitleWithSubtitleViewModel(title: "ECDSA", subtitle: "secp256k1"))
+        controller.bind(substrateViewModel: InputViewModel(inputHandler: InputHandler(value: "//Alice", required: true), placeholder: "//Alice"))
+        controller.bind(ethereumViewModel: InputViewModel(inputHandler: InputHandler(value: "m/44'/60'/0'/0/0", required: true), placeholder: "m/44'/60'/0'/0/0"))
+    }
+
+    private func show(_ controller: UIViewController, category: UIContentSizeCategory) throws -> UIWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+        window.traitCollection.performAsCurrent {
+            window.rootViewController = FearlessNavigationController(rootViewController: controller)
+            window.makeKeyAndVisible()
+            window.layoutIfNeeded()
+        }
+        return window
+    }
+
+    private func settle(_ window: UIWindow) async {
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        for _ in 0 ..< 60 {
+            window.layoutIfNeeded()
+            let moving = descendants(window).contains { view in
+                (view.layer.animationKeys() ?? []).contains { $0.hasPrefix("bounds") || $0.hasPrefix("position") }
+            }
+            if !moving { return }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTFail("Create presentation animation did not settle")
+    }
+
+    private func close(_ window: UIWindow) {
+        window.endEditing(true)
+        window.isHidden = true
+        window.rootViewController = nil
+    }
+
+    private func descendants(_ view: UIView) -> [UIView] {
+        [view] + view.subviews.flatMap { descendants($0) }
+    }
+
+    private func capture(_ window: UIWindow, name: String) {
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+        }
+        let picture = XCTAttachment(image: image)
+        picture.name = "phrase-baseline-320x568-" + name
+        picture.lifetime = .keepAlways
+        add(picture)
+        let metrics = descendants(window).compactMap { view -> String? in
+            guard let label = view as? UILabel else { return nil }
+            return "label=\(label.text ?? ""); font=\(label.font.fontName); size=\(label.font.pointSize); frame=\(label.convert(label.bounds, to: window)); fitting=\(label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)))"
+        }.joined(separator: "\n")
+        let diagnostic = XCTAttachment(string: metrics)
+        diagnostic.name = "phrase-baseline-metrics-" + name
+        diagnostic.lifetime = .keepAlways
+        add(diagnostic)
     }
 }
