@@ -504,7 +504,9 @@ final class AccountCreatePresentationTests: XCTestCase {
         for _ in 0 ..< 60 {
             window.layoutIfNeeded()
             let moving = descendants(window).contains { view in
-                (view.layer.animationKeys() ?? []).contains { $0.hasPrefix("bounds") || $0.hasPrefix("position") }
+                (view.layer.animationKeys() ?? []).contains { key in
+                    key.hasPrefix("bounds") || key.hasPrefix("position") || view.layer.animation(forKey: key) is CATransition
+                }
             }
             if !moving { return }
             try? await Task.sleep(nanoseconds: 50_000_000)
@@ -523,6 +525,9 @@ final class AccountCreatePresentationTests: XCTestCase {
     }
 
     private func capture(_ window: UIWindow, name: String) {
+        XCTAssertFalse(descendants(window).contains { view in
+            (view.layer.animationKeys() ?? []).contains { view.layer.animation(forKey: $0) is CATransition }
+        }, "Capture must wait for the actual transition to finish: \(name)")
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
         }
