@@ -7,6 +7,7 @@ final class FWWelcomeActionButton: UIButton {
     let label = UILabel()
     private let style: Style
     private let effects: FWEffects
+    private var locale = Locale.current
     private var observation: NSObjectProtocol?
     private let fill = CAGradientLayer()
     private let fillMask = CAShapeLayer()
@@ -49,15 +50,30 @@ final class FWWelcomeActionButton: UIButton {
     }
 
     func configure(title: String, locale: Locale) {
+        self.locale = locale
+        label.text = title
+        accessibilityLabel = title
+        applyTypography()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory ||
+            previousTraitCollection?.legibilityWeight != traitCollection.legibilityWeight {
+            applyTypography()
+        }
+        setNeedsLayout()
+    }
+
+    private func applyTypography() {
         let role: FWFontStyle = style == .link ? .bodyS : .labelL
         label.font = .fw(role, locale: locale, compatibleWith: traitCollection)
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         paragraph.minimumLineHeight = UIFont.fwLineHeight(role, locale: locale, compatibleWith: traitCollection)
-        label.attributedText = NSAttributedString(string: title, attributes: [
+        label.attributedText = NSAttributedString(string: label.text ?? "", attributes: [
             .paragraphStyle: paragraph, .underlineStyle: style == .link ? NSUnderlineStyle.single.rawValue : 0
         ])
-        accessibilityLabel = title
         invalidateIntrinsicContentSize()
         setNeedsLayout()
     }

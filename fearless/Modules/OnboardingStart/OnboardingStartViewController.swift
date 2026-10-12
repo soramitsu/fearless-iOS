@@ -6,9 +6,7 @@ protocol OnboardingStartViewOutput: AnyObject {
     func didTapStartButton()
 }
 
-final class OnboardingStartViewController: UIViewController, ViewHolder {
-    typealias RootViewType = OnboardingStartViewLayout
-
+final class OnboardingStartViewController: UIViewController {
     // MARK: Private properties
 
     private let output: OnboardingStartViewOutput
@@ -47,6 +45,7 @@ final class OnboardingStartViewController: UIViewController, ViewHolder {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        applyLocalization()
         output.didLoad(view: self)
         configure()
     }
@@ -54,13 +53,13 @@ final class OnboardingStartViewController: UIViewController, ViewHolder {
     // MARK: - Private methods
 
     private func configure() {
-        let button: UIControl
+        let button: UIControl?
         if let welcomeView {
             button = welcomeView.primaryButton
         } else {
-            button = rootView.startButton
+            button = (view as? OnboardingStartViewLayout)?.startButton
         }
-        button.addAction { [weak self] in
+        button?.addAction { [weak self] in
             self?.output.didTapStartButton()
         }
     }
@@ -74,10 +73,12 @@ extension OnboardingStartViewController: OnboardingStartViewInput {}
 
 extension OnboardingStartViewController: Localizable {
     func applyLocalization() {
+        // SoraFoundation calls this when the manager is assigned, before loadView.
+        guard isViewLoaded else { return }
         if let welcomeView {
             welcomeView.locale = selectedLocale
         } else {
-            rootView.locale = selectedLocale
+            (view as? OnboardingStartViewLayout)?.locale = selectedLocale
         }
     }
 }

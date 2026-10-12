@@ -43,7 +43,16 @@ final class OnboardingMainViewController: UIViewController, AdaptiveDesignable {
             target: self,
             action: #selector(showRecoveryData)
         )
+        updateRecoveryTitle()
         presenter.setup()
+    }
+
+    private func updateRecoveryTitle() {
+        if welcomeView != nil {
+            navigationItem.rightBarButtonItem?.title = RecoveryText.string(
+                "previous_data", locale: selectedLocale.identifier
+            )
+        }
     }
 
     private func configureWelcome() {
@@ -140,6 +149,7 @@ extension OnboardingMainViewController: Localizable {
         guard isViewLoaded else { return }
         if let welcomeView {
             welcomeView.locale = selectedLocale
+            updateRecoveryTitle()
         } else {
             termDecorator = CompoundAttributedStringDecorator.legal(for: selectedLocale)
             setupLocalization()
