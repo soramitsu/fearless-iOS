@@ -17,6 +17,7 @@ final class PinContinuityTests: XCTestCase {
         func submit(pin: String) { pins.append(pin) }
     }
 
+    @MainActor
     private struct Fixture {
         let controller: PinSetupViewController
         let presenter: Presenter
@@ -30,13 +31,20 @@ final class PinContinuityTests: XCTestCase {
     func testProductionPinModesFitAllLocalesAtNormalAndMaximumType() async throws {
         for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
             for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
-                for mode in [PinView.Mode.create, .securedInput, .unsecuredInput] {
-                    let fixture = try show(language: language, category: category, mode: mode)
+                // Match production setup/change/unlock/authorization presentation.
+                // unsecuredInput is additional SDK compatibility coverage only.
+                let presentations: [(PinView.Mode, Bool, String)] = [
+                    (.create, false, "setup"), (.create, false, "change"),
+                    (.securedInput, false, "empty"), (.securedInput, true, "empty"),
+                    (.unsecuredInput, true, "empty")
+                ]
+                for (mode, cancellable, heading) in presentations {
+                    let fixture = try show(language: language, category: category, mode: mode, cancellable: cancellable, heading: heading)
                     defer { fixture.close() }
                     await Task.yield()
                     fixture.window.layoutIfNeeded()
                     try assertLayout(fixture)
-                    let name = "\(language)-\(category.rawValue)-mode\(mode.rawValue)"
+                    let name = "\(language)-\(category.rawValue)-mode\(mode.rawValue)-\(heading)-cancel\(cancellable)"
                     fixture.scroll.setContentOffset(.zero, animated: false)
                     fixture.window.layoutIfNeeded()
                     capture(fixture, name: name + "-top")
@@ -89,12 +97,16 @@ final class PinContinuityTests: XCTestCase {
             let fixture = try show(language: "vi", category: .accessibilityExtraExtraExtraLarge, mode: mode)
             defer { fixture.close() }
             await Task.yield()
-            try enter("123456", in: fixture)
-            XCTAssertEqual(fixture.presenter.pins, ["123456"])
+            // Switching the legacy SDK to unused unsecuredInput creates four fields.
+            // Preserve that existing contract; the production secured mode has six.
+            let first = mode == .unsecuredInput ? "1234" : "123456"
+            let second = mode == .unsecuredInput ? "4321" : "654321"
+            try enter(first, in: fixture)
+            XCTAssertEqual(fixture.presenter.pins, [first])
             fixture.controller.didReceiveWrongPincode()
             XCTAssertTrue(fixture.pin.activeFieldsView.isEmpty)
-            try enter("654321", in: fixture)
-            XCTAssertEqual(fixture.presenter.pins, ["123456", "654321"])
+            try enter(second, in: fixture)
+            XCTAssertEqual(fixture.presenter.pins, [first, second])
         }
     }
 
@@ -141,7 +153,34 @@ final class PinContinuityTests: XCTestCase {
         XCTAssertEqual(fixture.presenter.pins, ["123456"])
     }
 
-    private func show(language: String, category: UIContentSizeCategory, mode: PinView.Mode = .create) throws -> Fixture {
+    func testLiveBoldTextKeepsMaximumTypeKeypadAndHeadingsReachable() async throws {
+        let fixture = try show(language: "en", category: .accessibilityExtraExtraExtraLarge, cancellable: false)
+        defer { fixture.close() }
+        await Task.yield()
+        let initial = try XCTUnwrap(fixture.pin.numpadView?.titleFont)
+        if #available(iOS 17.0, *) { fixture.window.traitOverrides.legibilityWeight = .bold }
+        for _ in 0 ..< 3 { await Task.yield() }
+        fixture.window.layoutIfNeeded()
+        let bold = try XCTUnwrap(fixture.pin.numpadView?.titleFont)
+        let initialTraits = try XCTUnwrap(initial.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any])
+        let boldTraits = try XCTUnwrap(bold.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any])
+        XCTAssertGreaterThan(try XCTUnwrap(boldTraits[.weight] as? NSNumber).doubleValue, try XCTUnwrap(initialTraits[.weight] as? NSNumber).doubleValue)
+        XCTAssertTrue(fixture.controller.topLabel.font.fontName.contains("Bold"))
+        try assertLayout(fixture)
+        capture(fixture, name: "en-AX5-live-bold-top")
+        try assertControlsReachable(fixture)
+        capture(fixture, name: "en-AX5-live-bold-bottom")
+        if #available(iOS 17.0, *) { fixture.window.traitOverrides.legibilityWeight = .regular }
+        for _ in 0 ..< 3 { await Task.yield() }
+        fixture.window.layoutIfNeeded()
+        XCTAssertEqual(fixture.pin.numpadView?.titleFont, initial)
+        try assertLayout(fixture)
+    }
+
+    private func show(
+        language: String, category: UIContentSizeCategory, mode: PinView.Mode = .create,
+        cancellable: Bool = true, heading: String = "setup"
+    ) throws -> Fixture {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let presenter = Presenter()
         let localization = try XCTUnwrap(LocalizationManager(localization: language))
@@ -149,9 +188,11 @@ final class PinContinuityTests: XCTestCase {
         controller.presenter = presenter
         controller.localizationManager = localization
         controller.mode = mode
-        controller.cancellable = true
+        controller.cancellable = cancellable
         controller.localizableTopTitle = LocalizableResource { locale in
-            R.string.localizable.pincodeSetupTopTitle(preferredLanguages: locale.rLanguages)
+            if heading == "empty" { return "" }
+            if heading == "change" { return R.string.localizable.profilePincodeChangeTitle(preferredLanguages: locale.rLanguages) }
+            return R.string.localizable.pincodeSetupTopTitle(preferredLanguages: locale.rLanguages)
         }
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
@@ -192,9 +233,14 @@ final class PinContinuityTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(control.bounds.width, 48)
             XCTAssertGreaterThanOrEqual(control.bounds.height, 48)
         }
-        let cancel = try XCTUnwrap(descendants(fixture.controller.view).compactMap { $0 as? UIButton }.first)
-        try reveal(cancel, in: fixture)
-        XCTAssertGreaterThanOrEqual(cancel.bounds.height, 48)
+        let buttons = descendants(fixture.controller.view).compactMap { $0 as? UIButton }
+        if fixture.controller.cancellable {
+            let cancel = try XCTUnwrap(buttons.first)
+            try reveal(cancel, in: fixture)
+            XCTAssertGreaterThanOrEqual(cancel.bounds.height, 48)
+        } else {
+            XCTAssertTrue(buttons.isEmpty)
+        }
     }
 
     private func enter(_ digits: String, in fixture: Fixture) throws {
