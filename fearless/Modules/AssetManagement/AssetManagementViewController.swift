@@ -11,6 +11,7 @@ protocol AssetManagementViewOutput: AnyObject {
     func didSelectRow(at indexPath: IndexPath, viewModel: AssetManagementViewModel)
     func didTap(on section: Int, viewModel: AssetManagementViewModel)
     func didPullToRefresh()
+    func didSelectVisibilityFilter(_ filter: ManageAssetsFilter)
 }
 
 final class AssetManagementViewController: UIViewController, ViewHolder, HiddableBarWhenPushed, KeyboardViewAdoptable {
@@ -67,6 +68,9 @@ final class AssetManagementViewController: UIViewController, ViewHolder, Hiddabl
     // MARK: - Private methods
 
     private func bindActions() {
+        for (filter, button) in rootView.visibilityFilterButtons {
+            button.addAction { [weak self] in self?.output.didSelectVisibilityFilter(filter) }
+        }
         rootView.filterNetworksButton.addAction { [weak self] in
             self?.output.allNetworkButtonDidTapped()
         }
@@ -130,6 +134,7 @@ extension AssetManagementViewController: AssetManagementViewInput {
     func didReceive(viewModel: AssetManagementViewModel) {
         self.viewModel = viewModel
         rootView.setFilter(title: viewModel.filterButtonTitle)
+        rootView.setVisibilityFilter(viewModel.visibilityFilter)
         rootView.setAddAssetButton(visible: viewModel.addAssetButtonIsHidden)
         rootView.tableView.reloadData()
         rootView.tableView.refreshControl?.endRefreshing()

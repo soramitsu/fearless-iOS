@@ -44,6 +44,27 @@ final class AssetManagementViewLayout: UIView {
         return searchTextField
     }()
 
+    let visibilityFilterScrollView = UIScrollView()
+    let visibilityFilterStack = UIStackView()
+    let visibilityFilterButtons: [(ManageAssetsFilter, UIButton)] = ManageAssetsFilter.allCases.map { filter in
+        let button = UIButton(type: .system)
+        button.titleLabel?.font = .p2Paragraph
+        button.titleLabel?.adjustsFontForContentSizeCategory = true
+        button.contentEdgeInsets = UIEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+        button.layer.cornerRadius = 12
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        return (filter, button)
+    }
+
+    func setVisibilityFilter(_ filter: ManageAssetsFilter) {
+        for (item, button) in visibilityFilterButtons {
+            button.isSelected = item == filter
+            button.accessibilityTraits = item == filter ? [.button, .selected] : [.button]
+            button.backgroundColor = item == filter ? R.color.colorWhite8() : .clear
+            button.setTitleColor(item == filter ? R.color.colorPink() : R.color.colorWhite(), for: .normal)
+        }
+    }
+
     let manageAssetStubLabel: UILabel = {
         let label = UILabel()
         label.font = .h5Title
@@ -93,6 +114,7 @@ final class AssetManagementViewLayout: UIView {
         [
             navigationBar,
             searchTextField,
+            visibilityFilterScrollView,
             manageAssetStubLabel,
             container,
             addAssetButton
@@ -115,8 +137,25 @@ final class AssetManagementViewLayout: UIView {
             make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
         }
 
+        visibilityFilterScrollView.showsHorizontalScrollIndicator = false
+        visibilityFilterScrollView.addSubview(visibilityFilterStack)
+        visibilityFilterStack.axis = .horizontal
+        visibilityFilterStack.spacing = 8
+        for (_, button) in visibilityFilterButtons {
+            visibilityFilterStack.addArrangedSubview(button)
+            button.snp.makeConstraints { $0.height.greaterThanOrEqualTo(44); $0.width.greaterThanOrEqualTo(44) }
+        }
+        visibilityFilterScrollView.snp.makeConstraints { make in
+            make.top.equalTo(searchTextField.snp.bottom).offset(8)
+            make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
+        }
+        visibilityFilterStack.snp.makeConstraints { make in
+            make.edges.equalTo(visibilityFilterScrollView.contentLayoutGuide)
+            make.height.equalTo(visibilityFilterScrollView.frameLayoutGuide)
+        }
+
         manageAssetStubLabel.snp.makeConstraints { make in
-            make.top.equalTo(searchTextField.snp.bottom).offset(UIConstants.bigOffset)
+            make.top.equalTo(visibilityFilterScrollView.snp.bottom).offset(UIConstants.bigOffset)
             make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
         }
 
@@ -137,6 +176,9 @@ final class AssetManagementViewLayout: UIView {
     }
 
     private func applyLocalization() {
+        for (filter, button) in visibilityFilterButtons {
+            button.setTitle(PortfolioStrings.text("manage_assets." + filter.rawValue, locale: locale), for: .normal)
+        }
         manageAssetStubLabel.text = R.string.localizable.walletManageAssets(preferredLanguages: locale.rLanguages)
         tableView.accessibilityLabel = manageAssetStubLabel.text
         doneButton.setTitle(R.string.localizable.commonDone(preferredLanguages: locale.rLanguages), for: .normal)

@@ -101,7 +101,8 @@ protocol ChainAssetListRouterInput:
     func showManageAsset(
         from view: ControllerBackedProtocol?,
         wallet: MetaAccountModel,
-        filter: NetworkManagmentFilter?
+        filter: NetworkManagmentFilter?,
+        visibilityFilter: ManageAssetsFilter
     )
     func showIssueNotification(
         from view: ControllerBackedProtocol?,

@@ -125,6 +125,30 @@ final class ManageAssetsGroupingTests: XCTestCase {
         XCTAssertEqual(model.list.flatMap(\.cells).map { $0.chainAsset.assetKey }, [alpha.assetKey])
     }
 
+    func testVisibilityFiltersKeepAutomaticDistinctFromExplicitHiddenAndRetainExactRows() throws {
+        let assets = try usdt(), wallet = AccountGenerator.generateMetaAccount()
+        let model = build(assets, wallet: wallet)
+        var section = try XCTUnwrap(model.list.first)
+        XCTAssertGreaterThanOrEqual(section.cells.count, 2)
+        section.cells[0].preference = .auto
+        section.cells[0].hidden = false
+        section.cells[1].preference = .hidden
+        section.cells[1].hidden = true
+        section.cells = Array(section.cells.prefix(2))
+        var fixture = model
+        fixture.list = [section]
+        XCTAssertEqual(fixture.filtered(by: .all).list[0].cells.count, 2)
+        XCTAssertEqual(fixture.filtered(by: .shown).dispayedChainAssets.map(\.assetKey), [section.cells[0].chainAsset.assetKey])
+        XCTAssertEqual(fixture.filtered(by: .auto).dispayedChainAssets.map(\.assetKey), [section.cells[0].chainAsset.assetKey])
+        XCTAssertEqual(fixture.filtered(by: .hidden).dispayedChainAssets.map(\.assetKey), [section.cells[1].chainAsset.assetKey])
+        section.cells[0].hidden = true
+        fixture.list = [section]
+        XCTAssertTrue(fixture.filtered(by: .shown).list.isEmpty)
+        XCTAssertEqual(fixture.filtered(by: .hidden).list[0].cells.count, 1, "Automatic zero rows are not explicit hides")
+        XCTAssertEqual(fixture.filtered(by: .hidden).visibilityFilter, .hidden)
+        XCTAssertEqual(fixture.list[0].cells.count, 2, "Filtering must not mutate the source model")
+    }
+
     func testInvalidCatalogLeavesExactRowsAndEveryShippedLocaleHasCaptions() throws {
         let assets = try usdt()
         let f = AssetManagementViewModelFactoryDefault(assetBalanceFormatterFactory: AssetBalanceFormatterFactory(), catalog: CanonicalTokenGroupCatalog(data: nil, testnets: .bundled))
@@ -132,7 +156,7 @@ final class ManageAssetsGroupingTests: XCTestCase {
         XCTAssertEqual(model.list.count, assets.count)
         XCTAssertTrue(model.list.allSatisfy { !$0.hasView })
         for locale in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
-            for suffix in ["auto", "auto_zero", "shown", "hidden", "testnets", "testnets_caption", "unverified", "unverified_caption"] {
+            for suffix in ["all", "auto", "auto_zero", "shown", "hidden", "testnets", "testnets_caption", "unverified", "unverified_caption"] {
                 let key = "manage_assets." + suffix
                 XCTAssertNotEqual(PortfolioStrings.text(key, locale: Locale(identifier: locale)), key)
             }

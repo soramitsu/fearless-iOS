@@ -1348,3 +1348,5 @@ ait olduğundan emin olun.";
 "manage_assets.testnets_caption" = "Test tokenlerinin değeri yoktur ve toplamlara dahil edilmez.";
 "manage_assets.unverified" = "Doğrulanmamış";
 "manage_assets.unverified_caption" = "Doğrulanmamış tokenler güvensiz olabilir. Toplamlara dahil edilmez.";
+
+"manage_assets.all" = "Tümü";

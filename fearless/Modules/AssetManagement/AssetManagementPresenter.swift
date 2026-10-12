@@ -61,6 +61,7 @@ final class AssetManagementPresenter {
     private var accountInfos: [ChainAssetKey: AccountInfo?] = [:]
     private var pendingAccountInfoChainAssets: [ChainAssetId] = []
     private var searchText: String?
+    private var visibilityFilter: ManageAssetsFilter
     private let sessionScope = PortfolioCallbackScope()
     private let dataScope = PortfolioCallbackScope()
     private var sessionRequest: UUID?
@@ -73,9 +74,11 @@ final class AssetManagementPresenter {
         viewModelFactory: AssetManagementViewModelFactory,
         interactor: AssetManagementInteractorInput,
         router: AssetManagementRouterInput,
-        localizationManager: LocalizationManagerProtocol
+        localizationManager: LocalizationManagerProtocol,
+        visibilityFilter: ManageAssetsFilter = .all
     ) {
         self.networkFilter = networkFilter
+        self.visibilityFilter = visibilityFilter
         self.wallet = wallet
         self.interactor = interactor
         self.router = router
@@ -91,8 +94,8 @@ final class AssetManagementPresenter {
         guard isCurrentSession else { return }
         var model = viewModelFactory.buildViewModel(
             chainAssets: chainAssets, accountInfos: accountInfos, wallet: wallet, locale: selectedLocale,
-            filter: networkFilter, search: searchText, pendingAccountInfoChainAssets: pendingAccountInfoChainAssets
-        )
+            filter: visibilityFilter == .hidden ? .all : networkFilter, search: searchText, pendingAccountInfoChainAssets: pendingAccountInfoChainAssets
+        ).filtered(by: visibilityFilter)
         let expanded = Set(viewModel?.list.filter(\.isExpanded).map(\.id) ?? [])
         for index in model.list.indices { model.list[index].isExpanded = expanded.contains(model.list[index].id) }
         viewModel = model
@@ -177,6 +180,14 @@ extension AssetManagementPresenter: AssetManagementViewOutput {
         Task { @MainActor [weak self] in
             guard let self, self.isCurrentSession else { return }
             searchText = text
+            provideViewModel()
+        }
+    }
+
+    func didSelectVisibilityFilter(_ filter: ManageAssetsFilter) {
+        Task { @MainActor [weak self] in
+            guard let self, self.isCurrentSession else { return }
+            visibilityFilter = filter
             provideViewModel()
         }
     }

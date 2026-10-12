@@ -8,7 +8,8 @@ import SSFStorageQueryKit
 final class AssetManagementAssembly {
     static func configureModule(
         networkFilter: NetworkManagmentFilter?,
-        wallet: MetaAccountModel
+        wallet: MetaAccountModel,
+        visibilityFilter: ManageAssetsFilter = .all
     ) -> AssetManagementModuleCreationResult? {
         let localizationManager = LocalizationManager.shared
 
@@ -103,7 +104,8 @@ final class AssetManagementAssembly {
             viewModelFactory: viewModelFactory,
             interactor: interactor,
             router: router,
-            localizationManager: localizationManager
+            localizationManager: localizationManager,
+            visibilityFilter: visibilityFilter
         )
 
         let view = AssetManagementViewController(

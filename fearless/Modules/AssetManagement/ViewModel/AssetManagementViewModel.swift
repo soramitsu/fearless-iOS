@@ -6,11 +6,24 @@ struct AssetManagementViewModel {
     var list: [AssetManagementTableSection]
     let filterButtonTitle: String
     let addAssetButtonIsHidden: Bool
-    let dispayedChainAssets: [ChainAsset]
+    var dispayedChainAssets: [ChainAsset]
     var allChainAssets: [ChainAsset] = []
     var networkFilter: NetworkManagmentFilter?
     var search: String?
     var revision = UUID()
+    var visibilityFilter: ManageAssetsFilter = .all
+
+    func filtered(by filter: ManageAssetsFilter) -> AssetManagementViewModel {
+        var result = self
+        result.visibilityFilter = filter
+        result.list = list.compactMap { section in
+            var section = section
+            section.cells = section.cells.filter(filter.accepts)
+            return section.cells.isEmpty ? nil : section
+        }
+        result.dispayedChainAssets = result.list.flatMap(\.cells).map(\.chainAsset)
+        return result
+    }
 }
 
 struct AssetManagementTableSection {

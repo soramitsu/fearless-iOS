@@ -1396,3 +1396,5 @@ belongs to the right network";
 "manage_assets.testnets_caption" = "Test tokens have no value and are excluded from totals.";
 "manage_assets.unverified" = "Unverified";
 "manage_assets.unverified_caption" = "Unverified tokens may be unsafe. They are excluded from totals.";
+
+"manage_assets.all" = "All";
