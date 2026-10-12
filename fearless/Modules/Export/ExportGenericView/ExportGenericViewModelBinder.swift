@@ -17,6 +17,9 @@ final class ExportGenericViewModelBinder: ExportGenericViewModelBinding {
         detailsView.subtitleLabel?.lineBreakMode = .byTruncatingMiddle
         detailsView.title = stringViewModel.option.titleForLocale(locale, ethereumBased: stringViewModel.ethereumBased)
         detailsView.subtitle = stringViewModel.data
+        if FWAppearance.exportGenericRestyled {
+            detailsView.configureWrapping(locale: locale, compatibleWith: .current)
+        }
 
         return detailsView
     }
@@ -24,8 +27,14 @@ final class ExportGenericViewModelBinder: ExportGenericViewModelBinding {
     func bind(multilineViewModel: ExportStringViewModel, locale: Locale) -> UIView {
         let detailsView = uiFactory.createMultilinedTriangularedView()
 
-        detailsView.titleLabel.text = multilineViewModel.option.titleForLocale(locale, ethereumBased: multilineViewModel.ethereumBased)
+        detailsView.titleLabel.text = multilineViewModel.option.titleForLocale(
+            locale,
+            ethereumBased: multilineViewModel.ethereumBased
+        )
         detailsView.subtitleLabel.text = multilineViewModel.data
+        if FWAppearance.exportGenericRestyled {
+            detailsView.configureWrapping(locale: locale, compatibleWith: .current)
+        }
 
         return detailsView
     }
@@ -36,6 +45,9 @@ final class ExportGenericViewModelBinder: ExportGenericViewModelBinding {
 
         let mnemonicView = uiFactory.createTitledMnemonicView(title, icon: icon)
         mnemonicView.contentView.bind(words: mnemonicViewModel.mnemonic, columnsCount: 2)
+        if FWAppearance.exportGenericRestyled {
+            mnemonicView.configureWrapping(locale: locale, compatibleWith: .current)
+        }
 
         return mnemonicView
     }

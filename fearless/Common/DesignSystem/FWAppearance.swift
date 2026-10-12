@@ -1,6 +1,10 @@
 import Foundation
 
 enum FWAppearance {
+    static var exportGenericRestyled: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "FWRestyleExportGeneric") as? String == "YES"
+    }
+
     static var accountExportPasswordRestyled: Bool {
         Bundle.main.object(forInfoDictionaryKey: "FWRestyleAccountExportPassword") as? String == "YES"
     }
