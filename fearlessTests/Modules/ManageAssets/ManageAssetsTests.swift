@@ -148,11 +148,21 @@ final class ManageAssetsTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(header.visibilityButton.bounds.height, 44)
             XCTAssertTrue(header.bounds.contains(header.visibilityButton.convert(header.visibilityButton.bounds, to: header)))
             XCTAssertTrue(header.bounds.contains(header.imageView.convert(header.imageView.bounds, to: header)))
+            XCTAssertGreaterThanOrEqual(header.countLabel.bounds.width, 240)
+            XCTAssertLessThanOrEqual(header.textContainer.convert(header.textContainer.bounds, to: header).maxY + 8, header.visibilityButton.convert(header.visibilityButton.bounds, to: header).minY)
             XCTAssertEqual(header.textContainer.accessibilityValue, "Collapsed")
             let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: header.bounds).image { _ in header.drawHierarchy(in: header.bounds, afterScreenUpdates: true) })
             attachment.name = "manage-group-mixed-320pt-maximum-text"
             attachment.lifetime = .keepAlways
             add(attachment)
+            if #available(iOS 17.0, *) {
+                window.traitOverrides.preferredContentSizeCategory = .large
+                header.layoutIfNeeded()
+                header.frame.size.height = header.contentView.systemLayoutSizeFitting(CGSize(width: 320, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+                header.setNeedsLayout()
+                header.layoutIfNeeded()
+                XCTAssertLessThanOrEqual(header.textContainer.convert(header.textContainer.bounds, to: header).maxX + 12, header.visibilityButton.convert(header.visibilityButton.bounds, to: header).minX)
+            }
         }
     }
 
