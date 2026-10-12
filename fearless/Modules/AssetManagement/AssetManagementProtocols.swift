@@ -19,6 +19,8 @@ typealias AssetManagementModuleCreationResult = (
 )
 
 protocol AssetManagementRouterInput: PresentDismissable, ErrorPresentable, SheetAlertPresentable {
+    func presentResetOrderConfirmation(viewModel: SheetAlertPresentableViewModel, from view: ControllerBackedProtocol?)
+
     func showSelectNetwork(
         from view: ControllerBackedProtocol?,
         wallet: MetaAccountModel,
@@ -29,3 +31,9 @@ protocol AssetManagementRouterInput: PresentDismissable, ErrorPresentable, Sheet
 protocol AssetManagementModuleInput: AnyObject {}
 
 protocol AssetManagementModuleOutput: AnyObject {}
+
+extension AssetManagementRouterInput {
+    func presentResetOrderConfirmation(viewModel: SheetAlertPresentableViewModel, from view: ControllerBackedProtocol?) {
+        present(viewModel: viewModel, from: view)
+    }
+}

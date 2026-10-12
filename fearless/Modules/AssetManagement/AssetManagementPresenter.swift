@@ -156,7 +156,7 @@ extension AssetManagementPresenter: AssetManagementViewOutput {
                     }
                 }
             }
-            router.present(viewModel: SheetAlertPresentableViewModel(
+            router.presentResetOrderConfirmation(viewModel: SheetAlertPresentableViewModel(
                 title: title,
                 message: PortfolioStrings.text("manage_assets.reset_order_message", locale: selectedLocale),
                 actions: [action], closeAction: R.string.localizable.commonCancel(preferredLanguages: selectedLocale.rLanguages)

@@ -158,9 +158,9 @@ final class ManageAssetsTests: XCTestCase {
                 window.makeKeyAndVisible()
                 defer { window.isHidden = true; window.rootViewController = nil }
                 host.view.layoutIfNeeded()
-                AssetManagementRouter().present(viewModel: model, from: host)
+                AssetManagementRouter().presentResetOrderConfirmation(viewModel: model, from: host)
                 try await Task.sleep(nanoseconds: 500_000_000)
-                let sheet = try XCTUnwrap(host.presentedViewController)
+                let sheet = try XCTUnwrap(host.presentedViewController as? AssetManagementResetOrderViewController)
                 sheet.view.layoutIfNeeded()
                 let views = descendants(sheet.view)
                 let labels = views.compactMap { $0 as? UILabel }
@@ -174,20 +174,82 @@ final class ManageAssetsTests: XCTestCase {
                 geometry.lifetime = .keepAlways
                 add(geometry)
                 XCTAssertTrue(window.bounds.insetBy(dx: -1, dy: -1).contains(sheet.view.convert(sheet.view.bounds, to: window)))
-                XCTAssertGreaterThanOrEqual(description.font.pointSize, UIFont.preferredFont(forTextStyle: .body, compatibleWith: description.traitCollection).pointSize - 1)
+                XCTAssertEqual(description.font.pointSize, UIFont.preferredFont(forTextStyle: .body, compatibleWith: description.traitCollection).pointSize, accuracy: 0.5)
+                XCTAssertTrue(sheet.view.accessibilityViewIsModal)
+                XCTAssertTrue(sheet.titleLabel.accessibilityTraits.contains(.header))
                 for label in labels where label.text == title || label.text == message || label.text == cancel {
                     XCTAssertGreaterThanOrEqual(label.bounds.height + 1, label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height)
-                    XCTAssertTrue(sheet.view.bounds.insetBy(dx: -1, dy: -1).contains(label.convert(label.bounds, to: sheet.view)))
+                    XCTAssertLessThanOrEqual(label.bounds.width, 280)
                 }
                 XCTAssertEqual(f.interactor.orderResets, 0)
-                let cancelButton = try XCTUnwrap(views.compactMap { $0 as? UIControl }.first { $0.accessibilityLabel == cancel })
-                XCTAssertGreaterThanOrEqual(cancelButton.bounds.height, 44)
-                XCTAssertGreaterThanOrEqual(cancelButton.bounds.width, 44)
+                for button in [sheet.confirmButton, sheet.cancelButton] {
+                    let label = try XCTUnwrap(button.titleLabel)
+                    XCTAssertEqual(label.font.pointSize, UIFont.preferredFont(forTextStyle: .headline, compatibleWith: button.traitCollection).pointSize, accuracy: 0.5)
+                    XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
+                    XCTAssertGreaterThanOrEqual(button.bounds.width, 44)
+                    sheet.scrollView.scrollRectToVisible(button.convert(button.bounds, to: sheet.scrollView), animated: false)
+                    sheet.view.layoutIfNeeded()
+                    XCTAssertTrue(sheet.scrollView.bounds.insetBy(dx: -1, dy: -1).contains(button.convert(button.bounds, to: sheet.scrollView)))
+                    let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: window)
+                    let hit = try XCTUnwrap(window.hitTest(point, with: nil))
+                    XCTAssertTrue(hit === button || hit.isDescendant(of: button), "The visible action must receive touches through the actual presentation")
+                }
+                if category.isAccessibilityCategory {
+                    XCTAssertGreaterThan(sheet.scrollView.contentSize.height, sheet.scrollView.bounds.height)
+                    let bottom = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) })
+                    bottom.name = "manage-reset-sheet-320x568-" + localeId + "-maximum-text-actions"
+                    bottom.lifetime = .keepAlways
+                    add(bottom)
+                }
+                let closePoint = sheet.closeButton.convert(CGPoint(x: 22, y: 22), to: window)
+                let closeHit = try XCTUnwrap(window.hitTest(closePoint, with: nil))
+                XCTAssertTrue(closeHit === sheet.closeButton || closeHit.isDescendant(of: sheet.closeButton))
+                if #available(iOS 17.0, *), category == .large {
+                    sheet.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+                    sheet.updateTraitsIfNeeded()
+                    sheet.view.layoutIfNeeded()
+                    XCTAssertEqual(sheet.messageLabel.font.pointSize, UIFont.preferredFont(forTextStyle: .body, compatibleWith: sheet.traitCollection).pointSize, accuracy: 0.5)
+                }
+                let cancelButton = sheet.cancelButton
                 cancelButton.sendActions(for: .touchUpInside)
                 try await Task.sleep(nanoseconds: 500_000_000)
                 XCTAssertNil(host.presentedViewController)
                 XCTAssertEqual(f.interactor.orderResets, 0)
             }
+        }
+    }
+
+    @MainActor func testRealResetOrderSheetConfirmsOnceAndRejectsStaleWallet() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        for action in ["confirm", "stale", "close", "escape"] {
+            let f = try await fixture(wallet: AccountGenerator.generateMetaAccount().replacingAssetKeysOrder(["custom"]))
+            f.presenter.didTapResetOrder()
+            await settle { f.router.sheet != nil }
+            let model = try XCTUnwrap(f.router.sheet)
+            let host = AssetManagementViewController(output: ManageOutputSpy(), localizationManager: LocalizationManager.shared)
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true; window.rootViewController = nil }
+            let router = AssetManagementRouter()
+            router.presentResetOrderConfirmation(viewModel: model, from: host)
+            try await Task.sleep(nanoseconds: 500_000_000)
+            let sheet = try XCTUnwrap(host.presentedViewController as? AssetManagementResetOrderViewController)
+            router.presentResetOrderConfirmation(viewModel: model, from: host)
+            XCTAssertTrue(host.presentedViewController === sheet)
+            XCTAssertNil(sheet.presentedViewController)
+            if action == "stale" { f.presenter.didChangeSelectedWallet(); await drain() }
+            switch action {
+            case "close": sheet.closeButton.sendActions(for: .touchUpInside)
+            case "escape": XCTAssertTrue(sheet.accessibilityPerformEscape())
+            default:
+                sheet.confirmButton.sendActions(for: .touchUpInside)
+                sheet.confirmButton.sendActions(for: .touchUpInside)
+            }
+            try await Task.sleep(nanoseconds: 500_000_000)
+            XCTAssertNil(host.presentedViewController)
+            XCTAssertEqual(f.interactor.orderResets, action == "confirm" ? 1 : 0)
         }
     }
 

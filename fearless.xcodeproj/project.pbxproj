@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		EE7820D07613E21909BB9302 /* AssetManagementResetOrderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7820D07613E21909BB9301 /* AssetManagementResetOrderViewController.swift */; };
 		A5092300FF00000000000006 /* PasskeyBackupPRFCeremonyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5092300FF00000000000005 /* PasskeyBackupPRFCeremonyTests.swift */; };
 		A5092300FF00000000000004 /* ASPasskeyBackupPRFExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5092300FF00000000000003 /* ASPasskeyBackupPRFExecutor.swift */; };
 		A5092300FF00000000000002 /* PasskeyBackupPRFCeremony.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5092300FF00000000000001 /* PasskeyBackupPRFCeremony.swift */; };
@@ -3346,6 +3347,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		EE7820D07613E21909BB9301 /* AssetManagementResetOrderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetManagementResetOrderViewController.swift; sourceTree = "<group>"; };
 		A5092300FF00000000000005 /* PasskeyBackupPRFCeremonyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyBackupPRFCeremonyTests.swift; sourceTree = "<group>"; };
 		A5092300FF00000000000003 /* ASPasskeyBackupPRFExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ASPasskeyBackupPRFExecutor.swift; sourceTree = "<group>"; };
 		A5092300FF00000000000001 /* PasskeyBackupPRFCeremony.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyBackupPRFCeremony.swift; sourceTree = "<group>"; };
@@ -15663,6 +15665,7 @@
 				FAD067B32C2044B10050291F /* AssetManagementInteractor.swift */,
 				FAD067B42C2044B10050291F /* AssetManagementAssembly.swift */,
 				FAD067B52C2044B10050291F /* AssetManagementRouter.swift */,
+				EE7820D07613E21909BB9301 /* AssetManagementResetOrderViewController.swift */,
 				FAD067B62C2044B10050291F /* AssetManagementPresenter.swift */,
 				FAD067B72C2044B10050291F /* AssetManagementViewController.swift */,
 				FAD067B82C2044B10050291F /* TableViews */,
@@ -17423,6 +17426,7 @@
 				FAF5E9DC27E46DAA005A3448 /* RootViewController.swift in Sources */,
 				C6267BBA28D0A18D001E31BF /* AmountInputViewV2.swift in Sources */,
 				FAD067C12C2044B10050291F /* AssetManagementRouter.swift in Sources */,
+				EE7820D07613E21909BB9302 /* AssetManagementResetOrderViewController.swift in Sources */,
 				FA6262382AC2E35A005D3D95 /* WalletConnectConfirmationViewLayout.swift in Sources */,
 				848FFE9025E6CF4300652AA5 /* StorageKeyEncodingOperation.swift in Sources */,
 				075C647028098AFB00A55094 /* EthereumConstants.swift in Sources */,
