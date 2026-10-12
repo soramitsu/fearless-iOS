@@ -141,15 +141,33 @@ extension AssetManagementInteractor: AssetManagementInteractorInput {
     ) async throws -> [ChainAssetKey: AccountInfo?] {
         var result: [ChainAssetKey: AccountInfo?] = [:]
         var seen = Set<AssetKey>()
-        for asset in chainAssets where seen.insert(asset.assetKey).inserted {
+        let eligible = chainAssets.filter {
+            !$0.chain.disabled && !(wallet.unusedChainIds ?? []).contains($0.chain.chainId) &&
+                wallet.fetch(for: $0.chain.accountRequest()) != nil && seen.insert($0.assetKey).inserted
+        }
+        var firstFailure: Error?
+        var successfulNetworks = 0
+        for (_, assets) in Dictionary(grouping: eligible, by: { $0.chain.chainId }).sorted(by: { $0.key < $1.key }) {
             try Task.checkCancellation()
             guard selectionScope.isCurrent(selectionRequest) else { throw CancellationError() }
-            guard let account = wallet.fetch(for: asset.chain.accountRequest()),
-                  !asset.chain.disabled, !(wallet.unusedChainIds ?? []).contains(asset.chain.chainId) else { continue }
-            let info = try await accountInfoRemoteService.fetchAccountInfo(for: asset, wallet: wallet)
-            guard selectionScope.isCurrent(selectionRequest) else { throw CancellationError() }
-            result[asset.uniqueKey(accountId: account.accountId)] = .some(info)
+            guard let chain = assets.first?.chain, let account = wallet.fetch(for: chain.accountRequest()) else { continue }
+            NetworkScanStateStore.markAttempt(for: chain, walletId: wallet.metaId)
+            do {
+                let infos = try await accountInfoRemoteService.fetchAccountInfos(for: chain, wallet: wallet)
+                guard selectionScope.isCurrent(selectionRequest) else { throw CancellationError() }
+                successfulNetworks += 1
+                NetworkScanStateStore.markSuccess(for: chain, walletId: wallet.metaId)
+                for asset in assets {
+                    if let info = infos[asset.chainAssetId] { result[asset.uniqueKey(accountId: account.accountId)] = .some(info) }
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                firstFailure = firstFailure ?? error
+                NetworkScanStateStore.markFailure(for: chain, walletId: wallet.metaId)
+            }
         }
+        if successfulNetworks == 0, let firstFailure { throw firstFailure }
         return result
     }
 }

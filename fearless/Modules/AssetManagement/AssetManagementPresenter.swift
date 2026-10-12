@@ -200,6 +200,7 @@ extension AssetManagementPresenter: AssetManagementViewOutput {
         let request = dataScope.invalidate()
         Task { @MainActor [weak self] in
             guard let self, self.isCurrentSession else { return }
+            guard !chainAssets.isEmpty else { getInitialData(); return }
             let assets = chainAssets, wallet = self.wallet
             do {
                 let infos = try await interactor.refreshAccountInfos(for: assets, wallet: wallet)

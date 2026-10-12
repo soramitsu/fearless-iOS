@@ -86,7 +86,7 @@ final class ManageAssetsTests: XCTestCase {
         f.presenter.searchTextDidChanged(nil)
         await settle { f.view.models.last?.list.isEmpty == false }
         let asset = try XCTUnwrap(f.interactor.assets.first)
-        f.presenter.did(select: .chain(id: asset.chain.chainId), contextTag: nil)
+        f.presenter.did(select: .chain(asset.chain.chainId), contextTag: nil)
         await settle { f.view.models.last?.list.flatMap(\.cells).count == 1 }
         XCTAssertEqual(f.view.models.last?.list.flatMap(\.cells).first?.chainAsset.assetKey, asset.assetKey)
         let count = f.view.models.count
@@ -119,7 +119,7 @@ final class ManageAssetsTests: XCTestCase {
         AssetVisibilityPreferenceStore.setPreference(.hidden, walletId: wallet.metaId, assetKey: asset.assetKey)
         defer { AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: asset.assetKey) }
         let result = try await interactor.refreshAccountInfos(for: [asset, asset], wallet: wallet)
-        XCTAssertEqual(remote.requests, [asset.assetKey])
+        XCTAssertEqual(Set(remote.requests), Set(asset.chain.chainAssets.map(\.assetKey)))
         XCTAssertEqual(result.count, 1)
         XCTAssertEqual(AssetVisibilityPreferenceStore.preference(walletId: wallet.metaId, assetKey: asset.assetKey), .hidden)
         XCTAssertEqual(events.notifications, 0)
@@ -127,7 +127,7 @@ final class ManageAssetsTests: XCTestCase {
         _ = await interactor.change(hidden: false, chainAsset: asset, wallet: wallet)
         XCTAssertEqual(AssetVisibilityPreferenceStore.preference(walletId: wallet.metaId, assetKey: asset.assetKey), .hidden)
         do { _ = try await interactor.refreshAccountInfos(for: [asset], wallet: wallet); XCTFail("Changed wallet must invalidate the old Manage session") } catch { XCTAssertTrue(error is CancellationError) }
-        XCTAssertEqual(remote.requests.count, 1)
+        XCTAssertEqual(remote.requests.count, asset.chain.chainAssets.count)
     }
 
     @MainActor
@@ -227,8 +227,7 @@ private final class ManageInteractorStub: AssetManagementInteractorInput {
     func refreshAccountInfos(for _: [ChainAsset], wallet _: MetaAccountModel) async throws -> [ChainAssetKey: AccountInfo?] { try await refresh?() ?? [:] }
 }
 
-@MainActor private final class ManageViewStub: AssetManagementViewInput {
-    let controller = UIViewController()
+@MainActor private final class ManageViewStub: UIViewController, AssetManagementViewInput {
     var models: [AssetManagementViewModel] = []
     func didReceive(viewModel: AssetManagementViewModel) { models.append(viewModel) }
     func didReceive(viewModel: AssetManagementViewModel, on _: Int) { models.append(viewModel) }
@@ -244,14 +243,19 @@ private final class ManageRouterStub: AssetManagementRouterInput {
 
 private final class ManageRemoteStub: AccountInfoRemoteService {
     var requests: [AssetKey] = []
-    func fetchAccountInfos(for _: ChainModel, wallet _: MetaAccountModel) async throws -> [ChainAssetId: AccountInfo?] { [:] }
+    func fetchAccountInfos(for chain: ChainModel, wallet: MetaAccountModel) async throws -> [ChainAssetId: AccountInfo?] {
+        var result: [ChainAssetId: AccountInfo?] = [:]
+        for asset in chain.chainAssets { result[asset.chainAssetId] = .some(try await fetchAccountInfo(for: asset, wallet: wallet)) }
+        return result
+    }
+
     func fetchAccountInfo(for chainAsset: ChainAsset, wallet _: MetaAccountModel) async throws -> AccountInfo? {
         requests.append(chainAsset.assetKey)
         return AccountInfo(nonce: 0, consumers: 0, providers: 0, data: AccountData(free: 1, reserved: 0, frozen: 0, flags: 0))
     }
 }
 
-private final class ManageEventStub: EventCenterProtocolStub {
+private final class ManageEventStub: EventCenterProtocolStub, @unchecked Sendable {
     var notifications = 0
     override func notify(with _: EventProtocol) { notifications += 1 }
 }
