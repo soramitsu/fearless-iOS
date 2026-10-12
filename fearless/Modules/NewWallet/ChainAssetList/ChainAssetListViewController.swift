@@ -245,7 +245,7 @@ extension ChainAssetListViewController: ChainAssetListViewInput {
         guard viewModel != nil else {
             return
         }
-        rootView.tableView.setAndLayoutTableHeaderView(header: rootView.headerViewContainer)
+        rootView.setHeaderView()
     }
 
     func didReceive(viewModel: ChainAssetListViewModel) {
@@ -273,6 +273,17 @@ extension ChainAssetListViewController: ChainAssetListViewInput {
         rootView.footerButton.set(loading: false)
         rootView.exclusionsView.bind(captions: viewModel.exclusions)
         rootView.hiddenFundsNoticeView.bind(viewModel.hiddenFundsNotice)
+        rootView.emptyWalletView.bind(visible: viewModel.showsFundingCard, canReceive: viewModel.canReceive, canBuy: viewModel.canBuy, locale: locale)
+        let revision = presentationRevision
+        let walletId = viewModel.walletId
+        rootView.emptyWalletView.onReceive = { [weak self] in
+            guard let self, self.presentationRevision == revision, let walletId, self.presentationWalletId == walletId else { return }
+            self.output.didTapFunding(.receive, walletId: walletId)
+        }
+        rootView.emptyWalletView.onBuy = { [weak self] in
+            guard let self, self.presentationRevision == revision, let walletId, self.presentationWalletId == walletId else { return }
+            self.output.didTapFunding(.buy, walletId: walletId)
+        }
 
         switch viewModel.displayState {
         case let .defaultList(_, withAnimate):
@@ -309,6 +320,10 @@ extension ChainAssetListViewController: ChainAssetListViewInput {
 extension ChainAssetListViewController: Localizable {
     func applyLocalization() {
         rootView.locale = selectedLocale
+        if let viewModel {
+            rootView.emptyWalletView.bind(visible: viewModel.showsFundingCard, canReceive: viewModel.canReceive, canBuy: viewModel.canBuy, locale: locale)
+            rootView.setHeaderView()
+        }
     }
 }
 

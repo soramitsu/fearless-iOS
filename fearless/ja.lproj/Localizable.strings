@@ -1396,3 +1396,9 @@
 
 "manage_assets.reset_order" = "並び順をリセット";
 "manage_assets.reset_order_message" = "このウォレットの資産の並び順を初期設定に戻しますか？資産の表示設定は変わりません。";
+
+"portfolio.empty_ready" = "ウォレットの準備ができました";
+"portfolio.empty_fund" = "受け取る、または購入する資産とネットワークを選択してください。";
+"portfolio.buy" = "購入";
+"portfolio.buy_unavailable" = "これらのネットワークでは購入できません。トークンを受け取ることはできます。";
+"portfolio.funding_unavailable" = "トークンを受け取るには、対応ネットワークのアカウントを追加してください。ここでは購入できません。";

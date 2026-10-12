@@ -14,6 +14,7 @@ protocol ChainAssetListViewOutput: AnyObject {
     func didTapAction(actionType: SwipableCellButtonType, viewModel: ChainAccountBalanceCellViewModel)
     func didSelectLens(_ lens: PortfolioLens, walletId: String)
     func didTapTokenAction(actionType: SwipableCellButtonType, groupId: String, walletId: String)
+    func didTapFunding(_ action: PortfolioFundingAction, walletId: String)
     func didPullToRefresh()
     func didTapManageAsset()
     /// "N hidden assets not included · Manage" under the list.
@@ -67,6 +68,8 @@ protocol ChainAssetListRouterInput:
     AppUpdatePresentable,
     SheetAlertPresentable,
     PresentDismissable {
+    func showFundingOptions(from view: ControllerBackedProtocol?, title: String, options: [PortfolioFundingOption], locale: Locale)
+    func showPurchase(from view: ControllerBackedProtocol?, action: PurchaseAction)
     func showAssetNetworks(
         from view: ControllerBackedProtocol?,
         chainAsset: ChainAsset
@@ -122,3 +125,12 @@ protocol ChainAssetListModuleInput: AnyObject {
 }
 
 protocol ChainAssetListModuleOutput: AnyObject {}
+
+extension ChainAssetListViewOutput {
+    func didTapFunding(_: PortfolioFundingAction, walletId _: String) {}
+}
+
+extension ChainAssetListRouterInput {
+    func showFundingOptions(from _: ControllerBackedProtocol?, title _: String, options _: [PortfolioFundingOption], locale _: Locale) {}
+    func showPurchase(from _: ControllerBackedProtocol?, action _: PurchaseAction) {}
+}

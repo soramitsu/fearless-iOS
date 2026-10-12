@@ -131,6 +131,11 @@ final class ChainAssetListViewLayout: UIView {
     let exclusionsView = PortfolioExclusionsView()
     /// Above the list until answered: hidden assets from the previous version hold funds.
     let hiddenFundsNoticeView = PortfolioHiddenFundsNoticeView()
+    let emptyWalletView = PortfolioEmptyWalletView()
+    private let headerContainer = UIView()
+    private var headerNeedsSizing = true
+    private var headerWidth: CGFloat = 0
+    private var headerCategory: UIContentSizeCategory?
 
     // MARK: - Manage button
 
@@ -148,6 +153,21 @@ final class ChainAssetListViewLayout: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        containerView.layoutIfNeeded()
+        if tableView.tableHeaderView === headerContainer, tableView.bounds.width > 0,
+           headerNeedsSizing || headerWidth != tableView.bounds.width || headerCategory != traitCollection.preferredContentSizeCategory {
+            headerNeedsSizing = false
+            headerWidth = tableView.bounds.width
+            headerCategory = traitCollection.preferredContentSizeCategory
+            let height = ceil(headerContainer.systemLayoutSizeFitting(
+                CGSize(width: headerWidth, height: UIView.layoutFittingCompressedSize.height),
+                withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+            ).height)
+            headerContainer.frame.size = CGSize(width: headerWidth, height: height)
+            tableView.tableHeaderView = headerContainer
+            headerContainer.setNeedsLayout()
+            headerContainer.layoutIfNeeded()
+        }
         if tableView.tableFooterView != nil,
            footerSizingWidth != tableView.bounds.width || footerSizingCategory != traitCollection.preferredContentSizeCategory {
             setFooterView()
@@ -164,7 +184,14 @@ final class ChainAssetListViewLayout: UIView {
     }
 
     func setHeaderView() {
-        tableView.setAndLayoutTableHeaderView(header: headerViewContainer)
+        if headerViewContainer.superview !== headerContainer {
+            headerContainer.addSubview(headerViewContainer)
+            headerViewContainer.snp.remakeConstraints { $0.edges.equalToSuperview() }
+        }
+        headerContainer.frame.size.height = max(headerContainer.frame.height, 1)
+        tableView.tableHeaderView = headerContainer
+        headerNeedsSizing = true
+        setNeedsLayout()
     }
 
     func removeHeaderView() {
@@ -307,6 +334,9 @@ final class ChainAssetListViewLayout: UIView {
         hiddenFundsNoticeView.snp.makeConstraints { make in
             make.width.equalToSuperview().inset(UIConstants.bigOffset)
         }
+
+        headerViewContainer.addArrangedSubview(emptyWalletView)
+        emptyWalletView.snp.makeConstraints { $0.width.equalToSuperview().inset(UIConstants.bigOffset) }
 
         addSubview(containerView)
         containerView.snp.makeConstraints { make in

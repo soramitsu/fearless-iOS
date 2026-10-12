@@ -1360,3 +1360,9 @@
 
 "manage_assets.reset_order" = "重置排序";
 "manage_assets.reset_order_message" = "恢复此钱包的默认资产排序？资产显示设置将保持不变。";
+
+"portfolio.empty_ready" = "钱包已准备就绪";
+"portfolio.empty_fund" = "选择资产和网络以接收或购买代币。";
+"portfolio.buy" = "购买";
+"portfolio.buy_unavailable" = "这些网络暂不支持购买。您可以通过转账接收代币。";
+"portfolio.funding_unavailable" = "请添加受支持网络的账户以接收代币。此处暂不支持购买。";

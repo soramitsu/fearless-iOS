@@ -256,15 +256,120 @@ final class TokenLensViewControllerTests: XCTestCase {
         XCTAssertEqual(PortfolioStrings.text("ux.expanded", locale: Locale(identifier: "pt-PT")), "Expandido")
     }
 
-    private func fixture(single: Bool = false) throws -> (ChainAssetListViewModel, MetaAccountModel) {
+    @MainActor
+    func testEmptyFundingCardFitsLocalizedCompactWindowsAndRejectsStaleActions() throws {
+        for localeId in ["en", "ru", "ja"] {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let output = TokenLensOutputSpy()
+                let localization = LocalizationManager(localization: localeId)
+                let controller = ChainAssetListViewController(bannersViewController: nil, output: output, keyboardAdoptable: false, localizationManager: localization)
+                let wrapper = UIViewController()
+                wrapper.addChild(controller)
+                wrapper.view.addSubview(controller.view)
+                controller.view.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+                controller.didMove(toParent: wrapper)
+                wrapper.setOverrideTraitCollection(UITraitCollection(preferredContentSizeCategory: category), forChild: controller)
+                let window = try host(wrapper)
+                defer { window.isHidden = true }
+                var (model, _) = try fixture(empty: true)
+                XCTAssertTrue(model.isWalletEmpty)
+                model.showsFundingCard = true
+                model.canReceive = true
+                model.canBuy = true
+                controller.didReceive(viewModel: model)
+                controller.view.layoutIfNeeded()
+                let card = controller.rootView.emptyWalletView
+                let table = controller.rootView.tableView
+                XCTAssertFalse(card.isHidden)
+                XCTAssertGreaterThan(card.bounds.height, 44)
+                XCTAssertEqual(card.titleLabel.text, PortfolioStrings.text("portfolio.empty_ready", locale: Locale(identifier: localeId)))
+                for label in [card.titleLabel, card.messageLabel] {
+                    let expected = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height
+                    XCTAssertGreaterThanOrEqual(label.bounds.height + 1, expected)
+                    XCTAssertEqual(label.font.pointSize, UIFont.preferredFont(forTextStyle: label === card.titleLabel ? .title2 : .body, compatibleWith: label.traitCollection).pointSize, accuracy: 0.5)
+                }
+                let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) })
+                attachment.name = "empty-wallet-320x568-\(localeId)-\(category.rawValue)"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+                let stale = card.onReceive
+                for (action, button) in [(PortfolioFundingAction.receive, card.receiveButton), (.buy, card.buyButton)] {
+                    table.scrollRectToVisible(button.convert(button.bounds, to: table), animated: false)
+                    controller.view.layoutIfNeeded()
+                    let label = try XCTUnwrap(button.titleLabel)
+                    XCTAssertTrue(button.bounds.insetBy(dx: -1, dy: -1).contains(label.convert(label.bounds, to: button)))
+                    XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
+                    let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: window)
+                    let hit = try XCTUnwrap(window.hitTest(point, with: nil))
+                    XCTAssertTrue(hit === button || hit.isDescendant(of: button))
+                    button.sendActions(for: .touchUpInside)
+                    XCTAssertEqual(output.fundingActions.last?.0, action)
+                    XCTAssertEqual(output.fundingActions.last?.1, model.walletId)
+                    if category.isAccessibilityCategory {
+                        let actions = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) })
+                        actions.name = "empty-wallet-320x568-\(localeId)-\(action)-maximum-text"
+                        actions.lifetime = .keepAlways
+                        add(actions)
+                    }
+                }
+                var other = model
+                other.walletId = "other"
+                controller.didReceive(viewModel: other)
+                controller.didReceive(viewModel: model)
+                stale?()
+                XCTAssertEqual(output.fundingActions.count, 2)
+                model.canBuy = false
+                controller.didReceive(viewModel: model)
+                XCTAssertFalse(card.buyButton.isEnabled)
+                XCTAssertFalse(card.unavailableLabel.isHidden)
+                card.buyButton.sendActions(for: .touchUpInside)
+                XCTAssertEqual(output.fundingActions.count, 2)
+            }
+        }
+    }
+
+    @MainActor
+    func testNativeFundingPickerSearchSelectsExactClosureAfterDismissalAndCancelDoesNothing() async throws {
+        let output = TokenLensOutputSpy()
+        let hostController = ChainAssetListViewController(bannersViewController: nil, output: output, keyboardAdoptable: false, localizationManager: LocalizationManager.shared)
+        let window = try host(hostController)
+        defer { window.isHidden = true }
+        var selected: [Int] = []
+        let options = (0..<3).map { index in PortfolioFundingOption(title: "TOKEN · Same network", subtitle: "Exact asset \(index)", select: { selected.append(index) }) }
+        let router = ChainAssetListRouter()
+        router.showFundingOptions(from: hostController, title: "Choose a network", options: options, locale: Locale(identifier: "en"))
+        for _ in 0..<200 where hostController.presentedViewController?.transitionCoordinator != nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        let nav = try XCTUnwrap(hostController.presentedViewController as? UINavigationController)
+        let picker = try XCTUnwrap(nav.topViewController as? PortfolioFundingPickerViewController)
+        let search = try XCTUnwrap(picker.navigationItem.searchController)
+        search.searchBar.text = "asset 2"
+        picker.updateSearchResults(for: search)
+        XCTAssertEqual(picker.tableView(picker.tableView, numberOfRowsInSection: 0), 1)
+        picker.tableView(picker.tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+        picker.tableView(picker.tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+        for _ in 0..<200 where selected.isEmpty { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(selected, [2])
+        XCTAssertNil(hostController.presentedViewController)
+        router.showFundingOptions(from: hostController, title: "Choose a network", options: options, locale: Locale(identifier: "en"))
+        for _ in 0..<200 where hostController.presentedViewController?.transitionCoordinator != nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        let reopened = try XCTUnwrap((hostController.presentedViewController as? UINavigationController)?.topViewController as? PortfolioFundingPickerViewController)
+        let close = try XCTUnwrap(reopened.navigationItem.leftBarButtonItem)
+        UIApplication.shared.sendAction(try XCTUnwrap(close.action), to: close.target, from: close, for: nil)
+        for _ in 0..<200 where hostController.presentedViewController != nil { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertNil(hostController.presentedViewController)
+        XCTAssertEqual(selected, [2])
+    }
+
+    private func fixture(single: Bool = false, empty: Bool = false) throws -> (ChainAssetListViewModel, MetaAccountModel) {
         var assets = try SendNetworkFixture.assets().filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }.sorted { $0.chain.name < $1.chain.name }
         XCTAssertEqual(assets.count, 3)
+        if empty { assets = try SendNetworkFixture.assets().filter { $0.asset.isUtility && !PortfolioTestnetChainList.bundled.isTestnet($0.chain) } }
         if single { assets = Array(assets.prefix(1)) }
         let wallet = AccountGenerator.generateMetaAccount()
         var infos: [ChainAssetKey: AccountInfo?] = [:]
-        for asset in assets.prefix(2) {
+        for asset in assets.prefix(empty ? assets.count : 2) {
             let account = try XCTUnwrap(wallet.fetch(for: asset.chain.accountRequest()))
-            infos[asset.uniqueKey(accountId: account.accountId)] = AccountInfo(nonce: 0, consumers: 0, providers: 0, data: AccountData(free: 1_000_000, reserved: 0, frozen: 0, flags: 0))
+            infos[asset.uniqueKey(accountId: account.accountId)] = AccountInfo(nonce: 0, consumers: 0, providers: 0, data: AccountData(free: empty ? 0 : 1_000_000, reserved: 0, frozen: 0, flags: 0))
         }
         let factory = ChainAssetListViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
         return (factory.buildViewModel(wallet: wallet, chainAssets: assets, locale: Locale(identifier: "en"), accountInfos: infos, chainsWithIssue: [], shouldRunManageAssetAnimate: false, displayType: .assetChains, chainSettings: [], networkFilter: nil, search: nil), wallet)
@@ -315,6 +420,8 @@ final class TokenLensViewControllerTests: XCTestCase {
 }
 
 private final class TokenLensOutputSpy: ChainAssetListViewOutput {
+    var fundingActions: [(PortfolioFundingAction, String)] = []
+    func didTapFunding(_ action: PortfolioFundingAction, walletId: String) { fundingActions.append((action, walletId)) }
     var selectedAssets: [AssetKey] = []
     var lenses: [PortfolioLens] = []
     var groupActions: [SwipableCellButtonType] = []

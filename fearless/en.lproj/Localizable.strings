@@ -1409,3 +1409,9 @@ belongs to the right network";
 
 "manage_assets.reset_order" = "Reset order";
 "manage_assets.reset_order_message" = "Restore the default asset order for this wallet? Your asset visibility choices will stay the same.";
+
+"portfolio.empty_ready" = "Your wallet is ready";
+"portfolio.empty_fund" = "Choose an asset and network to receive or buy tokens.";
+"portfolio.buy" = "Buy";
+"portfolio.buy_unavailable" = "Buying is unavailable for these networks. You can receive tokens instead.";
+"portfolio.funding_unavailable" = "Add an account for a supported network to receive tokens. Buying is unavailable here.";

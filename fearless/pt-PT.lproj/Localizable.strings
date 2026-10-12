@@ -1324,3 +1324,9 @@ pertence à rede certa";
 
 "manage_assets.reset_order" = "Repor ordem";
 "manage_assets.reset_order_message" = "Repor a ordem predefinida dos ativos desta carteira? As opções de visibilidade dos ativos serão mantidas.";
+
+"portfolio.empty_ready" = "A sua carteira está pronta";
+"portfolio.empty_fund" = "Escolha um ativo e uma rede para receber ou comprar tokens.";
+"portfolio.buy" = "Comprar";
+"portfolio.buy_unavailable" = "A compra não está disponível nestas redes. Pode receber tokens por transferência.";
+"portfolio.funding_unavailable" = "Adicione uma conta numa rede compatível para receber tokens. A compra não está disponível aqui.";

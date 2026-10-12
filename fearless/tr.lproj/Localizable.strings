@@ -1361,3 +1361,9 @@ ait olduğundan emin olun.";
 
 "manage_assets.reset_order" = "Sıralamayı sıfırla";
 "manage_assets.reset_order_message" = "Bu cüzdan için varsayılan varlık sıralaması geri yüklensin mi? Varlık görünürlüğü tercihleriniz aynı kalacak.";
+
+"portfolio.empty_ready" = "Cüzdanınız hazır";
+"portfolio.empty_fund" = "Token almak veya satın almak için varlık ve ağ seçin.";
+"portfolio.buy" = "Satın al";
+"portfolio.buy_unavailable" = "Bu ağlarda satın alma kullanılamıyor. Transfer yoluyla token alabilirsiniz.";
+"portfolio.funding_unavailable" = "Token almak için desteklenen bir ağda hesap ekleyin. Burada satın alma kullanılamıyor.";

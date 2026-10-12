@@ -2355,6 +2355,84 @@ final class ChainAssetListTests: XCTestCase {
     }
 
     @MainActor
+    func testEmptyFundingCardWaitsForBalancesAndNeverCallsHiddenFundsEmpty() throws {
+        let asset = makeChainAsset(chain: makeChain(name: "Funding network", rank: 1), id: "native", symbol: "TOKEN", isUtility: true, isNative: true)
+        let wallet = AccountGenerator.generateMetaAccount()
+        let presenter = ChainAssetListPresenter(interactor: ChainAssetListInteractorInputSpy(), router: ChainAssetListRouterSpy(), localizationManager: LocalizationManager.shared, wallet: wallet, viewModelFactory: makeFactory())
+        let view = PortfolioViewSpy()
+        presenter.didLoad(view: view)
+        presenter.didReceiveChainAssets(result: .success([asset]))
+        drainPortfolioDeliveries()
+        XCTAssertEqual(view.models.last?.showsFundingCard, false)
+        presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: .zero)), for: asset)
+        drainPortfolioDeliveries()
+        XCTAssertEqual(view.models.last?.showsFundingCard, true)
+        XCTAssertEqual(view.models.last?.canReceive, true)
+        XCTAssertEqual(view.models.last?.canBuy, false)
+        AssetVisibilityPreferenceStore.setPreference(.hidden, walletId: wallet.metaId, assetKey: asset.assetKey)
+        defer { AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: asset.assetKey) }
+        presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 1)), for: asset)
+        drainPortfolioDeliveries()
+        XCTAssertEqual(view.models.last?.showsFundingCard, false)
+        XCTAssertEqual(view.models.last?.isWalletEmpty, false)
+    }
+
+    @MainActor
+    func testEmptyFundingUsesExactNetworkAndRejectsWalletReturnAndNewDeposit() throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let first = makeChainAsset(chain: makeChain(name: "Same network", rank: 1), id: "token-a", symbol: "TOKEN", isUtility: true)
+        let second = makeChainAsset(chain: makeChain(name: "Same network", rank: 1), id: "token-b", symbol: "TOKEN", isUtility: true)
+        let assets = [first, second]
+        let router = ChainAssetListRouterSpy(), view = PortfolioViewSpy()
+        let presenter = ChainAssetListPresenter(interactor: ChainAssetListInteractorInputSpy(), router: router, localizationManager: LocalizationManager.shared, wallet: wallet, viewModelFactory: makeFactory())
+        presenter.didLoad(view: view)
+        func load() {
+            presenter.didReceiveChainAssets(result: .success(assets))
+            assets.forEach { presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: .zero)), for: $0) }
+            drainPortfolioDeliveries()
+        }
+        load()
+        presenter.didTapFunding(.receive, walletId: wallet.metaId)
+        let options = try XCTUnwrap(router.fundingOptions.last)
+        let sorted = PortfolioFundingPolicy.candidates(assets, wallet: wallet, action: .receive)
+        options[1].select()
+        XCTAssertEqual(router.receivedAssets, [sorted[1].assetKey])
+        presenter.handleWalletChanged(wallet: AccountGenerator.generateMetaAccount())
+        presenter.handleWalletChanged(wallet: wallet)
+        load()
+        options[0].select()
+        XCTAssertEqual(router.receivedAssets.count, 1, "A→B→A cannot revive a pending funding selection")
+        presenter.didTapFunding(.receive, walletId: wallet.metaId)
+        let depositStale = try XCTUnwrap(router.fundingOptions.last?.first)
+        presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 100)), for: first)
+        drainPortfolioDeliveries()
+        depositStale.select()
+        XCTAssertEqual(router.receivedAssets.count, 1)
+    }
+
+    func testPurchasePolicyRequiresExactPolkadotAssetAndExplicitProviders() throws {
+        let assets = try SendNetworkFixture.assets()
+        let dot = try XCTUnwrap(assets.first(where: { PortfolioFundingPolicy.supportsPurchase($0) }))
+        let wallet = AccountGenerator.generateMetaAccount()
+        XCTAssertTrue(PortfolioFundingPolicy.supportsPurchase(dot))
+        for other in assets where other.assetKey != dot.assetKey {
+            XCTAssertFalse(PortfolioFundingPolicy.supportsPurchase(other))
+            XCTAssertTrue(PortfolioFundingPolicy.purchaseActions(for: other, wallet: wallet).isEmpty)
+        }
+        let counterfeit = makeChainAsset(chain: makeChain(name: dot.chain.name), id: dot.asset.id, symbol: "DOT", isUtility: true)
+        XCTAssertFalse(PortfolioFundingPolicy.supportsPurchase(counterfeit))
+        let actions = PortfolioFundingPolicy.purchaseActions(for: dot, wallet: wallet)
+        if dot.asset.purchaseProviders?.isEmpty == false {
+            XCTAssertFalse(actions.isEmpty)
+            XCTAssertTrue(actions.allSatisfy { ["Moonpay", "Ramp"].contains($0.title) })
+            for action in actions {
+                let query = try XCTUnwrap(URLComponents(url: action.url, resolvingAgainstBaseURL: false)?.queryItems)
+                XCTAssertTrue(query.contains { ["walletAddress", "userAddress"].contains($0.name) && $0.value == PortfolioFundingPolicy.address(for: dot, wallet: wallet) })
+            }
+        } else { XCTAssertTrue(actions.isEmpty) }
+    }
+
+    @MainActor
     func testSharedAssetPickerKeepsExactIdentityWhenSymbolsAndNetworkNamesCollide() async throws {
         let wallet = AccountGenerator.generateMetaAccount()
         let firstChain = makeChain(name: "Same network", chainId: "picker-first")
@@ -2621,6 +2699,11 @@ private final class ChainAssetListInteractorInputSpy: ChainAssetListInteractorIn
 }
 
 private final class ChainAssetListRouterSpy: ChainAssetListRouterInput {
+    var fundingOptions: [[PortfolioFundingOption]] = []
+    var purchases: [PurchaseAction] = []
+    func showFundingOptions(from _: ControllerBackedProtocol?, title _: String, options: [PortfolioFundingOption], locale _: Locale) { fundingOptions.append(options) }
+    func showPurchase(from _: ControllerBackedProtocol?, action: PurchaseAction) { purchases.append(action) }
+
     private(set) var sentAssets: [AssetKey] = []
     private(set) var receivedAssets: [AssetKey] = []
     private(set) var presentedSetupViewModels: [SheetAlertPresentableViewModel] = []

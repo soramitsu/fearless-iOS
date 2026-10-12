@@ -1,7 +1,21 @@
-import Foundation
+import UIKit
 import SSFModels
 
 final class ChainAssetListRouter: ChainAssetListRouterInput {
+    func showFundingOptions(from view: ControllerBackedProtocol?, title: String, options: [PortfolioFundingOption], locale: Locale) {
+        guard let controller = view?.controller, controller.presentedViewController == nil, !options.isEmpty else { return }
+        let picker = PortfolioFundingPickerViewController(title: title, options: options, locale: locale)
+        let navigation = UINavigationController(rootViewController: picker)
+        navigation.modalPresentationStyle = .fullScreen
+        controller.present(navigation, animated: true)
+    }
+
+    func showPurchase(from view: ControllerBackedProtocol?, action: PurchaseAction) {
+        guard let controller = view?.controller, controller.presentedViewController == nil,
+              let purchase = PurchaseViewFactory.createView(for: action) else { return }
+        controller.present(FearlessNavigationController(rootViewController: purchase.controller), animated: true)
+    }
+
     func showAssetNetworks(
         from view: ControllerBackedProtocol?,
         chainAsset: ChainAsset
