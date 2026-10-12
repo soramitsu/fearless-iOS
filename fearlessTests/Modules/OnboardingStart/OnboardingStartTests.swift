@@ -48,7 +48,7 @@ final class OnboardingStartTests: XCTestCase {
                     if let controller = fixture.controller as? OnboardingMainViewController {
                         XCTAssertNotNil(controller.navigationItem.rightBarButtonItem)
                         XCTAssertEqual(controller.navigationItem.rightBarButtonItem?.action, NSSelectorFromString("showRecoveryData"))
-                        XCTAssertEqual(controller.navigationItem.rightBarButtonItem?.title, RecoveryText.string("previous_data"))
+                        XCTAssertEqual(controller.navigationItem.rightBarButtonItem?.title, RecoveryText.string("previous_data", locale: language))
                         XCTAssertTrue(fixture.view.preinstalledButton.isHidden)
                         for button in buttons(fixture.view) {
                             try tap(button, in: fixture)
@@ -226,6 +226,8 @@ final class OnboardingStartTests: XCTestCase {
         XCTAssertLessThanOrEqual(view.titleLabel.frame.maxY, view.bodyLabel.frame.minY)
         XCTAssertLessThanOrEqual(view.bodyLabel.frame.maxY, view.primaryButton.frame.minY)
         for button in buttons(view) {
+            let role: FWFontStyle = button === view.termsButton || button === view.privacyButton ? .bodyS : .labelL
+            XCTAssertEqual(button.label.font.pointSize, UIFont.fw(role, locale: view.locale, compatibleWith: view.traitCollection).pointSize, accuracy: 0.01)
             XCTAssertGreaterThanOrEqual(button.bounds.height, 48)
             XCTAssertEqual(button.accessibilityLabel, button.label.text)
             XCTAssertTrue(button.isAccessibilityElement)
