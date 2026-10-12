@@ -419,6 +419,7 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
     private final class KeyboardProbe {
         private var tokens: [NSObjectProtocol] = []
         private var pending = false
+        private var hasShown = false
         private var latest = Date()
         private(set) var observations: [String] = []
 
@@ -433,6 +434,7 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
                             .addObserver(forName: name, object: nil, queue: .main) { [weak self] event in
                                 self?.latest = Date()
                                 self?.pending = event.name.rawValue.contains("Will")
+                                if event.name == UIResponder.keyboardDidShowNotification { self?.hasShown = true }
                                 self?.observations
                                     .append(
                                         "time=\(Date().timeIntervalSince1970); name=\(event.name.rawValue); frame=\(String(describing: event.userInfo?[UIResponder.keyboardFrameEndUserInfoKey]))"
@@ -442,7 +444,7 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
             }
         }
 
-        var isIdle: Bool { !pending && Date().timeIntervalSince(latest) >= 0.25 }
+        var isIdle: Bool { hasShown && !pending && Date().timeIntervalSince(latest) >= 0.25 }
         func close() { tokens.forEach { NotificationCenter.default.removeObserver($0) }; tokens = [] }
     }
 
