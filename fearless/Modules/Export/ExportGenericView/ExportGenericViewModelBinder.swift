@@ -18,7 +18,8 @@ final class ExportGenericViewModelBinder: ExportGenericViewModelBinding {
         detailsView.title = stringViewModel.option.titleForLocale(locale, ethereumBased: stringViewModel.ethereumBased)
         detailsView.subtitle = stringViewModel.data
         if FWAppearance.exportGenericRestyled {
-            detailsView.configureWrapping(locale: locale, compatibleWith: .current)
+            // JSON keeps its bounded preview; wrapping captions must not turn a large file into an unbounded row.
+            detailsView.configureWrapping(locale: locale, compatibleWith: .current, subtitleLines: 1)
         }
 
         return detailsView

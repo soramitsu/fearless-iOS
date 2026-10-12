@@ -281,7 +281,8 @@ final class ExportGenericPresentationTests: XCTestCase {
         $0 == 12 ? "publicwordwithanintentionallylongunbrokenpresentationfixture" : "publicword\($0)"
     }
 
-    private nonisolated static let publicData = "PUBLIC-DISPLAY-FIXTURE-" + String(repeating: "0123456789abcdef", count: 8)
+    private nonisolated static let publicData = "PUBLIC-DISPLAY-FIXTURE-" +
+        String(repeating: "0123456789abcdef", count: 8)
 
     private final class Presenter: ExportGenericPresenterProtocol {
         weak var view: ExportGenericViewProtocol?
@@ -351,15 +352,17 @@ final class ExportGenericPresentationTests: XCTestCase {
                         XCTAssertEqual(presenter.setups, 1)
                         let details = descendants(controller.view).compactMap { $0 as? DetailsTriangularedView }
                         let source = try XCTUnwrap(details.first)
-                        XCTAssertEqual(
-                            source.subtitleLabel?.font.pointSize,
-                            UIFont.fw(
-                                .bodyL,
-                                locale: localization.selectedLocale,
-                                compatibleWith: controller.traitCollection
-                            ).pointSize
-                        )
-                        assertLabelsFit(source)
+                        if FWAppearance.exportGenericRestyled {
+                            XCTAssertEqual(
+                                source.subtitleLabel?.font.pointSize,
+                                UIFont.fw(
+                                    .bodyL,
+                                    locale: localization.selectedLocale,
+                                    compatibleWith: controller.traitCollection
+                                ).pointSize
+                            )
+                            assertDetailsFit(source)
+                        }
                         if option == .mnemonic {
                             let mnemonic = try XCTUnwrap(
                                 descendants(controller.view)
@@ -372,15 +375,17 @@ final class ExportGenericPresentationTests: XCTestCase {
                             let words = wordLabels(mnemonic)
                             XCTAssertEqual(words.count, Self.words.count)
                             XCTAssertEqual(Set(words.compactMap(\.text)), Set(Self.words))
-                            XCTAssertEqual(
-                                mnemonic.contentView.wordFontInColumn.pointSize,
-                                UIFont.fw(
-                                    .phraseWord,
-                                    locale: localization.selectedLocale,
-                                    compatibleWith: controller.traitCollection
-                                ).pointSize
-                            )
-                            for word in words { assertHorizontallyContained(word, in: mnemonic) }
+                            if FWAppearance.exportGenericRestyled {
+                                XCTAssertEqual(
+                                    mnemonic.contentView.wordFontInColumn.pointSize,
+                                    UIFont.fw(
+                                        .phraseWord,
+                                        locale: localization.selectedLocale,
+                                        compatibleWith: controller.traitCollection
+                                    ).pointSize
+                                )
+                                assertMnemonicFit(mnemonic)
+                            }
                             await reveal(try XCTUnwrap(words.last), in: window)
                             capture(window, name: name + "-last-word")
                         } else if option == .seed {
@@ -388,19 +393,31 @@ final class ExportGenericPresentationTests: XCTestCase {
                             XCTAssertEqual(values.count, 2)
                             for value in values {
                                 XCTAssertEqual(value.subtitleLabel.text, Self.publicData)
-                                assertLabelsFit(value)
-                                if category
-                                    .isAccessibilityCategory {
-                                    XCTAssertGreaterThan(value.subtitleLabel.font.pointSize, 20)
+                                if FWAppearance.exportGenericRestyled {
+                                    assertLabelsFit(value)
+                                    XCTAssertLessThanOrEqual(
+                                        value.titleLabel.frame.maxY,
+                                        value.subtitleLabel.frame.minY
+                                    )
+                                    if category.isAccessibilityCategory {
+                                        XCTAssertGreaterThan(value.subtitleLabel.font.pointSize, 20)
+                                    }
                                 }
                             }
                             await reveal(try XCTUnwrap(values.last), in: window)
                             capture(window, name: name + "-last-value")
+                        } else if FWAppearance.exportGenericRestyled {
+                            for value in details.dropFirst() {
+                                XCTAssertEqual(value.subtitle, Self.publicData)
+                                XCTAssertEqual(value.subtitleLabel?.numberOfLines, 1)
+                                XCTAssertEqual(value.subtitleLabel?.lineBreakMode, .byTruncatingMiddle)
+                                assertDetailsFit(value)
+                            }
                         }
                         for (index, action) in actionButtons(controller).enumerated() {
                             await reveal(action, in: window)
                             capture(window, name: name + "-action-\(index)")
-                            assertLabelsFit(action)
+                            if FWAppearance.exportGenericRestyled { assertLabelsFit(action) }
                             assertHit(action, in: window)
                         }
                     }
@@ -431,6 +448,7 @@ final class ExportGenericPresentationTests: XCTestCase {
     }
 
     func testExportGenericLiveLocaleTypeWidthAndAdvanced() async throws {
+        try XCTSkipUnless(FWAppearance.exportGenericRestyled)
         let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
         let (controller, presenter) = makeController(option: .mnemonic, localization: localization, single: true)
         let window = try show(controller, category: .large)
@@ -459,21 +477,146 @@ final class ExportGenericPresentationTests: XCTestCase {
         for width in [CGFloat(640), 320] {
             window.frame.size.width = width
             await settle(window)
-            for word in wordLabels(mnemonic) {
-                assertHorizontallyContained(word, in: mnemonic)
-                let frame = word.convert(word.bounds, to: mnemonic)
-                XCTAssertGreaterThanOrEqual(frame.minY, mnemonic.titleLabel.frame.maxY)
-                XCTAssertLessThanOrEqual(frame.maxY, mnemonic.bounds.height + 0.5)
-            }
+            assertMnemonicFit(mnemonic)
             await reveal(try XCTUnwrap(wordLabels(mnemonic).last), in: window)
             capture(window, name: "live-ja-AX5-width-\(Int(width))")
         }
         XCTAssertEqual(Set(wordLabels(mnemonic).compactMap(\.text)), Set(Self.words))
+        let details = descendants(controller.view).compactMap { $0 as? DetailsTriangularedView }
+        for (index, detail) in details.enumerated() {
+            assertDetailsFit(detail)
+            await reveal(detail, in: window)
+            capture(window, name: "live-ja-AX5-detail-\(index)")
+        }
+        await activate(expansion, in: window)
+        XCTAssertFalse(expansion.isActivated)
+        await activate(expansion, in: window)
+        XCTAssertTrue(expansion.isActivated)
+        assertMnemonicFit(mnemonic)
         let action = try XCTUnwrap(actionButtons(controller).first)
         await activate(action, in: window)
         XCTAssertEqual(presenter.main, 1)
         XCTAssertEqual(presenter.setups, 1)
         capture(window, name: "live-ja-AX5-action")
+    }
+
+    func testExportGenericLiveBoldTextAndRepeatedRefresh() async throws {
+        try XCTSkipUnless(FWAppearance.exportGenericRestyled)
+        for option in [ExportOption.mnemonic, .seed, .keystore] {
+            let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+            let (controller, presenter) = makeController(option: option, localization: localization)
+            let window = try show(controller, category: .accessibilityExtraExtraExtraLarge)
+            defer { close(window) }
+            if #available(iOS 17.0, *) { window.traitOverrides.legibilityWeight = .regular }
+            await settle(window)
+            let source = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? DetailsTriangularedView }.first)
+            let regular = try XCTUnwrap(source.subtitleLabel?.font)
+            let count = actionButtons(controller).count
+            if #available(iOS 17.0, *) { window.traitOverrides.legibilityWeight = .bold }
+            await settle(window)
+            let bold = try XCTUnwrap(source.subtitleLabel?.font)
+            XCTAssertGreaterThan(fontWeight(bold), fontWeight(regular))
+            XCTAssertEqual(bold.pointSize, regular.pointSize)
+            assertDetailsFit(source)
+            if let mnemonic = descendants(controller.view).compactMap({ $0 as? TitledMnemonicView }).first {
+                assertMnemonicFit(mnemonic)
+            }
+            await reveal(source, in: window)
+            capture(window, name: "bold-\(option)")
+            if #available(iOS 17.0, *) { window.traitOverrides.legibilityWeight = .regular }
+            await settle(window)
+            XCTAssertEqual(source.subtitleLabel?.font.fontName, regular.fontName)
+            XCTAssertEqual(source.subtitleLabel?.font.pointSize, regular.pointSize)
+            for _ in 0 ..< 3 { controller.applyLocalization(); await settle(window) }
+            XCTAssertEqual(actionButtons(controller).count, count)
+            XCTAssertEqual(presenter.setups, 1)
+            for action in actionButtons(controller) { await reveal(action, in: window); assertHit(action, in: window) }
+        }
+    }
+
+    func testExportGenericRebindingWordCountsAndBoundedJSONPreview() async throws {
+        try XCTSkipUnless(FWAppearance.exportGenericRestyled)
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let (controller, presenter) = makeController(option: .mnemonic, localization: localization)
+        let window = try show(controller, category: .accessibilityExtraExtraExtraLarge)
+        defer { close(window) }
+        await settle(window)
+        for count in [24, 12] {
+            let words = (1 ... count).map { "publicword\($0)" }
+            let model = ExportMnemonicViewModel(
+                option: .mnemonic,
+                chain: nil,
+                cryptoType: .sr25519,
+                derivationPath: "public-path",
+                mnemonic: words,
+                ethereumBased: false
+            )
+            controller
+                .set(viewModel: MultiExportViewModel(
+                    viewModels: [model, model],
+                    option: .mnemonic,
+                    flow: presenter.flow
+                ))
+            await settle(window)
+            let views = descendants(controller.view).compactMap { $0 as? TitledMnemonicView }
+            XCTAssertEqual(views.count, 1)
+            let mnemonic = try XCTUnwrap(views.first)
+            XCTAssertEqual(wordLabels(mnemonic).count, count)
+            XCTAssertEqual(Set(wordLabels(mnemonic).compactMap(\.text)), Set(words))
+            assertMnemonicFit(mnemonic)
+            await reveal(try XCTUnwrap(wordLabels(mnemonic).last), in: window)
+            capture(window, name: "rebind-\(count)-words")
+        }
+        close(window)
+        let (jsonController, jsonPresenter) = makeController(option: .keystore, localization: localization)
+        let jsonWindow = try show(jsonController, category: .accessibilityExtraExtraExtraLarge)
+        defer { close(jsonWindow) }
+        await settle(jsonWindow)
+        let data = String(repeating: Self.publicData, count: 40)
+        let models = [false, true].map { ethereum in
+            ExportStringViewModel(
+                option: .keystore,
+                chain: nil,
+                cryptoType: .sr25519,
+                derivationPath: nil,
+                data: data,
+                ethereumBased: ethereum
+            )
+        }
+        jsonController
+            .set(viewModel: MultiExportViewModel(viewModels: models, option: .keystore, flow: jsonPresenter.flow))
+        await settle(jsonWindow)
+        XCTAssertEqual(actionButtons(jsonController).count, 3)
+        let value = try XCTUnwrap(descendants(jsonController.view).compactMap { $0 as? DetailsTriangularedView }.last)
+        XCTAssertEqual(value.subtitle, data)
+        XCTAssertEqual(value.subtitleLabel?.numberOfLines, 1)
+        XCTAssertEqual(value.subtitleLabel?.lineBreakMode, .byTruncatingMiddle)
+        XCTAssertLessThan(value.bounds.height, 500)
+        assertDetailsFit(value)
+        await reveal(value, in: jsonWindow)
+        capture(jsonWindow, name: "large-public-JSON-bounded-preview")
+    }
+
+    private func fontWeight(_ font: UIFont) -> CGFloat {
+        let traits = font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+        return (traits?[.weight] as? NSNumber).map { CGFloat(truncating: $0) } ?? 0
+    }
+
+    private func assertDetailsFit(_ view: DetailsTriangularedView, file: StaticString = #filePath, line: UInt = #line) {
+        assertLabelsFit(view, file: file, line: line)
+        if let subtitle = view.subtitleLabel {
+            XCTAssertLessThanOrEqual(view.titleLabel.frame.maxY, subtitle.frame.minY, file: file, line: line)
+            XCTAssertLessThanOrEqual(subtitle.frame.maxY, view.bounds.height + 0.5, file: file, line: line)
+        }
+    }
+
+    private func assertMnemonicFit(_ view: TitledMnemonicView, file: StaticString = #filePath, line: UInt = #line) {
+        for word in wordLabels(view) {
+            assertHorizontallyContained(word, in: view, file: file, line: line)
+            let frame = word.convert(word.bounds, to: view)
+            XCTAssertGreaterThanOrEqual(frame.minY, view.titleLabel.frame.maxY, file: file, line: line)
+            XCTAssertLessThanOrEqual(frame.maxY, view.bounds.height + 0.5, file: file, line: line)
+        }
     }
 
     private func makeController(option: ExportOption, localization: LocalizationManager, single: Bool = false)
@@ -602,7 +745,7 @@ final class ExportGenericPresentationTests: XCTestCase {
         let image = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
         })
-        image.name = "export-generic-baseline-" + name
+        image.name = "export-generic-" + (FWAppearance.exportGenericRestyled ? "adaptive-" : "rollback-") + name
         image.lifetime = .keepAlways
         add(image)
         let text = descendants(window).compactMap { view -> String? in

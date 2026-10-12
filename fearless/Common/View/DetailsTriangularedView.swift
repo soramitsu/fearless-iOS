@@ -42,9 +42,10 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
     private var lazyIconView: UIImageView?
     private var lazyActionView: UIImageView?
     private var wrappingHeight: NSLayoutConstraint?
+    private var wrappingSubtitleLines = 0
 
     /// Opt in the export presentation rows without changing other detail controls.
-    func configureWrapping(locale: Locale, compatibleWith traits: UITraitCollection) {
+    func configureWrapping(locale: Locale, compatibleWith traits: UITraitCollection, subtitleLines: Int? = nil) {
         if wrappingHeight == nil {
             NSLayoutConstraint.deactivate(constraints.filter {
                 $0.firstItem === self && $0.firstAttribute == .height && $0.secondItem == nil
@@ -54,8 +55,9 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
         }
         titleLabel.numberOfLines = 0
         titleLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traits)
-        subtitleLabel?.numberOfLines = 0
-        subtitleLabel?.lineBreakMode = .byCharWrapping
+        if let subtitleLines = subtitleLines { wrappingSubtitleLines = subtitleLines }
+        subtitleLabel?.numberOfLines = wrappingSubtitleLines
+        subtitleLabel?.lineBreakMode = wrappingSubtitleLines == 1 ? .byTruncatingMiddle : .byWordWrapping
         subtitleLabel?.font = .fw(.bodyL, locale: locale, compatibleWith: traits)
         setNeedsLayout()
     }
