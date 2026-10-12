@@ -2,6 +2,12 @@
 
 This document mirrors the structure used in the Android repository’s roadmap and adapts it for iOS. The authoritative product roadmap and delivery plans are maintained in Aha! and on the public dev board.
 
+## Native design foundations — qualification pending
+
+I-A2 replaces registered effects, glass, chrome, glow, neumorphic and font placeholders with paint-only helpers. Automatic follows accessibility and low-power signals; Lite/Reduced are persisted ordinary UI preferences. Calm and High Contrast suppress translucent paint and glow. New number styles use scaled SF Pro tabular digits, with locale-safe title/HUD fallback and optional future Sora 2/JetBrains Mono names.
+
+Focused unit tests and real-window galleries are being qualified on iOS 27 and 18.1. No production screen consumes these helpers yet. Global palette migration, font-file replacement, Appearance settings, hitch-based automatic Lite selection, physical-device accessibility and release sweeps remain separate gates.
+
 ## Token-group native actions qualification — 2026-10-12
 
 Group Send and Receive use the exact-network native picker; Send choices are ordered by transferable balance. Group Hide has a feature-local, scrollable confirmation with a fixed close control. Final actions recheck the current wallet session, exact group member and spendable balance; Hide requires the visible members to match the reviewed list and writes once after dismissal.
