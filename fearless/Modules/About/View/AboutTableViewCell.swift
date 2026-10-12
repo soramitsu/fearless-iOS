@@ -33,6 +33,7 @@ final class AboutTableViewCell: UITableViewCell {
     private let arrowImageView: UIImageView = {
         let imageView = UIImageView()
         imageView.image = R.image.iconSmallArrow()
+        imageView.contentMode = .scaleAspectFit
         return imageView
     }()
 
@@ -116,6 +117,7 @@ final class AboutTableViewCell: UITableViewCell {
 
         contentView.addSubview(arrowImageView)
         arrowImageView.snp.makeConstraints { make in
+            make.size.equalTo(arrowImageView.image?.size ?? CGSize(width: 8, height: 12))
             make.centerY.equalToSuperview()
             make.leading.equalTo(textStackView.snp.trailing).offset(UIConstants.accessoryItemsSpacing)
             make.trailing.equalToSuperview().offset(-UIConstants.bigOffset)

@@ -89,6 +89,9 @@ final class FontLicensesTests: XCTestCase {
                 table.scrollToRow(at: index, at: .bottom, animated: false)
                 window.layoutIfNeeded()
                 let cell = try XCTUnwrap(table.cellForRow(at: index))
+                let arrowAsset = try XCTUnwrap(R.image.iconSmallArrow())
+                let arrow = try XCTUnwrap(cell.contentView.subviews.compactMap { $0 as? UIImageView }.first { $0.image == arrowAsset })
+                XCTAssertEqual(arrow.bounds.size, arrowAsset.size, "The disclosure arrow must preserve its intrinsic size")
                 let title = try XCTUnwrap(labels(in: cell).first {
                     $0.text == R.string.localizable.aboutFontLicenses(preferredLanguages: locale.rLanguages)
                 })

@@ -122,7 +122,7 @@ final class AboutViewLayout: UIView {
             make.width.equalTo(142)
             make.height.equalTo(61)
             make.centerX.equalToSuperview()
-            make.top.equalToSuperview().offset(88)
+            make.top.equalToSuperview().offset(24)
         }
 
         headerContainer.addSubview(aboutTitle)
