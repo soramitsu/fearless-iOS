@@ -63,7 +63,7 @@ final class AssetManagementResetOrderViewController: UIViewController {
         titleLabel.textColor = UIColor(named: "fwTextPrimary")
         messageLabel.textColor = UIColor(named: "fwTextSecondary")
         confirmButton.configuration?.title = viewModel.actions.first?.title
-        confirmButton.configuration?.background.backgroundColor = UIColor(named: "fwBrand")
+        confirmButton.configuration?.background.backgroundColor = UIColor(named: "fwFillTop")
         confirmButton.configuration?.baseForegroundColor = UIColor(named: "fwTextOnAccent")
         confirmButton.addTarget(self, action: #selector(confirm), for: .touchUpInside)
         cancelButton.configuration?.title = viewModel.closeAction
@@ -72,8 +72,11 @@ final class AssetManagementResetOrderViewController: UIViewController {
         closeButton.tintColor = UIColor(named: "fwTextPrimary")
         closeButton.accessibilityLabel = viewModel.closeAction
         closeButton.addTarget(self, action: #selector(cancel), for: .touchUpInside)
+        for button in [confirmButton, cancelButton] {
+            button.setContentCompressionResistancePriority(.required, for: .vertical)
+        }
         let contentHeight = scrollView.heightAnchor.constraint(equalTo: stack.heightAnchor)
-        contentHeight.priority = .defaultHigh
+        contentHeight.priority = .defaultLow
         NSLayoutConstraint.activate([
             backdrop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             backdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor),

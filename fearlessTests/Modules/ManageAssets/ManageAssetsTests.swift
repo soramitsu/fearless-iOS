@@ -139,28 +139,13 @@ final class ManageAssetsTests: XCTestCase {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         for localeId in ["en", "ru", "ja"] {
             for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
-                let f = try await fixture(wallet: AccountGenerator.generateMetaAccount().replacingAssetKeysOrder(["custom"]))
-                f.presenter.didTapResetOrder()
-                await settle { f.router.sheet != nil }
-                let confirmation = try XCTUnwrap(f.router.sheet)
+                let f = try await nativeResetSheet(scene: scene, localeId: localeId, category: category)
+                let (host, window, sheet) = (f.host, f.window, f.sheet)
+                defer { window.isHidden = true; window.rootViewController = nil }
                 let locale = Locale(identifier: localeId)
                 let title = PortfolioStrings.text("manage_assets.reset_order", locale: locale)
                 let message = PortfolioStrings.text("manage_assets.reset_order_message", locale: locale)
                 let cancel = R.string.localizable.commonCancel(preferredLanguages: locale.rLanguages)
-                let model = SheetAlertPresentableViewModel(title: title, message: message,
-                    actions: [SheetAlertPresentableAction(title: title, handler: confirmation.actions.first?.handler)], closeAction: cancel)
-                let host = AssetManagementViewController(output: ManageOutputSpy(), localizationManager: LocalizationManager.shared)
-                let window = UIWindow(windowScene: scene)
-                window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
-                window.overrideUserInterfaceStyle = .dark
-                if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
-                window.rootViewController = host
-                window.makeKeyAndVisible()
-                defer { window.isHidden = true; window.rootViewController = nil }
-                host.view.layoutIfNeeded()
-                AssetManagementRouter().presentResetOrderConfirmation(viewModel: model, from: host)
-                try await Task.sleep(nanoseconds: 500_000_000)
-                let sheet = try XCTUnwrap(host.presentedViewController as? AssetManagementResetOrderViewController)
                 sheet.view.layoutIfNeeded()
                 let views = descendants(sheet.view)
                 let labels = views.compactMap { $0 as? UILabel }
@@ -175,6 +160,7 @@ final class ManageAssetsTests: XCTestCase {
                 add(geometry)
                 XCTAssertTrue(window.bounds.insetBy(dx: -1, dy: -1).contains(sheet.view.convert(sheet.view.bounds, to: window)))
                 XCTAssertEqual(description.font.pointSize, UIFont.preferredFont(forTextStyle: .body, compatibleWith: description.traitCollection).pointSize, accuracy: 0.5)
+                XCTAssertEqual(sheet.confirmButton.configuration?.background.backgroundColor, UIColor(named: "fwFillTop"))
                 XCTAssertTrue(sheet.view.accessibilityViewIsModal)
                 XCTAssertTrue(sheet.titleLabel.accessibilityTraits.contains(.header))
                 for label in labels where label.text == title || label.text == message || label.text == cancel {
@@ -187,12 +173,13 @@ final class ManageAssetsTests: XCTestCase {
                     XCTAssertEqual(label.font.pointSize, UIFont.preferredFont(forTextStyle: .headline, compatibleWith: button.traitCollection).pointSize, accuracy: 0.5)
                     XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
                     XCTAssertGreaterThanOrEqual(button.bounds.width, 44)
+                    XCTAssertTrue(button.bounds.insetBy(dx: -1, dy: -1).contains(label.convert(label.bounds, to: button)), "The action must grow to contain its full accessibility-sized caption")
                     sheet.scrollView.scrollRectToVisible(button.convert(button.bounds, to: sheet.scrollView), animated: false)
                     sheet.view.layoutIfNeeded()
                     XCTAssertTrue(sheet.scrollView.bounds.insetBy(dx: -1, dy: -1).contains(button.convert(button.bounds, to: sheet.scrollView)))
                     let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: window)
                     let hit = try XCTUnwrap(window.hitTest(point, with: nil))
-                    XCTAssertTrue(hit === button || hit.isDescendant(of: button), "The visible action must receive touches through the actual presentation")
+                    XCTAssertTrue(hit === button || hit.isDescendant(of: button), "The visible action must receive touches through the actual presentation; hit=\(type(of: hit)), presenting=\(sheet.isBeingPresented), transition=\(String(describing: sheet.transitionCoordinator))")
                 }
                 if category.isAccessibilityCategory {
                     XCTAssertGreaterThan(sheet.scrollView.contentSize.height, sheet.scrollView.bounds.height)
@@ -212,7 +199,7 @@ final class ManageAssetsTests: XCTestCase {
                 }
                 let cancelButton = sheet.cancelButton
                 cancelButton.sendActions(for: .touchUpInside)
-                try await Task.sleep(nanoseconds: 500_000_000)
+                await settleSheet { host.presentedViewController == nil }
                 XCTAssertNil(host.presentedViewController)
                 XCTAssertEqual(f.interactor.orderResets, 0)
             }
@@ -222,21 +209,11 @@ final class ManageAssetsTests: XCTestCase {
     @MainActor func testRealResetOrderSheetConfirmsOnceAndRejectsStaleWallet() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         for action in ["confirm", "stale", "close", "escape"] {
-            let f = try await fixture(wallet: AccountGenerator.generateMetaAccount().replacingAssetKeysOrder(["custom"]))
-            f.presenter.didTapResetOrder()
-            await settle { f.router.sheet != nil }
-            let model = try XCTUnwrap(f.router.sheet)
-            let host = AssetManagementViewController(output: ManageOutputSpy(), localizationManager: LocalizationManager.shared)
-            let window = UIWindow(windowScene: scene)
-            window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
-            window.rootViewController = host
-            window.makeKeyAndVisible()
+            let f = try await nativeResetSheet(scene: scene, localeId: "en", category: .large)
+            let (host, window, sheet) = (f.host, f.window, f.sheet)
             defer { window.isHidden = true; window.rootViewController = nil }
-            let router = AssetManagementRouter()
-            router.presentResetOrderConfirmation(viewModel: model, from: host)
-            try await Task.sleep(nanoseconds: 500_000_000)
-            let sheet = try XCTUnwrap(host.presentedViewController as? AssetManagementResetOrderViewController)
-            router.presentResetOrderConfirmation(viewModel: model, from: host)
+            f.presenter.didTapResetOrder()
+            await drain()
             XCTAssertTrue(host.presentedViewController === sheet)
             XCTAssertNil(sheet.presentedViewController)
             if action == "stale" { f.presenter.didChangeSelectedWallet(); await drain() }
@@ -247,10 +224,39 @@ final class ManageAssetsTests: XCTestCase {
                 sheet.confirmButton.sendActions(for: .touchUpInside)
                 sheet.confirmButton.sendActions(for: .touchUpInside)
             }
-            try await Task.sleep(nanoseconds: 500_000_000)
+            await settleSheet { host.presentedViewController == nil }
             XCTAssertNil(host.presentedViewController)
             XCTAssertEqual(f.interactor.orderResets, action == "confirm" ? 1 : 0)
         }
+    }
+
+    @MainActor private func nativeResetSheet(scene: UIWindowScene, localeId: String, category: UIContentSizeCategory) async throws -> (host: AssetManagementViewController, window: UIWindow, sheet: AssetManagementResetOrderViewController, presenter: AssetManagementPresenter, interactor: ManageInteractorStub) {
+        let localization = try XCTUnwrap(LocalizationManager(localization: localeId))
+        let wallet = AccountGenerator.generateMetaAccount().replacingAssetKeysOrder(["custom"])
+        let interactor = ManageInteractorStub()
+        interactor.assets = try SendNetworkFixture.assets().filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }
+        let presenter = AssetManagementPresenter(wallet: wallet, networkFilter: nil, logger: Logger.shared, viewModelFactory: AssetManagementViewModelFactoryDefault(assetBalanceFormatterFactory: AssetBalanceFormatterFactory()), interactor: interactor, router: AssetManagementRouter(), localizationManager: localization)
+        let host = AssetManagementViewController(output: presenter, localizationManager: localization)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        host.rootView.locale = localization.selectedLocale
+        await settle { !host.rootView.resetOrderButton.isHidden }
+        host.view.layoutIfNeeded()
+        host.rootView.resetOrderButton.sendActions(for: .touchUpInside)
+        await settle { host.presentedViewController != nil }
+        let sheet = try XCTUnwrap(host.presentedViewController as? AssetManagementResetOrderViewController)
+        await settleSheet { !sheet.isBeingPresented && sheet.transitionCoordinator == nil }
+        sheet.view.layoutIfNeeded()
+        return (host, window, sheet, presenter, interactor)
+    }
+
+    @MainActor private func settleSheet(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0 ..< 300 where !condition() { try? await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertTrue(condition(), "Expected the real UIKit sheet transition to finish", file: file, line: line)
     }
 
     @MainActor private func descendants(_ view: UIView) -> [UIView] {
