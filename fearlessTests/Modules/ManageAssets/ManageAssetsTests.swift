@@ -135,6 +135,66 @@ final class ManageAssetsTests: XCTestCase {
         }
     }
 
+    @MainActor func testRealResetOrderSheetFitsAndCancelsInCompactLocalizedWindows() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        for localeId in ["en", "ru", "ja"] {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let f = try await fixture(wallet: AccountGenerator.generateMetaAccount().replacingAssetKeysOrder(["custom"]))
+                f.presenter.didTapResetOrder()
+                await settle { f.router.sheet != nil }
+                let confirmation = try XCTUnwrap(f.router.sheet)
+                let locale = Locale(identifier: localeId)
+                let title = PortfolioStrings.text("manage_assets.reset_order", locale: locale)
+                let message = PortfolioStrings.text("manage_assets.reset_order_message", locale: locale)
+                let cancel = R.string.localizable.commonCancel(preferredLanguages: locale.rLanguages)
+                let model = SheetAlertPresentableViewModel(title: title, message: message,
+                    actions: [SheetAlertPresentableAction(title: title, handler: confirmation.actions.first?.handler)], closeAction: cancel)
+                let host = AssetManagementViewController(output: ManageOutputSpy(), localizationManager: LocalizationManager.shared)
+                let window = UIWindow(windowScene: scene)
+                window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+                window.overrideUserInterfaceStyle = .dark
+                if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+                window.rootViewController = host
+                window.makeKeyAndVisible()
+                defer { window.isHidden = true; window.rootViewController = nil }
+                host.view.layoutIfNeeded()
+                AssetManagementRouter().present(viewModel: model, from: host)
+                try await Task.sleep(nanoseconds: 500_000_000)
+                let sheet = try XCTUnwrap(host.presentedViewController)
+                sheet.view.layoutIfNeeded()
+                let views = descendants(sheet.view)
+                let labels = views.compactMap { $0 as? UILabel }
+                let description = try XCTUnwrap(labels.first { $0.text == message })
+                let capture = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) })
+                capture.name = "manage-reset-sheet-320x568-" + localeId + "-" + category.rawValue
+                capture.lifetime = .keepAlways
+                add(capture)
+                let geometry = XCTAttachment(string: "window=\(window.bounds); sheet=\(sheet.view.convert(sheet.view.bounds, to: window)); labels=" + labels.map { "\($0.text ?? ""): frame=\($0.frame), font=\($0.font.pointSize)" }.joined(separator: "\n"))
+                geometry.name = capture.name + "-geometry"
+                geometry.lifetime = .keepAlways
+                add(geometry)
+                XCTAssertTrue(window.bounds.insetBy(dx: -1, dy: -1).contains(sheet.view.convert(sheet.view.bounds, to: window)))
+                XCTAssertGreaterThanOrEqual(description.font.pointSize, UIFont.preferredFont(forTextStyle: .body, compatibleWith: description.traitCollection).pointSize - 1)
+                for label in labels where label.text == title || label.text == message || label.text == cancel {
+                    XCTAssertGreaterThanOrEqual(label.bounds.height + 1, label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height)
+                    XCTAssertTrue(sheet.view.bounds.insetBy(dx: -1, dy: -1).contains(label.convert(label.bounds, to: sheet.view)))
+                }
+                XCTAssertEqual(f.interactor.orderResets, 0)
+                let cancelButton = try XCTUnwrap(views.compactMap { $0 as? UIControl }.first { $0.accessibilityLabel == cancel })
+                XCTAssertGreaterThanOrEqual(cancelButton.bounds.height, 44)
+                XCTAssertGreaterThanOrEqual(cancelButton.bounds.width, 44)
+                cancelButton.sendActions(for: .touchUpInside)
+                try await Task.sleep(nanoseconds: 500_000_000)
+                XCTAssertNil(host.presentedViewController)
+                XCTAssertEqual(f.interactor.orderResets, 0)
+            }
+        }
+    }
+
+    @MainActor private func descendants(_ view: UIView) -> [UIView] {
+        [view] + view.subviews.flatMap { descendants($0) }
+    }
+
     @MainActor func testResetOrderRequiresConfirmationAndHidesActionAfterSuccess() async throws {
         let f = try await fixture(wallet: AccountGenerator.generateMetaAccount().replacingAssetKeysOrder(["custom"]))
         XCTAssertEqual(f.view.models.last?.canResetOrder, true)
