@@ -1,0 +1,41 @@
+{
+  "recordedAt": "2026-10-12T19:21:31.181476+00:00",
+  "status": "Scoped Create/Backup presentation accepted; full account journeys and release gates remain open.",
+  "integrationCommit": "78fc8170e1ea77c827772a4a6ac880ef938f2cfe",
+  "sourceCommit": "8fd977a614428f0e176fa0dfb438098dd6aeef24",
+  "validationRecord": "docs/account-create-validation.json",
+  "validationSha256": "5b7a3fd813cfc87742bec4b9af83c960934b571ce39281fae2f6ae691d0df636",
+  "verified": {
+    "sourcePins": 178,
+    "dependencyPins": 9,
+    "evidencePins": 4874,
+    "changedNonDocumentationFiles": 10,
+    "integrationNonDocumentationTreeMatchesTestedSource": true
+  },
+  "productionReview": [
+    "Reviewed controller, complete layout, shared wrapping action/icon helper and adaptive mnemonic layout. No scoped production blocker found.",
+    "Create actions and captions fit measured scrolling content and selected locale/type changes retain native editor state. Mnemonic adaptation is opt-in and retains exact supplied words and indices.",
+    "Shared wrapping icon is copied at configuration time; current Create Google icon is immutable. Loading/title/icon visibility checked."
+  ],
+  "rawRoot": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/build/reports/ios-ux8",
+  "rawReview": [
+    "create-layout-27-final-v2-attachments/E8E23520-3B97-4975-B4C0-F1E1D56A1E5C.png",
+    "create-layout-27-final-v2-attachments/E093122B-978B-43D1-A935-E54C3F237C96.png",
+    "create-layout-27-final-v2-attachments/1EAF0034-33EF-43D9-9204-0067CD1047BB.png",
+    "create-layout-18-final-v2-attachments/CD97C7B0-F7C6-451E-9FC6-5DCA4088F1FA.png",
+    "create-layout-18-final-v2-attachments/830488CE-514A-4601-940D-69DB14E88E90.png",
+    "create-rollback-27-v2-attachments/2E581726-C971-4A1E-BA22-2C32B88ED4D8.png"
+  ],
+  "rawFindings": "Reviewed Indonesian AX5 word tail/Advanced, Russian AX5 actions/icon, Japanese AX5 native editor/caret under injected keyboard geometry, Japanese normal wallet/backup tops, and Russian compiled-NO AX5 rollback. Final normal layouts show complete wrapping content; the legacy rollback visibly clips fixed actions and is not layout-qualified. Native single-line editors retain existing horizontal scrolling.",
+  "validation": "Both iOS27 and18.1 pass11 final normal tests with198 PNGs each and9 compiled-NO tests with94 PNGs each. Earlier failures and transition/keyboard fixture diagnostics remain pinned.",
+  "lint": "One increased file_length finding remains: layout553lines versus400; baseline424 already exceeded the rule. No global lint-clean claim.",
+  "limits": [
+    "Synthetic strings are not valid mnemonics and are never submitted to generation, validation or storage. End-to-end account creation, backup confirmation/recovery, secret export and key continuity remain unqualified.",
+    "Wallet and backup presentations are covered. The chain flow and every surrounding route/presenter outcome are not comprehensively qualified.",
+    "The default nonadaptive standalone three-column long synthetic fixture still overflows the320-point host; only the opt-in Create grid is width-qualified here.",
+    "Physical touch, VoiceOver order/focus, real-device/hardware keyboard behavior, screenshot capture protection, visual mnemonic cover behavior and native-speaker translations remain open.",
+    "Native single-line derivation editors can horizontally scroll or ellipsize long values; surrounding localized captions and examples wrap. They retain existing secure-input and editing semantics.",
+    "Full I-A3/I-A6, all direct/transitive consumers, broad suites, Dev/Release archives and production release approval remain separate gates.",
+    "Compiled-NO preserves known fixed-font/action clipping; passing rollback tests establish selected callbacks/continuity, not accessibility acceptance."
+  ]
+}
