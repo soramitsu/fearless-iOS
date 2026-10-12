@@ -1370,15 +1370,15 @@ belongs to the right network";
 "recovery.restore_warning" = "Restore this previous data on the next app launch? Your current data will also be retained. Your keys and PIN will not be changed. Close and reopen Fearless after confirming.";
 "recovery.restore_queued" = "Restore scheduled. Open the app switcher, swipe Fearless up to close it, then open Fearless again. The restore happens before your wallet opens.";
 
-"portfolio.zero_networks" = "%d networks · no balance";
+"portfolio.zero_networks" = "Networks with no balance: %d";
 "send.network.unavailable" = "This token isn't available on %@.";
 "send.confirm.test_tokens_no_value" = "Test tokens have no value";
 
 "portfolio.lens.tokens" = "Tokens";
 "portfolio.lens.networks" = "Networks";
-"portfolio.network_count" = "%d networks";
+"portfolio.network_count" = "Networks: %d";
 "portfolio.price_unavailable" = "Price unavailable";
-"portfolio.partial_value" = "%d networks without a price";
+"portfolio.partial_value" = "Networks without a price: %d";
 "portfolio.custom_order" = "Custom order";
 "portfolio.popular_tokens" = "Popular tokens · %d";
 "portfolio.zero_tokens" = "No balance · %d tokens";

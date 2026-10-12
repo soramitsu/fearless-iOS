@@ -1331,15 +1331,15 @@ pertence à rede certa";
 "recovery.restore_warning" = "Restaurar estes dados na próxima abertura? Os dados atuais também serão guardados. As chaves e o PIN não serão alterados. Feche e volte a abrir o Fearless após confirmar.";
 "recovery.restore_queued" = "Restauração agendada. Abra o seletor de aplicações, deslize o Fearless para cima para o fechar e abra-o novamente. A restauração ocorre antes de abrir a carteira.";
 
-"portfolio.zero_networks" = "%d redes · sem saldo";
+"portfolio.zero_networks" = "Redes sem saldo: %d";
 "send.network.unavailable" = "Este token não está disponível em %@.";
 "send.confirm.test_tokens_no_value" = "Tokens de teste não têm valor";
 
 "portfolio.lens.tokens" = "Tokens";
 "portfolio.lens.networks" = "Redes";
-"portfolio.network_count" = "%d redes";
+"portfolio.network_count" = "Redes: %d";
 "portfolio.price_unavailable" = "Preço indisponível";
-"portfolio.partial_value" = "%d redes sem preço";
+"portfolio.partial_value" = "Redes sem preço: %d";
 "portfolio.custom_order" = "Ordem personalizada";
 "portfolio.popular_tokens" = "Tokens populares · %d";
 "portfolio.zero_tokens" = "Sem saldo · %d tokens";
