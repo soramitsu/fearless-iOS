@@ -1349,3 +1349,9 @@ akan muncul di sini";
 
 "manage_assets.reset_order" = "Atur ulang urutan";
 "manage_assets.reset_order_message" = "Pulihkan urutan aset bawaan untuk dompet ini? Pilihan visibilitas aset Anda akan tetap sama.";
+
+"portfolio.empty_ready" = "Dompet Anda siap";
+"portfolio.empty_fund" = "Pilih aset dan jaringan untuk menerima atau membeli token.";
+"portfolio.buy" = "Beli";
+"portfolio.buy_unavailable" = "Pembelian tidak tersedia untuk jaringan ini. Anda dapat menerima token melalui transfer.";
+"portfolio.funding_unavailable" = "Tambahkan akun untuk jaringan yang didukung agar dapat menerima token. Pembelian tidak tersedia di sini.";

@@ -1363,3 +1363,9 @@ thuộc đúng mạng";
 
 "manage_assets.reset_order" = "Đặt lại thứ tự";
 "manage_assets.reset_order_message" = "Khôi phục thứ tự tài sản mặc định cho ví này? Lựa chọn hiển thị tài sản của bạn sẽ được giữ nguyên.";
+
+"portfolio.empty_ready" = "Ví của bạn đã sẵn sàng";
+"portfolio.empty_fund" = "Chọn tài sản và mạng để nhận hoặc mua token.";
+"portfolio.buy" = "Mua";
+"portfolio.buy_unavailable" = "Không thể mua trên các mạng này. Bạn vẫn có thể nhận token qua chuyển khoản.";
+"portfolio.funding_unavailable" = "Thêm tài khoản trên mạng được hỗ trợ để nhận token. Không thể mua tại đây.";

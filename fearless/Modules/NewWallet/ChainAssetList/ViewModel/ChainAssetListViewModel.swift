@@ -12,6 +12,9 @@ struct ChainAssetListViewModel {
     var tokenChildCells: [AssetKey: ChainAccountBalanceCellViewModel] = [:]
     var usesCustomOrder = false
     var isWalletEmpty = false
+    var showsFundingCard = false
+    var canReceive = false
+    var canBuy = false
     /// What the header total leaves out, labelled under the list.
     var exclusions: [PortfolioExclusionCaption] = []
     /// Above the list until answered: assets hidden in the previous version now hold funds.

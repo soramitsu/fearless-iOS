@@ -191,6 +191,9 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             tokenChildCells: tokenCells,
             usesCustomOrder: wallet.assetKeysOrder?.isEmpty == false,
             isWalletEmpty: isWalletEmpty,
+            showsFundingCard: isWalletEmpty && !isColdBoot && displayType == .assetChains && shouldCollapseZero,
+            canReceive: !PortfolioFundingPolicy.candidates(chainAssets, wallet: wallet, action: .receive).isEmpty,
+            canBuy: !PortfolioFundingPolicy.candidates(chainAssets, wallet: wallet, action: .buy).isEmpty,
             exclusions: Self.exclusionCaptions(for: exclusions),
             hiddenFundsNotice: Self.hiddenFundsNotice(for: exclusions, walletId: wallet.metaId)
         )
