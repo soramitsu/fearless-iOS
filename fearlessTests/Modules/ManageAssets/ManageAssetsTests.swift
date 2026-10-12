@@ -60,6 +60,14 @@ final class ManageAssetsTests: XCTestCase {
                 controller.didReceive(viewModel: model)
                 controller.view.layoutIfNeeded()
                 let button = controller.rootView.resetOrderButton
+                if localeId == "en" {
+                    let root = controller.rootView
+                    let arranged = root.headerStack.arrangedSubviews.map { "\(type(of: $0)) hidden=\($0.isHidden) frame=\($0.frame)" }.joined(separator: "\n")
+                    let attachment = XCTAttachment(string: "root=\(root.bounds); table=\(root.tableView.bounds); header=\(root.headerStack.frame); fit=\(root.headerStack.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize));\n\(arranged)")
+                    attachment.name = "manage-header-geometry-" + category.rawValue
+                    attachment.lifetime = .keepAlways
+                    add(attachment)
+                }
                 let scroll = controller.rootView.tableView
                 scroll.scrollRectToVisible(button.convert(button.bounds, to: scroll), animated: false)
                 controller.view.layoutIfNeeded()
