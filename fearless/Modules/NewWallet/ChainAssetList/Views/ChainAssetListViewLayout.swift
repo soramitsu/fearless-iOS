@@ -15,15 +15,21 @@ final class PortfolioActionButton: UIButton {
         config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
         config.titleLineBreakMode = .byWordWrapping
         config.titleAlignment = .center
-        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { [weak self] attributes in
             var attributes = attributes
-            attributes.font = UIFont.preferredFont(forTextStyle: .headline)
+            attributes.font = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: self?.traitCollection)
             return attributes
         }
         configuration = config
         titleLabel?.numberOfLines = 0
         titleLabel?.adjustsFontForContentSizeCategory = true
         layer.mask = shapeMask
+        if #available(iOS 17.0, *) {
+            registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (button: PortfolioActionButton, _: UITraitCollection) in
+                button.setNeedsUpdateConfiguration()
+                button.invalidateIntrinsicContentSize()
+            }
+        }
     }
 
     @available(*, unavailable)
@@ -34,6 +40,15 @@ final class PortfolioActionButton: UIButton {
     override func layoutSubviews() {
         super.layoutSubviews()
         shapeMask.path = FWChamferPath.path(in: bounds).cgPath
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17.0, *) { return }
+        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+            setNeedsUpdateConfiguration()
+            invalidateIntrinsicContentSize()
+        }
     }
 
     func set(loading: Bool) {
