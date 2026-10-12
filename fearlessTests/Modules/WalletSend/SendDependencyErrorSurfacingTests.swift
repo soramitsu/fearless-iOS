@@ -56,6 +56,39 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testLateDependencyFailureCannotOverwriteNewNetwork() async throws {
+        let firstStarted = expectation(description: "first preparation suspended")
+        let secondStarted = expectation(description: "second preparation suspended")
+        var first: CheckedContinuation<SendDependencies, Error>?
+        var second: CheckedContinuation<SendDependencies, Error>?
+        let interactor = Self.makeInteractor(container: Self.productionContainer(), prepareDependencies: { asset in
+            try await withCheckedThrowingContinuation { continuation in
+                if asset.chain.chainId == Self.bitcoinChain.chainId { first = continuation; firstStarted.fulfill() }
+                else { second = continuation; secondStarted.fulfill() }
+            }
+        })
+        let spy = SendInteractorOutputSpy()
+        interactor.setup(with: spy)
+        interactor.updateSubscriptions(for: ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset))
+        await fulfillment(of: [firstStarted], timeout: 2)
+        interactor.updateSubscriptions(for: ChainAsset(chain: Self.solanaChain, asset: Self.solAsset))
+        await fulfillment(of: [secondStarted], timeout: 2)
+        let currentDelivered = expectation(description: "current error delivered")
+        spy.errorExpectation = currentDelivered
+        try XCTUnwrap(second).resume(throwing: TransferServiceError.solanaSendPaused)
+        await fulfillment(of: [currentDelivered], timeout: 2)
+        spy.errorExpectation = nil
+        try XCTUnwrap(first).resume(throwing: UniversalWalletSendRoutingError.bitcoinSendPaused)
+        await Task.yield()
+        let drained = expectation(description: "late callback drained")
+        DispatchQueue.main.async { drained.fulfill() }
+        await fulfillment(of: [drained], timeout: 2)
+        XCTAssertEqual(spy.receivedErrors.count, 1)
+        XCTAssertEqual(spy.receivedErrors.first?.1.chain.chainId, Self.solanaChain.chainId)
+        XCTAssertEqual(spy.receivedOnMainThread, [true])
+    }
+
     func testAssetPickerPreservesExactIdentityWhenSymbolsCollideAndClearsAmount() {
         let original = ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset)
         let selected = ChainAsset(chain: Self.bitcoinChain, asset: AssetModel(id: "different-btc", name: "Other asset", symbol: "BTC", precision: 2))
@@ -540,7 +573,7 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         )
     }
 
-    private static func makeInteractor(container: SendDepencyContainer) -> SendInteractor {
+    private static func makeInteractor(container: SendDepencyContainer, prepareDependencies: ((ChainAsset) async throws -> SendDependencies)? = nil) -> SendInteractor {
         let wallet = AccountGenerator.generateMetaAccount()
         let chainRepository = ChainRepositoryFactory().createRepository(
             for: NSPredicate.enabledCHain(),
@@ -567,7 +600,8 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
                 wallet: wallet
             ),
             runtimeItemRepository: AsyncAnyRepository(runtimeMetadataRepository),
-            accountInfoRemoteService: AccountInfoRemoteServiceStub()
+            accountInfoRemoteService: AccountInfoRemoteServiceStub(),
+            prepareDependencies: prepareDependencies
         )
     }
 

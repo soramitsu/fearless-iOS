@@ -20,7 +20,12 @@ final class SendInteractor: RuntimeConstantFetching {
 
     let dependencyContainer: SendDepencyContainer
 
-    private var subscriptionId: UInt16?
+    private let requestScope = SendRequestScope()
+    private let feeScope = SendRequestScope()
+    private let scamScope = SendRequestScope()
+    private let prepareDependencies: (ChainAsset) async throws -> SendDependencies
+    private var dependenciesRequest: UUID?
+    private var feeListener: SendScopedFeeListener?
     private var dependencies: SendDependencies?
 
     init(
@@ -31,7 +36,8 @@ final class SendInteractor: RuntimeConstantFetching {
         dependencyContainer: SendDepencyContainer,
         addressChainDefiner: AddressChainDefiner,
         runtimeItemRepository: AsyncAnyRepository<RuntimeMetadataItem>,
-        accountInfoRemoteService: AccountInfoRemoteService
+        accountInfoRemoteService: AccountInfoRemoteService,
+        prepareDependencies: ((ChainAsset) async throws -> SendDependencies)? = nil
     ) {
         self.accountInfoSubscriptionAdapter = accountInfoSubscriptionAdapter
         self.operationManager = operationManager
@@ -41,12 +47,13 @@ final class SendInteractor: RuntimeConstantFetching {
         self.addressChainDefiner = addressChainDefiner
         self.runtimeItemRepository = runtimeItemRepository
         self.accountInfoRemoteService = accountInfoRemoteService
+        self.prepareDependencies = prepareDependencies ?? { try await dependencyContainer.prepareDepencies(chainAsset: $0) }
     }
 
     // MARK: - Private methods
 
     private func subscribeToAccountInfo(for chainAsset: ChainAsset, utilityAsset: ChainAsset? = nil) {
-        guard let dependencies = dependencies else {
+        guard let dependencies = dependencies, let request = dependenciesRequest, requestScope.isCurrent(request) else {
             return
         }
 
@@ -62,6 +69,7 @@ final class SendInteractor: RuntimeConstantFetching {
                         wallet: dependencies.wallet
                     )
                     await MainActor.run {
+                        guard self.requestScope.isCurrent(request) else { return }
                         self.output?.didReceiveAccountInfo(
                             result: .success(accountInfo),
                             for: chainAsset
@@ -69,6 +77,7 @@ final class SendInteractor: RuntimeConstantFetching {
                     }
                 } catch {
                     await MainActor.run {
+                        guard self.requestScope.isCurrent(request) else { return }
                         self.output?.didReceiveAccountInfo(
                             result: .failure(error),
                             for: chainAsset
@@ -83,11 +92,13 @@ final class SendInteractor: RuntimeConstantFetching {
             dependencies.accountInfoFetching.fetch(for: chainAsset, accountId: accountId) { [weak self] chainAsset, accountInfo in
 
                 DispatchQueue.main.async {
-                    self?.output?.didReceiveAccountInfo(result: .success(accountInfo), for: chainAsset)
+                    guard let self, self.requestScope.isCurrent(request) else { return }
+                    self.output?.didReceiveAccountInfo(result: .success(accountInfo), for: chainAsset)
                 }
 
+                guard let self, self.requestScope.isCurrent(request) else { return }
                 let chainAssets: [ChainAsset] = [chainAsset, utilityAsset].compactMap { $0 }
-                self?.accountInfoSubscriptionAdapter.subscribe(
+                self.accountInfoSubscriptionAdapter.subscribe(
                     chainsAssets: chainAssets,
                     handler: self
                 )
@@ -96,21 +107,29 @@ final class SendInteractor: RuntimeConstantFetching {
     }
 
     private func updateDependencies(for chainAsset: ChainAsset) {
-        Task {
+        let request = requestScope.begin()
+        feeScope.begin()
+        scamScope.begin()
+        Task { @MainActor in
+            guard requestScope.isCurrent(request) else { return }
+            self.dependencies = nil
+            dependenciesRequest = nil
+            feeListener = nil
             let dependencies: SendDependencies
             do {
-                dependencies = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset)
+                dependencies = try await prepareDependencies(chainAsset)
             } catch {
                 // Routing refusals (paused or unavailable sends, missing accounts) and connection
                 // failures must reach the screen; otherwise Send waits for a fee that never comes.
                 // The previous network's services must not quote fees for this one.
+                guard requestScope.isCurrent(request) else { return }
                 self.dependencies = nil
-                await MainActor.run {
-                    output?.didReceiveDependenciesError(error, for: chainAsset)
-                }
+                output?.didReceiveDependenciesError(error, for: chainAsset)
                 return
             }
+            guard requestScope.isCurrent(request) else { return }
             self.dependencies = dependencies
+            dependenciesRequest = request
 
             if UniversalWalletRegistry.readsBalanceRemotely(chainAsset.chain.chainId) {
                 output?.didReceiveAssetAccountInfo(assetAccountInfo: nil)
@@ -140,12 +159,14 @@ final class SendInteractor: RuntimeConstantFetching {
     }
 
     private func getTokensStatus(for chainAsset: ChainAsset) {
+        guard let dependencies, let request = dependenciesRequest, requestScope.isCurrent(request) else { return }
         guard
             let currencyId = chainAsset.currencyId,
-            let accountId = dependencies?.wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId
+            let accountId = dependencies.wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId
         else {
             DispatchQueue.main.async { [weak self] in
-                self?.output?.didReceiveAssetAccountInfo(assetAccountInfo: nil)
+                guard let self, self.requestScope.isCurrent(request) else { return }
+                self.output?.didReceiveAssetAccountInfo(assetAccountInfo: nil)
             }
             return
         }
@@ -153,14 +174,16 @@ final class SendInteractor: RuntimeConstantFetching {
         Task {
             do {
                 let accountIdVariant = try AccountIdVariant.build(raw: accountId, chain: chainAsset.chain)
-                let request = AssetsAccountRequest(accountId: accountIdVariant, currencyId: currencyId)
-                let assetAccountInfo: AssetAccountInfo? = try await dependencies?.storageRequestPerformer?.performSingle(request)
+                let storageRequest = AssetsAccountRequest(accountId: accountIdVariant, currencyId: currencyId)
+                let assetAccountInfo: AssetAccountInfo? = try await dependencies.storageRequestPerformer?.performSingle(storageRequest)
 
                 await MainActor.run {
+                    guard requestScope.isCurrent(request) else { return }
                     output?.didReceiveAssetAccountInfo(assetAccountInfo: assetAccountInfo)
                 }
             } catch {
                 await MainActor.run {
+                    guard requestScope.isCurrent(request) else { return }
                     output?.didReceiveAssetAccountInfoError(error: error)
                 }
             }
@@ -205,7 +228,7 @@ extension SendInteractor: SendInteractorInput {
     }
 
     func estimateFee(for amount: BigUInt, tip: BigUInt?, for address: String?, chainAsset: ChainAsset) {
-        guard let dependencies = dependencies else {
+        guard let dependencies = dependencies, let request = dependenciesRequest, requestScope.isCurrent(request) else {
             return
         }
 
@@ -227,12 +250,20 @@ extension SendInteractor: SendInteractorInput {
             appId: appId
         )
 
-        dependencies.transferService.subscribeForFee(transfer: transfer, listener: self)
+        guard dependencies.chainAsset.assetKey == chainAsset.assetKey else { return }
+        let listener = SendScopedFeeListener(scope: feeScope, request: feeScope.begin()) { [weak self] result in
+            guard let self, self.requestScope.isCurrent(request) else { return }
+            self.output?.didReceiveFee(result: result)
+        }
+        feeListener = listener
+        dependencies.transferService.subscribeForFee(transfer: transfer, listener: listener)
     }
 
     func fetchScamInfo(for address: String, chain: ChainModel) {
-        Task {
-            let scamInfo = try await scamInfoFetching.fetch(address: address, chain: chain)
+        let request = scamScope.begin()
+        Task { @MainActor in
+            let scamInfo = try? await scamInfoFetching.fetch(address: address, chain: chain)
+            guard scamScope.isCurrent(request) else { return }
             output?.didReceive(scamInfo: scamInfo)
         }
     }
@@ -262,18 +293,21 @@ extension SendInteractor: SendInteractorInput {
     }
 
     func didReceive(xorlessTransfer: XorlessTransfer) {
-        guard let dependencies = dependencies else {
+        guard let dependencies = dependencies, let request = dependenciesRequest, requestScope.isCurrent(request) else {
             return
         }
 
+        let feeRequest = feeScope.begin()
         Task {
             do {
                 let fee = try await dependencies.transferService.estimateFee(for: xorlessTransfer)
                 await MainActor.run(body: {
+                    guard requestScope.isCurrent(request), feeScope.isCurrent(feeRequest) else { return }
                     output?.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)))
                 })
             } catch {
                 await MainActor.run(body: {
+                    guard requestScope.isCurrent(request), feeScope.isCurrent(feeRequest) else { return }
                     output?.didReceiveFee(result: .failure(error))
                 })
             }
@@ -288,7 +322,7 @@ extension SendInteractor: SendInteractorInput {
     }
 
     func provideConstants(for chainAsset: ChainAsset) {
-        guard let dependencies = dependencies else {
+        guard let dependencies = dependencies, let request = dependenciesRequest, requestScope.isCurrent(request) else {
             return
         }
 
@@ -300,7 +334,8 @@ extension SendInteractor: SendInteractorInput {
             chainAsset: chainAsset
         ) { [weak self] result in
             DispatchQueue.main.async {
-                self?.output?.didReceiveMinimumBalance(result: result)
+                guard let self, self.requestScope.isCurrent(request) else { return }
+                self.output?.didReceiveMinimumBalance(result: result)
             }
         }
 
@@ -311,7 +346,8 @@ extension SendInteractor: SendInteractorInput {
                 operationManager: operationManager
             ) { [weak self] (result: Swift.Result<BigUInt, Error>) in
                 DispatchQueue.main.async {
-                    self?.output?.didReceiveTip(result: result)
+                    guard let self, self.requestScope.isCurrent(request) else { return }
+                    self.output?.didReceiveTip(result: result)
                 }
             }
         }
@@ -328,25 +364,5 @@ extension SendInteractor: AccountInfoSubscriptionAdapterHandler {
         chainAsset: ChainAsset
     ) {
         output?.didReceiveAccountInfo(result: result, for: chainAsset)
-    }
-}
-
-extension SendInteractor: ExtrinsicFeeProxyDelegate {
-    func didReceiveFee(result: Swift.Result<RuntimeDispatchInfo, Error>, for _: ExtrinsicFeeId) {
-        output?.didReceiveFee(result: result)
-    }
-}
-
-extension SendInteractor: TransferFeeEstimationListener {
-    func didReceiveFee(fee: BigUInt) {
-        DispatchQueue.main.async { [weak self] in
-            self?.output?.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)))
-        }
-    }
-
-    func didReceiveFeeError(feeError: Error) {
-        DispatchQueue.main.async { [weak self] in
-            self?.output?.didReceiveFee(result: .failure(feeError))
-        }
     }
 }
