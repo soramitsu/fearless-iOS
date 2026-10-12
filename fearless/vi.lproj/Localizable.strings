@@ -1379,3 +1379,5 @@ thuộc đúng mạng";
 "welcome.body" = "Tự quản lý tài sản trên Polkadot, Ethereum, TON, Bitcoin, Solana và SORA.";
 "welcome.create" = "Tạo ví mới";
 "welcome.restore" = "Tôi đã có ví";
+
+"import.legacy_ton_phrase" = "Cụm từ khôi phục TON cũ";

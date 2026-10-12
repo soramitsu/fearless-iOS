@@ -1365,3 +1365,5 @@ akan muncul di sini";
 "welcome.body" = "Kelola aset Anda sendiri di Polkadot, Ethereum, TON, Bitcoin, Solana, dan SORA.";
 "welcome.create" = "Buat dompet baru";
 "welcome.restore" = "Saya sudah punya dompet";
+
+"import.legacy_ton_phrase" = "Frasa pemulihan TON lama";
