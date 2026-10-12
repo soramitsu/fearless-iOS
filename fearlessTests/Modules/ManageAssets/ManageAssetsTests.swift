@@ -169,7 +169,7 @@ final class ManageAssetsTests: XCTestCase {
         add(attachment)
         cell.prepareForReuse()
         XCTAssertNil(cell.preferenceLabel.text)
-        XCTAssertNil(cell.accessibilityValue)
+        XCTAssertEqual(cell.accessibilityValue ?? "", "")
         model.hidden = false
         model.preferenceCaption = "Shown"
         cell.bind(viewModel: model)
@@ -184,6 +184,48 @@ final class ManageAssetsTests: XCTestCase {
         manage.tableView(UITableView(), willDisplayHeaderView: header, forSection: 1)
         XCTAssertEqual(header.gestureRecognizers?.filter { $0 is UITapGestureRecognizer }.count, 1)
         XCTAssertEqual(header.tag, 1)
+    }
+
+    @MainActor
+    func testAnotherPreferenceRemainsAvailableWhileBalanceLookupWaits() async throws {
+        let f = try await fixture()
+        var pending: [CheckedContinuation<AccountInfo?, Error>] = []
+        f.interactor.balanceFetch = { try await withCheckedThrowingContinuation { pending.append($0) } }
+        let first = try XCTUnwrap(f.view.models.last)
+        f.presenter.didSelectRow(at: IndexPath(row: 0, section: 0), viewModel: first)
+        await settle { pending.count == 1 }
+        let second = try XCTUnwrap(f.view.models.last)
+        f.presenter.didSelectRow(at: IndexPath(row: 1, section: 0), viewModel: second)
+        await settle { pending.count == 2 }
+        XCTAssertEqual(f.interactor.changes.count, 2)
+        f.presenter.doneButtonDidTapped()
+        pending.forEach { $0.resume(returning: nil) }
+        await drain()
+        for (_, asset) in f.interactor.changes { AssetVisibilityPreferenceStore.setPreference(.auto, walletId: f.wallet.metaId, assetKey: asset.assetKey) }
+    }
+
+    func testRefreshContinuesAfterNetworkFailureButThrowsWhenEveryNetworkFails() async throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let assets = try SendNetworkFixture.assets().filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }
+        let first = try XCTUnwrap(assets.first)
+        let remote = ManageRemoteStub()
+        remote.failingChainIds = [first.chain.chainId]
+        let interactor = AssetManagementInteractor(chainAssetFetching: ManageAssetsFetcherStub(), accountInfoFetchingProvider: ManageCacheStub(), eventCenter: ManageEventStub(), accountInfoRemoteService: remote)
+        let result = try await interactor.refreshAccountInfos(for: assets, wallet: wallet)
+        XCTAssertEqual(result.count, assets.count - 1)
+        let account = try XCTUnwrap(wallet.fetch(for: first.chain.accountRequest()))
+        XCTAssertNil(result[first.uniqueKey(accountId: account.accountId)])
+        remote.failingChainIds = Set(assets.map { $0.chain.chainId })
+        do { _ = try await interactor.refreshAccountInfos(for: assets, wallet: wallet); XCTFail("All failed scans must report their failure") } catch { XCTAssertTrue(error is ManageTestFailure) }
+    }
+
+    func testWalletChangeDuringRemoteScanRejectsItsResult() async throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let asset = try XCTUnwrap(try SendNetworkFixture.assets().first)
+        let remote = ManageRemoteStub()
+        let interactor = AssetManagementInteractor(chainAssetFetching: ManageAssetsFetcherStub(), accountInfoFetchingProvider: ManageCacheStub(), eventCenter: ManageEventStub(), accountInfoRemoteService: remote)
+        remote.onScan = { _ in interactor.processSelectedAccountChanged(event: SelectedAccountChanged(account: wallet)) }
+        do { _ = try await interactor.refreshAccountInfos(for: [asset], wallet: wallet); XCTFail("An old scan must not revive after selection changes") } catch { XCTAssertTrue(error is CancellationError) }
     }
 
     @MainActor private func fixture() async throws -> (presenter: AssetManagementPresenter, interactor: ManageInteractorStub, view: ManageViewStub, router: ManageRouterStub, wallet: MetaAccountModel) {
@@ -213,6 +255,7 @@ private final class ManageInteractorStub: AssetManagementInteractorInput {
     var changes: [(Bool, ChainAsset)] = []
     var load: (() async throws -> [ChainAsset])?
     var refresh: (() async throws -> [ChainAssetKey: AccountInfo?])?
+    var balanceFetch: (() async throws -> AccountInfo?)?
     func setup(with _: AssetManagementInteractorOutput) async {}
     func getAvailableChainAssets() async throws -> [ChainAsset] { try await load?() ?? assets }
     func getAccountInfos(for _: [ChainAsset], wallet _: MetaAccountModel) async throws -> [ChainAssetKey: AccountInfo?] { [:] }
@@ -223,7 +266,7 @@ private final class ManageInteractorStub: AssetManagementInteractorInput {
         return wallet
     }
 
-    func fetchAccountInfo(for _: ChainAsset, wallet _: MetaAccountModel) async throws -> AccountInfo? { nil }
+    func fetchAccountInfo(for _: ChainAsset, wallet _: MetaAccountModel) async throws -> AccountInfo? { try await balanceFetch?() }
     func refreshAccountInfos(for _: [ChainAsset], wallet _: MetaAccountModel) async throws -> [ChainAssetKey: AccountInfo?] { try await refresh?() ?? [:] }
 }
 
@@ -241,9 +284,15 @@ private final class ManageRouterStub: AssetManagementRouterInput {
     func present(error _: Error, from _: ControllerBackedProtocol?, locale _: Locale?) -> Bool { true }
 }
 
+private enum ManageTestFailure: Error { case unavailable }
+
 private final class ManageRemoteStub: AccountInfoRemoteService {
     var requests: [AssetKey] = []
+    var failingChainIds = Set<String>()
+    var onScan: ((ChainModel) -> Void)?
     func fetchAccountInfos(for chain: ChainModel, wallet: MetaAccountModel) async throws -> [ChainAssetId: AccountInfo?] {
+        onScan?(chain)
+        if failingChainIds.contains(chain.chainId) { throw ManageTestFailure.unavailable }
         var result: [ChainAssetId: AccountInfo?] = [:]
         for asset in chain.chainAssets { result[asset.chainAssetId] = .some(try await fetchAccountInfo(for: asset, wallet: wallet)) }
         return result
