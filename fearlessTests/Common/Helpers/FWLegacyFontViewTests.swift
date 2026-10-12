@@ -18,19 +18,22 @@ final class FWLegacyFontViewTests: XCTestCase {
     }
 
     func testActualLegacyOnboardingTypographyAtNormalAndMaximumType() async throws {
-        for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
-            let output = OnboardingOutput()
-            let controller = OnboardingStartViewController(output: output, localizationManager: nil)
-            let window = try show(controller, category: category)
-            defer { window.isHidden = true; window.rootViewController = nil }
-            controller.rootView.locale = Locale(identifier: "en")
-            await Task.yield()
-            window.layoutIfNeeded()
-            let button = controller.rootView.startButton
-            let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: window)
-            let hit = try XCTUnwrap(window.hitTest(point, with: nil))
-            XCTAssertTrue(hit === button || hit.isDescendant(of: button))
-            capture(window, name: "onboarding-" + category.rawValue)
+        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let output = OnboardingOutput()
+                let localization = try XCTUnwrap(LocalizationManager(localization: language))
+                let controller = OnboardingStartViewController(output: output, localizationManager: localization)
+                let window = try show(controller, category: category)
+                defer { window.isHidden = true; window.rootViewController = nil }
+                await Task.yield()
+                window.layoutIfNeeded()
+                let button = controller.rootView.startButton
+                XCTAssertEqual(button.imageWithTitleView?.title, R.string.localizable.commonStart(preferredLanguages: localization.selectedLocale.rLanguages))
+                let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: window)
+                let hit = try XCTUnwrap(window.hitTest(point, with: nil))
+                XCTAssertTrue(hit === button || hit.isDescendant(of: button))
+                capture(window, name: "onboarding-" + language + "-" + category.rawValue)
+            }
         }
     }
 
@@ -52,20 +55,31 @@ final class FWLegacyFontViewTests: XCTestCase {
     }
 
     func testActualPinNibTypographyAtNormalAndMaximumType() async throws {
-        for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
-            let presenter = PinPresenter()
-            let controller = PinSetupViewController(nib: R.nib.pinSetupViewController)
-            controller.presenter = presenter
-            controller.mode = .create
-            controller.localizableTopTitle = LocalizableResource { _ in "Create a PIN" }
-            let window = try show(controller, category: category)
-            defer { window.isHidden = true; window.rootViewController = nil }
-            await Task.yield()
-            window.layoutIfNeeded()
-            let text = labels(in: controller.view).compactMap(\.text)
-            XCTAssertTrue(text.contains("Create a PIN"))
-            XCTAssertTrue(labels(in: controller.view).contains { $0.font.fontName.localizedCaseInsensitiveContains("sora") })
-            capture(window, name: "pin-nib-" + category.rawValue)
+        let nibURL = try XCTUnwrap(Bundle.main.url(forResource: "PinSetupViewController", withExtension: "nib"))
+        let resource = XCTAttachment(string: "Loaded resource: \(nibURL.path); bundle languages: \(Bundle.main.preferredLocalizations)")
+        resource.name = "font-migration-pin-resource-provenance"
+        resource.lifetime = .keepAlways
+        add(resource)
+        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let presenter = PinPresenter()
+                let localization = try XCTUnwrap(LocalizationManager(localization: language))
+                let controller = PinSetupViewController(nib: R.nib.pinSetupViewController)
+                controller.presenter = presenter
+                controller.localizationManager = localization
+                controller.mode = .create
+                controller.localizableTopTitle = LocalizableResource { locale in
+                    R.string.localizable.pincodeSetupTopTitle(preferredLanguages: locale.rLanguages)
+                }
+                let window = try show(controller, category: category)
+                defer { window.isHidden = true; window.rootViewController = nil }
+                await Task.yield()
+                window.layoutIfNeeded()
+                let text = labels(in: controller.view).compactMap(\.text)
+                XCTAssertTrue(text.contains(R.string.localizable.pincodeSetupTopTitle(preferredLanguages: localization.selectedLocale.rLanguages)))
+                XCTAssertTrue(labels(in: controller.view).contains { $0.font.fontName.localizedCaseInsensitiveContains("sora") })
+                capture(window, name: "pin-nib-" + language + "-" + category.rawValue)
+            }
         }
     }
 
