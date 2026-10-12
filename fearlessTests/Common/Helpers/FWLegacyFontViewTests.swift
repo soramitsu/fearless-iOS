@@ -36,7 +36,7 @@ final class FWLegacyFontViewTests: XCTestCase {
 
     func testActualAboutTypographyAtNormalAndMaximumType() async throws {
         for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
-            let controller = try XCTUnwrap(AboutViewFactory.createView()?.controller as? AboutViewController)
+            let controller = try FontLicensesTests.localizedAbout("en")
             let window = try show(controller, category: category)
             defer { window.isHidden = true; window.rootViewController = nil }
             controller.didReceive(locale: Locale(identifier: "en"))
