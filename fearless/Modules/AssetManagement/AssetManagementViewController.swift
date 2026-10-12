@@ -143,7 +143,8 @@ extension AssetManagementViewController: AssetManagementViewInput {
         rootView.setAddAssetButton(visible: viewModel.addAssetButtonIsHidden)
         rootView.tableView.reloadData()
         rootView.tableView.refreshControl?.endRefreshing()
-        reloadEmptyState(animated: false)
+        rootView.emptyResultsLabel.isHidden = !viewModel.list.isEmpty
+        rootView.setNeedsLayout()
     }
 
     func didReceive(viewModel: AssetManagementViewModel, on section: Int) {
@@ -265,40 +266,6 @@ extension AssetManagementViewController: UITableViewDelegate {
         tapGesture.numberOfTouchesRequired = 1
         view.addGestureRecognizer(tapGesture)
         tapGesture.view?.tag = section
-    }
-}
-
-// MARK: - EmptyStateViewOwnerProtocol
-
-extension AssetManagementViewController: EmptyStateViewOwnerProtocol {
-    var emptyStateDelegate: EmptyStateDelegate { self }
-    var emptyStateDataSource: EmptyStateDataSource { self }
-}
-
-// MARK: - EmptyStateDataSource
-
-extension AssetManagementViewController: EmptyStateDataSource {
-    var viewForEmptyState: UIView? {
-        let emptyView = EmptyView()
-        emptyView.image = R.image.iconWarningGray()
-        emptyView.title = R.string.localizable
-            .emptyViewTitle(preferredLanguages: selectedLocale.rLanguages)
-        emptyView.text = R.string.localizable.emptyViewDescription(preferredLanguages: selectedLocale.rLanguages)
-        emptyView.iconMode = .smallFilled
-        return emptyView
-    }
-
-    var contentViewForEmptyState: UIView {
-        rootView.container
-    }
-}
-
-// MARK: - EmptyStateDelegate
-
-extension AssetManagementViewController: EmptyStateDelegate {
-    var shouldDisplayEmptyState: Bool {
-        guard let viewModel = viewModel else { return false }
-        return viewModel.list.isEmpty
     }
 }
 

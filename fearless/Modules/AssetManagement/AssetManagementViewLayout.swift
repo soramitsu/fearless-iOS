@@ -16,20 +16,30 @@ final class AssetManagementViewLayout: UIView {
         return bar
     }()
 
-    let doneButton: UIButton = {
-        let button = UIButton()
-        button.setTitleColor(R.color.colorPink(), for: .normal)
-        button.titleLabel?.font = .p0Paragraph
-        button.titleLabel?.adjustsFontForContentSizeCategory = true
-        button.contentEdgeInsets = UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
-        button.setContentCompressionResistancePriority(.required, for: .vertical)
+    let doneButton: PortfolioActionButton = {
+        let button = PortfolioActionButton()
+        button.configuration?.background.backgroundColor = .clear
+        button.configuration?.baseForegroundColor = R.color.colorPink()
         return button
     }()
 
-    let filterNetworksButton: SelectedNetworkButton = {
-        let button = SelectedNetworkButton()
-        button.accessibilityLabel = NSLocalizedString("ux.choose_network", value: "Choose network", comment: "")
+    let filterNetworksButton: PortfolioActionButton = {
+        let button = PortfolioActionButton()
+        button.configuration?.image = UIImage(systemName: "chevron.down")
+        button.configuration?.imagePlacement = .trailing
+        button.configuration?.imagePadding = 8
         return button
+    }()
+
+    let headerStack = UIStackView()
+    let emptyResultsLabel: UILabel = {
+        let label = UILabel()
+        label.font = .p1Paragraph
+        label.textColor = R.color.colorStrokeGray()
+        label.adjustsFontForContentSizeCategory = true
+        label.numberOfLines = 0
+        label.isHidden = true
+        return label
     }()
 
     let searchTextField: SearchTextField = {
@@ -78,6 +88,14 @@ final class AssetManagementViewLayout: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if tableView.bounds.width > 0 {
+            let size = headerStack.systemLayoutSizeFitting(CGSize(width: tableView.bounds.width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+            if headerStack.frame.size != size {
+                headerStack.frame.size = size
+                tableView.tableHeaderView = headerStack
+            }
+            headerStack.layoutIfNeeded()
+        }
         guard let filter = pendingVisibleFilter,
               let button = visibilityFilterButtons.first(where: { $0.0 == filter })?.1,
               button.bounds.width > 0, visibilityFilterScrollView.bounds.width > 0 else { return }
@@ -123,7 +141,8 @@ final class AssetManagementViewLayout: UIView {
     }
 
     func setFilter(title: String) {
-        filterNetworksButton.set(text: title, image: nil)
+        filterNetworksButton.setTitle(title, for: .normal)
+        setNeedsLayout()
         filterNetworksButton.accessibilityValue = title
     }
 
@@ -131,31 +150,27 @@ final class AssetManagementViewLayout: UIView {
 
     private func setupLayout() {
         backgroundColor = R.color.colorBlack19()
-        [
-            navigationBar,
-            searchTextField,
-            visibilityFilterScrollView,
-            manageAssetStubLabel,
-            container,
-            addAssetButton
-        ].forEach { addSubview($0) }
+        [navigationBar, container, addAssetButton].forEach { addSubview($0) }
         container.addSubview(tableView)
-        navigationBar.setLeftViews([doneButton])
-        navigationBar.setRightViews([filterNetworksButton])
-        ([doneButton, filterNetworksButton] as [UIControl]).forEach { button in
-            button.snp.makeConstraints { make in make.height.greaterThanOrEqualTo(44) }
+        navigationBar.addSubview(doneButton)
+        doneButton.snp.makeConstraints { make in
+            make.top.bottom.equalToSuperview().inset(8)
+            make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
+            make.height.greaterThanOrEqualTo(44)
         }
-
         navigationBar.snp.makeConstraints { make in
             make.top.equalToSuperview()
             make.leading.trailing.equalToSuperview()
             make.height.greaterThanOrEqualTo(68)
         }
-
-        searchTextField.snp.makeConstraints { make in
-            make.top.equalTo(navigationBar.snp.bottom)
-            make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
-        }
+        headerStack.axis = .vertical
+        headerStack.spacing = 16
+        headerStack.isLayoutMarginsRelativeArrangement = true
+        headerStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: UIConstants.bigOffset, bottom: 16, trailing: UIConstants.bigOffset)
+        [filterNetworksButton, searchTextField, visibilityFilterScrollView, resetOrderButton, manageAssetStubLabel, emptyResultsLabel].forEach(headerStack.addArrangedSubview)
+        tableView.tableHeaderView = headerStack
+        filterNetworksButton.snp.makeConstraints { $0.height.greaterThanOrEqualTo(44) }
+        resetOrderButton.snp.makeConstraints { $0.height.greaterThanOrEqualTo(44).priority(999) }
 
         visibilityFilterScrollView.showsHorizontalScrollIndicator = false
         visibilityFilterScrollView.addSubview(visibilityFilterStack)
@@ -165,28 +180,13 @@ final class AssetManagementViewLayout: UIView {
             visibilityFilterStack.addArrangedSubview(button)
             button.snp.makeConstraints { $0.height.greaterThanOrEqualTo(44); $0.width.greaterThanOrEqualTo(44) }
         }
-        visibilityFilterStack.addArrangedSubview(resetOrderButton)
-        resetOrderButton.snp.makeConstraints { make in
-            make.height.greaterThanOrEqualTo(44)
-            make.width.greaterThanOrEqualTo(44).priority(999)
-            make.width.lessThanOrEqualTo(visibilityFilterScrollView.frameLayoutGuide)
-        }
-        visibilityFilterScrollView.snp.makeConstraints { make in
-            make.top.equalTo(searchTextField.snp.bottom).offset(8)
-            make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
-        }
         visibilityFilterStack.snp.makeConstraints { make in
             make.edges.equalTo(visibilityFilterScrollView.contentLayoutGuide)
             make.height.equalTo(visibilityFilterScrollView.frameLayoutGuide)
         }
 
-        manageAssetStubLabel.snp.makeConstraints { make in
-            make.top.equalTo(visibilityFilterScrollView.snp.bottom).offset(UIConstants.bigOffset)
-            make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
-        }
-
         container.snp.makeConstraints { make in
-            make.top.equalTo(manageAssetStubLabel.snp.bottom).offset(UIConstants.bigOffset)
+            make.top.equalTo(navigationBar.snp.bottom)
             make.leading.trailing.equalToSuperview()
             keyboardAdoptableConstraint = make.bottom.equalToSuperview().constraint
         }
@@ -202,6 +202,9 @@ final class AssetManagementViewLayout: UIView {
     }
 
     private func applyLocalization() {
+        filterNetworksButton.accessibilityLabel = PortfolioStrings.text("ux.choose_network", locale: locale)
+        emptyResultsLabel.text = R.string.localizable.emptyViewDescription(preferredLanguages: locale.rLanguages)
+        setNeedsLayout()
         resetOrderButton.setTitle(PortfolioStrings.text("manage_assets.reset_order", locale: locale), for: .normal)
         for (filter, button) in visibilityFilterButtons {
             button.setTitle(PortfolioStrings.text("manage_assets." + filter.rawValue, locale: locale), for: .normal)
