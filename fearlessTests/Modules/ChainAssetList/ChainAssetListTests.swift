@@ -134,6 +134,7 @@ final class ChainAssetListTests: XCTestCase {
                     fundedCount: 2,
                     localeId: localeId
                 )
+                await settleGroup { view.models.last?.tokenRows.isEmpty == false }
                 router.presentsNativeGroupActions = true
                 let window = try groupWindow(view: view, category: category)
                 defer { window.isHidden = true; window.rootViewController = nil }
@@ -221,7 +222,11 @@ final class ChainAssetListTests: XCTestCase {
     @MainActor
     func testNativeGroupHideConfirmsOnceAfterDismissalAndRejectsStaleWallet() async throws {
         for action in ["confirm", "stale", "close", "escape"] {
-            let (presenter, view, router, interactor, wallet) = try tokenPresenter(fundedCount: 2)
+            let (presenter, view, router, interactor, wallet) = try tokenPresenter(
+                fundedCount: 2,
+                drainDeliveries: false
+            )
+            await settleGroup { view.models.last?.tokenRows.isEmpty == false }
             router.presentsNativeGroupActions = true
             let window = try groupWindow(view: view, category: .large)
             defer { window.isHidden = true; window.rootViewController = nil }
@@ -260,7 +265,12 @@ final class ChainAssetListTests: XCTestCase {
         for action in [SwipableCellButtonType.send, .receive] {
             for localeId in ["en", "ru", "ja"] {
                 for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
-                    let (presenter, view, router, _, wallet) = try tokenPresenter(fundedCount: 2, localeId: localeId)
+                    let (presenter, view, router, _, wallet) = try tokenPresenter(
+                        fundedCount: 2,
+                        localeId: localeId,
+                        drainDeliveries: false
+                    )
+                    await settleGroup { view.models.last?.tokenRows.isEmpty == false }
                     router.presentsNativeGroupActions = true
                     let window = try groupWindow(view: view, category: category)
                     defer { window.isHidden = true; window.rootViewController = nil }
@@ -320,7 +330,8 @@ final class ChainAssetListTests: XCTestCase {
     @MainActor
     func testNativeGroupPickerCannotRouteAfterWalletReturnsOrCancel() async throws {
         for stale in [false, true] {
-            let (presenter, view, router, _, wallet) = try tokenPresenter(fundedCount: 2)
+            let (presenter, view, router, _, wallet) = try tokenPresenter(fundedCount: 2, drainDeliveries: false)
+            await settleGroup { view.models.last?.tokenRows.isEmpty == false }
             router.presentsNativeGroupActions = true
             let window = try groupWindow(view: view, category: .large)
             defer { window.isHidden = true; window.rootViewController = nil }
@@ -339,7 +350,9 @@ final class ChainAssetListTests: XCTestCase {
                         for: child.chainAsset
                     )
                 }
-                drainPortfolioDeliveries()
+                await settleGroup {
+                    view.models.last?.walletId == wallet.metaId && view.models.last?.tokenRows.isEmpty == false
+                }
                 picker.tableView(picker.tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
             } else {
                 let close = try XCTUnwrap(picker.navigationItem.leftBarButtonItem)
@@ -398,7 +411,7 @@ final class ChainAssetListTests: XCTestCase {
     }
 
     @MainActor
-    private func tokenPresenter(fundedCount: Int, localeId: String = "en") throws -> (ChainAssetListPresenter, PortfolioViewSpy, ChainAssetListRouterSpy, ChainAssetListInteractorInputSpy, MetaAccountModel) {
+    private func tokenPresenter(fundedCount: Int, localeId: String = "en", drainDeliveries: Bool = true) throws -> (ChainAssetListPresenter, PortfolioViewSpy, ChainAssetListRouterSpy, ChainAssetListInteractorInputSpy, MetaAccountModel) {
         let assets = try SendNetworkFixture.assets().filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }.sorted { $0.chain.name < $1.chain.name }
         let wallet = AccountGenerator.generateMetaAccount()
         let interactor = ChainAssetListInteractorInputSpy(), router = ChainAssetListRouterSpy(), view = PortfolioViewSpy()
@@ -406,7 +419,7 @@ final class ChainAssetListTests: XCTestCase {
         presenter.didLoad(view: view)
         presenter.didReceiveChainAssets(result: .success(assets))
         assets.prefix(fundedCount).forEach { presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 1_000_000)), for: $0) }
-        drainPortfolioDeliveries()
+        if drainDeliveries { drainPortfolioDeliveries() }
         return (presenter, view, router, interactor, wallet)
     }
 
