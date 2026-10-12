@@ -1367,7 +1367,7 @@ Euro cash";
 
 "send.network.unavailable" = "Этот токен недоступен в сети %@.";
 "send.confirm.test_tokens_no_value" = "Тестовые токены не имеют стоимости";
-"portfolio.zero_networks" = "%d сетей · нет средств";
+"portfolio.zero_networks" = "Сетей без средств: %d";
 
 "portfolio.lens.tokens" = "Токены";
 "portfolio.lens.networks" = "Сети";

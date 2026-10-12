@@ -1333,13 +1333,13 @@ pertence à rede certa";
 
 "send.network.unavailable" = "Este token não está disponível em %@.";
 "send.confirm.test_tokens_no_value" = "Tokens de teste não têm valor";
-"portfolio.zero_networks" = "%d redes · sem saldo";
+"portfolio.zero_networks" = "Redes sem saldo: %d";
 
 "portfolio.lens.tokens" = "Tokens";
 "portfolio.lens.networks" = "Redes";
-"portfolio.network_count" = "%d redes";
+"portfolio.network_count" = "Redes: %d";
 "portfolio.price_unavailable" = "Preço indisponível";
-"portfolio.partial_value" = "%d redes sem preço";
+"portfolio.partial_value" = "Redes sem preço: %d";
 "portfolio.custom_order" = "Ordem personalizada";
 "portfolio.popular_tokens" = "Tokens populares · %d";
 "portfolio.zero_tokens" = "Sem saldo · %d tokens";

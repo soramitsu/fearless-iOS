@@ -50,9 +50,9 @@ final class ChainAssetListViewController:
         } ?? []
     }
 
-    private lazy var locale: Locale = {
+    private var locale: Locale {
         localizationManager?.selectedLocale ?? Locale.current
-    }()
+    }
 
     // MARK: - Constructor
 
@@ -449,8 +449,9 @@ extension ChainAssetListViewController {
             sectionModel,
             collapsed: collapsedNetworkSectionIds.contains(sectionModel.id)
         )
+        let revision = presentationRevision
         header.onTap = { [weak self] in
-            guard let self else {
+            guard let self, self.presentationRevision == revision else {
                 return
             }
 

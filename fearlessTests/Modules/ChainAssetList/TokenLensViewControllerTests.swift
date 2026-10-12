@@ -36,7 +36,7 @@ final class TokenLensViewControllerTests: XCTestCase {
         let partial = TokenGroupRowModel(id: original.model.id, symbol: original.model.symbol, name: original.model.name, icon: nil, amount: 2, fiat: 1, unpricedNetworkCount: 1, children: original.model.children, zeroChildren: original.model.zeroChildren, isSingleNetwork: false)
         let cell = TokenGroupBalanceTableCell(style: .default, reuseIdentifier: nil)
         cell.bind(TokenGroupRowViewModel(model: partial, amountText: "2 USDT", fiatText: "$1.00"), expanded: false, locale: Locale(identifier: "en"))
-        XCTAssertEqual(cell.pricingLabel.text, "1 networks without a price")
+        XCTAssertEqual(cell.pricingLabel.text, "Networks without a price: 1")
         XCTAssertFalse(cell.pricingLabel.isHidden)
         cell.bind(TokenGroupRowViewModel(model: partial, amountText: "2 USDT", fiatText: nil), expanded: false, locale: Locale(identifier: "en"))
         XCTAssertEqual(cell.fiatLabel.text, "Price unavailable")
@@ -98,13 +98,45 @@ final class TokenLensViewControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testOldNetworkHeaderCannotChangeAnotherWalletOrReviveAfterReturn() throws {
+        var (model, _) = try fixture()
+        model.lens = .network
+        let suite = "network-header-scope-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = PortfolioCollapseStore(userDefaults: defaults)
+        let controller = ChainAssetListViewController(bannersViewController: nil, output: TokenLensOutputSpy(), keyboardAdoptable: false, localizationManager: LocalizationManager.shared, collapseStore: store)
+        let window = try host(controller)
+        defer { window.isHidden = true }
+        controller.didReceive(viewModel: model)
+        let table = controller.rootView.tableView
+        let header = try XCTUnwrap(controller.tableView(table, viewForHeaderInSection: 0) as? AssetNetworkHeaderView)
+        let staleAction = header.onTap
+        let walletId = try XCTUnwrap(model.walletId)
+        let before = controller.tableView(table, numberOfRowsInSection: 0)
+        var other = model
+        other.walletId = "another-wallet"
+        controller.didReceive(viewModel: other)
+        staleAction?()
+        XCTAssertTrue(store.identifiers(walletId: "another-wallet", kind: "network").isEmpty)
+        controller.didReceive(viewModel: model)
+        staleAction?()
+        XCTAssertTrue(store.identifiers(walletId: walletId, kind: "network").isEmpty)
+        XCTAssertEqual(controller.tableView(table, numberOfRowsInSection: 0), before)
+        let current = try XCTUnwrap(controller.tableView(table, viewForHeaderInSection: 0) as? AssetNetworkHeaderView)
+        current.onTap?()
+        XCTAssertEqual(controller.tableView(table, numberOfRowsInSection: 0), 0)
+        XCTAssertFalse(store.identifiers(walletId: walletId, kind: "network").isEmpty)
+    }
+
+    @MainActor
     func testGroupAccessibilityExposesActionsAndPartialPricing() throws {
         let (model, _) = try fixture()
         let row = try XCTUnwrap(model.tokenRows.first)
         let cell = TokenGroupBalanceTableCell(style: .default, reuseIdentifier: nil)
         cell.bind(row, expanded: false, locale: Locale(identifier: "en"))
         XCTAssertEqual(cell.accessibilityCustomActions?.map(\.name), ["Expand", "Send", "Receive", "Hide"])
-        XCTAssertTrue(cell.accessibilityLabel?.contains("3 networks") == true)
+        XCTAssertTrue(cell.accessibilityLabel?.contains("Networks: 3") == true)
         XCTAssertEqual(cell.accessibilityValue, "Collapsed")
         var activated = 0
         var received: SwipableCellButtonType?
