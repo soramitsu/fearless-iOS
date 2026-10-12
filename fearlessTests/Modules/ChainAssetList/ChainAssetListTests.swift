@@ -2356,9 +2356,21 @@ final class ChainAssetListTests: XCTestCase {
 
     @MainActor
     func testEmptyFundingCardWaitsForBalancesAndNeverCallsHiddenFundsEmpty() throws {
-        let asset = makeChainAsset(chain: makeChain(name: "Funding network", rank: 1), id: "native", symbol: "TOKEN", isUtility: true, isNative: true)
+        let asset = makeChainAsset(
+            chain: makeChain(name: "Funding network", rank: 1),
+            id: "native",
+            symbol: "TOKEN",
+            isUtility: true,
+            isNative: true
+        )
         let wallet = AccountGenerator.generateMetaAccount()
-        let presenter = ChainAssetListPresenter(interactor: ChainAssetListInteractorInputSpy(), router: ChainAssetListRouterSpy(), localizationManager: LocalizationManager.shared, wallet: wallet, viewModelFactory: makeFactory())
+        let presenter = ChainAssetListPresenter(
+            interactor: ChainAssetListInteractorInputSpy(),
+            router: ChainAssetListRouterSpy(),
+            localizationManager: LocalizationManager.shared,
+            wallet: wallet,
+            viewModelFactory: makeFactory()
+        )
         let view = PortfolioViewSpy()
         presenter.didLoad(view: view)
         presenter.didReceiveChainAssets(result: .success([asset]))
@@ -2380,15 +2392,32 @@ final class ChainAssetListTests: XCTestCase {
     @MainActor
     func testEmptyFundingUsesExactNetworkAndRejectsWalletReturnAndNewDeposit() throws {
         let wallet = AccountGenerator.generateMetaAccount()
-        let first = makeChainAsset(chain: makeChain(name: "Same network", rank: 1), id: "token-a", symbol: "TOKEN", isUtility: true)
-        let second = makeChainAsset(chain: makeChain(name: "Same network", rank: 1), id: "token-b", symbol: "TOKEN", isUtility: true)
+        let first = makeChainAsset(
+            chain: makeChain(name: "Same network", rank: 1),
+            id: "token-a",
+            symbol: "TOKEN",
+            isUtility: true
+        )
+        let second = makeChainAsset(
+            chain: makeChain(name: "Same network", rank: 1),
+            id: "token-b",
+            symbol: "TOKEN",
+            isUtility: true
+        )
         let assets = [first, second]
         let router = ChainAssetListRouterSpy(), view = PortfolioViewSpy()
-        let presenter = ChainAssetListPresenter(interactor: ChainAssetListInteractorInputSpy(), router: router, localizationManager: LocalizationManager.shared, wallet: wallet, viewModelFactory: makeFactory())
+        let presenter = ChainAssetListPresenter(
+            interactor: ChainAssetListInteractorInputSpy(),
+            router: router,
+            localizationManager: LocalizationManager.shared,
+            wallet: wallet,
+            viewModelFactory: makeFactory()
+        )
         presenter.didLoad(view: view)
         func load() {
             presenter.didReceiveChainAssets(result: .success(assets))
-            assets.forEach { presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: .zero)), for: $0) }
+            assets
+                .forEach { presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: .zero)), for: $0) }
             drainPortfolioDeliveries()
         }
         load()
@@ -2412,11 +2441,25 @@ final class ChainAssetListTests: XCTestCase {
 
     @MainActor
     func testEmptyBuyProviderSelectionRejectsWalletChangesBeforeOpeningPurchase() throws {
-        let original = try XCTUnwrap(SendNetworkFixture.assets().first(where: { PortfolioFundingPolicy.supportsPurchase($0) }))
-        let asset = makeChainAsset(chain: original.chain, id: original.asset.id, symbol: "DOT", isUtility: true, isNative: true, buyEnabled: true)
+        let original = try XCTUnwrap(SendNetworkFixture.assets()
+            .first(where: { PortfolioFundingPolicy.supportsPurchase($0) }))
+        let asset = makeChainAsset(
+            chain: original.chain,
+            id: original.asset.id,
+            symbol: "DOT",
+            isUtility: true,
+            isNative: true,
+            buyEnabled: true
+        )
         let wallet = AccountGenerator.generateMetaAccount()
         let router = ChainAssetListRouterSpy(), view = PortfolioViewSpy()
-        let presenter = ChainAssetListPresenter(interactor: ChainAssetListInteractorInputSpy(), router: router, localizationManager: LocalizationManager.shared, wallet: wallet, viewModelFactory: makeFactory())
+        let presenter = ChainAssetListPresenter(
+            interactor: ChainAssetListInteractorInputSpy(),
+            router: router,
+            localizationManager: LocalizationManager.shared,
+            wallet: wallet,
+            viewModelFactory: makeFactory()
+        )
         presenter.didLoad(view: view)
         func load() {
             presenter.didReceiveChainAssets(result: .success([asset]))
@@ -2451,23 +2494,43 @@ final class ChainAssetListTests: XCTestCase {
             XCTAssertFalse(PortfolioFundingPolicy.supportsPurchase(other))
             XCTAssertTrue(PortfolioFundingPolicy.purchaseActions(for: other, wallet: wallet).isEmpty)
         }
-        let counterfeit = makeChainAsset(chain: makeChain(name: dot.chain.name), id: dot.asset.id, symbol: "DOT", isUtility: true)
+        let counterfeit = makeChainAsset(
+            chain: makeChain(name: dot.chain.name),
+            id: dot.asset.id,
+            symbol: "DOT",
+            isUtility: true
+        )
         XCTAssertFalse(PortfolioFundingPolicy.supportsPurchase(counterfeit))
-        let supported = makeChainAsset(chain: dot.chain, id: dot.asset.id, symbol: "DOT", isUtility: true, isNative: true, buyEnabled: true)
+        let supported = makeChainAsset(
+            chain: dot.chain,
+            id: dot.asset.id,
+            symbol: "DOT",
+            isUtility: true,
+            isNative: true,
+            buyEnabled: true
+        )
         let actions = PortfolioFundingPolicy.purchaseActions(for: supported, wallet: wallet)
         do {
             XCTAssertFalse(actions.isEmpty)
             XCTAssertTrue(actions.allSatisfy { ["Moonpay", "Ramp"].contains($0.title) })
             for action in actions {
                 let query = try XCTUnwrap(URLComponents(url: action.url, resolvingAgainstBaseURL: false)?.queryItems)
-                XCTAssertTrue(query.contains { ["walletAddress", "userAddress"].contains($0.name) && $0.value == PortfolioFundingPolicy.address(for: dot, wallet: wallet) })
+                XCTAssertTrue(query
+                    .contains {
+                        ["walletAddress", "userAddress"].contains($0.name) && $0.value == PortfolioFundingPolicy
+                            .address(
+                                for: dot,
+                                wallet: wallet
+                            )
+                    })
             }
         }
         XCTAssertEqual(Set(actions.map(\.title)), ["Moonpay", "Ramp"])
         let accountlessBitcoin = assets.first { $0.chain.chainId == "bitcoin:mainnet" }
         if let accountlessBitcoin {
             XCTAssertNil(PortfolioFundingPolicy.address(for: accountlessBitcoin, wallet: wallet))
-            XCTAssertTrue(PortfolioFundingPolicy.candidates([accountlessBitcoin], wallet: wallet, action: .receive).isEmpty)
+            XCTAssertTrue(PortfolioFundingPolicy.candidates([accountlessBitcoin], wallet: wallet, action: .receive)
+                .isEmpty)
         }
     }
 
@@ -2487,17 +2550,23 @@ final class ChainAssetListTests: XCTestCase {
             interactor: ExactAssetSelectionInteractorStub(), router: SelectAssetRouter(), output: output,
             localizationManager: LocalizationManager.shared, contextTag: 41
         )
-        let view = SelectAssetViewController(isFullSize: true, output: presenter, localizationManager: LocalizationManager.shared, embed: false)
+        let view = SelectAssetViewController(
+            isFullSize: true,
+            output: presenter,
+            localizationManager: LocalizationManager.shared,
+            embed: false
+        )
         view.loadViewIfNeeded()
         presenter.didReceiveChainAssets(result: .success(assets))
         presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: .zero)), for: first)
-        for _ in 0..<200 where presenter.numberOfItems != 3 {
+        for _ in 0 ..< 200 where presenter.numberOfItems != 3 {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
         XCTAssertEqual(presenter.numberOfItems, 3)
         presenter.searchItem(with: "token")
         for asset in assets {
-            let index = try XCTUnwrap((0..<presenter.numberOfItems).first { (presenter.item(at: $0) as? SelectAssetCellViewModel)?.assetKey == asset.assetKey })
+            let index = try XCTUnwrap((0 ..< presenter.numberOfItems)
+                .first { (presenter.item(at: $0) as? SelectAssetCellViewModel)?.assetKey == asset.assetKey })
             presenter.selectItem(at: index)
             presenter.willDisappear()
             XCTAssertEqual(output.assets.last, asset.assetKey)

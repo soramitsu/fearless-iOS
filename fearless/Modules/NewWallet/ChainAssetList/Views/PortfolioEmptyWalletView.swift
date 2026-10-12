@@ -16,7 +16,13 @@ final class PortfolioEmptyWalletView: UIView {
         isHidden = true
         backgroundColor = UIColor(named: "fwSurfaceRaised")
         layer.mask = shapeMask
-        let stack = UIStackView(arrangedSubviews: [titleLabel, messageLabel, receiveButton, buyButton, unavailableLabel])
+        let stack = UIStackView(arrangedSubviews: [
+            titleLabel,
+            messageLabel,
+            receiveButton,
+            buyButton,
+            unavailableLabel
+        ])
         stack.axis = .vertical
         stack.spacing = 16
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -46,7 +52,9 @@ final class PortfolioEmptyWalletView: UIView {
     }
 
     @available(*, unavailable)
-    required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
 
     func bind(visible: Bool, canReceive: Bool, canBuy: Bool, locale: Locale) {
         isHidden = !visible
@@ -57,7 +65,10 @@ final class PortfolioEmptyWalletView: UIView {
         receiveButton.isEnabled = canReceive
         buyButton.isEnabled = canBuy
         unavailableLabel.isHidden = canReceive && canBuy
-        unavailableLabel.text = PortfolioStrings.text(canReceive ? "portfolio.buy_unavailable" : "portfolio.funding_unavailable", locale: locale)
+        unavailableLabel.text = PortfolioStrings.text(
+            canReceive ? "portfolio.buy_unavailable" : "portfolio.funding_unavailable",
+            locale: locale
+        )
         updateFonts()
     }
 
@@ -73,14 +84,30 @@ final class PortfolioEmptyWalletView: UIView {
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous)
-        if previous?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory { updateFonts() }
+        if previous?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+            updateFonts()
+        }
     }
 
     private func updateFonts() {
         titleLabel.font = UIFont.preferredFont(forTextStyle: .title2, compatibleWith: traitCollection)
-        for label in [messageLabel, unavailableLabel] { label.font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection) }
+        for label in [messageLabel, unavailableLabel] {
+            label.font = UIFont.preferredFont(
+                forTextStyle: .body,
+                compatibleWith: traitCollection
+            )
+        }
     }
 
-    @objc private func receive() { if receiveButton.isEnabled { onReceive?() } }
-    @objc private func buy() { if buyButton.isEnabled { onBuy?() } }
+    @objc private func receive() {
+        if receiveButton.isEnabled {
+            onReceive?()
+        }
+    }
+
+    @objc private func buy() {
+        if buyButton.isEnabled {
+            onBuy?()
+        }
+    }
 }
