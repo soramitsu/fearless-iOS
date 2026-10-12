@@ -59,6 +59,7 @@ final class AboutViewLayout: UIView {
 
     func applyLocalization() {
         aboutTitle.text = R.string.localizable.aboutTitle(preferredLanguages: locale.rLanguages)
+        setNeedsLayout()
     }
 
     // MARK: - Constructors
@@ -71,6 +72,13 @@ final class AboutViewLayout: UIView {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if traitCollection.preferredContentSizeCategory != previousTraitCollection?.preferredContentSizeCategory {
+            setNeedsLayout()
+        }
     }
 
     override func layoutSubviews() {
