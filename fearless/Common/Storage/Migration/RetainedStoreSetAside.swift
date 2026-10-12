@@ -66,6 +66,7 @@ enum RetainedStoreSetAsideError: LocalizedError {
 /// replaces an archived one does not need migrating, and refusing a set-aside
 /// would leave the app unable to open, which is worse than one more archive.
 final class RetainedStoreSetAside { // swiftlint:disable:this type_body_length
+    static let userRootName = "UserStoreRetained"
     static let substrateRootName = "SubstrateStoreRetained"
     static let storeFamilySuffixes = ["", "-wal", "-shm", "-journal"]
 

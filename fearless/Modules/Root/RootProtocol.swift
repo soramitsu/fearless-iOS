@@ -19,6 +19,7 @@ protocol RootWireframeProtocol: AnyObject {
 }
 
 protocol RootInteractorInputProtocol: AnyObject {
+    func recover(_ action: StartupRecoveryViewModel.Action)
     func setup(runMigrations: Bool)
     func fetchOnboardingConfig() async throws -> OnboardingConfigWrapper?
 }
@@ -49,7 +50,8 @@ enum RootSetupIncidentCode: String, Equatable {
 
 enum RootSetupRecoveryAction: Equatable {
     case retry
-    case installLatestBuild
+    case continueWithFreshNetworkData
+    case restoreWalletAccess
     case freeStorage(requiredByteCount: UInt64)
 }
 
@@ -74,4 +76,12 @@ protocol RootInteractorOutputProtocol: AnyObject {
 
 protocol RootPresenterFactoryProtocol: AnyObject {
     static func createPresenter(with window: UIWindow) -> RootPresenterProtocol
+}
+
+extension RootInteractorInputProtocol {
+    /// Minimal implementations can retry without mutating stored data. The
+    /// production interactor overrides this with serialized recovery actions.
+    func recover(_: StartupRecoveryViewModel.Action) {
+        setup(runMigrations: true)
+    }
 }

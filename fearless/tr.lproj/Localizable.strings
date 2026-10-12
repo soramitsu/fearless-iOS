@@ -1290,3 +1290,34 @@ ait olduğundan emin olun.";
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "Bakiye birden fazla token hesabında";
 "solana.transfer.token_balance_split.message" = "Bu tokenin bakiyesi birden fazla token hesabına bölünmüş ve hiçbiri bu tutarı tek başına tutmuyor. Önce daha küçük bir tutar gönderin, ardından kalanını gönderin. Hiçbir şey gönderilmedi.";
+
+/* Retained data and authenticated emergency recovery */
+"recovery.title" = "Kayıtlı verilere erişin";
+"recovery.network_message" = "Kayıtlı ağ verilerinin bir kısmı okunamadı. Cüzdanlarınız ve kurtarma bilgileriniz ayrı saklanır. Önceki kişiler, özel düğümler ve bağlantı verileri bu cihazda kalır. Yeni ağ verileriyle devam ettikten sonra uygulamaları yeniden bağlayın ve gerekli özel düğümleri ekleyin.";
+"recovery.wallet_message" = "Cüzdan listenizle ilgilenilmesi gerekiyor. Kayıtlı cüzdanlar ve kurtarma bilgileri bu cihazda kalır. Fearless ve verilerini burada koruyun. Bilgiler doğrulanamasa bile kimlik doğrulamasından sonra görüntülenebilir veya dışa aktarılabilir.";
+"recovery.free_storage" = "En az %@ depolama alanı boşaltıp tekrar deneyin.";
+"recovery.retry" = "Tekrar dene";
+"recovery.fresh_network" = "Yeni ağ verileriyle devam et";
+"recovery.restore_access" = "Cüzdan erişimini geri yükle";
+"recovery.english" = "İngilizce devam et";
+"recovery.export" = "Acil kurtarma bilgileri";
+"recovery.previous_data" = "Önceki uygulama verileri";
+"recovery.help" = "Yardım al";
+"recovery.authenticate" = "Saklanan kurtarma bilgilerine erişmek için kimliğinizi doğrulayın.";
+"recovery.read_failed" = "Kayıtlı veriler okunamadı. Bu cihazda saklayıp tekrar deneyin.";
+"recovery.close" = "Kapat";
+"recovery.share" = "Paylaş";
+"recovery.export_warning" = "Bu dışa aktarım, gizli kurtarma bilgilerini saklandığı haliyle Base64 kodlamasında içerir. Eksik veya geçersiz olabilir; doğrulanmış bir cüzdan yedeği değildir. Bilgileri alan herkes fonlarınızı kontrol edebilir. Yalnızca güvendiğiniz bir yere kaydedin. Okunamayan kayıtlar ayrı listelenir. Asla destek ekibine göndermeyin.";
+"recovery.locked" = "Kilitlendi. Bu ekranı kapatıp tekrar kimliğinizi doğrulayın.";
+"recovery.restore_access_warning" = "Erişimi geri yüklemek için kurtarma ifadesini içe aktarabilirsiniz. Liste okunamıyorsa asıl veriler bu cihazda korunur. Anahtarlar ve mevcut PIN saklanır. Başka kopyanız yoksa önce kayıtlı kurtarma bilgilerini dışa aktarın.";
+"recovery.continue" = "Devam et";
+"recovery.advanced" = "Gelişmiş";
+"recovery.archive_message" = "Önceki veriler değiştirilmeden saklanır. Her arşiv mevcut sürümle yeniden denetlenir. Geri yükleme sırasında mevcut verilerinizin kopyası da saklanır.";
+"recovery.no_archives" = "Önceki uygulama verileri yok.";
+"recovery.checking" = "Önceki veriler denetleniyor…";
+"recovery.wallet_data" = "Cüzdan verileri";
+"recovery.network_data" = "Ağ verileri";
+"recovery.restore" = "Geri yükle";
+"recovery.not_ready" = "Bu sürüm henüz bu arşivi geri yükleyemiyor. Arşiv değiştirilmeden korunur ve her açılışta yeniden denetlenir. Acil kurtarma bilgileri kullanılabilir.";
+"recovery.restore_warning" = "Bu veriler sonraki açılışta geri yüklensin mi? Mevcut verileriniz de saklanır. Anahtarlar ve PIN değişmez. Onaydan sonra Fearless uygulamasını kapatıp yeniden açın.";
+"recovery.restore_queued" = "Geri yükleme planlandı. Uygulama değiştiriciyi açın, Fearless uygulamasını kapatmak için yukarı kaydırın, ardından Fearless uygulamasını yeniden açın. Geri yükleme cüzdan açılmadan önce gerçekleşir.";

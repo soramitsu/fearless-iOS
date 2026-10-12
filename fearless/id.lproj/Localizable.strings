@@ -1278,3 +1278,34 @@ akan muncul di sini";
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "Saldo tersimpan di beberapa akun token";
 "solana.transfer.token_balance_split.message" = "Saldo token ini terbagi di beberapa akun token, dan tidak ada satu pun yang menyimpan jumlah ini sendirian. Kirim jumlah yang lebih kecil terlebih dahulu, lalu kirim sisanya. Tidak ada yang dikirim.";
+
+/* Retained data and authenticated emergency recovery */
+"recovery.title" = "Akses data tersimpan";
+"recovery.network_message" = "Sebagian data jaringan tersimpan tidak dapat dibaca. Dompet dan materi pemulihan disimpan terpisah. Kontak, node khusus, dan data koneksi sebelumnya tetap ada di perangkat ini. Setelah memakai data jaringan baru, hubungkan kembali aplikasi dan tambahkan node khusus yang diperlukan.";
+"recovery.wallet_message" = "Daftar dompet perlu diperiksa. Catatan dompet dan materi pemulihan tetap ada di perangkat ini. Pertahankan Fearless beserta datanya. Anda dapat melakukan autentikasi untuk melihat atau mengekspor materi meskipun tidak dapat divalidasi.";
+"recovery.free_storage" = "Kosongkan setidaknya %@ ruang penyimpanan lalu coba lagi.";
+"recovery.retry" = "Coba lagi";
+"recovery.fresh_network" = "Lanjutkan dengan data jaringan baru";
+"recovery.restore_access" = "Pulihkan akses dompet";
+"recovery.english" = "Lanjutkan dalam bahasa Inggris";
+"recovery.export" = "Materi pemulihan darurat";
+"recovery.previous_data" = "Data aplikasi sebelumnya";
+"recovery.help" = "Dapatkan bantuan";
+"recovery.authenticate" = "Autentikasi untuk mengakses materi pemulihan yang tersimpan.";
+"recovery.read_failed" = "Data tersimpan tidak dapat dibaca. Pertahankan di perangkat ini dan coba lagi.";
+"recovery.close" = "Tutup";
+"recovery.share" = "Bagikan";
+"recovery.export_warning" = "Ekspor ini berisi materi pemulihan rahasia persis seperti saat disimpan, dengan pengodean Base64. Materi mungkin tidak lengkap atau tidak valid; ini bukan cadangan dompet yang telah diverifikasi. Siapa pun yang menerimanya mungkin dapat mengendalikan dana Anda. Simpan hanya di tempat tepercaya. Entri yang tidak dapat dibaca dicantumkan terpisah. Jangan pernah mengirimkannya ke dukungan.";
+"recovery.locked" = "Terkunci. Tutup layar ini dan lakukan autentikasi lagi.";
+"recovery.restore_access_warning" = "Anda dapat mengimpor frasa pemulihan untuk memulihkan akses. Jika daftar dompet tidak dapat dibaca, data aslinya tetap disimpan di perangkat ini. Kunci dan PIN saat ini dipertahankan. Ekspor dahulu materi pemulihan jika Anda tidak memiliki salinan lain.";
+"recovery.continue" = "Lanjutkan";
+"recovery.advanced" = "Lanjutan";
+"recovery.archive_message" = "Data sebelumnya tetap utuh. Setiap arsip diperiksa kembali dengan versi saat ini. Pemulihan juga menyimpan salinan data Anda saat ini.";
+"recovery.no_archives" = "Tidak ada data aplikasi sebelumnya.";
+"recovery.checking" = "Memeriksa data sebelumnya…";
+"recovery.wallet_data" = "Data dompet";
+"recovery.network_data" = "Data jaringan";
+"recovery.restore" = "Pulihkan";
+"recovery.not_ready" = "Versi ini belum dapat memulihkan arsip ini. Arsip tetap utuh dan diperiksa pada setiap peluncuran. Materi pemulihan darurat tetap tersedia.";
+"recovery.restore_warning" = "Pulihkan data ini saat aplikasi dibuka berikutnya? Data saat ini juga akan disimpan. Kunci dan PIN tidak berubah. Tutup dan buka kembali Fearless setelah mengonfirmasi.";
+"recovery.restore_queued" = "Pemulihan dijadwalkan. Buka pengalih aplikasi, geser Fearless ke atas untuk menutupnya, lalu buka Fearless kembali. Pemulihan dilakukan sebelum dompet terbuka.";

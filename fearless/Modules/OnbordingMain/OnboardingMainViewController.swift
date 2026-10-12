@@ -1,6 +1,6 @@
-import UIKit
-import SoraUI
 import SoraFoundation
+import SoraUI
+import UIKit
 
 final class OnboardingMainViewController: UIViewController, AdaptiveDesignable {
     var presenter: OnboardingMainPresenterProtocol!
@@ -34,6 +34,14 @@ final class OnboardingMainViewController: UIViewController, AdaptiveDesignable {
         presenter.setup()
 
         preInstalledButton.isHidden = true
+        // This entry also remains reachable after recovery leaves an empty or
+        // unsupported wallet list. Authentication precedes every material read.
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            title: RecoveryText.string("previous_data"),
+            style: .plain,
+            target: self,
+            action: #selector(showRecoveryData)
+        )
     }
 
     private func configureTermsLabel() {
@@ -68,6 +76,10 @@ final class OnboardingMainViewController: UIViewController, AdaptiveDesignable {
             restoreWidthConstraint.constant *= designScaleRatio.width
             signupWidthConstraint.constant *= designScaleRatio.width
         }
+    }
+
+    @objc private func showRecoveryData() {
+        RetainedDataRestoreRouter.shared.showPreviousData(from: self)
     }
 
     // MARK: Action

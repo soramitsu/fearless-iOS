@@ -1,9 +1,9 @@
 import Foundation
-import SoraFoundation
-import SSFUtils
 import IrohaCrypto
+import SoraFoundation
 import SoraKeystore
 import SSFModels
+import SSFUtils
 import UIKit
 
 protocol ProfileViewModelFactoryProtocol: AnyObject {
@@ -30,6 +30,8 @@ enum ProfileOption: UInt, CaseIterable {
     case networkAssets
     case tonConnect
     case irohaConnect
+    case previousData
+    case emergencyMaterial
 }
 
 final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
@@ -81,12 +83,11 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
             missingAccountIssue: missingAccountIssue
         )
         let logoutViewModel = createLogoutViewModel(locale: locale)
-        let viewModel = ProfileViewModel(
+        return ProfileViewModel(
             profileUserViewModel: profileUserViewModel,
             profileOptionViewModel: profileOptionViewModel,
             logoutViewModel: logoutViewModel
         )
-        return viewModel
     }
 
     // MARK: - Private methods
@@ -94,8 +95,7 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
     private func tokenFormatter(for currency: Currency, locale: Locale) -> TokenFormatter {
         let balanceDisplayInfo = AssetBalanceDisplayInfo.forCurrency(currency)
         let balanceTokenFormatter = assetBalanceFormatterFactory.createTokenFormatter(for: balanceDisplayInfo, usageCase: .detailsCrypto)
-        let balanceTokenFormatterValue = balanceTokenFormatter.value(for: locale)
-        return balanceTokenFormatterValue
+        return balanceTokenFormatter.value(for: locale)
     }
 
     private func createUserViewModel(
@@ -103,7 +103,7 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
         balance: WalletBalanceInfo?,
         locale: Locale
     ) -> WalletsManagmentCellViewModel {
-        var fiatBalance: String = ""
+        var fiatBalance = ""
         var dayChange: NSAttributedString?
         if let balance = balance {
             let formatter = tokenFormatter(for: balance.currency, locale: locale)
@@ -136,7 +136,7 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
         locale: Locale,
         missingAccountIssue: [ChainIssue]
     ) -> [ProfileOptionViewModelProtocol] {
-        let optionViewModels = ProfileOption.allCases.compactMap { (option) -> ProfileOptionViewModel? in
+        ProfileOption.allCases.compactMap { option -> ProfileOptionViewModel? in
             switch option {
             case .walletConnect:
                 return createWalletConnectViewModel(locale: locale)
@@ -169,12 +169,19 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
                     )
                 }
                 return createTonConnectViewModel(hasTonAccount: hasTonAccount)
+            case .previousData, .emergencyMaterial:
+                return ProfileOptionViewModel(
+                    title: RecoveryText.string(option == .previousData ? "previous_data" : "export"),
+                    icon: UIImage(systemName: "archivebox"),
+                    accessoryTitle: nil,
+                    accessoryImage: nil,
+                    accessoryType: .arrow,
+                    option: option
+                )
             case .irohaConnect:
                 return irohaConnectPolicy.isEnabled ? createIrohaConnectViewModel() : nil
             }
         }
-
-        return optionViewModels
     }
 
     private func createWalletConnectViewModel(locale _: Locale) -> ProfileOptionViewModel {
@@ -226,7 +233,7 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
     private func createLogoutViewModel(locale: Locale) -> ProfileOptionViewModelProtocol {
         let title = R.string.localizable
             .profileLogoutTitle(preferredLanguages: locale.rLanguages)
-        let viewModel = ProfileOptionViewModel(
+        return ProfileOptionViewModel(
             title: title,
             icon: R.image.iconSettingsLogout()!,
             accessoryTitle: nil,
@@ -234,7 +241,6 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
             accessoryType: .arrow,
             option: nil
         )
-        return viewModel
     }
 
     private func createBiometryViewModel() -> ProfileOptionViewModel? {
@@ -248,7 +254,7 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
             title = "Face ID"
         }
 
-        let viewModel = ProfileOptionViewModel(
+        return ProfileOptionViewModel(
             title: title,
             icon: biometry.availableBiometryType.accessoryIconSettings,
             accessoryTitle: nil,
@@ -256,7 +262,6 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
             accessoryType: .switcher(settings.biometryEnabled ?? false),
             option: .biometry
         )
-        return viewModel
     }
 
     private func createAccountListViewModel(
@@ -265,7 +270,7 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
     ) -> ProfileOptionViewModel {
         let title = R.string.localizable
             .profileWalletsTitle(preferredLanguages: locale.rLanguages)
-        let viewModel = ProfileOptionViewModel(
+        return ProfileOptionViewModel(
             title: title,
             icon: R.image.iconSettingsWallet()!,
             accessoryTitle: nil,
@@ -273,7 +278,6 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
             accessoryType: .arrow,
             option: .accountList
         )
-        return viewModel
     }
 
     private func createChangePincode(for locale: Locale) -> ProfileOptionViewModel {
@@ -293,7 +297,7 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
         let title = R.string.localizable
             .languageTitle(preferredLanguages: locale.rLanguages)
         let subtitle = language?.title(in: locale)?.capitalized
-        let viewModel = ProfileOptionViewModel(
+        return ProfileOptionViewModel(
             title: title,
             icon: R.image.iconSettingsLanguage()!,
             accessoryTitle: subtitle,
@@ -301,14 +305,12 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
             accessoryType: .arrow,
             option: .language
         )
-
-        return viewModel
     }
 
     private func createPolkaswapDisclaimer(locale: Locale) -> ProfileOptionViewModel {
         let title = R.string.localizable
             .polkaswapDisclaimerSettings(preferredLanguages: locale.rLanguages)
-        let viewModel = ProfileOptionViewModel(
+        return ProfileOptionViewModel(
             title: title,
             icon: R.image.pinkPolkaswap()!,
             accessoryTitle: nil,
@@ -316,8 +318,6 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
             accessoryType: .arrow,
             option: .polkaswapDisclaimer
         )
-
-        return viewModel
     }
 
     private func createAboutViewModel(for locale: Locale) -> ProfileOptionViewModel {
@@ -337,7 +337,7 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
         let title = R.string.localizable
             .commonCurrency(preferredLanguages: locale.rLanguages)
         let subtitle = currency.id.uppercased()
-        let viewModel = ProfileOptionViewModel(
+        return ProfileOptionViewModel(
             title: title,
             icon: R.image.iconCurrency()!,
             accessoryTitle: subtitle,
@@ -345,12 +345,10 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
             accessoryType: .arrow,
             option: .currency
         )
-
-        return viewModel
     }
 
     private func createAccountScoreViewModel(locale: Locale) -> ProfileOptionViewModel? {
-        let viewModel = ProfileOptionViewModel(
+        ProfileOptionViewModel(
             title: R.string.localizable.profileAccountScoreTitle(preferredLanguages: locale.rLanguages),
             icon: R.image.iconProfleAccountScore(),
             accessoryTitle: nil,
@@ -358,7 +356,6 @@ final class ProfileViewModelFactory: ProfileViewModelFactoryProtocol {
             accessoryType: .switcher(settings.accountScoreEnabled ?? false),
             option: .accountScore
         )
-        return viewModel
     }
 
     // MARK: Additional

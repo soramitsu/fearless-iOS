@@ -203,6 +203,7 @@ extension WalletsManagmentPresenter: WalletsManagmentViewOutput {
         // The sheet closes before its action runs, so the import choices are
         // presented once it is gone.
         var shouldShowImport = false
+        var shouldShowExport = false
         let importAction = SheetAlertPresentableAction(
             title: R.string.localizable.importWallet(preferredLanguages: preferredLanguages),
             style: .pinkBackgroundWhiteText
@@ -216,10 +217,14 @@ extension WalletsManagmentPresenter: WalletsManagmentViewOutput {
                 chainAccounts: walletRecordsReport.unusableChainAccountCount,
                 locale: selectedLocale
             ),
-            actions: [importAction],
+            actions: [importAction, SheetAlertPresentableAction(title: RecoveryText.string("export"), style: .pinkBackgroundWhiteText) {
+                shouldShowExport = true
+            }],
             closeAction: R.string.localizable.commonClose(preferredLanguages: preferredLanguages),
             dismissCompletion: { [weak self] in
-                if shouldShowImport {
+                if shouldShowExport {
+                    RetainedDataRestoreRouter.shared.showEmergencyMaterial(from: self?.view)
+                } else if shouldShowImport {
                     self?.showImport()
                 }
             },

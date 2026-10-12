@@ -1,8 +1,8 @@
-import UIKit
-import SoraKeystore
-import SoraFoundation
 import RobinHood
+import SoraFoundation
+import SoraKeystore
 import SSFNetwork
+import UIKit
 
 final class RootPresenterFactory: RootPresenterFactoryProtocol {
     struct Dependencies {
@@ -91,6 +91,7 @@ final class RootPresenterFactory: RootPresenterFactoryProtocol {
         )
 
         let migrationSteps = [
+            RootSetupMigrationStep(phase: .userStorageMigration, migrator: RetainedDataStartupRecovery()),
             RootSetupMigrationStep(
                 phase: .languageMigration,
                 migrator: languageMigrator
@@ -102,7 +103,8 @@ final class RootPresenterFactory: RootPresenterFactoryProtocol {
             RootSetupMigrationStep(
                 phase: .substrateMigration,
                 migrator: substrateDbMigrator
-            )
+            ),
+            RootSetupMigrationStep(phase: .substrateMigration, migrator: RetainedContactStartupRecovery())
         ]
 
         let interactor = RootInteractor(
@@ -123,6 +125,11 @@ final class RootPresenterFactory: RootPresenterFactoryProtocol {
                 )
             },
             pincodeRemoval: {
+                let retained = RetainedStoreSetAside(storeURL: UserStorageParams.storageURL, rootName: RetainedStoreSetAside.userRootName, fileManager: .default)
+                // An empty list after recovery is not consent to forget the
+                // existing authentication protecting retained keys and records.
+                guard try retained.retainedArchiveURLs().isEmpty,
+                      try EmergencyWalletMaterialReader.walletTags().isEmpty else { return }
                 try dependencies.keystore.deleteKeyIfExists(
                     for: KeystoreTag.pincode.rawValue
                 )

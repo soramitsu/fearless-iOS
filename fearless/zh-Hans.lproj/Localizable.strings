@@ -1289,3 +1289,34 @@
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "余额分散在多个代币账户中";
 "solana.transfer.token_balance_split.message" = "此代币的余额分散在多个代币账户中，没有任何一个账户单独持有这个金额。请先发送较小的金额，再发送剩余部分。未发送任何内容。";
+
+/* Retained data and authenticated emergency recovery */
+"recovery.title" = "访问已保存的数据";
+"recovery.network_message" = "无法读取部分已保存的网络数据。钱包和恢复资料单独存储。以前的联系人、自定义节点和连接数据仍保留在此设备上。使用新的网络数据继续后，请重新连接应用并添加所需的自定义节点。";
+"recovery.wallet_message" = "钱包列表需要处理。已保存的钱包记录和恢复资料仍保留在此设备上。请保留 Fearless 及其数据。即使资料无法通过验证，您也可以在身份验证后查看或导出。";
+"recovery.free_storage" = "请释放至少 %@ 的设备存储空间，然后重试。";
+"recovery.retry" = "重试";
+"recovery.fresh_network" = "使用新的网络数据继续";
+"recovery.restore_access" = "恢复钱包访问";
+"recovery.english" = "使用英语继续";
+"recovery.export" = "紧急恢复资料";
+"recovery.previous_data" = "以前的应用数据";
+"recovery.help" = "获取帮助";
+"recovery.authenticate" = "请验证身份以访问保留的恢复资料。";
+"recovery.read_failed" = "无法读取已保存的数据。请将其保留在此设备上并重试。";
+"recovery.close" = "关闭";
+"recovery.share" = "分享";
+"recovery.export_warning" = "此导出包含按原样保存并以 Base64 编码的秘密恢复资料。资料可能不完整或无效，并非经过验证的钱包备份。任何收到资料的人都可能控制您的资金。请仅保存到可信的位置。无法读取的条目会单独列出。切勿发送给客服。";
+"recovery.locked" = "已锁定。请关闭此页面并重新验证身份。";
+"recovery.restore_access_warning" = "您可以导入恢复短语以恢复访问。如果钱包列表无法读取，原始数据将保留在此设备上。密钥和当前 PIN 将保留。如果没有其他副本，请先导出已保存的恢复资料。";
+"recovery.continue" = "继续";
+"recovery.advanced" = "高级";
+"recovery.archive_message" = "以前的数据保持不变。每个归档都会使用当前版本重新检查。恢复时也会保留当前数据的副本。";
+"recovery.no_archives" = "此处没有以前的应用数据。";
+"recovery.checking" = "正在检查以前的数据…";
+"recovery.wallet_data" = "钱包数据";
+"recovery.network_data" = "网络数据";
+"recovery.restore" = "恢复";
+"recovery.not_ready" = "此版本暂时无法恢复该归档。归档保持不变，并在每次启动时重新检查。紧急恢复资料仍然可用。";
+"recovery.restore_warning" = "在下次启动时恢复这些数据吗？当前数据也将保留。密钥和 PIN 不会更改。确认后请关闭并重新打开 Fearless。";
+"recovery.restore_queued" = "已安排恢复。请打开应用切换器，向上轻扫 Fearless 以关闭它，然后重新打开 Fearless。恢复将在钱包打开前执行。";

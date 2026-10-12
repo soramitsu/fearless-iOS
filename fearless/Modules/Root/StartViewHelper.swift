@@ -87,7 +87,8 @@ final class StartViewHelper: StartViewHelperProtocol {
             if let config = onboardingConfig {
                 return .onboarding(config)
             }
-            try keystore.deleteKeyIfExists(for: KeystoreTag.pincode.rawValue)
+            // An empty visible list may coexist with retained records and keys.
+            // Keep existing authentication available for emergency recovery.
             return .login
         case .unsupportedOnly:
             let pincodeExists = try keystore.checkKey(for: KeystoreTag.pincode.rawValue)
@@ -98,7 +99,12 @@ final class StartViewHelper: StartViewHelperProtocol {
                 return .onboarding(config)
             }
             return .login
-        case .unresolved, .unavailable:
+        case .unavailable:
+            guard try !keystore.checkKey(for: KeystoreTag.pincode.rawValue) else {
+                throw StartViewError.selectedWalletUnavailable
+            }
+            return .login
+        case .unresolved:
             throw StartViewError.selectedWalletUnavailable
         }
 
@@ -125,7 +131,7 @@ final class StartViewHelper: StartViewHelperProtocol {
         switch validation {
         case let .ready(pincodeAvailable):
             return pincodeAvailable ? .pin : .pinSetup
-        case .empty, .unsupportedOnlyWithoutPincode:
+        case .empty, .unsupportedOnlyWithoutPincode, .unavailableWithoutPincode:
             return .login
         }
     }

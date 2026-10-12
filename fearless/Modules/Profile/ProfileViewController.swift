@@ -1,6 +1,6 @@
-import UIKit
 import SoraFoundation
 import SSFUtils
+import UIKit
 
 final class ProfileViewController: UIViewController, ViewHolder {
     typealias RootViewType = ProfileViewLayout
@@ -22,6 +22,7 @@ final class ProfileViewController: UIViewController, ViewHolder {
         case connections
         case security
         case preferences
+        case advanced
         case about
         case logout
 
@@ -39,6 +40,8 @@ final class ProfileViewController: UIViewController, ViewHolder {
                 return NSLocalizedString("settings.security", value: "Security", comment: "")
             case .preferences:
                 return NSLocalizedString("settings.preferences", value: "Preferences", comment: "")
+            case .advanced:
+                return RecoveryText.string("advanced")
             case .about:
                 return NSLocalizedString("settings.about", value: "About", comment: "")
             }
@@ -60,6 +63,8 @@ final class ProfileViewController: UIViewController, ViewHolder {
                 return [.changePincode, .biometry]
             case .preferences:
                 return [.currency, .language, .polkaswapDisclaimer, .accountScore]
+            case .advanced:
+                return [.previousData, .emergencyMaterial]
             case .about:
                 return [.about]
             }

@@ -1,6 +1,6 @@
-import UIKit
-import SoraFoundation
 import os.log
+import SoraFoundation
+import UIKit
 
 protocol RootStartupReadinessReporting: AnyObject {
     func reportSlow(phase: RootSetupPhase, elapsedTime: TimeInterval)
@@ -106,6 +106,7 @@ final class RootPresenter {
     private var setupPurpose: SetupPurpose?
     private var setupStartedAt: TimeInterval?
     private var isShowingSlowMessage = false
+    private var consecutiveFailures: [String: Int] = [:]
 
     init(
         localizationManager: LocalizationManagerProtocol,
@@ -129,6 +130,7 @@ final class RootPresenter {
             let startView = try startViewHelper.startView(
                 onboardingConfig: onboardingConfig
             )
+            consecutiveFailures.removeAll()
             switch startView {
             case .pin:
                 wireframe.showLocalAuthentication(on: window)
@@ -156,7 +158,7 @@ final class RootPresenter {
         let recoveryAction: RootSetupRecoveryAction
         if error is StartViewError {
             incidentCode = .walletRecordRejected
-            recoveryAction = .installLatestBuild
+            recoveryAction = .restoreWalletAccess
         } else {
             incidentCode = .selectedWalletOpeningFailed
             recoveryAction = .retry
@@ -196,7 +198,7 @@ final class RootPresenter {
                         }
 
                         do {
-                            raceState.resolve(.success(try await interactor.fetchOnboardingConfig()))
+                            try raceState.resolve(.success(await interactor.fetchOnboardingConfig()))
                         } catch {
                             raceState.resolve(.failure(error))
                         }
@@ -265,50 +267,27 @@ final class RootPresenter {
     }
 
     private func showSetupFailure(_ failure: RootSetupFailure) {
-        let guidance: String
-        switch failure.phase {
-        case .languageMigration:
-            guidance = "Fearless couldn't finish preparing your language settings."
-        case .userStorageMigration:
-            guidance = """
-            Fearless couldn't update your wallet storage safely. Your existing wallet data was not replaced.
-            """
-        case .substrateMigration:
-            guidance = """
-            Fearless couldn't update network storage safely. Your existing wallet data was not replaced.
-            """
-        case .substratePreflight:
-            guidance = """
-            Fearless couldn't verify network storage. Your existing wallet data was not changed.
-            """
-        case .selectedWalletOpening:
-            guidance = """
-            Fearless couldn't open your selected wallet. Your existing wallet data was not changed.
-            """
+        let code = failure.incidentCode.rawValue
+        consecutiveFailures[code, default: 0] += 1
+        let model = StartupRecoveryViewModel(failure: failure, consecutiveFailures: consecutiveFailures[code, default: 1])
+        wireframe.showStartupRecovery(from: view, model: model) { [weak self] action in
+            self?.recoverAfterFailure(action, phase: failure.phase)
         }
+    }
 
-        let recovery: String
-        switch failure.recoveryAction {
-        case .retry:
-            recovery = "Keep the device unlocked, then retry once."
-        case .installLatestBuild:
-            recovery = "Install the latest Fearless build, then retry once."
-        case let .freeStorage(requiredByteCount):
-            let requiredSpace = ByteCountFormatter.string(
-                fromByteCount: Int64(clamping: requiredByteCount),
-                countStyle: .file
-            )
-            recovery = "Free at least \(requiredSpace) of storage, then retry once."
+    func recoverAfterFailure(_ action: StartupRecoveryViewModel.Action, phase: RootSetupPhase) {
+        if action == .retry {
+            loadOnLaunch()
+        } else if action == .restoreWalletAccess, phase == .selectedWalletOpening {
+            wireframe.showMain(on: window)
+        } else {
+            // didFailSetup cleared the previous purpose. A successful recovery
+            // must still route to the wallet/import screen when .ready arrives.
+            setupPurpose = .reload
+            setupStartedAt = ProcessInfo.processInfo.systemUptime
+            isShowingSlowMessage = false
+            interactor.recover(action)
         }
-
-        showRetryableFailure(
-            message: """
-            \(guidance)
-
-            \(recovery)
-            Incident code: \(failure.incidentCode.rawValue)
-            """
-        )
     }
 }
 
@@ -395,8 +374,10 @@ private extension RootSetupRecoveryAction {
         switch self {
         case .retry:
             return ("retry", 0)
-        case .installLatestBuild:
-            return ("install_latest_build", 0)
+        case .restoreWalletAccess:
+            return ("restore_wallet_access", 0)
+        case .continueWithFreshNetworkData:
+            return ("continue_with_fresh_network_data", 0)
         case let .freeStorage(requiredByteCount):
             return ("free_storage", requiredByteCount)
         }

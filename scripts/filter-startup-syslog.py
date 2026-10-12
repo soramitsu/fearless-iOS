@@ -192,7 +192,7 @@ INCIDENT_CODES = (
     "WALLET_RECORD_REJECTED",
     "INSUFFICIENT_STORAGE",
 )
-RECOVERY_ACTIONS = ("retry", "install_latest_build", "free_storage")
+RECOVERY_ACTIONS = ("retry", "install_latest_build", "free_storage", "continue_with_fresh_network_data", "restore_wallet_access")
 EXPECTED_SUBSYSTEM = "jp.co.soramitsu.fearlesswallet"
 STARTUP_CATEGORY = "startup-readiness"
 STRUCTURED_MARKER = re.compile(

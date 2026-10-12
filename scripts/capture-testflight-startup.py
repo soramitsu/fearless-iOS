@@ -131,7 +131,7 @@ SAFE_INCIDENT_CODES = (
     "WALLET_RECORD_REJECTED",
     "INSUFFICIENT_STORAGE",
 )
-SAFE_RECOVERY_ACTIONS = ("retry", "install_latest_build", "free_storage")
+SAFE_RECOVERY_ACTIONS = ("retry", "install_latest_build", "free_storage", "continue_with_fresh_network_data", "restore_wallet_access")
 SAFE_LEGACY_INCIDENT_CODES = (
     "MIGRATION_TIMEOUT",
     "SUBSTRATE_PREFLIGHT_TIMEOUT",

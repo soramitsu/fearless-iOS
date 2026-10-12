@@ -1299,3 +1299,34 @@ pertence à rede certa";
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "Saldo dividido em várias contas de token";
 "solana.transfer.token_balance_split.message" = "O saldo deste token está dividido entre várias contas de token, e nenhuma delas tem esse valor sozinha. Envie primeiro um valor menor e depois o restante. Nada foi enviado.";
+
+/* Retained data and authenticated emergency recovery */
+"recovery.title" = "Aceder aos dados guardados";
+"recovery.network_message" = "Não foi possível ler alguns dados de rede guardados. As carteiras e o material de recuperação são guardados separadamente. Contactos, nós personalizados e ligações anteriores permanecem neste dispositivo. Depois de continuar com novos dados de rede, volte a ligar as aplicações e adicione os nós personalizados necessários.";
+"recovery.wallet_message" = "A lista de carteiras precisa de atenção. Os registos e o material de recuperação permanecem neste dispositivo. Mantenha o Fearless e os seus dados aqui. Pode autenticar-se para ver ou exportar o material, mesmo quando não é possível validá-lo.";
+"recovery.free_storage" = "Liberte pelo menos %@ de armazenamento e tente novamente.";
+"recovery.retry" = "Tentar novamente";
+"recovery.fresh_network" = "Continuar com novos dados de rede";
+"recovery.restore_access" = "Restaurar acesso à carteira";
+"recovery.english" = "Continuar em inglês";
+"recovery.export" = "Material de recuperação de emergência";
+"recovery.previous_data" = "Dados anteriores da aplicação";
+"recovery.help" = "Obter ajuda";
+"recovery.authenticate" = "Autentique-se para aceder ao material de recuperação guardado.";
+"recovery.read_failed" = "Não foi possível ler os dados. Mantenha-os neste dispositivo e tente novamente.";
+"recovery.close" = "Fechar";
+"recovery.share" = "Partilhar";
+"recovery.export_warning" = "Esta exportação contém material secreto de recuperação exatamente como foi guardado, codificado em Base64. Pode estar incompleto ou ser inválido; não é uma cópia de segurança verificada. Quem o receber poderá controlar os seus fundos. Guarde-o apenas num local de confiança. Os itens ilegíveis são listados separadamente. Nunca o envie ao suporte.";
+"recovery.locked" = "Bloqueado. Feche este ecrã e autentique-se novamente.";
+"recovery.restore_access_warning" = "Pode importar uma frase de recuperação para restaurar o acesso. Se a lista for ilegível, os dados originais serão mantidos neste dispositivo. As chaves e o PIN atual serão preservados. Exporte primeiro o material guardado se não tiver outra cópia.";
+"recovery.continue" = "Continuar";
+"recovery.advanced" = "Avançadas";
+"recovery.archive_message" = "Os dados anteriores permanecem inalterados. Cada arquivo é verificado novamente com a versão atual. A restauração também guarda uma cópia dos dados atuais.";
+"recovery.no_archives" = "Não existem dados anteriores da aplicação.";
+"recovery.checking" = "A verificar dados anteriores…";
+"recovery.wallet_data" = "Dados da carteira";
+"recovery.network_data" = "Dados de rede";
+"recovery.restore" = "Restaurar";
+"recovery.not_ready" = "Esta versão ainda não consegue restaurar este arquivo. É mantido inalterado e verificado em cada arranque. O material de recuperação de emergência continua disponível.";
+"recovery.restore_warning" = "Restaurar estes dados na próxima abertura? Os dados atuais também serão guardados. As chaves e o PIN não serão alterados. Feche e volte a abrir o Fearless após confirmar.";
+"recovery.restore_queued" = "Restauração agendada. Abra o seletor de aplicações, deslize o Fearless para cima para o fechar e abra-o novamente. A restauração ocorre antes de abrir a carteira.";

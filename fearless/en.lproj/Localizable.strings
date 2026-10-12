@@ -1338,3 +1338,34 @@ belongs to the right network";
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "Balance held in several token accounts";
 "solana.transfer.token_balance_split.message" = "Your balance of this token is split across several token accounts, and none of them holds this amount alone. Send a smaller amount first, then send the rest. Nothing was sent.";
+
+/* Retained data and authenticated emergency recovery */
+"recovery.title" = "Access your saved data";
+"recovery.network_message" = "Fearless could not read some saved network data. Your wallets and recovery material are stored separately. Previous contacts, custom nodes and connection data remain on this device. After using fresh network data, reconnect your applications and add any custom nodes you need.";
+"recovery.wallet_message" = "Your wallet list needs attention. Your saved wallet records and recovery material remain on this device. Keep Fearless and its saved data here. You can authenticate to view or export the material even when it cannot be validated.";
+"recovery.free_storage" = "Free at least %@ of device storage, then try again.";
+"recovery.retry" = "Try again";
+"recovery.fresh_network" = "Continue with fresh network data";
+"recovery.restore_access" = "Restore wallet access";
+"recovery.english" = "Continue in English";
+"recovery.export" = "Emergency recovery material";
+"recovery.previous_data" = "Previous app data";
+"recovery.help" = "Get help";
+"recovery.authenticate" = "Authenticate to access your retained recovery material.";
+"recovery.read_failed" = "The saved data could not be read. Keep it on this device and try again.";
+"recovery.close" = "Close";
+"recovery.share" = "Share";
+"recovery.export_warning" = "This export contains secret recovery material exactly as stored, encoded as Base64. It may be incomplete or invalid; it is not a verified wallet backup. Anyone receiving it may control your funds. Save it only somewhere you trust. Entries that could not be read are listed separately. Never send it to support.";
+"recovery.locked" = "Locked. Close this screen and authenticate again to view the material.";
+"recovery.restore_access_warning" = "You can import a recovery phrase to restore access. If the wallet list is unreadable, its original data will be retained on this device. Keys and your existing PIN are kept. Export your stored recovery material first if you do not have another copy.";
+"recovery.continue" = "Continue";
+"recovery.advanced" = "Advanced";
+"recovery.archive_message" = "Previous data is kept unchanged. Each archive is checked again with the current version. Restoring also keeps a copy of your current data.";
+"recovery.no_archives" = "No previous app data is stored here.";
+"recovery.checking" = "Checking previous data…";
+"recovery.wallet_data" = "Wallet data";
+"recovery.network_data" = "Network data";
+"recovery.restore" = "Restore";
+"recovery.not_ready" = "This version cannot restore this archive yet. It is still kept unchanged and will be checked again on every launch. Emergency recovery material remains available.";
+"recovery.restore_warning" = "Restore this previous data on the next app launch? Your current data will also be retained. Your keys and PIN will not be changed. Close and reopen Fearless after confirming.";
+"recovery.restore_queued" = "Restore scheduled. Open the app switcher, swipe Fearless up to close it, then open Fearless again. The restore happens before your wallet opens.";

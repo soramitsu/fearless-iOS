@@ -1,0 +1,127 @@
+{
+  "recordedAt": "2026-10-12T13:46:21+09:00",
+  "baseCommit": "7bba62581527da76e285212db53f7dced67b4694",
+  "branch": "codex/ios-emergency-recovery",
+  "toolchain": "Xcode 27.0 (27A266a), macOS 27.0.1; two compile jobs, one test simulator at a time",
+  "sourceSha256": {
+    "fearless/Common/Storage/Migration/RetainedStoreSetAside.swift": "704c9d287b9f0633387f379a23ba850ffcdc439b60b7bdc9849f5b9bc185302f",
+    "fearless/Common/Storage/Migration/RetainedSubstrateContactSalvage.swift": "b5032e8035e1d870f54daf6de9d7dccd7b4e3b5a8a8e9c0e7ae72b4617910f3d",
+    "fearless/Modules/OnbordingMain/OnboardingMainViewController.swift": "3e132968b6cf2066c6f38a5e6f88f4ee7f8abce45f3124b9a6abd22dfcd53768",
+    "fearless/Modules/Pincode/PinSetup/PinViewFactory.swift": "4c071f5cb60b47a596e248b2883c5a060bed97f4a91f02665a9c192bcafe565b",
+    "fearless/Modules/Profile/ProfilePresenter.swift": "21ebfe46e810520b140f8781a4ee2dfcab922ee403dde8570a990b29a92eaf89",
+    "fearless/Modules/Profile/ProfileViewController.swift": "dc805b7b602251382fc880feec92ecc6568e928dd9d226d9e4e2d1e90f9c9d13",
+    "fearless/Modules/Profile/ViewModel/ProfileViewModelFactory.swift": "809276d9442f2c32277d49d4f62a2c00b28297b426d6cb0c1afb2260e02a6fb4",
+    "fearless/Modules/RetainedDataRestore/RetainedDataRestoreAssembly.swift": "7d0c9cd9bf29d2488d3c555968206552e92620dfda650ddbb58959ce4dc5bf17",
+    "fearless/Modules/RetainedDataRestore/RetainedDataRestoreInteractor.swift": "38849350b09538a28b7734d8217fcc618e423682b11bb50369a63c7745f2e183",
+    "fearless/Modules/RetainedDataRestore/RetainedDataRestorePresenter.swift": "ed19c009aee9ce73aa465b92d9501a1a6819d502975b7666e3e10d47f077f1ad",
+    "fearless/Modules/RetainedDataRestore/RetainedDataRestoreProtocols.swift": "745d37b6f8b1b476f533f57144851aa4ba6858c90fff469f827f18b9d67139ba",
+    "fearless/Modules/RetainedDataRestore/RetainedDataRestoreRouter.swift": "d8bc555a4dd47364be47cf216ae1c28b00f7fda4bdd9cb17083eff857ce7f25c",
+    "fearless/Modules/RetainedDataRestore/RetainedDataRestoreViewController.swift": "9cabe8fad0a25b452b16834dd10b6589093a7294c5161153ddb48df717a7bac5",
+    "fearless/Modules/RetainedDataRestore/RetainedDataRestoreViewLayout.swift": "85106c356828321d2f03b305ca452fe1944df54b926acc67e584ae1bddaf02ed",
+    "fearless/Modules/Root/RootInteractor.swift": "de97f14623094789c4186614b974a9defe8ac03ebf09447d2d113435ef5e3d8b",
+    "fearless/Modules/Root/RootPresenter.swift": "b404499ef224ec77a72bca31ef6b261ca3d0ebbdfd6bcba8694e513e40b6daf7",
+    "fearless/Modules/Root/RootPresenterFactory.swift": "b141c454a6accb3c175ef698bd3eb36f79325037384a93b82296347538be6b76",
+    "fearless/Modules/Root/RootProtocol.swift": "44dfca4e3245db55cae01b284df0dda406a1ae670a85bd8f84318219fdab6e48",
+    "fearless/Modules/Root/StartViewHelper.swift": "df2c9617f7e3cfb0b6baae89e955159d969d4fd3a261c36a5ddf81d3885adad8",
+    "fearless/Modules/Root/StartupRecovery/StartupRecoveryViewController.swift": "48237f819f969b57219fd18562b342ec8a0cad87e38e6cda0f0e8b38f4bd663e",
+    "fearless/Modules/Root/StartupRecovery/StartupRecoveryViewLayout.swift": "b841d76d165d762c02592b708d676429d5f90e49ddee7bf4c130c01a63fcc9c2",
+    "fearless/Modules/Root/StartupRecovery/StartupRecoveryViewModel.swift": "9b6798906aca321a34d1397aadc75eff12c4782ec8d90ec0a7bd41da5843b925",
+    "fearless/Modules/WalletMainContainer/WalletMainContainerPresenter.swift": "d66cc2ddadcf7d45f55cde71f23c3e127cd5a10a13d3817765e240cb69e98911",
+    "fearless/Modules/WalletsManagment/WalletsManagmentPresenter.swift": "c8fad92b799dc0e1d36bfcbe4c7fc0e59cd858aeca0f44bcda018b9e7fb6f477",
+    "fearless/en.lproj/Localizable.strings": "dd1e824ad27e224ff6f0db07f7d1f529234d1be29287d8986f9ddf07d3b198bc",
+    "fearless/id.lproj/Localizable.strings": "24b3ffc26c290c553fe6b6df98cccb1ee57b7a72ca89cdd4083df10dd4b5a43a",
+    "fearless/ja.lproj/Localizable.strings": "f102921be03705e2a5c4a3010b223934dfa8aedcb7bd7fdf662fa084c3aef6fd",
+    "fearless/pt-PT.lproj/Localizable.strings": "ca07febe7fcbb9ce813902867e01eb83aa5dd99d50fdec8406a529f19c0bbc2f",
+    "fearless/pt.lproj/Localizable.strings": "87da4fb1a3909d09c262dac773cd0e7b90598677b2bd162059d7237117950699",
+    "fearless/ru.lproj/Localizable.strings": "46267f87fa2dec3304a7ad77d058989397d80300415d7b1c69c5a67b8159f297",
+    "fearless/tr.lproj/Localizable.strings": "2ae05daa943a41727b428032039221807cad702f2e8f36dbb3ecc77f2bde75c7",
+    "fearless/vi.lproj/Localizable.strings": "38f6000028684f7fcc87234a21a37a0abd64014f372d91afda299a79096518c7",
+    "fearless/zh-Hans.lproj/Localizable.strings": "b206b701eda261dee3d48aa9443a01288d086e36f847ee7009a2eb370b780b66",
+    "fearlessTests/Common/Migration/RetainedSubstrateContactSalvageTests.swift": "def5e6dc040722a63ef35176a36446fae0b352f51f66fa3e34d1447945d1f9b7",
+    "fearlessTests/Modules/RetainedDataRestore/RetainedDataRestoreTests.swift": "edcc64e157e99d34a52ee78787935c5508c150c84996c3dd45d51f5b19c98b08",
+    "fearlessTests/Modules/Root/RootTests.swift": "6e215ce68afbdf965b1f9a52f34f2e4fd9420d3c8611c4a3343cd127f2bb6e87",
+    "fearlessTests/Modules/Root/StartupRecoveryPresenterTests.swift": "4349362dd0dde15a5320ac8a633d71d0fca721fd111c54b0fcfc9e7483d3a8c5",
+    "scripts/capture-testflight-startup.py": "3fef889d6d2a4fc2cda9f805a09e5d476aac5ee31e27cfcc68f81fbd52e08259",
+    "scripts/filter-startup-syslog.py": "651dcb7ef4fe67a77c9905a3e7aa13abce62d0a349352168c651e8c70d04b82d"
+  },
+  "finalRuns": [
+    {
+      "log": "build/reports/ik4-recovery/unit-27-final-v2.log",
+      "result": "Passed",
+      "passed": 2314,
+      "skipped": 59,
+      "failed": 0,
+      "total": 2373,
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      }
+    },
+    {
+      "log": "build/reports/ik4-recovery/ui-18-rebuilt-v2.log",
+      "result": "Passed",
+      "passed": 165,
+      "skipped": 0,
+      "failed": 0,
+      "total": 165,
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "7642F6B8-B54A-41DB-B5B1-B4ADA4B46CC7",
+        "deviceName": "Fearless-I1-Codex-18.1",
+        "modelName": "iPhone 16",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      }
+    }
+  ],
+  "unitSkipReasons": {
+    "Legacy AccountManagement module no longer present; flows replaced by current wallet/account UI.": 1,
+    "Placeholder test: to be implemented": 33,
+    "Asset selection test is unstable in the current test environment": 1,
+    "FEARLESS_E2E_ESPLORA_URL is not set; run scripts/test-local-chain-sends.sh to start the local chains": 8,
+    "FEARLESS_SHIPPED_SUBSTRATE_STORE is not set": 1,
+    "FEARLESS_E2E_SOLANA_RPC_URL is not set; run scripts/test-local-chain-sends.sh to start the local chains": 10,
+    "Runtime factory initializer is internal; skipping duration test in unit suite.": 1,
+    "Copied-phone fixture must be injected by the Core Data release gate": 2,
+    "Run through the Core Data Release gate to enable the phone-scale profile": 1,
+    "Legacy WalletHistoryFilter module removed; behavior covered by WalletTransactionHistory filters.": 1
+  },
+  "pythonTests": {
+    "capture": 40,
+    "filter": 14,
+    "failures": 0
+  },
+  "logSha256": {
+    "build/reports/ik4-recovery/unit-27-final-v2.log": "b991abf22c675949dc0f8f32b90fad4362304361faf347b887046169ec52fdee",
+    "build/reports/ik4-recovery/ui-18-rebuilt-v2.log": "7f54fe524a45ddc574dfa2e773311674a7ff0523f11690a91a781de8addbd470",
+    "build/reports/ik4-recovery/capture-tests.log": "15e82b36f1da651fb5288ccb0875c5ec9053a1cbef0a76981a9c19155d0b89f3",
+    "build/reports/ik4-recovery/filter-tests.log": "ac6e9da8bd627c0143d4f0935a2191f667799eff6766b01790f29565bc679b61",
+    "build/reports/ik4-recovery/swiftlint-final.log": "ced05792ccdd56d6eaad0b3f323e5f8dde1e4bc3936f158c76cb8e3461198792",
+    "build/reports/ik4-recovery/swiftlint-baseline.log": "e6c5e033b2630942d2c5ecb5f4d82d5ebbda8eb02b33cb00bd6792f477cc25aa"
+  },
+  "uiInspection": {
+    "runtimes": [
+      "27.0",
+      "18.1"
+    ],
+    "attachmentsPerRuntime": 2,
+    "scenario": "320 x 568 point scene-hosted window; largest accessibility text in Japanese; scroll and window hit-test each recovery action"
+  },
+  "preparationAttempts": [
+    "ui-18-final: product built for iOS 27 omitted libswiftCompatibilitySpan.dylib when reused without rebuilding; zero tests ran.",
+    "ui-18-rebuilt: dependency verifier rejected missing SOURCE_PACKAGES_DIR environment; zero tests ran.",
+    "ui-18-rebuilt-v2: ordinary destination-specific build and required immutable-cache environment passed; Xcode automatically embedded and signed its compatibility library."
+  ],
+  "limitations": [
+    "SwiftLint has the same ten pre-existing errors in RootInteractor/RootTests; no new error. Whole-repository lint is not claimed clean.",
+    "Physical iPhone sr25519 known-answer, copied-phone/phone-scale Release and distribution-signed upgrade gates remain open.",
+    "No real-network transaction was submitted; local-chain validator-dependent cases were not enabled for this unit run.",
+    "Generated logs, xcresult bundles and image attachments remain local under build/reports/ik4-recovery."
+  ]
+}

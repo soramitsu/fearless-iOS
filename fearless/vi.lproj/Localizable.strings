@@ -1292,3 +1292,34 @@ thuộc đúng mạng";
 /* Solana token send: the amount is only held across several token accounts of the mint. */
 "solana.transfer.token_balance_split.title" = "Số dư nằm ở nhiều tài khoản token";
 "solana.transfer.token_balance_split.message" = "Số dư token này được chia ra nhiều tài khoản token và không tài khoản nào tự giữ đủ số tiền này. Hãy gửi một số nhỏ hơn trước, rồi gửi phần còn lại. Chưa có gì được gửi.";
+
+/* Retained data and authenticated emergency recovery */
+"recovery.title" = "Truy cập dữ liệu đã lưu";
+"recovery.network_message" = "Không thể đọc một phần dữ liệu mạng đã lưu. Ví và dữ liệu khôi phục được lưu riêng. Danh bạ, nút tùy chỉnh và kết nối trước đây vẫn còn trên thiết bị. Sau khi tiếp tục với dữ liệu mạng mới, hãy kết nối lại ứng dụng và thêm các nút cần dùng.";
+"recovery.wallet_message" = "Danh sách ví cần được kiểm tra. Bản ghi ví và dữ liệu khôi phục vẫn còn trên thiết bị. Hãy giữ Fearless cùng dữ liệu của ứng dụng. Bạn có thể xác thực để xem hoặc xuất dữ liệu ngay cả khi không thể kiểm chứng dữ liệu đó.";
+"recovery.free_storage" = "Giải phóng ít nhất %@ dung lượng rồi thử lại.";
+"recovery.retry" = "Thử lại";
+"recovery.fresh_network" = "Tiếp tục với dữ liệu mạng mới";
+"recovery.restore_access" = "Khôi phục quyền truy cập ví";
+"recovery.english" = "Tiếp tục bằng tiếng Anh";
+"recovery.export" = "Dữ liệu khôi phục khẩn cấp";
+"recovery.previous_data" = "Dữ liệu ứng dụng trước đây";
+"recovery.help" = "Nhận trợ giúp";
+"recovery.authenticate" = "Xác thực để truy cập dữ liệu khôi phục đã lưu.";
+"recovery.read_failed" = "Không thể đọc dữ liệu đã lưu. Hãy giữ trên thiết bị và thử lại.";
+"recovery.close" = "Đóng";
+"recovery.share" = "Chia sẻ";
+"recovery.export_warning" = "Bản xuất chứa dữ liệu khôi phục bí mật đúng như đã lưu, được mã hóa Base64. Dữ liệu có thể thiếu hoặc không hợp lệ; đây không phải bản sao lưu ví đã kiểm chứng. Người nhận có thể kiểm soát tiền của bạn. Chỉ lưu ở nơi đáng tin cậy. Các mục không đọc được sẽ được liệt kê riêng. Không bao giờ gửi cho bộ phận hỗ trợ.";
+"recovery.locked" = "Đã khóa. Đóng màn hình này và xác thực lại để xem dữ liệu.";
+"recovery.restore_access_warning" = "Bạn có thể nhập cụm từ khôi phục để lấy lại quyền truy cập. Nếu không đọc được danh sách ví, dữ liệu gốc vẫn được giữ trên thiết bị. Khóa và mã PIN hiện tại được giữ nguyên. Hãy xuất dữ liệu khôi phục trước nếu bạn không có bản sao khác.";
+"recovery.continue" = "Tiếp tục";
+"recovery.advanced" = "Nâng cao";
+"recovery.archive_message" = "Dữ liệu cũ được giữ nguyên. Mỗi bản lưu được kiểm tra lại bằng phiên bản hiện tại. Quá trình khôi phục cũng giữ một bản sao dữ liệu hiện tại.";
+"recovery.no_archives" = "Không có dữ liệu ứng dụng trước đây.";
+"recovery.checking" = "Đang kiểm tra dữ liệu trước đây…";
+"recovery.wallet_data" = "Dữ liệu ví";
+"recovery.network_data" = "Dữ liệu mạng";
+"recovery.restore" = "Khôi phục";
+"recovery.not_ready" = "Phiên bản này chưa thể khôi phục bản lưu này. Bản lưu được giữ nguyên và kiểm tra lại mỗi lần mở ứng dụng. Dữ liệu khôi phục khẩn cấp vẫn có sẵn.";
+"recovery.restore_warning" = "Khôi phục dữ liệu này vào lần mở ứng dụng tiếp theo? Dữ liệu hiện tại cũng được giữ lại. Khóa và mã PIN không thay đổi. Hãy đóng rồi mở lại Fearless sau khi xác nhận.";
+"recovery.restore_queued" = "Đã lên lịch khôi phục. Mở trình chuyển đổi ứng dụng, vuốt Fearless lên để đóng, rồi mở lại Fearless. Việc khôi phục diễn ra trước khi ví được mở.";

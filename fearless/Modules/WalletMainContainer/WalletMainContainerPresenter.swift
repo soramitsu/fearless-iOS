@@ -1,8 +1,8 @@
 import Foundation
-import SSFQRService
 import SoraFoundation
-import SSFUtils
 import SSFModels
+import SSFQRService
+import SSFUtils
 
 final class WalletMainContainerPresenter {
     // MARK: Private properties
@@ -318,7 +318,9 @@ private extension WalletMainContainerPresenter {
                 message: StoredWalletRecordsNoticeText.explanation(
                     wallets: wallets, chainAccounts: chainAccounts, locale: selectedLocale
                 ),
-                actions: [importAction]
+                actions: [importAction, SheetAlertPresentableAction(title: RecoveryText.string("export"), style: .pinkBackgroundWhiteText) { [weak self] in
+                    onAction { RetainedDataRestoreRouter.shared.showEmergencyMaterial(from: self?.view) }
+                }]
             )
         case let .storedChainAccounts(walletIds, walletNames):
             var actions: [SheetAlertPresentableAction] = []

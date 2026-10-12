@@ -1,15 +1,72 @@
-import XCTest
-import Foundation
 import CoreData
-@testable import fearless
 import Cuckoo
+@testable import fearless
+import Foundation
 import RobinHood
-import SoraKeystore
-import SoraFoundation
 import simd
+import SoraFoundation
+import SoraKeystore
 import SQLite3
+import XCTest
 
 class RootTests: XCTestCase {
+    func testContinueInEnglishSkipsFailedLanguageMigrationAndFinishesOtherStartupSteps() {
+        let originalLanguage = LocalizationManager.shared.selectedLocalization
+        LocalizationManager.shared.selectedLocalization = "ja"
+        LocalizationManager.shared.addObserver(with: self) { _, _ in
+            XCTAssertTrue(Thread.isMainThread, "Language recovery must notify UIKit observers on the main thread")
+        }
+        defer {
+            LocalizationManager.shared.removeObserver(by: self)
+            LocalizationManager.shared.selectedLocalization = originalLanguage
+        }
+        let languageRecorder = RootSetupEventRecorder()
+        let walletRecorder = RootSetupEventRecorder()
+        let settings = RecordingImmediateRootSelectedWalletSettings(
+            recorder: walletRecorder, result: .success(nil), storeState: .empty
+        )
+        let registry = MockChainRegistryProtocol()
+        let output = MockRootInteractorOutputProtocol()
+        let failed = expectation(description: "language migration failed")
+        let recovered = expectation(description: "English recovery ready")
+        stub(registry) { $0.performColdBoot().thenDoNothing() }
+        stub(output) { stub in
+            stub.didUpdateSetup(any()).then {
+                if $0 == .ready {
+                    recovered.fulfill()
+                }
+            }
+            stub.didFailSetup(any()).then { failure in
+                XCTAssertEqual(failure.phase, .languageMigration)
+                failed.fulfill()
+            }
+        }
+        let interactor = RootInteractor(
+            chainRegistryProvider: { registry },
+            storagePreflightProvider: { ImmediateRootStoragePreflight(result: .success(())) },
+            settings: settings,
+            applicationConfig: ApplicationConfig.shared,
+            eventCenter: MockEventCenterProtocol(),
+            migrationSteps: [
+                .init(phase: .languageMigration, migrator: RecordingRootMigrator(
+                    recorder: languageRecorder, error: CocoaError(.fileReadCorruptFile)
+                )),
+                .init(phase: .userStorageMigration, migrator: RecordingRootMigrator(recorder: walletRecorder))
+            ],
+            onboardingService: StubOnboardingService(result: .failure(OnboardingServiceError.empty)),
+            onboardingConfigResolver: OnboardingConfigVersionResolver(userDefaultsStorage: InMemorySettingsManager())
+        )
+        interactor.presenter = output
+        interactor.setup(runMigrations: true)
+        wait(for: [failed], timeout: Constants.defaultExpectationDuration)
+        interactor.recover(.continueInEnglish)
+        wait(for: [recovered], timeout: Constants.defaultExpectationDuration)
+        XCTAssertEqual(LocalizationManager.shared.selectedLocalization, "en")
+        XCTAssertEqual(languageRecorder.snapshot, [.migration])
+        XCTAssertEqual(walletRecorder.snapshot, [.migration, .walletSetup])
+        verify(registry).performColdBoot()
+    }
+
     func testWalletConnectGroupResolverUsesProductionEntitlementForReleaseBundle() {
         XCTAssertEqual(
             WalletConnectGroupIdentifierResolver.resolve(
@@ -105,9 +162,9 @@ class RootTests: XCTestCase {
 
         let context = NSManagedObjectContext(concurrencyType: .privateQueueConcurrencyType)
         context.persistentStoreCoordinator = coordinator
-        let preflight = RootCoreDataStoragePreflight(
+        let preflight = try RootCoreDataStoragePreflight(
             databaseService: ContextProvidingCoreDataService(
-                configuration: try makeSubstrateInMemoryConfiguration(),
+                configuration: makeSubstrateInMemoryConfiguration(),
                 context: context
             )
         )
@@ -202,9 +259,9 @@ class RootTests: XCTestCase {
             concurrencyType: .mainQueueConcurrencyType
         )
         readerContext.persistentStoreCoordinator = readerCoordinator
-        let preflight = RootCoreDataStoragePreflight(
+        let preflight = try RootCoreDataStoragePreflight(
             databaseService: ContextProvidingCoreDataService(
-                configuration: try makeSubstrateInMemoryConfiguration(),
+                configuration: makeSubstrateInMemoryConfiguration(),
                 context: readerContext
             )
         )
@@ -213,7 +270,7 @@ class RootTests: XCTestCase {
         XCTAssertFalse(readerContext.hasChanges)
     }
 
-    func testUserStorageFacadeMissingModelReturnsControlledFailure() throws {
+    func testUserStorageFacadeMissingModelReturnsControlledFailure() {
         let directoryURL = FileManager.default.temporaryDirectory.appendingPathComponent(
             "MissingUserModel-\(UUID().uuidString)",
             isDirectory: true
@@ -807,7 +864,7 @@ class RootTests: XCTestCase {
         let failureExpectation = XCTestExpectation(description: "setup failure is presented")
 
         alertController.onPresent = { presentedController in
-            XCTAssertTrue(presentedController is UIAlertController)
+            XCTAssertTrue(presentedController is StartupRecoveryViewController)
             failureExpectation.fulfill()
         }
 
@@ -882,7 +939,7 @@ class RootTests: XCTestCase {
             stub.showSplash(splashView: any(), on: any()).thenDoNothing()
         }
         alertController.onPresent = { presentedController in
-            XCTAssertTrue(presentedController is UIAlertController)
+            XCTAssertTrue(presentedController is StartupRecoveryViewController)
             failureExpectation.fulfill()
         }
 
@@ -951,7 +1008,7 @@ class RootTests: XCTestCase {
             stub.showSplash(splashView: any(), on: any()).thenDoNothing()
         }
         alertController.onPresent = { presentedController in
-            XCTAssertTrue(presentedController is UIAlertController)
+            XCTAssertTrue(presentedController is StartupRecoveryViewController)
             failureExpectation.fulfill()
         }
 
@@ -1009,7 +1066,7 @@ class RootTests: XCTestCase {
                 XCTAssertEqual(failedState, failure)
                 XCTAssertEqual(failure.phase, .selectedWalletOpening)
                 XCTAssertEqual(failure.incidentCode, .walletRecordRejected)
-                XCTAssertEqual(failure.recoveryAction, .installLatestBuild)
+                XCTAssertEqual(failure.recoveryAction, .restoreWalletAccess)
                 failureExpectation.fulfill()
             }
         }
@@ -1034,7 +1091,8 @@ class RootTests: XCTestCase {
             ),
             onboardingConfigResolver: OnboardingConfigVersionResolver(
                 userDefaultsStorage: InMemorySettingsManager()
-            )
+            ),
+            pincodeAvailabilityProvider: { true }
         )
         interactor.presenter = output
 
@@ -1049,6 +1107,42 @@ class RootTests: XCTestCase {
         verify(chainRegistry, times(0)).performColdBoot()
         verify(output, times(0)).didUpdateSetup(equal(to: .ready))
         verify(output, times(1)).didFailSetup(any())
+    }
+
+    func testUnavailableWalletWithoutPincodeCanReachImportWithoutChangingStoredRows() {
+        let recorder = RootSetupEventRecorder()
+        let settings = RecordingImmediateRootSelectedWalletSettings(recorder: recorder, result: .success(nil), storeState: .unavailable)
+        let registry = MockChainRegistryProtocol()
+        let output = MockRootInteractorOutputProtocol()
+        let ready = expectation(description: "import route is ready")
+        let routeStore = RootStartupRouteValidationStore()
+        stub(registry) { $0.performColdBoot().thenDoNothing() }
+        stub(output) { stub in
+            stub.didUpdateSetup(any()).then {
+                if $0 == .ready {
+                    ready.fulfill()
+                }
+            }
+        }
+        let interactor = RootInteractor(
+            chainRegistryProvider: { registry },
+            storagePreflightProvider: { ImmediateRootStoragePreflight(result: .success(())) },
+            settings: settings,
+            applicationConfig: ApplicationConfig.shared,
+            eventCenter: MockEventCenterProtocol(),
+            migrationSteps: [],
+            onboardingService: StubOnboardingService(result: .failure(OnboardingServiceError.empty)),
+            onboardingConfigResolver: OnboardingConfigVersionResolver(userDefaultsStorage: InMemorySettingsManager()),
+            pincodeAvailabilityProvider: { false },
+            pincodeRemoval: { XCTFail("Recovery must not delete authentication") },
+            startupRouteValidationStore: routeStore
+        )
+        interactor.presenter = output
+        interactor.setup(runMigrations: false)
+        wait(for: [ready], timeout: Constants.defaultExpectationDuration)
+        XCTAssertEqual(routeStore.take(), .unavailableWithoutPincode)
+        verify(registry).performColdBoot()
+        verify(output, times(0)).didFailSetup(any())
     }
 
     func testRepeatedSetupCallsCoalesceAndStaleWalletCallbacksCannotMutateReadyState() {
@@ -1634,14 +1728,14 @@ class RootTests: XCTestCase {
                 error: UserStorageMigrationError.modelUnavailable(.version13),
                 incidentCode: .userStorageCompatibilityMissing,
                 stableCode: "USER_STORAGE_COMPATIBILITY_MISSING",
-                recoveryAction: .installLatestBuild
+                recoveryAction: .restoreWalletAccess
             ),
             RootFailureMappingScenario(
                 phase: .userStorageMigration,
                 error: UserStorageMigrationError.stagedStoreValidationFailed,
                 incidentCode: .userStorageIntegrityRejected,
                 stableCode: "USER_STORAGE_INTEGRITY_REJECTED",
-                recoveryAction: .installLatestBuild
+                recoveryAction: .restoreWalletAccess
             ),
             RootFailureMappingScenario(
                 phase: .userStorageMigration,
@@ -1659,7 +1753,7 @@ class RootTests: XCTestCase {
                 ),
                 incidentCode: .substrateCompatibilityMissing,
                 stableCode: "SUBSTRATE_COMPATIBILITY_MISSING",
-                recoveryAction: .installLatestBuild
+                recoveryAction: .continueWithFreshNetworkData
             ),
             RootFailureMappingScenario(
                 phase: .substrateMigration,
@@ -1668,7 +1762,7 @@ class RootTests: XCTestCase {
                 ),
                 incidentCode: .substrateCompatibilityMissing,
                 stableCode: "SUBSTRATE_COMPATIBILITY_MISSING",
-                recoveryAction: .installLatestBuild
+                recoveryAction: .continueWithFreshNetworkData
             ),
             // Reported once with Retry before the store is set aside: the retry
             // migrates the store or sets it aside, so the app opens.
@@ -1731,7 +1825,7 @@ class RootTests: XCTestCase {
                 ),
                 incidentCode: .substratePreflightCompatibilityMissing,
                 stableCode: "SUBSTRATE_PREFLIGHT_COMPATIBILITY_MISSING",
-                recoveryAction: .installLatestBuild
+                recoveryAction: .continueWithFreshNetworkData
             ),
             RootFailureMappingScenario(
                 phase: .substratePreflight,
@@ -1745,14 +1839,14 @@ class RootTests: XCTestCase {
                 error: SelectedWalletSettingsError.duplicateWalletIdentifier,
                 incidentCode: .walletMappingConflict,
                 stableCode: "WALLET_MAPPING_CONFLICT",
-                recoveryAction: .installLatestBuild
+                recoveryAction: .restoreWalletAccess
             ),
             RootFailureMappingScenario(
                 phase: .selectedWalletOpening,
                 error: MetaAccountMapperError.invalidWalletRecord,
                 incidentCode: .walletRecordRejected,
                 stableCode: "WALLET_RECORD_REJECTED",
-                recoveryAction: .installLatestBuild
+                recoveryAction: .restoreWalletAccess
             ),
             RootFailureMappingScenario(
                 phase: .selectedWalletOpening,
@@ -2049,13 +2143,13 @@ class RootTests: XCTestCase {
             stub.showSplash(splashView: any(), on: any()).thenDoNothing()
         }
         view.onPresent = { presentedController in
-            guard let alert = presentedController as? UIAlertController else {
+            guard let alert = presentedController as? StartupRecoveryViewController else {
                 return XCTFail("Expected a retryable unsupported-wallet alert")
             }
 
-            XCTAssertTrue(alert.message?.contains("selected wallet") == true)
-            XCTAssertTrue(alert.message?.contains("wallet data was not changed") == true)
-            XCTAssertTrue(alert.message?.contains("WALLET_RECORD_REJECTED") == true)
+            XCTAssertFalse(alert.model.message.isEmpty)
+            XCTAssertTrue(alert.model.actions.contains(.emergencyExport))
+            XCTAssertTrue(alert.model.message.contains("WALLET_RECORD_REJECTED") == true)
             alertExpectation.fulfill()
         }
 
@@ -2243,8 +2337,8 @@ class RootTests: XCTestCase {
                 $0.store == .substrate && $0.excluded != nil
             }
         )
-        let unsupportedCoordinator = NSPersistentStoreCoordinator(
-            managedObjectModel: try UpgradeFixtureLoader
+        let unsupportedCoordinator = try NSPersistentStoreCoordinator(
+            managedObjectModel: UpgradeFixtureLoader
                 .fixtureModel(for: unsupportedEntry)
         )
         try unsupportedCoordinator.remove(
@@ -2266,8 +2360,8 @@ class RootTests: XCTestCase {
             fileManager: .default,
             modelBundle: appBundle
         )
-        let substrateFacade = SubstrateDataStorageFacade(
-            modelURL: try XCTUnwrap(
+        let substrateFacade = try SubstrateDataStorageFacade(
+            modelURL: XCTUnwrap(
                 appBundle.url(
                     forResource: "SubstrateDataModel",
                     withExtension: "momd"
@@ -2330,8 +2424,8 @@ class RootTests: XCTestCase {
         let archiveNames = try FileManager.default
             .contentsOfDirectory(atPath: retainedRootURL.path)
         XCTAssertEqual(archiveNames.count, 1)
-        let archivedStoreURL = retainedRootURL
-            .appendingPathComponent(try XCTUnwrap(archiveNames.first))
+        let archivedStoreURL = try retainedRootURL
+            .appendingPathComponent(XCTUnwrap(archiveNames.first))
             .appendingPathComponent(storeURL.lastPathComponent)
         XCTAssertEqual(
             try rootStoreFamilySnapshot(at: archivedStoreURL),
@@ -2347,9 +2441,9 @@ class RootTests: XCTestCase {
                 .flatMap(NSManagedObjectModel.init(contentsOf:))
         )
         XCTAssertTrue(
-            currentModel.isConfiguration(
+            try currentModel.isConfiguration(
                 withName: nil,
-                compatibleWithStoreMetadata: try NSPersistentStoreCoordinator
+                compatibleWithStoreMetadata: NSPersistentStoreCoordinator
                     .metadataForPersistentStore(
                         ofType: NSSQLiteStoreType,
                         at: storeURL,
@@ -2402,13 +2496,13 @@ class RootTests: XCTestCase {
         let alertExpectation = expectation(description: "typed setup alert")
 
         view.onPresent = { presentedController in
-            guard let alert = presentedController as? UIAlertController else {
+            guard let alert = presentedController as? StartupRecoveryViewController else {
                 return XCTFail("Expected a setup failure alert")
             }
 
-            XCTAssertTrue(alert.message?.contains("wallet storage safely") == true)
-            XCTAssertTrue(alert.message?.contains("INSUFFICIENT_STORAGE") == true)
-            XCTAssertTrue(alert.message?.contains("1 MB") == true)
+            XCTAssertFalse(alert.model.message.isEmpty)
+            XCTAssertTrue(alert.model.message.contains("INSUFFICIENT_STORAGE") == true)
+            XCTAssertTrue(alert.model.message.contains("1 MB") == true)
             alertExpectation.fulfill()
         }
 
@@ -2557,14 +2651,15 @@ class RootTests: XCTestCase {
             stub.showSplash(splashView: any(), on: any()).thenDoNothing()
         }
         alertController.onPresent = { presentedController in
-            guard let alert = presentedController as? UIAlertController else {
+            guard let alert = presentedController as? StartupRecoveryViewController else {
                 XCTFail("Expected a retryable protected-data alert")
                 return
             }
 
-            XCTAssertEqual(alert.actions.count, 1)
+            XCTAssertTrue(alert.model.actions.contains(.retry))
+            XCTAssertTrue(alert.model.actions.contains(.emergencyExport))
             XCTAssertTrue(
-                alert.message?.contains("SELECTED_WALLET_OPENING_FAILED") == true
+                alert.model.message.contains("SELECTED_WALLET_OPENING_FAILED") == true
             )
             alertExpectation.fulfill()
         }
@@ -2678,7 +2773,7 @@ class RootTests: XCTestCase {
         verify(wireframe, times(0)).showPincodeSetup(on: any())
     }
 
-    func testConfirmedEmptyWalletStoreReturnsLoginAndDeletesPincode() throws {
+    func testConfirmedEmptyWalletStoreReturnsLoginAndPreservesRecoveryAuthentication() throws {
         // given
 
         let settings = SelectedWalletSettings(
@@ -2718,7 +2813,7 @@ class RootTests: XCTestCase {
             return
         }
 
-        XCTAssertFalse(try keystore.checkKey(for: KeystoreTag.pincode.rawValue))
+        XCTAssertTrue(try keystore.checkKey(for: KeystoreTag.pincode.rawValue))
     }
 
     func testConfirmedEmptyWalletStoreFailsClosedWhenPincodeDeletionFails() {
@@ -2763,13 +2858,14 @@ class RootTests: XCTestCase {
             stub.showSplash(splashView: any(), on: any()).thenDoNothing()
         }
         alertController.onPresent = { presentedController in
-            guard let alert = presentedController as? UIAlertController else {
+            guard let alert = presentedController as? StartupRecoveryViewController else {
                 return XCTFail("Expected a retryable protected-data alert")
             }
 
-            XCTAssertEqual(alert.actions.count, 1)
+            XCTAssertTrue(alert.model.actions.contains(.retry))
+            XCTAssertTrue(alert.model.actions.contains(.emergencyExport))
             XCTAssertTrue(
-                alert.message?.contains("SELECTED_WALLET_OPENING_FAILED") == true
+                alert.model.message.contains("SELECTED_WALLET_OPENING_FAILED") == true
             )
             alertExpectation.fulfill()
         }
@@ -2813,7 +2909,7 @@ class RootTests: XCTestCase {
         verify(wireframe, times(0)).showOnboarding(on: any(), with: any())
     }
 
-    func testOnboardingDecision() throws {
+    func testOnboardingDecision() {
         // given
 
         let wireframe = MockRootWireframeProtocol()
@@ -2982,7 +3078,7 @@ class RootTests: XCTestCase {
 
         let expectedPincode = "123456"
         try keystore.saveKey(
-            expectedPincode.data(using: .utf8)!,
+            XCTUnwrap(expectedPincode.data(using: .utf8)),
             with: KeystoreTag.pincode.rawValue
         )
         let userDefaultsStorage = InMemorySettingsManager()
@@ -3298,9 +3394,9 @@ class RootTests: XCTestCase {
             request.predicate = NSPredicate(format: "metaId == %@", "root-ton-only-wallet")
             let wallet = try XCTUnwrap(context.fetch(request).first)
 
-            return RootTonOnlyWalletSnapshot(
-                identifier: try XCTUnwrap(wallet.metaId),
-                name: try XCTUnwrap(wallet.name),
+            return try RootTonOnlyWalletSnapshot(
+                identifier: XCTUnwrap(wallet.metaId),
+                name: XCTUnwrap(wallet.name),
                 isSelected: wallet.isSelected,
                 order: wallet.order,
                 tonAddress: wallet.value(forKey: "tonAddress") as? Data,
@@ -3322,7 +3418,7 @@ class RootTests: XCTestCase {
                 if let error {
                     throw error
                 }
-                operationResult = .success(try body(XCTUnwrap(context)))
+                operationResult = try .success(body(XCTUnwrap(context)))
             } catch {
                 operationResult = .failure(error)
             }
@@ -3342,7 +3438,7 @@ private func rootStoreFamilySnapshot(at storeURL: URL) throws -> [String: Data] 
         uniqueKeysWithValues: FileManager.default
             .contentsOfDirectory(atPath: directoryURL.path)
             .filter { $0.hasPrefix(storeURL.lastPathComponent) }
-            .map { ($0, try Data(contentsOf: directoryURL.appendingPathComponent($0))) }
+            .map { try ($0, Data(contentsOf: directoryURL.appendingPathComponent($0))) }
     )
 }
 
@@ -4127,11 +4223,11 @@ private final class RecordingUserDataStorageTestFacade: UserDataStorageTestFacad
         super.init()
     }
 
-    override func createRepository<T, U>(
+    override func createRepository<T: Identifiable, U: NSManagedObject>(
         filter: NSPredicate?,
         sortDescriptors: [NSSortDescriptor],
         mapper: AnyCoreDataMapper<T, U>
-    ) -> CoreDataRepository<T, U> where T: Identifiable, U: NSManagedObject {
+    ) -> CoreDataRepository<T, U> {
         recorder.record(.walletRepository)
 
         return super.createRepository(
@@ -4150,11 +4246,11 @@ private final class FailingUserDataStorageTestFacade: UserDataStorageTestFacade 
         super.init()
     }
 
-    override func createRepository<T, U>(
+    override func createRepository<T: Identifiable, U: NSManagedObject>(
         filter: NSPredicate?,
         sortDescriptors: [NSSortDescriptor],
         mapper: AnyCoreDataMapper<T, U>
-    ) -> CoreDataRepository<T, U> where T: Identifiable, U: NSManagedObject {
+    ) -> CoreDataRepository<T, U> {
         let failingService = FailingCoreDataService(
             configuration: databaseService.configuration,
             error: error

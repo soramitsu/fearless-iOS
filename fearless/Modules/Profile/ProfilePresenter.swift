@@ -80,6 +80,10 @@ extension ProfilePresenter: ProfilePresenterProtocol {
 
     func activateOption(_ option: ProfileOption) {
         switch option {
+        case .previousData:
+            RetainedDataRestoreRouter.shared.showPreviousData(from: view)
+        case .emergencyMaterial:
+            RetainedDataRestoreRouter.shared.showEmergencyMaterial(from: view)
         case .accountList:
             wireframe.showAccountSelection(from: view, moduleOutput: self)
         case .changePincode:

@@ -1,9 +1,9 @@
-import Foundation
 import CoreData
-import SoraKeystore
+import Foundation
 import IrohaCrypto
 import RobinHood
 import SoraFoundation
+import SoraKeystore
 import UIKit
 
 enum RootStoragePreflightError: LocalizedError {
@@ -63,11 +63,6 @@ enum RootSelectedWalletOpeningError: LocalizedError {
 struct RootSetupMigrationStep {
     let phase: RootSetupPhase
     let migrator: Migrating
-
-    init(phase: RootSetupPhase, migrator: Migrating) {
-        self.phase = phase
-        self.migrator = migrator
-    }
 }
 
 protocol RootProtectedDataAvailabilityObservation: AnyObject {
@@ -379,6 +374,7 @@ enum RootStartupRouteValidation: Equatable {
     case ready(pincodeAvailable: Bool)
     case empty
     case unsupportedOnlyWithoutPincode
+    case unavailableWithoutPincode
 }
 
 final class RootStartupRouteValidationStore {
@@ -485,6 +481,7 @@ final class RootInteractor {
     private var slowThresholdIdentifier: UUID?
     private var protectedDataWait: ProtectedDataWait?
     private var migrationBarrierState = MigrationBarrierState.notRequested
+    private var skipLanguageMigration = false
 
     init(
         chainRegistryProvider: @escaping () -> ChainRegistryProtocol,
@@ -740,6 +737,10 @@ final class RootInteractor {
         }
 
         let step = migrationSteps[index]
+        if skipLanguageMigration, step.phase == .languageMigration {
+            startMigrationStep(at: index + 1, generation: generation)
+            return
+        }
         performWhenProtectedDataIsAvailable(
             generation: generation
         ) { [weak self] in
@@ -912,8 +913,8 @@ final class RootInteractor {
         switch (storeState, wallet) {
         case (.ready, .some):
             do {
-                routeValidation = .ready(
-                    pincodeAvailable: try pincodeAvailabilityProvider()
+                routeValidation = try .ready(
+                    pincodeAvailable: pincodeAvailabilityProvider()
                 )
             } catch {
                 failSetup(
@@ -967,7 +968,20 @@ final class RootInteractor {
             routeValidation = .unsupportedOnlyWithoutPincode
             startupRouteValidationStore.replace(with: routeValidation)
             chainRegistry.performColdBoot()
-        case (.unavailable, _), (.unresolved, _):
+        case (.unavailable, .none):
+            do {
+                guard try !pincodeAvailabilityProvider() else {
+                    failSetup(with: RootSelectedWalletOpeningError.walletStoreUnavailable, phase: .selectedWalletOpening, generation: generation)
+                    return
+                }
+                routeValidation = .unavailableWithoutPincode
+                startupRouteValidationStore.replace(with: routeValidation)
+                chainRegistry.performColdBoot()
+            } catch {
+                failSetup(with: error, phase: .selectedWalletOpening, generation: generation)
+                return
+            }
+        case (.unavailable, .some), (.unresolved, _):
             failSetup(
                 with: RootSelectedWalletOpeningError.walletStoreUnavailable,
                 phase: .selectedWalletOpening,
@@ -1188,12 +1202,11 @@ final class RootInteractor {
         switch incidentCode {
         case .userStorageCompatibilityMissing,
              .userStorageIntegrityRejected,
-             .substrateCompatibilityMissing,
-             .substrateIntegrityRejected,
-             .substratePreflightCompatibilityMissing,
              .walletMappingConflict,
              .walletRecordRejected:
-            recoveryAction = .installLatestBuild
+            recoveryAction = .restoreWalletAccess
+        case .substrateCompatibilityMissing, .substrateIntegrityRejected, .substratePreflightCompatibilityMissing:
+            recoveryAction = .continueWithFreshNetworkData
         case .languageMigrationFailed,
              .userStorageMigrationFailed,
              .substrateMigrationFailed,
@@ -1422,6 +1435,37 @@ final class RootInteractor {
 }
 
 extension RootInteractor: RootInteractorInputProtocol {
+    func recover(_ action: StartupRecoveryViewModel.Action) {
+        setupQueue.async { [weak self] in
+            guard let self, !self.isSetupActive else { return }
+            do {
+                switch action {
+                case .freshNetworkData:
+                    try SubstrateDataStorageFacade.shared.databaseService.close()
+                    _ = try RetainedStoreSetAside(storeURL: SubstrateStorageParams.storageURL, rootName: RetainedStoreSetAside.substrateRootName, fileManager: .default).setAside()
+                case .restoreWalletAccess:
+                    // This command is issued only after existing authentication and
+                    // explicit confirmation. Never clear PINs or keychain material.
+                    try UserDataStorageFacade.shared.databaseService.close()
+                    _ = try RetainedStoreSetAside(storeURL: UserStorageParams.storageURL, rootName: RetainedStoreSetAside.userRootName, fileManager: .default).setAside()
+                case .continueInEnglish:
+                    // Localization observers update UIKit synchronously. This
+                    // serialized setup queue is never the main queue.
+                    DispatchQueue.main.sync {
+                        LocalizationManager.shared.selectedLocalization = "en"
+                    }
+                    self.skipLanguageMigration = true
+                default:
+                    return
+                }
+                self.migrationBarrierState = .notRequested
+                self.beginSetup(runMigrations: true)
+            } catch {
+                self.beginSetup(runMigrations: true)
+            }
+        }
+    }
+
     func setup(runMigrations: Bool) {
         setupQueue.async { [weak self] in
             self?.beginSetup(runMigrations: runMigrations)

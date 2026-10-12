@@ -1,9 +1,19 @@
 import Foundation
-import SoraKeystore
 import SoraFoundation
+import SoraKeystore
 
 class PinViewFactory: PinViewFactoryProtocol {
     static func createPinSetupView() -> PinSetupViewProtocol? {
+        createPinSetupView(keystore: Keychain())
+    }
+
+    static func createPinSetupView(keystore: KeystoreProtocol) -> PinSetupViewProtocol? {
+        // Recovery can reach onboarding while the existing PIN still protects
+        // retained records and keys. Importing must never replace that PIN.
+        // An inaccessible keychain also cannot authorize creating a new PIN.
+        guard (try? keystore.checkKey(for: KeystoreTag.pincode.rawValue)) == false else {
+            return createSecuredPinView()
+        }
         let pinSetupView = PinSetupViewController(nib: R.nib.pinSetupViewController)
 
         pinSetupView.mode = .create
