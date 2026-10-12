@@ -43,6 +43,7 @@ final class AssetNetworksAssembly {
         let chainSettingsRepostiry = chainSettingsRepositoryFactory.createAsyncRepository()
         let interactor = AssetNetworksInteractor(
             chainAsset: chainAsset,
+            wallet: wallet,
             chainAssetFetching: chainAssetFetching,
             accountInfoSubscriptionAdapter: accountInfoSubscriptionAdapter,
             chainsIssuesCenter: chainsIssuesCenter,
