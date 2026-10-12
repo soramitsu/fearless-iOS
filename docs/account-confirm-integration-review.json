@@ -1,0 +1,39 @@
+{
+  "recordedAt": "2026-10-12T20:13:14.112859+00:00",
+  "status": "Scoped AccountConfirm presentation accepted; full account journeys and release gates remain open.",
+  "integrationCommit": "81f435cd1fc230635557786e1729dc1a5ffd3603",
+  "sourceCommit": "b0a7a1a490cc141f04b8c88b02ced15887232271",
+  "validationRecord": "docs/account-confirm-validation.json",
+  "validationSha256": "215ea85ad2249c38623bb1c783bb460d600521f481168c84a16c64705f879d60",
+  "verified": {
+    "sourcePins": 188,
+    "dependencyPins": 10,
+    "evidencePins": 2551,
+    "changedNonDocumentationFiles": 9,
+    "integrationNonDocumentationTreeMatchesTestedSource": true
+  },
+  "productionReview": [
+    "Root reviewed the adaptive layout helper, controller, selection/reflow identity and current-root-width correction. No scoped production blocker found.",
+    "Adaptive labels preserve original native buttons, targets and exact accessible word values. Stable ordered button identity supports duplicate fixture words and deselection after width/type changes.",
+    "Presenter, interactor, wireframe, recovery, generation and storage callbacks are unchanged."
+  ],
+  "rawRoot": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/build/reports/ios-ux8",
+  "rawReview": [
+    "confirm-layout-27-final-v1-attachments/DCD7D965-6BB6-4CE4-816F-7D494FEBC717.png",
+    "confirm-layout-27-final-v1-attachments/1EFB8A60-1898-40DA-BF1F-7A6B0AE13E8C.png",
+    "confirm-layout-18-final-v2-attachments/DC8D34A8-F42F-4332-918F-F0A0E02DD97C.png",
+    "confirm-layout-18-final-v2-attachments/1159A549-D082-4183-8EC2-29FE4D0FDC10.png",
+    "confirm-layout-27-final-v2-attachments/4B96C9D7-D0A2-411B-908F-20EEE991521B.png",
+    "confirm-rollback-18-final-v2-attachments/1DDEFF02-E081-47CC-86B2-272732444465.png"
+  ],
+  "rawFindings": "Final English normal and Japanese AX5 text wraps in the scrolling content. The 72-character synthetic word remains separate from the next word and Continue stays visible at the tail. The Russian maximum-text Continue label wraps its final letter but remains complete. The compiled-NO layout retains small fixed actions and content clipping and is not accessibility-qualified.",
+  "validation": "Both iOS27 and18.1 pass five final normal tests with91 PNGs each, two compiled-NO tests with83 PNGs each, and177 related ReceiveAndRequestAsset/MainTabBar/ChainAsset regressions each. All six final logs have zero matching constraint diagnostics. Earlier baseline, width and bold-font assertion failures remain pinned.",
+  "boldFontEvidence": "Native diagnostics show window/controller/button legibility bold, unchanged48pt role and Semibold0.30 to Bold0.40 weight increase. A later UIFont.fw lookup resolves Black at a different lifecycle point. Final tests assert semantic weight increase, role size, bounds, nonoverlap and exact regular-font restoration instead of an unrelated later font name.",
+  "lint": "Controller505 lines exceeds400; baseline422 already exceeded. New helper is clean. No global lint-clean claim.",
+  "limits": [
+    "Public synthetic word fixtures are not submitted to mnemonic validation, account creation, recovery or storage. Real key/seed continuity and secret workflows remain unqualified.",
+    "Physical touch, VoiceOver order/focus, screenshot capture protection and native-speaker translation review remain open.",
+    "Compiled-NO checks preserve selected callbacks and continuity; known legacy clipping is not accepted as accessible layout.",
+    "Full I-A3, all direct/transitive font consumers, broader suites and final Dev/Release archives remain separate gates."
+  ]
+}
