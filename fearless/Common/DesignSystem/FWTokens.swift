@@ -77,6 +77,7 @@ enum FWTokens {
                 angle: 135
             )
         }
+
         static var accent: Gradient {
             Gradient(
                 colors: [
@@ -88,6 +89,7 @@ enum FWTokens {
                 angle: 135
             )
         }
+
         static var primaryFill: Gradient {
             Gradient(
                 colors: [
