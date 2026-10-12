@@ -3262,6 +3262,7 @@
 		502F534683C0519F28DC5AF0 /* CrossChainPausedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BE5E3E52545B32CB722FD0C /* CrossChainPausedTests.swift */; };
 		539CF119866D94355D637AA8 /* ReleaseUpgradeMatrixTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10BA9E7374A8C7EFEB52B88 /* ReleaseUpgradeMatrixTests.swift */; };
 		55639E2279F435C895C6AE23 /* ManageAssetsGroupingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A8A5DD7E1F820772B86A92D /* ManageAssetsGroupingTests.swift */; };
+		431DD8C08CD94744844AE977 /* ManageAssetsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F99F8500964592BCCC3BAF /* ManageAssetsTests.swift */; };
 		564FA5426D6083DF17C4BECB /* FeatureToggleKillSwitchDecodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B86A9EF88EF29F7221B01634 /* FeatureToggleKillSwitchDecodingTests.swift */; };
 		5ED9F7B3B9BE2A14E15B4F14 /* BitcoinPendingBroadcastStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F32B5E5B6DD25F5B8A4E5BE /* BitcoinPendingBroadcastStore.swift */; };
 		5F527D3A96B8810A339D6947 /* TokenGroupPortfolioBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBC7D38271684995220AB37C /* TokenGroupPortfolioBuilder.swift */; };
@@ -6645,6 +6646,7 @@
 		6CE8A27D5238C89A006BBB60 /* PortfolioCollapseStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioCollapseStore.swift; sourceTree = "<group>"; };
 		745E6CAE9F7AEB7DF927740D /* TokenLensViewControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenLensViewControllerTests.swift; sourceTree = "<group>"; };
 		7A8A5DD7E1F820772B86A92D /* ManageAssetsGroupingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManageAssetsGroupingTests.swift; sourceTree = "<group>"; };
+		B8F99F8500964592BCCC3BAF /* ManageAssetsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManageAssetsTests.swift; sourceTree = "<group>"; };
 		7F25C6B5E4D07CA638ED460E /* StartupRecoveryPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartupRecoveryPresenterTests.swift; sourceTree = "<group>"; };
 		7F342087720683DFC7A48B7B /* AppStore404ProvenanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore404ProvenanceTests.swift; sourceTree = "<group>"; };
 		8125E1FD8B208FF07E8B3AF2 /* PortfolioVisibilityPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioVisibilityPolicy.swift; sourceTree = "<group>"; };
@@ -16482,6 +16484,7 @@
 			isa = PBXGroup;
 			children = (
 				7A8A5DD7E1F820772B86A92D /* ManageAssetsGroupingTests.swift */,
+				B8F99F8500964592BCCC3BAF /* ManageAssetsTests.swift */,
 			);
 			path = ManageAssets;
 			sourceTree = "<group>";
@@ -20265,6 +20268,7 @@
 				307257BC13EF7CCDADB6C151 /* TokenGroupPortfolioBuilderTests.swift in Sources */,
 				194774910C1323B2C6F8A6C8 /* TokenLensViewControllerTests.swift in Sources */,
 				55639E2279F435C895C6AE23 /* ManageAssetsGroupingTests.swift in Sources */,
+				431DD8C08CD94744844AE977 /* ManageAssetsTests.swift in Sources */,
 				DD0C91FBACCC8891FB6955C0 /* SendNetworkSwitchTests.swift in Sources */,
 				E80C59566354B86E8A3E6BDE /* WalletSendConfirmNetworkRowTests.swift in Sources */,
 				502F534683C0519F28DC5AF0 /* CrossChainPausedTests.swift in Sources */,
