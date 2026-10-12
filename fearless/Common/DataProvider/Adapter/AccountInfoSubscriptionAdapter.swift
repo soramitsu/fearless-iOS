@@ -96,7 +96,7 @@ final class AccountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapterProtoc
     // MARK: - Public methods
 
     func reset() {
-        lock.exclusivelyWrite {
+        lock.exclusivelyWrite { [self] in
             deliveryGeneration = UUID()
             subscriptions.values.forEach { subscription in
                 subscription.removeObserver(wrapper)
