@@ -129,10 +129,11 @@ final class FWWelcomeView: UIView {
     }
 
     private func configure(_ label: UILabel, text: String, role: FWFontStyle) {
-        label.font = .fw(role, locale: locale, compatibleWith: traitCollection)
+        let font = UIFont.fw(role, locale: locale, compatibleWith: traitCollection)
+        label.font = font
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         paragraph.minimumLineHeight = UIFont.fwLineHeight(role, locale: locale, compatibleWith: traitCollection)
-        label.attributedText = NSAttributedString(string: text, attributes: [.paragraphStyle: paragraph])
+        label.attributedText = NSAttributedString(string: text, attributes: [.font: font, .paragraphStyle: paragraph])
     }
 }

@@ -67,12 +67,14 @@ final class FWWelcomeActionButton: UIButton {
 
     private func applyTypography() {
         let role: FWFontStyle = style == .link ? .bodyS : .labelL
-        label.font = .fw(role, locale: locale, compatibleWith: traitCollection)
+        let font = UIFont.fw(role, locale: locale, compatibleWith: traitCollection)
+        label.font = font
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
         paragraph.minimumLineHeight = UIFont.fwLineHeight(role, locale: locale, compatibleWith: traitCollection)
         label.attributedText = NSAttributedString(string: label.text ?? "", attributes: [
-            .paragraphStyle: paragraph, .underlineStyle: style == .link ? NSUnderlineStyle.single.rawValue : 0
+            .font: font, .paragraphStyle: paragraph,
+            .underlineStyle: style == .link ? NSUnderlineStyle.single.rawValue : 0
         ])
         invalidateIntrinsicContentSize()
         setNeedsLayout()
