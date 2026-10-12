@@ -10,18 +10,15 @@ import XCTest
 
 final class ChainAssetListTests: XCTestCase {
     @MainActor
-    func testGroupReceiveAlwaysChoosesExactNetworkAndRunsAfterDismissalOnce() throws {
+    func testGroupReceiveChoicesCarryExactNetwork() throws {
         let (presenter, view, router, _, wallet) = try tokenPresenter(fundedCount: 1)
         let row = try XCTUnwrap(view.models.last?.tokenRows.first)
         presenter.didTapTokenAction(actionType: .receive, groupId: row.model.id, walletId: wallet.metaId)
-        let sheet = try XCTUnwrap(router.presentedSetupViewModels.last)
-        XCTAssertEqual(sheet.actions.count, 3)
-        let selected = row.model.allChildren[1]
-        XCTAssertEqual(sheet.actions[1].title, selected.chainAsset.asset.symbolUppercased + " · " + selected.networkName)
-        sheet.actions[1].handler?()
-        XCTAssertTrue(router.receivedAssets.isEmpty)
-        sheet.dismissCompletion?()
-        sheet.dismissCompletion?()
+        let options = try XCTUnwrap(router.fundingOptions.last)
+        XCTAssertEqual(options.count, 3)
+        let selected = row.model.allChildren.sorted { $0.networkName < $1.networkName }[1]
+        XCTAssertEqual(options[1].title, selected.chainAsset.asset.symbolUppercased + " · " + selected.networkName)
+        options[1].select()
         XCTAssertEqual(router.receivedAssets, [selected.chainAsset.assetKey])
     }
 
@@ -30,17 +27,18 @@ final class ChainAssetListTests: XCTestCase {
         let (presenter, view, router, _, wallet) = try tokenPresenter(fundedCount: 1)
         let row = try XCTUnwrap(view.models.last?.tokenRows.first)
         presenter.didTapTokenAction(actionType: .send, groupId: row.model.id, walletId: wallet.metaId)
-        XCTAssertTrue(router.presentedSetupViewModels.isEmpty)
+        XCTAssertTrue(router.fundingOptions.isEmpty)
         XCTAssertEqual(router.sentAssets, [row.model.children[0].chainAsset.assetKey])
         let (multiple, manyView, manyRouter, _, manyWallet) = try tokenPresenter(fundedCount: 2)
         let many = try XCTUnwrap(manyView.models.last?.tokenRows.first)
         multiple.didTapTokenAction(actionType: .send, groupId: many.model.id, walletId: manyWallet.metaId)
-        let picker = try XCTUnwrap(manyRouter.presentedSetupViewModels.last)
-        XCTAssertEqual(picker.actions.count, 2)
+        let picker = try XCTUnwrap(manyRouter.fundingOptions.last)
+        XCTAssertEqual(picker.count, 2)
         XCTAssertTrue(manyRouter.sentAssets.isEmpty)
-        picker.actions[0].handler?()
-        picker.dismissCompletion?()
-        XCTAssertEqual(manyRouter.sentAssets, [many.model.children[0].chainAsset.assetKey])
+        picker[0].select()
+        let selected = try XCTUnwrap(many.model.children
+            .first { $0.chainAsset.asset.symbolUppercased + " · " + $0.networkName == picker[0].title })
+        XCTAssertEqual(manyRouter.sentAssets, [selected.chainAsset.assetKey])
     }
 
     @MainActor
@@ -48,11 +46,14 @@ final class ChainAssetListTests: XCTestCase {
         let (presenter, view, router, interactor, wallet) = try tokenPresenter(fundedCount: 2)
         let row = try XCTUnwrap(view.models.last?.tokenRows.first)
         presenter.didTapTokenAction(actionType: .hide, groupId: row.model.id, walletId: wallet.metaId)
-        let sheet = try XCTUnwrap(router.presentedSetupViewModels.last)
-        XCTAssertEqual(sheet.message, row.model.children.map { $0.chainAsset.asset.symbolUppercased + " · " + $0.networkName }.joined(separator: "\n"))
+        let sheet = try XCTUnwrap(router.groupHideViewModels.last)
+        XCTAssertEqual(
+            sheet.message,
+            row.model.children.map { $0.chainAsset.asset.symbolUppercased + " · " + $0.networkName }
+                .joined(separator: "\n")
+        )
         XCTAssertTrue(interactor.hiddenAssets.isEmpty)
         sheet.actions[0].handler?()
-        sheet.dismissCompletion?()
         XCTAssertEqual(Set(interactor.hiddenAssets), Set(row.model.children.map { $0.chainAsset.assetKey }))
         XCTAssertFalse(interactor.hiddenAssets.contains(row.model.zeroChildren[0].chainAsset.assetKey))
     }
@@ -62,16 +63,325 @@ final class ChainAssetListTests: XCTestCase {
         let (presenter, view, router, _, wallet) = try tokenPresenter(fundedCount: 1)
         let row = try XCTUnwrap(view.models.last?.tokenRows.first)
         presenter.didTapTokenAction(actionType: .receive, groupId: row.model.id, walletId: wallet.metaId)
-        let sheet = try XCTUnwrap(router.presentedSetupViewModels.last)
+        let options = try XCTUnwrap(router.fundingOptions.last)
         presenter.handleWalletChanged(wallet: AccountGenerator.generateMetaAccount())
         presenter.handleWalletChanged(wallet: wallet)
         presenter.didReceiveChainAssets(result: .success(row.model.allChildren.map(\.chainAsset)))
-        presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 1_000_000)), for: row.model.children[0].chainAsset)
+        presenter.didReceiveAccountInfo(
+            result: .success(AccountInfo(ethBalance: 1_000_000)),
+            for: row.model.children[0].chainAsset
+        )
         drainPortfolioDeliveries()
         XCTAssertEqual(view.models.last?.walletId, wallet.metaId)
-        sheet.actions[0].handler?()
-        sheet.dismissCompletion?()
+        options[0].select()
         XCTAssertTrue(router.receivedAssets.isEmpty)
+    }
+
+    @MainActor
+    func testGroupSendChoicesSortTransferableAndRejectUpdatedZeroBalance() throws {
+        let (presenter, view, router, _, wallet) = try tokenPresenter(fundedCount: 2)
+        let initial = try XCTUnwrap(view.models.last?.tokenRows.first)
+        let changed = initial.model.children[1].chainAsset
+        presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 9_000_000)), for: changed)
+        drainPortfolioDeliveries()
+        let row = try XCTUnwrap(view.models.last?.tokenRows.first)
+        presenter.didTapTokenAction(actionType: .send, groupId: row.model.id, walletId: wallet.metaId)
+        let options = try XCTUnwrap(router.fundingOptions.last)
+        let sorted = row.model.children.sorted { $0.value.transferable > $1.value.transferable }
+        XCTAssertEqual(
+            options.map(\.title),
+            sorted.map { $0.chainAsset.asset.symbolUppercased + " · " + $0.networkName }
+        )
+        let selected = try XCTUnwrap(sorted.first)
+        presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 0)), for: selected.chainAsset)
+        drainPortfolioDeliveries()
+        options[0].select()
+        XCTAssertTrue(router.sentAssets.isEmpty)
+    }
+
+    @MainActor
+    func testGroupHideRejectsChangedVisibleMembersAndWalletReturn() throws {
+        for change in ["members", "wallet"] {
+            let (presenter, view, router, interactor, wallet) = try tokenPresenter(fundedCount: 2)
+            let row = try XCTUnwrap(view.models.last?.tokenRows.first)
+            presenter.didTapTokenAction(actionType: .hide, groupId: row.model.id, walletId: wallet.metaId)
+            let sheet = try XCTUnwrap(router.groupHideViewModels.last)
+            if change == "members" {
+                presenter
+                    .didReceiveChainAssets(result: .success(Array(row.model.allChildren.dropFirst()).map(\.chainAsset)))
+            } else {
+                presenter.handleWalletChanged(wallet: AccountGenerator.generateMetaAccount())
+                presenter.handleWalletChanged(wallet: wallet)
+                presenter.didReceiveChainAssets(result: .success(row.model.allChildren.map(\.chainAsset)))
+                for child in row.model.children {
+                    presenter.didReceiveAccountInfo(
+                        result: .success(AccountInfo(ethBalance: 1_000_000)),
+                        for: child.chainAsset
+                    )
+                }
+            }
+            drainPortfolioDeliveries()
+            sheet.actions[0].handler?()
+            XCTAssertTrue(interactor.hiddenAssets.isEmpty)
+        }
+    }
+
+    @MainActor
+    func testNativeGroupHideFitsLocalizedWindowsAndCancelsWithoutWrites() async throws {
+        for localeId in ["en", "ru", "ja"] {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let (presenter, view, router, interactor, wallet) = try tokenPresenter(
+                    fundedCount: 2,
+                    localeId: localeId
+                )
+                router.presentsNativeGroupActions = true
+                let window = try groupWindow(view: view, category: category)
+                defer { window.isHidden = true; window.rootViewController = nil }
+                let row = try XCTUnwrap(view.models.last?.tokenRows.first)
+                presenter.didTapTokenAction(actionType: .hide, groupId: row.model.id, walletId: wallet.metaId)
+                let sheet = try XCTUnwrap(view.controller.presentedViewController as? PortfolioGroupHideViewController)
+                await settleGroup { !sheet.isBeingPresented && sheet.transitionCoordinator == nil }
+                sheet.view.layoutIfNeeded()
+                XCTAssertTrue(window.bounds.insetBy(dx: -1, dy: -1).contains(sheet.view.convert(
+                    sheet.view.bounds,
+                    to: window
+                )))
+                XCTAssertEqual(
+                    sheet.confirmButton.configuration?.background.backgroundColor,
+                    UIColor(named: "fwFillTop")
+                )
+                XCTAssertTrue(sheet.view.accessibilityViewIsModal)
+                XCTAssertTrue(sheet.titleLabel.accessibilityTraits.contains(.header))
+                for label in [sheet.titleLabel, sheet.messageLabel] {
+                    XCTAssertGreaterThanOrEqual(
+                        label.bounds.height + 1,
+                        label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height
+                    )
+                    XCTAssertLessThanOrEqual(label.bounds.width, 280)
+                }
+                XCTAssertEqual(
+                    sheet.messageLabel.font.pointSize,
+                    UIFont.preferredFont(forTextStyle: .body, compatibleWith: sheet.traitCollection).pointSize,
+                    accuracy: 0.5
+                )
+                captureGroup(window: window, name: "hide-\(localeId)-\(category.rawValue)")
+                for button in [sheet.confirmButton, sheet.cancelButton] {
+                    let label = try XCTUnwrap(button.titleLabel)
+                    XCTAssertEqual(
+                        label.font.pointSize,
+                        UIFont.preferredFont(forTextStyle: .headline, compatibleWith: button.traitCollection).pointSize,
+                        accuracy: 0.5
+                    )
+                    XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
+                    XCTAssertTrue(button.bounds.insetBy(dx: -1, dy: -1).contains(label.convert(
+                        label.bounds,
+                        to: button
+                    )))
+                    sheet.scrollView.scrollRectToVisible(
+                        button.convert(button.bounds, to: sheet.scrollView),
+                        animated: false
+                    )
+                    sheet.view.layoutIfNeeded()
+                    XCTAssertTrue(sheet.scrollView.bounds.insetBy(dx: -1, dy: -1).contains(button.convert(
+                        button.bounds,
+                        to: sheet.scrollView
+                    )))
+                    let hit = try XCTUnwrap(window.hitTest(
+                        button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: window),
+                        with: nil
+                    ))
+                    XCTAssertTrue(hit === button || hit.isDescendant(of: button))
+                }
+                if category.isAccessibilityCategory {
+                    XCTAssertGreaterThan(sheet.scrollView.contentSize.height, sheet.scrollView.bounds.height)
+                    captureGroup(window: window, name: "hide-\(localeId)-AX5-actions")
+                }
+                let closeHit = try XCTUnwrap(window.hitTest(
+                    sheet.closeButton.convert(CGPoint(x: 22, y: 22), to: window),
+                    with: nil
+                ))
+                XCTAssertTrue(closeHit === sheet.closeButton || closeHit.isDescendant(of: sheet.closeButton))
+                if #available(iOS 17.0, *), category == .large {
+                    sheet.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+                    sheet.updateTraitsIfNeeded()
+                    sheet.view.layoutIfNeeded()
+                    XCTAssertEqual(
+                        sheet.messageLabel.font.pointSize,
+                        UIFont.preferredFont(forTextStyle: .body, compatibleWith: sheet.traitCollection).pointSize,
+                        accuracy: 0.5
+                    )
+                }
+                sheet.cancelButton.sendActions(for: .touchUpInside)
+                await settleGroup { view.controller.presentedViewController == nil }
+                XCTAssertTrue(interactor.hiddenAssets.isEmpty)
+            }
+        }
+    }
+
+    @MainActor
+    func testNativeGroupHideConfirmsOnceAfterDismissalAndRejectsStaleWallet() async throws {
+        for action in ["confirm", "stale", "close", "escape"] {
+            let (presenter, view, router, interactor, wallet) = try tokenPresenter(fundedCount: 2)
+            router.presentsNativeGroupActions = true
+            let window = try groupWindow(view: view, category: .large)
+            defer { window.isHidden = true; window.rootViewController = nil }
+            let row = try XCTUnwrap(view.models.last?.tokenRows.first)
+            presenter.didTapTokenAction(actionType: .hide, groupId: row.model.id, walletId: wallet.metaId)
+            let sheet = try XCTUnwrap(view.controller.presentedViewController as? PortfolioGroupHideViewController)
+            await settleGroup { !sheet.isBeingPresented && sheet.transitionCoordinator == nil }
+            presenter.didTapTokenAction(actionType: .hide, groupId: row.model.id, walletId: wallet.metaId)
+            XCTAssertTrue(view.controller.presentedViewController === sheet)
+            XCTAssertNil(sheet.presentedViewController)
+            if action == "stale" {
+                presenter.handleWalletChanged(wallet: AccountGenerator.generateMetaAccount())
+                presenter.handleWalletChanged(wallet: wallet)
+            }
+            switch action {
+            case "close": sheet.closeButton.sendActions(for: .touchUpInside)
+            case "escape": XCTAssertTrue(sheet.accessibilityPerformEscape())
+            default:
+                sheet.confirmButton.sendActions(for: .touchUpInside)
+                sheet.confirmButton.sendActions(for: .touchUpInside)
+                XCTAssertTrue(interactor.hiddenAssets.isEmpty, "The write must wait until dismissal completes")
+            }
+            await settleGroup { view.controller.presentedViewController == nil }
+            if action == "confirm" {
+                await settleGroup { interactor.hiddenAssets.count == row.model.children.count }
+                XCTAssertEqual(Set(interactor.hiddenAssets), Set(row.model.children.map { $0.chainAsset.assetKey }))
+                XCTAssertFalse(interactor.hiddenAssets.contains(row.model.zeroChildren[0].chainAsset.assetKey))
+            } else {
+                XCTAssertTrue(interactor.hiddenAssets.isEmpty)
+            }
+        }
+    }
+
+    @MainActor
+    func testNativeGroupNetworkChoicesFitAndRouteExactAssetsAfterDismissalOnce() async throws {
+        for action in [SwipableCellButtonType.send, .receive] {
+            for localeId in ["en", "ru", "ja"] {
+                for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                    let (presenter, view, router, _, wallet) = try tokenPresenter(fundedCount: 2, localeId: localeId)
+                    router.presentsNativeGroupActions = true
+                    let window = try groupWindow(view: view, category: category)
+                    defer { window.isHidden = true; window.rootViewController = nil }
+                    let row = try XCTUnwrap(view.models.last?.tokenRows.first)
+                    presenter.didTapTokenAction(actionType: action, groupId: row.model.id, walletId: wallet.metaId)
+                    let navigation = try XCTUnwrap(view.controller.presentedViewController as? UINavigationController)
+                    let picker = try XCTUnwrap(navigation.topViewController as? PortfolioFundingPickerViewController)
+                    await settleGroup { !navigation.isBeingPresented && navigation.transitionCoordinator == nil }
+                    picker.view.layoutIfNeeded()
+                    let options = try XCTUnwrap(router.fundingOptions.last)
+                    XCTAssertEqual(options.count, action == .send ? 2 : 3)
+                    captureGroup(window: window, name: "\(action)-\(localeId)-\(category.rawValue)")
+                    for index in options.indices {
+                        let path = IndexPath(row: index, section: 0)
+                        picker.tableView.scrollToRow(at: path, at: .middle, animated: false)
+                        picker.view.layoutIfNeeded()
+                        let cell = try XCTUnwrap(picker.tableView.cellForRow(at: path))
+                        XCTAssertGreaterThanOrEqual(cell.bounds.height, 44)
+                        var descendants = cell.subviews
+                        while let child = descendants.popLast() {
+                            descendants += child.subviews
+                            if let label = child as? UILabel, label.text?.isEmpty == false {
+                                XCTAssertGreaterThanOrEqual(
+                                    label.bounds.height + 1,
+                                    label.sizeThatFits(CGSize(
+                                        width: label.bounds.width,
+                                        height: .greatestFiniteMagnitude
+                                    )).height
+                                )
+                            }
+                        }
+                        let hit = try XCTUnwrap(window.hitTest(
+                            cell.convert(CGPoint(x: cell.bounds.midX, y: cell.bounds.midY), to: window),
+                            with: nil
+                        ))
+                        XCTAssertTrue(hit === cell || hit.isDescendant(of: cell))
+                    }
+                    let choice = try XCTUnwrap(options.last)
+                    let expected = try XCTUnwrap(row.model.allChildren.first {
+                        $0.chainAsset.asset.symbolUppercased + " · " + $0.networkName == choice.title
+                    })
+                    let last = IndexPath(row: options.count - 1, section: 0)
+                    picker.tableView(picker.tableView, didSelectRowAt: last)
+                    picker.tableView(picker.tableView, didSelectRowAt: last)
+                    XCTAssertTrue(router.sentAssets.isEmpty && router.receivedAssets.isEmpty)
+                    await settleGroup { view.controller.presentedViewController == nil }
+                    await settleGroup { !(action == .send ? router.sentAssets : router.receivedAssets).isEmpty }
+                    XCTAssertEqual(
+                        action == .send ? router.sentAssets : router.receivedAssets,
+                        [expected.chainAsset.assetKey]
+                    )
+                }
+            }
+        }
+    }
+
+    @MainActor
+    func testNativeGroupPickerCannotRouteAfterWalletReturnsOrCancel() async throws {
+        for stale in [false, true] {
+            let (presenter, view, router, _, wallet) = try tokenPresenter(fundedCount: 2)
+            router.presentsNativeGroupActions = true
+            let window = try groupWindow(view: view, category: .large)
+            defer { window.isHidden = true; window.rootViewController = nil }
+            let row = try XCTUnwrap(view.models.last?.tokenRows.first)
+            presenter.didTapTokenAction(actionType: .receive, groupId: row.model.id, walletId: wallet.metaId)
+            let navigation = try XCTUnwrap(view.controller.presentedViewController as? UINavigationController)
+            let picker = try XCTUnwrap(navigation.topViewController as? PortfolioFundingPickerViewController)
+            await settleGroup { !navigation.isBeingPresented && navigation.transitionCoordinator == nil }
+            if stale {
+                presenter.handleWalletChanged(wallet: AccountGenerator.generateMetaAccount())
+                presenter.handleWalletChanged(wallet: wallet)
+                presenter.didReceiveChainAssets(result: .success(row.model.allChildren.map(\.chainAsset)))
+                for child in row.model.children {
+                    presenter.didReceiveAccountInfo(
+                        result: .success(AccountInfo(ethBalance: 1_000_000)),
+                        for: child.chainAsset
+                    )
+                }
+                drainPortfolioDeliveries()
+                picker.tableView(picker.tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+            } else {
+                let close = try XCTUnwrap(picker.navigationItem.leftBarButtonItem)
+                try UIApplication.shared.sendAction(XCTUnwrap(close.action), to: close.target, from: close, for: nil)
+            }
+            await settleGroup { view.controller.presentedViewController == nil }
+            XCTAssertTrue(router.receivedAssets.isEmpty)
+        }
+    }
+
+    @MainActor
+    private func groupWindow(view: PortfolioViewSpy, category: UIContentSizeCategory) throws -> UIWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) {
+            window.traitOverrides.preferredContentSizeCategory = category
+        }
+        view.controller.view.backgroundColor = UIColor(named: "fwBgBase")
+        window.rootViewController = view.controller
+        window.makeKeyAndVisible()
+        view.controller.view.layoutIfNeeded()
+        return window
+    }
+
+    @MainActor
+    private func settleGroup(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0 ..< 300 where !condition() {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(condition(), "Expected native group action transition to finish", file: file, line: line)
+    }
+
+    @MainActor
+    private func captureGroup(window: UIWindow, name: String) {
+        let capture = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        })
+        capture.name = "token-group-320x568-" + name
+        capture.lifetime = .keepAlways
+        add(capture)
     }
 
     @MainActor
@@ -88,11 +398,11 @@ final class ChainAssetListTests: XCTestCase {
     }
 
     @MainActor
-    private func tokenPresenter(fundedCount: Int) throws -> (ChainAssetListPresenter, PortfolioViewSpy, ChainAssetListRouterSpy, ChainAssetListInteractorInputSpy, MetaAccountModel) {
+    private func tokenPresenter(fundedCount: Int, localeId: String = "en") throws -> (ChainAssetListPresenter, PortfolioViewSpy, ChainAssetListRouterSpy, ChainAssetListInteractorInputSpy, MetaAccountModel) {
         let assets = try SendNetworkFixture.assets().filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }.sorted { $0.chain.name < $1.chain.name }
         let wallet = AccountGenerator.generateMetaAccount()
         let interactor = ChainAssetListInteractorInputSpy(), router = ChainAssetListRouterSpy(), view = PortfolioViewSpy()
-        let presenter = ChainAssetListPresenter(interactor: interactor, router: router, localizationManager: LocalizationManager.shared, wallet: wallet, viewModelFactory: makeFactory())
+        let presenter = ChainAssetListPresenter(interactor: interactor, router: router, localizationManager: try XCTUnwrap(LocalizationManager(localization: localeId)), wallet: wallet, viewModelFactory: makeFactory())
         presenter.didLoad(view: view)
         presenter.didReceiveChainAssets(result: .success(assets))
         assets.prefix(fundedCount).forEach { presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 1_000_000)), for: $0) }
@@ -2810,8 +3120,33 @@ private final class ChainAssetListInteractorInputSpy: ChainAssetListInteractorIn
 private final class ChainAssetListRouterSpy: ChainAssetListRouterInput {
     var fundingOptions: [[PortfolioFundingOption]] = []
     var purchases: [PurchaseAction] = []
-    func showFundingOptions(from _: ControllerBackedProtocol?, title _: String, options: [PortfolioFundingOption], locale _: Locale) { fundingOptions.append(options) }
-    func showPurchase(from _: ControllerBackedProtocol?, action: PurchaseAction) { purchases.append(action) }
+    var groupHideViewModels: [SheetAlertPresentableViewModel] = []
+    var presentsNativeGroupActions = false
+    func showGroupHideConfirmation(from view: ControllerBackedProtocol?, viewModel: SheetAlertPresentableViewModel) {
+        groupHideViewModels.append(viewModel)
+        if presentsNativeGroupActions {
+            ChainAssetListRouter().showGroupHideConfirmation(
+                from: view,
+                viewModel: viewModel
+            )
+        }
+    }
+
+    func showFundingOptions(
+        from view: ControllerBackedProtocol?,
+        title: String,
+        options: [PortfolioFundingOption],
+        locale: Locale
+    ) {
+        fundingOptions.append(options)
+        if presentsNativeGroupActions {
+            ChainAssetListRouter().showFundingOptions(from: view, title: title, options: options, locale: locale)
+        }
+    }
+
+    func showPurchase(from _: ControllerBackedProtocol?, action: PurchaseAction) {
+        purchases.append(action)
+    }
 
     private(set) var sentAssets: [AssetKey] = []
     private(set) var receivedAssets: [AssetKey] = []

@@ -2,6 +2,10 @@
 
 This document mirrors the structure used in the Android repository’s roadmap and adapts it for iOS. The authoritative product roadmap and delivery plans are maintained in Aha! and on the public dev board.
 
+## Token-group native actions — qualification pending
+
+Group Send and Receive now use the exact-network native picker; Send choices are ordered by transferable balance. Group Hide uses a feature-local, scrollable confirmation with a fixed close control. The final action still checks the current wallet session, group member identity and spendable balance; Hide requires the visible member set to match the reviewed list. New real-window tests cover localized compact layouts, maximum text, confirm-once dismissal, cancellation and stale callbacks. Dual-runtime execution and capture review are pending; the previous empty-wallet checkpoint remains separately frozen.
+
 ## Empty-wallet funding qualification — 2026-10-12
 
 Empty wallets now show Receive and Buy with an exact asset/network picker and a clear unavailable state. The shared asset picker also selects by chain/asset ID when symbols and display names collide. Wallet switches, a new deposit, changed provider metadata and stale callbacks invalidate pending funding choices. Buy remains limited to repository-proven native DOT on Polkadot and explicitly declared existing providers; MoonPay configuration is unchanged.
