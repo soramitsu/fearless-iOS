@@ -56,6 +56,11 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     )
 
     private var contentWidth: CGFloat = 0.0
+    private var adaptiveLayout: AccountConfirmAdaptiveLayout?
+    private var orderedButtons: [RoundedButton] = []
+    private var needsAdaptiveReflow = false
+
+    private var selectedLocale: Locale { localizationManager?.selectedLocale ?? .current }
 
     private var pendingButtons: [RoundedButton] = []
     private var submittedButtons: [RoundedButton] = []
@@ -71,6 +76,14 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     override func viewDidLoad() {
         super.viewDidLoad()
 
+        if FWAppearance.accountConfirmRestyled {
+            adaptiveLayout = AccountConfirmAdaptiveLayout(
+                root: view, scroll: scrollView, content: contentView, top: topPlaneView,
+                bottom: bottomPlaneView, actions: buttonsView, next: nextButton,
+                actionsHeight: buttonsHeightConstraint
+            )
+            navigationItem.titleView = UIView()
+        }
         if skipButtonTitle != nil {
             createSkipButton()
         }
@@ -83,8 +96,63 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         presenter.didLoad(view: self)
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard adaptiveLayout != nil, contentView.bounds.width > 0 else { return }
+        if abs(contentWidth - contentView.bounds.width) > 0.5 || needsAdaptiveReflow {
+            contentWidth = contentView.bounds.width
+            needsAdaptiveReflow = false
+            reflowAdaptiveButtons()
+        }
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        guard isViewLoaded, adaptiveLayout != nil else { return }
+        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory ||
+            previousTraitCollection?.legibilityWeight != traitCollection.legibilityWeight {
+            refreshAdaptiveTypography()
+        }
+    }
+
     private func configureLayout() {
-        contentWidth = baseDesignSize.width * designScaleRatio.width - 2.0 * Constants.externalMargin
+        contentWidth = adaptiveLayout == nil
+            ? baseDesignSize.width * designScaleRatio.width - 2.0 * Constants.externalMargin
+            : contentView.bounds.width
+    }
+
+    private func refreshAdaptiveTypography() {
+        guard let adaptiveLayout else { return }
+        adaptiveLayout.refresh(
+            title: title,
+            details: detailsLabel,
+            actions: [nextButton, skipButton].compactMap { $0 },
+            locale: selectedLocale,
+            traits: traitCollection
+        )
+        orderedButtons.compactMap { $0 as? AccountConfirmWordButton }.forEach {
+            $0.refresh(locale: selectedLocale, traits: traitCollection)
+        }
+        needsAdaptiveReflow = true
+        view.setNeedsLayout()
+    }
+
+    private func reflowAdaptiveButtons() {
+        orderedButtons.compactMap { $0 as? AccountConfirmWordButton }.forEach {
+            $0.maximumWidth = max(1, contentWidth - 2 * Constants.internalMargin)
+        }
+        for position in Array(positions.values) + Array(originalPositions.values) {
+            position.leading.isActive = false
+            position.top.isActive = false
+        }
+        positions = [:]
+        originalPositions = [:]
+        // Preserve the initial choice order and its empty slots while selected words move above.
+        let rows = createRowsFromButtons(orderedButtons)
+        bottomPlaneHeight.constant = max(44, layoutRows(rows, on: bottomPlaneView)) + 2 * Constants.internalMargin
+        originalPositions = positions
+        minHeight = 44 + 2 * Constants.internalMargin
+        layoutSubmittedButtons()
     }
 
     private func setupLocalization() {
@@ -104,10 +172,11 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         nextButton.invalidateLayout()
 
         skipButton?.imageWithTitleView?.title = skipButtonTitle?.value(for: locale)
+        refreshAdaptiveTypography()
     }
 
     private func createButton() -> RoundedButton {
-        let button = RoundedButton()
+        let button: RoundedButton = adaptiveLayout == nil ? RoundedButton() : AccountConfirmWordButton()
         button.translatesAutoresizingMaskIntoConstraints = false
         button.roundedBackgroundView?.shadowOpacity = 0.0
         button.contentInsets = Constants.itemContentInsets
@@ -139,12 +208,16 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         newPendingButtons.forEach { contentView.addSubview($0) }
 
         pendingButtons = newPendingButtons
+        orderedButtons = newPendingButtons
 
-        let rows = createRowsFromButtons(pendingButtons)
-        minHeight = layoutRows(rows, on: bottomPlaneView) + 2 * Constants.internalMargin
-
-        layoutButtons()
-
+        if adaptiveLayout != nil {
+            refreshAdaptiveTypography()
+            reflowAdaptiveButtons()
+        } else {
+            let rows = createRowsFromButtons(pendingButtons)
+            minHeight = layoutRows(rows, on: bottomPlaneView) + 2 * Constants.internalMargin
+            layoutButtons()
+        }
         updateNextButton()
     }
 
@@ -154,6 +227,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
 
         pendingButtons = []
         submittedButtons = []
+        orderedButtons = []
         positions = [:]
         originalPositions = [:]
     }
@@ -176,6 +250,12 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
             action: #selector(actionSkip),
             for: .touchUpInside
         )
+
+        self.skipButton = skipButton
+        if let adaptiveLayout {
+            adaptiveLayout.addSkip(skipButton, to: buttonsView, above: nextButton)
+            return
+        }
 
         skipButton.leadingAnchor.constraint(equalTo: buttonsView.leadingAnchor).isActive = true
         skipButton.trailingAnchor.constraint(equalTo: buttonsView.trailingAnchor).isActive = true
