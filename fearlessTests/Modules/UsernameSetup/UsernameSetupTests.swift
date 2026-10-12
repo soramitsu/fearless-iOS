@@ -431,7 +431,10 @@ final class UsernameSetupTests: XCTestCase {
         try await Task.sleep(nanoseconds: 250_000_000)
         editor.resignFirstResponder()
         try await Task.sleep(nanoseconds: 250_000_000)
-        XCTAssertFalse(editor.isHidden)
+        XCTAssertEqual(editor.isHidden, !controller.rootView.adaptiveEntry)
+        if !controller.rootView.adaptiveEntry {
+            XCTAssertFalse(controller.rootView.usernameTextField.animatedInputField.title?.isEmpty ?? true)
+        }
         XCTAssertFalse(controller.rootView.nextButton.isEnabled)
         capture(window, name: "empty-editor-after-resigning")
     }
@@ -469,6 +472,20 @@ final class UsernameSetupTests: XCTestCase {
         XCTAssertEqual(editor.text, "public fixture source draft")
         XCTAssertTrue((presenter.sourceViewModel?.inputHandler as AnyObject) === (model.inputHandler as AnyObject))
         capture(window, name: "active-source-editor-locale")
+        if controller.rootView.adaptiveEntry {
+            controller.apply(keyboardFrame: CGRect(x: 0, y: 308, width: 320, height: 260), keyboardHidden: false)
+            await waitForLayoutAnimations(window)
+            let scroll = controller.rootView.contentView.scrollView
+            reveal(editor, in: scroll)
+            window.layoutIfNeeded()
+            XCTAssertEqual(scroll.convert(scroll.bounds, to: window).maxY, 308, accuracy: 1)
+            let frame = editor.convert(editor.bounds, to: window)
+            XCTAssertGreaterThanOrEqual(frame.minY, scroll.convert(scroll.bounds, to: window).minY - 1)
+            XCTAssertLessThanOrEqual(frame.maxY, 309)
+            XCTAssertTrue(editor.isFirstResponder)
+            XCTAssertEqual(editor.selectedRange, range)
+            capture(window, name: "active-source-keyboard-viewport")
+        }
     }
 
     func testNameActionHitTestingAfterKeyboardSettles() async throws {
