@@ -1,0 +1,110 @@
+{
+  "recordedAt": "2026-10-12T12:28:16.133119+00:00",
+  "status": "Qualified source integrated; final release qualification remains open.",
+  "previousIntegrationCommit": "e4e35f41c2361fa1f84cbbfa2959f2d5dabcca85",
+  "integratedCheckpoint": "de2ab6b8ba1505e12a05106643bfbc4beaa674b0",
+  "testedFundingSource": "5907745e6100864aa9bdf4b5531f6b0da6b86271",
+  "method": "Fast-forward; no conflicts or source edits during integration. All latest pinned source files match both tested Git source and integration.",
+  "fundingManifest": {
+    "path": "docs/empty-wallet-funding-validation.json",
+    "sha256": "46450ef8d30109aa4317d5fcaf8af4df52f02ab9aed0e8eb62f6878d29338817",
+    "verifiedSourceFiles": 120,
+    "verifiedEvidenceFiles": 2513,
+    "mismatches": 0,
+    "changedNonDocumentationFilesOutsideSourceManifest": []
+  },
+  "finalFundingRuns": [
+    {
+      "name": "empty-wallet-27-v5",
+      "command": "build/reports/ios-ux8/empty-wallet-27-v5-command.json",
+      "summary": "build/reports/ios-ux8/empty-wallet-27-v5-summary.json",
+      "resultBundle": "build/reports/ios-ux8/empty-wallet-27-v5.xcresult",
+      "log": "build/reports/ios-ux8/empty-wallet-27-v5.log",
+      "sourceCommit": "5907745e6100864aa9bdf4b5531f6b0da6b86271",
+      "passed": 120,
+      "failed": 0,
+      "skipped": 0,
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      }
+    },
+    {
+      "name": "empty-wallet-18-v2",
+      "command": "build/reports/ios-ux8/empty-wallet-18-v2-command.json",
+      "summary": "build/reports/ios-ux8/empty-wallet-18-v2-summary.json",
+      "resultBundle": "build/reports/ios-ux8/empty-wallet-18-v2.xcresult",
+      "log": "build/reports/ios-ux8/empty-wallet-18-v2.log",
+      "sourceCommit": "5907745e6100864aa9bdf4b5531f6b0da6b86271",
+      "passed": 120,
+      "failed": 0,
+      "skipped": 0,
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "7642F6B8-B54A-41DB-B5B1-B4ADA4B46CC7",
+        "deviceName": "Fearless-I1-Codex-18.1",
+        "modelName": "iPhone 16",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      }
+    }
+  ],
+  "acceptedEarlierCheckpoints": [
+    {
+      "manifest": "docs/portfolio-full-unit-validation.json",
+      "source": "3396e1837",
+      "passed": 2373,
+      "skipped": 58,
+      "failed": 0,
+      "runtime": "27.0"
+    },
+    {
+      "manifest": "docs/manage-assets-group-reset-validation.json",
+      "source": "b3cc5488745e8994fb790f865bc25d13f34512de",
+      "passedPerRuntime": 256,
+      "skipped": 0,
+      "failed": 0,
+      "runtimes": [
+        "27.0",
+        "18.1"
+      ]
+    },
+    {
+      "manifest": "docs/manage-assets-reset-sheet-validation.json",
+      "source": "4e23044494b521627fcc65d29bcedeb70f1a2676",
+      "passedPerRuntime": 26,
+      "skipped": 0,
+      "failed": 0,
+      "runtimes": [
+        "27.0",
+        "18.1"
+      ]
+    }
+  ],
+  "rootReviewedFinalFundingCaptures": [
+    "build/reports/ios-ux8/empty-wallet-27-v5-attachments/52E57CDA-3798-45D1-9777-A4E0044CC7EF.png",
+    "build/reports/ios-ux8/empty-wallet-27-v5-attachments/D93982A1-6A07-4743-AD63-86A3DD87CB0C.png",
+    "build/reports/ios-ux8/empty-wallet-18-v2-attachments/2E9C0D81-7F9D-427F-B1B0-B8138D80FFD4.png",
+    "build/reports/ios-ux8/empty-wallet-18-v2-attachments/E84DB2B3-8846-4B7A-94CA-B64FA1AB0B55.png"
+  ],
+  "reviewNotes": [
+    "Exact chain/asset identity and actual account availability constrain funding candidates; wallet changes, new deposits and refreshed catalogs invalidate old actions.",
+    "Buy is constrained to repository-proven canonical Polkadot DOT and declared providers; no symbol-only or generic aggregator fallback. Partner keys/configuration remain unchanged.",
+    "Full source coverage follows the final funding manifest; earlier checkpoint evidence retains its own source and is not represented as a fresh full-suite run.",
+    "Locale wording correction: eight shipped locales plus legacy unbundled Portuguese were updated, not nine shipped locales.",
+    "Representative final native captures show readable full network labels and scrollable maximum-text layouts; lane qualification supplies actual window hit tests."
+  ],
+  "remainingGates": [
+    "This is a scoped 120-test qualification, not a new full-unit, Release or signed-artifact qualification.",
+    "Buy mapping is intentionally limited to repository-proven Polkadot DOT. Other networks remain unavailable until an exact provider currency/network mapping is established; no symbol-only fallback is used.",
+    "Real native card/picker controls are exercised, with downstream Receive/Purchase routing verified by exact-identity spies. Complete provider web checkout and imported-wallet navigation remain separate gates.",
+    "Native group Send/Receive selection and Hide confirmation still use legacy sheets and need real-window qualification. FWEffects, FWGlassPanelView, FWGlow, FWNeuView and UIFont+FW remain design placeholders.",
+    "Physical-device VoiceOver, minimum iOS 15, full/reduced appearance variants and signed-release acceptance are not established."
+  ]
+}
