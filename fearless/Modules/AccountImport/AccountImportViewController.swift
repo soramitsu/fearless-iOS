@@ -16,12 +16,14 @@ final class AccountImportViewController: UIViewController, ViewHolder {
     private var usernameViewModel: InputViewModelProtocol?
     private var passwordViewModel: InputViewModelProtocol?
     private var sourceViewModel: InputViewModelProtocol?
+    private var selectedSource: AccountImportSource?
+    private var selectedChainType: AccountCreateChainType?
     private var isFirstLayoutCompleted: Bool = false
     var keyboardHandler: KeyboardHandler?
 
-    private lazy var locale: Locale = {
+    private var locale: Locale {
         localizationManager?.selectedLocale ?? Locale.current
-    }()
+    }
 
     init(presenter: AccountImportPresenterProtocol) {
         self.presenter = presenter
@@ -109,8 +111,43 @@ private extension AccountImportViewController {
             title = R.string.localizable.onboardingRestoreAccount(preferredLanguages: locale.rLanguages)
         }
 
-        if !rootView.uploadViewContainer.isHidden {
-            updateUploadView()
+        if !rootView.uploadViewContainer.isHidden { updateUploadView() }
+        refreshLocalizedInputCaptions()
+    }
+
+    func refreshLocalizedInputCaptions() {
+        if let source = selectedSource {
+            rootView.sourceTypeView.actionControl.contentView.subtitleLabelView.text = source.titleForLocale(locale)
+            rootView.sourceTypeView.invalidateLayout()
+        }
+        if let chain = selectedChainType {
+            rootView.uploadView.title = chain.includeSubstrate ?
+                R.string.localizable.importSubstrateRecoveryJson(preferredLanguages: locale.rLanguages) :
+                R.string.localizable.importEthereumRecoveryJson(preferredLanguages: locale.rLanguages)
+        }
+        let substrate = R.string.localizable.substrateSecretDerivationPath(preferredLanguages: locale.rLanguages)
+        let ethereum = R.string.localizable.ethereumSecretDerivationPath(preferredLanguages: locale.rLanguages)
+        rootView.substrateDerivationPathField.accessibilityLabel = substrate
+        rootView.ethereumDerivationPathField.accessibilityLabel = ethereum
+        rootView.substrateDerivationPathField.attributedPlaceholder = NSAttributedString(
+            string: substrate,
+            attributes: [.foregroundColor: R.color.colorGray()!]
+        )
+        rootView.ethereumDerivationPathField.attributedPlaceholder = NSAttributedString(
+            string: ethereum,
+            attributes: [.foregroundColor: R.color.colorGray()!]
+        )
+        if let model = substrateDerivationPathModel {
+            rootView.substrateDerivationPathLabel.text = R.string.localizable.example(
+                model.placeholder,
+                preferredLanguages: locale.rLanguages
+            )
+        }
+        if let model = ethereumDerivationPathModel {
+            rootView.ethereumDerivationPathLabel.text = R.string.localizable.example(
+                model.placeholder,
+                preferredLanguages: locale.rLanguages
+            )
         }
     }
 
@@ -214,6 +251,7 @@ extension AccountImportViewController: AccountImportViewProtocol {
     func setUniqueChain(viewModel: UniqueChainViewModel) {
         rootView.chainViewContainer.isHidden = false
         rootView.chainView.actionControl.contentView.subtitleLabelView.text = viewModel.text
+        rootView.chainView.invalidateLayout()
         let imageView = rootView.chainView.actionControl.contentView.subtitleImageView
         viewModel.icon?.loadImage(
             on: imageView,
@@ -227,9 +265,12 @@ extension AccountImportViewController: AccountImportViewProtocol {
     }
 
     func setSource(type: AccountImportSource, chainType: AccountCreateChainType, selectable: Bool) {
+        selectedSource = type
+        selectedChainType = chainType
         switch type {
         case .mnemonic, .legacyTonMnemonic:
-            rootView.setAdvancedVisibility(type == .mnemonic && (chainType.includeSubstrate || chainType.includeEthereum))
+            rootView
+                .setAdvancedVisibility(type == .mnemonic && (chainType.includeSubstrate || chainType.includeEthereum))
 
             rootView.textViewContainer.isHidden = false
 
@@ -265,10 +306,16 @@ extension AccountImportViewController: AccountImportViewProtocol {
 
         rootView.sourceTypeView.actionControl.contentView.subtitleLabelView.text = type.titleForLocale(locale)
         rootView.sourceTypeView.actionControl.sizeToFit()
-        selectable ? rootView.sourceTypeView.enable() : rootView.sourceTypeView.disable()
+        rootView.sourceTypeView.invalidateLayout()
+        if selectable {
+            rootView.sourceTypeView.enable()
+        } else {
+            rootView.sourceTypeView.disable()
+        }
         rootView.uploadView.title =
-            chainType.includeSubstrate ? R.string.localizable.importSubstrateRecoveryJson(preferredLanguages: locale.rLanguages) :
-            R.string.localizable.importEthereumRecoveryJson(preferredLanguages: locale.rLanguages)
+            chainType.includeSubstrate ? R.string.localizable
+                .importSubstrateRecoveryJson(preferredLanguages: locale.rLanguages) :
+                R.string.localizable.importEthereumRecoveryJson(preferredLanguages: locale.rLanguages)
 
         rootView.substrateCryptoTypeView.actionControl.contentView.invalidateLayout()
         rootView.substrateCryptoTypeView.actionControl.invalidateLayout()
@@ -277,11 +324,14 @@ extension AccountImportViewController: AccountImportViewProtocol {
 
     func setSource(viewModel: InputViewModelProtocol) {
         sourceViewModel = viewModel
+        rootView.textView.accessibilityLabel = viewModel.placeholder
 
         if !rootView.uploadViewContainer.isHidden {
             updateUploadView()
         } else {
-            rootView.textView.text = viewModel.inputHandler.value
+            if rootView.textView.text != viewModel.inputHandler.value {
+                rootView.textView.text = viewModel.inputHandler.value
+            }
             rootView.textPlaceholderLabel.text = viewModel.placeholder
         }
 
@@ -293,8 +343,11 @@ extension AccountImportViewController: AccountImportViewProtocol {
         usernameViewModel = viewModel
 
         rootView.usernameTextField.text = viewModel.inputHandler.value
-        viewModel.inputHandler.value.isEmpty ?
-            rootView.usernameTextField.enable() : rootView.usernameTextField.disable()
+        if viewModel.inputHandler.value.isEmpty {
+            rootView.usernameTextField.enable()
+        } else {
+            rootView.usernameTextField.disable()
+        }
 
         rootView.setUsernameVisibility(visible)
 
@@ -323,6 +376,7 @@ extension AccountImportViewController: AccountImportViewProtocol {
 
         rootView.substrateCryptoTypeView.actionControl.contentView.invalidateLayout()
         rootView.substrateCryptoTypeView.actionControl.invalidateLayout()
+        rootView.substrateCryptoTypeView.invalidateLayout()
     }
 
     func bind(substrateViewModel: InputViewModelProtocol) {
@@ -339,6 +393,7 @@ extension AccountImportViewController: AccountImportViewProtocol {
         rootView.substrateDerivationPathField.attributedPlaceholder = attributedPlaceholder
         rootView.substrateDerivationPathLabel.text = R.string.localizable
             .example(substrateViewModel.placeholder, preferredLanguages: locale.rLanguages)
+        refreshLocalizedInputCaptions()
     }
 
     func bind(ethereumViewModel: InputViewModelProtocol) {
@@ -355,6 +410,7 @@ extension AccountImportViewController: AccountImportViewProtocol {
         rootView.ethereumDerivationPathField.attributedPlaceholder = attributedPlaceholder
         rootView.ethereumDerivationPathLabel.text = R.string.localizable
             .example(ethereumViewModel.placeholder, preferredLanguages: locale.rLanguages)
+        refreshLocalizedInputCaptions()
     }
 
     func setUploadWarning(message: String) {
@@ -501,10 +557,18 @@ extension AccountImportViewController: KeyboardViewAdoptable {
     var shouldApplyKeyboardFrame: Bool { isFirstLayoutCompleted }
 
     func offsetFromKeyboardWithInset(_: CGFloat) -> CGFloat {
-        UIConstants.bigOffset
+        rootView.adaptiveEntry ? 0 : UIConstants.bigOffset
     }
 
     func updateWhileKeyboardFrameChanging(_ frame: CGRect) {
+        if rootView.adaptiveEntry {
+            rootView.contentView.scrollView.contentInset.bottom = 0
+            if let responder = rootView.firstResponder {
+                let rect = responder.convert(responder.bounds, to: rootView.contentView.scrollView)
+                rootView.contentView.scrollView.scrollRectToVisible(rect.insetBy(dx: 0, dy: -8), animated: true)
+            }
+            return
+        }
         if let responder = rootView.firstResponder {
             var inset = rootView.contentView.scrollView.contentInset
             var responderFrame: CGRect

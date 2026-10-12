@@ -1,5 +1,6 @@
 import UIKit
 import SoraUI
+import SnapKit
 
 class CommonInputView: UIView {
     let backgroundView: TriangularedView = {
@@ -13,7 +14,7 @@ class CommonInputView: UIView {
     }()
 
     let animatedInputField: AnimatedTextField = {
-        let field = AnimatedTextField()
+        let field = WalletEntryAnimatedTextField()
         field.placeholderFont = .p1Paragraph
         field.placeholderColor = R.color.colorGray()!
         field.textColor = R.color.colorWhite()!
@@ -34,6 +35,47 @@ class CommonInputView: UIView {
         return button
     }()
 
+    let captionLabel = UILabel()
+    private var adaptiveCaption = false
+    private var fixedHeight: Constraint?
+
+    /// Opt in only on qualified entry forms; keep the existing editor and delegate.
+    func configureAdaptiveCaption(locale: Locale, compatibleWith traits: UITraitCollection) {
+        if !adaptiveCaption {
+            let existingTitle = animatedInputField.title
+            adaptiveCaption = true
+            (animatedInputField as? WalletEntryAnimatedTextField)?.usesExternalCaption = true
+            animatedInputField.title = nil
+            captionLabel.text = existingTitle
+            captionLabel.numberOfLines = 0
+            captionLabel.isAccessibilityElement = false
+            captionLabel.textColor = animatedInputField.placeholderColor
+            addSubview(captionLabel)
+            fixedHeight?.deactivate()
+            rightButton.snp.remakeConstraints { make in
+                make.trailing.equalToSuperview().inset(UIConstants.bigOffset)
+                make.width.equalTo(52)
+            }
+            captionLabel.snp.makeConstraints { make in
+                make.top.leading.trailing.equalToSuperview().inset(16)
+            }
+            inputContainer.snp.remakeConstraints { make in
+                make.leading.trailing.equalToSuperview()
+                make.top.equalTo(captionLabel.snp.bottom).offset(8)
+                make.bottom.equalToSuperview().inset(16)
+                make.height.greaterThanOrEqualTo(44)
+            }
+        }
+        captionLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traits)
+        animatedInputField.textFont = .fw(.bodyL, locale: locale, compatibleWith: traits)
+        animatedInputField.contentInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 16)
+        // UITextField remains a single-line, horizontally scrolling secure-capable editor.
+        inputContainer.snp.updateConstraints { make in
+            make.height.greaterThanOrEqualTo(max(44, ceil(animatedInputField.textFont?.lineHeight ?? 0)))
+        }
+        setNeedsLayout()
+    }
+
     private let inputContainer = UIFactory.default.createHorizontalStackView()
 
     var text: String? {
@@ -47,10 +89,10 @@ class CommonInputView: UIView {
 
     var title: String? {
         get {
-            animatedInputField.title
+            adaptiveCaption ? captionLabel.text : animatedInputField.title
         }
         set {
-            animatedInputField.title = newValue
+            if adaptiveCaption { captionLabel.text = newValue } else { animatedInputField.title = newValue }
             animatedInputField.textField.accessibilityLabel = newValue
         }
     }
@@ -81,7 +123,7 @@ class CommonInputView: UIView {
         addSubview(backgroundView)
         backgroundView.snp.makeConstraints { make in
             make.edges.equalToSuperview()
-            make.height.equalTo(52.0)
+            fixedHeight = make.height.equalTo(52.0).constraint
         }
 
         addSubview(inputContainer)
@@ -118,5 +160,18 @@ extension CommonInputView {
     func enable() {
         backgroundView.applyEnabledStyle()
         isUserInteractionEnabled = true
+    }
+}
+
+/// SoraUI hides its empty editor in placeholder mode. An external wrapping caption
+/// needs the same native text field to remain reachable even when its value is empty.
+private final class WalletEntryAnimatedTextField: AnimatedTextField {
+    var usesExternalCaption = false
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard usesExternalCaption else { return }
+        textField.isHidden = false
+        textField.frame = bounds.inset(by: contentInsets)
     }
 }

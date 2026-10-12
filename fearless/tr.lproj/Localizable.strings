@@ -1088,7 +1088,7 @@ Anahtarınızın yedeğini almayı ve onu güvenli ve gizli bir yerde (ö.o., bi
 "try.again" = "Tekrar deneyin";
 "update.needed.text" = "Güncelleme Gerekiyor";
 "username.setup.choose.title" = "Cüzdan takma adı";
-"username.setup.hint" = "Bu hesabın adı ve adreslerinizin altında nasıl görüneceği. Zincir üzerindeki bir kimlikle başkalarının görünümüne de sunulabilir";
+"username.setup.hint" = "Bu takma ad yalnızca size gösterilecek ve mobil cihazınızda yerel olarak saklanacaktır.";
 "username.setup.hint.2.0" = "Örnek: Tasarruflar, Yatırımlar, Kitlesel Krediler, Staking. Bu takma ad yalnızca size gösterilecek ve mobil cihazınızda yerel olarak saklanacaktır.";
 "username.setup.title" = "Hesap oluştur";
 "username.setup.title.2.0" = "Yeni bir cüzdan oluştur";
@@ -1377,3 +1377,6 @@ ait olduğundan emin olun.";
 "welcome.body" = "Polkadot, Ethereum, TON, Bitcoin, Solana ve SORA varlıklarınızın kontrolü sizde.";
 "welcome.create" = "Yeni cüzdan oluştur";
 "welcome.restore" = "Zaten bir cüzdanım var";
+
+"import.legacy_ton_phrase" = "Eski TON kurtarma ifadesi";
+"import.legacy_ton_phrase_placeholder" = "Eski TON kurtarma ifadenizi girin";

@@ -1074,7 +1074,7 @@ Syarat dan Ketentuan serta Kebijakan Privasi";
 "try.again" = "Coba lagi";
 "update.needed.text" = "Perbarui diperlukan";
 "username.setup.choose.title" = "Nama panggilan dompet";
-"username.setup.hint" = "Nama untuk akun ini dan tampilannya  akan muncul dibawah alamat Anda. Dengan identitas on-chain, dan dapat tersedia untuk orang lain.";
+"username.setup.hint" = "Nama panggilan ini hanya akan ditampilkan kepada Anda dan disimpan secara lokal di perangkat seluler Anda.";
 "username.setup.hint.2.0" = "Contoh: Tabungan, Investasi, Pinjaman massal , Staking. Nama panggilan ini hanya akan ditampilkan kepada Anda dan disimpan secara lokal di perangkat seluler Anda.";
 "username.setup.title" = "Buat Akun";
 "username.setup.title.2.0" = "Buat dompet baru";
@@ -1365,3 +1365,6 @@ akan muncul di sini";
 "welcome.body" = "Kelola aset Anda sendiri di Polkadot, Ethereum, TON, Bitcoin, Solana, dan SORA.";
 "welcome.create" = "Buat dompet baru";
 "welcome.restore" = "Saya sudah punya dompet";
+
+"import.legacy_ton_phrase" = "Frasa pemulihan TON lama";
+"import.legacy_ton_phrase_placeholder" = "Masukkan frasa pemulihan TON lama Anda";
