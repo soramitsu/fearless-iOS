@@ -1,0 +1,74 @@
+{
+  "recordedAt": "2026-10-12T13:30:55.294601+00:00",
+  "status": "Scoped I-A2 foundation accepted and integrated; production rollout and release gates remain open.",
+  "previousIntegrationCommit": "fc293e36fa7217a26cabd0622a601773dc730343",
+  "integratedCheckpoint": "a0ac2526f50612e901b2c51850e67d8894bd0fc7",
+  "testedSource": "bdd14af7f66b05ccd05017ea17a0abc549181103",
+  "manifest": {
+    "path": "docs/design-foundation-validation.json",
+    "sha256": "cec4f714cad0a6f7c0e1a9f9a3ab66efe9e28cc5c415f3fbd38fc4bb392f005a",
+    "verifiedSourceFiles": 58,
+    "verifiedEvidenceFiles": 590,
+    "mismatches": 0
+  },
+  "finalRuns": [
+    {
+      "name": "design-foundation-27-v4",
+      "sourceCommit": "bdd14af7f66b05ccd05017ea17a0abc549181103",
+      "command": "build/reports/ios-ux8/design-foundation-27-v4-command.json",
+      "log": "build/reports/ios-ux8/design-foundation-27-v4.log",
+      "resultBundle": "build/reports/ios-ux8/design-foundation-27-v4.xcresult",
+      "summary": "build/reports/ios-ux8/design-foundation-27-v4-summary.json",
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0,
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      }
+    },
+    {
+      "name": "design-foundation-18-v1",
+      "sourceCommit": "bdd14af7f66b05ccd05017ea17a0abc549181103",
+      "command": "build/reports/ios-ux8/design-foundation-18-v1-command.json",
+      "log": "build/reports/ios-ux8/design-foundation-18-v1.log",
+      "resultBundle": "build/reports/ios-ux8/design-foundation-18-v1.xcresult",
+      "summary": "build/reports/ios-ux8/design-foundation-18-v1-summary.json",
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0,
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "7642F6B8-B54A-41DB-B5B1-B4ADA4B46CC7",
+        "deviceName": "Fearless-I1-Codex-18.1",
+        "modelName": "iPhone 16",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      }
+    }
+  ],
+  "rootReviewedCaptures": [
+    "build/reports/ios-ux8/design-foundation-27-v4-attachments/E4C3FE4C-DD38-45B6-955A-1170E9DA8746.png",
+    "build/reports/ios-ux8/design-foundation-18-v1-attachments/8488BAA6-CA1C-4EA7-935B-F8C0840A9C5A.png",
+    "build/reports/ios-ux8/design-foundation-27-v4-review-normal.png"
+  ],
+  "reviewNotes": [
+    "Six production helpers independently reviewed at a650887bb; final bdd14af7f differs only in native gallery geometry assertions and attachments.",
+    "Effects resolve persisted preferences, accessibility and Low Power signals; observers are cleaned up and Calm removes decorative live effects.",
+    "Explicit layer geometry, reduced opaque paint, tabular/body fallback typography and window-based font scaling are covered by focused unit/native tests.",
+    "Root reviewed two final AX5 captures and six normal-size/mixed-script captures in the final contact sheet. This is a helper gallery, not a completed product screen.",
+    "Integration preserves earlier portfolio and native group-action reviews; no source conflicts or edits."
+  ],
+  "limitations": [
+    "These helpers have no production screen consumers yet. Gallery text wrapping is a font/layout exercise, not qualification of final portfolio amount formatting or wallet actions.",
+    "Glow is unit-qualified here; full-screen glow placement/budget, live-material scrolling/performance, and Instruments/offscreen rendering remain consumer gates.",
+    "Legacy Sora rc004 files and legacy UIFont styles remain unchanged. Optional custom faces are not claimed to be bundled until I-A3; its separate baseline, glyph/license and representative legacy-screen gates remain open.",
+    "Global palette activation, Appearance UI, hitch-triggered automatic Lite, debug launch overrides, full application screenshots, physical-device accessibility, iOS 15, Release and signed-distribution validation remain separate work."
+  ]
+}
