@@ -129,6 +129,28 @@ final class AccountCreatePresentationTests: XCTestCase {
         }
     }
 
+    func testInvalidMnemonicBindingsClearPreviousWords() throws {
+        let controller = UIViewController()
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        let grid = MnemonicDisplayView(frame: CGRect(x: 16, y: 100, width: 288, height: 420))
+        controller.view.addSubview(grid)
+        for (name, count, columns) in [("uneven", 15, 2), ("zero", 24, 0), ("negative", 24, -2)] {
+            grid.bind(words: fixtures("prior", count: 24), columnsCount: 2)
+            window.layoutIfNeeded()
+            assertDisplayedWords(grid, equal: fixtures("prior", count: 24))
+            let supplied = fixtures(name, count: count)
+            grid.bind(words: supplied, columnsCount: columns)
+            window.layoutIfNeeded()
+            capture(window, name: "invalid-" + name)
+            assertDisplayedWords(grid, equal: [])
+            XCTAssertEqual(supplied, fixtures(name, count: count))
+            grid.bind(words: fixtures("restored", count: 24), columnsCount: 3)
+            window.layoutIfNeeded()
+            assertDisplayedWords(grid, equal: fixtures("restored", count: 24))
+        }
+    }
+
     func testMnemonicColumnCountRebindingRemovesStaleLabels() throws {
         let controller = UIViewController()
         let window = try show(controller, category: .large)
@@ -212,7 +234,17 @@ final class AccountCreatePresentationTests: XCTestCase {
         XCTAssertEqual(displayed.sorted(), words.sorted(), file: file, line: line)
         let indexes = labels.compactMap(\.text).compactMap { Int($0) }.sorted()
         XCTAssertEqual(indexes, (0 ..< words.count).map { $0 + 1 }, file: file, line: line)
+        if words.isEmpty { XCTAssertEqual(grid.intrinsicContentSize, .zero, file: file, line: line) }
         for column in grid.subviews {
+            let columnLabels = column.subviews.compactMap { $0 as? UILabel }.filter { !$0.isHidden }
+            for indexLabel in columnLabels {
+                guard let text = indexLabel.text, let index = Int(text), index > 0, index <= words.count else { continue }
+                let sameRow = columnLabels.filter { label in
+                    label !== indexLabel && Int(label.text ?? "") == nil && abs(label.frame.midY - indexLabel.frame.midY) < 0.1
+                }
+                XCTAssertEqual(sameRow.count, 1, file: file, line: line)
+                XCTAssertEqual(sameRow.first?.text, words[index - 1], file: file, line: line)
+            }
             XCTAssertEqual(column.bounds.width, column.intrinsicContentSize.width, accuracy: 0.1, file: file, line: line)
             XCTAssertEqual(column.bounds.height, column.intrinsicContentSize.height, accuracy: 0.1, file: file, line: line)
         }
