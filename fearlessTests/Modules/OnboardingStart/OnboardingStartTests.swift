@@ -1,4 +1,5 @@
 @testable import fearless
+import CoreText
 import SoraFoundation
 import UIKit
 import XCTest
@@ -292,6 +293,61 @@ final class OnboardingStartTests: XCTestCase {
         data.name = "welcome-metrics-" + name
         data.lifetime = .keepAlways
         add(data)
+    }
+
+    func testJapaneseButtonGlyphFontDiagnostics() throws {
+        let controller = UIViewController()
+        controller.view.backgroundColor = .black
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 12
+        controller.view.addSubview(stack)
+        stack.snp.makeConstraints { make in
+            make.top.equalTo(controller.view.safeAreaLayoutGuide).offset(12)
+            make.leading.trailing.equalToSuperview().inset(24)
+        }
+        let font = UIFont.systemFont(ofSize: 30, weight: .semibold)
+        var details: [String] = []
+        for variant in 0 ... 3 {
+            let label = UILabel()
+            label.font = font
+            label.textColor = .white
+            label.numberOfLines = 0
+            label.text = "新しいウォレットを作成"
+            if variant > 0 {
+                var attributes: [NSAttributedString.Key: Any] = [.font: font]
+                if variant > 1 {
+                    let paragraph = NSMutableParagraphStyle()
+                    paragraph.alignment = .center
+                    paragraph.minimumLineHeight = 40
+                    attributes[.paragraphStyle] = paragraph
+                }
+                if variant > 2 { attributes[.underlineStyle] = 0 }
+                label.attributedText = NSAttributedString(string: label.text ?? "", attributes: attributes)
+            }
+            let line = CTLineCreateWithAttributedString(label.attributedText ?? NSAttributedString(string: label.text ?? "", attributes: [.font: font]))
+            let runs = CTLineGetGlyphRuns(line) as? [CTRun] ?? []
+            let names = runs.map { run -> String in
+                let attrs = CTRunGetAttributes(run) as NSDictionary
+                guard let runFont = attrs[kCTFontAttributeName] else { return "none" }
+                return CTFontCopyPostScriptName(runFont as! CTFont) as String
+            }
+            details.append("variant \(variant): \(names), descriptor \(font.fontDescriptor.fontAttributes)")
+            stack.addArrangedSubview(label)
+        }
+        let window = try showWindow(controller, category: .large)
+        defer { window.isHidden = true }
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+        }
+        let screenshot = XCTAttachment(image: image)
+        screenshot.name = "welcome-japanese-font-diagnostics"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        let attachment = XCTAttachment(string: details.joined(separator: "\n"))
+        attachment.name = "welcome-japanese-coretext-diagnostics"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     func testWelcomeBaselineNormalAndMaximumType() async throws {
