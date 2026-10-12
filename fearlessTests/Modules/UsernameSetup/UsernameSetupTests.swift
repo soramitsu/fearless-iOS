@@ -134,6 +134,98 @@ final class UsernameSetupTests: XCTestCase {
         }
     }
 
+    func testActualEmptyImportFormsInAllLocalesAndTypeSizes() async throws {
+        for language in languages {
+            for category in categories {
+                for source in [AccountImportSource.mnemonic, .seed, .keystore, .legacyTonMnemonic] {
+                    let localization = try XCTUnwrap(LocalizationManager(localization: language))
+                    let presenter = AccountImportPresenter(
+                        wireframe: AccountImportWireframeProtocolStub(),
+                        interactor: AccountImportInteractorInputProtocolStub(), flow: .wallet(step: .substrate)
+                    )
+                    presenter.localizationManager = localization
+                    let controller = AccountImportViewController(presenter: presenter)
+                    controller.localizationManager = localization
+                    presenter.view = controller
+                    let window = try show(controller, category: category)
+                    defer { close(window) }
+                    presenter.didReceiveAccountImport(metadata: MetaAccountImportMetadata(
+                        availableSources: AccountImportSource.allCases, defaultSource: source,
+                        availableCryptoTypes: CryptoType.allCases, defaultCryptoType: .sr25519
+                    ))
+                    await settle(window)
+                    let root = controller.rootView
+                    XCTAssertFalse(root.nextButton.isEnabled)
+                    let name = "empty-import-" + String(describing: source) + "-" + language + "-" + category.rawValue
+                    if root.adaptiveEntry {
+                        assertInputFits(root.usernameTextField, in: window)
+                        assertRowFits(root.sourceTypeView, in: window)
+                        if source == .keystore {
+                            assertInputFits(root.passwordTextField, in: window)
+                            XCTAssertTrue(root.passwordTextField.animatedInputField.textField.isSecureTextEntry)
+                            assertLabelFits(root.uploadView.titleLabel)
+                            reveal(root.passwordTextField, in: root.contentView.scrollView)
+                        } else {
+                            XCTAssertFalse(root.textPlaceholderLabel.isHidden)
+                            assertLabelFits(root.textPlaceholderLabel)
+                            let placeholder = root.textPlaceholderLabel.convert(root.textPlaceholderLabel.bounds, to: root.textTriangularedView)
+                            XCTAssertLessThanOrEqual(placeholder.maxY + 16, root.textTriangularedView.bounds.height + 1)
+                            reveal(root.textTriangularedView, in: root.contentView.scrollView)
+                        }
+                        window.layoutIfNeeded()
+                    }
+                    capture(window, name: name)
+                }
+            }
+        }
+    }
+
+    func testNativeNameEditingAndKeyboardViewport() async throws {
+        for category in categories {
+            let localization = try XCTUnwrap(LocalizationManager(localization: "ru"))
+            let presenter = NamePresenter()
+            let controller = UsernameSetupViewController(presenter: presenter, localizationManager: localization)
+            let window = try show(controller, category: category)
+            defer { close(window) }
+            let model = InputViewModel(inputHandler: InputHandler(value: "", predicate: NSPredicate.notEmpty))
+            controller.bindUsername(viewModel: SelectableViewModel(underlyingViewModel: model, selectable: true))
+            let root = controller.rootView
+            let editor = root.usernameTextField.animatedInputField.textField!
+            XCTAssertFalse(root.nextButton.isEnabled)
+            XCTAssertTrue(editor.becomeFirstResponder())
+            await waitForLayoutAnimations(window)
+            editor.insertText("Public wallet")
+            XCTAssertEqual(model.inputHandler.value, "Public wallet")
+            XCTAssertEqual(editor.text, "Public wallet")
+            XCTAssertTrue(root.nextButton.isEnabled)
+            if root.adaptiveEntry {
+                // Exercise the real adopter with a deterministic keyboard frame in the compact host.
+                controller.apply(keyboardFrame: CGRect(x: 0, y: 308, width: 320, height: 260), keyboardHidden: false)
+                await waitForLayoutAnimations(window)
+                let scroll = root.contentView.scrollView
+                XCTAssertEqual(scroll.convert(scroll.bounds, to: window).maxY, 308, accuracy: 1)
+                XCTAssertEqual(scroll.contentInset.bottom, 0)
+                reveal(editor, in: scroll)
+                window.layoutIfNeeded()
+                let editorFrame = editor.convert(editor.bounds, to: window)
+                XCTAssertGreaterThanOrEqual(editorFrame.minY, scroll.convert(scroll.bounds, to: window).minY - 1)
+                XCTAssertLessThanOrEqual(editorFrame.maxY, 309)
+                XCTAssertTrue(editor.isFirstResponder)
+                capture(window, name: "name-keyboard-editor-" + category.rawValue)
+                reveal(root.nextButton, in: scroll)
+                window.layoutIfNeeded()
+                assertActionReachable(root.nextButton, in: window)
+                XCTAssertLessThanOrEqual(root.nextButton.convert(root.nextButton.bounds, to: window).maxY, 309)
+                capture(window, name: "name-keyboard-action-" + category.rawValue)
+                let frame = root.nextButton.convert(root.nextButton.bounds, to: window)
+                let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+                (hit as? UIControl)?.sendActions(for: .touchUpInside)
+                XCTAssertEqual(presenter.proceeds, 1)
+            }
+            await settle(window)
+        }
+    }
+
     func testLiveLanguageAndTypeReachBothEntryControllers() async throws {
         let nameLocalization = try XCTUnwrap(LocalizationManager(localization: "en"))
         let name = UsernameSetupViewController(presenter: NamePresenter(), localizationManager: nameLocalization)
@@ -432,14 +524,23 @@ final class UsernameSetupTests: XCTestCase {
 
     private func settle(_ window: UIWindow) async {
         window.endEditing(true)
-        // Name entry opens the keyboard on bind. Wait for the real keyboard-hide
-        // animation before treating scroll offsets and hit-testing as settled.
-        try? await Task.sleep(nanoseconds: 350_000_000)
-        for _ in 0 ..< 3 {
+        await waitForLayoutAnimations(window)
+    }
+
+    private func waitForLayoutAnimations(_ window: UIWindow) async {
+        // UIKit installs the keyboard transition on the next turn. Preserve the
+        // real animation and wait for its layout layers, with a bounded timeout.
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        for _ in 0 ..< 60 {
             window.setNeedsLayout()
             window.layoutIfNeeded()
-            await Task.yield()
+            let moving = descendants(window).contains { view in
+                (view.layer.animationKeys() ?? []).contains { $0.hasPrefix("bounds") || $0.hasPrefix("position") }
+            }
+            if !moving { return }
+            try? await Task.sleep(nanoseconds: 50_000_000)
         }
+        XCTFail("Entry layout animation did not finish within 3 seconds")
     }
 
     private func close(_ window: UIWindow) {
