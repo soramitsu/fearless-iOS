@@ -20,6 +20,8 @@ final class AboutViewLayout: UIView {
     private let aboutTitle: UILabel = {
         let label = UILabel()
         label.font = .h2Title
+        label.numberOfLines = 0
+        label.adjustsFontForContentSizeCategory = true
         label.textColor = R.color.colorWhite()
         return label
     }()
@@ -101,7 +103,7 @@ final class AboutViewLayout: UIView {
         gradientContainer.addSubview(aboutTitle)
         aboutTitle.snp.makeConstraints { make in
             make.top.equalTo(logoImageView.snp.bottom).offset(4)
-            make.leading.equalToSuperview().offset(UIConstants.bigOffset)
+            make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
             make.bottom.equalToSuperview().offset(-UIConstants.bigOffset)
         }
 

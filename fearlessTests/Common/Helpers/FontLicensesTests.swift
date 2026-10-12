@@ -1,4 +1,5 @@
 @testable import fearless
+import SoraFoundation
 import UIKit
 import XCTest
 
@@ -64,10 +65,10 @@ final class FontLicensesTests: XCTestCase {
 
     func testActualOfflineLicenseRouteIsScrollableAtNormalAndMaximumType() async throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        for language in ["en", "ru", "ja"] {
+        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
             for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
                 let locale = Locale(identifier: language)
-                let about = try XCTUnwrap(AboutViewFactory.createView() as? AboutViewController)
+                let about = try Self.localizedAbout(language)
                 let navigation = UINavigationController(rootViewController: about)
                 let window = UIWindow(windowScene: scene)
                 window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
@@ -78,8 +79,24 @@ final class FontLicensesTests: XCTestCase {
                 window.rootViewController = navigation
                 window.makeKeyAndVisible()
                 defer { window.isHidden = true; window.rootViewController = nil }
-                UIView.performWithoutAnimation { AboutWireframe().showFontLicenses(from: about, locale: locale) }
                 await Task.yield()
+                window.layoutIfNeeded()
+                let table = about.rootView.tableView
+                let index = IndexPath(row: table.numberOfRows(inSection: 0) - 1, section: 0)
+                table.scrollToRow(at: index, at: .bottom, animated: false)
+                window.layoutIfNeeded()
+                let cell = try XCTUnwrap(table.cellForRow(at: index))
+                let title = try XCTUnwrap(labels(in: cell).first {
+                    $0.text == R.string.localizable.aboutFontLicenses(preferredLanguages: locale.rLanguages)
+                })
+                let size = title.sizeThatFits(CGSize(width: title.bounds.width, height: .greatestFiniteMagnitude))
+                XCTAssertLessThanOrEqual(size.height, title.bounds.height + 1, "Licence title must wrap fully: \(language)")
+                let cellBounds = cell.convert(cell.bounds, to: window)
+                XCTAssertTrue(window.bounds.insetBy(dx: -1, dy: -1).contains(cellBounds))
+                XCTAssertGreaterThanOrEqual(cellBounds.height, 48)
+                capture(window, name: "\(language)-\(category.rawValue)-about-row")
+                UIView.performWithoutAnimation { about.tableView(table, didSelectRowAt: index) }
+                for _ in 0 ..< 3 { await Task.yield() }
                 window.layoutIfNeeded()
                 let screen = try XCTUnwrap(navigation.topViewController as? FontLicensesViewController)
                 let text = try XCTUnwrap(screen.view as? UITextView)
@@ -88,14 +105,38 @@ final class FontLicensesTests: XCTestCase {
                 XCTAssertTrue(text.text.contains("SIL OPEN FONT LICENSE"))
                 XCTAssertEqual(screen.title, R.string.localizable.aboutFontLicenses(preferredLanguages: locale.rLanguages))
                 capture(window, name: "\(language)-\(category.rawValue)-top")
-                text.scrollRangeToVisible(NSRange(location: (text.text as NSString).length - 1, length: 1))
+                text.layoutManager.ensureLayout(for: text.textContainer)
+                let lastCharacter = max(0, (text.text as NSString).length - 2)
+                let glyphRange = text.layoutManager.glyphRange(forCharacterRange: NSRange(location: lastCharacter, length: 1), actualCharacterRange: nil)
+                let lastGlyph = text.layoutManager.boundingRect(forGlyphRange: glyphRange, in: text.textContainer)
+                    .offsetBy(dx: text.textContainerInset.left, dy: text.textContainerInset.top)
+                text.setContentOffset(CGPoint(x: 0, y: max(0, text.contentSize.height - text.bounds.height + text.adjustedContentInset.bottom)), animated: false)
                 window.layoutIfNeeded()
-                let caret = text.caretRect(for: text.endOfDocument)
-                XCTAssertTrue(text.bounds.insetBy(dx: -2, dy: -2).contains(caret), "The end of the licence must be reachable")
+                let visibleBounds = text.bounds.inset(by: text.adjustedContentInset)
+                XCTAssertTrue(visibleBounds.insetBy(dx: -2, dy: -2).contains(lastGlyph), "The final licence text must be reachable: \(lastGlyph), visible: \(visibleBounds)")
                 XCTAssertTrue(window.bounds.contains(text.convert(text.bounds, to: window)))
                 capture(window, name: "\(language)-\(category.rawValue)-end")
             }
         }
+    }
+
+    static func localizedAbout(_ language: String) throws -> AboutViewController {
+        let localization = try XCTUnwrap(LocalizationManager(localization: language))
+        let config = ApplicationConfig.shared
+        let about = AboutData(
+            websiteUrl: config.websiteURL, opensourceUrl: config.opensourceURL,
+            twitter: config.twitter, youTube: config.youTube, instagram: config.instagram,
+            medium: config.medium, wiki: config.wiki,
+            telegram: TelegramData(fearlessWallet: config.fearlessWallet, fearlessAnnouncements: config.fearlessAnnouncements, fearlessHappiness: config.fearlessHappiness),
+            writeUs: SupportData(title: "", subject: "", details: "", email: config.supportEmail),
+            version: config.version, legal: LegalData(termsUrl: config.termsURL, privacyPolicyUrl: config.privacyPolicyURL)
+        )
+        let presenter = AboutPresenter(about: about, wireframe: AboutWireframe(), aboutViewModelFactory: AboutViewModelFactory(about: about), localizationManager: localization)
+        return AboutViewController(locale: localization.selectedLocale, presenter: presenter)
+    }
+
+    private func labels(in view: UIView) -> [UILabel] {
+        (view as? UILabel).map { [$0] } ?? view.subviews.flatMap { labels(in: $0) }
     }
 
     private func capture(_ window: UIWindow, name: String) {
