@@ -153,6 +153,8 @@ final class ManageAssetsTests: XCTestCase {
         cell.frame.size.height = height
         cell.setNeedsLayout()
         cell.layoutIfNeeded()
+        XCTAssertEqual(cell.contentView.bounds.width, cell.bounds.width, accuracy: 1)
+        XCTAssertTrue(cell.bounds.contains(cell.switchView.convert(cell.switchView.bounds, to: cell)))
         XCTAssertFalse(cell.switchView.isOn)
         XCTAssertFalse(cell.balanceTextsContainer.isHidden)
         XCTAssertEqual(cell.preferenceLabel.text, "Hidden · 非表示")
@@ -160,7 +162,7 @@ final class ManageAssetsTests: XCTestCase {
         for label in [cell.symbolLabel, cell.chainNameLabel, cell.preferenceLabel, cell.balanceLabel, cell.fiatBalanceLabel] {
             XCTAssertGreaterThan(label.bounds.width, 100)
             XCTAssertGreaterThanOrEqual(label.bounds.height + 1, label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height)
-            XCTAssertTrue(cell.contentView.bounds.contains(label.convert(label.bounds, to: cell.contentView)))
+            XCTAssertTrue(cell.bounds.contains(label.convert(label.bounds, to: cell)))
         }
         let capture = UIGraphicsImageRenderer(bounds: cell.bounds).image { _ in cell.drawHierarchy(in: cell.bounds, afterScreenUpdates: true) }
         let attachment = XCTAttachment(image: capture)

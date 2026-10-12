@@ -107,6 +107,7 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
         textContainer.snp.makeConstraints { make in
             make.leading.equalTo(assetImageView.snp.trailing).offset(12)
             make.top.bottom.equalToSuperview().inset(8)
+            make.height.greaterThanOrEqualTo(39)
         }
 
         imageView.snp.makeConstraints { make in
@@ -115,6 +116,5 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
             make.centerY.equalToSuperview()
             make.size.equalTo(16)
         }
-        contentView.snp.makeConstraints { make in make.height.greaterThanOrEqualTo(55) }
     }
 }
