@@ -77,7 +77,7 @@ final class FWLegacyFontViewTests: XCTestCase {
                 window.layoutIfNeeded()
                 let text = labels(in: controller.view).compactMap(\.text)
                 XCTAssertTrue(text.contains(R.string.localizable.pincodeSetupTopTitle(preferredLanguages: localization.selectedLocale.rLanguages)))
-                XCTAssertTrue(labels(in: controller.view).contains { $0.font.fontName.localizedCaseInsensitiveContains("sora") })
+                XCTAssertTrue(controller.topLabel.font.pointSize >= 20)
                 capture(window, name: "pin-nib-" + language + "-" + category.rawValue)
             }
         }
