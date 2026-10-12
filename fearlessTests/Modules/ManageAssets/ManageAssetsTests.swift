@@ -157,6 +157,7 @@ final class ManageAssetsTests: XCTestCase {
             add(attachment)
             if #available(iOS 17.0, *) {
                 window.traitOverrides.preferredContentSizeCategory = .large
+                header.updateTraitsIfNeeded()
                 header.layoutIfNeeded()
                 header.frame.size.height = header.contentView.systemLayoutSizeFitting(CGSize(width: 320, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
                 header.setNeedsLayout()
