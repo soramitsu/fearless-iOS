@@ -9,6 +9,83 @@ import XCTest
 @testable import fearless
 
 final class ChainAssetListTests: XCTestCase {
+    func testQueuedPortfolioViewCannotReturnAfterSwitchAwayAndBack() {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let other = AccountGenerator.generateMetaAccount()
+        let presenter = ChainAssetListPresenter(interactor: ChainAssetListInteractorInputSpy(), router: ChainAssetListRouterSpy(), localizationManager: LocalizationManager.shared, wallet: wallet, viewModelFactory: makeFactory())
+        let view = PortfolioViewSpy()
+        presenter.didLoad(view: view)
+        let asset = makeChainAsset(chain: makeChain(name: "Old wallet network"), id: "old", symbol: "OLD")
+        presenter.didReceiveChainAssets(result: .success([asset]))
+        presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 100)), for: asset)
+        presenter.handleWalletChanged(wallet: other)
+        presenter.handleWalletChanged(wallet: wallet)
+        let flushed = expectation(description: "main deliveries drained")
+        DispatchQueue.main.async { flushed.fulfill() }
+        wait(for: [flushed], timeout: 2)
+        XCTAssertEqual(view.models.count, 1)
+        XCTAssertEqual(view.models.first?.walletId, wallet.metaId)
+        XCTAssertTrue(view.models.first?.displayState.rows.isEmpty == true)
+    }
+
+    func testUnrelatedWalletMetadataEventDoesNotSelectAnotherWallet() {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let presenter = ChainAssetListPresenter(interactor: ChainAssetListInteractorInputSpy(), router: ChainAssetListRouterSpy(), localizationManager: LocalizationManager.shared, wallet: wallet, viewModelFactory: makeFactory())
+        let view = PortfolioViewSpy()
+        presenter.didLoad(view: view)
+        presenter.didReceiveWallet(wallet: AccountGenerator.generateMetaAccount())
+        presenter.didReceiveChainAssets(result: .success([]))
+        let flushed = expectation(description: "main deliveries drained")
+        DispatchQueue.main.async { flushed.fulfill() }
+        wait(for: [flushed], timeout: 2)
+        XCTAssertEqual(view.models.last?.walletId, wallet.metaId)
+    }
+
+    func testPortfolioCallbackScopeDropsQueuedAndLatePreviousRequests() {
+        let scope = PortfolioCallbackScope()
+        let old = scope.snapshot()
+        var delivered: [String] = []
+        scope.deliver(old) { delivered.append("queued old") }
+        scope.invalidate()
+        let current = scope.invalidate()
+        scope.deliver(old) { delivered.append("late old") }
+        let done = expectation(description: "current delivered")
+        scope.deliver(current) {
+            XCTAssertTrue(Thread.isMainThread)
+            delivered.append("current")
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 2)
+        XCTAssertEqual(delivered, ["current"])
+        XCTAssertFalse(scope.isCurrent(old))
+    }
+
+    func testSubscriptionRetainsOriginalWalletAndRejectsCallbacksAfterSwitch() throws {
+        let firstWallet = AccountGenerator.generateMetaAccount()
+        let secondWallet = AccountGenerator.generateMetaAccount()
+        let asset = makeChainAsset(chain: makeChain(name: "Shared network"), id: "native", symbol: "NAT")
+        let firstAccount = try XCTUnwrap(firstWallet.fetch(for: asset.chain.accountRequest()))
+        let secondAccount = try XCTUnwrap(secondWallet.fetch(for: asset.chain.accountRequest()))
+        let scope = PortfolioCallbackScope()
+        var received: [String] = []
+        let firstListener = PortfolioAccountInfoListener(wallet: firstWallet, scope: scope) { _, _ in received.append("old") }
+        firstListener.handleAccountInfo(result: .success(AccountInfo(ethBalance: 100)), accountId: firstAccount.accountId, chainAsset: asset)
+        scope.invalidate()
+        let done = expectation(description: "current account delivered")
+        let secondListener = PortfolioAccountInfoListener(wallet: secondWallet, scope: scope) { result, returnedAsset in
+            XCTAssertTrue(Thread.isMainThread)
+            XCTAssertEqual(returnedAsset.assetKey, asset.assetKey)
+            XCTAssertEqual(try? result.get(), AccountInfo(ethBalance: 5))
+            received.append("new")
+            done.fulfill()
+        }
+        firstListener.handleAccountInfo(result: .success(AccountInfo(ethBalance: 999)), accountId: firstAccount.accountId, chainAsset: asset)
+        secondListener.handleAccountInfo(result: .success(AccountInfo(ethBalance: 999)), accountId: firstAccount.accountId, chainAsset: asset)
+        secondListener.handleAccountInfo(result: .success(AccountInfo(ethBalance: 5)), accountId: secondAccount.accountId, chainAsset: asset)
+        wait(for: [done], timeout: 2)
+        XCTAssertEqual(received, ["new"])
+    }
+
     override func setUp() {
         super.setUp()
         ExactAssetPriceCache.shared.clear()
@@ -2346,6 +2423,14 @@ private final class DiscoveryAccountInfoRemoteStub: AccountInfoRemoteService, @u
     func recordedChainIds() -> Set<ChainModel.Id> {
         lock.withLock { chainIds }
     }
+}
+
+private final class PortfolioViewSpy: ChainAssetListViewInput {
+    let isSetup = true
+    let controller = UIViewController()
+    var models: [ChainAssetListViewModel] = []
+    func didReceive(viewModel: ChainAssetListViewModel) { models.append(viewModel) }
+    func reloadBanners() {}
 }
 
 private final class ChainAssetListInteractorOutputSpy: ChainAssetListInteractorOutput {
