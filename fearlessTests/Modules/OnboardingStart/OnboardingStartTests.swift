@@ -306,15 +306,26 @@ final class OnboardingStartTests: XCTestCase {
             make.top.equalTo(controller.view.safeAreaLayoutGuide).offset(12)
             make.leading.trailing.equalToSuperview().inset(24)
         }
-        let font = UIFont.systemFont(ofSize: 30, weight: .semibold)
+        let fonts = [
+            UIFont.systemFont(ofSize: 30, weight: .semibold),
+            UIFont.systemFont(ofSize: 30, weight: .regular),
+            try XCTUnwrap(UIFont(name: "HiraginoSans-W6", size: 30)),
+            try XCTUnwrap(UIFont(name: "HiraMinProN-W6", size: 30))
+        ]
         var details: [String] = []
         for variant in 0 ... 3 {
+            let font = fonts[variant]
+            let caption = UILabel()
+            caption.font = .systemFont(ofSize: 12)
+            caption.textColor = .gray
+            caption.text = "\(variant): \(font.fontName)"
+            stack.addArrangedSubview(caption)
             let label = UILabel()
             label.font = font
             label.textColor = .white
             label.numberOfLines = 0
             label.text = "新しいウォレットを作成"
-            if variant > 0 {
+            if variant >= 0 {
                 var attributes: [NSAttributedString.Key: Any] = [.font: font]
                 if variant > 1 {
                     let paragraph = NSMutableParagraphStyle()
