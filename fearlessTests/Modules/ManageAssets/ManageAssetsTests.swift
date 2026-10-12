@@ -11,7 +11,7 @@ final class ManageAssetsTests: XCTestCase {
         let f = try await fixture()
         let initial = try XCTUnwrap(f.view.models.last)
         f.presenter.didSelectRow(at: IndexPath(row: 0, section: 0), viewModel: initial)
-        await settle { f.interactor.changes.count == 1 && (f.view.models.last?.revision != initial.revision) }
+        await settle { f.interactor.changes.count == 1 && (f.view.models.last?.revision != initial.revision) && f.view.models.last?.list.flatMap(\.cells).allSatisfy { !$0.isLoadingBalance } == true }
         XCTAssertEqual(f.interactor.changes.first?.0, false)
         let changedAsset = try XCTUnwrap(f.interactor.changes.first?.1)
         XCTAssertEqual(AssetVisibilityPreferenceStore.preference(walletId: f.wallet.metaId, assetKey: changedAsset.assetKey), .shown)
