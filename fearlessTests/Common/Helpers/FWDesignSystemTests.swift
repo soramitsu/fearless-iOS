@@ -174,6 +174,16 @@ final class FWDesignSystemTests: XCTestCase {
         let rim = try XCTUnwrap(layers.last as? CAShapeLayer)
         XCTAssertEqual(rim.lineWidth, 2)
         XCTAssertEqual(layers.filter { $0.shadowOpacity > 0 && !$0.isHidden }.count, 1)
+        // The inset shadow must leave the well's center at the sunken token color.
+        // CALayer shadow paths use winding fill even when CAShapeLayer uses even-odd.
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(
+            data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.translateBy(x: -view.bounds.midX, y: -view.bounds.midY)
+        view.layer.render(in: context)
+        XCTAssertEqual(pixel, [6, 7, 15, 255], "An inset shadow must not cover the entire fill")
         let focus = rim.strokeColor
         view.hasError = true
         XCTAssertNotEqual(rim.strokeColor, focus)
