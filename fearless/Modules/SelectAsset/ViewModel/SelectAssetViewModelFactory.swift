@@ -3,6 +3,7 @@ import SoraFoundation
 import SSFModels
 
 final class SelectAssetCellViewModel: SelectableViewModelProtocol {
+    let assetKey: AssetKey
     let name: String
     let symbol: String
     let icon: ImageViewModelProtocol?
@@ -14,6 +15,7 @@ final class SelectAssetCellViewModel: SelectableViewModelProtocol {
     let fiatBalanceDecimal: Decimal?
 
     init(
+        assetKey: AssetKey,
         name: String,
         symbol: String,
         icon: ImageViewModelProtocol?,
@@ -23,6 +25,7 @@ final class SelectAssetCellViewModel: SelectableViewModelProtocol {
         balanceDecimal: Decimal?,
         fiatBalanceDecimal: Decimal?
     ) {
+        self.assetKey = assetKey
         self.name = name
         self.symbol = symbol
         self.icon = icon
@@ -131,6 +134,7 @@ private extension SelectAssetViewModelFactory {
         )
 
         return SelectAssetCellViewModel(
+            assetKey: chainAsset.assetKey,
             name: chainAsset.chain.name,
             symbol: chainAsset.asset.symbolUppercased,
             icon: chainAsset.asset.icon.map { RemoteImageViewModel(url: $0) },

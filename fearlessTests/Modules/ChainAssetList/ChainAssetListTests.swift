@@ -2354,6 +2354,40 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertTrue(NetworkScanStateStore.state(for: chain, walletId: wallet.metaId).hasError)
     }
 
+    @MainActor
+    func testSharedAssetPickerKeepsExactIdentityWhenSymbolsAndNetworkNamesCollide() async throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let firstChain = makeChain(name: "Same network", chainId: "picker-first")
+        let secondChain = makeChain(name: "Same network", chainId: "picker-second")
+        let first = makeChainAsset(chain: firstChain, id: "token-a", symbol: "TOKEN")
+        let second = makeChainAsset(chain: firstChain, id: "token-b", symbol: "TOKEN")
+        let third = makeChainAsset(chain: secondChain, id: "token-b", symbol: "TOKEN")
+        let assets = [first, second, third]
+        let output = ExactAssetSelectionOutputSpy()
+        let presenter = SelectAssetPresenter(
+            viewModelFactory: SelectAssetViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory()),
+            wallet: wallet, selectedAssetId: nil, searchTextsViewModel: nil,
+            interactor: ExactAssetSelectionInteractorStub(), router: SelectAssetRouter(), output: output,
+            localizationManager: LocalizationManager.shared, contextTag: 41
+        )
+        let view = SelectAssetViewController(isFullSize: true, output: presenter, localizationManager: LocalizationManager.shared, embed: false)
+        view.loadViewIfNeeded()
+        presenter.didReceiveChainAssets(result: .success(assets))
+        presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: .zero)), for: first)
+        for _ in 0..<200 where presenter.numberOfItems != 3 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(presenter.numberOfItems, 3)
+        presenter.searchItem(with: "token")
+        for asset in assets {
+            let index = try XCTUnwrap((0..<presenter.numberOfItems).first { (presenter.item(at: $0) as? SelectAssetCellViewModel)?.assetKey == asset.assetKey })
+            presenter.selectItem(at: index)
+            presenter.willDisappear()
+            XCTAssertEqual(output.assets.last, asset.assetKey)
+            XCTAssertEqual(output.contexts.last, 41)
+        }
+    }
+
     private func makeFactory() -> ChainAssetListViewModelFactory {
         ChainAssetListViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
     }
@@ -2715,5 +2749,19 @@ enum ShippedLocaleParity {
                 XCTAssertNotEqual(value, englishValue, "\(key) left in English in \(locale)", file: file, line: line)
             }
         }
+    }
+}
+
+private final class ExactAssetSelectionInteractorStub: SelectAssetInteractorInput {
+    func setup(with _: SelectAssetInteractorOutput) {}
+    func update(with _: [ChainAsset]) {}
+}
+
+private final class ExactAssetSelectionOutputSpy: SelectAssetModuleOutput {
+    var assets: [AssetKey] = []
+    var contexts: [Int?] = []
+    func assetSelection(didCompleteWith chainAsset: ChainAsset?, contextTag: Int?) {
+        if let chainAsset { assets.append(chainAsset.assetKey) }
+        contexts.append(contextTag)
     }
 }
