@@ -104,7 +104,7 @@ final class FontLicensesTests: XCTestCase {
                     transition.animate(alongsideTransition: nil) { _ in finished.fulfill() }
                     await fulfillment(of: [finished], timeout: 2)
                 }
-                try await Task.sleep(for: .milliseconds(50))
+                try await Task.sleep(nanoseconds: 50_000_000)
                 window.layoutIfNeeded()
                 XCTAssertNil(navigation.transitionCoordinator)
                 let screen = try XCTUnwrap(navigation.topViewController as? FontLicensesViewController)
