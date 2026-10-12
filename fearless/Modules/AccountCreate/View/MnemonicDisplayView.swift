@@ -299,7 +299,14 @@ final class MnemonicDisplayView: UIView {
     }
 
     func bind(words: [String], columnsCount: Int) {
-        guard columnsCount > 0, words.count % columnsCount == 0 else {
+        defer {
+            invalidateIntrinsicContentSize()
+            setNeedsLayout()
+        }
+
+        guard !words.isEmpty, columnsCount > 0, words.count % columnsCount == 0 else {
+            setupColumns(count: 1)
+            mainColumn.bind(words: [], starting: 1)
             return
         }
 
@@ -313,9 +320,6 @@ final class MnemonicDisplayView: UIView {
 
             allColumns[columnIndex].bind(words: Array(words[start ..< end]), starting: start + 1)
         }
-
-        invalidateIntrinsicContentSize()
-        setNeedsLayout()
     }
 
     // MARK: Private
