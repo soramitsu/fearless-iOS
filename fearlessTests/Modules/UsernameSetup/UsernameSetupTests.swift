@@ -1,92 +1,206 @@
-//import XCTest
-//@testable import fearless
-//import Cuckoo
-//import SoraFoundation
-//
-//class UsernameSetupTests: XCTestCase {
-//
-//    func testSuccessfullUsernameInput() {
-//        // given
-//
-//        let view = MockUsernameSetupViewProtocol()
-//        let wireframe = MockUsernameSetupWireframeProtocol()
-//
-//        let defaultChain = Chain.westend
-//        let interactor = UsernameSetupInteractor(
-//            supportedNetworkTypes: Chain.allCases,
-//            defaultNetwork: defaultChain
-//        )
-//
-//        let presenter = UsernameSetupPresenter()
-//        presenter.view = view
-//        presenter.wireframe = wireframe
-//        presenter.interactor = interactor
-//        interactor.presenter = presenter
-//
-//        let expectedModel = UsernameSetupModel(username: "test name", selectedNetwork: defaultChain)
-//
-//        var receivedViewModel: InputViewModelProtocol?
-//        var resultModel: UsernameSetupModel?
-//
-//        let inputViewModelExpectation = XCTestExpectation()
-//        let networkViewModelExpectation = XCTestExpectation()
-//        let proceedExpectation = XCTestExpectation()
-//
-//        stub(view) { stub in
-//            when(stub).setInput(viewModel: any()).then { viewModel in
-//                receivedViewModel = viewModel
-//                inputViewModelExpectation.fulfill()
-//            }
-//
-//            when(stub).setSelectedNetwork(model: any()).then { _ in
-//                networkViewModelExpectation.fulfill()
-//            }
-//        }
-//
-//        stub(wireframe) { stub in
-//            when(stub).proceed(from: any(), model: any()).then { (_, model) in
-//                resultModel = model
-//
-//                proceedExpectation.fulfill()
-//            }
-//
-//            when(stub).present(viewModel: any(),
-//                               style: any(),
-//                               from: any()).then { (viewModel, _, _) in
-//                viewModel.actions.first?.handler?()
-//
-//            }
-//        }
-//
-//        // when
-//
-//        presenter.setup()
-//
-//        // then
-//
-//        wait(
-//            for: [inputViewModelExpectation, networkViewModelExpectation],
-//            timeout: Constants.defaultExpectationDuration
-//        )
-//
-//        // when
-//
-//        guard
-//            let accepted = receivedViewModel?.inputHandler
-//                .didReceiveReplacement(
-//                    expectedModel.username,
-//                    for: NSRange(location: 0, length: 0)
-//                ), accepted else {
-//            XCTFail("Unexpected empty view model")
-//            return
-//        }
-//
-//        presenter.proceed()
-//
-//        // then
-//
-//        wait(for: [proceedExpectation], timeout: Constants.defaultExpectationDuration)
-//
-//        XCTAssertEqual(expectedModel, resultModel)
-//    }
-//}
+@testable import fearless
+import SoraFoundation
+import UIKit
+import XCTest
+
+@MainActor
+final class UsernameSetupTests: XCTestCase {
+    private let languages = ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"]
+    private let categories: [UIContentSizeCategory] = [.large, .accessibilityExtraExtraExtraLarge]
+
+    private final class NamePresenter: UsernameSetupPresenterProtocol {
+        var loads = 0
+        var proceeds = 0
+        func didLoad(view: UsernameSetupViewProtocol) {
+            loads += 1
+            view.bindUsername(viewModel: SelectableViewModel(
+                underlyingViewModel: InputViewModel(inputHandler: InputHandler(value: "Public wallet", required: true)),
+                selectable: true
+            ))
+        }
+
+        func proceed() { proceeds += 1 }
+    }
+
+    private final class ImportPresenter: AccountImportPresenterProtocol {
+        let flow = AccountImportFlow.wallet(step: .substrate)
+        var actions: [String] = []
+        func setup() { actions.append("setup") }
+        func selectSourceType() { actions.append("source") }
+        func selectCryptoType() { actions.append("crypto") }
+        func activateUpload() { actions.append("upload") }
+        func validateSubstrateDerivationPath() { actions.append("substrate") }
+        func validateEthereumDerivationPath() { actions.append("ethereum") }
+        func proceed() { actions.append("proceed") }
+        func validateInput(value _: String) { actions.append("input") }
+    }
+
+    func testActualWalletNameBaselineInAllLocalesAndTypeSizes() async throws {
+        for language in languages {
+            for category in categories {
+                let localization = try XCTUnwrap(LocalizationManager(localization: language))
+                let presenter = NamePresenter()
+                let controller = UsernameSetupViewController(presenter: presenter, localizationManager: localization)
+                let window = try show(controller, category: category)
+                defer { close(window) }
+                await settle(window)
+                XCTAssertEqual(presenter.loads, 1)
+                XCTAssertEqual(controller.title, R.string.localizable.onboardingCreateWallet(preferredLanguages: [language]))
+                XCTAssertEqual(controller.rootView.usernameTextField.text, "Public wallet")
+                capture(window, name: "name-" + language + "-" + category.rawValue)
+                XCTAssertTrue(controller.rootView.nextButton.isEnabled)
+                controller.rootView.nextButton.sendActions(for: .touchUpInside)
+                XCTAssertEqual(presenter.proceeds, 1)
+            }
+        }
+    }
+
+    func testActualImportModesBaselineInAllLocalesAndTypeSizes() async throws {
+        for language in languages {
+            for category in categories {
+                for source in [AccountImportSource.mnemonic, .seed, .keystore, .legacyTonMnemonic] {
+                    let localization = try XCTUnwrap(LocalizationManager(localization: language))
+                    let presenter = ImportPresenter()
+                    let controller = AccountImportViewController(presenter: presenter)
+                    controller.localizationManager = localization
+                    let window = try show(controller, category: category)
+                    defer { close(window) }
+                    configure(controller, source: source)
+                    await settle(window)
+                    XCTAssertEqual(controller.title, R.string.localizable.importWallet(preferredLanguages: [language]))
+                    XCTAssertEqual(controller.rootView.sourceTypeView.actionControl.contentView.subtitleLabelView.text, source.titleForLocale(localization.selectedLocale))
+                    let name = "import-" + String(describing: source) + "-" + language + "-" + category.rawValue
+                    capture(window, name: name + "-top")
+                    let scroll = controller.rootView.contentView.scrollView
+                    scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height)), animated: false)
+                    window.layoutIfNeeded()
+                    capture(window, name: name + "-bottom")
+                    if source == .mnemonic || source == .seed {
+                        controller.rootView.expandableControl.activate(animated: false)
+                        controller.rootView.expandableControl.sendActions(for: .touchUpInside)
+                        await settle(window)
+                        scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height)), animated: false)
+                        window.layoutIfNeeded()
+                        capture(window, name: name + "-advanced")
+                    }
+                    XCTAssertTrue(controller.rootView.nextButton.isEnabled)
+                    controller.rootView.nextButton.sendActions(for: .touchUpInside)
+                    XCTAssertEqual(presenter.actions.filter { $0 == "proceed" }.count, 1)
+                    XCTAssertEqual(presenter.actions.filter { $0 == "setup" }.count, 1)
+                }
+            }
+        }
+    }
+
+    func testLiveLanguageAndTypeReachBothEntryControllers() async throws {
+        let nameLocalization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let name = UsernameSetupViewController(presenter: NamePresenter(), localizationManager: nameLocalization)
+        let nameWindow = try show(name, category: .large)
+        defer { close(nameWindow) }
+        await settle(nameWindow)
+        let nameFont = name.rootView.hintLabel.font.pointSize
+        capture(nameWindow, name: "name-live-en-large")
+        if #available(iOS 17.0, *) { nameWindow.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+        nameLocalization.selectedLocalization = "ja"
+        await settle(nameWindow)
+        capture(nameWindow, name: "name-live-ja-AX5")
+        XCTAssertEqual(name.title, R.string.localizable.onboardingCreateWallet(preferredLanguages: ["ja"]))
+        XCTAssertEqual(name.rootView.hintLabel.text, R.string.localizable.usernameSetupHint(preferredLanguages: ["ja"]))
+        XCTAssertGreaterThan(name.rootView.hintLabel.font.pointSize, nameFont)
+
+        let importLocalization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let imported = AccountImportViewController(presenter: ImportPresenter())
+        imported.localizationManager = importLocalization
+        let importWindow = try show(imported, category: .large)
+        defer { close(importWindow) }
+        configure(imported, source: .mnemonic)
+        await settle(importWindow)
+        let importFont = imported.rootView.usernameFooterLabel.font.pointSize
+        capture(importWindow, name: "import-live-en-large")
+        if #available(iOS 17.0, *) { importWindow.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+        importLocalization.selectedLocalization = "ja"
+        await settle(importWindow)
+        capture(importWindow, name: "import-live-ja-AX5")
+        XCTAssertEqual(imported.title, R.string.localizable.importWallet(preferredLanguages: ["ja"]))
+        XCTAssertEqual(imported.rootView.sourceTypeView.actionControl.contentView.titleLabel.text, R.string.localizable.importSourcePickerTitle(preferredLanguages: ["ja"]))
+        XCTAssertGreaterThan(imported.rootView.usernameFooterLabel.font.pointSize, importFont)
+    }
+
+    private func configure(_ controller: AccountImportViewController, source: AccountImportSource) {
+        // Public presentation fixtures only. No real presenter, keychain, file upload or import operation runs.
+        controller.show(chainType: .both)
+        controller.setSource(type: source, chainType: .both, selectable: true)
+        controller.setName(viewModel: input("Public wallet"), visible: true)
+        controller.setPassword(viewModel: input("public-password-fixture"))
+        let value: String
+        switch source {
+        case .keystore: value = "public-wallet.json"
+        case .seed: value = "0x" + String(repeating: "11", count: 32)
+        case .mnemonic: value = String(repeating: "abandon ", count: 11) + "about"
+        case .legacyTonMnemonic: value = String(repeating: "public fixture ", count: 12)
+        }
+        controller.setSource(viewModel: input(value))
+        controller.bind(substrateViewModel: input("//Alice", placeholder: "//Alice"))
+        controller.bind(ethereumViewModel: input("m/44'/60'/0'/0/0", placeholder: "m/44'/60'/0'/0/0"))
+        controller.setSelectedCrypto(model: SelectableViewModel(
+            underlyingViewModel: TitleWithSubtitleViewModel(title: "sr25519", subtitle: "Schnorrkel"), selectable: true
+        ))
+    }
+
+    private func input(_ value: String, placeholder: String = "") -> InputViewModelProtocol {
+        InputViewModel(inputHandler: InputHandler(value: value, required: true), placeholder: placeholder)
+    }
+
+    private func show(_ controller: UIViewController, category: UIContentSizeCategory) throws -> UIWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+        window.traitCollection.performAsCurrent {
+            window.rootViewController = FearlessNavigationController(rootViewController: controller)
+            window.makeKeyAndVisible()
+            window.layoutIfNeeded()
+        }
+        return window
+    }
+
+    private func settle(_ window: UIWindow) async {
+        window.endEditing(true)
+        for _ in 0 ..< 3 { await Task.yield() }
+        window.layoutIfNeeded()
+    }
+
+    private func close(_ window: UIWindow) {
+        window.endEditing(true)
+        window.isHidden = true
+        window.rootViewController = nil
+    }
+
+    private func descendants(_ view: UIView) -> [UIView] {
+        [view] + view.subviews.flatMap { descendants($0) }
+    }
+
+    private func capture(_ window: UIWindow, name: String) {
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+        }
+        let picture = XCTAttachment(image: image)
+        picture.name = "entry-baseline-320x568-" + name
+        picture.lifetime = .keepAlways
+        add(picture)
+        let metrics = descendants(window).compactMap { view -> String? in
+            if let label = view as? UILabel {
+                return "label=\(label.text ?? ""); font=\(label.font.fontName); size=\(label.font.pointSize); hidden=\(label.isHidden); frame=\(label.convert(label.bounds, to: window)); fitting=\(label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)))"
+            }
+            if let field = view as? UITextField {
+                return "input=\(field.accessibilityLabel ?? ""); font=\(field.font?.fontName ?? ""); size=\(field.font?.pointSize ?? 0); frame=\(field.convert(field.bounds, to: window))"
+            }
+            return nil
+        }.joined(separator: "\n")
+        let diagnostic = XCTAttachment(string: metrics)
+        diagnostic.name = "entry-baseline-metrics-" + name
+        diagnostic.lifetime = .keepAlways
+        add(diagnostic)
+    }
+}
