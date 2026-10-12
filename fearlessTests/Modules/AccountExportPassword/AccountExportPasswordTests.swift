@@ -274,7 +274,7 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
         )
         let keyboard = window.convert(CGRect(x: 0, y: 340, width: 320, height: 228), to: nil)
         controller.updateWhileKeyboardFrameChanging(keyboard)
-        await settle(window)
+        await settleKeyboardScroll(editor: editor, window: window, bottom: 340)
         let frame = editor.convert(editor.bounds, to: window)
         capture(window, name: "live-ja-AX5-injected-keyboard")
         XCTAssertGreaterThanOrEqual(frame.minY, controller.view.safeAreaInsets.top)
@@ -347,11 +347,36 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
     }
 
     private func assertLabelsFit(_ view: UIView, file: StaticString = #filePath, line: UInt = #line) {
-        for label in descendants(view).compactMap({ $0 as? UILabel }).filter({ !$0.isHidden && $0.alpha > 0 }) {
+        for label in descendants(view).compactMap({ $0 as? UILabel }).filter({ self.isVisible($0) }) {
             let fit = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
             XCTAssertLessThanOrEqual(fit.height, label.bounds.height + 0.5, file: file, line: line)
             assertContained(label, in: view, file: file, line: line)
         }
+    }
+
+    private func isVisible(_ view: UIView) -> Bool {
+        guard !view.isHidden, view.alpha > 0 else { return false }
+        return view.superview.map { isVisible($0) } ?? true
+    }
+
+    private func settleKeyboardScroll(editor: UITextField, window: UIWindow, bottom: CGFloat) async {
+        guard let scroll = descendants(window).compactMap({ $0 as? UIScrollView }).first else { return }
+        var previous = scroll.contentOffset
+        var stable = 0
+        var observations: [String] = []
+        for tick in 0 ..< 60 {
+            window.layoutIfNeeded()
+            let frame = editor.convert(editor.bounds, to: window)
+            observations.append("tick=\(tick); frame=\(frame); offset=\(scroll.contentOffset); inset=\(scroll.contentInset)")
+            stable = abs(previous.y - scroll.contentOffset.y) < 0.1 ? stable + 1 : 0
+            previous = scroll.contentOffset
+            if frame.maxY <= bottom + 0.5, frame.minY >= window.safeAreaInsets.top, stable >= 3 { break }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        let diagnostic = XCTAttachment(string: observations.joined(separator: "\n"))
+        diagnostic.name = "export-password-keyboard-scroll-observations"
+        diagnostic.lifetime = .keepAlways
+        add(diagnostic)
     }
 
     private func reveal(_ view: UIView, in window: UIWindow) async {
