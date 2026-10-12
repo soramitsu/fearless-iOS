@@ -76,8 +76,11 @@ final class FontLicensesTests: XCTestCase {
                 if #available(iOS 17.0, *) {
                     window.traitOverrides.preferredContentSizeCategory = category
                 }
-                window.rootViewController = navigation
-                window.makeKeyAndVisible()
+                window.traitCollection.performAsCurrent {
+                    window.rootViewController = navigation
+                    window.makeKeyAndVisible()
+                    window.layoutIfNeeded()
+                }
                 defer { window.isHidden = true; window.rootViewController = nil }
                 await Task.yield()
                 window.layoutIfNeeded()
@@ -90,7 +93,7 @@ final class FontLicensesTests: XCTestCase {
                     $0.text == R.string.localizable.aboutFontLicenses(preferredLanguages: locale.rLanguages)
                 })
                 let size = title.sizeThatFits(CGSize(width: title.bounds.width, height: .greatestFiniteMagnitude))
-                XCTAssertLessThanOrEqual(size.height, title.bounds.height + 1, "Licence title must wrap fully: \(language)")
+                XCTAssertLessThanOrEqual(size.height, title.bounds.height + 1, "Licence title must wrap fully: \(language); font: \(title.font.fontName) \(title.font.pointSize); bounds: \(title.bounds); preferred: \(title.preferredMaxLayoutWidth); intrinsic: \(title.intrinsicContentSize)")
                 let cellBounds = cell.convert(cell.bounds, to: window)
                 XCTAssertTrue(window.bounds.insetBy(dx: -1, dy: -1).contains(cellBounds))
                 XCTAssertGreaterThanOrEqual(cellBounds.height, 48 - 0.01)
