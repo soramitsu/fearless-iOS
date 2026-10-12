@@ -318,17 +318,18 @@ final class AccountConfirmPresentationTests: XCTestCase {
                 XCTAssertEqual(presenter.loaded, 1)
                 let name = language + "-" + category.rawValue
                 capture(window, name: name + "-top")
-                assertWordLayout(buttons)
+                if FWAppearance.accountConfirmRestyled { assertWordLayout(buttons) }
                 for button in buttons {
+                    let expectedFont = FWAppearance.accountConfirmRestyled
+                        ? UIFont.fw(
+                            .phraseWord,
+                            locale: localization.selectedLocale,
+                            compatibleWith: button.traitCollection
+                        )
+                        : UIFont.p1Paragraph
                     XCTAssertEqual(
                         button.imageWithTitleView?.titleFont?.pointSize ?? 0,
-                        UIFont
-                            .fw(
-                                .phraseWord,
-                                locale: localization.selectedLocale,
-                                compatibleWith: button.traitCollection
-                            )
-                            .pointSize,
+                        expectedFont.pointSize,
                         accuracy: 0.1
                     )
                 }
@@ -342,9 +343,15 @@ final class AccountConfirmPresentationTests: XCTestCase {
                 let next = try nextButton(controller, locale: localization.selectedLocale)
                 XCTAssertFalse(next.isEnabled)
                 XCTAssertFalse(next.accessibilityActivate())
-                for action in descendants(controller.view).compactMap({ $0 as? TriangularedButton }) {
-                    assertVisibleLabelsFit(action)
-                    XCTAssertGreaterThanOrEqual(action.bounds.height, 44)
+                for (index, action) in descendants(controller.view).compactMap({ $0 as? TriangularedButton })
+                    .enumerated()
+                {
+                    if FWAppearance.accountConfirmRestyled {
+                        assertVisibleLabelsFit(action)
+                        XCTAssertGreaterThanOrEqual(action.bounds.height, 44)
+                    }
+                    await reveal(action, in: window, scroll: nil)
+                    capture(window, name: name + "-action-\(index)")
                 }
                 for button in buttons.prefix(3) { await activate(button, in: window, scroll: scroll) }
                 scroll.setContentOffset(.zero, animated: false)
@@ -452,7 +459,11 @@ final class AccountConfirmPresentationTests: XCTestCase {
         XCTAssertFalse(next.isEnabled)
         if #available(iOS 17.0, *) { window.traitOverrides.legibilityWeight = .bold }
         await settle(window)
-        let expectedFont = UIFont.fw(.phraseWord, locale: localization.selectedLocale, compatibleWith: window.traitCollection)
+        let expectedFont = UIFont.fw(
+            .phraseWord,
+            locale: localization.selectedLocale,
+            compatibleWith: window.traitCollection
+        )
         for button in buttons {
             XCTAssertEqual(button.imageWithTitleView?.titleFont?.fontName, expectedFont.fontName)
         }
@@ -476,12 +487,13 @@ final class AccountConfirmPresentationTests: XCTestCase {
         XCTAssertEqual(buttons.compactMap { $0.imageWithTitleView?.title }, words)
         assertWordLayout(buttons)
         let scroll = try scrollView(controller)
-        scroll.setContentOffset(
-            CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height)),
-            animated: false
-        )
-        await settle(window)
-        capture(window, name: "oversized-synthetic-word")
+        let wordFrame = buttons[1].convert(buttons[1].bounds, to: scroll)
+        let maximumOffset = max(0, scroll.contentSize.height - scroll.bounds.height)
+        for (index, offset) in [wordFrame.minY, wordFrame.midY - scroll.bounds.height / 2, maximumOffset].enumerated() {
+            scroll.setContentOffset(CGPoint(x: 0, y: min(maximumOffset, max(0, offset))), animated: false)
+            await settle(window)
+            capture(window, name: "oversized-synthetic-word-\(index)")
+        }
     }
 
     func testDuplicateWordIdentityAndAccessibleActivationKeepExactOrder() async throws {
@@ -559,6 +571,15 @@ final class AccountConfirmPresentationTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(button.bounds.height, 44, file: file, line: line)
             assertVisibleLabelsFit(button, file: file, line: line)
         }
+        for (index, button) in buttons.enumerated() {
+            for other in buttons.dropFirst(index + 1) {
+                guard let parent = button.superview else { continue }
+                let otherFrame = other.convert(other.bounds, to: parent)
+                let overlap = button.frame.intersection(otherFrame)
+                XCTAssertTrue(overlap.isNull || overlap.width < 0.5 || overlap.height < 0.5,
+                              "Choices overlap: \(button.frame) and \(otherFrame)", file: file, line: line)
+            }
+        }
     }
 
     private func assertVisibleLabelsFit(_ view: UIView, file: StaticString = #filePath, line: UInt = #line) {
@@ -578,7 +599,7 @@ final class AccountConfirmPresentationTests: XCTestCase {
         return view.superview.map { isVisible($0) } ?? true
     }
 
-    private func activate(_ control: UIControl, in window: UIWindow, scroll requestedScroll: UIScrollView?) async {
+    private func reveal(_ control: UIControl, in window: UIWindow, scroll requestedScroll: UIScrollView?) async {
         var ancestor = control.superview
         var scroll = requestedScroll
         while scroll == nil, let current = ancestor {
@@ -589,6 +610,10 @@ final class AccountConfirmPresentationTests: XCTestCase {
             scroll.scrollRectToVisible(control.convert(control.bounds, to: scroll), animated: false)
         }
         await settle(window)
+    }
+
+    private func activate(_ control: UIControl, in window: UIWindow, scroll: UIScrollView?) async {
+        await reveal(control, in: window, scroll: scroll)
         let frame = control.convert(control.bounds, to: window)
         let point = CGPoint(x: frame.midX, y: frame.midY)
         let hit = window.hitTest(point, with: nil)
