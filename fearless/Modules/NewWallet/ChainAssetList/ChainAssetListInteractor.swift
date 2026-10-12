@@ -33,6 +33,9 @@ final class ChainAssetListInteractor {
     private let operationQueue: OperationQueue
     private let storedSeedAdopter: UniversalWalletStoredSeedAdopting
     private let walletSettings: SelectedWalletSettings
+    private let walletScope = PortfolioCallbackScope()
+    private let catalogScope = PortfolioCallbackScope()
+    private var accountInfoListener: PortfolioAccountInfoListener?
 
     private let mutex = NSLock()
     private var remoteFetchTimer: Timer?
@@ -350,6 +353,7 @@ final class ChainAssetListInteractor {
         let accountInfoSubscriptionAdapter = dependencyContainer.buildDependencies(for: wallet).accountInfoSubscriptionAdapter
         accountInfoSubscriptionAdapter.reset()
         dependencyContainer.resetCache(walletId: wallet.metaId)
+        accountInfoListener = nil
     }
 
     private func subscribeToAccountInfo(for chainAssets: [ChainAsset]) {
@@ -361,9 +365,15 @@ final class ChainAssetListInteractor {
 
         let accountInfoSubscriptionAdapter = dependencyContainer.buildDependencies(for: wallet).accountInfoSubscriptionAdapter
 
+        if accountInfoListener == nil {
+            accountInfoListener = PortfolioAccountInfoListener(wallet: wallet, scope: walletScope) { [weak self] result, chainAsset in
+                self?.output?.didReceiveAccountInfo(result: result, for: chainAsset)
+            }
+        }
+
         accountInfoSubscriptionAdapter.subscribe(
             chainsAssets: chainAssets,
-            handler: self,
+            handler: accountInfoListener,
             deliveryOn: accountInfosDeliveryQueue,
             notifyJustWhenUpdated: false
         )
@@ -377,6 +387,7 @@ final class ChainAssetListInteractor {
     }
 
     private func getUpdatedChainAssets() {
+        let request = catalogScope.snapshot()
         let chainAssetFetching = dependencyContainer.buildDependencies(for: wallet).chainAssetFetching
         chainAssetFetching.fetch(
             shouldUseCache: false,
@@ -384,13 +395,16 @@ final class ChainAssetListInteractor {
             sortDescriptors: sorts
         ) { [weak self] result in
             guard let result = result else { return }
-            self?.output?.didReceiveChainAssets(result: result)
+            self?.catalogScope.deliver(request) { [weak self] in
+                self?.output?.didReceiveChainAssets(result: result)
+            }
         }
     }
 
     private func refreshRemoteBalances(for chainAssets: [ChainAsset]) {
         let chains = chainAssets.map(\.chain).uniq(predicate: { $0.chainId })
         let currentWallet = wallet
+        let request = walletScope.snapshot()
 
         Task {
             let results = await withTaskGroup(
@@ -433,6 +447,7 @@ final class ChainAssetListInteractor {
             }
 
             await MainActor.run {
+                guard self.walletScope.isCurrent(request) else { return }
                 results.forEach { chain, infos in
                     chain.chainAssets.forEach { chainAsset in
                         let accountInfo = infos[chainAsset.chainAssetId] ?? nil
@@ -488,33 +503,40 @@ extension ChainAssetListInteractor: ChainAssetListInteractorInput {
             mutex.unlock()
         }
 
-        self.filters = filters
+        self.filters = filters.map { filter in
+            if case .enabled = filter { return .enabled(wallet: wallet) }
+            return filter
+        }
         self.sorts = sorts
+        let currentWallet = wallet
+        let request = catalogScope.invalidate()
 
-        let chainAssetFetching = dependencyContainer.buildDependencies(for: wallet).chainAssetFetching
+        let chainAssetFetching = dependencyContainer.buildDependencies(for: currentWallet).chainAssetFetching
         chainAssetFetching.fetch(
             shouldUseCache: useCashe,
-            filters: filters,
+            filters: self.filters,
             sortDescriptors: sorts
         ) { [weak self] result in
-            guard let strongSelf = self,
-                  let result = result else {
-                return
-            }
+            guard let result else { return }
+            self?.catalogScope.deliver(request) { [weak self] in
+                guard let self else { return }
+                switch result {
+                case let .success(chainAssets):
+                    self.chainAssets = chainAssets
+                    self.output?.didReceiveChainAssets(result: .success(chainAssets))
 
-            switch result {
-            case let .success(chainAssets):
-                self?.chainAssets = chainAssets
-                self?.output?.didReceiveChainAssets(result: .success(chainAssets))
-
-                self?.accountInfoFetchingProvider.fetch(for: chainAssets, wallet: strongSelf.wallet) { accountInfosByChainAssets in
-                    self?.ethRemoteBalanceFetching.fetch(for: chainAssets, wallet: strongSelf.wallet) { _ in }
-                    self?.output?.didReceive(accountInfosByChainAssets: accountInfosByChainAssets)
-                    self?.subscribeToAccountInfo(for: chainAssets)
-                    self?.refreshUniversalBalances(for: chainAssets)
+                    self.accountInfoFetchingProvider.fetch(for: chainAssets, wallet: currentWallet) { [weak self] accountInfosByChainAssets in
+                        self?.catalogScope.deliver(request) { [weak self] in
+                            guard let self else { return }
+                            self.ethRemoteBalanceFetching.fetch(for: chainAssets, wallet: currentWallet) { _ in }
+                            self.output?.didReceive(accountInfosByChainAssets: accountInfosByChainAssets)
+                            self.subscribeToAccountInfo(for: chainAssets)
+                            self.refreshUniversalBalances(for: chainAssets)
+                        }
+                    }
+                case let .failure(error):
+                    self.output?.didReceiveChainAssets(result: .failure(error))
                 }
-            case let .failure(error):
-                self?.output?.didReceiveChainAssets(result: .failure(error))
             }
         }
     }
@@ -534,9 +556,12 @@ extension ChainAssetListInteractor: ChainAssetListInteractorInput {
         output?.didReceiveChainAssets(result: .success(chainAssets))
         output?.didReceive(accountInfosByChainAssets: [:])
 
+        let request = catalogScope.snapshot()
         accountInfoFetchingProvider.fetch(for: chainAssets, wallet: wallet) { [weak self] accountInfosByChainAssets in
-            self?.output?.didReceive(accountInfosByChainAssets: accountInfosByChainAssets)
-            self?.subscribeToAccountInfo(for: chainAssets)
+            self?.catalogScope.deliver(request) { [weak self] in
+                self?.output?.didReceive(accountInfosByChainAssets: accountInfosByChainAssets)
+                self?.subscribeToAccountInfo(for: chainAssets)
+            }
         }
 
         guard remoteFetchTimer == nil else {
@@ -554,23 +579,26 @@ extension ChainAssetListInteractor: ChainAssetListInteractorInput {
     }
 
     func getAvailableChainAssets(chainAsset: ChainAsset, completion: @escaping (([ChainAsset]) -> Void)) {
+        let request = walletScope.snapshot()
         chainAssetFetching.fetch(
             shouldUseCache: true,
             filters: [
                 .enabled(wallet: wallet)
             ],
             sortDescriptors: []
-        ) { result in
-            switch result {
-            case let .success(availableChainAssets):
-                completion(
-                    CuratedAssetRelationshipResolver.relatedChainAssets(
-                        to: chainAsset,
-                        among: availableChainAssets
+        ) { [weak self] result in
+            self?.walletScope.deliver(request) {
+                switch result {
+                case let .success(availableChainAssets):
+                    completion(
+                        CuratedAssetRelationshipResolver.relatedChainAssets(
+                            to: chainAsset,
+                            among: availableChainAssets
+                        )
                     )
-                )
-            default:
-                completion([])
+                default:
+                    completion([])
+                }
             }
         }
     }
@@ -658,16 +686,6 @@ extension ChainAssetListInteractor: ChainAssetListInteractorInput {
     }
 }
 
-extension ChainAssetListInteractor: AccountInfoSubscriptionAdapterHandler {
-    func handleAccountInfo(result: Result<AccountInfo?, Error>, accountId: AccountId, chainAsset: ChainAsset) {
-        guard let selectedAccountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId, selectedAccountId == accountId else {
-            return
-        }
-
-        output?.didReceiveAccountInfo(result: result, for: chainAsset)
-    }
-}
-
 extension ChainAssetListInteractor: EventVisitorProtocol {
     static func invalidateViewModel(
         for event: AssetVisibilityPreferenceChangedEvent,
@@ -682,8 +700,21 @@ extension ChainAssetListInteractor: EventVisitorProtocol {
     }
 
     func processMetaAccountChanged(event: MetaAccountModelChangedEvent) {
+        guard wallet.metaId == event.account.metaId else { return }
         let chainAccountsChanged = wallet.chainAccounts != event.account.chainAccounts
-        output?.didReceiveWallet(wallet: event.account)
+            || wallet.substrateAccountId != event.account.substrateAccountId
+            || wallet.ethereumAddress != event.account.ethereumAddress
+        if chainAccountsChanged {
+            walletScope.invalidate()
+            catalogScope.invalidate()
+            resetAccountInfoSubscription()
+        }
+        if chainAccountsChanged {
+            chainAssets = nil
+            output?.handleWalletChanged(wallet: event.account)
+        } else {
+            output?.didReceiveWallet(wallet: event.account)
+        }
 
         if wallet.selectedCurrency != event.account.selectedCurrency {
             output?.updateViewModel(isInitSearchState: false)
@@ -696,7 +727,6 @@ extension ChainAssetListInteractor: EventVisitorProtocol {
         wallet = event.account
 
         if chainAccountsChanged {
-            resetAccountInfoSubscription()
             updateChainAssets(using: filters, sorts: sorts, useCashe: false)
         }
     }
@@ -706,18 +736,18 @@ extension ChainAssetListInteractor: EventVisitorProtocol {
     }
 
     func processRemoteSubscriptionWasUpdated(event: WalletRemoteSubscriptionWasUpdatedEvent) {
-        let accountInfoSubscriptionAdapter = dependencyContainer.buildDependencies(for: wallet).accountInfoSubscriptionAdapter
-        accountInfoSubscriptionAdapter.subscribe(
-            chainsAssets: [event.chainAsset],
-            handler: self,
-            deliveryOn: accountInfosDeliveryQueue
-        )
+        subscribeToAccountInfo(for: [event.chainAsset])
     }
 
     func processSelectedAccountChanged(event: SelectedAccountChanged) {
+        walletScope.invalidate()
+        catalogScope.invalidate()
+        resetAccountInfoSubscription()
+        remoteFetchTimer?.invalidate()
+        remoteFetchTimer = nil
+        chainAssets = nil
         output?.handleWalletChanged(wallet: event.account)
         wallet = event.account
-        resetAccountInfoSubscription()
         output?.didReceive(accountInfosByChainAssets: [:])
         updateChainAssets(using: filters, sorts: sorts, useCashe: false)
     }

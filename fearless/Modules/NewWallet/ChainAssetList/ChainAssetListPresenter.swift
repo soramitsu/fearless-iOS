@@ -55,6 +55,7 @@ final class ChainAssetListPresenter {
     private var searchText: String?
     private var pendingUniversalWalletRecovery: UniqueChainModel?
     private let collapseStore = PortfolioCollapseStore()
+    private let presentationScope = PortfolioCallbackScope()
 
     // MARK: - Constructors
 
@@ -79,6 +80,7 @@ final class ChainAssetListPresenter {
             guard let chainAssets = self.chainAssets else {
                 return
             }
+            let request = presentationScope.invalidate()
 
             let accountInfosCopy = self.accountInfos
             let chainsWithIssue = self.chainsWithIssue
@@ -99,7 +101,7 @@ final class ChainAssetListPresenter {
                 lens: self.collapseStore.lens(walletId: self.wallet.metaId)
             )
 
-            DispatchQueue.main.async {
+            presentationScope.deliver(request) {
                 guard self.wallet.metaId == viewModel.walletId else { return }
                 self.view?.didReceive(viewModel: viewModel)
             }
@@ -521,14 +523,28 @@ extension ChainAssetListPresenter: ChainAssetListInteractorOutput {
     }
 
     func didReceiveWallet(wallet: MetaAccountModel) {
-        self.wallet = wallet
+        guard self.wallet.metaId == wallet.metaId else { return }
+        lock.exclusivelyWrite { [weak self] in
+            self?.wallet = wallet
+        }
+        provideViewModel()
     }
 
     func handleWalletChanged(wallet: MetaAccountModel) {
+        let request = presentationScope.invalidate()
         lock.exclusivelyWrite { [weak self] in
+            self?.wallet = wallet
             self?.accountInfos = [:]
+            self?.chainAssets = nil
+            self?.chainsWithIssue = []
+            self?.pendingUniversalWalletRecovery = nil
         }
-        self.wallet = wallet
+        presentationScope.deliver(request) { [weak self] in
+            self?.view?.didReceive(viewModel: ChainAssetListViewModel(
+                displayState: .defaultList(cells: [], withAnimate: false), networkSections: [], walletId: wallet.metaId,
+                lens: self?.collapseStore.lens(walletId: wallet.metaId) ?? .token
+            ))
+        }
     }
 
     func didReceiveChainAssets(result: Result<[ChainAsset], Error>) {

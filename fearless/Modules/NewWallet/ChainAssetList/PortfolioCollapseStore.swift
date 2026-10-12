@@ -1,8 +1,62 @@
 import Foundation
+import SSFModels
 
 enum PortfolioLens: String, CaseIterable {
     case token
     case network
+}
+
+/// A request belongs to a particular wallet/presentation generation. Delivery
+/// is checked on the main queue, after any queued wallet selection changes.
+final class PortfolioCallbackScope {
+    private let lock = NSLock()
+    private var generation = UUID()
+
+    func snapshot() -> UUID {
+        lock.lock()
+        defer { lock.unlock() }
+        return generation
+    }
+
+    @discardableResult
+    func invalidate() -> UUID {
+        lock.lock()
+        defer { lock.unlock() }
+        generation = UUID()
+        return generation
+    }
+
+    func isCurrent(_ request: UUID) -> Bool {
+        snapshot() == request
+    }
+
+    func deliver(_ request: UUID, _ action: @escaping () -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            guard self?.isCurrent(request) == true else { return }
+            action()
+        }
+    }
+}
+
+/// Keeps a subscription's original wallet and generation even if its last
+/// callback was already queued when the adapter was reset.
+final class PortfolioAccountInfoListener: AccountInfoSubscriptionAdapterHandler {
+    private let wallet: MetaAccountModel
+    private let scope: PortfolioCallbackScope
+    private let request: UUID
+    private let receive: (Result<AccountInfo?, Error>, ChainAsset) -> Void
+
+    init(wallet: MetaAccountModel, scope: PortfolioCallbackScope, receive: @escaping (Result<AccountInfo?, Error>, ChainAsset) -> Void) {
+        self.wallet = wallet
+        self.scope = scope
+        request = scope.snapshot()
+        self.receive = receive
+    }
+
+    func handleAccountInfo(result: Result<AccountInfo?, Error>, accountId: AccountId, chainAsset: ChainAsset) {
+        guard wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId == accountId else { return }
+        scope.deliver(request) { [receive] in receive(result, chainAsset) }
+    }
 }
 
 /// Presentation preferences only. Invalid or oversized state falls back without touching wallet data.
