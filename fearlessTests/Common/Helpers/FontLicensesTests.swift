@@ -98,10 +98,19 @@ final class FontLicensesTests: XCTestCase {
                 XCTAssertTrue(window.bounds.insetBy(dx: -1, dy: -1).contains(cellBounds))
                 XCTAssertGreaterThanOrEqual(cellBounds.height, 48 - 0.01)
                 capture(window, name: "\(language)-\(category.rawValue)-about-row")
-                UIView.performWithoutAnimation { about.tableView(table, didSelectRowAt: index) }
-                for _ in 0 ..< 3 { await Task.yield() }
+                about.tableView(table, didSelectRowAt: index)
+                if let transition = navigation.transitionCoordinator {
+                    let finished = expectation(description: "The actual licence navigation finishes")
+                    transition.animate(alongsideTransition: nil) { _ in finished.fulfill() }
+                    await fulfillment(of: [finished], timeout: 2)
+                }
+                try await Task.sleep(for: .milliseconds(50))
                 window.layoutIfNeeded()
+                XCTAssertNil(navigation.transitionCoordinator)
                 let screen = try XCTUnwrap(navigation.topViewController as? FontLicensesViewController)
+                XCTAssertTrue(navigation.visibleViewController === screen)
+                XCTAssertTrue(screen.view.window === window)
+                XCTAssertEqual(screen.view.transform, .identity)
                 let text = try XCTUnwrap(screen.view as? UITextView)
                 XCTAssertFalse(text.isEditable)
                 XCTAssertTrue(text.isScrollEnabled)
@@ -171,7 +180,7 @@ final class FontLicensesTests: XCTestCase {
 
     private func capture(_ window: UIWindow, name: String) {
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true), "The complete visible hierarchy must render: \(name)")
         }
         let attachment = XCTAttachment(image: image)
         attachment.name = "font-licences-320x568-" + name
