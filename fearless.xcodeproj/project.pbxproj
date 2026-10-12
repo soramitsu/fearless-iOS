@@ -3334,6 +3334,7 @@
 		93794E501BD9506BDD7A7230 /* FWChromeBackgroundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E065059504CAF84EBDED538 /* FWChromeBackgroundView.swift */; };
 		586694D7DB2A10673A22421B /* FWDesignSystemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9EE4560DAD43E5490212023 /* FWDesignSystemTests.swift */; };
 		BD3F694EAB5F538418BF1EAF /* FWDesignSystemViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81A614B3A3BB8FF6E26BBE03 /* FWDesignSystemViewTests.swift */; };
+		E2B6812B3A813622A2DF295D /* FWLegacyFontViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2968964C255261C401A98085 /* FWLegacyFontViewTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -6714,6 +6715,7 @@
 		0E065059504CAF84EBDED538 /* FWChromeBackgroundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FWChromeBackgroundView.swift; sourceTree = "<group>"; };
 		E9EE4560DAD43E5490212023 /* FWDesignSystemTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FWDesignSystemTests.swift; sourceTree = "<group>"; };
 		81A614B3A3BB8FF6E26BBE03 /* FWDesignSystemViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FWDesignSystemViewTests.swift; sourceTree = "<group>"; };
+		2968964C255261C401A98085 /* FWLegacyFontViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FWLegacyFontViewTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11359,6 +11361,7 @@
 				84452F5C25D5CB3B00F47EC5 /* FileManagerTests.swift */,
 				84BAFCCF26AF585900871E86 /* SharedArrayTests.swift */,
 				F106A880F9F30D8D683E1644 /* PortfolioVisibilityPolicyTests.swift */,
+				2968964C255261C401A98085 /* FWLegacyFontViewTests.swift */,
 				81A614B3A3BB8FF6E26BBE03 /* FWDesignSystemViewTests.swift */,
 				E9EE4560DAD43E5490212023 /* FWDesignSystemTests.swift */,
 				2E9A742138600DB5752EE190 /* LegacyVisibilityMigrationV2Tests.swift */,
@@ -20295,6 +20298,7 @@
 				B98E89BD435B047C27DC443E /* CanonicalTokenGroupCatalogTests.swift in Sources */,
 				A7AD10974DB86EDCB8BDD6B5 /* VerifiedSeedExportReaderTests.swift in Sources */,
 				24C739E2B96855CAFEC8FBC9 /* PortfolioVisibilityPolicyTests.swift in Sources */,
+				E2B6812B3A813622A2DF295D /* FWLegacyFontViewTests.swift in Sources */,
 				BD3F694EAB5F538418BF1EAF /* FWDesignSystemViewTests.swift in Sources */,
 				586694D7DB2A10673A22421B /* FWDesignSystemTests.swift in Sources */,
 				F55CE496E412929DAFAD4F0E /* LegacyVisibilityMigrationV2Tests.swift in Sources */,
