@@ -945,6 +945,8 @@
     "build/reports/ios-ux8/focused-27-v6.log": "d2f9b0437632c07c7df9e95e3f7344aa735bf823a201f49b8fd7ad6570c2b63a",
     "build/reports/ios-ux8/focused-27-v7.log": "3bdb69167aa175e1d1a34397a43a2d6c457cd89fc3bf96ce9df162f494f59236",
     "build/reports/ios-ux8/focused-27-v8.log": "195a2d718f83c76e68c629d0d0c203243d30f90dbc9e46c45bfb08bcd20dbca4",
-    "build/reports/ios-ux8/focused-27-v9.log": "4f93508fa0623d0fe360f2975bfc156b2c13ef411737f669cfbc279d881ba8c8"
-  }
+    "build/reports/ios-ux8/focused-27-v9.log": "4f93508fa0623d0fe360f2975bfc156b2c13ef411737f669cfbc279d881ba8c8",
+    "build/reports/ios-ux8/foundation-8d9ee287e-commands.json": "549755f6f3951691bde012fb503f02b9349c3e69342eda3309257bf23f5b1e28"
+  },
+  "commandsFile": "build/reports/ios-ux8/foundation-8d9ee287e-commands.json"
 }
