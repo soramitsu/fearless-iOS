@@ -574,7 +574,7 @@ Euro cash";
 "node.selection.delete.node.title" = "Удалить выбранную ноду?";
 "onboarding.create.account" = "Создать аккаунт";
 "onboarding.create.wallet" = "Создать кошелёк";
-"onboarding.preinstalled.wallet.button.text" = "Get a pre-installed wallet";
+"onboarding.preinstalled.wallet.button.text" = "Получить предустановленный кошелёк";
 "onboarding.restore.account" = "Восстановить";
 "onboarding.restore.wallet" = "У меня уже есть кошелек";
 "onboarding.start.title" = "The DeFi Wallet For The Future";
