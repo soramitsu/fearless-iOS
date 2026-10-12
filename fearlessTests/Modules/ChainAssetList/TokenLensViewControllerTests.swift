@@ -171,6 +171,12 @@ final class TokenLensViewControllerTests: XCTestCase {
         metrics.name = "token-footer-render-metrics"
         metrics.lifetime = .keepAlways
         add(metrics)
+        // drawHierarchy can capture the previous rasterized layer immediately
+        // after this synchronous test adds and scrolls a shape-backed control.
+        // Let UIKit complete a display pass before accepting the visible result.
+        let displayed = expectation(description: "footer display settled")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { displayed.fulfill() }
+        wait(for: [displayed], timeout: 2)
         let footerAttachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: controller.view.bounds).image { _ in
             controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
         })
