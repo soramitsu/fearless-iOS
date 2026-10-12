@@ -98,9 +98,12 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard adaptiveLayout != nil, contentView.bounds.width > 0 else { return }
-        if abs(contentWidth - contentView.bounds.width) > 0.5 || needsAdaptiveReflow {
-            contentWidth = contentView.bounds.width
+        guard adaptiveLayout != nil else { return }
+        // Match the XIB's root-width-minus-margins constraint before its child layout pass.
+        let width = view.bounds.width - 2 * Constants.externalMargin
+        guard width > 0 else { return }
+        if abs(contentWidth - width) > 0.5 || needsAdaptiveReflow {
+            contentWidth = width
             needsAdaptiveReflow = false
             reflowAdaptiveButtons()
         }
@@ -118,7 +121,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     private func configureLayout() {
         contentWidth = adaptiveLayout == nil
             ? baseDesignSize.width * designScaleRatio.width - 2.0 * Constants.externalMargin
-            : contentView.bounds.width
+            : view.bounds.width - 2 * Constants.externalMargin
     }
 
     private func refreshAdaptiveTypography() {

@@ -448,10 +448,20 @@ final class AccountConfirmPresentationTests: XCTestCase {
             assertWordLayout(buttons)
             capture(window, name: "live-ja-AX5-width-\(Int(width))")
         }
+        await activate(buttons[0], in: window, scroll: scroll)
+        XCTAssertFalse(next.isEnabled)
+        if #available(iOS 17.0, *) { window.traitOverrides.legibilityWeight = .bold }
+        await settle(window)
+        let expectedFont = UIFont.fw(.phraseWord, locale: localization.selectedLocale, compatibleWith: window.traitCollection)
+        for button in buttons {
+            XCTAssertEqual(button.imageWithTitleView?.titleFont?.fontName, expectedFont.fontName)
+        }
+        capture(window, name: "live-ja-AX5-bold-after-deselect")
+        await activate(buttons[0], in: window, scroll: scroll)
         for button in buttons.dropFirst(2) { await activate(button, in: window, scroll: scroll) }
         XCTAssertTrue(next.isEnabled)
         await activate(next, in: window, scroll: nil)
-        XCTAssertEqual(presenter.confirmed, [words])
+        XCTAssertEqual(presenter.confirmed, [[words[1], words[0]] + Array(words.dropFirst(2))])
     }
 
     func testOversizedSyntheticWordDoesNotHideFollowingChoices() async throws {
@@ -472,6 +482,32 @@ final class AccountConfirmPresentationTests: XCTestCase {
         )
         await settle(window)
         capture(window, name: "oversized-synthetic-word")
+    }
+
+    func testDuplicateWordIdentityAndAccessibleActivationKeepExactOrder() async throws {
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let presenter = Presenter()
+        let controller = makeController(presenter, localization: localization, skip: false)
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        let words = ["fixtureRepeat", "fixtureRepeat", "fixtureOther"]
+        controller.didReceive(words: words, afterConfirmationFail: false)
+        await settle(window)
+        let buttons = wordButtons(controller)
+        let next = try nextButton(controller, locale: localization.selectedLocale)
+        XCTAssertEqual(buttons.map(\.accessibilityLabel), words.map { Optional($0) })
+        XCTAssertTrue(buttons.allSatisfy { $0.accessibilityTraits.contains(.button) })
+        buttons[0].isEnabled = false
+        XCTAssertFalse(buttons[0].accessibilityActivate())
+        buttons[0].isEnabled = true
+        for index in [1, 0, 1, 2, 1] {
+            XCTAssertTrue(buttons[index].accessibilityActivate())
+            await settle(window)
+        }
+        XCTAssertTrue(next.isEnabled)
+        await activate(next, in: window, scroll: nil)
+        XCTAssertEqual(presenter.confirmed, [[words[0], words[2], words[1]]])
+        capture(window, name: "duplicate-identity-and-accessible-activation")
     }
 
     private func makeController(
