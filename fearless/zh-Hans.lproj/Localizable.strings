@@ -1370,3 +1370,9 @@
 "portfolio.funding_unavailable" = "请添加受支持网络的账户以接收代币。此处暂不支持购买。";
 
 "portfolio.empty_networks" = "热门网络 · 暂无余额";
+
+/* Static Welcome presentation. */
+"welcome.title" = "您的密钥，连接每条链。";
+"welcome.body" = "自主保管 Polkadot、Ethereum、TON、Bitcoin、Solana 和 SORA 上的资产。";
+"welcome.create" = "创建新钱包";
+"welcome.restore" = "我已有钱包";

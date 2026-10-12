@@ -1406,3 +1406,9 @@
 "portfolio.funding_unavailable" = "トークンを受け取るには、対応ネットワークのアカウントを追加してください。ここでは購入できません。";
 
 "portfolio.empty_networks" = "主なネットワーク · 残高はまだありません";
+
+/* Static Welcome presentation. */
+"welcome.title" = "あなたの鍵で、すべてのチェーンへ。";
+"welcome.body" = "Polkadot、Ethereum、TON、Bitcoin、Solana、SORAの資産を自分で管理。";
+"welcome.create" = "新しいウォレットを作成";
+"welcome.restore" = "すでにウォレットを持っている";

@@ -4,6 +4,8 @@ import UIKit
 
 final class OnboardingMainViewController: UIViewController, AdaptiveDesignable {
     var presenter: OnboardingMainPresenterProtocol!
+    var welcomeAppearanceEnabled = FWAppearance.welcomeRestyled
+    private(set) var welcomeView: FWWelcomeView?
 
     @IBOutlet private var termsLabel: UILabel!
     @IBOutlet private var signUpButton: TriangularedButton!
@@ -17,8 +19,6 @@ final class OnboardingMainViewController: UIViewController, AdaptiveDesignable {
 
     @IBOutlet private var termsBottomConstraint: NSLayoutConstraint!
 
-    var localizationManager: LocalizationManagerProtocol?
-
     var termDecorator: AttributedStringDecoratorProtocol?
 
     // MARK: Appearance
@@ -26,14 +26,15 @@ final class OnboardingMainViewController: UIViewController, AdaptiveDesignable {
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        setupLocalization()
-        configureLogoView()
-        configureTermsLabel()
-        adjustLayout()
-
-        presenter.setup()
-
-        preInstalledButton.isHidden = true
+        if welcomeAppearanceEnabled {
+            configureWelcome()
+        } else {
+            setupLocalization()
+            configureLogoView()
+            configureTermsLabel()
+            adjustLayout()
+            preInstalledButton.isHidden = true
+        }
         // This entry also remains reachable after recovery leaves an empty or
         // unsupported wallet list. Authentication precedes every material read.
         navigationItem.rightBarButtonItem = UIBarButtonItem(
@@ -42,6 +43,19 @@ final class OnboardingMainViewController: UIViewController, AdaptiveDesignable {
             target: self,
             action: #selector(showRecoveryData)
         )
+        presenter.setup()
+    }
+
+    private func configureWelcome() {
+        let welcome = FWWelcomeView(mode: .walletChoice)
+        welcomeView = welcome
+        view = welcome
+        welcome.locale = selectedLocale
+        welcome.primaryButton.addAction { [weak self] in self?.presenter.activateSignup() }
+        welcome.restoreButton.addAction { [weak self] in self?.presenter.activateAccountRestore() }
+        welcome.preinstalledButton.addAction { [weak self] in self?.presenter.didTapGetPreinstalled() }
+        welcome.termsButton.addAction { [weak self] in self?.presenter.activateTerms() }
+        welcome.privacyButton.addAction { [weak self] in self?.presenter.activatePrivacy() }
     }
 
     private func configureTermsLabel() {
@@ -59,7 +73,9 @@ final class OnboardingMainViewController: UIViewController, AdaptiveDesignable {
             .usernameSetupTitle20(preferredLanguages: localizationManager?.selectedLocale.rLanguages)
         restoreButton.imageWithTitleView?.title = R.string.localizable
             .onboardingRestoreWallet(preferredLanguages: localizationManager?.selectedLocale.rLanguages)
-        preInstalledButton.imageWithTitleView?.title = R.string.localizable.onboardingPreinstalledWalletButtonText(preferredLanguages: localizationManager?.selectedLocale.rLanguages)
+        preInstalledButton.imageWithTitleView?.title = R.string.localizable.onboardingPreinstalledWalletButtonText(
+            preferredLanguages: localizationManager?.selectedLocale.rLanguages
+        )
         preInstalledButton.imageWithTitleView?.iconImage = R.image.iconPreinstalledWallet()
         let text = NSAttributedString(string: R.string.localizable
             .onboardingTermsAndConditions1(preferredLanguages: localizationManager?.selectedLocale.rLanguages))
@@ -111,6 +127,23 @@ final class OnboardingMainViewController: UIViewController, AdaptiveDesignable {
 
 extension OnboardingMainViewController: OnboardingMainViewProtocol {
     func didReceive(preinstalledWalletEnabled: Bool) {
-        preInstalledButton.isHidden = !preinstalledWalletEnabled
+        if let welcomeView {
+            welcomeView.preinstalledButton.isHidden = !preinstalledWalletEnabled
+        } else {
+            preInstalledButton.isHidden = !preinstalledWalletEnabled
+        }
+    }
+}
+
+extension OnboardingMainViewController: Localizable {
+    func applyLocalization() {
+        guard isViewLoaded else { return }
+        if let welcomeView {
+            welcomeView.locale = selectedLocale
+        } else {
+            termDecorator = CompoundAttributedStringDecorator.legal(for: selectedLocale)
+            setupLocalization()
+            configureTermsLabel()
+        }
     }
 }

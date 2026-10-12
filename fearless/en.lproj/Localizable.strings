@@ -1419,3 +1419,9 @@ belongs to the right network";
 "portfolio.funding_unavailable" = "Add an account for a supported network to receive tokens. Buying is unavailable here.";
 
 "portfolio.empty_networks" = "Popular networks · no balance yet";
+
+/* Static Welcome presentation. */
+"welcome.title" = "Your keys. Every chain.";
+"welcome.body" = "Self-custody for Polkadot, Ethereum, TON, Bitcoin, Solana and SORA.";
+"welcome.create" = "Create a new wallet";
+"welcome.restore" = "I already have a wallet";

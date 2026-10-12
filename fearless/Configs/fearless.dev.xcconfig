@@ -7,3 +7,6 @@ ICON_SUFFIX = Dev
 
 FEARLESS_GOOGLE_TOKEN = 
 FEARLESS_GOOGLE_URL_SCHEME = 
+
+// Set NO to restore the legacy Welcome presentation without changing routing.
+FW_RESTYLE_WELCOME = YES

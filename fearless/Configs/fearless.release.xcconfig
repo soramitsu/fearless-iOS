@@ -18,3 +18,6 @@ STRIP_DEBUG_SYMBOLS_DURING_COPY = YES
 // Prefer size optimizations for extensions if needed by overriding at target level
 // SWIFT_OPTIMIZATION_LEVEL[sdk=iphoneos*] = -O
 // SWIFT_OPTIMIZATION_LEVEL[sdk=iphonesimulator*] = -O
+
+// Set NO to restore the legacy Welcome presentation without changing routing.
+FW_RESTYLE_WELCOME = YES
