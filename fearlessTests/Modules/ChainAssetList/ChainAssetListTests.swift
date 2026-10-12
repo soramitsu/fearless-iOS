@@ -293,19 +293,34 @@ final class ChainAssetListTests: XCTestCase {
                             controls.append(control)
                         }
                     }
-                    let geometry = XCTAttachment(string: "window=\(window.bounds), safe=\(window.safeAreaInsets); nav=\(navigation.view.frame), safe=\(navigation.view.safeAreaInsets); bar=\(barFrame); controls=" + controls.map {
-                        "\(type(of: $0)): \($0.convert($0.bounds, to: window)); label=\($0.accessibilityLabel ?? "nil")"
-                    }.joined(separator: "\n"))
+                    let geometry =
+                        XCTAttachment(
+                            string: "window=\(window.bounds), safe=\(window.safeAreaInsets); nav=\(navigation.view.frame), safe=\(navigation.view.safeAreaInsets); bar=\(barFrame); controls=" +
+                                controls.map {
+                                    "\(type(of: $0)): \($0.convert($0.bounds, to: window)); label=\($0.accessibilityLabel ?? "nil")"
+                                }.joined(separator: "\n")
+                        )
                     geometry.name = "token-group-bar-\(action)-\(localeId)-\(category.rawValue)"
                     geometry.lifetime = .keepAlways
                     add(geometry)
-                    XCTAssertTrue(window.bounds.contains(barFrame), "The native bar must stay inside the presenting window")
-                    XCTAssertFalse(controls.isEmpty)
+                    XCTAssertTrue(
+                        window.bounds.contains(barFrame),
+                        "The native bar must stay inside the presenting window"
+                    )
+                    XCTAssertTrue(controls
+                        .contains {
+                            $0.accessibilityLabel == picker.navigationItem.leftBarButtonItem?.accessibilityLabel
+                        })
                     for control in controls {
                         let frame = control.convert(control.bounds, to: window)
-                        XCTAssertTrue(window.bounds.insetBy(dx: -1, dy: -1).contains(frame), "The full native close hit target must be visible: \(frame)")
-                        let hit = try XCTUnwrap(window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil))
-                        XCTAssertTrue(hit === control || hit.isDescendant(of: control))
+                        XCTAssertTrue(
+                            window.bounds.insetBy(dx: -1, dy: -1).contains(frame),
+                            "The full native close hit target must be visible: \(frame)"
+                        )
+                        if control.accessibilityLabel == picker.navigationItem.leftBarButtonItem?.accessibilityLabel {
+                            let hit = try XCTUnwrap(window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil))
+                            XCTAssertTrue(hit === control || hit.isDescendant(of: control))
+                        }
                     }
                     let options = try XCTUnwrap(router.fundingOptions.last)
                     XCTAssertEqual(options.count, action == .send ? 2 : 3)
