@@ -28,6 +28,7 @@ protocol AssetManagementInteractorInput: AnyObject {
         chainAsset: ChainAsset,
         wallet: MetaAccountModel
     ) async -> MetaAccountModel
+    func changeGroup(hidden: Bool, chainAssets: [ChainAsset], wallet: MetaAccountModel) async
     func resetToAutomatic(chainAsset: ChainAsset, wallet: MetaAccountModel) async
     func fetchAccountInfo(
         for chainAsset: ChainAsset,
@@ -154,6 +155,36 @@ extension AssetManagementPresenter: AssetManagementViewOutput {
                 router.present(error: error, from: view, locale: selectedLocale)
             }
             pendingAccountInfoChainAssets.removeAll { $0 == cell.chainAsset.chainAssetId }
+            provideViewModel()
+        }
+    }
+
+    func didToggleGroup(on index: Int, viewModel model: AssetManagementViewModel) {
+        Task { @MainActor [weak self] in
+            guard let self, self.isCurrentSession, !self.isSavingPreference,
+                  self.viewModel?.revision == model.revision,
+                  let section = model.list[safe: index], section.id.hasPrefix("group:"), !section.visibilityMembers.isEmpty else { return }
+            let hidden = section.groupVisibility == .on
+            let members = section.visibilityMembers, wallet = self.wallet
+            let request = dataScope.invalidate()
+            isSavingPreference = true
+            defer { isSavingPreference = false }
+            pendingAccountInfoChainAssets = []
+            await interactor.changeGroup(hidden: hidden, chainAssets: members, wallet: wallet)
+            guard isCurrentSession, dataScope.isCurrent(request) else { return }
+            isSavingPreference = false
+            if !hidden { pendingAccountInfoChainAssets = members.map(\.chainAssetId) }
+            provideViewModel()
+            guard !hidden else { return }
+            do {
+                let infos = try await interactor.refreshAccountInfos(for: members, wallet: wallet)
+                guard isCurrentSession, dataScope.isCurrent(request) else { return }
+                for (key, info) in infos { if let info { accountInfos[key] = info } }
+            } catch {
+                guard isCurrentSession, dataScope.isCurrent(request) else { return }
+                router.present(error: error, from: view, locale: selectedLocale)
+            }
+            pendingAccountInfoChainAssets = []
             provideViewModel()
         }
     }

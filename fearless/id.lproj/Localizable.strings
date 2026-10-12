@@ -1340,3 +1340,9 @@ akan muncul di sini";
 "manage_assets.all" = "Semua";
 
 "manage_assets.reset_auto" = "Atur ulang ke otomatis";
+
+"manage_assets.mixed" = "Sebagian";
+
+"manage_assets.show_group" = "Tampilkan %@ di semua jaringan";
+
+"manage_assets.hide_group" = "Sembunyikan %@ di semua jaringan";

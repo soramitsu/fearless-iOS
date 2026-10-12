@@ -58,7 +58,7 @@ final class AssetManagementViewModelFactoryDefault: AssetManagementViewModelFact
         }
         let displayed = filterChainAssets(with: filter, chainAssets: candidates, wallet: wallet, search: search)
         let context = PortfolioVisibilityContext(wallet: wallet, accountInfos: accountInfos, networkFilter: filter, userDefaults: userDefaults)
-        let cells = displayed.map { chainAsset -> AssetManagementTableCellViewModel in
+        let cells = candidates.map { chainAsset -> AssetManagementTableCellViewModel in
             let input = context.input(for: chainAsset)
             let account = wallet.fetch(for: chainAsset.chain.accountRequest())
             let info = account.flatMap { accountInfos[chainAsset.uniqueKey(accountId: $0.accountId)] ?? nil }
@@ -83,7 +83,14 @@ final class AssetManagementViewModelFactoryDefault: AssetManagementViewModelFact
                 amount: value.amount, valueRole: value.role
             )
         }
-        let sections = groupedSections(cells: cells, wallet: wallet, locale: locale)
+        // Group actions retain the complete approved membership even when a search
+        // or visibility filter exposes only one child.
+        let displayedKeys = Set(displayed.map(\.assetKey))
+        let sections = groupedSections(cells: cells, wallet: wallet, locale: locale).compactMap { section -> AssetManagementTableSection? in
+            var section = section
+            section.cells = section.cells.filter { displayedKeys.contains($0.chainAsset.assetKey) }
+            return section.cells.isEmpty ? nil : section
+        }
         return AssetManagementViewModel(
             list: sections, filterButtonTitle: createFilterButtonTitle(filter: filter, chainAssets: candidates, locale: locale),
             addAssetButtonIsHidden: true, dispayedChainAssets: displayed,
@@ -171,7 +178,9 @@ final class AssetManagementViewModelFactoryDefault: AssetManagementViewModelFact
                 isAllDisabled: sorted.allSatisfy(\.hidden),
                 totalBalance: id.hasPrefix("asset:") || id.hasPrefix("group:") ? sorted.reduce(.zero) { $0 + $1.amount } : .zero,
                 totalFiatBalance: sorted.reduce(.zero) { $0 + $1.decimalPrice },
-                rank: sorted.compactMap { $0.chainAsset.chain.rank }.min() ?? .max, id: id
+                rank: sorted.compactMap { $0.chainAsset.chain.rank }.min() ?? .max, id: id,
+                visibilityMembers: sorted.map(\.chainAsset),
+                groupVisibility: sorted.allSatisfy(\.hidden) ? .off : (sorted.allSatisfy { !$0.hidden } ? .on : .mixed)
             )
         }.sorted {
             let leftTrailing = $0.id == "testnets" ? 2 : ($0.id == "unverified" ? 1 : 0)

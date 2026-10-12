@@ -125,6 +125,20 @@ final class ManageAssetsGroupingTests: XCTestCase {
         XCTAssertEqual(model.list.flatMap(\.cells).map { $0.chainAsset.assetKey }, [alpha.assetKey])
     }
 
+    func testGroupStateAndMembershipRemainCompleteAfterNetworkAndVisibilityFiltering() throws {
+        let assets = try usdt(), wallet = AccountGenerator.generateMetaAccount()
+        AssetVisibilityPreferenceStore.setPreference(.shown, walletId: wallet.metaId, assetKey: assets[0].assetKey)
+        defer { AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: assets[0].assetKey) }
+        let model = factory().buildViewModel(chainAssets: assets, accountInfos: [:], wallet: wallet, locale: Locale(identifier: "en"), filter: .chain(assets[0].chain.chainId), search: nil, pendingAccountInfoChainAssets: [])
+        let section = try XCTUnwrap(model.list.first)
+        XCTAssertEqual(section.cells.count, 1)
+        XCTAssertEqual(Set(section.visibilityMembers.map(\.assetKey)), Set(assets.map(\.assetKey)))
+        XCTAssertEqual(section.groupVisibility, .mixed)
+        XCTAssertEqual(model.filtered(by: .shown).list.first?.visibilityMembers.count, assets.count)
+        XCTAssertEqual(model.filtered(by: .shown).list.first?.groupVisibility, .mixed)
+        XCTAssertTrue(build(assets, wallet: AccountGenerator.generateMetaAccount()).list.allSatisfy { $0.groupVisibility == .off })
+    }
+
     func testVisibilityFiltersKeepAutomaticDistinctFromExplicitHiddenAndRetainExactRows() throws {
         let assets = try usdt(), wallet = AccountGenerator.generateMetaAccount()
         let model = build(assets, wallet: wallet)
@@ -156,7 +170,7 @@ final class ManageAssetsGroupingTests: XCTestCase {
         XCTAssertEqual(model.list.count, assets.count)
         XCTAssertTrue(model.list.allSatisfy { !$0.hasView })
         for locale in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
-            for suffix in ["reset_auto", "all", "auto", "auto_zero", "shown", "hidden", "testnets", "testnets_caption", "unverified", "unverified_caption"] {
+            for suffix in ["mixed", "show_group", "hide_group", "reset_auto", "all", "auto", "auto_zero", "shown", "hidden", "testnets", "testnets_caption", "unverified", "unverified_caption"] {
                 let key = "manage_assets." + suffix
                 XCTAssertNotEqual(PortfolioStrings.text(key, locale: Locale(identifier: locale)), key)
             }

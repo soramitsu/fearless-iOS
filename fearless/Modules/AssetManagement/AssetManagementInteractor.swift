@@ -99,6 +99,14 @@ extension AssetManagementInteractor: AssetManagementInteractorInput {
         )
     }
 
+    func changeGroup(hidden: Bool, chainAssets: [ChainAsset], wallet: MetaAccountModel) async {
+        var seen = Set<AssetKey>()
+        for asset in chainAssets where seen.insert(asset.assetKey).inserted {
+            guard selectionScope.isCurrent(selectionRequest) else { return }
+            _ = await updateVisibility(wallet: wallet, assetId: asset.identifier, chainAsset: asset, hidden: hidden)
+        }
+    }
+
     func resetToAutomatic(chainAsset: ChainAsset, wallet: MetaAccountModel) async {
         guard selectionScope.isCurrent(selectionRequest) else { return }
         AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: chainAsset.assetKey)

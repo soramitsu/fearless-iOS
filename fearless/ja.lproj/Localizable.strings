@@ -1387,3 +1387,9 @@
 "manage_assets.all" = "すべて";
 
 "manage_assets.reset_auto" = "自動に戻す";
+
+"manage_assets.mixed" = "一部表示";
+
+"manage_assets.show_group" = "すべてのネットワークで%@を表示";
+
+"manage_assets.hide_group" = "すべてのネットワークで%@を非表示";

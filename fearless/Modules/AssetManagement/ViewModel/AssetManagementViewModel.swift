@@ -38,6 +38,8 @@ struct AssetManagementTableSection {
     let totalFiatBalance: Decimal
     let rank: UInt16
     var id: String = ""
+    var visibilityMembers: [ChainAsset] = []
+    var groupVisibility: ManageGroupVisibility = .off
 }
 
 struct AssetManagementTableCellViewModel {
