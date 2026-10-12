@@ -329,16 +329,19 @@ final class SendConfirmNetworkView: UIView {
         let labels = UIStackView(arrangedSubviews: [titleLabel, nameLabel, testnetLabel])
         labels.axis = .vertical
         labels.spacing = 6
-        addSubview(labels)
-        addSubview(iconView)
-        labels.snp.makeConstraints { make in
-            make.leading.top.bottom.equalToSuperview()
-            make.trailing.equalTo(iconView.snp.leading).offset(-12)
+        let row = UIStackView(arrangedSubviews: [labels, iconView])
+        row.alignment = .top
+        row.spacing = 12
+        addSubview(row)
+        row.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
         }
         iconView.snp.makeConstraints { make in
-            make.top.trailing.equalToSuperview()
-            make.size.equalTo(28)
+            // UIStackView collapses a missing icon, returning its space to the network name.
+            make.width.equalTo(28).priority(999)
+            make.height.equalTo(28)
         }
+        iconView.isHidden = true
         [titleLabel, nameLabel, testnetLabel].forEach {
             $0.numberOfLines = 0
             $0.adjustsFontForContentSizeCategory = true
@@ -346,7 +349,7 @@ final class SendConfirmNetworkView: UIView {
         }
         // These app styles already use UIFontMetrics. Scaling them again raises
         // NSInvalidArgumentException on current UIKit.
-        titleLabel.font = .h5Title
+        titleLabel.font = .capsTitle
         nameLabel.font = .h5Title
         testnetLabel.font = .p2Paragraph
         titleLabel.textColor = R.color.colorStrokeGray()

@@ -53,7 +53,16 @@ final class WalletSendConfirmNetworkRowTests: XCTestCase {
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
         let name = "Very long network name that must remain fully visible · ERC-20"
-        layout.networkView.bind(name: name, isTestnet: true, icon: nil, locale: Locale(identifier: "en"))
+        layout.locale = Locale(identifier: "en")
+        layout.bind(confirmViewModel: WalletSendConfirmViewModel(
+            networkName: name, networkIsTestnet: true, networkIcon: nil,
+            amountAttributedString: NSAttributedString(string: "1 USDT"), amountString: "1 USDT",
+            senderNameString: "Test wallet", senderAddressString: "0x1111…1111",
+            receiverAddressString: "0x2222…2222", priceString: "$1.00",
+            feeAmountString: "0.001 ETH", feePriceString: "$0.10", tipRequired: false,
+            tipAmountString: "", tipPriceString: "", showWarning: false,
+            symbolViewModel: SymbolViewModel(symbolViewModel: nil, shadowColor: nil)
+        ))
         window.layoutIfNeeded()
         layout.layoutIfNeeded()
         layout.contentView.layoutIfNeeded()
@@ -62,6 +71,11 @@ final class WalletSendConfirmNetworkRowTests: XCTestCase {
         XCTAssertEqual(label.numberOfLines, 0)
         XCTAssertGreaterThan(label.bounds.height, label.font.lineHeight * 1.8)
         XCTAssertGreaterThan(label.bounds.width, 100)
+        XCTAssertEqual(label.bounds.width, layout.networkView.bounds.width, accuracy: 1)
+        XCTAssertLessThanOrEqual(
+            layout.networkView.titleLabel.bounds.height,
+            layout.networkView.titleLabel.font.lineHeight * 1.25
+        )
         let needed = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
         XCTAssertGreaterThanOrEqual(label.bounds.height + 1, needed.height)
         XCTAssertTrue(layout.networkView.accessibilityLabel?.contains(name) == true)
@@ -72,5 +86,22 @@ final class WalletSendConfirmNetworkRowTests: XCTestCase {
         attachment.name = "send-network-first-small-largest-text"
         attachment.lifetime = .keepAlways
         add(attachment)
+
+        // The first network detail may be taller than the viewport. Its warning still
+        // has to be reachable above the fixed confirmation button by ordinary scrolling.
+        let scrollView = layout.contentView.scrollView
+        let warningRect = layout.networkView.testnetLabel.convert(layout.networkView.testnetLabel.bounds, to: scrollView)
+        scrollView.scrollRectToVisible(warningRect, animated: false)
+        layout.layoutIfNeeded()
+        let visibleWarning = layout.networkView.testnetLabel.convert(layout.networkView.testnetLabel.bounds, to: layout)
+        XCTAssertGreaterThanOrEqual(visibleWarning.minY, layout.contentView.frame.minY)
+        XCTAssertLessThanOrEqual(visibleWarning.maxY, layout.confirmButton.frame.minY)
+        XCTAssertEqual(layout.confirmButton.imageWithTitleView?.title, "Confirm")
+        let scrolled = XCTAttachment(image: UIGraphicsImageRenderer(bounds: layout.bounds).image { _ in
+            layout.drawHierarchy(in: layout.bounds, afterScreenUpdates: true)
+        })
+        scrolled.name = "send-network-warning-small-largest-text-scrolled"
+        scrolled.lifetime = .keepAlways
+        add(scrolled)
     }
 }
