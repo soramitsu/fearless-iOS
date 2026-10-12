@@ -122,6 +122,59 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
 
     // MARK: - Presenter
 
+    @MainActor
+    func testConversionQuoteCannotReturnAfterSelectingAwayAndBack() async throws {
+        let chain = try XCTUnwrap(SendNetworkFixture.assets().first { $0.chain.name == "Ethereum" }?.chain)
+        let asset = ChainAsset(chain: chain, asset: AssetModel(id: "fixture-bokolo", name: "Fixture", symbol: "FIX", precision: 0, currencyId: BokoloConstants.bokoloCashAssetCurrencyId, isUtility: true, isNative: false))
+        let context = makePresenter(chainAsset: asset)
+        let started = expectation(description: "old conversion suspended")
+        var pending: CheckedContinuation<SwapValues?, Error>?
+        context.interactor.convertAction = {
+            try await withCheckedThrowingContinuation { pending = $0; started.fulfill() }
+        }
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 0)), for: asset)
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 1)))
+        await fulfillment(of: [started], timeout: 2)
+        context.presenter.assetSelection(didCompleteWith: ChainAsset(chain: Self.solanaChain, asset: Self.solAsset), contextTag: nil)
+        context.presenter.assetSelection(didCompleteWith: asset, contextTag: nil)
+        try XCTUnwrap(pending).resume(returning: SwapValues(dexId: 0, amount: "91", rewards: []))
+        let drained = expectation(description: "old conversion finished")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { drained.fulfill() }
+        await fulfillment(of: [drained], timeout: 2)
+        XCTAssertTrue(context.view.feeModels.compactMap { $0 }.isEmpty)
+    }
+
+    @MainActor
+    func testConversionQuoteOnlyPublishesLatestRequestEvenWhenFeeReturnsToOldValue() async throws {
+        let chain = try XCTUnwrap(SendNetworkFixture.assets().first { $0.chain.name == "Ethereum" }?.chain)
+        let asset = ChainAsset(chain: chain, asset: AssetModel(id: "fixture-bokolo", name: "Fixture", symbol: "FIX", precision: 0, currencyId: BokoloConstants.bokoloCashAssetCurrencyId, isUtility: true, isNative: false))
+        let context = makePresenter(chainAsset: asset)
+        var pending: [CheckedContinuation<SwapValues?, Error>] = []
+        var started = expectation(description: "first quote")
+        context.interactor.convertAction = {
+            try await withCheckedThrowingContinuation { pending.append($0); started.fulfill() }
+        }
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 0)), for: asset)
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 1)))
+        await fulfillment(of: [started], timeout: 2)
+        started = expectation(description: "second quote")
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 2)))
+        await fulfillment(of: [started], timeout: 2)
+        started = expectation(description: "third quote with original fee")
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 1)))
+        await fulfillment(of: [started], timeout: 2)
+        XCTAssertEqual(pending.count, 3)
+        pending[2].resume(returning: SwapValues(dexId: 0, amount: "3", rewards: []))
+        pending[0].resume(returning: SwapValues(dexId: 0, amount: "91", rewards: []))
+        pending[1].resume(returning: SwapValues(dexId: 0, amount: "92", rewards: []))
+        let drained = expectation(description: "quotes finished")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { drained.fulfill() }
+        await fulfillment(of: [drained], timeout: 2)
+        let delivered = context.view.feeModels.compactMap { $0 }
+        XCTAssertEqual(delivered.count, 1)
+        XCTAssertTrue(delivered.first?.amount.contains("3") == true)
+    }
+
     func testPresenter_whenBitcoinPaused_thenShowsSheetWithReceiveAction() throws {
         let context = makePresenter(chainAsset: ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset))
 
@@ -695,6 +748,7 @@ private final class SendInteractorOutputSpy: SendInteractorOutput {
 
 private final class SendInteractorStub: SendInteractorInput {
     let dependencyContainer: SendDepencyContainer
+    var convertAction: (() async throws -> SwapValues?)?
     private(set) var updatedChainAssets: [ChainAsset] = []
 
     init(container: SendDepencyContainer) {
@@ -738,7 +792,7 @@ private final class SendInteractorStub: SendInteractorInput {
     func didReceive(xorlessTransfer _: XorlessTransfer) {}
 
     func convert(chainAsset _: ChainAsset, toChainAsset _: ChainAsset, amount _: BigUInt) async throws -> SwapValues? {
-        nil
+        try await convertAction?()
     }
 
     func provideConstants(for _: ChainAsset) {}
@@ -818,6 +872,7 @@ private struct SendViewModelFactoryStub: SendViewModelFactoryProtocol {
 }
 
 private final class SendViewStub: UIViewController, SendViewInput {
+    private(set) var feeModels: [BalanceViewModelProtocol?] = []
     private(set) var amountInputs: [IAmountInputViewModel] = []
     private(set) var sendAllStates: [Bool] = []
     /// Error messages reach the screen as a sheet presented on the view itself.
@@ -843,7 +898,7 @@ private final class SendViewStub: UIViewController, SendViewInput {
     func didReceive(assetBalanceViewModel _: AssetBalanceViewModelProtocol?) {}
     func didReceive(amountInputViewModel: IAmountInputViewModel?) { if let amountInputViewModel { amountInputs.append(amountInputViewModel) } }
     func didReceive(selectNetworkViewModel _: SelectNetworkViewModel) {}
-    func didReceive(feeViewModel _: BalanceViewModelProtocol?) {}
+    func didReceive(feeViewModel: BalanceViewModelProtocol?) { feeModels.append(feeViewModel) }
     func didReceive(tipViewModel _: TipViewModel?) {}
     func didReceive(scamInfo _: ScamInfo?) {}
     func didStartFeeCalculation() {}
