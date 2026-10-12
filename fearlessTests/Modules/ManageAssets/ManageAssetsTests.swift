@@ -312,8 +312,9 @@ final class ManageAssetsTests: XCTestCase {
             attachment.lifetime = .keepAlways
             add(attachment)
             if #available(iOS 17.0, *) {
-                window.traitOverrides.preferredContentSizeCategory = .large
+                header.traitOverrides.preferredContentSizeCategory = .large
                 header.updateTraitsIfNeeded()
+                XCTAssertEqual(header.traitCollection.preferredContentSizeCategory, .large)
                 header.layoutIfNeeded()
                 header.frame.size.height = header.contentView.systemLayoutSizeFitting(CGSize(width: 320, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
                 header.setNeedsLayout()
