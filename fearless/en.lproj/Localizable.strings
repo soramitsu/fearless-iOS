@@ -1386,3 +1386,13 @@ belongs to the right network";
 "portfolio.collapse" = "Collapse";
 "portfolio.hide_group" = "Hide %@?";
 "portfolio.choose_network" = "Choose a network";
+
+// Manage assets visibility and separate network sections.
+"manage_assets.auto" = "Auto";
+"manage_assets.auto_zero" = "Auto · no balance";
+"manage_assets.shown" = "Shown";
+"manage_assets.hidden" = "Hidden";
+"manage_assets.testnets" = "Testnets";
+"manage_assets.testnets_caption" = "Test tokens have no value and are excluded from totals.";
+"manage_assets.unverified" = "Unverified";
+"manage_assets.unverified_caption" = "Unverified tokens may be unsafe. They are excluded from totals.";

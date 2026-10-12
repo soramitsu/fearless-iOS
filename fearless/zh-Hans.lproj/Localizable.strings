@@ -1337,3 +1337,13 @@
 "portfolio.collapse" = "收起";
 "portfolio.hide_group" = "隐藏 %@？";
 "portfolio.choose_network" = "选择网络";
+
+// Manage assets visibility and separate network sections.
+"manage_assets.auto" = "自动";
+"manage_assets.auto_zero" = "自动 · 无余额";
+"manage_assets.shown" = "已显示";
+"manage_assets.hidden" = "已隐藏";
+"manage_assets.testnets" = "测试网络";
+"manage_assets.testnets_caption" = "测试代币没有价值，不计入总额。";
+"manage_assets.unverified" = "未验证";
+"manage_assets.unverified_caption" = "未验证的代币可能不安全，不计入总额。";

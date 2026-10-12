@@ -1338,3 +1338,13 @@ ait olduğundan emin olun.";
 "portfolio.collapse" = "Daralt";
 "portfolio.hide_group" = "%@ gizlensin mi?";
 "portfolio.choose_network" = "Bir ağ seçin";
+
+// Manage assets visibility and separate network sections.
+"manage_assets.auto" = "Otomatik";
+"manage_assets.auto_zero" = "Otomatik · bakiye yok";
+"manage_assets.shown" = "Gösteriliyor";
+"manage_assets.hidden" = "Gizli";
+"manage_assets.testnets" = "Test ağları";
+"manage_assets.testnets_caption" = "Test tokenlerinin değeri yoktur ve toplamlara dahil edilmez.";
+"manage_assets.unverified" = "Doğrulanmamış";
+"manage_assets.unverified_caption" = "Doğrulanmamış tokenler güvensiz olabilir. Toplamlara dahil edilmez.";
