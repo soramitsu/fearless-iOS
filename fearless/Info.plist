@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>FWRestyleAccountCreate</key>
+	<string>$(FW_RESTYLE_ACCOUNT_CREATE)</string>
 	<key>FWRestyleWalletEntry</key>
 	<string>$(FW_RESTYLE_WALLET_ENTRY)</string>
 	<key>FWRestyleWelcome</key>
