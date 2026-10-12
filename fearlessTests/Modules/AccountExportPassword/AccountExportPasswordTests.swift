@@ -237,6 +237,13 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
         for (index, eye) in eyes.enumerated() {
             await activate(eye, in: window)
             XCTAssertFalse(fields[index].textField.isSecureTextEntry)
+            await reveal(fields[index].textField, in: window)
+            XCTAssertTrue(isVisible(fields[index].textField))
+            XCTAssertGreaterThan(
+                fields[index].textField.textColor?.resolvedColor(with: controller.traitCollection).cgColor.alpha ?? 0,
+                0
+            )
+            capture(window, name: "revealed-public-fixture-\(index)")
             XCTAssertEqual(fields[index].text, "public-fixture")
             await activate(eye, in: window)
             XCTAssertTrue(fields[index].textField.isSecureTextEntry)
@@ -314,6 +321,7 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
         XCTAssertEqual(editor.text, oldModels[0])
         let action = try actionButton(controller)
         await reveal(action, in: window)
+        await settleKeyboardScroll(editor: action, window: window, bottom: 340)
         capture(window, name: "live-ja-AX5-keyboard-action")
         XCTAssertLessThanOrEqual(
             action.convert(action.bounds, to: window).maxY,
@@ -388,6 +396,14 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
         await activate(action, in: window)
         XCTAssertLessThanOrEqual(action.convert(action.bounds, to: window).maxY, 340.5)
         XCTAssertEqual(presenter.proceeds, 1)
+        let eyes = descendants(controller.view).compactMap { $0 as? RoundedButton }
+            .sorted { $0.convert($0.bounds, to: controller.view).minY < $1.convert($1.bounds, to: controller.view).minY
+            }
+        await activate(try XCTUnwrap(eyes.last), in: window)
+        XCTAssertFalse(editor.isSecureTextEntry)
+        XCTAssertEqual(editor.text, sample)
+        await reveal(editor, in: window)
+        capture(window, name: "live-confirmation-revealed-public-fixture")
     }
 
     private func fontWeight(_ font: UIFont) -> CGFloat {
@@ -463,7 +479,7 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
         return view.superview.map { isVisible($0) } ?? true
     }
 
-    private func settleKeyboardScroll(editor: UITextField, window: UIWindow, bottom: CGFloat) async {
+    private func settleKeyboardScroll(editor: UIView, window: UIWindow, bottom: CGFloat) async {
         guard let scroll = descendants(window).compactMap({ $0 as? UIScrollView }).first else { return }
         var previous = scroll.contentOffset
         var stable = 0
