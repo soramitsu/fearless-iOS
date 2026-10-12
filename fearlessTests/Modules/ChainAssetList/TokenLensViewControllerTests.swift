@@ -242,8 +242,8 @@ final class TokenLensViewControllerTests: XCTestCase {
     }
 
     func testPortfolioStringsResolveEveryShippedLocale() {
-        let keys = ["lens.tokens", "lens.networks", "network_count", "price_unavailable", "partial_value", "custom_order", "popular_tokens", "zero_tokens", "expand", "collapse", "hide_group", "choose_network"]
-        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
+        let keys = ["lens.tokens", "lens.networks", "network_count", "price_unavailable", "partial_value", "custom_order", "popular_tokens", "zero_tokens", "expand", "collapse", "hide_group", "choose_network", "empty_ready", "empty_fund", "buy", "buy_unavailable", "funding_unavailable", "empty_networks"]
+        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt", "pt-PT", "tr", "vi"] {
             for suffix in keys {
                 let key = "portfolio." + suffix
                 let value = PortfolioStrings.text(key, locale: Locale(identifier: language))
@@ -322,6 +322,14 @@ final class TokenLensViewControllerTests: XCTestCase {
                 controller.didReceive(viewModel: model)
                 XCTAssertFalse(card.buyButton.isEnabled)
                 XCTAssertFalse(card.unavailableLabel.isHidden)
+                controller.view.layoutIfNeeded()
+                table.scrollRectToVisible(card.unavailableLabel.convert(card.unavailableLabel.bounds, to: table), animated: false)
+                controller.view.layoutIfNeeded()
+                XCTAssertGreaterThanOrEqual(card.unavailableLabel.bounds.height + 1, card.unavailableLabel.sizeThatFits(CGSize(width: card.unavailableLabel.bounds.width, height: .greatestFiniteMagnitude)).height)
+                let unavailable = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) })
+                unavailable.name = "empty-wallet-buy-unavailable-320x568-\(localeId)-\(category.rawValue)"
+                unavailable.lifetime = .keepAlways
+                add(unavailable)
                 card.buyButton.sendActions(for: .touchUpInside)
                 XCTAssertEqual(output.fundingActions.count, 2)
             }
@@ -389,6 +397,14 @@ final class TokenLensViewControllerTests: XCTestCase {
                 capture.name = "funding-picker-320x568-\(localeId)-\(category.rawValue)"
                 capture.lifetime = .keepAlways
                 add(capture)
+                for index in 0..<2 {
+                    picker.tableView.scrollToRow(at: IndexPath(row: index, section: 0), at: .middle, animated: false)
+                    picker.view.layoutIfNeeded()
+                    let cell = try XCTUnwrap(picker.tableView.cellForRow(at: IndexPath(row: index, section: 0)))
+                    let point = cell.convert(CGPoint(x: cell.bounds.midX, y: cell.bounds.midY), to: window)
+                    let hit = try XCTUnwrap(window.hitTest(point, with: nil))
+                    XCTAssertTrue(hit === cell || hit.isDescendant(of: cell), "The floating search control must not cover a row action")
+                }
                 picker.tableView(picker.tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
                 for _ in 0..<200 where !selected { try await Task.sleep(nanoseconds: 10_000_000) }
                 XCTAssertTrue(selected)

@@ -1376,3 +1376,5 @@ pertence à rede certa";
 "portfolio.buy" = "Comprar";
 "portfolio.buy_unavailable" = "A compra não está disponível para estas redes. Você pode receber tokens por transferência.";
 "portfolio.funding_unavailable" = "Adicione uma conta em uma rede compatível para receber tokens. A compra não está disponível aqui.";
+
+"portfolio.empty_networks" = "Redes populares · ainda sem saldo";

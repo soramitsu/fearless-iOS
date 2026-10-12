@@ -1366,3 +1366,5 @@
 "portfolio.buy" = "购买";
 "portfolio.buy_unavailable" = "这些网络暂不支持购买。您可以通过转账接收代币。";
 "portfolio.funding_unavailable" = "请添加受支持网络的账户以接收代币。此处暂不支持购买。";
+
+"portfolio.empty_networks" = "热门网络 · 暂无余额";
