@@ -22,8 +22,10 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                 input.setNeedsLayout()
                 input.layoutIfNeeded()
                 XCTAssertGreaterThanOrEqual(target.bounds.height, 44)
-                XCTAssertEqual(field.accessibilityFrame,
-                    UIAccessibility.convertToScreenCoordinates(target.bounds, in: target))
+                XCTAssertEqual(
+                    field.accessibilityFrame,
+                    UIAccessibility.convertToScreenCoordinates(target.bounds, in: target)
+                )
                 for point in [CGPoint(x: 24, y: 2), CGPoint(x: 24, y: target.bounds.maxY - 2)] {
                     XCTAssertNotNil(target.hitTest(point, with: nil))
                 }
@@ -31,8 +33,10 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                 controller.view.bounds.origin.y = 24
                 input.setNeedsLayout()
                 input.layoutIfNeeded()
-                XCTAssertEqual(field.accessibilityFrame,
-                    UIAccessibility.convertToScreenCoordinates(target.bounds, in: target))
+                XCTAssertEqual(
+                    field.accessibilityFrame,
+                    UIAccessibility.convertToScreenCoordinates(target.bounds, in: target)
+                )
             }
         }
     }
@@ -128,8 +132,10 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                     controller.view = host
                     withVisibleFixture(controller, category: category) {
                         XCTAssertGreaterThanOrEqual(search.textField.bounds.height, 44)
-                        XCTAssertGreaterThanOrEqual(search.textField.bounds.height + 1,
-                            search.textField.font?.lineHeight ?? 0)
+                        XCTAssertGreaterThanOrEqual(
+                            search.textField.bounds.height + 1,
+                            search.textField.font?.lineHeight ?? 0
+                        )
                         XCTAssertTrue(host.bounds.contains(search.convert(search.bounds, to: host)))
                     }
                 }
@@ -151,8 +157,10 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                     let input = view.searchTextField.textField
                     XCTAssertGreaterThanOrEqual(input.bounds.height, 44)
                     XCTAssertGreaterThanOrEqual(input.bounds.height + 1, input.font?.lineHeight ?? 0)
-                    XCTAssertEqual(input.font?.pointSize,
-                        UIFont.preferredFont(forTextStyle: .body, compatibleWith: view.traitCollection).pointSize)
+                    XCTAssertEqual(
+                        input.font?.pointSize,
+                        UIFont.preferredFont(forTextStyle: .body, compatibleWith: view.traitCollection).pointSize
+                    )
                     XCTAssertEqual(input.placeholder, "Search")
                     XCTAssertEqual(input.accessibilityLabel, "Search")
                     input.placeholder = "Search networks"
@@ -162,11 +170,31 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                     XCTAssertEqual(input.accessibilityLabel, "Find assets")
                     input.accessibilityLabel = nil
                     input.placeholder = "Search"
-                    XCTAssertGreaterThanOrEqual(view.manageAssetStubLabel.bounds.height + 1,
-                        view.manageAssetStubLabel.sizeThatFits(CGSize(width: view.manageAssetStubLabel.bounds.width,
-                            height: .greatestFiniteMagnitude)).height)
+                    XCTAssertGreaterThanOrEqual(
+                        view.manageAssetStubLabel.bounds.height + 1,
+                        view.manageAssetStubLabel.sizeThatFits(CGSize(
+                            width: view.manageAssetStubLabel.bounds.width,
+                            height: .greatestFiniteMagnitude
+                        )).height
+                    )
                     XCTAssertFalse(input.leftView is UIControl)
                     XCTAssertEqual(input.leftView?.isAccessibilityElement, false)
+                    for filter in ManageAssetsFilter.allCases {
+                        view.setVisibilityFilter(filter)
+                        let selected = view.visibilityFilterButtons.filter { $0.1.isSelected }
+                        XCTAssertEqual(selected.map { $0.0 }, [filter])
+                        XCTAssertTrue(selected[0].1.accessibilityTraits.contains(.selected))
+                    }
+                    for (_, button) in view.visibilityFilterButtons {
+                        XCTAssertGreaterThanOrEqual(button.bounds.width, 44)
+                        XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
+                        XCTAssertFalse(button.currentTitle?.isEmpty ?? true)
+                        XCTAssertGreaterThanOrEqual(button.bounds.height + 1, button.titleLabel?.font.lineHeight ?? 0)
+                    }
+                    view.setVisibilityFilter(.hidden)
+                    if category.isAccessibilityCategory {
+                        XCTAssertGreaterThan(view.visibilityFilterScrollView.contentSize.width, view.visibilityFilterScrollView.bounds.width)
+                    }
                     attachFixture(view, name: "manage-assets-search-320pt-\(category.rawValue)")
                     XCTAssertTrue(input.becomeFirstResponder())
                     input.text = "Bitcoin"
@@ -191,16 +219,21 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
             withVisibleFixture(controller, category: category) {
                 cell.frame = CGRect(x: 0, y: 0, width: 320, height: 55)
                 cell.layoutIfNeeded()
-                let size = cell.contentView.systemLayoutSizeFitting(CGSize(width: 320, height: 0),
-                    withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+                let size = cell.contentView.systemLayoutSizeFitting(
+                    CGSize(width: 320, height: 0),
+                    withHorizontalFittingPriority: .required,
+                    verticalFittingPriority: .fittingSizeLevel
+                )
                 XCTAssertGreaterThan(size.height, 55)
                 cell.frame.size.height = size.height
                 cell.setNeedsLayout()
                 cell.layoutIfNeeded()
                 for label in [cell.symbolLabel, cell.chainNameLabel, cell.balanceLabel, cell.fiatBalanceLabel] {
                     XCTAssertGreaterThan(label.bounds.width, 100)
-                    XCTAssertGreaterThanOrEqual(label.bounds.height + 1,
-                        label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height)
+                    XCTAssertGreaterThanOrEqual(
+                        label.bounds.height + 1,
+                        label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height
+                    )
                     XCTAssertTrue(cell.contentView.bounds.contains(label.convert(label.bounds, to: cell.contentView)))
                 }
                 attachFixture(cell, name: "manage-assets-row-320pt-maximum-text")
@@ -210,15 +243,20 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                 controller.view.addSubview(header)
                 header.frame = CGRect(x: 0, y: 0, width: 320, height: 55)
                 header.layoutIfNeeded()
-                let headerSize = header.contentView.systemLayoutSizeFitting(CGSize(width: 320, height: 0),
-                    withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+                let headerSize = header.contentView.systemLayoutSizeFitting(
+                    CGSize(width: 320, height: 0),
+                    withHorizontalFittingPriority: .required,
+                    verticalFittingPriority: .fittingSizeLevel
+                )
                 header.frame.size.height = headerSize.height
                 header.setNeedsLayout()
                 header.layoutIfNeeded()
                 XCTAssertGreaterThan(headerSize.height, 55)
                 for label in [header.symbolLabel, header.countLabel] {
-                    XCTAssertGreaterThanOrEqual(label.bounds.height + 1,
-                        label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height)
+                    XCTAssertGreaterThanOrEqual(
+                        label.bounds.height + 1,
+                        label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height
+                    )
                     XCTAssertLessThanOrEqual(label.frame.maxX, header.imageView.frame.minX)
                 }
                 attachFixture(header, name: "manage-assets-group-320pt-maximum-text")
@@ -240,8 +278,10 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                         let backFrame = view.backButton.convert(view.backButton.bounds, to: view)
                         let titleFrame = view.titleLabel.convert(view.titleLabel.bounds, to: view)
                         XCTAssertLessThanOrEqual(backFrame.maxX + 8, titleFrame.minX)
-                        XCTAssertGreaterThanOrEqual(view.titleLabel.bounds.height + 1,
-                            view.titleLabel.sizeThatFits(CGSize(width: view.titleLabel.bounds.width, height: .greatestFiniteMagnitude)).height)
+                        XCTAssertGreaterThanOrEqual(
+                            view.titleLabel.bounds.height + 1,
+                            view.titleLabel.sizeThatFits(CGSize(width: view.titleLabel.bounds.width, height: .greatestFiniteMagnitude)).height
+                        )
                     }
                 }
             }
@@ -260,8 +300,10 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                 for button in [view.doneButton, view.filterNetworksButton] as [UIControl] {
                     XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
                     for label in descendants(in: button).compactMap({ $0 as? UILabel }) {
-                        XCTAssertGreaterThanOrEqual(label.bounds.height + 1,
-                            label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height)
+                        XCTAssertGreaterThanOrEqual(
+                            label.bounds.height + 1,
+                            label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height
+                        )
                         XCTAssertLessThanOrEqual(label.convert(label.bounds, to: view).maxY, view.searchTextField.frame.minY)
                     }
                 }
@@ -368,8 +410,11 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                     let networkFrame = view.selectNetworkButton.convert(view.selectNetworkButton.bounds, to: view)
                     XCTAssertLessThanOrEqual(walletFrame.maxY, networkFrame.minY)
                     let pageContainer = view.pageViewController.view.superview!
-                    XCTAssertGreaterThanOrEqual(pageContainer.bounds.height, 200,
-                        "The wallet header must leave a usable asset viewport at maximum text size")
+                    XCTAssertGreaterThanOrEqual(
+                        pageContainer.bounds.height,
+                        200,
+                        "The wallet header must leave a usable asset viewport at maximum text size"
+                    )
                     if category.isAccessibilityCategory {
                         XCTAssertGreaterThan(view.headerScrollView.contentSize.height, view.headerScrollView.bounds.height)
                         view.headerScrollView.setContentOffset(CGPoint(
@@ -378,8 +423,10 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                         view.layoutIfNeeded()
                         let scoreFrame = view.accountScoreView.convert(view.accountScoreView.bounds, to: view)
                         XCTAssertLessThanOrEqual(scoreFrame.maxY, pageContainer.frame.minY)
-                        XCTAssertGreaterThanOrEqual(view.accountScoreView.starView.bounds.height,
-                            view.accountScoreView.starView.settings.textFont.lineHeight)
+                        XCTAssertGreaterThanOrEqual(
+                            view.accountScoreView.starView.bounds.height,
+                            view.accountScoreView.starView.settings.textFont.lineHeight
+                        )
                         for layer in view.accountScoreView.starView.layer.sublayers ?? [] {
                             XCTAssertGreaterThanOrEqual(layer.frame.minY, 0)
                             XCTAssertLessThanOrEqual(layer.frame.maxY, view.accountScoreView.starView.bounds.height)
@@ -406,8 +453,10 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
         UITraitCollection(preferredContentSizeCategory: .large).performAsCurrent { standard = UIFont.p1Paragraph.pointSize }
         UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge).performAsCurrent { accessible = UIFont.p1Paragraph.pointSize }
         XCTAssertGreaterThan(accessible, standard)
-        XCTAssertEqual(UIFont.systemFont(ofSize: 14).dynamicSize(fromSize: 14, figmaScreenHeight: 2000).pointSize,
-                       UIFont.systemFont(ofSize: 14).dynamicSize(fromSize: 14, figmaScreenHeight: 400).pointSize)
+        XCTAssertEqual(
+            UIFont.systemFont(ofSize: 14).dynamicSize(fromSize: 14, figmaScreenHeight: 2000).pointSize,
+            UIFont.systemFont(ofSize: 14).dynamicSize(fromSize: 14, figmaScreenHeight: 400).pointSize
+        )
     }
 
     func testSegmentedControlCanLayoutBeforeConfigurationAndUsesLocalBounds() {
@@ -425,9 +474,15 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
         var actions: [String] = []
         let category = UIContentSizeCategory.accessibilityExtraExtraExtraLarge
         UITraitCollection(preferredContentSizeCategory: category).performAsCurrent {
-            let controller = FeatureUnavailableViewController(title: "Swap", message: "Choose a supported network to continue.", icon: UIImage(systemName: "arrow.triangle.2.circlepath"),
-                actionTitle: "Choose network", action: { _ in actions.append("network") },
-                secondaryActionTitle: "Manage wallets", secondaryAction: { _ in actions.append("wallets") })
+            let controller = FeatureUnavailableViewController(
+                title: "Swap",
+                message: "Choose a supported network to continue.",
+                icon: UIImage(systemName: "arrow.triangle.2.circlepath"),
+                actionTitle: "Choose network",
+                action: { _ in actions.append("network") },
+                secondaryActionTitle: "Manage wallets",
+                secondaryAction: { _ in actions.append("wallets") }
+            )
             withVisibleFixture(controller, category: category) {
                 let buttons = descendants(in: controller.view).compactMap { $0 as? UIButton }
                 XCTAssertEqual(buttons.count, 2)

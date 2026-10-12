@@ -95,6 +95,32 @@ final class ManageAssetsTests: XCTestCase {
         f.presenter.doneButtonDidTapped()
     }
 
+    @MainActor func testHiddenFilterIgnoresNetworkScopeAndNewFilterInvalidatesOldRows() async throws {
+        let f = try await fixture()
+        let hidden = try XCTUnwrap(f.interactor.assets.last)
+        let other = try XCTUnwrap(f.interactor.assets.first)
+        AssetVisibilityPreferenceStore.setPreference(.hidden, walletId: f.wallet.metaId, assetKey: hidden.assetKey)
+        defer { AssetVisibilityPreferenceStore.setPreference(.auto, walletId: f.wallet.metaId, assetKey: hidden.assetKey) }
+        f.presenter.did(select: .chain(other.chain.chainId), contextTag: nil)
+        await settle { f.view.models.last?.networkFilter?.identifier == other.chain.chainId }
+        let previous = try XCTUnwrap(f.view.models.last)
+        f.presenter.didSelectVisibilityFilter(.hidden)
+        await settle { f.view.models.last?.visibilityFilter == .hidden }
+        XCTAssertEqual(f.view.models.last?.dispayedChainAssets.map(\.assetKey), [hidden.assetKey])
+        f.presenter.didSelectRow(at: IndexPath(row: 0, section: 0), viewModel: previous)
+        await drain()
+        XCTAssertTrue(f.interactor.changes.isEmpty)
+        f.presenter.didSelectVisibilityFilter(.auto)
+        await settle { f.view.models.last?.visibilityFilter == .auto }
+        XCTAssertTrue(f.view.models.last?.list.flatMap(\.cells).allSatisfy { $0.preference == .auto } == true)
+        XCTAssertEqual(f.view.models.last?.networkFilter?.identifier, other.chain.chainId)
+        f.presenter.doneButtonDidTapped()
+        let count = f.view.models.count
+        f.presenter.didSelectVisibilityFilter(.all)
+        await drain()
+        XCTAssertEqual(f.view.models.count, count)
+    }
+
     @MainActor func testDismissBeforeInitialDataPreventsLatePresentation() async throws {
         let wallet = AccountGenerator.generateMetaAccount()
         let interactor = ManageInteractorStub()
@@ -144,6 +170,10 @@ final class ManageAssetsTests: XCTestCase {
         window.makeKeyAndVisible()
         defer { window.isHidden = true; window.rootViewController = nil }
         controller.view.frame = window.bounds
+        // Keep the first row below the scene's system scroll-edge region. The
+        // production table sits below Manage's own header; this bare fixture does not.
+        controller.tableView.contentInset.top = 80
+        controller.tableView.setContentOffset(CGPoint(x: 0, y: -80), animated: false)
         controller.tableView.layoutIfNeeded()
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
         let cell = try XCTUnwrap(controller.tableView.cellForRow(at: IndexPath(row: 0, section: 0)) as? AssetManagementTableCell)

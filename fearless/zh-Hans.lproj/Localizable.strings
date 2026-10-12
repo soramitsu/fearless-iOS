@@ -1347,3 +1347,5 @@
 "manage_assets.testnets_caption" = "测试代币没有价值，不计入总额。";
 "manage_assets.unverified" = "未验证";
 "manage_assets.unverified_caption" = "未验证的代币可能不安全，不计入总额。";
+
+"manage_assets.all" = "全部";

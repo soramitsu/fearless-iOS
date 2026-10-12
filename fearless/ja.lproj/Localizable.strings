@@ -1383,3 +1383,5 @@
 "manage_assets.testnets_caption" = "テスト用トークンに価値はなく、合計には含まれません。";
 "manage_assets.unverified" = "未検証";
 "manage_assets.unverified_caption" = "未検証のトークンは安全でない可能性があります。合計には含まれません。";
+
+"manage_assets.all" = "すべて";

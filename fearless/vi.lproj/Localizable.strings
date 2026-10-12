@@ -1350,3 +1350,5 @@ thuộc đúng mạng";
 "manage_assets.testnets_caption" = "Token thử nghiệm không có giá trị và không được tính vào tổng.";
 "manage_assets.unverified" = "Chưa xác minh";
 "manage_assets.unverified_caption" = "Token chưa xác minh có thể không an toàn. Chúng không được tính vào tổng.";
+
+"manage_assets.all" = "Tất cả";

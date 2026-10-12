@@ -1391,3 +1391,5 @@ Euro cash";
 "manage_assets.testnets_caption" = "Тестовые токены не имеют стоимости и не учитываются в общей сумме.";
 "manage_assets.unverified" = "Непроверенные";
 "manage_assets.unverified_caption" = "Непроверенные токены могут быть небезопасны. Они не учитываются в общей сумме.";
+
+"manage_assets.all" = "Все";

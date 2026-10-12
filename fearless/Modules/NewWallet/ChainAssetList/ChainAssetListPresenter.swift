@@ -499,7 +499,8 @@ extension ChainAssetListPresenter: ChainAssetListViewOutput {
         router.showManageAsset(
             from: view,
             wallet: wallet,
-            filter: networkFilter
+            filter: networkFilter,
+            visibilityFilter: .all
         )
     }
 
@@ -509,7 +510,8 @@ extension ChainAssetListPresenter: ChainAssetListViewOutput {
         router.showManageAsset(
             from: view,
             wallet: wallet,
-            filter: .all
+            filter: .all,
+            visibilityFilter: .hidden
         )
     }
 
@@ -519,7 +521,8 @@ extension ChainAssetListPresenter: ChainAssetListViewOutput {
         router.showManageAsset(
             from: view,
             wallet: wallet,
-            filter: .all
+            filter: .all,
+            visibilityFilter: .all
         )
     }
 
@@ -527,7 +530,8 @@ extension ChainAssetListPresenter: ChainAssetListViewOutput {
         router.showManageAsset(
             from: view,
             wallet: wallet,
-            filter: .all
+            filter: .all,
+            visibilityFilter: .hidden
         )
     }
 

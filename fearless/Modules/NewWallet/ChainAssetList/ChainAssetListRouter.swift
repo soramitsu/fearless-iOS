@@ -119,9 +119,10 @@ final class ChainAssetListRouter: ChainAssetListRouterInput {
     func showManageAsset(
         from view: ControllerBackedProtocol?,
         wallet: MetaAccountModel,
-        filter: NetworkManagmentFilter?
+        filter: NetworkManagmentFilter?,
+        visibilityFilter: ManageAssetsFilter
     ) {
-        let module = AssetManagementAssembly.configureModule(networkFilter: filter, wallet: wallet)
+        let module = AssetManagementAssembly.configureModule(networkFilter: filter, wallet: wallet, visibilityFilter: visibilityFilter)
 
         guard let controller = module?.view.controller else {
             return

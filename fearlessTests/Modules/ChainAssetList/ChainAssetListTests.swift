@@ -450,6 +450,7 @@ final class ChainAssetListTests: XCTestCase {
         presenter.didTapKeepHiddenFunds(assetKeys: [chainAsset.assetKey])
 
         XCTAssertEqual(router.manageAssetFilters, ["all", "all", "all"])
+        XCTAssertEqual(router.manageVisibilityFilters, [.hidden, .all, .hidden])
         XCTAssertTrue(
             AssetVisibilityPreferenceStore.reviewedHiddenFunds(walletId: walletId).contains(chainAsset.assetKey)
         )
@@ -2645,13 +2646,16 @@ private final class ChainAssetListRouterSpy: ChainAssetListRouterInput {
     }
 
     private(set) var manageAssetFilters: [String?] = []
+    private(set) var manageVisibilityFilters: [ManageAssetsFilter] = []
 
     func showManageAsset(
         from _: ControllerBackedProtocol?,
         wallet _: MetaAccountModel,
-        filter: NetworkManagmentFilter?
+        filter: NetworkManagmentFilter?,
+        visibilityFilter: ManageAssetsFilter
     ) {
         manageAssetFilters.append(filter?.identifier)
+        manageVisibilityFilters.append(visibilityFilter)
     }
 
     func showIssueNotification(
