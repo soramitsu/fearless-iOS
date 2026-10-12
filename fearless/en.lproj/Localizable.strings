@@ -1400,3 +1400,9 @@ belongs to the right network";
 "manage_assets.all" = "All";
 
 "manage_assets.reset_auto" = "Reset to automatic";
+
+"manage_assets.mixed" = "Mixed";
+
+"manage_assets.show_group" = "Show %@ on all networks";
+
+"manage_assets.hide_group" = "Hide %@ on all networks";

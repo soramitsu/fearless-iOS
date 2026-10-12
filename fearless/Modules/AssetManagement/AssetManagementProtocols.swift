@@ -1,3 +1,5 @@
+enum ManageGroupVisibility { case on, off, mixed }
+
 enum ManageAssetsFilter: String, CaseIterable {
     case all, shown, hidden, auto
 

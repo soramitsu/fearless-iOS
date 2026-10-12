@@ -12,6 +12,7 @@ protocol AssetManagementViewOutput: AnyObject {
     func didTap(on section: Int, viewModel: AssetManagementViewModel)
     func didPullToRefresh()
     func didSelectVisibilityFilter(_ filter: ManageAssetsFilter)
+    func didToggleGroup(on section: Int, viewModel: AssetManagementViewModel)
     func didResetToAutomatic(at indexPath: IndexPath, viewModel: AssetManagementViewModel)
 }
 
@@ -230,7 +231,11 @@ extension AssetManagementViewController: UITableViewDelegate {
             return UIView()
         }
         let view: AssetManagementTableHeaderView = tableView.dequeueReusableHeaderFooterView()
-        view.bind(viewModel: section)
+        view.bind(viewModel: section, locale: selectedLocale)
+        if let model = viewModel {
+            view.onToggleVisibility = { [weak self] in self?.output.didToggleGroup(on: model.list.firstIndex(where: { $0.id == section.id }) ?? -1, viewModel: model) }
+            view.onToggleExpansion = { [weak self] in self?.output.didTap(on: model.list.firstIndex(where: { $0.id == section.id }) ?? -1, viewModel: model) }
+        }
 
         return view
     }
@@ -252,6 +257,7 @@ extension AssetManagementViewController: UITableViewDelegate {
             target: self,
             action: #selector(handleTap(sender:))
         )
+        tapGesture.delegate = self
         tapGesture.numberOfTapsRequired = 1
         tapGesture.numberOfTouchesRequired = 1
         view.addGestureRecognizer(tapGesture)
@@ -290,5 +296,16 @@ extension AssetManagementViewController: EmptyStateDelegate {
     var shouldDisplayEmptyState: Bool {
         guard let viewModel = viewModel else { return false }
         return viewModel.list.isEmpty
+    }
+}
+
+extension AssetManagementViewController: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        var target = touch.view
+        while let view = target {
+            if view is UIControl { return false }
+            target = view.superview
+        }
+        return true
     }
 }

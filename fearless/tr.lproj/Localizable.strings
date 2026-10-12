@@ -1352,3 +1352,9 @@ ait olduğundan emin olun.";
 "manage_assets.all" = "Tümü";
 
 "manage_assets.reset_auto" = "Otomatiğe sıfırla";
+
+"manage_assets.mixed" = "Karma";
+
+"manage_assets.show_group" = "%@ tüm ağlarda göster";
+
+"manage_assets.hide_group" = "%@ tüm ağlarda gizle";

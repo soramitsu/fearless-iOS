@@ -60,6 +60,117 @@ final class ManageAssetsTests: XCTestCase {
         f.presenter.doneButtonDidTapped()
     }
 
+    @MainActor func testGroupMixedActionChangesEveryExactMemberAndRejectsStaleHeader() async throws {
+        let f = try await fixture()
+        defer { for asset in f.interactor.assets { AssetVisibilityPreferenceStore.setPreference(.auto, walletId: f.wallet.metaId, assetKey: asset.assetKey) } }
+        let asset = try XCTUnwrap(f.interactor.assets.first)
+        AssetVisibilityPreferenceStore.setPreference(.shown, walletId: f.wallet.metaId, assetKey: asset.assetKey)
+        f.presenter.didSelectVisibilityFilter(.shown)
+        await settle { f.view.models.last?.visibilityFilter == .shown }
+        let mixed = try XCTUnwrap(f.view.models.last)
+        XCTAssertEqual(mixed.list[0].cells.count, 1)
+        XCTAssertEqual(mixed.list[0].groupVisibility, .mixed)
+        f.presenter.didToggleGroup(on: 0, viewModel: mixed)
+        await settle { f.interactor.changes.count == f.interactor.assets.count && f.view.models.last?.list[0].groupVisibility == .on && f.view.models.last?.list[0].cells.allSatisfy { !$0.isLoadingBalance } == true }
+        XCTAssertEqual(Set(f.interactor.changes.map { $0.1.assetKey }), Set(f.interactor.assets.map(\.assetKey)))
+        XCTAssertTrue(f.interactor.changes.allSatisfy { !$0.0 })
+        f.presenter.didToggleGroup(on: 0, viewModel: mixed)
+        await drain()
+        XCTAssertEqual(f.interactor.changes.count, f.interactor.assets.count)
+        let shown = try XCTUnwrap(f.view.models.last)
+        f.presenter.didToggleGroup(on: 0, viewModel: shown)
+        await settle { f.view.models.last?.list.isEmpty == true }
+        XCTAssertTrue(f.interactor.assets.allSatisfy { AssetVisibilityPreferenceStore.preference(walletId: f.wallet.metaId, assetKey: $0.assetKey) == .hidden })
+        f.presenter.didChangeSelectedWallet()
+        f.presenter.didToggleGroup(on: 0, viewModel: shown)
+        await drain()
+        XCTAssertEqual(f.interactor.changes.count, f.interactor.assets.count * 2)
+    }
+
+    @MainActor func testGroupHeaderMixedAccessibilityAndControlTapDoesNotExpand() throws {
+        let f = AssetManagementViewModelFactoryDefault(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
+        let model = f.buildViewModel(chainAssets: try SendNetworkFixture.assets(), accountInfos: [:], wallet: AccountGenerator.generateMetaAccount(), locale: Locale(identifier: "en"), filter: nil, search: nil, pendingAccountInfoChainAssets: [])
+        var section = try XCTUnwrap(model.list.first { $0.id == "group:usdt" })
+        let header = AssetManagementTableHeaderView(reuseIdentifier: nil)
+        var visibilityActions = 0, expansionActions = 0
+        header.onToggleVisibility = { visibilityActions += 1 }
+        header.onToggleExpansion = { expansionActions += 1 }
+        for (state, caption) in [(ManageGroupVisibility.on, "Shown"), (.off, "Hidden"), (.mixed, "Mixed")] {
+            section.groupVisibility = state
+            header.bind(viewModel: section, locale: Locale(identifier: "en"))
+            XCTAssertFalse(header.visibilityButton.isHidden)
+            XCTAssertNotNil(header.visibilityButton.currentImage)
+            XCTAssertEqual(header.visibilityButton.accessibilityValue, caption)
+            XCTAssertTrue(header.visibilityButton.accessibilityLabel?.contains("all networks") == true)
+            header.visibilityButton.sendActions(for: .touchUpInside)
+            XCTAssertTrue(header.textContainer.accessibilityActivate())
+        }
+        XCTAssertEqual(visibilityActions, 3)
+        XCTAssertEqual(expansionActions, 3)
+        let controller = AssetManagementViewController(output: ManageOutputSpy(), localizationManager: LocalizationManager.shared)
+        XCTAssertFalse(controller.gestureRecognizer(UITapGestureRecognizer(), shouldReceive: ManageTouch(target: header.visibilityButton.imageView ?? header.visibilityButton)))
+        XCTAssertTrue(controller.gestureRecognizer(UITapGestureRecognizer(), shouldReceive: ManageTouch(target: header.symbolLabel)))
+        header.prepareForReuse()
+        header.visibilityButton.sendActions(for: .touchUpInside)
+        XCTAssertFalse(header.textContainer.accessibilityActivate())
+        XCTAssertEqual(visibilityActions, 3)
+    }
+
+    @MainActor func testGroupHeaderControlsAndFullCaptionFitCompactMaximumText() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let factory = AssetManagementViewModelFactoryDefault(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
+        let model = factory.buildViewModel(chainAssets: try SendNetworkFixture.assets(), accountInfos: [:], wallet: AccountGenerator.generateMetaAccount(), locale: Locale(identifier: "en"), filter: nil, search: nil, pendingAccountInfoChainAssets: [])
+        var section = try XCTUnwrap(model.list.first { $0.id == "group:usdt" })
+        section.groupVisibility = .mixed
+        let category = UIContentSizeCategory.accessibilityExtraExtraExtraLarge
+        UITraitCollection(preferredContentSizeCategory: category).performAsCurrent {
+            let header = AssetManagementTableHeaderView(reuseIdentifier: nil)
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(x: 0, y: 0, width: 320, height: 640)
+            window.overrideUserInterfaceStyle = .dark
+            if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+            let host = UIViewController()
+            host.view.addSubview(header)
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true; window.rootViewController = nil }
+            header.bind(viewModel: section, locale: Locale(identifier: "en"))
+            header.frame = CGRect(x: 0, y: 80, width: 320, height: 55)
+            header.layoutIfNeeded()
+            header.frame.size.height = header.contentView.systemLayoutSizeFitting(CGSize(width: 320, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+            header.setNeedsLayout()
+            header.layoutIfNeeded()
+            for label in [header.symbolLabel, header.countLabel] {
+                XCTAssertGreaterThanOrEqual(label.bounds.height + 1, label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height)
+                XCTAssertTrue(header.bounds.contains(label.convert(label.bounds, to: header)))
+            }
+            XCTAssertEqual(header.visibilityButton.bounds.width, 44, accuracy: 1)
+            XCTAssertGreaterThanOrEqual(header.visibilityButton.bounds.height, 44)
+            XCTAssertTrue(header.bounds.contains(header.visibilityButton.convert(header.visibilityButton.bounds, to: header)))
+            XCTAssertTrue(header.bounds.contains(header.imageView.convert(header.imageView.bounds, to: header)))
+            XCTAssertEqual(header.textContainer.accessibilityValue, "Collapsed")
+            let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: header.bounds).image { _ in header.drawHierarchy(in: header.bounds, afterScreenUpdates: true) })
+            attachment.name = "manage-group-mixed-320pt-maximum-text"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+    }
+
+    func testGroupInteractorDeduplicatesExactPreferencesAndRejectsOldWallet() async throws {
+        let wallet = AccountGenerator.generateMetaAccount(), assets = try SendNetworkFixture.assets()
+        let first = try XCTUnwrap(assets.first), second = try XCTUnwrap(assets.last)
+        let events = ManageEventStub()
+        let interactor = AssetManagementInteractor(chainAssetFetching: ManageAssetsFetcherStub(), accountInfoFetchingProvider: ManageCacheStub(), eventCenter: events, accountInfoRemoteService: ManageRemoteStub())
+        defer { for asset in [first, second] { AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: asset.assetKey) } }
+        await interactor.changeGroup(hidden: true, chainAssets: [first, first, second], wallet: wallet)
+        XCTAssertEqual(events.notifications, 2)
+        for asset in [first, second] { XCTAssertEqual(AssetVisibilityPreferenceStore.preference(walletId: wallet.metaId, assetKey: asset.assetKey), .hidden) }
+        interactor.processSelectedAccountChanged(event: SelectedAccountChanged(account: AccountGenerator.generateMetaAccount()))
+        await interactor.changeGroup(hidden: false, chainAssets: [first, second], wallet: wallet)
+        XCTAssertEqual(events.notifications, 2)
+        for asset in [first, second] { XCTAssertEqual(AssetVisibilityPreferenceStore.preference(walletId: wallet.metaId, assetKey: asset.assetKey), .hidden) }
+    }
+
     @MainActor func testNewestRefreshWinsAndSelectedWalletChangeDropsLateRefresh() async throws {
         let f = try await fixture()
         var pending: [CheckedContinuation<[ChainAssetKey: AccountInfo?], Error>] = []
@@ -339,6 +450,10 @@ private final class ManageInteractorStub: AssetManagementInteractorInput {
         return wallet
     }
 
+    func changeGroup(hidden: Bool, chainAssets: [ChainAsset], wallet: MetaAccountModel) async {
+        for asset in chainAssets { _ = await change(hidden: hidden, chainAsset: asset, wallet: wallet) }
+    }
+
     var resets: [AssetKey] = []
     func resetToAutomatic(chainAsset: ChainAsset, wallet: MetaAccountModel) async {
         resets.append(chainAsset.assetKey)
@@ -440,5 +555,12 @@ private final class ManageOutputSpy: AssetManagementViewOutput {
     func didTap(on _: Int, viewModel _: AssetManagementViewModel) {}
     func didPullToRefresh() {}
     func didSelectVisibilityFilter(_: ManageAssetsFilter) {}
+    func didToggleGroup(on _: Int, viewModel _: AssetManagementViewModel) {}
     func didResetToAutomatic(at indexPath: IndexPath, viewModel: AssetManagementViewModel) { reset?(indexPath, viewModel) }
+}
+
+private final class ManageTouch: UITouch {
+    private let target: UIView
+    init(target: UIView) { self.target = target; super.init() }
+    override var view: UIView? { target }
 }

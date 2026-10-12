@@ -18,13 +18,18 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
         return label
     }()
 
-    let textContainer = UIFactory.default.createVerticalStackView()
+    let textContainer = AssetManagementHeaderTextView()
 
     let imageView: UIImageView = {
         let imageView = UIImageView()
         imageView.contentMode = .center
         return imageView
     }()
+
+    let visibilityButton = UIButton(type: .custom)
+    private let controls = UIStackView()
+    var onToggleVisibility: (() -> Void)?
+    var onToggleExpansion: (() -> Void)?
 
     var viewModel: AssetManagementTableSection?
     private var bindingId = UUID()
@@ -34,7 +39,14 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
         backgroundView = UIView(frame: bounds)
         backgroundView?.backgroundColor = R.color.colorBlack19()
 
+        visibilityButton.isHidden = true
         setupLayout()
+        textContainer.onActivate = { [weak self] in
+            guard let action = self?.onToggleExpansion else { return false }
+            action()
+            return true
+        }
+        visibilityButton.addAction(UIAction { [weak self] _ in self?.onToggleVisibility?() }, for: .touchUpInside)
     }
 
     @available(*, unavailable)
@@ -49,9 +61,13 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
         assetImageView.highlightedImage = nil
         viewModel?.assetImage?.cancel(on: assetImageView)
         viewModel = nil
+        onToggleVisibility = nil
+        onToggleExpansion = nil
+        textContainer.accessibilityLabel = nil
+        textContainer.accessibilityValue = nil
     }
 
-    func bind(viewModel: AssetManagementTableSection) {
+    func bind(viewModel: AssetManagementTableSection, locale: Locale = .current) {
         self.viewModel?.assetImage?.cancel(on: assetImageView)
         bindingId = UUID()
         let binding = bindingId
@@ -72,6 +88,24 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
                 self?.assetImageView.isHighlighted = viewModel.isAllDisabled
             }
         )
+        visibilityButton.isHidden = !viewModel.id.hasPrefix("group:")
+        let isOn = viewModel.groupVisibility == .on
+        let icon: String
+        let valueKey: String
+        switch viewModel.groupVisibility {
+        case .on: icon = "checkmark.circle.fill"; valueKey = "manage_assets.shown"
+        case .off: icon = "circle"; valueKey = "manage_assets.hidden"
+        case .mixed: icon = "minus.circle.fill"; valueKey = "manage_assets.mixed"
+        }
+        visibilityButton.setImage(UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 24)), for: .normal)
+        visibilityButton.tintColor = viewModel.groupVisibility == .off ? R.color.colorStrokeGray() : R.color.colorPink()
+        visibilityButton.accessibilityLabel = String(format: PortfolioStrings.text(isOn ? "manage_assets.hide_group" : "manage_assets.show_group", locale: locale), locale: locale, viewModel.assetName ?? "")
+        visibilityButton.accessibilityValue = PortfolioStrings.text(valueKey, locale: locale)
+        visibilityButton.accessibilityTraits = isOn ? [.button, .selected] : [.button]
+        textContainer.isAccessibilityElement = true
+        textContainer.accessibilityTraits = [.button]
+        textContainer.accessibilityLabel = [viewModel.assetName, viewModel.assetCount].compactMap { $0 }.joined(separator: " · ")
+        textContainer.accessibilityValue = PortfolioStrings.text(viewModel.isExpanded ? "ux.expanded" : "ux.collapsed", locale: locale)
         symbolLabel.text = viewModel.assetName
         countLabel.text = viewModel.assetCount
         imageView.image = viewModel.isExpanded ? R.image.iconArrowUp() : R.image.iconSmallArrowDown()
@@ -85,12 +119,13 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
             label.adjustsFontForContentSizeCategory = true
             label.setContentCompressionResistancePriority(.required, for: .vertical)
         }
+        textContainer.axis = .vertical
         textContainer.distribution = .fill
         textContainer.spacing = 2
         [
             assetImageView,
             textContainer,
-            imageView
+            controls
         ].forEach { contentView.addSubview($0) }
 
         [
@@ -110,11 +145,22 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
             make.height.greaterThanOrEqualTo(39)
         }
 
-        imageView.snp.makeConstraints { make in
+        controls.axis = .horizontal
+        controls.alignment = .center
+        controls.spacing = 8
+        controls.addArrangedSubview(visibilityButton)
+        controls.addArrangedSubview(imageView)
+        visibilityButton.snp.makeConstraints { $0.width.equalTo(44).priority(999); $0.height.equalTo(44) }
+        imageView.snp.makeConstraints { $0.size.equalTo(16) }
+        controls.snp.makeConstraints { make in
             make.leading.equalTo(textContainer.snp.trailing).offset(12)
             make.trailing.equalToSuperview().inset(16)
             make.centerY.equalToSuperview()
-            make.size.equalTo(16)
         }
     }
+}
+
+final class AssetManagementHeaderTextView: UIStackView {
+    var onActivate: (() -> Bool)?
+    override func accessibilityActivate() -> Bool { onActivate?() ?? false }
 }

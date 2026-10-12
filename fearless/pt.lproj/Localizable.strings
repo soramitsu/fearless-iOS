@@ -1361,3 +1361,9 @@ pertence à rede certa";
 "manage_assets.all" = "Todos";
 
 "manage_assets.reset_auto" = "Repor automático";
+
+"manage_assets.mixed" = "Misto";
+
+"manage_assets.show_group" = "Mostrar %@ em todas as redes";
+
+"manage_assets.hide_group" = "Ocultar %@ em todas as redes";

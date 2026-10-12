@@ -1351,3 +1351,9 @@
 "manage_assets.all" = "全部";
 
 "manage_assets.reset_auto" = "恢复自动";
+
+"manage_assets.mixed" = "部分显示";
+
+"manage_assets.show_group" = "在所有网络显示%@";
+
+"manage_assets.hide_group" = "在所有网络隐藏%@";

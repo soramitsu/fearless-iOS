@@ -1354,3 +1354,9 @@ thuộc đúng mạng";
 "manage_assets.all" = "Tất cả";
 
 "manage_assets.reset_auto" = "Đặt lại về tự động";
+
+"manage_assets.mixed" = "Một phần";
+
+"manage_assets.show_group" = "Hiển thị %@ trên tất cả mạng";
+
+"manage_assets.hide_group" = "Ẩn %@ trên tất cả mạng";
