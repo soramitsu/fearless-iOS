@@ -156,6 +156,7 @@ final class ManageAssetsTests: XCTestCase {
         XCTAssertGreaterThan(cell.bounds.height, 55)
         XCTAssertEqual(cell.contentView.bounds.width, cell.bounds.width, accuracy: 1)
         XCTAssertTrue(cell.bounds.contains(cell.switchView.convert(cell.switchView.bounds, to: cell)))
+        XCTAssertGreaterThanOrEqual(cell.switchView.bounds.width, cell.switchView.intrinsicContentSize.width)
         XCTAssertFalse(cell.switchView.isOn)
         XCTAssertFalse(cell.balanceTextsContainer.isHidden)
         XCTAssertEqual(cell.preferenceLabel.text, "Hidden · 非表示")
