@@ -96,6 +96,9 @@ final class AssetManagementViewLayout: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        // The table is nested in container, so its width is not settled by the
+        // root view's layout pass alone (including the first on-screen pass).
+        container.layoutIfNeeded()
         if tableView.bounds.width > 0, headerNeedsSizing || headerWidth != tableView.bounds.width || headerCategory != traitCollection.preferredContentSizeCategory {
             headerNeedsSizing = false
             headerWidth = tableView.bounds.width
