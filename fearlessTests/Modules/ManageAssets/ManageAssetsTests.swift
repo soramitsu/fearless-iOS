@@ -94,6 +94,15 @@ final class ManageAssetsTests: XCTestCase {
                 XCTAssertFalse(controller.rootView.emptyResultsLabel.isHidden)
                 XCTAssertTrue(controller.rootView.tableView.isUserInteractionEnabled)
                 XCTAssertTrue(controller.rootView.headerStack.isDescendant(of: controller.rootView.tableView))
+                if #available(iOS 17.0, *), category == .large {
+                    let originalHeight = controller.rootView.headerStack.bounds.height
+                    controller.rootView.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+                    controller.rootView.updateTraitsIfNeeded()
+                    controller.rootView.setNeedsLayout()
+                    controller.rootView.layoutIfNeeded()
+                    XCTAssertGreaterThan(controller.rootView.headerStack.bounds.height, originalHeight)
+                    XCTAssertTrue(controller.rootView.headerStack.bounds.contains(controller.rootView.emptyResultsLabel.convert(controller.rootView.emptyResultsLabel.bounds, to: controller.rootView.headerStack)))
+                }
             }
         }
     }

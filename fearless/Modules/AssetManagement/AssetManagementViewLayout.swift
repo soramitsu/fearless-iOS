@@ -77,6 +77,7 @@ final class AssetManagementViewLayout: UIView {
     private var pendingVisibleFilter: ManageAssetsFilter?
     private var headerNeedsSizing = true
     private var headerWidth: CGFloat = 0
+    private var headerCategory: UIContentSizeCategory?
 
     func setVisibilityFilter(_ filter: ManageAssetsFilter) {
         pendingVisibleFilter = filter
@@ -93,9 +94,10 @@ final class AssetManagementViewLayout: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if tableView.bounds.width > 0, headerNeedsSizing || headerWidth != tableView.bounds.width {
+        if tableView.bounds.width > 0, headerNeedsSizing || headerWidth != tableView.bounds.width || headerCategory != traitCollection.preferredContentSizeCategory {
             headerNeedsSizing = false
             headerWidth = tableView.bounds.width
+            headerCategory = traitCollection.preferredContentSizeCategory
             tableView.setAndLayoutTableHeaderView(header: headerStack)
         }
         guard let filter = pendingVisibleFilter,
