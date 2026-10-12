@@ -16,6 +16,7 @@ actor AssetManagementInteractor {
     private let accountInfoFetchingProvider: AccountInfoFetchingProtocol
     private let eventCenter: EventCenterProtocol
     private let accountInfoRemoteService: AccountInfoRemoteService
+    private let selectedWalletSettings: PersistentValueSettings<MetaAccountModel>
     private nonisolated let selectionScope = PortfolioCallbackScope()
     private let selectionRequest: UUID
 
@@ -23,12 +24,14 @@ actor AssetManagementInteractor {
         chainAssetFetching: ChainAssetFetchingProtocol,
         accountInfoFetchingProvider: AccountInfoFetchingProtocol,
         eventCenter: EventCenterProtocol,
-        accountInfoRemoteService: AccountInfoRemoteService
+        accountInfoRemoteService: AccountInfoRemoteService,
+        selectedWalletSettings: PersistentValueSettings<MetaAccountModel> = SelectedWalletSettings.shared
     ) {
         self.chainAssetFetching = chainAssetFetching
         self.accountInfoFetchingProvider = accountInfoFetchingProvider
         self.eventCenter = eventCenter
         self.accountInfoRemoteService = accountInfoRemoteService
+        self.selectedWalletSettings = selectedWalletSettings
         selectionRequest = selectionScope.snapshot()
 
         self.eventCenter.add(observer: self)
@@ -111,6 +114,23 @@ extension AssetManagementInteractor: AssetManagementInteractorInput {
         guard selectionScope.isCurrent(selectionRequest) else { return }
         AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: chainAsset.assetKey)
         eventCenter.notify(with: AssetVisibilityPreferenceChangedEvent(walletId: wallet.metaId, assetKey: chainAsset.assetKey, preference: .auto))
+    }
+
+    func resetOrder(wallet: MetaAccountModel) async throws -> MetaAccountModel {
+        guard selectionScope.isCurrent(selectionRequest), wallet.assetKeysOrder != nil else { throw CancellationError() }
+        let scope = selectionScope, request = selectionRequest
+        let saved: MetaAccountModel = try await withCheckedThrowingContinuation { continuation in
+            let accepted = selectedWalletSettings.save(
+                value: wallet.replacingAssetKeysOrder(nil),
+                ifCurrentValueSatisfies: { $0 == wallet && scope.isCurrent(request) },
+                runningCompletionIn: nil,
+                completionClosure: { continuation.resume(with: $0) }
+            )
+            if !accepted { continuation.resume(throwing: CancellationError()) }
+        }
+        guard selectionScope.isCurrent(selectionRequest), selectedWalletSettings.value == saved else { throw CancellationError() }
+        eventCenter.notify(with: MetaAccountModelChangedEvent(account: saved))
+        return saved
     }
 
     func setup(with output: AssetManagementInteractorOutput) async {

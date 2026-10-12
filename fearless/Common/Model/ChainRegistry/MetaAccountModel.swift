@@ -190,7 +190,7 @@ extension MetaAccountModel {
         )
     }
 
-    func replacingAssetKeysOrder(_ newAssetKeysOrder: [String]) -> MetaAccountModel {
+    func replacingAssetKeysOrder(_ newAssetKeysOrder: [String]?) -> MetaAccountModel {
         MetaAccountModel(
             metaId: metaId,
             name: name,

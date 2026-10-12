@@ -1360,3 +1360,6 @@ thuộc đúng mạng";
 "manage_assets.show_group" = "Hiển thị %@ trên tất cả mạng";
 
 "manage_assets.hide_group" = "Ẩn %@ trên tất cả mạng";
+
+"manage_assets.reset_order" = "Đặt lại thứ tự";
+"manage_assets.reset_order_message" = "Khôi phục thứ tự tài sản mặc định cho ví này? Lựa chọn hiển thị tài sản của bạn sẽ được giữ nguyên.";

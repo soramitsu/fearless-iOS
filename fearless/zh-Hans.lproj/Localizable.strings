@@ -1357,3 +1357,6 @@
 "manage_assets.show_group" = "在所有网络显示%@";
 
 "manage_assets.hide_group" = "在所有网络隐藏%@";
+
+"manage_assets.reset_order" = "重置排序";
+"manage_assets.reset_order_message" = "恢复此钱包的默认资产排序？资产显示设置将保持不变。";

@@ -7,6 +7,162 @@ import BigInt
 @testable import fearless
 
 final class ManageAssetsTests: XCTestCase {
+    @MainActor func testResetOrderActionFitsShippedLocalesAndDispatchesOnlyWhenAvailable() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let wallet = AccountGenerator.generateMetaAccount().replacingAssetKeysOrder(["custom"])
+        let assets = try SendNetworkFixture.assets()
+        let factory = AssetManagementViewModelFactoryDefault(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
+        for localeId in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let locale = Locale(identifier: localeId)
+                let window = UIWindow(windowScene: scene)
+                window.frame = CGRect(x: 0, y: 0, width: 320, height: 720)
+                window.overrideUserInterfaceStyle = .dark
+                if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+                let output = ManageOutputSpy()
+                var taps = 0
+                output.resetOrder = { taps += 1 }
+                let controller = AssetManagementViewController(output: output, localizationManager: LocalizationManager.shared)
+                window.rootViewController = controller
+                window.makeKeyAndVisible()
+                defer { window.isHidden = true; window.rootViewController = nil }
+                controller.rootView.locale = locale
+                var model = factory.buildViewModel(chainAssets: assets, accountInfos: [:], wallet: wallet, locale: locale, filter: nil, search: nil, pendingAccountInfoChainAssets: [])
+                controller.didReceive(viewModel: model)
+                controller.view.layoutIfNeeded()
+                let button = controller.rootView.resetOrderButton
+                let scroll = controller.rootView.visibilityFilterScrollView
+                scroll.scrollRectToVisible(button.convert(button.bounds, to: scroll), animated: false)
+                controller.view.layoutIfNeeded()
+                XCTAssertFalse(button.isHidden)
+                XCTAssertGreaterThanOrEqual(button.bounds.width, 44)
+                XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
+                XCTAssertLessThanOrEqual(button.bounds.width, scroll.bounds.width + 1)
+                XCTAssertTrue(scroll.bounds.insetBy(dx: -1, dy: -1).contains(button.convert(button.bounds, to: scroll)))
+                let label = try XCTUnwrap(button.titleLabel)
+                XCTAssertGreaterThanOrEqual(label.bounds.height + 1, label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height)
+                XCTAssertTrue(button.bounds.contains(label.convert(label.bounds, to: button)))
+                XCTAssertNotNil(button.hitTest(CGPoint(x: button.bounds.midX, y: button.bounds.midY), with: nil))
+                button.sendActions(for: .touchUpInside)
+                XCTAssertEqual(taps, 1)
+                if category.isAccessibilityCategory, ["en", "ru", "ja"].contains(localeId) {
+                    let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: controller.view.bounds).image { _ in controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true) })
+                    attachment.name = "manage-reset-order-320pt-maximum-text-" + localeId
+                    attachment.lifetime = .keepAlways
+                    add(attachment)
+                }
+                model.canResetOrder = false
+                controller.didReceive(viewModel: model)
+                XCTAssertTrue(button.isHidden)
+            }
+        }
+    }
+
+    @MainActor func testResetOrderRequiresConfirmationAndHidesActionAfterSuccess() async throws {
+        let f = try await fixture(wallet: AccountGenerator.generateMetaAccount().replacingAssetKeysOrder(["custom"]))
+        XCTAssertEqual(f.view.models.last?.canResetOrder, true)
+        f.presenter.didTapResetOrder()
+        await settle { f.router.sheet != nil }
+        XCTAssertEqual(f.interactor.orderResets, 0)
+        let sheet = try XCTUnwrap(f.router.sheet)
+        XCTAssertEqual(sheet.actions.count, 1)
+        XCTAssertNotNil(sheet.closeAction)
+        sheet.actions.first?.handler?()
+        sheet.actions.first?.handler?()
+        await settle { f.view.models.last?.canResetOrder == false }
+        XCTAssertEqual(f.interactor.orderResets, 1)
+        f.router.sheet = nil
+        f.presenter.didTapResetOrder()
+        await drain()
+        XCTAssertNil(f.router.sheet)
+    }
+
+    @MainActor func testResetOrderConfirmationRejectsNewMetadataAndWalletSession() async throws {
+        for switchWallet in [false, true] {
+            let f = try await fixture(wallet: AccountGenerator.generateMetaAccount().replacingAssetKeysOrder(["custom"]))
+            f.presenter.didTapResetOrder()
+            await settle { f.router.sheet != nil }
+            if switchWallet { f.presenter.didChangeSelectedWallet() }
+            else { f.presenter.didReceiveUpdated(wallet: f.wallet.replacingName("Changed after confirmation opened")) }
+            await drain()
+            f.router.sheet?.actions.first?.handler?()
+            await drain()
+            XCTAssertEqual(f.interactor.orderResets, 0)
+        }
+    }
+
+    @MainActor func testResetOrderFailureKeepsCustomOrderAndReportsError() async throws {
+        let f = try await fixture(wallet: AccountGenerator.generateMetaAccount().replacingAssetKeysOrder(["custom"]))
+        f.interactor.orderResetError = ManageTestFailure.unavailable
+        f.presenter.didTapResetOrder()
+        await settle { f.router.sheet != nil }
+        f.router.sheet?.actions.first?.handler?()
+        await settle { f.router.errors == 1 }
+        XCTAssertEqual(f.view.models.last?.canResetOrder, true)
+    }
+
+    func testResetOrderPersistsOnlyOrderAndPreservesVisibilityAcrossReopen() async throws {
+        let facade = UserDataStorageTestFacade(), queue = OperationQueue()
+        let settings = SelectedWalletSettings(storageFacade: facade, operationQueue: queue)
+        let wallet = AccountGenerator.generateMetaAccount(generatingChainAccounts: 2).replacingAssetKeysOrder(["second", "first"])
+        let _: MetaAccountModel = try await withCheckedThrowingContinuation { continuation in
+            settings.save(value: wallet, runningCompletionIn: nil) { continuation.resume(with: $0) }
+        }
+        let asset = try XCTUnwrap(try SendNetworkFixture.assets().first)
+        AssetVisibilityPreferenceStore.setPreference(.hidden, walletId: wallet.metaId, assetKey: asset.assetKey)
+        defer { AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: asset.assetKey) }
+        let events = ManageEventStub()
+        let interactor = AssetManagementInteractor(chainAssetFetching: ManageAssetsFetcherStub(), accountInfoFetchingProvider: ManageCacheStub(), eventCenter: events, accountInfoRemoteService: ManageRemoteStub(), selectedWalletSettings: settings)
+        let updated = try await interactor.resetOrder(wallet: wallet)
+        XCTAssertNil(updated.assetKeysOrder)
+        var before = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(wallet)) as? [String: Any])
+        var after = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(updated)) as? [String: Any])
+        before.removeValue(forKey: "assetKeysOrder")
+        after.removeValue(forKey: "assetKeysOrder")
+        XCTAssertTrue(NSDictionary(dictionary: before).isEqual(to: after))
+        XCTAssertEqual(events.notifications, 1)
+        XCTAssertEqual(AssetVisibilityPreferenceStore.preference(walletId: wallet.metaId, assetKey: asset.assetKey), .hidden)
+        let reopened = SelectedWalletSettings(storageFacade: facade, operationQueue: queue)
+        let persisted: MetaAccountModel? = try await withCheckedThrowingContinuation { continuation in
+            reopened.setup(runningCompletionIn: nil) { continuation.resume(with: $0) }
+        }
+        XCTAssertEqual(persisted, updated)
+    }
+
+    func testResetOrderConditionalSaveRejectsChangedSnapshotAndOldSession() async throws {
+        let settings = ManageWalletSettingsStub(storageFacade: UserDataStorageTestFacade())
+        let wallet = AccountGenerator.generateMetaAccount().replacingAssetKeysOrder(["custom"])
+        let changed = wallet.replacingName("New metadata")
+        settings.applySetupResult(.success(changed))
+        let events = ManageEventStub()
+        let interactor = AssetManagementInteractor(chainAssetFetching: ManageAssetsFetcherStub(), accountInfoFetchingProvider: ManageCacheStub(), eventCenter: events, accountInfoRemoteService: ManageRemoteStub(), selectedWalletSettings: settings)
+        do { _ = try await interactor.resetOrder(wallet: wallet); XCTFail("Stale metadata must not overwrite the wallet") } catch { XCTAssertTrue(error is CancellationError) }
+        XCTAssertEqual(settings.value, changed)
+        settings.applySetupResult(.success(wallet))
+        interactor.processSelectedAccountChanged(event: SelectedAccountChanged(account: wallet))
+        do { _ = try await interactor.resetOrder(wallet: wallet); XCTFail("A → B → A must not revive a stale action") } catch { XCTAssertTrue(error is CancellationError) }
+        XCTAssertEqual(settings.value, wallet)
+        XCTAssertEqual(settings.saveCount, 0)
+        XCTAssertEqual(events.notifications, 0)
+    }
+
+    func testResetOrderSaveFailureRollsBackAndCanRetry() async throws {
+        let settings = ManageWalletSettingsStub(storageFacade: UserDataStorageTestFacade())
+        let wallet = AccountGenerator.generateMetaAccount().replacingAssetKeysOrder(["custom"])
+        settings.applySetupResult(.success(wallet))
+        settings.fail = true
+        let events = ManageEventStub()
+        let interactor = AssetManagementInteractor(chainAssetFetching: ManageAssetsFetcherStub(), accountInfoFetchingProvider: ManageCacheStub(), eventCenter: events, accountInfoRemoteService: ManageRemoteStub(), selectedWalletSettings: settings)
+        do { _ = try await interactor.resetOrder(wallet: wallet); XCTFail("Expected persistence failure") } catch { XCTAssertTrue(error is ManageTestFailure) }
+        XCTAssertEqual(settings.value, wallet)
+        XCTAssertEqual(events.notifications, 0)
+        settings.fail = false
+        let saved = try await interactor.resetOrder(wallet: wallet)
+        XCTAssertNil(saved.assetKeysOrder)
+        XCTAssertEqual(events.notifications, 1)
+        XCTAssertEqual(settings.saveCount, 2)
+    }
+
     @MainActor func testCurrentRowsWriteExplicitPreferencesAndRejectStaleRows() async throws {
         let f = try await fixture()
         let initial = try XCTUnwrap(f.view.models.last)
@@ -423,8 +579,8 @@ final class ManageAssetsTests: XCTestCase {
         do { _ = try await interactor.refreshAccountInfos(for: [asset], wallet: wallet); XCTFail("An old scan must not revive after selection changes") } catch { XCTAssertTrue(error is CancellationError) }
     }
 
-    @MainActor private func fixture() async throws -> (presenter: AssetManagementPresenter, interactor: ManageInteractorStub, view: ManageViewStub, router: ManageRouterStub, wallet: MetaAccountModel) {
-        let wallet = AccountGenerator.generateMetaAccount(), interactor = ManageInteractorStub()
+    @MainActor private func fixture(wallet: MetaAccountModel = AccountGenerator.generateMetaAccount()) async throws -> (presenter: AssetManagementPresenter, interactor: ManageInteractorStub, view: ManageViewStub, router: ManageRouterStub, wallet: MetaAccountModel) {
+        let interactor = ManageInteractorStub()
         interactor.assets = try SendNetworkFixture.assets().filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }
         let view = ManageViewStub(), router = ManageRouterStub(), presenter = makePresenter(wallet, interactor, router)
         presenter.didLoad(view: view)
@@ -446,6 +602,14 @@ final class ManageAssetsTests: XCTestCase {
 }
 
 private final class ManageInteractorStub: AssetManagementInteractorInput {
+    var orderResets = 0
+    var orderResetError: Error?
+    func resetOrder(wallet: MetaAccountModel) async throws -> MetaAccountModel {
+        orderResets += 1
+        if let orderResetError { throw orderResetError }
+        return wallet.replacingAssetKeysOrder(nil)
+    }
+
     var assets: [ChainAsset] = []
     var changes: [(Bool, ChainAsset)] = []
     var load: (() async throws -> [ChainAsset])?
@@ -482,11 +646,14 @@ private final class ManageInteractorStub: AssetManagementInteractorInput {
 }
 
 private final class ManageRouterStub: AssetManagementRouterInput {
+    var sheet: SheetAlertPresentableViewModel?
+    var errors = 0
+    func present(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) { sheet = viewModel }
     var dismissals = 0
     var networkWalletIds: [String] = []
     func showSelectNetwork(from _: ControllerBackedProtocol?, wallet: MetaAccountModel, delegate _: NetworkManagmentModuleOutput?) { networkWalletIds.append(wallet.metaId) }
     func dismiss(view _: ControllerBackedProtocol?) { dismissals += 1 }
-    func present(error _: Error, from _: ControllerBackedProtocol?, locale _: Locale?) -> Bool { true }
+    func present(error _: Error, from _: ControllerBackedProtocol?, locale _: Locale?) -> Bool { errors += 1; return true }
 }
 
 private enum ManageTestFailure: Error { case unavailable }
@@ -557,6 +724,8 @@ private final class ManageRowFixtureController: UITableViewController {
 }
 
 private final class ManageOutputSpy: AssetManagementViewOutput {
+    var resetOrder: (() -> Void)?
+    func didTapResetOrder() { resetOrder?() }
     var reset: ((IndexPath, AssetManagementViewModel) -> Void)?
     func didLoad(view _: AssetManagementViewInput) {}
     func doneButtonDidTapped() {}
@@ -574,4 +743,13 @@ private final class ManageTouch: UITouch {
     private let target: UIView
     init(target: UIView) { self.target = target; super.init() }
     override var view: UIView? { target }
+}
+
+private final class ManageWalletSettingsStub: PersistentValueSettings<MetaAccountModel> {
+    var fail = false
+    var saveCount = 0
+    override func performSave(value: MetaAccountModel, completionClosure: @escaping (Result<MetaAccountModel, Error>) -> Void) {
+        saveCount += 1
+        completionClosure(fail ? .failure(ManageTestFailure.unavailable) : .success(value))
+    }
 }

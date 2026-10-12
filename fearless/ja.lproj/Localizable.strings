@@ -1393,3 +1393,6 @@
 "manage_assets.show_group" = "すべてのネットワークで%@を表示";
 
 "manage_assets.hide_group" = "すべてのネットワークで%@を非表示";
+
+"manage_assets.reset_order" = "並び順をリセット";
+"manage_assets.reset_order_message" = "このウォレットの資産の並び順を初期設定に戻しますか？資産の表示設定は変わりません。";

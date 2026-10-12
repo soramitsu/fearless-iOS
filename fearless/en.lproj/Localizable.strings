@@ -1406,3 +1406,6 @@ belongs to the right network";
 "manage_assets.show_group" = "Show %@ on all networks";
 
 "manage_assets.hide_group" = "Hide %@ on all networks";
+
+"manage_assets.reset_order" = "Reset order";
+"manage_assets.reset_order_message" = "Restore the default asset order for this wallet? Your asset visibility choices will stay the same.";
