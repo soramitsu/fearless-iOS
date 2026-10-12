@@ -34,25 +34,18 @@ final class OnboardingMainViewController: UIViewController, AdaptiveDesignable {
             configureTermsLabel()
             adjustLayout()
             preInstalledButton.isHidden = true
+            configureLegacyRecoveryAction()
         }
-        // This entry also remains reachable after recovery leaves an empty or
-        // unsupported wallet list. Authentication precedes every material read.
+        presenter.setup()
+    }
+
+    private func configureLegacyRecoveryAction() {
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             title: RecoveryText.string("previous_data"),
             style: .plain,
             target: self,
             action: #selector(showRecoveryData)
         )
-        updateRecoveryTitle()
-        presenter.setup()
-    }
-
-    private func updateRecoveryTitle() {
-        if welcomeView != nil {
-            navigationItem.rightBarButtonItem?.title = RecoveryText.string(
-                "previous_data", locale: selectedLocale.identifier
-            )
-        }
     }
 
     private func configureWelcome() {
@@ -63,6 +56,8 @@ final class OnboardingMainViewController: UIViewController, AdaptiveDesignable {
         welcome.primaryButton.addAction { [weak self] in self?.presenter.activateSignup() }
         welcome.restoreButton.addAction { [weak self] in self?.presenter.activateAccountRestore() }
         welcome.preinstalledButton.addAction { [weak self] in self?.presenter.didTapGetPreinstalled() }
+        // Keep the same authenticated route, with a wrapping, scalable target.
+        welcome.recoveryButton.addTarget(self, action: #selector(showRecoveryData), for: .touchUpInside)
         welcome.termsButton.addAction { [weak self] in self?.presenter.activateTerms() }
         welcome.privacyButton.addAction { [weak self] in self?.presenter.activatePrivacy() }
     }
@@ -149,7 +144,6 @@ extension OnboardingMainViewController: Localizable {
         guard isViewLoaded else { return }
         if let welcomeView {
             welcomeView.locale = selectedLocale
-            updateRecoveryTitle()
         } else {
             termDecorator = CompoundAttributedStringDecorator.legal(for: selectedLocale)
             setupLocalization()

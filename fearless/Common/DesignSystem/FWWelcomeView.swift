@@ -10,6 +10,7 @@ final class FWWelcomeView: UIView {
     let primaryButton: FWWelcomeActionButton
     let restoreButton: FWWelcomeActionButton
     let preinstalledButton: FWWelcomeActionButton
+    let recoveryButton: FWWelcomeActionButton
     let termsButton: FWWelcomeActionButton
     let privacyButton: FWWelcomeActionButton
     private let mode: Mode
@@ -21,6 +22,7 @@ final class FWWelcomeView: UIView {
         primaryButton = FWWelcomeActionButton(style: .primary, effects: effects)
         restoreButton = FWWelcomeActionButton(style: .secondary, effects: effects)
         preinstalledButton = FWWelcomeActionButton(style: .secondary, effects: effects)
+        recoveryButton = FWWelcomeActionButton(style: .link, effects: effects)
         termsButton = FWWelcomeActionButton(style: .link, effects: effects)
         privacyButton = FWWelcomeActionButton(style: .link, effects: effects)
         super.init(frame: .zero)
@@ -55,16 +57,18 @@ final class FWWelcomeView: UIView {
         titleLabel.textColor = R.color.fwTextPrimary()
         bodyLabel.textColor = R.color.fwTextSecondary()
         [logoContainer, titleLabel, bodyLabel, primaryButton, restoreButton,
-         preinstalledButton, termsButton, privacyButton].forEach(stack.addArrangedSubview)
+         preinstalledButton, recoveryButton, termsButton, privacyButton].forEach(stack.addArrangedSubview)
         stack.setCustomSpacing(24, after: logoContainer)
         stack.setCustomSpacing(32, after: bodyLabel)
         primaryButton.accessibilityIdentifier = "welcomePrimary"
         restoreButton.accessibilityIdentifier = "welcomeRestore"
         preinstalledButton.accessibilityIdentifier = "welcomePreinstalled"
+        recoveryButton.accessibilityIdentifier = "welcomeRecovery"
         termsButton.accessibilityIdentifier = "welcomeTerms"
         privacyButton.accessibilityIdentifier = "welcomePrivacy"
         restoreButton.isHidden = mode == .introduction
         preinstalledButton.isHidden = true
+        recoveryButton.isHidden = mode == .introduction
         termsButton.isHidden = mode == .introduction
         privacyButton.isHidden = mode == .introduction
     }
@@ -118,6 +122,7 @@ final class FWWelcomeView: UIView {
             title: R.string.localizable.onboardingPreinstalledWalletButtonText(preferredLanguages: languages),
             locale: locale
         )
+        recoveryButton.configure(title: RecoveryText.string("previous_data", locale: locale.identifier), locale: locale)
         termsButton.configure(
             title: R.string.localizable.aboutTermsAndConditions(preferredLanguages: languages),
             locale: locale
