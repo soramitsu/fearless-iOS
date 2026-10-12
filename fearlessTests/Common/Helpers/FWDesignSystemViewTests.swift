@@ -40,7 +40,7 @@ final class FWDesignSystemViewTests: XCTestCase {
                     referenceFrames = frames
                 }
                 assertLabelsFit(gallery.labels)
-                capture(gallery.window, "\(mode)-\(category.rawValue)-top")
+                capture(gallery, "\(mode)-\(category.rawValue)-top")
                 let buttonFrame = gallery.button.convert(gallery.button.bounds, to: gallery.scroll)
                 gallery.scroll.scrollRectToVisible(buttonFrame, animated: false)
                 gallery.window.layoutIfNeeded()
@@ -54,7 +54,7 @@ final class FWDesignSystemViewTests: XCTestCase {
                 )
                 assertButtonVisible(gallery)
                 if category.isAccessibilityCategory {
-                    capture(gallery.window, "\(mode)-AX5-actions")
+                    capture(gallery, "\(mode)-AX5-actions")
                 }
             }
         }
@@ -71,14 +71,14 @@ final class FWDesignSystemViewTests: XCTestCase {
             await Task.yield()
             gallery.window.layoutIfNeeded()
             assertLabelsFit(gallery.labels)
-            capture(gallery.window, "mixed-script-\(category.rawValue)-top")
+            capture(gallery, "mixed-script-\(category.rawValue)-top")
             if category.isAccessibilityCategory {
                 gallery.scroll.setContentOffset(CGPoint(x: 0, y: max(0, (gallery.scroll.contentSize.height - gallery.scroll.bounds.height) / 2)), animated: false)
-                capture(gallery.window, "mixed-script-AX5-middle")
+                capture(gallery, "mixed-script-AX5-middle")
                 gallery.scroll.scrollRectToVisible(gallery.button.convert(gallery.button.bounds, to: gallery.scroll), animated: false)
                 gallery.window.layoutIfNeeded()
                 assertButtonVisible(gallery)
-                capture(gallery.window, "mixed-script-AX5-actions")
+                capture(gallery, "mixed-script-AX5-actions")
             }
         }
     }
@@ -222,12 +222,22 @@ final class FWDesignSystemViewTests: XCTestCase {
         }
         let visible = gallery.scroll.convert(gallery.scroll.bounds, to: gallery.window)
         let frame = button.convert(button.bounds, to: gallery.window)
+        XCTAssertTrue(gallery.window.bounds.insetBy(dx: -1, dy: -1).contains(frame), "The complete control must fit the actual compact window", file: file, line: line)
         XCTAssertTrue(visible.insetBy(dx: -1, dy: -1).contains(frame), "The complete control must be reachable by scrolling", file: file, line: line)
     }
 
-    private func capture(_ window: UIWindow, _ name: String) {
+    private func capture(_ gallery: Gallery, _ name: String) {
+        let window = gallery.window
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        if name.hasSuffix("actions") {
+            assertButtonVisible(gallery)
+            let geometry = "window=\(window.bounds); root=\(String(describing: window.rootViewController?.view.frame)); scroll=\(gallery.scroll.frame); offset=\(gallery.scroll.contentOffset); content=\(gallery.scroll.contentSize); button=\(gallery.button.convert(gallery.button.bounds, to: window)); title=\(String(describing: gallery.button.titleLabel?.frame))"
+            let details = XCTAttachment(string: geometry)
+            details.name = "fw-foundation-geometry-" + name
+            details.lifetime = .keepAlways
+            add(details)
         }
         let attachment = XCTAttachment(image: image)
         attachment.name = "fw-foundation-320x568-" + name
