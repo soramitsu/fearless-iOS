@@ -18,7 +18,13 @@ final class TokenGroupPortfolioBuilderTests: XCTestCase {
         XCTAssertEqual(token.lens, .token)
         XCTAssertEqual(network.lens, .network)
         XCTAssertEqual(token.tokenRows, network.tokenRows)
-        XCTAssertEqual(token.networkSections, network.networkSections)
+        // Remote image view models have instance identity; compare the actual
+        // displayed identities and values instead of unrelated image loaders.
+        XCTAssertEqual(token.networkSections.map(\.id), network.networkSections.map(\.id))
+        XCTAssertEqual(token.networkSections.map(\.fiatSubtotal), network.networkSections.map(\.fiatSubtotal))
+        XCTAssertEqual(token.networkSections.flatMap(\.rows).map { $0.chainAsset.assetKey }, network.networkSections.flatMap(\.rows).map { $0.chainAsset.assetKey })
+        XCTAssertEqual(token.networkSections.flatMap(\.rows).map(\.balanceString), network.networkSections.flatMap(\.rows).map(\.balanceString))
+        XCTAssertEqual(token.networkSections.flatMap(\.rows).map(\.totalAmountString), network.networkSections.flatMap(\.rows).map(\.totalAmountString))
         XCTAssertEqual(token.exclusions, network.exclusions)
         XCTAssertFalse(token.isWalletEmpty)
         let row = try XCTUnwrap(token.tokenRows.first)
