@@ -203,6 +203,49 @@ final class AccountCreatePresentationTests: XCTestCase {
         }
     }
 
+    func testAdaptiveMnemonicResizingKeepsEveryWordAndIndex() throws {
+        let controller = UIViewController()
+        let window = try show(controller, category: .accessibilityExtraExtraExtraLarge)
+        defer { close(window) }
+        let grid = MnemonicDisplayView()
+        grid.adaptsToAvailableWidth = true
+        grid.wordFontInColumn = .fw(.phraseWord, compatibleWith: window.traitCollection)
+        grid.indexFontInColumn = .fw(.monoS, compatibleWith: window.traitCollection)
+        controller.view.addSubview(grid)
+        let words = fixtures("fixture", count: 24)
+        grid.bind(words: words, columnsCount: 2)
+        for width in [CGFloat(640), CGFloat(288), CGFloat(640)] {
+            grid.frame = CGRect(x: 0, y: 0, width: width, height: 2000)
+            grid.layoutIfNeeded()
+            assertDisplayedWords(grid, equal: words)
+            XCTAssertLessThanOrEqual(grid.intrinsicContentSize.width, width + 1)
+            for label in descendants(grid).compactMap({ $0 as? UILabel }) { assertFits(label) }
+        }
+        grid.adaptsToAvailableWidth = false
+        grid.layoutIfNeeded()
+        XCTAssertEqual(grid.subviews.count, 2)
+        assertDisplayedWords(grid, equal: words)
+    }
+
+    func testBackupIconAndTitleTrackLoadingTogether() async throws {
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let controller = AccountCreateViewController(presenter: Presenter(flow: .wallet))
+        controller.localizationManager = localization
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        configure(controller)
+        await settle(window)
+        let button = controller.rootView.backupButton
+        let visibleIcons = { self.descendants(button).compactMap { $0 as? UIImageView }.filter { self.isVisible($0) && $0.image == R.image.googleBackup() } }
+        XCTAssertEqual(visibleIcons().count, 1)
+        button.set(loading: true)
+        XCTAssertTrue(visibleIcons().isEmpty)
+        XCTAssertFalse(button.accessibilityActivate())
+        button.set(loading: false)
+        XCTAssertEqual(visibleIcons().count, 1)
+        if FWAppearance.accountCreateRestyled { XCTAssertFalse(try XCTUnwrap(button.wrappingLabel).isHidden) }
+    }
+
     func testCreateAndBackupLayoutFitsAllLocalesAndTypeSizes() async throws {
         for language in languages {
             for category in categories {
@@ -243,6 +286,10 @@ final class AccountCreatePresentationTests: XCTestCase {
                             }
                         }
                         capture(window, name: captureName + "-advanced")
+                    }
+                    if name == "wallet" {
+                        let icons = descendants(controller.rootView.backupButton).compactMap { $0 as? UIImageView }.filter { isVisible($0) }
+                        XCTAssertTrue(icons.contains { $0.image == R.image.googleBackup() }, "The existing Google backup icon remains visible")
                     }
                     let actions = name == "wallet" ? [controller.rootView.nextButton, controller.rootView.backupButton] : [controller.rootView.nextButton]
                     for (index, button) in actions.enumerated() {
@@ -291,7 +338,10 @@ final class AccountCreatePresentationTests: XCTestCase {
         XCTAssertTrue(expandable.isActivated)
         XCTAssertEqual(presenter.actions, ["setup"])
         XCTAssertEqual(controller.rootView.substrateDerivationPathLabel.text, R.string.localizable.example("//Alice", preferredLanguages: ["ja"]))
-        XCTAssertEqual(controller.rootView.substrateDerivationPathField.attributedPlaceholder?.string, R.string.localizable.substrateSecretDerivationPath(preferredLanguages: ["ja"]))
+        let caption = R.string.localizable.substrateSecretDerivationPath(preferredLanguages: ["ja"])
+        XCTAssertEqual(field.accessibilityLabel, caption)
+        if FWAppearance.accountCreateRestyled { XCTAssertNil(field.attributedPlaceholder) }
+        else { XCTAssertEqual(field.attributedPlaceholder?.string, caption) }
         XCTAssertEqual(controller.navigationItem.rightBarButtonItem?.customView?.accessibilityLabel, R.string.localizable.commonInfo(preferredLanguages: ["ja"]))
     }
 
@@ -331,7 +381,8 @@ final class AccountCreatePresentationTests: XCTestCase {
         capture(window, name: "live-ja-AX5")
         XCTAssertEqual(controller.title, R.string.localizable.accountCreateTitle(preferredLanguages: ["ja"]))
         XCTAssertEqual(controller.rootView.nextButton.imageWithTitleView?.title, R.string.localizable.accountConfirmationTitle(preferredLanguages: ["ja"]))
-        XCTAssertGreaterThan(grid.wordFontInColumn.pointSize, originalFont)
+        if FWAppearance.accountCreateRestyled { XCTAssertGreaterThan(grid.wordFontInColumn.pointSize, originalFont) }
+        else { XCTAssertEqual(grid.wordFontInColumn.pointSize, originalFont) }
         assertDisplayedWords(grid, equal: fixtures("fixture", count: 24))
     }
 
