@@ -12,7 +12,7 @@ final class FWNeuView: UIView {
         didSet { applyStyle() }
     }
 
-    var focused = false {
+    var controlFocused = false {
         didSet { applyStyle(); setNeedsLayout() }
     }
 
@@ -119,9 +119,9 @@ final class FWNeuView: UIView {
         insetShadow.isHidden = style != .inset || reduced
         insetShadow.shadowOpacity = reduced ? 0 : 0.55
         bevel.isHidden = !reduced
-        let color = hasError ? R.color.fwDanger() : (focused ? R.color.fwFocus() : R.color.fwStrokeControl())
+        let color = hasError ? R.color.fwDanger() : (controlFocused ? R.color.fwFocus() : R.color.fwStrokeControl())
         rim.strokeColor = color?.resolvedColor(with: traitCollection).cgColor
-        rim.lineWidth = focused || hasError ? 2 : 1
+        rim.lineWidth = controlFocused || hasError ? 2 : 1
         CATransaction.commit()
     }
 }
