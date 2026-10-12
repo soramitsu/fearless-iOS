@@ -7,6 +7,35 @@ import BigInt
 @testable import fearless
 
 final class ManageAssetsTests: XCTestCase {
+    @MainActor func testOldBalanceCompletionCannotUnlockANewerPreferenceSave() async throws {
+        let f = try await fixture()
+        var pendingBalance: CheckedContinuation<AccountInfo?, Error>?
+        f.interactor.balanceFetch = { try await withCheckedThrowingContinuation { pendingBalance = $0 } }
+        let first = try XCTUnwrap(f.view.models.last)
+        f.presenter.didSelectRow(at: IndexPath(row: 0, section: 0), viewModel: first)
+        await settle { pendingBalance != nil }
+        let current = try XCTUnwrap(f.view.models.last)
+        var pendingWrite: CheckedContinuation<Void, Never>?
+        var suspendNext = true
+        f.interactor.preferenceWrite = {
+            guard suspendNext else { return }
+            suspendNext = false
+            await withCheckedContinuation { pendingWrite = $0 }
+        }
+        f.presenter.didSelectRow(at: IndexPath(row: 1, section: 0), viewModel: current)
+        await settle { pendingWrite != nil }
+        pendingBalance?.resume(returning: nil)
+        pendingBalance = nil
+        f.interactor.balanceFetch = nil
+        await drain()
+        f.presenter.didSelectRow(at: IndexPath(row: 2, section: 0), viewModel: current)
+        await drain()
+        XCTAssertEqual(f.interactor.changes.count, 2, "Finishing an old balance request must not release a different preference write")
+        pendingWrite?.resume()
+        await settle { f.view.models.last?.revision != current.revision }
+        for asset in f.interactor.assets { AssetVisibilityPreferenceStore.setPreference(.auto, walletId: f.wallet.metaId, assetKey: asset.assetKey) }
+    }
+
     @MainActor func testResetOrderActionFitsShippedLocalesAndDispatchesOnlyWhenAvailable() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let wallet = AccountGenerator.generateMetaAccount().replacingAssetKeysOrder(["custom"])
@@ -627,12 +656,14 @@ private final class ManageInteractorStub: AssetManagementInteractorInput {
     var load: (() async throws -> [ChainAsset])?
     var refresh: (() async throws -> [ChainAssetKey: AccountInfo?])?
     var balanceFetch: (() async throws -> AccountInfo?)?
+    var preferenceWrite: (() async -> Void)?
     func setup(with _: AssetManagementInteractorOutput) async {}
     func getAvailableChainAssets() async throws -> [ChainAsset] { try await load?() ?? assets }
     func getAccountInfos(for _: [ChainAsset], wallet _: MetaAccountModel) async throws -> [ChainAssetKey: AccountInfo?] { [:] }
     func change(hidden _: Bool, assetId _: String, wallet: MetaAccountModel) async -> MetaAccountModel { wallet }
     func change(hidden: Bool, chainAsset: ChainAsset, wallet: MetaAccountModel) async -> MetaAccountModel {
         changes.append((hidden, chainAsset))
+        await preferenceWrite?()
         AssetVisibilityPreferenceStore.setExplicitlyHidden(hidden, walletId: wallet.metaId, chainAsset: chainAsset)
         return wallet
     }
