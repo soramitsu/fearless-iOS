@@ -1283,3 +1283,4 @@ pertence à rede certa";
 
 "send.network.unavailable" = "Este token não está disponível em %@.";
 "send.confirm.test_tokens_no_value" = "Os tokens de teste não têm valor";
+"portfolio.zero_networks" = "%d redes · sem saldo";

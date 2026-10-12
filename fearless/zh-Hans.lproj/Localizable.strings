@@ -1323,3 +1323,4 @@
 
 "send.network.unavailable" = "此代币在 %@ 上不可用。";
 "send.confirm.test_tokens_no_value" = "测试代币没有价值";
+"portfolio.zero_networks" = "%d 个网络 · 无余额";

@@ -1359,3 +1359,4 @@
 
 "send.network.unavailable" = "このトークンは %@ では利用できません。";
 "send.confirm.test_tokens_no_value" = "テストトークンに価値はありません";
+"portfolio.zero_networks" = "%d ネットワーク・残高なし";

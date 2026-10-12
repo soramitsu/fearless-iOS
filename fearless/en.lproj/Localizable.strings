@@ -1372,3 +1372,4 @@ belongs to the right network";
 
 "send.network.unavailable" = "This token isn't available on %@.";
 "send.confirm.test_tokens_no_value" = "Test tokens have no value";
+"portfolio.zero_networks" = "%d networks · no balance";

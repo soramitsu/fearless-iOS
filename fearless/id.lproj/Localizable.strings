@@ -1312,3 +1312,4 @@ akan muncul di sini";
 
 "send.network.unavailable" = "Token ini tidak tersedia di %@.";
 "send.confirm.test_tokens_no_value" = "Token uji tidak memiliki nilai";
+"portfolio.zero_networks" = "%d jaringan · saldo kosong";

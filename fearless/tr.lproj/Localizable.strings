@@ -1324,3 +1324,4 @@ ait olduğundan emin olun.";
 
 "send.network.unavailable" = "Bu token %@ ağında kullanılamıyor.";
 "send.confirm.test_tokens_no_value" = "Test tokenlerinin değeri yoktur";
+"portfolio.zero_networks" = "%d ağ · bakiye yok";

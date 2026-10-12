@@ -1863,7 +1863,7 @@ final class ChainAssetListTests: XCTestCase {
         )
     }
 
-    func testDiscoveryShadowModeSuppressesAutoDetectedPresentationButKeepsExplicitShow() {
+    func testDiscoveryShadowModeKeepsAutoDetectedReachableForReviewAndHonorsExplicitShow() {
         let chain = makeChain(name: "Shadow")
         let asset = makeChainAsset(chain: chain, id: "unverified", symbol: "NEW")
         let wallet = AccountGenerator.generateMetaAccount()
@@ -1889,7 +1889,8 @@ final class ChainAssetListTests: XCTestCase {
             networkFilter: nil,
             search: nil
         )
-        XCTAssertTrue(viewModel.networkSections.flatMap(\.rows).isEmpty)
+        XCTAssertEqual(viewModel.networkSections.map(\.kind), [.detected])
+        XCTAssertEqual(viewModel.networkSections.flatMap(\.rows).map(\.chainAsset.assetKey), [asset.assetKey])
 
         AssetVisibilityPreferenceStore.setPreference(.shown, walletId: wallet.metaId, assetKey: asset.assetKey)
         viewModel = makeFactory().buildViewModel(

@@ -5,6 +5,7 @@ import SSFModels
 struct ChainAssetListViewModel {
     let displayState: AssetListState
     let networkSections: [AssetNetworkSectionViewModel]
+    var walletId: String?
     /// What the header total leaves out, labelled under the list.
     var exclusions: [PortfolioExclusionCaption] = []
     /// Above the list until answered: assets hidden in the previous version now hold funds.
@@ -36,6 +37,7 @@ struct PortfolioExclusionCaption: Equatable {
 enum AssetNetworkSectionKind: Equatable {
     case assets
     case detected
+    case zeroNetworks(count: Int)
 }
 
 struct AssetNetworkSectionViewModel: Equatable {
@@ -49,6 +51,7 @@ struct AssetNetworkSectionViewModel: Equatable {
     let syncStatus: String?
     let detectedCount: Int
     let rows: [ChainAccountBalanceCellViewModel]
+    var parentSectionId: String?
 }
 
 enum AssetListDisplayType {

@@ -1326,3 +1326,4 @@ thuộc đúng mạng";
 
 "send.network.unavailable" = "Token này không có trên mạng %@.";
 "send.confirm.test_tokens_no_value" = "Token thử nghiệm không có giá trị";
+"portfolio.zero_networks" = "%d mạng · không có số dư";
