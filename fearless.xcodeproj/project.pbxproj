@@ -8214,6 +8214,7 @@
 		6784511E27C7B7E095FFD4AB /* Modules */ = {
 			isa = PBXGroup;
 			children = (
+				CEB06F8DD5724418937B8203 /* OnboardingStart */,
 				FBCC45052F21000100A11CE5 /* MainTabBar */,
 				FBCC45152F21000100A11CE5 /* ChainAssetList */,
 				FAF9C2B52AAF3FF100A61D21 /* GetPreinstalledWallet */,
@@ -9916,7 +9917,6 @@
 				8E7E74939224B5DA444D4AFA /* AccountStatistics */,
 				2DF924A75A7F31CD79261A40 /* MultichainAssetSelection */,
 				750DEEC8DD2AF9E00A0FBCBD /* RetainedDataRestore */,
-				CEB06F8DD5724418937B8203 /* OnboardingStart */,
 			);
 			path = Modules;
 			sourceTree = "<group>";
