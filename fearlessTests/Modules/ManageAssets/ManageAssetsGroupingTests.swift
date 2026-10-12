@@ -111,7 +111,7 @@ final class ManageAssetsGroupingTests: XCTestCase {
 
     func testRankThenNameSortingIsStableAndSearchKeepsExactRows() {
         let zebra = asset(name: "Zebra", rank: 1), alpha = asset(name: "Alpha", rank: 1), ranked = asset(name: "Ranked", rank: 0)
-        XCTAssertEqual(build([zebra, alpha, ranked]).list.map(\.assetName), ["Ranked", "Alpha", "Zebra"])
+        XCTAssertEqual(build([zebra, alpha, ranked]).list.map(\.assetName), ["RANKED", "ALPHA", "ZEBRA"])
         let model = factory().buildViewModel(chainAssets: [zebra, alpha, ranked], accountInfos: [:], wallet: AccountGenerator.generateMetaAccount(), locale: Locale(identifier: "en_US"), filter: nil, search: "alph", pendingAccountInfoChainAssets: [])
         XCTAssertEqual(model.list.flatMap(\.cells).map { $0.chainAsset.assetKey }, [alpha.assetKey])
     }

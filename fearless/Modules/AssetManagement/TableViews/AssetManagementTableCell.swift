@@ -18,6 +18,13 @@ final class AssetManagementTableCell: UITableViewCell {
         return label
     }()
 
+    let preferenceLabel: UILabel = {
+        let label = UILabel()
+        label.textColor = R.color.colorStrokeGray()
+        label.font = .p2Paragraph
+        return label
+    }()
+
     let balanceLabel: UILabel = {
         let label = UILabel()
         label.textColor = R.color.colorWhite()
@@ -47,9 +54,14 @@ final class AssetManagementTableCell: UITableViewCell {
     private var skeletonView: SkrullableView?
 
     private var viewModel: AssetManagementTableCellViewModel?
+    private var bindingId = UUID()
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        bindingId = UUID()
+        preferenceLabel.text = nil
+        accessibilityLabel = nil
+        accessibilityValue = nil
         iconImageView.image = nil
         iconImageView.highlightedImage = nil
         viewModel?.assetImage?.cancel(on: iconImageView)
@@ -81,14 +93,19 @@ final class AssetManagementTableCell: UITableViewCell {
     }
 
     func bind(viewModel: AssetManagementTableCellViewModel) {
+        self.viewModel?.assetImage?.cancel(on: iconImageView)
+        bindingId = UUID()
+        let binding = bindingId
         self.viewModel = viewModel
+        iconImageView.image = nil
+        iconImageView.highlightedImage = nil
         viewModel.assetImage?.loadImage(
             on: iconImageView,
             targetSize: CGSize(width: 32, height: 32),
             animated: true,
             cornerRadius: 16,
             completionHandler: { [weak self, viewModel] result in
-                guard let image = try? result.get() else {
+                guard self?.bindingId == binding, let image = try? result.get() else {
                     return
                 }
                 self?.iconImageView.highlightedImage = image.image.monochrome()
@@ -97,6 +114,11 @@ final class AssetManagementTableCell: UITableViewCell {
         )
         symbolLabel.text = viewModel.assetName
         chainNameLabel.text = viewModel.chainName
+        preferenceLabel.text = viewModel.preferenceCaption
+        isAccessibilityElement = true
+        accessibilityLabel = viewModel.assetName + " · " + viewModel.chainName
+        accessibilityValue = viewModel.preferenceCaption
+        accessibilityTraits = viewModel.hidden ? [.button] : [.button, .selected]
         balanceLabel.text = viewModel.balance.amount
         fiatBalanceLabel.text = viewModel.balance.price
         switchView.isOn = !viewModel.hidden
@@ -187,11 +209,12 @@ final class AssetManagementTableCell: UITableViewCell {
         } else {
             symbolLabel.textColor = R.color.colorStrokeGray()
         }
-        balanceTextsContainer.isHidden = !isOn
+        // Hidden holdings must remain inspectable in Manage.
+        balanceTextsContainer.isHidden = false
     }
 
     private func setupLayout() {
-        [symbolLabel, chainNameLabel, balanceLabel, fiatBalanceLabel].forEach { label in
+        [symbolLabel, chainNameLabel, preferenceLabel, balanceLabel, fiatBalanceLabel].forEach { label in
             label.numberOfLines = 0
             label.lineBreakMode = .byCharWrapping
             label.adjustsFontForContentSizeCategory = true
@@ -204,7 +227,8 @@ final class AssetManagementTableCell: UITableViewCell {
         }
         [
             symbolLabel,
-            chainNameLabel
+            chainNameLabel,
+            preferenceLabel
         ].forEach { assetTextsContainer.addArrangedSubview($0) }
 
         [

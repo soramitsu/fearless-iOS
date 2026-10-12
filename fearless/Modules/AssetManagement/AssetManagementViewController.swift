@@ -224,6 +224,7 @@ extension AssetManagementViewController: UITableViewDelegate {
     }
 
     func tableView(_: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
+        view.gestureRecognizers?.filter { $0 is UITapGestureRecognizer }.forEach(view.removeGestureRecognizer)
         let tapGesture = UITapGestureRecognizer(
             target: self,
             action: #selector(handleTap(sender:))

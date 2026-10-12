@@ -27,6 +27,7 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
     }()
 
     var viewModel: AssetManagementTableSection?
+    private var bindingId = UUID()
 
     override init(reuseIdentifier: String?) {
         super.init(reuseIdentifier: reuseIdentifier)
@@ -43,6 +44,7 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        bindingId = UUID()
         assetImageView.image = nil
         assetImageView.highlightedImage = nil
         viewModel?.assetImage?.cancel(on: assetImageView)
@@ -50,7 +52,12 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
     }
 
     func bind(viewModel: AssetManagementTableSection) {
+        self.viewModel?.assetImage?.cancel(on: assetImageView)
+        bindingId = UUID()
+        let binding = bindingId
         self.viewModel = viewModel
+        assetImageView.image = nil
+        assetImageView.highlightedImage = nil
 
         viewModel.assetImage?.loadImage(
             on: assetImageView,
@@ -58,7 +65,7 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
             animated: true,
             cornerRadius: 16,
             completionHandler: { [weak self, viewModel] result in
-                guard let image = try? result.get() else {
+                guard self?.bindingId == binding, let image = try? result.get() else {
                     return
                 }
                 self?.assetImageView.highlightedImage = image.image.monochrome()
