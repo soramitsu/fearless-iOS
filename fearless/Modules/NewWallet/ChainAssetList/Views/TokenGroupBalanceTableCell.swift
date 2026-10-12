@@ -5,7 +5,8 @@ import Kingfisher
 
 enum PortfolioStrings {
     static func text(_ key: String, locale: Locale) -> String {
-        let bundle = (locale.rLanguages ?? []).compactMap { language in
+        let languages = (locale.rLanguages ?? []) + [locale.identifier.replacingOccurrences(of: "_", with: "-"), locale.languageCode ?? ""]
+        let bundle = languages.compactMap { language in
             Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:))
         }.first ?? .main
         return bundle.localizedString(forKey: key, value: nil, table: nil)
