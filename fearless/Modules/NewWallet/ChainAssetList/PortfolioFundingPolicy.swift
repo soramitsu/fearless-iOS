@@ -35,8 +35,7 @@ enum PortfolioFundingPolicy {
     }
 
     static func address(for asset: ChainAsset, wallet: MetaAccountModel) -> String? {
-        UniversalWalletAccountAddressResolver.address(for: asset.chain, wallet: wallet) ??
-            wallet.fetch(for: asset.chain.accountRequest())?.toAddress()
+        UniversalWalletAccountAddressResolver.address(for: asset.chain, wallet: wallet)
     }
 
     static func purchaseActions(for asset: ChainAsset, wallet: MetaAccountModel) -> [PurchaseAction] {

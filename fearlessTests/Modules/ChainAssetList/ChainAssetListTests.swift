@@ -2410,6 +2410,38 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertEqual(router.receivedAssets.count, 1)
     }
 
+    @MainActor
+    func testEmptyBuyProviderSelectionRejectsWalletChangesBeforeOpeningPurchase() throws {
+        let original = try XCTUnwrap(SendNetworkFixture.assets().first(where: { PortfolioFundingPolicy.supportsPurchase($0) }))
+        let asset = makeChainAsset(chain: original.chain, id: original.asset.id, symbol: "DOT", isUtility: true, isNative: true, buyEnabled: true)
+        let wallet = AccountGenerator.generateMetaAccount()
+        let router = ChainAssetListRouterSpy(), view = PortfolioViewSpy()
+        let presenter = ChainAssetListPresenter(interactor: ChainAssetListInteractorInputSpy(), router: router, localizationManager: LocalizationManager.shared, wallet: wallet, viewModelFactory: makeFactory())
+        presenter.didLoad(view: view)
+        func load() {
+            presenter.didReceiveChainAssets(result: .success([asset]))
+            presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: .zero)), for: asset)
+            drainPortfolioDeliveries()
+        }
+        load()
+        XCTAssertEqual(view.models.last?.canBuy, true)
+        presenter.didTapFunding(.buy, walletId: wallet.metaId)
+        let network = try XCTUnwrap(router.fundingOptions.last?.first)
+        XCTAssertEqual(network.title, "DOT · " + asset.chain.name)
+        network.select()
+        let providers = try XCTUnwrap(router.fundingOptions.last)
+        XCTAssertEqual(Set(providers.map(\.title)), ["Moonpay", "Ramp"])
+        presenter.handleWalletChanged(wallet: AccountGenerator.generateMetaAccount())
+        presenter.handleWalletChanged(wallet: wallet)
+        load()
+        providers[0].select()
+        XCTAssertTrue(router.purchases.isEmpty)
+        presenter.didTapFunding(.buy, walletId: wallet.metaId)
+        try XCTUnwrap(router.fundingOptions.last?.first).select()
+        try XCTUnwrap(router.fundingOptions.last?.first).select()
+        XCTAssertEqual(router.purchases.count, 1)
+    }
+
     func testPurchasePolicyRequiresExactPolkadotAssetAndExplicitProviders() throws {
         let assets = try SendNetworkFixture.assets()
         let dot = try XCTUnwrap(assets.first(where: { PortfolioFundingPolicy.supportsPurchase($0) }))
@@ -2421,15 +2453,22 @@ final class ChainAssetListTests: XCTestCase {
         }
         let counterfeit = makeChainAsset(chain: makeChain(name: dot.chain.name), id: dot.asset.id, symbol: "DOT", isUtility: true)
         XCTAssertFalse(PortfolioFundingPolicy.supportsPurchase(counterfeit))
-        let actions = PortfolioFundingPolicy.purchaseActions(for: dot, wallet: wallet)
-        if dot.asset.purchaseProviders?.isEmpty == false {
+        let supported = makeChainAsset(chain: dot.chain, id: dot.asset.id, symbol: "DOT", isUtility: true, isNative: true, buyEnabled: true)
+        let actions = PortfolioFundingPolicy.purchaseActions(for: supported, wallet: wallet)
+        do {
             XCTAssertFalse(actions.isEmpty)
             XCTAssertTrue(actions.allSatisfy { ["Moonpay", "Ramp"].contains($0.title) })
             for action in actions {
                 let query = try XCTUnwrap(URLComponents(url: action.url, resolvingAgainstBaseURL: false)?.queryItems)
                 XCTAssertTrue(query.contains { ["walletAddress", "userAddress"].contains($0.name) && $0.value == PortfolioFundingPolicy.address(for: dot, wallet: wallet) })
             }
-        } else { XCTAssertTrue(actions.isEmpty) }
+        }
+        XCTAssertEqual(Set(actions.map(\.title)), ["Moonpay", "Ramp"])
+        let accountlessBitcoin = assets.first { $0.chain.chainId == "bitcoin:mainnet" }
+        if let accountlessBitcoin {
+            XCTAssertNil(PortfolioFundingPolicy.address(for: accountlessBitcoin, wallet: wallet))
+            XCTAssertTrue(PortfolioFundingPolicy.candidates([accountlessBitcoin], wallet: wallet, action: .receive).isEmpty)
+        }
     }
 
     @MainActor
@@ -2505,7 +2544,8 @@ final class ChainAssetListTests: XCTestCase {
         symbol: String,
         price: Decimal? = nil,
         isUtility: Bool = false,
-        isNative: Bool = false
+        isNative: Bool = false,
+        buyEnabled: Bool = false
     ) -> ChainAsset {
         let asset = AssetModel(
             id: id,
@@ -2521,7 +2561,7 @@ final class ChainAssetListTests: XCTestCase {
             isUtility: isUtility,
             isNative: isNative,
             staking: nil,
-            purchaseProviders: nil,
+            purchaseProviders: buyEnabled ? [.moonpay, .ramp] : nil,
             type: nil,
             ethereumType: nil,
             priceProvider: nil,
