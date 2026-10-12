@@ -405,7 +405,10 @@ final class TokenLensViewControllerTests: XCTestCase {
         let wallet = AccountGenerator.generateMetaAccount()
         var infos: [ChainAssetKey: AccountInfo?] = [:]
         for asset in assets.prefix(empty ? assets.count : 2) {
-            let account = try XCTUnwrap(wallet.fetch(for: asset.chain.accountRequest()))
+            guard let account = wallet.fetch(for: asset.chain.accountRequest()) else {
+                if !empty { XCTFail("The funded fixture must have a matching account") }
+                continue
+            }
             infos[asset.uniqueKey(accountId: account.accountId)] = AccountInfo(nonce: 0, consumers: 0, providers: 0, data: AccountData(free: empty ? 0 : 1_000_000, reserved: 0, frozen: 0, flags: 0))
         }
         let factory = ChainAssetListViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
