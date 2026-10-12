@@ -226,6 +226,8 @@ final class ManageAssetsTests: XCTestCase {
             }
             await settleSheet { host.presentedViewController == nil }
             XCTAssertNil(host.presentedViewController)
+            if action == "confirm" { await settle { f.interactor.orderResets == 1 } }
+            else { await drain() }
             XCTAssertEqual(f.interactor.orderResets, action == "confirm" ? 1 : 0)
         }
     }
