@@ -170,7 +170,7 @@ final class ManageAssetsTests: XCTestCase {
                 capture.lifetime = .keepAlways
                 add(capture)
                 let geometry = XCTAttachment(string: "window=\(window.bounds); sheet=\(sheet.view.convert(sheet.view.bounds, to: window)); labels=" + labels.map { "\($0.text ?? ""): frame=\($0.frame), font=\($0.font.pointSize)" }.joined(separator: "\n"))
-                geometry.name = capture.name + "-geometry"
+                geometry.name = (capture.name ?? "reset-sheet") + "-geometry"
                 geometry.lifetime = .keepAlways
                 add(geometry)
                 XCTAssertTrue(window.bounds.insetBy(dx: -1, dy: -1).contains(sheet.view.convert(sheet.view.bounds, to: window)))
