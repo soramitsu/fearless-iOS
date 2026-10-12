@@ -21,8 +21,8 @@ enum PortfolioFundingPolicy {
             }
             return true
         }.sorted {
-            ($0.chain.rank ?? .max, $0.asset.symbolUppercased, $0.chain.name, $0.chainAssetId) <
-                ($1.chain.rank ?? .max, $1.asset.symbolUppercased, $1.chain.name, $1.chainAssetId)
+            ($0.chain.rank ?? .max, $0.asset.symbolUppercased, $0.chain.name, $0.chain.chainId, $0.asset.id) <
+                ($1.chain.rank ?? .max, $1.asset.symbolUppercased, $1.chain.name, $1.chain.chainId, $1.asset.id)
         }
     }
 
