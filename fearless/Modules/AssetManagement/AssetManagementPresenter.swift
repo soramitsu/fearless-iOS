@@ -130,10 +130,12 @@ extension AssetManagementPresenter: AssetManagementViewOutput {
                   let cell = model.list[safe: indexPath.section]?.cells[safe: indexPath.row] else { return }
             let wallet = self.wallet
             let request = dataScope.invalidate()
+            pendingAccountInfoChainAssets = []
             isSavingPreference = true
             defer { isSavingPreference = false }
             _ = await interactor.change(hidden: !cell.hidden, chainAsset: cell.chainAsset, wallet: wallet)
             guard isCurrentSession, dataScope.isCurrent(request) else { return }
+            isSavingPreference = false
             if cell.hidden { pendingAccountInfoChainAssets.append(cell.chainAsset.chainAssetId) }
             provideViewModel()
             guard cell.hidden else { return }
