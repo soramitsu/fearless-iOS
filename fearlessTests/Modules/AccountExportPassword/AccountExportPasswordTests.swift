@@ -1,4 +1,6 @@
 import XCTest
+import UIKit
+import SoraUI
 @testable import fearless
 import SoraKeystore
 import RobinHood
@@ -72,12 +74,28 @@ class AccountExportPasswordTests: XCTestCase {
         let expectation = expectation(description: "JSON export is presented")
 
         stub(wireframe) { stub in
-            when(stub.present(viewModel: any(SheetAlertPresentableViewModel.self), from: any(ControllerBackedProtocol?.self))).thenDoNothing()
+            when(
+                stub
+                    .present(
+                        viewModel: any(SheetAlertPresentableViewModel.self),
+                        from: any(ControllerBackedProtocol?.self)
+                    )
+            ).thenDoNothing()
 
-            when(stub.showJSONExport(any([RestoreJson].self), flow: any(ExportFlow.self), from: any(AccountExportPasswordViewProtocol?.self))).then { _ in
+            when(stub.showJSONExport(
+                any([RestoreJson].self),
+                flow: any(ExportFlow.self),
+                from: any(AccountExportPasswordViewProtocol?.self)
+            )).then { _ in
                 expectation.fulfill()
             }
-            when(stub.present(message: any(String?.self), title: any(String.self), closeAction: any(String?.self), from: any(ControllerBackedProtocol?.self), actions: any([SheetAlertPresentableAction].self))).then { _ in
+            when(stub.present(
+                message: any(String?.self),
+                title: any(String.self),
+                closeAction: any(String?.self),
+                from: any(ControllerBackedProtocol?.self),
+                actions: any([SheetAlertPresentableAction].self)
+            )).then { _ in
                 XCTFail()
             }
         }
@@ -97,5 +115,577 @@ class AccountExportPasswordTests: XCTestCase {
         // then
 
         wait(for: [expectation], timeout: 15)
+    }
+}
+
+@MainActor
+final class AccountExportPasswordPresentationTests: XCTestCase {
+    private let languages = ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"]
+    private let categories: [UIContentSizeCategory] = [.large, .accessibilityExtraExtraExtraLarge]
+
+    private final class Presenter: AccountExportPasswordPresenterProtocol {
+        weak var view: AccountExportPasswordViewProtocol?
+        let flow: ExportFlow
+        let password = InputViewModel(inputHandler: InputHandler(predicate: NSPredicate.notEmpty))
+        let confirmation = InputViewModel(inputHandler: InputHandler(predicate: NSPredicate.notEmpty))
+        var setups = 0
+        var proceeds = 0
+        init(single: Bool = false) {
+            // Public model data only: no keychain, export, encryption or real account is used.
+            let wallet = AccountGenerator.generateMetaAccount()
+            flow = single
+                ? .single(
+                    chain: ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: 0),
+                    address: "public-presentation-fixture",
+                    wallet: wallet
+                )
+                : .multiple(wallet: wallet, accounts: [])
+        }
+
+        func setup() {
+            setups += 1
+            view?.setPasswordInputViewModel(password)
+            view?.setPasswordConfirmationViewModel(confirmation)
+        }
+
+        func proceed() { proceeds += 1 }
+    }
+
+    func testExportPasswordBaselineAllLocalesAndTypeSizes() async throws {
+        for language in languages {
+            for category in categories {
+                let localization = try XCTUnwrap(LocalizationManager(localization: language))
+                let (controller, presenter) = makeController(localization: localization)
+                let window = try show(controller, category: category)
+                defer { close(window) }
+                await settle(window)
+                let fields = try inputFields(controller)
+                let action = try actionButton(controller)
+                let source = try XCTUnwrap(
+                    descendants(controller.view).compactMap { $0 as? BorderedSubtitleActionView }
+                        .first
+                )
+                let locale = localization.selectedLocale
+                let name = "\(language)-\(category.rawValue)"
+                capture(window, name: name + "-empty")
+                XCTAssertEqual(presenter.setups, 1)
+                XCTAssertEqual(
+                    controller.title,
+                    R.string.localizable.exportWallet(preferredLanguages: locale.rLanguages)
+                )
+                XCTAssertFalse(action.isEnabled)
+                for (index, field) in fields.enumerated() {
+                    XCTAssertTrue(field.textField.isSecureTextEntry)
+                    XCTAssertEqual(
+                        field.textFont?.pointSize,
+                        FWAppearance.accountExportPasswordRestyled
+                            ? UIFont.fw(.bodyL, locale: locale, compatibleWith: controller.traitCollection)
+                            .pointSize : 14
+                    )
+                    await reveal(field.textField, in: window)
+                    capture(window, name: name + "-field-\(index)")
+                    if FWAppearance.accountExportPasswordRestyled {
+                        assertLabelsFit(field)
+                        assertContained(field.textField, in: field)
+                        XCTAssertGreaterThanOrEqual(field.textField.bounds.height, 44)
+                        let frame = field.textField.convert(field.textField.bounds, to: window)
+                        let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+                        XCTAssertTrue(hit === field.textField || hit?.isDescendant(of: field.textField) == true)
+                    }
+                }
+                XCTAssertEqual(
+                    source.actionControl.contentView.subtitleLabelView.font.pointSize,
+                    FWAppearance.accountExportPasswordRestyled
+                        ? UIFont.fw(.bodyL, locale: locale, compatibleWith: controller.traitCollection).pointSize : 14
+                )
+                if FWAppearance.accountExportPasswordRestyled { assertLabelsFit(source) }
+                controller.set(error: .passwordMismatch)
+                await settle(window)
+                let error = try errorLabel(controller, locale: locale)
+                await reveal(error, in: window)
+                capture(window, name: name + "-error")
+                if FWAppearance.accountExportPasswordRestyled {
+                    assertContained(error, in: try XCTUnwrap(error.superview))
+                    assertLabelsFit(try XCTUnwrap(error.superview))
+                }
+                await reveal(action, in: window)
+                capture(window, name: name + "-action")
+                if FWAppearance.accountExportPasswordRestyled { assertLabelsFit(action) }
+                XCTAssertGreaterThanOrEqual(action.bounds.height, 44)
+            }
+        }
+    }
+
+    func testExportPasswordSecureToggleInputAndCallbacks() async throws {
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let (controller, presenter) = makeController(localization: localization, single: true)
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        await settle(window)
+        let fields = try inputFields(controller)
+        let action = try actionButton(controller)
+        let eyes = descendants(controller.view).compactMap { $0 as? RoundedButton }
+            .sorted { $0.convert($0.bounds, to: controller.view).minY < $1.convert($1.bounds, to: controller.view).minY
+            }
+        XCTAssertEqual(eyes.count, 2)
+        XCTAssertEqual(controller.title, R.string.localizable.commonExport(preferredLanguages: ["en"]))
+        XCTAssertFalse(action.isEnabled)
+        enter("public-fixture", into: fields[0], controller: controller)
+        XCTAssertFalse(action.isEnabled)
+        enter("public-fixture", into: fields[1], controller: controller)
+        XCTAssertTrue(action.isEnabled)
+        for (index, eye) in eyes.enumerated() {
+            await activate(eye, in: window)
+            XCTAssertFalse(fields[index].textField.isSecureTextEntry)
+            await reveal(fields[index].textField, in: window)
+            XCTAssertTrue(isVisible(fields[index].textField))
+            XCTAssertGreaterThan(
+                fields[index].textField.textColor?.resolvedColor(with: controller.traitCollection).cgColor.alpha ?? 0,
+                0
+            )
+            capture(window, name: "revealed-public-fixture-\(index)")
+            XCTAssertEqual(fields[index].text, "public-fixture")
+            await activate(eye, in: window)
+            XCTAssertTrue(fields[index].textField.isSecureTextEntry)
+            XCTAssertEqual(fields[index].text, "public-fixture")
+        }
+        await activate(action, in: window)
+        XCTAssertEqual(presenter.proceeds, 1)
+        XCTAssertFalse(controller.animatedTextFieldShouldReturn(fields[1]))
+        XCTAssertEqual(presenter.proceeds, 2)
+        controller.set(error: .passwordMismatch)
+        await settle(window)
+        enter("public-fixture-updated", into: fields[0], controller: controller)
+        await settle(window)
+        XCTAssertFalse(
+            descendants(controller.view).compactMap { $0 as? UILabel }
+                .contains {
+                    $0.text == AccountExportPasswordError.passwordMismatch
+                        .toErrorContent(for: localization.selectedLocale)
+                        .message
+                }
+        )
+        capture(window, name: "secure-input-and-error-cleared")
+    }
+
+    func testExportPasswordLiveLocaleTypeAndKeyboardContinuity() async throws {
+        try XCTSkipUnless(FWAppearance.accountExportPasswordRestyled)
+        let probe = KeyboardProbe()
+        defer { probe.close() }
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let (controller, presenter) = makeController(localization: localization)
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        await settle(window)
+        let fields = try inputFields(controller)
+        enter("public-fixture", into: fields[0], controller: controller)
+        enter("public-fixture", into: fields[1], controller: controller)
+        controller.set(error: .passwordMismatch)
+        XCTAssertTrue(fields[0].becomeFirstResponder())
+        let editor = fields[0].textField!
+        let caret = try XCTUnwrap(editor.position(from: editor.beginningOfDocument, offset: 4))
+        editor.selectedTextRange = editor.textRange(from: caret, to: caret)
+        let oldModels = [presenter.password.inputHandler.value, presenter.confirmation.inputHandler.value]
+        localization.selectedLocalization = "ja"
+        if #available(iOS 17.0, *) {
+            window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        }
+        controller.applyLocalization()
+        await settle(window)
+        XCTAssertTrue(editor.isFirstResponder)
+        XCTAssertEqual(
+            editor.offset(from: editor.beginningOfDocument, to: try XCTUnwrap(editor.selectedTextRange).start),
+            4
+        )
+        XCTAssertEqual(fields.map { $0.text ?? "" }, oldModels)
+        XCTAssertEqual(presenter.setups, 1)
+        XCTAssertTrue(editor.isSecureTextEntry)
+        capture(window, name: "live-ja-AX5-active-editor")
+        let locale = localization.selectedLocale
+        XCTAssertTrue(
+            descendants(controller.view).compactMap { $0 as? UILabel }
+                .contains { $0.text == AccountExportPasswordError.passwordMismatch.toErrorContent(for: locale).message
+                },
+            "Visible mismatch error must follow the live locale"
+        )
+        XCTAssertEqual(
+            fields[0].textFont?.pointSize,
+            UIFont.fw(.bodyL, locale: locale, compatibleWith: controller.traitCollection).pointSize
+        )
+        await settleNativeKeyboard(probe, window: window)
+        let keyboard = window.convert(CGRect(x: 0, y: 340, width: 320, height: 228), to: nil)
+        controller.updateWhileKeyboardFrameChanging(keyboard)
+        await settleKeyboardScroll(editor: editor, window: window, bottom: 340)
+        let frame = editor.convert(editor.bounds, to: window)
+        capture(window, name: "live-ja-AX5-injected-keyboard")
+        XCTAssertGreaterThanOrEqual(frame.minY, controller.view.safeAreaInsets.top)
+        XCTAssertLessThanOrEqual(frame.maxY, 340.5)
+        XCTAssertTrue(editor.isFirstResponder)
+        XCTAssertEqual(editor.text, oldModels[0])
+        let action = try actionButton(controller)
+        await reveal(action, in: window)
+        await settleKeyboardScroll(editor: action, window: window, bottom: 340)
+        capture(window, name: "live-ja-AX5-keyboard-action")
+        XCTAssertLessThanOrEqual(
+            action.convert(action.bounds, to: window).maxY,
+            340.5,
+            "Continue must be scroll-reachable above the keyboard"
+        )
+    }
+
+    func testExportPasswordLiveWidthBoldAndConfirmationEditor() async throws {
+        try XCTSkipUnless(FWAppearance.accountExportPasswordRestyled)
+        let probe = KeyboardProbe()
+        defer { probe.close() }
+        let localization = try XCTUnwrap(LocalizationManager(localization: "ja"))
+        let (controller, presenter) = makeController(localization: localization)
+        let window = try show(controller, category: .accessibilityExtraExtraExtraLarge)
+        defer { close(window) }
+        if #available(iOS 17.0, *) { window.traitOverrides.legibilityWeight = .regular }
+        await settle(window)
+        let fields = try inputFields(controller)
+        let sample = String(repeating: "public-fixture-", count: 5)
+        fields.forEach { enter(sample, into: $0, controller: controller) }
+        let editor = fields[1].textField!
+        XCTAssertTrue(fields[1].becomeFirstResponder())
+        let position = try XCTUnwrap(editor.position(from: editor.beginningOfDocument, offset: 7))
+        editor.selectedTextRange = editor.textRange(from: position, to: position)
+        let regular = try XCTUnwrap(fields[1].textFont)
+        for width in [CGFloat(640), CGFloat(320)] {
+            window.frame.size.width = width
+            window.setNeedsLayout()
+            await settle(window)
+            for field in fields {
+                assertLabelsFit(field)
+                assertContained(field.textField, in: field)
+                XCTAssertGreaterThanOrEqual(field.textField.bounds.height, 44)
+            }
+            await reveal(fields[1], in: window)
+            capture(window, name: "live-confirmation-width-\(Int(width))")
+            XCTAssertTrue(editor.isFirstResponder)
+            XCTAssertEqual(
+                editor.offset(from: editor.beginningOfDocument, to: try XCTUnwrap(editor.selectedTextRange).start),
+                7
+            )
+        }
+        if #available(iOS 17.0, *) { window.traitOverrides.legibilityWeight = .bold }
+        await settle(window)
+        let bold = try XCTUnwrap(fields[1].textFont)
+        XCTAssertGreaterThan(fontWeight(bold), fontWeight(regular))
+        XCTAssertEqual(bold.pointSize, regular.pointSize)
+        fields.forEach { assertLabelsFit($0); assertContained($0.textField, in: $0) }
+        await reveal(fields[1], in: window)
+        capture(window, name: "live-confirmation-bold")
+        if #available(iOS 17.0, *) { window.traitOverrides.legibilityWeight = .regular }
+        await settle(window)
+        XCTAssertEqual(fields[1].textFont?.fontName, regular.fontName)
+        XCTAssertEqual(fields[1].textFont?.pointSize, regular.pointSize)
+        XCTAssertEqual(fields.map { $0.text ?? "" }, [sample, sample])
+        XCTAssertTrue(editor.isSecureTextEntry)
+        XCTAssertTrue(editor.isFirstResponder)
+        XCTAssertEqual(
+            editor.offset(from: editor.beginningOfDocument, to: try XCTUnwrap(editor.selectedTextRange).start),
+            7
+        )
+        XCTAssertEqual(presenter.setups, 1)
+        controller
+            .updateWhileKeyboardFrameChanging(window.convert(CGRect(x: 0, y: 340, width: 320, height: 228), to: nil))
+        await settleKeyboardScroll(editor: editor, window: window, bottom: 340)
+        let frame = editor.convert(editor.bounds, to: window)
+        XCTAssertGreaterThanOrEqual(frame.minY, controller.view.safeAreaInsets.top)
+        XCTAssertLessThanOrEqual(frame.maxY, 340.5)
+        let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+        XCTAssertTrue(hit === editor || hit?.isDescendant(of: editor) == true)
+        capture(window, name: "live-confirmation-keyboard-regular")
+        let action = try actionButton(controller)
+        await activate(action, in: window)
+        XCTAssertLessThanOrEqual(action.convert(action.bounds, to: window).maxY, 340.5)
+        XCTAssertEqual(presenter.proceeds, 1)
+        let eyes = descendants(controller.view).compactMap { $0 as? RoundedButton }
+            .sorted { $0.convert($0.bounds, to: controller.view).minY < $1.convert($1.bounds, to: controller.view).minY
+            }
+        await activate(try XCTUnwrap(eyes.last), in: window)
+        XCTAssertFalse(editor.isSecureTextEntry)
+        XCTAssertEqual(editor.text, sample)
+        await reveal(editor, in: window)
+        capture(window, name: "live-confirmation-revealed-public-fixture")
+    }
+
+    private func fontWeight(_ font: UIFont) -> CGFloat {
+        let traits = font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+        return (traits?[.weight] as? NSNumber).map { CGFloat(truncating: $0) } ?? 0
+    }
+
+    private final class KeyboardProbe {
+        private var tokens: [NSObjectProtocol] = []
+        private var pending = false
+        private var hasShown = false
+        private var latest = Date()
+        private(set) var observations: [String] = []
+
+        init() {
+            for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification,
+                         UIResponder.keyboardWillChangeFrameNotification,
+                         UIResponder.keyboardDidChangeFrameNotification,
+                         UIResponder.keyboardWillHideNotification, UIResponder.keyboardDidHideNotification] {
+                tokens
+                    .append(
+                        NotificationCenter.default
+                            .addObserver(forName: name, object: nil, queue: .main) { [weak self] event in
+                                self?.latest = Date()
+                                self?.pending = event.name.rawValue.contains("Will")
+                                if event.name == UIResponder.keyboardDidShowNotification { self?.hasShown = true }
+                                self?.observations
+                                    .append(
+                                        "time=\(Date().timeIntervalSince1970); name=\(event.name.rawValue); frame=\(String(describing: event.userInfo?[UIResponder.keyboardFrameEndUserInfoKey]))"
+                                    )
+                            }
+                    )
+            }
+        }
+
+        var isIdle: Bool { hasShown && !pending && Date().timeIntervalSince(latest) >= 0.25 }
+        func close() { tokens.forEach { NotificationCenter.default.removeObserver($0) }; tokens = [] }
+    }
+
+    private func settleNativeKeyboard(_ probe: KeyboardProbe, window: UIWindow) async {
+        for _ in 0 ..< 80 {
+            window.layoutIfNeeded()
+            if probe.isIdle { break }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertTrue(
+            probe.isIdle,
+            "Native keyboard notifications must settle before injecting the constrained viewport"
+        )
+        let attachment = XCTAttachment(string: probe.observations.joined(separator: "\n"))
+        attachment.name = "export-password-native-keyboard-notifications"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testExportPasswordKeyboardNotificationsRevealAndHide() async throws {
+        try XCTSkipUnless(FWAppearance.accountExportPasswordRestyled)
+        let probe = KeyboardProbe()
+        defer { probe.close() }
+        let localization = try XCTUnwrap(LocalizationManager(localization: "ja"))
+        let (controller, presenter) = makeController(localization: localization)
+        let window = try show(controller, category: .accessibilityExtraExtraExtraLarge)
+        defer { close(window) }
+        await settle(window)
+        let fields = try inputFields(controller)
+        let editor = fields[0].textField!
+        enter("public-fixture", into: fields[0], controller: controller)
+        XCTAssertTrue(fields[0].becomeFirstResponder())
+        await settleNativeKeyboard(probe, window: window)
+        let scroll = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? UIScrollView }.first)
+        let keyboard = window.convert(CGRect(x: 0, y: 340, width: 320, height: 228), to: nil)
+        NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil, userInfo: [
+            UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: keyboard),
+            UIResponder.keyboardAnimationDurationUserInfoKey: 0.0
+        ])
+        await settleKeyboardScroll(editor: editor, window: window, bottom: 340)
+        XCTAssertEqual(scroll.contentInset.bottom, 228, accuracy: 0.5)
+        XCTAssertLessThanOrEqual(editor.convert(editor.bounds, to: window).maxY, 340.5)
+        XCTAssertTrue(editor.isFirstResponder)
+        XCTAssertEqual(editor.text, "public-fixture")
+        XCTAssertTrue(editor.isSecureTextEntry)
+        XCTAssertEqual(presenter.setups, 1)
+        capture(window, name: "posted-keyboard-show")
+        NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: [
+            UIResponder
+                .keyboardFrameEndUserInfoKey: NSValue(
+                    cgRect: window
+                        .convert(CGRect(x: 0, y: 300, width: 320, height: 268), to: nil)
+                ),
+            UIResponder.keyboardAnimationDurationUserInfoKey: 0.0
+        ])
+        await settleKeyboardScroll(editor: editor, window: window, bottom: 300)
+        XCTAssertEqual(scroll.contentInset.bottom, 268, accuracy: 0.5)
+        XCTAssertLessThanOrEqual(editor.convert(editor.bounds, to: window).maxY, 300.5)
+        XCTAssertTrue(editor.isFirstResponder)
+        capture(window, name: "posted-keyboard-frame-change")
+        NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil, userInfo: [
+            UIResponder
+                .keyboardFrameEndUserInfoKey: NSValue(
+                    cgRect: window
+                        .convert(CGRect(x: 0, y: 568, width: 320, height: 228), to: nil)
+                ),
+            UIResponder.keyboardAnimationDurationUserInfoKey: 0.0
+        ])
+        await settle(window)
+        XCTAssertEqual(scroll.contentInset.bottom, 0, accuracy: 0.5)
+        XCTAssertTrue(editor.isFirstResponder)
+        capture(window, name: "posted-keyboard-hide")
+        controller.viewDidDisappear(false)
+        XCTAssertNil(controller.keyboardHandler)
+    }
+
+    private func makeController(
+        localization: LocalizationManager,
+        single: Bool = false
+    ) -> (AccountExportPasswordViewController, Presenter) {
+        let controller = AccountExportPasswordViewController(nib: R.nib.accountExportPasswordViewController)
+        let presenter = Presenter(single: single)
+        presenter.view = controller
+        controller.presenter = presenter
+        controller.localizationManager = localization
+        return (controller, presenter)
+    }
+
+    private func inputFields(_ controller: UIViewController) throws -> [AnimatedTextField] {
+        let fields = descendants(controller.view).compactMap { $0 as? AnimatedTextField }
+            .sorted { $0.convert($0.bounds, to: controller.view).minY < $1.convert($1.bounds, to: controller.view).minY
+            }
+        XCTAssertEqual(fields.count, 2)
+        return fields
+    }
+
+    private func actionButton(_ controller: UIViewController) throws -> TriangularedButton {
+        try XCTUnwrap(descendants(controller.view).compactMap { $0 as? TriangularedButton }.first)
+    }
+
+    private func errorLabel(_ controller: UIViewController, locale: Locale) throws -> UILabel {
+        try XCTUnwrap(
+            descendants(controller.view).compactMap { $0 as? UILabel }
+                .first { $0.text == AccountExportPasswordError.passwordMismatch.toErrorContent(for: locale).message }
+        )
+    }
+
+    private func enter(
+        _ value: String,
+        into field: AnimatedTextField,
+        controller: AccountExportPasswordViewController
+    ) {
+        let range = NSRange(location: 0, length: (field.text ?? "").utf16.count)
+        if controller
+            .animatedTextField(field, shouldChangeCharactersIn: range, replacementString: value) { field.text = value }
+        field.sendActions(for: .editingChanged)
+    }
+
+    private func assertContained(
+        _ child: UIView,
+        in parent: UIView,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let frame = child.convert(child.bounds, to: parent)
+        XCTAssertGreaterThanOrEqual(frame.minX, -0.5, file: file, line: line)
+        XCTAssertLessThanOrEqual(frame.maxX, parent.bounds.width + 0.5, file: file, line: line)
+        XCTAssertGreaterThanOrEqual(frame.minY, -0.5, file: file, line: line)
+        XCTAssertLessThanOrEqual(frame.maxY, parent.bounds.height + 0.5, file: file, line: line)
+    }
+
+    private func assertLabelsFit(_ view: UIView, file: StaticString = #filePath, line: UInt = #line) {
+        for label in descendants(view).compactMap({ $0 as? UILabel }).filter({ self.isVisible($0) }) {
+            let fit = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+            XCTAssertLessThanOrEqual(fit.height, label.bounds.height + 0.5, file: file, line: line)
+            assertContained(label, in: view, file: file, line: line)
+        }
+    }
+
+    private func isVisible(_ view: UIView) -> Bool {
+        guard !view.isHidden, view.alpha > 0 else { return false }
+        return view.superview.map { isVisible($0) } ?? true
+    }
+
+    private func settleKeyboardScroll(editor: UIView, window: UIWindow, bottom: CGFloat) async {
+        guard let scroll = descendants(window).compactMap({ $0 as? UIScrollView }).first else { return }
+        var previous = scroll.contentOffset
+        var stable = 0
+        var observations: [String] = []
+        for tick in 0 ..< 60 {
+            window.layoutIfNeeded()
+            let frame = editor.convert(editor.bounds, to: window)
+            observations
+                .append("tick=\(tick); frame=\(frame); offset=\(scroll.contentOffset); inset=\(scroll.contentInset)")
+            stable = abs(previous.y - scroll.contentOffset.y) < 0.1 ? stable + 1 : 0
+            previous = scroll.contentOffset
+            if frame.maxY <= bottom + 0.5, frame.minY >= window.safeAreaInsets.top, stable >= 3 { break }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        let diagnostic = XCTAttachment(string: observations.joined(separator: "\n"))
+        diagnostic.name = "export-password-keyboard-scroll-observations"
+        diagnostic.lifetime = .keepAlways
+        add(diagnostic)
+    }
+
+    private func reveal(_ view: UIView, in window: UIWindow) async {
+        var ancestor = view.superview
+        while let current = ancestor {
+            if let scroll = current as? UIScrollView {
+                scroll.scrollRectToVisible(view.convert(view.bounds, to: scroll), animated: false)
+                break
+            }
+            ancestor = current.superview
+        }
+        await settle(window)
+    }
+
+    private func activate(_ control: UIControl, in window: UIWindow) async {
+        await reveal(control, in: window)
+        let frame = control.convert(control.bounds, to: window)
+        let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+        XCTAssertTrue(
+            hit === control || hit?.isDescendant(of: control) == true,
+            "Native control must receive hit testing"
+        )
+        control.sendActions(for: .touchUpInside)
+        await settle(window)
+    }
+
+    private func show(_ controller: UIViewController, category: UIContentSizeCategory) throws -> UIWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+        window.traitCollection.performAsCurrent {
+            window.rootViewController = FearlessNavigationController(rootViewController: controller)
+            window.makeKeyAndVisible()
+            window.layoutIfNeeded()
+        }
+        return window
+    }
+
+    private func settle(_ window: UIWindow) async {
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        for _ in 0 ..< 60 {
+            window.layoutIfNeeded()
+            if !descendants(window).contains(where: { view in
+                (view.layer.animationKeys() ?? [])
+                    .contains {
+                        $0.hasPrefix("bounds") || $0.hasPrefix("position") || view.layer
+                            .animation(forKey: $0) is CATransition
+                    }
+            }) { return }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTFail("Export presentation animations did not settle")
+    }
+
+    private func close(_ window: UIWindow) {
+        window.endEditing(true)
+        window.isHidden = true
+        window.rootViewController = nil
+    }
+
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
+
+    private func capture(_ window: UIWindow, name: String) {
+        let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+        })
+        attachment.name = "export-password-baseline-" + name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let metrics = descendants(window).compactMap { view -> String? in
+            guard let label = view as? UILabel else { return nil }
+            return "label=\(label.text ?? ""); font=\(label.font.fontName); size=\(label.font.pointSize); frame=\(label.convert(label.bounds, to: window)); fitting=\(label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)))"
+        }.joined(separator: "\n")
+        let diagnostic = XCTAttachment(string: metrics)
+        diagnostic.name = "export-password-metrics-" + name
+        diagnostic.lifetime = .keepAlways
+        add(diagnostic)
     }
 }

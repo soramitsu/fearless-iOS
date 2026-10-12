@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>FWRestyleAccountExportPassword</key>
+	<string>$(FW_RESTYLE_ACCOUNT_EXPORT_PASSWORD)</string>
 	<key>FWRestyleAccountConfirm</key>
 	<string>$(FW_RESTYLE_ACCOUNT_CONFIRM)</string>
 	<key>FWRestyleAccountCreate</key>
