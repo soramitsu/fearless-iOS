@@ -360,6 +360,43 @@ final class TokenLensViewControllerTests: XCTestCase {
         XCTAssertEqual(selected, [2])
     }
 
+    @MainActor
+    func testFundingPickerLocalizedRowsFitAtNormalAndMaximumText() async throws {
+        for localeId in ["en", "ru", "ja"] {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let controller = ChainAssetListViewController(bannersViewController: nil, output: TokenLensOutputSpy(), keyboardAdoptable: false, localizationManager: LocalizationManager(localization: localeId))
+                let window = try host(controller)
+                defer { window.isHidden = true }
+                let locale = Locale(identifier: localeId)
+                var selected = false
+                ChainAssetListRouter().showFundingOptions(from: controller, title: PortfolioStrings.text("portfolio.choose_network", locale: locale), options: [PortfolioFundingOption(title: "DOT · Polkadot", subtitle: "Polkadot", select: { selected = true }), PortfolioFundingOption(title: "USDT · Polkadot Asset Hub", subtitle: "Tether USD", select: {})], locale: locale)
+                for _ in 0..<200 where controller.presentedViewController?.transitionCoordinator != nil { try await Task.sleep(nanoseconds: 10_000_000) }
+                let navigation = try XCTUnwrap(controller.presentedViewController as? UINavigationController)
+                let picker = try XCTUnwrap(navigation.topViewController as? PortfolioFundingPickerViewController)
+                if #available(iOS 17.0, *) { picker.traitOverrides.preferredContentSizeCategory = category }
+                picker.tableView.reloadData()
+                picker.view.layoutIfNeeded()
+                let row = try XCTUnwrap(picker.tableView.cellForRow(at: IndexPath(row: 0, section: 0)))
+                XCTAssertGreaterThanOrEqual(row.bounds.height, 44)
+                var pending = row.subviews
+                while let child = pending.popLast() {
+                    pending += child.subviews
+                    if let label = child as? UILabel, label.text?.isEmpty == false {
+                        XCTAssertGreaterThanOrEqual(label.bounds.height + 1, label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height)
+                    }
+                }
+                let capture = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) })
+                capture.name = "funding-picker-320x568-\(localeId)-\(category.rawValue)"
+                capture.lifetime = .keepAlways
+                add(capture)
+                picker.tableView(picker.tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+                for _ in 0..<200 where !selected { try await Task.sleep(nanoseconds: 10_000_000) }
+                XCTAssertTrue(selected)
+                XCTAssertNil(controller.presentedViewController)
+            }
+        }
+    }
+
     private func fixture(single: Bool = false, empty: Bool = false) throws -> (ChainAssetListViewModel, MetaAccountModel) {
         var assets = try SendNetworkFixture.assets().filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }.sorted { $0.chain.name < $1.chain.name }
         XCTAssertEqual(assets.count, 3)
