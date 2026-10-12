@@ -106,7 +106,7 @@ final class FWLegacyFontViewTests: XCTestCase {
 
     private func capture(_ window: UIWindow, name: String) {
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true), "The complete visible hierarchy must render: \(name)")
         }
         let attachment = XCTAttachment(image: image)
         attachment.name = "font-migration-legacy-320x568-" + name
