@@ -338,6 +338,10 @@ final class UsernameSetupTests: XCTestCase {
     }
 
     private func reveal(_ view: UIView, in scroll: UIScrollView) {
+        view.window?.layoutIfNeeded()
+        scroll.layoutIfNeeded()
+        view.layoutIfNeeded()
+        view.window?.layoutIfNeeded()
         scroll.scrollRectToVisible(view.convert(view.bounds, to: scroll), animated: false)
     }
 
@@ -349,7 +353,10 @@ final class UsernameSetupTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(frame.minY, 0)
         XCTAssertLessThanOrEqual(frame.maxY, window.bounds.maxY + 1)
         let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
-        XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true)
+        XCTAssertTrue(
+            hit === button || hit?.isDescendant(of: button) == true,
+            "hit=\(String(describing: hit.map { type(of: $0) })); frame=\(frame); scroll=\(String(describing: button.superview?.superview?.frame))"
+        )
     }
 
     private func configure(_ controller: AccountImportViewController, source: AccountImportSource) {
@@ -393,8 +400,14 @@ final class UsernameSetupTests: XCTestCase {
 
     private func settle(_ window: UIWindow) async {
         window.endEditing(true)
-        for _ in 0 ..< 3 { await Task.yield() }
-        window.layoutIfNeeded()
+        // Name entry opens the keyboard on bind. Wait for the real keyboard-hide
+        // animation before treating scroll offsets and hit-testing as settled.
+        try? await Task.sleep(nanoseconds: 350_000_000)
+        for _ in 0 ..< 3 {
+            window.setNeedsLayout()
+            window.layoutIfNeeded()
+            await Task.yield()
+        }
     }
 
     private func close(_ window: UIWindow) {

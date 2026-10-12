@@ -323,7 +323,9 @@ extension AccountImportViewController: AccountImportViewProtocol {
         if !rootView.uploadViewContainer.isHidden {
             updateUploadView()
         } else {
-            rootView.textView.text = viewModel.inputHandler.value
+            if rootView.textView.text != viewModel.inputHandler.value {
+                rootView.textView.text = viewModel.inputHandler.value
+            }
             rootView.textPlaceholderLabel.text = viewModel.placeholder
         }
 
