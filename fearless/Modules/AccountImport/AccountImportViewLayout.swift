@@ -369,12 +369,12 @@ final class AccountImportViewLayout: UIView {
 
     private func applyTypography() {
         guard adaptiveEntry else { return }
-        usernameTextField.configureAdaptiveCaption(locale: locale)
-        chainView.configureWrapping(locale: locale)
-        nextButton.configureWrappingTitle(locale: locale)
-        passwordTextField.configureAdaptiveCaption(locale: locale)
+        usernameTextField.configureAdaptiveCaption(locale: locale, compatibleWith: traitCollection)
+        chainView.configureWrapping(locale: locale, compatibleWith: traitCollection)
+        nextButton.configureWrappingTitle(locale: locale, compatibleWith: traitCollection)
+        passwordTextField.configureAdaptiveCaption(locale: locale, compatibleWith: traitCollection)
         [sourceTypeView, substrateCryptoTypeView, ethereumCryptoTypeView]
-            .forEach { $0.configureWrapping(locale: locale) }
+            .forEach { $0.configureWrapping(locale: locale, compatibleWith: traitCollection) }
         [usernameFooterLabel, textPlaceholderLabel, substrateDerivationPathLabel, ethereumDerivationPathLabel].forEach {
             $0.numberOfLines = 0
             $0.font = .fw(.bodyS, locale: locale, compatibleWith: traitCollection)
@@ -516,7 +516,7 @@ private extension AccountImportViewLayout {
             .commonContinue(preferredLanguages: locale.rLanguages)
         nextButton.invalidateLayout()
         if adaptiveEntry {
-            nextButton.configureWrappingTitle(locale: locale)
+            nextButton.configureWrappingTitle(locale: locale, compatibleWith: traitCollection)
             if let bar = ethereumDerivationPathField.inputAccessoryView as? UIToolbar {
                 bar.items?.last?.title = R.string.localizable.commonClose(preferredLanguages: locale.rLanguages)
             }

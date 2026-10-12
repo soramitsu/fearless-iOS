@@ -1367,3 +1367,4 @@ akan muncul di sini";
 "welcome.restore" = "Saya sudah punya dompet";
 
 "import.legacy_ton_phrase" = "Frasa pemulihan TON lama";
+"import.legacy_ton_phrase_placeholder" = "Masukkan frasa pemulihan TON lama Anda";

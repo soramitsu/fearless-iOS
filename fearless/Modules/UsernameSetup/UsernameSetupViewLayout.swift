@@ -103,9 +103,9 @@ final class UsernameSetupViewLayout: UIView {
 
     private func applyTypography() {
         guard adaptiveEntry else { return }
-        usernameTextField.configureAdaptiveCaption(locale: locale)
-        chainView.configureWrapping(locale: locale)
-        nextButton.configureWrappingTitle(locale: locale)
+        usernameTextField.configureAdaptiveCaption(locale: locale, compatibleWith: traitCollection)
+        chainView.configureWrapping(locale: locale, compatibleWith: traitCollection)
+        nextButton.configureWrappingTitle(locale: locale, compatibleWith: traitCollection)
         hintLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traitCollection)
         setNeedsLayout()
     }
@@ -185,7 +185,7 @@ private extension UsernameSetupViewLayout {
         nextButton.imageWithTitleView?.title = R.string.localizable
             .commonContinue(preferredLanguages: locale.rLanguages)
         nextButton.invalidateLayout()
-        if adaptiveEntry { nextButton.configureWrappingTitle(locale: locale) }
+        if adaptiveEntry { nextButton.configureWrappingTitle(locale: locale, compatibleWith: traitCollection) }
         hintLabel.text = R.string.localizable.usernameSetupHint(preferredLanguages: locale.rLanguages)
         usernameTextField.title = R.string.localizable.usernameSetupChooseTitle(preferredLanguages: locale.rLanguages)
         chainView.actionControl.contentView.titleLabel.text = R.string.localizable

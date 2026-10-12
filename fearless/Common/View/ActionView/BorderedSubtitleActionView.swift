@@ -5,12 +5,12 @@ final class BorderedSubtitleActionView: TriangularedView {
     let actionControl = SubtitleActionControl()
     var wrapsContent = false
 
-    func configureWrapping(locale: Locale) {
+    func configureWrapping(locale: Locale, compatibleWith traits: UITraitCollection) {
         wrapsContent = true
         actionControl.contentView.titleLabel.numberOfLines = 0
         actionControl.contentView.subtitleLabelView.numberOfLines = 0
-        actionControl.contentView.titleLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traitCollection)
-        actionControl.contentView.subtitleLabelView.font = .fw(.bodyL, locale: locale, compatibleWith: traitCollection)
+        actionControl.contentView.titleLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traits)
+        actionControl.contentView.subtitleLabelView.font = .fw(.bodyL, locale: locale, compatibleWith: traits)
         invalidateLayout()
     }
 

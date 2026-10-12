@@ -40,7 +40,7 @@ class CommonInputView: UIView {
     private var fixedHeight: Constraint?
 
     /// Opt in only on qualified entry forms; keep the existing editor and delegate.
-    func configureAdaptiveCaption(locale: Locale) {
+    func configureAdaptiveCaption(locale: Locale, compatibleWith traits: UITraitCollection) {
         if !adaptiveCaption {
             let existingTitle = animatedInputField.title
             adaptiveCaption = true
@@ -66,8 +66,8 @@ class CommonInputView: UIView {
                 make.height.greaterThanOrEqualTo(44)
             }
         }
-        captionLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traitCollection)
-        animatedInputField.textFont = .fw(.bodyL, locale: locale, compatibleWith: traitCollection)
+        captionLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traits)
+        animatedInputField.textFont = .fw(.bodyL, locale: locale, compatibleWith: traits)
         animatedInputField.contentInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 16)
         // UITextField remains a single-line, horizontally scrolling secure-capable editor.
         inputContainer.snp.updateConstraints { make in

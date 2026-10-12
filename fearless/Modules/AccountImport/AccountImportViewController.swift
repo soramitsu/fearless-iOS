@@ -116,7 +116,6 @@ private extension AccountImportViewController {
     }
 
     func refreshLocalizedInputCaptions() {
-        guard rootView.adaptiveEntry else { return }
         if let source = selectedSource {
             rootView.sourceTypeView.actionControl.contentView.subtitleLabelView.text = source.titleForLocale(locale)
             rootView.sourceTypeView.invalidateLayout()
@@ -319,6 +318,7 @@ extension AccountImportViewController: AccountImportViewProtocol {
 
     func setSource(viewModel: InputViewModelProtocol) {
         sourceViewModel = viewModel
+        rootView.textView.accessibilityLabel = viewModel.placeholder
 
         if !rootView.uploadViewContainer.isHidden {
             updateUploadView()

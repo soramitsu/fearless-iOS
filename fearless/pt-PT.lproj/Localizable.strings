@@ -1342,3 +1342,4 @@ pertence à rede certa";
 "welcome.restore" = "Já tenho uma carteira";
 
 "import.legacy_ton_phrase" = "Frase de recuperação TON antiga";
+"import.legacy_ton_phrase_placeholder" = "Introduza a sua frase de recuperação TON antiga";
