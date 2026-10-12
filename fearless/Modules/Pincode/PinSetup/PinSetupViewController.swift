@@ -169,7 +169,9 @@ class PinSetupViewController: UIViewController, AdaptiveDesignable, NavigationDe
             contentScrollView.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             contentScrollView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
             content.leadingAnchor.constraint(equalTo: contentScrollView.contentLayoutGuide.leadingAnchor, constant: 16),
-            content.trailingAnchor.constraint(equalTo: contentScrollView.contentLayoutGuide.trailingAnchor, constant: -16),
+            content.trailingAnchor.constraint(
+                equalTo: contentScrollView.contentLayoutGuide.trailingAnchor, constant: -16
+            ),
             content.topAnchor.constraint(equalTo: contentScrollView.contentLayoutGuide.topAnchor, constant: 16),
             content.bottomAnchor.constraint(equalTo: contentScrollView.contentLayoutGuide.bottomAnchor, constant: -16),
             content.widthAnchor.constraint(equalTo: contentScrollView.frameLayoutGuide.widthAnchor, constant: -32)
@@ -234,14 +236,14 @@ extension PinSetupViewController: PinSetupViewProtocol {
         let useAction = UIAlertAction(
             title: R.string.localizable.commonUse(preferredLanguages: languages),
             style: .default
-        ) { (_: UIAlertAction) -> Void in
+        ) { (_: UIAlertAction) in
             completionBlock(true)
         }
 
         let skipAction = UIAlertAction(
             title: R.string.localizable.commonSkip(preferredLanguages: languages),
             style: .cancel
-        ) { (_: UIAlertAction) -> Void in
+        ) { (_: UIAlertAction) in
             completionBlock(false)
         }
 
