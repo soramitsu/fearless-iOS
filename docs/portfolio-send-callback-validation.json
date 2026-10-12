@@ -1,6 +1,6 @@
 {
   "recordedAt": "2026-10-12T17:58:03.736659+09:00",
-  "status": "Focused callback checks passed; full unit suite and integration pending",
+  "status": "Focused callback checks and full iOS 27 unit suite passed; integration and release work pending",
   "sourceCommit": "3396e1837c6951b8de29f838e2d1425052e2780e",
   "baseCommit": "8d9ee287e",
   "evidenceRoot": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio",
@@ -42,7 +42,7 @@
           }
         }
       ],
-      "environmentDescription": "fearless.tests · Built with macOS 27.0.1",
+      "environmentDescription": "fearless.tests \u00b7 Built with macOS 27.0.1",
       "expectedFailures": 0,
       "failedTests": 0,
       "finishTime": 1791795421.805,
@@ -69,7 +69,7 @@
     "v22 conversion fixtures omitted their synthetic utility asset from chain.assets; quotes never started, one test crashed after indexing the empty pending array. Fixed registry membership and guarded fixture failure."
   ],
   "limitations": [
-    "Shared-adapter full unit suite is running separately, not yet a pass.",
+    "Shared-adapter full iOS 27 unit suite passed: 2,373 passed, 58 skipped, zero failures; see the separately pinned fullUnitEvidence record.",
     "UI source retains the dual-runtime foundation evidence at 8d9ee287e; these follow-up source changes were tested on iOS 27.",
     "No final production artifact, signed upgrade, physical-device or whole-app accessibility qualification."
   ],
@@ -746,5 +746,6 @@
     "build/reports/ios-ux8/focused-27-v23.xcresult/Data/refs.0~z_W59NXHFhl_P2KXAPBHwtAKmINMi8OhpuRJFZKTz0SijhiYnwmQRs0qiLKv1Jm6fW8lget7Oh-zeMe7xIXBsQ==": "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d",
     "build/reports/ios-ux8/focused-27-v23.xcresult/Info.plist": "4a095c2dcf10c64ee5676c34bda30bff01f98b99a5aa09821ada0e17ee0b78d3",
     "build/reports/ios-ux8/focused-27-v23.xcresult/database.sqlite3": "e6f2018246acde54db05b3933b1d80a55ba95066587d01c55308afcce800cda6"
-  }
+  },
+  "fullUnitEvidence": "docs/portfolio-full-unit-validation.json"
 }
