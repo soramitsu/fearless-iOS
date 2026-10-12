@@ -6,7 +6,9 @@ This document mirrors the structure used in the Android repository’s roadmap a
 
 Approved-group visibility controls, conditional Reset order persistence, the scrolling Manage header, and action-button Dynamic Type now pass the same 256 focused tests on iOS 27.0 and 18.1 (zero failures or skips). The tests cover stale wallet/confirmation callbacks, preservation of visibility, first-pass header sizing, eight shipped locales, and font changes while visible. Source, commands, result bundles, ten reviewed captures, and earlier failed attempts are pinned in [the validation record](docs/manage-assets-group-reset-validation.json).
 
-The actual native Reset order confirmation sheet remains the next visual gate. This checkpoint does not establish complete imported-wallet navigation, manual assistive-technology acceptance, or final signed-release readiness; the remaining audit and integration work stays open.
+The actual native Reset order sheet now passes 26 Manage tests on each runtime at source `4e23044494b5`, including real presenter/router presentation, confirm-once persistence, stale-wallet rejection, and cancellation. Eighteen normal/maximum-text captures across English, Russian and Japanese were visually reviewed. The feature-local sheet stays within a compact presenting window, keeps close reachable, and scrolls full captions without compressing them. Exact source, commands, results and preserved failures are pinned in [the sheet validation record](docs/manage-assets-reset-sheet-validation.json). The earlier 256-test checkpoint remains separate evidence.
+
+These checkpoints do not establish complete imported-wallet navigation, manual assistive-technology acceptance, or final signed-release readiness; the remaining audit and integration work stays open.
 
 ## Full support for Polkadot SDK release: polkadot-stable2503
 
