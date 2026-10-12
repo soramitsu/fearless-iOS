@@ -58,7 +58,9 @@ final class ManageAssetsGroupingTests: XCTestCase {
     func testSwitchUsesEffectiveVisibilityAndKeepsPreferenceCaption() throws {
         let row = asset(name: "Zero")
         let wallet = AccountGenerator.generateMetaAccount()
-        let automatic = try XCTUnwrap(build([row], wallet: wallet).list.first?.cells.first)
+        let account = try XCTUnwrap(wallet.fetch(for: row.chain.accountRequest()))
+        let zero = AccountInfo(nonce: 0, consumers: 0, providers: 0, data: AccountData(free: 0, reserved: 0, frozen: 0, flags: 0))
+        let automatic = try XCTUnwrap(build([row], wallet: wallet, infos: [row.uniqueKey(accountId: account.accountId): zero]).list.first?.cells.first)
         XCTAssertTrue(automatic.hidden)
         XCTAssertEqual(automatic.preference, .auto)
         XCTAssertEqual(automatic.preferenceCaption, "Auto · no balance")
@@ -71,6 +73,13 @@ final class ManageAssetsGroupingTests: XCTestCase {
         let hidden = try XCTUnwrap(build([row], wallet: wallet).list.first?.cells.first)
         XCTAssertTrue(hidden.hidden)
         XCTAssertEqual(hidden.preferenceCaption, "Hidden")
+    }
+
+    func testUnknownBalanceDoesNotClaimThereIsNoBalance() throws {
+        let row = asset(name: "Not scanned")
+        let cell = try XCTUnwrap(build([row]).list.first?.cells.first)
+        XCTAssertEqual(cell.preferenceCaption, "Auto")
+        XCTAssertTrue(cell.hidden)
     }
 
     func testFundedAutomaticUsesTotalIncludingReservedAtExactPrecision() throws {

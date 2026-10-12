@@ -69,7 +69,7 @@ final class AssetManagementViewModelFactoryDefault: AssetManagementViewModelFact
             let price = hasPrice ? fiatFormatter(for: wallet.selectedCurrency, locale: locale).stringFromDecimal(value.fiat) : nil
             let captionKey: String
             switch input.preference {
-            case .auto: captionKey = input.balanceIsPositive ? "manage_assets.auto" : "manage_assets.auto_zero"
+            case .auto: captionKey = info?.data.total == 0 && input.hasAccount ? "manage_assets.auto_zero" : "manage_assets.auto"
             case .shown: captionKey = "manage_assets.shown"
             case .hidden: captionKey = "manage_assets.hidden"
             }
