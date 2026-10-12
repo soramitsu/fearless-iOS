@@ -40,10 +40,14 @@ final class SendPresenter {
     /// The Solana recipient refusal last shown, so it is explained once per address.
     private var presentedTransferRefusal: String?
     private var selectionGeneration = 0
+    private let conversionScope = SendRequestScope()
     private var selectedChain: ChainModel?
     private var selectedChainAsset: ChainAsset? {
         didSet {
-            if oldValue?.assetKey != selectedChainAsset?.assetKey { selectionGeneration += 1 }
+            if oldValue?.assetKey != selectedChainAsset?.assetKey {
+                selectionGeneration += 1
+                conversionScope.begin()
+            }
             if let oldValue, oldValue.assetKey != selectedChainAsset?.assetKey {
                 inputResult = nil
                 sendAllEnabled = false
@@ -893,12 +897,16 @@ final class SendPresenter {
     }
 
     private func checkXorFeePaymentPossibles() {
+        let request = conversionScope.begin()
+        let generation = selectionGeneration
+        bokoloSwapValues = nil
         guard
             let xorBalance = utilityBalance,
             let xorFee = fee
         else {
             DispatchQueue.main.async { [weak self] in
-                self?.view?.didReceive(feeViewModel: nil)
+                guard let self, self.conversionScope.isCurrent(request) else { return }
+                self.view?.didReceive(feeViewModel: nil)
             }
             return
         }
@@ -906,7 +914,10 @@ final class SendPresenter {
         if xorBalance > xorFee {
             provideFeeViewModel()
         } else {
-            Task {
+            feeViewModel = nil
+            view?.didReceive(feeViewModel: nil)
+            Task { @MainActor [weak self] in
+                guard let self, self.selectionGeneration == generation, self.conversionScope.isCurrent(request) else { return }
                 guard
                     let bokoloChainAsset = selectedChainAsset,
                     let xorChainAsset = interactor.getFeePaymentChainAsset(for: bokoloChainAsset),
@@ -914,18 +925,20 @@ final class SendPresenter {
                 else {
                     return
                 }
-                guard let bokoloSwap = try await interactor.convert(
-                    chainAsset: xorChainAsset,
-                    toChainAsset: bokoloChainAsset,
-                    amount: feeValue
-                ) else {
-                    return
-                }
-                let bokoloAmount = BigUInt(bokoloSwap.amount) ?? .zero
-                let bokoloFee = Decimal.fromSubstrateAmount(bokoloAmount, precision: Int16(bokoloChainAsset.asset.precision))
-                bokoloSwapValues = (bokoloSwap, bokoloFee)
-                await MainActor.run {
+                do {
+                    guard let bokoloSwap = try await interactor.convert(
+                        chainAsset: xorChainAsset,
+                        toChainAsset: bokoloChainAsset,
+                        amount: feeValue
+                    ), selectionGeneration == generation, conversionScope.isCurrent(request) else { return }
+                    let bokoloAmount = BigUInt(bokoloSwap.amount) ?? .zero
+                    let bokoloFee = Decimal.fromSubstrateAmount(bokoloAmount, precision: Int16(bokoloChainAsset.asset.precision))
+                    bokoloSwapValues = (bokoloSwap, bokoloFee)
                     provideBokoloFeeViewModel(for: bokoloChainAsset)
+                } catch {
+                    guard selectionGeneration == generation, conversionScope.isCurrent(request), !(error is CancellationError) else { return }
+                    view?.didStopFeeCalculation()
+                    router.present(error: error, from: view, locale: selectedLocale)
                 }
             }
         }
