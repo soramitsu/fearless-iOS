@@ -130,6 +130,62 @@ final class ManageAssetsTests: XCTestCase {
         XCTAssertEqual(remote.requests.count, 1)
     }
 
+    @MainActor
+    func testHiddenPreferenceCaptionAndBalanceFitCompactMaximumTextAndResetOnReuse() throws {
+        let asset = try XCTUnwrap(try SendNetworkFixture.assets().first)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 640)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let cell = AssetManagementTableCell(style: .default, reuseIdentifier: nil)
+        controller.view.addSubview(cell)
+        var model = AssetManagementTableCellViewModel(chainAsset: asset, assetImage: nil, assetName: "USDT", chainName: "Polkadot AssetHub", balance: BalanceViewModel(amount: "123456.123456", price: "$123,456.12"), decimalPrice: 123_456, hidden: true, hasGroup: true, isLoadingBalance: false, preference: .hidden, preferenceCaption: "Hidden · 非表示")
+        cell.bind(viewModel: model)
+        cell.frame = CGRect(x: 0, y: 0, width: 320, height: 55)
+        controller.view.layoutIfNeeded()
+        cell.layoutIfNeeded()
+        let height = cell.contentView.systemLayoutSizeFitting(CGSize(width: 320, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+        cell.frame.size.height = height
+        cell.setNeedsLayout()
+        cell.layoutIfNeeded()
+        XCTAssertFalse(cell.switchView.isOn)
+        XCTAssertFalse(cell.balanceTextsContainer.isHidden)
+        XCTAssertEqual(cell.preferenceLabel.text, "Hidden · 非表示")
+        XCTAssertEqual(cell.accessibilityValue, model.preferenceCaption)
+        for label in [cell.symbolLabel, cell.chainNameLabel, cell.preferenceLabel, cell.balanceLabel, cell.fiatBalanceLabel] {
+            XCTAssertGreaterThan(label.bounds.width, 100)
+            XCTAssertGreaterThanOrEqual(label.bounds.height + 1, label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height)
+            XCTAssertTrue(cell.contentView.bounds.contains(label.convert(label.bounds, to: cell.contentView)))
+        }
+        let capture = UIGraphicsImageRenderer(bounds: cell.bounds).image { _ in cell.drawHierarchy(in: cell.bounds, afterScreenUpdates: true) }
+        let attachment = XCTAttachment(image: capture)
+        attachment.name = "manage-hidden-caption-320pt-maximum-text"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        cell.prepareForReuse()
+        XCTAssertNil(cell.preferenceLabel.text)
+        XCTAssertNil(cell.accessibilityValue)
+        model.hidden = false
+        model.preferenceCaption = "Shown"
+        cell.bind(viewModel: model)
+        XCTAssertTrue(cell.switchView.isOn)
+        XCTAssertEqual(cell.accessibilityValue, "Shown")
+        XCTAssertTrue(cell.accessibilityTraits.contains(.selected))
+
+        let output = makePresenter(AccountGenerator.generateMetaAccount(), ManageInteractorStub(), ManageRouterStub())
+        let manage = AssetManagementViewController(output: output, localizationManager: LocalizationManager.shared)
+        let header = AssetManagementTableHeaderView(reuseIdentifier: nil)
+        manage.tableView(UITableView(), willDisplayHeaderView: header, forSection: 0)
+        manage.tableView(UITableView(), willDisplayHeaderView: header, forSection: 1)
+        XCTAssertEqual(header.gestureRecognizers?.filter { $0 is UITapGestureRecognizer }.count, 1)
+        XCTAssertEqual(header.tag, 1)
+    }
+
     @MainActor private func fixture() async throws -> (presenter: AssetManagementPresenter, interactor: ManageInteractorStub, view: ManageViewStub, router: ManageRouterStub, wallet: MetaAccountModel) {
         let wallet = AccountGenerator.generateMetaAccount(), interactor = ManageInteractorStub()
         interactor.assets = try SendNetworkFixture.assets().filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }
