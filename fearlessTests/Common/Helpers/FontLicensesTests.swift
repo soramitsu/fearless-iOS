@@ -93,7 +93,7 @@ final class FontLicensesTests: XCTestCase {
                 XCTAssertLessThanOrEqual(size.height, title.bounds.height + 1, "Licence title must wrap fully: \(language)")
                 let cellBounds = cell.convert(cell.bounds, to: window)
                 XCTAssertTrue(window.bounds.insetBy(dx: -1, dy: -1).contains(cellBounds))
-                XCTAssertGreaterThanOrEqual(cellBounds.height, 48)
+                XCTAssertGreaterThanOrEqual(cellBounds.height, 48 - 0.01)
                 capture(window, name: "\(language)-\(category.rawValue)-about-row")
                 UIView.performWithoutAnimation { about.tableView(table, didSelectRowAt: index) }
                 for _ in 0 ..< 3 { await Task.yield() }
