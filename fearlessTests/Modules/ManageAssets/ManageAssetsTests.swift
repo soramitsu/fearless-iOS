@@ -138,21 +138,16 @@ final class ManageAssetsTests: XCTestCase {
         window.frame = CGRect(x: 0, y: 0, width: 320, height: 640)
         window.overrideUserInterfaceStyle = .dark
         if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
-        let controller = UIViewController()
+        var model = AssetManagementTableCellViewModel(chainAsset: asset, assetImage: nil, assetName: "USDT", chainName: "Polkadot AssetHub", balance: BalanceViewModel(amount: "123456.123456", price: "$123,456.12"), decimalPrice: 123_456, hidden: true, hasGroup: true, isLoadingBalance: false, preference: .hidden, preferenceCaption: "Hidden · 非表示")
+        let controller = ManageRowFixtureController(model: model)
         window.rootViewController = controller
         window.makeKeyAndVisible()
         defer { window.isHidden = true; window.rootViewController = nil }
-        let cell = AssetManagementTableCell(style: .default, reuseIdentifier: nil)
-        controller.view.addSubview(cell)
-        var model = AssetManagementTableCellViewModel(chainAsset: asset, assetImage: nil, assetName: "USDT", chainName: "Polkadot AssetHub", balance: BalanceViewModel(amount: "123456.123456", price: "$123,456.12"), decimalPrice: 123_456, hidden: true, hasGroup: true, isLoadingBalance: false, preference: .hidden, preferenceCaption: "Hidden · 非表示")
-        cell.bind(viewModel: model)
-        cell.frame = CGRect(x: 0, y: 0, width: 320, height: 55)
-        controller.view.layoutIfNeeded()
-        cell.layoutIfNeeded()
-        let height = cell.contentView.systemLayoutSizeFitting(CGSize(width: 320, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
-        cell.frame.size.height = height
-        cell.setNeedsLayout()
-        cell.layoutIfNeeded()
+        controller.view.frame = window.bounds
+        controller.tableView.layoutIfNeeded()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        let cell = try XCTUnwrap(controller.tableView.cellForRow(at: IndexPath(row: 0, section: 0)) as? AssetManagementTableCell)
+        XCTAssertGreaterThan(cell.bounds.height, 55)
         XCTAssertEqual(cell.contentView.bounds.width, cell.bounds.width, accuracy: 1)
         XCTAssertTrue(cell.bounds.contains(cell.switchView.convert(cell.switchView.bounds, to: cell)))
         XCTAssertFalse(cell.switchView.isOn)
@@ -164,7 +159,7 @@ final class ManageAssetsTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(label.bounds.height + 1, label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height)
             XCTAssertTrue(cell.bounds.contains(label.convert(label.bounds, to: cell)))
         }
-        let capture = UIGraphicsImageRenderer(bounds: cell.bounds).image { _ in cell.drawHierarchy(in: cell.bounds, afterScreenUpdates: true) }
+        let capture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
         let attachment = XCTAttachment(image: capture)
         attachment.name = "manage-hidden-caption-320pt-maximum-text"
         attachment.lifetime = .keepAlways
@@ -323,4 +318,32 @@ private final class ManageCacheStub: AccountInfoFetchingProtocol {
     func fetch(for chainAsset: ChainAsset, accountId _: AccountId) async throws -> (ChainAsset, AccountInfo?) { (chainAsset, nil) }
     func fetch(for _: [ChainAsset], wallet _: MetaAccountModel) async throws -> [ChainAsset: AccountInfo?] { [:] }
     func fetchByUniqKey(for _: [ChainAsset], wallet _: MetaAccountModel) async throws -> [ChainAssetKey: AccountInfo?] { [:] }
+}
+
+@MainActor
+private final class ManageRowFixtureController: UITableViewController {
+    private let model: AssetManagementTableCellViewModel
+    init(model: AssetManagementTableCellViewModel) {
+        self.model = model
+        super.init(style: .plain)
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        tableView.register(AssetManagementTableCell.self, forCellReuseIdentifier: "row")
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 300
+        tableView.contentInsetAdjustmentBehavior = .never
+        tableView.separatorStyle = .none
+    }
+
+    override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int { 1 }
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "row", for: indexPath) as? AssetManagementTableCell
+        guard let cell else { return UITableViewCell() }
+        cell.bind(viewModel: model)
+        return cell
+    }
 }
