@@ -1,0 +1,76 @@
+{
+  "recordedAt": "2026-10-12T12:59:50.918727+00:00",
+  "status": "Scoped native token-group action qualification integrated; broader design and release gates remain open.",
+  "previousIntegrationCommit": "f1cb9802b",
+  "integratedCheckpoint": "96391d2ef8ae2982380a714fe905e33d11b3c099",
+  "testedSource": "e4490a8338ad7a4b07ff07473a96a93a019bbb51",
+  "method": "Merge preserving the earlier portfolio integration review; no source conflicts or edits.",
+  "manifest": {
+    "path": "docs/token-group-actions-validation.json",
+    "sha256": "9ca36d0ecb4a1c05f552c536982520c4922b72eeecbbffb5e39128db94bf92ae",
+    "verifiedSourceFiles": 121,
+    "verifiedEvidenceFiles": 2683,
+    "mismatches": 0
+  },
+  "finalRuns": [
+    {
+      "name": "token-group-actions-27-v4",
+      "sourceCommit": "e4490a8338ad7a4b07ff07473a96a93a019bbb51",
+      "command": "build/reports/ios-ux8/token-group-actions-27-v4-command.json",
+      "summary": "build/reports/ios-ux8/token-group-actions-27-v4-summary.json",
+      "resultBundle": "build/reports/ios-ux8/token-group-actions-27-v4.xcresult",
+      "log": "build/reports/ios-ux8/token-group-actions-27-v4.log",
+      "passed": 126,
+      "failed": 0,
+      "skipped": 0,
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      }
+    },
+    {
+      "name": "token-group-actions-18-v1",
+      "sourceCommit": "e4490a8338ad7a4b07ff07473a96a93a019bbb51",
+      "command": "build/reports/ios-ux8/token-group-actions-18-v1-command.json",
+      "summary": "build/reports/ios-ux8/token-group-actions-18-v1-summary.json",
+      "resultBundle": "build/reports/ios-ux8/token-group-actions-18-v1.xcresult",
+      "log": "build/reports/ios-ux8/token-group-actions-18-v1.log",
+      "passed": 126,
+      "failed": 0,
+      "skipped": 0,
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "7642F6B8-B54A-41DB-B5B1-B4ADA4B46CC7",
+        "deviceName": "Fearless-I1-Codex-18.1",
+        "modelName": "iPhone 16",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      }
+    }
+  ],
+  "rootReviewedCaptures": [
+    "token-group-actions-27-v4-attachments/A748E740-35FD-461E-8542-3ABF3E8496D3.png",
+    "token-group-actions-27-v4-attachments/F24189FC-963F-4823-B1B0-F7B4CF4B275E.png",
+    "token-group-actions-18-v1-attachments/F286DD12-5FC8-4873-A06F-7F0A94829373.png",
+    "token-group-actions-18-v1-attachments/540391B3-75D3-46B6-BD02-DCB28FB1A375.png"
+  ],
+  "reviewNotes": [
+    "Reviewed production diff: Send/Receive use exact network options; only Send with one eligible funded network shortcuts selection.",
+    "Hide applies after dismissal once and rechecks wallet, request generation and exact visible member set.",
+    "Selection rechecks current supported network and transferable balance; picker and confirmation use real-window, scrolling layouts.",
+    "Representative normal Japanese and maximum-text English/Russian captures are readable; close controls remain intact. No full journey or physical assistive-technology claim.",
+    "Prior portfolio integration review is preserved as a historical checkpoint; its legacy group-sheet limitation is superseded by this scoped record."
+  ],
+  "limitations": [
+    "The test host uses a real UIWindowScene, production portfolio view controller, presenter and modal router, while downstream Send/Receive and visibility persistence use spies. Complete imported-wallet journey and live screen-to-service integration remain separate gates.",
+    "Modal copy is explicitly localized per case; the dimmed underlying portfolio fixture retains the host localization. This does not qualify an end-to-end language switch.",
+    "This is a focused simulator gate, not a new full-unit/Release, physical VoiceOver, iOS15 or signed-release qualification.",
+    "Design primitives FWEffects, FWGlassPanelView, FWGlow, FWNeuView and UIFont+FW remain registered placeholders; broader appearance and navigation qualification remains open."
+  ]
+}
