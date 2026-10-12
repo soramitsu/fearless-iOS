@@ -358,7 +358,7 @@ final class SendConfirmNetworkView: UIView {
         titleLabel.text = R.string.localizable.commonNetwork(preferredLanguages: locale.rLanguages).uppercased(with: locale)
         nameLabel.text = name
         testnetLabel.text = R.string.localizable.labelTestnet(preferredLanguages: locale.rLanguages).uppercased(with: locale) + " · " +
-            R.string.localizable.sendConfirmTestTokensNoValue(preferredLanguages: locale.rLanguages)
+            R.string.localizable.sendConfirmTest_tokens_no_value(preferredLanguages: locale.rLanguages)
         testnetLabel.isHidden = !isTestnet
         iconView.image = nil
         iconView.isHidden = icon == nil
