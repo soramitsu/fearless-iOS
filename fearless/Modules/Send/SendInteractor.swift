@@ -26,6 +26,7 @@ final class SendInteractor: RuntimeConstantFetching {
     private let prepareDependencies: (ChainAsset) async throws -> SendDependencies
     private var dependenciesRequest: UUID?
     private var feeListener: SendScopedFeeListener?
+    private var accountInfoListener: SendScopedAccountInfoListener?
     private var dependencies: SendDependencies?
 
     init(
@@ -94,14 +95,12 @@ final class SendInteractor: RuntimeConstantFetching {
                 DispatchQueue.main.async {
                     guard let self, self.requestScope.isCurrent(request) else { return }
                     self.output?.didReceiveAccountInfo(result: .success(accountInfo), for: chainAsset)
+                    let chainAssets: [ChainAsset] = [chainAsset, utilityAsset].compactMap { $0 }
+                    self.accountInfoSubscriptionAdapter.subscribe(
+                        chainsAssets: chainAssets,
+                        handler: self.accountInfoListener
+                    )
                 }
-
-                guard let self, self.requestScope.isCurrent(request) else { return }
-                let chainAssets: [ChainAsset] = [chainAsset, utilityAsset].compactMap { $0 }
-                self.accountInfoSubscriptionAdapter.subscribe(
-                    chainsAssets: chainAssets,
-                    handler: self
-                )
             }
         }
     }
@@ -112,6 +111,8 @@ final class SendInteractor: RuntimeConstantFetching {
         scamScope.begin()
         Task { @MainActor in
             guard requestScope.isCurrent(request) else { return }
+            accountInfoSubscriptionAdapter.reset()
+            accountInfoListener = nil
             self.dependencies = nil
             dependenciesRequest = nil
             feeListener = nil
@@ -130,6 +131,10 @@ final class SendInteractor: RuntimeConstantFetching {
             guard requestScope.isCurrent(request) else { return }
             self.dependencies = dependencies
             dependenciesRequest = request
+            accountInfoSubscriptionAdapter.update(wallet: dependencies.wallet)
+            accountInfoListener = SendScopedAccountInfoListener(wallet: dependencies.wallet, scope: requestScope, request: request) { [weak self] result, asset in
+                self?.output?.didReceiveAccountInfo(result: result, for: asset)
+            }
 
             if UniversalWalletRegistry.readsBalanceRemotely(chainAsset.chain.chainId) {
                 output?.didReceiveAssetAccountInfo(assetAccountInfo: nil)
@@ -315,10 +320,12 @@ extension SendInteractor: SendInteractorInput {
     }
 
     func convert(chainAsset: ChainAsset, toChainAsset: ChainAsset, amount: BigUInt) async throws -> SwapValues? {
-        guard let polkaswapService = dependencies?.polkaswapService else {
+        guard let request = dependenciesRequest, requestScope.isCurrent(request), let polkaswapService = dependencies?.polkaswapService else {
             throw ConvenienceError(error: "Dependencies not ready")
         }
-        return try await polkaswapService.fetchQuotes(amount: amount, fromChainAsset: chainAsset, toChainAsset: toChainAsset)
+        let quote = try await polkaswapService.fetchQuotes(amount: amount, fromChainAsset: chainAsset, toChainAsset: toChainAsset)
+        guard requestScope.isCurrent(request) else { throw CancellationError() }
+        return quote
     }
 
     func provideConstants(for chainAsset: ChainAsset) {
@@ -354,15 +361,5 @@ extension SendInteractor: SendInteractorInput {
         if chainAsset.chain.isEquilibrium {
             equilibriumTotalBalanceService = dependencies.equilibruimTotalBalanceService
         }
-    }
-}
-
-extension SendInteractor: AccountInfoSubscriptionAdapterHandler {
-    func handleAccountInfo(
-        result: Swift.Result<AccountInfo?, Error>,
-        accountId _: AccountId,
-        chainAsset: ChainAsset
-    ) {
-        output?.didReceiveAccountInfo(result: result, for: chainAsset)
     }
 }

@@ -183,3 +183,26 @@ final class SendScopedFeeListener: TransferFeeEstimationListener {
         }
     }
 }
+
+/// A live balance belongs to the account and selection that subscribed to it.
+final class SendScopedAccountInfoListener: AccountInfoSubscriptionAdapterHandler {
+    private let wallet: MetaAccountModel
+    private let scope: SendRequestScope
+    private let request: UUID
+    private let receive: (Result<AccountInfo?, Error>, ChainAsset) -> Void
+
+    init(wallet: MetaAccountModel, scope: SendRequestScope, request: UUID, receive: @escaping (Result<AccountInfo?, Error>, ChainAsset) -> Void) {
+        self.wallet = wallet
+        self.scope = scope
+        self.request = request
+        self.receive = receive
+    }
+
+    func handleAccountInfo(result: Result<AccountInfo?, Error>, accountId: AccountId, chainAsset: ChainAsset) {
+        guard wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId == accountId else { return }
+        DispatchQueue.main.async { [self] in
+            guard scope.isCurrent(request) else { return }
+            receive(result, chainAsset)
+        }
+    }
+}
