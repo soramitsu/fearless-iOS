@@ -20,6 +20,7 @@ final class AssetManagementViewLayout: UIView {
         let button = PortfolioActionButton()
         button.configuration?.background.backgroundColor = .clear
         button.configuration?.baseForegroundColor = R.color.colorPink()
+        button.contentHorizontalAlignment = .leading
         return button
     }()
 
@@ -28,6 +29,7 @@ final class AssetManagementViewLayout: UIView {
         button.configuration?.image = UIImage(systemName: "chevron.down")
         button.configuration?.imagePlacement = .trailing
         button.configuration?.imagePadding = 8
+        button.configuration?.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
         return button
     }()
 
@@ -73,9 +75,12 @@ final class AssetManagementViewLayout: UIView {
     }
 
     private var pendingVisibleFilter: ManageAssetsFilter?
+    private var headerNeedsSizing = true
+    private var headerWidth: CGFloat = 0
 
     func setVisibilityFilter(_ filter: ManageAssetsFilter) {
         pendingVisibleFilter = filter
+        headerNeedsSizing = true
         setNeedsLayout()
         for (item, button) in visibilityFilterButtons {
             button.isSelected = item == filter
@@ -88,13 +93,10 @@ final class AssetManagementViewLayout: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if tableView.bounds.width > 0 {
-            let size = headerStack.systemLayoutSizeFitting(CGSize(width: tableView.bounds.width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
-            if headerStack.frame.size != size {
-                headerStack.frame.size = size
-                tableView.tableHeaderView = headerStack
-            }
-            headerStack.layoutIfNeeded()
+        if tableView.bounds.width > 0, headerNeedsSizing || headerWidth != tableView.bounds.width {
+            headerNeedsSizing = false
+            headerWidth = tableView.bounds.width
+            tableView.setAndLayoutTableHeaderView(header: headerStack)
         }
         guard let filter = pendingVisibleFilter,
               let button = visibilityFilterButtons.first(where: { $0.0 == filter })?.1,
@@ -142,6 +144,7 @@ final class AssetManagementViewLayout: UIView {
 
     func setFilter(title: String) {
         filterNetworksButton.setTitle(title, for: .normal)
+        headerNeedsSizing = true
         setNeedsLayout()
         filterNetworksButton.accessibilityValue = title
     }
@@ -202,6 +205,7 @@ final class AssetManagementViewLayout: UIView {
     }
 
     private func applyLocalization() {
+        headerNeedsSizing = true
         filterNetworksButton.accessibilityLabel = PortfolioStrings.text("ux.choose_network", locale: locale)
         emptyResultsLabel.text = R.string.localizable.emptyViewDescription(preferredLanguages: locale.rLanguages)
         setNeedsLayout()

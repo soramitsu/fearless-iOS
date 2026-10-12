@@ -68,7 +68,8 @@ final class AssetManagementPresenter {
     private let sessionScope = PortfolioCallbackScope()
     private let dataScope = PortfolioCallbackScope()
     private var sessionRequest: UUID?
-    private var isSavingPreference = false
+    private var savingPreferenceRequest: UUID?
+    private var isSavingPreference: Bool { savingPreferenceRequest != nil }
 
     init(
         wallet: MetaAccountModel,
@@ -137,8 +138,9 @@ extension AssetManagementPresenter: AssetManagementViewOutput {
             let action = SheetAlertPresentableAction(title: title) { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self, self.isCurrentSession, !self.isSavingPreference, self.wallet == wallet else { return }
-                    isSavingPreference = true
-                    defer { isSavingPreference = false }
+                    let saveRequest = UUID()
+                    savingPreferenceRequest = saveRequest
+                    defer { if savingPreferenceRequest == saveRequest { savingPreferenceRequest = nil } }
                     let request = dataScope.invalidate()
                     pendingAccountInfoChainAssets = []
                     do {
@@ -170,11 +172,12 @@ extension AssetManagementPresenter: AssetManagementViewOutput {
             let wallet = self.wallet
             let request = dataScope.invalidate()
             pendingAccountInfoChainAssets = []
-            isSavingPreference = true
-            defer { isSavingPreference = false }
+            let saveRequest = UUID()
+            savingPreferenceRequest = saveRequest
+            defer { if savingPreferenceRequest == saveRequest { savingPreferenceRequest = nil } }
             _ = await interactor.change(hidden: !cell.hidden, chainAsset: cell.chainAsset, wallet: wallet)
             guard isCurrentSession, dataScope.isCurrent(request) else { return }
-            isSavingPreference = false
+            if savingPreferenceRequest == saveRequest { savingPreferenceRequest = nil }
             if cell.hidden { pendingAccountInfoChainAssets.append(cell.chainAsset.chainAssetId) }
             provideViewModel()
             guard cell.hidden else { return }
@@ -201,12 +204,13 @@ extension AssetManagementPresenter: AssetManagementViewOutput {
             let hidden = section.groupVisibility == .on
             let members = section.visibilityMembers, wallet = self.wallet
             let request = dataScope.invalidate()
-            isSavingPreference = true
-            defer { isSavingPreference = false }
+            let saveRequest = UUID()
+            savingPreferenceRequest = saveRequest
+            defer { if savingPreferenceRequest == saveRequest { savingPreferenceRequest = nil } }
             pendingAccountInfoChainAssets = []
             await interactor.changeGroup(hidden: hidden, chainAssets: members, wallet: wallet)
             guard isCurrentSession, dataScope.isCurrent(request) else { return }
-            isSavingPreference = false
+            if savingPreferenceRequest == saveRequest { savingPreferenceRequest = nil }
             if !hidden { pendingAccountInfoChainAssets = members.map(\.chainAssetId) }
             provideViewModel()
             guard !hidden else { return }
@@ -229,8 +233,9 @@ extension AssetManagementPresenter: AssetManagementViewOutput {
                   self.viewModel?.revision == model.revision,
                   let cell = model.list[safe: indexPath.section]?.cells[safe: indexPath.row] else { return }
             let request = dataScope.invalidate()
-            isSavingPreference = true
-            defer { isSavingPreference = false }
+            let saveRequest = UUID()
+            savingPreferenceRequest = saveRequest
+            defer { if savingPreferenceRequest == saveRequest { savingPreferenceRequest = nil } }
             pendingAccountInfoChainAssets = []
             await interactor.resetToAutomatic(chainAsset: cell.chainAsset, wallet: wallet)
             guard isCurrentSession, dataScope.isCurrent(request) else { return }
