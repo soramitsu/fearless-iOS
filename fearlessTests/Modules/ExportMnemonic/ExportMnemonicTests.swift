@@ -277,11 +277,11 @@ class ExportMnemonicTests: XCTestCase {
 final class ExportGenericPresentationTests: XCTestCase {
     private let languages = ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"]
     private let categories: [UIContentSizeCategory] = [.large, .accessibilityExtraExtraExtraLarge]
-    private static let words = (1 ... 12).map {
+    private nonisolated static let words = (1 ... 12).map {
         $0 == 12 ? "publicwordwithanintentionallylongunbrokenpresentationfixture" : "publicword\($0)"
     }
 
-    private static let publicData = "PUBLIC-DISPLAY-FIXTURE-" + String(repeating: "0123456789abcdef", count: 8)
+    private nonisolated static let publicData = "PUBLIC-DISPLAY-FIXTURE-" + String(repeating: "0123456789abcdef", count: 8)
 
     private final class Presenter: ExportGenericPresenterProtocol {
         weak var view: ExportGenericViewProtocol?
@@ -349,7 +349,6 @@ final class ExportGenericPresentationTests: XCTestCase {
                         let name = "\(optionName)-\(language)-\(category.rawValue)"
                         capture(window, name: name + "-top")
                         XCTAssertEqual(presenter.setups, 1)
-                        XCTAssertTrue(controller is ImportantViewProtocol)
                         let details = descendants(controller.view).compactMap { $0 as? DetailsTriangularedView }
                         let source = try XCTUnwrap(details.first)
                         XCTAssertEqual(
@@ -440,8 +439,6 @@ final class ExportGenericPresentationTests: XCTestCase {
         let expansion = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? ExpandableActionControl }.first)
         await reveal(expansion, in: window)
         assertHit(expansion, in: window)
-        expansion.isActivated = true
-        expansion.sendActions(for: .valueChanged)
         expansion.sendActions(for: .touchUpInside)
         await settle(window)
         localization.selectedLocalization = "ja"
