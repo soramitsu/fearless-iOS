@@ -138,3 +138,48 @@ enum SendNetworkSelection {
         return matches.count == 1 ? matches.first : nil
     }
 }
+
+/// A new selection or quote invalidates all callbacks from the previous request.
+final class SendRequestScope {
+    private let lock = NSLock()
+    private var identifier = UUID()
+
+    @discardableResult
+    func begin() -> UUID {
+        lock.lock(); defer { lock.unlock() }
+        identifier = UUID()
+        return identifier
+    }
+
+    func snapshot() -> UUID {
+        lock.lock(); defer { lock.unlock() }
+        return identifier
+    }
+
+    func isCurrent(_ request: UUID) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return identifier == request
+    }
+}
+
+final class SendScopedFeeListener: TransferFeeEstimationListener {
+    private let scope: SendRequestScope
+    private let request: UUID
+    private let deliver: (Result<RuntimeDispatchInfo, Error>) -> Void
+
+    init(scope: SendRequestScope, request: UUID, deliver: @escaping (Result<RuntimeDispatchInfo, Error>) -> Void) {
+        self.scope = scope
+        self.request = request
+        self.deliver = deliver
+    }
+
+    func didReceiveFee(fee: BigUInt) { receive(.success(RuntimeDispatchInfo(feeValue: fee))) }
+    func didReceiveFeeError(feeError: Error) { receive(.failure(feeError)) }
+
+    private func receive(_ result: Result<RuntimeDispatchInfo, Error>) {
+        DispatchQueue.main.async { [self] in
+            guard scope.isCurrent(request) else { return }
+            deliver(result)
+        }
+    }
+}

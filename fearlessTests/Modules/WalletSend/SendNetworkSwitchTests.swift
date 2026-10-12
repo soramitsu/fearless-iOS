@@ -1,8 +1,42 @@
 import XCTest
 import SSFModels
+import BigInt
 @testable import fearless
 
 final class SendNetworkSwitchTests: XCTestCase {
+    func testRequestScopeRejectsOldRequestEvenAfterSwitchingBack() {
+        let scope = SendRequestScope()
+        let first = scope.snapshot()
+        XCTAssertTrue(scope.isCurrent(first))
+        let second = scope.begin()
+        XCTAssertNotEqual(first, second)
+        XCTAssertFalse(scope.isCurrent(first))
+        XCTAssertTrue(scope.isCurrent(second))
+        let third = scope.begin()
+        XCTAssertFalse(scope.isCurrent(first))
+        XCTAssertFalse(scope.isCurrent(second))
+        XCTAssertTrue(scope.isCurrent(third))
+    }
+
+    @MainActor
+    func testFeeListenerDropsStaleSuccessAndFailureBeforeDelivery() async {
+        let scope = SendRequestScope()
+        var delivered = 0
+        let stale = SendScopedFeeListener(scope: scope, request: scope.snapshot()) { _ in delivered += 1 }
+        stale.didReceiveFee(fee: 10)
+        stale.didReceiveFeeError(feeError: NSError(domain: "fixture", code: 1))
+        let current = SendScopedFeeListener(scope: scope, request: scope.begin()) { _ in
+            XCTAssertTrue(Thread.isMainThread)
+            delivered += 1
+        }
+        current.didReceiveFee(fee: 20)
+        current.didReceiveFeeError(feeError: NSError(domain: "fixture", code: 2))
+        let drained = expectation(description: "callbacks delivered")
+        DispatchQueue.main.async { drained.fulfill() }
+        await fulfillment(of: [drained], timeout: 2)
+        XCTAssertEqual(delivered, 2)
+    }
+
     func testSwitchCandidatesUseApprovedIdentitiesOnly() throws {
         let assets = try SendNetworkFixture.assets()
         let source = try XCTUnwrap(assets.first { $0.chain.name == "Ethereum" && $0.asset.symbol.lowercased() == "usdt" })
