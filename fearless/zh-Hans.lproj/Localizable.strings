@@ -1320,3 +1320,5 @@
 "recovery.not_ready" = "此版本暂时无法恢复该归档。归档保持不变，并在每次启动时重新检查。紧急恢复资料仍然可用。";
 "recovery.restore_warning" = "在下次启动时恢复这些数据吗？当前数据也将保留。密钥和 PIN 不会更改。确认后请关闭并重新打开 Fearless。";
 "recovery.restore_queued" = "已安排恢复。请打开应用切换器，向上轻扫 Fearless 以关闭它，然后重新打开 Fearless。恢复将在钱包打开前执行。";
+
+"portfolio.zero_networks" = "%d 个网络 · 无余额";

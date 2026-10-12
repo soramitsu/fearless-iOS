@@ -118,7 +118,8 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             placements: placements,
             visibility: visibility,
             wallet: wallet,
-            locale: locale
+            locale: locale,
+            collapseZeroNetworks: { if case .chain = networkFilter { return false }; return search?.isEmpty != false }()
         )
 
         // Nothing is stored for Auto assets, so "cold" means no balance has
@@ -146,6 +147,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         let viewModel = ChainAssetListViewModel(
             displayState: displayState,
             networkSections: networkSections,
+            walletId: wallet.metaId,
             exclusions: Self.exclusionCaptions(for: exclusions),
             hiddenFundsNotice: Self.hiddenFundsNotice(for: exclusions, walletId: wallet.metaId)
         )
@@ -174,16 +176,13 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         from chainAssets: [ChainAsset],
         placements: [ChainAssetId: PortfolioPlacement]
     ) -> [ChainAsset] {
-        let isShadowMode = MultiChainFeaturePolicy.current.assetDiscoveryShadowMode
-
-        return chainAssets.filter { chainAsset in
+        chainAssets.filter { chainAsset in
             switch placements[chainAsset.chainAssetId] {
             case .visible:
                 return true
             case .detected:
-                // Shadow mode keeps unverified Auto holdings out of the list;
-                // an explicit Show still lists them (placement `.visible`).
-                return !isShadowMode
+                // Unverified funds remain discoverable in a collapsed review section.
+                return true
             case .hidden, .zeroCollapsed, .none:
                 return false
             }
@@ -196,121 +195,93 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
 
     private func buildNetworkSections(
         cells: [ChainAccountBalanceCellViewModel],
-        sectionChainAssets: [ChainAsset],
-        catalogChainAssets: [ChainAsset],
+        sectionChainAssets _: [ChainAsset],
+        catalogChainAssets _: [ChainAsset],
         accountInfos: [ChainAssetKey: AccountInfo?],
-        placements: [ChainAssetId: PortfolioPlacement],
-        visibility: PortfolioVisibilityContext,
+        placements _: [ChainAssetId: PortfolioPlacement],
+        visibility _: PortfolioVisibilityContext,
         wallet: MetaAccountModel,
-        locale: Locale
+        locale: Locale,
+        collapseZeroNetworks: Bool
     ) -> [AssetNetworkSectionViewModel] {
-        let groupedCells = Dictionary(grouping: cells) { $0.chainAsset.chain.chainId }
-        let catalogByChain = Dictionary(grouping: catalogChainAssets) { $0.chain.chainId }
-        let sectionAssetsByChain = Dictionary(grouping: sectionChainAssets) { $0.chain.chainId }
-
-        return sectionAssetsByChain.compactMap { chainId, sectionAssets -> (Bool, Decimal, String, [AssetNetworkSectionViewModel])? in
-            guard let chain = sectionAssets.first?.chain else {
-                return nil
+        func value(_ cell: ChainAccountBalanceCellViewModel) -> PortfolioHoldingValue {
+            let asset = cell.chainAsset
+            let info = wallet.fetch(for: asset.chain.accountRequest()).flatMap {
+                accountInfos[asset.uniqueKey(accountId: $0.accountId)] ?? nil
             }
-
-            let cells = groupedCells[chainId] ?? []
-            let detectedCells = cells.filter { cell in
-                guard cell.metadataTrust.trust != .verified else {
-                    return false
-                }
-
-                return AssetVisibilityPreferenceStore.preference(
-                    walletId: wallet.metaId,
-                    assetKey: cell.chainAsset.assetKey
+            return portfolioValue(for: asset, accountInfo: info, wallet: wallet, testnets: testnets)
+        }
+        func ordered(_ rows: [ChainAccountBalanceCellViewModel]) -> [ChainAccountBalanceCellViewModel] {
+            rows.sorted { lhs, rhs in
+                let left = value(lhs), right = value(rhs)
+                let leftFiat = left.role == .counted ? left.fiat : .zero
+                let rightFiat = right.role == .counted ? right.fiat : .zero
+                if leftFiat != rightFiat { return leftFiat > rightFiat }
+                if left.isFunded != right.isFunded { return left.isFunded }
+                if lhs.chainAsset.asset.isUtility != rhs.chainAsset.asset.isUtility { return lhs.chainAsset.asset.isUtility }
+                return (lhs.chainAsset.asset.symbolUppercased, lhs.chainAsset.identifier) <
+                    (rhs.chainAsset.asset.symbolUppercased, rhs.chainAsset.identifier)
+            }
+        }
+        var ranked: [(Decimal, Bool, UInt16, String, [AssetNetworkSectionViewModel])] = []
+        for (_, members) in Dictionary(grouping: cells, by: { $0.chainAsset.chain.chainId }) {
+            guard let chain = members.first?.chainAsset.chain else { continue }
+            let detected = members.filter { $0.metadataTrust.trust != .verified &&
+                AssetVisibilityPreferenceStore.preference(walletId: wallet.metaId, assetKey: $0.chainAsset.assetKey) == .auto
+            }
+            let detectedKeys = Set(detected.map { $0.chainAsset.assetKey })
+            let visible = members.filter { !detectedKeys.contains($0.chainAsset.assetKey) }
+            let subtotal = visible.reduce(Decimal.zero) { result, cell in
+                let holding = value(cell)
+                return result + (holding.role == .counted ? holding.fiat : .zero)
+            }
+            let sync = NetworkScanStateStore.state(for: chain, walletId: wallet.metaId).attentionText
+            var sections: [AssetNetworkSectionViewModel] = []
+            if !visible.isEmpty {
+                sections.append(AssetNetworkSectionViewModel(
+                    id: chain.chainId, chainId: chain.chainId, kind: .assets,
+                    networkName: chain.name, ecosystemName: ecosystemName(for: chain),
+                    address: UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet) ??
+                        wallet.fetch(for: chain.accountRequest())?.toAddress(),
+                    fiatSubtotal: subtotal > .zero ? fiatFormatter(for: wallet.selectedCurrency, locale: locale).stringFromDecimal(subtotal) : nil,
+                    syncStatus: sync, detectedCount: detected.count, rows: ordered(visible)
+                ))
+            }
+            if !detected.isEmpty {
+                sections.append(AssetNetworkSectionViewModel(
+                    id: chain.chainId + ":detected", chainId: chain.chainId, kind: .detected,
+                    networkName: chain.name, ecosystemName: ecosystemName(for: chain), address: nil,
+                    fiatSubtotal: nil, syncStatus: sync, detectedCount: detected.count, rows: ordered(detected)
+                ))
+            }
+            ranked.append((subtotal, visible.contains { value($0).amount > .zero }, chain.rank ?? UInt16.max, chain.name, sections))
+        }
+        let sorted = ranked.sorted {
+            if $0.0 != $1.0 { return $0.0 > $1.0 }
+            if $0.1 != $1.1 { return $0.1 && !$1.1 }
+            if !$0.1, $0.2 != $1.2 { return $0.2 < $1.2 }
+            return $0.3.localizedCaseInsensitiveCompare($1.3) == .orderedAscending
+        }.flatMap { $0.4 }
+        guard collapseZeroNetworks else { return sorted }
+        let zero = sorted.filter { section in
+            section.kind == .assets && section.rows.allSatisfy { cell in
+                value(cell).amount == .zero && AssetVisibilityPreferenceStore.preference(
+                    walletId: wallet.metaId, assetKey: cell.chainAsset.assetKey
                 ) == .auto
             }
-            let detectedAssetKeys = Set(detectedCells.map { $0.chainAsset.assetKey })
-            let visibleCells = cells.filter { !detectedAssetKeys.contains($0.chainAsset.assetKey) }
-            // A testnet header stays out of the default list like its rows.
-            let hidesNetwork = visibility.hidesNetworkByDefault(chain)
-            let chainAccount = wallet.fetch(for: chain.accountRequest())
-            let fundedAssets: [(ChainAsset, AccountInfo)] = (catalogByChain[chainId] ?? []).compactMap { chainAsset in
-                guard let chainAccount,
-                      let accountInfo = accountInfos[chainAsset.uniqueKey(accountId: chainAccount.accountId)] ?? nil,
-                      accountInfo.data.total > 0 else {
-                    return nil
-                }
-                return (chainAsset, accountInfo)
-            }
-            // Hidden holdings are reported under the list ("N hidden assets not
-            // included"), so they keep no bare network header.
-            let hasPositiveHolding = !hidesNetwork && fundedAssets.contains { chainAsset, _ in
-                AssetVisibilityPreferenceStore.preference(
-                    walletId: wallet.metaId,
-                    assetKey: chainAsset.assetKey
-                ) != .hidden
-            }
-            let hasDefaultRow = sectionAssets.contains { placements[$0.chainAssetId] == .visible }
-
-            guard cells.isNotEmpty || hasPositiveHolding || hasDefaultRow else {
-                return nil
-            }
-            // The header's set: total balance × trusted price of holdings neither hidden,
-            // nor on a testnet, nor unverified, so the rows add up to the header.
-            let subtotal = fundedAssets.reduce(Decimal.zero) { result, holding in
-                let value = portfolioValue(
-                    for: holding.0,
-                    accountInfo: holding.1,
-                    wallet: wallet,
-                    testnets: testnets
-                )
-                return value.role == .counted ? result + value.fiat : result
-            }
-            let formattedSubtotal = subtotal > .zero
-                ? fiatFormatter(for: wallet.selectedCurrency, locale: locale).stringFromDecimal(subtotal)
-                : nil
-            let scanState = NetworkScanStateStore.state(for: chain, walletId: wallet.metaId)
-            let mainSection = AssetNetworkSectionViewModel(
-                id: chain.chainId,
-                chainId: chain.chainId,
-                kind: .assets,
-                networkName: chain.name,
-                ecosystemName: ecosystemName(for: chain),
-                address: UniversalWalletAccountAddressResolver.address(
-                    for: chain,
-                    wallet: wallet
-                ) ?? wallet.fetch(for: chain.accountRequest())?.toAddress(),
-                fiatSubtotal: formattedSubtotal,
-                syncStatus: scanState.attentionText,
-                detectedCount: detectedCells.count,
-                rows: visibleCells.sorted {
-                    ($0.chainAsset.asset.symbolUppercased, $0.chainAsset.identifier) <
-                        ($1.chainAsset.asset.symbolUppercased, $1.chainAsset.identifier)
-                }
-            )
-            let detectedSection = detectedCells.isEmpty ? nil : AssetNetworkSectionViewModel(
-                id: [chain.chainId, "detected"].joined(separator: ":"),
-                chainId: chain.chainId,
-                kind: .detected,
-                networkName: chain.name,
-                ecosystemName: ecosystemName(for: chain),
-                address: nil,
-                fiatSubtotal: nil,
-                syncStatus: scanState.attentionText,
-                detectedCount: detectedCells.count,
-                rows: detectedCells.sorted {
-                    ($0.chainAsset.asset.symbolUppercased, $0.chainAsset.identifier) <
-                        ($1.chainAsset.asset.symbolUppercased, $1.chainAsset.identifier)
-                }
-            )
-            return (subtotal > .zero, subtotal, chain.name, [mainSection, detectedSection].compactMap { $0 })
         }
-        .sorted { lhs, rhs in
-            if lhs.0 != rhs.0 {
-                return lhs.0 && !rhs.0
-            }
-            if lhs.0, lhs.1 != rhs.1 {
-                return lhs.1 > rhs.1
-            }
-
-            return lhs.2.localizedCaseInsensitiveCompare(rhs.2) == .orderedAscending
+        guard !zero.isEmpty else { return sorted }
+        let zeroIds = Set(zero.map(\.id))
+        let summaryId = "portfolio:zero-networks"
+        let summary = AssetNetworkSectionViewModel(
+            id: summaryId, chainId: "", kind: .zeroNetworks(count: zero.count), networkName: "",
+            ecosystemName: "", address: nil, fiatSubtotal: nil, syncStatus: nil, detectedCount: 0, rows: []
+        )
+        return sorted.filter { !zeroIds.contains($0.id) } + [summary] + zero.map { section in
+            var child = section
+            child.parentSectionId = summaryId
+            return child
         }
-        .flatMap { $0.3 }
     }
 
     private func ecosystemName(for chain: ChainModel) -> String {

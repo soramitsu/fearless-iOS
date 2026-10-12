@@ -366,22 +366,8 @@ extension ChainAssetListPresenter: ChainAssetListViewOutput {
         }
 
         if viewModel.chainAsset.chain.isSupported {
-            interactor.getAvailableChainAssets(chainAsset: viewModel.chainAsset) { [weak self] availableChainAssets in
-                guard let strongSelf = self else { return }
-                DispatchQueue.main.async {
-                    if availableChainAssets.count > 1, strongSelf.displayType != .chain {
-                        strongSelf.router.showAssetNetworks(
-                            from: strongSelf.view,
-                            chainAsset: viewModel.chainAsset
-                        )
-                    } else {
-                        strongSelf.router.showChainAccount(
-                            from: strongSelf.view,
-                            chainAsset: viewModel.chainAsset
-                        )
-                    }
-                }
-            }
+            // A row is an exact network asset. Curated grouping never changes its destination.
+            router.showChainAccount(from: view, chainAsset: viewModel.chainAsset)
         } else {
             router.presentWarningAlert(
                 from: view,

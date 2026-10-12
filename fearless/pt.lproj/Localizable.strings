@@ -1330,3 +1330,5 @@ pertence à rede certa";
 "recovery.not_ready" = "Esta versão ainda não consegue restaurar este arquivo. É mantido inalterado e verificado em cada arranque. O material de recuperação de emergência continua disponível.";
 "recovery.restore_warning" = "Restaurar estes dados na próxima abertura? Os dados atuais também serão guardados. As chaves e o PIN não serão alterados. Feche e volte a abrir o Fearless após confirmar.";
 "recovery.restore_queued" = "Restauração agendada. Abra o seletor de aplicações, deslize o Fearless para cima para o fechar e abra-o novamente. A restauração ocorre antes de abrir a carteira.";
+
+"portfolio.zero_networks" = "%d redes · sem saldo";

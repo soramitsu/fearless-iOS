@@ -21,6 +21,14 @@ final class ChainAssetListViewController:
 
     private var viewModel: ChainAssetListViewModel?
     private var collapsedNetworkSectionIds: Set<String> = []
+    private let collapseStore = PortfolioCollapseStore()
+    private var presentationWalletId: String?
+    private var visibleNetworkSections: [AssetNetworkSectionViewModel] {
+        viewModel?.networkSections.filter { section in
+            section.parentSectionId.map { !collapsedNetworkSectionIds.contains($0) } ?? true
+        } ?? []
+    }
+
     private lazy var locale: Locale = {
         localizationManager?.selectedLocale ?? Locale.current
     }()
@@ -108,7 +116,7 @@ private extension ChainAssetListViewController {
     }
 
     func cellViewModel(for indexPath: IndexPath) -> ChainAccountBalanceCellViewModel? {
-        if let section = viewModel?.networkSections[safe: indexPath.section] {
+        if let section = visibleNetworkSections[safe: indexPath.section] {
             return section.rows[safe: indexPath.row]
         }
 
@@ -178,6 +186,17 @@ extension ChainAssetListViewController: ChainAssetListViewInput {
 
     func didReceive(viewModel: ChainAssetListViewModel) {
         self.viewModel = viewModel
+        if let walletId = viewModel.walletId {
+            if presentationWalletId != walletId {
+                presentationWalletId = walletId
+                collapsedNetworkSectionIds = collapseStore.identifiers(walletId: walletId, kind: "network")
+            }
+            let expanded = collapseStore.identifiers(walletId: walletId, kind: "summary-expanded")
+            for section in viewModel.networkSections where section.kind != .assets {
+                if expanded.contains(section.id) { collapsedNetworkSectionIds.remove(section.id) }
+                else { collapsedNetworkSectionIds.insert(section.id) }
+            }
+        }
         rootView.setFooterButtonTitle(for: viewModel.displayState)
         rootView.footerButton.isHidden = viewModel.displayState.isSearch
         rootView.bannersView?.isHidden = viewModel.displayState.isSearch
@@ -256,11 +275,11 @@ extension ChainAssetListViewController: UITableViewDelegate {
 
 extension ChainAssetListViewController: UITableViewDataSource {
     func numberOfSections(in _: UITableView) -> Int {
-        max(viewModel?.networkSections.count ?? 0, 1)
+        max(visibleNetworkSections.count, 1)
     }
 
     func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
-        guard let networkSection = viewModel?.networkSections[safe: section] else {
+        guard let networkSection = visibleNetworkSections[safe: section] else {
             return viewModel?.displayState.rows.count ?? .zero
         }
 
@@ -279,7 +298,7 @@ extension ChainAssetListViewController: UITableViewDataSource {
 
 private extension ChainAssetListViewController {
     func networkSection(at index: Int) -> AssetNetworkSectionViewModel? {
-        viewModel?.networkSections[safe: index]
+        visibleNetworkSections[safe: index]
     }
 }
 
@@ -312,7 +331,18 @@ extension ChainAssetListViewController {
             } else {
                 self.collapsedNetworkSectionIds.insert(sectionModel.id)
             }
-            tableView.reloadSections(IndexSet(integer: section), with: .automatic)
+            if let walletId = self.presentationWalletId {
+                if sectionModel.kind == .assets {
+                    self.collapseStore.setIdentifiers(self.collapsedNetworkSectionIds, walletId: walletId, kind: "network")
+                } else {
+                    var expanded = self.collapseStore.identifiers(walletId: walletId, kind: "summary-expanded")
+                    if self.collapsedNetworkSectionIds.contains(sectionModel.id) { expanded.remove(sectionModel.id) }
+                    else { expanded.insert(sectionModel.id) }
+                    self.collapseStore.setIdentifiers(expanded, walletId: walletId, kind: "summary-expanded")
+                }
+            }
+            // A zero summary adds/removes whole network sections, so reload the table atomically.
+            tableView.reloadData()
         }
         return header
     }
@@ -402,6 +432,12 @@ final class AssetNetworkHeaderView: UITableViewHeaderFooterView {
             titleLabel.text = viewModel.networkName
             detailLabel.text = viewModel.syncStatus
             subtotalLabel.text = viewModel.fiatSubtotal
+        case let .zeroNetworks(count):
+            titleLabel.text = String(format: NSLocalizedString(
+                "portfolio.zero_networks", value: "%d networks · no balance", comment: "Collapsed zero balances"
+            ), count)
+            detailLabel.text = nil
+            subtotalLabel.text = nil
         case .detected:
             titleLabel.text = String(
                 format: NSLocalizedString(

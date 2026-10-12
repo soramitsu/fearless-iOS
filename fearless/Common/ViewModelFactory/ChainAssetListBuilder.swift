@@ -622,7 +622,7 @@ extension ChainAssetListBuilder {
         case .all, .none:
             byFilterChainAssets = chainAssets
         case .popular:
-            byFilterChainAssets = chainAssets.filter { $0.chain.rank != nil }
+            byFilterChainAssets = chainAssets.filter { $0.chain.rank != nil && !PortfolioTestnetChainList.bundled.isTestnet($0.chain) }
         case .favourite:
             byFilterChainAssets = chainAssets.filter { wallet.favouriteChainIds.contains($0.chain.chainId) }
         }
@@ -632,7 +632,9 @@ extension ChainAssetListBuilder {
         }
 
         let bySearch = byFilterChainAssets.filter {
-            $0.asset.symbol.lowercased().contains(search.lowercased()) || $0.asset.name.lowercased().contains(search.lowercased())
+            [$0.asset.symbol, $0.asset.name, $0.chain.name].contains {
+                $0.range(of: search, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            }
         }
         return bySearch
     }

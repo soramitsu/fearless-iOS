@@ -1321,3 +1321,5 @@ ait olduğundan emin olun.";
 "recovery.not_ready" = "Bu sürüm henüz bu arşivi geri yükleyemiyor. Arşiv değiştirilmeden korunur ve her açılışta yeniden denetlenir. Acil kurtarma bilgileri kullanılabilir.";
 "recovery.restore_warning" = "Bu veriler sonraki açılışta geri yüklensin mi? Mevcut verileriniz de saklanır. Anahtarlar ve PIN değişmez. Onaydan sonra Fearless uygulamasını kapatıp yeniden açın.";
 "recovery.restore_queued" = "Geri yükleme planlandı. Uygulama değiştiriciyi açın, Fearless uygulamasını kapatmak için yukarı kaydırın, ardından Fearless uygulamasını yeniden açın. Geri yükleme cüzdan açılmadan önce gerçekleşir.";
+
+"portfolio.zero_networks" = "%d ağ · bakiye yok";
