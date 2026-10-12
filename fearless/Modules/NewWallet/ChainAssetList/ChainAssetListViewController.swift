@@ -438,7 +438,7 @@ extension ChainAssetListViewController {
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         if usesTokenLens, section == 1, tokenSectionCount == 2,
            let header = tableView.dequeueReusableHeaderFooterView(withIdentifier: AssetNetworkHeaderView.reuseId) as? AssetNetworkHeaderView {
-            let key = viewModel?.isWalletEmpty == true ? "portfolio.popular_tokens" : "portfolio.zero_tokens"
+            let key = viewModel?.isWalletEmpty == true ? "portfolio.empty_networks" : "portfolio.zero_tokens"
             header.bind(title: String(format: PortfolioStrings.text(key, locale: locale), viewModel?.zeroTokenRows.count ?? 0), collapsed: !zeroTokensExpanded, locale: locale)
             let revision = presentationRevision
             header.onTap = { [weak self] in
@@ -460,10 +460,11 @@ extension ChainAssetListViewController {
             return nil
         }
 
-        header.bind(
-            sectionModel,
-            collapsed: collapsedNetworkSectionIds.contains(sectionModel.id)
-        )
+        if viewModel?.isWalletEmpty == true, case .zeroNetworks = sectionModel.kind {
+            header.bind(title: PortfolioStrings.text("portfolio.empty_networks", locale: locale), collapsed: collapsedNetworkSectionIds.contains(sectionModel.id), locale: locale)
+        } else {
+            header.bind(sectionModel, collapsed: collapsedNetworkSectionIds.contains(sectionModel.id))
+        }
         let revision = presentationRevision
         header.onTap = { [weak self] in
             guard let self, self.presentationRevision == revision else {

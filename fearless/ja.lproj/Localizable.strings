@@ -1402,3 +1402,5 @@
 "portfolio.buy" = "購入";
 "portfolio.buy_unavailable" = "これらのネットワークでは購入できません。トークンを受け取ることはできます。";
 "portfolio.funding_unavailable" = "トークンを受け取るには、対応ネットワークのアカウントを追加してください。ここでは購入できません。";
+
+"portfolio.empty_networks" = "主なネットワーク · 残高はまだありません";

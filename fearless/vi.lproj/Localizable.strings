@@ -1369,3 +1369,5 @@ thuộc đúng mạng";
 "portfolio.buy" = "Mua";
 "portfolio.buy_unavailable" = "Không thể mua trên các mạng này. Bạn vẫn có thể nhận token qua chuyển khoản.";
 "portfolio.funding_unavailable" = "Thêm tài khoản trên mạng được hỗ trợ để nhận token. Không thể mua tại đây.";
+
+"portfolio.empty_networks" = "Mạng phổ biến · chưa có số dư";

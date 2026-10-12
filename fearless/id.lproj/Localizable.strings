@@ -1355,3 +1355,5 @@ akan muncul di sini";
 "portfolio.buy" = "Beli";
 "portfolio.buy_unavailable" = "Pembelian tidak tersedia untuk jaringan ini. Anda dapat menerima token melalui transfer.";
 "portfolio.funding_unavailable" = "Tambahkan akun untuk jaringan yang didukung agar dapat menerima token. Pembelian tidak tersedia di sini.";
+
+"portfolio.empty_networks" = "Jaringan populer · belum ada saldo";
