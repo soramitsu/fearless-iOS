@@ -145,7 +145,7 @@ final class ManageAssetsGroupingTests: XCTestCase {
     }
 
     private func asset(name: String, precision: UInt16 = 0, rank: UInt16? = nil, disabled: Bool = false, options: [ChainOptions]? = nil) -> ChainAsset {
-        let chain = ChainModel(rank: rank, disabled: disabled, chainId: UUID().uuidString, parentId: nil, paraId: nil, name: name, nodes: [], addressPrefix: 42, types: nil, icon: nil, options: options, externalApi: nil, selectedNode: nil, customNodes: nil, iosMinAppVersion: nil, identityChain: nil)
+        let chain = ChainModel(rank: rank, disabled: disabled, chainId: UUID().uuidString, parentId: nil, paraId: nil, name: name, xcm: nil, nodes: [], addressPrefix: 42, types: nil, icon: nil, options: options, externalApi: nil, selectedNode: nil, customNodes: nil, iosMinAppVersion: nil, identityChain: nil)
         let asset = AssetModel(id: "0", name: name, symbol: name, precision: precision, isUtility: false, isNative: false)
         chain.assets.insert(asset)
         return ChainAsset(chain: chain, asset: asset)
