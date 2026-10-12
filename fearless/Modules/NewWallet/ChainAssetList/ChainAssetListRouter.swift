@@ -10,6 +10,11 @@ final class ChainAssetListRouter: ChainAssetListRouterInput {
         controller.present(navigation, animated: true)
     }
 
+    func showGroupHideConfirmation(from view: ControllerBackedProtocol?, viewModel: SheetAlertPresentableViewModel) {
+        guard let controller = view?.controller, controller.presentedViewController == nil else { return }
+        controller.present(PortfolioGroupHideViewController(viewModel: viewModel), animated: true)
+    }
+
     func showPurchase(from view: ControllerBackedProtocol?, action: PurchaseAction) {
         guard let controller = view?.controller, controller.presentedViewController == nil,
               let purchase = PurchaseViewFactory.createView(for: action) else { return }

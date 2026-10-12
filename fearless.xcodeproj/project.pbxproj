@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		D71F5D9E329802FA0BE8F28A /* PortfolioEmptyWalletView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F796EC777C6F04316EF8BE8 /* PortfolioEmptyWalletView.swift */; };
 		521261DCC0ACDBD5553F280F /* PortfolioFundingPickerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8032C7CDCCDBD727E18FE9D5 /* PortfolioFundingPickerViewController.swift */; };
+		BE037C39DA5740B7971493AB /* PortfolioGroupHideViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE037C39DA5740B7971493AA /* PortfolioGroupHideViewController.swift */; };
 		F08E7FD9D13006CA40F336BA /* PortfolioFundingPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0CFB5BE5A890FB2E8768C82 /* PortfolioFundingPolicy.swift */; };
 		EE7820D07613E21909BB9302 /* AssetManagementResetOrderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE7820D07613E21909BB9301 /* AssetManagementResetOrderViewController.swift */; };
 		A5092300FF00000000000006 /* PasskeyBackupPRFCeremonyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5092300FF00000000000005 /* PasskeyBackupPRFCeremonyTests.swift */; };
@@ -3352,6 +3353,7 @@
 /* Begin PBXFileReference section */
 		3F796EC777C6F04316EF8BE8 /* PortfolioEmptyWalletView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Modules/NewWallet/ChainAssetList/Views/PortfolioEmptyWalletView.swift; sourceTree = SOURCE_ROOT; };
 		8032C7CDCCDBD727E18FE9D5 /* PortfolioFundingPickerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Modules/NewWallet/ChainAssetList/PortfolioFundingPickerViewController.swift; sourceTree = SOURCE_ROOT; };
+		BE037C39DA5740B7971493AA /* PortfolioGroupHideViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Modules/NewWallet/ChainAssetList/PortfolioGroupHideViewController.swift; sourceTree = SOURCE_ROOT; };
 		A0CFB5BE5A890FB2E8768C82 /* PortfolioFundingPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Modules/NewWallet/ChainAssetList/PortfolioFundingPolicy.swift; sourceTree = SOURCE_ROOT; };
 		EE7820D07613E21909BB9301 /* AssetManagementResetOrderViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetManagementResetOrderViewController.swift; sourceTree = "<group>"; };
 		A5092300FF00000000000005 /* PasskeyBackupPRFCeremonyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeyBackupPRFCeremonyTests.swift; sourceTree = "<group>"; };
@@ -12227,6 +12229,7 @@
 				6CE8A27D5238C89A006BBB60 /* PortfolioCollapseStore.swift */,
 				3F796EC777C6F04316EF8BE8 /* PortfolioEmptyWalletView.swift */,
 				8032C7CDCCDBD727E18FE9D5 /* PortfolioFundingPickerViewController.swift */,
+				BE037C39DA5740B7971493AA /* PortfolioGroupHideViewController.swift */,
 				A0CFB5BE5A890FB2E8768C82 /* PortfolioFundingPolicy.swift */,
 			);
 			path = ChainAssetList;
@@ -17441,6 +17444,7 @@
 				EE7820D07613E21909BB9302 /* AssetManagementResetOrderViewController.swift in Sources */,
 				D71F5D9E329802FA0BE8F28A /* PortfolioEmptyWalletView.swift in Sources */,
 				521261DCC0ACDBD5553F280F /* PortfolioFundingPickerViewController.swift in Sources */,
+				BE037C39DA5740B7971493AB /* PortfolioGroupHideViewController.swift in Sources */,
 				F08E7FD9D13006CA40F336BA /* PortfolioFundingPolicy.swift in Sources */,
 				FA6262382AC2E35A005D3D95 /* WalletConnectConfirmationViewLayout.swift in Sources */,
 				848FFE9025E6CF4300652AA5 /* StorageKeyEncodingOperation.swift in Sources */,

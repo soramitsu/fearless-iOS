@@ -69,6 +69,7 @@ protocol ChainAssetListRouterInput:
     SheetAlertPresentable,
     PresentDismissable {
     func showFundingOptions(from view: ControllerBackedProtocol?, title: String, options: [PortfolioFundingOption], locale: Locale)
+    func showGroupHideConfirmation(from view: ControllerBackedProtocol?, viewModel: SheetAlertPresentableViewModel)
     func showPurchase(from view: ControllerBackedProtocol?, action: PurchaseAction)
     func showAssetNetworks(
         from view: ControllerBackedProtocol?,
@@ -132,5 +133,6 @@ extension ChainAssetListViewOutput {
 
 extension ChainAssetListRouterInput {
     func showFundingOptions(from _: ControllerBackedProtocol?, title _: String, options _: [PortfolioFundingOption], locale _: Locale) {}
+    func showGroupHideConfirmation(from _: ControllerBackedProtocol?, viewModel _: SheetAlertPresentableViewModel) {}
     func showPurchase(from _: ControllerBackedProtocol?, action _: PurchaseAction) {}
 }
