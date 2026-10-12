@@ -265,7 +265,7 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                     let labelFrame = label.convert(label.bounds, to: header.contentView)
                     let arrowFrame = header.imageView.convert(header.imageView.bounds, to: header.contentView)
                     XCTAssertTrue(header.contentView.bounds.contains(labelFrame))
-                    XCTAssertLessThanOrEqual(labelFrame.maxX + 12, arrowFrame.minX)
+                    XCTAssertLessThanOrEqual(labelFrame.maxY + 8, arrowFrame.minY)
                 }
                 attachFixture(header, name: "manage-assets-group-320pt-maximum-text")
             }

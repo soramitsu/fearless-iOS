@@ -54,6 +54,13 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+            updateContentConstraints()
+        }
+    }
+
     override func prepareForReuse() {
         super.prepareForReuse()
         bindingId = UUID()
@@ -116,6 +123,7 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
     private func setupLayout() {
         [symbolLabel, countLabel].forEach { label in
             label.numberOfLines = 0
+            label.lineBreakMode = .byWordWrapping
             label.adjustsFontForContentSizeCategory = true
             label.setContentCompressionResistancePriority(.required, for: .vertical)
         }
@@ -134,15 +142,9 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
         ].forEach { textContainer.addArrangedSubview($0) }
 
         assetImageView.snp.makeConstraints { make in
-            make.centerY.equalToSuperview()
+            make.centerY.equalTo(symbolLabel)
             make.leading.equalToSuperview().inset(16)
             make.size.equalTo(32)
-        }
-
-        textContainer.snp.makeConstraints { make in
-            make.leading.equalTo(assetImageView.snp.trailing).offset(12)
-            make.top.bottom.equalToSuperview().inset(8)
-            make.height.greaterThanOrEqualTo(39)
         }
 
         controls.axis = .horizontal
@@ -152,10 +154,30 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
         controls.addArrangedSubview(imageView)
         visibilityButton.snp.makeConstraints { $0.width.equalTo(44).priority(999); $0.height.equalTo(44) }
         imageView.snp.makeConstraints { $0.size.equalTo(16) }
-        controls.snp.makeConstraints { make in
-            make.leading.equalTo(textContainer.snp.trailing).offset(12)
+        updateContentConstraints()
+    }
+
+    private func updateContentConstraints() {
+        let stacked = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        textContainer.snp.remakeConstraints { make in
+            make.leading.equalTo(assetImageView.snp.trailing).offset(12)
+            make.top.equalToSuperview().inset(8)
+            make.height.greaterThanOrEqualTo(39)
+            if stacked {
+                make.trailing.equalToSuperview().inset(16)
+            } else {
+                make.bottom.equalToSuperview().inset(8)
+            }
+        }
+        controls.snp.remakeConstraints { make in
             make.trailing.equalToSuperview().inset(16)
-            make.centerY.equalToSuperview()
+            if stacked {
+                make.top.equalTo(textContainer.snp.bottom).offset(8)
+                make.bottom.equalToSuperview().inset(8)
+            } else {
+                make.leading.equalTo(textContainer.snp.trailing).offset(12)
+                make.centerY.equalToSuperview()
+            }
         }
     }
 }
