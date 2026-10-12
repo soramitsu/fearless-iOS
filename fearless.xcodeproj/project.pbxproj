@@ -3342,6 +3342,7 @@
 		343C29AAD2D08CA6ED4470BD /* JetBrainsMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 979CA15FCAC2B10D75BA5935 /* JetBrainsMono-Medium.ttf */; };
 		862746157DE2666813C50EA0 /* Sora-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 265F068D0C2E1976697DACA5 /* Sora-OFL.txt */; };
 		EC48A31F7BB4BA506C4657E8 /* JetBrainsMono-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4625242F0661C6631F0C09A1 /* JetBrainsMono-OFL.txt */; };
+		CEB06F8DD5724418937B8202 /* OnboardingStartTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8201 /* OnboardingStartTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -6730,6 +6731,7 @@
 		979CA15FCAC2B10D75BA5935 /* JetBrainsMono-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "JetBrainsMono-Medium.ttf"; sourceTree = "<group>"; };
 		265F068D0C2E1976697DACA5 /* Sora-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Sora-OFL.txt"; sourceTree = "<group>"; };
 		4625242F0661C6631F0C09A1 /* JetBrainsMono-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "JetBrainsMono-OFL.txt"; sourceTree = "<group>"; };
+		CEB06F8DD5724418937B8201 /* OnboardingStartTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingStartTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -9914,6 +9916,7 @@
 				8E7E74939224B5DA444D4AFA /* AccountStatistics */,
 				2DF924A75A7F31CD79261A40 /* MultichainAssetSelection */,
 				750DEEC8DD2AF9E00A0FBCBD /* RetainedDataRestore */,
+				CEB06F8DD5724418937B8203 /* OnboardingStart */,
 			);
 			path = Modules;
 			sourceTree = "<group>";
@@ -16588,6 +16591,14 @@
 			path = IrohaConnect;
 			sourceTree = "<group>";
 		};
+		CEB06F8DD5724418937B8203 /* OnboardingStart */ = {
+			isa = PBXGroup;
+			children = (
+				CEB06F8DD5724418937B8201 /* OnboardingStartTests.swift */,
+			);
+			path = OnboardingStart;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -20324,6 +20335,7 @@
 				A7AD10974DB86EDCB8BDD6B5 /* VerifiedSeedExportReaderTests.swift in Sources */,
 				24C739E2B96855CAFEC8FBC9 /* PortfolioVisibilityPolicyTests.swift in Sources */,
 				E2B6812B3A813622A2DF295D /* FWLegacyFontViewTests.swift in Sources */,
+				CEB06F8DD5724418937B8202 /* OnboardingStartTests.swift in Sources */,
 				3499A053C06E5733C57D246B /* FWFontMigrationTests.swift in Sources */,
 				F696F263D4D4C81B75CBE2F2 /* FontLicensesTests.swift in Sources */,
 				BD3F694EAB5F538418BF1EAF /* FWDesignSystemViewTests.swift in Sources */,
