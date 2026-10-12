@@ -157,56 +157,56 @@ final class TokenLensViewControllerTests: XCTestCase {
             }
             pending += next.subviews
         }
-        XCTAssertFalse(controller.rootView.footerButton.imageWithTitleView?.title?.isEmpty ?? true)
         let button = controller.rootView.footerButton
-        let background = try XCTUnwrap(button.triangularedView)
-        let shape = try XCTUnwrap(background.layer as? CAShapeLayer)
-        let content = try XCTUnwrap(button.imageWithTitleView)
-        XCTAssertEqual(background.fillColor.cgColor.alpha, 0.08, accuracy: 0.001)
-        XCTAssertEqual(try XCTUnwrap(shape.fillColor).alpha, 0.08, accuracy: 0.001)
-        XCTAssertGreaterThan(content.bounds.width, 20)
-        XCTAssertGreaterThan(content.bounds.height, 10)
-        XCTAssertTrue(button.bounds.intersects(content.frame))
-        let metrics = XCTAttachment(string: "Button: \(button.frame), content: \(content.frame), title: \(content.title ?? ""), fill alpha: \(background.fillColor.cgColor.alpha), shape alpha: \(shape.fillColor?.alpha ?? -1)")
-        metrics.name = "token-footer-render-metrics"
-        metrics.lifetime = .keepAlways
-        add(metrics)
-        // drawHierarchy can capture the previous rasterized layer immediately
-        // after this synchronous test adds and scrolls a shape-backed control.
-        // Let UIKit complete a display pass before accepting the visible result.
-        let displayed = expectation(description: "footer display settled")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { displayed.fulfill() }
-        wait(for: [displayed], timeout: 2)
+        let title = try XCTUnwrap(button.titleLabel)
+        XCTAssertFalse(button.currentTitle?.isEmpty ?? true)
+        XCTAssertGreaterThan(title.bounds.width, 20)
+        XCTAssertGreaterThan(title.bounds.height, 10)
+        XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
+        XCTAssertTrue(button.bounds.contains(title.frame))
+        XCTAssertGreaterThanOrEqual(title.bounds.height + 1, title.sizeThatFits(CGSize(width: title.bounds.width, height: .greatestFiniteMagnitude)).height)
         let footerAttachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: controller.view.bounds).image { _ in
             controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
         })
         footerAttachment.name = "token-lens-footer-small-largest-text"
         footerAttachment.lifetime = .keepAlways
         add(footerAttachment)
-        var renderViews: [UIView] = [button]
-        var renderMetrics: [String] = []
-        while let item = renderViews.popLast() {
-            renderMetrics.append("\(type(of: item)): frame=\(item.frame) hidden=\(item.isHidden) alpha=\(item.alpha) opaque=\(item.isOpaque) label=\((item as? UILabel)?.text ?? "")")
-            renderViews += item.subviews
-        }
-        let renderDiagnostic = XCTAttachment(string: renderMetrics.joined(separator: "\n"))
-        renderDiagnostic.name = "token-footer-view-diagnostics"
-        renderDiagnostic.lifetime = .keepAlways
-        add(renderDiagnostic)
-        let layerImage = XCTAttachment(image: UIGraphicsImageRenderer(bounds: button.bounds).image { context in
-            button.layer.render(in: context.cgContext)
-        })
-        layerImage.name = "token-footer-layer-diagnostic"
-        layerImage.lifetime = .keepAlways
-        add(layerImage)
-        background.isOpaque = false
-        background.layer.shouldRasterize = false
-        let withoutRasterization = XCTAttachment(image: UIGraphicsImageRenderer(bounds: controller.view.bounds).image { _ in
-            controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
-        })
-        withoutRasterization.name = "token-footer-without-rasterization-diagnostic"
-        withoutRasterization.lifetime = .keepAlways
-        add(withoutRasterization)
+    }
+
+    @MainActor
+    func testPortfolioActionButtonLoadingStateAndHitTarget() throws {
+        let button = PortfolioActionButton(frame: CGRect(x: 0, y: 0, width: 288, height: 48))
+        button.setTitle("Manage assets", for: .normal)
+        let parent = UIViewController()
+        parent.view.addSubview(button)
+        let window = try host(parent)
+        defer { window.isHidden = true }
+        button.layoutIfNeeded()
+        XCTAssertEqual(button.hitTest(CGPoint(x: 2, y: 2), with: nil), button)
+        var actions = 0
+        button.addAction(UIAction { _ in actions += 1 }, for: .touchUpInside)
+        button.sendActions(for: .touchUpInside)
+        XCTAssertEqual(actions, 1)
+        button.set(loading: true)
+        XCTAssertFalse(button.isEnabled)
+        XCTAssertTrue(button.configuration?.showsActivityIndicator == true)
+        button.set(loading: false)
+        XCTAssertTrue(button.isEnabled)
+        XCTAssertFalse(button.configuration?.showsActivityIndicator == true)
+        XCTAssertEqual(button.currentTitle, "Manage assets")
+    }
+
+    func testChamferKeepsOnlyTopLeftAndBottomRightCutsAndClampsSmallBounds() {
+        let bounds = CGRect(x: 10, y: 20, width: 100, height: 50)
+        let path = FWChamferPath.path(in: bounds)
+        XCTAssertFalse(path.contains(CGPoint(x: 11, y: 21)))
+        XCTAssertFalse(path.contains(CGPoint(x: 109, y: 69)))
+        XCTAssertTrue(path.contains(CGPoint(x: 106, y: 24)))
+        XCTAssertTrue(path.contains(CGPoint(x: 14, y: 66)))
+        XCTAssertTrue(path.contains(CGPoint(x: 60, y: 45)))
+        let tiny = CGRect(x: 0, y: 0, width: 4, height: 2)
+        XCTAssertTrue(tiny.contains(FWChamferPath.path(in: tiny).bounds))
+        XCTAssertTrue(FWChamferPath.path(in: .zero).bounds.isEmpty)
     }
 
     func testPortfolioStringsResolveEveryShippedLocale() {
