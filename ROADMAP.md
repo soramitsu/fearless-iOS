@@ -2,9 +2,11 @@
 
 This document mirrors the structure used in the Android repository’s roadmap and adapts it for iOS. The authoritative product roadmap and delivery plans are maintained in Aha! and on the public dev board.
 
-## Token-group native actions — qualification pending
+## Token-group native actions qualification — 2026-10-12
 
-Group Send and Receive now use the exact-network native picker; Send choices are ordered by transferable balance. Group Hide uses a feature-local, scrollable confirmation with a fixed close control. The final action still checks the current wallet session, group member identity and spendable balance; Hide requires the visible member set to match the reviewed list. New real-window tests cover localized compact layouts, maximum text, confirm-once dismissal, cancellation and stale callbacks. Dual-runtime execution and capture review are pending; the previous empty-wallet checkpoint remains separately frozen.
+Group Send and Receive use the exact-network native picker; Send choices are ordered by transferable balance. Group Hide has a feature-local, scrollable confirmation with a fixed close control. Final actions recheck the current wallet session, exact group member and spendable balance; Hide requires the visible members to match the reviewed list and writes once after dismissal.
+
+Source `e4490a833` passes 126 selected tests on each of iOS 27.0 and 18.1 (252 executions, zero failures/skips). Forty-two English/Russian/Japanese compact normal/maximum-text captures were reviewed; real-window tests prove full captions, hit targets, cancellation and stale-action rejection. [The validation record](docs/token-group-actions-validation.json) pins the source, commands, native results, captures and preserved fixture failures and native-bar diagnostics. New Hide controller lint passes. Complete imported-wallet navigation, design primitive implementation and signed-release gates remain open.
 
 ## Empty-wallet funding qualification — 2026-10-12
 
