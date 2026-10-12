@@ -256,8 +256,8 @@ final class AssetManagementTableCell: UITableViewCell {
         textContainer.snp.makeConstraints { make in
             make.leading.equalTo(iconImageView.snp.trailing).offset(12)
             make.top.bottom.equalToSuperview().inset(8)
+            make.height.greaterThanOrEqualTo(39)
         }
-        contentView.snp.makeConstraints { make in make.height.greaterThanOrEqualTo(55) }
 
         switchView.set(width: 36, height: 21)
         switchView.snp.makeConstraints { make in
