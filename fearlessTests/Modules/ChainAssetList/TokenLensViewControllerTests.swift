@@ -158,6 +158,19 @@ final class TokenLensViewControllerTests: XCTestCase {
             pending += next.subviews
         }
         XCTAssertFalse(controller.rootView.footerButton.imageWithTitleView?.title?.isEmpty ?? true)
+        let button = controller.rootView.footerButton
+        let background = try XCTUnwrap(button.triangularedView)
+        let shape = try XCTUnwrap(background.layer as? CAShapeLayer)
+        let content = try XCTUnwrap(button.imageWithTitleView)
+        XCTAssertEqual(background.fillColor.cgColor.alpha, 0.08, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(shape.fillColor).alpha, 0.08, accuracy: 0.001)
+        XCTAssertGreaterThan(content.bounds.width, 20)
+        XCTAssertGreaterThan(content.bounds.height, 10)
+        XCTAssertTrue(button.bounds.intersects(content.frame))
+        let metrics = XCTAttachment(string: "Button: \(button.frame), content: \(content.frame), title: \(content.title ?? ""), fill alpha: \(background.fillColor.cgColor.alpha), shape alpha: \(shape.fillColor?.alpha ?? -1)")
+        metrics.name = "token-footer-render-metrics"
+        metrics.lifetime = .keepAlways
+        add(metrics)
         let footerAttachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: controller.view.bounds).image { _ in
             controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
         })
