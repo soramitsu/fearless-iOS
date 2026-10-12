@@ -258,13 +258,14 @@ Use this checklist for every release PR from `develop` to `master`.
   the result. The simulator run does not execute the device slice.
 - Confirm Universal Wallet migrations, legacy export-only access, and supported
   network registry changes are documented in the PR.
-- 4.2.0 release blocker (review-fix I1): IK-4 has landed. The "stored records
-  can't be shown" sheet and the wallet-list notice offer the PIN- or
+- [ ] 4.2.0 release blocker (review-fix I1): complete IK-4. It is still pending;
+  see [I1 review status](i1-review-status.md). The "stored records
+  can't be shown" sheet and the wallet-list notice must offer the PIN- or
   biometric-gated emergency export of the material stored under the unshown
   wallet's metaId, exactly as stored (addendum U0.4); a Substrate store set
-  aside into `SubstrateStoreRetained/` is offered back through
+  aside into `SubstrateStoreRetained/` must be offered back through
   `RetainedDataRestore` with contact salvage, and the newest retained archive
-  is re-evaluated with the current models on every start (U0.3). Until then a
+  must be re-evaluated with the current models on every start (U0.3). Until then a
   Substrate store is set aside only when no bundled model can read it, or when
   a startup Retry fails again (`SubstrateStorageMigrationError.isRetriedBeforeStoreSetAside`).
 - Confirm rollback owner, monitoring owner, and release communication channel.

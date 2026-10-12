@@ -264,6 +264,42 @@ final class WalletTransactionHistoryTests: XCTestCase {
         XCTAssertTrue(controller.rootView.recoveryView.isHidden)
     }
 
+    func testUnsupportedHistoryOpensExplorerAndAnotherNetworksFailureStillOffersRetry() throws {
+        let input = HistoryInputSpy()
+        input.url = URL(string: "https://explorer.solana.com/address/test-wallet")
+        let wireframe = HistoryWireframeSpy()
+        let presenter = makePresenter(input: input, wireframe: wireframe)
+        let controller = WalletTransactionHistoryViewController(presenter: presenter, localizationManager: LocalizationManager.shared)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        presenter.didReceiveUnsupported()
+        controller.view.layoutIfNeeded()
+        XCTAssertFalse(controller.rootView.recoveryView.isHidden)
+        XCTAssertTrue(controller.rootView.retryButton.isHidden, "Solana has no history provider to retry")
+        XCTAssertFalse(controller.rootView.explorerButton.isHidden)
+        XCTAssertGreaterThanOrEqual(controller.rootView.explorerButton.bounds.height, 44)
+        controller.rootView.explorerButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(wireframe.opened, [try XCTUnwrap(input.url)])
+        XCTAssertEqual(input.reloads, 0)
+
+        // The same sheet is reused after switching networks. A provider failure must
+        // restore Retry even when the previous network could only open its explorer.
+        presenter.didResetHistory()
+        input.url = nil
+        presenter.didReceiveHistoryFailure(hasCachedHistory: false)
+        controller.view.layoutIfNeeded()
+        XCTAssertFalse(controller.rootView.retryButton.isHidden)
+        XCTAssertTrue(controller.rootView.explorerButton.isHidden)
+        XCTAssertGreaterThanOrEqual(controller.rootView.retryButton.bounds.height, 44)
+        controller.rootView.retryButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(input.reloads, 1)
+    }
+
     func testFailureWithoutCachedHistoryShowsUnavailableBeforeRecoveryActions() throws {
         let input = HistoryInputSpy()
         let view = HistoryViewSpy()
