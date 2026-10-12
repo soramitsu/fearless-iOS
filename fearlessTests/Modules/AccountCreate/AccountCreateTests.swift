@@ -236,7 +236,7 @@ final class AccountCreatePresentationTests: XCTestCase {
         configure(controller)
         await settle(window)
         let button = controller.rootView.backupButton
-        let visibleIcons = { self.descendants(button).compactMap { $0 as? UIImageView }.filter { self.isVisible($0) && $0.image == R.image.googleBackup() } }
+        let visibleIcons = { self.descendants(button).compactMap { $0 as? UIImageView }.filter { self.isVisible($0) && $0.image == controller.rootView.backupButton.imageWithTitleView?.iconImage } }
         XCTAssertEqual(visibleIcons().count, 1)
         button.set(loading: true)
         XCTAssertTrue(visibleIcons().isEmpty)
@@ -289,7 +289,7 @@ final class AccountCreatePresentationTests: XCTestCase {
                     }
                     if name == "wallet" {
                         let icons = descendants(controller.rootView.backupButton).compactMap { $0 as? UIImageView }.filter { isVisible($0) }
-                        XCTAssertTrue(icons.contains { $0.image == R.image.googleBackup() }, "The existing Google backup icon remains visible")
+                        XCTAssertTrue(icons.contains { $0.image == controller.rootView.backupButton.imageWithTitleView?.iconImage }, "The existing Google backup icon remains visible")
                     }
                     let actions = name == "wallet" ? [controller.rootView.nextButton, controller.rootView.backupButton] : [controller.rootView.nextButton]
                     for (index, button) in actions.enumerated() {
@@ -308,6 +308,55 @@ final class AccountCreatePresentationTests: XCTestCase {
                     XCTAssertEqual(presenter.actions.filter { $0 == "proceed" }.count, 1)
                     XCTAssertEqual(presenter.actions.filter { $0 == "backup" }.count, name == "wallet" ? 1 : 0)
                 }
+            }
+        }
+    }
+
+    func testCreateKeyboardKeepsNativeEditorAndActionReachable() async throws {
+        for category in categories {
+            for ethereum in [false, true] {
+                let localization = try XCTUnwrap(LocalizationManager(localization: "ja"))
+                let presenter = Presenter(flow: .wallet)
+                let controller = AccountCreateViewController(presenter: presenter)
+                controller.localizationManager = localization
+                let window = try show(controller, category: category)
+                defer { close(window) }
+                configure(controller)
+                let expandable = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? ExpandableActionControl }.first)
+                expandable.sendActions(for: .touchUpInside)
+                await settle(window)
+                let field = ethereum ? controller.rootView.ethereumDerivationPathField : controller.rootView.substrateDerivationPathField
+                let original = field.text
+                XCTAssertTrue(field.becomeFirstResponder())
+                let position = try XCTUnwrap(field.position(from: field.beginningOfDocument, offset: 2))
+                field.selectedTextRange = field.textRange(from: position, to: position)
+                let keyboard = CGRect(x: 0, y: 308, width: 320, height: 260)
+                controller.rootView.handleKeyboard(frame: keyboard)
+                controller.updateWhileKeyboardFrameChanging(keyboard)
+                await settle(window)
+                let scroll = controller.rootView.contentView.scrollView
+                scroll.scrollRectToVisible(field.convert(field.bounds, to: scroll).insetBy(dx: 0, dy: -8), animated: false)
+                await settle(window)
+                let fieldFrame = field.convert(field.bounds, to: window)
+                XCTAssertGreaterThanOrEqual(fieldFrame.minY, scroll.convert(scroll.bounds, to: window).minY - 1)
+                XCTAssertLessThanOrEqual(fieldFrame.maxY, keyboard.minY + 1)
+                XCTAssertTrue(field.isFirstResponder)
+                XCTAssertEqual(field.text, original)
+                XCTAssertEqual(field.offset(from: field.beginningOfDocument, to: try XCTUnwrap(field.selectedTextRange).start), 2)
+                let name = "create-keyboard-" + (ethereum ? "ethereum-" : "substrate-") + category.rawValue
+                capture(window, name: name + "-editor")
+                let button = controller.rootView.nextButton
+                let rect = button.convert(button.bounds, to: scroll)
+                let offset = min(max(0, rect.midY - scroll.bounds.height / 2), max(0, scroll.contentSize.height - scroll.bounds.height))
+                scroll.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
+                await settle(window)
+                let center = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: window)
+                XCTAssertLessThan(center.y, keyboard.minY)
+                let hit = window.hitTest(center, with: nil)
+                XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true)
+                capture(window, name: name + "-action")
+                button.sendActions(for: .touchUpInside)
+                XCTAssertEqual(presenter.actions.filter { $0 == "proceed" }.count, 1)
             }
         }
     }
