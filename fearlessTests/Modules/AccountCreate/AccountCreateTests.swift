@@ -334,13 +334,11 @@ final class AccountCreatePresentationTests: XCTestCase {
                 let keyboard = CGRect(x: 0, y: 308, width: 320, height: 260)
                 await settle(window)
                 controller.apply(keyboardFrame: keyboard, keyboardHidden: false)
-                await settle(window)
                 let scroll = controller.rootView.contentView.scrollView
-                scroll.scrollRectToVisible(field.convert(field.bounds, to: scroll).insetBy(dx: 0, dy: -8), animated: false)
-                await settle(window)
+                await settleScroll(scroll, in: window)
                 let fieldFrame = field.convert(field.bounds, to: window)
                 XCTAssertGreaterThanOrEqual(fieldFrame.minY, scroll.convert(scroll.bounds, to: window).minY - 1, "\(category.rawValue) ethereum=\(ethereum); field=\(fieldFrame); viewport=\(scroll.convert(scroll.bounds, to: window)); contentInset=\(scroll.adjustedContentInset)")
-                XCTAssertLessThanOrEqual(fieldFrame.maxY, keyboard.minY + 1)
+                XCTAssertLessThanOrEqual(fieldFrame.maxY, keyboard.minY + 1, "\(category.rawValue) ethereum=\(ethereum); field=\(fieldFrame); viewport=\(scroll.convert(scroll.bounds, to: window)); contentInset=\(scroll.adjustedContentInset)")
                 XCTAssertTrue(field.isFirstResponder)
                 XCTAssertEqual(field.text, original)
                 XCTAssertEqual(field.offset(from: field.beginningOfDocument, to: try XCTUnwrap(field.selectedTextRange).start), 2)
@@ -393,6 +391,19 @@ final class AccountCreatePresentationTests: XCTestCase {
         if FWAppearance.accountCreateRestyled { XCTAssertNil(field.attributedPlaceholder) }
         else { XCTAssertEqual(field.attributedPlaceholder?.string, caption) }
         XCTAssertEqual(controller.navigationItem.rightBarButtonItem?.customView?.accessibilityLabel, R.string.localizable.commonInfo(preferredLanguages: ["ja"]))
+    }
+
+    private func settleScroll(_ scroll: UIScrollView, in window: UIWindow) async {
+        var previous = scroll.contentOffset
+        var stable = 0
+        for _ in 0 ..< 30 {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            window.layoutIfNeeded()
+            if scroll.contentOffset == previous { stable += 1 } else { stable = 0 }
+            previous = scroll.contentOffset
+            if stable >= 3 { return }
+        }
+        XCTFail("Keyboard scroll did not settle within three seconds")
     }
 
     private func isVisible(_ view: UIView) -> Bool {
