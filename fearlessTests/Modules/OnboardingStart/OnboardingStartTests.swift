@@ -95,6 +95,9 @@ final class OnboardingStartTests: XCTestCase {
                         }
                         XCTAssertEqual(fixture.presenter?.actions, ["setup", "create", "restore", "terms", "privacy"])
                         controller.didReceive(preinstalledWalletEnabled: true)
+                        if language == "ru" {
+                            XCTAssertEqual(fixture.view.preinstalledButton.accessibilityLabel, "Получить предустановленный кошелёк")
+                        }
                         fixture.window.layoutIfNeeded()
                         assertLayout(fixture)
                         try tap(fixture.view.preinstalledButton, in: fixture)
