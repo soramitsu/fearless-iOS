@@ -369,9 +369,16 @@ extension ChainAssetListPresenter: ChainAssetListViewOutput {
               let chainAssets else { return }
         let assets = PortfolioFundingPolicy.candidates(chainAssets, wallet: wallet, action: action)
         let options = assets.map { asset in
-            PortfolioFundingOption(title: asset.asset.symbolUppercased + " · " + asset.chain.name, subtitle: asset.asset.name) { [weak self] in
+            PortfolioFundingOption(
+                title: asset.asset.symbolUppercased + " · " + asset.chain.name,
+                subtitle: asset.asset.name
+            ) { [weak self] in
                 guard let self, self.currentFundingWallet(walletId, original: originalWallet, request: request),
-                      let current = PortfolioFundingPolicy.candidates(self.chainAssets ?? [], wallet: self.wallet, action: action).first(where: { $0.assetKey == asset.assetKey }) else { return }
+                      let current = PortfolioFundingPolicy.candidates(
+                          self.chainAssets ?? [],
+                          wallet: self.wallet,
+                          action: action
+                      ).first(where: { $0.assetKey == asset.assetKey }) else { return }
                 if action == .receive {
                     self.router.showReceiveFlow(from: self.view, chainAsset: current, wallet: self.wallet)
                 } else {
@@ -379,7 +386,12 @@ extension ChainAssetListPresenter: ChainAssetListViewOutput {
                 }
             }
         }
-        router.showFundingOptions(from: view, title: PortfolioStrings.text("portfolio.choose_network", locale: selectedLocale), options: options, locale: selectedLocale)
+        router.showFundingOptions(
+            from: view,
+            title: PortfolioStrings.text("portfolio.choose_network", locale: selectedLocale),
+            options: options,
+            locale: selectedLocale
+        )
     }
 
     private func currentFundingWallet(_ walletId: String, original: MetaAccountModel, request: UUID) -> Bool {
@@ -390,14 +402,31 @@ extension ChainAssetListPresenter: ChainAssetListViewOutput {
     private func showFundingProviders(for asset: ChainAsset, originalWallet: MetaAccountModel, request: UUID) {
         let actions = PortfolioFundingPolicy.purchaseActions(for: asset, wallet: wallet)
         let options = actions.map { action in
-            PortfolioFundingOption(title: action.title, subtitle: asset.asset.symbolUppercased + " · " + asset.chain.name) { [weak self] in
-                guard let self, self.currentFundingWallet(originalWallet.metaId, original: originalWallet, request: request),
-                      let current = PortfolioFundingPolicy.candidates(self.chainAssets ?? [], wallet: self.wallet, action: .buy).first(where: { $0.assetKey == asset.assetKey }),
-                      PortfolioFundingPolicy.purchaseActions(for: current, wallet: self.wallet).contains(where: { $0.title == action.title && $0.url == action.url }) else { return }
+            PortfolioFundingOption(
+                title: action.title,
+                subtitle: asset.asset.symbolUppercased + " · " + asset.chain.name
+            ) { [weak self] in
+                guard let self, self.currentFundingWallet(
+                    originalWallet.metaId,
+                    original: originalWallet,
+                    request: request
+                ),
+                    let current = PortfolioFundingPolicy.candidates(
+                        self.chainAssets ?? [],
+                        wallet: self.wallet,
+                        action: .buy
+                    ).first(where: { $0.assetKey == asset.assetKey }),
+                    PortfolioFundingPolicy.purchaseActions(for: current, wallet: self.wallet)
+                    .contains(where: { $0.title == action.title && $0.url == action.url }) else { return }
                 self.router.showPurchase(from: self.view, action: action)
             }
         }
-        router.showFundingOptions(from: view, title: PortfolioStrings.text("portfolio.buy", locale: selectedLocale), options: options, locale: selectedLocale)
+        router.showFundingOptions(
+            from: view,
+            title: PortfolioStrings.text("portfolio.buy", locale: selectedLocale),
+            options: options,
+            locale: selectedLocale
+        )
     }
 
     func didSelectLens(_ lens: PortfolioLens, walletId: String) {

@@ -22,14 +22,21 @@ final class PortfolioFundingPickerViewController: UITableViewController, UISearc
     }
 
     @available(*, unavailable)
-    required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         tableView.backgroundColor = UIColor(named: "fwBgBase")
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 72
-        navigationItem.leftBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "xmark"), style: .plain, target: self, action: #selector(cancel))
+        navigationItem.leftBarButtonItem = UIBarButtonItem(
+            image: UIImage(systemName: "xmark"),
+            style: .plain,
+            target: self,
+            action: #selector(cancel)
+        )
         navigationItem.leftBarButtonItem?.accessibilityLabel = PortfolioStrings.text("common.cancel", locale: locale)
         let search = UISearchController(searchResultsController: nil)
         search.searchResultsUpdater = self
@@ -40,7 +47,9 @@ final class PortfolioFundingPickerViewController: UITableViewController, UISearc
         definesPresentationContext = true
     }
 
-    override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int { filtered.count }
+    override func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int {
+        filtered.count
+    }
 
     override func tableView(_: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
@@ -67,7 +76,11 @@ final class PortfolioFundingPickerViewController: UITableViewController, UISearc
     func updateSearchResults(for searchController: UISearchController) {
         let query = searchController.searchBar.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         filtered = query.isEmpty ? options : options.filter {
-            ($0.title + " " + $0.subtitle).range(of: query, options: [.caseInsensitive, .diacriticInsensitive], locale: locale) != nil
+            ($0.title + " " + $0.subtitle).range(
+                of: query,
+                options: [.caseInsensitive, .diacriticInsensitive],
+                locale: locale
+            ) != nil
         }
         tableView.reloadData()
     }
