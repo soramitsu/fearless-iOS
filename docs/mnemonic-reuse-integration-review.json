@@ -1,0 +1,38 @@
+{
+  "recordedAt": "2026-10-12T18:34:47.424661+00:00",
+  "status": "Scoped mnemonic display reuse accepted; layout, live typography/localization and release gates remain open.",
+  "integrationCommit": "b843dc6f410973f28191fc15f627d8ad98ee68f3",
+  "sourceCommit": "e5955699cd10f421005b9d9627c6648e89b42e19",
+  "validationRecord": "docs/mnemonic-reuse-validation.json",
+  "validationSha256": "17ff2906e4c6ad4d40ab63a7ffcff61dcbd227ca8af3d30f231fb6f87f3ad59c",
+  "verified": {
+    "sourcePins": 177,
+    "dependencyPins": 8,
+    "evidencePins": 1455,
+    "changedNonDocumentationFiles": 2
+  },
+  "productionReview": [
+    "Suffix removal and matching array trimming keep remaining labels and columns synchronized.",
+    "Empty or invalid column bindings clear all prior display labels and reduce to a zero-size empty main column; supplied phrase data and generation/validation remain untouched.",
+    "Deferred parent invalidation updates size after all bindings. No scoped correctness blocker found."
+  ],
+  "rawReview": [
+    "phrase-invalid-before-27-v1-attachments/A9F07A81-3204-4662-9BC7-425B0740598D.png",
+    "phrase-reuse-final-27-v1-attachments/E16FFACB-2673-4A1E-9B0F-7D755EF17DC6.png",
+    "phrase-reuse-final-27-v1-attachments/3C060023-DC09-4637-A8B1-1ED06A52EC63.png",
+    "phrase-reuse-final-18-v1-attachments/608B88B4-E748-4CA2-B781-8774DABD5D4E.png",
+    "phrase-reuse-final-18-v1-attachments/3B624CC9-67AF-48F7-A15B-5CA2F48A4FFD.png",
+    "phrase-reuse-final-18-v1-attachments/F077D989-972F-4275-A366-33E8CFD58A50.png"
+  ],
+  "rawRoot": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/build/reports/ios-ux8",
+  "rawFindings": "Before-invalid fixture visibly retains prior words; final invalid states are empty, 12/24-word rebound pairs are correct. Three-column long synthetic fixture visibly overflows, retained as a separate layout defect.",
+  "validation": "Four selected tests pass per runtime with 91 PNGs each; only changed production file strict lint passes. The known failing live locale/type test is excluded from this scoped qualification and remains an open gate.",
+  "limits": [
+    "AccountCreate live selected-locale refresh and Dynamic Type word sizing still fail the preserved baseline test and need a separate correction.",
+    "Compact/AX5 action clipping, top/bottom overlap and overall create/backup styling remain visible baseline defects, not accepted layouts. This checkpoint fixes display reuse only.",
+    "The standalone three-column long synthetic fixture overflows the 320-point host horizontally. Exact attached label contents and associations pass, but width-adaptive column layout is not qualified here.",
+    "The fixture strings are not valid mnemonics and are never submitted to mnemonic generation/validation/storage. End-to-end account creation, backup confirmation and key continuity are not qualified.",
+    "Physical touch, VoiceOver order/focus, real-device/hardware keyboard behavior, screenshot capture protection and native-speaker translation acceptance remain open.",
+    "Full I-A3/I-A6, all direct/transitive font consumers, broad suites, Dev/Release archives and production release approval remain separate gates."
+  ]
+}
