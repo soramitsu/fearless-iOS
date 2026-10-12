@@ -307,6 +307,38 @@ final class UsernameSetupTests: XCTestCase {
         capture(window, name: "active-source-editor-locale")
     }
 
+    func testNameActionHitTestingAfterKeyboardSettles() async throws {
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let controller = UsernameSetupViewController(presenter: NamePresenter(), localizationManager: localization)
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        await settle(window)
+        reveal(controller.rootView.nextButton, in: controller.rootView.contentView.scrollView)
+        window.layoutIfNeeded()
+        attachHitHierarchy(controller.rootView.nextButton, in: window, name: "after-350ms")
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+        window.layoutIfNeeded()
+        attachHitHierarchy(controller.rootView.nextButton, in: window, name: "after-2s")
+        assertActionReachable(controller.rootView.nextButton, in: window)
+    }
+
+    private func attachHitHierarchy(_ button: TriangularedButton, in window: UIWindow, name: String) {
+        var nodes: [String] = []
+        var current: UIView? = button
+        let frame = button.convert(button.bounds, to: window)
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+        while let view = current {
+            let local = view.convert(point, from: window)
+            let hit = view.hitTest(local, with: nil)
+            nodes.append("\(type(of: view)): bounds=\(view.bounds), frame=\(view.frame), local=\(local), enabled=\(view.isUserInteractionEnabled), hidden=\(view.isHidden), alpha=\(view.alpha), animations=\(view.layer.animationKeys() ?? []), hit=\(String(describing: hit.map { type(of: $0) }))")
+            current = view.superview
+        }
+        let attachment = XCTAttachment(string: nodes.joined(separator: "\n"))
+        attachment.name = "entry-hit-hierarchy-" + name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     private func assertLabelFits(_ label: UILabel, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertGreaterThan(label.bounds.width, 0, file: file, line: line)
         let fitting = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))

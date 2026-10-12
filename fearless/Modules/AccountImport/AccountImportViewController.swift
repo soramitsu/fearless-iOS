@@ -251,6 +251,7 @@ extension AccountImportViewController: AccountImportViewProtocol {
     func setUniqueChain(viewModel: UniqueChainViewModel) {
         rootView.chainViewContainer.isHidden = false
         rootView.chainView.actionControl.contentView.subtitleLabelView.text = viewModel.text
+        rootView.chainView.invalidateLayout()
         let imageView = rootView.chainView.actionControl.contentView.subtitleImageView
         viewModel.icon?.loadImage(
             on: imageView,
@@ -305,6 +306,7 @@ extension AccountImportViewController: AccountImportViewProtocol {
 
         rootView.sourceTypeView.actionControl.contentView.subtitleLabelView.text = type.titleForLocale(locale)
         rootView.sourceTypeView.actionControl.sizeToFit()
+        rootView.sourceTypeView.invalidateLayout()
         selectable ? rootView.sourceTypeView.enable() : rootView.sourceTypeView.disable()
         rootView.uploadView.title =
             chainType.includeSubstrate ? R.string.localizable
@@ -367,6 +369,7 @@ extension AccountImportViewController: AccountImportViewProtocol {
 
         rootView.substrateCryptoTypeView.actionControl.contentView.invalidateLayout()
         rootView.substrateCryptoTypeView.actionControl.invalidateLayout()
+        rootView.substrateCryptoTypeView.invalidateLayout()
     }
 
     func bind(substrateViewModel: InputViewModelProtocol) {
