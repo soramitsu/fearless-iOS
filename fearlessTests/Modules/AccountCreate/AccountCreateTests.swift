@@ -327,18 +327,19 @@ final class AccountCreatePresentationTests: XCTestCase {
                 await settle(window)
                 let field = ethereum ? controller.rootView.ethereumDerivationPathField : controller.rootView.substrateDerivationPathField
                 let original = field.text
+                controller.clearKeyboardHandler()
                 XCTAssertTrue(field.becomeFirstResponder())
                 let position = try XCTUnwrap(field.position(from: field.beginningOfDocument, offset: 2))
                 field.selectedTextRange = field.textRange(from: position, to: position)
                 let keyboard = CGRect(x: 0, y: 308, width: 320, height: 260)
-                controller.rootView.handleKeyboard(frame: keyboard)
-                controller.updateWhileKeyboardFrameChanging(keyboard)
+                await settle(window)
+                controller.apply(keyboardFrame: keyboard, keyboardHidden: false)
                 await settle(window)
                 let scroll = controller.rootView.contentView.scrollView
                 scroll.scrollRectToVisible(field.convert(field.bounds, to: scroll).insetBy(dx: 0, dy: -8), animated: false)
                 await settle(window)
                 let fieldFrame = field.convert(field.bounds, to: window)
-                XCTAssertGreaterThanOrEqual(fieldFrame.minY, scroll.convert(scroll.bounds, to: window).minY - 1)
+                XCTAssertGreaterThanOrEqual(fieldFrame.minY, scroll.convert(scroll.bounds, to: window).minY - 1, "\(category.rawValue) ethereum=\(ethereum); field=\(fieldFrame); viewport=\(scroll.convert(scroll.bounds, to: window)); contentInset=\(scroll.adjustedContentInset)")
                 XCTAssertLessThanOrEqual(fieldFrame.maxY, keyboard.minY + 1)
                 XCTAssertTrue(field.isFirstResponder)
                 XCTAssertEqual(field.text, original)
