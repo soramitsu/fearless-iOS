@@ -526,7 +526,7 @@ final class AccountConfirmPresentationTests: XCTestCase {
     }
 
     private func assertVisibleLabelsFit(_ view: UIView, file: StaticString = #filePath, line: UInt = #line) {
-        for label in descendants(view).compactMap({ $0 as? UILabel }).filter({ !$0.isHidden && $0.alpha > 0 }) {
+        for label in descendants(view).compactMap({ $0 as? UILabel }).filter({ self.isVisible($0) }) {
             let frame = label.convert(label.bounds, to: view)
             XCTAssertGreaterThanOrEqual(frame.minX, -0.5, file: file, line: line)
             XCTAssertLessThanOrEqual(frame.maxX, view.bounds.width + 0.5, file: file, line: line)
@@ -537,7 +537,18 @@ final class AccountConfirmPresentationTests: XCTestCase {
         }
     }
 
-    private func activate(_ control: UIControl, in window: UIWindow, scroll: UIScrollView?) async {
+    private func isVisible(_ view: UIView) -> Bool {
+        guard !view.isHidden, view.alpha > 0 else { return false }
+        return view.superview.map { isVisible($0) } ?? true
+    }
+
+    private func activate(_ control: UIControl, in window: UIWindow, scroll requestedScroll: UIScrollView?) async {
+        var ancestor = control.superview
+        var scroll = requestedScroll
+        while scroll == nil, let current = ancestor {
+            scroll = current as? UIScrollView
+            ancestor = current.superview
+        }
         if let scroll, control.isDescendant(of: scroll) {
             scroll.scrollRectToVisible(control.convert(control.bounds, to: scroll), animated: false)
         }
