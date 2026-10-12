@@ -10,6 +10,7 @@ final class AboutTableViewCell: UITableViewCell {
         label.font = .p1Paragraph
         label.numberOfLines = 0
         label.adjustsFontForContentSizeCategory = true
+        label.setContentCompressionResistancePriority(.required, for: .vertical)
         return label
     }()
 
@@ -19,6 +20,7 @@ final class AboutTableViewCell: UITableViewCell {
         label.font = .p2Paragraph
         label.numberOfLines = 0
         label.adjustsFontForContentSizeCategory = true
+        label.setContentCompressionResistancePriority(.required, for: .vertical)
         return label
     }()
 
@@ -93,7 +95,7 @@ final class AboutTableViewCell: UITableViewCell {
         contentView.addSubview(arrowImageView)
         arrowImageView.snp.makeConstraints { make in
             make.centerY.equalToSuperview()
-            make.leading.greaterThanOrEqualTo(textStackView.snp.trailing).offset(UIConstants.accessoryItemsSpacing)
+            make.leading.equalTo(textStackView.snp.trailing).offset(UIConstants.accessoryItemsSpacing)
             make.trailing.equalToSuperview().offset(-UIConstants.bigOffset)
         }
     }
