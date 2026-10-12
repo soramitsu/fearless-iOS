@@ -2,6 +2,46 @@ import UIKit
 import SoraUI
 import SnapKit
 
+/// A multiline native control keeps the action readable at accessibility text sizes.
+final class PortfolioActionButton: UIButton {
+    private let shapeMask = CAShapeLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        var config = UIButton.Configuration.plain()
+        config.background.backgroundColor = UIColor(named: "fwSurfaceRaised2")
+        config.background.cornerRadius = 0
+        config.baseForegroundColor = UIColor(named: "fwTextPrimary")
+        config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16)
+        config.titleLineBreakMode = .byWordWrapping
+        config.titleAlignment = .center
+        config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = UIFont.preferredFont(forTextStyle: .headline)
+            return attributes
+        }
+        configuration = config
+        titleLabel?.numberOfLines = 0
+        titleLabel?.adjustsFontForContentSizeCategory = true
+        layer.mask = shapeMask
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        shapeMask.path = FWChamferPath.path(in: bounds).cgPath
+    }
+
+    func set(loading: Bool) {
+        configuration?.showsActivityIndicator = loading
+        isEnabled = !loading
+    }
+}
+
 final class ChainAssetListViewLayout: UIView {
     private enum Constants {
         static let tableViewContentInset = UIEdgeInsets(
@@ -79,15 +119,7 @@ final class ChainAssetListViewLayout: UIView {
 
     // MARK: - Manage button
 
-    let footerButton: TriangularedButton = {
-        let button = TriangularedButton()
-        button.triangularedView?.shadowOpacity = 0
-        button.triangularedView?.fillColor = R.color.colorWhite8()!
-        button.triangularedView?.highlightedFillColor = R.color.colorWhite8()!
-        button.imageWithTitleView?.titleColor = R.color.colorWhite()!
-        button.imageWithTitleView?.titleFont = .h4Title
-        return button
-    }()
+    let footerButton = PortfolioActionButton()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -142,7 +174,7 @@ final class ChainAssetListViewLayout: UIView {
             make.top.equalTo(exclusionsView.snp.bottom).offset(16)
             make.bottom.equalToSuperview().inset(16)
             make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
-            make.height.equalTo(UIConstants.actionHeight)
+            make.height.greaterThanOrEqualTo(UIConstants.actionHeight)
         }
         // Attach before measuring so Dynamic Type uses this controller's traits.
         // Measuring a detached footer gives it the app window's default font size.
@@ -195,7 +227,7 @@ final class ChainAssetListViewLayout: UIView {
 
         footerButton.snp.remakeConstraints { make in
             make.leading.trailing.equalToSuperview().inset(16)
-            make.height.equalTo(UIConstants.actionHeight)
+            make.height.greaterThanOrEqualTo(UIConstants.actionHeight)
         }
 
         return container
@@ -243,7 +275,7 @@ final class ChainAssetListViewLayout: UIView {
         case .search:
             title = nil
         }
-        footerButton.imageWithTitleView?.title = title
+        footerButton.setTitle(title, for: .normal)
     }
 
     private func setupLayout() {
