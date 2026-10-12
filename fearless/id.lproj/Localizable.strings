@@ -1313,3 +1313,16 @@ akan muncul di sini";
 "portfolio.zero_networks" = "%d jaringan · saldo kosong";
 "send.network.unavailable" = "Token ini tidak tersedia di %@.";
 "send.confirm.test_tokens_no_value" = "Token uji tidak memiliki nilai";
+
+"portfolio.lens.tokens" = "Token";
+"portfolio.lens.networks" = "Jaringan";
+"portfolio.network_count" = "%d jaringan";
+"portfolio.price_unavailable" = "Harga tidak tersedia";
+"portfolio.partial_value" = "%d jaringan tanpa harga";
+"portfolio.custom_order" = "Urutan khusus";
+"portfolio.popular_tokens" = "Token populer · %d";
+"portfolio.zero_tokens" = "Tanpa saldo · %d token";
+"portfolio.expand" = "Perluas";
+"portfolio.collapse" = "Ciutkan";
+"portfolio.hide_group" = "Sembunyikan %@?";
+"portfolio.choose_network" = "Pilih jaringan";

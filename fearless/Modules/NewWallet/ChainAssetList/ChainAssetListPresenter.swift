@@ -56,6 +56,8 @@ final class ChainAssetListPresenter {
     private var pendingUniversalWalletRecovery: UniqueChainModel?
     private let collapseStore = PortfolioCollapseStore()
     private let presentationScope = PortfolioCallbackScope()
+    private let walletActionScope = PortfolioCallbackScope()
+    private var presentedViewModel: ChainAssetListViewModel?
 
     // MARK: - Constructors
 
@@ -103,6 +105,7 @@ final class ChainAssetListPresenter {
 
             presentationScope.deliver(request) {
                 guard self.wallet.metaId == viewModel.walletId else { return }
+                self.presentedViewModel = viewModel
                 self.view?.didReceive(viewModel: viewModel)
             }
         }
@@ -359,6 +362,78 @@ final class ChainAssetListPresenter {
 // MARK: - ChainAssetListViewOutput
 
 extension ChainAssetListPresenter: ChainAssetListViewOutput {
+    func didSelectLens(_ lens: PortfolioLens, walletId: String) {
+        guard wallet.metaId == walletId else { return }
+        collapseStore.setLens(lens, walletId: walletId)
+        provideViewModel()
+    }
+
+    func didTapTokenAction(actionType: SwipableCellButtonType, groupId: String, walletId: String) {
+        let request = walletActionScope.snapshot()
+        guard let row = currentTokenRow(groupId: groupId, walletId: walletId, request: request) else { return }
+        if row.model.isSingleNetwork, let child = row.model.children.first,
+           let cell = presentedViewModel?.tokenChildCells[child.chainAsset.assetKey] {
+            didTapAction(actionType: actionType, viewModel: cell)
+            return
+        }
+        let members = row.model.allChildren
+        let locale = selectedLocale
+        if actionType == .hide {
+            let keys = Set(row.model.children.map { $0.chainAsset.assetKey })
+            let coordinator = DeferredSheetActionCoordinator()
+            let hide = SheetAlertPresentableAction(title: R.string.localizable.swipableCellButtonHide(preferredLanguages: locale.rLanguages), style: .pinkBackgroundWhiteText) { [weak self] in
+                coordinator.select { [weak self] in
+                    guard let self, let current = self.currentTokenRow(groupId: groupId, walletId: walletId, request: request),
+                          Set(current.model.children.map { $0.chainAsset.assetKey }) == keys else { return }
+                    current.model.children.forEach { self.interactor.hideChainAsset($0.chainAsset) }
+                }
+            }
+            router.present(viewModel: SheetAlertPresentableViewModel(
+                title: String(format: PortfolioStrings.text("portfolio.hide_group", locale: locale), row.model.symbol),
+                message: row.model.children.map { $0.chainAsset.asset.symbolUppercased + " · " + $0.networkName }.joined(separator: "\n"),
+                actions: [hide], closeAction: R.string.localizable.commonCancel(preferredLanguages: locale.rLanguages),
+                dismissCompletion: { coordinator.dismiss() }
+            ), from: view)
+            return
+        }
+        guard actionType == .send || actionType == .receive else { return }
+        let available = members.filter { member in
+            actionType == .receive || (member.value.transferable > .zero && member.chainAsset.chain.isSupported && !isTaira(member.chainAsset.chain))
+        }
+        if actionType == .send, available.count == 1, let member = available.first {
+            performTokenAssetAction(actionType, key: member.chainAsset.assetKey, groupId: groupId, walletId: walletId, request: request)
+            return
+        }
+        guard !available.isEmpty else { return }
+        let coordinator = DeferredSheetActionCoordinator()
+        let actions = available.map { member in
+            SheetAlertPresentableAction(title: member.chainAsset.asset.symbolUppercased + " · " + member.networkName, style: .grayBackgroundWhiteText) { [weak self] in
+                coordinator.select { [weak self] in
+                    self?.performTokenAssetAction(actionType, key: member.chainAsset.assetKey, groupId: groupId, walletId: walletId, request: request)
+                }
+            }
+        }
+        router.present(viewModel: SheetAlertPresentableViewModel(
+            title: PortfolioStrings.text("portfolio.choose_network", locale: locale), message: nil,
+            actions: actions, closeAction: R.string.localizable.commonCancel(preferredLanguages: locale.rLanguages),
+            dismissCompletion: { coordinator.dismiss() }
+        ), from: view)
+    }
+
+    private func currentTokenRow(groupId: String, walletId: String, request: UUID) -> TokenGroupRowViewModel? {
+        guard walletActionScope.isCurrent(request), wallet.metaId == walletId,
+              let presentedViewModel, presentedViewModel.walletId == walletId else { return nil }
+        return (presentedViewModel.tokenRows + presentedViewModel.zeroTokenRows).first { $0.model.id == groupId }
+    }
+
+    private func performTokenAssetAction(_ action: SwipableCellButtonType, key: AssetKey, groupId: String, walletId: String, request: UUID) {
+        guard let row = currentTokenRow(groupId: groupId, walletId: walletId, request: request),
+              let member = row.model.allChildren.first(where: { $0.chainAsset.assetKey == key }),
+              action != .send || member.value.transferable > .zero,
+              let cell = presentedViewModel?.tokenChildCells[key] else { return }
+        didTapAction(actionType: action, viewModel: cell)
+    }
+
     func didLoad(view: ChainAssetListViewInput) {
         self.view = view
         interactor.setup(with: self)
@@ -531,6 +606,8 @@ extension ChainAssetListPresenter: ChainAssetListInteractorOutput {
     }
 
     func handleWalletChanged(wallet: MetaAccountModel) {
+        walletActionScope.invalidate()
+        presentedViewModel = nil
         let request = presentationScope.invalidate()
         lock.exclusivelyWrite { [weak self] in
             self?.wallet = wallet

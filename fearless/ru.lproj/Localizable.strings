@@ -1368,3 +1368,16 @@ Euro cash";
 "portfolio.zero_networks" = "%d сетей · нет средств";
 "send.network.unavailable" = "Этот токен недоступен в сети %@.";
 "send.confirm.test_tokens_no_value" = "Тестовые токены не имеют стоимости";
+
+"portfolio.lens.tokens" = "Токены";
+"portfolio.lens.networks" = "Сети";
+"portfolio.network_count" = "Сетей: %d";
+"portfolio.price_unavailable" = "Цена недоступна";
+"portfolio.partial_value" = "Сетей без цены: %d";
+"portfolio.custom_order" = "Свой порядок";
+"portfolio.popular_tokens" = "Популярные токены · %d";
+"portfolio.zero_tokens" = "Нет баланса · токенов: %d";
+"portfolio.expand" = "Развернуть";
+"portfolio.collapse" = "Свернуть";
+"portfolio.hide_group" = "Скрыть %@?";
+"portfolio.choose_network" = "Выберите сеть";

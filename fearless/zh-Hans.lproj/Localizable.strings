@@ -1324,3 +1324,16 @@
 "portfolio.zero_networks" = "%d 个网络 · 无余额";
 "send.network.unavailable" = "此代币在 %@ 上不可用。";
 "send.confirm.test_tokens_no_value" = "测试代币没有价值";
+
+"portfolio.lens.tokens" = "代币";
+"portfolio.lens.networks" = "网络";
+"portfolio.network_count" = "%d 个网络";
+"portfolio.price_unavailable" = "暂无价格";
+"portfolio.partial_value" = "%d 个网络暂无价格";
+"portfolio.custom_order" = "自定义顺序";
+"portfolio.popular_tokens" = "热门代币 · %d";
+"portfolio.zero_tokens" = "无余额 · %d 个代币";
+"portfolio.expand" = "展开";
+"portfolio.collapse" = "收起";
+"portfolio.hide_group" = "隐藏 %@？";
+"portfolio.choose_network" = "选择网络";

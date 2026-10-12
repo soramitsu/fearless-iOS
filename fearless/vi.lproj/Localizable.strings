@@ -1327,3 +1327,16 @@ thuộc đúng mạng";
 "portfolio.zero_networks" = "%d mạng · không có số dư";
 "send.network.unavailable" = "Token này không có trên mạng %@.";
 "send.confirm.test_tokens_no_value" = "Token thử nghiệm không có giá trị";
+
+"portfolio.lens.tokens" = "Token";
+"portfolio.lens.networks" = "Mạng";
+"portfolio.network_count" = "%d mạng";
+"portfolio.price_unavailable" = "Chưa có giá";
+"portfolio.partial_value" = "%d mạng chưa có giá";
+"portfolio.custom_order" = "Thứ tự tùy chỉnh";
+"portfolio.popular_tokens" = "Token phổ biến · %d";
+"portfolio.zero_tokens" = "Không có số dư · %d token";
+"portfolio.expand" = "Mở rộng";
+"portfolio.collapse" = "Thu gọn";
+"portfolio.hide_group" = "Ẩn %@?";
+"portfolio.choose_network" = "Chọn mạng";

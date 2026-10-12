@@ -12,6 +12,8 @@ protocol ChainAssetListViewOutput: AnyObject {
     func didLoad(view: ChainAssetListViewInput)
     func didSelectViewModel(_ viewModel: ChainAccountBalanceCellViewModel)
     func didTapAction(actionType: SwipableCellButtonType, viewModel: ChainAccountBalanceCellViewModel)
+    func didSelectLens(_ lens: PortfolioLens, walletId: String)
+    func didTapTokenAction(actionType: SwipableCellButtonType, groupId: String, walletId: String)
     func didPullToRefresh()
     func didTapManageAsset()
     /// "N hidden assets not included · Manage" under the list.
