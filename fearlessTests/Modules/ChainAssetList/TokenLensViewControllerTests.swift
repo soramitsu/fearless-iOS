@@ -183,6 +183,30 @@ final class TokenLensViewControllerTests: XCTestCase {
         footerAttachment.name = "token-lens-footer-small-largest-text"
         footerAttachment.lifetime = .keepAlways
         add(footerAttachment)
+        var renderViews: [UIView] = [button]
+        var renderMetrics: [String] = []
+        while let item = renderViews.popLast() {
+            renderMetrics.append("\(type(of: item)): frame=\(item.frame) hidden=\(item.isHidden) alpha=\(item.alpha) opaque=\(item.isOpaque) label=\((item as? UILabel)?.text ?? "")")
+            renderViews += item.subviews
+        }
+        let renderDiagnostic = XCTAttachment(string: renderMetrics.joined(separator: "\n"))
+        renderDiagnostic.name = "token-footer-view-diagnostics"
+        renderDiagnostic.lifetime = .keepAlways
+        add(renderDiagnostic)
+        let layerImage = XCTAttachment(image: UIGraphicsImageRenderer(bounds: button.bounds).image { context in
+            button.layer.render(in: context.cgContext)
+        })
+        layerImage.name = "token-footer-layer-diagnostic"
+        layerImage.lifetime = .keepAlways
+        add(layerImage)
+        background.isOpaque = false
+        background.layer.shouldRasterize = false
+        let withoutRasterization = XCTAttachment(image: UIGraphicsImageRenderer(bounds: controller.view.bounds).image { _ in
+            controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
+        })
+        withoutRasterization.name = "token-footer-without-rasterization-diagnostic"
+        withoutRasterization.lifetime = .keepAlways
+        add(withoutRasterization)
     }
 
     func testPortfolioStringsResolveEveryShippedLocale() {
