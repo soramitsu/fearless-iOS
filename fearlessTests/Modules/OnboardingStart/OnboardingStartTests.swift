@@ -36,16 +36,35 @@ final class OnboardingStartTests: XCTestCase {
 
     func testDefaultControllersFollowTheCompiledAppearanceFlag() throws {
         let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
-        let intro = OnboardingStartViewController(output: Output(), localizationManager: localization)
+        let output = Output()
+        let intro = OnboardingStartViewController(output: output, localizationManager: localization)
         XCTAssertFalse(intro.isViewLoaded, "Assigning localization must not load the intro early")
         intro.loadViewIfNeeded()
         XCTAssertEqual(intro.welcomeView != nil, FWAppearance.welcomeRestyled)
         let main = OnboardingMainViewController(nib: R.nib.onbordingMain)
-        main.presenter = Presenter()
+        let presenter = Presenter()
+        main.presenter = presenter
         main.localizationManager = localization
         main.loadViewIfNeeded()
         XCTAssertEqual(main.welcomeView != nil, FWAppearance.welcomeRestyled)
         XCTAssertNotNil(main.navigationItem.rightBarButtonItem)
+        if let welcome = intro.welcomeView {
+            welcome.primaryButton.sendActions(for: .touchUpInside)
+        } else {
+            try XCTUnwrap(intro.view as? OnboardingStartViewLayout).startButton.sendActions(for: .touchUpInside)
+        }
+        XCTAssertEqual(output.starts, 1)
+        if let welcome = main.welcomeView {
+            welcome.primaryButton.sendActions(for: .touchUpInside)
+            welcome.restoreButton.sendActions(for: .touchUpInside)
+        } else {
+            let controls = descendants(main.view).compactMap { $0 as? UIControl }
+            for action in ["actionSignupWithSender:", "actionRestoreAccessWithSender:"] {
+                let control = try XCTUnwrap(controls.first { $0.actions(forTarget: main, forControlEvent: .touchUpInside)?.contains(action) == true })
+                control.sendActions(for: .touchUpInside)
+            }
+        }
+        XCTAssertEqual(presenter.actions, ["setup", "create", "restore"])
     }
 
     func testWelcomeActionsFitAndKeepTheirExistingRoutesInAllLocales() async throws {
@@ -240,8 +259,13 @@ final class OnboardingStartTests: XCTestCase {
             XCTAssertEqual(
                 label.attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont,
                 label.font,
-                "The actual attributed glyphs must use the role font, not an implicit fallback"
+                "The attributed text must use the assigned role font"
             )
+            if view.locale.languageCode == "ja", let text = label.attributedText {
+                let names = glyphFontNames(text)
+                XCTAssertTrue(names.contains { $0.contains("HiraKakuInterface") || $0.contains("HiraginoSans") }, "\(names)")
+                XCTAssertFalse(names.contains { $0.contains("HiraMin") }, "Japanese UI text must retain system sans glyphs")
+            }
             let needed = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
             XCTAssertGreaterThan(label.bounds.width, 0)
             XCTAssertLessThanOrEqual(needed.height, label.bounds.height + 1, label.text ?? "")
@@ -287,7 +311,7 @@ final class OnboardingStartTests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
         let metrics = descendants(fixture.view).compactMap { $0 as? UILabel }.map {
-            "\($0.text ?? ""): \($0.font.fontName) \($0.font.pointSize) \($0.convert($0.bounds, to: window))"
+            "\($0.text ?? ""): \($0.font.fontName) \($0.font.pointSize) \($0.convert($0.bounds, to: window)); glyphs \($0.attributedText.map(glyphFontNames) ?? [])"
         }.joined(separator: "\n")
         let data = XCTAttachment(string: metrics)
         data.name = "welcome-metrics-" + name
@@ -295,7 +319,18 @@ final class OnboardingStartTests: XCTestCase {
         add(data)
     }
 
-    func testJapaneseButtonGlyphFontDiagnostics() throws {
+    private func glyphFontNames(_ text: NSAttributedString) -> [String] {
+        let line = CTLineCreateWithAttributedString(text)
+        let runs = CTLineGetGlyphRuns(line) as? [CTRun] ?? []
+        return runs.map { run in
+            let attributes = CTRunGetAttributes(run) as NSDictionary
+            guard let font = attributes[kCTFontAttributeName] else { return "missing font" }
+            // CoreText guarantees that this attribute contains a CTFont.
+            return CTFontCopyPostScriptName(font as! CTFont) as String
+        }
+    }
+
+    func testJapaneseSystemGlyphsMatchSansRatherThanSerifReference() throws {
         let controller = UIViewController()
         controller.view.backgroundColor = .black
         let stack = UIStackView()
@@ -313,37 +348,28 @@ final class OnboardingStartTests: XCTestCase {
             try XCTUnwrap(UIFont(name: "HiraMinProN-W6", size: 30))
         ]
         var details: [String] = []
-        for variant in 0 ... 3 {
-            let font = fonts[variant]
+        for (index, font) in fonts.enumerated() {
             let caption = UILabel()
             caption.font = .systemFont(ofSize: 12)
             caption.textColor = .gray
-            caption.text = "\(variant): \(font.fontName)"
+            caption.text = "\(index): \(font.fontName)"
             stack.addArrangedSubview(caption)
             let label = UILabel()
             label.font = font
             label.textColor = .white
             label.numberOfLines = 0
-            label.text = "新しいウォレットを作成"
-            if variant >= 0 {
-                var attributes: [NSAttributedString.Key: Any] = [.font: font]
-                if variant > 1 {
-                    let paragraph = NSMutableParagraphStyle()
-                    paragraph.alignment = .center
-                    paragraph.minimumLineHeight = 40
-                    attributes[.paragraphStyle] = paragraph
-                }
-                if variant > 2 { attributes[.underlineStyle] = 0 }
-                label.attributedText = NSAttributedString(string: label.text ?? "", attributes: attributes)
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            paragraph.minimumLineHeight = 40
+            let text = NSAttributedString(string: "新しいウォレットを作成", attributes: [.font: font, .paragraphStyle: paragraph])
+            label.attributedText = text
+            let names = glyphFontNames(text)
+            if index < 2 {
+                XCTAssertTrue(names.allSatisfy { $0.contains("HiraKakuInterface") || $0.contains("HiraginoSans") })
+            } else {
+                XCTAssertEqual(names, [font.fontName])
             }
-            let line = CTLineCreateWithAttributedString(label.attributedText ?? NSAttributedString(string: label.text ?? "", attributes: [.font: font]))
-            let runs = CTLineGetGlyphRuns(line) as? [CTRun] ?? []
-            let names = runs.map { run -> String in
-                let attrs = CTRunGetAttributes(run) as NSDictionary
-                guard let runFont = attrs[kCTFontAttributeName] else { return "none" }
-                return CTFontCopyPostScriptName(runFont as! CTFont) as String
-            }
-            details.append("variant \(variant): \(names), descriptor \(font.fontDescriptor.fontAttributes)")
+            details.append("reference \(index): \(names), descriptor \(font.fontDescriptor.fontAttributes)")
             stack.addArrangedSubview(label)
         }
         let window = try showWindow(controller, category: .large)
@@ -352,11 +378,11 @@ final class OnboardingStartTests: XCTestCase {
             XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
         }
         let screenshot = XCTAttachment(image: image)
-        screenshot.name = "welcome-japanese-font-diagnostics"
+        screenshot.name = "welcome-japanese-system-sans-serif-reference"
         screenshot.lifetime = .keepAlways
         add(screenshot)
         let attachment = XCTAttachment(string: details.joined(separator: "\n"))
-        attachment.name = "welcome-japanese-coretext-diagnostics"
+        attachment.name = "welcome-japanese-coretext-reference"
         attachment.lifetime = .keepAlways
         add(attachment)
     }
