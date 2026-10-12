@@ -1,0 +1,56 @@
+{
+  "recordedAt": "2026-10-12T18:16:49.563143+00:00",
+  "status": "Accepted scoped wallet-entry checkpoint; broader product/release goals remain active.",
+  "sourceCommit": "1f27b53eb6b2b5d1807165716cc6355781097082",
+  "sourceDocumentationCommit": "5aebf635ee217bebb1566b91fd1c9bc3ceb37faa",
+  "integrationCommit": "55b37b162b81ff7c970c61981833463b471bb922",
+  "reviewer": "root",
+  "record": "docs/wallet-entry-validation.json",
+  "recordSha256": "70a5efc347da67351c4f70578716a0b09f0bbf54fb5b0d687f70f686c823a2f8",
+  "verification": {
+    "sourcePins": 164,
+    "readOnlyDependencyPins": 8,
+    "evidencePins": 13169,
+    "changedNonDocumentationFiles": 24,
+    "allMatch": true
+  },
+  "nativeValidation": {
+    "iOS27": {
+      "normalPassed": 11,
+      "normalPNGs": 404,
+      "compiledRollbackPassed": 8,
+      "rollbackPNGs": 248
+    },
+    "iOS18_1": {
+      "normalPassed": 11,
+      "normalPNGs": 404,
+      "compiledRollbackPassed": 8,
+      "rollbackPNGs": 248
+    }
+  },
+  "review": [
+    "Reviewed opt-in wrapping captions/actions, placeholder height, parent trait updates and real presenter draft/input-handler preservation across the staged production diffs.",
+    "Loading state hides the wrapping label immediately. Matching source text is not reassigned, preserving selection/caret. Action geometry waits for UIKit animations and uses window hit testing.",
+    "Final production delta from reviewed 36ffb6d76 is limited to Indonesian/Turkish local-only wallet-name hints, drawn from existing accurate translations.",
+    "Final test additions correctly distinguish legacy empty-title visibility and test injected keyboard viewport with live source selection."
+  ],
+  "rawCapturesInspected": [
+    "build/reports/ios-ux8/entry-final-27-v3-attachments/FC35F2EC-472E-444C-B78B-B1FB1795DD5C.png",
+    "build/reports/ios-ux8/entry-final-18-v3-attachments/A3EAD357-B547-4C04-9B8A-8A10CDFD6809.png",
+    "build/reports/ios-ux8/entry-final-27-v3-attachments/274F9A54-6C20-4399-BA48-48C1246FBBD9.png",
+    "build/reports/ios-ux8/entry-final-18-v3-attachments/6D3894AC-6DD4-4102-8B5D-20B741FB1478.png",
+    "build/reports/ios-ux8/entry-final-18-v3-attachments/C05AA8F3-5CEA-4A34-8985-A230E5D7652D.png"
+  ],
+  "visualDisposition": "Normal entry hints and actions are readable; selected source text remains intact. AX5 content requires scrolling, with expected viewport-edge cropping. No full visual-spec or physical-input acceptance.",
+  "limits": [
+    "Full create/restore visual specification, seed-generation/backup confirmation, import success/failure business flows, chain-specific restore, duplicate-account handling and real key continuity were not changed or fully requalified.",
+    "Physical touch, VoiceOver/focus traversal, hardware keyboard, native-speaker translation review, CVD/high-contrast audit and real-device performance remain open. Hit testing plus UIControl event dispatch is not physical acceptance.",
+    "Native editors remain single-line horizontally scrolling fields; long wallet names/derivation paths can show an ellipsis when not editing. The content is preserved; this is not a multi-line read-only value review.",
+    "At AX5, long rows/text exceed the compact viewport and require scrolling; a screenshot at one position is not a claim of simultaneous full visibility.",
+    "The keyboard fixtures inject geometry and test first responder/caret. They do not establish keyboard-window rendering or every physical-device keyboard/input-method combination.",
+    "Flag-off layout preserves prior clipping/fixed typography. Localization and handler-preservation fixes intentionally survive appearance rollback.",
+    "Shared-control opt-ins are qualified on these entry surfaces; all other consumers, the historical 31 direct font files and 234 transitive role-consumer files are not newly swept here.",
+    "Existing strict-lint debt remains as recorded. Broad app test suites, Dev/Release archives, physical-device acceptance and overall production release approval remain separate gates."
+  ],
+  "lint": "Strict changed-source lint retains eight inherited findings versus 21 at baseline; no global lint pass claimed."
+}
