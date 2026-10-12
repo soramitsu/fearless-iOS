@@ -147,6 +147,12 @@ final class ManageAssetsTests: XCTestCase {
         controller.tableView.layoutIfNeeded()
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
         let cell = try XCTUnwrap(controller.tableView.cellForRow(at: IndexPath(row: 0, section: 0)) as? AssetManagementTableCell)
+        let geometry = XCTAttachment(string: "window=\(window.bounds); controller=\(controller.view.frame); table=\(controller.tableView.bounds); cell=\(cell.frame); content=\(cell.contentView.frame); switch=\(cell.switchView.convert(cell.switchView.bounds, to: cell)); text=\(cell.textContainer.frame)")
+        geometry.name = "manage-compact-geometry"
+        geometry.lifetime = .keepAlways
+        add(geometry)
+        XCTAssertEqual(controller.tableView.bounds.width, 320, accuracy: 1)
+        XCTAssertEqual(cell.bounds.width, 320, accuracy: 1)
         XCTAssertGreaterThan(cell.bounds.height, 55)
         XCTAssertEqual(cell.contentView.bounds.width, cell.bounds.width, accuracy: 1)
         XCTAssertTrue(cell.bounds.contains(cell.switchView.convert(cell.switchView.bounds, to: cell)))
