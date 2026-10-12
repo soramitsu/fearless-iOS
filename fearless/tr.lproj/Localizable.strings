@@ -1358,3 +1358,6 @@ ait olduğundan emin olun.";
 "manage_assets.show_group" = "%@ tüm ağlarda göster";
 
 "manage_assets.hide_group" = "%@ tüm ağlarda gizle";
+
+"manage_assets.reset_order" = "Sıralamayı sıfırla";
+"manage_assets.reset_order_message" = "Bu cüzdan için varsayılan varlık sıralaması geri yüklensin mi? Varlık görünürlüğü tercihleriniz aynı kalacak.";

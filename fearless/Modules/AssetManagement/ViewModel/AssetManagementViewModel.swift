@@ -12,6 +12,7 @@ struct AssetManagementViewModel {
     var search: String?
     var revision = UUID()
     var visibilityFilter: ManageAssetsFilter = .all
+    var canResetOrder = false
 
     func filtered(by filter: ManageAssetsFilter) -> AssetManagementViewModel {
         var result = self

@@ -94,7 +94,8 @@ final class AssetManagementViewModelFactoryDefault: AssetManagementViewModelFact
         return AssetManagementViewModel(
             list: sections, filterButtonTitle: createFilterButtonTitle(filter: filter, chainAssets: candidates, locale: locale),
             addAssetButtonIsHidden: true, dispayedChainAssets: displayed,
-            allChainAssets: candidates, networkFilter: filter, search: search
+            allChainAssets: candidates, networkFilter: filter, search: search,
+            canResetOrder: wallet.assetKeysOrder != nil
         )
     }
 

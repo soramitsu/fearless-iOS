@@ -1346,3 +1346,6 @@ akan muncul di sini";
 "manage_assets.show_group" = "Tampilkan %@ di semua jaringan";
 
 "manage_assets.hide_group" = "Sembunyikan %@ di semua jaringan";
+
+"manage_assets.reset_order" = "Atur ulang urutan";
+"manage_assets.reset_order_message" = "Pulihkan urutan aset bawaan untuk dompet ini? Pilihan visibilitas aset Anda akan tetap sama.";

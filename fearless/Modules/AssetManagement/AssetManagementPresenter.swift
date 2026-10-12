@@ -30,6 +30,7 @@ protocol AssetManagementInteractorInput: AnyObject {
     ) async -> MetaAccountModel
     func changeGroup(hidden: Bool, chainAssets: [ChainAsset], wallet: MetaAccountModel) async
     func resetToAutomatic(chainAsset: ChainAsset, wallet: MetaAccountModel) async
+    func resetOrder(wallet: MetaAccountModel) async throws -> MetaAccountModel
     func fetchAccountInfo(
         for chainAsset: ChainAsset,
         wallet: MetaAccountModel
@@ -128,6 +129,39 @@ final class AssetManagementPresenter {
 }
 
 extension AssetManagementPresenter: AssetManagementViewOutput {
+    func didTapResetOrder() {
+        Task { @MainActor [weak self] in
+            guard let self, self.isCurrentSession, !self.isSavingPreference, self.wallet.assetKeysOrder != nil else { return }
+            let wallet = self.wallet
+            let title = PortfolioStrings.text("manage_assets.reset_order", locale: selectedLocale)
+            let action = SheetAlertPresentableAction(title: title) { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self, self.isCurrentSession, !self.isSavingPreference, self.wallet == wallet else { return }
+                    isSavingPreference = true
+                    defer { isSavingPreference = false }
+                    let request = dataScope.invalidate()
+                    pendingAccountInfoChainAssets = []
+                    do {
+                        let updated = try await interactor.resetOrder(wallet: wallet)
+                        guard isCurrentSession, dataScope.isCurrent(request), self.wallet == wallet || self.wallet == updated else { return }
+                        self.wallet = updated
+                        provideViewModel()
+                    } catch is CancellationError {
+                        // A changed selection or wallet snapshot invalidates this confirmation.
+                    } catch {
+                        guard isCurrentSession, dataScope.isCurrent(request) else { return }
+                        router.present(error: error, from: view, locale: selectedLocale)
+                    }
+                }
+            }
+            router.present(viewModel: SheetAlertPresentableViewModel(
+                title: title,
+                message: PortfolioStrings.text("manage_assets.reset_order_message", locale: selectedLocale),
+                actions: [action], closeAction: R.string.localizable.commonCancel(preferredLanguages: selectedLocale.rLanguages)
+            ), from: view)
+        }
+    }
+
     func didSelectRow(at indexPath: IndexPath, viewModel model: AssetManagementViewModel) {
         Task { @MainActor [weak self] in
             guard let self, self.isCurrentSession, !self.isSavingPreference,

@@ -46,6 +46,12 @@ final class AssetManagementViewLayout: UIView {
 
     let visibilityFilterScrollView = UIScrollView()
     let visibilityFilterStack = UIStackView()
+    let resetOrderButton: PortfolioActionButton = {
+        let button = PortfolioActionButton()
+        button.isHidden = true
+        return button
+    }()
+
     let visibilityFilterButtons: [(ManageAssetsFilter, UIButton)] = ManageAssetsFilter.allCases.map { filter in
         let button = UIButton(type: .custom)
         button.titleLabel?.font = .p2Paragraph
@@ -159,6 +165,12 @@ final class AssetManagementViewLayout: UIView {
             visibilityFilterStack.addArrangedSubview(button)
             button.snp.makeConstraints { $0.height.greaterThanOrEqualTo(44); $0.width.greaterThanOrEqualTo(44) }
         }
+        visibilityFilterStack.addArrangedSubview(resetOrderButton)
+        resetOrderButton.snp.makeConstraints { make in
+            make.height.greaterThanOrEqualTo(44)
+            make.width.greaterThanOrEqualTo(44).priority(999)
+            make.width.lessThanOrEqualTo(visibilityFilterScrollView.frameLayoutGuide)
+        }
         visibilityFilterScrollView.snp.makeConstraints { make in
             make.top.equalTo(searchTextField.snp.bottom).offset(8)
             make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
@@ -190,6 +202,7 @@ final class AssetManagementViewLayout: UIView {
     }
 
     private func applyLocalization() {
+        resetOrderButton.setTitle(PortfolioStrings.text("manage_assets.reset_order", locale: locale), for: .normal)
         for (filter, button) in visibilityFilterButtons {
             button.setTitle(PortfolioStrings.text("manage_assets." + filter.rawValue, locale: locale), for: .normal)
         }

@@ -14,6 +14,7 @@ protocol AssetManagementViewOutput: AnyObject {
     func didSelectVisibilityFilter(_ filter: ManageAssetsFilter)
     func didToggleGroup(on section: Int, viewModel: AssetManagementViewModel)
     func didResetToAutomatic(at indexPath: IndexPath, viewModel: AssetManagementViewModel)
+    func didTapResetOrder()
 }
 
 final class AssetManagementViewController: UIViewController, ViewHolder, HiddableBarWhenPushed, KeyboardViewAdoptable {
@@ -70,6 +71,7 @@ final class AssetManagementViewController: UIViewController, ViewHolder, Hiddabl
     // MARK: - Private methods
 
     private func bindActions() {
+        rootView.resetOrderButton.addAction { [weak self] in self?.output.didTapResetOrder() }
         for (filter, button) in rootView.visibilityFilterButtons {
             button.addAction { [weak self] in self?.output.didSelectVisibilityFilter(filter) }
         }
@@ -137,6 +139,7 @@ extension AssetManagementViewController: AssetManagementViewInput {
         self.viewModel = viewModel
         rootView.setFilter(title: viewModel.filterButtonTitle)
         rootView.setVisibilityFilter(viewModel.visibilityFilter)
+        rootView.resetOrderButton.isHidden = !viewModel.canResetOrder
         rootView.setAddAssetButton(visible: viewModel.addAssetButtonIsHidden)
         rootView.tableView.reloadData()
         rootView.tableView.refreshControl?.endRefreshing()

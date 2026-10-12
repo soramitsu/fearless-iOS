@@ -1401,3 +1401,6 @@ Euro cash";
 "manage_assets.show_group" = "Показать %@ во всех сетях";
 
 "manage_assets.hide_group" = "Скрыть %@ во всех сетях";
+
+"manage_assets.reset_order" = "Сбросить порядок";
+"manage_assets.reset_order_message" = "Восстановить порядок активов по умолчанию для этого кошелька? Настройки видимости активов сохранятся.";

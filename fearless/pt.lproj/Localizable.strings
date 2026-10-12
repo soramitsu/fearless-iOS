@@ -1367,3 +1367,6 @@ pertence à rede certa";
 "manage_assets.show_group" = "Mostrar %@ em todas as redes";
 
 "manage_assets.hide_group" = "Ocultar %@ em todas as redes";
+
+"manage_assets.reset_order" = "Redefinir ordem";
+"manage_assets.reset_order_message" = "Restaurar a ordem padrão dos ativos desta carteira? As opções de visibilidade dos ativos serão mantidas.";
