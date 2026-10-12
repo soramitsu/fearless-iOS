@@ -132,7 +132,8 @@ final class ChainAssetListTests: XCTestCase {
             for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
                 let (presenter, view, router, interactor, wallet) = try tokenPresenter(
                     fundedCount: 2,
-                    localeId: localeId
+                    localeId: localeId,
+                    drainDeliveries: false
                 )
                 await settleGroup { view.models.last?.tokenRows.isEmpty == false }
                 router.presentsNativeGroupActions = true

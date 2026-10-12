@@ -1,7 +1,7 @@
 import UIKit
 
 /// The group Hide confirmation owns its layout in the presenting window's bounds.
-/// Its content can scroll independently of the always available cancel control.
+/// Its content and Cancel action scroll independently of the fixed close control.
 final class PortfolioGroupHideViewController: UIViewController {
     let scrollView = UIScrollView()
     let titleLabel = UILabel()
