@@ -22,12 +22,12 @@ final class FWLegacyFontViewTests: XCTestCase {
             for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
                 let output = OnboardingOutput()
                 let localization = try XCTUnwrap(LocalizationManager(localization: language))
-                let controller = OnboardingStartViewController(output: output, localizationManager: localization)
+                let controller = OnboardingStartViewController(output: output, localizationManager: localization, welcomeAppearanceEnabled: false)
                 let window = try show(controller, category: category)
                 defer { window.isHidden = true; window.rootViewController = nil }
                 await Task.yield()
                 window.layoutIfNeeded()
-                let button = controller.rootView.startButton
+                let button = try XCTUnwrap(controller.view as? OnboardingStartViewLayout).startButton
                 XCTAssertEqual(button.imageWithTitleView?.title, R.string.localizable.commonStart(preferredLanguages: localization.selectedLocale.rLanguages))
                 let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: window)
                 let hit = try XCTUnwrap(window.hitTest(point, with: nil))

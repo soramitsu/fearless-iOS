@@ -1373,3 +1373,9 @@ thuộc đúng mạng";
 "portfolio.funding_unavailable" = "Thêm tài khoản trên mạng được hỗ trợ để nhận token. Không thể mua tại đây.";
 
 "portfolio.empty_networks" = "Mạng phổ biến · chưa có số dư";
+
+/* Static Welcome presentation. */
+"welcome.title" = "Khóa của bạn. Mọi chuỗi.";
+"welcome.body" = "Tự quản lý tài sản trên Polkadot, Ethereum, TON, Bitcoin, Solana và SORA.";
+"welcome.create" = "Tạo ví mới";
+"welcome.restore" = "Tôi đã có ví";

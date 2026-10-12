@@ -3342,6 +3342,11 @@
 		343C29AAD2D08CA6ED4470BD /* JetBrainsMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 979CA15FCAC2B10D75BA5935 /* JetBrainsMono-Medium.ttf */; };
 		862746157DE2666813C50EA0 /* Sora-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 265F068D0C2E1976697DACA5 /* Sora-OFL.txt */; };
 		EC48A31F7BB4BA506C4657E8 /* JetBrainsMono-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4625242F0661C6631F0C09A1 /* JetBrainsMono-OFL.txt */; };
+		CEB06F8DD5724418937B8202 /* OnboardingStartTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8201 /* OnboardingStartTests.swift */; };
+		CEB06F8DD5724418937B8211 /* FWAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8210 /* FWAppearance.swift */; };
+		CEB06F8DD5724418937B8213 /* FWWelcomeBackgroundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8212 /* FWWelcomeBackgroundView.swift */; };
+		CEB06F8DD5724418937B8215 /* FWWelcomeActionButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8214 /* FWWelcomeActionButton.swift */; };
+		CEB06F8DD5724418937B8217 /* FWWelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8216 /* FWWelcomeView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -6730,6 +6735,11 @@
 		979CA15FCAC2B10D75BA5935 /* JetBrainsMono-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "JetBrainsMono-Medium.ttf"; sourceTree = "<group>"; };
 		265F068D0C2E1976697DACA5 /* Sora-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Sora-OFL.txt"; sourceTree = "<group>"; };
 		4625242F0661C6631F0C09A1 /* JetBrainsMono-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "JetBrainsMono-OFL.txt"; sourceTree = "<group>"; };
+		CEB06F8DD5724418937B8201 /* OnboardingStartTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingStartTests.swift; sourceTree = "<group>"; };
+		CEB06F8DD5724418937B8210 /* FWAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Common/DesignSystem/FWAppearance.swift; sourceTree = SOURCE_ROOT; };
+		CEB06F8DD5724418937B8212 /* FWWelcomeBackgroundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Common/DesignSystem/FWWelcomeBackgroundView.swift; sourceTree = SOURCE_ROOT; };
+		CEB06F8DD5724418937B8214 /* FWWelcomeActionButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Common/DesignSystem/FWWelcomeActionButton.swift; sourceTree = SOURCE_ROOT; };
+		CEB06F8DD5724418937B8216 /* FWWelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Common/DesignSystem/FWWelcomeView.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -8212,6 +8222,7 @@
 		6784511E27C7B7E095FFD4AB /* Modules */ = {
 			isa = PBXGroup;
 			children = (
+				CEB06F8DD5724418937B8203 /* OnboardingStart */,
 				FBCC45052F21000100A11CE5 /* MainTabBar */,
 				FBCC45152F21000100A11CE5 /* ChainAssetList */,
 				FAF9C2B52AAF3FF100A61D21 /* GetPreinstalledWallet */,
@@ -16444,6 +16455,10 @@
 			isa = PBXGroup;
 			children = (
 				030CBB14AFDD737545A8B65B /* FWTokens.swift */,
+				CEB06F8DD5724418937B8216 /* FWWelcomeView.swift */,
+				CEB06F8DD5724418937B8214 /* FWWelcomeActionButton.swift */,
+				CEB06F8DD5724418937B8212 /* FWWelcomeBackgroundView.swift */,
+				CEB06F8DD5724418937B8210 /* FWAppearance.swift */,
 				F5656D4C348A559153A494D0 /* FWEffects.swift */,
 				C0C01E241A09B331EB656BC4 /* FWGlassPanelView.swift */,
 				0E065059504CAF84EBDED538 /* FWChromeBackgroundView.swift */,
@@ -16586,6 +16601,14 @@
 				C95CB833C371F05671493112 /* IrohaConnectReleasePolicyTests.swift */,
 			);
 			path = IrohaConnect;
+			sourceTree = "<group>";
+		};
+		CEB06F8DD5724418937B8203 /* OnboardingStart */ = {
+			isa = PBXGroup;
+			children = (
+				CEB06F8DD5724418937B8201 /* OnboardingStartTests.swift */,
+			);
+			path = OnboardingStart;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -20038,6 +20061,10 @@
 				93016AB2227CAE66297D2ED8 /* RetainedDataRestoreAssembly.swift in Sources */,
 				259124A2984B53798911D283 /* WalletConnectLegacyStorageMigrator.swift in Sources */,
 				1EB1329BEC4711485F09FFAE /* FWTokens.swift in Sources */,
+				CEB06F8DD5724418937B8217 /* FWWelcomeView.swift in Sources */,
+				CEB06F8DD5724418937B8215 /* FWWelcomeActionButton.swift in Sources */,
+				CEB06F8DD5724418937B8213 /* FWWelcomeBackgroundView.swift in Sources */,
+				CEB06F8DD5724418937B8211 /* FWAppearance.swift in Sources */,
 				63F203EE5824A30420CCB7B5 /* FWEffects.swift in Sources */,
 				DA6B82D1DA6B25C25848A75C /* FWGlassPanelView.swift in Sources */,
 				93794E501BD9506BDD7A7230 /* FWChromeBackgroundView.swift in Sources */,
@@ -20325,6 +20352,7 @@
 				A7AD10974DB86EDCB8BDD6B5 /* VerifiedSeedExportReaderTests.swift in Sources */,
 				24C739E2B96855CAFEC8FBC9 /* PortfolioVisibilityPolicyTests.swift in Sources */,
 				E2B6812B3A813622A2DF295D /* FWLegacyFontViewTests.swift in Sources */,
+				CEB06F8DD5724418937B8202 /* OnboardingStartTests.swift in Sources */,
 				3499A053C06E5733C57D246B /* FWFontMigrationTests.swift in Sources */,
 				F696F263D4D4C81B75CBE2F2 /* FontLicensesTests.swift in Sources */,
 				BD3F694EAB5F538418BF1EAF /* FWDesignSystemViewTests.swift in Sources */,

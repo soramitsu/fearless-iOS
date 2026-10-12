@@ -1359,3 +1359,9 @@ akan muncul di sini";
 "portfolio.funding_unavailable" = "Tambahkan akun untuk jaringan yang didukung agar dapat menerima token. Pembelian tidak tersedia di sini.";
 
 "portfolio.empty_networks" = "Jaringan populer · belum ada saldo";
+
+/* Static Welcome presentation. */
+"welcome.title" = "Kunci Anda. Semua jaringan.";
+"welcome.body" = "Kelola aset Anda sendiri di Polkadot, Ethereum, TON, Bitcoin, Solana, dan SORA.";
+"welcome.create" = "Buat dompet baru";
+"welcome.restore" = "Saya sudah punya dompet";
