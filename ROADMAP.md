@@ -2,6 +2,10 @@
 
 This document mirrors the structure used in the Android repository’s roadmap and adapts it for iOS. The authoritative product roadmap and delivery plans are maintained in Aha! and on the public dev board.
 
+## Font migration — implementation checkpoint, 2026-10-12
+
+I-A3 replaces the four legacy Sora rc004 resources with the exact Android Sora 2.000 binaries and bundles JetBrains Mono 2.304 Regular/Medium. Existing Sora styles retain their sizes; handwritten and Interface Builder names use the new PostScript names. New design roles keep system fonts for amounts/body and locale-safe title/HUD fallbacks. About exposes both exact bundled OFL texts offline. Normal and maximum-text baseline captures of actual About, onboarding and PIN screens passed before replacement. The migrated dual-runtime tests, glyph provenance and visual comparisons are pending; this checkpoint does not establish a complete legacy-screen sweep or release readiness.
+
 ## Native design foundations — 2026-10-12
 
 I-A2 replaces registered effects, glass, chrome, glow, neumorphic and font placeholders with paint-only helpers. Automatic follows accessibility and low-power signals; Lite/Reduced are persisted ordinary UI preferences. Calm and High Contrast suppress translucent paint and glow. New number styles use scaled SF Pro tabular digits, with locale-safe title/HUD fallback and optional future Sora 2/JetBrains Mono names.
