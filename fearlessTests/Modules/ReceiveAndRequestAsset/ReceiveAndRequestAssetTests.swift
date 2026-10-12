@@ -182,9 +182,12 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                     XCTAssertGreaterThanOrEqual(view.container.bounds.height, 160)
                     for filter in ManageAssetsFilter.allCases {
                         view.setVisibilityFilter(filter)
+                        view.layoutIfNeeded()
                         let selected = view.visibilityFilterButtons.filter { $0.1.isSelected }
                         XCTAssertEqual(selected.map { $0.0 }, [filter])
                         XCTAssertTrue(selected[0].1.accessibilityTraits.contains(.selected))
+                        XCTAssertEqual(selected[0].1.currentTitleColor, R.color.colorPink())
+                        XCTAssertTrue(view.visibilityFilterScrollView.bounds.contains(selected[0].1.convert(selected[0].1.bounds, to: view.visibilityFilterScrollView)))
                     }
                     for (_, button) in view.visibilityFilterButtons {
                         XCTAssertGreaterThanOrEqual(button.bounds.width, 44)
@@ -193,6 +196,7 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                         XCTAssertGreaterThanOrEqual(button.bounds.height + 1, button.titleLabel?.font.lineHeight ?? 0)
                     }
                     view.setVisibilityFilter(.hidden)
+                    view.layoutIfNeeded()
                     if category.isAccessibilityCategory {
                         XCTAssertGreaterThan(view.visibilityFilterScrollView.contentSize.width, view.visibilityFilterScrollView.bounds.width)
                     }
