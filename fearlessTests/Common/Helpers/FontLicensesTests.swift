@@ -95,7 +95,8 @@ final class FontLicensesTests: XCTestCase {
                 let size = title.sizeThatFits(CGSize(width: title.bounds.width, height: .greatestFiniteMagnitude))
                 XCTAssertLessThanOrEqual(size.height, title.bounds.height + 1, "Licence title must wrap fully: \(language); font: \(title.font.fontName) \(title.font.pointSize); bounds: \(title.bounds); preferred: \(title.preferredMaxLayoutWidth); intrinsic: \(title.intrinsicContentSize)")
                 let cellBounds = cell.convert(cell.bounds, to: window)
-                XCTAssertTrue(window.bounds.insetBy(dx: -1, dy: -1).contains(cellBounds))
+                let tableViewport = table.convert(table.bounds.inset(by: table.adjustedContentInset), to: window)
+                XCTAssertTrue(tableViewport.insetBy(dx: -1, dy: -1).contains(cellBounds), "The complete licence row must fit in the scrolling viewport: \(language); row: \(cellBounds); viewport: \(tableViewport)")
                 XCTAssertGreaterThanOrEqual(cellBounds.height, 48 - 0.01)
                 capture(window, name: "\(language)-\(category.rawValue)-about-row")
                 about.tableView(table, didSelectRowAt: index)
@@ -116,6 +117,7 @@ final class FontLicensesTests: XCTestCase {
                 XCTAssertTrue(text.isScrollEnabled)
                 XCTAssertTrue(text.text.contains("SIL OPEN FONT LICENSE"))
                 XCTAssertEqual(screen.title, R.string.localizable.aboutFontLicenses(preferredLanguages: locale.rLanguages))
+                XCTAssertTrue(text.text.hasPrefix(R.string.localizable.aboutFontLicenses(preferredLanguages: locale.rLanguages) + "\n\n"))
                 capture(window, name: "\(language)-\(category.rawValue)-top")
                 text.layoutManager.ensureLayout(for: text.textContainer)
                 let lastCharacter = max(0, (text.text as NSString).length - 2)
@@ -150,6 +152,13 @@ final class FontLicensesTests: XCTestCase {
                 table.scrollToRow(at: index, at: .bottom, animated: false)
                 window.layoutIfNeeded()
                 let cell = try XCTUnwrap(table.cellForRow(at: index))
+                let viewport = table.bounds.inset(by: table.adjustedContentInset)
+                XCTAssertTrue(viewport.insetBy(dx: -1, dy: -1).contains(cell.convert(cell.bounds, to: table)))
+                let header = try XCTUnwrap(table.tableHeaderView)
+                for label in labels(in: header) {
+                    let fitting = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+                    XCTAssertLessThanOrEqual(fitting.height, label.bounds.height + 1)
+                }
                 for label in labels(in: cell) where !(label.text ?? "").isEmpty {
                     let fitting = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
                     XCTAssertLessThanOrEqual(fitting.height, label.bounds.height + 1)

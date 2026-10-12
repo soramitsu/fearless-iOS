@@ -34,9 +34,10 @@ final class FontLicensesViewController: UIViewController {
         textView.backgroundColor = R.color.fwBgBase()
         textView.textContainerInset = UIEdgeInsets(top: 16, left: 16, bottom: 24, right: 16)
         textView.accessibilityIdentifier = "fontLicensesText"
-        textView.text = (try? Self.bundledText()) ?? R.string.localizable.aboutFontLicensesUnavailable(
+        let body = (try? Self.bundledText()) ?? R.string.localizable.aboutFontLicensesUnavailable(
             preferredLanguages: locale.rLanguages
         )
+        textView.text = (title ?? "") + "\n\n" + body
         view = textView
     }
 }
