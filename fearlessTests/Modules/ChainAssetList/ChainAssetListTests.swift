@@ -325,15 +325,6 @@ final class ChainAssetListTests: XCTestCase {
                     let options = try XCTUnwrap(router.fundingOptions.last)
                     XCTAssertEqual(options.count, action == .send ? 2 : 3)
                     captureGroup(window: window, name: "\(action)-\(localeId)-\(category.rawValue)")
-                    let renderedGeometry = XCTAttachment(string:
-                        "after capture: model=\(bar.frame); presentation=\(String(describing: bar.layer.presentation()?.frame)); animations=\(String(describing: bar.layer.animationKeys())); window safe=\(window.safeAreaInsets); nav safe=\(navigation.view.safeAreaInsets)"
-                    )
-                    renderedGeometry.name = "token-group-after-render-\(action)-\(localeId)-\(category.rawValue)"
-                    renderedGeometry.lifetime = .keepAlways
-                    add(renderedGeometry)
-                    try await Task.sleep(nanoseconds: 300_000_000)
-                    window.layoutIfNeeded()
-                    captureGroup(window: window, name: "settled-\(action)-\(localeId)-\(category.rawValue)")
                     for index in options.indices {
                         let path = IndexPath(row: index, section: 0)
                         picker.tableView.scrollToRow(at: path, at: .middle, animated: false)
