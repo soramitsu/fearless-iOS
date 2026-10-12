@@ -1358,3 +1358,5 @@
 "recovery.restore_queued" = "復元を予約しました。アプリスイッチャーでFearlessを上にスワイプして終了し、もう一度開いてください。ウォレットが開く前に復元されます。";
 
 "portfolio.zero_networks" = "%d ネットワーク・残高なし";
+"send.network.unavailable" = "このトークンは %@ では利用できません。";
+"send.confirm.test_tokens_no_value" = "テストトークンに価値はありません";

@@ -42,6 +42,7 @@ final class WalletSendConfirmViewLayout: UIView {
     let symbolView = SymbolView()
 
     let infoViewsStackView = UIFactory.default.createVerticalStackView(spacing: UIConstants.bigOffset)
+    let networkView = SendConfirmNetworkView()
     let senderView: TitleMultiValueView = {
         let view = TitleMultiValueView()
         view.titleLabel.font = .h5Title
@@ -135,6 +136,12 @@ final class WalletSendConfirmViewLayout: UIView {
     }
 
     func bind(confirmViewModel: WalletSendConfirmViewModel) {
+        networkView.bind(
+            name: confirmViewModel.networkName,
+            isTestnet: confirmViewModel.networkIsTestnet,
+            icon: confirmViewModel.networkIcon,
+            locale: locale
+        )
         amountLabel.attributedText = confirmViewModel.amountAttributedString
         senderView.valueTop.text = confirmViewModel.senderNameString
         senderView.valueBottom.text = confirmViewModel.senderAddressString
@@ -214,6 +221,7 @@ final class WalletSendConfirmViewLayout: UIView {
         receiverStack.addArrangedSubview(receiverWarningButton)
 
         infoBackground.addSubview(infoViewsStackView)
+        infoViewsStackView.addArrangedSubview(networkView)
         infoViewsStackView.addArrangedSubview(senderView)
         infoViewsStackView.addArrangedSubview(receiverStack)
         infoViewsStackView.addArrangedSubview(amountView)
@@ -227,14 +235,14 @@ final class WalletSendConfirmViewLayout: UIView {
         contentView.snp.makeConstraints { make in
             make.leading.trailing.equalToSuperview()
             make.top.equalTo(navigationBar.snp.bottom)
-            make.bottom.equalTo(confirmButton.snp.bottom).offset(UIConstants.bigOffset)
+            make.bottom.equalTo(confirmButton.snp.top).offset(-UIConstants.defaultOffset)
         }
 
         confirmButton.snp.makeConstraints { make in
             make.leading.equalToSuperview().offset(UIConstants.bigOffset)
             make.trailing.equalToSuperview().inset(UIConstants.bigOffset)
-            make.bottom.equalToSuperview().inset(UIConstants.bigOffset)
-            make.height.equalTo(UIConstants.actionHeight)
+            make.bottom.equalTo(safeAreaLayoutGuide.snp.bottom).inset(UIConstants.bigOffset)
+            make.height.greaterThanOrEqualTo(UIConstants.actionHeight)
         }
 
         infoBackground.snp.makeConstraints { make in
@@ -306,5 +314,55 @@ final class WalletSendConfirmViewLayout: UIView {
         tipView.valueTop.snp.makeConstraints { make in
             make.width.equalTo(tipView.titleLabel.snp.width)
         }
+    }
+}
+
+/// Always visible first detail; long network names and accessibility text wrap without truncation.
+final class SendConfirmNetworkView: UIView {
+    let titleLabel = UILabel()
+    let nameLabel = UILabel()
+    let testnetLabel = UILabel()
+    private let iconView = UIImageView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        let labels = UIStackView(arrangedSubviews: [titleLabel, nameLabel, testnetLabel])
+        labels.axis = .vertical
+        labels.spacing = 6
+        addSubview(labels)
+        addSubview(iconView)
+        labels.snp.makeConstraints { make in
+            make.leading.top.bottom.equalToSuperview()
+            make.trailing.equalTo(iconView.snp.leading).offset(-12)
+        }
+        iconView.snp.makeConstraints { make in
+            make.top.trailing.equalToSuperview()
+            make.size.equalTo(28)
+        }
+        [titleLabel, nameLabel, testnetLabel].forEach {
+            $0.numberOfLines = 0
+            $0.adjustsFontForContentSizeCategory = true
+            $0.textColor = R.color.colorWhite()
+        }
+        titleLabel.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .h5Title)
+        nameLabel.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .h5Title)
+        testnetLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .p2Paragraph)
+        titleLabel.textColor = R.color.colorStrokeGray()
+        isAccessibilityElement = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func bind(name: String, isTestnet: Bool, icon: ImageViewModelProtocol?, locale: Locale) {
+        titleLabel.text = R.string.localizable.commonNetwork(preferredLanguages: locale.rLanguages).uppercased(with: locale)
+        nameLabel.text = name
+        testnetLabel.text = R.string.localizable.labelTestnet(preferredLanguages: locale.rLanguages).uppercased(with: locale) + " · " +
+            R.string.localizable.sendConfirmTestTokensNoValue(preferredLanguages: locale.rLanguages)
+        testnetLabel.isHidden = !isTestnet
+        iconView.image = nil
+        iconView.isHidden = icon == nil
+        icon?.loadImage(on: iconView, targetSize: CGSize(width: 28, height: 28), animated: false)
+        accessibilityLabel = [titleLabel.text, name, isTestnet ? testnetLabel.text : nil].compactMap { $0 }.joined(separator: ", ")
     }
 }

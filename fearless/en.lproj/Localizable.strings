@@ -1371,3 +1371,5 @@ belongs to the right network";
 "recovery.restore_queued" = "Restore scheduled. Open the app switcher, swipe Fearless up to close it, then open Fearless again. The restore happens before your wallet opens.";
 
 "portfolio.zero_networks" = "%d networks · no balance";
+"send.network.unavailable" = "This token isn't available on %@.";
+"send.confirm.test_tokens_no_value" = "Test tokens have no value";

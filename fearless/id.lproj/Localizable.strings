@@ -1311,3 +1311,5 @@ akan muncul di sini";
 "recovery.restore_queued" = "Pemulihan dijadwalkan. Buka pengalih aplikasi, geser Fearless ke atas untuk menutupnya, lalu buka Fearless kembali. Pemulihan dilakukan sebelum dompet terbuka.";
 
 "portfolio.zero_networks" = "%d jaringan · saldo kosong";
+"send.network.unavailable" = "Token ini tidak tersedia di %@.";
+"send.confirm.test_tokens_no_value" = "Token uji tidak memiliki nilai";

@@ -1325,3 +1325,5 @@ thuộc đúng mạng";
 "recovery.restore_queued" = "Đã lên lịch khôi phục. Mở trình chuyển đổi ứng dụng, vuốt Fearless lên để đóng, rồi mở lại Fearless. Việc khôi phục diễn ra trước khi ví được mở.";
 
 "portfolio.zero_networks" = "%d mạng · không có số dư";
+"send.network.unavailable" = "Token này không có trên mạng %@.";
+"send.confirm.test_tokens_no_value" = "Token thử nghiệm không có giá trị";

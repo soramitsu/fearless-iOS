@@ -1323,3 +1323,5 @@ ait olduğundan emin olun.";
 "recovery.restore_queued" = "Geri yükleme planlandı. Uygulama değiştiriciyi açın, Fearless uygulamasını kapatmak için yukarı kaydırın, ardından Fearless uygulamasını yeniden açın. Geri yükleme cüzdan açılmadan önce gerçekleşir.";
 
 "portfolio.zero_networks" = "%d ağ · bakiye yok";
+"send.network.unavailable" = "Bu token %@ ağında kullanılamıyor.";
+"send.confirm.test_tokens_no_value" = "Test tokenlerinin değeri yoktur";

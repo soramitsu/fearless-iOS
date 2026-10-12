@@ -56,6 +56,37 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         }
     }
 
+    func testAssetPickerPreservesExactIdentityWhenSymbolsCollideAndClearsAmount() {
+        let original = ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset)
+        let selected = ChainAsset(chain: Self.bitcoinChain, asset: AssetModel(id: "different-btc", name: "Other asset", symbol: "BTC", precision: 2))
+        let context = makePresenter(chainAsset: original)
+        context.presenter.updateAmount(9)
+        context.presenter.didSwitchSendAll(true)
+        context.presenter.assetSelection(didCompleteWith: selected, contextTag: nil)
+        XCTAssertEqual(context.interactor.updatedChainAssets.last?.assetKey, selected.assetKey)
+        XCTAssertEqual(context.view.sendAllStates.last, false)
+        let flushed = expectation(description: "input model rendered")
+        DispatchQueue.main.async { flushed.fulfill() }
+        wait(for: [flushed], timeout: 2)
+        XCTAssertNil(context.view.amountInputs.last?.decimalAmount)
+        XCTAssertEqual(context.router.dismissCount, 0)
+    }
+
+    func testDelayedNetworkPickerResultCannotSwitchNewlySelectedAsset() throws {
+        let assets = try SendNetworkFixture.assets()
+        let usdt = try XCTUnwrap(assets.first { $0.chain.name == "Ethereum" && $0.asset.symbol.lowercased() == "usdt" })
+        let context = makePresenter(chainAsset: usdt)
+        context.interactor.deferNetworks = true
+        context.presenter.didTapSelectNetwork()
+        let pending = try XCTUnwrap(context.interactor.pendingNetworks)
+        context.presenter.assetSelection(didCompleteWith: ChainAsset(chain: Self.solanaChain, asset: Self.solAsset), contextTag: nil)
+        pending([usdt.chain, Self.solanaChain])
+        XCTAssertEqual(context.router.networkPickers, 0)
+        context.presenter.assetSelection(didCompleteWith: usdt, contextTag: nil)
+        pending([usdt.chain, Self.solanaChain])
+        XCTAssertEqual(context.router.networkPickers, 0, "switching back must not revive an old picker request")
+    }
+
     // MARK: - Presenter
 
     func testPresenter_whenBitcoinPaused_thenShowsSheetWithReceiveAction() throws {
@@ -642,12 +673,15 @@ private final class SendInteractorStub: SendInteractorInput {
         updatedChainAssets.append(chainAsset)
     }
 
+    var deferNetworks = false
+    var pendingNetworks: (([ChainModel]?) -> Void)?
     func defineAvailableChains(
-        for _: AssetModel,
+        for _: ChainAsset,
         wallet _: MetaAccountModel,
         completionBlock: @escaping ([ChainModel]?) -> Void
     ) {
-        completionBlock(nil)
+        if deferNetworks { pendingNetworks = completionBlock }
+        else { completionBlock(nil) }
     }
 
     func estimateFee(for _: BigUInt, tip _: BigUInt?, for _: String?, chainAsset _: ChainAsset) {}
@@ -677,6 +711,7 @@ private final class SendInteractorStub: SendInteractorInput {
 }
 
 private final class SendRouterSpy: SendRouterInput {
+    private(set) var networkPickers = 0
     private(set) var presentedSheets: [SheetAlertPresentableViewModel] = []
     private(set) var receiveChainAssets: [ChainAsset] = []
     private(set) var dismissCount = 0
@@ -721,7 +756,7 @@ private final class SendRouterSpy: SendRouterInput {
         selectedChainId _: ChainModel.Id?,
         chainModels _: [ChainModel]?,
         delegate _: SelectNetworkDelegate?
-    ) {}
+    ) { networkPickers += 1 }
 
     func showSelectAsset(
         from _: ControllerBackedProtocol?,
@@ -749,6 +784,8 @@ private struct SendViewModelFactoryStub: SendViewModelFactoryProtocol {
 }
 
 private final class SendViewStub: UIViewController, SendViewInput {
+    private(set) var amountInputs: [IAmountInputViewModel] = []
+    private(set) var sendAllStates: [Bool] = []
     /// Error messages reach the screen as a sheet presented on the view itself.
     private(set) var presentedSheetTitles: [String] = []
 
@@ -770,7 +807,7 @@ private final class SendViewStub: UIViewController, SendViewInput {
     func didStartLoading() {}
     func didStopLoading() {}
     func didReceive(assetBalanceViewModel _: AssetBalanceViewModelProtocol?) {}
-    func didReceive(amountInputViewModel _: IAmountInputViewModel?) {}
+    func didReceive(amountInputViewModel: IAmountInputViewModel?) { if let amountInputViewModel { amountInputs.append(amountInputViewModel) } }
     func didReceive(selectNetworkViewModel _: SelectNetworkViewModel) {}
     func didReceive(feeViewModel _: BalanceViewModelProtocol?) {}
     func didReceive(tipViewModel _: TipViewModel?) {}
@@ -783,7 +820,7 @@ private final class SendViewStub: UIViewController, SendViewInput {
     func didBlockUserInteractive(isUserInteractiveAmount _: Bool) {}
     func setInputAccessoryView(visible _: Bool) {}
     func setHistoryButton(isVisible _: Bool) {}
-    func switchEnableSendAllState(enabled _: Bool) {}
+    func switchEnableSendAllState(enabled: Bool) { sendAllStates.append(enabled) }
     func switchEnableSendAllVisibility(isVisible _: Bool) {}
 }
 

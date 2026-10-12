@@ -178,7 +178,7 @@ extension SendInteractor: SendInteractorInput {
     }
 
     func defineAvailableChains(
-        for asset: AssetModel,
+        for chainAsset: ChainAsset,
         wallet: MetaAccountModel,
         completionBlock: @escaping ([ChainModel]?) -> Void
     ) {
@@ -190,7 +190,12 @@ extension SendInteractor: SendInteractorInput {
             DispatchQueue.main.async {
                 switch result {
                 case let .success(chainAssets):
-                    let chains = chainAssets.filter { $0.asset.symbolUppercased == asset.symbolUppercased }.map { $0.chain }
+                    let members = SendNetworkSelection.members(for: chainAsset, among: chainAssets).filter {
+                        wallet.fetch(for: $0.chain.accountRequest()) != nil &&
+                            AssetVisibilityPreferenceStore.preference(walletId: wallet.metaId, assetKey: $0.assetKey) != .hidden
+                    }
+                    var seen = Set<ChainModel.Id>()
+                    let chains = members.map(\.chain).filter { seen.insert($0.chainId).inserted }
                     completionBlock(chains)
                 default:
                     completionBlock(nil)

@@ -1,6 +1,9 @@
 import Foundation
 
 struct WalletSendConfirmViewModel {
+    let networkName: String
+    let networkIsTestnet: Bool
+    let networkIcon: ImageViewModelProtocol?
     let amountAttributedString: NSAttributedString
     let amountString: String
     let senderNameString: String

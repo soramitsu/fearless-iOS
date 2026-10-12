@@ -1322,3 +1322,5 @@
 "recovery.restore_queued" = "已安排恢复。请打开应用切换器，向上轻扫 Fearless 以关闭它，然后重新打开 Fearless。恢复将在钱包打开前执行。";
 
 "portfolio.zero_networks" = "%d 个网络 · 无余额";
+"send.network.unavailable" = "此代币在 %@ 上不可用。";
+"send.confirm.test_tokens_no_value" = "测试代币没有价值";

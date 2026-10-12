@@ -31,6 +31,7 @@ final class SendPresenter {
     private let logger: LoggerProtocol?
     private let wallet: MetaAccountModel
     private let viewModelFactory: SendViewModelFactoryProtocol
+    private let tokenCatalog: CanonicalTokenGroupCatalog
     private var initialData: SendFlowInitialData
 
     private weak var moduleOutput: SendModuleOutput?
@@ -38,9 +39,30 @@ final class SendPresenter {
     private var recipientAddress: String?
     /// The Solana recipient refusal last shown, so it is explained once per address.
     private var presentedTransferRefusal: String?
+    private var selectionGeneration = 0
     private var selectedChain: ChainModel?
     private var selectedChainAsset: ChainAsset? {
         didSet {
+            if oldValue?.assetKey != selectedChainAsset?.assetKey { selectionGeneration += 1 }
+            if let oldValue, oldValue.assetKey != selectedChainAsset?.assetKey {
+                inputResult = nil
+                sendAllEnabled = false
+                balance = nil
+                utilityBalance = nil
+                frozenBalance = nil
+                fee = nil
+                feeViewModel = nil
+                tip = nil
+                tipValue = nil
+                minimumBalance = nil
+                assetAccountInfo = .none
+                scamInfo = nil
+                eqUilibriumTotalBalance = nil
+                bokoloSwapValues = nil
+                view?.switchEnableSendAllState(enabled: false)
+                view?.didReceive(feeViewModel: nil)
+                view?.didReceive(tipViewModel: nil)
+            }
             DispatchQueue.main.async {
                 self.checkSendAllVisibility()
                 self.view?.setInputAccessoryView(visible: self.selectedChainAsset?.isBokolo == false)
@@ -50,7 +72,6 @@ final class SendPresenter {
 
     private var assetAccountInfo: NoneStateOptional<AssetAccountInfo?> = .none
     private var frozenBalance: Decimal?
-    private var selectedAsset: AssetModel?
     private var balance: Decimal?
     private var utilityBalance: Decimal?
     private var tip: Decimal?
@@ -101,7 +122,8 @@ final class SendPresenter {
         dataValidatingFactory: SendDataValidatingFactory,
         logger: LoggerProtocol? = nil,
         wallet: MetaAccountModel,
-        initialData: SendFlowInitialData
+        initialData: SendFlowInitialData,
+        tokenCatalog: CanonicalTokenGroupCatalog = .bundled
     ) {
         self.interactor = interactor
         self.router = router
@@ -110,6 +132,7 @@ final class SendPresenter {
         self.logger = logger
         self.wallet = wallet
         self.initialData = initialData
+        self.tokenCatalog = tokenCatalog
 
         self.localizationManager = localizationManager
     }
@@ -129,7 +152,7 @@ final class SendPresenter {
             return nil
         }
 
-        if let factory = balanceViewModelFactoryByAsset[chainAsset.asset.id] {
+        if let factory = balanceViewModelFactoryByAsset[chainAsset.identifier] {
             return factory
         }
 
@@ -140,7 +163,7 @@ final class SendPresenter {
             selectedMetaAccount: wallet
         )
 
-        balanceViewModelFactoryByAsset[chainAsset.asset.id] = balanceViewModelFactory
+        balanceViewModelFactoryByAsset[chainAsset.identifier] = balanceViewModelFactory
         return balanceViewModelFactory
     }
 
@@ -239,7 +262,9 @@ final class SendPresenter {
 
     private func provideNetworkViewModel(for chain: ChainModel, canEdit: Bool) {
         let viewModel = viewModelFactory.buildNetworkViewModel(chain: chain, canEdit: canEdit)
+        let generation = selectionGeneration
         DispatchQueue.main.async {
+            guard self.selectionGeneration == generation else { return }
             self.view?.didReceive(selectNetworkViewModel: viewModel)
         }
     }
@@ -303,33 +328,42 @@ final class SendPresenter {
     }
 
     private func handle(selectedChain: ChainModel?) {
-        self.selectedChain = selectedChain
+        guard let selectedChain else { return }
         switch state {
         case .initialSelection:
-            if let chain = selectedChain {
-                defineOrSelectAsset(for: chain)
-            }
+            self.selectedChain = selectedChain
             state = .normal
+            defineOrSelectAsset(for: selectedChain)
         case .normal:
-            let optionalAsset: AssetModel? = selectedAsset ?? selectedChainAsset?.asset
-            if
-                let selectedChain = selectedChain,
-                let selectedAsset = optionalAsset,
-                let selectedChainAsset = selectedChain.chainAssets.first(where: {
-                    $0.asset.symbol.lowercased() == selectedAsset.symbol.lowercased()
-                }) {
-                self.selectedChainAsset = selectedChainAsset
-                handle(selectedChainAsset: selectedChainAsset)
+            guard let current = selectedChainAsset else { return }
+            guard let member = SendNetworkSelection.member(for: current, on: selectedChain, catalog: tokenCatalog) else {
+                router.present(
+                    message: R.string.localizable.sendNetworkUnavailable(selectedChain.name, preferredLanguages: selectedLocale.rLanguages),
+                    title: R.string.localizable.commonWarning(preferredLanguages: selectedLocale.rLanguages),
+                    closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
+                    from: view
+                )
+                return
             }
+            self.selectedChain = selectedChain
+            selectedChainAsset = member
+            handle(selectedChainAsset: member)
         }
-        if selectedChainAsset == nil {
-            router.dismiss(view: view)
+    }
+
+    private func provideNetworkSelection(for chainAsset: ChainAsset) {
+        provideNetworkViewModel(for: chainAsset.chain, canEdit: false)
+        guard tokenCatalog.group(for: chainAsset) != nil else { return }
+        let generation = selectionGeneration
+        interactor.defineAvailableChains(for: chainAsset, wallet: wallet) { [weak self] chains in
+            guard let self, self.selectionGeneration == generation, self.selectedChainAsset?.assetKey == chainAsset.assetKey else { return }
+            self.provideNetworkViewModel(for: chainAsset.chain, canEdit: (chains?.count ?? 0) > 1)
         }
     }
 
     private func handle(selectedChainAsset: ChainAsset) {
         fee = nil
-        provideNetworkViewModel(for: selectedChainAsset.chain, canEdit: true)
+        provideNetworkSelection(for: selectedChainAsset)
         provideAssetVewModel()
         provideInputViewModel()
         if let recipientAddress = recipientAddress {
@@ -909,7 +943,7 @@ extension SendPresenter: SendViewOutput {
         case let .chainAsset(chainAsset):
             selectedChainAsset = chainAsset
             interactor.updateSubscriptions(for: chainAsset)
-            provideNetworkViewModel(for: chainAsset.chain, canEdit: true)
+            provideNetworkSelection(for: chainAsset)
             provideInputViewModel()
         case let .address(address):
             recipientAddress = address
@@ -1018,9 +1052,12 @@ extension SendPresenter: SendViewOutput {
     }
 
     func didTapSelectNetwork() {
-        guard let chainAsset = selectedChainAsset else { return }
-        interactor.defineAvailableChains(for: chainAsset.asset, wallet: wallet) { [weak self] chains in
-            guard let strongSelf = self, let availableChains = chains else { return }
+        guard let chainAsset = selectedChainAsset, tokenCatalog.group(for: chainAsset) != nil else { return }
+        let generation = selectionGeneration
+        interactor.defineAvailableChains(for: chainAsset, wallet: wallet) { [weak self] chains in
+            guard let strongSelf = self, let availableChains = chains, availableChains.count > 1,
+                  strongSelf.selectionGeneration == generation,
+                  strongSelf.selectedChainAsset?.assetKey == chainAsset.assetKey else { return }
             strongSelf.router.showSelectNetwork(
                 from: strongSelf.view,
                 wallet: strongSelf.wallet,
@@ -1256,31 +1293,15 @@ extension SendPresenter: SendModuleInput {}
 
 extension SendPresenter: SelectAssetModuleOutput {
     func assetSelection(didCompleteWith chainAsset: ChainAsset?, contextTag _: Int?) {
-        selectedAsset = chainAsset?.asset
-        if let asset = chainAsset?.asset {
-            if let chain = chainAsset?.chain {
-                handle(selectedChain: chain)
-            } else {
-                state = .normal
-                interactor.defineAvailableChains(for: asset, wallet: wallet) { [weak self] chains in
-                    if let availableChains = chains, let strongSelf = self {
-                        if availableChains.count == 1 {
-                            self?.handle(selectedChain: availableChains.first)
-                        } else {
-                            strongSelf.router.showSelectNetwork(
-                                from: strongSelf.view,
-                                wallet: strongSelf.wallet,
-                                selectedChainId: strongSelf.selectedChainAsset?.chain.chainId,
-                                chainModels: availableChains,
-                                delegate: strongSelf
-                            )
-                        }
-                    }
-                }
-            }
-        } else if selectedChainAsset == nil {
-            router.dismiss(view: view)
+        guard let chainAsset else {
+            if selectedChainAsset == nil { router.dismiss(view: view) }
+            return
         }
+        // The picker already returned an exact network asset; never re-derive it from its ticker.
+        state = .normal
+        selectedChain = chainAsset.chain
+        selectedChainAsset = chainAsset
+        handle(selectedChainAsset: chainAsset)
     }
 }
 
