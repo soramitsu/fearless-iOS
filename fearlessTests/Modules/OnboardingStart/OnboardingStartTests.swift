@@ -6,18 +6,274 @@ import XCTest
 @MainActor
 final class OnboardingStartTests: XCTestCase {
     private final class Presenter: OnboardingMainPresenterProtocol {
-        func setup() {}
-        func activateSignup() {}
-        func activateAccountRestore() {}
-        func activateTerms() {}
-        func activatePrivacy() {}
-        func didTapGetPreinstalled() {}
+        var actions: [String] = []
+        func setup() { actions.append("setup") }
+        func activateSignup() { actions.append("create") }
+        func activateAccountRestore() { actions.append("restore") }
+        func activateTerms() { actions.append("terms") }
+        func activatePrivacy() { actions.append("privacy") }
+        func didTapGetPreinstalled() { actions.append("preinstalled") }
+    }
+
+    private final class Output: OnboardingStartViewOutput {
+        var starts = 0
+        var loads = 0
+        func didLoad(view _: OnboardingStartViewInput) { loads += 1 }
+        func didTapStartButton() { starts += 1 }
+    }
+
+    @MainActor
+    private struct Fixture {
+        let window: UIWindow
+        let view: FWWelcomeView
+        let controller: UIViewController
+        let localization: LocalizationManager
+        let presenter: Presenter?
+        let output: Output?
+        func close() { window.isHidden = true; window.rootViewController = nil }
+    }
+
+    func testWelcomeActionsFitAndKeepTheirExistingRoutesInAllLocales() async throws {
+        XCTAssertTrue(FWAppearance.welcomeRestyled, "The qualified build must enable the Welcome presentation")
+        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                for mode in [FWWelcomeView.Mode.introduction, .walletChoice] {
+                    let fixture = try show(mode: mode, language: language, category: category)
+                    defer { fixture.close() }
+                    await Task.yield()
+                    fixture.window.layoutIfNeeded()
+                    assertLayout(fixture)
+                    let name = "\(mode)-\(language)-\(category.rawValue)"
+                    capture(fixture, name: name + "-top")
+                    if let controller = fixture.controller as? OnboardingMainViewController {
+                        XCTAssertNotNil(controller.navigationItem.rightBarButtonItem)
+                        XCTAssertEqual(controller.navigationItem.rightBarButtonItem?.action, NSSelectorFromString("showRecoveryData"))
+                        XCTAssertEqual(controller.navigationItem.rightBarButtonItem?.title, RecoveryText.string("previous_data"))
+                        XCTAssertTrue(fixture.view.preinstalledButton.isHidden)
+                        for button in buttons(fixture.view) {
+                            try tap(button, in: fixture)
+                            capture(fixture, name: name + "-" + (button.accessibilityIdentifier ?? "action"))
+                        }
+                        XCTAssertEqual(fixture.presenter?.actions, ["setup", "create", "restore", "terms", "privacy"])
+                        controller.didReceive(preinstalledWalletEnabled: true)
+                        fixture.window.layoutIfNeeded()
+                        assertLayout(fixture)
+                        try tap(fixture.view.preinstalledButton, in: fixture)
+                        XCTAssertEqual(fixture.presenter?.actions.last, "preinstalled")
+                        capture(fixture, name: name + "-preinstalled")
+                        controller.didReceive(preinstalledWalletEnabled: false)
+                        XCTAssertTrue(fixture.view.preinstalledButton.isHidden)
+                    } else {
+                        XCTAssertTrue(fixture.view.restoreButton.isHidden)
+                        XCTAssertTrue(fixture.view.termsButton.isHidden)
+                        XCTAssertTrue(fixture.view.privacyButton.isHidden)
+                        XCTAssertEqual(fixture.output?.loads, 1)
+                        try tap(fixture.view.primaryButton, in: fixture)
+                        XCTAssertEqual(fixture.output?.starts, 1, "Continue must invoke the existing onboarding gateway")
+                        capture(fixture, name: name + "-continue")
+                    }
+                }
+            }
+        }
+    }
+
+    func testLiveLanguageDynamicTypeAndBoldTextReflowWithoutActivatingRoutes() async throws {
+        let fixture = try show(mode: .walletChoice, language: "en", category: .large)
+        defer { fixture.close() }
+        await Task.yield()
+        let initial = fixture.view.titleLabel.font.pointSize
+        if #available(iOS 17.0, *) { fixture.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+        for language in ["ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi", "en"] {
+            fixture.localization.selectedLocalization = language
+            for _ in 0 ..< 3 { await Task.yield() }
+            fixture.window.layoutIfNeeded()
+            XCTAssertEqual(fixture.view.titleLabel.text, R.string.localizable.welcomeTitle(preferredLanguages: [language]))
+            XCTAssertGreaterThan(fixture.view.titleLabel.font.pointSize, initial)
+            assertLayout(fixture)
+            for button in buttons(fixture.view) { try reveal(button, in: fixture) }
+        }
+        let regular = fixture.view.titleLabel.font
+        if #available(iOS 17.0, *) { fixture.window.traitOverrides.legibilityWeight = .bold }
+        for _ in 0 ..< 3 { await Task.yield() }
+        fixture.window.layoutIfNeeded()
+        XCTAssertNotEqual(fixture.view.titleLabel.font, regular)
+        assertLayout(fixture)
+        fixture.view.scrollView.setContentOffset(.zero, animated: false)
+        capture(fixture, name: "live-en-AX5-bold-top")
+        for button in buttons(fixture.view) { try reveal(button, in: fixture) }
+        capture(fixture, name: "live-en-AX5-bold-bottom")
+        if #available(iOS 17.0, *) {
+            fixture.window.traitOverrides.preferredContentSizeCategory = .large
+            fixture.window.traitOverrides.legibilityWeight = .regular
+        }
+        for _ in 0 ..< 3 { await Task.yield() }
+        fixture.window.layoutIfNeeded()
+        XCTAssertEqual(fixture.view.titleLabel.font.pointSize, initial, accuracy: 0.01)
+        XCTAssertEqual(fixture.presenter?.actions, ["setup"])
+    }
+
+    func testEffectsRemainStaticAndReducedPaintRemovesGlowWithoutChangingContent() async throws {
+        let suite = "WelcomeEffects-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var system = FWEffects.SystemState()
+        let effects = FWEffects(defaults: defaults, notificationCenter: NotificationCenter()) { system }
+        let view = FWWelcomeView(mode: .walletChoice, effects: effects)
+        view.locale = Locale(identifier: "en")
+        let controller = UIViewController()
+        controller.view = view
+        let window = try showWindow(controller, category: .accessibilityExtraExtraExtraLarge)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let fixture = Fixture(window: window, view: view, controller: controller, localization: localization, presenter: nil, output: nil)
+        for choice in [FWEffectsChoice.automatic, .lite, .reduced] {
+            effects.userChoice = choice
+            await Task.yield()
+            window.layoutIfNeeded()
+            assertLayout(fixture)
+            XCTAssertEqual(view.primaryButton.layer.shadowOpacity == 0, choice == .reduced)
+            XCTAssertTrue(descendants(view).allSatisfy { $0.layer.animationKeys()?.isEmpty ?? true })
+            view.scrollView.setContentOffset(.zero, animated: false)
+            capture(fixture, name: "effects-\(choice)-AX5-top")
+            try reveal(view.primaryButton, in: fixture)
+            capture(fixture, name: "effects-\(choice)-AX5-primary")
+        }
+        effects.userChoice = .automatic
+        system.reduceMotion = true
+        effects.refresh()
+        window.layoutIfNeeded()
+        XCTAssertTrue(descendants(view).allSatisfy { $0.layer.animationKeys()?.isEmpty ?? true })
+        capture(fixture, name: "effects-reduce-motion-AX5")
+        system.reduceTransparency = true
+        effects.refresh()
+        window.layoutIfNeeded()
+        XCTAssertEqual(view.primaryButton.layer.shadowOpacity, 0)
+        capture(fixture, name: "effects-reduce-transparency-AX5")
+        system = .init(highContrast: true)
+        effects.refresh()
+        if #available(iOS 17.0, *) { window.traitOverrides.accessibilityContrast = .high }
+        await Task.yield()
+        window.layoutIfNeeded()
+        XCTAssertEqual(view.primaryButton.layer.shadowOpacity, 0)
+        assertLayout(fixture)
+        capture(fixture, name: "effects-high-contrast-AX5")
+        view.primaryButton.isHighlighted = true
+        window.layoutIfNeeded()
+        XCTAssertEqual(view.primaryButton.layer.shadowOpacity, 0)
+        capture(fixture, name: "effects-high-contrast-highlighted-AX5")
+    }
+
+    private func show(mode: FWWelcomeView.Mode, language: String, category: UIContentSizeCategory) throws -> Fixture {
+        let localization = try XCTUnwrap(LocalizationManager(localization: language))
+        if mode == .introduction {
+            let output = Output()
+            let controller = OnboardingStartViewController(output: output, localizationManager: localization, welcomeAppearanceEnabled: true)
+            let window = try showWindow(controller, category: category)
+            return try Fixture(
+                window: window,
+                view: XCTUnwrap(controller.welcomeView),
+                controller: controller,
+                localization: localization,
+                presenter: nil,
+                output: output
+            )
+        }
+        let presenter = Presenter()
+        let controller = OnboardingMainViewController(nib: R.nib.onbordingMain)
+        controller.welcomeAppearanceEnabled = true
+        controller.presenter = presenter
+        controller.localizationManager = localization
+        let navigation = FearlessNavigationController(rootViewController: controller)
+        let window = try showWindow(navigation, category: category)
+        return try Fixture(
+            window: window,
+            view: XCTUnwrap(controller.welcomeView),
+            controller: controller,
+            localization: localization,
+            presenter: presenter,
+            output: nil
+        )
+    }
+
+    private func showWindow(_ controller: UIViewController, category: UIContentSizeCategory) throws -> UIWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+        window.traitCollection.performAsCurrent {
+            window.rootViewController = controller
+            window.makeKeyAndVisible()
+            window.layoutIfNeeded()
+        }
+        return window
+    }
+
+    private func buttons(_ view: FWWelcomeView) -> [FWWelcomeActionButton] {
+        [view.primaryButton, view.restoreButton, view.preinstalledButton, view.termsButton, view.privacyButton].filter { !$0.isHidden }
+    }
+
+    private func assertLayout(_ fixture: Fixture) {
+        let view = fixture.view
+        XCTAssertLessThanOrEqual(view.scrollView.contentSize.width, view.scrollView.bounds.width + 1)
+        let labels = [view.titleLabel, view.bodyLabel] + buttons(view).map(\.label)
+        for label in labels {
+            let needed = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+            XCTAssertGreaterThan(label.bounds.width, 0)
+            XCTAssertLessThanOrEqual(needed.height, label.bounds.height + 1, label.text ?? "")
+            XCTAssertFalse(label.hasAmbiguousLayout, label.text ?? "")
+        }
+        XCTAssertLessThanOrEqual(view.titleLabel.frame.maxY, view.bodyLabel.frame.minY)
+        XCTAssertLessThanOrEqual(view.bodyLabel.frame.maxY, view.primaryButton.frame.minY)
+        for button in buttons(view) {
+            XCTAssertGreaterThanOrEqual(button.bounds.height, 48)
+            XCTAssertEqual(button.accessibilityLabel, button.label.text)
+            XCTAssertTrue(button.isAccessibilityElement)
+            XCTAssertTrue(button.accessibilityTraits.contains(.button))
+        }
+    }
+
+    private func reveal(_ button: FWWelcomeActionButton, in fixture: Fixture) throws {
+        let scroll = fixture.view.scrollView
+        scroll.scrollRectToVisible(button.convert(button.bounds, to: scroll).insetBy(dx: 0, dy: -4), animated: false)
+        fixture.window.layoutIfNeeded()
+        let rect = button.convert(button.bounds, to: fixture.window)
+        let viewport = scroll.convert(scroll.bounds, to: fixture.window)
+        XCTAssertTrue(viewport.insetBy(dx: -1, dy: -1).contains(rect), "\(button.accessibilityLabel ?? "") \(rect) outside \(viewport)")
+        let hit = try XCTUnwrap(fixture.window.hitTest(CGPoint(x: rect.midX, y: rect.midY), with: nil))
+        XCTAssertTrue(hit === button || hit.isDescendant(of: button))
+    }
+
+    private func tap(_ button: FWWelcomeActionButton, in fixture: Fixture) throws {
+        try reveal(button, in: fixture)
+        button.sendActions(for: .touchUpInside)
+    }
+
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(descendants) }
+
+    private func capture(_ fixture: Fixture, name: String) {
+        let window = fixture.window
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+        }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = "welcome-320x568-" + name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let metrics = descendants(fixture.view).compactMap { $0 as? UILabel }.map {
+            "\($0.text ?? ""): \($0.font.fontName) \($0.font.pointSize) \($0.convert($0.bounds, to: window))"
+        }.joined(separator: "\n")
+        let data = XCTAttachment(string: metrics)
+        data.name = "welcome-metrics-" + name
+        data.lifetime = .keepAlways
+        add(data)
     }
 
     func testWelcomeBaselineNormalAndMaximumType() async throws {
         for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
             for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
                 let controller = OnboardingMainViewController(nib: R.nib.onbordingMain)
+                controller.welcomeAppearanceEnabled = false
                 controller.presenter = Presenter()
                 let localization = try XCTUnwrap(LocalizationManager(localization: language))
                 controller.localizationManager = localization

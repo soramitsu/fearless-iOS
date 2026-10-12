@@ -1380,3 +1380,9 @@ pertence à rede certa";
 "portfolio.funding_unavailable" = "Adicione uma conta em uma rede compatível para receber tokens. A compra não está disponível aqui.";
 
 "portfolio.empty_networks" = "Redes populares · ainda sem saldo";
+
+/* Static Welcome presentation. */
+"welcome.title" = "As suas chaves. Todas as redes.";
+"welcome.body" = "Custódia própria para Polkadot, Ethereum, TON, Bitcoin, Solana e SORA.";
+"welcome.create" = "Criar uma nova carteira";
+"welcome.restore" = "Já tenho uma carteira";

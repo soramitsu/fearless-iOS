@@ -1371,3 +1371,9 @@ ait olduğundan emin olun.";
 "portfolio.funding_unavailable" = "Token almak için desteklenen bir ağda hesap ekleyin. Burada satın alma kullanılamıyor.";
 
 "portfolio.empty_networks" = "Popüler ağlar · henüz bakiye yok";
+
+/* Static Welcome presentation. */
+"welcome.title" = "Anahtarlarınız. Her ağ.";
+"welcome.body" = "Polkadot, Ethereum, TON, Bitcoin, Solana ve SORA varlıklarınızın kontrolü sizde.";
+"welcome.create" = "Yeni cüzdan oluştur";
+"welcome.restore" = "Zaten bir cüzdanım var";

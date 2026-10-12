@@ -3343,6 +3343,10 @@
 		862746157DE2666813C50EA0 /* Sora-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 265F068D0C2E1976697DACA5 /* Sora-OFL.txt */; };
 		EC48A31F7BB4BA506C4657E8 /* JetBrainsMono-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 4625242F0661C6631F0C09A1 /* JetBrainsMono-OFL.txt */; };
 		CEB06F8DD5724418937B8202 /* OnboardingStartTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8201 /* OnboardingStartTests.swift */; };
+		CEB06F8DD5724418937B8211 /* FWAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8210 /* FWAppearance.swift */; };
+		CEB06F8DD5724418937B8213 /* FWWelcomeBackgroundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8212 /* FWWelcomeBackgroundView.swift */; };
+		CEB06F8DD5724418937B8215 /* FWWelcomeActionButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8214 /* FWWelcomeActionButton.swift */; };
+		CEB06F8DD5724418937B8217 /* FWWelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8216 /* FWWelcomeView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -6732,6 +6736,10 @@
 		265F068D0C2E1976697DACA5 /* Sora-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Sora-OFL.txt"; sourceTree = "<group>"; };
 		4625242F0661C6631F0C09A1 /* JetBrainsMono-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "JetBrainsMono-OFL.txt"; sourceTree = "<group>"; };
 		CEB06F8DD5724418937B8201 /* OnboardingStartTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingStartTests.swift; sourceTree = "<group>"; };
+		CEB06F8DD5724418937B8210 /* FWAppearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Common/DesignSystem/FWAppearance.swift; sourceTree = SOURCE_ROOT; };
+		CEB06F8DD5724418937B8212 /* FWWelcomeBackgroundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Common/DesignSystem/FWWelcomeBackgroundView.swift; sourceTree = SOURCE_ROOT; };
+		CEB06F8DD5724418937B8214 /* FWWelcomeActionButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Common/DesignSystem/FWWelcomeActionButton.swift; sourceTree = SOURCE_ROOT; };
+		CEB06F8DD5724418937B8216 /* FWWelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Common/DesignSystem/FWWelcomeView.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -16447,6 +16455,10 @@
 			isa = PBXGroup;
 			children = (
 				030CBB14AFDD737545A8B65B /* FWTokens.swift */,
+				CEB06F8DD5724418937B8216 /* FWWelcomeView.swift */,
+				CEB06F8DD5724418937B8214 /* FWWelcomeActionButton.swift */,
+				CEB06F8DD5724418937B8212 /* FWWelcomeBackgroundView.swift */,
+				CEB06F8DD5724418937B8210 /* FWAppearance.swift */,
 				F5656D4C348A559153A494D0 /* FWEffects.swift */,
 				C0C01E241A09B331EB656BC4 /* FWGlassPanelView.swift */,
 				0E065059504CAF84EBDED538 /* FWChromeBackgroundView.swift */,
@@ -20049,6 +20061,10 @@
 				93016AB2227CAE66297D2ED8 /* RetainedDataRestoreAssembly.swift in Sources */,
 				259124A2984B53798911D283 /* WalletConnectLegacyStorageMigrator.swift in Sources */,
 				1EB1329BEC4711485F09FFAE /* FWTokens.swift in Sources */,
+				CEB06F8DD5724418937B8217 /* FWWelcomeView.swift in Sources */,
+				CEB06F8DD5724418937B8215 /* FWWelcomeActionButton.swift in Sources */,
+				CEB06F8DD5724418937B8213 /* FWWelcomeBackgroundView.swift in Sources */,
+				CEB06F8DD5724418937B8211 /* FWAppearance.swift in Sources */,
 				63F203EE5824A30420CCB7B5 /* FWEffects.swift in Sources */,
 				DA6B82D1DA6B25C25848A75C /* FWGlassPanelView.swift in Sources */,
 				93794E501BD9506BDD7A7230 /* FWChromeBackgroundView.swift in Sources */,

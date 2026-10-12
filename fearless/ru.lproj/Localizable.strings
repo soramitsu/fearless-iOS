@@ -1414,3 +1414,9 @@ Euro cash";
 "portfolio.funding_unavailable" = "Добавьте аккаунт поддерживаемой сети для получения токенов. Покупка здесь недоступна.";
 
 "portfolio.empty_networks" = "Популярные сети · баланс пока нулевой";
+
+/* Static Welcome presentation. */
+"welcome.title" = "Ваши ключи. Все сети.";
+"welcome.body" = "Самостоятельное хранение активов в Polkadot, Ethereum, TON, Bitcoin, Solana и SORA.";
+"welcome.create" = "Создать новый кошелёк";
+"welcome.restore" = "У меня уже есть кошелёк";

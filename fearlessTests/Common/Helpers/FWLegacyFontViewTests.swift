@@ -22,7 +22,7 @@ final class FWLegacyFontViewTests: XCTestCase {
             for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
                 let output = OnboardingOutput()
                 let localization = try XCTUnwrap(LocalizationManager(localization: language))
-                let controller = OnboardingStartViewController(output: output, localizationManager: localization)
+                let controller = OnboardingStartViewController(output: output, localizationManager: localization, welcomeAppearanceEnabled: false)
                 let window = try show(controller, category: category)
                 defer { window.isHidden = true; window.rootViewController = nil }
                 await Task.yield()
