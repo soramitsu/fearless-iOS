@@ -179,6 +179,7 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                     )
                     XCTAssertFalse(input.leftView is UIControl)
                     XCTAssertEqual(input.leftView?.isAccessibilityElement, false)
+                    XCTAssertGreaterThanOrEqual(view.container.bounds.height, 160)
                     for filter in ManageAssetsFilter.allCases {
                         view.setVisibilityFilter(filter)
                         let selected = view.visibilityFilterButtons.filter { $0.1.isSelected }
