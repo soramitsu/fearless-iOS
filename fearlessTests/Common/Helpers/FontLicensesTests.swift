@@ -89,13 +89,17 @@ final class FontLicensesTests: XCTestCase {
                 table.scrollToRow(at: index, at: .bottom, animated: false)
                 window.layoutIfNeeded()
                 let cell = try XCTUnwrap(table.cellForRow(at: index))
+                let arrowAsset = try XCTUnwrap(R.image.iconSmallArrow())
+                let arrow = try XCTUnwrap(cell.contentView.subviews.compactMap { $0 as? UIImageView }.first { $0.image?.size == arrowAsset.size })
+                XCTAssertEqual(arrow.bounds.size, arrowAsset.size, "The disclosure arrow must preserve its intrinsic size")
                 let title = try XCTUnwrap(labels(in: cell).first {
                     $0.text == R.string.localizable.aboutFontLicenses(preferredLanguages: locale.rLanguages)
                 })
                 let size = title.sizeThatFits(CGSize(width: title.bounds.width, height: .greatestFiniteMagnitude))
                 XCTAssertLessThanOrEqual(size.height, title.bounds.height + 1, "Licence title must wrap fully: \(language); font: \(title.font.fontName) \(title.font.pointSize); bounds: \(title.bounds); preferred: \(title.preferredMaxLayoutWidth); intrinsic: \(title.intrinsicContentSize)")
                 let cellBounds = cell.convert(cell.bounds, to: window)
-                XCTAssertTrue(window.bounds.insetBy(dx: -1, dy: -1).contains(cellBounds))
+                let tableViewport = table.convert(table.bounds.inset(by: table.adjustedContentInset), to: window)
+                XCTAssertTrue(tableViewport.insetBy(dx: -1, dy: -1).contains(cellBounds), "The complete licence row must fit in the scrolling viewport: \(language); row: \(cellBounds); viewport: \(tableViewport)")
                 XCTAssertGreaterThanOrEqual(cellBounds.height, 48 - 0.01)
                 capture(window, name: "\(language)-\(category.rawValue)-about-row")
                 about.tableView(table, didSelectRowAt: index)
@@ -116,6 +120,7 @@ final class FontLicensesTests: XCTestCase {
                 XCTAssertTrue(text.isScrollEnabled)
                 XCTAssertTrue(text.text.contains("SIL OPEN FONT LICENSE"))
                 XCTAssertEqual(screen.title, R.string.localizable.aboutFontLicenses(preferredLanguages: locale.rLanguages))
+                XCTAssertTrue(text.text.hasPrefix(R.string.localizable.aboutFontLicenses(preferredLanguages: locale.rLanguages) + "\n\n"))
                 capture(window, name: "\(language)-\(category.rawValue)-top")
                 text.layoutManager.ensureLayout(for: text.textContainer)
                 let lastCharacter = max(0, (text.text as NSString).length - 2)
@@ -128,6 +133,10 @@ final class FontLicensesTests: XCTestCase {
                 XCTAssertTrue(visibleBounds.insetBy(dx: -2, dy: -2).contains(lastGlyph), "The final licence text must be reachable: \(lastGlyph), visible: \(visibleBounds)")
                 XCTAssertTrue(window.bounds.contains(text.convert(text.bounds, to: window)))
                 capture(window, name: "\(language)-\(category.rawValue)-end")
+                XCTAssertTrue(navigation.popViewController(animated: false) === screen)
+                window.layoutIfNeeded()
+                XCTAssertTrue(navigation.visibleViewController === about)
+                XCTAssertTrue(about.view.window === window)
             }
         }
     }
@@ -150,6 +159,13 @@ final class FontLicensesTests: XCTestCase {
                 table.scrollToRow(at: index, at: .bottom, animated: false)
                 window.layoutIfNeeded()
                 let cell = try XCTUnwrap(table.cellForRow(at: index))
+                let viewport = table.bounds.inset(by: table.adjustedContentInset)
+                XCTAssertTrue(viewport.insetBy(dx: -1, dy: -1).contains(cell.convert(cell.bounds, to: table)))
+                let header = try XCTUnwrap(table.tableHeaderView)
+                for label in labels(in: header) {
+                    let fitting = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+                    XCTAssertLessThanOrEqual(fitting.height, label.bounds.height + 1)
+                }
                 for label in labels(in: cell) where !(label.text ?? "").isEmpty {
                     let fitting = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
                     XCTAssertLessThanOrEqual(fitting.height, label.bounds.height + 1)
@@ -159,8 +175,40 @@ final class FontLicensesTests: XCTestCase {
         }
     }
 
-    static func localizedAbout(_ language: String) throws -> AboutViewController {
-        let localization = try XCTUnwrap(LocalizationManager(localization: language))
+    func testAboutHeaderAndRowsRemeasureForLiveLocaleChangesAtMaximumType() async throws {
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let about = try Self.localizedAbout("en", localizationManager: localization)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+        window.traitCollection.performAsCurrent {
+            window.rootViewController = about
+            window.makeKeyAndVisible()
+        }
+        defer { window.isHidden = true; window.rootViewController = nil }
+        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi", "en"] {
+            localization.selectedLocalization = language
+            try await Task.sleep(nanoseconds: 50_000_000)
+            window.layoutIfNeeded()
+            let table = about.rootView.tableView
+            let header = try XCTUnwrap(table.tableHeaderView)
+            let heading = try XCTUnwrap(labels(in: header).first)
+            XCTAssertEqual(heading.text, R.string.localizable.aboutTitle(preferredLanguages: [language]))
+            XCTAssertLessThanOrEqual(heading.sizeThatFits(CGSize(width: heading.bounds.width, height: .greatestFiniteMagnitude)).height, heading.bounds.height + 1)
+            let index = IndexPath(row: table.numberOfRows(inSection: 0) - 1, section: 0)
+            table.scrollToRow(at: index, at: .bottom, animated: false)
+            window.layoutIfNeeded()
+            let cell = try XCTUnwrap(table.cellForRow(at: index))
+            XCTAssertTrue(labels(in: cell).contains { $0.text == R.string.localizable.aboutFontLicenses(preferredLanguages: [language]) })
+            XCTAssertTrue(table.bounds.inset(by: table.adjustedContentInset).insetBy(dx: -1, dy: -1).contains(cell.convert(cell.bounds, to: table)))
+            capture(window, name: "live-locale-" + language + "-AX5")
+        }
+    }
+
+    static func localizedAbout(_ language: String, localizationManager: LocalizationManager? = nil) throws -> AboutViewController {
+        let localization = try XCTUnwrap(localizationManager ?? LocalizationManager(localization: language))
         let config = ApplicationConfig.shared
         let about = AboutData(
             websiteUrl: config.websiteURL, opensourceUrl: config.opensourceURL,
