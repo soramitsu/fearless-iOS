@@ -348,6 +348,7 @@ final class AccountImportViewLayout: UIView {
     var keyboardAdoptableConstraint: Constraint?
     private var uploadHeight: Constraint?
     private var advancedHeaderHeight: Constraint?
+    private var placeholderBottom: Constraint?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -429,6 +430,11 @@ final class AccountImportViewLayout: UIView {
 extension AccountImportViewLayout {
     func updateTextViewPlaceholder() {
         textPlaceholderLabel.isHidden = !textView.text.isEmpty
+        if textPlaceholderLabel.isHidden {
+            placeholderBottom?.deactivate()
+        } else {
+            placeholderBottom?.activate()
+        }
     }
 
     func set(chainType: AccountCreateChainType) {
@@ -639,6 +645,9 @@ private extension AccountImportViewLayout {
         textPlaceholderLabel.snp.makeConstraints { make in
             make.leading.top.equalToSuperview().offset(UIConstants.bigOffset)
             make.trailing.equalToSuperview().inset(UIConstants.bigOffset)
+            if adaptiveEntry {
+                placeholderBottom = make.bottom.lessThanOrEqualToSuperview().inset(UIConstants.bigOffset).constraint
+            }
         }
         contentView.stackView.addArrangedSubview(textViewContainer)
 

@@ -194,7 +194,7 @@ final class UsernameSetupTests: XCTestCase {
             XCTAssertFalse(root.nextButton.isEnabled)
             XCTAssertTrue(editor.becomeFirstResponder())
             await waitForLayoutAnimations(window)
-            editor.insertText("Public wallet")
+            try type("Public wallet", into: editor)
             XCTAssertEqual(model.inputHandler.value, "Public wallet")
             XCTAssertEqual(editor.text, "Public wallet")
             XCTAssertTrue(root.nextButton.isEnabled)
@@ -404,13 +404,15 @@ final class UsernameSetupTests: XCTestCase {
         let controller = UsernameSetupViewController(presenter: NamePresenter(), localizationManager: localization)
         let window = try show(controller, category: .large)
         defer { close(window) }
-        await settle(window)
+        window.endEditing(true)
+        try await Task.sleep(nanoseconds: 350_000_000)
         reveal(controller.rootView.nextButton, in: controller.rootView.contentView.scrollView)
         window.layoutIfNeeded()
         attachHitHierarchy(controller.rootView.nextButton, in: window, name: "after-350ms")
-        try await Task.sleep(nanoseconds: 2_000_000_000)
+        await waitForLayoutAnimations(window)
+        reveal(controller.rootView.nextButton, in: controller.rootView.contentView.scrollView)
         window.layoutIfNeeded()
-        attachHitHierarchy(controller.rootView.nextButton, in: window, name: "after-2s")
+        attachHitHierarchy(controller.rootView.nextButton, in: window, name: "after-animation")
         assertActionReachable(controller.rootView.nextButton, in: window)
     }
 
@@ -429,6 +431,15 @@ final class UsernameSetupTests: XCTestCase {
         attachment.name = "entry-hit-hierarchy-" + name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    private func type(_ text: String, into editor: UITextField) throws {
+        // insertText does not ask UITextFieldDelegate for validation. Reproduce
+        // UIKit's delegate → text insertion → editingChanged event sequence.
+        let range = NSRange(location: (editor.text ?? "").utf16.count, length: 0)
+        let allowed = editor.delegate?.textField?(editor, shouldChangeCharactersIn: range, replacementString: text) ?? true
+        XCTAssertTrue(allowed)
+        if allowed { editor.insertText(text) }
     }
 
     private func assertLabelFits(_ label: UILabel, file: StaticString = #filePath, line: UInt = #line) {
