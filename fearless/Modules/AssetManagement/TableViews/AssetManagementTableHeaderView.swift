@@ -41,6 +41,11 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
 
         visibilityButton.isHidden = true
         setupLayout()
+        if #available(iOS 17.0, *) {
+            registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (header: AssetManagementTableHeaderView, _: UITraitCollection) in
+                header.updateContentConstraints()
+            }
+        }
         textContainer.onActivate = { [weak self] in
             guard let action = self?.onToggleExpansion else { return false }
             action()
@@ -56,6 +61,7 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17.0, *) { return }
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
             updateContentConstraints()
         }
