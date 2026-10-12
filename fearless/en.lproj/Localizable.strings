@@ -1,5 +1,5 @@
-"about.font_licenses" = "Font licences";
-"about.font_licenses.unavailable" = "Font licences could not be loaded.";
+"about.font.licenses" = "Font licences";
+"about.font.licenses.unavailable" = "Font licences could not be loaded.";
 "NSCameraUsageDescription" = "The camera is used to capture QR codes";
 "NSFaceIDUsageDescription" = "Fearless uses Face ID to restrict unauthorized users from accessing the app. Face ID is used to authorize within the application";
 "NSPhotoLibraryAddUsageDescription" = "Save transfer request as a QR code";

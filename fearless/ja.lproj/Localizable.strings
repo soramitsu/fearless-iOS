@@ -1,5 +1,5 @@
-"about.font_licenses" = "フォントライセンス";
-"about.font_licenses.unavailable" = "フォントライセンスを読み込めませんでした。";
+"about.font.licenses" = "フォントライセンス";
+"about.font.licenses.unavailable" = "フォントライセンスを読み込めませんでした。";
 "NSCameraUsageDescription" = "QRコードを撮るためにカメラを使用する";
 "NSFaceIDUsageDescription" = "フィアレスは顔認証を使用して、権限のないユーザーがアプリにアクセスすることを制限します。顔認証は、アプリ内での認証に使用されます";
 "NSPhotoLibraryAddUsageDescription" = "QRコードで取引申請を保存する";
