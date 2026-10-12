@@ -1,5 +1,6 @@
 @testable import fearless
 import SoraFoundation
+import IrohaCrypto
 import UIKit
 import XCTest
 
@@ -127,6 +128,59 @@ final class UsernameSetupTests: XCTestCase {
         XCTAssertEqual(imported.title, R.string.localizable.importWallet(preferredLanguages: ["ja"]))
         XCTAssertEqual(imported.rootView.sourceTypeView.actionControl.contentView.titleLabel.text, R.string.localizable.importSourcePickerTitle(preferredLanguages: ["ja"]))
         XCTAssertGreaterThan(imported.rootView.usernameFooterLabel.font.pointSize, importFont)
+    }
+
+    func testRealPresenterLocaleRefreshPreservesDraftInputsAndExpansion() async throws {
+        for source in [AccountImportSource.mnemonic, .seed, .keystore, .legacyTonMnemonic] {
+            let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+            let presenter = AccountImportPresenter(
+                wireframe: AccountImportWireframeProtocolStub(),
+                interactor: AccountImportInteractorInputProtocolStub(), flow: .wallet(step: .substrate)
+            )
+            presenter.localizationManager = localization
+            let controller = AccountImportViewController(presenter: presenter)
+            controller.localizationManager = localization
+            presenter.view = controller
+            let window = try show(controller, category: .large)
+            defer { close(window) }
+            presenter.didReceiveAccountImport(metadata: MetaAccountImportMetadata(
+                availableSources: AccountImportSource.allCases, defaultSource: source,
+                availableCryptoTypes: CryptoType.allCases, defaultCryptoType: .sr25519
+            ))
+            let sourceModel = try XCTUnwrap(presenter.sourceViewModel)
+            let nameModel = try XCTUnwrap(presenter.usernameViewModel)
+            sourceModel.inputHandler.changeValue(to: source == .keystore ? "public.json" : "public draft")
+            nameModel.inputHandler.changeValue(to: "Draft wallet")
+            presenter.passwordViewModel?.inputHandler.changeValue(to: "public password")
+            presenter.substrateDerivationPathViewModel?.inputHandler.changeValue(to: "//Draft")
+            presenter.ethereumDerivationPathViewModel?.inputHandler.changeValue(to: "m/44'/60'/0'/0/7")
+            controller.setSource(viewModel: sourceModel)
+            controller.setName(viewModel: nameModel, visible: true)
+            if let model = presenter.passwordViewModel { controller.setPassword(viewModel: model) }
+            if let model = presenter.substrateDerivationPathViewModel { controller.bind(substrateViewModel: model) }
+            if let model = presenter.ethereumDerivationPathViewModel { controller.bind(ethereumViewModel: model) }
+            if !controller.rootView.expandableControl.isHidden {
+                UIView.performWithoutAnimation { controller.rootView.expandableControl.sendActions(for: .touchUpInside) }
+            }
+            await settle(window)
+            let sourceValue = sourceModel.inputHandler.value
+            let passwordValue = presenter.passwordViewModel?.inputHandler.value
+            let substrateValue = presenter.substrateDerivationPathViewModel?.inputHandler.value
+            let ethereumValue = presenter.ethereumDerivationPathViewModel?.inputHandler.value
+            let expanded = controller.rootView.expandableControl.isActivated
+            localization.selectedLocalization = "ja"
+            await settle(window)
+            XCTAssertEqual(presenter.sourceViewModel?.inputHandler.value, sourceValue)
+            XCTAssertEqual(presenter.usernameViewModel?.inputHandler.value, "Draft wallet")
+            XCTAssertEqual(presenter.passwordViewModel?.inputHandler.value, passwordValue)
+            XCTAssertEqual(presenter.substrateDerivationPathViewModel?.inputHandler.value, substrateValue)
+            XCTAssertEqual(presenter.ethereumDerivationPathViewModel?.inputHandler.value, ethereumValue)
+            XCTAssertTrue((presenter.sourceViewModel?.inputHandler as AnyObject) === (sourceModel.inputHandler as AnyObject))
+            XCTAssertEqual(controller.rootView.expandableControl.isActivated, expanded)
+            XCTAssertEqual(controller.rootView.usernameTextField.text, "Draft wallet")
+            XCTAssertTrue(controller.rootView.passwordTextField.animatedInputField.textField.isSecureTextEntry)
+            capture(window, name: "real-presenter-locale-" + String(describing: source))
+        }
     }
 
     private func configure(_ controller: AccountImportViewController, source: AccountImportSource) {

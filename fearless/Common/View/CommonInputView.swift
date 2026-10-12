@@ -52,6 +52,10 @@ class CommonInputView: UIView {
             captionLabel.textColor = animatedInputField.placeholderColor
             addSubview(captionLabel)
             fixedHeight?.deactivate()
+            rightButton.snp.remakeConstraints { make in
+                make.trailing.equalToSuperview().inset(UIConstants.bigOffset)
+                make.width.equalTo(52)
+            }
             captionLabel.snp.makeConstraints { make in
                 make.top.leading.trailing.equalToSuperview().inset(16)
             }
