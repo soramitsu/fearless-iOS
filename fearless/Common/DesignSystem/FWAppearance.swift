@@ -1,6 +1,10 @@
 import Foundation
 
 enum FWAppearance {
+    static var accountCreateRestyled: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "FWRestyleAccountCreate") as? String == "YES"
+    }
+
     static var walletEntryRestyled: Bool {
         Bundle.main.object(forInfoDictionaryKey: "FWRestyleWalletEntry") as? String == "YES"
     }

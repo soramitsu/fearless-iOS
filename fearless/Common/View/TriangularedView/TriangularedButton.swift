@@ -14,6 +14,12 @@ class TriangularedButton: BackgroundedContentControl {
     private var isLoading: Bool = false
     private(set) var wrappingLabel: UILabel?
     private var wrappingHeight: Constraint?
+    private var wrappingLeading: Constraint?
+    private var wrappingIcon: UIImageView?
+
+    private var wrappingTextWidth: CGFloat {
+        max(1, bounds.width - (wrappingIcon?.image == nil ? 32 : 68))
+    }
 
     /// Keep this control's action/loading/disabled semantics while wrapping its title.
     func configureWrappingTitle(locale: Locale, compatibleWith traits: UITraitCollection) {
@@ -24,13 +30,27 @@ class TriangularedButton: BackgroundedContentControl {
             label.isUserInteractionEnabled = false
             label.isAccessibilityElement = false
             addSubview(label)
-            label.snp
-                .makeConstraints {
-                    $0.edges.equalToSuperview().inset(UIEdgeInsets(top: 14, left: 16, bottom: 14, right: 16))
-                }
+            label.snp.makeConstraints {
+                $0.top.bottom.equalToSuperview().inset(14)
+                $0.trailing.equalToSuperview().inset(16)
+                wrappingLeading = $0.leading.equalToSuperview().offset(16).constraint
+            }
+            let icon = UIImageView()
+            icon.contentMode = .scaleAspectFit
+            icon.isAccessibilityElement = false
+            addSubview(icon)
+            icon.snp.makeConstraints {
+                $0.leading.equalToSuperview().offset(16)
+                $0.centerY.equalToSuperview()
+                $0.size.equalTo(24)
+            }
+            wrappingIcon = icon
             wrappingLabel = label
             snp.makeConstraints { wrappingHeight = $0.height.equalTo(56).constraint }
         }
+        wrappingIcon?.image = imageWithTitleView?.iconImage
+        wrappingIcon?.isHidden = isLoading || wrappingIcon?.image == nil
+        wrappingLeading?.update(offset: wrappingIcon?.image == nil ? 16 : 52)
         wrappingLabel?.text = imageWithTitleView?.title
         wrappingLabel?.font = .fw(.labelL, locale: locale, compatibleWith: traits)
         wrappingLabel?.textColor = imageWithTitleView?.titleColor
@@ -41,7 +61,7 @@ class TriangularedButton: BackgroundedContentControl {
 
     override var intrinsicContentSize: CGSize {
         guard let label = wrappingLabel else { return super.intrinsicContentSize }
-        let size = label.sizeThatFits(CGSize(width: max(1, bounds.width - 32), height: .greatestFiniteMagnitude))
+        let size = label.sizeThatFits(CGSize(width: wrappingTextWidth, height: .greatestFiniteMagnitude))
         return CGSize(width: UIView.noIntrinsicMetric, height: max(56, ceil(size.height) + 28))
     }
 
@@ -50,10 +70,11 @@ class TriangularedButton: BackgroundedContentControl {
         guard let label = wrappingLabel else { return }
         imageWithTitleView?.isHidden = true
         label.isHidden = isLoading
+        wrappingIcon?.isHidden = isLoading || wrappingIcon?.image == nil
         label.textColor = imageWithTitleView?.titleColor
-        let size = label.sizeThatFits(CGSize(width: max(1, bounds.width - 32), height: .greatestFiniteMagnitude))
+        let size = label.sizeThatFits(CGSize(width: wrappingTextWidth, height: .greatestFiniteMagnitude))
         wrappingHeight?.update(offset: max(56, ceil(size.height) + 28))
-        let width = max(1, bounds.width - 32)
+        let width = wrappingTextWidth
         if label.preferredMaxLayoutWidth != width {
             label.preferredMaxLayoutWidth = width
             invalidateIntrinsicContentSize()
@@ -155,6 +176,7 @@ class TriangularedButton: BackgroundedContentControl {
         isLoading = loading
         imageWithTitleView?.isHidden = loading || wrappingLabel != nil
         wrappingLabel?.isHidden = loading
+        wrappingIcon?.isHidden = loading || wrappingIcon?.image == nil
         isUserInteractionEnabled = !loading
 
         if loading {
