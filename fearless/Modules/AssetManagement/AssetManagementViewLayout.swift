@@ -34,6 +34,8 @@ final class AssetManagementViewLayout: UIView {
     }()
 
     let headerStack = UIStackView()
+    // UITableView owns this view's frame. Auto Layout only sizes its contents.
+    private let headerContainer = UIView()
     let emptyResultsLabel: UILabel = {
         let label = UILabel()
         label.font = .p1Paragraph
@@ -98,7 +100,16 @@ final class AssetManagementViewLayout: UIView {
             headerNeedsSizing = false
             headerWidth = tableView.bounds.width
             headerCategory = traitCollection.preferredContentSizeCategory
-            tableView.setAndLayoutTableHeaderView(header: headerStack)
+            let width = tableView.bounds.width
+            let height = ceil(headerContainer.systemLayoutSizeFitting(
+                CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+                withHorizontalFittingPriority: .required,
+                verticalFittingPriority: .fittingSizeLevel
+            ).height)
+            headerContainer.frame.size = CGSize(width: width, height: height)
+            tableView.tableHeaderView = headerContainer
+            headerContainer.setNeedsLayout()
+            headerContainer.layoutIfNeeded()
         }
         guard let filter = pendingVisibleFilter,
               let button = visibilityFilterButtons.first(where: { $0.0 == filter })?.1,
@@ -173,7 +184,11 @@ final class AssetManagementViewLayout: UIView {
         headerStack.isLayoutMarginsRelativeArrangement = true
         headerStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: UIConstants.bigOffset, bottom: 16, trailing: UIConstants.bigOffset)
         [filterNetworksButton, searchTextField, visibilityFilterScrollView, resetOrderButton, manageAssetStubLabel, emptyResultsLabel].forEach(headerStack.addArrangedSubview)
-        tableView.tableHeaderView = headerStack
+        headerContainer.addSubview(headerStack)
+        headerStack.snp.makeConstraints { $0.edges.equalToSuperview() }
+        // Attach before measurement so configured controls inherit this screen's traits.
+        headerContainer.frame.size.height = 1
+        tableView.tableHeaderView = headerContainer
         filterNetworksButton.snp.makeConstraints { $0.height.greaterThanOrEqualTo(44) }
         resetOrderButton.snp.makeConstraints { $0.height.greaterThanOrEqualTo(44).priority(999) }
 

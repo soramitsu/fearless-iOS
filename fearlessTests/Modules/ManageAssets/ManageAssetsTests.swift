@@ -59,6 +59,18 @@ final class ManageAssetsTests: XCTestCase {
                 var model = factory.buildViewModel(chainAssets: assets, accountInfos: [:], wallet: wallet, locale: locale, filter: nil, search: nil, pendingAccountInfoChainAssets: [])
                 controller.didReceive(viewModel: model)
                 controller.view.layoutIfNeeded()
+                let header = try XCTUnwrap(controller.rootView.tableView.tableHeaderView)
+                XCTAssertEqual(header.bounds.width, controller.rootView.tableView.bounds.width, accuracy: 0.5)
+                XCTAssertGreaterThan(header.bounds.height, 0)
+                for arranged in controller.rootView.headerStack.arrangedSubviews where !arranged.isHidden {
+                    XCTAssertGreaterThan(arranged.bounds.height, 0)
+                    XCTAssertTrue(header.bounds.insetBy(dx: -0.5, dy: -0.5).contains(arranged.convert(arranged.bounds, to: header)))
+                }
+                let measuredHeight = header.bounds.height
+                controller.rootView.tableView.reloadData()
+                controller.rootView.setNeedsLayout()
+                controller.rootView.layoutIfNeeded()
+                XCTAssertEqual(header.bounds.height, measuredHeight, accuracy: 0.5, "A subsequent table layout must preserve the measured header frame")
                 let button = controller.rootView.resetOrderButton
                 if localeId == "en" {
                     let root = controller.rootView
