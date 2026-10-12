@@ -137,7 +137,7 @@ final class ChainAssetListTests: XCTestCase {
                 )
                 await settleGroup { view.models.last?.tokenRows.isEmpty == false }
                 router.presentsNativeGroupActions = true
-                let window = try groupWindow(view: view, category: category)
+                let window = try await groupWindow(view: view, presenter: presenter, category: category)
                 defer { window.isHidden = true; window.rootViewController = nil }
                 let row = try XCTUnwrap(view.models.last?.tokenRows.first)
                 presenter.didTapTokenAction(actionType: .hide, groupId: row.model.id, walletId: wallet.metaId)
@@ -229,7 +229,7 @@ final class ChainAssetListTests: XCTestCase {
             )
             await settleGroup { view.models.last?.tokenRows.isEmpty == false }
             router.presentsNativeGroupActions = true
-            let window = try groupWindow(view: view, category: .large)
+            let window = try await groupWindow(view: view, presenter: presenter, category: .large)
             defer { window.isHidden = true; window.rootViewController = nil }
             let row = try XCTUnwrap(view.models.last?.tokenRows.first)
             presenter.didTapTokenAction(actionType: .hide, groupId: row.model.id, walletId: wallet.metaId)
@@ -273,7 +273,7 @@ final class ChainAssetListTests: XCTestCase {
                     )
                     await settleGroup { view.models.last?.tokenRows.isEmpty == false }
                     router.presentsNativeGroupActions = true
-                    let window = try groupWindow(view: view, category: category)
+                    let window = try await groupWindow(view: view, presenter: presenter, category: category)
                     defer { window.isHidden = true; window.rootViewController = nil }
                     let row = try XCTUnwrap(view.models.last?.tokenRows.first)
                     presenter.didTapTokenAction(actionType: action, groupId: row.model.id, walletId: wallet.metaId)
@@ -281,6 +281,32 @@ final class ChainAssetListTests: XCTestCase {
                     let picker = try XCTUnwrap(navigation.topViewController as? PortfolioFundingPickerViewController)
                     await settleGroup { !navigation.isBeingPresented && navigation.transitionCoordinator == nil }
                     picker.view.layoutIfNeeded()
+                    navigation.view.layoutIfNeeded()
+                    let bar = navigation.navigationBar
+                    let barFrame = bar.convert(bar.bounds, to: window)
+                    var pendingViews = bar.subviews
+                    var controls: [UIControl] = []
+                    while let child = pendingViews.popLast() {
+                        pendingViews += child.subviews
+                        if let control = child as? UIControl, !control.isHidden,
+                           control.bounds.width > 1, control.bounds.height > 1 {
+                            controls.append(control)
+                        }
+                    }
+                    let geometry = XCTAttachment(string: "window=\(window.bounds), safe=\(window.safeAreaInsets); nav=\(navigation.view.frame), safe=\(navigation.view.safeAreaInsets); bar=\(barFrame); controls=" + controls.map {
+                        "\(type(of: $0)): \($0.convert($0.bounds, to: window)); label=\($0.accessibilityLabel ?? "nil")"
+                    }.joined(separator: "\n"))
+                    geometry.name = "token-group-bar-\(action)-\(localeId)-\(category.rawValue)"
+                    geometry.lifetime = .keepAlways
+                    add(geometry)
+                    XCTAssertTrue(window.bounds.contains(barFrame), "The native bar must stay inside the presenting window")
+                    XCTAssertFalse(controls.isEmpty)
+                    for control in controls {
+                        let frame = control.convert(control.bounds, to: window)
+                        XCTAssertTrue(window.bounds.insetBy(dx: -1, dy: -1).contains(frame), "The full native close hit target must be visible: \(frame)")
+                        let hit = try XCTUnwrap(window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil))
+                        XCTAssertTrue(hit === control || hit.isDescendant(of: control))
+                    }
                     let options = try XCTUnwrap(router.fundingOptions.last)
                     XCTAssertEqual(options.count, action == .send ? 2 : 3)
                     captureGroup(window: window, name: "\(action)-\(localeId)-\(category.rawValue)")
@@ -334,7 +360,7 @@ final class ChainAssetListTests: XCTestCase {
             let (presenter, view, router, _, wallet) = try tokenPresenter(fundedCount: 2, drainDeliveries: false)
             await settleGroup { view.models.last?.tokenRows.isEmpty == false }
             router.presentsNativeGroupActions = true
-            let window = try groupWindow(view: view, category: .large)
+            let window = try await groupWindow(view: view, presenter: presenter, category: .large)
             defer { window.isHidden = true; window.rootViewController = nil }
             let row = try XCTUnwrap(view.models.last?.tokenRows.first)
             presenter.didTapTokenAction(actionType: .receive, groupId: row.model.id, walletId: wallet.metaId)
@@ -365,7 +391,11 @@ final class ChainAssetListTests: XCTestCase {
     }
 
     @MainActor
-    private func groupWindow(view: PortfolioViewSpy, category: UIContentSizeCategory) throws -> UIWindow {
+    private func groupWindow(
+        view: PortfolioViewSpy,
+        presenter: ChainAssetListPresenter,
+        category: UIContentSizeCategory
+    ) async throws -> UIWindow {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
@@ -373,10 +403,18 @@ final class ChainAssetListTests: XCTestCase {
         if #available(iOS 17.0, *) {
             window.traitOverrides.preferredContentSizeCategory = category
         }
-        view.controller.view.backgroundColor = UIColor(named: "fwBgBase")
-        window.rootViewController = view.controller
+        let controller = ChainAssetListViewController(
+            bannersViewController: nil, output: presenter, keyboardAdoptable: false,
+            localizationManager: LocalizationManager.shared
+        )
+        view.controller = controller
+        window.rootViewController = controller
         window.makeKeyAndVisible()
-        view.controller.view.layoutIfNeeded()
+        if let model = view.models.last { controller.didReceive(viewModel: model) }
+        controller.view.layoutIfNeeded()
+        await settleGroup { window.isKeyWindow && controller.view.window === window }
+        await Task.yield()
+        window.layoutIfNeeded()
         return window
     }
 
@@ -3070,7 +3108,7 @@ private final class DiscoveryAccountInfoRemoteStub: AccountInfoRemoteService, @u
 
 private final class PortfolioViewSpy: ChainAssetListViewInput {
     let isSetup = true
-    let controller = UIViewController()
+    var controller: UIViewController = UIViewController()
     var models: [ChainAssetListViewModel] = []
     func didReceive(viewModel: ChainAssetListViewModel) { models.append(viewModel) }
     func reloadBanners() {}
