@@ -76,9 +76,12 @@ final class UsernameSetupTests: XCTestCase {
                     window.layoutIfNeeded()
                     capture(window, name: name + "-bottom")
                     if source == .mnemonic || source == .seed {
-                        controller.rootView.expandableControl.activate(animated: false)
-                        controller.rootView.expandableControl.sendActions(for: .touchUpInside)
+                        UIView.performWithoutAnimation {
+                            controller.rootView.expandableControl.sendActions(for: .touchUpInside)
+                        }
                         await settle(window)
+                        XCTAssertTrue(controller.rootView.expandableControl.isActivated)
+                        XCTAssertFalse(controller.rootView.advancedContainerView.isHidden)
                         scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height)), animated: false)
                         window.layoutIfNeeded()
                         capture(window, name: name + "-advanced")
