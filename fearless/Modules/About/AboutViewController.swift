@@ -52,6 +52,9 @@ final class AboutViewController: UIViewController, AdaptiveDesignable, ViewHolde
         rootView.tableView.delegate = self
         rootView.tableView.estimatedRowHeight = Constants.rowHeight
         rootView.tableView.rowHeight = UITableView.automaticDimension
+        if #available(iOS 16.0, *) {
+            rootView.tableView.selfSizingInvalidation = .enabledIncludingConstraints
+        }
         rootView.tableView.registerClassForCell(AboutTableViewCell.self)
     }
 

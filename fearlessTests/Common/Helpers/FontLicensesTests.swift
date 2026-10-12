@@ -123,6 +123,33 @@ final class FontLicensesTests: XCTestCase {
         }
     }
 
+    func testAboutLicenceRowRemeasuresWhenDynamicTypeChangesWhileVisible() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        for language in ["id", "vi"] {
+            let about = try Self.localizedAbout(language)
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+            window.rootViewController = about
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true; window.rootViewController = nil }
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge, .large] {
+                if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+                for _ in 0 ..< 3 { await Task.yield() }
+                window.layoutIfNeeded()
+                let table = about.rootView.tableView
+                let index = IndexPath(row: table.numberOfRows(inSection: 0) - 1, section: 0)
+                table.scrollToRow(at: index, at: .bottom, animated: false)
+                window.layoutIfNeeded()
+                let cell = try XCTUnwrap(table.cellForRow(at: index))
+                for label in labels(in: cell) where !(label.text ?? "").isEmpty {
+                    let fitting = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+                    XCTAssertLessThanOrEqual(fitting.height, label.bounds.height + 1)
+                }
+                capture(window, name: "live-type-\(language)-\(category.rawValue)")
+            }
+        }
+    }
+
     static func localizedAbout(_ language: String) throws -> AboutViewController {
         let localization = try XCTUnwrap(LocalizationManager(localization: language))
         let config = ApplicationConfig.shared

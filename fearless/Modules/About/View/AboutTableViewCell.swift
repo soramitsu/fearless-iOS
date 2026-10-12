@@ -50,6 +50,28 @@ final class AboutTableViewCell: UITableViewCell {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func systemLayoutSizeFitting(
+        _ targetSize: CGSize,
+        withHorizontalFittingPriority horizontalFittingPriority: UILayoutPriority,
+        verticalFittingPriority: UILayoutPriority
+    ) -> CGSize {
+        // A multiline label needs the final row width before UIKit measures its height.
+        // Otherwise long localized titles can retain a one-line estimate at large type.
+        let accessoryWidth = arrowImageView.image?.size.width ?? 0
+        let textWidth = max(
+            1,
+            targetSize.width - 2 * UIConstants.bigOffset - 24
+                - 2 * UIConstants.accessoryItemsSpacing - accessoryWidth
+        )
+        titleLabel.preferredMaxLayoutWidth = textWidth
+        descriptionLabel.preferredMaxLayoutWidth = textWidth
+        return super.systemLayoutSizeFitting(
+            targetSize,
+            withHorizontalFittingPriority: horizontalFittingPriority,
+            verticalFittingPriority: verticalFittingPriority
+        )
+    }
+
     // MARK: - Public methods
 
     func bind(viewModel: AboutViewModel) {
