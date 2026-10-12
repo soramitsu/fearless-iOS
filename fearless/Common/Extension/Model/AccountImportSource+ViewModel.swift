@@ -7,7 +7,7 @@ extension AccountImportSource {
             return R.string.localizable
                 .importMnemonic(preferredLanguages: locale.rLanguages)
         case .legacyTonMnemonic:
-            return NSLocalizedString("import.legacy_ton_phrase", value: "Legacy TON recovery phrase", comment: "Native TON recovery format")
+            return R.string.localizable.importLegacyTonPhrase(preferredLanguages: locale.rLanguages)
         case .seed:
             return R.string.localizable
                 .importRawSeed(preferredLanguages: locale.rLanguages)

@@ -1377,3 +1377,5 @@ ait olduğundan emin olun.";
 "welcome.body" = "Polkadot, Ethereum, TON, Bitcoin, Solana ve SORA varlıklarınızın kontrolü sizde.";
 "welcome.create" = "Yeni cüzdan oluştur";
 "welcome.restore" = "Zaten bir cüzdanım var";
+
+"import.legacy_ton_phrase" = "Eski TON kurtarma ifadesi";

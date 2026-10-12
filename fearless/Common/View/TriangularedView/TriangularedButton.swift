@@ -11,6 +11,49 @@ import UIKit
 @IBDesignable
 class TriangularedButton: BackgroundedContentControl {
     private var isLoading: Bool = false
+    private(set) var wrappingLabel: UILabel?
+
+    /// Keep this control's action/loading/disabled semantics while wrapping its title.
+    func configureWrappingTitle(locale: Locale) {
+        if wrappingLabel == nil {
+            let label = UILabel()
+            label.numberOfLines = 0
+            label.textAlignment = .center
+            label.isUserInteractionEnabled = false
+            label.isAccessibilityElement = false
+            addSubview(label)
+            label.snp
+                .makeConstraints {
+                    $0.edges.equalToSuperview().inset(UIEdgeInsets(top: 14, left: 16, bottom: 14, right: 16))
+                }
+            wrappingLabel = label
+        }
+        wrappingLabel?.text = imageWithTitleView?.title
+        wrappingLabel?.font = .fw(.labelL, locale: locale, compatibleWith: traitCollection)
+        wrappingLabel?.textColor = imageWithTitleView?.titleColor
+        imageWithTitleView?.isHidden = true
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
+    }
+
+    override var intrinsicContentSize: CGSize {
+        guard let label = wrappingLabel else { return super.intrinsicContentSize }
+        let size = label.sizeThatFits(CGSize(width: max(1, bounds.width - 32), height: .greatestFiniteMagnitude))
+        return CGSize(width: UIView.noIntrinsicMetric, height: max(56, ceil(size.height) + 28))
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let label = wrappingLabel else { return }
+        imageWithTitleView?.isHidden = true
+        label.isHidden = isLoading
+        label.textColor = imageWithTitleView?.titleColor
+        let width = max(1, bounds.width - 32)
+        if label.preferredMaxLayoutWidth != width {
+            label.preferredMaxLayoutWidth = width
+            invalidateIntrinsicContentSize()
+        }
+    }
 
     override var accessibilityLabel: String? {
         get { super.accessibilityLabel ?? imageWithTitleView?.title }
