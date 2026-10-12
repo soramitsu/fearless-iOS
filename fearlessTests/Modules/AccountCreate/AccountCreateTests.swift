@@ -212,6 +212,10 @@ final class AccountCreatePresentationTests: XCTestCase {
         XCTAssertEqual(displayed.sorted(), words.sorted(), file: file, line: line)
         let indexes = labels.compactMap(\.text).compactMap { Int($0) }.sorted()
         XCTAssertEqual(indexes, (0 ..< words.count).map { $0 + 1 }, file: file, line: line)
+        for column in grid.subviews {
+            XCTAssertEqual(column.bounds.width, column.intrinsicContentSize.width, accuracy: 0.1, file: file, line: line)
+            XCTAssertEqual(column.bounds.height, column.intrinsicContentSize.height, accuracy: 0.1, file: file, line: line)
+        }
     }
 
     private func configure(_ controller: AccountCreateViewController) {
