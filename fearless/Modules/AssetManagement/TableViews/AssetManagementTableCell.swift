@@ -222,6 +222,7 @@ final class AssetManagementTableCell: UITableViewCell {
             label.adjustsFontForContentSizeCategory = true
             label.setContentCompressionResistancePriority(.required, for: .vertical)
         }
+        [symbolLabel, chainNameLabel, preferenceLabel].forEach { $0.lineBreakMode = .byWordWrapping }
         [textContainer, assetTextsContainer, balanceTextsContainer].forEach { stack in
             stack.distribution = .fill
             stack.alignment = .fill
