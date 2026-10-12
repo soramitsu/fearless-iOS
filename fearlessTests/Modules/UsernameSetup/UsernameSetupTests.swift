@@ -237,6 +237,76 @@ final class UsernameSetupTests: XCTestCase {
         }
     }
 
+    func testWrappingActionImmediatelyReflectsLoading() async throws {
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let controller = UsernameSetupViewController(presenter: NamePresenter(), localizationManager: localization)
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        await settle(window)
+        let button = controller.rootView.nextButton
+        let label = try XCTUnwrap(button.wrappingLabel)
+        button.set(loading: true)
+        XCTAssertTrue(label.isHidden)
+        XCTAssertFalse(button.accessibilityActivate())
+        button.set(loading: false)
+        XCTAssertFalse(label.isHidden)
+        XCTAssertTrue(button.imageWithTitleView?.isHidden == true)
+        button.set(enabled: false)
+        XCTAssertFalse(button.accessibilityActivate())
+    }
+
+    func testEmptyNativeEditorRemainsVisibleAfterEndingEditing() async throws {
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let controller = UsernameSetupViewController(presenter: NamePresenter(), localizationManager: localization)
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        let model = InputViewModel(inputHandler: InputHandler(value: "", predicate: NSPredicate.notEmpty))
+        controller.bindUsername(viewModel: SelectableViewModel(underlyingViewModel: model, selectable: true))
+        let editor = controller.rootView.usernameTextField.animatedInputField.textField!
+        XCTAssertTrue(editor.becomeFirstResponder())
+        try await Task.sleep(nanoseconds: 250_000_000)
+        editor.resignFirstResponder()
+        try await Task.sleep(nanoseconds: 250_000_000)
+        XCTAssertFalse(editor.isHidden)
+        XCTAssertFalse(controller.rootView.nextButton.isEnabled)
+        capture(window, name: "empty-editor-after-resigning")
+    }
+
+    func testActiveSourceEditorSurvivesPresenterLocaleRefresh() async throws {
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let presenter = AccountImportPresenter(
+            wireframe: AccountImportWireframeProtocolStub(),
+            interactor: AccountImportInteractorInputProtocolStub(), flow: .wallet(step: .substrate)
+        )
+        presenter.localizationManager = localization
+        let controller = AccountImportViewController(presenter: presenter)
+        controller.localizationManager = localization
+        presenter.view = controller
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        presenter.didReceiveAccountImport(metadata: MetaAccountImportMetadata(
+            availableSources: AccountImportSource.allCases, defaultSource: .mnemonic,
+            availableCryptoTypes: CryptoType.allCases, defaultCryptoType: .sr25519
+        ))
+        let model = try XCTUnwrap(presenter.sourceViewModel)
+        model.inputHandler.changeValue(to: "public fixture source draft")
+        controller.setSource(viewModel: model)
+        let editor = controller.rootView.textView
+        reveal(editor, in: controller.rootView.contentView.scrollView)
+        XCTAssertTrue(editor.becomeFirstResponder())
+        editor.selectedRange = NSRange(location: 7, length: 7)
+        try await Task.sleep(nanoseconds: 250_000_000)
+        let range = editor.selectedRange
+        localization.selectedLocalization = "ja"
+        for _ in 0 ..< 3 { await Task.yield() }
+        window.layoutIfNeeded()
+        XCTAssertTrue(editor.isFirstResponder)
+        XCTAssertEqual(editor.selectedRange, range)
+        XCTAssertEqual(editor.text, "public fixture source draft")
+        XCTAssertTrue((presenter.sourceViewModel?.inputHandler as AnyObject) === (model.inputHandler as AnyObject))
+        capture(window, name: "active-source-editor-locale")
+    }
+
     private func assertLabelFits(_ label: UILabel, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertGreaterThan(label.bounds.width, 0, file: file, line: line)
         let fitting = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
