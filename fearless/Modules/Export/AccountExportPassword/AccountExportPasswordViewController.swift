@@ -51,7 +51,11 @@ final class AccountExportPasswordViewController: UIViewController, ImportantView
         super.viewWillAppear(animated)
 
         if keyboardHandler == nil {
-            setupKeyboardHandler()
+            if adaptiveLayout != nil {
+                keyboardHandler = FearlessKeyboardHandler(with: self)
+            } else {
+                setupKeyboardHandler()
+            }
         }
     }
 
@@ -346,5 +350,20 @@ extension AccountExportPasswordViewController: Localizable {
             setupLocalization()
             view.setNeedsLayout()
         }
+    }
+}
+
+extension AccountExportPasswordViewController: KeyboardHandlerDelegate {
+    func keyboardWillShow(notification: Notification) {
+        keyboardWillChangeFrame(notification: notification)
+    }
+
+    func keyboardWillHide(notification: Notification) {
+        keyboardWillChangeFrame(notification: notification)
+    }
+
+    func keyboardWillChangeFrame(notification: Notification) {
+        guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue else { return }
+        updateWhileKeyboardFrameChanging(frame.cgRectValue)
     }
 }

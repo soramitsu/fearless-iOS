@@ -490,6 +490,19 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
         XCTAssertTrue(editor.isSecureTextEntry)
         XCTAssertEqual(presenter.setups, 1)
         capture(window, name: "posted-keyboard-show")
+        NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: [
+            UIResponder
+                .keyboardFrameEndUserInfoKey: NSValue(
+                    cgRect: window
+                        .convert(CGRect(x: 0, y: 300, width: 320, height: 268), to: nil)
+                ),
+            UIResponder.keyboardAnimationDurationUserInfoKey: 0.0
+        ])
+        await settleKeyboardScroll(editor: editor, window: window, bottom: 300)
+        XCTAssertEqual(scroll.contentInset.bottom, 268, accuracy: 0.5)
+        XCTAssertLessThanOrEqual(editor.convert(editor.bounds, to: window).maxY, 300.5)
+        XCTAssertTrue(editor.isFirstResponder)
+        capture(window, name: "posted-keyboard-frame-change")
         NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil, userInfo: [
             UIResponder
                 .keyboardFrameEndUserInfoKey: NSValue(
