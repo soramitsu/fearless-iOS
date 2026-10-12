@@ -88,8 +88,10 @@ final class ManageAssetsTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
                 XCTAssertLessThanOrEqual(button.bounds.width, scroll.bounds.width + 1)
                 XCTAssertTrue(scroll.bounds.insetBy(dx: -1, dy: -1).contains(button.convert(button.bounds, to: scroll)))
-                for control in [controller.rootView.doneButton, controller.rootView.filterNetworksButton] {
+                for control in [controller.rootView.doneButton, controller.rootView.filterNetworksButton, button] {
                     let title = try XCTUnwrap(control.titleLabel)
+                    let expectedFont = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: control.traitCollection)
+                    XCTAssertEqual(title.font.pointSize, expectedFont.pointSize, accuracy: 0.5, "The action font must follow this window's text-size traits on both runtimes")
                     XCTAssertGreaterThanOrEqual(title.bounds.height + 1, title.sizeThatFits(CGSize(width: title.bounds.width, height: .greatestFiniteMagnitude)).height)
                     XCTAssertTrue(control.bounds.contains(title.convert(title.bounds, to: control)))
                 }
@@ -122,6 +124,12 @@ final class ManageAssetsTests: XCTestCase {
                     controller.rootView.layoutIfNeeded()
                     XCTAssertGreaterThan(controller.rootView.headerStack.bounds.height, originalHeight)
                     XCTAssertTrue(controller.rootView.headerStack.bounds.contains(controller.rootView.emptyResultsLabel.convert(controller.rootView.emptyResultsLabel.bounds, to: controller.rootView.headerStack)))
+                    for control in [controller.rootView.doneButton, controller.rootView.filterNetworksButton] {
+                        let title = try XCTUnwrap(control.titleLabel)
+                        let expectedFont = UIFont.preferredFont(forTextStyle: .headline, compatibleWith: control.traitCollection)
+                        XCTAssertEqual(title.font.pointSize, expectedFont.pointSize, accuracy: 0.5, "An already visible action must update after a text-size trait change")
+                        XCTAssertTrue(control.bounds.contains(title.convert(title.bounds, to: control)))
+                    }
                 }
             }
         }
