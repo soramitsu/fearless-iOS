@@ -307,7 +307,11 @@ extension AccountImportViewController: AccountImportViewProtocol {
         rootView.sourceTypeView.actionControl.contentView.subtitleLabelView.text = type.titleForLocale(locale)
         rootView.sourceTypeView.actionControl.sizeToFit()
         rootView.sourceTypeView.invalidateLayout()
-        selectable ? rootView.sourceTypeView.enable() : rootView.sourceTypeView.disable()
+        if selectable {
+            rootView.sourceTypeView.enable()
+        } else {
+            rootView.sourceTypeView.disable()
+        }
         rootView.uploadView.title =
             chainType.includeSubstrate ? R.string.localizable
                 .importSubstrateRecoveryJson(preferredLanguages: locale.rLanguages) :
@@ -339,8 +343,11 @@ extension AccountImportViewController: AccountImportViewProtocol {
         usernameViewModel = viewModel
 
         rootView.usernameTextField.text = viewModel.inputHandler.value
-        viewModel.inputHandler.value.isEmpty ?
-            rootView.usernameTextField.enable() : rootView.usernameTextField.disable()
+        if viewModel.inputHandler.value.isEmpty {
+            rootView.usernameTextField.enable()
+        } else {
+            rootView.usernameTextField.disable()
+        }
 
         rootView.setUsernameVisibility(visible)
 

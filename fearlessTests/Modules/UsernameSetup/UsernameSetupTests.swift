@@ -226,6 +226,78 @@ final class UsernameSetupTests: XCTestCase {
         }
     }
 
+    func testSecureImportEditorAndNativeSelectionCallbacks() async throws {
+        for category in categories {
+            let localization = try XCTUnwrap(LocalizationManager(localization: "ru"))
+            let presenter = ImportPresenter()
+            let controller = AccountImportViewController(presenter: presenter)
+            controller.localizationManager = localization
+            let window = try show(controller, category: category)
+            defer { close(window) }
+            configure(controller, source: .keystore)
+            let name = input("")
+            let password = input("")
+            controller.setName(viewModel: name, visible: true)
+            controller.setPassword(viewModel: password)
+            await settle(window)
+            let root = controller.rootView
+            let nameEditor = root.usernameTextField.animatedInputField.textField!
+            let passwordEditor = root.passwordTextField.animatedInputField.textField!
+            XCTAssertFalse(root.nextButton.isEnabled)
+            XCTAssertTrue(nameEditor.becomeFirstResponder())
+            try type("Public wallet", into: nameEditor)
+            XCTAssertEqual(name.inputHandler.value, "Public wallet")
+            XCTAssertFalse(root.nextButton.isEnabled)
+            XCTAssertTrue(passwordEditor.becomeFirstResponder())
+            try type("public-password", into: passwordEditor)
+            XCTAssertEqual(password.inputHandler.value, "public-password")
+            XCTAssertTrue(passwordEditor.isSecureTextEntry)
+            XCTAssertTrue(root.nextButton.isEnabled)
+            let position = passwordEditor.offset(from: passwordEditor.beginningOfDocument, to: try XCTUnwrap(passwordEditor.selectedTextRange).start)
+            localization.selectedLocalization = "ja"
+            await waitForLayoutAnimations(window)
+            XCTAssertTrue(passwordEditor.isFirstResponder)
+            XCTAssertTrue(passwordEditor.isSecureTextEntry)
+            XCTAssertEqual(passwordEditor.text, "public-password")
+            XCTAssertEqual(passwordEditor.offset(from: passwordEditor.beginningOfDocument, to: try XCTUnwrap(passwordEditor.selectedTextRange).start), position)
+            if root.adaptiveEntry {
+                controller.apply(keyboardFrame: CGRect(x: 0, y: 308, width: 320, height: 260), keyboardHidden: false)
+                await waitForLayoutAnimations(window)
+                reveal(passwordEditor, in: root.contentView.scrollView)
+                window.layoutIfNeeded()
+                XCTAssertEqual(root.contentView.scrollView.convert(root.contentView.scrollView.bounds, to: window).maxY, 308, accuracy: 1)
+                XCTAssertLessThanOrEqual(passwordEditor.convert(passwordEditor.bounds, to: window).maxY, 309)
+                capture(window, name: "secure-import-keyboard-" + category.rawValue)
+            }
+            await settle(window)
+            dispatchTouch(root.uploadView, in: root.contentView.scrollView, window: window)
+            XCTAssertEqual(presenter.actions.filter { $0 == "upload" }.count, 1)
+            dispatchTouch(root.sourceTypeView.actionControl, in: root.contentView.scrollView, window: window)
+            XCTAssertEqual(presenter.actions.filter { $0 == "source" }.count, 1)
+            controller.setSource(type: .mnemonic, chainType: .both, selectable: false)
+            XCTAssertFalse(root.sourceTypeView.actionControl.isUserInteractionEnabled)
+            root.expandableControl.sendActions(for: .touchUpInside)
+            await settle(window)
+            dispatchTouch(root.substrateCryptoTypeView.actionControl, in: root.contentView.scrollView, window: window)
+            XCTAssertEqual(presenter.actions.filter { $0 == "crypto" }.count, 1)
+            controller.setSelectedCrypto(model: SelectableViewModel(
+                underlyingViewModel: TitleWithSubtitleViewModel(title: "sr25519", subtitle: "Schnorrkel"), selectable: false
+            ))
+            XCTAssertFalse(root.substrateCryptoTypeView.actionControl.isUserInteractionEnabled)
+            capture(window, name: "import-native-callbacks-" + category.rawValue)
+        }
+    }
+
+    private func dispatchTouch(_ control: UIControl, in scroll: UIScrollView, window: UIWindow) {
+        reveal(control, in: scroll)
+        window.layoutIfNeeded()
+        let frame = control.convert(control.bounds, to: window).intersection(scroll.convert(scroll.bounds, to: window))
+        XCTAssertFalse(frame.isEmpty)
+        let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+        XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true)
+        if hit === control || hit?.isDescendant(of: control) == true { control.sendActions(for: .touchUpInside) }
+    }
+
     func testLiveLanguageAndTypeReachBothEntryControllers() async throws {
         let nameLocalization = try XCTUnwrap(LocalizationManager(localization: "en"))
         let name = UsernameSetupViewController(presenter: NamePresenter(), localizationManager: nameLocalization)

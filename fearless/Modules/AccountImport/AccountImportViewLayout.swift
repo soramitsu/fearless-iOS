@@ -368,34 +368,6 @@ final class AccountImportViewLayout: UIView {
         }
     }
 
-    private func applyTypography() {
-        guard adaptiveEntry else { return }
-        usernameTextField.configureAdaptiveCaption(locale: locale, compatibleWith: traitCollection)
-        chainView.configureWrapping(locale: locale, compatibleWith: traitCollection)
-        nextButton.configureWrappingTitle(locale: locale, compatibleWith: traitCollection)
-        passwordTextField.configureAdaptiveCaption(locale: locale, compatibleWith: traitCollection)
-        [sourceTypeView, substrateCryptoTypeView, ethereumCryptoTypeView]
-            .forEach { $0.configureWrapping(locale: locale, compatibleWith: traitCollection) }
-        [usernameFooterLabel, textPlaceholderLabel, substrateDerivationPathLabel, ethereumDerivationPathLabel].forEach {
-            $0.numberOfLines = 0
-            $0.font = .fw(.bodyS, locale: locale, compatibleWith: traitCollection)
-        }
-        warningLabel.numberOfLines = 0
-        warningLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
-        textView.font = .fw(.bodyL, locale: locale, compatibleWith: traitCollection)
-        [substrateDerivationPathField, ethereumDerivationPathField].forEach {
-            $0.font = .fw(.bodyL, locale: locale, compatibleWith: traitCollection)
-            $0.invalidateIntrinsicContentSize()
-        }
-        uploadView.titleLabel.numberOfLines = 0
-        uploadView.titleLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traitCollection)
-        uploadView.subtitleLabel?.font = .fw(.bodyL, locale: locale, compatibleWith: traitCollection)
-        expandableControl.titleLabel.numberOfLines = 0
-        expandableControl.titleLabel.font = .fw(.labelL, locale: locale, compatibleWith: traitCollection)
-        expandableControl.invalidateLayout()
-        setNeedsLayout()
-    }
-
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
@@ -464,6 +436,34 @@ extension AccountImportViewLayout {
 }
 
 private extension AccountImportViewLayout {
+    func applyTypography() {
+        guard adaptiveEntry else { return }
+        usernameTextField.configureAdaptiveCaption(locale: locale, compatibleWith: traitCollection)
+        chainView.configureWrapping(locale: locale, compatibleWith: traitCollection)
+        nextButton.configureWrappingTitle(locale: locale, compatibleWith: traitCollection)
+        passwordTextField.configureAdaptiveCaption(locale: locale, compatibleWith: traitCollection)
+        [sourceTypeView, substrateCryptoTypeView, ethereumCryptoTypeView]
+            .forEach { $0.configureWrapping(locale: locale, compatibleWith: traitCollection) }
+        [usernameFooterLabel, textPlaceholderLabel, substrateDerivationPathLabel, ethereumDerivationPathLabel].forEach {
+            $0.numberOfLines = 0
+            $0.font = .fw(.bodyS, locale: locale, compatibleWith: traitCollection)
+        }
+        warningLabel.numberOfLines = 0
+        warningLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
+        textView.font = .fw(.bodyL, locale: locale, compatibleWith: traitCollection)
+        [substrateDerivationPathField, ethereumDerivationPathField].forEach {
+            $0.font = .fw(.bodyL, locale: locale, compatibleWith: traitCollection)
+            $0.invalidateIntrinsicContentSize()
+        }
+        uploadView.titleLabel.numberOfLines = 0
+        uploadView.titleLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traitCollection)
+        uploadView.subtitleLabel?.font = .fw(.bodyL, locale: locale, compatibleWith: traitCollection)
+        expandableControl.titleLabel.numberOfLines = 0
+        expandableControl.titleLabel.font = .fw(.labelL, locale: locale, compatibleWith: traitCollection)
+        expandableControl.invalidateLayout()
+        setNeedsLayout()
+    }
+
     func configure() {
         contentView.stackView.arrangedSubviews.forEach { $0.backgroundColor = R.color.colorBlack() }
 
@@ -544,7 +544,7 @@ private extension AccountImportViewLayout {
         }
     }
 
-    // swiftlint:disable function_body_length
+    // swiftlint:disable:next function_body_length
     func setupLayout() {
         addSubview(contentView)
         contentView.snp.makeConstraints { make in
@@ -659,6 +659,25 @@ private extension AccountImportViewLayout {
         }
         contentView.stackView.addArrangedSubview(passwordContainerView)
 
+        setupAdvancedLayout()
+
+        if adaptiveEntry {
+            contentView.stackView.addArrangedSubview(nextButton)
+            contentView.stackView.layoutMargins.bottom = 24
+            nextButton.snp.makeConstraints { $0.height.greaterThanOrEqualTo(56) }
+        } else {
+            addSubview(nextButton)
+            nextButton.snp.makeConstraints { make in
+                make.leading.equalToSuperview().offset(UIConstants.bigOffset)
+                make.trailing.equalToSuperview().inset(UIConstants.bigOffset)
+                make.height.equalTo(UIConstants.actionHeight)
+                keyboardAdoptableConstraint = make.bottom.equalToSuperview().inset(UIConstants.bigOffset).constraint
+            }
+        }
+    }
+
+    // swiftlint:disable:next function_body_length
+    func setupAdvancedLayout() {
         expandableControlContainerView.snp.makeConstraints { make in
             if adaptiveEntry {
                 advancedHeaderHeight = make.height.equalTo(60).constraint
@@ -680,8 +699,11 @@ private extension AccountImportViewLayout {
 
         advancedStackView.addArrangedSubview(substrateCryptoTypeView)
         substrateCryptoTypeView.snp.makeConstraints { make in
-            if adaptiveEntry { make.height.greaterThanOrEqualTo(60) }
-            else { make.height.equalTo(UIConstants.actionHeight) }
+            if adaptiveEntry {
+                make.height.greaterThanOrEqualTo(60)
+            } else {
+                make.height.equalTo(UIConstants.actionHeight)
+            }
         }
 
         substrateDerivationContainerView.addSubview(substrateDerivationPathField)
@@ -704,8 +726,11 @@ private extension AccountImportViewLayout {
 
         advancedStackView.addArrangedSubview(substrateDerivationContainerView)
         substrateDerivationContainerView.snp.makeConstraints { make in
-            if adaptiveEntry { make.height.greaterThanOrEqualTo(60) }
-            else { make.height.equalTo(UIConstants.actionHeight) }
+            if adaptiveEntry {
+                make.height.greaterThanOrEqualTo(60)
+            } else {
+                make.height.equalTo(UIConstants.actionHeight)
+            }
         }
 
         advancedStackView.addArrangedSubview(substrateDerivationPathLabel)
@@ -715,8 +740,11 @@ private extension AccountImportViewLayout {
 
         advancedStackView.addArrangedSubview(ethereumCryptoTypeView)
         ethereumCryptoTypeView.snp.makeConstraints { make in
-            if adaptiveEntry { make.height.greaterThanOrEqualTo(60) }
-            else { make.height.equalTo(UIConstants.actionHeight) }
+            if adaptiveEntry {
+                make.height.greaterThanOrEqualTo(60)
+            } else {
+                make.height.equalTo(UIConstants.actionHeight)
+            }
         }
 
         ethereumDerivationContainerView.addSubview(ethereumDerivationPathField)
@@ -739,8 +767,11 @@ private extension AccountImportViewLayout {
 
         advancedStackView.addArrangedSubview(ethereumDerivationContainerView)
         ethereumDerivationContainerView.snp.makeConstraints { make in
-            if adaptiveEntry { make.height.greaterThanOrEqualTo(60) }
-            else { make.height.equalTo(UIConstants.actionHeight) }
+            if adaptiveEntry {
+                make.height.greaterThanOrEqualTo(60)
+            } else {
+                make.height.equalTo(UIConstants.actionHeight)
+            }
         }
 
         advancedStackView.addArrangedSubview(ethereumDerivationPathLabel)
@@ -755,20 +786,6 @@ private extension AccountImportViewLayout {
             make.leading.trailing.equalToSuperview()
         }
         contentView.stackView.addArrangedSubview(advancedContainerView)
-
-        if adaptiveEntry {
-            contentView.stackView.addArrangedSubview(nextButton)
-            contentView.stackView.layoutMargins.bottom = 24
-            nextButton.snp.makeConstraints { $0.height.greaterThanOrEqualTo(56) }
-        } else {
-            addSubview(nextButton)
-            nextButton.snp.makeConstraints { make in
-                make.leading.equalToSuperview().offset(UIConstants.bigOffset)
-                make.trailing.equalToSuperview().inset(UIConstants.bigOffset)
-                make.height.equalTo(UIConstants.actionHeight)
-                keyboardAdoptableConstraint = make.bottom.equalToSuperview().inset(UIConstants.bigOffset).constraint
-            }
-        }
     }
 }
 
