@@ -1309,3 +1309,6 @@ akan muncul di sini";
 "recovery.not_ready" = "Versi ini belum dapat memulihkan arsip ini. Arsip tetap utuh dan diperiksa pada setiap peluncuran. Materi pemulihan darurat tetap tersedia.";
 "recovery.restore_warning" = "Pulihkan data ini saat aplikasi dibuka berikutnya? Data saat ini juga akan disimpan. Kunci dan PIN tidak berubah. Tutup dan buka kembali Fearless setelah mengonfirmasi.";
 "recovery.restore_queued" = "Pemulihan dijadwalkan. Buka pengalih aplikasi, geser Fearless ke atas untuk menutupnya, lalu buka Fearless kembali. Pemulihan dilakukan sebelum dompet terbuka.";
+
+"send.network.unavailable" = "Token ini tidak tersedia di %@.";
+"send.confirm.test_tokens_no_value" = "Token uji tidak memiliki nilai";

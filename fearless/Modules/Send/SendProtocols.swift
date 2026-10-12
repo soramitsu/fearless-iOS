@@ -44,7 +44,7 @@ protocol SendInteractorInput: AnyObject {
     func setup(with output: SendInteractorOutput)
     func updateSubscriptions(for chainAsset: ChainAsset)
     func defineAvailableChains(
-        for asset: AssetModel,
+        for chainAsset: ChainAsset,
         wallet: MetaAccountModel,
         completionBlock: @escaping ([ChainModel]?) -> Void
     )
@@ -122,3 +122,19 @@ protocol SendRouterInput: SheetAlertPresentable,
 protocol SendModuleInput: AnyObject {}
 
 protocol SendModuleOutput: AnyObject {}
+
+/// Exact registry identities only. A ticker or shared price never grants a network switch.
+enum SendNetworkSelection {
+    static func members(for current: ChainAsset, among candidates: [ChainAsset], catalog: CanonicalTokenGroupCatalog = .bundled) -> [ChainAsset] {
+        guard let group = catalog.group(for: current) else {
+            return candidates.filter { $0.assetKey == current.assetKey }
+        }
+        return catalog.members(of: group, among: candidates)
+    }
+
+    static func member(for current: ChainAsset, on chain: ChainModel, catalog: CanonicalTokenGroupCatalog = .bundled) -> ChainAsset? {
+        let matches = members(for: current, among: chain.chainAssets, catalog: catalog)
+        // Ambiguous registry input never silently chooses the first asset on a network.
+        return matches.count == 1 ? matches.first : nil
+    }
+}

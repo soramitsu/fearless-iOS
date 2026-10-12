@@ -1323,3 +1323,6 @@ thuộc đúng mạng";
 "recovery.not_ready" = "Phiên bản này chưa thể khôi phục bản lưu này. Bản lưu được giữ nguyên và kiểm tra lại mỗi lần mở ứng dụng. Dữ liệu khôi phục khẩn cấp vẫn có sẵn.";
 "recovery.restore_warning" = "Khôi phục dữ liệu này vào lần mở ứng dụng tiếp theo? Dữ liệu hiện tại cũng được giữ lại. Khóa và mã PIN không thay đổi. Hãy đóng rồi mở lại Fearless sau khi xác nhận.";
 "recovery.restore_queued" = "Đã lên lịch khôi phục. Mở trình chuyển đổi ứng dụng, vuốt Fearless lên để đóng, rồi mở lại Fearless. Việc khôi phục diễn ra trước khi ví được mở.";
+
+"send.network.unavailable" = "Token này không có trên mạng %@.";
+"send.confirm.test_tokens_no_value" = "Token thử nghiệm không có giá trị";

@@ -142,7 +142,8 @@ final class WalletSendConfirmPresenter {
                 wallet: wallet,
                 locale: selectedLocale,
                 scamInfo: scamInfo,
-                assetModel: chainAsset.asset
+                assetModel: chainAsset.asset,
+                chain: chainAsset.chain
             )
             let viewModel = walletSendConfirmViewModelFactory.buildViewModel(
                 parameters: parameters

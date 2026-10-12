@@ -1356,3 +1356,6 @@
 "recovery.not_ready" = "このバージョンではまだ復元できません。アーカイブは変更せず保持され、起動のたびに再確認されます。緊急用の復元データは引き続き利用できます。";
 "recovery.restore_warning" = "次の起動時にこのデータを復元しますか？現在のデータも保持されます。鍵とPINは変更されません。確認後、Fearlessを閉じて再度開いてください。";
 "recovery.restore_queued" = "復元を予約しました。アプリスイッチャーでFearlessを上にスワイプして終了し、もう一度開いてください。ウォレットが開く前に復元されます。";
+
+"send.network.unavailable" = "このトークンは %@ では利用できません。";
+"send.confirm.test_tokens_no_value" = "テストトークンに価値はありません";
