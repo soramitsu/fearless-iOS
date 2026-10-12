@@ -28,6 +28,7 @@ protocol AssetManagementInteractorInput: AnyObject {
         chainAsset: ChainAsset,
         wallet: MetaAccountModel
     ) async -> MetaAccountModel
+    func resetToAutomatic(chainAsset: ChainAsset, wallet: MetaAccountModel) async
     func fetchAccountInfo(
         for chainAsset: ChainAsset,
         wallet: MetaAccountModel
@@ -153,6 +154,21 @@ extension AssetManagementPresenter: AssetManagementViewOutput {
                 router.present(error: error, from: view, locale: selectedLocale)
             }
             pendingAccountInfoChainAssets.removeAll { $0 == cell.chainAsset.chainAssetId }
+            provideViewModel()
+        }
+    }
+
+    func didResetToAutomatic(at indexPath: IndexPath, viewModel model: AssetManagementViewModel) {
+        Task { @MainActor [weak self] in
+            guard let self, self.isCurrentSession, !self.isSavingPreference,
+                  self.viewModel?.revision == model.revision,
+                  let cell = model.list[safe: indexPath.section]?.cells[safe: indexPath.row] else { return }
+            let request = dataScope.invalidate()
+            isSavingPreference = true
+            defer { isSavingPreference = false }
+            pendingAccountInfoChainAssets = []
+            await interactor.resetToAutomatic(chainAsset: cell.chainAsset, wallet: wallet)
+            guard isCurrentSession, dataScope.isCurrent(request) else { return }
             provideViewModel()
         }
     }

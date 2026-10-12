@@ -1359,3 +1359,5 @@ pertence à rede certa";
 "manage_assets.unverified_caption" = "Os tokens não verificados podem não ser seguros. São excluídos dos totais.";
 
 "manage_assets.all" = "Todos";
+
+"manage_assets.reset_auto" = "Repor automático";

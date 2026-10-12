@@ -1398,3 +1398,5 @@ belongs to the right network";
 "manage_assets.unverified_caption" = "Unverified tokens may be unsafe. They are excluded from totals.";
 
 "manage_assets.all" = "All";
+
+"manage_assets.reset_auto" = "Reset to automatic";

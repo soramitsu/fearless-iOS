@@ -27,6 +27,39 @@ final class ManageAssetsTests: XCTestCase {
         AssetVisibilityPreferenceStore.setPreference(.auto, walletId: f.wallet.metaId, assetKey: changedAsset.assetKey)
     }
 
+    @MainActor func testResetAutomaticWritesExactAssetRejectsStaleMenuAndHasAccessibleSwipeAction() async throws {
+        let f = try await fixture()
+        let row = try XCTUnwrap(f.interactor.assets.first)
+        AssetVisibilityPreferenceStore.setPreference(.hidden, walletId: f.wallet.metaId, assetKey: row.assetKey)
+        defer { AssetVisibilityPreferenceStore.setPreference(.auto, walletId: f.wallet.metaId, assetKey: row.assetKey) }
+        f.presenter.didSelectVisibilityFilter(.hidden)
+        await settle { f.view.models.last?.visibilityFilter == .hidden }
+        let model = try XCTUnwrap(f.view.models.last)
+        let output = ManageOutputSpy()
+        output.reset = { f.presenter.didResetToAutomatic(at: $0, viewModel: $1) }
+        let controller = AssetManagementViewController(output: output, localizationManager: LocalizationManager.shared)
+        controller.loadViewIfNeeded()
+        controller.didReceive(viewModel: model)
+        let index = IndexPath(row: 0, section: 0)
+        let configuration = try XCTUnwrap(controller.tableView(UITableView(), trailingSwipeActionsConfigurationForRowAt: index))
+        XCTAssertFalse(configuration.performsFirstActionWithFullSwipe)
+        XCTAssertEqual(configuration.actions.count, 1)
+        XCTAssertFalse(configuration.actions[0].title?.isEmpty ?? true)
+        XCTAssertNil(controller.tableView(UITableView(), trailingSwipeActionsConfigurationForRowAt: IndexPath(row: 99, section: 99)))
+        let cell = try XCTUnwrap(controller.tableView(controller.rootView.tableView, cellForRowAt: index) as? AssetManagementTableCell)
+        let reset = try XCTUnwrap(cell.accessibilityCustomActions?.first)
+        XCTAssertTrue(reset.actionHandler?(reset) == true)
+        await settle { f.interactor.resets.count == 1 }
+        XCTAssertEqual(f.interactor.resets, [row.assetKey])
+        XCTAssertEqual(AssetVisibilityPreferenceStore.preference(walletId: f.wallet.metaId, assetKey: row.assetKey), .auto)
+        f.presenter.didResetToAutomatic(at: index, viewModel: model)
+        await drain()
+        XCTAssertEqual(f.interactor.resets.count, 1)
+        cell.prepareForReuse()
+        XCTAssertNil(cell.accessibilityCustomActions)
+        f.presenter.doneButtonDidTapped()
+    }
+
     @MainActor func testNewestRefreshWinsAndSelectedWalletChangeDropsLateRefresh() async throws {
         let f = try await fixture()
         var pending: [CheckedContinuation<[ChainAssetKey: AccountInfo?], Error>] = []
@@ -149,8 +182,14 @@ final class ManageAssetsTests: XCTestCase {
         XCTAssertEqual(result.count, 1)
         XCTAssertEqual(AssetVisibilityPreferenceStore.preference(walletId: wallet.metaId, assetKey: asset.assetKey), .hidden)
         XCTAssertEqual(events.notifications, 0)
+        await interactor.resetToAutomatic(chainAsset: asset, wallet: wallet)
+        XCTAssertEqual(AssetVisibilityPreferenceStore.preference(walletId: wallet.metaId, assetKey: asset.assetKey), .auto)
+        XCTAssertEqual(events.notifications, 1)
+        AssetVisibilityPreferenceStore.setPreference(.hidden, walletId: wallet.metaId, assetKey: asset.assetKey)
         interactor.processSelectedAccountChanged(event: SelectedAccountChanged(account: AccountGenerator.generateMetaAccount()))
         _ = await interactor.change(hidden: false, chainAsset: asset, wallet: wallet)
+        await interactor.resetToAutomatic(chainAsset: asset, wallet: wallet)
+        XCTAssertEqual(events.notifications, 1)
         XCTAssertEqual(AssetVisibilityPreferenceStore.preference(walletId: wallet.metaId, assetKey: asset.assetKey), .hidden)
         do { _ = try await interactor.refreshAccountInfos(for: [asset], wallet: wallet); XCTFail("Changed wallet must invalidate the old Manage session") } catch { XCTAssertTrue(error is CancellationError) }
         XCTAssertEqual(remote.requests.count, asset.chain.chainAssets.count)
@@ -300,6 +339,12 @@ private final class ManageInteractorStub: AssetManagementInteractorInput {
         return wallet
     }
 
+    var resets: [AssetKey] = []
+    func resetToAutomatic(chainAsset: ChainAsset, wallet: MetaAccountModel) async {
+        resets.append(chainAsset.assetKey)
+        AssetVisibilityPreferenceStore.setPreference(.auto, walletId: wallet.metaId, assetKey: chainAsset.assetKey)
+    }
+
     func fetchAccountInfo(for _: ChainAsset, wallet _: MetaAccountModel) async throws -> AccountInfo? { try await balanceFetch?() }
     func refreshAccountInfos(for _: [ChainAsset], wallet _: MetaAccountModel) async throws -> [ChainAssetKey: AccountInfo?] { try await refresh?() ?? [:] }
 }
@@ -383,4 +428,17 @@ private final class ManageRowFixtureController: UITableViewController {
         cell.bind(viewModel: model)
         return cell
     }
+}
+
+private final class ManageOutputSpy: AssetManagementViewOutput {
+    var reset: ((IndexPath, AssetManagementViewModel) -> Void)?
+    func didLoad(view _: AssetManagementViewInput) {}
+    func doneButtonDidTapped() {}
+    func searchTextDidChanged(_: String?) {}
+    func allNetworkButtonDidTapped() {}
+    func didSelectRow(at _: IndexPath, viewModel _: AssetManagementViewModel) {}
+    func didTap(on _: Int, viewModel _: AssetManagementViewModel) {}
+    func didPullToRefresh() {}
+    func didSelectVisibilityFilter(_: ManageAssetsFilter) {}
+    func didResetToAutomatic(at indexPath: IndexPath, viewModel: AssetManagementViewModel) { reset?(indexPath, viewModel) }
 }

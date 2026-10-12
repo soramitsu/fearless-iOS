@@ -12,6 +12,7 @@ protocol AssetManagementViewOutput: AnyObject {
     func didTap(on section: Int, viewModel: AssetManagementViewModel)
     func didPullToRefresh()
     func didSelectVisibilityFilter(_ filter: ManageAssetsFilter)
+    func didResetToAutomatic(at indexPath: IndexPath, viewModel: AssetManagementViewModel)
 }
 
 final class AssetManagementViewController: UIViewController, ViewHolder, HiddableBarWhenPushed, KeyboardViewAdoptable {
@@ -186,8 +187,13 @@ extension AssetManagementViewController: UITableViewDataSource {
         guard let cell = tableView.dequeueReusableCellWithType(AssetManagementTableCell.self) else {
             return UITableViewCell()
         }
-        if let model = viewModel?.list[safe: indexPath.section]?.cells[safe: indexPath.row] {
+        if let viewModel, let model = viewModel.list[safe: indexPath.section]?.cells[safe: indexPath.row] {
             cell.bind(viewModel: model)
+            cell.accessibilityCustomActions = [UIAccessibilityCustomAction(name: PortfolioStrings.text("manage_assets.reset_auto", locale: selectedLocale)) { [weak self] _ in
+                guard let self else { return false }
+                self.output.didResetToAutomatic(at: indexPath, viewModel: viewModel)
+                return true
+            }]
         }
         return cell
     }
@@ -196,6 +202,18 @@ extension AssetManagementViewController: UITableViewDataSource {
 // MARK: - UITableViewDelegate
 
 extension AssetManagementViewController: UITableViewDelegate {
+    func tableView(_: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        guard let viewModel, viewModel.list[safe: indexPath.section]?.cells[safe: indexPath.row] != nil else { return nil }
+        let action = UIContextualAction(style: .normal, title: PortfolioStrings.text("manage_assets.reset_auto", locale: selectedLocale)) { [weak self] _, _, completion in
+            guard let self else { completion(false); return }
+            self.output.didResetToAutomatic(at: indexPath, viewModel: viewModel)
+            completion(true)
+        }
+        let configuration = UISwipeActionsConfiguration(actions: [action])
+        configuration.performsFirstActionWithFullSwipe = false
+        return configuration
+    }
+
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: false)
         guard let viewModel else {

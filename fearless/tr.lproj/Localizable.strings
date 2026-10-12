@@ -1350,3 +1350,5 @@ ait olduğundan emin olun.";
 "manage_assets.unverified_caption" = "Doğrulanmamış tokenler güvensiz olabilir. Toplamlara dahil edilmez.";
 
 "manage_assets.all" = "Tümü";
+
+"manage_assets.reset_auto" = "Otomatiğe sıfırla";
