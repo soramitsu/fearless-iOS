@@ -126,6 +126,8 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
     func testConversionQuoteCannotReturnAfterSelectingAwayAndBack() async throws {
         let chain = try XCTUnwrap(SendNetworkFixture.assets().first { $0.chain.name == "Ethereum" }?.chain)
         let asset = ChainAsset(chain: chain, asset: AssetModel(id: "fixture-bokolo", name: "Fixture", symbol: "FIX", precision: 0, currencyId: BokoloConstants.bokoloCashAssetCurrencyId, isUtility: true, isNative: false))
+        chain.assets.insert(asset.asset)
+        XCTAssertTrue(asset.isUtility)
         let context = makePresenter(chainAsset: asset)
         let started = expectation(description: "old conversion suspended")
         var pending: CheckedContinuation<SwapValues?, Error>?
@@ -148,6 +150,8 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
     func testConversionQuoteOnlyPublishesLatestRequestEvenWhenFeeReturnsToOldValue() async throws {
         let chain = try XCTUnwrap(SendNetworkFixture.assets().first { $0.chain.name == "Ethereum" }?.chain)
         let asset = ChainAsset(chain: chain, asset: AssetModel(id: "fixture-bokolo", name: "Fixture", symbol: "FIX", precision: 0, currencyId: BokoloConstants.bokoloCashAssetCurrencyId, isUtility: true, isNative: false))
+        chain.assets.insert(asset.asset)
+        XCTAssertTrue(asset.isUtility)
         let context = makePresenter(chainAsset: asset)
         var pending: [CheckedContinuation<SwapValues?, Error>] = []
         var started = expectation(description: "first quote")
@@ -163,7 +167,11 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         started = expectation(description: "third quote with original fee")
         context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 1)))
         await fulfillment(of: [started], timeout: 2)
-        XCTAssertEqual(pending.count, 3)
+        guard pending.count == 3 else {
+            pending.forEach { $0.resume(returning: nil) }
+            XCTFail("Expected three suspended conversion requests")
+            return
+        }
         pending[2].resume(returning: SwapValues(dexId: 0, amount: "3", rewards: []))
         pending[0].resume(returning: SwapValues(dexId: 0, amount: "91", rewards: []))
         pending[1].resume(returning: SwapValues(dexId: 0, amount: "92", rewards: []))
