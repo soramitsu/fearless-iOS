@@ -459,7 +459,12 @@ final class ExportGenericPresentationTests: XCTestCase {
         for width in [CGFloat(640), 320] {
             window.frame.size.width = width
             await settle(window)
-            for word in wordLabels(mnemonic) { assertHorizontallyContained(word, in: mnemonic) }
+            for word in wordLabels(mnemonic) {
+                assertHorizontallyContained(word, in: mnemonic)
+                let frame = word.convert(word.bounds, to: mnemonic)
+                XCTAssertGreaterThanOrEqual(frame.minY, mnemonic.titleLabel.frame.maxY)
+                XCTAssertLessThanOrEqual(frame.maxY, mnemonic.bounds.height + 0.5)
+            }
             await reveal(try XCTUnwrap(wordLabels(mnemonic).last), in: window)
             capture(window, name: "live-ja-AX5-width-\(Int(width))")
         }
