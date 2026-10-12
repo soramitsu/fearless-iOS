@@ -40,8 +40,7 @@ enum FWFontStyle: CaseIterable {
 
 extension UIFont {
     /// Scaled fonts for rebuilt surfaces. Amounts always use SF Pro tabular figures.
-    /// New bundled face names are optional until the separate I-A3 font migration lands;
-    /// the old Sora rc004 family is deliberately not used by these styles.
+    /// Bundled display and mono faces have a readable system fallback if unavailable.
     static func fw(
         _ style: FWFontStyle, locale: Locale = .current,
         compatibleWith traits: UITraitCollection? = nil, boldText: Bool? = nil

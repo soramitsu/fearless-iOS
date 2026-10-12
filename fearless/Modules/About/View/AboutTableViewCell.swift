@@ -1,5 +1,5 @@
-import UIKit
 import SnapKit
+import UIKit
 
 final class AboutTableViewCell: UITableViewCell {
     // MARK: - UI
@@ -8,6 +8,8 @@ final class AboutTableViewCell: UITableViewCell {
         let label = UILabel()
         label.textColor = R.color.colorWhite()
         label.font = .p1Paragraph
+        label.numberOfLines = 0
+        label.adjustsFontForContentSizeCategory = true
         return label
     }()
 
@@ -15,6 +17,8 @@ final class AboutTableViewCell: UITableViewCell {
         let label = UILabel()
         label.textColor = R.color.colorLightGray()
         label.font = .p2Paragraph
+        label.numberOfLines = 0
+        label.adjustsFontForContentSizeCategory = true
         return label
     }()
 
@@ -62,6 +66,7 @@ final class AboutTableViewCell: UITableViewCell {
 
     private func setupLayout() {
         let separatorView = UIFactory.default.createSeparatorView()
+        contentView.heightAnchor.constraint(greaterThanOrEqualToConstant: 48).isActive = true
         contentView.addSubview(separatorView)
         separatorView.snp.makeConstraints { make in
             make.height.equalTo(UIConstants.separatorHeight)

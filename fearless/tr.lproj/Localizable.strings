@@ -1,3 +1,5 @@
+"about.font_licenses" = "Yazı tipi lisansları";
+"about.font_licenses.unavailable" = "Yazı tipi lisansları yüklenemedi.";
 "NSCameraUsageDescription" = "Kamera, QR kodunu yakalamak için kullanılır";
 "NSFaceIDUsageDescription" = "Face ID uygulamada yetkilendirme için kullanılır";
 "NSPhotoLibraryAddUsageDescription" = "Transfer isteğini QR Kodu olarak kaydet";
