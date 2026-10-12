@@ -153,7 +153,8 @@ class TriangularedButton: BackgroundedContentControl {
 
     func set(loading: Bool) {
         isLoading = loading
-        imageWithTitleView?.isHidden = loading
+        imageWithTitleView?.isHidden = loading || wrappingLabel != nil
+        wrappingLabel?.isHidden = loading
         isUserInteractionEnabled = !loading
 
         if loading {

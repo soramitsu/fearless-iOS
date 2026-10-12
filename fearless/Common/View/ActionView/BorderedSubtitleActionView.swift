@@ -7,6 +7,8 @@ final class BorderedSubtitleActionView: TriangularedView {
 
     func configureWrapping(locale: Locale, compatibleWith traits: UITraitCollection) {
         wrapsContent = true
+        // A fixed-size icon must not constrain the multiline subtitle's height.
+        actionControl.contentView.subtitleStackView.alignment = .center
         actionControl.contentView.titleLabel.numberOfLines = 0
         actionControl.contentView.subtitleLabelView.numberOfLines = 0
         actionControl.contentView.titleLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traits)
