@@ -1325,3 +1325,16 @@ ait olduğundan emin olun.";
 "send.network.unavailable" = "Bu token %@ ağında kullanılamıyor.";
 "send.confirm.test_tokens_no_value" = "Test tokenlerinin değeri yoktur";
 "portfolio.zero_networks" = "%d ağ · bakiye yok";
+
+"portfolio.lens.tokens" = "Tokenler";
+"portfolio.lens.networks" = "Ağlar";
+"portfolio.network_count" = "%d ağ";
+"portfolio.price_unavailable" = "Fiyat mevcut değil";
+"portfolio.partial_value" = "%d ağda fiyat yok";
+"portfolio.custom_order" = "Özel sıralama";
+"portfolio.popular_tokens" = "Popüler tokenler · %d";
+"portfolio.zero_tokens" = "Bakiye yok · %d token";
+"portfolio.expand" = "Genişlet";
+"portfolio.collapse" = "Daralt";
+"portfolio.hide_group" = "%@ gizlensin mi?";
+"portfolio.choose_network" = "Bir ağ seçin";

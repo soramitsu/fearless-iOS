@@ -92,6 +92,13 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
     private lazy var showButton = SwipeCellButton.createShowButton(locale: locale)
 
     private var locale: Locale?
+    private var showsNetwork = false
+
+    override var cloudViewEdgeInsets: UIEdgeInsets {
+        var insets = super.cloudViewEdgeInsets
+        if showsNetwork { insets.left += 16 }
+        return insets
+    }
 
     // MARK: - Lifecycle
 
@@ -121,7 +128,11 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
 
     // MARK: - Public methods
 
-    func bind(to viewModel: ChainAccountBalanceCellViewModel) {
+    func bind(to viewModel: ChainAccountBalanceCellViewModel, showsNetwork: Bool = false) {
+        self.showsNetwork = showsNetwork
+        cloudView.snp.updateConstraints { make in
+            make.leading.equalToSuperview().offset(cloudViewEdgeInsets.left)
+        }
         viewModel.imageViewModel?.cancel(on: assetIconImageView)
 
         balanceView.valueLabel.apply(state: viewModel.balanceString)
@@ -298,7 +309,8 @@ extension ChainAccountBalanceTableCell {
         case .missing:
             trustSuffix = NSLocalizedString("portfolio.asset.metadata_missing", value: "Metadata missing", comment: "")
         }
-        let chainName = [viewModel.assetName?.uppercased(), trustSuffix.uppercased()]
+        let subtitle = showsNetwork ? viewModel.chainAsset.chain.name : viewModel.assetName?.uppercased()
+        let chainName = [subtitle, trustSuffix.uppercased()]
             .compactMap { $0 }
             .joined(separator: " · ")
         let chainSymbol = viewModel.chainAsset.asset.symbolUppercased

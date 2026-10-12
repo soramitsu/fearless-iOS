@@ -21,11 +21,32 @@ final class ChainAssetListViewController:
 
     private var viewModel: ChainAssetListViewModel?
     private var collapsedNetworkSectionIds: Set<String> = []
-    private let collapseStore = PortfolioCollapseStore()
+    private let collapseStore: PortfolioCollapseStore
     private var presentationWalletId: String?
+    private var presentationRevision = UUID()
+    private var expandedTokenIds: Set<String> = []
+    private var expandedZeroTokenIds: Set<String> = []
+    private var zeroTokensExpanded = false
+    private var usesTokenLens: Bool { viewModel?.lens == .token }
+    private var tokenSectionCount: Int { usesTokenLens ? (viewModel?.zeroTokenRows.isEmpty == false ? 2 : 1) : 0 }
+    private func tokenRows(in section: Int) -> [TokenPortfolioRow] {
+        guard let viewModel, usesTokenLens, section < tokenSectionCount else { return [] }
+        if section == 1, !zeroTokensExpanded { return [] }
+        return TokenPortfolioProjection.rows(
+            section == 0 ? viewModel.tokenRows : viewModel.zeroTokenRows,
+            expanded: expandedTokenIds,
+            expandedZero: expandedZeroTokenIds
+        )
+    }
+
+    private func tokenRow(at indexPath: IndexPath) -> TokenPortfolioRow? {
+        tokenRows(in: indexPath.section)[safe: indexPath.row]
+    }
+
     private var visibleNetworkSections: [AssetNetworkSectionViewModel] {
         viewModel?.networkSections.filter { section in
-            section.parentSectionId.map { !collapsedNetworkSectionIds.contains($0) } ?? true
+            if usesTokenLens { return section.kind == .detected }
+            return section.parentSectionId.map { !collapsedNetworkSectionIds.contains($0) } ?? true
         } ?? []
     }
 
@@ -39,11 +60,13 @@ final class ChainAssetListViewController:
         bannersViewController: UIViewController?,
         output: ChainAssetListViewOutput,
         keyboardAdoptable: Bool,
-        localizationManager: LocalizationManagerProtocol?
+        localizationManager: LocalizationManagerProtocol?,
+        collapseStore: PortfolioCollapseStore = PortfolioCollapseStore()
     ) {
         self.bannersViewController = bannersViewController
         self.keyboardAdoptable = keyboardAdoptable
         self.output = output
+        self.collapseStore = collapseStore
         super.init(nibName: nil, bundle: nil)
         self.localizationManager = localizationManager
     }
@@ -65,6 +88,7 @@ final class ChainAssetListViewController:
         configureTableView()
         setupEmbededViews()
         bindActions()
+        applyLocalization()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -93,6 +117,7 @@ final class ChainAssetListViewController:
 private extension ChainAssetListViewController {
     func configureTableView() {
         rootView.tableView.registerClassForCell(ChainAccountBalanceTableCell.self)
+        rootView.tableView.registerClassForCell(TokenGroupBalanceTableCell.self)
         rootView.tableView.register(
             AssetNetworkHeaderView.self,
             forHeaderFooterViewReuseIdentifier: AssetNetworkHeaderView.reuseId
@@ -116,10 +141,17 @@ private extension ChainAssetListViewController {
     }
 
     func cellViewModel(for indexPath: IndexPath) -> ChainAccountBalanceCellViewModel? {
-        if let section = visibleNetworkSections[safe: indexPath.section] {
+        switch tokenRow(at: indexPath) {
+        case let .asset(key): return viewModel?.tokenChildCells[key]
+        case let .token(row) where row.model.isSingleNetwork:
+            return row.model.children.first.flatMap { viewModel?.tokenChildCells[$0.chainAsset.assetKey] }
+        case .token, .zeroChildren: return nil
+        case nil: break
+        }
+        if let section = visibleNetworkSections[safe: indexPath.section - tokenSectionCount] {
             return section.rows[safe: indexPath.row]
         }
-
+        if usesTokenLens { return nil }
         return viewModel?.displayState.rows[safe: indexPath.row]
     }
 
@@ -135,6 +167,7 @@ private extension ChainAssetListViewController {
     }
 
     func bindActions() {
+        rootView.lensControl.addTarget(self, action: #selector(didChangeLens), for: .valueChanged)
         rootView.exclusionsView.onTapHiddenAssets = { [weak self] in
             self?.output.didTapHiddenAssetsNotIncluded()
         }
@@ -172,6 +205,37 @@ private extension ChainAssetListViewController {
         output.didPullToRefresh()
         rootView.tableView.refreshControl?.endRefreshing()
     }
+
+    @objc func didChangeLens() {
+        guard let walletId = presentationWalletId else { return }
+        let lens: PortfolioLens = rootView.lensControl.selectedSegmentIndex == 0 ? .token : .network
+        collapseStore.setLens(lens, walletId: walletId)
+        output.didSelectLens(lens, walletId: walletId)
+    }
+
+    func activateTokenRow(at indexPath: IndexPath) {
+        guard let row = tokenRow(at: indexPath), let walletId = presentationWalletId else { return }
+        switch row {
+        case let .token(group) where !group.model.isSingleNetwork:
+            if expandedTokenIds.contains(group.model.id) { expandedTokenIds.remove(group.model.id) }
+            else { expandedTokenIds.insert(group.model.id) }
+            collapseStore.setIdentifiers(expandedTokenIds, walletId: walletId, kind: "token")
+        case let .zeroChildren(groupId, _):
+            if expandedZeroTokenIds.contains(groupId) { expandedZeroTokenIds.remove(groupId) }
+            else { expandedZeroTokenIds.insert(groupId) }
+            collapseStore.setIdentifiers(expandedZeroTokenIds, walletId: walletId, kind: "token-zero")
+        default:
+            if let cell = cellViewModel(for: indexPath) { output.didSelectViewModel(cell) }
+            return
+        }
+        // Preserve identities atomically during asynchronous balance/wallet updates.
+        // This also supplies the Reduce Motion path without row movement.
+        rootView.tableView.reloadData()
+    }
+
+    func tokenAction(_ action: SwipableCellButtonType, row: TokenGroupRowViewModel, walletId: String) {
+        output.didTapTokenAction(actionType: action, groupId: row.model.id, walletId: walletId)
+    }
 }
 
 // MARK: - ChainAssetListViewInput
@@ -185,11 +249,15 @@ extension ChainAssetListViewController: ChainAssetListViewInput {
     }
 
     func didReceive(viewModel: ChainAssetListViewModel) {
+        presentationRevision = UUID()
         self.viewModel = viewModel
         if let walletId = viewModel.walletId {
             if presentationWalletId != walletId {
                 presentationWalletId = walletId
                 collapsedNetworkSectionIds = collapseStore.identifiers(walletId: walletId, kind: "network")
+                expandedTokenIds = collapseStore.identifiers(walletId: walletId, kind: "token")
+                expandedZeroTokenIds = collapseStore.identifiers(walletId: walletId, kind: "token-zero")
+                zeroTokensExpanded = collapseStore.identifiers(walletId: walletId, kind: "summary-expanded").contains("zero-tokens")
             }
             let expanded = collapseStore.identifiers(walletId: walletId, kind: "summary-expanded")
             for section in viewModel.networkSections where section.kind != .assets {
@@ -197,6 +265,8 @@ extension ChainAssetListViewController: ChainAssetListViewInput {
                 else { collapsedNetworkSectionIds.insert(section.id) }
             }
         }
+        rootView.lensControl.selectedSegmentIndex = viewModel.lens == .token ? 0 : 1
+        rootView.customOrderLabel.isHidden = !viewModel.usesCustomOrder
         rootView.setFooterButtonTitle(for: viewModel.displayState)
         rootView.footerButton.isHidden = viewModel.displayState.isSearch
         rootView.bannersView?.isHidden = viewModel.displayState.isSearch
@@ -221,13 +291,13 @@ extension ChainAssetListViewController: ChainAssetListViewInput {
                 })
             }
         case .chainHasNetworkIssue, .chainHasAccountIssue, .allIsHidden:
-            rootView.removeHeaderView()
+            rootView.setHeaderView()
             rootView.removeFooterView()
             rootView.tableView.reloadData()
         case .search:
             let isEmpty = viewModel.displayState.rows.isEmpty
             isEmpty ? rootView.removeFooterView() : rootView.setFooterView()
-            isEmpty ? rootView.removeHeaderView() : rootView.setHeaderView()
+            rootView.setHeaderView()
             rootView.tableView.reloadData()
         }
         reloadEmptyState(animated: false)
@@ -247,6 +317,10 @@ extension ChainAssetListViewController: SwipableTableViewCellDelegate {
         guard let indexPath = indexPath else {
             return
         }
+        if case let .token(row) = tokenRow(at: indexPath), let walletId = presentationWalletId {
+            tokenAction(actionType, row: row, walletId: walletId)
+            return
+        }
         if let viewModelForAction = cellViewModel(for: indexPath) {
             output.didTapAction(actionType: actionType, viewModel: viewModelForAction)
         }
@@ -257,6 +331,10 @@ extension ChainAssetListViewController: SwipableTableViewCellDelegate {
 
 extension ChainAssetListViewController: UITableViewDelegate {
     func tableView(_: UITableView, didSelectRowAt indexPath: IndexPath) {
+        if tokenRow(at: indexPath) != nil {
+            activateTokenRow(at: indexPath)
+            return
+        }
         guard let viewModel = cellViewModel(for: indexPath) else { return }
 
         output.didSelectViewModel(viewModel)
@@ -275,11 +353,12 @@ extension ChainAssetListViewController: UITableViewDelegate {
 
 extension ChainAssetListViewController: UITableViewDataSource {
     func numberOfSections(in _: UITableView) -> Int {
-        max(visibleNetworkSections.count, 1)
+        max(tokenSectionCount + visibleNetworkSections.count, 1)
     }
 
     func tableView(_: UITableView, numberOfRowsInSection section: Int) -> Int {
-        guard let networkSection = visibleNetworkSections[safe: section] else {
+        if section < tokenSectionCount { return tokenRows(in: section).count }
+        guard let networkSection = visibleNetworkSections[safe: section - tokenSectionCount] else {
             return viewModel?.displayState.rows.count ?? .zero
         }
 
@@ -287,27 +366,72 @@ extension ChainAssetListViewController: UITableViewDataSource {
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if case let .token(row) = tokenRow(at: indexPath),
+           let cell = tableView.dequeueReusableCellWithType(TokenGroupBalanceTableCell.self),
+           let walletId = presentationWalletId {
+            cell.delegate = self
+            cell.bind(row, expanded: expandedTokenIds.contains(row.model.id), locale: locale)
+            let revision = presentationRevision
+            cell.onActivate = { [weak self] in
+                guard let self, self.presentationRevision == revision else { return }
+                self.activateTokenRow(at: indexPath)
+            }
+            cell.onAction = { [weak self] action in
+                guard let self, self.presentationRevision == revision else { return }
+                self.tokenAction(action, row: row, walletId: walletId)
+            }
+            return cell
+        }
+        if case let .zeroChildren(groupId, count) = tokenRow(at: indexPath) {
+            let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+            cell.backgroundColor = .clear
+            cell.textLabel?.text = String(format: PortfolioStrings.text("portfolio.zero_networks", locale: locale), count)
+            cell.textLabel?.font = .p2Paragraph
+            cell.textLabel?.textColor = UIColor(named: "fwTextSecondary")
+            cell.textLabel?.numberOfLines = 0
+            cell.textLabel?.adjustsFontForContentSizeCategory = true
+            cell.accessibilityTraits = .button
+            cell.accessibilityValue = PortfolioStrings.text(expandedZeroTokenIds.contains(groupId) ? "ux.expanded" : "ux.collapsed", locale: locale)
+            cell.accessoryType = .disclosureIndicator
+            return cell
+        }
         guard let cell = tableView.dequeueReusableCellWithType(ChainAccountBalanceTableCell.self) else {
             return UITableViewCell()
         }
         cell.delegate = self
-        if let viewModel = cellViewModel(for: indexPath) { cell.bind(to: viewModel) }
+        if let viewModel = cellViewModel(for: indexPath) { cell.bind(to: viewModel, showsNetwork: usesTokenLens) }
         return cell
     }
 }
 
 private extension ChainAssetListViewController {
     func networkSection(at index: Int) -> AssetNetworkSectionViewModel? {
-        visibleNetworkSections[safe: index]
+        visibleNetworkSections[safe: index - tokenSectionCount]
     }
 }
 
 extension ChainAssetListViewController {
     func tableView(_: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
-        networkSection(at: section) == nil ? .leastNormalMagnitude : UITableView.automaticDimension
+        if usesTokenLens, section == 1, tokenSectionCount == 2 { return UITableView.automaticDimension }
+        return networkSection(at: section) == nil ? .leastNormalMagnitude : UITableView.automaticDimension
     }
 
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        if usesTokenLens, section == 1, tokenSectionCount == 2,
+           let header = tableView.dequeueReusableHeaderFooterView(withIdentifier: AssetNetworkHeaderView.reuseId) as? AssetNetworkHeaderView {
+            let key = viewModel?.isWalletEmpty == true ? "portfolio.popular_tokens" : "portfolio.zero_tokens"
+            header.bind(title: String(format: PortfolioStrings.text(key, locale: locale), viewModel?.zeroTokenRows.count ?? 0), collapsed: !zeroTokensExpanded, locale: locale)
+            let revision = presentationRevision
+            header.onTap = { [weak self] in
+                guard let self, self.presentationRevision == revision, let walletId = self.presentationWalletId else { return }
+                self.zeroTokensExpanded.toggle()
+                var expanded = self.collapseStore.identifiers(walletId: walletId, kind: "summary-expanded")
+                if self.zeroTokensExpanded { expanded.insert("zero-tokens") } else { expanded.remove("zero-tokens") }
+                self.collapseStore.setIdentifiers(expanded, walletId: walletId, kind: "summary-expanded")
+                tableView.reloadData()
+            }
+            return header
+        }
         guard
             let sectionModel = networkSection(at: section),
             let header = tableView.dequeueReusableHeaderFooterView(
@@ -468,6 +592,15 @@ final class AssetNetworkHeaderView: UITableViewHeaderFooterView {
         return onTap != nil
     }
 
+    func bind(title: String, collapsed: Bool, locale: Locale) {
+        titleLabel.text = title
+        detailLabel.isHidden = true
+        subtotalLabel.isHidden = true
+        chevronView.image = UIImage(systemName: collapsed ? "chevron.down" : "chevron.up")
+        accessibilityLabel = title
+        accessibilityValue = PortfolioStrings.text(collapsed ? "ux.collapsed" : "ux.expanded", locale: locale)
+    }
+
     @objc private func didTap() {
         onTap?()
     }
@@ -501,6 +634,7 @@ extension ChainAssetListViewController: EmptyStateDataSource {
 extension ChainAssetListViewController: EmptyStateDelegate {
     var shouldDisplayEmptyState: Bool {
         guard let viewModel = viewModel else { return false }
+        if usesTokenLens, !viewModel.tokenRows.isEmpty || !viewModel.zeroTokenRows.isEmpty || !visibleNetworkSections.isEmpty { return false }
         return viewModel.displayState.rows.isEmpty
     }
 }

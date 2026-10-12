@@ -9,6 +9,103 @@ import XCTest
 @testable import fearless
 
 final class ChainAssetListTests: XCTestCase {
+    @MainActor
+    func testGroupReceiveAlwaysChoosesExactNetworkAndRunsAfterDismissalOnce() throws {
+        let (presenter, view, router, _, wallet) = try tokenPresenter(fundedCount: 1)
+        let row = try XCTUnwrap(view.models.last?.tokenRows.first)
+        presenter.didTapTokenAction(actionType: .receive, groupId: row.model.id, walletId: wallet.metaId)
+        let sheet = try XCTUnwrap(router.presentedSetupViewModels.last)
+        XCTAssertEqual(sheet.actions.count, 3)
+        let selected = row.model.allChildren[1]
+        XCTAssertEqual(sheet.actions[1].title, selected.chainAsset.asset.symbolUppercased + " · " + selected.networkName)
+        sheet.actions[1].handler?()
+        XCTAssertTrue(router.receivedAssets.isEmpty)
+        sheet.dismissCompletion?()
+        sheet.dismissCompletion?()
+        XCTAssertEqual(router.receivedAssets, [selected.chainAsset.assetKey])
+    }
+
+    @MainActor
+    func testGroupSendShortcutsOnlySingleTransferableMember() throws {
+        let (presenter, view, router, _, wallet) = try tokenPresenter(fundedCount: 1)
+        let row = try XCTUnwrap(view.models.last?.tokenRows.first)
+        presenter.didTapTokenAction(actionType: .send, groupId: row.model.id, walletId: wallet.metaId)
+        XCTAssertTrue(router.presentedSetupViewModels.isEmpty)
+        XCTAssertEqual(router.sentAssets, [row.model.children[0].chainAsset.assetKey])
+        let (multiple, manyView, manyRouter, _, manyWallet) = try tokenPresenter(fundedCount: 2)
+        let many = try XCTUnwrap(manyView.models.last?.tokenRows.first)
+        multiple.didTapTokenAction(actionType: .send, groupId: many.model.id, walletId: manyWallet.metaId)
+        let picker = try XCTUnwrap(manyRouter.presentedSetupViewModels.last)
+        XCTAssertEqual(picker.actions.count, 2)
+        XCTAssertTrue(manyRouter.sentAssets.isEmpty)
+        picker.actions[0].handler?()
+        picker.dismissCompletion?()
+        XCTAssertEqual(manyRouter.sentAssets, [many.model.children[0].chainAsset.assetKey])
+    }
+
+    @MainActor
+    func testGroupHideConfirmsListedVisibleMembersAndDoesNotHideZeroChildren() throws {
+        let (presenter, view, router, interactor, wallet) = try tokenPresenter(fundedCount: 2)
+        let row = try XCTUnwrap(view.models.last?.tokenRows.first)
+        presenter.didTapTokenAction(actionType: .hide, groupId: row.model.id, walletId: wallet.metaId)
+        let sheet = try XCTUnwrap(router.presentedSetupViewModels.last)
+        XCTAssertEqual(sheet.message, row.model.children.map { $0.chainAsset.asset.symbolUppercased + " · " + $0.networkName }.joined(separator: "\n"))
+        XCTAssertTrue(interactor.hiddenAssets.isEmpty)
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        XCTAssertEqual(Set(interactor.hiddenAssets), Set(row.model.children.map { $0.chainAsset.assetKey }))
+        XCTAssertFalse(interactor.hiddenAssets.contains(row.model.zeroChildren[0].chainAsset.assetKey))
+    }
+
+    @MainActor
+    func testGroupPickerCannotActAfterWalletChangesAwayAndBack() throws {
+        let (presenter, view, router, _, wallet) = try tokenPresenter(fundedCount: 1)
+        let row = try XCTUnwrap(view.models.last?.tokenRows.first)
+        presenter.didTapTokenAction(actionType: .receive, groupId: row.model.id, walletId: wallet.metaId)
+        let sheet = try XCTUnwrap(router.presentedSetupViewModels.last)
+        presenter.handleWalletChanged(wallet: AccountGenerator.generateMetaAccount())
+        presenter.handleWalletChanged(wallet: wallet)
+        presenter.didReceiveChainAssets(result: .success(row.model.allChildren.map(\.chainAsset)))
+        presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 1_000_000)), for: row.model.children[0].chainAsset)
+        drainPortfolioDeliveries()
+        XCTAssertEqual(view.models.last?.walletId, wallet.metaId)
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        XCTAssertTrue(router.receivedAssets.isEmpty)
+    }
+
+    @MainActor
+    func testPresenterLensChangeRequiresSelectedWallet() throws {
+        let (presenter, view, _, _, wallet) = try tokenPresenter(fundedCount: 1)
+        defer { UserDefaults.standard.removeObject(forKey: "portfolio.lens:\(wallet.metaId)") }
+        presenter.didSelectLens(.network, walletId: "another-wallet")
+        drainPortfolioDeliveries()
+        XCTAssertEqual(view.models.last?.lens, .token)
+        presenter.didSelectLens(.network, walletId: wallet.metaId)
+        drainPortfolioDeliveries()
+        XCTAssertEqual(view.models.last?.lens, .network)
+        XCTAssertEqual(PortfolioCollapseStore().lens(walletId: wallet.metaId), .network)
+    }
+
+    @MainActor
+    private func tokenPresenter(fundedCount: Int) throws -> (ChainAssetListPresenter, PortfolioViewSpy, ChainAssetListRouterSpy, ChainAssetListInteractorInputSpy, MetaAccountModel) {
+        let assets = try SendNetworkFixture.assets().filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }.sorted { $0.chain.name < $1.chain.name }
+        let wallet = AccountGenerator.generateMetaAccount()
+        let interactor = ChainAssetListInteractorInputSpy(), router = ChainAssetListRouterSpy(), view = PortfolioViewSpy()
+        let presenter = ChainAssetListPresenter(interactor: interactor, router: router, localizationManager: LocalizationManager.shared, wallet: wallet, viewModelFactory: makeFactory())
+        presenter.didLoad(view: view)
+        presenter.didReceiveChainAssets(result: .success(assets))
+        assets.prefix(fundedCount).forEach { presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 1_000_000)), for: $0) }
+        drainPortfolioDeliveries()
+        return (presenter, view, router, interactor, wallet)
+    }
+
+    private func drainPortfolioDeliveries() {
+        let drained = expectation(description: "portfolio deliveries")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 2)
+    }
+
     func testQueuedPortfolioViewCannotReturnAfterSwitchAwayAndBack() {
         let wallet = AccountGenerator.generateMetaAccount()
         let other = AccountGenerator.generateMetaAccount()
@@ -2459,6 +2556,7 @@ private enum StoredSeedAdoptionTestError: Error, Equatable {
 private final class ChainAssetListInteractorInputSpy: ChainAssetListInteractorInput {
     var shouldRunManageAssetAnimate = false
     private(set) var storedSeedAdoptionCalls = 0
+    private(set) var hiddenAssets: [AssetKey] = []
 
     func setup(with _: ChainAssetListInteractorOutput) {}
 
@@ -2478,7 +2576,7 @@ private final class ChainAssetListInteractorInputSpy: ChainAssetListInteractorIn
         completion([])
     }
 
-    func hideChainAsset(_: ChainAsset) {}
+    func hideChainAsset(_ asset: ChainAsset) { hiddenAssets.append(asset.assetKey) }
     func showChainAsset(_: ChainAsset) {}
     func retryConnection(for _: ChainModel.Id) {}
 
@@ -2488,6 +2586,8 @@ private final class ChainAssetListInteractorInputSpy: ChainAssetListInteractorIn
 }
 
 private final class ChainAssetListRouterSpy: ChainAssetListRouterInput {
+    private(set) var sentAssets: [AssetKey] = []
+    private(set) var receivedAssets: [AssetKey] = []
     private(set) var presentedSetupViewModels: [SheetAlertPresentableViewModel] = []
     private(set) var createdChainModels: [UniqueChainModel] = []
     private(set) var importedChainModels: [UniqueChainModel] = []
@@ -2521,15 +2621,15 @@ private final class ChainAssetListRouterSpy: ChainAssetListRouterInput {
 
     func showSendFlow(
         from _: ControllerBackedProtocol?,
-        chainAsset _: ChainAsset,
+        chainAsset: ChainAsset,
         wallet _: MetaAccountModel
-    ) {}
+    ) { sentAssets.append(chainAsset.assetKey) }
 
     func showReceiveFlow(
         from _: ControllerBackedProtocol?,
-        chainAsset _: ChainAsset,
+        chainAsset: ChainAsset,
         wallet _: MetaAccountModel
-    ) {}
+    ) { receivedAssets.append(chainAsset.assetKey) }
 
     func presentAccountOptions(
         from _: ControllerBackedProtocol?,

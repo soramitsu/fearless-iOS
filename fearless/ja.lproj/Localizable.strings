@@ -1360,3 +1360,16 @@
 "send.network.unavailable" = "このトークンは %@ では利用できません。";
 "send.confirm.test_tokens_no_value" = "テストトークンに価値はありません";
 "portfolio.zero_networks" = "%d ネットワーク・残高なし";
+
+"portfolio.lens.tokens" = "トークン";
+"portfolio.lens.networks" = "ネットワーク";
+"portfolio.network_count" = "%dネットワーク";
+"portfolio.price_unavailable" = "価格を取得できません";
+"portfolio.partial_value" = "価格未取得のネットワーク：%d";
+"portfolio.custom_order" = "カスタム順序";
+"portfolio.popular_tokens" = "人気のトークン · %d";
+"portfolio.zero_tokens" = "残高なし · %dトークン";
+"portfolio.expand" = "展開";
+"portfolio.collapse" = "折りたたむ";
+"portfolio.hide_group" = "%@を非表示にしますか？";
+"portfolio.choose_network" = "ネットワークを選択";

@@ -12,7 +12,34 @@ final class ChainAssetListViewLayout: UIView {
         )
     }
 
-    var locale: Locale?
+    var locale: Locale? {
+        didSet {
+            let locale = locale ?? .current
+            lensControl.setTitle(PortfolioStrings.text("portfolio.lens.tokens", locale: locale), forSegmentAt: 0)
+            lensControl.setTitle(PortfolioStrings.text("portfolio.lens.networks", locale: locale), forSegmentAt: 1)
+            customOrderLabel.text = PortfolioStrings.text("portfolio.custom_order", locale: locale)
+        }
+    }
+
+    // UIKit supplies selected-state semantics, keyboard control and VoiceOver for both segments.
+    let lensControl: UISegmentedControl = {
+        let control = UISegmentedControl(items: ["", ""])
+        control.selectedSegmentIndex = 0
+        control.selectedSegmentTintColor = UIColor(named: "fwSurfaceRaised2")
+        control.backgroundColor = UIColor(named: "fwSurfaceGlass")
+        control.setTitleTextAttributes([.foregroundColor: UIColor(named: "fwTextPrimary") ?? .white], for: .normal)
+        return control
+    }()
+
+    let customOrderLabel: UILabel = {
+        let label = UILabel()
+        label.font = .p2Paragraph
+        label.textColor = UIColor(named: "fwTextSecondary")
+        label.numberOfLines = 0
+        label.adjustsFontForContentSizeCategory = true
+        label.isHidden = true
+        return label
+    }()
 
     enum ViewState {
         case normal
@@ -203,6 +230,15 @@ final class ChainAssetListViewLayout: UIView {
     }
 
     private func setupLayout() {
+        headerViewContainer.addArrangedSubview(lensControl)
+        headerViewContainer.addArrangedSubview(customOrderLabel)
+        lensControl.snp.makeConstraints { make in
+            make.width.equalToSuperview().inset(UIConstants.bigOffset)
+            make.height.greaterThanOrEqualTo(44)
+        }
+        customOrderLabel.snp.makeConstraints { make in
+            make.width.equalToSuperview().inset(UIConstants.bigOffset)
+        }
         headerViewContainer.addArrangedSubview(hiddenFundsNoticeView)
         hiddenFundsNoticeView.snp.makeConstraints { make in
             make.width.equalToSuperview().inset(UIConstants.bigOffset)

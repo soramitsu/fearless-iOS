@@ -1373,3 +1373,16 @@ belongs to the right network";
 "send.network.unavailable" = "This token isn't available on %@.";
 "send.confirm.test_tokens_no_value" = "Test tokens have no value";
 "portfolio.zero_networks" = "%d networks · no balance";
+
+"portfolio.lens.tokens" = "Tokens";
+"portfolio.lens.networks" = "Networks";
+"portfolio.network_count" = "%d networks";
+"portfolio.price_unavailable" = "Price unavailable";
+"portfolio.partial_value" = "%d networks without a price";
+"portfolio.custom_order" = "Custom order";
+"portfolio.popular_tokens" = "Popular tokens · %d";
+"portfolio.zero_tokens" = "No balance · %d tokens";
+"portfolio.expand" = "Expand";
+"portfolio.collapse" = "Collapse";
+"portfolio.hide_group" = "Hide %@?";
+"portfolio.choose_network" = "Choose a network";
