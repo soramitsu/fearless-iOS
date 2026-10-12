@@ -1,0 +1,98 @@
+{
+  "recordedAt": "2026-10-12T15:32:49.063960+00:00",
+  "status": "Accepted scoped PIN layout and callback checkpoint; overall iOS audit remains active.",
+  "integratedMerge": "b1dd808e673c079e8f2cf567c8f4565fd4be0f1b",
+  "sourceCommit": "eaa6bfe237988d323f86d1938c1e98674911bfd8",
+  "manifest": "docs/pin-accessibility-validation.json",
+  "manifestSha256": "efc3a6c451de740007a7c09c249d5717026205d33d1eeb168014abf9dbda7e97",
+  "verification": {
+    "sourcePins": 90,
+    "evidencePins": 1249,
+    "readOnlyDependencyPins": 6,
+    "mismatches": [],
+    "changedNonDocumentationFilesCovered": true
+  },
+  "sourceReview": "Reviewed the final production diff: existing nib PIN/input delegates are retained while labels/keypad/Cancel move into a safe-area scroll stack. Dynamic Type, Bold Text and locale updates remeasure fonts without replacing the PIN control. No presenter, key storage or authentication code changed. Final tests cover native hit targets, input/backspace/mismatch/cancel/biometric callbacks, non-cancellable factory mode and live trait/locale changes.",
+  "nativeRuns": [
+    {
+      "name": "pin-accessibility-27-v3",
+      "sourceCommit": "eaa6bfe237988d323f86d1938c1e98674911bfd8",
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0,
+      "pngCount": 199,
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      },
+      "command": "build/reports/ios-ux8/pin-accessibility-27-v3-command.json",
+      "summary": "build/reports/ios-ux8/pin-accessibility-27-v3-summary.json",
+      "log": "build/reports/ios-ux8/pin-accessibility-27-v3.log",
+      "resultBundle": "build/reports/ios-ux8/pin-accessibility-27-v3.xcresult"
+    },
+    {
+      "name": "pin-accessibility-18-v3",
+      "sourceCommit": "eaa6bfe237988d323f86d1938c1e98674911bfd8",
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0,
+      "pngCount": 199,
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "7642F6B8-B54A-41DB-B5B1-B4ADA4B46CC7",
+        "deviceName": "Fearless-I1-Codex-18.1",
+        "modelName": "iPhone 16",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      },
+      "command": "build/reports/ios-ux8/pin-accessibility-18-v3-command.json",
+      "summary": "build/reports/ios-ux8/pin-accessibility-18-v3-summary.json",
+      "log": "build/reports/ios-ux8/pin-accessibility-18-v3.log",
+      "resultBundle": "build/reports/ios-ux8/pin-accessibility-18-v3.xcresult"
+    }
+  ],
+  "rawCapturesReviewed": [
+    {
+      "path": "build/reports/ios-ux8/pin-accessibility-18-v3-attachments/7D4F571A-B4C8-4DCE-897E-1E1C61712C42.png",
+      "sha256": "98b0b6046f4e8057d6993fc91c4209f799fb407f21bd9f1096d68d84dd7f96de",
+      "name": "pin-accessibility-320x568-ja-AX5-confirm_0_7BCC91A5-FCDE-4B05-83A0-FAEDFD598979.png",
+      "test": "PinContinuityTests/testCreateConfirmationBackspaceAndMismatchKeepExistingInputFlow()",
+      "observation": "iOS 18.1 Japanese AX5 confirmation: full heading and instruction remain separated; Back is visible; remaining keypad is reachable by scrolling."
+    },
+    {
+      "path": "build/reports/ios-ux8/pin-accessibility-27-v3-attachments/EC31147E-4F9F-4FD9-A55F-BBC8E596F480.png",
+      "sha256": "c9bc2ef986f4e1a6e0a686ceec04ca42ffbf88aa4fa1c2ffdfd3684ce635d76f",
+      "name": "pin-accessibility-320x568-ja-AX5-confirm_0_9BD54B0E-9A32-421F-BFD9-A7EF1DFEDC41.png",
+      "test": "PinContinuityTests/testCreateConfirmationBackspaceAndMismatchKeepExistingInputFlow()",
+      "observation": "iOS 27 Japanese AX5 confirmation: visible Back and separated full text; keypad continues below viewport."
+    },
+    {
+      "path": "build/reports/ios-ux8/pin-accessibility-18-v3-attachments/44CC5CDD-40FC-43EC-8DA6-36431BA7ECF3.png",
+      "sha256": "af5d6bf1687e32c9a765696af252f66752a6ea68e02e88b11933cb5902c73c76",
+      "name": "pin-accessibility-320x568-en-AX5-live-bold-bottom_0_2C0D0C7E-73F7-4CD7-A656-4F7E41195BF9.png",
+      "test": "PinContinuityTests/testLiveBoldTextKeepsMaximumTypeKeypadAndHeadingsReachable()",
+      "observation": "iOS 18.1 Bold Text AX5 bottom: all digit rows, zero and backspace are visible in the scrolled viewport."
+    },
+    {
+      "path": "build/reports/ios-ux8/pin-accessibility-27-v3-attachments/21FF85AD-CEC5-4952-B4F7-F872A8F8CF04.png",
+      "sha256": "e20111895a527dada0d771fd3a2b10e8570e52899f4640087216201edba0690b",
+      "name": "pin-accessibility-320x568-pt-PT-UICTContentSizeCategoryAccessibilityXXXL-mode0-change-cancelfalse-top_0_FAFDD0EC-E5C2-49C1-9DB3-0A4BE0176CB3.png",
+      "test": "PinContinuityTests/testProductionPinModesFitAllLocalesAtNormalAndMaximumType()",
+      "observation": "iOS 27 Portuguese AX5 change PIN: complete multiline heading and instruction fit the content width without overlap."
+    }
+  ],
+  "limitations": [
+    "Hit testing plus UIControl.sendActions is not a physical-touch or VoiceOver acceptance test. No claim of full I-A6 accessibility acceptance.",
+    "Public fixture presenters isolate presentation and callbacks; this does not requalify real biometric hardware, Keychain/PIN storage, lockout, launch/unlock navigation or full IK-10 continuity.",
+    "The SDK unsecuredInput compatibility mode has four fields; production create/secured paths have six. SDK completion behavior is unchanged.",
+    "No complete every-Sora-screen sweep. Historical inventory has 31 raw-name references and 234 direct Swift role-consumer files/728 lines; production reachability/complete before-after coverage remains open.",
+    "Existing onboarding English fixed headline and other Phase-0 gates remain open. Indonesian change-PIN heading still reads Masukkan PIN (Enter PIN); localization correction is separate.",
+    "Logs preserve UIKit compact-host appearance/deprecated statusBarStyle warnings. Broad app suite, release builds and overall release approval remain separate gates."
+  ]
+}
