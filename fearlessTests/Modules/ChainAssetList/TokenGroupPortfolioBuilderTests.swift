@@ -28,7 +28,7 @@ final class TokenGroupPortfolioBuilderTests: XCTestCase {
 
     func testUnverifiedSameSymbolNeverJoinsGroup() throws {
         let assets = try usdt()
-        let fake = ChainAsset(chain: assets[0].chain, asset: AssetModel(id: "impostor", name: "Tether", symbol: "USDT", precision: 6))
+        let fake = ChainAsset(chain: assets[0].chain, asset: AssetModel(id: "impostor", name: "Tether", symbol: "USDT", precision: 6, isUtility: false, isNative: false))
         let candidates = [child(assets[0], amount: 1), child(assets[1], amount: 2), child(fake, amount: 50, role: .unverified, placement: .detected)]
         XCTAssertEqual(build(candidates).count, 1)
         XCTAssertEqual(build(candidates).first?.amount, 3)
@@ -71,7 +71,7 @@ final class TokenGroupPortfolioBuilderTests: XCTestCase {
 
     func testLegacyAssetKeysOrderUsesFirstMemberAndIgnoresDuplicateKeys() throws {
         let assets = try usdt()
-        let other = ChainAsset(chain: assets[0].chain, asset: AssetModel(id: "other", name: "Other", symbol: "OTH", precision: 6))
+        let other = ChainAsset(chain: assets[0].chain, asset: AssetModel(id: "other", name: "Other", symbol: "OTH", precision: 6, isUtility: false, isNative: false))
         let wallet = AccountGenerator.generateMetaAccount()
         let account = try XCTUnwrap(wallet.fetch(for: other.chain.accountRequest()))
         let key = other.uniqueKey(accountId: account.accountId)

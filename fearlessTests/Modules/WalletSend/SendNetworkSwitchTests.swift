@@ -40,7 +40,7 @@ final class SendNetworkSwitchTests: XCTestCase {
     func testSwitchCandidatesUseApprovedIdentitiesOnly() throws {
         let assets = try SendNetworkFixture.assets()
         let source = try XCTUnwrap(assets.first { $0.chain.name == "Ethereum" && $0.asset.symbol.lowercased() == "usdt" })
-        let impostor = ChainAsset(chain: source.chain, asset: AssetModel(id: "impostor", name: "Tether", symbol: "USDT", precision: 6))
+        let impostor = ChainAsset(chain: source.chain, asset: AssetModel(id: "impostor", name: "Tether", symbol: "USDT", precision: 6, isUtility: false, isNative: false))
         let members = SendNetworkSelection.members(for: source, among: assets + [impostor])
         XCTAssertEqual(members.count, 3)
         XCTAssertTrue(members.allSatisfy { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" })
@@ -52,7 +52,7 @@ final class SendNetworkSwitchTests: XCTestCase {
         let members = assets.filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }
         let source = try XCTUnwrap(members.first)
         let target = try XCTUnwrap(members.last)
-        target.chain.assets.insert(AssetModel(id: "fake-usdt", name: "Tether", symbol: target.asset.symbol, precision: target.asset.precision))
+        target.chain.assets.insert(AssetModel(id: "fake-usdt", name: "Tether", symbol: target.asset.symbol, precision: target.asset.precision, isUtility: false, isNative: false))
         XCTAssertEqual(SendNetworkSelection.member(for: source, on: target.chain)?.assetKey, target.assetKey)
     }
 

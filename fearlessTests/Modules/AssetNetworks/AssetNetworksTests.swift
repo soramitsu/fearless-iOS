@@ -6,7 +6,7 @@ final class AssetNetworksTests: XCTestCase {
     func testNetworksListUsesCanonicalGroupNotSymbol() throws {
         let assets = try SendNetworkFixture.assets()
         let source = try XCTUnwrap(assets.first { $0.chain.name == "Ethereum" && $0.asset.symbol.lowercased() == "usdt" })
-        let impostor = ChainAsset(chain: source.chain, asset: AssetModel(id: "impostor", name: "Tether", symbol: "xcUSDT", precision: 6))
+        let impostor = ChainAsset(chain: source.chain, asset: AssetModel(id: "impostor", name: "Tether", symbol: "xcUSDT", precision: 6, isUtility: false, isNative: false))
         let actual = AssetNetworksInteractor.availableAssets(for: source, among: assets + [impostor], wallet: AccountGenerator.generateMetaAccount())
         XCTAssertEqual(actual.count, 3)
         XCTAssertTrue(actual.allSatisfy { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" })
