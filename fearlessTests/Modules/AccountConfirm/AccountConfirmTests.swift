@@ -457,17 +457,28 @@ final class AccountConfirmPresentationTests: XCTestCase {
         }
         await activate(buttons[0], in: window, scroll: scroll)
         XCTAssertFalse(next.isEnabled)
+        let initialWordFont = try XCTUnwrap(buttons.first?.imageWithTitleView?.titleFont)
         if #available(iOS 17.0, *) { window.traitOverrides.legibilityWeight = .bold }
         await settle(window)
-        let expectedFont = UIFont.fw(
-            .phraseWord,
-            locale: localization.selectedLocale,
-            compatibleWith: window.traitCollection
-        )
+        let initialTraits = try XCTUnwrap(initialWordFont.fontDescriptor
+            .object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any])
+        let initialWeight = try XCTUnwrap(initialTraits[.weight] as? NSNumber).doubleValue
+        // iOS 18 resolves a later reference font differently from the font applied during trait change.
+        // Assert the visible Bold Text contract and its reversal, rather than that later font's name.
         for button in buttons {
-            XCTAssertEqual(button.imageWithTitleView?.titleFont?.fontName, expectedFont.fontName)
+            let font = try XCTUnwrap(button.imageWithTitleView?.titleFont)
+            let traits = try XCTUnwrap(font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any])
+            XCTAssertEqual(button.traitCollection.legibilityWeight, .bold)
+            XCTAssertGreaterThan(try XCTUnwrap(traits[.weight] as? NSNumber).doubleValue, initialWeight)
+            XCTAssertEqual(font.pointSize, initialWordFont.pointSize, accuracy: 0.1)
         }
+        assertWordLayout(buttons)
         capture(window, name: "live-ja-AX5-bold-after-deselect")
+        if #available(iOS 17.0, *) { window.traitOverrides.legibilityWeight = .regular }
+        await settle(window)
+        for button in buttons { XCTAssertEqual(button.imageWithTitleView?.titleFont, initialWordFont) }
+        assertWordLayout(buttons)
+        capture(window, name: "live-ja-AX5-regular-restored")
         await activate(buttons[0], in: window, scroll: scroll)
         for button in buttons.dropFirst(2) { await activate(button, in: window, scroll: scroll) }
         XCTAssertTrue(next.isEnabled)
