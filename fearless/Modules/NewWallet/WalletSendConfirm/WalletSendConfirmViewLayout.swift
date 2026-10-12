@@ -344,9 +344,11 @@ final class SendConfirmNetworkView: UIView {
             $0.adjustsFontForContentSizeCategory = true
             $0.textColor = R.color.colorWhite()
         }
-        titleLabel.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .h5Title)
-        nameLabel.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .h5Title)
-        testnetLabel.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .p2Paragraph)
+        // These app styles already use UIFontMetrics. Scaling them again raises
+        // NSInvalidArgumentException on current UIKit.
+        titleLabel.font = .h5Title
+        nameLabel.font = .h5Title
+        testnetLabel.font = .p2Paragraph
         titleLabel.textColor = R.color.colorStrokeGray()
         isAccessibilityElement = true
     }
