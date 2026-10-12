@@ -3347,6 +3347,7 @@
 		CEB06F8DD5724418937B8213 /* FWWelcomeBackgroundView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8212 /* FWWelcomeBackgroundView.swift */; };
 		CEB06F8DD5724418937B8215 /* FWWelcomeActionButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8214 /* FWWelcomeActionButton.swift */; };
 		CEB06F8DD5724418937B8217 /* FWWelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8216 /* FWWelcomeView.swift */; };
+		AF508074650B4E7BB85E3B26 /* AccountConfirmAdaptiveLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AAC8F4B8B4C4B038290ED1C /* AccountConfirmAdaptiveLayout.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -6740,6 +6741,7 @@
 		CEB06F8DD5724418937B8212 /* FWWelcomeBackgroundView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Common/DesignSystem/FWWelcomeBackgroundView.swift; sourceTree = SOURCE_ROOT; };
 		CEB06F8DD5724418937B8214 /* FWWelcomeActionButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Common/DesignSystem/FWWelcomeActionButton.swift; sourceTree = SOURCE_ROOT; };
 		CEB06F8DD5724418937B8216 /* FWWelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Common/DesignSystem/FWWelcomeView.swift; sourceTree = SOURCE_ROOT; };
+		9AAC8F4B8B4C4B038290ED1C /* AccountConfirmAdaptiveLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountConfirmAdaptiveLayout.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -7568,6 +7570,7 @@
 				599FEDBD7E8B665F1A93BA70 /* AccountConfirmWireframe.swift */,
 				7306D50F278F6CC90DC88F27 /* AccountConfirmPresenter.swift */,
 				3E992CCDC1D581F7E9D3F1CA /* AccountConfirmInteractor.swift */,
+				9AAC8F4B8B4C4B038290ED1C /* AccountConfirmAdaptiveLayout.swift */,
 				A3104ABC4BECF08B0BA836AA /* AccountConfirmViewController.swift */,
 				FFF3E2C8682E9BCCB0A6872D /* AccountConfirmViewController.xib */,
 				A14CA4551FCC2EBD078E2242 /* AccountConfirmViewFactory.swift */,
@@ -18891,6 +18894,7 @@
 				FA62626E2AC2E35A005D3D95 /* WalletConnectProposalWalletsTableCell.swift in Sources */,
 				FAADC1B62926597400DA9903 /* ScanQRAssembly.swift in Sources */,
 				C67E780F27B3163B0053346B /* CheckPincodeProtocols.swift in Sources */,
+				AF508074650B4E7BB85E3B26 /* AccountConfirmAdaptiveLayout.swift in Sources */,
 				8D9BC9C36DC891CDD900A895 /* AccountConfirmViewController.swift in Sources */,
 				FA9A8F472A82005F008FA99F /* EthereumWalletRemoteSubscriptionService.swift in Sources */,
 				E14F809C3917EFA4B5388AC8 /* AccountConfirmViewFactory.swift in Sources */,
