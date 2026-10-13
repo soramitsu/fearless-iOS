@@ -1609,7 +1609,7 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         let operation = repository.fetchAllOperation(with: RepositoryFetchOptions(includesProperties: true, includesSubentities: true))
         f.queue.addOperations([operation], waitUntilFinished: false)
         await settle(f.queue)
-        return try operation.extractNoCancellableResultData()
+        return try XCTUnwrap(operation.result).get()
     }
 
     private func mutate(_ f: Fixture, change: @escaping (NSManagedObjectContext) throws -> Void) async throws {
@@ -1682,7 +1682,7 @@ final class BackupMarkerDurabilityTests: XCTestCase {
             let request = NSFetchRequest<CDMetaAccount>(entityName: "CDMetaAccount")
             request.predicate = NSPredicate(format: "metaId == %@", f.wallet.metaId)
             let row = try XCTUnwrap(context.fetch(request).first)
-            row.substrateAccountId = newer.substrateAccountId
+            row.substrateAccountId = newer.substrateAccountId?.toHex()
             row.substratePublicKey = newer.substratePublicKey
         }
         await succeedSettingsSave(f, startingAt: 0)
