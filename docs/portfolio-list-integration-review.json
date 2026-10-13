@@ -1,0 +1,68 @@
+{
+  "recordedAt": "2026-10-13T03:58:12.281529+00:00",
+  "status": "Scoped portfolio list checkpoint reviewed and integrated; overall readiness goal remains active.",
+  "mergeCommit": "74307c8278b460db70f5ece1950d67e89b5ed601",
+  "sourceCommit": "6dcd884ae4da3b3a97babcdfa409c4784e320941",
+  "editingSourceCommit": "7c80d79a8269aca9ef28ceb459cb589589bdd10c",
+  "buildDocsCommit": "5af2f7ab1c13cd8108e5f092088a73ee3b2059ad",
+  "manifest": {
+    "path": "docs/portfolio-list-presentation-validation.json",
+    "sha256": "0540e0fc889608f09a6e81eff903e9ece1b09c9f2aef39c62d9bcada3878fbe5"
+  },
+  "verification": {
+    "verifiedAt": "2026-10-13T03:57:16.449217+00:00",
+    "manifestSha256": "0540e0fc889608f09a6e81eff903e9ece1b09c9f2aef39c62d9bcada3878fbe5",
+    "sourceCommit": "6dcd884ae4da3b3a97babcdfa409c4784e320941",
+    "sourceCount": 281,
+    "dependencyCount": 25,
+    "evidenceCount": 4605,
+    "changedCount": 21,
+    "failures": []
+  },
+  "integrationNonDocumentationTreeMatchesTestedSource": true,
+  "terminalRuns": [
+    {
+      "name": "portfolio-list-layout-18-v8",
+      "passed": 54,
+      "failed": 0,
+      "exitCode": 0,
+      "pngCount": 177
+    },
+    {
+      "name": "portfolio-list-layout-27-v8",
+      "passed": 54,
+      "failed": 0,
+      "exitCode": 0,
+      "pngCount": 177
+    },
+    {
+      "name": "portfolio-list-rollback-18-v1",
+      "passed": 27,
+      "failed": 0,
+      "exitCode": 0,
+      "pngCount": 6
+    },
+    {
+      "name": "portfolio-list-rollback-27-v1",
+      "passed": 27,
+      "failed": 0,
+      "exitCode": 0,
+      "pngCount": 6
+    }
+  ],
+  "reviewScope": "Production/configuration/localization changes, regression fixture and final terminal evidence; four final raw native images across both runtimes/rollback, plus previously reviewed four preliminary rows and two fixed loading-bar captures. No remaining scoped blocker.",
+  "visualReview": [
+    "Final RU AX5 group retains complete fiat and readable wrapping with selected lens fill/rim.",
+    "Final JA AX5 child keeps amount-over-fiat as required for expanded child rows.",
+    "Final normal loading bars remain inside their card and align with numeric labels.",
+    "Compiled rollback retains Japanese status under Russian selection and narrow text wrapping; this is not accessibility acceptance."
+  ],
+  "limits": [
+    "Bounded original I-A6 portfolio-list slice only; complete hero/data definition/freshness, group counts/pricing semantics, stock discovery and asset/network ordering remain separately tracked.",
+    "Network asset cells still reuse child amount-over-fiat ordering; full generic fiat-first row specification, rounded child wells/effects/trace/icon treatment, all loading/empty/error states and funding picker redesign are not closed.",
+    "Synthetic image-free controller host is not complete WalletMainContainer composition or live wallet/network/account behavior. Physical VoiceOver/touch/swipe, contrast modes, Reduce Motion shimmer behavior, effects tiers and performance remain open.",
+    "Large text intentionally scrolls; adjacent content can crop at viewport edges and words can break if wider than320pt host. Numeric formatting/abbreviations and current global locale behavior outside opted-in paths remain unchanged.",
+    "ChainAssetList transitive consumers are not the31direct-font-reference inventory. Full I-A3/I-A6 coverage, remaining Manage/Send/Receive/picker/signing journeys, broad CI/Dev/Release archives and release approval remain open.",
+    "Strict scoped lint retains38 inherited violations versus63 baseline; no clean-lint claim."
+  ]
+}
