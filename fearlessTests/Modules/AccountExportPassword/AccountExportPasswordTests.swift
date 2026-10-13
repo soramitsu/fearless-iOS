@@ -1570,6 +1570,24 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         }
     }
 
+    func testDuplicateShareRepliesCannotRetryAFailedMarker() throws {
+        for json in [true, false] {
+            let f = try exportFixture()
+            try share(f, json: json)
+            f.backup.completions[0](.failure(Failure.storage))
+            f.wireframe.shares[0](true)
+            XCTAssertEqual(f.backup.completions.count, 1, "A duplicate share completion cannot perform the user's marker retry")
+            let cancelled = try exportFixture()
+            if json {
+                cancelled.json.didTapExportSubstrateButton()
+                try XCTUnwrap(cancelled.wireframe.selection)(0)
+            } else { cancelled.seed.share(cancelled.seedText) }
+            cancelled.wireframe.shares[0](false)
+            cancelled.wireframe.shares[0](true)
+            XCTAssertTrue(cancelled.backup.completions.isEmpty, "A cancelled share cannot later claim success")
+        }
+    }
+
     func testJsonAndSeedLeavingFencesLateShareAndMarkerFailures() throws {
         for json in [true, false] {
             let f = try exportFixture()
