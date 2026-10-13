@@ -39,6 +39,7 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
     private var alreadyDisplayedMnemonics: [[String]]?
 
     private var viewModel: MultipleExportGenericViewModelProtocol?
+    private var adaptiveLayout: ExportGenericAdaptiveLayout?
 
     private var shouldShowAdvanced: Bool {
         guard let option = viewModel?.option, let flow = viewModel?.flow else {
@@ -107,6 +108,12 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
         setupSourceTypeView()
         setupExpandableActionView()
         setupAnimatingView()
+        if FWAppearance.exportGenericRestyled {
+            adaptiveLayout = ExportGenericAdaptiveLayout(
+                root: view, container: containerView, buttons: buttonsStackView, expandable: expandableControl
+            )
+            navigationItem.titleView = UIView()
+        }
     }
 
     override func viewDidLoad() {
@@ -126,6 +133,23 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
         presenter.didLoadView()
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        adaptiveLayout?.updateWidth()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        guard isViewLoaded,
+              previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory
+              || previousTraitCollection?.legibilityWeight != traitCollection.legibilityWeight else { return }
+        refreshAdaptiveLayout()
+    }
+
+    private func refreshAdaptiveLayout() {
+        adaptiveLayout?.refresh(title: title, locale: selectedLocale, traits: traitCollection)
+    }
+
     private func setupLocalization() {
         guard let locale = localizationManager?.selectedLocale else {
             return
@@ -138,6 +162,9 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
         }
         sourceTypeView.title = R.string.localizable
             .importSourcePickerTitle(preferredLanguages: locale.rLanguages)
+        if adaptiveLayout != nil {
+            networkView?.title = R.string.localizable.commonNetwork(preferredLanguages: locale.rLanguages)
+        }
         expandableControl.titleLabel.text = R.string.localizable
             .commonAdvanced(preferredLanguages: locale.rLanguages)
 
@@ -145,6 +172,7 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
         accessoryActionButton?.imageWithTitleView?.title = accessoryOptionTitle?.value(for: locale)
 
         updateFromViewModel(locale)
+        refreshAdaptiveLayout()
     }
 
     private func updateFromViewModel(_ locale: Locale) {
@@ -196,6 +224,7 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
             view.isHidden = !expandableControl.isActivated
         }
         setAdvancedContainer(visibility: shouldShowAdvanced)
+        refreshAdaptiveLayout()
     }
 
     @objc private func actionMain() {
@@ -251,6 +280,15 @@ extension ExportGenericViewController {
     }
 
     private func setupButtonsContainerView() {
+        if FWAppearance.exportGenericRestyled {
+            containerView.stackView.addArrangedSubview(buttonsStackView)
+            buttonsStackView.widthAnchor.constraint(
+                equalTo: view.widthAnchor, constant: -2 * UIConstants.horizontalInset
+            ).isActive = true
+            containerView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor).isActive = true
+            containerView.scrollView.contentInset.bottom = 24
+            return
+        }
         view.addSubview(buttonsStackView)
 
         buttonsStackView.snp.makeConstraints { make in
@@ -304,7 +342,8 @@ extension ExportGenericViewController {
             for: .touchUpInside
         )
 
-        button.imageWithTitleView?.title = R.string.localizable.exportSubstrateTitle(preferredLanguages: selectedLocale.rLanguages)
+        button.imageWithTitleView?.title = R.string.localizable
+            .exportSubstrateTitle(preferredLanguages: selectedLocale.rLanguages)
 
         exportSubstrateButton = button
     }
@@ -328,7 +367,8 @@ extension ExportGenericViewController {
             for: .touchUpInside
         )
 
-        button.imageWithTitleView?.title = R.string.localizable.exportEthereumTitle(preferredLanguages: selectedLocale.rLanguages)
+        button.imageWithTitleView?.title = R.string.localizable
+            .exportEthereumTitle(preferredLanguages: selectedLocale.rLanguages)
 
         exportEthereumButton = button
     }
