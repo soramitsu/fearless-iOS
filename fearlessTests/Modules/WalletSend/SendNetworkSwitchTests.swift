@@ -347,6 +347,20 @@ final class SendPresentationTests: XCTestCase {
             XCTAssertEqual(f.output.search, [""])
             let paste = try recipientButton("pasteTapped", in: root.searchView)
             await reveal(paste, scroll: root.contentView.scrollView, window: f.window)
+            let prompt = root.searchView.sendPlaceholderLabel
+            let diagnostic: [String: Any] = [
+                "locale": language,
+                "intrinsic": NSCoder.string(for: prompt.intrinsicContentSize),
+                "fitting": NSCoder.string(for: prompt.sizeThatFits(CGSize(width: prompt.bounds.width, height: .greatestFiniteMagnitude))),
+                "preferredMaxLayoutWidth": prompt.preferredMaxLayoutWidth,
+                "compression": prompt.contentCompressionResistancePriority(for: .vertical).rawValue,
+                "constraints": prompt.constraintsAffectingLayout(for: .vertical).map { $0.description },
+                "parentConstraints": prompt.superview?.constraints.map { $0.description } ?? []
+            ]
+            let diagnosticAttachment = XCTAttachment(data: try JSONSerialization.data(withJSONObject: diagnostic, options: [.prettyPrinted, .sortedKeys]), uniformTypeIdentifier: "public.json")
+            diagnosticAttachment.name = "recipient-prompt-constraints-\(language)"
+            diagnosticAttachment.lifetime = .keepAlways
+            add(diagnosticAttachment)
             assertLabelsFit(root.searchView)
             assertHit(paste, window: f.window)
             paste.sendActions(for: .touchUpInside)
