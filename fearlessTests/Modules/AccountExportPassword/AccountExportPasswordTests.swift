@@ -442,6 +442,149 @@ final class ExportRestoreJsonOwnershipTests: XCTestCase {
 }
 
 @MainActor
+final class AccountExportPartialWarningTests: XCTestCase {
+    private final class Capture {
+        var sheets: [SheetAlertPresentableViewModel] = []
+        var exports: [([RestoreJson], ExportFlow)] = []
+    }
+
+    private func fixture(language: String = "en", available: Bool = true) throws
+        -> (AccountExportPasswordPresenter, Capture, AccountExportBatchError) {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let accounts = (0 ..< 3).map { index -> ChainAccountInfo in
+            let chain = ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: UInt16(index))
+            let account = ChainAccountResponse(
+                chainId: chain.chainId, accountId: Data(repeating: UInt8(index + 1), count: 32),
+                publicKey: Data(repeating: UInt8(index + 1), count: 32), name: "Public backup \(index)",
+                cryptoType: .sr25519, addressPrefix: chain.addressPrefix,
+                isEthereumBased: false, isChainAccount: true, walletId: wallet.metaId
+            )
+            return ChainAccountInfo(chain: chain, account: account)
+        }
+        let models = available ? [RestoreJson(
+            data: "public encrypted fixture",
+            chain: accounts[0].chain,
+            cryptoType: .sr25519,
+            fileURL: URL(fileURLWithPath: "/tmp/public-available.json"),
+            accountId: accounts[0].account.accountId
+        )] : []
+        let presenter = AccountExportPasswordPresenter(
+            flow: .multiple(wallet: wallet, accounts: accounts),
+            localizationManager: try XCTUnwrap(LocalizationManager(localization: language))
+        )
+        let capture = Capture()
+        let wireframe = MockAccountExportPasswordWireframeProtocol()
+        stub(wireframe) { stub in
+            when(stub.present(
+                viewModel: any(SheetAlertPresentableViewModel.self),
+                from: any(ControllerBackedProtocol?.self)
+            )).then { capture.sheets.append($0.0) }
+            when(stub.showJSONExport(
+                any([RestoreJson].self),
+                flow: any(ExportFlow.self),
+                from: any(AccountExportPasswordViewProtocol?.self)
+            )).then {
+                capture.exports.append(($0.0, $0.1))
+            }
+        }
+        presenter.wireframe = wireframe
+        return (presenter, capture, AccountExportBatchError(available: models, unavailable: Array(accounts.dropFirst())))
+    }
+
+    func testPartialExportRequiresExplicitActionAndRetainsWholeRequestedInventory() throws {
+        let (presenter, capture, error) = try fixture()
+        presenter.didReceive(error: error)
+        let sheet = try XCTUnwrap(capture.sheets.first)
+        XCTAssertTrue(capture.exports.isEmpty)
+        XCTAssertEqual(sheet.title, "Backup incomplete")
+        XCTAssertTrue(try XCTUnwrap(sheet.message).contains("does not complete this wallet’s backup"))
+        for info in error.unavailable {
+            XCTAssertTrue(try XCTUnwrap(sheet.message).contains(AddressFactory.address(for: info.account.accountId, chain: info.chain)))
+        }
+        XCTAssertEqual(sheet.actions.count, 1)
+        XCTAssertNotNil(sheet.closeAction)
+        try XCTUnwrap(sheet.actions.first?.handler)()
+        XCTAssertEqual(capture.exports.count, 1)
+        XCTAssertEqual(capture.exports[0].0.map(\.fileURL), error.available.map(\.fileURL))
+        XCTAssertEqual(capture.exports[0].1.exportingAccounts.map { $0.account.accountId }, presenter.flow.exportingAccounts.map { $0.account.accountId })
+    }
+
+    func testNoAvailableFilesOffersOnlyClose() throws {
+        let (presenter, capture, error) = try fixture(available: false)
+        presenter.didReceive(error: error)
+        XCTAssertEqual(capture.sheets.count, 1)
+        XCTAssertTrue(try XCTUnwrap(capture.sheets.first).actions.isEmpty)
+        XCTAssertNotNil(capture.sheets.first?.closeAction)
+        XCTAssertTrue(capture.exports.isEmpty)
+    }
+
+    func testEverySupportedLocaleHasCompletePartialBackupCopy() throws {
+        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt", "pt-PT", "tr", "vi"] {
+            let (presenter, capture, error) = try fixture(language: language)
+            presenter.didReceive(error: error)
+            let model = try XCTUnwrap(capture.sheets.first)
+            let bundle = try XCTUnwrap(Bundle(path: XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"))))
+            XCTAssertEqual(model.title, bundle.localizedString(forKey: "export.json.partial.title", value: nil, table: "Localizable"))
+            XCTAssertFalse(model.title.contains("export.json.partial"))
+            XCTAssertFalse(try XCTUnwrap(model.message).contains("%@"))
+            XCTAssertFalse(try XCTUnwrap(model.message).contains("export.json.partial"))
+            XCTAssertFalse(try XCTUnwrap(model.actions.first).title.contains("export.json.partial"))
+        }
+    }
+
+    func testActualPartialWarningIsReadableAndActionReachable() async throws {
+        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let (presenter, capture, error) = try fixture(language: language)
+                presenter.didReceive(error: error)
+                let model = try XCTUnwrap(capture.sheets.first)
+                let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+                let window = UIWindow(windowScene: scene)
+                window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+                window.overrideUserInterfaceStyle = .dark
+                if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+                let host = UIViewController()
+                window.rootViewController = host
+                window.makeKeyAndVisible()
+                window.layoutIfNeeded()
+                let controller = SheetAletViewController(viewModel: model)
+                controller.modalPresentationStyle = .custom
+                controller.modalTransitioningFactory = ModalSheetBlurPresentationFactory(configuration: .fearlessBlur)
+                host.present(controller, animated: false)
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                window.layoutIfNeeded()
+                defer { window.isHidden = true; window.rootViewController = nil }
+                let labels = descendants(controller.view).compactMap { $0 as? UILabel }
+                let title = try XCTUnwrap(labels.first { $0.text == model.title })
+                let message = try XCTUnwrap(labels.first { $0.text == model.message })
+                let button = try XCTUnwrap(model.actions.first?.button)
+                let image = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                    window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                })
+                image.name = "actual-partial-export-\(language)-\(category.rawValue)"
+                image.lifetime = .keepAlways
+                add(image)
+                for label in [title, message] {
+                    let fitting = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+                    XCTAssertLessThanOrEqual(fitting.height, label.bounds.height + 1, "\(language) complete warning text")
+                    XCTAssertLessThanOrEqual(label.bounds.width, 320, "\(language) warning text must wrap")
+                }
+                let frame = button.convert(button.bounds, to: window)
+                XCTAssertGreaterThanOrEqual(frame.minY, window.safeAreaInsets.top)
+                XCTAssertLessThanOrEqual(frame.maxY, window.bounds.maxY - window.safeAreaInsets.bottom + 1)
+                let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+                XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true)
+                button.sendActions(for: .touchUpInside)
+                XCTAssertEqual(capture.exports.count, 1)
+                await withCheckedContinuation { continuation in host.dismiss(animated: false) { continuation.resume() } }
+            }
+        }
+    }
+
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
+}
+
+@MainActor
 final class AccountExportPasswordPresentationTests: XCTestCase {
     private let languages = ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"]
     private let categories: [UIContentSizeCategory] = [.large, .accessibilityExtraExtraExtraLarge]
