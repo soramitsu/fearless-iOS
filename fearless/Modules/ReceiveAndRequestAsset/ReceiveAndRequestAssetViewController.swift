@@ -1,5 +1,6 @@
 import UIKit
 import SoraFoundation
+import SnapKit
 
 protocol ReceiveAndRequestAssetViewOutput: AnyObject {
     func didLoad(view: ReceiveAndRequestAssetViewInput)
@@ -46,6 +47,21 @@ final class ReceiveAndRequestAssetViewController: UIViewController, ViewHolder, 
         output.didLoad(view: self)
         bindActions()
         configure()
+        rootView.locale = selectedLocale
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if FWAppearance.receivePresentationRestyled { setupKeyboardHandler() }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        clearKeyboardHandler()
+    }
+
+    deinit {
+        amountInputViewModel?.observable.remove(observer: self)
     }
 
     // MARK: - Private methods
@@ -92,9 +108,9 @@ extension ReceiveAndRequestAssetViewController: ReceiveAndRequestAssetViewInput 
     }
 
     func didReceive(amountInputViewModel: IAmountInputViewModel?) {
+        self.amountInputViewModel?.observable.remove(observer: self)
         self.amountInputViewModel = amountInputViewModel
         if let amountViewModel = amountInputViewModel {
-            amountViewModel.observable.remove(observer: self)
             amountViewModel.observable.add(observer: self)
             rootView.amountView.inputFieldText = amountViewModel.displayAmount
         }
@@ -105,6 +121,7 @@ extension ReceiveAndRequestAssetViewController: ReceiveAndRequestAssetViewInput 
 
 extension ReceiveAndRequestAssetViewController: Localizable {
     func applyLocalization() {
+        guard isViewLoaded else { return }
         rootView.locale = selectedLocale
     }
 }
@@ -141,5 +158,30 @@ extension ReceiveAndRequestAssetViewController: UITextFieldDelegate {
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         textField.resignFirstResponder()
+    }
+}
+
+extension ReceiveAndRequestAssetViewController: KeyboardViewAdoptable {
+    var target: Constraint? { rootView.keyboardAdoptableConstraint }
+
+    func offsetFromKeyboardWithInset(_: CGFloat) -> CGFloat { 0 }
+
+    func updateWhileKeyboardFrameChanging(_ frame: CGRect) {
+        guard FWAppearance.receivePresentationRestyled else { return }
+        let localFrame = view.convert(frame, from: nil)
+        let overlap = frame.isEmpty ? 0 : max(0, view.bounds.maxY - localFrame.minY - view.safeAreaInsets.bottom)
+        rootView.keyboardAdoptableConstraint?.update(inset: overlap)
+        view.layoutIfNeeded()
+        let field = rootView.amountView.textField
+        if !frame.isEmpty, field.isFirstResponder {
+            let scroll = rootView.contentView.scrollView
+            scroll.scrollRectToVisible(field.convert(field.bounds, to: scroll), animated: false)
+        }
+    }
+
+    func keyboardWillChangeFrame(notification: Notification) {
+        guard FWAppearance.receivePresentationRestyled,
+              let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue else { return }
+        updateWhileKeyboardFrameChanging(frame.cgRectValue)
     }
 }
