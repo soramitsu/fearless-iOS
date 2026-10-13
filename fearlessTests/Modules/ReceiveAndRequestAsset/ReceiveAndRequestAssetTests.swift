@@ -1259,6 +1259,35 @@ final class ReceivePresentationTests: XCTestCase {
         capture(f.controller, name: "receive-presentation-reuse-ru-AX5")
     }
 
+    func testRequestModelRemovalAndRebindKeepControlsConsistent() async throws {
+        let f = try fixture(language: "en", category: .large, request: true)
+        defer { close(f.window) }
+        await settle(f.window)
+        let root = f.controller.rootView
+        try tapSegment(1, fixture: f)
+        await settle(f.window, duration: 550_000_000)
+        XCTAssertFalse(root.amountView.isHidden)
+        await reveal(root.amountView.textField, fixture: f)
+        XCTAssertTrue(root.amountView.textField.becomeFirstResponder())
+        f.controller.didReceive(assetBalanceViewModel: nil)
+        f.controller.didReceive(amountInputViewModel: nil)
+        await settle(f.window)
+        XCTAssertTrue(root.segmentedControl.isHidden)
+        XCTAssertTrue(root.amountView.isHidden)
+        XCTAssertFalse(root.amountView.textField.isFirstResponder)
+        XCTAssertTrue(root.amountView.textField.text?.isEmpty ?? true)
+        f.controller.didReceive(assetBalanceViewModel: AssetBalanceViewModel(symbol: "XOR", balance: "22", fiatBalance: nil, price: nil, iconViewModel: nil, selectable: true))
+        f.controller.didReceive(amountInputViewModel: f.input)
+        await settle(f.window)
+        XCTAssertFalse(root.segmentedControl.isHidden)
+        XCTAssertFalse(root.amountView.isHidden)
+        XCTAssertEqual(root.amountView.textField.text, f.input.displayAmount)
+        try tapSegment(0, fixture: f)
+        await settle(f.window, duration: 550_000_000)
+        XCTAssertTrue(root.amountView.isHidden)
+        capture(f.controller, name: "receive-presentation-request-model-rebind")
+    }
+
     func testSafeAreaHeaderAndLiveAccessoryLanguage() async throws {
         try XCTSkipUnless(FWAppearance.receivePresentationRestyled, "Adaptive presentation is compiled out")
         let f = try fixture(language: "en", category: .large, request: true)
