@@ -16115,7 +16115,6 @@ import UIKit
 @testable import fearless
 
 class MockPinSetupViewProtocol: PinSetupViewProtocol, Cuckoo.ProtocolMock, @unchecked Sendable {
-    func didFailSavingPin() {}
 
     typealias MocksType = PinSetupViewProtocol
     typealias Stubbing = __StubbingProxy_PinSetupViewProtocol
@@ -16203,6 +16202,16 @@ class MockPinSetupViewProtocol: PinSetupViewProtocol, Cuckoo.ProtocolMock, @unch
         )
     }
 
+    func didFailSavingPin() {
+        return cuckoo_manager.call(
+            "didFailSavingPin()",
+            parameters: (),
+            escapingParameters: (),
+            superclassCall: Cuckoo.MockManager.crashOnProtocolSuperclassCall(),
+            defaultCall: __defaultImplStub!.didFailSavingPin()
+        )
+    }
+
     func didStartLoading() {
         return cuckoo_manager.call(
             "didStartLoading()",
@@ -16266,6 +16275,14 @@ class MockPinSetupViewProtocol: PinSetupViewProtocol, Cuckoo.ProtocolMock, @unch
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return .init(stub: cuckoo_manager.createStub(for: MockPinSetupViewProtocol.self,
                 method: "didReceiveWrongPincode()",
+                parameterMatchers: matchers
+            ))
+        }
+
+        func didFailSavingPin() -> Cuckoo.ProtocolStubNoReturnFunction<()> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockPinSetupViewProtocol.self,
+                method: "didFailSavingPin()",
                 parameterMatchers: matchers
             ))
         }
@@ -16349,6 +16366,17 @@ class MockPinSetupViewProtocol: PinSetupViewProtocol, Cuckoo.ProtocolMock, @unch
                 sourceLocation: sourceLocation
             )
         }
+
+        @discardableResult
+        func didFailSavingPin() -> Cuckoo.__DoNotUse<(), Void> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify(
+                "didFailSavingPin()",
+                callMatcher: callMatcher,
+                parameterMatchers: matchers,
+                sourceLocation: sourceLocation
+            )
+        }
         
         
         @discardableResult
@@ -16377,7 +16405,6 @@ class MockPinSetupViewProtocol: PinSetupViewProtocol, Cuckoo.ProtocolMock, @unch
 }
 
 class PinSetupViewProtocolStub:PinSetupViewProtocol, @unchecked Sendable {
-    func didFailSavingPin() {}
 
     
     var isSetup: Bool {
@@ -16415,6 +16442,10 @@ class PinSetupViewProtocolStub:PinSetupViewProtocol, @unchecked Sendable {
     }
     
     func didReceiveWrongPincode() {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+
+    func didFailSavingPin() {
         return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
     
@@ -16609,7 +16640,15 @@ class PinSetupPresenterProtocolStub:PinSetupPresenterProtocol, @unchecked Sendab
 
 
 class MockPinSetupInteractorInputProtocol: PinSetupInteractorInputProtocol, Cuckoo.ProtocolMock, @unchecked Sendable {
-    func cancel() {}
+    func cancel() {
+        return cuckoo_manager.call(
+            "cancel()",
+            parameters: (),
+            escapingParameters: (),
+            superclassCall: Cuckoo.MockManager.crashOnProtocolSuperclassCall(),
+            defaultCall: __defaultImplStub!.cancel()
+        )
+    }
 
     typealias MocksType = PinSetupInteractorInputProtocol
     typealias Stubbing = __StubbingProxy_PinSetupInteractorInputProtocol
@@ -16639,7 +16678,7 @@ class MockPinSetupInteractorInputProtocol: PinSetupInteractorInputProtocol, Cuck
 
     struct __StubbingProxy_PinSetupInteractorInputProtocol: Cuckoo.StubbingProxy {
         private let cuckoo_manager: Cuckoo.MockManager
-    
+
         init(manager: Cuckoo.MockManager) {
             self.cuckoo_manager = manager
         }
@@ -16651,13 +16690,21 @@ class MockPinSetupInteractorInputProtocol: PinSetupInteractorInputProtocol, Cuck
                 parameterMatchers: matchers
             ))
         }
+
+        func cancel() -> Cuckoo.ProtocolStubNoReturnFunction<()> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockPinSetupInteractorInputProtocol.self,
+                method: "cancel()",
+                parameterMatchers: matchers
+            ))
+        }
     }
 
     struct __VerificationProxy_PinSetupInteractorInputProtocol: Cuckoo.VerificationProxy {
         private let cuckoo_manager: Cuckoo.MockManager
         private let callMatcher: Cuckoo.CallMatcher
         private let sourceLocation: Cuckoo.SourceLocation
-    
+
         init(manager: Cuckoo.MockManager, callMatcher: Cuckoo.CallMatcher, sourceLocation: Cuckoo.SourceLocation) {
             self.cuckoo_manager = manager
             self.callMatcher = callMatcher
@@ -16675,11 +16722,22 @@ class MockPinSetupInteractorInputProtocol: PinSetupInteractorInputProtocol, Cuck
                 sourceLocation: sourceLocation
             )
         }
+
+        @discardableResult
+        func cancel() -> Cuckoo.__DoNotUse<(), Void> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify(
+                "cancel()",
+                callMatcher: callMatcher,
+                parameterMatchers: matchers,
+                sourceLocation: sourceLocation
+            )
+        }
     }
 }
 
 class PinSetupInteractorInputProtocolStub:PinSetupInteractorInputProtocol, @unchecked Sendable {
-    func cancel() {}
+    func cancel() { return DefaultValueRegistry.defaultValue(for: (Void).self) }
 
 
 

@@ -233,7 +233,9 @@ extension PinSetupViewController: PinSetupViewProtocol {
         updateTitleLabelState()
         saveErrorLabel.isHidden = false
         view.layoutIfNeeded()
-        contentScrollView.scrollRectToVisible(saveErrorLabel.convert(saveErrorLabel.bounds, to: contentScrollView), animated: false)
+        contentScrollView.scrollRectToVisible(
+            saveErrorLabel.convert(saveErrorLabel.bounds, to: contentScrollView), animated: false
+        )
         UIAccessibility.post(notification: .announcement, argument: saveErrorLabel.text)
     }
 
