@@ -1,0 +1,37 @@
+{
+  "reviewedAt": "2026-10-13T14:13:51.590547+00:00",
+  "decision": "Accept bounded native backup marker checkpoint; overall production readiness remains open.",
+  "reviewer": "Codex root, independent of implementation lane",
+  "sourceCommit": "05104dfaba1c0cc9d5f10ad68355a875a6842901",
+  "editingSourceCommit": "7f1f0555ca5a2299741d2d1623e86a61ba83c21b",
+  "integratedCommit": "09172297b27156a70e41d0426e06076717c0589c",
+  "validationManifestSha256": "b0c35d698a2dddc0b61c262980bcb7bd00ea13de07851dbd8838ed49613b8b71",
+  "verification": {
+    "sourcePins": 388,
+    "dependencyPins": 71,
+    "evidencePins": 6808,
+    "mismatches": [],
+    "integrationMatchesAllSourcePins": true,
+    "finalRuntimeTests": {
+      "iOS27": 88,
+      "iOS18": 88,
+      "compiledLegacy27": 4,
+      "compiledLegacy18": 4
+    },
+    "failed": 0,
+    "skipped": 0
+  },
+  "reviewScope": [
+    "Read atomic Core Data writer, SelectedWalletSettings cache/queue integration, JSON/seed/mnemonic interactors, callback guards and actual view removal hooks. Marker modifies only hasBackup after matching current identity inventory.",
+    "Checked all 27 changed files between build/edit; only inherited R.swift build overlay differs. Integrated source matches all388 source pins including project.",
+    "Read raw final summaries; opened four raw settled Chinese JSON/Russian seed captures across iOS27/18. Chinese message wraps fully; longer Russian message and Cancel remain scrollable. No all-content-in-one-viewport claim.",
+    "Original baseline failures and excluded dirty/interrupted/blank-frame evidence preserved. Manifest PBX prose corrected before acceptance."
+  ],
+  "remainingGates": [
+    "Core Data persistence failures are controlled service errors, not actual disk exhaustion or process crashes. Fresh settings re-read an in-memory backing database; no physical-device, OS-process restart or power-loss durability claim.",
+    "General unrelated full-wallet mutation ordering beyond writes already pending on the same SelectedWalletSettings instance remains outside this bounded marker transaction.",
+    "Mnemonic ownership/derivation verification is explicitly still open; production confirmation does not mark the whole wallet. JSON/seed coverage relies on their existing export inventory checks and this marker validates that inventory has not changed before writing.",
+    "General Profile authorization modal/background/LAContext ownership, physical device prompts, genuine OS share completion, real hardware keychain and cross-platform release acceptance remain open. Completed programmatic navigation pops are qualified; interactive cancellation and modal dismissal are guarded in source but not qualified by these tests.",
+    "The local callback tests assume the app UI callback contract; absent callbacks remain pending, never inferred successful. No production signing/submission/publication is authorized by this checkpoint."
+  ]
+}
