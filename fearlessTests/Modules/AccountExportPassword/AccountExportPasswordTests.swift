@@ -250,12 +250,135 @@ final class AccountExportBatchTests: XCTestCase {
         XCTAssertTrue(f.output.errors.isEmpty)
         let jsons = try XCTUnwrap(f.output.exports.first)
         XCTAssertEqual(jsons.count, f.accounts.count)
-        XCTAssertEqual(jsons.map(\.fileURL), f.urls)
+        XCTAssertEqual(jsons.map { $0.fileURL.standardizedFileURL }, f.urls.map(\.standardizedFileURL))
         for (index, json) in jsons.enumerated() {
             XCTAssertEqual(json.chain.chainId, f.accounts[index].chain.chainId)
             XCTAssertEqual(json.data, "{\"publicFixture\":\(index)}")
             XCTAssertEqual(try String(contentsOf: XCTUnwrap(json.fileURL), encoding: .utf8), json.data)
         }
+    }
+}
+
+@MainActor
+final class ExportRestoreJsonOwnershipTests: XCTestCase {
+    private final class Backup: ExportRestoreJsonInteractorProtocol {
+        var completions = 0
+        func walletDidBackuped() { completions += 1 }
+    }
+
+    private final class Sharing {
+        var selection: ModalPickerSelectionCallback?
+        var sources: [[Any]] = []
+        var completions: [SharingCompletionHandler?] = []
+    }
+
+    private struct Fixture {
+        let presenter: ExportRestoreJsonPresenter
+        let backup: Backup
+        let sharing: Sharing
+        let models: [RestoreJson]
+    }
+
+    private func fixture(modelCount: Int = 3, requestedCount: Int = 3, single: Bool = false) throws -> Fixture {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let accounts = try (0 ..< requestedCount).map { index -> ChainAccountInfo in
+            let base = ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: UInt16(index))
+            var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(base)) as? [String: Any])
+            object["options"] = index == 2 ? ["ethereumBased"] : []
+            let chain = try JSONDecoder().decode(ChainModel.self, from: JSONSerialization.data(withJSONObject: object))
+            let account = ChainAccountResponse(
+                chainId: chain.chainId, accountId: Data(repeating: UInt8(index + 1), count: index == 2 ? 20 : 32),
+                publicKey: Data(repeating: UInt8(index + 1), count: 32), name: "Public account \(index)",
+                cryptoType: index == 2 ? .ecdsa : .sr25519, addressPrefix: chain.addressPrefix,
+                isEthereumBased: index == 2, isChainAccount: true, walletId: wallet.metaId
+            )
+            return ChainAccountInfo(chain: chain, account: account)
+        }
+        let requested = modelCount == requestedCount ? accounts : [accounts[0], accounts[2]]
+        let models = requested.prefix(modelCount).enumerated().map { index, info in
+            RestoreJson(
+                data: "{\"publicBackup\":\(index)}",
+                chain: info.chain,
+                cryptoType: info.account.cryptoType,
+                fileURL: URL(fileURLWithPath: "/tmp/public-export-\(index).json")
+            )
+        }
+        let flow: ExportFlow = single
+            ? .single(chain: accounts[0].chain, address: "public-account", wallet: wallet)
+            : .multiple(wallet: wallet, accounts: accounts)
+        let presenter = ExportRestoreJsonPresenter(models: models, flow: flow, localizationManager: LocalizationManager.shared)
+        let backup = Backup()
+        let sharing = Sharing()
+        let wireframe = MockExportRestoreJsonWireframeProtocol()
+        stub(wireframe) { stub in
+            when(stub.presentExportActionsFlow(
+                from: any(ControllerBackedProtocol?.self), items: any([JsonExportAction].self),
+                callback: any(ModalPickerSelectionCallback.self)
+            )).then { parameters in sharing.selection = parameters.2 }
+            when(stub.share(
+                sources: any([Any].self), from: any(ControllerBackedProtocol?.self),
+                with: any(SharingCompletionHandler?.self)
+            )).then { parameters in
+                sharing.sources.append(parameters.0)
+                sharing.completions.append(parameters.2)
+            }
+        }
+        presenter.interacror = backup
+        presenter.wireframe = wireframe
+        return Fixture(presenter: presenter, backup: backup, sharing: sharing, models: models)
+    }
+
+    private func select(_ index: Int, in fixture: Fixture, ethereum: Bool = false, completed: Bool = true) throws {
+        if ethereum { fixture.presenter.didTapExportEthereumButton() }
+        else { fixture.presenter.didTapExportSubstrateButton() }
+        try XCTUnwrap(fixture.sharing.selection)(index)
+        try XCTUnwrap(fixture.sharing.completions.last ?? nil)(completed)
+    }
+
+    func testFileExportIncludesEveryChainSpecificAccountInGroup() throws {
+        let f = try fixture()
+        try select(0, in: f)
+        XCTAssertEqual(f.sharing.sources[0] as? [URL], Array(f.models.prefix(2)).map(\.fileURL))
+        XCTAssertEqual(f.backup.completions, 0)
+        try select(0, in: f, ethereum: true)
+        XCTAssertEqual(f.sharing.sources[1] as? [URL], [f.models[2].fileURL])
+        XCTAssertEqual(f.backup.completions, 1)
+    }
+
+    func testTextExportIncludesEveryChainSpecificAccountInGroup() throws {
+        let f = try fixture()
+        try select(1, in: f)
+        XCTAssertEqual(f.sharing.sources[0] as? [String], Array(f.models.prefix(2)).map(\.data))
+    }
+
+    func testIncompleteInventoryCannotMarkWalletBackedUp() throws {
+        let f = try fixture(modelCount: 2)
+        try select(0, in: f)
+        try select(0, in: f, ethereum: true)
+        XCTAssertEqual(f.backup.completions, 0)
+    }
+
+    func testSingleEcosystemWalletCompletesAfterItsOnlyGroupIsShared() throws {
+        let f = try fixture(modelCount: 1, requestedCount: 1)
+        try select(0, in: f)
+        XCTAssertEqual(f.backup.completions, 1)
+    }
+
+    func testSingleAccountExportDoesNotClaimWholeWalletBackup() throws {
+        let f = try fixture(modelCount: 1, requestedCount: 1, single: true)
+        try select(0, in: f)
+        XCTAssertEqual(f.backup.completions, 0)
+    }
+
+    func testCancelledShareAndRepeatedCompletionDoNotAdvanceBackupIncorrectly() throws {
+        let f = try fixture()
+        try select(0, in: f, completed: false)
+        try select(0, in: f, ethereum: true)
+        XCTAssertEqual(f.backup.completions, 0)
+        try select(0, in: f)
+        XCTAssertEqual(f.backup.completions, 1)
+        try XCTUnwrap(f.sharing.completions.last ?? nil)(true)
+        XCTAssertEqual(f.backup.completions, 1)
     }
 }
 
