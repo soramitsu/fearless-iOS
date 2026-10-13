@@ -2,7 +2,7 @@ import Foundation
 import SoraFoundation
 
 protocol ExportRestoreJsonInteractorProtocol: AnyObject {
-    func walletDidBackuped()
+    func walletDidBackuped(completion: @escaping (Result<Void, Error>) -> Void)
 }
 
 final class ExportRestoreJsonPresenter {
@@ -16,6 +16,9 @@ final class ExportRestoreJsonPresenter {
 
     private var sharedFiles: Set<URL> = []
     private var backupRecorded = false
+    private var backupPending = false
+    private var backupAttempt: UUID?
+    private var isLeaving = false
 
     init(
         models: [RestoreJson],
@@ -28,6 +31,7 @@ final class ExportRestoreJsonPresenter {
     }
 
     private func activateExport(models: [RestoreJson]) {
+        guard !isLeaving, !backupPending else { return }
         let items: [JsonExportAction] = [.file, .text]
         let selectionCallback: ModalPickerSelectionCallback = { [weak self] selectedIndex in
             guard let self = self else { return }
@@ -56,7 +60,7 @@ final class ExportRestoreJsonPresenter {
 
     private func checkBackupStatus(shared: [RestoreJson]) {
         sharedFiles.formUnion(shared.map(\.fileURL))
-        guard !backupRecorded, case .multiple = flow, !models.isEmpty,
+        guard !isLeaving, !backupPending, !backupRecorded, case .multiple = flow, !models.isEmpty,
               models.allSatisfy({ sharedFiles.contains($0.fileURL) }) else {
             return
         }
@@ -73,13 +77,44 @@ final class ExportRestoreJsonPresenter {
             remaining.remove(at: index)
         }
         guard remaining.isEmpty else { return }
-        backupRecorded = true
-        interacror.walletDidBackuped()
+        recordBackupStatus()
+    }
+
+    private func recordBackupStatus() {
+        guard !isLeaving, !backupPending, !backupRecorded else { return }
+        backupPending = true
+        let attempt = UUID()
+        backupAttempt = attempt
+        interacror.walletDidBackuped { [weak self] result in
+            guard let self, self.backupAttempt == attempt else { return }
+            self.backupAttempt = nil
+            self.backupPending = false
+            if case .success = result {
+                self.backupRecorded = true
+            }
+            guard !self.isLeaving else { return }
+            if case .failure = result {
+                let locale = self.localizationManager.selectedLocale
+                let retry = SheetAlertPresentableAction(
+                    title: R.string.localizable.commonRetry(preferredLanguages: locale.rLanguages)
+                ) { [weak self] in self?.recordBackupStatus() }
+                self.wireframe.present(viewModel: SheetAlertPresentableViewModel(
+                    title: R.string.localizable.commonErrorGeneralTitle(preferredLanguages: locale.rLanguages),
+                    message: R.string.localizable.backupStatusSaveFailed(preferredLanguages: locale.rLanguages),
+                    actions: [retry],
+                    closeAction: R.string.localizable.commonCancel(preferredLanguages: locale.rLanguages)
+                ), from: self.view)
+            }
+        }
     }
 }
 
 extension ExportRestoreJsonPresenter: ExportGenericPresenterProtocol {
     func didLoadView() {}
+
+    func didLeaveView() {
+        isLeaving = true
+    }
 
     func setup() {
         let viewModels = models.compactMap { model in
@@ -104,15 +139,20 @@ extension ExportRestoreJsonPresenter: ExportGenericPresenterProtocol {
 
     func didTapExportEthereumButton() {
         let selected = models.filter { $0.chain.isEthereumBased }
-        if !selected.isEmpty { activateExport(models: selected) }
+        if !selected.isEmpty {
+            activateExport(models: selected)
+        }
     }
 
     func didTapExportSubstrateButton() {
         let selected = models.filter { !$0.chain.isEthereumBased }
-        if !selected.isEmpty { activateExport(models: selected) }
+        if !selected.isEmpty {
+            activateExport(models: selected)
+        }
     }
 
     func activateAccessoryOption() {
+        guard !isLeaving, !backupPending else { return }
         wireframe.showChangePassword(from: view)
     }
 }

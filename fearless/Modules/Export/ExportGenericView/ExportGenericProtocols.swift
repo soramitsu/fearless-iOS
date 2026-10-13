@@ -8,6 +8,7 @@ protocol ExportGenericViewProtocol: ControllerBackedProtocol {
 protocol ExportGenericPresenterProtocol {
     var flow: ExportFlow { get }
 
+    func didLeaveView()
     func didLoadView()
     func setup()
     func activateExport()
@@ -18,6 +19,7 @@ protocol ExportGenericPresenterProtocol {
 }
 
 extension ExportGenericPresenterProtocol {
+    func didLeaveView() {}
     func activateAccessoryOption() {}
     func activateExport() {}
     func didTapExportSubstrateButton() {}

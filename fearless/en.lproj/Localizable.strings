@@ -1445,3 +1445,5 @@ belongs to the right network";
 "export.json.partial.action" = "Export available files";
 
 "pincode.save.failed" = "Could not save your PIN. Enter and confirm it again to retry.";
+
+"backup.status.save.failed" = "Could not save the backup status. Try again.";

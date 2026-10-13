@@ -1,7 +1,7 @@
-import UIKit
 import SoraFoundation
 import SoraUI
 import SSFModels
+import UIKit
 
 final class ExportGenericViewController: UIViewController, ImportantViewProtocol {
     private enum Constants {
@@ -133,6 +133,13 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
         presenter.didLoadView()
     }
 
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true {
+            presenter.didLeaveView()
+        }
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         adaptiveLayout?.updateWidth()
@@ -194,7 +201,7 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
 
         sourceTypeView.subtitle = viewModel.option.titleForLocale(locale, ethereumBased: nil)
         var views: [UIView] = []
-        viewModel.viewModels.forEach { exportViewModel in
+        for exportViewModel in viewModel.viewModels {
             if let view = setupExportDataView(exportViewModel) {
                 views.append(view)
             }
@@ -517,8 +524,7 @@ extension ExportGenericViewController {
     ) {
         var views: [UIView] = []
 
-        viewModel.viewModels.forEach { exportViewModel in
-
+        for exportViewModel in viewModel.viewModels {
             let containerView = uiFactory.createVerticalStackView(spacing: 8)
 
             self.containerView.stackView.addArrangedSubview(containerView)
