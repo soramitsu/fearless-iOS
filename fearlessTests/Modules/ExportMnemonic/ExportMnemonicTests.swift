@@ -1231,6 +1231,12 @@ final class MnemonicExportPresentationTests: XCTestCase {
         try await exerciseAutomaticRecovery(language: "en", category: .large, width: 320)
     }
 
+    func testAutomaticWarningActionsFitAtAccessibilitySize() async throws {
+        for language in ["ru", "zh-Hans"] {
+            try await exerciseAutomaticRecovery(language: language, category: .accessibilityExtraExtraExtraLarge, width: 320)
+        }
+    }
+
     func testAutomaticRecoveryControlsAllLocalesAndTypeSizes() async throws {
         for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
             for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
@@ -1258,13 +1264,16 @@ final class MnemonicExportPresentationTests: XCTestCase {
         navigation.pushViewController(f.controller, animated: true)
         defer { window.isHidden = true; window.rootViewController = nil }
         await waitUntil { f.controller.presentedViewController?.view.window != nil && f.presenter.exportDatas != nil && f.controller.presentedViewController?.isBeingPresented == false && f.controller.presentedViewController?.transitionCoordinator == nil }
+        capture(window, name: "json-recovery-automatic-initial-warning-top-" + name)
         let initialButton = try XCTUnwrap(f.wireframe.sheets.first?.actions.first?.button)
         await waitUntil { self.isReachable(initialButton, in: window) }
+        assertActionTextFits(initialButton)
         capture(window, name: "json-recovery-automatic-initial-warning-" + name)
         try await activate(initialButton, in: window)
         await waitUntil { f.wireframe.sheets.count == 2 && f.controller.presentedViewController?.view.window != nil && f.controller.presentedViewController?.isBeingPresented == false && f.controller.presentedViewController?.transitionCoordinator == nil }
         let recoveryButton = try XCTUnwrap(f.wireframe.sheets.last?.actions.first?.button)
         await waitUntil { self.isReachable(recoveryButton, in: window) }
+        assertActionTextFits(recoveryButton)
         capture(window, name: "json-recovery-automatic-incomplete-warning-" + name)
         try await activate(recoveryButton, in: window)
         recoveryButton.sendActions(for: .touchUpInside)
@@ -1278,6 +1287,11 @@ final class MnemonicExportPresentationTests: XCTestCase {
         let proceed = R.string.localizable.commonProceed(preferredLanguages: LocalizationManager.shared.selectedLocale.rLanguages)
         let controls = descendants(sheet.view).compactMap { $0 as? TriangularedButton }
         XCTAssertEqual(controls.filter { $0.imageWithTitleView?.title == proceed }.count, 1)
+        for (index, control) in controls.enumerated() {
+            await waitUntil { self.isReachable(control, in: window) }
+            assertActionTextFits(control)
+            capture(window, name: "json-warning-automatic-action-\(index)-" + name)
+        }
         let cancel = R.string.localizable.commonCancel(preferredLanguages: [language])
         let cancelButton = try XCTUnwrap(controls.first { $0.imageWithTitleView?.title == cancel })
         var ancestor: UIView? = cancelButton
@@ -1296,11 +1310,41 @@ final class MnemonicExportPresentationTests: XCTestCase {
         XCTAssertNil(f.controller.presentedViewController, "Returning from JSON cancellation must not stack another initial warning")
     }
 
+    private func assertActionTextFits(_ button: UIControl) {
+        for label in descendants(button).compactMap({ $0 as? UILabel }) {
+            var ancestor: UIView? = label
+            var visible = true
+            while let view = ancestor, view !== button {
+                visible = visible && !view.isHidden
+                ancestor = view.superview
+            }
+            guard visible, label.text?.isEmpty == false else { continue }
+            let frame = label.convert(label.bounds, to: button)
+            XCTAssertGreaterThanOrEqual(frame.minX, 0, "Complete action text must remain inside its control")
+            XCTAssertLessThanOrEqual(frame.maxX, button.bounds.width + 1, "Complete action text must remain inside its control")
+            XCTAssertGreaterThanOrEqual(frame.minY, 0, "Complete action text must remain inside its control")
+            XCTAssertLessThanOrEqual(frame.maxY, button.bounds.height + 1, "Complete action text must remain inside its control")
+            XCTAssertLessThanOrEqual(label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height,
+                                    label.bounds.height + 1, "Action text must not truncate")
+        }
+    }
+
     private func isReachable(_ button: UIControl, in window: UIWindow) -> Bool {
+        window.layoutIfNeeded()
+        var ancestor = button.superview
+        while let view = ancestor {
+            if let scroll = view as? UIScrollView {
+                scroll.scrollRectToVisible(button.convert(button.bounds, to: scroll), animated: false)
+                break
+            }
+            ancestor = view.superview
+        }
         window.layoutIfNeeded()
         let frame = button.convert(button.bounds, to: window)
         let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
-        return button.window === window && (hit === button || hit?.isDescendant(of: button) == true)
+        let isInsideWindow = frame.minX >= 0 && frame.maxX <= window.bounds.width + 1
+            && frame.minY >= 0 && frame.maxY <= window.bounds.height + 1
+        return isInsideWindow && button.window === window && (hit === button || hit?.isDescendant(of: button) == true)
     }
 
     func testActualPartialPhraseWarningAndJsonRecoveryControlsInEveryLocale() async throws {

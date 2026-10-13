@@ -57,7 +57,8 @@ extension AccountExportPasswordPresenter: AccountExportPasswordPresenterProtocol
             message: message,
             actions: [proceedAction, cancelAction],
             closeAction: nil,
-            icon: R.image.iconWarningBig()
+            icon: R.image.iconWarningBig(),
+            scrollableContent: true
         )
 
         wireframe.present(viewModel: viewModel, from: view)
@@ -175,7 +176,8 @@ private extension AccountExportPasswordPresenter {
             message: String(format: text("message"), locale: locale, accounts),
             actions: actions,
             closeAction: R.string.localizable.commonClose(preferredLanguages: locale.rLanguages),
-            icon: R.image.iconWarningBig()
+            icon: R.image.iconWarningBig(),
+            scrollableContent: true
         )
         wireframe.present(viewModel: viewModel, from: view)
     }
