@@ -236,7 +236,9 @@ private extension SendViewLayout {
             make.trailing.equalTo(sendAllSwitch.snp.leading).offset(-12)
         }
         sendAllSwitch.snp.remakeConstraints { make in
-            make.trailing.centerY.equalToSuperview()
+            // Auto Layout aligns the native alignment rectangle, which can exclude drawing insets.
+            make.trailing.equalToSuperview().offset(-max(0, sendAllSwitch.alignmentRectInsets.right))
+            make.centerY.equalToSuperview()
             make.width.equalTo(max(44, sendAllSwitch.intrinsicContentSize.width))
             make.top.greaterThanOrEqualToSuperview()
             make.bottom.lessThanOrEqualToSuperview()
