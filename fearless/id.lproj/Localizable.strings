@@ -1401,3 +1401,6 @@ akan muncul di sini";
 "pincode.save.failed" = "PIN Anda tidak dapat disimpan. Masukkan dan konfirmasi lagi untuk mencoba kembali.";
 
 "backup.status.save.failed" = "Tidak dapat menyimpan status cadangan. Coba lagi.";
+
+"export.mnemonic.unavailable.title" = "Frasa pemulihan tidak ditampilkan";
+"export.mnemonic.partial.message" = "Frasa atau jalur derivasi yang tersimpan tidak dapat diverifikasi untuk akun berikut:\n%@\nKuncinya tidak berubah. Ekspor cadangan JSON untuk akun tersebut. Ekspor frasa ini tidak menandai dompet sebagai sudah dicadangkan.";

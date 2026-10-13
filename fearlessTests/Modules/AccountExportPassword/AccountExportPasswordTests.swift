@@ -1343,10 +1343,10 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         let events: Events
     }
 
-    private func fixture() async throws -> Fixture {
+    private func fixture(wallet suppliedWallet: MetaAccountModel? = nil) async throws -> Fixture {
         let source = UserDataStorageTestFacade()
         let queue = OperationQueue()
-        let wallet = AccountGenerator.generateMetaAccount().replacingIsBackuped(false)
+        let wallet = suppliedWallet ?? AccountGenerator.generateMetaAccount().replacingIsBackuped(false)
         let saved: Result<MetaAccountModel, Error> = await withCheckedContinuation { continuation in
             SelectedWalletSettings(storageFacade: source, operationQueue: queue)
                 .performSave(value: wallet) { continuation.resume(returning: $0) }
@@ -1909,6 +1909,63 @@ final class BackupMarkerDurabilityTests: XCTestCase {
             XCTAssertEqual(f.backup.completions.count, 1)
             XCTAssertEqual(navigation.viewControllers.count, 1)
         }
+    }
+
+    func testVerifiedMnemonicFactoryControlsWaitForDurableMarker() async throws {
+        let keys = InMemoryKeychain()
+        let mnemonic = try IRMnemonicCreator().mnemonic(fromList: "legal winner thank year wave sausage worth useful legal winner thank yellow")
+        let request = MetaAccountImportMnemonicRequest(mnemonic: mnemonic, username: "Verified public fixture",
+            substrateDerivationPath: "//Fixture", ethereumDerivationPath: DerivationPathConstants.defaultEthereum,
+            cryptoType: .sr25519, defaultChainId: nil)
+        let operation = MetaAccountOperationFactory(keystore: keys).newMetaAccountOperation(request: request, isBackuped: false)
+        OperationQueue().addOperations([operation], waitUntilFinished: true)
+        let wallet = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let f = try await fixture(wallet: wallet)
+        let chains = [ChainAccountRecordsFixture.chain(id: "proof-substrate"),
+                      ChainAccountRecordsFixture.chain(id: "proof-ethereum", ethereumBased: true),
+                      UniversalWalletRegistry.bitcoinMainnetChainModel, UniversalWalletRegistry.tairaChainModel]
+        let reader = VerifiedMnemonicExportReader(keystore: keys)
+        let exports = try chains.map { chain in
+            try reader.fetch(wallet: wallet, info: ChainAccountInfo(chain: chain, account: XCTUnwrap(wallet.fetch(for: chain.accountRequest()))))
+        }
+        let proof = try XCTUnwrap(reader.backupProof(wallet: wallet, exports: exports))
+        let view = try XCTUnwrap(ExportMnemonicConfirmViewFactory.createViewForMnemonic(
+            mnemonic, wallet: wallet, backupProof: proof, settings: f.settings, eventCenter: f.events
+        ))
+        let controller = try XCTUnwrap(view.controller as? AccountConfirmViewController)
+        let presenter = try XCTUnwrap(controller.presenter as? AccountConfirmPresenter)
+        let wireframe = Wireframe(); presenter.wireframe = wireframe
+        let (window, _) = try await host(controller)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        var selectedButtons: Set<ObjectIdentifier> = []
+        for word in mnemonic.allWords() {
+            let button = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? RoundedButton }.first {
+                $0.imageWithTitleView?.title == word && !selectedButtons.contains(ObjectIdentifier($0))
+            })
+            await activate(button, in: window)
+            selectedButtons.insert(ObjectIdentifier(button))
+        }
+        let title = R.string.localizable.commonConfirm(preferredLanguages: LocalizationManager.shared.selectedLocale.rLanguages)
+        let button = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? TriangularedButton }.first { $0.imageWithTitleView?.title == title })
+        await activate(button, in: window)
+        await waitUntil { f.storage.count == 1 }
+        guard f.storage.count == 1 else { throw Failure.storage }
+        XCTAssertEqual(wireframe.proceeded, 0)
+        XCTAssertTrue(f.events.wallets.isEmpty)
+        capture(window, name: "mnemonic-ownership-verified-marker-held")
+        await failSettingsSave(f)
+        XCTAssertEqual(wireframe.proceeded, 0)
+        let failedWallet = try await reopened(f)
+        XCTAssertFalse(failedWallet.hasBackup)
+        await activate(button, in: window)
+        await waitUntil { f.storage.count == 2 }
+        guard f.storage.count == 2 else { throw Failure.storage }
+        await succeedSettingsSave(f, startingAt: 1)
+        XCTAssertEqual(wireframe.proceeded, 1)
+        XCTAssertEqual(f.events.wallets.count, 1)
+        let acknowledgedWallet = try await reopened(f)
+        XCTAssertTrue(acknowledgedWallet.hasBackup)
+        capture(window, name: "mnemonic-ownership-verified-marker-acknowledged")
     }
 
     func testActualMnemonicControlsAndPopFenceAcknowledgedCompletion() async throws {

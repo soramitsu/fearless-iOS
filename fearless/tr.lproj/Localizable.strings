@@ -1413,3 +1413,6 @@ ait olduğundan emin olun.";
 "pincode.save.failed" = "PIN kaydedilemedi. Tekrar denemek için PIN’i yeniden girip onaylayın.";
 
 "backup.status.save.failed" = "Yedekleme durumu kaydedilemedi. Tekrar deneyin.";
+
+"export.mnemonic.unavailable.title" = "Kurtarma ifadesi gösterilmiyor";
+"export.mnemonic.partial.message" = "Bu hesaplar için kayıtlı ifade veya türetme yolu doğrulanamadı:\n%@\nAnahtarları değişmedi. Bu hesaplar için JSON yedeği dışa aktarın. Bu ifade dışa aktarımı cüzdanı yedeklenmiş olarak işaretlemez.";

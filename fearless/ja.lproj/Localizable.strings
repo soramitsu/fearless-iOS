@@ -1434,3 +1434,6 @@
 "pincode.save.failed" = "PINを保存できませんでした。もう一度入力し、確認してください。";
 
 "backup.status.save.failed" = "バックアップの状態を保存できませんでした。もう一度お試しください。";
+
+"export.mnemonic.unavailable.title" = "リカバリーフレーズを表示できません";
+"export.mnemonic.partial.message" = "次のアカウントの保存済みフレーズまたは派生パスを検証できませんでした：\n%@\n鍵は変更されていません。これらのアカウントをJSONでバックアップしてください。このフレーズのエクスポートではウォレットはバックアップ済みになりません。";
