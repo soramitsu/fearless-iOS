@@ -1197,7 +1197,8 @@ final class PortfolioListPresentationTests: XCTestCase {
 
     private func offlineCell(
         _ row: ChainAccountBalanceCellViewModel,
-        language: String
+        language: String,
+        trust: AssetMetadataTrust? = nil
     ) -> ChainAccountBalanceCellViewModel {
         ChainAccountBalanceCellViewModel(
             assetContainsChainAssets: row.assetContainsChainAssets,
