@@ -113,8 +113,7 @@ extension AccountExportPasswordInteractor: AccountExportPasswordInteractorInputP
                             self?.createExportOperation(
                                 address: address,
                                 password: password,
-                                chain: chain,
-                                chainAccount: response,
+                                chainAccountInfo: ChainAccountInfo(chain: chain, account: response),
                                 metaId: wallet.metaId,
                                 genesisHash: genesisHash
                             )
@@ -130,8 +129,7 @@ extension AccountExportPasswordInteractor: AccountExportPasswordInteractorInputP
                     self.createExportOperation(
                         address: address,
                         password: password,
-                        chain: chain,
-                        chainAccount: response,
+                        chainAccountInfo: ChainAccountInfo(chain: chain, account: response),
                         metaId: wallet.metaId,
                         genesisHash: nil
                     )
@@ -160,11 +158,12 @@ extension AccountExportPasswordInteractor: AccountExportPasswordInteractorInputP
     private func createExportOperation(
         address: String,
         password: String,
-        chain: ChainModel,
-        chainAccount: ChainAccountResponse,
+        chainAccountInfo: ChainAccountInfo,
         metaId: String,
         genesisHash: String?
     ) {
+        let chain = chainAccountInfo.chain
+        let chainAccount = chainAccountInfo.account
         let exportOperation: BaseOperation<String> = ClosureOperation { [weak self] in
             guard let data = try self?.exportJsonWrapper.export(
                 chainAccount: chainAccount,
