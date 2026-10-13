@@ -1847,6 +1847,28 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
         XCTAssertEqual(output.matches.count, 2, "Stopped capture must not deliver another frame")
     }
 
+    func testQueuedCameraFrameCannotCrossStopAndRestart() async throws {
+        let output = ReceiveQRScanOutputSpy()
+        let interactor = ScanQRInteractor(qrService: WalletQRService(), qrScanService: ReceiveQRScanServiceStub())
+        interactor.setup(with: output)
+        let stale = expectation(description: "A queued frame from the prior capture must not be delivered")
+        stale.isInverted = true
+        output.onMatch = { _ in stale.fulfill() }
+        // Hold the main actor while a capture queue schedules its result, then
+        // retire that capture and start the next one before draining main.
+        DispatchQueue.global().sync {
+            interactor.lookingMatcher(for: "ws://public-obsolete-capture")
+        }
+        interactor.stopScanning()
+        interactor.startScanning()
+        await fulfillment(of: [stale], timeout: 0.3)
+        XCTAssertTrue(output.matches.isEmpty)
+        output.onMatch = nil
+        interactor.lookingMatcher(for: "ws://public-current-capture")
+        XCTAssertEqual(output.matches.count, 1)
+        XCTAssertEqual(output.matches.last?.uri, "ws://public-current-capture")
+    }
+
     private struct Fixture {
         let presenter: ReceiveAndRequestAssetPresenter
         let qr: ReceiveControlledQRService
@@ -1941,8 +1963,9 @@ private final class ReceiveQRInteractorStub: ReceiveAndRequestAssetInteractorInp
 private final class ReceiveQRScanOutputSpy: ScanQRInteractorOutput, QRCaptureServiceDelegate {
     var errors: [Error] = []
     var matches: [QRMatcherType] = []
+    var onMatch: ((QRMatcherType) -> Void)?
     func handleQRService(error: Error) { errors.append(error) }
-    func didReceive(matcher: QRMatcherType) { matches.append(matcher) }
+    func didReceive(matcher: QRMatcherType) { matches.append(matcher); onMatch?(matcher) }
     func qrCapture(service _: QRCaptureServiceProtocol, didSetup _: AVCaptureSession) {}
     func qrCapture(service _: QRCaptureServiceProtocol, didMatch _: String) {}
     func qrCapture(service _: QRCaptureServiceProtocol, didReceive _: Error) {}
