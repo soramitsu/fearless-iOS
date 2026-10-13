@@ -136,8 +136,16 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        if isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true {
-            presenter.didLeaveView()
+        if isBeingDismissed || navigationController?.isBeingDismissed == true {
+            if let transitionCoordinator {
+                transitionCoordinator.animate(alongsideTransition: nil) { [weak self] context in
+                    if !context.isCancelled {
+                        self?.presenter.didLeaveView()
+                    }
+                }
+            } else {
+                presenter.didLeaveView()
+            }
         }
     }
 
