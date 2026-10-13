@@ -28,6 +28,7 @@ class PinSetupViewController: UIViewController, AdaptiveDesignable, NavigationDe
     @IBOutlet private var pinViewCenterConstraint: NSLayoutConstraint!
 
     private var cancelButton: UIButton?
+    private var authorizationDeparturePending = false
     private let contentScrollView = UIScrollView()
     private let saveErrorLabel = UILabel()
 
@@ -54,9 +55,25 @@ class PinSetupViewController: UIViewController, AdaptiveDesignable, NavigationDe
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        if mode == .create, isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true {
+        guard isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true else { return }
+        if mode == .create {
             presenter.cancel()
+        } else {
+            authorizationDeparturePending = true
+            presenter.willLeaveView()
+            transitionCoordinator?.animate(alongsideTransition: nil) { [weak self] context in
+                guard let self, context.isCancelled, self.authorizationDeparturePending else { return }
+                self.authorizationDeparturePending = false
+                self.presenter.didCancelLeavingView()
+            }
         }
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        guard authorizationDeparturePending else { return }
+        authorizationDeparturePending = false
+        presenter.didLeaveView()
     }
 
     override func viewSafeAreaInsetsDidChange() {
@@ -228,6 +245,10 @@ class PinSetupViewController: UIViewController, AdaptiveDesignable, NavigationDe
 }
 
 extension PinSetupViewController: PinSetupViewProtocol {
+    func resetAuthenticationInput() {
+        pinView.reset(shouldAnimateError: false)
+    }
+
     func didFailSavingPin() {
         pinView.resetCreationState(animated: false)
         updateTitleLabelState()

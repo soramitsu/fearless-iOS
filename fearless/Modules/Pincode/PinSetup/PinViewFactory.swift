@@ -95,25 +95,31 @@ class PinViewFactory: PinViewFactoryProtocol {
         with wireframe: ScreenAuthorizationWireframeProtocol,
         cancellable: Bool
     ) -> PinSetupViewProtocol? {
-        let pinVerifyView = PinSetupViewController(nib: R.nib.pinSetupViewController)
-        pinVerifyView.cancellable = cancellable
-
-        pinVerifyView.mode = .securedInput
-
         let interactor = LocalAuthInteractor(
             secretManager: KeychainManager.shared(with: .userInteractive),
             settingsManager: SettingsManager.shared,
             biometryAuth: BiometryAuth(),
             locale: LocalizationManager.shared.selectedLocale
         )
-        let presenter = ScreenAuthorizationPresenter(
-            wireframe: wireframe,
-            interactor: interactor
+        return createScreenAuthorizationView(
+            with: wireframe,
+            cancellable: cancellable,
+            interactor: interactor,
+            localizationManager: LocalizationManager.shared
         )
+    }
 
-        pinVerifyView.presenter = presenter
-        pinVerifyView.localizationManager = LocalizationManager.shared
-
+    static func createScreenAuthorizationView(
+        with wireframe: ScreenAuthorizationWireframeProtocol,
+        cancellable: Bool,
+        interactor: LocalAuthInteractorInputProtocol,
+        localizationManager: LocalizationManagerProtocol
+    ) -> PinSetupViewProtocol? {
+        let pinVerifyView = PinSetupViewController(nib: R.nib.pinSetupViewController)
+        pinVerifyView.cancellable = cancellable
+        pinVerifyView.mode = .securedInput
+        pinVerifyView.presenter = ScreenAuthorizationPresenter(wireframe: wireframe, interactor: interactor)
+        pinVerifyView.localizationManager = localizationManager
         return pinVerifyView
     }
 

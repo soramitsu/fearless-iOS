@@ -4,6 +4,23 @@ import UIKit
 final class ProfileWireframe: ProfileWireframeProtocol, AuthorizationPresentable {
     lazy var rootAnimator: RootControllerAnimationCoordinatorProtocol = RootControllerAnimationCoordinator()
 
+    private let authorizationViewFactory: (ScreenAuthorizationWireframeProtocol, Bool) -> PinSetupViewProtocol?
+
+    init(
+        authorizationViewFactory: @escaping (ScreenAuthorizationWireframeProtocol, Bool) -> PinSetupViewProtocol? = {
+            PinViewFactory.createScreenAuthorizationView(with: $0, cancellable: $1)
+        }
+    ) {
+        self.authorizationViewFactory = authorizationViewFactory
+    }
+
+    func createAuthorizationView(
+        with wireframe: ScreenAuthorizationWireframeProtocol,
+        cancellable: Bool
+    ) -> PinSetupViewProtocol? {
+        authorizationViewFactory(wireframe, cancellable)
+    }
+
     func showAccountDetails(
         from view: ProfileViewProtocol?,
         metaAccount: MetaAccountModel
