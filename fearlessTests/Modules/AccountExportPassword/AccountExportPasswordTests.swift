@@ -8,6 +8,7 @@ import SoraFoundation
 import Cuckoo
 import IrohaCrypto
 import SSFModels
+import SSFUtils
 
 class AccountExportPasswordTests: XCTestCase {
     func testSuccessfullExport() throws {
@@ -162,10 +163,13 @@ final class AccountExportBatchTests: XCTestCase {
         let urls: [URL]
     }
 
-    private func fixture(exporter: KeystoreExportWrapperProtocol, count: Int = 2) throws -> Fixture {
+    private func fixture(
+        exporter: KeystoreExportWrapperProtocol, count: Int = 2,
+        wallet providedWallet: MetaAccountModel? = nil, accounts providedAccounts: [ChainAccountInfo]? = nil
+    ) throws -> Fixture {
         let facade = UserDataStorageTestFacade()
-        let wallet = AccountGenerator.generateMetaAccount()
-        let accounts = (0 ..< count).map { index -> ChainAccountInfo in
+        let wallet = providedWallet ?? AccountGenerator.generateMetaAccount()
+        let accounts = providedAccounts ?? (0 ..< count).map { index -> ChainAccountInfo in
             let chain = ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: UInt16(index))
             let account = ChainAccountResponse(
                 chainId: chain.chainId, accountId: wallet.substrateAccountId!, publicKey: wallet.substratePublicKey!,
@@ -212,6 +216,10 @@ final class AccountExportBatchTests: XCTestCase {
         await perform(f)
         XCTAssertTrue(f.output.exports.isEmpty, "A partial batch must not report ordinary complete-export success")
         XCTAssertEqual(f.output.errors.count, 1, "The unavailable account must be surfaced")
+        let error = try XCTUnwrap(f.output.errors.first as? AccountExportBatchError)
+        XCTAssertEqual(error.unavailable.map { $0.chain.chainId }, [f.accounts[1].chain.chainId])
+        XCTAssertEqual(error.available.count, 1)
+        XCTAssertEqual(try String(contentsOf: error.available[0].fileURL, encoding: .utf8), error.available[0].data)
     }
 
     func testBulkExportRejectsInvalidUTF8InsteadOfSilentlyDroppingAccount() async throws {
@@ -241,6 +249,57 @@ final class AccountExportBatchTests: XCTestCase {
         await perform(f, accounts: [])
         XCTAssertTrue(f.output.exports.isEmpty)
         XCTAssertEqual(f.output.errors.count, 1)
+    }
+
+    func testActualBatchExportRoundTripsHistoricalSubstrateAndIndependentEthereumKeys() async throws {
+        let keychain = InMemoryKeychain()
+        let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+        let bundle = Bundle(for: Self.self)
+        let substrateURL = try XCTUnwrap(bundle.url(forResource: Constants.validSrKeystoreName, withExtension: "json"))
+        let ethereumURL = try XCTUnwrap(bundle.url(forResource: Constants.validEthereumKeystoreName, withExtension: "json"))
+        try AccountCreationHelper.createMetaAccountFromKeystoreData(
+            substrateData: Data(contentsOf: substrateURL), ethereumData: Data(contentsOf: ethereumURL),
+            substratePassword: Constants.validSrKeystorePassword, ethereumPassword: Constants.validEthereumKeystorePassword,
+            keychain: keychain, settings: settings, cryptoType: .sr25519
+        )
+        let wallet = try XCTUnwrap(settings.value)
+        let accounts = try [false, true].map { ethereum -> ChainAccountInfo in
+            let base = ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: 42)
+            var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(base)) as? [String: Any])
+            object["options"] = ethereum ? ["ethereumBased"] : []
+            let chain = try JSONDecoder().decode(ChainModel.self, from: JSONSerialization.data(withJSONObject: object))
+            let account = ChainAccountResponse(
+                chainId: chain.chainId, accountId: try XCTUnwrap(ethereum ? wallet.ethereumAddress : wallet.substrateAccountId),
+                publicKey: try XCTUnwrap(ethereum ? wallet.ethereumPublicKey : wallet.substratePublicKey), name: wallet.name,
+                cryptoType: ethereum ? .ecdsa : .sr25519, addressPrefix: 42, isEthereumBased: ethereum,
+                isChainAccount: false, walletId: wallet.metaId
+            )
+            return ChainAccountInfo(chain: chain, account: account)
+        }
+        let tags = [
+            fearless.KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId, accountId: nil),
+            fearless.KeystoreTagV2.ethereumSecretKeyTagForMetaId(wallet.metaId, accountId: nil)
+        ]
+        let originals = try tags.map { try keychain.fetchKey(for: $0) }
+        let f = try fixture(exporter: KeystoreExportWrapper(keystore: keychain), wallet: wallet, accounts: accounts)
+        defer { clean(f) }
+        await perform(f)
+        XCTAssertTrue(f.output.errors.isEmpty)
+        let exports = try XCTUnwrap(f.output.exports.first)
+        XCTAssertEqual(exports.count, 2)
+        for (index, exported) in exports.enumerated() {
+            let bytes = try Data(contentsOf: exported.fileURL)
+            XCTAssertEqual(String(data: bytes, encoding: .utf8), exported.data)
+            let definition = try JSONDecoder().decode(KeystoreDefinition.self, from: bytes)
+            let recovered = try KeystoreExtractor().extractFromDefinition(definition, password: "public-export-password")
+            XCTAssertEqual(recovered.secretKeyData, originals[index])
+            XCTAssertEqual(recovered.publicKeyData, accounts[index].account.publicKey)
+            XCTAssertEqual(recovered.cryptoType, accounts[index].account.cryptoType)
+            XCTAssertEqual(recovered.address, try AddressFactory.address(for: accounts[index].account.accountId, chain: accounts[index].chain))
+            XCTAssertEqual(exported.accountId, accounts[index].account.accountId)
+            XCTAssertEqual(definition.encoding.type, ["scrypt", "xsalsa20-poly1305"])
+            XCTAssertEqual(try keychain.fetchKey(for: tags[index]), originals[index])
+        }
     }
 
     func testCompleteBulkExportReturnsEveryWrittenFileInRequestedOrder() async throws {
@@ -300,7 +359,7 @@ final class ExportRestoreJsonOwnershipTests: XCTestCase {
                 data: "{\"publicBackup\":\(index)}",
                 chain: info.chain,
                 cryptoType: info.account.cryptoType,
-                fileURL: URL(fileURLWithPath: "/tmp/public-export-\(index).json")
+                fileURL: URL(fileURLWithPath: "/tmp/public-export-\(index).json"), accountId: info.account.accountId
             )
         }
         let flow: ExportFlow = single

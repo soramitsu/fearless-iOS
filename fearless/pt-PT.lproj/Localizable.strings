@@ -1366,3 +1366,7 @@ pertence à rede certa";
 "ux.transfer_networks" = "Transferir entre redes →";
 
 "ux.receive_network_instruction" = "Envie apenas %@ na rede %@ para este endereço.";
+
+"export.json.partial.title" = "Cópia de segurança incompleta";
+"export.json.partial.message" = "Não foi possível exportar estas contas:\n%@\nA sua carteira e as suas chaves não foram alteradas. Exportar os ficheiros disponíveis não conclui a cópia de segurança desta carteira.";
+"export.json.partial.action" = "Exportar ficheiros disponíveis";
