@@ -1774,7 +1774,7 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
     }
 
     func testMaxBalanceUpdateInvalidatesAndRegeneratesRequestedAmount() async throws {
-        for rate in [Decimal(0.5), Decimal(1)] {
+        for rate in [Float(0.5), Float(1)] {
             let f = try fixture()
             let initial = expectation(description: "initial QR requested")
             let maxRequested = expectation(description: "initial Max QR requested")
@@ -1793,7 +1793,7 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
             await fulfillment(of: [delivered], timeout: 2)
             f.view.onImage = nil
             f.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt("20000000000000000000"))), for: f.asset)
-            XCTAssertEqual(f.view.input?.decimalAmount, 20 * rate)
+            XCTAssertEqual(f.view.input?.decimalAmount, rate == 1 ? 20 : 10)
             XCTAssertNil(f.view.currentImage, "Changed Max amount must invalidate previous QR immediately")
             f.presenter.share(qrImage: old)
             XCTAssertTrue(f.router.shares.isEmpty)
