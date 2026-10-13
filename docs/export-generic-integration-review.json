@@ -1,0 +1,47 @@
+{
+  "recordedAt": "2026-10-13T00:56:09.390658+00:00",
+  "status": "Scoped ExportGeneric presentation accepted; full export/key, physical accessibility and release gates remain open.",
+  "integrationCommit": "1df9ba1130f0f2aa5299519a34920bb0f05de9c9",
+  "sourceCommit": "cb0f94c07e7b2f371c2a373f579720dda7f0f9c7",
+  "validationRecord": "docs/export-generic-validation.json",
+  "validationSha256": "6f884101a2700d15e9d373340b718973a8722d532b1f15868965ade22a14cb59",
+  "verified": {
+    "sourceSha256": 222,
+    "readOnlyDependencySha256": 11,
+    "evidenceSha256": 3461,
+    "changedNonDocumentationFiles": 13,
+    "integrationNonDocumentationTreeMatchesTestedSource": true
+  },
+  "productionReview": [
+    "Root reviewed adaptive layout/controller/binder and opt-in Details/Multiline/TitledMnemonic changes. Native presenter callbacks and ImportantViewProtocol remain intact.",
+    "Labels/actions wrap in a scrolling surface, live locale/type/Bold Text refresh, and mnemonic intrinsic height follows width reflow. JSON retains bounded middle-truncated preview; full exported data is unchanged."
+  ],
+  "rawRoot": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/build/reports/ios-ux8",
+  "rawReview": [
+    "export-generic-final-27-v2-attachments/79BABA31-902C-4FAA-B826-41865F1FC6D7.png",
+    "export-generic-final-27-v2-attachments/03493DD0-BCC1-4528-844E-9DBA87ED28F0.png",
+    "export-generic-final-27-v2-attachments/A924728E-FF20-4AE4-865E-1371AF522783.png",
+    "export-generic-final-27-v2-attachments/97AB167E-55F9-4ECE-A5FC-513852081772.png",
+    "export-generic-final-27-v2-attachments/C71FDA03-A546-408C-B1B5-808999F5531F.png",
+    "export-generic-final-18-v2-attachments/A684C479-66BC-4E13-8C3E-E9B7EB14340A.png",
+    "export-generic-final-18-v2-attachments/65A698AA-C8BD-42D6-9595-B8C496B91E7A.png",
+    "export-generic-rollback-27-v2-attachments/ED8D58B2-CFE6-4F1C-8F33-C59C81A38C2D.png",
+    "export-generic-rollback-18-v2-attachments/52FA2469-E96B-494F-9146-4BCBF490B994.png"
+  ],
+  "rawFindings": "Normal mnemonic rows fit. Synthetic long word12 remains inside the narrow row at AX5 on both runtimes; viewport edges crop scrolled content. Japanese seed captions and values wrap. Russian JSON captions and heading wrap at normal/AX5 while values retain bounded preview; large action titles fit. Compiled-NO retains documented Japanese AX5 overlaps and normal seed truncated caption.",
+  "validation": "Each iOS27 and18.1: five normal presentation tests/162PNG, two compiled-NO tests/147PNG and177 related regressions pass. Six final logs have zero unsatisfiable-constraint matches.",
+  "preservedDiagnostics": [
+    "Initial baseline compilation failed because the fixture tried to assign get-only isActivated, with actor-constant warnings. Fixture now dispatches the normal native action and marks static public fixtures nonisolated. The failed log/bundle remains.",
+    "Both legacy native baselines passed 1/3 and failed 2: wrong fixed row font/height, overlapping captions, action text overflow, synthetic long mnemonic horizontal overflow, stale live network localization and non-refreshed word font. Each preserved 150 captures. The baseline runner specified an as-yet undefined appearance flag; compiled key was absent, so these are legacy baselines.",
+    "First adaptive 27 run passed 3/3, but raw visual review found mnemonic words overlapping the Advanced control after 640 to 320 width change. A new vertical containment test failed 0/1 against unchanged production. The adaptive child height now invalidates its TitledMnemonicView parent after remeasurement; final tests assert words stay below the caption and inside the parent.",
+    "Intermediate adaptive JSON wrapped the complete data preview; final binder explicitly preserves the old bounded single-line middle-truncated preview, with a large synthetic-data regression. Captions still wrap and callback/model data are unchanged.",
+    "Rollback geometry assertions branch only in final tests. Historical failed baselines are retained and not reclassified as passes."
+  ],
+  "lint": "Strict changed-production lint remains nonzero in inherited Details/controller code; baseline 9 violations versus candidate 6. New adaptive methods/helper have no violations. Existing blanket-disable, complexity, file-length and unused-binding warnings remain; formatting one old long line raises an existing method body count 50 to 51. No clean full-lint claim.",
+  "limits": [
+    "Actual warning/consent, authenticated navigation, mnemonic/seed/JSON generation, encryption, keychain, sharing/file export, wallet backup state and account/key continuity are not qualified by the presentation callback fixture.",
+    "Physical touch, VoiceOver focus/order/announcements, device screenshots/privacy protection and real export workflows remain unqualified.",
+    "Large text requires scrolling; synthetic long words may wrap within a word. Native-speaker translation approval remains open.",
+    "Full I-A3/I-A6, all font consumers, broad unit suites, Dev/Release archives and production release approval remain separate gates."
+  ]
+}
