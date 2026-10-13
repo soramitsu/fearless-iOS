@@ -24,10 +24,13 @@ extension PinChangeInteractor: PinSetupInteractorInputProtocol {
             let attempt = self.generation
             self.state = .submitingPincode
             self.presenter?.didChangeState(to: self.state)
-            self.secretManager.saveSecret(
+            PinSaveCoordinator.shared.save(
                 pin,
-                for: KeystoreTag.pincode.rawValue,
-                completionQueue: .main
+                using: self.secretManager,
+                isCurrent: { [weak self, weak output = self.presenter] in
+                    guard let self = self, let output = output else { return false }
+                    return self.generation == attempt && self.state == .submitingPincode && self.presenter === output
+                }
             ) { [weak self, weak output = self.presenter] saved in
                 self?.onMain { [weak self] in
                     guard let self = self, self.generation == attempt, self.state == .submitingPincode,
