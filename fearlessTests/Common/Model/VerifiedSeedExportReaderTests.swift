@@ -514,8 +514,9 @@ private final class ExportSeedInteractorSpy: ExportSeedInteractorInputProtocol {
     func fetchExportDataForAddress(_: String, chain _: ChainModel, wallet _: MetaAccountModel) {}
     func fetchExportDataForWallet(_: MetaAccountModel, accounts _: [ChainAccountInfo]) {}
 
-    func didBackupSeed(wallet _: MetaAccountModel) {
+    func didBackupSeed(wallet _: MetaAccountModel, completion: @escaping (Result<Void, Error>) -> Void) {
         backups += 1
+        completion(.success(()))
     }
 }
 

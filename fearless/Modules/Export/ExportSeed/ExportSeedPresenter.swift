@@ -16,6 +16,9 @@ final class ExportSeedPresenter {
     private var isWarningOpen = false
     private var isLeaving = false
     private var notShownNoticePresented = false
+    private var backupPending = false
+    private var backupAttempt: UUID?
+    private var backupRecorded = false
 
     init(flow: ExportFlow, localizationManager: LocalizationManager) {
         self.flow = flow
@@ -50,6 +53,7 @@ final class ExportSeedPresenter {
     }
 
     func share(_ value: String) {
+        guard !isLeaving, !backupPending else { return }
         wireframe.share(source: TextSharingSource(message: value), from: view) { [weak self] completed in
             if completed {
                 self?.checkBackuped(for: value)
@@ -59,10 +63,38 @@ final class ExportSeedPresenter {
 
     private func checkBackuped(for value: String) {
         valueForBackup?.removeAll(where: { $0 == value })
-        guard valueForBackup.or([]).isEmpty, notShown.isEmpty else {
+        guard !isLeaving, case .multiple = flow, valueForBackup?.isEmpty == true, notShown.isEmpty else {
             return
         }
-        interactor.didBackupSeed(wallet: flow.wallet)
+        recordBackupStatus()
+    }
+
+    private func recordBackupStatus() {
+        guard !isLeaving, !backupPending, !backupRecorded else { return }
+        backupPending = true
+        let attempt = UUID()
+        backupAttempt = attempt
+        interactor.didBackupSeed(wallet: flow.wallet) { [weak self] result in
+            guard let self, self.backupAttempt == attempt else { return }
+            self.backupAttempt = nil
+            self.backupPending = false
+            if case .success = result {
+                self.backupRecorded = true
+            }
+            guard !self.isLeaving else { return }
+            if case .failure = result {
+                let locale = self.localizationManager.selectedLocale
+                let retry = SheetAlertPresentableAction(
+                    title: R.string.localizable.commonRetry(preferredLanguages: locale.rLanguages)
+                ) { [weak self] in self?.recordBackupStatus() }
+                self.wireframe.present(viewModel: SheetAlertPresentableViewModel(
+                    title: R.string.localizable.commonErrorGeneralTitle(preferredLanguages: locale.rLanguages),
+                    message: R.string.localizable.backupStatusSaveFailed(preferredLanguages: locale.rLanguages),
+                    actions: [retry],
+                    closeAction: R.string.localizable.commonCancel(preferredLanguages: locale.rLanguages)
+                ), from: self.view)
+            }
+        }
     }
 
     private func presentNotShownIfNeeded() {
@@ -100,7 +132,12 @@ final class ExportSeedPresenter {
 }
 
 extension ExportSeedPresenter: ExportGenericPresenterProtocol {
+    func didLeaveView() {
+        isLeaving = true
+    }
+
     func didLoadView() {
+        guard !isLeaving else { return }
         let locale = localizationManager.selectedLocale
 
         let title = R.string.localizable.accountExportWarningTitle(preferredLanguages: locale.rLanguages)

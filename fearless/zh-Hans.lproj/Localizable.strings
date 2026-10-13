@@ -1410,3 +1410,5 @@
 "export.json.partial.action" = "导出可用文件";
 
 "pincode.save.failed" = "无法保存PIN码。请重新输入并确认。";
+
+"backup.status.save.failed" = "无法保存备份状态。请重试。";

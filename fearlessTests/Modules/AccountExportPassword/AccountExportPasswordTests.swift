@@ -363,7 +363,7 @@ final class AccountExportBatchTests: XCTestCase {
 final class ExportRestoreJsonOwnershipTests: XCTestCase {
     private final class Backup: ExportRestoreJsonInteractorProtocol {
         var completions = 0
-        func walletDidBackuped() { completions += 1 }
+        func walletDidBackuped(completion: @escaping (Result<Void, Error>) -> Void) { completions += 1; completion(.success(())) }
     }
 
     private final class Sharing {
@@ -1402,17 +1402,36 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         XCTAssertTrue(f.events.wallets.isEmpty)
         let stored = try await reopened(f)
         XCTAssertFalse(stored.hasBackup)
+        interactor.confirm(words: mnemonic.allWords())
+        interactor.confirm(words: mnemonic.allWords())
+        await succeedSettingsSave(f, startingAt: 2)
+        XCTAssertEqual(output.completed, 1)
+        XCTAssertEqual(f.events.wallets.count, 1)
+        let retried = try await reopened(f)
+        XCTAssertTrue(retried.hasBackup)
+        interactor.confirm(words: mnemonic.allWords())
+        XCTAssertEqual(f.storage.count, 4)
     }
 
     func testJsonDoesNotPublishBeforeFailedMarkerSave() async throws {
         let f = try await fixture()
         let interactor = ExportRestoreJsonInteractor(settings: f.settings, wallet: f.wallet, eventCenter: f.events)
-        interactor.walletDidBackuped()
+        var results: [Result<Void, Error>] = []
+        interactor.walletDidBackuped { results.append($0) }
+        XCTAssertTrue(results.isEmpty)
         XCTAssertTrue(f.events.wallets.isEmpty, "Successful sharing does not acknowledge local marker persistence")
         await failSettingsSave(f)
         XCTAssertTrue(f.events.wallets.isEmpty)
         let stored = try await reopened(f)
         XCTAssertFalse(stored.hasBackup)
+        XCTAssertEqual(results.count, 1)
+        if case .success = results.first { XCTFail("Failure must remain retryable") }
+        interactor.walletDidBackuped { results.append($0) }
+        await succeedSettingsSave(f, startingAt: 2)
+        XCTAssertEqual(results.count, 2)
+        XCTAssertEqual(f.events.wallets.count, 1)
+        let retried = try await reopened(f)
+        XCTAssertTrue(retried.hasBackup)
     }
 
     func testSeedDoesNotPublishFailedMarkerSaveAsSuccess() async throws {
@@ -1426,7 +1445,9 @@ final class BackupMarkerDurabilityTests: XCTestCase {
             eventCenter: f.events
         )
         interactor.presenter = output
-        interactor.didBackupSeed(wallet: f.wallet)
+        interactor.didBackupSeed(wallet: f.wallet) { result in
+            if case let .failure(error) = result { output.didReceive(error: error) }
+        }
         await waitUntil { f.storage.count == 1 }
         XCTAssertTrue(f.events.wallets.isEmpty)
         f.storage.finish(0, failure: true)
@@ -1435,5 +1456,130 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         XCTAssertEqual(output.errors.count, 1)
         let stored = try await reopened(f)
         XCTAssertFalse(stored.hasBackup)
+    }
+
+    private func succeedSettingsSave(_ f: Fixture, startingAt index: Int) async {
+        await waitUntil { f.storage.count == index + 1 }
+        f.storage.finish(index)
+        await waitUntil { f.storage.count == index + 2 }
+        f.storage.finish(index + 1)
+        await settle(f.queue)
+    }
+
+    private final class Backup: ExportRestoreJsonInteractorProtocol, ExportSeedInteractorInputProtocol {
+        var completions: [(Result<Void, Error>) -> Void] = []
+        func walletDidBackuped(completion: @escaping (Result<Void, Error>) -> Void) { completions.append(completion) }
+        func didBackupSeed(wallet _: MetaAccountModel, completion: @escaping (Result<Void, Error>) -> Void) { completions.append(completion) }
+        func fetchExportDataForAddress(_: String, chain _: ChainModel, wallet _: MetaAccountModel) {}
+        func fetchExportDataForWallet(_: MetaAccountModel, accounts _: [ChainAccountInfo]) {}
+    }
+
+    private final class Wireframe: ExportRestoreJsonWireframeProtocol, ExportSeedWireframeProtocol, AccountConfirmWireframeProtocol {
+        var selection: ModalPickerSelectionCallback?
+        var shares: [SharingCompletionHandler] = []
+        var sheets: [SheetAlertPresentableViewModel] = []
+        var errors: [Error] = []
+        var proceeded = 0
+        func back(view _: ExportGenericViewProtocol?) {}
+        func showChangePassword(from _: ExportGenericViewProtocol?) {}
+        func showJsonExport(flow _: ExportFlow, from _: ExportGenericViewProtocol?) {}
+        func proceed(from _: AccountConfirmViewProtocol?, flow _: AccountConfirmFlow?) { proceeded += 1 }
+        func presentExportActionsFlow(from _: ControllerBackedProtocol?, items _: [JsonExportAction], callback: @escaping ModalPickerSelectionCallback) { selection = callback }
+        func share(sources _: [Any], from _: ControllerBackedProtocol?, with handler: SharingCompletionHandler?) { if let handler { shares.append(handler) } }
+        func share(source _: UIActivityItemSource, from _: ControllerBackedProtocol?, with handler: SharingCompletionHandler?) { if let handler { shares.append(handler) } }
+        func present(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) { sheets.append(viewModel) }
+        func present(error: Error, from _: ControllerBackedProtocol?, locale _: Locale?) -> Bool { errors.append(error); return true }
+    }
+
+    private struct ExportFixture {
+        let json: ExportRestoreJsonPresenter
+        let seed: ExportSeedPresenter
+        let backup: Backup
+        let wireframe: Wireframe
+        let seedText: String
+    }
+
+    private func exportFixture(single: Bool = false) throws -> ExportFixture {
+        let wallet = AccountGenerator.generateMetaAccount().replacingIsBackuped(false)
+        let chain = ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: 0)
+        let account = ChainAccountResponse(chainId: chain.chainId, accountId: wallet.substrateAccountId!, publicKey: wallet.substratePublicKey!, name: "Public marker fixture", cryptoType: .sr25519, addressPrefix: chain.addressPrefix, isEthereumBased: false, isChainAccount: false, walletId: wallet.metaId)
+        let info = ChainAccountInfo(chain: chain, account: account)
+        let flow: ExportFlow = single ? .single(chain: chain, address: "public-fixture", wallet: wallet) : .multiple(wallet: wallet, accounts: [info])
+        let model = RestoreJson(data: "public encrypted fixture", chain: chain, cryptoType: .sr25519, fileURL: URL(fileURLWithPath: "/tmp/public-marker.json"), accountId: account.accountId)
+        let json = ExportRestoreJsonPresenter(models: [model], flow: flow, localizationManager: LocalizationManager.shared)
+        let seed = ExportSeedPresenter(flow: flow, localizationManager: LocalizationManager.shared)
+        let backup = Backup()
+        let wireframe = Wireframe()
+        json.interacror = backup; json.wireframe = wireframe
+        seed.interactor = backup; seed.wireframe = wireframe
+        let seedData = Data(repeating: 0x41, count: 32)
+        seed.didReceive(exportData: [ExportSeedData(seed: seedData, derivationPath: nil, chain: chain, cryptoType: .sr25519)], notShown: [])
+        return ExportFixture(json: json, seed: seed, backup: backup, wireframe: wireframe, seedText: seedData.toHex(includePrefix: true))
+    }
+
+    private func share(_ fixture: ExportFixture, json: Bool) throws {
+        if json {
+            fixture.json.didTapExportSubstrateButton()
+            try XCTUnwrap(fixture.wireframe.selection)(0)
+        } else {
+            fixture.seed.share(fixture.seedText)
+        }
+        try XCTUnwrap(fixture.wireframe.shares.last)(true)
+    }
+
+    func testJsonAndSeedRetryMarkerWithoutRepeatingShareAndIgnoreDuplicateReplies() throws {
+        for json in [true, false] {
+            let f = try exportFixture()
+            try share(f, json: json)
+            XCTAssertEqual(f.backup.completions.count, 1)
+            f.wireframe.shares[0](true)
+            XCTAssertEqual(f.backup.completions.count, 1)
+            f.backup.completions[0](.failure(Failure.storage))
+            XCTAssertEqual(f.wireframe.sheets.count, 1)
+            f.backup.completions[0](.success(()))
+            try XCTUnwrap(f.wireframe.sheets[0].actions.first?.handler)()
+            XCTAssertEqual(f.backup.completions.count, 2)
+            XCTAssertEqual(f.wireframe.shares.count, 1, "Marker retry must not export sensitive data again")
+            f.backup.completions[1](.success(()))
+            f.backup.completions[1](.failure(Failure.storage))
+            try share(f, json: json)
+            XCTAssertEqual(f.backup.completions.count, 2, "Acknowledged marker is terminal")
+            XCTAssertEqual(f.wireframe.sheets.count, 1)
+        }
+    }
+
+    func testJsonAndSeedLeavingFencesLateShareAndMarkerFailures() throws {
+        for json in [true, false] {
+            let f = try exportFixture()
+            try share(f, json: json)
+            if json { f.json.didLeaveView() } else { f.seed.didLeaveView() }
+            f.backup.completions[0](.failure(Failure.storage))
+            f.wireframe.shares[0](true)
+            XCTAssertTrue(f.wireframe.sheets.isEmpty)
+            XCTAssertEqual(f.backup.completions.count, 1)
+        }
+    }
+
+    func testSingleAccountSeedShareDoesNotMarkWholeWalletBackedUp() throws {
+        let f = try exportFixture(single: true)
+        try share(f, json: false)
+        XCTAssertTrue(f.backup.completions.isEmpty)
+    }
+
+    func testAbandonedMnemonicPresenterDoesNotNavigateAfterAcknowledgedWrite() async throws {
+        let f = try await fixture()
+        let mnemonic = try IRMnemonicCreator().mnemonic(fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
+        let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events)
+        let wireframe = Wireframe()
+        let presenter = AccountConfirmPresenter(interactor: interactor, wireframe: wireframe, localizationManager: LocalizationManager.shared)
+        interactor.presenter = presenter
+        presenter.confirm(words: mnemonic.allWords())
+        presenter.didLeaveView()
+        presenter.confirm(words: mnemonic.allWords())
+        await succeedSettingsSave(f, startingAt: 0)
+        XCTAssertEqual(wireframe.proceeded, 0)
+        XCTAssertEqual(f.events.wallets.count, 1, "Abandonment cannot undo an acknowledged issued write")
+        let stored = try await reopened(f)
+        XCTAssertTrue(stored.hasBackup)
     }
 }

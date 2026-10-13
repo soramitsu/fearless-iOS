@@ -1,7 +1,7 @@
-import UIKit
+import AudioToolbox
 import SoraFoundation
 import SoraUI
-import AudioToolbox
+import UIKit
 
 final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     private enum Constants {
@@ -60,7 +60,9 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     private var orderedButtons: [RoundedButton] = []
     private var needsAdaptiveReflow = false
 
-    private var selectedLocale: Locale { localizationManager?.selectedLocale ?? .current }
+    private var selectedLocale: Locale {
+        localizationManager?.selectedLocale ?? .current
+    }
 
     private var pendingButtons: [RoundedButton] = []
     private var submittedButtons: [RoundedButton] = []
@@ -94,6 +96,13 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         updateNextButton()
 
         presenter.didLoad(view: self)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true {
+            presenter.didLeaveView()
+        }
     }
 
     override func viewDidLayoutSubviews() {

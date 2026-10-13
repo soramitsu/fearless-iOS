@@ -1,5 +1,5 @@
-import UIKit
 import IrohaCrypto
+import UIKit
 
 final class ExportMnemonicConfirmInteractor {
     weak var presenter: AccountConfirmInteractorOutputProtocol!
@@ -9,6 +9,8 @@ final class ExportMnemonicConfirmInteractor {
     private let settings: SelectedWalletSettings
     private let wallet: MetaAccountModel
     private let eventCenter: EventCenterProtocol
+    private var saving = false
+    private var completed = false
 
     init(
         mnemonic: IRMnemonicProtocol,
@@ -34,6 +36,7 @@ extension ExportMnemonicConfirmInteractor: AccountConfirmInteractorInputProtocol
     }
 
     func confirm(words: [String]) {
+        guard !saving, !completed else { return }
         guard words == mnemonic.allWords() else {
             presenter.didReceive(
                 words: shuffledWords,
@@ -43,14 +46,27 @@ extension ExportMnemonicConfirmInteractor: AccountConfirmInteractorInputProtocol
         }
 
         let backupedWallet = wallet.replacingIsBackuped(true)
-        settings.save(value: backupedWallet)
-        let event = MetaAccountModelChangedEvent(account: backupedWallet)
-        eventCenter.notify(with: event)
-
-        presenter.didCompleteConfirmation()
+        saving = true
+        let output = presenter
+        let events = eventCenter
+        settings.save(value: backupedWallet, runningCompletionIn: .main) { [weak self, weak output] result in
+            self?.saving = false
+            switch result {
+            case let .success(savedWallet):
+                self?.completed = true
+                events.notify(with: MetaAccountModelChangedEvent(account: savedWallet))
+                guard let self, self.presenter === output else { return }
+                output?.didCompleteConfirmation()
+            case let .failure(error):
+                guard let self, self.presenter === output else { return }
+                output?.didReceive(error: error)
+            }
+        }
     }
 
     func skipConfirmation() {
+        guard !saving, !completed else { return }
+        completed = true
         presenter.didCompleteConfirmation()
     }
 }

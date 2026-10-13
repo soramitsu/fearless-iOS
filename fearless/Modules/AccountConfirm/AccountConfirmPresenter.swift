@@ -5,6 +5,8 @@ final class AccountConfirmPresenter {
     weak var view: AccountConfirmViewProtocol?
     var wireframe: AccountConfirmWireframeProtocol
     var interactor: AccountConfirmInteractorInputProtocol
+    private var isLeaving = false
+    private var confirming = false
 
     init(
         interactor: AccountConfirmInteractorInputProtocol,
@@ -47,26 +49,36 @@ final class AccountConfirmPresenter {
 }
 
 extension AccountConfirmPresenter: AccountConfirmPresenterProtocol {
+    func didLeaveView() {
+        isLeaving = true
+    }
+
     func didLoad(view: AccountConfirmViewProtocol) {
         self.view = view
         interactor.requestWords()
     }
 
     func requestWords() {
+        guard !isLeaving, !confirming else { return }
         interactor.requestWords()
     }
 
     func confirm(words: [String]) {
+        guard !isLeaving, !confirming else { return }
+        confirming = true
         interactor.confirm(words: words)
     }
 
     func skip() {
+        guard !isLeaving, !confirming else { return }
         showNotBackedupAlert()
     }
 }
 
 extension AccountConfirmPresenter: AccountConfirmInteractorOutputProtocol {
     func didReceive(words: [String], afterConfirmationFail: Bool) {
+        guard !isLeaving else { return }
+        confirming = false
         if afterConfirmationFail {
             let locale = localizationManager?.selectedLocale
             let title = R.string.localizable
@@ -87,10 +99,14 @@ extension AccountConfirmPresenter: AccountConfirmInteractorOutputProtocol {
     }
 
     func didCompleteConfirmation() {
+        guard !isLeaving else { return }
+        isLeaving = true
         wireframe.proceed(from: view, flow: interactor.flow)
     }
 
     func didReceive(error: Error) {
+        guard !isLeaving else { return }
+        confirming = false
         let locale = localizationManager?.selectedLocale ?? Locale.current
 
         guard !wireframe.present(error: error, from: view, locale: locale) else {
