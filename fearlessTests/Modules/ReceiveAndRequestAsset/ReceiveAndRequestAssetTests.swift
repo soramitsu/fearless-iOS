@@ -1,4 +1,6 @@
 import UIKit
+import AVFoundation
+import BigInt
 import SoraFoundation
 import IrohaCrypto
 import SSFModels
@@ -1673,6 +1675,123 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
         XCTAssertTrue(output.images.last === current)
     }
 
+    func testInitialSoraReceiveQRDecodesWithoutAnAmount() async throws {
+        let service = QRServiceDefault()
+        let f = try fixture(qrService: service)
+        let delivered = expectation(description: "initial Sora Receive QR generated")
+        f.view.onImage = { _ in delivered.fulfill() }
+        f.presenter.didLoad(view: f.view)
+        await fulfillment(of: [delivered], timeout: 3)
+        let image = try XCTUnwrap(f.view.currentImage)
+        let attachment = XCTAttachment(image: image)
+        attachment.name = "receive-actual-provider-public-no-amount"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        guard case let .qrInfo(.sora(info)) = try service.extractQrCode(from: image) else {
+            return XCTFail("Initial Sora Receive QR must decode")
+        }
+        XCTAssertTrue(info.amount == nil || info.amount == "")
+        XCTAssertEqual(info.assetId, "fixture-xor")
+        XCTAssertEqual(info.address, f.view.models.last?.address)
+        f.presenter.close()
+    }
+
+    func testBokoloRequestPayloadUsesItsRoundedAmount() async throws {
+        let f = try fixture()
+        let initial = expectation(description: "initial QR generated")
+        let selected = expectation(description: "selected Bokolo QR generated")
+        let amount = expectation(description: "rounded Bokolo Request QR generated")
+        f.qr.started = { index in [initial, selected, amount][index].fulfill() }
+        f.presenter.didLoad(view: f.view)
+        await fulfillment(of: [initial], timeout: 2)
+        try f.qr.finish(0, result: .success(UIImage()))
+        let asset = AssetModel(id: "fixture-bokolo", name: "Public Bokolo", symbol: "BOKO", precision: 2, currencyId: BokoloConstants.bokoloCashAssetCurrencyId, isUtility: false, isNative: false)
+        f.presenter.assetSelection(didCompleteWith: ChainAsset(chain: f.asset.chain, asset: asset), contextTag: nil)
+        await fulfillment(of: [selected], timeout: 2)
+        try f.qr.finish(1, result: .success(UIImage()))
+        f.presenter.updateAmount(Decimal(string: "12.345")!)
+        await fulfillment(of: [amount], timeout: 2)
+        guard case let .addressInfo(info) = try f.qr.request(2) else {
+            return XCTFail("Bokolo Request must carry Sora payload")
+        }
+        XCTAssertEqual(info.assetId, BokoloConstants.bokoloCashAssetCurrencyId)
+        XCTAssertEqual(info.amount, "12.35")
+        try f.qr.finish(2, result: .success(UIImage()))
+        f.presenter.close()
+    }
+
+    func testWalletNameWithSeparatorSurvivesGeneratedRequestQR() async throws {
+        let service = QRServiceDefault()
+        let name = "Public: savings: wallet"
+        let f = try fixture(qrService: service, walletName: name)
+        let initial = expectation(description: "named Receive QR generated")
+        f.view.onImage = { _ in initial.fulfill() }
+        f.presenter.didLoad(view: f.view)
+        await fulfillment(of: [initial], timeout: 3)
+        let request = expectation(description: "named Request QR generated")
+        f.view.onImage = { _ in request.fulfill() }
+        f.presenter.updateAmount(7)
+        await fulfillment(of: [request], timeout: 3)
+        let image = try XCTUnwrap(f.view.currentImage)
+        guard case let .qrInfo(.sora(info)) = try service.extractQrCode(from: image) else {
+            return XCTFail("Named Request QR must decode")
+        }
+        XCTAssertEqual(info.username, name)
+        XCTAssertEqual(info.amount, "7")
+        XCTAssertEqual(info.assetId, "fixture-xor")
+        f.presenter.close()
+    }
+
+    func testMaxBalanceUpdateInvalidatesAndRegeneratesRequestedAmount() async throws {
+        let f = try fixture()
+        let initial = expectation(description: "initial QR requested")
+        let maxRequested = expectation(description: "initial Max QR requested")
+        let updated = expectation(description: "new balance Max QR requested")
+        f.qr.started = { index in [initial, maxRequested, updated][index].fulfill() }
+        f.presenter.didLoad(view: f.view)
+        await fulfillment(of: [initial], timeout: 2)
+        try f.qr.finish(0, result: .success(UIImage()))
+        f.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt("10000000000000000000")!)), for: f.asset)
+        f.presenter.selectAmountPercentage(1)
+        await fulfillment(of: [maxRequested], timeout: 2)
+        let old = UIImage()
+        let delivered = expectation(description: "initial Max QR delivered")
+        f.view.onImage = { _ in delivered.fulfill() }
+        try f.qr.finish(1, result: .success(old))
+        await fulfillment(of: [delivered], timeout: 2)
+        f.view.onImage = nil
+        f.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt("20000000000000000000")!)), for: f.asset)
+        XCTAssertEqual(f.view.input?.decimalAmount, 20)
+        XCTAssertNil(f.view.currentImage, "Changed Max amount must invalidate previous QR immediately")
+        f.presenter.share(qrImage: old)
+        XCTAssertTrue(f.router.shares.isEmpty)
+        await fulfillment(of: [updated], timeout: 2)
+        guard case let .addressInfo(info) = try f.qr.request(2) else {
+            return XCTFail("Updated Max must produce an amount payload")
+        }
+        XCTAssertEqual(info.amount, "20")
+        try f.qr.finish(2, result: .success(UIImage()))
+        f.presenter.close()
+    }
+
+    func testRawCameraPayloadReachesTheWalletQRDecoder() throws {
+        let f = try fixture()
+        f.presenter.didLoad(view: f.view)
+        f.presenter.close()
+        let address = try XCTUnwrap(f.view.models.first?.address)
+        let code = "substrate:\(address):0x\(String(repeating: "22", count: 32)):Public QR fixture:fixture-xor:42.125"
+        let output = ReceiveQRScanOutputSpy()
+        let interactor = ScanQRInteractor(qrService: QRServiceDefault(), qrScanService: ReceiveQRScanServiceStub())
+        interactor.setup(with: output)
+        interactor.lookingMatcher(for: code)
+        XCTAssertTrue(output.errors.isEmpty)
+        guard case let .qrInfo(.sora(info)) = try XCTUnwrap(output.matches.last) else {
+            return XCTFail("Camera payload must reach wallet decoder")
+        }
+        XCTAssertEqual(info.address, address)
+        XCTAssertEqual(info.amount, "42.125")
+    }
+
     private struct Fixture {
         let presenter: ReceiveAndRequestAssetPresenter
         let qr: ReceiveControlledQRService
@@ -1681,10 +1800,10 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
         let asset: ChainAsset
     }
 
-    private func fixture(qrService: QRService? = nil) throws -> Fixture {
+    private func fixture(qrService: QRService? = nil, walletName: String = "Public QR fixture") throws -> Fixture {
         let asset = AssetModel(id: "fixture-xor", name: "Public XOR", symbol: "XOR", precision: 18, currencyId: "fixture-xor", isUtility: true, isNative: true)
         let chain = ChainModel(rank: nil, disabled: false, chainId: String(repeating: "12", count: 32), parentId: nil, paraId: nil, name: "Sora Test", assets: [asset], xcm: nil, nodes: [], addressPrefix: 69, types: nil, icon: nil, options: nil, externalApi: nil, selectedNode: nil, customNodes: nil, iosMinAppVersion: nil, identityChain: nil)
-        let wallet = MetaAccountModel(metaId: "public-receive-fixture", name: "Public QR fixture", substrateAccountId: Data(repeating: 0x22, count: 32), substrateCryptoType: 0, substratePublicKey: Data(repeating: 0x22, count: 32), ethereumAddress: Data(repeating: 0x33, count: 20), ethereumPublicKey: Data(repeating: 0x33, count: 33), chainAccounts: [], assetKeysOrder: nil, canExportEthereumMnemonic: false, unusedChainIds: nil, selectedCurrency: Currency.defaultCurrency(), networkManagmentFilter: nil, assetsVisibility: [], hasBackup: true, favouriteChainIds: [])
+        let wallet = MetaAccountModel(metaId: "public-receive-fixture", name: walletName, substrateAccountId: Data(repeating: 0x22, count: 32), substrateCryptoType: 0, substratePublicKey: Data(repeating: 0x22, count: 32), ethereumAddress: Data(repeating: 0x33, count: 20), ethereumPublicKey: Data(repeating: 0x33, count: 33), chainAccounts: [], assetKeysOrder: nil, canExportEthereumMnemonic: false, unusedChainIds: nil, selectedCurrency: Currency.defaultCurrency(), networkManagmentFilter: nil, assetsVisibility: [], hasBackup: true, favouriteChainIds: [])
         let qr = ReceiveControlledQRService()
         let view = ReceiveQRViewSpy()
         let router = ReceiveQRRouterSpy()
@@ -1734,13 +1853,14 @@ private final class ReceiveQRViewSpy: ReceiveAndRequestAssetViewInput {
     var isSetup: Bool { true }
     var images: [UIImage] = []
     var currentImage: UIImage?
+    var input: IAmountInputViewModel?
     func didStartQRGeneration() { currentImage = nil }
     var models: [ReceiveAssetViewModel] = []
     var onImage: ((UIImage) -> Void)?
     func didReceive(viewModel: ReceiveAssetViewModel) { models.append(viewModel) }
     func didReceive(image: UIImage) { currentImage = image; images.append(image); onImage?(image) }
     func didReceive(assetBalanceViewModel _: AssetBalanceViewModelProtocol?) {}
-    func didReceive(amountInputViewModel _: IAmountInputViewModel?) {}
+    func didReceive(amountInputViewModel: IAmountInputViewModel?) { input = amountInputViewModel }
 }
 
 private final class ReceiveQRRouterSpy: ReceiveAndRequestAssetRouterInput {
@@ -1758,4 +1878,21 @@ private final class ReceiveQRRouterSpy: ReceiveAndRequestAssetRouterInput {
 
 private final class ReceiveQRInteractorStub: ReceiveAndRequestAssetInteractorInput {
     func setup(with _: ReceiveAndRequestAssetInteractorOutput) {}
+}
+
+private final class ReceiveQRScanOutputSpy: ScanQRInteractorOutput, QRCaptureServiceDelegate {
+    var errors: [Error] = []
+    var matches: [QRMatcherType] = []
+    func handleQRService(error: Error) { errors.append(error) }
+    func didReceive(matcher: QRMatcherType) { matches.append(matcher) }
+    func qrCapture(service _: QRCaptureServiceProtocol, didSetup _: AVCaptureSession) {}
+    func qrCapture(service _: QRCaptureServiceProtocol, didMatch _: String) {}
+    func qrCapture(service _: QRCaptureServiceProtocol, didReceive _: QRCaptureServiceError) {}
+}
+
+private final class ReceiveQRScanServiceStub: QRCaptureServiceProtocol {
+    var delegate: QRCaptureServiceDelegate?
+    var delegateQueue = DispatchQueue.main
+    func start() {}
+    func stop() {}
 }
