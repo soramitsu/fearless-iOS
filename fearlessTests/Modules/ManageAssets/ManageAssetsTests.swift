@@ -1039,6 +1039,7 @@ final class ManageAssetsPresentationTests: XCTestCase {
                     XCTAssertEqual(cell.preferenceLabel.text, model.preferenceCaption)
                     XCTAssertEqual(cell.switchView.isOn, !model.hidden)
                     assertCell(cell)
+                    assertRowHit(cell, f)
                     let before = f.output.assets.count
                     f.controller.tableView(table, didSelectRowAt: index)
                     XCTAssertEqual(f.output.assets.count, before + 1)
@@ -1412,6 +1413,18 @@ final class ManageAssetsPresentationTests: XCTestCase {
                 label.text ?? ""
             )
         }
+    }
+
+    private func assertRowHit(_ cell: AssetManagementTableCell, _ f: Fixture) {
+        let table = f.controller.rootView.tableView
+        let visible = cell.convert(cell.bounds, to: f.window)
+            .intersection(table.convert(table.bounds.inset(by: table.adjustedContentInset), to: f.window))
+        XCTAssertGreaterThanOrEqual(visible.height, 44)
+        let point = CGPoint(x: visible.midX, y: visible.midY)
+        let hit = f.window.hitTest(point, with: nil)
+        XCTAssertTrue(hit === cell || hit?.isDescendant(of: cell) == true, "Visible row accepts its actual hit path")
+        // UISwitch is a state indicator; the cell owns the exact-identity tap callback.
+        XCTAssertFalse(cell.switchView.isUserInteractionEnabled)
     }
 
     private func assertHit(_ control: UIControl, _ f: Fixture) {
