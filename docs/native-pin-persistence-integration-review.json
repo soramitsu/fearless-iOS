@@ -1,0 +1,32 @@
+{
+  "recordedAt": "2026-10-13T12:42:33.615305+00:00",
+  "status": "Accepted bounded native PIN persistence remediation; broader readiness goals remain open.",
+  "sourceCommit": "05dc8981c87ca147b38f7bbe381224345b7ff7f5",
+  "editingSourceCommit": "76ef1dc7205aae09c214fd1e849c59fdc3d224f0",
+  "integrationCommit": "4973f25e62603226cdeb080fa4365eacd6602245",
+  "manifestSha256": "527d901217c3cd6f39bd14126a3408abf57a413f37b15718fe7a744757a71bab",
+  "independentChecks": {
+    "sourceFiles": 384,
+    "dependencies": 71,
+    "evidenceFiles": 3125,
+    "allHashesMatch": true,
+    "integrationSourceHashesMatch": true,
+    "sixteenChangedEditBuildFilesIdentical": true,
+    "sourceReview": "Reviewed all six production Swift diffs, actual interactor/presenter/control regressions, keychain callback contract and raw final summaries. Acknowledged save state, main-owned FIFO across screen instances, obsolete/cancelled request fences, once-only completion and delayed biometric preference close the reproduced cases.",
+    "rawSummaryReview": "Each iOS27.0/18.1 final result has33 passed,0 failed,0 skipped and no runtime warnings.215 PNGs per runtime.",
+    "capturesViewed": [
+      "build/reports/ios-ux8/pin-persistence-final-27-v4-attachments/9E2D4D24-22E8-49D8-A02C-66390878AE45.png",
+      "build/reports/ios-ux8/pin-persistence-final-27-v4-attachments/1D6F77E1-3972-4E88-BDB7-B4A3D1BACBBE.png",
+      "build/reports/ios-ux8/pin-persistence-final-18-v2-attachments/CA039F19-16D4-4DFE-B3E8-1001A9B00BDB.png",
+      "build/reports/ios-ux8/pin-persistence-final-18-v2-attachments/5C6D6EA4-9A68-4496-8A53-5AD2A8F8EC77.png"
+    ],
+    "captureAssessment": "Settled Russian/Japanese maximum-size failure guidance is complete and scrollable; keypad capture confirms all digits remain reachable after scrolling. Prior heading content is outside the current viewport, not clipped from scroll content."
+  },
+  "limits": [
+    "Save failure is controlled provider acknowledgement, not induced hardware keychain failure, disk exhaustion or process-kill testing. No durability claim across OS crash or physical device restart.",
+    "Cancellation cannot undo an issued keychain write. UI publication is suppressed and queued subsequent writes wait; provider callback absence would leave the queue waiting, rather than assume success or issue overlapping writes.",
+    "Face ID/Touch ID/LAContext hardware prompt behavior is unqualified. Auth provider replies are controlled.",
+    "ProfilePresenter authorization-to-change navigation, full AuthorizationPresentable modal factory/dismissal, onboarding root transition, background/relaunch and external sensitive-action flows remain separate audit scope. Wireframe navigation output is captured here; success captures do not depict a real main-screen transition.",
+    "No distribution-signing, owner/device release, Android or store-readiness acceptance."
+  ]
+}
