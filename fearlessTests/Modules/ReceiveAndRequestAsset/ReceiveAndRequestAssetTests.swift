@@ -1,6 +1,8 @@
 import UIKit
 import SoraFoundation
 import IrohaCrypto
+import SSFModels
+import SSFQRService
 import XCTest
 @testable import fearless
 
@@ -1497,4 +1499,263 @@ private final class ReceivePresentationTap: UITapGestureRecognizer {
     let point: CGPoint
     init(point: CGPoint) { self.point = point; super.init(target: nil, action: nil) }
     override func location(in _: UIView?) -> CGPoint { point }
+}
+
+@MainActor
+final class ReceiveQRGenerationOwnershipTests: XCTestCase {
+    func testOlderImageCannotReplaceNewAmountQR() async throws {
+        let f = try fixture()
+        let first = expectation(description: "initial QR entered provider")
+        let second = expectation(description: "new amount QR entered provider")
+        f.qr.started = { index in (index == 0 ? first : second).fulfill() }
+        f.presenter.didLoad(view: f.view)
+        await fulfillment(of: [first], timeout: 2)
+        f.presenter.updateAmount(42)
+        await fulfillment(of: [second], timeout: 2)
+        let current = UIImage()
+        let delivered = expectation(description: "current QR delivered")
+        f.view.onImage = { _ in delivered.fulfill() }
+        try f.qr.finish(1, result: .success(current))
+        await fulfillment(of: [delivered], timeout: 2)
+        let stale = expectation(description: "obsolete QR must not be delivered")
+        stale.isInverted = true
+        f.view.onImage = { _ in stale.fulfill() }
+        try f.qr.finish(0, result: .success(UIImage()))
+        await fulfillment(of: [stale], timeout: 0.3)
+        XCTAssertEqual(f.view.images.count, 1)
+        XCTAssertTrue(f.view.images.first === current)
+        XCTAssertTrue(f.router.errors.isEmpty)
+    }
+
+    func testOlderFailureCannotInterruptSelectedAssetQR() async throws {
+        let f = try fixture()
+        let first = expectation(description: "old asset QR entered provider")
+        let second = expectation(description: "selected asset QR entered provider")
+        f.qr.started = { index in (index == 0 ? first : second).fulfill() }
+        f.presenter.didLoad(view: f.view)
+        await fulfillment(of: [first], timeout: 2)
+        let selected = ChainAsset(chain: f.asset.chain, asset: AssetModel(id: "fixture-selected", name: "Selected public asset", symbol: "VAL", precision: 18, currencyId: "fixture-selected", isUtility: false, isNative: false))
+        f.presenter.assetSelection(didCompleteWith: selected, contextTag: nil)
+        await fulfillment(of: [second], timeout: 2)
+        let current = UIImage()
+        let delivered = expectation(description: "selected asset QR delivered")
+        f.view.onImage = { _ in delivered.fulfill() }
+        try f.qr.finish(1, result: .success(current))
+        await fulfillment(of: [delivered], timeout: 2)
+        let stale = expectation(description: "obsolete error must not be presented")
+        stale.isInverted = true
+        f.router.onError = { _ in stale.fulfill() }
+        try f.qr.finish(0, result: .failure(ReceiveQRFixtureError.failed))
+        await fulfillment(of: [stale], timeout: 0.3)
+        XCTAssertEqual(f.view.models.last?.asset, "VAL")
+        XCTAssertTrue(f.view.images.last === current)
+        XCTAssertTrue(f.router.errors.isEmpty)
+    }
+
+    func testCloseRetiresPendingImageAndError() async throws {
+        for fails in [false, true] {
+            let f = try fixture()
+            let started = expectation(description: "pending QR entered provider")
+            f.qr.started = { _ in started.fulfill() }
+            f.presenter.didLoad(view: f.view)
+            await fulfillment(of: [started], timeout: 2)
+            f.presenter.close()
+            XCTAssertEqual(f.router.dismissCount, 1)
+            let stale = expectation(description: "closed Receive must not deliver image or error")
+            stale.isInverted = true
+            f.view.onImage = { _ in stale.fulfill() }
+            f.router.onError = { _ in stale.fulfill() }
+            try f.qr.finish(0, result: fails ? .failure(ReceiveQRFixtureError.failed) : .success(UIImage()))
+            await fulfillment(of: [stale], timeout: 0.3)
+            XCTAssertTrue(f.view.images.isEmpty)
+            XCTAssertTrue(f.router.errors.isEmpty)
+        }
+    }
+
+    func testNewAmountInvalidatesPreviouslyVisibleAndShareableQR() async throws {
+        let f = try fixture()
+        let first = expectation(description: "initial QR entered provider")
+        let second = expectation(description: "replacement QR entered provider")
+        f.qr.started = { index in (index == 0 ? first : second).fulfill() }
+        f.presenter.didLoad(view: f.view)
+        await fulfillment(of: [first], timeout: 2)
+        let previous = UIImage()
+        let initialDelivered = expectation(description: "initial QR delivered")
+        f.view.onImage = { _ in initialDelivered.fulfill() }
+        try f.qr.finish(0, result: .success(previous))
+        await fulfillment(of: [initialDelivered], timeout: 2)
+        f.view.onImage = nil
+        f.presenter.updateAmount(42)
+        XCTAssertNil(f.view.currentImage, "Previous amount QR must be cleared immediately")
+        f.presenter.share(qrImage: previous)
+        XCTAssertEqual(f.router.shares.count, 0, "Previous QR must not be shareable while replacement is pending")
+        await fulfillment(of: [second], timeout: 2)
+        guard case let .addressInfo(info) = try f.qr.request(1) else {
+            return XCTFail("Sora Request must carry account/asset/amount payload")
+        }
+        XCTAssertEqual(info.assetId, "fixture-xor")
+        XCTAssertEqual(info.amount, "42")
+        XCTAssertEqual(info.username, "Public QR fixture")
+        XCTAssertEqual(info.rawPublicKey, Data(repeating: 0x22, count: 32))
+        XCTAssertEqual(info.address, f.view.models.last?.address)
+        let current = UIImage()
+        let replacementDelivered = expectation(description: "replacement QR delivered")
+        f.view.onImage = { _ in replacementDelivered.fulfill() }
+        try f.qr.finish(1, result: .success(current))
+        await fulfillment(of: [replacementDelivered], timeout: 2)
+        XCTAssertTrue(f.view.currentImage === current)
+        f.presenter.share(qrImage: current)
+        XCTAssertEqual(f.router.shares.count, 1)
+    }
+
+    func testCurrentGenerationErrorIsStillPresented() async throws {
+        let f = try fixture()
+        let started = expectation(description: "current QR entered provider")
+        f.qr.started = { _ in started.fulfill() }
+        let delivered = expectation(description: "current error delivered")
+        f.router.onError = { _ in delivered.fulfill() }
+        f.presenter.didLoad(view: f.view)
+        await fulfillment(of: [started], timeout: 2)
+        try f.qr.finish(0, result: .failure(ReceiveQRFixtureError.failed))
+        await fulfillment(of: [delivered], timeout: 2)
+        XCTAssertEqual(f.router.errors.count, 1)
+        XCTAssertTrue(f.view.images.isEmpty)
+    }
+
+    func testActualGeneratedRequestQRDecodesExactPublicPayload() async throws {
+        let service = QRServiceDefault()
+        let f = try fixture(qrService: service)
+        let initial = expectation(description: "real provider produced initial QR")
+        f.view.onImage = { _ in initial.fulfill() }
+        f.presenter.didLoad(view: f.view)
+        await fulfillment(of: [initial], timeout: 3)
+        let replacement = expectation(description: "real provider produced Request QR")
+        f.view.onImage = { _ in replacement.fulfill() }
+        f.presenter.updateAmount(Decimal(string: "42.125")!)
+        await fulfillment(of: [replacement], timeout: 3)
+        let image = try XCTUnwrap(f.view.currentImage)
+        let attachment = XCTAttachment(image: image)
+        attachment.name = "receive-actual-provider-public-request-42.125"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        guard case let .qrInfo(.sora(info)) = try service.extractQrCode(from: image) else {
+            return XCTFail("Actual generated Request QR must decode as Sora")
+        }
+        XCTAssertEqual(info.amount, "42.125")
+        XCTAssertEqual(info.assetId, "fixture-xor")
+        XCTAssertEqual(info.username, "Public QR fixture")
+        XCTAssertEqual(info.rawPublicKey, Data(repeating: 0x22, count: 32))
+        XCTAssertEqual(info.address, f.view.models.last?.address)
+        f.presenter.share(qrImage: image)
+        XCTAssertTrue(f.router.shares.first?.first as? UIImage === image)
+        XCTAssertEqual(f.router.shares.first?.last as? String, info.address)
+        f.presenter.close()
+    }
+
+    func testActualControllerClearsImageAndDisablesShareUntilReplacement() throws {
+        let output = ReceivePresentationOutput()
+        let controller = ReceiveAndRequestAssetViewController(output: output, localizationManager: try XCTUnwrap(LocalizationManager(localization: "en")))
+        controller.loadViewIfNeeded()
+        let old = UIImage()
+        controller.didReceive(image: old)
+        XCTAssertTrue(controller.rootView.shareButton.isEnabled)
+        controller.didStartQRGeneration()
+        XCTAssertNil(controller.rootView.qrView.qrImageView.image)
+        XCTAssertEqual(controller.rootView.qrView.alpha, 0)
+        XCTAssertFalse(controller.rootView.shareButton.isEnabled)
+        controller.rootView.shareButton.sendActions(for: .touchUpInside)
+        XCTAssertTrue(output.images.isEmpty)
+        let current = UIImage()
+        controller.didReceive(image: current)
+        XCTAssertEqual(controller.rootView.qrView.alpha, 1)
+        XCTAssertTrue(controller.rootView.shareButton.isEnabled)
+        controller.rootView.shareButton.sendActions(for: .touchUpInside)
+        XCTAssertTrue(output.images.last === current)
+    }
+
+    private struct Fixture {
+        let presenter: ReceiveAndRequestAssetPresenter
+        let qr: ReceiveControlledQRService
+        let view: ReceiveQRViewSpy
+        let router: ReceiveQRRouterSpy
+        let asset: ChainAsset
+    }
+
+    private func fixture(qrService: QRService? = nil) throws -> Fixture {
+        let asset = AssetModel(id: "fixture-xor", name: "Public XOR", symbol: "XOR", precision: 18, currencyId: "fixture-xor", isUtility: true, isNative: true)
+        let chain = ChainModel(rank: nil, disabled: false, chainId: String(repeating: "12", count: 32), parentId: nil, paraId: nil, name: "Sora Test", assets: [asset], xcm: nil, nodes: [], addressPrefix: 69, types: nil, icon: nil, options: nil, externalApi: nil, selectedNode: nil, customNodes: nil, iosMinAppVersion: nil, identityChain: nil)
+        let wallet = MetaAccountModel(metaId: "public-receive-fixture", name: "Public QR fixture", substrateAccountId: Data(repeating: 0x22, count: 32), substrateCryptoType: 0, substratePublicKey: Data(repeating: 0x22, count: 32), ethereumAddress: Data(repeating: 0x33, count: 20), ethereumPublicKey: Data(repeating: 0x33, count: 33), chainAccounts: [], assetKeysOrder: nil, canExportEthereumMnemonic: false, unusedChainIds: nil, selectedCurrency: Currency.defaultCurrency(), networkManagmentFilter: nil, assetsVisibility: [], hasBackup: true, favouriteChainIds: [])
+        let qr = ReceiveControlledQRService()
+        let view = ReceiveQRViewSpy()
+        let router = ReceiveQRRouterSpy()
+        let chainAsset = ChainAsset(chain: chain, asset: asset)
+        let presenter = ReceiveAndRequestAssetPresenter(wallet: wallet, chainAsset: chainAsset, qrService: qrService ?? qr, sharingFactory: AccountShareFactory(), interactor: ReceiveQRInteractorStub(), router: router, localizationManager: try XCTUnwrap(LocalizationManager(localization: "en")))
+        return Fixture(presenter: presenter, qr: qr, view: view, router: router, asset: chainAsset)
+    }
+}
+
+private enum ReceiveQRFixtureError: Error { case failed, missingRequest }
+
+private final class ReceiveControlledQRService: QRService {
+    private let lock = NSLock()
+    private var nextIndex = 0
+    private var requests: [Int: QRType] = [:]
+    private var pending: [Int: CheckedContinuation<UIImage, Error>] = [:]
+    var started: ((Int) -> Void)?
+
+    func extractQrCode(from _: UIImage) throws -> QRMatcherType { throw ReceiveQRFixtureError.failed }
+    func generate(with type: QRType, qrSize _: CGSize) async throws -> UIImage {
+        try await withCheckedThrowingContinuation { continuation in
+            lock.lock()
+            let index = nextIndex
+            nextIndex += 1
+            pending[index] = continuation
+            requests[index] = type
+            lock.unlock()
+            started?(index)
+        }
+    }
+    func request(_ index: Int) throws -> QRType {
+        lock.lock(); defer { lock.unlock() }
+        guard let request = requests[index] else { throw ReceiveQRFixtureError.missingRequest }
+        return request
+    }
+    func finish(_ index: Int, result: Result<UIImage, Error>) throws {
+        lock.lock()
+        let continuation = pending.removeValue(forKey: index)
+        lock.unlock()
+        guard let continuation else { throw ReceiveQRFixtureError.missingRequest }
+        continuation.resume(with: result)
+    }
+}
+
+private final class ReceiveQRViewSpy: ReceiveAndRequestAssetViewInput {
+    let controller = UIViewController()
+    var isSetup: Bool { true }
+    var images: [UIImage] = []
+    var currentImage: UIImage?
+    func didStartQRGeneration() { currentImage = nil }
+    var models: [ReceiveAssetViewModel] = []
+    var onImage: ((UIImage) -> Void)?
+    func didReceive(viewModel: ReceiveAssetViewModel) { models.append(viewModel) }
+    func didReceive(image: UIImage) { currentImage = image; images.append(image); onImage?(image) }
+    func didReceive(assetBalanceViewModel _: AssetBalanceViewModelProtocol?) {}
+    func didReceive(amountInputViewModel _: IAmountInputViewModel?) {}
+}
+
+private final class ReceiveQRRouterSpy: ReceiveAndRequestAssetRouterInput {
+    var errors: [Error] = []
+    var dismissCount = 0
+    var shares: [[Any]] = []
+    func share(sources: [Any], from _: ControllerBackedProtocol?, with _: SharingCompletionHandler?) { shares.append(sources) }
+    var onError: ((Error) -> Void)?
+    func present(error: Error, from _: ControllerBackedProtocol?, locale _: Locale?) -> Bool {
+        errors.append(error); onError?(error); return true
+    }
+    func dismiss(view _: ControllerBackedProtocol?) { dismissCount += 1 }
+    func showSelectAsset(from _: ControllerBackedProtocol?, wallet _: MetaAccountModel, selectedAssetId _: AssetModel.Id?, chainAssets _: [ChainAsset]?, output _: SelectAssetModuleOutput) {}
+}
+
+private final class ReceiveQRInteractorStub: ReceiveAndRequestAssetInteractorInput {
+    func setup(with _: ReceiveAndRequestAssetInteractorOutput) {}
 }
