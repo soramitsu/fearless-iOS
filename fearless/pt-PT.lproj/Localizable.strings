@@ -1374,3 +1374,6 @@ pertence à rede certa";
 "pincode.save.failed" = "Não foi possível guardar o PIN. Introduza-o e confirme-o novamente para tentar de novo.";
 
 "backup.status.save.failed" = "Não foi possível guardar o estado da cópia de segurança. Tente novamente.";
+
+"export.mnemonic.unavailable.title" = "Frase de recuperação não apresentada";
+"export.mnemonic.partial.message" = "Não foi possível verificar a frase ou o caminho de derivação guardado para estas contas:\n%@\nAs chaves não foram alteradas. Exporte uma cópia JSON destas contas. Esta exportação da frase não marca a carteira como tendo cópia de segurança.";

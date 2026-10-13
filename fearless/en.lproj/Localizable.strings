@@ -1447,3 +1447,6 @@ belongs to the right network";
 "pincode.save.failed" = "Could not save your PIN. Enter and confirm it again to retry.";
 
 "backup.status.save.failed" = "Could not save the backup status. Try again.";
+
+"export.mnemonic.unavailable.title" = "Recovery phrase not shown";
+"export.mnemonic.partial.message" = "The stored phrase or derivation path could not be verified for these accounts:\n%@\nTheir keys are unchanged. Export a JSON backup for them. This phrase export does not mark the wallet as backed up.";

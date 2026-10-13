@@ -1415,3 +1415,6 @@ thuộc đúng mạng";
 "pincode.save.failed" = "Không thể lưu mã PIN. Hãy nhập và xác nhận lại để thử lại.";
 
 "backup.status.save.failed" = "Không thể lưu trạng thái sao lưu. Vui lòng thử lại.";
+
+"export.mnemonic.unavailable.title" = "Không hiển thị cụm từ khôi phục";
+"export.mnemonic.partial.message" = "Không thể xác minh cụm từ hoặc đường dẫn phái sinh đã lưu cho các tài khoản sau:\n%@\nKhóa của chúng không thay đổi. Hãy xuất bản sao lưu JSON cho chúng. Lần xuất cụm từ này không đánh dấu ví là đã sao lưu.";

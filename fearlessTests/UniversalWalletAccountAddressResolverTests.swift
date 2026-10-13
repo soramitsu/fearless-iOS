@@ -1533,7 +1533,10 @@ final class LegacyNativeTonUpgradeTests: XCTestCase {
         let output = LegacyTonExportOutput()
         interactor.presenter = output
         let account = try XCTUnwrap(wallet.fetch(for: chain.accountRequest()))
+        let walletCompleted = expectation(description: "native TON wallet phrase export")
+        output.completion = { walletCompleted.fulfill() }
         interactor.fetchExportDataForWallet(wallet: wallet, accounts: [ChainAccountInfo(chain: chain, account: account)])
+        wait(for: [walletCompleted], timeout: 10)
         XCTAssertNil(output.error)
         XCTAssertEqual(output.models.map { $0.mnemonic.toString() }, [LegacyNativeTonFixture.phrase])
         let completed = expectation(description: "native TON address phrase export")

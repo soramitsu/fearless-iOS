@@ -1412,3 +1412,6 @@
 "pincode.save.failed" = "无法保存PIN码。请重新输入并确认。";
 
 "backup.status.save.failed" = "无法保存备份状态。请重试。";
+
+"export.mnemonic.unavailable.title" = "未显示恢复助记词";
+"export.mnemonic.partial.message" = "无法验证以下账户保存的助记词或派生路径：\n%@\n密钥未被更改。请为这些账户导出JSON备份。此次助记词导出不会将钱包标记为已备份。";

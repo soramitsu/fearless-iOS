@@ -1,7 +1,7 @@
 import Foundation
 import SoraFoundation
-import SSFUtils
 import SSFModels
+import SSFUtils
 
 final class ExportMnemonicPresenter {
     weak var view: ExportGenericViewProtocol?
@@ -12,49 +12,21 @@ final class ExportMnemonicPresenter {
     let localizationManager: LocalizationManager
 
     private(set) var exportDatas: [ExportMnemonicData]?
+    private var isLeaving = false
+    private var isWarningOpen = false
+    private var notShown: [ExportMnemonicNotShown] = []
+    private var notShownNoticePresented = false
 
     init(flow: ExportFlow, localizationManager: LocalizationManager) {
         self.flow = flow
         self.localizationManager = localizationManager
     }
-
-    private func share() {
-        // TODO: Support custom accounts
-        guard let exportData = exportDatas?.first else {
-            return
-        }
-
-        let text: String
-
-        let locale = localizationManager.selectedLocale
-
-        if let derivationPath = exportData.derivationPath {
-            text = R.string.localizable
-                .exportMnemonicWithDpTemplate(
-                    exportData.chain.name,
-                    exportData.mnemonic.toString(),
-                    derivationPath,
-                    preferredLanguages: locale.rLanguages
-                )
-        } else {
-            text = R.string.localizable
-                .exportMnemonicWithoutDpTemplate(
-                    exportData.chain.name,
-                    exportData.mnemonic.toString(),
-                    preferredLanguages: locale.rLanguages
-                )
-        }
-
-        wireframe.share(source: TextSharingSource(message: text), from: view) { [weak self] completed in
-            if completed {
-                self?.wireframe.close(view: self?.view)
-            }
-        }
-    }
 }
 
 extension ExportMnemonicPresenter: ExportGenericPresenterProtocol {
     func didLoadView() {
+        guard !isLeaving else { return }
+        isWarningOpen = true
         let locale = localizationManager.selectedLocale
 
         let title = R.string.localizable.accountExportWarningTitle(preferredLanguages: locale.rLanguages)
@@ -65,6 +37,7 @@ extension ExportMnemonicPresenter: ExportGenericPresenterProtocol {
 
         let cancelTitle = R.string.localizable.commonCancel(preferredLanguages: locale.rLanguages)
         let cancelAction = SheetAlertPresentableAction(title: cancelTitle) { [weak self] in
+            self?.didLeaveView()
             self?.wireframe.back(view: self?.view)
         }
         let viewModel = SheetAlertPresentableViewModel(
@@ -72,13 +45,21 @@ extension ExportMnemonicPresenter: ExportGenericPresenterProtocol {
             message: message,
             actions: [exportAction, cancelAction],
             closeAction: nil,
+            dismissCompletion: { [weak self] in self?.warningDidClose() },
             icon: R.image.iconWarningBig()
         )
 
         wireframe.present(viewModel: viewModel, from: view)
     }
 
+    func didLeaveView() {
+        isLeaving = true
+        exportDatas = nil
+        interactor.cancelExport()
+    }
+
     func setup() {
+        guard !isLeaving else { return }
         switch flow {
         case let .single(chain, address, wallet):
             interactor.fetchExportDataForAddress(address, chain: chain, wallet: wallet)
@@ -88,11 +69,17 @@ extension ExportMnemonicPresenter: ExportGenericPresenterProtocol {
     }
 
     func activateExport() {
-        guard let exportData = exportDatas?.first else {
+        guard !isLeaving, let exportData = exportDatas?.first else {
             return
         }
 
-        wireframe.openConfirmationForMnemonic(exportData.mnemonic, wallet: flow.wallet, from: view)
+        let proof: VerifiedMnemonicBackup?
+        if case .multiple = flow {
+            proof = exportData.backupProof
+        } else {
+            proof = nil
+        }
+        wireframe.openConfirmationForMnemonic(exportData.mnemonic, wallet: flow.wallet, backupProof: proof, from: view)
     }
 
     func activateAccessoryOption() {}
@@ -100,7 +87,13 @@ extension ExportMnemonicPresenter: ExportGenericPresenterProtocol {
 
 extension ExportMnemonicPresenter: ExportMnemonicInteractorOutputProtocol {
     func didReceive(exportDatas: [ExportMnemonicData]) {
+        didReceive(exportDatas: exportDatas, notShown: [])
+    }
+
+    func didReceive(exportDatas: [ExportMnemonicData], notShown: [ExportMnemonicNotShown]) {
+        guard !isLeaving else { return }
         self.exportDatas = exportDatas
+        self.notShown = notShown
 
         let viewModels = exportDatas.compactMap { exportData in
             ExportMnemonicViewModel(
@@ -119,9 +112,11 @@ extension ExportMnemonicPresenter: ExportMnemonicInteractorOutputProtocol {
             flow: flow
         )
         view?.set(viewModel: multipleExportViewModel)
+        presentNotShownIfNeeded()
     }
 
     func didReceive(error: Error) {
+        guard !isLeaving else { return }
         if !wireframe.present(error: error, from: view, locale: localizationManager.selectedLocale) {
             _ = wireframe.present(
                 error: CommonError.undefined,
@@ -129,5 +124,43 @@ extension ExportMnemonicPresenter: ExportMnemonicInteractorOutputProtocol {
                 locale: localizationManager.selectedLocale
             )
         }
+    }
+}
+
+private extension ExportMnemonicPresenter {
+    func warningDidClose() {
+        isWarningOpen = false
+        presentNotShownIfNeeded()
+    }
+
+    func presentNotShownIfNeeded() {
+        guard !isLeaving, !isWarningOpen, !notShownNoticePresented, !notShown.isEmpty else { return }
+        notShownNoticePresented = true
+        let languages = localizationManager.selectedLocale.rLanguages
+        let action = SheetAlertPresentableAction(
+            title: R.string.localizable.backupWalletJson(preferredLanguages: languages),
+            style: .pinkBackgroundWhiteText
+        ) { [weak self] in
+            guard let self, !self.isLeaving else { return }
+            self.wireframe.showJsonExport(flow: self.flow, from: self.view)
+        }
+        // Released native TON wallets have no JSON export route. A rejected native
+        // phrase must not advertise an unsupported backup method.
+        let canExportJson = flow.wallet.legacyTonAccount == nil || notShown
+            .contains { !$0.chain.isTonCompatibilityChain }
+        let message = canExportJson
+            ? R.string.localizable.exportMnemonicPartialMessage(
+                notShown.map(\.chain.name).joined(separator: "\n"),
+                preferredLanguages: languages
+            )
+            : R.string.localizable.universalRecoveryMismatchMessage(preferredLanguages: languages)
+        let model = SheetAlertPresentableViewModel(
+            title: R.string.localizable.exportMnemonicUnavailableTitle(preferredLanguages: languages),
+            message: message,
+            actions: canExportJson ? [action] : [],
+            closeAction: R.string.localizable.commonClose(preferredLanguages: languages),
+            icon: R.image.iconWarningBig()
+        )
+        wireframe.present(viewModel: model, from: view)
     }
 }

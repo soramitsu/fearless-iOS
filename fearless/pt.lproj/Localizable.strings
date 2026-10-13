@@ -1418,3 +1418,6 @@ pertence à rede certa";
 "export.json.partial.title" = "Cópia de segurança incompleta";
 "export.json.partial.message" = "Não foi possível exportar estas contas:\n%@\nA sua carteira e as suas chaves não foram alteradas. Exportar os ficheiros disponíveis não conclui a cópia de segurança desta carteira.";
 "export.json.partial.action" = "Exportar ficheiros disponíveis";
+
+"export.mnemonic.unavailable.title" = "Frase de recuperação não exibida";
+"export.mnemonic.partial.message" = "Não foi possível verificar a frase ou o caminho de derivação salvo para estas contas:\n%@\nAs chaves não foram alteradas. Exporte um backup JSON dessas contas. Esta exportação da frase não marca a carteira como tendo backup.";
