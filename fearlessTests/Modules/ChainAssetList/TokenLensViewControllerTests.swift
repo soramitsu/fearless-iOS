@@ -666,3 +666,400 @@ private final class TokenLensOutputSpy: ChainAssetListViewOutput {
     func didTapResolveNetworkIssue(for _: ChainModel) {}
     func didTapResolveAccountIssue(for _: ChainModel) {}
 }
+
+/// Native presentation baseline. Synthetic holdings and no remote image requests.
+@MainActor
+final class PortfolioListPresentationTests: XCTestCase {
+    private let languages = ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"]
+
+    func testBothLensesAtEveryLocaleAndTextSize() async throws {
+        for language in languages {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                for lens in PortfolioLens.allCases {
+                    let fixture = try makeFixture(language: language, category: category, lens: lens)
+                    let table = fixture.controller.rootView.tableView
+                    await settle(fixture.window)
+                    let prefix = "portfolio-list-\(language)-\(category.rawValue)-\(lens.rawValue)"
+                    assertLabelsFit(fixture.controller.rootView.lensControl)
+                    for label in labels(fixture.controller.rootView.lensControl) where isShown(label) {
+                        XCTAssertGreaterThanOrEqual(
+                            label.font.pointSize + 0.5,
+                            UIFont.fw(.labelM, compatibleWith: label.traitCollection).pointSize
+                        )
+                    }
+                    capture(fixture, name: prefix + "-top")
+                    if lens == .token {
+                        let group = try XCTUnwrap(table
+                            .cellForRow(at: IndexPath(row: 0, section: 0)) as? TokenGroupBalanceTableCell)
+                        assertLabelsFit(group.cloudView)
+                        XCTAssertEqual(
+                            group.amountLabel.font.pointSize,
+                            UIFont.fw(.numberM, compatibleWith: group.traitCollection).pointSize,
+                            accuracy: 0.5
+                        )
+                        XCTAssertFalse(
+                            group.amountLabel.font.fontName.contains("Sora"),
+                            "Numeric values must use the planned tabular system role"
+                        )
+                        XCTAssertTrue(group.accessibilityActivate())
+                        await settle(fixture.window)
+                        XCTAssertGreaterThan(fixture.controller.tableView(table, numberOfRowsInSection: 0), 1)
+                        table.scrollToRow(at: IndexPath(row: 1, section: 0), at: .top, animated: false)
+                        await settle(fixture.window)
+                        let child = try XCTUnwrap(table
+                            .cellForRow(at: IndexPath(row: 1, section: 0)) as? ChainAccountBalanceTableCell)
+                        assertAsset(child, language: language)
+                        let expected = try XCTUnwrap(fixture.model.tokenRows.first?.model.children.first?.chainAsset
+                            .assetKey)
+                        fixture.controller.tableView(table, didSelectRowAt: IndexPath(row: 1, section: 0))
+                        fixture.controller.swipeCellDidTap(on: .receive, with: IndexPath(row: 1, section: 0))
+                        XCTAssertEqual(fixture.output.selectedAssets, [expected])
+                        XCTAssertEqual(fixture.output.assetActions.map(\.1), [expected])
+                        capture(fixture, name: prefix + "-child")
+                    } else {
+                        let header = try XCTUnwrap(table.headerView(forSection: 0) as? AssetNetworkHeaderView)
+                        assertLabelsFit(header.contentView)
+                        XCTAssertEqual(header.accessibilityValue, text("ux.expanded", language))
+                        let child = try XCTUnwrap(table
+                            .cellForRow(at: IndexPath(row: 0, section: 0)) as? ChainAccountBalanceTableCell)
+                        assertAsset(child, language: language)
+                        let count = fixture.controller.tableView(table, numberOfRowsInSection: 0)
+                        XCTAssertTrue(header.accessibilityActivate())
+                        await settle(fixture.window)
+                        XCTAssertEqual(fixture.controller.tableView(table, numberOfRowsInSection: 0), 0)
+                        let collapsed = try XCTUnwrap(table.headerView(forSection: 0) as? AssetNetworkHeaderView)
+                        XCTAssertEqual(collapsed.accessibilityValue, text("ux.collapsed", language))
+                        capture(fixture, name: prefix + "-collapsed")
+                        XCTAssertTrue(collapsed.accessibilityActivate())
+                        await settle(fixture.window)
+                        XCTAssertEqual(fixture.controller.tableView(table, numberOfRowsInSection: 0), count)
+                        table.scrollToRow(at: IndexPath(row: 0, section: 0), at: .top, animated: false)
+                        await settle(fixture.window)
+                        let expected = try XCTUnwrap(fixture.model.networkSections.first?.rows.first?.chainAsset
+                            .assetKey)
+                        fixture.controller.tableView(table, didSelectRowAt: IndexPath(row: 0, section: 0))
+                        fixture.controller.swipeCellDidTap(on: .receive, with: IndexPath(row: 0, section: 0))
+                        XCTAssertEqual(fixture.output.selectedAssets, [expected])
+                        XCTAssertEqual(fixture.output.assetActions.map(\.1), [expected])
+                        capture(fixture, name: prefix + "-asset")
+                    }
+                    let footer = fixture.controller.rootView.footerButton
+                    table.scrollRectToVisible(footer.convert(footer.bounds, to: table), animated: false)
+                    await settle(fixture.window)
+                    assertLabelsFit(footer)
+                    let point = footer.convert(
+                        CGPoint(x: footer.bounds.midX, y: footer.bounds.midY),
+                        to: fixture.window
+                    )
+                    let hit = fixture.window.hitTest(point, with: nil)
+                    XCTAssertTrue(hit === footer || hit?.isDescendant(of: footer) == true)
+                    footer.sendActions(for: .touchUpInside)
+                    XCTAssertEqual(fixture.output.manageCalls, 1)
+                    capture(fixture, name: prefix + "-footer")
+                    close(fixture)
+                }
+            }
+        }
+    }
+
+    func testLiveLocaleTypeAndWidthRefreshPresentationWithoutChangingAssetIdentity() async throws {
+        let fixture = try makeFixture(language: "en", category: .large, lens: .network)
+        defer { close(fixture) }
+        await settle(fixture.window)
+        let table = fixture.controller.rootView.tableView
+        let originalCell = try XCTUnwrap(table
+            .cellForRow(at: IndexPath(row: 0, section: 0)) as? ChainAccountBalanceTableCell)
+        let expected = try XCTUnwrap(fixture.model.networkSections.first?.rows.first?.chainAsset.assetKey)
+        let originalLabel = try XCTUnwrap(labels(originalCell.cloudView).first { $0.text == "1,250.40" })
+        let originalSize = originalLabel.font.pointSize
+        fixture.localization.selectedLocalization = "ru"
+        fixture.controller.applyLocalization()
+        if #available(iOS 17.0, *) {
+            fixture.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        }
+        fixture.window.frame.size.width = 640
+        await settle(fixture.window)
+        fixture.window.frame.size.width = 320
+        await settle(fixture.window)
+        XCTAssertEqual(
+            fixture.controller.rootView.footerButton.currentTitle,
+            R.string.localizable.walletManageAssets(preferredLanguages: ["ru"])
+        )
+        let cell = try XCTUnwrap(table.cellForRow(at: IndexPath(row: 0, section: 0)) as? ChainAccountBalanceTableCell)
+        assertAsset(cell, language: "ru")
+        let amount = try XCTUnwrap(labels(cell.cloudView).first { $0.text == "1,250.40" })
+        XCTAssertGreaterThan(amount.font.pointSize, originalSize)
+        fixture.controller.tableView(table, didSelectRowAt: IndexPath(row: 0, section: 0))
+        XCTAssertEqual(fixture.output.selectedAssets, [expected])
+        capture(fixture, name: "portfolio-list-live-ru-AX5-narrow")
+    }
+
+    func testReusedAssetCellRefreshesEveryActionTitleFromNewLocale() throws {
+        let cell = ChainAccountBalanceTableCell(style: .default, reuseIdentifier: nil)
+        for language in ["en", "ru", "ja", "tr"] {
+            let model = try makeModel(language: language, lens: .network)
+            let row = try XCTUnwrap(model.networkSections.first?.rows.first)
+            cell.bind(to: row, showsNetwork: true)
+            let actions = cell.leftMenuButtons + cell.rightMenuButtons
+            XCTAssertEqual(
+                actions.first { $0.type == .send }?.currentTitle,
+                R.string.localizable.commonActionSend(preferredLanguages: [language])
+            )
+            XCTAssertEqual(
+                actions.first { $0.type == .receive }?.currentTitle,
+                R.string.localizable.commonActionReceive(preferredLanguages: [language])
+            )
+            XCTAssertEqual(
+                actions.first { $0.type == .hide }?.currentTitle,
+                R.string.localizable.swipableCellButtonHide(preferredLanguages: [language])
+            )
+            cell.prepareForReuse()
+        }
+    }
+
+    private struct Fixture {
+        let controller: ChainAssetListViewController
+        let output: PortfolioListOutput
+        let window: UIWindow
+        let localization: LocalizationManager
+        let model: ChainAssetListViewModel
+        let defaults: UserDefaults
+        let suite: String
+    }
+
+    private func makeFixture(language: String, category: UIContentSizeCategory, lens: PortfolioLens) throws -> Fixture {
+        let localization = try XCTUnwrap(LocalizationManager(localization: language))
+        let output = PortfolioListOutput()
+        let suite = "portfolio-presentation-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let controller = ChainAssetListViewController(
+            bannersViewController: nil,
+            output: output,
+            keyboardAdoptable: false,
+            localizationManager: localization,
+            collapseStore: PortfolioCollapseStore(userDefaults: defaults)
+        )
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+        window.traitCollection.performAsCurrent {
+            window.rootViewController = controller
+            window.makeKeyAndVisible()
+            window.layoutIfNeeded()
+        }
+        let model = try makeModel(language: language, lens: lens)
+        controller.didReceive(viewModel: model)
+        return Fixture(
+            controller: controller,
+            output: output,
+            window: window,
+            localization: localization,
+            model: model,
+            defaults: defaults,
+            suite: suite
+        )
+    }
+
+    private func makeModel(language: String, lens: PortfolioLens) throws -> ChainAssetListViewModel {
+        let assets = try SendNetworkFixture.assets()
+            .filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }
+            .sorted { $0.chain.name < $1.chain.name }
+        XCTAssertEqual(assets.count, 3)
+        let wallet = AccountGenerator.generateMetaAccount()
+        var infos: [ChainAssetKey: AccountInfo?] = [:]
+        for asset in assets {
+            let account = try XCTUnwrap(wallet.fetch(for: asset.chain.accountRequest()))
+            infos[asset.uniqueKey(accountId: account.accountId)] = AccountInfo(
+                nonce: 0,
+                consumers: 0,
+                providers: 0,
+                data: AccountData(free: 1_250_400_000, reserved: 0, frozen: 0, flags: 0)
+            )
+        }
+        let raw = ChainAssetListViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
+            .buildViewModel(
+                wallet: wallet,
+                chainAssets: assets,
+                locale: Locale(identifier: language),
+                accountInfos: infos,
+                chainsWithIssue: [],
+                shouldRunManageAssetAnimate: false,
+                displayType: .assetChains,
+                chainSettings: [],
+                networkFilter: nil,
+                search: nil,
+                lens: lens
+            )
+        let rows = raw.displayState.rows.map { offlineCell($0, language: language) }
+        let sections = raw.networkSections.map { section in
+            AssetNetworkSectionViewModel(
+                id: section.id,
+                chainId: section.chainId,
+                kind: section.kind,
+                networkName: section.networkName,
+                ecosystemName: section.ecosystemName,
+                address: section.address,
+                fiatSubtotal: "$1,250.40",
+                syncStatus: section.syncStatus,
+                detectedCount: section.detectedCount,
+                rows: section.rows.map { offlineCell($0, language: language) },
+                parentSectionId: section.parentSectionId
+            )
+        }
+        var model = ChainAssetListViewModel(
+            displayState: .defaultList(cells: rows, withAnimate: false),
+            networkSections: sections
+        )
+        model.walletId = wallet.metaId
+        model.lens = lens
+        model.tokenChildCells = raw.tokenChildCells.mapValues { offlineCell($0, language: language) }
+        model.tokenRows = raw.tokenRows.map { row in
+            let m = row.model
+            let group = TokenGroupRowModel(
+                id: m.id,
+                symbol: m.symbol,
+                name: m.name,
+                icon: nil,
+                amount: m.amount,
+                fiat: m.fiat,
+                unpricedNetworkCount: m.unpricedNetworkCount,
+                children: m.children,
+                zeroChildren: m.zeroChildren,
+                isSingleNetwork: m.isSingleNetwork
+            )
+            return TokenGroupRowViewModel(model: group, amountText: "3,751.20 USDT", fiatText: "$3,751.20")
+        }
+        return model
+    }
+
+    private func offlineCell(_ row: ChainAccountBalanceCellViewModel,
+                             language: String) -> ChainAccountBalanceCellViewModel
+    {
+        ChainAccountBalanceCellViewModel(
+            assetContainsChainAssets: row.assetContainsChainAssets,
+            chainIconViewViewModel: .init(maxImagesCount: 0, chainImages: []),
+            chainAsset: row.chainAsset,
+            metadataTrust: row.metadataTrust,
+            assetName: row.assetName,
+            assetInfo: row.assetInfo,
+            imageViewModel: nil,
+            balanceString: .normal("1,250.40"),
+            priceAttributedString: .normal("$1.00"),
+            totalAmountString: .normal("$1,250.40"),
+            options: nil,
+            isColdBoot: false,
+            locale: Locale(identifier: language),
+            hideButtonIsVisible: true,
+            swipeActionsEnabled: true,
+            transferableString: nil
+        )
+    }
+
+    private func assertAsset(_ cell: ChainAccountBalanceTableCell, language: String) {
+        assertLabelsFit(cell.cloudView)
+        let expectedTrust = text("portfolio.asset.verified", language).uppercased()
+        XCTAssertTrue(
+            labels(cell.cloudView).contains { $0.text?.contains(expectedTrust) == true },
+            "Missing selected-locale trust label: \(language)"
+        )
+        XCTAssertEqual(
+            cell.leftMenuButtons.first { $0.type == .receive }?.currentTitle,
+            R.string.localizable.commonActionReceive(preferredLanguages: [language])
+        )
+        XCTAssertEqual(
+            cell.rightMenuButtons.first { $0.type == .hide }?.currentTitle,
+            R.string.localizable.swipableCellButtonHide(preferredLanguages: [language])
+        )
+    }
+
+    private func assertLabelsFit(_ view: UIView) {
+        for label in labels(view) where isShown(label) && label.text?.isEmpty == false {
+            XCTAssertGreaterThan(label.bounds.width, 0, label.text ?? "")
+            let needed = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+            XCTAssertGreaterThanOrEqual(label.bounds.height + 1, needed.height, label.text ?? "")
+            if label.numberOfLines == 1 {
+                let width = ((label.text ?? "") as NSString).size(withAttributes: [.font: label.font as Any]).width
+                XCTAssertGreaterThanOrEqual(
+                    label.bounds.width + 1,
+                    width,
+                    "Single-line truncation: \(label.text ?? "")"
+                )
+            }
+        }
+    }
+
+    private func text(_ key: String, _ language: String) -> String {
+        Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:))?
+            .localizedString(forKey: key, value: nil, table: nil) ?? key
+    }
+
+    private func labels(_ view: UIView) -> [UILabel] { ([view] + view.subviews.flatMap(descendants))
+        .compactMap { $0 as? UILabel }
+    }
+
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(descendants) }
+    private func isShown(_ view: UIView) -> Bool { !view.isHidden && view
+        .alpha > 0.01 && (view.superview.map(isShown) ?? true)
+    }
+
+    private func settle(_ window: UIWindow) async {
+        try? await Task.sleep(nanoseconds: 100_000_000); window.layoutIfNeeded()
+    }
+
+    private func close(_ fixture: Fixture) {
+        fixture.window.isHidden = true; fixture.window.rootViewController = nil; fixture.defaults
+            .removePersistentDomain(forName: fixture.suite)
+    }
+
+    private func capture(_ fixture: Fixture, name: String) {
+        let view = fixture.controller.view!
+        let image = UIGraphicsImageRenderer(bounds: view.bounds)
+            .image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let metrics: [[String: Any]] = labels(view).filter(isShown).map { [
+            "text": $0.text ?? "",
+            "font": $0.font.fontName,
+            "size": $0.font.pointSize,
+            "bounds": NSStringFromCGRect($0.bounds),
+            "frame": NSStringFromCGRect($0.convert($0.bounds, to: view)),
+        ] }
+        if let data = try? JSONSerialization.data(withJSONObject: metrics, options: [.prettyPrinted, .sortedKeys]) {
+            let detail = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+            detail.name = name + "-metrics"
+            detail.lifetime = .keepAlways
+            add(detail)
+        }
+    }
+}
+
+private final class PortfolioListOutput: ChainAssetListViewOutput {
+    var selectedAssets: [AssetKey] = []
+    var assetActions: [(SwipableCellButtonType, AssetKey)] = []
+    var manageCalls = 0
+    func didLoad(view _: ChainAssetListViewInput) {}
+    func didSelectViewModel(_ viewModel: ChainAccountBalanceCellViewModel) {
+        selectedAssets.append(viewModel.chainAsset.assetKey)
+    }
+
+    func didTapAction(actionType: SwipableCellButtonType, viewModel: ChainAccountBalanceCellViewModel) {
+        assetActions.append((actionType, viewModel.chainAsset.assetKey))
+    }
+
+    func didTapFunding(_: PortfolioFundingAction, walletId _: String) {}
+    func didSelectLens(_: PortfolioLens, walletId _: String) {}
+    func didTapTokenAction(actionType _: SwipableCellButtonType, groupId _: String, walletId _: String) {}
+    func didPullToRefresh() {}
+    func didTapManageAsset() { manageCalls += 1 }
+    func didTapHiddenAssetsNotIncluded() {}
+    func didTapTestnetAssetsNotIncluded() {}
+    func didTapReviewHiddenFunds() {}
+    func didTapKeepHiddenFunds(assetKeys _: [AssetKey]) {}
+    func didFinishManageAssetAnimate() {}
+    func didTapResolveNetworkIssue(for _: ChainModel) {}
+    func didTapResolveAccountIssue(for _: ChainModel) {}
+}
