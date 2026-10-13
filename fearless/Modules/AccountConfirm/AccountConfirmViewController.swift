@@ -98,28 +98,6 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         presenter.didLoad(view: self)
     }
 
-    override func didMove(toParent parent: UIViewController?) {
-        super.didMove(toParent: parent)
-        if parent == nil, isViewLoaded {
-            presenter.didLeaveView()
-        }
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        if isBeingDismissed || navigationController?.isBeingDismissed == true {
-            if let transitionCoordinator {
-                transitionCoordinator.animate(alongsideTransition: nil) { [weak self] context in
-                    if !context.isCancelled {
-                        self?.presenter.didLeaveView()
-                    }
-                }
-            } else {
-                presenter.didLeaveView()
-            }
-        }
-    }
-
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         guard adaptiveLayout != nil else { return }
@@ -524,6 +502,30 @@ extension AccountConfirmViewController: Localizable {
         if isViewLoaded {
             setupLocalization()
             view.setNeedsLayout()
+        }
+    }
+}
+
+extension AccountConfirmViewController {
+    override func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+        if parent == nil, isViewLoaded {
+            presenter.didLeaveView()
+        }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if isBeingDismissed || navigationController?.isBeingDismissed == true {
+            if let transitionCoordinator {
+                transitionCoordinator.animate(alongsideTransition: nil) { [weak self] context in
+                    if !context.isCancelled {
+                        self?.presenter.didLeaveView()
+                    }
+                }
+            } else {
+                presenter.didLeaveView()
+            }
         }
     }
 }

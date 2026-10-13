@@ -33,13 +33,17 @@ extension ExportGenericPresenterProtocol {
 }
 
 protocol ExportGenericWireframeProtocol: ErrorPresentable, SheetAlertPresentable, SharingPresentable {
-    func presentBackupStatusFailure(from view: ExportGenericViewProtocol?, locale: Locale, retry: @escaping () -> Void)
+    func presentBackupStatusFailure(
+        from view: ExportGenericViewProtocol?, locale: Locale, retry: @escaping () -> Void
+    )
     func close(view: ExportGenericViewProtocol?)
     func back(view: ExportGenericViewProtocol?)
 }
 
 extension ExportGenericWireframeProtocol {
-    func presentBackupStatusFailure(from view: ExportGenericViewProtocol?, locale _: Locale, retry: @escaping () -> Void) {
+    func presentBackupStatusFailure(
+        from view: ExportGenericViewProtocol?, locale _: Locale, retry: @escaping () -> Void
+    ) {
         view?.showBackupStatusFailure(retry: retry)
     }
 
