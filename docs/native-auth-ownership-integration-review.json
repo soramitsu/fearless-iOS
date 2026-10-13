@@ -1,0 +1,31 @@
+{
+  "recordedAt": "2026-10-13T12:03:00.260091+00:00",
+  "status": "Accepted bounded native authentication ownership remediation; broader readiness goals remain open.",
+  "sourceCommit": "0b982b9db278968e6edd0988387a8150fe8df507",
+  "editingSourceCommit": "c72f2194d01d86f257c9a6b08cd4ade052ef0b0d",
+  "integrationCommit": "466b07764c51e9d377837c2c15d4688fc4e8ff90",
+  "manifestSha256": "79778ea69edc840508781060a8a0f12f5ae2317dd330030e82cd5784b60de926",
+  "independentChecks": {
+    "sourceFiles": 380,
+    "dependencies": 67,
+    "evidenceFiles": 384,
+    "allHashesMatch": true,
+    "integrationSourceHashesMatch": true,
+    "fiveChangedEditBuildSourceFilesIdentical": true,
+    "sourceReview": "Reviewed all four production Swift diffs and real interactor/presenter tests. Main-owned generation fencing, queued-delivery ownership, cleared transient PIN, and terminal Screen/Check presenters close the reproduced cancellation and duplicate-completion cases.",
+    "rawSummaryReview": "Both final xcresult summary JSONs independently inspected: 18 passed,0 failed,0 skipped on iOS27.0 and18.1. No artificial compiled-NO claim.",
+    "capturesViewed": [
+      "build/reports/ios-ux8/auth-ownership-final-27-v1-attachments/28C6BABD-5233-40A0-A1F3-AC38758E427E.png",
+      "build/reports/ios-ux8/auth-ownership-final-18-v1-attachments/B2AA4A64-1C35-40D9-B3AD-3E0C2594DBFA.png"
+    ],
+    "captureAssessment": "Actual next PIN screen and scrolled Russian Cancel visible at maximum text size; raw captures retained."
+  },
+  "limits": [
+    "Biometric provider behavior is controlled; physical Face ID/Touch ID/LAContext prompt cancellation and hardware retry remain unqualified. Existing LAContext implementation is unchanged; this slice fences app-level delivery only.",
+    "Actual AuthorizationPresentable modal factory/dismissal and ProfilePresenter PIN-change navigation are unchanged and are not driven end-to-end here. Captured wireframe/module outputs prove authorization decisions at their existing boundary.",
+    "No authentication storage/crypto mutation, actual user PIN or physical keychain test is performed. Public fixture PINs are held in memory only.",
+    "App-level background/lock/relaunch lifetime, noncancellable LocalAuthPresenter replacement by another app flow and full sensitive-action navigation remain separate audit scope.",
+    "No complete iOS/Android release, distribution signing, physical-device or store-readiness acceptance."
+  ],
+  "nextScope": "Independently reported PinSetup/PinChange save acknowledgement failures require actual failing baseline and remediation; actual modal dismissal and app lifetime remain unqualified."
+}
