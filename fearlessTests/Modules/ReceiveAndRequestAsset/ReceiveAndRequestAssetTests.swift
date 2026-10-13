@@ -1259,6 +1259,41 @@ final class ReceivePresentationTests: XCTestCase {
         capture(f.controller, name: "receive-presentation-reuse-ru-AX5")
     }
 
+    func testSafeAreaHeaderAndLiveAccessoryLanguage() async throws {
+        try XCTSkipUnless(FWAppearance.receivePresentationRestyled, "Adaptive presentation is compiled out")
+        let f = try fixture(language: "en", category: .large, request: true)
+        defer { close(f.window) }
+        await settle(f.window)
+        let root = f.controller.rootView
+        let back = root.navigationBar.backButton.convert(root.navigationBar.backButton.bounds, to: root.navigationBar)
+        XCTAssertTrue(root.navigationBar.bounds.contains(back), "Back must remain inside its header")
+        XCTAssertLessThanOrEqual(root.navigationBar.backButton.convert(root.navigationBar.backButton.bounds, to: root).maxY, root.contentView.frame.minY)
+        XCTAssertEqual(root.navigationTitleLabel.text, "Receive XOR")
+        assertLabelsFit(root.navigationBar)
+        let toolbar = try XCTUnwrap(root.amountView.textField.inputAccessoryView as? AmountInputAccessoryView)
+        let maxItem = try XCTUnwrap(toolbar.items?.first { $0.action == #selector(AmountInputAccessoryView.actionSelect100) })
+        let doneItem = try XCTUnwrap(toolbar.items?.first { $0.action == #selector(AmountInputAccessoryView.actionSelectDone) })
+        XCTAssertEqual(maxItem.title, R.string.localizable.commonMax(preferredLanguages: ["en"]).uppercased())
+        XCTAssertEqual(doneItem.title, R.string.localizable.commonDone(preferredLanguages: ["en"]))
+        try tapSegment(1, fixture: f)
+        await settle(f.window, duration: 550_000_000)
+        await reveal(root.amountView.textField, fixture: f)
+        XCTAssertTrue(root.amountView.textField.becomeFirstResponder())
+        f.localization.selectedLocalization = "ja"
+        f.controller.applyLocalization()
+        await settle(f.window)
+        XCTAssertTrue(root.amountView.textField.inputAccessoryView === toolbar)
+        XCTAssertTrue(root.amountView.textField.isFirstResponder)
+        XCTAssertEqual(maxItem.title, R.string.localizable.commonMax(preferredLanguages: ["ja"]).uppercased())
+        XCTAssertEqual(doneItem.title, R.string.localizable.commonDone(preferredLanguages: ["ja"]))
+        toolbar.actionSelect50()
+        XCTAssertEqual(f.output.percentages, [0.5])
+        XCTAssertFalse(root.amountView.textField.isFirstResponder)
+        XCTAssertTrue(root.amountView.textField.becomeFirstResponder())
+        toolbar.actionSelectDone()
+        XCTAssertFalse(root.amountView.textField.isFirstResponder)
+    }
+
     func testLocalizationBeforeViewLoadPreservesLazyLifecycle() throws {
         let manager = try XCTUnwrap(LocalizationManager(localization: "en"))
         let controller = ReceiveAndRequestAssetViewController(output: ReceivePresentationOutput(), localizationManager: manager)
