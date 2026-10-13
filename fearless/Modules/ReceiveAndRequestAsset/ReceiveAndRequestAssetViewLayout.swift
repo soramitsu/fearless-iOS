@@ -224,7 +224,7 @@ extension ReceiveAndRequestAssetViewLayout: FWSegmentedControlDelegate {
             self.amountView.alpha = alpha
             let contentViewHeight = segmentIndex == 0 ? 480 : 584
             self.contentView.snp.updateConstraints { make in
-                make.height.equalTo(contentViewHeight)
+                make.height.equalTo(contentViewHeight).priority(.medium)
             }
             self.layoutIfNeeded()
         }

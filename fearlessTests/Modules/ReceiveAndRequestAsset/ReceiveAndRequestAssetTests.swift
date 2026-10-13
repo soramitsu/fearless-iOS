@@ -1,5 +1,6 @@
 import UIKit
 import SoraFoundation
+import SSFUtils
 import XCTest
 @testable import fearless
 
@@ -1009,9 +1010,9 @@ final class ReceivePresentationTests: XCTestCase {
                     let root = f.controller.rootView
                     let name = "receive-presentation-\(request ? "request" : "receive")-\(language)-\(category.rawValue)"
                     capture(f.controller, name: name + "-top")
-                    XCTAssertEqual(root.networkLabel.text, "USDT · Ethereum Sepolia · ERC-20")
-                    XCTAssertEqual(root.addressLabel.text, address)
-                    XCTAssertEqual(root.addressLabel.accessibilityLabel, address)
+                    XCTAssertEqual(root.networkLabel.text, "\(f.model.asset) · \(f.model.networkName)")
+                    XCTAssertEqual(root.addressLabel.text, f.model.address)
+                    XCTAssertEqual(root.addressLabel.accessibilityLabel, f.model.address)
                     XCTAssertTrue(root.qrView.qrImageView.image === f.image)
                     assertLabelsFit(root.navigationBar)
                     assertFont(root.networkLabel, .titleS, language)
@@ -1050,7 +1051,7 @@ final class ReceivePresentationTests: XCTestCase {
                     assertHit(root.copyButton, window: f.window)
                     assertLabelsFit(root.copyButton)
                     root.copyButton.sendActions(for: .touchUpInside)
-                    XCTAssertEqual(UIPasteboard.general.string, address)
+                    XCTAssertEqual(UIPasteboard.general.string, f.model.address)
                     XCTAssertEqual(f.output.closes, 1)
                     await reveal(root.shareButton, fixture: f)
                     assertHit(root.shareButton, window: f.window)
@@ -1085,8 +1086,8 @@ final class ReceivePresentationTests: XCTestCase {
         XCTAssertTrue(field.isFirstResponder)
         XCTAssertEqual(field.text, originalText)
         XCTAssertEqual(field.offset(from: field.beginningOfDocument, to: try XCTUnwrap(field.selectedTextRange).start), 3)
-        XCTAssertEqual(root.navigationBar.titleLabel.text, R.string.localizable.walletReceiveNavigationTitle("USDT", preferredLanguages: ["ja"]))
-        XCTAssertEqual(root.networkInstructionLabel.text, "このアドレスには USDT を Ethereum Sepolia · ERC-20 ネットワークでのみ送金してください。")
+        XCTAssertEqual(root.navigationBar.titleLabel.text, R.string.localizable.walletReceiveNavigationTitle("XOR", preferredLanguages: ["ja"]))
+        XCTAssertEqual(root.networkInstructionLabel.text, "このアドレスには XOR を SORA Testnet ネットワークでのみ送金してください。")
         for width: CGFloat in [568, 320] {
             f.window.frame.size.width = width
             if #available(iOS 17.0, *) { f.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
@@ -1113,7 +1114,7 @@ final class ReceivePresentationTests: XCTestCase {
         await settle(f.window)
         assertFont(field, .displayL, "ja")
         XCTAssertTrue(root.qrView.qrImageView.image === f.image)
-        XCTAssertEqual(root.addressLabel.text, address)
+        XCTAssertEqual(root.addressLabel.text, f.model.address)
     }
 
     func testAmountModelReplacementDetachesOldObserverAndPreservesCallbacks() async throws {
@@ -1173,6 +1174,26 @@ final class ReceivePresentationTests: XCTestCase {
         NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil, userInfo: info)
     }
 
+    func testSelectedRequestIndicatorSurvivesLayoutAndLocaleReflow() async throws {
+        let f = try fixture(language: "en", category: .large, request: true)
+        defer { close(f.window) }
+        await settle(f.window)
+        try tapSegment(1, fixture: f)
+        await settle(f.window, duration: 550_000_000)
+        let control = f.controller.rootView.segmentedControl
+        for width: CGFloat in [320, 568, 320] {
+            f.window.frame.size.width = width
+            control.setNeedsLayout()
+            await settle(f.window)
+            await reveal(control, fixture: f)
+            XCTAssertEqual(control.selectedSegmentIndex, 1)
+            let slider = try XCTUnwrap(descendants(control).compactMap { $0 as? FWSegmentedControl.SliderView }.first)
+            let frame = slider.convert(slider.bounds, to: control)
+            XCTAssertEqual(frame.midX, control.bounds.width * 0.75, accuracy: 1, "Selection drawing must track the selected Request segment")
+            capture(f.controller, name: "receive-presentation-request-selected-width-\(Int(width))")
+        }
+    }
+
     private struct Fixture {
         let controller: ReceiveAndRequestAssetViewController
         let output: ReceivePresentationOutput
@@ -1180,6 +1201,7 @@ final class ReceivePresentationTests: XCTestCase {
         let window: UIWindow
         let input: AmountInputViewModel
         let image: UIImage
+        let model: ReceiveAssetViewModel
     }
 
     private func fixture(language: String, category: UIContentSizeCategory, request: Bool) throws -> Fixture {
@@ -1194,17 +1216,19 @@ final class ReceivePresentationTests: XCTestCase {
         window.rootViewController = controller
         window.makeKeyAndVisible()
         controller.applyLocalization()
-        controller.didReceive(viewModel: ReceiveAssetViewModel(asset: "USDT", networkName: "Ethereum Sepolia · ERC-20", accountName: "Public long wallet name", address: address, isSora: request))
-        controller.didReceive(assetBalanceViewModel: request ? AssetBalanceViewModel(symbol: "USDT", balance: "123,456.789012", fiatBalance: "$123,456.78", price: "$1.00", iconViewModel: nil, selectable: true) : nil)
-        let model = input(amount: "1234.5678")
-        controller.didReceive(amountInputViewModel: request ? model : nil)
+        let displayAddress = request ? try SS58AddressFactory().address(fromAccountId: Data(repeating: 0x22, count: 32), type: 69) : address
+        let model = ReceiveAssetViewModel(asset: request ? "XOR" : "USDT", networkName: request ? "SORA Testnet" : "Ethereum Sepolia · ERC-20", accountName: "Public long wallet name", address: displayAddress, isSora: request)
+        controller.didReceive(viewModel: model)
+        controller.didReceive(assetBalanceViewModel: request ? AssetBalanceViewModel(symbol: model.asset, balance: "123,456.789012", fiatBalance: "$123,456.78", price: "$1.00", iconViewModel: nil, selectable: true) : nil)
+        let inputModel = input(amount: "1234.5678")
+        controller.didReceive(amountInputViewModel: request ? inputModel : nil)
         let qr = try XCTUnwrap(CIFilter(name: "CIQRCodeGenerator"))
-        qr.setValue(Data(address.utf8), forKey: "inputMessage")
+        qr.setValue(Data(displayAddress.utf8), forKey: "inputMessage")
         qr.setValue("H", forKey: "inputCorrectionLevel")
         let code = try XCTUnwrap(qr.outputImage).transformed(by: CGAffineTransform(scaleX: 5, y: 5))
         let image = UIImage(cgImage: try XCTUnwrap(CIContext().createCGImage(code, from: code.extent)))
         controller.didReceive(image: image)
-        return Fixture(controller: controller, output: output, localization: localization, window: window, input: model, image: image)
+        return Fixture(controller: controller, output: output, localization: localization, window: window, input: inputModel, image: image, model: model)
     }
 
     private func input(amount: String) -> AmountInputViewModel {
