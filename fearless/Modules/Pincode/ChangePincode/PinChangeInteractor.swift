@@ -12,7 +12,11 @@ final class PinChangeInteractor {
     }
 
     private func onMain(_ action: @escaping () -> Void) {
-        if Thread.isMainThread { action() } else { DispatchQueue.main.async(execute: action) }
+        if Thread.isMainThread {
+            action()
+        } else {
+            DispatchQueue.main.async(execute: action)
+        }
     }
 }
 
@@ -32,14 +36,17 @@ extension PinChangeInteractor: PinSetupInteractorInputProtocol {
                     return self.generation == attempt && self.state == .submitingPincode && self.presenter === output
                 },
                 completion: { [weak self, weak output = self.presenter] saved in
-                self?.onMain { [weak self] in
-                    guard let self = self, self.generation == attempt, self.state == .submitingPincode,
-                          let output = output, self.presenter === output else { return }
-                    self.state = saved ? .submitedPincode : .saveFailed
-                    output.didChangeState(to: self.state)
-                    if saved { output.didSavePin() }
+                    self?.onMain { [weak self] in
+                        guard let self = self, self.generation == attempt, self.state == .submitingPincode,
+                              let output = output, self.presenter === output else { return }
+                        self.state = saved ? .submitedPincode : .saveFailed
+                        output.didChangeState(to: self.state)
+                        if saved {
+                            output.didSavePin()
+                        }
+                    }
                 }
-            })
+            )
         }
     }
 
