@@ -428,7 +428,9 @@ final class WalletBackupMarkerStore: WalletBackupMarkerWriting {
     ) {
         storageFacade.databaseService.performAsync { context, error in
             let result: Result<MetaAccountModel, Error> = Result {
-                if let error { throw error }
+                if let error {
+                    throw error
+                }
                 guard let context else { throw WalletBackupMarkerError.contextUnavailable }
                 let request = NSFetchRequest<CDMetaAccount>(entityName: "CDMetaAccount")
                 request.predicate = NSPredicate(format: "%K == %@", #keyPath(CDMetaAccount.metaId), exportedWallet.metaId)
@@ -459,6 +461,7 @@ final class WalletBackupMarkerStore: WalletBackupMarkerWriting {
             current.ethereumAddress == exported.ethereumAddress &&
             current.ethereumPublicKey == exported.ethereumPublicKey &&
             current.canExportEthereumMnemonic == exported.canExportEthereumMnemonic &&
-            current.chainAccounts == exported.chainAccounts
+            current.chainAccounts == exported.chainAccounts &&
+            current.legacyTonAccount == exported.legacyTonAccount
     }
 }

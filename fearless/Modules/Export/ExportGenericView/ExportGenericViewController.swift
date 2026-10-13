@@ -143,7 +143,9 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
 
     override func didMove(toParent parent: UIViewController?) {
         super.didMove(toParent: parent)
-        if parent == nil, isViewLoaded { presenter.didLeaveView() }
+        if parent == nil, isViewLoaded {
+            presenter.didLeaveView()
+        }
     }
 
     override func viewDidLayoutSubviews() {
