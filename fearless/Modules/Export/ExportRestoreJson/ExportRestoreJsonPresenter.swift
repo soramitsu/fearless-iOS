@@ -33,13 +33,16 @@ final class ExportRestoreJsonPresenter {
     private func activateExport(models: [RestoreJson]) {
         guard !isLeaving, !backupPending else { return }
         let items: [JsonExportAction] = [.file, .text]
+        var selectionHandled = false
         let selectionCallback: ModalPickerSelectionCallback = { [weak self] selectedIndex in
-            guard let self = self, !self.isLeaving, !self.backupPending else { return }
-
+            guard let self = self, !self.isLeaving, !self.backupPending,
+                  !selectionHandled, items.indices.contains(selectedIndex) else { return }
+            selectionHandled = true
+            var shareHandled = false
             let handler: SharingCompletionHandler = { [weak self] completed in
-                guard completed else {
-                    return
-                }
+                guard !shareHandled else { return }
+                shareHandled = true
+                guard completed else { return }
                 self?.checkBackupStatus(shared: models)
             }
             let action = items[selectedIndex]

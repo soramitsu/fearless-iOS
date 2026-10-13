@@ -54,7 +54,10 @@ final class ExportSeedPresenter {
 
     func share(_ value: String) {
         guard !isLeaving, !backupPending else { return }
+        var shareHandled = false
         wireframe.share(source: TextSharingSource(message: value), from: view) { [weak self] completed in
+            guard !shareHandled else { return }
+            shareHandled = true
             if completed {
                 self?.checkBackuped(for: value)
             }
