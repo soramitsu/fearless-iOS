@@ -1193,7 +1193,8 @@ final class ManageAssetsPresentationTests: XCTestCase {
         table.scrollToRow(at: index, at: .top, animated: false)
         await settle(f)
         let regularCell = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
-        let regular = regularCell.preferenceLabel.font!
+        let regularFonts = [regularCell.symbolLabel, regularCell.chainNameLabel, regularCell.preferenceLabel,
+                            regularCell.balanceLabel, regularCell.fiatBalanceLabel].map { $0.font! }
         for width in [CGFloat(640), CGFloat(320)] {
             f.window.frame.size.width = width
             if #available(iOS 17.0, *) { f.window.traitOverrides.legibilityWeight = .bold }
@@ -1201,7 +1202,10 @@ final class ManageAssetsPresentationTests: XCTestCase {
             table.scrollToRow(at: index, at: .top, animated: false)
             await settle(f)
             let cell = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
-            assertCell(cell)
+            // On iOS18 a later fresh UIFont resolution can add another platform weight
+            // step. Qualify the rendered Bold Text contract against the captured regular
+            // fonts, not the name of a newly created font under already-bold traits.
+            assertCell(cell, exactFontNames: false)
             XCTAssertEqual(cell.textContainer.frame.minX, UIConstants.bigOffset, accuracy: 1)
             XCTAssertEqual(
                 cell.textContainer.frame.maxX,
@@ -1210,19 +1214,26 @@ final class ManageAssetsPresentationTests: XCTestCase {
             )
             XCTAssertGreaterThanOrEqual(cell.textContainer.frame.minY, cell.iconImageView.frame.maxY + 11)
             XCTAssertGreaterThanOrEqual(cell.textContainer.frame.minY, cell.switchView.frame.maxY + 10)
-            XCTAssertEqual(cell.preferenceLabel.font.pointSize, regular.pointSize, accuracy: 0.1)
-            let oldTraits = regular.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
-            let newTraits = cell.preferenceLabel.font.fontDescriptor
-                .object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
-            XCTAssertGreaterThan((newTraits?[.weight] as? NSNumber)?.doubleValue ?? 0,
-                                 (oldTraits?[.weight] as? NSNumber)?.doubleValue ?? 0)
+            let rendered = [cell.symbolLabel, cell.chainNameLabel, cell.preferenceLabel,
+                            cell.balanceLabel, cell.fiatBalanceLabel]
+            for (label, regular) in zip(rendered, regularFonts) {
+                XCTAssertEqual(label.font.pointSize, regular.pointSize, accuracy: 0.1)
+                let oldTraits = regular.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+                let newTraits = label.font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+                XCTAssertGreaterThan((newTraits?[.weight] as? NSNumber)?.doubleValue ?? 0,
+                                     (oldTraits?[.weight] as? NSNumber)?.doubleValue ?? 0)
+            }
             capture(f, name: "manage-presentation-live-bold-ru-AX5-\(Int(width))")
         }
         if #available(iOS 17.0, *) { f.window.traitOverrides.legibilityWeight = .regular }
         await settle(f)
         let restored = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
-        XCTAssertEqual(restored.preferenceLabel.font.fontName, regular.fontName)
-        XCTAssertEqual(restored.preferenceLabel.font.pointSize, regular.pointSize, accuracy: 0.1)
+        let restoredLabels = [restored.symbolLabel, restored.chainNameLabel, restored.preferenceLabel,
+                              restored.balanceLabel, restored.fiatBalanceLabel]
+        for (label, regular) in zip(restoredLabels, regularFonts) {
+            XCTAssertEqual(label.font.fontName, regular.fontName)
+            XCTAssertEqual(label.font.pointSize, regular.pointSize, accuracy: 0.1)
+        }
         assertCell(restored)
         f.controller.tableView(table, didSelectRowAt: index)
         XCTAssertEqual(f.output.assets.last, f.model.list[0].cells[0].chainAsset.assetKey)
@@ -1380,21 +1391,21 @@ final class ManageAssetsPresentationTests: XCTestCase {
         return result
     }
 
-    private func assertCell(_ cell: AssetManagementTableCell) {
-        assertFont(cell.symbolLabel, .titleS)
-        assertFont(cell.chainNameLabel, .bodyS)
-        assertFont(cell.preferenceLabel, .bodyS)
-        assertFont(cell.balanceLabel, .numberL)
-        assertFont(cell.fiatBalanceLabel, .numberM)
+    private func assertCell(_ cell: AssetManagementTableCell, exactFontNames: Bool = true) {
+        assertFont(cell.symbolLabel, .titleS, exactName: exactFontNames)
+        assertFont(cell.chainNameLabel, .bodyS, exactName: exactFontNames)
+        assertFont(cell.preferenceLabel, .bodyS, exactName: exactFontNames)
+        assertFont(cell.balanceLabel, .numberL, exactName: exactFontNames)
+        assertFont(cell.fiatBalanceLabel, .numberM, exactName: exactFontNames)
         assertLabelsFit(cell.contentView)
         for label in [cell.balanceLabel, cell.fiatBalanceLabel] {
             XCTAssertFalse(label.font.fontName.contains("Sora"), "Amounts must use system tabular figures")
         }
     }
 
-    private func assertFont(_ label: UILabel, _ role: FWFontStyle) {
+    private func assertFont(_ label: UILabel, _ role: FWFontStyle, exactName: Bool = true) {
         let expected = UIFont.fw(role, compatibleWith: label.traitCollection)
-        XCTAssertEqual(label.font.fontName, expected.fontName, label.text ?? "")
+        if exactName { XCTAssertEqual(label.font.fontName, expected.fontName, label.text ?? "") }
         XCTAssertEqual(label.font.pointSize, expected.pointSize, accuracy: 0.5, label.text ?? "")
     }
 
