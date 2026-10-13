@@ -139,7 +139,8 @@ final class BalanceInfoViewModelFactory: BalanceInfoViewModelFactoryProtocol {
         )
 
         let displayInfo = chainAsset.asset.displayInfo
-        let assetFormatter = assetBalanceFormatterFactory.createTokenFormatter(for: displayInfo, usageCase: .listCrypto).value(for: locale)
+        let assetFormatter = assetBalanceFormatterFactory.createTokenFormatter(for: displayInfo, usageCase: .listCrypto)
+            .value(for: locale)
 
         let chainAssetKey = chainAsset.uniqueKey(accountId: accountId)
         guard
@@ -174,7 +175,8 @@ final class BalanceInfoViewModelFactory: BalanceInfoViewModelFactoryProtocol {
             return zeroBalanceViewModel(balanceString: "0", infoButtonEnabled: infoButtonEnabled)
         }
         let displayInfo = chainAsset.asset.displayInfo
-        let assetFormatter = assetBalanceFormatterFactory.createTokenFormatter(for: displayInfo, usageCase: .listCrypto).value(for: locale)
+        let assetFormatter = assetBalanceFormatterFactory.createTokenFormatter(for: displayInfo, usageCase: .listCrypto)
+            .value(for: locale)
 
         let dayChangeAttributedString = getDayChangeAttributedString(
             currency: balanceInfo.currency,
@@ -303,6 +305,13 @@ private extension BalanceInfoViewModelFactory {
             return nil
         }
 
+        if FWAppearance.walletHeaderRestyled {
+            return String(
+                format: PortfolioHeaderText.string("portfolio.header.showing_filtered", locale: locale),
+                networkName,
+                amount
+            )
+        }
         return String(
             format: NSLocalizedString(
                 "portfolio.header.showing_filtered",
