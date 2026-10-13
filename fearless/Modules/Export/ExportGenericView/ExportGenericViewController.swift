@@ -720,6 +720,7 @@ extension ExportGenericViewController: ExportGenericViewProtocol {
             status.addArrangedSubview(button)
         }
         containerView.stackView.addArrangedSubview(status)
+        status.widthAnchor.constraint(equalTo: containerView.stackView.widthAnchor).isActive = true
         backupFailureView = status
         revealBackupFailure(message)
     }
