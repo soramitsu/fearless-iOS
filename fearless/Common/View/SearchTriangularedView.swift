@@ -58,7 +58,10 @@ final class SearchTriangularedView: UIView {
         titleLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traits)
         titleLabel.numberOfLines = 0
         textField.font = .fw(.monoM, locale: locale, compatibleWith: traits)
-        textField.snp.remakeConstraints { $0.height.greaterThanOrEqualTo(ceil(textField.font!.lineHeight) + 8) }
+        textField.snp.remakeConstraints { make in
+            make.edges.equalToSuperview()
+            make.height.greaterThanOrEqualTo(ceil(textField.font!.lineHeight) + 8)
+        }
         pasteButton.configureWrappingTitle(locale: locale, compatibleWith: traits)
         sendPlaceholderLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traits)
         refreshSendPlaceholder()
@@ -66,7 +69,15 @@ final class SearchTriangularedView: UIView {
     }
 
     private func setupSendPlaceholder() {
-        textField.addSubview(sendPlaceholderLabel)
+        guard let row = textField.superview as? UIStackView,
+              let index = row.arrangedSubviews.firstIndex(of: textField) else { return }
+        row.removeArrangedSubview(textField)
+        textField.removeFromSuperview()
+        let container = UIView()
+        row.insertArrangedSubview(container, at: index)
+        row.alignment = .fill
+        container.addSubview(textField)
+        container.addSubview(sendPlaceholderLabel)
         sendPlaceholderLabel.snp.makeConstraints { make in
             make.leading.trailing.equalToSuperview()
             make.top.equalToSuperview().offset(4)

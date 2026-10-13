@@ -237,6 +237,8 @@ final class SendPresentationTests: XCTestCase {
                 XCTAssertEqual(root.feeView.valueTop.text, "0.00123456789 ETH")
                 await reveal(root.confirmButton, scroll: root.contentView.scrollView, window: f.window)
                 assertHit(root.confirmButton, window: f.window)
+                assertLabelsFit(root.confirmButton)
+                capture(f.controller, name: name + "-confirm")
                 root.confirmButton.sendActions(for: .touchUpInside)
                 XCTAssertEqual(f.output.confirm, 1)
                 root.navigationBar.backButton.sendActions(for: .touchUpInside)
