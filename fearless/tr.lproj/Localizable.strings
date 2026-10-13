@@ -1392,3 +1392,12 @@ ait olduğundan emin olun.";
 "ux.search_assets" = "Varlık ara";
 
 "ux.scan_qr" = "QR kodunu tara";
+
+/* Portfolio list trust and disclosure state */
+"portfolio.asset.verified" = "Doğrulandı";
+"portfolio.asset.detected" = "Tespit edildi";
+"portfolio.asset.metadata_missing" = "Meta veriler eksik";
+"portfolio.asset.detected_count" = "Tespit edilen varlıklar (%d)";
+"portfolio.asset.detected_review" = "Güvenmeden önce inceleyin";
+"ux.expanded" = "Genişletildi";
+"ux.collapsed" = "Daraltıldı";

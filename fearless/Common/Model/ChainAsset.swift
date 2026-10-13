@@ -463,27 +463,23 @@ struct NetworkScanState: Codable, Equatable {
         attentionText(now: Date())
     }
 
-    func attentionText(now: Date) -> String? {
+    func attentionText(now: Date, locale: Locale? = nil) -> String? {
+        let key: String
+        let fallback: String
         if hasError {
-            return NSLocalizedString(
-                "portfolio.balance.update_failed",
-                value: "Balance update failed",
-                comment: "A balance refresh failed; previously loaded balances remain visible."
-            )
+            key = "portfolio.balance.update_failed"
+            fallback = "Balance update failed"
         } else if lastSuccess == nil {
-            return NSLocalizedString(
-                "portfolio.balance.not_loaded",
-                value: "Balances not loaded",
-                comment: "No successful balance refresh has completed for this network."
-            )
+            key = "portfolio.balance.not_loaded"
+            fallback = "Balances not loaded"
         } else if isStale(at: now) {
-            return NSLocalizedString(
-                "portfolio.balance.outdated",
-                value: "Balances may be outdated",
-                comment: "The last successful balance refresh is too old."
-            )
+            key = "portfolio.balance.outdated"
+            fallback = "Balances may be outdated"
+        } else {
+            return nil
         }
-        return nil
+        if let locale { return PortfolioStrings.text(key, locale: locale) }
+        return NSLocalizedString(key, value: fallback, comment: "Balance refresh status")
     }
 
     var displayText: String {

@@ -5,7 +5,8 @@ import Kingfisher
 
 enum PortfolioStrings {
     static func text(_ key: String, locale: Locale) -> String {
-        let languages = (locale.rLanguages ?? []) + [locale.identifier.replacingOccurrences(of: "_", with: "-"), locale.languageCode ?? ""]
+        let languages = (locale.rLanguages ?? []) +
+            [locale.identifier.replacingOccurrences(of: "_", with: "-"), locale.languageCode ?? ""]
         let bundle = languages.compactMap { language in
             Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:))
         }.first ?? .main
@@ -21,7 +22,11 @@ enum TokenPortfolioRow {
 
 /// A deterministic projection prevents table index paths from becoming network identities.
 enum TokenPortfolioProjection {
-    static func rows(_ groups: [TokenGroupRowViewModel], expanded: Set<String>, expandedZero: Set<String>) -> [TokenPortfolioRow] {
+    static func rows(
+        _ groups: [TokenGroupRowViewModel],
+        expanded: Set<String>,
+        expandedZero: Set<String>
+    ) -> [TokenPortfolioRow] {
         groups.flatMap { group -> [TokenPortfolioRow] in
             var rows: [TokenPortfolioRow] = [.token(group)]
             guard !group.model.isSingleNetwork, expanded.contains(group.model.id) else { return rows }
@@ -57,8 +62,10 @@ final class TokenGroupBalanceTableCell: SwipableTableViewCell {
         cloudView.layer.cornerRadius = FWTokens.Radius.m
         labels.axis = .vertical
         labels.spacing = FWTokens.Spacing.s4
-        for label in [symbolLabel, networksLabel, amountLabel, fiatLabel, pricingLabel] {
+        let values = FWAppearance.portfolioListRestyled ? [fiatLabel, amountLabel] : [amountLabel, fiatLabel]
+        for label in [symbolLabel, networksLabel] + values + [pricingLabel] {
             label.numberOfLines = 0
+            label.lineBreakMode = .byCharWrapping
             label.adjustsFontForContentSizeCategory = true
             label.textColor = UIColor(named: "fwTextPrimary")
             label.setContentCompressionResistancePriority(.required, for: .vertical)
@@ -107,6 +114,7 @@ final class TokenGroupBalanceTableCell: SwipableTableViewCell {
     }
 
     func bind(_ row: TokenGroupRowViewModel, expanded: Bool, locale: Locale) {
+        updateTypography()
         let model = row.model
         symbolLabel.text = model.symbol
         networksLabel.text = model.isSingleNetwork ? model.children.first?.networkName : String(
@@ -114,7 +122,12 @@ final class TokenGroupBalanceTableCell: SwipableTableViewCell {
             Set(model.allChildren.map { $0.chainAsset.chain.chainId }).count
         )
         amountLabel.text = row.amountText
-        fiatLabel.text = row.fiatText ?? (model.unpricedNetworkCount > 0 ? PortfolioStrings.text("portfolio.price_unavailable", locale: locale) : nil)
+        fiatLabel.text = row
+            .fiatText ??
+            (
+                model.unpricedNetworkCount > 0 ? PortfolioStrings
+                    .text("portfolio.price_unavailable", locale: locale) : nil
+            )
         fiatLabel.isHidden = fiatLabel.text == nil
         pricingLabel.text = model.unpricedNetworkCount > 0 && row.fiatText != nil ? String(
             format: PortfolioStrings.text("portfolio.partial_value", locale: locale), model.unpricedNetworkCount
@@ -122,19 +135,32 @@ final class TokenGroupBalanceTableCell: SwipableTableViewCell {
         pricingLabel.isHidden = pricingLabel.text == nil
         iconView.kf.cancelDownloadTask()
         iconView.image = nil
-        model.icon.map { RemoteImageViewModel(url: $0) }?.loadImage(on: iconView, targetSize: CGSize(width: 32, height: 32), animated: false)
-        chevron.image = UIImage(systemName: model.isSingleNetwork ? "chevron.right" : (expanded ? "chevron.up" : "chevron.down"))
-        accessibilityLabel = [symbolLabel.text, networksLabel.text, amountLabel.text, fiatLabel.text, pricingLabel.text].compactMap { $0 }.joined(separator: ", ")
-        accessibilityValue = model.isSingleNetwork ? nil : PortfolioStrings.text(expanded ? "ux.expanded" : "ux.collapsed", locale: locale)
+        model.icon.map { RemoteImageViewModel(url: $0) }?
+            .loadImage(on: iconView, targetSize: CGSize(width: 32, height: 32), animated: false)
+        chevron
+            .image = UIImage(
+                systemName: model
+                    .isSingleNetwork ? "chevron.right" : (expanded ? "chevron.up" : "chevron.down")
+            )
+        accessibilityLabel = [symbolLabel.text, networksLabel.text, amountLabel.text, fiatLabel.text, pricingLabel.text]
+            .compactMap { $0 }.joined(separator: ", ")
+        accessibilityValue = model.isSingleNetwork ? nil : PortfolioStrings.text(
+            expanded ? "ux.expanded" : "ux.collapsed",
+            locale: locale
+        )
         leftMenuButtons = model.allChildren.contains(where: { $0.value.transferable > .zero })
             ? [SwipeCellButton.createSendButton(locale: locale), SwipeCellButton.createReceiveButton(locale: locale)]
             : [SwipeCellButton.createReceiveButton(locale: locale)]
         rightMenuButtons = [SwipeCellButton.createHideButton(locale: locale)]
         var actions: [UIAccessibilityCustomAction] = []
         if !model.isSingleNetwork {
-            actions.append(UIAccessibilityCustomAction(name: PortfolioStrings.text(expanded ? "portfolio.collapse" : "portfolio.expand", locale: locale)) { [weak self] _ in
-                self?.accessibilityActivate() ?? false
-            })
+            actions
+                .append(UIAccessibilityCustomAction(
+                    name: PortfolioStrings
+                        .text(expanded ? "portfolio.collapse" : "portfolio.expand", locale: locale)
+                ) { [weak self] _ in
+                    self?.accessibilityActivate() ?? false
+                })
         }
         for button in leftMenuButtons + rightMenuButtons {
             actions.append(UIAccessibilityCustomAction(name: button.title(for: .normal) ?? "") { [weak self] _ in
@@ -144,6 +170,20 @@ final class TokenGroupBalanceTableCell: SwipableTableViewCell {
             })
         }
         accessibilityCustomActions = actions
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        updateTypography()
+    }
+
+    private func updateTypography() {
+        guard FWAppearance.portfolioListRestyled else { return }
+        symbolLabel.font = .fw(.titleS, compatibleWith: traitCollection)
+        networksLabel.font = .fw(.bodyM, compatibleWith: traitCollection)
+        amountLabel.font = .fw(.numberM, compatibleWith: traitCollection)
+        fiatLabel.font = .fw(.numberL, compatibleWith: traitCollection)
+        pricingLabel.font = .fw(.bodyS, compatibleWith: traitCollection)
     }
 
     override func accessibilityActivate() -> Bool {

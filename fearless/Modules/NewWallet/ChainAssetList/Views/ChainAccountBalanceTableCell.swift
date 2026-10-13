@@ -130,6 +130,11 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
     // MARK: - Public methods
 
     func bind(to viewModel: ChainAccountBalanceCellViewModel, showsNetwork: Bool = false, indented: Bool = false) {
+        if FWAppearance.portfolioListRestyled {
+            locale = viewModel.locale
+            hideButton = SwipeCellButton.createHideButton(locale: locale)
+            showButton = SwipeCellButton.createShowButton(locale: locale)
+        }
         self.showsNetwork = showsNetwork
         isNestedToken = indented
         cloudView.snp.updateConstraints { make in
@@ -174,6 +179,7 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
         }
 
         locale = viewModel.locale
+        updateTextLayout()
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -182,6 +188,14 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
     }
 
     private func updateTextLayout() {
+        if FWAppearance.portfolioListRestyled {
+            chainNameLabel.font = .fw(.labelM, compatibleWith: traitCollection)
+            balanceView.keyLabel.font = .fw(.titleS, compatibleWith: traitCollection)
+            balanceView.valueLabel.font = .fw(.numberL, compatibleWith: traitCollection)
+            transferableLabel.font = .fw(.bodyS, compatibleWith: traitCollection)
+            priceView.keyLabel.font = .fw(.numberS, compatibleWith: traitCollection)
+            priceView.valueLabel.font = .fw(.numberM, compatibleWith: traitCollection)
+        }
         let axis: NSLayoutConstraint.Axis = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
             ? .vertical : .horizontal
         balanceView.axis = axis
@@ -303,13 +317,18 @@ extension ChainAccountBalanceTableCell: DeactivatableView {
 extension ChainAccountBalanceTableCell {
     private func controlSkeleton(for viewModel: ChainAccountBalanceCellViewModel) {
         let trustSuffix: String
+        func trustText(_ key: String, fallback: String) -> String {
+            FWAppearance.portfolioListRestyled
+                ? PortfolioStrings.text(key, locale: viewModel.locale)
+                : NSLocalizedString(key, value: fallback, comment: "")
+        }
         switch viewModel.metadataTrust.trust {
         case .verified:
-            trustSuffix = NSLocalizedString("portfolio.asset.verified", value: "Verified", comment: "")
+            trustSuffix = trustText("portfolio.asset.verified", fallback: "Verified")
         case .unverified:
-            trustSuffix = NSLocalizedString("portfolio.asset.detected", value: "Detected", comment: "")
+            trustSuffix = trustText("portfolio.asset.detected", fallback: "Detected")
         case .missing:
-            trustSuffix = NSLocalizedString("portfolio.asset.metadata_missing", value: "Metadata missing", comment: "")
+            trustSuffix = trustText("portfolio.asset.metadata_missing", fallback: "Metadata missing")
         }
         let subtitle = showsNetwork ? viewModel.chainAsset.chain.name : viewModel.assetName?.uppercased()
         let chainName = [subtitle, trustSuffix.uppercased()]
