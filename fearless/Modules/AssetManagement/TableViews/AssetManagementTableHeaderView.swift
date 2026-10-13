@@ -42,7 +42,10 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
         visibilityButton.isHidden = true
         setupLayout()
         if #available(iOS 17.0, *) {
-            registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (header: AssetManagementTableHeaderView, _: UITraitCollection) in
+            registerForTraitChanges([
+                UITraitPreferredContentSizeCategory.self,
+                UITraitLegibilityWeight.self
+            ]) { (header: AssetManagementTableHeaderView, _: UITraitCollection) in
                 header.updateContentConstraints()
             }
         }
@@ -62,7 +65,8 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         if #available(iOS 17.0, *) { return }
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory ||
+            previousTraitCollection?.legibilityWeight != traitCollection.legibilityWeight {
             updateContentConstraints()
         }
     }
@@ -110,18 +114,31 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
         case .off: icon = "circle"; valueKey = "manage_assets.hidden"
         case .mixed: icon = "minus.circle.fill"; valueKey = "manage_assets.mixed"
         }
-        visibilityButton.setImage(UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 24)), for: .normal)
+        visibilityButton.setImage(
+            UIImage(systemName: icon, withConfiguration: UIImage.SymbolConfiguration(pointSize: 24)),
+            for: .normal
+        )
         visibilityButton.tintColor = viewModel.groupVisibility == .off ? R.color.colorStrokeGray() : R.color.colorPink()
-        visibilityButton.accessibilityLabel = String(format: PortfolioStrings.text(isOn ? "manage_assets.hide_group" : "manage_assets.show_group", locale: locale), locale: locale, viewModel.assetName ?? "")
+        visibilityButton.accessibilityLabel = String(
+            format: PortfolioStrings
+                .text(isOn ? "manage_assets.hide_group" : "manage_assets.show_group", locale: locale),
+            locale: locale,
+            viewModel.assetName ?? ""
+        )
         visibilityButton.accessibilityValue = PortfolioStrings.text(valueKey, locale: locale)
         visibilityButton.accessibilityTraits = isOn ? [.button, .selected] : [.button]
         textContainer.isAccessibilityElement = true
         textContainer.accessibilityTraits = [.button]
-        textContainer.accessibilityLabel = [viewModel.assetName, viewModel.assetCount].compactMap { $0 }.joined(separator: " · ")
-        textContainer.accessibilityValue = PortfolioStrings.text(viewModel.isExpanded ? "ux.expanded" : "ux.collapsed", locale: locale)
+        textContainer.accessibilityLabel = [viewModel.assetName, viewModel.assetCount].compactMap { $0 }
+            .joined(separator: " · ")
+        textContainer.accessibilityValue = PortfolioStrings.text(
+            viewModel.isExpanded ? "ux.expanded" : "ux.collapsed",
+            locale: locale
+        )
         symbolLabel.text = viewModel.assetName
         countLabel.text = viewModel.assetCount
         imageView.image = viewModel.isExpanded ? R.image.iconArrowUp() : R.image.iconSmallArrowDown()
+        updateContentConstraints()
     }
 
     // MARK: - Private methods
@@ -164,6 +181,10 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
     }
 
     private func updateContentConstraints() {
+        if FWAppearance.assetManagementRestyled {
+            symbolLabel.font = .fw(.titleS, compatibleWith: traitCollection)
+            countLabel.font = .fw(.bodyM, compatibleWith: traitCollection)
+        }
         let stacked = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
         textContainer.snp.remakeConstraints { make in
             make.leading.equalTo(assetImageView.snp.trailing).offset(12)

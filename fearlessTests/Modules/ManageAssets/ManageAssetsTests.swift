@@ -971,6 +971,7 @@ final class ManageAssetsPresentationTests: XCTestCase {
     private let languages = ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"]
 
     func testActualManageRowsHeadersAndActionsAcrossLocalesAndTextSizes() async throws {
+        try XCTSkipUnless(FWAppearance.assetManagementRestyled)
         for language in languages {
             for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
                 let f = try fixture(language: language, category: category)
@@ -1057,6 +1058,7 @@ final class ManageAssetsPresentationTests: XCTestCase {
     }
 
     func testLiveTypeWidthAndLocalePreserveNativeSearchEditorAndRowIdentity() async throws {
+        try XCTSkipUnless(FWAppearance.assetManagementRestyled)
         let f = try fixture(language: "en", category: .large)
         defer { close(f) }
         let root = f.controller.rootView
@@ -1100,6 +1102,7 @@ final class ManageAssetsPresentationTests: XCTestCase {
     }
 
     func testActualLoadingModelRendersContainedBarsAfterVisibleTextSizeChangeAndRestoresValues() async throws {
+        try XCTSkipUnless(FWAppearance.assetManagementRestyled)
         let f = try fixture(language: "ja", category: .large)
         defer { close(f) }
         let table = f.controller.rootView.tableView
@@ -1140,7 +1143,8 @@ final class ManageAssetsPresentationTests: XCTestCase {
                     }
                 }
             }
-            let metrics = XCTAttachment(string: "content=\(cell.contentView.bounds); skeleton=\(skeleton.frame); bars=\(bars)")
+            let metrics =
+                XCTAttachment(string: "content=\(cell.contentView.bounds); skeleton=\(skeleton.frame); bars=\(bars)")
             metrics.name = "manage-loading-rendered-bars-" + category.rawValue
             metrics.lifetime = .keepAlways
             add(metrics)
@@ -1149,6 +1153,10 @@ final class ManageAssetsPresentationTests: XCTestCase {
             XCTAssertEqual(cell.balanceLabel.alpha, 0)
             capture(f, name: "manage-presentation-loading-ja-\(category.rawValue)")
         }
+        let prior = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
+        prior.prepareForReuse()
+        XCTAssertFalse(descendants(prior).contains { $0 is SkrullableView })
+        XCTAssertEqual(prior.balanceLabel.alpha, 1)
         f.controller.didReceive(viewModel: f.model)
         await settle(f)
         table.scrollToRow(at: index, at: .middle, animated: false)
@@ -1158,6 +1166,77 @@ final class ManageAssetsPresentationTests: XCTestCase {
         XCTAssertEqual(loaded.balanceLabel.alpha, 1)
         XCTAssertEqual(loaded.fiatBalanceLabel.alpha, 1)
         capture(f, name: "manage-presentation-loaded-ja-AX5")
+    }
+
+    func testLiveBoldTextAndWidthRestoreRolesAndKeepFullWidthAccessibilityRow() async throws {
+        try XCTSkipUnless(FWAppearance.assetManagementRestyled)
+        let f = try fixture(language: "ru", category: .accessibilityExtraExtraExtraLarge)
+        defer { close(f) }
+        let table = f.controller.rootView.tableView
+        let index = IndexPath(row: 0, section: 0)
+        await settle(f)
+        table.scrollToRow(at: index, at: .top, animated: false)
+        await settle(f)
+        let regularCell = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
+        let regular = regularCell.preferenceLabel.font!
+        for width in [CGFloat(640), CGFloat(320)] {
+            f.window.frame.size.width = width
+            if #available(iOS 17.0, *) { f.window.traitOverrides.legibilityWeight = .bold }
+            await settle(f)
+            table.scrollToRow(at: index, at: .top, animated: false)
+            await settle(f)
+            let cell = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
+            assertCell(cell)
+            XCTAssertEqual(cell.textContainer.frame.minX, UIConstants.bigOffset, accuracy: 1)
+            XCTAssertEqual(
+                cell.textContainer.frame.maxX,
+                cell.contentView.bounds.width - UIConstants.bigOffset,
+                accuracy: 1
+            )
+            XCTAssertGreaterThanOrEqual(cell.textContainer.frame.minY, cell.iconImageView.frame.maxY + 11)
+            XCTAssertGreaterThanOrEqual(cell.textContainer.frame.minY, cell.switchView.frame.maxY + 10)
+            XCTAssertEqual(cell.preferenceLabel.font.pointSize, regular.pointSize, accuracy: 0.1)
+            let oldTraits = regular.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+            let newTraits = cell.preferenceLabel.font.fontDescriptor
+                .object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+            XCTAssertGreaterThan((newTraits?[.weight] as? NSNumber)?.doubleValue ?? 0,
+                                 (oldTraits?[.weight] as? NSNumber)?.doubleValue ?? 0)
+            capture(f, name: "manage-presentation-live-bold-ru-AX5-\(Int(width))")
+        }
+        if #available(iOS 17.0, *) { f.window.traitOverrides.legibilityWeight = .regular }
+        await settle(f)
+        let restored = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
+        XCTAssertEqual(restored.preferenceLabel.font.fontName, regular.fontName)
+        XCTAssertEqual(restored.preferenceLabel.font.pointSize, regular.pointSize, accuracy: 0.1)
+        assertCell(restored)
+        f.controller.tableView(table, didSelectRowAt: index)
+        XCTAssertEqual(f.output.assets.last, f.model.list[0].cells[0].chainAsset.assetKey)
+    }
+
+    func testCompiledRollbackKeepsLegacyPresentationAndExactActions() async throws {
+        try XCTSkipIf(FWAppearance.assetManagementRestyled)
+        for language in ["en", "ru", "ja"] {
+            let f = try fixture(language: language, category: .large)
+            defer { close(f) }
+            let root = f.controller.rootView, table = root.tableView
+            await settle(f)
+            capture(f, name: "manage-presentation-rollback-\(language)-top")
+            XCTAssertEqual(root.manageAssetStubLabel.font.fontName, UIFont.h5Title.fontName)
+            await reveal(root.resetOrderButton, f)
+            assertHit(root.resetOrderButton, f)
+            root.resetOrderButton.sendActions(for: .touchUpInside)
+            XCTAssertEqual(f.output.resets, 1)
+            table.scrollToRow(at: IndexPath(row: 0, section: 0), at: .middle, animated: false)
+            await settle(f)
+            let cell = try XCTUnwrap(table.cellForRow(at: IndexPath(row: 0, section: 0)) as? AssetManagementTableCell)
+            XCTAssertEqual(cell.balanceLabel.font.fontName, UIFont.h5Title.fontName)
+            f.controller.tableView(table, didSelectRowAt: IndexPath(row: 0, section: 0))
+            XCTAssertEqual(f.output.assets.last, f.model.list[0].cells[0].chainAsset.assetKey)
+            let action = try XCTUnwrap(cell.accessibilityCustomActions?.first)
+            XCTAssertTrue(action.actionHandler?(action) == true)
+            XCTAssertEqual(f.output.automatic.last, f.model.list[0].cells[0].chainAsset.assetKey)
+            capture(f, name: "manage-presentation-rollback-\(language)-row")
+        }
     }
 
     private struct Fixture {
@@ -1306,7 +1385,8 @@ final class ManageAssetsPresentationTests: XCTestCase {
 
     private func assertLabelsFit(_ parent: UIView) {
         for label in descendants(parent).compactMap({ $0 as? UILabel })
-            where !label.isHidden && label.text?.isEmpty == false {
+            where !label.isHidden && label.text?.isEmpty == false
+        {
             XCTAssertGreaterThan(label.bounds.width, 0, label.text ?? "")
             XCTAssertGreaterThanOrEqual(
                 label.bounds.height + 1,
@@ -1368,7 +1448,7 @@ final class ManageAssetsPresentationTests: XCTestCase {
             "font": $0.font.fontName,
             "size": String(Double($0.font.pointSize)),
             "bounds": NSCoder.string(for: $0.bounds),
-            "frame": NSCoder.string(for: $0.convert($0.bounds, to: view))
+            "frame": NSCoder.string(for: $0.convert($0.bounds, to: view)),
         ] }
         if let data = try? JSONSerialization.data(withJSONObject: metrics, options: [.prettyPrinted, .sortedKeys]) {
             let item = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
