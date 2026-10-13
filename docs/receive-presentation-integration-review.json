@@ -1,0 +1,82 @@
+{
+  "recordedAt": "2026-10-13T09:39:24.034814+00:00",
+  "status": "Accepted bounded Receive/Request presentation and integrated; QR presenter and final release gates remain open.",
+  "integrationCommit": "3b4239d1608df0cd001b306c7316f79e1585caab",
+  "qualifiedSource": "afbb47555a6cd7e75a7b100e8f5bd12059c4d938",
+  "qualifiedManifest": "docs/receive-presentation-validation.json",
+  "manifestSha256": "c79dcba588f5d7ede321c4a1a1deec01a82494b00ac461da5867f50a43cdba69",
+  "independentVerification": {
+    "sourcePins": 338,
+    "dependencyPins": 25,
+    "evidencePins": 2232,
+    "mismatches": [],
+    "integrationSourcePinsMatch": true,
+    "testsRerunByReviewer": false
+  },
+  "reviewedCode": [
+    "ReceiveAndRequestAssetViewController.swift",
+    "ReceiveAndRequestAssetViewLayout.swift",
+    "FWSegmentedControl.swift"
+  ],
+  "rawCapturesReviewed": [
+    "receive-presentation-final-18-yes-v3-attachments/4C90D44A-2452-4C7F-A4DE-6A81B6E86E1E.png",
+    "receive-presentation-final-27-yes-v3-attachments/B690D309-04F2-4368-90A5-64E9A17E58EC.png",
+    "receive-presentation-final-18-yes-v3-attachments/10DCC64F-D03A-4338-8885-95D64C87852B.png",
+    "receive-presentation-final-27-yes-v3-attachments/8A073E6B-8DDA-4A12-8D32-2DEDB2DA7CE6.png"
+  ],
+  "runs": [
+    {
+      "name": "receive-presentation-final-18-yes-v3",
+      "passed": 25,
+      "failed": 0,
+      "skipped": 1,
+      "exitCode": 0,
+      "log": "build/reports/ios-ux8/receive-presentation-final-18-yes-v3.log",
+      "summary": "build/reports/ios-ux8/receive-presentation-final-18-yes-v3-summary.json",
+      "command": "build/reports/ios-ux8/receive-presentation-final-18-yes-v3-command.json"
+    },
+    {
+      "name": "receive-presentation-final-27-yes-v3",
+      "passed": 25,
+      "failed": 0,
+      "skipped": 1,
+      "exitCode": 0,
+      "log": "build/reports/ios-ux8/receive-presentation-final-27-yes-v3.log",
+      "summary": "build/reports/ios-ux8/receive-presentation-final-27-yes-v3-summary.json",
+      "command": "build/reports/ios-ux8/receive-presentation-final-27-yes-v3-command.json"
+    },
+    {
+      "name": "receive-presentation-final-18-no-v3",
+      "passed": 21,
+      "failed": 0,
+      "skipped": 5,
+      "exitCode": 0,
+      "log": "build/reports/ios-ux8/receive-presentation-final-18-no-v3.log",
+      "summary": "build/reports/ios-ux8/receive-presentation-final-18-no-v3-summary.json",
+      "command": "build/reports/ios-ux8/receive-presentation-final-18-no-v3-command.json"
+    },
+    {
+      "name": "receive-presentation-final-27-no-v3",
+      "passed": 21,
+      "failed": 0,
+      "skipped": 5,
+      "exitCode": 0,
+      "log": "build/reports/ios-ux8/receive-presentation-final-27-no-v3.log",
+      "summary": "build/reports/ios-ux8/receive-presentation-final-27-no-v3-summary.json",
+      "command": "build/reports/ios-ux8/receive-presentation-final-27-no-v3-command.json"
+    }
+  ],
+  "limits": [
+    "Presentation is a bounded I-A6 Receive/Request slice, not the complete production readiness audit.",
+    "Actual ReceiveAndRequestAssetPresenter asynchronous QR cancellation/new input/asset selection/close ownership remains unqualified and is the next functional slice.",
+    "QR image fixture is generated from a public address with CoreImage. Actual request payload generation, scanned output, quiet-zone/logo guarantees, picker navigation and actual wallet/account resolution are not qualified here.",
+    "Native amount field retains single-line truncation/scrolling at extreme text size; large balances wrap across digits. These are not full monetary display or final visual design acceptance.",
+    "Physical devices, assistive-technology use, complete Calm/contrast/effects/QR-tile/information-banner design, archives and release gates remain open."
+  ],
+  "lint": "Five scoped production Swift files have one inherited 61-line setupLayout violation, reduced from five baseline violations. No new violation; repository-wide lint cleanliness is not claimed.",
+  "notes": [
+    "The injected keyboard frame checks editor containment; no physical keyboard or assistive-technology certification is inferred.",
+    "Maximum text is scrollable, with wrapping addresses/actions; monetary input retains single-line scrolling.",
+    "Earlier integration review documents were preserved by the merge."
+  ]
+}
