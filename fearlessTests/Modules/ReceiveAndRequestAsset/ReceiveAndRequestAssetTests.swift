@@ -1,6 +1,6 @@
 import UIKit
 import SoraFoundation
-import SSFUtils
+import IrohaCrypto
 import XCTest
 @testable import fearless
 
