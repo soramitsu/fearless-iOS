@@ -434,6 +434,60 @@ final class ExportRestoreJsonOwnershipTests: XCTestCase {
         try XCTUnwrap(fixture.sharing.completions.last ?? nil)(completed)
     }
 
+    func testActualExportScreenRoutesEveryFileThroughVisibleGroupButtons() async throws {
+        let f = try fixture()
+        let uiFactory = UIFactory()
+        let controller = ExportGenericViewController(
+            uiFactory: uiFactory, binder: ExportGenericViewModelBinder(uiFactory: uiFactory),
+            mainTitle: LocalizableResource { R.string.localizable.accountExportAction(preferredLanguages: $0.rLanguages) },
+            accessoryTitle: nil
+        )
+        controller.presenter = f.presenter
+        controller.localizationManager = try XCTUnwrap(LocalizationManager(localization: "en"))
+        f.presenter.view = controller
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+        window.rootViewController = FearlessNavigationController(rootViewController: controller)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        window.layoutIfNeeded()
+        func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
+        let buttons = descendants(controller.view).compactMap { $0 as? TriangularedButton }
+        for (title, expected) in [
+            (R.string.localizable.exportSubstrateTitle(preferredLanguages: ["en"]), Array(f.models.prefix(2))),
+            (R.string.localizable.exportEthereumTitle(preferredLanguages: ["en"]), [f.models[2]])
+        ] {
+            let button = try XCTUnwrap(buttons.first { $0.imageWithTitleView?.title == title })
+            var ancestor = button.superview
+            while let view = ancestor {
+                if let scroll = view as? UIScrollView {
+                    scroll.scrollRectToVisible(button.convert(button.bounds, to: scroll), animated: false)
+                    break
+                }
+                ancestor = view.superview
+            }
+            window.layoutIfNeeded()
+            let frame = button.convert(button.bounds, to: window)
+            let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+            XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true)
+            let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            })
+            attachment.name = "actual-backup-export-" + title
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            button.sendActions(for: .touchUpInside)
+            try XCTUnwrap(f.sharing.selection)(0)
+            XCTAssertEqual(f.sharing.sources.last as? [URL], expected.map(\.fileURL))
+            try XCTUnwrap(f.sharing.completions.last ?? nil)(true)
+        }
+        XCTAssertEqual(f.backup.completions, 1)
+    }
+
     func testFileExportIncludesEveryChainSpecificAccountInGroup() throws {
         let f = try fixture()
         try select(0, in: f)
@@ -608,6 +662,18 @@ final class AccountExportPartialWarningTests: XCTestCase {
                     let fitting = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
                     XCTAssertLessThanOrEqual(fitting.height, label.bounds.height + 1, "\(language) complete warning text")
                     XCTAssertLessThanOrEqual(label.bounds.width, 320, "\(language) warning text must wrap")
+                }
+                if let scroll = descendants(controller.view).compactMap({ $0 as? UIScrollView }).first(where: { $0.contentSize.height > $0.bounds.height }) {
+                    scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height)), animated: false)
+                    window.layoutIfNeeded()
+                    let messageFrame = message.convert(message.bounds, to: scroll)
+                    XCTAssertLessThanOrEqual(messageFrame.maxY, scroll.bounds.maxY + 1, "The complete-backup caveat must be scroll reachable")
+                    let end = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                        window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                    })
+                    end.name = "actual-partial-export-bottom-\(language)-\(category.rawValue)"
+                    end.lifetime = .keepAlways
+                    add(end)
                 }
                 let frame = button.convert(button.bounds, to: window)
                 XCTAssertGreaterThanOrEqual(frame.minY, window.safeAreaInsets.top)
