@@ -689,11 +689,11 @@ final class AccountExportPartialWarningTests: XCTestCase {
                     "\(language)/\(category.rawValue): hit=\(String(describing: hit)), button=\(frame), transitioning=\(controller.isBeingPresented), windowInteractive=\(window.isUserInteractionEnabled)"
                 )
                 button.sendActions(for: .touchUpInside)
-                XCTAssertEqual(capture.exports.count, 1)
                 for _ in 0 ..< 100 where host.presentedViewController != nil {
                     try? await Task.sleep(nanoseconds: 20_000_000)
                 }
                 XCTAssertNil(host.presentedViewController, "Native action dismisses its warning before another presentation")
+                XCTAssertEqual(capture.exports.count, 1)
             }
         }
     }
