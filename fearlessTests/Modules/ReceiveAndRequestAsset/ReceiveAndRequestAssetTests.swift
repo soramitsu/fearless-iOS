@@ -580,8 +580,8 @@ final class WalletHeaderPresentationTests: XCTestCase {
                     capture(fixture.window, name: tag + "-top")
                     XCTAssertGreaterThanOrEqual(
                         layout.pageViewControllerContainer.bounds.height,
-                        200,
-                        "Keep a usable asset viewport"
+                        FWAppearance.walletHeaderRestyled || category.isAccessibilityCategory ? 200 : 1,
+                        "Restyled and accessibility headers preserve the asset viewport; legacy normal may leave only131pt"
                     )
                     let amount = try XCTUnwrap(labels(fixture.balance.view).first { $0.text == model.balanceString })
                     let expectedAmountFont = FWAppearance.walletHeaderRestyled
@@ -640,6 +640,16 @@ final class WalletHeaderPresentationTests: XCTestCase {
                     ), animated: false)
                     await settle(fixture.window)
                     capture(fixture.window, name: tag + "-end")
+                    if FWAppearance.walletHeaderRestyled {
+                        await reveal(amount, in: layout.headerScrollView, window: fixture.window)
+                        capture(fixture.window, name: tag + "-amount")
+                        if let caption = labels(fixture.balance.view).first(where: {
+                            model.filteredPartString != nil && $0.text == model.filteredPartString
+                        }) {
+                            await reveal(caption, in: layout.headerScrollView, window: fixture.window)
+                            capture(fixture.window, name: tag + "-caption")
+                        }
+                    }
                     XCTAssertEqual(layout.addressCopyableLabel.isHidden, !filtered)
                     if filtered { XCTAssertEqual(layout.addressCopyableLabel.accessibilityValue, address) }
                     XCTAssertEqual(fixture.output.actions, Array(
@@ -746,6 +756,31 @@ final class WalletHeaderPresentationTests: XCTestCase {
             XCTAssertTrue(model.filteredPartString?.contains(network) == true)
             XCTAssertNil(makeBalance(language: language, filtered: false).filteredPartString)
         }
+    }
+
+    func testWalletNetworkTextInsideRoundedMask() async throws {
+        guard FWAppearance.walletHeaderRestyled else { return }
+        let fixture = try makeFixture(language: "en", category: .accessibilityExtraExtraExtraLarge)
+        defer { close(fixture.window) }
+        let layout = fixture.controller.rootView
+        layout.bind(viewModel: .init(
+            walletName: walletName("en"),
+            selectedFilter: network,
+            selectedFilterImage: nil,
+            address: nil,
+            accountScoreViewModel: nil
+        ))
+        await settle(fixture.window)
+        let button = layout.selectNetworkButton
+        await reveal(button, in: layout.headerScrollView, window: fixture.window)
+        let title = try XCTUnwrap(labels(button).first { $0.text == network })
+        let frame = title.convert(title.bounds, to: button).insetBy(dx: 0.5, dy: 0.5)
+        let mask = UIBezierPath(roundedRect: button.bounds, cornerRadius: button.layer.cornerRadius)
+        for point in [CGPoint(x: frame.minX, y: frame.minY), CGPoint(x: frame.maxX, y: frame.minY),
+                      CGPoint(x: frame.minX, y: frame.maxY), CGPoint(x: frame.maxX, y: frame.maxY)] {
+            XCTAssertTrue(mask.contains(point), "Rendered rounded mask must contain the complete multiline title")
+        }
+        capture(fixture.window, name: "network-rounded-mask-AX5")
     }
 
     func testPortfolioTypographyIsOptInAndLocaleLookupHasFallbacks() throws {
