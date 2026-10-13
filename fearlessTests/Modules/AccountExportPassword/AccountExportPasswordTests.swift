@@ -161,6 +161,7 @@ final class AccountExportBatchTests: XCTestCase {
         let accounts: [ChainAccountInfo]
         let output: Output
         let urls: [URL]
+        let directory: URL
     }
 
     private func fixture(
@@ -182,6 +183,7 @@ final class AccountExportBatchTests: XCTestCase {
             URL(fileURLWithPath: NSTemporaryDirectory())
                 .appendingPathComponent(try AddressFactory.address(for: info.account.accountId, chain: info.chain) + ".json")
         }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("public-export-test-" + UUID().uuidString)
         let interactor = AccountExportPasswordInteractor(
             exportJsonWrapper: exporter,
             accountRepository: AnyDataProviderRepository(AccountRepositoryFactory.createRepository(for: facade)),
@@ -189,11 +191,12 @@ final class AccountExportBatchTests: XCTestCase {
             extrinsicOperationFactory: nil,
             chainRepository: AnyDataProviderRepository(ChainRepositoryFactory().createRepository(
                 sortDescriptors: [NSSortDescriptor.chainsByAddressPrefix]
-            ))
+            )),
+            exportDirectory: directory
         )
         let output = Output(expectation(description: "batch outcome"))
         interactor.presenter = output
-        return Fixture(interactor: interactor, wallet: wallet, accounts: accounts, output: output, urls: urls)
+        return Fixture(interactor: interactor, wallet: wallet, accounts: accounts, output: output, urls: urls, directory: directory)
     }
 
     private func perform(_ fixture: Fixture, accounts: [ChainAccountInfo]? = nil) async {
@@ -202,7 +205,7 @@ final class AccountExportBatchTests: XCTestCase {
     }
 
     private func clean(_ fixture: Fixture) {
-        for url in fixture.urls { try? FileManager.default.removeItem(at: url) }
+        try? FileManager.default.removeItem(at: fixture.directory)
     }
 
     func testBulkExportReportsMissingKeyInsteadOfSilentlyReturningPartialBackup() async throws {
@@ -234,9 +237,9 @@ final class AccountExportBatchTests: XCTestCase {
 
     func testBulkExportReportsFileWriteFailureInsteadOfEmptySuccess() async throws {
         let f = try fixture(exporter: Exporter(), count: 1)
-        let directory = try XCTUnwrap(f.urls.first)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        // A regular file cannot contain the per-export directory. This exercises
+        // a real filesystem failure, not a stubbed success/error callback.
+        try Data("public write obstruction".utf8).write(to: f.directory)
         defer { clean(f) }
         await perform(f)
         XCTAssertTrue(f.output.exports.isEmpty)
@@ -345,7 +348,8 @@ final class AccountExportBatchTests: XCTestCase {
         XCTAssertTrue(f.output.errors.isEmpty)
         let jsons = try XCTUnwrap(f.output.exports.first)
         XCTAssertEqual(jsons.count, f.accounts.count)
-        XCTAssertEqual(jsons.map { $0.fileURL.standardizedFileURL }, f.urls.map(\.standardizedFileURL))
+        XCTAssertEqual(jsons.map { $0.fileURL.lastPathComponent }, f.urls.map(\.lastPathComponent))
+        XCTAssertTrue(jsons.allSatisfy { $0.fileURL.path.hasPrefix(f.directory.path + "/") })
         for (index, json) in jsons.enumerated() {
             XCTAssertEqual(json.chain.chainId, f.accounts[index].chain.chainId)
             XCTAssertEqual(json.data, "{\"publicFixture\":\(index)}")
