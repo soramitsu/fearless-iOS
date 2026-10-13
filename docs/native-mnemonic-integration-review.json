@@ -1,0 +1,57 @@
+{
+  "reviewedAt": "2026-10-13T16:05:52.260422+00:00",
+  "status": "Accepted bounded native mnemonic recovery checkpoint; overall production readiness remains open.",
+  "sourceCommit": "654f1d4bf778ba834b21efd9ff0f2c8814d87486",
+  "integratedCommit": "a92ba8a0cb4d4d8f259fff8fdd0bb44d31ee10d2",
+  "manifest": "docs/mnemonic-export-validation.json",
+  "manifestSha256": "b3f90d083aef17525e78de43f845edb36baf556f3b119567cea9967100051123",
+  "verified": {
+    "sourceFiles": 391,
+    "dependencies": 72,
+    "evidenceFiles": 7077,
+    "integratedSourceMatches": 391,
+    "mismatches": []
+  },
+  "sourceReview": [
+    "Verified reader derives original identities before exposing recovery words and requires exact phrase coverage of captured whole-wallet inventory. Root and chain secret records are read only.",
+    "Independently reproduced corrupt-root/healthy-child isolation failure and reviewed verified historical fallback, wrong-child rejection, and unchanged signed Bitcoin transaction bytes.",
+    "Reviewed actual-view-width row reflow, willMove/viewWillDisappear pending departure fences, cancelled UIKit transition replay, and completed-departure reply discard.",
+    "Reviewed partial-result presenter/wireframe and actual confirmation factory; whole-wallet marking requires the verified proof and acknowledged atomic marker."
+  ],
+  "validation": {
+    "iOS27": {
+      "passed": 137,
+      "skipped": 0,
+      "failed": 0
+    },
+    "iOS18_1": {
+      "passed": 137,
+      "skipped": 0,
+      "failed": 0
+    },
+    "legacy27": {
+      "passed": 11,
+      "skipped": 0,
+      "failed": 0
+    },
+    "legacy18_1": {
+      "passed": 11,
+      "skipped": 0,
+      "failed": 0
+    },
+    "scope": "Recorded clean-source simulator runs; no new run is claimed for documentation-only integration."
+  },
+  "rawVisualsReviewed": [
+    "build/reports/ios-ux8/mnemonic-ownership-final-27-v5-attachments/1AC2613F-F96E-4FDD-987F-1681C9E64381.png",
+    "build/reports/ios-ux8/mnemonic-ownership-final-18-v4-attachments/E4CB52A3-2FE6-4228-B69E-223B6F801507.png"
+  ],
+  "visualScope": "Chinese and Russian AX5 partial-recovery guidance and controls are readable in the reviewed raw captures. Full legacy AX5 visual and automatic modal ordering qualification is excluded.",
+  "remainingGates": [
+    "Public synthetic keys and controlled operation/storage callbacks are used. Real hardware Keychain, OS process restart, disk exhaustion and power loss are not qualified. Fresh settings read an in-memory Core Data backing store.",
+    "Ownership validation protects exported recovery words and marker eligibility; it does not lock or rewrite existing wallets. Existing signing and exact emergency JSON/seed exports remain intact. A corrupted or unavailable phrase may require those separate recovery methods; unsupported native TON JSON is not invented.",
+    "An inventory whose accounts need different phrases or lacks verifiable material remains unmarked. A phrase proof binds the captured wallet; the existing atomic marker revalidates that inventory at persistence. External mutation of secret bytes after export is not equivalent to changing already verified captured recovery material.",
+    "General Profile authentication/background/LAContext ownership remains open. Actual AccountExportPasswordPresenter.setup() presents its initial warning during view load and produces detached-host warnings in this route; full production automatic modal sequencing and real share-sheet ownership remain follow-on work. Confirmation interactive cancellation is covered by controlled UIKit percent-driven transitions; physical edge-swipe gesture delivery is not qualified.",
+    "Layout evidence covers eight native locales,320x568 and Large/AX5 on two simulators. Word-row bounds additionally cover320\u2192390\u2192320. Scroll capture and geometry prove tested text/control reachability, not a full app accessibility, VoiceOver or physical-device audit. Legacy confirmation still has its inherited AX5 ellipsized navigation title and large empty selection plane before choices; no complete legacy visual qualification is made.",
+    "No signing, store submission, publication or overall cross-platform release approval is implied."
+  ]
+}
