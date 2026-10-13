@@ -47,7 +47,8 @@ final class ExportSeedPresenter {
             message: message,
             actions: [exportAction],
             closeAction: cancelTitle,
-            icon: R.image.iconWarningBig()
+            icon: R.image.iconWarningBig(),
+            scrollableContent: true
         )
 
         wireframe.present(viewModel: viewModel, from: view)
@@ -118,7 +119,8 @@ final class ExportSeedPresenter {
             message: R.string.localizable.exportSeedPartialMessage(networks, preferredLanguages: languages),
             actions: [jsonAction],
             closeAction: R.string.localizable.commonClose(preferredLanguages: languages),
-            icon: R.image.iconWarningBig()
+            icon: R.image.iconWarningBig(),
+            scrollableContent: true
         )
 
         wireframe.present(viewModel: viewModel, from: view)
@@ -159,7 +161,8 @@ extension ExportSeedPresenter: ExportGenericPresenterProtocol {
             dismissCompletion: { [weak self] in
                 self?.warningDidClose()
             },
-            icon: R.image.iconWarningBig()
+            icon: R.image.iconWarningBig(),
+            scrollableContent: true
         )
 
         isWarningOpen = true

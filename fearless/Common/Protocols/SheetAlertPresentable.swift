@@ -88,6 +88,7 @@ struct SheetAlertPresentableViewModel {
     let dismissCompletion: (() -> Void)?
     let icon: UIImage?
     let actionAxis: NSLayoutConstraint.Axis
+    let scrollableContent: Bool
 
     init(
         title: String,
@@ -99,7 +100,8 @@ struct SheetAlertPresentableViewModel {
         closeAction: String?,
         dismissCompletion: (() -> Void)? = nil,
         icon: UIImage? = R.image.iconWarning(),
-        actionAxis: NSLayoutConstraint.Axis = .vertical
+        actionAxis: NSLayoutConstraint.Axis = .vertical,
+        scrollableContent: Bool = false
     ) {
         self.title = title
         self.titleStyle = titleStyle
@@ -111,6 +113,7 @@ struct SheetAlertPresentableViewModel {
         self.dismissCompletion = dismissCompletion
         self.icon = icon
         self.actionAxis = actionAxis
+        self.scrollableContent = scrollableContent
     }
 }
 

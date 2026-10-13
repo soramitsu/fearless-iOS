@@ -4,6 +4,8 @@ import UIKit
 final class SheetAletViewController: UIViewController, ViewHolder {
     typealias RootViewType = SheetAlertViewLayout
 
+    var scrollableContent: Bool { viewModel.scrollableContent }
+
     private var dismissalStarted = false
     private let viewModel: SheetAlertPresentableViewModel
 

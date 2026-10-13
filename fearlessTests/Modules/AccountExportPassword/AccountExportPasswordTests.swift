@@ -2145,7 +2145,7 @@ final class AccountExportPasswordLifecycleTests: XCTestCase {
         XCTAssertEqual(controls.filter { $0.imageWithTitleView?.title == cancel }.count, 1)
         await waitUntil { !sheet.isBeingPresented && sheet.transitionCoordinator == nil }
         capture(window, name: "json-warning-attached-before-cancel")
-        try activate(try XCTUnwrap(controls.first { $0.imageWithTitleView?.title == cancel }), in: window)
+        try await activate(try XCTUnwrap(controls.first { $0.imageWithTitleView?.title == cancel }), in: window)
         await waitUntil { navigation.viewControllers.count == 1 && navigation.presentedViewController == nil }
     }
     private final class Exporter: KeystoreExportWrapperProtocol {
@@ -2204,7 +2204,7 @@ final class AccountExportPasswordLifecycleTests: XCTestCase {
         let proceedTitle = R.string.localizable.commonProceed(preferredLanguages: LocalizationManager.shared.selectedLocale.rLanguages)
         let proceed = try XCTUnwrap(descendants(sheet.view).compactMap { $0 as? TriangularedButton }.first { $0.imageWithTitleView?.title == proceedTitle })
         await waitUntil { !sheet.isBeingPresented && sheet.transitionCoordinator == nil && sheet.view.window === window }
-        try activate(proceed, in: window)
+        try await activate(proceed, in: window)
         for _ in 0..<100 where controller.presentedViewController != nil { try? await Task.sleep(nanoseconds: 10_000_000) }
         let fields = descendants(controller.view).compactMap { $0 as? AnimatedTextField }
         XCTAssertEqual(fields.count, 2)
@@ -2250,7 +2250,7 @@ final class AccountExportPasswordLifecycleTests: XCTestCase {
         XCTFail("Actual JSON export UI did not settle")
     }
 
-    private func activate(_ button: UIControl, in window: UIWindow) throws {
+    private func activate(_ button: UIControl, in window: UIWindow) async throws {
         var ancestor = button.superview
         while let view = ancestor {
             if let scroll = view as? UIScrollView {
@@ -2263,8 +2263,12 @@ final class AccountExportPasswordLifecycleTests: XCTestCase {
         let frame = button.convert(button.bounds, to: window)
         XCTAssertGreaterThanOrEqual(frame.minY, window.safeAreaInsets.top)
         XCTAssertLessThanOrEqual(frame.maxY, window.bounds.maxY - window.safeAreaInsets.bottom + 1)
+        await waitUntil {
+            let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+            return hit === button || hit?.isDescendant(of: button) == true
+        }
         let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
-        XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true)
+        XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true, "Control frame=\(frame), hit=\(String(describing: hit))")
         button.sendActions(for: .touchUpInside)
     }
 
@@ -2281,20 +2285,20 @@ final class AccountExportPasswordLifecycleTests: XCTestCase {
         let title = R.string.localizable.commonClose(preferredLanguages: LocalizationManager.shared.selectedLocale.rLanguages)
         let close = try XCTUnwrap(descendants(sheet.view).compactMap { $0 as? TriangularedButton }.first { $0.imageWithTitleView?.title == title })
         capture(f.window, name: "json-export-retryable-failure")
-        try activate(close, in: f.window)
+        try await activate(close, in: f.window)
         await waitUntil { f.controller.presentedViewController == nil }
     }
 
     func testActualFailedExportOffersCloseAndSameControlRetry() async throws {
         let f = try await readyFixture(); defer { clean(f) }
         f.exporter.fail = true
-        try activate(f.action, in: f.window)
+        try await activate(f.action, in: f.window)
         XCTAssertFalse(f.action.isEnabled)
         try await closeFailure(f)
         XCTAssertTrue(f.action.isEnabled)
         XCTAssertEqual(f.wireframe.exported, 0)
         f.exporter.fail = false
-        try activate(f.action, in: f.window)
+        try await activate(f.action, in: f.window)
         await waitUntil { f.wireframe.exported == 1 }
         XCTAssertEqual(f.exporter.requests, 2)
         XCTAssertEqual(f.navigation.viewControllers.count, 3)
@@ -2302,13 +2306,13 @@ final class AccountExportPasswordLifecycleTests: XCTestCase {
 
     func testReturningFromExportDoesNotRepeatWarningAndAllowsNewExport() async throws {
         let f = try await readyFixture(); defer { clean(f) }
-        try activate(f.action, in: f.window)
+        try await activate(f.action, in: f.window)
         await waitUntil { f.wireframe.exported == 1 && f.navigation.transitionCoordinator == nil }
         f.navigation.popViewController(animated: false)
         await waitUntil { f.navigation.topViewController === f.controller && f.controller.view.window != nil }
         XCTAssertNil(f.controller.presentedViewController)
         XCTAssertTrue(f.action.isEnabled)
-        try activate(f.action, in: f.window)
+        try await activate(f.action, in: f.window)
         await waitUntil { f.wireframe.exported == 2 }
         XCTAssertEqual(f.exporter.requests, 2)
     }
@@ -2329,7 +2333,7 @@ final class AccountExportPasswordLifecycleTests: XCTestCase {
         let f = try await readyFixture(); defer { clean(f) }
         let driver = InteractivePopDriver(); f.navigation.delegate = driver
         f.exporter.fail = failure
-        try activate(f.action, in: f.window)
+        try await activate(f.action, in: f.window)
         XCTAssertTrue(f.navigation.popViewController(animated: true) === f.controller)
         await waitUntil { driver.started }
         XCTAssertTrue(driver.isInteractive)
@@ -2343,7 +2347,7 @@ final class AccountExportPasswordLifecycleTests: XCTestCase {
             try await closeFailure(f)
             XCTAssertTrue(f.action.isEnabled)
             f.exporter.fail = false
-            try activate(f.action, in: f.window)
+            try await activate(f.action, in: f.window)
             await waitUntil { f.wireframe.exported == 1 }
         } else if cancel {
             await waitUntil { f.wireframe.exported == 1 }

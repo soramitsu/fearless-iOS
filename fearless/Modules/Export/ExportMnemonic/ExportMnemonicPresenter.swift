@@ -48,7 +48,8 @@ extension ExportMnemonicPresenter: ExportGenericPresenterProtocol {
             actions: [exportAction, cancelAction],
             closeAction: nil,
             dismissCompletion: { [weak self] in self?.warningDidClose() },
-            icon: R.image.iconWarningBig()
+            icon: R.image.iconWarningBig(),
+            scrollableContent: true
         )
 
         wireframe.present(viewModel: viewModel, from: view)
@@ -164,7 +165,8 @@ private extension ExportMnemonicPresenter {
             message: message,
             actions: canExportJson ? [action] : [],
             closeAction: R.string.localizable.commonClose(preferredLanguages: languages),
-            icon: R.image.iconWarningBig()
+            icon: R.image.iconWarningBig(),
+            scrollableContent: true
         )
         wireframe.present(viewModel: model, from: view)
     }

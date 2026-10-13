@@ -39,7 +39,11 @@ extension ModalSheetBlurPresentationAppearanceAnimator: UIViewControllerAnimated
 
         containerView.insertSubview(toViewController.view, aboveSubview: fromViewController.view)
         toViewController.view.snp.makeConstraints { make in
-            make.top.greaterThanOrEqualTo(containerView.safeAreaLayoutGuide.snp.top)
+            if (toViewController as? SheetAletViewController)?.scrollableContent == true {
+                make.top.equalTo(containerView.safeAreaLayoutGuide.snp.top)
+            } else {
+                make.top.greaterThanOrEqualTo(containerView.safeAreaLayoutGuide.snp.top)
+            }
             make.bottom.equalTo(containerView.snp.bottom)
             make.width.equalTo(containerView.snp.width)
         }
