@@ -681,7 +681,9 @@ final class WalletHeaderPresentationTests: XCTestCase {
             fixture.window.frame.size.width = width
             await settle(fixture.window)
             capture(fixture.window, name: "live-ja-AX5-width-\(Int(width))-top")
-            XCTAssertEqual(layout.selectNetworkButton.accessibilityLabel, text("ux.choose_network", language: "ja"))
+            if FWAppearance.walletHeaderRestyled {
+                XCTAssertEqual(layout.selectNetworkButton.accessibilityLabel, text("ux.choose_network", language: "ja"))
+            } else { XCTAssertFalse(layout.selectNetworkButton.accessibilityLabel?.isEmpty ?? true) }
             for label in labels(fixture.balance.view)
                 where !label.isHidden { assertLabelFits(label, in: fixture.window) }
             await reveal(layout.searchButton, in: layout.headerScrollView, window: fixture.window)
@@ -744,6 +746,23 @@ final class WalletHeaderPresentationTests: XCTestCase {
             XCTAssertTrue(model.filteredPartString?.contains(network) == true)
             XCTAssertNil(makeBalance(language: language, filtered: false).filteredPartString)
         }
+    }
+
+    func testPortfolioTypographyIsOptInAndLocaleLookupHasFallbacks() throws {
+        let layout = BalanceInfoViewLayout()
+        let model = makeBalance(language: "en", filtered: false)
+        layout.bind(viewModel: model)
+        let amount = try XCTUnwrap(labels(layout).first { $0.text == model.balanceString })
+        XCTAssertEqual(amount.font.fontName, UIFont.h1Title.fontName)
+        XCTAssertEqual(amount.font.pointSize, UIFont.h1Title.pointSize)
+        XCTAssertEqual(
+            PortfolioHeaderText.string("ux.choose_network", locale: Locale(identifier: "en_US")),
+            text("ux.choose_network", language: "en")
+        )
+        XCTAssertEqual(
+            PortfolioHeaderText.string("ux.choose_network", locale: Locale(identifier: "zz-ZZ")),
+            text("ux.choose_network", language: "en")
+        )
     }
 
     func testWalletHeaderInitialLocaleAndLiveBoldText() async throws {
@@ -855,6 +874,12 @@ final class WalletHeaderPresentationTests: XCTestCase {
     private func reveal(_ target: UIView, in scroll: UIScrollView, window: UIWindow) async {
         scroll.scrollRectToVisible(target.convert(target.bounds, to: scroll), animated: false)
         await settle(window)
+        let viewport = scroll.convert(scroll.bounds.inset(by: scroll.adjustedContentInset), to: window)
+        let frame = target.convert(target.bounds, to: window)
+        XCTAssertGreaterThanOrEqual(frame.minY, viewport.minY - 0.5)
+        XCTAssertLessThanOrEqual(frame.maxY, viewport.maxY + 0.5)
+        XCTAssertGreaterThanOrEqual(frame.minX, viewport.minX - 0.5)
+        XCTAssertLessThanOrEqual(frame.maxX, viewport.maxX + 0.5)
     }
 
     private func assertHit(

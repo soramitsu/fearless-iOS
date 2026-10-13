@@ -320,7 +320,10 @@ final class WalletBalanceTotalsTests: XCTestCase {
             locale: locale
         )
         XCTAssertEqual(filteredViewModel.balanceString, "$50")
-        XCTAssertEqual(filteredViewModel.filteredPartString, PortfolioTestCopy.text("portfolio.header.showing_filtered", "Alpha", "$20"))
+        let expectedCaption = FWAppearance.walletHeaderRestyled
+            ? "Showing Alpha · $20"
+            : PortfolioTestCopy.text("portfolio.header.showing_filtered", "Alpha", "$20")
+        XCTAssertEqual(filteredViewModel.filteredPartString, expectedCaption)
 
         let all = generated.replacingNetworkManagmentFilter(NetworkManagmentFilter.all.identifier)
         let allBalances = try XCTUnwrap(
