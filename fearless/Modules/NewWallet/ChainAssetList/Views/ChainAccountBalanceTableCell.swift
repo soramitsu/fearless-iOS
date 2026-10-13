@@ -87,6 +87,8 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
     private let metadataStackView = UIStackView()
     private var chainIconsView = ChainCollectionView()
     private var skeletonView: SkrullableView?
+    private var isRestyledLoading = false
+    private var loadingTargetFrames: [CGRect] = []
 
     private lazy var hideButton = SwipeCellButton.createHideButton(locale: locale)
     private lazy var showButton = SwipeCellButton.createShowButton(locale: locale)
@@ -97,7 +99,10 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
 
     override var cloudViewEdgeInsets: UIEdgeInsets {
         var insets = super.cloudViewEdgeInsets
-        if isNestedToken { insets.left += 16 }
+        if isNestedToken {
+            insets.left += FWAppearance.portfolioListRestyled && traitCollection.preferredContentSizeCategory
+                .isAccessibilityCategory ? 12 : 16
+        }
         return insets
     }
 
@@ -130,6 +135,11 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
     // MARK: - Public methods
 
     func bind(to viewModel: ChainAccountBalanceCellViewModel, showsNetwork: Bool = false, indented: Bool = false) {
+        if FWAppearance.portfolioListRestyled {
+            locale = viewModel.locale
+            hideButton = SwipeCellButton.createHideButton(locale: locale)
+            showButton = SwipeCellButton.createShowButton(locale: locale)
+        }
         self.showsNetwork = showsNetwork
         isNestedToken = indented
         cloudView.snp.updateConstraints { make in
@@ -174,30 +184,31 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
         }
 
         locale = viewModel.locale
+        updateTextLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard FWAppearance.portfolioListRestyled, isRestyledLoading else { return }
+        contentStackView.layoutIfNeeded()
+        balanceView.layoutIfNeeded()
+        priceView.layoutIfNeeded()
+        let size = contentStackView.bounds.size
+        let frames = [priceView.keyLabel, balanceView.valueLabel, priceView.valueLabel].map {
+            $0.convert($0.bounds, to: contentStackView)
+        }
+        guard size.width > 0, size.height > 0,
+              skeletonView?.bounds.size != size || frames != loadingTargetFrames else { return }
+        loadingTargetFrames = frames
+        skeletonView?.stopSkrulling()
+        skeletonView?.removeFromSuperview()
+        skeletonView = nil
+        setupLoadingSkeleton()
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         updateTextLayout()
-    }
-
-    private func updateTextLayout() {
-        let axis: NSLayoutConstraint.Axis = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
-            ? .vertical : .horizontal
-        balanceView.axis = axis
-        priceView.axis = axis
-        [
-            chainNameLabel,
-            balanceView.keyLabel,
-            balanceView.valueLabel,
-            transferableLabel,
-            priceView.keyLabel,
-            priceView.valueLabel
-        ].forEach {
-            $0.numberOfLines = 0
-            $0.lineBreakMode = .byCharWrapping
-            $0.setContentCompressionResistancePriority(.required, for: .vertical)
-        }
     }
 
     // MARK: - Private methods
@@ -303,13 +314,18 @@ extension ChainAccountBalanceTableCell: DeactivatableView {
 extension ChainAccountBalanceTableCell {
     private func controlSkeleton(for viewModel: ChainAccountBalanceCellViewModel) {
         let trustSuffix: String
+        func trustText(_ key: String, fallback: String) -> String {
+            FWAppearance.portfolioListRestyled
+                ? PortfolioStrings.text(key, locale: viewModel.locale)
+                : NSLocalizedString(key, value: fallback, comment: "")
+        }
         switch viewModel.metadataTrust.trust {
         case .verified:
-            trustSuffix = NSLocalizedString("portfolio.asset.verified", value: "Verified", comment: "")
+            trustSuffix = trustText("portfolio.asset.verified", fallback: "Verified")
         case .unverified:
-            trustSuffix = NSLocalizedString("portfolio.asset.detected", value: "Detected", comment: "")
+            trustSuffix = trustText("portfolio.asset.detected", fallback: "Detected")
         case .missing:
-            trustSuffix = NSLocalizedString("portfolio.asset.metadata_missing", value: "Metadata missing", comment: "")
+            trustSuffix = trustText("portfolio.asset.metadata_missing", fallback: "Metadata missing")
         }
         let subtitle = showsNetwork ? viewModel.chainAsset.chain.name : viewModel.assetName?.uppercased()
         let chainName = [subtitle, trustSuffix.uppercased()]
@@ -331,6 +347,15 @@ extension ChainAccountBalanceTableCell {
     }
 
     private func startLoading() {
+        if FWAppearance.portfolioListRestyled {
+            isRestyledLoading = true
+            priceView.keyLabel.alpha = 0
+            priceView.valueLabel.alpha = 0
+            balanceView.valueLabel.alpha = 0
+            transferableLabel.alpha = 0
+            setNeedsLayout()
+            return
+        }
         layoutIfNeeded()
         guard skeletonView == nil, backgroundTriangularedView.frame.size != .zero else {
             return
@@ -345,6 +370,13 @@ extension ChainAccountBalanceTableCell {
     }
 
     private func stopLoadingIfNeeded() {
+        if FWAppearance.portfolioListRestyled {
+            isRestyledLoading = false
+            priceView.keyLabel.alpha = 1
+            priceView.valueLabel.alpha = 1
+            balanceView.valueLabel.alpha = 1
+            transferableLabel.alpha = 1
+        }
         guard skeletonView != nil else {
             return
         }
@@ -383,8 +415,33 @@ extension ChainAccountBalanceTableCell {
         skeletonView.startSkrulling()
     }
 
+    private func createRestyledLoadingSkeletons(for spaceSize: CGSize) -> [Skeletonable] {
+        let placements: [(UIView, CGSize)] = [
+            (priceView.keyLabel, LayoutConstants.priceRowSize),
+            (balanceView.valueLabel, LayoutConstants.balanceRowSize),
+            (priceView.valueLabel, LayoutConstants.balancePriceRowSize)
+        ]
+        let stacked = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        return placements.map { label, preferredSize in
+            let frame = label.convert(label.bounds, to: contentStackView)
+            let size = CGSize(
+                width: min(preferredSize.width, spaceSize.width),
+                height: min(preferredSize.height, spaceSize.height)
+            )
+            let positionX = label !== priceView.keyLabel && !stacked ? frame.maxX - size.width : frame.minX
+            let position = CGPoint(
+                x: max(0, min(positionX, spaceSize.width - size.width)),
+                y: max(size.height / 2, min(frame.midY, spaceSize.height - size.height / 2))
+            )
+            return SingleSkeleton.createRow(spaceSize: spaceSize, position: position, size: size)
+        }
+    }
+
     private func createLoadingSkeletons(for spaceSize: CGSize) -> [Skeletonable] {
-        [
+        if FWAppearance.portfolioListRestyled {
+            return createRestyledLoadingSkeletons(for: spaceSize)
+        }
+        return [
             SingleSkeleton.createRow(
                 under: priceView.keyLabel,
                 containerView: contentStackView,
@@ -418,5 +475,64 @@ extension ChainAccountBalanceTableCell {
                 size: LayoutConstants.balancePriceRowSize
             )
         ]
+    }
+}
+
+private extension ChainAccountBalanceTableCell {
+    func updateTextLayout() {
+        if FWAppearance.portfolioListRestyled {
+            chainNameLabel.font = .fw(.labelM, compatibleWith: traitCollection)
+            balanceView.keyLabel.font = .fw(.titleS, compatibleWith: traitCollection)
+            balanceView.valueLabel.font = .fw(.numberL, compatibleWith: traitCollection)
+            transferableLabel.font = .fw(.bodyS, compatibleWith: traitCollection)
+            priceView.keyLabel.font = .fw(.numberS, compatibleWith: traitCollection)
+            priceView.valueLabel.font = .fw(.numberM, compatibleWith: traitCollection)
+            updateAccessibleColumns()
+        }
+        let axis: NSLayoutConstraint.Axis = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+            ? .vertical : .horizontal
+        balanceView.axis = axis
+        priceView.axis = axis
+        [
+            chainNameLabel,
+            balanceView.keyLabel,
+            balanceView.valueLabel,
+            transferableLabel,
+            priceView.keyLabel,
+            priceView.valueLabel
+        ].forEach {
+            $0.numberOfLines = 0
+            $0.lineBreakMode = FWAppearance.portfolioListRestyled ? .byWordWrapping : .byCharWrapping
+            $0.setContentCompressionResistancePriority(.required, for: .vertical)
+        }
+    }
+
+    func updateAccessibleColumns() {
+        let stacked = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        cloudView.snp.updateConstraints { $0.leading.equalToSuperview().offset(cloudViewEdgeInsets.left) }
+        assetIconImageView.snp.remakeConstraints { make in
+            make.leading.equalToSuperview().inset(UIConstants.horizontalInset)
+            make.size.equalTo(stacked ? 28 : LayoutConstants.iconSize)
+            if stacked {
+                make.top.equalToSuperview().inset(UIConstants.defaultOffset)
+            } else {
+                make.centerY.equalToSuperview()
+            }
+        }
+        separatorView.isHidden = stacked
+        contentStackView.snp.remakeConstraints { make in
+            make.trailing.equalToSuperview().inset(UIConstants.horizontalInset)
+            make.bottom.equalToSuperview().inset(UIConstants.defaultOffset)
+            if stacked {
+                make.leading.equalToSuperview().inset(UIConstants.horizontalInset)
+                make.top.equalTo(assetIconImageView.snp.bottom).offset(UIConstants.defaultOffset)
+            } else {
+                make.leading.equalTo(separatorView.snp.trailing).offset(UIConstants.defaultOffset)
+                make.top.equalToSuperview().inset(UIConstants.defaultOffset)
+            }
+        }
+        balanceView.valueLabel.textAlignment = stacked ? .left : .right
+        priceView.valueLabel.textAlignment = stacked ? .left : .right
+        transferableLabel.textAlignment = stacked ? .left : .right
     }
 }

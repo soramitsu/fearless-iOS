@@ -1355,3 +1355,10 @@ pertence à rede certa";
 "ux.search_assets" = "Pesquisar ativos";
 
 "ux.scan_qr" = "Ler código QR";
+
+/* Portfolio list trust and disclosure state */
+"portfolio.asset.verified" = "Verificado";
+"portfolio.asset.detected" = "Detetado";
+"portfolio.asset.metadata_missing" = "Metadados em falta";
+"portfolio.asset.detected_count" = "Ativos detetados (%d)";
+"portfolio.asset.detected_review" = "Verifique antes de confiar";

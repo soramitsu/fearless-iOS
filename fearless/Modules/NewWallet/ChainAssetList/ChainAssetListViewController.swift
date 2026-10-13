@@ -257,7 +257,8 @@ extension ChainAssetListViewController: ChainAssetListViewInput {
                 collapsedNetworkSectionIds = collapseStore.identifiers(walletId: walletId, kind: "network")
                 expandedTokenIds = collapseStore.identifiers(walletId: walletId, kind: "token")
                 expandedZeroTokenIds = collapseStore.identifiers(walletId: walletId, kind: "token-zero")
-                zeroTokensExpanded = collapseStore.identifiers(walletId: walletId, kind: "summary-expanded").contains("zero-tokens")
+                zeroTokensExpanded = collapseStore.identifiers(walletId: walletId, kind: "summary-expanded")
+                    .contains("zero-tokens")
             }
             let expanded = collapseStore.identifiers(walletId: walletId, kind: "summary-expanded")
             for section in viewModel.networkSections where section.kind != .assets {
@@ -273,15 +274,22 @@ extension ChainAssetListViewController: ChainAssetListViewInput {
         rootView.footerButton.set(loading: false)
         rootView.exclusionsView.bind(captions: viewModel.exclusions)
         rootView.hiddenFundsNoticeView.bind(viewModel.hiddenFundsNotice)
-        rootView.emptyWalletView.bind(visible: viewModel.showsFundingCard, canReceive: viewModel.canReceive, canBuy: viewModel.canBuy, locale: locale)
+        rootView.emptyWalletView.bind(
+            visible: viewModel.showsFundingCard,
+            canReceive: viewModel.canReceive,
+            canBuy: viewModel.canBuy,
+            locale: locale
+        )
         let revision = presentationRevision
         let walletId = viewModel.walletId
         rootView.emptyWalletView.onReceive = { [weak self] in
-            guard let self, self.presentationRevision == revision, let walletId, self.presentationWalletId == walletId else { return }
+            guard let self, self.presentationRevision == revision, let walletId,
+                  self.presentationWalletId == walletId else { return }
             self.output.didTapFunding(.receive, walletId: walletId)
         }
         rootView.emptyWalletView.onBuy = { [weak self] in
-            guard let self, self.presentationRevision == revision, let walletId, self.presentationWalletId == walletId else { return }
+            guard let self, self.presentationRevision == revision, let walletId,
+                  self.presentationWalletId == walletId else { return }
             self.output.didTapFunding(.buy, walletId: walletId)
         }
 
@@ -321,7 +329,12 @@ extension ChainAssetListViewController: Localizable {
     func applyLocalization() {
         rootView.locale = selectedLocale
         if let viewModel {
-            rootView.emptyWalletView.bind(visible: viewModel.showsFundingCard, canReceive: viewModel.canReceive, canBuy: viewModel.canBuy, locale: locale)
+            rootView.emptyWalletView.bind(
+                visible: viewModel.showsFundingCard,
+                canReceive: viewModel.canReceive,
+                canBuy: viewModel.canBuy,
+                locale: locale
+            )
             rootView.setHeaderView()
         }
     }
@@ -400,13 +413,20 @@ extension ChainAssetListViewController: UITableViewDataSource {
         if case let .zeroChildren(groupId, count) = tokenRow(at: indexPath) {
             let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
             cell.backgroundColor = .clear
-            cell.textLabel?.text = String(format: PortfolioStrings.text("portfolio.zero_networks", locale: locale), count)
-            cell.textLabel?.font = .p2Paragraph
+            cell.textLabel?.text = String(
+                format: PortfolioStrings.text("portfolio.zero_networks", locale: locale),
+                count
+            )
+            cell.textLabel?.font = FWAppearance
+                .portfolioListRestyled ? .fw(.bodyS, compatibleWith: traitCollection) : .p2Paragraph
             cell.textLabel?.textColor = UIColor(named: "fwTextSecondary")
             cell.textLabel?.numberOfLines = 0
             cell.textLabel?.adjustsFontForContentSizeCategory = true
             cell.accessibilityTraits = .button
-            cell.accessibilityValue = PortfolioStrings.text(expandedZeroTokenIds.contains(groupId) ? "ux.expanded" : "ux.collapsed", locale: locale)
+            cell.accessibilityValue = PortfolioStrings.text(
+                expandedZeroTokenIds.contains(groupId) ? "ux.expanded" : "ux.collapsed",
+                locale: locale
+            )
             cell.accessoryType = .disclosureIndicator
             return cell
         }
@@ -437,12 +457,18 @@ extension ChainAssetListViewController {
 
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         if usesTokenLens, section == 1, tokenSectionCount == 2,
-           let header = tableView.dequeueReusableHeaderFooterView(withIdentifier: AssetNetworkHeaderView.reuseId) as? AssetNetworkHeaderView {
+           let header = tableView
+           .dequeueReusableHeaderFooterView(withIdentifier: AssetNetworkHeaderView.reuseId) as? AssetNetworkHeaderView {
             let key = viewModel?.isWalletEmpty == true ? "portfolio.empty_networks" : "portfolio.zero_tokens"
-            header.bind(title: String(format: PortfolioStrings.text(key, locale: locale), viewModel?.zeroTokenRows.count ?? 0), collapsed: !zeroTokensExpanded, locale: locale)
+            header.bind(
+                title: String(format: PortfolioStrings.text(key, locale: locale), viewModel?.zeroTokenRows.count ?? 0),
+                collapsed: !zeroTokensExpanded,
+                locale: locale
+            )
             let revision = presentationRevision
             header.onTap = { [weak self] in
-                guard let self, self.presentationRevision == revision, let walletId = self.presentationWalletId else { return }
+                guard let self, self.presentationRevision == revision,
+                      let walletId = self.presentationWalletId else { return }
                 self.zeroTokensExpanded.toggle()
                 var expanded = self.collapseStore.identifiers(walletId: walletId, kind: "summary-expanded")
                 if self.zeroTokensExpanded { expanded.insert("zero-tokens") } else { expanded.remove("zero-tokens") }
@@ -461,9 +487,13 @@ extension ChainAssetListViewController {
         }
 
         if viewModel?.isWalletEmpty == true, case .zeroNetworks = sectionModel.kind {
-            header.bind(title: PortfolioStrings.text("portfolio.empty_networks", locale: locale), collapsed: collapsedNetworkSectionIds.contains(sectionModel.id), locale: locale)
+            header.bind(
+                title: PortfolioStrings.text("portfolio.empty_networks", locale: locale),
+                collapsed: collapsedNetworkSectionIds.contains(sectionModel.id),
+                locale: locale
+            )
         } else {
-            header.bind(sectionModel, collapsed: collapsedNetworkSectionIds.contains(sectionModel.id))
+            header.bind(sectionModel, collapsed: collapsedNetworkSectionIds.contains(sectionModel.id), locale: locale)
         }
         let revision = presentationRevision
         header.onTap = { [weak self] in
@@ -478,7 +508,11 @@ extension ChainAssetListViewController {
             }
             if let walletId = self.presentationWalletId {
                 if sectionModel.kind == .assets {
-                    self.collapseStore.setIdentifiers(self.collapsedNetworkSectionIds, walletId: walletId, kind: "network")
+                    self.collapseStore.setIdentifiers(
+                        self.collapsedNetworkSectionIds,
+                        walletId: walletId,
+                        kind: "network"
+                    )
                 } else {
                     var expanded = self.collapseStore.identifiers(walletId: walletId, kind: "summary-expanded")
                     if self.collapsedNetworkSectionIds.contains(sectionModel.id) { expanded.remove(sectionModel.id) }
@@ -561,6 +595,7 @@ final class AssetNetworkHeaderView: UITableViewHeaderFooterView {
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
+        updateTypography()
         let accessibleSize = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
         summaryStack.axis = accessibleSize ? .vertical : .horizontal
         summaryStack.alignment = accessibleSize ? .fill : .firstBaseline
@@ -571,41 +606,50 @@ final class AssetNetworkHeaderView: UITableViewHeaderFooterView {
         onTap = nil
     }
 
-    func bind(_ viewModel: AssetNetworkSectionViewModel, collapsed: Bool) {
+    private func updateTypography() {
+        guard FWAppearance.portfolioListRestyled else { return }
+        titleLabel.font = .fw(.titleS, compatibleWith: traitCollection)
+        detailLabel.font = .fw(.bodyS, compatibleWith: traitCollection)
+        subtotalLabel.font = .fw(.numberM, compatibleWith: traitCollection)
+        [titleLabel, detailLabel, subtotalLabel].forEach { $0.lineBreakMode = .byWordWrapping }
+    }
+
+    func bind(_ viewModel: AssetNetworkSectionViewModel, collapsed: Bool, locale: Locale = .current) {
+        updateTypography()
+        func text(_ key: String, fallback: String) -> String {
+            FWAppearance.portfolioListRestyled ? PortfolioStrings.text(key, locale: locale)
+                : NSLocalizedString(key, value: fallback, comment: "")
+        }
         switch viewModel.kind {
         case .assets:
             titleLabel.text = viewModel.networkName
             detailLabel.text = viewModel.syncStatus
             subtotalLabel.text = viewModel.fiatSubtotal
         case let .zeroNetworks(count):
-            titleLabel.text = String(format: NSLocalizedString(
-                "portfolio.zero_networks", value: "%d networks · no balance", comment: "Collapsed zero balances"
-            ), count)
+            titleLabel.text = String(
+                format: text("portfolio.zero_networks", fallback: "%d networks · no balance"),
+                count
+            )
             detailLabel.text = nil
             subtotalLabel.text = nil
         case .detected:
             titleLabel.text = String(
-                format: NSLocalizedString(
-                    "portfolio.asset.detected_count",
-                    value: "Detected assets (%d)",
-                    comment: ""
-                ),
+                format: text("portfolio.asset.detected_count", fallback: "Detected assets (%d)"),
                 viewModel.detectedCount
             )
-            detailLabel.text = "\(viewModel.networkName) · " + NSLocalizedString(
-                "portfolio.asset.detected_review",
-                value: "Review before trusting",
-                comment: ""
-            )
+            detailLabel
+                .text = "\(viewModel.networkName) · " +
+                text("portfolio.asset.detected_review", fallback: "Review before trusting")
             subtotalLabel.text = nil
         }
         detailLabel.isHidden = detailLabel.text?.isEmpty ?? true
         subtotalLabel.isHidden = subtotalLabel.text?.isEmpty ?? true
         chevronView.image = UIImage(systemName: collapsed ? "chevron.down" : "chevron.up")
-        accessibilityLabel = [titleLabel.text, subtotalLabel.text, detailLabel.text].compactMap { $0 }.joined(separator: ", ")
+        accessibilityLabel = [titleLabel.text, subtotalLabel.text, detailLabel.text].compactMap { $0 }
+            .joined(separator: ", ")
         accessibilityValue = collapsed
-            ? NSLocalizedString("ux.collapsed", value: "Collapsed", comment: "Section state")
-            : NSLocalizedString("ux.expanded", value: "Expanded", comment: "Section state")
+            ? text("ux.collapsed", fallback: "Collapsed")
+            : text("ux.expanded", fallback: "Expanded")
     }
 
     override func accessibilityActivate() -> Bool {
@@ -614,6 +658,7 @@ final class AssetNetworkHeaderView: UITableViewHeaderFooterView {
     }
 
     func bind(title: String, collapsed: Bool, locale: Locale) {
+        updateTypography()
         titleLabel.text = title
         detailLabel.isHidden = true
         subtotalLabel.isHidden = true
@@ -655,7 +700,9 @@ extension ChainAssetListViewController: EmptyStateDataSource {
 extension ChainAssetListViewController: EmptyStateDelegate {
     var shouldDisplayEmptyState: Bool {
         guard let viewModel = viewModel else { return false }
-        if usesTokenLens, !viewModel.tokenRows.isEmpty || !viewModel.zeroTokenRows.isEmpty || !visibleNetworkSections.isEmpty { return false }
+        if usesTokenLens,
+           !viewModel.tokenRows.isEmpty || !viewModel.zeroTokenRows.isEmpty || !visibleNetworkSections
+           .isEmpty { return false }
         return viewModel.displayState.rows.isEmpty
     }
 }
