@@ -379,7 +379,8 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                         XCTAssertFalse(visibleAddress.isNull, "Address must remain reachable at \(position)")
                         XCTAssertGreaterThan(visibleAddress.height, 0)
                         XCTAssertGreaterThanOrEqual(visibleAddress.minY, view.navigationBar.frame.maxY)
-                        XCTAssertLessThanOrEqual(visibleAddress.maxY, view.copyButton.frame.minY + 1)
+                        let copyFrame = view.copyButton.convert(view.copyButton.bounds, to: view)
+                        XCTAssertLessThanOrEqual(visibleAddress.maxY, copyFrame.minY + 1)
                         if position == "start" {
                             XCTAssertEqual(visibleAddress.minY, addressFrame.minY, accuracy: 1)
                         } else {
