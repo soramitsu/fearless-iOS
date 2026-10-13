@@ -163,6 +163,7 @@ final class SendPresentationTests: XCTestCase {
                 let name = "send-presentation-\(language)-\(category.rawValue)"
                 capture(f.controller, name: name + "-top")
                 assertFont(root.navigationTitleLabel, .titleM, language)
+                assertLabelsFit(root.navigationTitleLabel)
                 assertFont(root.amountView.textField, .displayL, language)
                 assertFont(root.searchView.textField, .monoM, language)
                 for (label, view) in [("recipient", root.searchView as UIView), ("amount", root.amountView),
@@ -207,6 +208,7 @@ final class SendPresentationTests: XCTestCase {
                 let name = "send-confirm-presentation-\(language)-\(category.rawValue)"
                 capture(f.controller, name: name + "-top")
                 assertFont(root.amountLabel, .displayL, language)
+                assertLabelsFit(root.navigationBar.titleLabel)
                 assertFont(root.networkView.nameLabel, .titleS, language)
                 XCTAssertTrue(root.infoViewsStackView.arrangedSubviews.first === root.networkView)
                 XCTAssertEqual(root.receiverView.valueTop.text, recipient)
@@ -256,7 +258,13 @@ final class SendPresentationTests: XCTestCase {
         await settle(send.window)
         assertFont(root.navigationTitleLabel, .titleM, "ja")
         assertFont(input, .displayL, "ja")
+        assertLabelsFit(root.navigationTitleLabel)
+        XCTAssertTrue(root.navigationTitleLabel.superview === root.contentView.stackView)
         capture(send.controller, name: "send-presentation-live-ja-AX5")
+        if #available(iOS 17.0, *) { send.window.traitOverrides.preferredContentSizeCategory = .large }
+        await settle(send.window)
+        XCTAssertTrue(root.navigationTitleLabel.superview === root.navigationBar.centerStackView)
+        assertLabelsFit(root.navigationTitleLabel)
 
         let confirm = try confirmFixture(language: "en", category: .large)
         defer { close(confirm.window) }
@@ -275,7 +283,53 @@ final class SendPresentationTests: XCTestCase {
             scroll: confirm.controller.rootView.contentView.scrollView,
             window: confirm.window
         )
+        assertLabelsFit(confirm.controller.rootView.navigationBar.titleLabel)
+        XCTAssertTrue(confirm.controller.rootView.navigationBar.titleLabel.superview === confirm.controller.rootView.contentView.stackView)
         capture(confirm.controller, name: "send-confirm-presentation-live-ja-AX5")
+        confirm.localization.selectedLocalization = "ru"
+        await settle(confirm.window)
+        assertLabelsFit(confirm.controller.rootView.navigationBar.titleLabel)
+        XCTAssertTrue(confirm.controller.rootView.navigationBar.titleLabel.superview === confirm.controller.rootView.contentView.stackView)
+        if #available(iOS 17.0, *) { confirm.window.traitOverrides.preferredContentSizeCategory = .large }
+        await settle(confirm.window)
+        XCTAssertTrue(confirm.controller.rootView.navigationBar.titleLabel.superview === confirm.controller.rootView.navigationBar.centerStackView)
+        assertLabelsFit(confirm.controller.rootView.navigationBar.titleLabel)
+    }
+
+    func testRecipientClearPasteAndExistingFocusPolicyRemainReachable() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        for language in languages {
+            let f = try sendFixture(language: language, category: .accessibilityExtraExtraExtraLarge)
+            defer { close(f.window) }
+            let root = f.controller.rootView
+            await settle(f.window)
+            await reveal(root.searchView, scroll: root.contentView.scrollView, window: f.window)
+            let field = root.searchView.textField
+            _ = field.becomeFirstResponder()
+            await settle(f.window)
+            XCTAssertFalse(field.isFirstResponder, "Preserve the existing recipient focus policy")
+            XCTAssertEqual(field.text, recipient)
+            let clear = try recipientButton("clean", in: root.searchView)
+            await reveal(clear, scroll: root.contentView.scrollView, window: f.window)
+            assertHit(clear, window: f.window)
+            clear.sendActions(for: .touchUpInside)
+            await settle(f.window)
+            XCTAssertTrue(field.text?.isEmpty != false)
+            XCTAssertEqual(f.output.search, [""])
+            let paste = try recipientButton("pasteTapped", in: root.searchView)
+            await reveal(paste, scroll: root.contentView.scrollView, window: f.window)
+            assertLabelsFit(root.searchView)
+            assertHit(paste, window: f.window)
+            paste.sendActions(for: .touchUpInside)
+            XCTAssertEqual(f.output.paste, 1)
+            capture(f.controller, name: "send-recipient-paste-\(language)-AX5")
+        }
+    }
+
+    private func recipientButton(_ action: String, in root: UIView) throws -> UIButton {
+        try XCTUnwrap(descendants(root).compactMap { $0 as? UIButton }.first { button in
+            button.allTargets.contains { button.actions(forTarget: $0, forControlEvent: .touchUpInside)?.contains(action) == true }
+        })
     }
 
     func testActualKeyboardNotificationsRetainEditorAndReachContinue() async throws {
@@ -508,11 +562,21 @@ final class SendPresentationTests: XCTestCase {
 
     private func assertHit(_ control: UIControl, window: UIWindow) {
         if control is UISwitch {
-            // A native switch's visual bounds can be shorter than its effective hit area.
-            for offset: CGFloat in [-21, 0, 21] {
-                let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY + offset), to: window)
-                let hit = window.hitTest(point, with: nil)
-                XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true, "Native switch effective44pt touch area")
+            // Native drawing stays small; its reserved row must contain the complete 44-point hit rectangle.
+            let target = CGRect(x: control.bounds.midX - 22, y: control.bounds.midY - 22, width: 44, height: 44)
+            if let parent = control.superview {
+                XCTAssertTrue(parent.bounds.contains(control.convert(target, to: parent)))
+                let occupied = control.convert(target, to: parent)
+                for sibling in parent.subviews where sibling !== control && isEffectivelyVisible(sibling) {
+                    XCTAssertFalse(occupied.intersects(sibling.frame), "Switch hit target overlaps another view")
+                }
+            }
+            for dx: CGFloat in [-21, 0, 21] {
+                for dy: CGFloat in [-21, 0, 21] {
+                    let point = control.convert(CGPoint(x: control.bounds.midX + dx, y: control.bounds.midY + dy), to: window)
+                    let hit = window.hitTest(point, with: nil)
+                    XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true, "Native switch effective44pt touch area")
+                }
             }
         } else {
             XCTAssertGreaterThanOrEqual(control.bounds.height, 44)
@@ -565,17 +629,18 @@ final class SendPresentationTests: XCTestCase {
 }
 
 private final class SendPresentationOutput: SendViewOutput {
-    var scan = 0, history = 0, proceed = 0, back = 0
+    var scan = 0, history = 0, proceed = 0, back = 0, paste = 0
+    var search: [String] = []
     var all: [Bool] = []
     func didLoad(view _: SendViewInput) {}
     func didTapBackButton() { back += 1 }
     func didTapContinueButton() { proceed += 1 }
     func didTapScanButton() { scan += 1 }
     func didTapHistoryButton() { history += 1 }
-    func didTapPasteButton() {}
+    func didTapPasteButton() { paste += 1 }
     func didTapSelectAsset() {}
     func didTapSelectNetwork() {}
-    func searchTextDidChanged(_: String) {}
+    func searchTextDidChanged(_ value: String) { search.append(value) }
     func selectAmountPercentage(_: Float, validate _: Bool) {}
     func updateAmount(_: Decimal) {}
     func didSwitchSendAll(_ enabled: Bool) { all.append(enabled) }

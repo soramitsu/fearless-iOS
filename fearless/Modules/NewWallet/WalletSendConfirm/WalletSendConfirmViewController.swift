@@ -109,6 +109,7 @@ extension WalletSendConfirmViewLayout {
         guard FWAppearance.sendPresentationRestyled else { return }
         amountLabel.font = .fw(.displayL, locale: locale, compatibleWith: traitCollection)
         navigationBar.titleLabel.font = .fw(.titleM, locale: locale, compatibleWith: traitCollection)
+        navigationBar.configureSendTitle(navigationBar.titleLabel, in: contentView.stackView, traits: traitCollection)
         senderView.configureSendReview(locale: locale, traits: traitCollection, topStyle: .bodyL, bottomStyle: .monoM)
         receiverView.configureSendReview(locale: locale, traits: traitCollection, topStyle: .monoM, bottomStyle: .monoM)
         [amountView, feeView, tipView].forEach {
