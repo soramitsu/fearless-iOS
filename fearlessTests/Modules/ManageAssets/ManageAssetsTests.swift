@@ -1117,9 +1117,11 @@ final class ManageAssetsPresentationTests: XCTestCase {
             await settle(f)
             let cell = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
             let skeleton = try XCTUnwrap(descendants(cell).first { $0 is SkrullableView })
-            let bars = descendants(skeleton).compactMap { view -> CGRect? in
-                guard view.layer is CAGradientLayer else { return nil }
-                return view.convert(view.bounds, to: cell.contentView)
+            let bars = descendants(skeleton).flatMap { view in
+                (view.layer.sublayers ?? []).compactMap { layer -> CGRect? in
+                    guard layer is CAGradientLayer else { return nil }
+                    return view.convert(layer.frame, to: cell.contentView)
+                }
             }
             XCTAssertEqual(bars.count, 2)
             for bar in bars {
@@ -1128,7 +1130,20 @@ final class ManageAssetsPresentationTests: XCTestCase {
                     "Rendered gradient outside content: \(bar) / \(cell.contentView.bounds)"
                 )
             }
-            if bars.count == 2 { XCTAssertFalse(bars[0].intersects(bars[1])) }
+            if bars.count == 2 {
+                XCTAssertFalse(bars[0].intersects(bars[1]))
+                for (bar, label) in zip(bars, [cell.balanceLabel, cell.fiatBalanceLabel]) {
+                    let target = label.convert(label.bounds, to: cell.contentView)
+                    XCTAssertEqual(bar.midY, target.midY, accuracy: 1, "Rendered bar follows its exact amount label")
+                    if category.isAccessibilityCategory {
+                        XCTAssertEqual(bar.minX, target.minX, accuracy: 1, "AX values and loading bars share alignment")
+                    }
+                }
+            }
+            let metrics = XCTAttachment(string: "content=\(cell.contentView.bounds); skeleton=\(skeleton.frame); bars=\(bars)")
+            metrics.name = "manage-loading-rendered-bars-" + category.rawValue
+            metrics.lifetime = .keepAlways
+            add(metrics)
             XCTAssertEqual(skeleton.bounds.size.width, cell.contentView.bounds.width, accuracy: 1)
             XCTAssertEqual(skeleton.bounds.size.height, cell.contentView.bounds.height, accuracy: 1)
             XCTAssertEqual(cell.balanceLabel.alpha, 0)
