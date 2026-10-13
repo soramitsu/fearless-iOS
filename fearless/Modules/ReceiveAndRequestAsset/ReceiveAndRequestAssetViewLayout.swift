@@ -149,7 +149,7 @@ final class ReceiveAndRequestAssetViewLayout: UIView {
         networkLabel.text = "\(viewModel.asset) · \(viewModel.networkName)"
         let instruction: String
         if FWAppearance.receivePresentationRestyled {
-            let path = Bundle.main.path(forResource: locale.rLanguages.first ?? "en", ofType: "lproj")
+            let path = Bundle.main.path(forResource: locale.rLanguages?.first ?? "en", ofType: "lproj")
                 ?? Bundle.main.path(forResource: "en", ofType: "lproj")
             let bundle = path.flatMap(Bundle.init(path:)) ?? .main
             instruction = bundle.localizedString(
