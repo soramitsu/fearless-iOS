@@ -1884,7 +1884,10 @@ final class BackupMarkerDurabilityTests: XCTestCase {
             let controller = exportController(f, json: json)
             let (window, _) = try await host(controller)
             defer { window.isHidden = true; window.rootViewController = nil }
-            if !json { f.wireframe.sheets.removeAll() }
+            if !json {
+                f.wireframe.sheets.first?.dismissCompletion?()
+                f.wireframe.sheets.removeAll()
+            }
             try share(f, json: json)
             f.wireframe.renderSheets = true
             f.backup.completions[0](.failure(Failure.storage))
@@ -1904,7 +1907,10 @@ final class BackupMarkerDurabilityTests: XCTestCase {
             let controller = exportController(f, json: json)
             let (window, navigation) = try await host(controller)
             defer { window.isHidden = true; window.rootViewController = nil }
-            if !json { f.wireframe.sheets.removeAll() }
+            if !json {
+                f.wireframe.sheets.first?.dismissCompletion?()
+                f.wireframe.sheets.removeAll()
+            }
             try share(f, json: json)
             XCTAssertEqual(f.backup.completions.count, 1)
             navigation.popViewController(animated: false)

@@ -4,13 +4,17 @@ import UIKit
 final class SheetAletViewController: UIViewController, ViewHolder {
     typealias RootViewType = SheetAlertViewLayout
 
-    var scrollableContent: Bool { viewModel.scrollableContent }
+    var scrollableContent: Bool {
+        viewModel.scrollableContent
+    }
 
     private var dismissalStarted = false
     private let viewModel: SheetAlertPresentableViewModel
+    private let externalDismissalCompletion: (() -> Void)?
 
-    init(viewModel: SheetAlertPresentableViewModel) {
+    init(viewModel: SheetAlertPresentableViewModel, externalDismissalCompletion: (() -> Void)? = nil) {
         self.viewModel = viewModel
+        self.externalDismissalCompletion = externalDismissalCompletion
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -26,6 +30,14 @@ final class SheetAletViewController: UIViewController, ViewHolder {
     override func viewDidLoad() {
         super.viewDidLoad()
         setup()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        guard let externalDismissalCompletion, !dismissalStarted,
+              isBeingDismissed || presentingViewController == nil else { return }
+        dismissalStarted = true
+        externalDismissalCompletion()
     }
 
     private func setup() {
