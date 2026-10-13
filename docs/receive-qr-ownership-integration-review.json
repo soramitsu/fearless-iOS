@@ -1,0 +1,81 @@
+{
+  "recordedAt": "2026-10-13T10:04:17.361966+00:00",
+  "status": "Accepted bounded Receive QR generation ownership and current-image sharing; payload and release gates remain open.",
+  "integrationCommit": "6fafbfe36ddd161394ff9c10588c068153c739da",
+  "qualifiedSource": "1145902c1a3cf2bea66849e8e0bab06569684a95",
+  "qualifiedManifest": "docs/receive-qr-ownership-validation.json",
+  "manifestSha256": "c50f4b485da83d4b16bf873df69b697eaee1b6ffee9e5696aac64d32402dce4d",
+  "independentVerification": {
+    "sourcePins": 338,
+    "dependencyPins": 45,
+    "evidencePins": 888,
+    "mismatches": [],
+    "integrationSourcePinsMatch": true,
+    "testsRerunByReviewer": false
+  },
+  "reviewedCode": [
+    "fearless/Modules/ReceiveAndRequestAsset/ReceiveAndRequestAssetPresenter.swift",
+    "fearless/Modules/ReceiveAndRequestAsset/ReceiveAndRequestAssetViewController.swift",
+    "fearlessTests/Modules/ReceiveAndRequestAsset/ReceiveAndRequestAssetTests.swift"
+  ],
+  "rawCapturesReviewed": [
+    "receive-qr-ownership-final-27-yes-v1-attachments/935D8D3F-6DF7-4615-9534-1F347BF85E3A.png"
+  ],
+  "runs": [
+    {
+      "name": "receive-qr-ownership-final-18-no-v1",
+      "passed": 28,
+      "failed": 0,
+      "skipped": 5,
+      "exitCode": 0,
+      "log": "build/reports/ios-ux8/receive-qr-ownership-final-18-no-v1.log",
+      "summary": "build/reports/ios-ux8/receive-qr-ownership-final-18-no-v1-summary.json",
+      "command": "build/reports/ios-ux8/receive-qr-ownership-final-18-no-v1-command.json",
+      "pngCount": 24
+    },
+    {
+      "name": "receive-qr-ownership-final-18-yes-v1",
+      "passed": 32,
+      "failed": 0,
+      "skipped": 1,
+      "exitCode": 0,
+      "log": "build/reports/ios-ux8/receive-qr-ownership-final-18-yes-v1.log",
+      "summary": "build/reports/ios-ux8/receive-qr-ownership-final-18-yes-v1-summary.json",
+      "command": "build/reports/ios-ux8/receive-qr-ownership-final-18-yes-v1-command.json",
+      "pngCount": 201
+    },
+    {
+      "name": "receive-qr-ownership-final-27-no-v1",
+      "passed": 28,
+      "failed": 0,
+      "skipped": 5,
+      "exitCode": 0,
+      "log": "build/reports/ios-ux8/receive-qr-ownership-final-27-no-v1.log",
+      "summary": "build/reports/ios-ux8/receive-qr-ownership-final-27-no-v1-summary.json",
+      "command": "build/reports/ios-ux8/receive-qr-ownership-final-27-no-v1-command.json",
+      "pngCount": 24
+    },
+    {
+      "name": "receive-qr-ownership-final-27-yes-v1",
+      "passed": 32,
+      "failed": 0,
+      "skipped": 1,
+      "exitCode": 0,
+      "log": "build/reports/ios-ux8/receive-qr-ownership-final-27-yes-v1.log",
+      "summary": "build/reports/ios-ux8/receive-qr-ownership-final-27-yes-v1-summary.json",
+      "command": "build/reports/ios-ux8/receive-qr-ownership-final-27-yes-v1-command.json",
+      "pngCount": 201
+    }
+  ],
+  "acceptedBehavior": [
+    "Obsolete completion and error callbacks cannot publish after amount/asset changes or dismissal.",
+    "Starting new generation clears the old visible/shareable image. Share requires the current generated image identity.",
+    "Actual QR service generates and decodes the public 42.125 Sora request fixture; image and account identity assertions pass."
+  ],
+  "limits": [
+    "A canceled provider computation can finish; its stale result cannot publish.",
+    "Payload delimiter escaping, nil amount, Bokolo precision and balance/rate-driven Max refresh are separate pending qualifications.",
+    "This is neither full physical camera coverage nor complete production readiness. No key/signing behavior changes are claimed."
+  ],
+  "lint": "Two scoped production Swift files pass strict lint and diff check."
+}
