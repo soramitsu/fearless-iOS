@@ -118,7 +118,7 @@ final class SendViewLayout: UIView {
     }()
 
     let sendAllSwitch: UISwitch = {
-        let switchView = UISwitch()
+        let switchView = SendAllSwitch()
         switchView.onTintColor = R.color.colorPink()
         return switchView
     }()

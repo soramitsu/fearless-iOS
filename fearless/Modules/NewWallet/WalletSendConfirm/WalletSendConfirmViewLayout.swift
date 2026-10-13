@@ -294,9 +294,13 @@ extension WalletSendConfirmViewLayout {
             ? feeView.startLoadingIfNeeded()
             : feeView.stopLoadingIfNeeded()
 
-        confirmViewModel.tipAmountString.isEmpty
-            ? tipView.startLoadingIfNeeded()
-            : tipView.stopLoadingIfNeeded()
+        if FWAppearance.sendPresentationRestyled, !confirmViewModel.tipRequired {
+            tipView.stopLoadingIfNeeded()
+        } else {
+            confirmViewModel.tipAmountString.isEmpty
+                ? tipView.startLoadingIfNeeded()
+                : tipView.stopLoadingIfNeeded()
+        }
     }
 }
 

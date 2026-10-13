@@ -371,6 +371,7 @@ extension SendViewLayout {
     func updateTypography() {
         guard FWAppearance.sendPresentationRestyled else { return }
         navigationTitleLabel.font = .fw(.titleM, locale: locale, compatibleWith: traitCollection)
+        navigationBar.configureSendTitle(navigationTitleLabel, in: contentView.stackView, traits: traitCollection)
         sendAllLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
         crossNetworkButton.titleLabel?.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
         amountView.configureSendPresentation(locale: locale, traits: traitCollection)
@@ -381,5 +382,36 @@ extension SendViewLayout {
             $0.configureWrappingTitle(locale: locale, compatibleWith: traitCollection)
         }
         setNeedsLayout()
+    }
+}
+
+/// Retain native switch drawing while providing the minimum touch target in Send's reserved row.
+final class SendAllSwitch: UISwitch {
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard FWAppearance.sendPresentationRestyled else { return super.point(inside: point, with: event) }
+        return bounds.insetBy(dx: 0, dy: -max(0, (44 - bounds.height) / 2)).contains(point)
+    }
+}
+
+extension BaseNavigationBar {
+    /// Large accessibility headings scroll with the form so the Back control and keyboard viewport remain available.
+    func configureSendTitle(_ label: UILabel, in contentStack: UIStackView, traits: UITraitCollection) {
+        let expanded = traits.preferredContentSizeCategory.isAccessibilityCategory
+        let destination = expanded ? contentStack : centerStackView
+        label.numberOfLines = 0
+        label.lineBreakMode = .byCharWrapping
+        label.textAlignment = .center
+        if label.superview !== destination {
+            (label.superview as? UIStackView)?.removeArrangedSubview(label)
+            label.removeFromSuperview()
+            label.snp.removeConstraints()
+            if expanded {
+                contentStack.insertArrangedSubview(label, at: 0)
+                label.snp.makeConstraints { $0.width.equalTo(self).offset(-2 * UIConstants.bigOffset) }
+            } else {
+                setCenterViews([label])
+            }
+        }
+        label.setContentCompressionResistancePriority(expanded ? .required : .defaultHigh, for: .vertical)
     }
 }

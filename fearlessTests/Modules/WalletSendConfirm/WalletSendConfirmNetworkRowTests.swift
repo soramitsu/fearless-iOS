@@ -79,7 +79,9 @@ final class WalletSendConfirmNetworkRowTests: XCTestCase {
         let needed = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
         XCTAssertGreaterThanOrEqual(label.bounds.height + 1, needed.height)
         XCTAssertTrue(layout.networkView.accessibilityLabel?.contains(name) == true)
-        XCTAssertLessThanOrEqual(layout.contentView.frame.maxY, layout.confirmButton.frame.minY)
+        if !FWAppearance.sendPresentationRestyled {
+            XCTAssertLessThanOrEqual(layout.contentView.frame.maxY, layout.confirmButton.frame.minY)
+        }
         let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: layout.bounds).image { _ in
             layout.drawHierarchy(in: layout.bounds, afterScreenUpdates: true)
         })
@@ -88,14 +90,17 @@ final class WalletSendConfirmNetworkRowTests: XCTestCase {
         add(attachment)
 
         // The first network detail may be taller than the viewport. Its warning still
-        // has to be reachable above the fixed confirmation button by ordinary scrolling.
+        // has to be reachable inside the visible content viewport by ordinary scrolling.
         let scrollView = layout.contentView.scrollView
         let warningRect = layout.networkView.testnetLabel.convert(layout.networkView.testnetLabel.bounds, to: scrollView)
         scrollView.scrollRectToVisible(warningRect, animated: false)
         layout.layoutIfNeeded()
         let visibleWarning = layout.networkView.testnetLabel.convert(layout.networkView.testnetLabel.bounds, to: layout)
         XCTAssertGreaterThanOrEqual(visibleWarning.minY, layout.contentView.frame.minY)
-        XCTAssertLessThanOrEqual(visibleWarning.maxY, layout.confirmButton.frame.minY)
+        XCTAssertLessThanOrEqual(visibleWarning.maxY, layout.contentView.frame.maxY)
+        if !FWAppearance.sendPresentationRestyled {
+            XCTAssertLessThanOrEqual(visibleWarning.maxY, layout.confirmButton.frame.minY)
+        }
         XCTAssertEqual(layout.confirmButton.imageWithTitleView?.title, "Confirm")
         let scrolled = XCTAttachment(image: UIGraphicsImageRenderer(bounds: layout.bounds).image { _ in
             layout.drawHierarchy(in: layout.bounds, afterScreenUpdates: true)
@@ -103,5 +108,15 @@ final class WalletSendConfirmNetworkRowTests: XCTestCase {
         scrolled.name = "send-network-warning-small-largest-text-scrolled"
         scrolled.lifetime = .keepAlways
         add(scrolled)
+        if FWAppearance.sendPresentationRestyled {
+            scrollView.scrollRectToVisible(layout.confirmButton.convert(layout.confirmButton.bounds, to: scrollView), animated: false)
+            window.layoutIfNeeded()
+            let buttonRect = layout.confirmButton.convert(layout.confirmButton.bounds, to: layout)
+            XCTAssertGreaterThanOrEqual(buttonRect.minY, layout.contentView.frame.minY)
+            XCTAssertLessThanOrEqual(buttonRect.maxY, layout.contentView.frame.maxY)
+            let point = layout.confirmButton.convert(CGPoint(x: layout.confirmButton.bounds.midX, y: layout.confirmButton.bounds.midY), to: window)
+            let hit = window.hitTest(point, with: nil)
+            XCTAssertTrue(hit === layout.confirmButton || hit?.isDescendant(of: layout.confirmButton) == true)
+        }
     }
 }
