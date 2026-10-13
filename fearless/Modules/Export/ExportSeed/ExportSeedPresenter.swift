@@ -26,7 +26,7 @@ final class ExportSeedPresenter {
     }
 
     func didTapStringExport(_ value: String?) {
-        guard let value = value else {
+        guard !isLeaving, !backupPending, let value = value else {
             return
         }
 
