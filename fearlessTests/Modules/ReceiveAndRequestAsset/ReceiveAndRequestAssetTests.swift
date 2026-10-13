@@ -1045,8 +1045,8 @@ final class ReceivePresentationTests: XCTestCase {
                     XCTAssertGreaterThan(root.qrView.qrImageView.bounds.width, 0)
                     XCTAssertEqual(root.qrView.qrImageView.bounds.width, root.qrView.qrImageView.bounds.height, accuracy: 0.5)
                     XCTAssertTrue(root.qrView.bounds.contains(root.qrView.qrImageView.frame))
-                    let originalClipboard = UIPasteboard.general.items
-                    defer { UIPasteboard.general.items = originalClipboard }
+                    // Read only this test app's own copy result; external pasteboard reads can require user consent.
+                    UIPasteboard.general.string = "Receive copy fixture"
                     await reveal(root.copyButton, fixture: f)
                     assertHit(root.copyButton, window: f.window)
                     assertLabelsFit(root.copyButton)
