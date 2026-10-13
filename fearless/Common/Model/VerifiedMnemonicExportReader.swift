@@ -190,7 +190,9 @@ final class VerifiedMnemonicExportReader {
         // Keep the released root-first recipe, including its explicitly marked raw-seed bridge.
         // A legacy per-account tag cannot replace a root that demonstrably owns this account.
         let provider = KeychainUniversalWalletMnemonicProvider(keystore: keystore)
-        if let root = try provider.rootMnemonic(for: wallet) {
+        // A damaged unrelated root cannot hide a healthy historical child. The
+        // fallback below still derives and verifies that child's exact identity.
+        if let root = try? provider.rootMnemonic(for: wallet) {
             let mnemonic = try IRMnemonicCreator().mnemonic(fromList: root)
             if let path = try? verifyUniversal(mnemonic: mnemonic, storedPath: nil, account: info.account) {
                 return VerifiedMnemonicExport(mnemonic: mnemonic, derivationPath: path, wallet: wallet, info: info)
