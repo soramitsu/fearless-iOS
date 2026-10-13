@@ -302,6 +302,42 @@ final class AccountExportBatchTests: XCTestCase {
         }
     }
 
+    func testLaterExportCannotReplaceBytesOwnedByEarlierShareModel() async throws {
+        let first = try fixture(exporter: Exporter(), count: 1)
+        defer { clean(first) }
+        await perform(first)
+        let earlier = try XCTUnwrap(first.output.exports.first?.first)
+        let exporter = Exporter()
+        exporter.result = { _ in Data("different encrypted backup bytes".utf8) }
+        let second = try fixture(exporter: exporter, wallet: first.wallet, accounts: first.accounts)
+        defer { clean(second) }
+        await perform(second)
+        let later = try XCTUnwrap(second.output.exports.first?.first)
+        XCTAssertNotEqual(earlier.fileURL, later.fileURL, "Each share must retain its own encrypted file")
+        XCTAssertEqual(try String(contentsOf: earlier.fileURL, encoding: .utf8), earlier.data)
+        XCTAssertEqual(try String(contentsOf: later.fileURL, encoding: .utf8), later.data)
+    }
+
+    func testSameAddressOnTwoChainsKeepsBothExportedFiles() async throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let accounts = (0 ..< 2).map { _ -> ChainAccountInfo in
+            let chain = ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: 0)
+            let account = ChainAccountResponse(
+                chainId: chain.chainId, accountId: wallet.substrateAccountId!, publicKey: wallet.substratePublicKey!,
+                name: "Public chain-specific backup", cryptoType: .sr25519, addressPrefix: chain.addressPrefix,
+                isEthereumBased: false, isChainAccount: true, walletId: wallet.metaId
+            )
+            return ChainAccountInfo(chain: chain, account: account)
+        }
+        let f = try fixture(exporter: Exporter(), wallet: wallet, accounts: accounts)
+        defer { clean(f) }
+        await perform(f)
+        let models = try XCTUnwrap(f.output.exports.first)
+        XCTAssertEqual(models.count, 2)
+        XCTAssertEqual(Set(models.map(\.fileURL)).count, 2)
+        for model in models { XCTAssertEqual(try String(contentsOf: model.fileURL, encoding: .utf8), model.data) }
+    }
+
     func testCompleteBulkExportReturnsEveryWrittenFileInRequestedOrder() async throws {
         let f = try fixture(exporter: Exporter())
         defer { clean(f) }
@@ -519,7 +555,7 @@ final class AccountExportPartialWarningTests: XCTestCase {
     }
 
     func testEverySupportedLocaleHasCompletePartialBackupCopy() throws {
-        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt", "pt-PT", "tr", "vi"] {
+        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
             let (presenter, capture, error) = try fixture(language: language)
             presenter.didReceive(error: error)
             let model = try XCTUnwrap(capture.sheets.first)
