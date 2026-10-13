@@ -195,7 +195,8 @@ final class KeychainUniversalWalletMnemonicProvider:
         }
         let accountResponse = wallet.fetch(for: chain.accountRequest())
 
-        if let rootMnemonic = try rootMnemonic(for: wallet) {
+        let rootResult = Result { try rootMnemonic(for: wallet) }
+        if let rootMnemonic = try? rootResult.get() {
             guard let accountResponse, accountResponse.isChainAccount else {
                 return rootMnemonic
             }
@@ -215,14 +216,19 @@ final class KeychainUniversalWalletMnemonicProvider:
            let accountMnemonic = try mnemonicIfPresent(
                metaId: wallet.metaId,
                accountId: accountResponse?.accountId
+           ), mnemonicMatches(
+               accountMnemonic,
+               chainId: chain.chainId,
+               publicKey: accountResponse?.publicKey
            ) {
-            return mnemonicMatches(
-                accountMnemonic,
-                chainId: chain.chainId,
-                publicKey: accountResponse?.publicKey
-            ) ? accountMnemonic : nil
+            return accountMnemonic
         }
 
+        // A root read/format failure stays an error unless independently verified
+        // historical child material above was available for this exact account.
+        if case let .failure(error) = rootResult {
+            throw error
+        }
         return nil
     }
 
