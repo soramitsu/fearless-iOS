@@ -40,6 +40,7 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
 
     private var viewModel: MultipleExportGenericViewModelProtocol?
     private var adaptiveLayout: ExportGenericAdaptiveLayout?
+    private var backupFailureView: UIView?
 
     private var shouldShowAdvanced: Bool {
         guard let option = viewModel?.option, let flow = viewModel?.flow else {
@@ -138,6 +139,11 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
         if isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true {
             presenter.didLeaveView()
         }
+    }
+
+    override func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+        if parent == nil, isViewLoaded { presenter.didLeaveView() }
     }
 
     override func viewDidLayoutSubviews() {
@@ -661,6 +667,47 @@ extension ExportGenericViewController: Localizable {
 }
 
 extension ExportGenericViewController: ExportGenericViewProtocol {
+    func showBackupStatusFailure(retry: @escaping () -> Void) {
+        backupFailureView?.removeFromSuperview()
+        let status = UIStackView()
+        status.axis = .vertical
+        status.spacing = 12
+        let message = UILabel()
+        message.text = R.string.localizable.backupStatusSaveFailed(preferredLanguages: selectedLocale.rLanguages)
+        message.font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
+        message.adjustsFontForContentSizeCategory = true
+        message.textColor = R.color.colorWhite()
+        message.numberOfLines = 0
+        message.accessibilityIdentifier = "BackupStatusFailure"
+        status.addArrangedSubview(message)
+        for (title, identifier, action) in [
+            (R.string.localizable.commonRetry(preferredLanguages: selectedLocale.rLanguages), "BackupStatusRetry", Optional(retry)),
+            (R.string.localizable.commonCancel(preferredLanguages: selectedLocale.rLanguages), "BackupStatusCancel", nil)
+        ] {
+            let button = UIButton(type: .system)
+            var configuration = UIButton.Configuration.filled()
+            configuration.title = title
+            configuration.baseBackgroundColor = R.color.colorPink()
+            configuration.baseForegroundColor = R.color.colorWhite()
+            configuration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
+            button.configuration = configuration
+            button.titleLabel?.numberOfLines = 0
+            button.accessibilityIdentifier = identifier
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+            button.addAction(UIAction { [weak self, weak status] _ in
+                status?.removeFromSuperview()
+                self?.backupFailureView = nil
+                action?()
+            }, for: .touchUpInside)
+            status.addArrangedSubview(button)
+        }
+        containerView.stackView.addArrangedSubview(status)
+        backupFailureView = status
+        view.layoutIfNeeded()
+        containerView.scrollView.scrollRectToVisible(status.convert(status.bounds, to: containerView.scrollView), animated: false)
+        UIAccessibility.post(notification: .layoutChanged, argument: message)
+    }
+
     func set(viewModel: MultipleExportGenericViewModelProtocol) {
         self.viewModel = viewModel
 

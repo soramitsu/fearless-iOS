@@ -21,7 +21,6 @@ final class ExportSeedViewFactory: ExportSeedViewFactoryProtocol {
         )
 
         let keychain = Keychain()
-        let repository = AccountRepositoryFactory.createRepository()
 
         let chainRepository = ChainRepositoryFactory().createRepository(
             sortDescriptors: [NSSortDescriptor.chainsByAddressPrefix]
@@ -29,7 +28,7 @@ final class ExportSeedViewFactory: ExportSeedViewFactoryProtocol {
 
         let interactor = ExportSeedInteractor(
             seedReader: VerifiedSeedExportReader(keystore: keychain),
-            accountRepository: AnyDataProviderRepository(repository),
+            backupMarker: SelectedWalletSettings.shared,
             operationManager: OperationManagerFacade.sharedManager,
             chainRepository: AnyDataProviderRepository(chainRepository),
             eventCenter: EventCenter.shared
