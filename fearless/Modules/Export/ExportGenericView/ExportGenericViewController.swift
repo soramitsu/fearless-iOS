@@ -691,8 +691,14 @@ extension ExportGenericViewController: ExportGenericViewProtocol {
         message.accessibilityIdentifier = "BackupStatusFailure"
         status.addArrangedSubview(message)
         for (title, identifier, action) in [
-            (R.string.localizable.commonRetry(preferredLanguages: selectedLocale.rLanguages), "BackupStatusRetry", Optional(retry)),
-            (R.string.localizable.commonCancel(preferredLanguages: selectedLocale.rLanguages), "BackupStatusCancel", nil)
+            (
+                R.string.localizable.commonRetry(preferredLanguages: selectedLocale.rLanguages),
+                "BackupStatusRetry", Optional(retry)
+            ),
+            (
+                R.string.localizable.commonCancel(preferredLanguages: selectedLocale.rLanguages),
+                "BackupStatusCancel", nil
+            )
         ] {
             let button = UIButton(type: .system)
             var configuration = UIButton.Configuration.filled()
@@ -714,7 +720,9 @@ extension ExportGenericViewController: ExportGenericViewProtocol {
         containerView.stackView.addArrangedSubview(status)
         backupFailureView = status
         view.layoutIfNeeded()
-        containerView.scrollView.scrollRectToVisible(status.convert(status.bounds, to: containerView.scrollView), animated: false)
+        containerView.scrollView.scrollRectToVisible(
+            status.convert(status.bounds, to: containerView.scrollView), animated: false
+        )
         UIAccessibility.post(notification: .layoutChanged, argument: message)
     }
 

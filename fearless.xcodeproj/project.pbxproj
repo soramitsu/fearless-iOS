@@ -795,6 +795,7 @@
 		84585A31251C0B9300390F7A /* NetworkInfoMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84585A30251C0B9300390F7A /* NetworkInfoMode.swift */; };
 		845B821526EF657700D25C72 /* PersistentValueSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845B821426EF657700D25C72 /* PersistentValueSettings.swift */; };
 		845B821726EF7FED00D25C72 /* SelectedWalletSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845B821626EF7FED00D25C72 /* SelectedWalletSettings.swift */; };
+		BACC00132026101300000001 /* WalletBackupMarkerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BACC00132026101300000002 /* WalletBackupMarkerStore.swift */; };
 		845B821926EF808D00D25C72 /* MetaAccountMapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845B821826EF808D00D25C72 /* MetaAccountMapper.swift */; };
 		8BC148212A98C7C686970057 /* StoredChainAccountRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76AFB364E68DCD52E98569ED /* StoredChainAccountRecords.swift */; };
 		845B821B26EF80BC00D25C72 /* MetaAccountModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845B821A26EF80BC00D25C72 /* MetaAccountModel.swift */; };
@@ -4166,6 +4167,7 @@
 		84585A30251C0B9300390F7A /* NetworkInfoMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkInfoMode.swift; sourceTree = "<group>"; };
 		845B821426EF657700D25C72 /* PersistentValueSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistentValueSettings.swift; sourceTree = "<group>"; };
 		845B821626EF7FED00D25C72 /* SelectedWalletSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectedWalletSettings.swift; sourceTree = "<group>"; };
+		BACC00132026101300000002 /* WalletBackupMarkerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletBackupMarkerStore.swift; sourceTree = "<group>"; };
 		845B821826EF808D00D25C72 /* MetaAccountMapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaAccountMapper.swift; sourceTree = "<group>"; };
 		76AFB364E68DCD52E98569ED /* StoredChainAccountRecords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoredChainAccountRecords.swift; sourceTree = "<group>"; };
 		845B821A26EF80BC00D25C72 /* MetaAccountModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaAccountModel.swift; sourceTree = "<group>"; };
@@ -9410,6 +9412,7 @@
 				848DE76126D62AFE0045CD29 /* PersistentStoreCoordinator+Extensions.swift */,
 				845B821426EF657700D25C72 /* PersistentValueSettings.swift */,
 				845B821626EF7FED00D25C72 /* SelectedWalletSettings.swift */,
+				BACC00132026101300000002 /* WalletBackupMarkerStore.swift */,
 				845B822826F0BB6700D25C72 /* CrowdloanChainSettings.swift */,
 				84F13F0726F13898006725FF /* StakingAssetSettings.swift */,
 				841AAC2E26F73E0C00F0A25E /* LocalStorageKeyFactory.swift */,
@@ -19159,6 +19162,7 @@
 				FA9A8F272A72579D008FA99F /* AlchemyTokenCategory.swift in Sources */,
 				C65C7F6B2AD82B8D0069D877 /* LogoutEvent.swift in Sources */,
 				845B821726EF7FED00D25C72 /* SelectedWalletSettings.swift in Sources */,
+				BACC00132026101300000001 /* WalletBackupMarkerStore.swift in Sources */,
 				848FFE9A25E6E0E400652AA5 /* ValidatorExposure.swift in Sources */,
 				FAD4292B2A865680001D6A16 /* BackupWalletImportedViewLayout.swift in Sources */,
 				FA2FC80B28B3807C00CC0A42 /* StakingPoolJoinConfirmViewModel.swift in Sources */,
