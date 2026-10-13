@@ -17,7 +17,10 @@ final class ExportMnemonicConfirmViewFactory: ExportMnemonicConfirmViewFactoryPr
             mnemonic: mnemonic,
             settings: SelectedWalletSettings.shared,
             wallet: wallet,
-            eventCenter: EventCenter.shared
+            eventCenter: EventCenter.shared,
+            // Phrase confirmation currently has no verified account/derivation coverage proof.
+            // It must not turn a single or incomplete phrase export into a whole-wallet backup.
+            recordsWholeWalletBackup: false
         )
         let wireframe = ExportMnemonicConfirmWireframe(localizationManager: localizationManager)
 

@@ -9,6 +9,7 @@ final class ExportMnemonicConfirmInteractor {
     private let settings: SelectedWalletSettings
     private let wallet: MetaAccountModel
     private let eventCenter: EventCenterProtocol
+    private let recordsWholeWalletBackup: Bool
     private var saving = false
     private var completed = false
 
@@ -16,12 +17,14 @@ final class ExportMnemonicConfirmInteractor {
         mnemonic: IRMnemonicProtocol,
         settings: SelectedWalletSettings,
         wallet: MetaAccountModel,
-        eventCenter: EventCenterProtocol
+        eventCenter: EventCenterProtocol,
+        recordsWholeWalletBackup: Bool
     ) {
         self.mnemonic = mnemonic
         self.settings = settings
         self.wallet = wallet
         self.eventCenter = eventCenter
+        self.recordsWholeWalletBackup = recordsWholeWalletBackup
         shuffledWords = mnemonic.allWords().shuffled()
     }
 }
@@ -45,6 +48,11 @@ extension ExportMnemonicConfirmInteractor: AccountConfirmInteractorInputProtocol
             return
         }
 
+        guard recordsWholeWalletBackup else {
+            completed = true
+            presenter.didCompleteConfirmation()
+            return
+        }
         saving = true
         let output = presenter
         let events = eventCenter
