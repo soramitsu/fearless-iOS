@@ -128,8 +128,8 @@ final class ExportGenericViewController: UIViewController, ImportantViewProtocol
         setAdvancedContainer(visibility: shouldShowAdvanced)
     }
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
 
         presenter.didLoadView()
     }

@@ -3,9 +3,7 @@ import SoraUI
 import SoraFoundation
 
 final class AccountExportPasswordViewController: UIViewController, ImportantViewProtocol {
-    private enum Constants {
-        static let bottomOffset: CGFloat = 8.0
-    }
+    private let errorBottomOffset: CGFloat = 8.0
 
     @IBOutlet private var scrollView: UIScrollView!
     @IBOutlet private var contentView: UIView!
@@ -18,6 +16,7 @@ final class AccountExportPasswordViewController: UIViewController, ImportantView
     @IBOutlet private var passwordInputEye: RoundedButton!
     @IBOutlet private var passwordConfirmEye: RoundedButton!
     private var errorView: ImageWithTitleView?
+    private var isExporting = false
     private var displayedError: AccountExportPasswordError?
     private var adaptiveLayout: AccountExportPasswordAdaptiveLayout?
 
@@ -45,6 +44,33 @@ final class AccountExportPasswordViewController: UIViewController, ImportantView
         updateNextButton()
 
         presenter.setup()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        presenter.didAppearView()
+    }
+
+    override func willMove(toParent parent: UIViewController?) {
+        if parent == nil, isViewLoaded { presenter.willLeaveView() }
+        super.willMove(toParent: parent)
+    }
+
+    override func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+        if parent == nil, isViewLoaded { presenter.didLeaveView() }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true {
+            presenter.willLeaveView()
+            if let transitionCoordinator {
+                transitionCoordinator.animate(alongsideTransition: nil) { [weak self] context in
+                    self?.presenter.didFinishLeavingView(cancelled: context.isCancelled)
+                }
+            } else { presenter.didLeaveView() }
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -158,7 +184,7 @@ final class AccountExportPasswordViewController: UIViewController, ImportantView
         view.leadingAnchor.constraint(equalTo: contentView.leadingAnchor).isActive = true
         view.bottomAnchor.constraint(
             equalTo: contentView.bottomAnchor,
-            constant: -Constants.bottomOffset
+            constant: -errorBottomOffset
         ).isActive = true
 
         errorView = view
@@ -177,9 +203,9 @@ final class AccountExportPasswordViewController: UIViewController, ImportantView
         let offset: CGFloat
 
         if let errorView = errorView {
-            offset = errorView.intrinsicContentSize.height + 2.0 * Constants.bottomOffset
+            offset = errorView.intrinsicContentSize.height + 2.0 * errorBottomOffset
         } else {
-            offset = Constants.bottomOffset
+            offset = errorBottomOffset
         }
 
         contentBottom.constant = offset
@@ -187,7 +213,7 @@ final class AccountExportPasswordViewController: UIViewController, ImportantView
     }
 
     private func updateNextButton() {
-        actionButton.set(enabled: inputCompleted)
+        actionButton.set(enabled: inputCompleted && !isExporting)
     }
 
     private func toggleSecurity(_ textField: UITextField, eyeButton: RoundedButton) {
@@ -240,6 +266,11 @@ final class AccountExportPasswordViewController: UIViewController, ImportantView
 }
 
 extension AccountExportPasswordViewController: AccountExportPasswordViewProtocol {
+    func setExporting(_ exporting: Bool) {
+        isExporting = exporting
+        updateNextButton()
+    }
+
     func setPasswordInputViewModel(_ viewModel: InputViewModelProtocol) {
         passwordInputViewModel = viewModel
         updateNextButton()

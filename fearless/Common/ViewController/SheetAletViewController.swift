@@ -4,6 +4,7 @@ import UIKit
 final class SheetAletViewController: UIViewController, ViewHolder {
     typealias RootViewType = SheetAlertViewLayout
 
+    private var dismissalStarted = false
     private let viewModel: SheetAlertPresentableViewModel
 
     init(viewModel: SheetAlertPresentableViewModel) {
@@ -26,10 +27,21 @@ final class SheetAletViewController: UIViewController, ViewHolder {
     }
 
     private func setup() {
+        rootView.dismissAndHandle = { [weak self] handler in self?.dismissSheet(handler: handler) }
         rootView.closeButton.addTarget(self, action: #selector(dismissSelf), for: .touchUpInside)
     }
 
     @objc private func dismissSelf() {
-        dismiss(animated: true, completion: viewModel.dismissCompletion)
+        dismissSheet(handler: nil)
+    }
+
+    private func dismissSheet(handler: (() -> Void)?) {
+        guard !dismissalStarted else { return }
+        dismissalStarted = true
+        let completion = viewModel.dismissCompletion
+        dismiss(animated: true) {
+            completion?()
+            handler?()
+        }
     }
 }

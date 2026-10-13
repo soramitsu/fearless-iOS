@@ -30,13 +30,12 @@ extension ModalSheetBlurPresentationAppearanceAnimator: UIViewControllerAnimated
             return
         }
 
-        let screenBounds = UIScreen.main.bounds
         let containerView = transitionContext.containerView
+        let presentationBounds = containerView.bounds
 
-        var beginFrame = screenBounds
-        beginFrame.origin.y = screenBounds.size.height
+        var beginFrame = presentationBounds
+        beginFrame.origin.y = presentationBounds.maxY
         toViewController.view.frame = beginFrame
-        containerView.frame = screenBounds
 
         containerView.insertSubview(toViewController.view, aboveSubview: fromViewController.view)
         toViewController.view.snp.makeConstraints { make in
@@ -47,7 +46,7 @@ extension ModalSheetBlurPresentationAppearanceAnimator: UIViewControllerAnimated
         toViewController.view.layoutIfNeeded()
 
         let animationBlock: () -> Void = {
-            toViewController.view.frame = screenBounds
+            toViewController.view.frame = presentationBounds
         }
 
         let completionBlock: (Bool) -> Void = { finished in

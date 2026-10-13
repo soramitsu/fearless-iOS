@@ -59,17 +59,20 @@ struct SheetAlertPresentableAction {
     let title: String
     let button: TriangularedButton
     let handler: (() -> Void)?
+    let handlerAfterDismissal: Bool
     let style: SheetAlertPresentableActionStyle
 
     init(
         title: String,
         style: SheetAlertPresentableActionStyle = .defaultStyle,
         button: TriangularedButton = UIFactory.default.createMainActionButton(),
+        handlerAfterDismissal: Bool = false,
         handler: (() -> Void)? = nil
     ) {
         self.title = title
         self.button = button
         self.handler = handler
+        self.handlerAfterDismissal = handlerAfterDismissal
         self.style = style
     }
 }
