@@ -22,6 +22,7 @@ struct AccountExportBatchError: LocalizedError {
 final class AccountExportPasswordInteractor {
     weak var presenter: AccountExportPasswordInteractorOutputProtocol!
 
+    private let exportDirectory: URL
     private let exportJsonWrapper: KeystoreExportWrapperProtocol
     private let accountRepository: AnyDataProviderRepository<MetaAccountModel>
     private let chainRepository: AnyDataProviderRepository<ChainModel>
@@ -33,8 +34,10 @@ final class AccountExportPasswordInteractor {
         accountRepository: AnyDataProviderRepository<MetaAccountModel>,
         operationManager: OperationManagerProtocol,
         extrinsicOperationFactory: ExtrinsicOperationFactoryProtocol?,
-        chainRepository: AnyDataProviderRepository<ChainModel>
+        chainRepository: AnyDataProviderRepository<ChainModel>,
+        exportDirectory: URL = FileManager.default.temporaryDirectory
     ) {
+        self.exportDirectory = exportDirectory
         self.exportJsonWrapper = exportJsonWrapper
         self.accountRepository = accountRepository
         self.operationManager = operationManager
@@ -66,8 +69,7 @@ extension AccountExportPasswordInteractor: AccountExportPasswordInteractorInputP
                 guard let result = String(data: data, encoding: .utf8) else {
                     throw AccountExportPasswordInteractorError.invalidResult
                 }
-                let fileURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(address + ".json")
-                try result.write(to: fileURL, atomically: true, encoding: .utf8)
+                let fileURL = try saveExportedFile(result, address: address)
                 jsons.append(RestoreJson(
                     data: result, chain: chainAccount.chain, cryptoType: chainAccount.account.cryptoType,
                     fileURL: fileURL, accountId: chainAccount.account.accountId
@@ -140,6 +142,21 @@ extension AccountExportPasswordInteractor: AccountExportPasswordInteractorInputP
         }
     }
 
+    private func saveExportedFile(_ content: String, address: String) throws -> URL {
+        // A share sheet can outlive a later export attempt. Each model owns its
+        // bytes even when another chain or password produces the same filename.
+        let directory = exportDirectory.appendingPathComponent("fearless-json-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        do {
+            let file = directory.appendingPathComponent(address + ".json")
+            try content.write(to: file, atomically: true, encoding: .utf8)
+            return file
+        } catch {
+            try? FileManager.default.removeItem(at: directory)
+            throw error
+        }
+    }
+
     private func createExportOperation(
         address: String,
         password: String,
@@ -168,10 +185,10 @@ extension AccountExportPasswordInteractor: AccountExportPasswordInteractorInputP
             return result
         }
 
-        let fileSaveOperation: BaseOperation<RestoreJson> = ClosureOperation {
+        let fileSaveOperation: BaseOperation<RestoreJson> = ClosureOperation { [weak self] in
+            guard let self else { throw BaseOperationError.parentOperationCancelled }
             let content = try exportOperation.extractNoCancellableResultData()
-            let fileUrl = URL(fileURLWithPath: NSTemporaryDirectory() + "/\(address).json")
-            try content.write(toFile: fileUrl.path, atomically: true, encoding: .utf8)
+            let fileUrl = try self.saveExportedFile(content, address: address)
             return RestoreJson(
                 data: content,
                 chain: chain,
