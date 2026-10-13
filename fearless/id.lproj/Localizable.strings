@@ -1389,3 +1389,5 @@ akan muncul di sini";
 "portfolio.asset.detected_review" = "Periksa sebelum memercayai";
 "ux.expanded" = "Diperluas";
 "ux.collapsed" = "Diciutkan";
+
+"ux.transfer_networks" = "Transfer antar jaringan →";

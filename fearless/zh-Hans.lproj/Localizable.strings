@@ -1400,3 +1400,5 @@
 "portfolio.asset.detected_review" = "信任前请先核查";
 "ux.expanded" = "已展开";
 "ux.collapsed" = "已折叠";
+
+"ux.transfer_networks" = "跨网络转账 →";

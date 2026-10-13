@@ -1410,3 +1410,5 @@ pertence à rede certa";
 "portfolio.asset.detected_review" = "Verifique antes de confiar";
 "ux.expanded" = "Expandido";
 "ux.collapsed" = "Recolhido";
+
+"ux.transfer_networks" = "Transferir entre redes →";

@@ -1403,3 +1403,5 @@ thuộc đúng mạng";
 "portfolio.asset.detected_review" = "Kiểm tra trước khi tin cậy";
 "ux.expanded" = "Đã mở rộng";
 "ux.collapsed" = "Đã thu gọn";
+
+"ux.transfer_networks" = "Chuyển giữa các mạng →";

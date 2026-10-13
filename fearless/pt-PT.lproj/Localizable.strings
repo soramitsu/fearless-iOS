@@ -1362,3 +1362,5 @@ pertence à rede certa";
 "portfolio.asset.metadata_missing" = "Metadados em falta";
 "portfolio.asset.detected_count" = "Ativos detetados (%d)";
 "portfolio.asset.detected_review" = "Verifique antes de confiar";
+
+"ux.transfer_networks" = "Transferir entre redes →";

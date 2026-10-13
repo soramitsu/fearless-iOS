@@ -11,6 +11,45 @@ final class SearchTriangularedView: UIView {
         static let pasteButtonSize: CGFloat = 76
     }
 
+    private var sendPresentation = false
+
+    func configureSendPresentation(locale: Locale, traits: UITraitCollection) {
+        if !sendPresentation, let labels = titleLabel.superview {
+            sendPresentation = true
+            backgroundView.snp.remakeConstraints { $0.edges.equalToSuperview() }
+            addressImage.snp.removeConstraints()
+            cleanButton.snp.removeConstraints()
+            pasteButton.snp.removeConstraints()
+            let icon = UIView()
+            icon.addSubview(addressImage)
+            addressImage.snp.makeConstraints { $0.edges.equalToSuperview() }
+            icon.addSubview(placeholderImage)
+            placeholderImage.snp.remakeConstraints { $0.edges.equalToSuperview() }
+            icon.snp.makeConstraints { $0.size.equalTo(32) }
+            let row = UIStackView(arrangedSubviews: [icon, UIView(), pasteButton, cleanButton])
+            row.alignment = .center
+            row.spacing = 8
+            addSubview(row)
+            row.snp.makeConstraints { make in
+                make.leading.trailing.top.equalToSuperview().inset(12)
+                make.height.greaterThanOrEqualTo(44)
+            }
+            cleanButton.snp.makeConstraints { $0.size.equalTo(44) }
+            pasteButton.snp.makeConstraints { $0.width.equalTo(self).multipliedBy(0.6) }
+            labels.snp.remakeConstraints { make in
+                make.leading.trailing.bottom.equalToSuperview().inset(12)
+                make.top.equalTo(row.snp.bottom).offset(8)
+            }
+        }
+        self.locale = locale
+        titleLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traits)
+        titleLabel.numberOfLines = 0
+        textField.font = .fw(.monoM, locale: locale, compatibleWith: traits)
+        textField.snp.remakeConstraints { $0.height.greaterThanOrEqualTo(ceil(textField.font!.lineHeight) + 8) }
+        pasteButton.configureWrappingTitle(locale: locale, compatibleWith: traits)
+        setNeedsLayout()
+    }
+
     var isValid = false
 
     var onPasteTapped: (() -> Void)?
