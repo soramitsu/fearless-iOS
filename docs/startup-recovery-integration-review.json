@@ -1,0 +1,50 @@
+{
+  "recordedAt": "2026-10-13T01:41:55.392535+00:00",
+  "status": "Scoped startup progress and recovery live-localization accepted. Full authenticated recovery, physical accessibility and release gates remain open.",
+  "integrationCommit": "a781cff68654cb63147e4e9274d244d1413f6f0f",
+  "sourceCommit": "bbaa479657cf66579233a0eaf26caaa587859154",
+  "validationRecord": "docs/startup-recovery-presentation-validation.json",
+  "validationSha256": "728437a7e70879ccebc96fd70585240988cc651174621866d658cb87400f5cf5",
+  "verified": {
+    "recordedAt": "2026-10-13T01:40:28.535039+00:00",
+    "manifestSha256": "728437a7e70879ccebc96fd70585240988cc651174621866d658cb87400f5cf5",
+    "sourceCommit": "bbaa479657cf66579233a0eaf26caaa587859154",
+    "sourcePins": 234,
+    "dependencyPins": 11,
+    "evidencePins": 6229,
+    "changedFiles": 21,
+    "allPinsMatch": true,
+    "allChangedFilesIdenticalInEditingLane": true,
+    "finalRuns": {
+      "perRuntime": 17,
+      "rollback": 15,
+      "relatedRegressions": 177
+    },
+    "rootReviewSha256": {
+      "startup-recovery-root-source-review.json": "1515c3cde023673a4ef3e138d42d2f6bc052755a8c22cd956a8cb7c49df681d1",
+      "startup-recovery-root-rollback-review.json": "989cc6596d91e1ccccc4b97d3a5eface5ba0c3f5b00a19b6494613d65f12d59e"
+    }
+  },
+  "integrationNonDocumentationTreeMatchesTestedSource": true,
+  "sourceReview": "Reviewed production Swift diff plus Root controller context and all nine resource bundles. No scoped correctness blocker found. Phase clears on ready/failure, rollback retains former running/slow behavior, locale updates retain action set/incident/help data and original controller callbacks.",
+  "rawImageSha256": {
+    "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/build/reports/ios-ux8/startup-recovery-layout-27-v1-attachments/7CB52621-1617-460D-90C9-51D3A7B01A13.png": "c645e4d2b8490c9c5305755d0f013d97288f0cf2a8901ba9f7376db8c3bb83c1",
+    "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/build/reports/ios-ux8/startup-recovery-layout-27-v1-attachments/D7E7C096-C0DF-41D0-A626-765CCBD71B05.png": "5c078ab2f16f5f470f6ace56a76c8f4c5260ebe652138cf660e6b4774d3fc5b0",
+    "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/build/reports/ios-ux8/startup-recovery-layout-27-v1-attachments/116FBEFB-F527-4993-8E59-541C61580D31.png": "83e58d52cd9f3bf8f011c43f6276573803d4cca7733409e628bea9cf75db2207",
+    "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/build/reports/ios-ux8/startup-recovery-layout-18-v1-attachments/CADC15B6-58B8-411F-A53D-76F32B3EEFA5.png": "0d4256592f5555379bc285dd251a32e962515f25aee5065a840dca9377cf43e3",
+    "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/build/reports/ios-ux8/startup-recovery-layout-18-v1-attachments/288C9B3A-FC8C-4775-B1CB-4D297564E564.png": "b22a47f9b59fba8fbba9de11234491e5837ef0fb1c7fe6fc6b695d86f335fa8c",
+    "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/build/reports/ios-ux8/startup-recovery-layout-18-v1-attachments/A79FD8C8-B767-4ECF-BC97-603D43252084.png": "eb9d1b439a78524f1dd2af683476ac43d09510525c9206bded422dd3c36ef944",
+    "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/build/reports/ios-ux8/startup-recovery-rollback-27-v1-attachments/48CDEE5C-1DAA-4E88-BAA2-35D79FB36ED9.png": "b2a7bea50ada51e9143578191a57e4490b92c350623649b2864c59391d411ac1",
+    "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/build/reports/ios-ux8/startup-recovery-rollback-18-v1-attachments/D4AAF272-66CB-499B-AAEC-C78E04364DF7.png": "9285b6948d80b68532fa873943b9758b86259957eee9832a781d6e52d45c2461"
+  },
+  "visualReview": "Six actual PNGs reviewed: JA/EN normal progress, RU/TR AX5 guidance end, live JA recovery top and JA AX5 restore action. No target-content overlap or truncation defect in these samples. Turkish long word wraps at AX5; previously scrolled content exits the viewport as expected.",
+  "rollbackReview": "Root visually reviewed both raw rollback PNGs. JA AX5 slow retains English fixed-size copy; live en-to-ja recovery at AX5 retains English. These match the documented compiled-NO behavior and are explicit rollback limitations, not locale/accessibility acceptance. Second capture shows the top of long scrollable content; no assertion about unseen actions from this image.",
+  "validation": "Both iOS27 and18.1 pass17 normal presentation/contract tests with343PNG,15 compiled-NO tests with324PNG and177 related regressions. All six final logs have zero scanned unsatisfiable-constraint diagnostics.",
+  "lint": "Strict changed-production lint remains nonzero: baseline two versus candidate one inherited RootPresenter file-length violation; other five production Swift files clean.",
+  "limits": [
+    "Existing ByteCountFormatter keeps system locale; translated copy still needs native-speaker approval.",
+    "New fixtures synthesize startup phases/failures and dispatch layout callbacks. Actual migration, export, authenticated recovery, key continuity and physical VoiceOver/touch remain separate gates.",
+    "Rollback intentionally retains hidden running guidance, English fixed-size slow guidance and stale live recovery localization. It is a functional fallback, not full accessibility/locale acceptance.",
+    "Broad I-A6 font coverage, Calm recovery design completion, final upgrades and production archives/publication remain open."
+  ]
+}
