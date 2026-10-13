@@ -831,6 +831,49 @@ final class PortfolioListPresentationTests: XCTestCase {
         }
     }
 
+    func testDiagnoseSettledFooterReachabilityAndNativeCellFill() async throws {
+        for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+            let fixture = try makeFixture(language: "en", category: category, lens: .token)
+            defer { close(fixture) }
+            let table = fixture.controller.rootView.tableView
+            await settle(fixture.window)
+            let group = try XCTUnwrap(table.cellForRow(at: IndexPath(row: 0, section: 0)) as? TokenGroupBalanceTableCell)
+            XCTAssertTrue(group.accessibilityActivate())
+            await settle(fixture.window)
+            let footer = fixture.controller.rootView.footerButton
+            var observations: [[String: Any]] = []
+            for attempt in 0 ..< 8 {
+                table.scrollRectToVisible(footer.convert(footer.bounds, to: table), animated: false)
+                await settle(fixture.window)
+                let rect = footer.convert(footer.bounds, to: fixture.window)
+                let point = CGPoint(x: rect.midX, y: rect.midY)
+                let hit = fixture.window.hitTest(point, with: nil)
+                observations.append([
+                    "attempt": attempt, "footer": NSCoder.string(for: rect),
+                    "viewport": NSCoder.string(for: table.convert(table.bounds.inset(by: table.adjustedContentInset), to: fixture.window)),
+                    "contentSize": NSCoder.string(for: table.contentSize), "offset": NSCoder.string(for: table.contentOffset),
+                    "hitClass": hit.map { String(describing: type(of: $0)) } ?? "nil",
+                    "hitFooter": hit === footer || hit?.isDescendant(of: footer) == true,
+                    "fills": descendants(table).compactMap { view -> [String: Any]? in
+                        guard let shape = view as? TriangularedView, let layer = shape.layer as? CAShapeLayer else { return nil }
+                        return ["view": String(describing: type(of: shape)), "fillAlpha": shape.fillColor.cgColor.alpha,
+                                "layerAlpha": layer.fillColor?.alpha ?? -1, "opaque": shape.isOpaque,
+                                "layerFill": layer.fillColor?.components ?? [], "viewFrame": NSCoder.string(for: shape.convert(shape.bounds, to: fixture.window))]
+                    }
+                ])
+                if hit === footer || hit?.isDescendant(of: footer) == true { break }
+            }
+            let point = footer.convert(CGPoint(x: footer.bounds.midX, y: footer.bounds.midY), to: fixture.window)
+            let hit = fixture.window.hitTest(point, with: nil)
+            XCTAssertTrue(hit === footer || hit?.isDescendant(of: footer) == true)
+            capture(fixture, name: "portfolio-list-diagnostic-\(category.rawValue)-footer")
+            let attachment = XCTAttachment(data: try JSONSerialization.data(withJSONObject: observations, options: [.prettyPrinted, .sortedKeys]), uniformTypeIdentifier: "public.json")
+            attachment.name = "portfolio-list-diagnostic-\(category.rawValue)-native-geometry"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+    }
+
     private struct Fixture {
         let controller: ChainAssetListViewController
         let output: PortfolioListOutput
