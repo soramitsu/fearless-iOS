@@ -142,10 +142,10 @@ enum SendNetworkFixture {
     }
 }
 
-import UIKit
+@testable import fearless
 import SoraFoundation
 import SoraUI
-@testable import fearless
+import UIKit
 
 @MainActor
 final class SendPresentationTests: XCTestCase {
@@ -159,7 +159,7 @@ final class SendPresentationTests: XCTestCase {
         "id": "Kirim semua token dan izinkan penutupan akun di jaringan ini",
         "pt-PT": "Enviar todos os tokens e permitir o encerramento da conta nesta rede",
         "tr": "Bu ağdaki tüm tokenları gönder ve hesabın kapatılmasına izin ver",
-        "vi": "Gửi tất cả token và cho phép đóng tài khoản trên mạng này"
+        "vi": "Gửi tất cả token và cho phép đóng tài khoản trên mạng này",
     ]
 
     func testActualSendControlsAndMoneyLabelsAcrossLocalesAndTextSizes() async throws {
@@ -177,7 +177,8 @@ final class SendPresentationTests: XCTestCase {
                 assertFont(root.amountView.textField, .displayL, language)
                 assertFont(root.searchView.textField, .monoM, language)
                 for (label, view) in [("recipient", root.searchView as UIView), ("amount", root.amountView),
-                                      ("network", root.selectNetworkView), ("fee", root.feeView), ("tip", root.tipView)] {
+                                      ("network", root.selectNetworkView), ("fee", root.feeView), ("tip", root.tipView)]
+                {
                     await reveal(view, scroll: root.contentView.scrollView, window: f.window)
                     assertLabelsFit(view)
                     capture(f.controller, name: name + "-" + label)
@@ -227,7 +228,8 @@ final class SendPresentationTests: XCTestCase {
                 XCTAssertEqual(root.receiverView.valueTop.numberOfLines, 0, "Full recipient must wrap for review")
                 for (label, view) in [("network", root.networkView as UIView), ("sender", root.senderView),
                                       ("receiver", root.receiverView), ("amount", root.amountView),
-                                      ("fee", root.feeView), ("tip", root.tipView)] {
+                                      ("fee", root.feeView), ("tip", root.tipView)]
+                {
                     await reveal(view, scroll: root.contentView.scrollView, window: f.window)
                     assertLabelsFit(view)
                     capture(f.controller, name: name + "-" + label)
@@ -355,7 +357,7 @@ final class SendPresentationTests: XCTestCase {
                 "preferredMaxLayoutWidth": prompt.preferredMaxLayoutWidth,
                 "compression": prompt.contentCompressionResistancePriority(for: .vertical).rawValue,
                 "constraints": prompt.constraintsAffectingLayout(for: .vertical).map { $0.description },
-                "parentConstraints": prompt.superview?.constraints.map { $0.description } ?? []
+                "parentConstraints": prompt.superview?.constraints.map { $0.description } ?? [],
             ]
             let diagnosticAttachment = XCTAttachment(data: try JSONSerialization.data(withJSONObject: diagnostic, options: [.prettyPrinted, .sortedKeys]), uniformTypeIdentifier: "public.json")
             diagnosticAttachment.name = "recipient-prompt-constraints-\(language)"
@@ -366,6 +368,17 @@ final class SendPresentationTests: XCTestCase {
             paste.sendActions(for: .touchUpInside)
             XCTAssertEqual(f.output.paste, 1)
             capture(f.controller, name: "send-recipient-paste-\(language)-AX5")
+            f.window.frame.size.width = 568
+            await settle(f.window)
+            assertLabelsFit(root.searchView)
+            if #available(iOS 17.0, *) { f.window.traitOverrides.preferredContentSizeCategory = .large }
+            await settle(f.window)
+            assertFont(root.searchView.sendPlaceholderLabel, .bodyM, language)
+            assertLabelsFit(root.searchView)
+            f.window.frame.size.width = 320
+            if #available(iOS 17.0, *) { f.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+            await settle(f.window)
+            assertLabelsFit(root.searchView)
             f.controller.didReceive(viewModel: RecipientViewModel(address: recipient, icon: nil, isValid: true, canEditing: true))
             await settle(f.window)
             XCTAssertTrue(root.searchView.sendPlaceholderLabel.isHidden)
@@ -393,7 +406,7 @@ final class SendPresentationTests: XCTestCase {
         let info: [AnyHashable: Any] = [
             UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: keyboard),
             UIResponder.keyboardAnimationDurationUserInfoKey: 0,
-            UIResponder.keyboardAnimationCurveUserInfoKey: 0
+            UIResponder.keyboardAnimationCurveUserInfoKey: 0,
         ]
         NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil, userInfo: info)
         NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: info)
@@ -682,7 +695,7 @@ final class SendPresentationTests: XCTestCase {
         let rows = descendants(view).compactMap { $0 as? UILabel }.map { [
             "text": $0.text ?? "", "font": $0.font.fontName, "size": String(Double($0.font.pointSize)),
             "bounds": NSCoder.string(for: $0.bounds), "frame": NSCoder.string(for: $0.convert($0.bounds, to: view)),
-            "adjustsFontSizeToFitWidth": String($0.adjustsFontSizeToFitWidth), "minimumScaleFactor": String(Double($0.minimumScaleFactor))
+            "adjustsFontSizeToFitWidth": String($0.adjustsFontSizeToFitWidth), "minimumScaleFactor": String(Double($0.minimumScaleFactor)),
         ] }
         if let data = try? JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys]) {
             let metrics = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
