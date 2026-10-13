@@ -1370,3 +1370,5 @@ pertence à rede certa";
 "export.json.partial.title" = "Cópia de segurança incompleta";
 "export.json.partial.message" = "Não foi possível exportar estas contas:\n%@\nA sua carteira e as suas chaves não foram alteradas. Exportar os ficheiros disponíveis não conclui a cópia de segurança desta carteira.";
 "export.json.partial.action" = "Exportar ficheiros disponíveis";
+
+"pincode.save.failed" = "Não foi possível guardar o PIN. Introduza-o e confirme-o novamente para tentar de novo.";

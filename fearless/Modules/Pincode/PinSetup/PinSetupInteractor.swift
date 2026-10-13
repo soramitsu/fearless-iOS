@@ -8,6 +8,8 @@ class PinSetupInteractor {
         case waitingBiometrics
         case submitingPincode
         case submitedPincode
+        case saveFailed
+        case cancelled
     }
 
     weak var presenter: PinSetupInteractorOutputProtocol?
@@ -16,6 +18,9 @@ class PinSetupInteractor {
     private(set) var settingsManager: SettingsManagerProtocol
     private let biometryAuth: BiometryAuthProtocol
     private let locale: Locale
+    private var generation: UInt64 = 0
+    private(set) var pincode: String?
+    private(set) var state: PinSetupState = .waitingPincode
 
     init(
         secretManager: SecretStoreManagerProtocol,
@@ -29,84 +34,85 @@ class PinSetupInteractor {
         self.locale = locale
     }
 
-    private(set) var pincode: String?
-    private(set) var state: PinSetupState = .waitingPincode {
-        didSet(oldValue) {
-            if oldValue != state {
-                DispatchQueue.main.async {
-                    self.presenter?.didChangeState(to: self.state)
-                }
-            }
-        }
+    private func onMain(_ action: @escaping () -> Void) {
+        if Thread.isMainThread { action() } else { DispatchQueue.main.async(execute: action) }
     }
 
-    private func handleNoneAuthType() {
-        state = .submitingPincode
-        submitPincode()
+    private func changeState(to next: PinSetupState) {
+        state = next
+        presenter?.didChangeState(to: next)
     }
 
-    private func handleTouchId() {
-        state = .waitingBiometrics
-
-        presenter?.didStartWaitingBiometryDecision(type: .touchId) { [weak self] (result: Bool) -> Void in
-            self?.processResponseForBiometrics(result: result)
-        }
+    private func processBiometry(_ enabled: Bool, attempt: UInt64) {
+        guard generation == attempt, state == .waitingBiometrics else { return }
+        submitPincode(biometryEnabled: enabled, attempt: attempt)
     }
 
-    private func handleFaceId() {
-        state = .waitingBiometrics
-
-        let reason = R.string.localizable.askBiometryReason(preferredLanguages: locale.rLanguages)
-        biometryAuth
-            .authenticate(localizedReason: reason, completionQueue: .main) { [weak self] result in
-                self?.processResponseForBiometrics(result: result)
-            }
-    }
-
-    private func processResponseForBiometrics(result: Bool) {
-        guard state == .waitingBiometrics else { return }
-
-        settingsManager.biometryEnabled = result
-
-        state = .submitingPincode
-
-        submitPincode()
-    }
-
-    private func submitPincode() {
-        guard state == .submitingPincode, let currentPincode = pincode else { return }
-
+    private func submitPincode(biometryEnabled: Bool?, attempt: UInt64) {
+        guard generation == attempt, let currentPincode = pincode else { return }
+        changeState(to: .submitingPincode)
         secretManager.saveSecret(
             currentPincode,
             for: KeystoreTag.pincode.rawValue,
-            completionQueue: DispatchQueue.main
-        ) { [weak self] _ -> Void in
-            self?.completeSetup()
-        }
-    }
-
-    private func completeSetup() {
-        DispatchQueue.global(qos: .utility).async {
-            self.state = .submitedPincode
-            self.pincode = nil
-            self.presenter?.didSavePin()
+            completionQueue: .main
+        ) { [weak self, weak output = presenter] saved in
+            self?.onMain { [weak self] in
+                guard let self = self, self.generation == attempt, self.state == .submitingPincode,
+                      let output = output, self.presenter === output else { return }
+                self.pincode = nil
+                guard saved else {
+                    self.changeState(to: .saveFailed)
+                    return
+                }
+                // The preference must never claim a usable biometric PIN before storage acknowledges it.
+                if let biometryEnabled = biometryEnabled { self.settingsManager.biometryEnabled = biometryEnabled }
+                self.changeState(to: .submitedPincode)
+                output.didSavePin()
+            }
         }
     }
 }
 
 extension PinSetupInteractor: PinSetupInteractorInputProtocol {
     func process(pin: String) {
-        guard state == .waitingPincode else { return }
+        onMain { [weak self] in
+            guard let self = self, self.state == .waitingPincode || self.state == .saveFailed else { return }
+            self.generation &+= 1
+            let attempt = self.generation
+            self.pincode = pin
+            switch self.biometryAuth.availableBiometryType {
+            case .none:
+                self.submitPincode(biometryEnabled: nil, attempt: attempt)
+            case .touchId:
+                self.changeState(to: .waitingBiometrics)
+                self.presenter?.didStartWaitingBiometryDecision(type: .touchId) { [weak self, weak output = self.presenter] enabled in
+                    self?.onMain { [weak self] in
+                        guard let self = self, let output = output, self.presenter === output else { return }
+                        self.processBiometry(enabled, attempt: attempt)
+                    }
+                }
+            case .faceId:
+                self.changeState(to: .waitingBiometrics)
+                self.biometryAuth.authenticate(
+                    localizedReason: R.string.localizable.askBiometryReason(preferredLanguages: self.locale.rLanguages),
+                    completionQueue: .main
+                ) { [weak self, weak output = self.presenter] enabled in
+                    self?.onMain { [weak self] in
+                        guard let self = self, let output = output, self.presenter === output else { return }
+                        self.processBiometry(enabled, attempt: attempt)
+                    }
+                }
+            }
+        }
+    }
 
-        pincode = pin
-
-        switch biometryAuth.availableBiometryType {
-        case .none:
-            handleNoneAuthType()
-        case .touchId:
-            handleTouchId()
-        case .faceId:
-            handleFaceId()
+    func cancel() {
+        onMain { [weak self] in
+            guard let self = self else { return }
+            self.generation &+= 1
+            self.pincode = nil
+            self.changeState(to: .cancelled)
+            self.presenter = nil
         }
     }
 }

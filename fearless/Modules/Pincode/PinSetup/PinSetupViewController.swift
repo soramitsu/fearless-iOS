@@ -29,6 +29,7 @@ class PinSetupViewController: UIViewController, AdaptiveDesignable, NavigationDe
 
     private var cancelButton: UIButton?
     private let contentScrollView = UIScrollView()
+    private let saveErrorLabel = UILabel()
 
     @IBOutlet var topLabel: UILabel!
 
@@ -49,6 +50,13 @@ class PinSetupViewController: UIViewController, AdaptiveDesignable, NavigationDe
         setupAccessibilityIdentifiers()
 
         presenter.didLoad(view: self)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if mode == .create, isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true {
+            presenter.cancel()
+        }
     }
 
     override func viewSafeAreaInsetsDidChange() {
@@ -121,6 +129,7 @@ class PinSetupViewController: UIViewController, AdaptiveDesignable, NavigationDe
             for: .normal
         )
 
+        saveErrorLabel.text = R.string.localizable.pincodeSaveFailed(preferredLanguages: locale.rLanguages)
         topLabel.text = localizableTopTitle.value(for: locale)
 
         updateTitleLabelState()
@@ -145,7 +154,12 @@ class PinSetupViewController: UIViewController, AdaptiveDesignable, NavigationDe
         content.axis = .vertical
         content.spacing = 16
         content.translatesAutoresizingMaskIntoConstraints = false
-        for element in [topLabel, titleLabel, pinView].compactMap({ $0 }) {
+        saveErrorLabel.numberOfLines = 0
+        saveErrorLabel.textAlignment = .center
+        saveErrorLabel.textColor = R.color.colorWhite()
+        saveErrorLabel.accessibilityIdentifier = "PinSaveFailure"
+        saveErrorLabel.isHidden = true
+        for element in [topLabel, titleLabel, saveErrorLabel, pinView].compactMap({ $0 }) {
             element.removeFromSuperview()
             element.setContentCompressionResistancePriority(.required, for: .vertical)
             content.addArrangedSubview(element)
@@ -182,6 +196,7 @@ class PinSetupViewController: UIViewController, AdaptiveDesignable, NavigationDe
         let locale = localizationManager?.selectedLocale ?? Locale.current
         topLabel.font = .fw(.titleM, locale: locale, compatibleWith: traitCollection)
         titleLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
+        saveErrorLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
         cancelButton?.titleLabel?.font = .fw(.labelL, locale: locale, compatibleWith: traitCollection)
         let weight: UIFont.Weight = traitCollection.legibilityWeight == .bold ? .semibold : .regular
         let digits = UIFontMetrics(forTextStyle: .title2).scaledFont(
@@ -213,6 +228,15 @@ class PinSetupViewController: UIViewController, AdaptiveDesignable, NavigationDe
 }
 
 extension PinSetupViewController: PinSetupViewProtocol {
+    func didFailSavingPin() {
+        pinView.resetCreationState(animated: false)
+        updateTitleLabelState()
+        saveErrorLabel.isHidden = false
+        view.layoutIfNeeded()
+        contentScrollView.scrollRectToVisible(saveErrorLabel.convert(saveErrorLabel.bounds, to: contentScrollView), animated: false)
+        UIAccessibility.post(notification: .announcement, argument: saveErrorLabel.text)
+    }
+
     func didRequestBiometryUsage(biometryType: AvailableBiometryType, completionBlock: @escaping (Bool) -> Void) {
         var title: String?
         var message: String?

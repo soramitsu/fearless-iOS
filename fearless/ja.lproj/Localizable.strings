@@ -1430,3 +1430,5 @@
 "export.json.partial.title" = "バックアップが未完了です";
 "export.json.partial.message" = "次のアカウントをエクスポートできませんでした：\n%@\nウォレットと鍵は変更されていません。利用可能なファイルをエクスポートしても、このウォレットのバックアップは完了しません。";
 "export.json.partial.action" = "利用可能なファイルをエクスポート";
+
+"pincode.save.failed" = "PINを保存できませんでした。もう一度入力し、確認してください。";
