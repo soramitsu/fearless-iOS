@@ -190,34 +190,6 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
         updateTextLayout()
     }
 
-    private func updateTextLayout() {
-        if FWAppearance.portfolioListRestyled {
-            chainNameLabel.font = .fw(.labelM, compatibleWith: traitCollection)
-            balanceView.keyLabel.font = .fw(.titleS, compatibleWith: traitCollection)
-            balanceView.valueLabel.font = .fw(.numberL, compatibleWith: traitCollection)
-            transferableLabel.font = .fw(.bodyS, compatibleWith: traitCollection)
-            priceView.keyLabel.font = .fw(.numberS, compatibleWith: traitCollection)
-            priceView.valueLabel.font = .fw(.numberM, compatibleWith: traitCollection)
-            updateAccessibleColumns()
-        }
-        let axis: NSLayoutConstraint.Axis = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
-            ? .vertical : .horizontal
-        balanceView.axis = axis
-        priceView.axis = axis
-        [
-            chainNameLabel,
-            balanceView.keyLabel,
-            balanceView.valueLabel,
-            transferableLabel,
-            priceView.keyLabel,
-            priceView.valueLabel
-        ].forEach {
-            $0.numberOfLines = 0
-            $0.lineBreakMode = .byCharWrapping
-            $0.setContentCompressionResistancePriority(.required, for: .vertical)
-        }
-    }
-
     // MARK: - Private methods
 
     private func configure() {
@@ -445,6 +417,34 @@ extension ChainAccountBalanceTableCell {
 }
 
 private extension ChainAccountBalanceTableCell {
+    func updateTextLayout() {
+        if FWAppearance.portfolioListRestyled {
+            chainNameLabel.font = .fw(.labelM, compatibleWith: traitCollection)
+            balanceView.keyLabel.font = .fw(.titleS, compatibleWith: traitCollection)
+            balanceView.valueLabel.font = .fw(.numberL, compatibleWith: traitCollection)
+            transferableLabel.font = .fw(.bodyS, compatibleWith: traitCollection)
+            priceView.keyLabel.font = .fw(.numberS, compatibleWith: traitCollection)
+            priceView.valueLabel.font = .fw(.numberM, compatibleWith: traitCollection)
+            updateAccessibleColumns()
+        }
+        let axis: NSLayoutConstraint.Axis = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+            ? .vertical : .horizontal
+        balanceView.axis = axis
+        priceView.axis = axis
+        [
+            chainNameLabel,
+            balanceView.keyLabel,
+            balanceView.valueLabel,
+            transferableLabel,
+            priceView.keyLabel,
+            priceView.valueLabel
+        ].forEach {
+            $0.numberOfLines = 0
+            $0.lineBreakMode = .byCharWrapping
+            $0.setContentCompressionResistancePriority(.required, for: .vertical)
+        }
+    }
+
     func updateAccessibleColumns() {
         let stacked = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
         cloudView.snp.updateConstraints { $0.leading.equalToSuperview().offset(cloudViewEdgeInsets.left) }
@@ -473,5 +473,4 @@ private extension ChainAccountBalanceTableCell {
         priceView.valueLabel.textAlignment = stacked ? .left : .right
         transferableLabel.textAlignment = stacked ? .left : .right
     }
-
 }
