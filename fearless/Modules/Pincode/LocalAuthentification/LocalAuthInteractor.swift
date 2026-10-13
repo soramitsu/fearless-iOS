@@ -98,6 +98,7 @@ extension LocalAuthInteractor: LocalAuthInteractorInputProtocol {
             guard let self = self else { return }
             if self.presenter !== output {
                 self.generation &+= 1
+                self.biometryAuth.cancelAuthentication()
                 self.pincode = nil
                 self.state = .waitingPincode
                 self.presenter = output
@@ -115,6 +116,7 @@ extension LocalAuthInteractor: LocalAuthInteractorInputProtocol {
             guard let self = self, self.presenter != nil,
                   self.state == .waitingPincode || self.state == .checkingBiometry else { return }
             self.generation &+= 1
+            self.biometryAuth.cancelAuthentication()
             let attempt = self.generation
             self.pincode = pin
             self.changeState(to: .checkingPincode)
@@ -134,6 +136,7 @@ extension LocalAuthInteractor: LocalAuthInteractorInputProtocol {
         onMain { [weak self] in
             guard let self = self else { return }
             self.generation &+= 1
+            self.biometryAuth.cancelAuthentication()
             self.pincode = nil
             self.presenter = nil
             self.state = .waitingPincode
