@@ -6,6 +6,8 @@ import SoraKeystore
 import RobinHood
 import SoraFoundation
 import Cuckoo
+import IrohaCrypto
+import SSFModels
 
 class AccountExportPasswordTests: XCTestCase {
     func testSuccessfullExport() throws {
@@ -115,6 +117,145 @@ class AccountExportPasswordTests: XCTestCase {
         // then
 
         wait(for: [expectation], timeout: 15)
+    }
+}
+
+/// Drives the real export interactor. All bytes are disposable public test material.
+final class AccountExportBatchTests: XCTestCase {
+    private enum FixtureError: Error { case unavailable }
+
+    private final class Exporter: KeystoreExportWrapperProtocol {
+        var requests: [String] = []
+        var result: (Int) throws -> Data = { index in Data("{\"publicFixture\":\(index)}".utf8) }
+        func export(
+            chainAccount _: ChainAccountResponse, password _: String?, address: String,
+            metaId _: String, accountId _: AccountId?, genesisHash _: String?
+        ) throws -> Data {
+            requests.append(address)
+            return try result(requests.count - 1)
+        }
+    }
+
+    private final class Output: AccountExportPasswordInteractorOutputProtocol {
+        let completion: XCTestExpectation
+        var exports: [[RestoreJson]] = []
+        var errors: [Error] = []
+        init(_ completion: XCTestExpectation) { self.completion = completion }
+        func didExport(jsons: [RestoreJson]) {
+            XCTAssertTrue(Thread.isMainThread)
+            exports.append(jsons)
+            completion.fulfill()
+        }
+
+        func didReceive(error: Error) {
+            XCTAssertTrue(Thread.isMainThread)
+            errors.append(error)
+            completion.fulfill()
+        }
+    }
+
+    private struct Fixture {
+        let interactor: AccountExportPasswordInteractor
+        let wallet: MetaAccountModel
+        let accounts: [ChainAccountInfo]
+        let output: Output
+        let urls: [URL]
+    }
+
+    private func fixture(exporter: KeystoreExportWrapperProtocol, count: Int = 2) throws -> Fixture {
+        let facade = UserDataStorageTestFacade()
+        let wallet = AccountGenerator.generateMetaAccount()
+        let accounts = (0 ..< count).map { index -> ChainAccountInfo in
+            let chain = ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: UInt16(index))
+            let account = ChainAccountResponse(
+                chainId: chain.chainId, accountId: wallet.substrateAccountId!, publicKey: wallet.substratePublicKey!,
+                name: "Public export fixture", cryptoType: .sr25519, addressPrefix: chain.addressPrefix,
+                isEthereumBased: false, isChainAccount: false, walletId: wallet.metaId
+            )
+            return ChainAccountInfo(chain: chain, account: account)
+        }
+        let urls = try accounts.map { info in
+            URL(fileURLWithPath: NSTemporaryDirectory())
+                .appendingPathComponent(try AddressFactory.address(for: info.account.accountId, chain: info.chain) + ".json")
+        }
+        let interactor = AccountExportPasswordInteractor(
+            exportJsonWrapper: exporter,
+            accountRepository: AnyDataProviderRepository(AccountRepositoryFactory.createRepository(for: facade)),
+            operationManager: OperationManager(operationQueue: OperationQueue()),
+            extrinsicOperationFactory: nil,
+            chainRepository: AnyDataProviderRepository(ChainRepositoryFactory().createRepository(
+                sortDescriptors: [NSSortDescriptor.chainsByAddressPrefix]
+            ))
+        )
+        let output = Output(expectation(description: "batch outcome"))
+        interactor.presenter = output
+        return Fixture(interactor: interactor, wallet: wallet, accounts: accounts, output: output, urls: urls)
+    }
+
+    private func perform(_ fixture: Fixture, accounts: [ChainAccountInfo]? = nil) async {
+        fixture.interactor.exportWallet(wallet: fixture.wallet, accounts: accounts ?? fixture.accounts, password: "public-export-password")
+        await fulfillment(of: [fixture.output.completion], timeout: 5)
+    }
+
+    private func clean(_ fixture: Fixture) {
+        for url in fixture.urls { try? FileManager.default.removeItem(at: url) }
+    }
+
+    func testBulkExportReportsMissingKeyInsteadOfSilentlyReturningPartialBackup() async throws {
+        let exporter = Exporter()
+        exporter.result = { index in
+            if index == 1 { throw FixtureError.unavailable }
+            return Data("{\"publicFixture\":0}".utf8)
+        }
+        let f = try fixture(exporter: exporter)
+        defer { clean(f) }
+        await perform(f)
+        XCTAssertTrue(f.output.exports.isEmpty, "A partial batch must not report ordinary complete-export success")
+        XCTAssertEqual(f.output.errors.count, 1, "The unavailable account must be surfaced")
+    }
+
+    func testBulkExportRejectsInvalidUTF8InsteadOfSilentlyDroppingAccount() async throws {
+        let exporter = Exporter()
+        exporter.result = { _ in Data([0xFF]) }
+        let f = try fixture(exporter: exporter)
+        defer { clean(f) }
+        await perform(f)
+        XCTAssertTrue(f.output.exports.isEmpty)
+        XCTAssertEqual(f.output.errors.count, 1)
+    }
+
+    func testBulkExportReportsFileWriteFailureInsteadOfEmptySuccess() async throws {
+        let f = try fixture(exporter: Exporter(), count: 1)
+        let directory = try XCTUnwrap(f.urls.first)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { clean(f) }
+        await perform(f)
+        XCTAssertTrue(f.output.exports.isEmpty)
+        XCTAssertEqual(f.output.errors.count, 1)
+    }
+
+    func testBulkExportRejectsEmptyRequestedAccountSet() async throws {
+        let f = try fixture(exporter: Exporter())
+        defer { clean(f) }
+        await perform(f, accounts: [])
+        XCTAssertTrue(f.output.exports.isEmpty)
+        XCTAssertEqual(f.output.errors.count, 1)
+    }
+
+    func testCompleteBulkExportReturnsEveryWrittenFileInRequestedOrder() async throws {
+        let f = try fixture(exporter: Exporter())
+        defer { clean(f) }
+        await perform(f)
+        XCTAssertTrue(f.output.errors.isEmpty)
+        let jsons = try XCTUnwrap(f.output.exports.first)
+        XCTAssertEqual(jsons.count, f.accounts.count)
+        XCTAssertEqual(jsons.map(\.fileURL), f.urls)
+        for (index, json) in jsons.enumerated() {
+            XCTAssertEqual(json.chain.chainId, f.accounts[index].chain.chainId)
+            XCTAssertEqual(json.data, "{\"publicFixture\":\(index)}")
+            XCTAssertEqual(try String(contentsOf: XCTUnwrap(json.fileURL), encoding: .utf8), json.data)
+        }
     }
 }
 
