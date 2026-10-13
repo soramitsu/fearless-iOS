@@ -1381,9 +1381,7 @@ final class BackupMarkerDurabilityTests: XCTestCase {
 
     private func failSettingsSave(_ f: Fixture) async {
         await waitUntil { f.storage.count == 1 }
-        f.storage.finish(0)
-        await waitUntil { f.storage.count == 2 }
-        f.storage.finish(1, failure: true)
+        f.storage.finish(0, failure: true)
         await settle(f.queue)
     }
 
@@ -1404,13 +1402,13 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         XCTAssertFalse(stored.hasBackup)
         interactor.confirm(words: mnemonic.allWords())
         interactor.confirm(words: mnemonic.allWords())
-        await succeedSettingsSave(f, startingAt: 2)
+        await succeedSettingsSave(f, startingAt: 1)
         XCTAssertEqual(output.completed, 1)
         XCTAssertEqual(f.events.wallets.count, 1)
         let retried = try await reopened(f)
         XCTAssertTrue(retried.hasBackup)
         interactor.confirm(words: mnemonic.allWords())
-        XCTAssertEqual(f.storage.count, 4)
+        XCTAssertEqual(f.storage.count, 2)
     }
 
     func testJsonDoesNotPublishBeforeFailedMarkerSave() async throws {
@@ -1427,7 +1425,7 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         XCTAssertEqual(results.count, 1)
         if case .success = results.first { XCTFail("Failure must remain retryable") }
         interactor.walletDidBackuped { results.append($0) }
-        await succeedSettingsSave(f, startingAt: 2)
+        await succeedSettingsSave(f, startingAt: 1)
         XCTAssertEqual(results.count, 2)
         XCTAssertEqual(f.events.wallets.count, 1)
         let retried = try await reopened(f)
@@ -1439,7 +1437,7 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         let output = Output()
         let interactor = ExportSeedInteractor(
             seedReader: VerifiedSeedExportReader(keystore: InMemoryKeychain()),
-            accountRepository: AnyDataProviderRepository(AccountRepositoryFactory(storageFacade: f.facade).createMetaAccountRepository(for: nil, sortDescriptors: [])),
+            backupMarker: f.settings,
             operationManager: OperationManager(operationQueue: f.queue),
             chainRepository: AnyDataProviderRepository(SubstrateStorageTestFacade().createRepository(filter: nil, sortDescriptors: [], mapper: AnyCoreDataMapper(ChainModelMapper()))),
             eventCenter: f.events
@@ -1472,8 +1470,6 @@ final class BackupMarkerDurabilityTests: XCTestCase {
     private func succeedSettingsSave(_ f: Fixture, startingAt index: Int) async {
         await waitUntil { f.storage.count == index + 1 }
         f.storage.finish(index)
-        await waitUntil { f.storage.count == index + 2 }
-        f.storage.finish(index + 1)
         await settle(f.queue)
     }
 
@@ -1501,6 +1497,10 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         func presentExportActionsFlow(from _: ControllerBackedProtocol?, items _: [JsonExportAction], callback: @escaping ModalPickerSelectionCallback) { selection = callback }
         func share(sources _: [Any], from _: ControllerBackedProtocol?, with handler: SharingCompletionHandler?) { if let handler { shares.append(handler) } }
         func share(source _: UIActivityItemSource, from _: ControllerBackedProtocol?, with handler: SharingCompletionHandler?) { if let handler { shares.append(handler) } }
+        func presentBackupStatusFailure(from view: ExportGenericViewProtocol?, locale: Locale, retry: @escaping () -> Void) {
+            sheets.append(SheetAlertPresentableViewModel(title: "", message: nil, actions: [SheetAlertPresentableAction(title: R.string.localizable.commonRetry(preferredLanguages: locale.rLanguages), handler: retry)], closeAction: nil))
+            if renderSheets { view?.showBackupStatusFailure(retry: retry) }
+        }
         func present(viewModel: SheetAlertPresentableViewModel, from view: ControllerBackedProtocol?) {
             sheets.append(viewModel)
             if renderSheets { SheetPresenter().present(viewModel: viewModel, from: view) }
@@ -1705,7 +1705,7 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         window.rootViewController = navigation
         window.makeKeyAndVisible()
         navigation.pushViewController(controller, animated: false)
-        try? await Task.sleep(nanoseconds: 150_000_000)
+        try? await Task.sleep(nanoseconds: 550_000_000)
         window.layoutIfNeeded()
         return (window, navigation)
     }
@@ -1767,8 +1767,8 @@ final class BackupMarkerDurabilityTests: XCTestCase {
                 f.backup.completions[0](.failure(Failure.storage))
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 window.layoutIfNeeded()
-                XCTAssertTrue(controller.presentedViewController is SheetAletViewController)
-                let retry = try XCTUnwrap(f.wireframe.sheets.last?.actions.first?.button)
+                XCTAssertNil(controller.presentedViewController)
+                let retry = try XCTUnwrap(descendants(controller.view).first { $0.accessibilityIdentifier == "BackupStatusRetry" } as? UIControl)
                 capture(window, name: "backup-marker-failure-\(json ? "json" : "seed")-\(locale)")
                 await activate(retry, in: window)
                 XCTAssertEqual(f.backup.completions.count, 2)
@@ -1789,7 +1789,7 @@ final class BackupMarkerDurabilityTests: XCTestCase {
             try share(f, json: json)
             XCTAssertEqual(f.backup.completions.count, 1)
             navigation.popViewController(animated: false)
-            await Task.yield()
+            try? await Task.sleep(nanoseconds: 100_000_000)
             f.backup.completions[0](.failure(Failure.storage))
             f.wireframe.shares[0](true)
             XCTAssertTrue(f.wireframe.sheets.isEmpty)
