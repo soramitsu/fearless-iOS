@@ -218,32 +218,6 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
         }
     }
 
-    private func updateAccessibleColumns() {
-        let stacked = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
-        cloudView.snp.updateConstraints { $0.leading.equalToSuperview().offset(cloudViewEdgeInsets.left) }
-        assetIconImageView.snp.remakeConstraints { make in
-            make.leading.equalToSuperview().inset(UIConstants.horizontalInset)
-            make.size.equalTo(stacked ? 28 : LayoutConstants.iconSize)
-            if stacked { make.top.equalToSuperview().inset(UIConstants.defaultOffset) }
-            else { make.centerY.equalToSuperview() }
-        }
-        separatorView.isHidden = stacked
-        contentStackView.snp.remakeConstraints { make in
-            make.trailing.equalToSuperview().inset(UIConstants.horizontalInset)
-            make.bottom.equalToSuperview().inset(UIConstants.defaultOffset)
-            if stacked {
-                make.leading.equalToSuperview().inset(UIConstants.horizontalInset)
-                make.top.equalTo(assetIconImageView.snp.bottom).offset(UIConstants.defaultOffset)
-            } else {
-                make.leading.equalTo(separatorView.snp.trailing).offset(UIConstants.defaultOffset)
-                make.top.equalToSuperview().inset(UIConstants.defaultOffset)
-            }
-        }
-        balanceView.valueLabel.textAlignment = stacked ? .left : .right
-        priceView.valueLabel.textAlignment = stacked ? .left : .right
-        transferableLabel.textAlignment = stacked ? .left : .right
-    }
-
     // MARK: - Private methods
 
     private func configure() {
@@ -468,4 +442,36 @@ extension ChainAccountBalanceTableCell {
             )
         ]
     }
+}
+
+private extension ChainAccountBalanceTableCell {
+    func updateAccessibleColumns() {
+        let stacked = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        cloudView.snp.updateConstraints { $0.leading.equalToSuperview().offset(cloudViewEdgeInsets.left) }
+        assetIconImageView.snp.remakeConstraints { make in
+            make.leading.equalToSuperview().inset(UIConstants.horizontalInset)
+            make.size.equalTo(stacked ? 28 : LayoutConstants.iconSize)
+            if stacked {
+                make.top.equalToSuperview().inset(UIConstants.defaultOffset)
+            } else {
+                make.centerY.equalToSuperview()
+            }
+        }
+        separatorView.isHidden = stacked
+        contentStackView.snp.remakeConstraints { make in
+            make.trailing.equalToSuperview().inset(UIConstants.horizontalInset)
+            make.bottom.equalToSuperview().inset(UIConstants.defaultOffset)
+            if stacked {
+                make.leading.equalToSuperview().inset(UIConstants.horizontalInset)
+                make.top.equalTo(assetIconImageView.snp.bottom).offset(UIConstants.defaultOffset)
+            } else {
+                make.leading.equalTo(separatorView.snp.trailing).offset(UIConstants.defaultOffset)
+                make.top.equalToSuperview().inset(UIConstants.defaultOffset)
+            }
+        }
+        balanceView.valueLabel.textAlignment = stacked ? .left : .right
+        priceView.valueLabel.textAlignment = stacked ? .left : .right
+        transferableLabel.textAlignment = stacked ? .left : .right
+    }
+
 }
