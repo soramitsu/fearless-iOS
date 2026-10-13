@@ -1622,6 +1622,57 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
         XCTAssertTrue(f.view.images.isEmpty)
     }
 
+    func testActualGeneratedRequestQRDecodesExactPublicPayload() async throws {
+        let service = QRServiceDefault()
+        let f = try fixture(qrService: service)
+        let initial = expectation(description: "real provider produced initial QR")
+        f.view.onImage = { _ in initial.fulfill() }
+        f.presenter.didLoad(view: f.view)
+        await fulfillment(of: [initial], timeout: 3)
+        let replacement = expectation(description: "real provider produced Request QR")
+        f.view.onImage = { _ in replacement.fulfill() }
+        f.presenter.updateAmount(Decimal(string: "42.125")!)
+        await fulfillment(of: [replacement], timeout: 3)
+        let image = try XCTUnwrap(f.view.currentImage)
+        let attachment = XCTAttachment(image: image)
+        attachment.name = "receive-actual-provider-public-request-42.125"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        guard case let .qrInfo(.sora(info)) = try service.extractQrCode(from: image) else {
+            return XCTFail("Actual generated Request QR must decode as Sora")
+        }
+        XCTAssertEqual(info.amount, "42.125")
+        XCTAssertEqual(info.assetId, "fixture-xor")
+        XCTAssertEqual(info.username, "Public QR fixture")
+        XCTAssertEqual(info.rawPublicKey, Data(repeating: 0x22, count: 32))
+        XCTAssertEqual(info.address, f.view.models.last?.address)
+        f.presenter.share(qrImage: image)
+        XCTAssertTrue(f.router.shares.first?.first as? UIImage === image)
+        XCTAssertEqual(f.router.shares.first?.last as? String, info.address)
+        f.presenter.close()
+    }
+
+    func testActualControllerClearsImageAndDisablesShareUntilReplacement() throws {
+        let output = ReceivePresentationOutput()
+        let controller = ReceiveAndRequestAssetViewController(output: output, localizationManager: try XCTUnwrap(LocalizationManager(localization: "en")))
+        controller.loadViewIfNeeded()
+        let old = UIImage()
+        controller.didReceive(image: old)
+        XCTAssertTrue(controller.rootView.shareButton.isEnabled)
+        controller.didStartQRGeneration()
+        XCTAssertNil(controller.rootView.qrView.qrImageView.image)
+        XCTAssertEqual(controller.rootView.qrView.alpha, 0)
+        XCTAssertFalse(controller.rootView.shareButton.isEnabled)
+        controller.rootView.shareButton.sendActions(for: .touchUpInside)
+        XCTAssertTrue(output.images.isEmpty)
+        let current = UIImage()
+        controller.didReceive(image: current)
+        XCTAssertEqual(controller.rootView.qrView.alpha, 1)
+        XCTAssertTrue(controller.rootView.shareButton.isEnabled)
+        controller.rootView.shareButton.sendActions(for: .touchUpInside)
+        XCTAssertTrue(output.images.last === current)
+    }
+
     private struct Fixture {
         let presenter: ReceiveAndRequestAssetPresenter
         let qr: ReceiveControlledQRService
@@ -1630,7 +1681,7 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
         let asset: ChainAsset
     }
 
-    private func fixture() throws -> Fixture {
+    private func fixture(qrService: QRService? = nil) throws -> Fixture {
         let asset = AssetModel(id: "fixture-xor", name: "Public XOR", symbol: "XOR", precision: 18, currencyId: "fixture-xor", isUtility: true, isNative: true)
         let chain = ChainModel(rank: nil, disabled: false, chainId: String(repeating: "12", count: 32), parentId: nil, paraId: nil, name: "Sora Test", assets: [asset], xcm: nil, nodes: [], addressPrefix: 69, types: nil, icon: nil, options: nil, externalApi: nil, selectedNode: nil, customNodes: nil, iosMinAppVersion: nil, identityChain: nil)
         let wallet = MetaAccountModel(metaId: "public-receive-fixture", name: "Public QR fixture", substrateAccountId: Data(repeating: 0x22, count: 32), substrateCryptoType: 0, substratePublicKey: Data(repeating: 0x22, count: 32), ethereumAddress: Data(repeating: 0x33, count: 20), ethereumPublicKey: Data(repeating: 0x33, count: 33), chainAccounts: [], assetKeysOrder: nil, canExportEthereumMnemonic: false, unusedChainIds: nil, selectedCurrency: Currency.defaultCurrency(), networkManagmentFilter: nil, assetsVisibility: [], hasBackup: true, favouriteChainIds: [])
@@ -1638,7 +1689,7 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
         let view = ReceiveQRViewSpy()
         let router = ReceiveQRRouterSpy()
         let chainAsset = ChainAsset(chain: chain, asset: asset)
-        let presenter = ReceiveAndRequestAssetPresenter(wallet: wallet, chainAsset: chainAsset, qrService: qr, sharingFactory: AccountShareFactory(), interactor: ReceiveQRInteractorStub(), router: router, localizationManager: try XCTUnwrap(LocalizationManager(localization: "en")))
+        let presenter = ReceiveAndRequestAssetPresenter(wallet: wallet, chainAsset: chainAsset, qrService: qrService ?? qr, sharingFactory: AccountShareFactory(), interactor: ReceiveQRInteractorStub(), router: router, localizationManager: try XCTUnwrap(LocalizationManager(localization: "en")))
         return Fixture(presenter: presenter, qr: qr, view: view, router: router, asset: chainAsset)
     }
 }
@@ -1683,6 +1734,7 @@ private final class ReceiveQRViewSpy: ReceiveAndRequestAssetViewInput {
     var isSetup: Bool { true }
     var images: [UIImage] = []
     var currentImage: UIImage?
+    func didStartQRGeneration() { currentImage = nil }
     var models: [ReceiveAssetViewModel] = []
     var onImage: ((UIImage) -> Void)?
     func didReceive(viewModel: ReceiveAssetViewModel) { models.append(viewModel) }

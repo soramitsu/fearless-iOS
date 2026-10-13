@@ -5,6 +5,7 @@ import SSFUtils
 import SSFQRService
 
 protocol ReceiveAndRequestAssetViewInput: ControllerBackedProtocol {
+    func didStartQRGeneration()
     func didReceive(viewModel: ReceiveAssetViewModel)
     func didReceive(image: UIImage)
     func didReceive(assetBalanceViewModel: AssetBalanceViewModelProtocol?)
@@ -32,6 +33,9 @@ final class ReceiveAndRequestAssetPresenter {
     private let sharingFactory: AccountShareFactoryProtocol
 
     private var qrOperation: Task<UIImage?, Error>?
+    private var qrGeneration = UUID()
+    private var currentQRImage: UIImage?
+    private var isClosed = false
     private var inputResult: AmountInputResult?
     private var accountInfos: [ChainAssetKey: AccountInfo?] = [:]
 
@@ -133,59 +137,74 @@ final class ReceiveAndRequestAssetPresenter {
 
     private func generateQR() {
         cancelQRGeneration()
+        guard !isClosed else { return }
+        view?.didStartQRGeneration()
 
-        qrOperation = Task {
+        // Freeze the account, asset and amount before asynchronous work begins.
+        let qrType: QRType
+        do {
+            qrType = try makeQRType()
+        } catch {
+            processOperation(result: .failure(error))
+            return
+        }
+        let generation = qrGeneration
+        let service = qrService
+        qrOperation = Task { [weak self] in
+            let result: Result<UIImage, Error>
             do {
-                guard let address = address else {
-                    throw ChainAccountFetchingError.accountNotExists
-                }
-                var qrType: QRType = .address(address)
-                if chainAsset.chain.isSora {
-                    guard let account = wallet.fetch(for: chainAsset.chain.accountRequest()) else {
-                        throw ChainAccountFetchingError.accountNotExists
-                    }
-                    let balance = getBalance()
-                    var inputAmount = inputResult?.absoluteValue(from: balance).stringWithPointSeparator
-                    if
-                        chainAsset.asset.currencyId == BokoloConstants.bokoloCashAssetCurrencyId,
-                        var input = inputResult?.absoluteValue(from: balance) {
-                        var drounded = Decimal()
-                        NSDecimalRound(&drounded, &input, 2, .plain)
-                        inputAmount = input.stringWithPointSeparator
-                    }
-                    let addressInfo = SoraQRInfo(
-                        prefix: SubstrateQRConstants.prefix,
-                        address: address,
-                        rawPublicKey: account.publicKey,
-                        username: wallet.name,
-                        assetId: chainAsset.asset.currencyId ?? "",
-                        amount: inputAmount
-                    )
-                    qrType = .addressInfo(addressInfo)
-                }
-
-                let image = try await qrService.generate(with: qrType, qrSize: Constants.qrSize)
-                await MainActor.run {
-                    processOperation(result: .success(image))
-                }
-                return image
+                try Task.checkCancellation()
+                result = .success(try await service.generate(with: qrType, qrSize: Constants.qrSize))
             } catch {
-                await MainActor.run {
-                    processOperation(result: .failure(error))
-                }
-                return nil
+                result = .failure(error)
             }
+            await MainActor.run { [weak self] in
+                guard !Task.isCancelled, let self, self.qrGeneration == generation, !self.isClosed else {
+                    return
+                }
+                self.qrOperation = nil
+                self.processOperation(result: result)
+            }
+            return try? result.get()
         }
     }
 
+    private func makeQRType() throws -> QRType {
+        guard let address else { throw ChainAccountFetchingError.accountNotExists }
+        guard chainAsset.chain.isSora else { return .address(address) }
+        guard let account = wallet.fetch(for: chainAsset.chain.accountRequest()) else {
+            throw ChainAccountFetchingError.accountNotExists
+        }
+        let balance = getBalance()
+        var inputAmount = inputResult?.absoluteValue(from: balance).stringWithPointSeparator
+        if
+            chainAsset.asset.currencyId == BokoloConstants.bokoloCashAssetCurrencyId,
+            var input = inputResult?.absoluteValue(from: balance) {
+            var drounded = Decimal()
+            NSDecimalRound(&drounded, &input, 2, .plain)
+            inputAmount = input.stringWithPointSeparator
+        }
+        return .addressInfo(SoraQRInfo(
+            prefix: SubstrateQRConstants.prefix,
+            address: address,
+            rawPublicKey: account.publicKey,
+            username: wallet.name,
+            assetId: chainAsset.asset.currencyId ?? "",
+            amount: inputAmount
+        ))
+    }
+
     private func cancelQRGeneration() {
+        qrGeneration = UUID()
         qrOperation?.cancel()
         qrOperation = nil
+        currentQRImage = nil
     }
 
     private func processOperation(result: Result<UIImage, Error>) {
         switch result {
         case let .success(image):
+            currentQRImage = image
             view?.didReceive(image: image)
         case let .failure(error):
             router.present(error: error, from: view, locale: selectedLocale)
@@ -207,6 +226,7 @@ extension ReceiveAndRequestAssetPresenter: ReceiveAndRequestAssetViewOutput {
     }
 
     func didLoad(view: ReceiveAndRequestAssetViewInput) {
+        isClosed = false
         self.view = view
         interactor.setup(with: self)
 
@@ -221,6 +241,7 @@ extension ReceiveAndRequestAssetPresenter: ReceiveAndRequestAssetViewOutput {
     }
 
     func share(qrImage: UIImage) {
+        guard !isClosed, currentQRImage === qrImage else { return }
         guard let address = address else {
             assertionFailure()
             return
@@ -238,6 +259,9 @@ extension ReceiveAndRequestAssetPresenter: ReceiveAndRequestAssetViewOutput {
     }
 
     func close() {
+        isClosed = true
+        cancelQRGeneration()
+        view?.didStartQRGeneration()
         router.dismiss(view: view)
     }
 

@@ -95,6 +95,12 @@ final class ReceiveAndRequestAssetViewController: UIViewController, ViewHolder, 
 // MARK: - ReceiveAndRequestAssetViewInput
 
 extension ReceiveAndRequestAssetViewController: ReceiveAndRequestAssetViewInput {
+    func didStartQRGeneration() {
+        rootView.qrView.qrImageView.image = nil
+        rootView.qrView.alpha = 0
+        rootView.shareButton.set(enabled: false)
+    }
+
     func didReceive(assetBalanceViewModel: AssetBalanceViewModelProtocol?) {
         rootView.bind(assetViewModel: assetBalanceViewModel)
     }
@@ -105,6 +111,8 @@ extension ReceiveAndRequestAssetViewController: ReceiveAndRequestAssetViewInput 
 
     func didReceive(image: UIImage) {
         rootView.qrView.qrImageView.image = image
+        rootView.qrView.alpha = 1
+        rootView.shareButton.set(enabled: true)
     }
 
     func didReceive(amountInputViewModel: IAmountInputViewModel?) {
