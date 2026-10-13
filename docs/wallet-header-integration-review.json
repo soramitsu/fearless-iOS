@@ -1,0 +1,68 @@
+{
+  "recordedAt": "2026-10-13T02:31:12.876857+00:00",
+  "status": "Scoped header checkpoint reviewed and integrated; overall readiness goal remains active.",
+  "mergeCommit": "28b04714bdedd6c2bef7a09ee2ed67ddc2c9480b",
+  "sourceCommit": "22dc804c8c295243f0d267426d3ae7f899909f19",
+  "editingSourceCommit": "ea0a90b10391825a5879eaa41560df1b7a0a905b",
+  "buildDocsCommit": "562946593e8b86b3252e69021c0b878205f3d964",
+  "manifest": {
+    "path": "docs/wallet-header-presentation-validation.json",
+    "sha256": "260fb49f52ba554834aa13054d31aa17bc278e6dba666071d378733f68699420"
+  },
+  "externalEvidence": {
+    "wallet-header-layout-root-review.json": "2127f963bda28f2586b8310f753b4896436ac7110ead4a91abd8c3c42c9e9886",
+    "wallet-header-layout-root-final-visual-review.json": "a67f417ae3fdec498c9fc255302554ec586a17b92a2814ba04dafc0f5f5ef7d4",
+    "wallet-header-layout-root-hash-verification.json": "3a44b1eedc6e35e08974a116801041752565658451e444fbd3fc50ab76b13ee5"
+  },
+  "verification": {
+    "verifiedAt": "2026-10-13T02:30:12.028610+00:00",
+    "manifestSha256": "260fb49f52ba554834aa13054d31aa17bc278e6dba666071d378733f68699420",
+    "sourceCommit": "22dc804c8c295243f0d267426d3ae7f899909f19",
+    "editingSourceCommit": "ea0a90b10391825a5879eaa41560df1b7a0a905b",
+    "sourceFiles": 257,
+    "dependencyFiles": 11,
+    "evidenceFiles": 5842,
+    "changedFilesIdenticalBetweenLanes": 19,
+    "allMatch": true,
+    "terminalRuns": [
+      {
+        "name": "wallet-header-layout-18-v3",
+        "passed": 199,
+        "failed": 0,
+        "exitCode": 0
+      },
+      {
+        "name": "wallet-header-layout-27-v3",
+        "passed": 199,
+        "failed": 0,
+        "exitCode": 0
+      },
+      {
+        "name": "wallet-header-rollback-18-v3",
+        "passed": 22,
+        "failed": 0,
+        "exitCode": 0
+      },
+      {
+        "name": "wallet-header-rollback-27-v3",
+        "passed": 22,
+        "failed": 0,
+        "exitCode": 0
+      }
+    ],
+    "finalLogsSha256": {
+      "build/reports/ios-ux8/wallet-header-layout-18-v3.log": "f02b14ef7cd76f2312ef6941ecc4e95fb7a57018bd6d4a14263f4507e3eacd0e",
+      "build/reports/ios-ux8/wallet-header-layout-27-v3.log": "b3f8cd28c3750e189435b11df55d2d68c608ee403b855334dcab508aad0723ea",
+      "build/reports/ios-ux8/wallet-header-rollback-18-v3.log": "6c30d9a9af8857f8239a351b144147e146d7b69bd990082db7df4112749e30a8",
+      "build/reports/ios-ux8/wallet-header-rollback-27-v3.log": "6626a1c8e46e19a2181090bf19eb90fbb3ba8b971979ec05f4f0ea5b625868fb"
+    }
+  },
+  "integrationNonDocumentationTreeMatchesTestedSource": true,
+  "reviewScope": "All production/config/locale changes; eight raw native images across final27/final18 and compiled fallback, plus regression fixture source and final terminal counts.",
+  "limits": [
+    "199 normal tests and22 compiled-NO tests passed on each runtime. These are actual controller fixtures with placeholder child asset/NFT pages, not physical touch, full portfolio, VoiceOver or production archives.",
+    "Compiled rollback restores legacy capsule clipping, default-system localization and small normal viewport. It is not accessibility acceptance.",
+    "Strict scoped lint retains one inherited56-line BalanceInfoViewModelFactory function warning/error; six other changed Swift files clean.",
+    "Hero data definition/freshness/masking, actual asset screen typography/layout, all font/authentication journeys and final upgrade/release gates remain active."
+  ]
+}
