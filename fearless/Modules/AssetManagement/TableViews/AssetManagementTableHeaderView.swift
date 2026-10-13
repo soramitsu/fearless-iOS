@@ -105,6 +105,16 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
                 self?.assetImageView.isHighlighted = viewModel.isAllDisabled
             }
         )
+        applyGroupState(viewModel, locale: locale)
+        symbolLabel.text = viewModel.assetName
+        countLabel.text = viewModel.assetCount
+        imageView.image = viewModel.isExpanded ? R.image.iconArrowUp() : R.image.iconSmallArrowDown()
+        updateContentConstraints()
+    }
+
+    // MARK: - Private methods
+
+    private func applyGroupState(_ viewModel: AssetManagementTableSection, locale: Locale) {
         visibilityButton.isHidden = !viewModel.id.hasPrefix("group:")
         let isOn = viewModel.groupVisibility == .on
         let icon: String
@@ -135,13 +145,7 @@ final class AssetManagementTableHeaderView: UITableViewHeaderFooterView {
             viewModel.isExpanded ? "ux.expanded" : "ux.collapsed",
             locale: locale
         )
-        symbolLabel.text = viewModel.assetName
-        countLabel.text = viewModel.assetCount
-        imageView.image = viewModel.isExpanded ? R.image.iconArrowUp() : R.image.iconSmallArrowDown()
-        updateContentConstraints()
     }
-
-    // MARK: - Private methods
 
     private func setupLayout() {
         [symbolLabel, countLabel].forEach { label in
