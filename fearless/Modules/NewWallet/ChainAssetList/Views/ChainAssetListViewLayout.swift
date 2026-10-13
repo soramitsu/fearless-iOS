@@ -576,10 +576,15 @@ final class PortfolioLensControl: UIControl {
     override init(frame: CGRect) {
         super.init(frame: frame)
         if FWAppearance.portfolioListRestyled {
+            accessibilityTraits = .tabBar
+            backgroundColor = UIColor(named: "fwSurfaceSunken")
+            layer.borderWidth = 1
+            layer.borderColor = UIColor(named: "fwStrokeControl")?.cgColor
+            layer.cornerRadius = FWTokens.Radius.m
             stack.spacing = 4
             stack.distribution = .fillEqually
             addSubview(stack)
-            stack.snp.makeConstraints { $0.edges.equalToSuperview() }
+            stack.snp.makeConstraints { $0.edges.equalToSuperview().inset(4) }
             for (index, button) in segmentButtons.enumerated() {
                 button.tag = index
                 button.titleLabel?.numberOfLines = 0
@@ -638,7 +643,12 @@ final class PortfolioLensControl: UIControl {
             button.setNeedsUpdateConfiguration()
             button.isSelected = selected
             button.accessibilityTraits = selected ? [.button, .selected] : .button
-            button.backgroundColor = UIColor(named: selected ? "fwSurfaceRaised2" : "fwSurfaceGlass")
+            var config = button.configuration
+            config?.background.backgroundColor = selected ? UIColor(named: "fwSurfaceRaised2") : .clear
+            config?.baseForegroundColor = UIColor(named: selected ? "fwTextPrimary" : "fwTextSecondary")
+            button.configuration = config
+            button.layer.borderWidth = selected ? 1 : 0
+            button.layer.borderColor = UIColor(named: "fwAccentEdge")?.cgColor
             button.invalidateIntrinsicContentSize()
         }
         invalidateIntrinsicContentSize()
