@@ -281,3 +281,210 @@ private final class RecoveryRetryOnlyInteractor: RootInteractorInputProtocol {
         nil
     }
 }
+
+@MainActor
+final class StartupRecoveryPresentationTests: XCTestCase {
+    private let languages = ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"]
+    private let categories: [UIContentSizeCategory] = [.large, .accessibilityExtraExtraExtraLarge]
+
+    func testRootProgressAllLocalesAndTextSizes() async throws {
+        for language in languages {
+            for category in categories {
+                let localization = try XCTUnwrap(LocalizationManager(localization: language))
+                let presenter = RootPresenter(
+                    localizationManager: localization,
+                    startViewHelper: RecoveryStartViewHelper()
+                )
+                let controller = RootViewController(presenter: presenter, localizationManager: localization)
+                presenter.view = controller
+                let window = try show(controller, category: category)
+                defer { close(window); presenter.view = nil }
+                presenter.didUpdateSetup(.running(.userStorageMigration))
+                await settle(window)
+                capture(window, name: "progress-\(language)-\(category.rawValue)-running")
+                XCTAssertFalse(controller.rootView.statusLabel.isHidden, "R7 must explain that startup is finishing")
+                presenter.didUpdateSetup(.slow(.userStorageMigration, elapsedTime: 15))
+                await settle(window)
+                capture(window, name: "progress-\(language)-\(category.rawValue)-slow")
+                let label = controller.rootView.statusLabel
+                XCTAssertFalse(label.isHidden)
+                XCTAssertGreaterThanOrEqual(
+                    label.font.pointSize,
+                    UIFont.preferredFont(forTextStyle: .body, compatibleWith: controller.traitCollection).pointSize
+                )
+                assertLabelFits(label, in: window)
+                if language != "en" {
+                    XCTAssertNotEqual(
+                        label.text,
+                        "Updating/opening your wallet—keep Fearless open.",
+                        "Selected language must be reflected in startup guidance"
+                    )
+                }
+                controller.didReceive(state: .plain)
+                XCTAssertTrue(label.isHidden)
+            }
+        }
+    }
+
+    func testStartupRecoveryAllLocalesAndTextSizes() async throws {
+        let original = LocalizationManager.shared.selectedLocalization
+        defer { LocalizationManager.shared.selectedLocalization = original }
+        let cases: [(String, RootSetupFailure)] = [
+            (
+                "network",
+                .init(
+                    phase: .substratePreflight,
+                    incidentCode: .substratePreflightFailed,
+                    elapsedTime: 15,
+                    recoveryAction: .retry
+                )
+            ),
+            (
+                "storage",
+                .init(
+                    phase: .userStorageMigration,
+                    incidentCode: .insufficientStorage,
+                    elapsedTime: 15,
+                    recoveryAction: .freeStorage(requiredByteCount: 1_048_576)
+                )
+            ),
+            (
+                "language",
+                .init(
+                    phase: .languageMigration,
+                    incidentCode: .languageMigrationFailed,
+                    elapsedTime: 15,
+                    recoveryAction: .retry
+                )
+            ),
+        ]
+        for language in languages {
+            LocalizationManager.shared.selectedLocalization = language
+            for category in categories {
+                for (kind, failure) in cases {
+                    let model = StartupRecoveryViewModel(failure: failure, consecutiveFailures: 2)
+                    let controller = StartupRecoveryViewController(
+                        model: model,
+                        handler: { _ in XCTFail("Presentation baseline must not invoke recovery") }
+                    )
+                    let window = try show(controller, category: category)
+                    defer { close(window) }
+                    await settle(window)
+                    let layout = try XCTUnwrap(controller.view as? StartupRecoveryViewLayout)
+                    let scroll = try XCTUnwrap(layout.subviews.compactMap { $0 as? UIScrollView }.first)
+                    let name = "recovery-\(kind)-\(language)-\(category.rawValue)"
+                    capture(window, name: name + "-top")
+                    let labels = layout.stack.arrangedSubviews.compactMap { $0 as? UILabel }
+                    XCTAssertEqual(labels.first?.text, RecoveryText.string("title", locale: language))
+                    XCTAssertTrue(model.message.contains(failure.incidentCode.rawValue))
+                    for label in labels { assertLabelFits(label, in: window) }
+                    let buttons = layout.stack.arrangedSubviews.compactMap { $0 as? UIButton }
+                    XCTAssertEqual(buttons.count, model.actions.count)
+                    for (index, button) in buttons.enumerated() {
+                        scroll.scrollRectToVisible(button.convert(button.bounds, to: scroll), animated: false)
+                        await settle(window)
+                        capture(window, name: name + "-action-\(index)")
+                        let label = try XCTUnwrap(button.titleLabel)
+                        assertLabelFits(label, in: button)
+                        XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
+                        let frame = button.convert(button.bounds, to: window)
+                        let viewport = scroll.convert(scroll.bounds, to: window)
+                        XCTAssertGreaterThanOrEqual(frame.minY, viewport.minY - 0.5)
+                        XCTAssertLessThanOrEqual(frame.maxY, viewport.maxY + 0.5)
+                        let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+                        XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true)
+                    }
+                }
+            }
+        }
+    }
+
+    func testStartupRecoveryLiveLocaleAndType() async throws {
+        let original = LocalizationManager.shared.selectedLocalization
+        defer { LocalizationManager.shared.selectedLocalization = original }
+        LocalizationManager.shared.selectedLocalization = "en"
+        let model = StartupRecoveryViewModel(
+            failure: .init(phase: .substratePreflight, incidentCode: .substratePreflightFailed, elapsedTime: 15,
+                           recoveryAction: .retry),
+            consecutiveFailures: 2
+        )
+        let controller = StartupRecoveryViewController(
+            model: model,
+            handler: { _ in XCTFail("No real recovery in this fixture") }
+        )
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        await settle(window)
+        let layout = try XCTUnwrap(controller.view as? StartupRecoveryViewLayout)
+        let originalButtons = layout.stack.arrangedSubviews.compactMap { $0 as? UIButton }
+        LocalizationManager.shared.selectedLocalization = "ja"
+        if #available(iOS 17.0, *) {
+            window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        }
+        await settle(window)
+        capture(window, name: "recovery-live-en-to-ja-AX5")
+        let title = try XCTUnwrap(layout.stack.arrangedSubviews.compactMap { $0 as? UILabel }.first)
+        XCTAssertEqual(title.text, RecoveryText.string("title", locale: "ja"))
+        XCTAssertEqual(layout.stack.arrangedSubviews.compactMap { $0 as? UIButton }, originalButtons)
+        XCTAssertEqual(originalButtons.first?.titleLabel?.text, RecoveryText.string("retry", locale: "ja"))
+    }
+
+    private func show(_ controller: UIViewController, category: UIContentSizeCategory) throws -> UIWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+        window.traitCollection.performAsCurrent {
+            window.rootViewController = controller
+            window.makeKeyAndVisible()
+            window.layoutIfNeeded()
+        }
+        return window
+    }
+
+    private func settle(_ window: UIWindow) async {
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        window.layoutIfNeeded()
+    }
+
+    private func assertLabelFits(
+        _ label: UILabel,
+        in parent: UIView,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let fit = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+        XCTAssertLessThanOrEqual(fit.height, label.bounds.height + 0.5, file: file, line: line)
+        let frame = label.convert(label.bounds, to: parent)
+        XCTAssertGreaterThanOrEqual(frame.minX, -0.5, file: file, line: line)
+        XCTAssertLessThanOrEqual(frame.maxX, parent.bounds.width + 0.5, file: file, line: line)
+    }
+
+    private func close(_ window: UIWindow) { window.isHidden = true; window.rootViewController = nil }
+    private func capture(_ window: UIWindow, name: String) {
+        let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+        })
+        attachment.name = "startup-recovery-baseline-" + name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let labels = descendants(window).compactMap { $0 as? UILabel }.map { label in
+            [
+                "text": label.text ?? "",
+                "font": label.font.fontName,
+                "pointSize": label.font.pointSize,
+                "frame": NSStringFromCGRect(label.convert(label.bounds, to: window)),
+                "bounds": NSStringFromCGRect(label.bounds),
+            ] as [String: Any]
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: labels, options: [.prettyPrinted, .sortedKeys]) {
+            let metrics = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+            metrics.name = "startup-recovery-baseline-" + name + "-metrics"
+            metrics.lifetime = .keepAlways
+            add(metrics)
+        }
+    }
+
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
+}
