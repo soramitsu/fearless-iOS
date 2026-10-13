@@ -1091,6 +1091,9 @@ final class ManageAssetsPresentationTests: XCTestCase {
         await settle(f)
         f.window.frame.size.width = 320
         await settle(f)
+        assertFont(root.manageAssetStubLabel, .titleS)
+        assertFont(root.emptyResultsLabel, .bodyM)
+        for (_, button) in root.visibilityFilterButtons { assertFont(try XCTUnwrap(button.titleLabel), .labelM) }
         let index = IndexPath(row: 0, section: 0)
         root.tableView.scrollToRow(at: index, at: .middle, animated: false)
         await settle(f)
@@ -1155,6 +1158,17 @@ final class ManageAssetsPresentationTests: XCTestCase {
         }
         let prior = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
         prior.prepareForReuse()
+        prior.setNeedsLayout()
+        prior.layoutIfNeeded()
+        XCTAssertFalse(descendants(prior).contains { $0 is SkrullableView })
+        XCTAssertEqual(prior.balanceLabel.alpha, 1)
+        prior.bind(viewModel: pending.list[0].cells[0])
+        prior.setNeedsLayout()
+        prior.layoutIfNeeded()
+        XCTAssertTrue(descendants(prior).contains { $0 is SkrullableView })
+        XCTAssertEqual(prior.balanceLabel.alpha, 0)
+        prior.bind(viewModel: f.model.list[0].cells[0])
+        prior.layoutIfNeeded()
         XCTAssertFalse(descendants(prior).contains { $0 is SkrullableView })
         XCTAssertEqual(prior.balanceLabel.alpha, 1)
         f.controller.didReceive(viewModel: f.model)

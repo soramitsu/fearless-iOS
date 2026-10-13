@@ -157,8 +157,10 @@ final class AssetManagementViewLayout: UIView {
         setupLayout()
         updateTypography()
         if #available(iOS 17.0, *) {
-            registerForTraitChanges([UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self]) {
-                (view: AssetManagementViewLayout, _: UITraitCollection) in view.updateTypography()
+            registerForTraitChanges(
+                [UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self]
+            ) { (view: AssetManagementViewLayout, _: UITraitCollection) in
+                view.updateTypography()
             }
         }
     }
@@ -214,6 +216,43 @@ final class AssetManagementViewLayout: UIView {
             make.leading.trailing.equalToSuperview()
             make.height.greaterThanOrEqualTo(68)
         }
+        setupTableHeader()
+
+        container.snp.makeConstraints { make in
+            make.top.equalTo(navigationBar.snp.bottom)
+            make.leading.trailing.equalToSuperview()
+            keyboardAdoptableConstraint = make.bottom.equalToSuperview().constraint
+        }
+
+        tableView.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
+        }
+
+        addAssetButton.snp.makeConstraints { make in
+            make.leading.trailing.bottom.equalToSuperview().inset(UIConstants.bigOffset)
+            make.height.equalTo(UIConstants.actionHeight)
+        }
+    }
+
+    private func applyLocalization() {
+        updateTypography()
+        headerNeedsSizing = true
+        filterNetworksButton.accessibilityLabel = PortfolioStrings.text("ux.choose_network", locale: locale)
+        emptyResultsLabel.text = R.string.localizable.emptyViewDescription(preferredLanguages: locale.rLanguages)
+        setNeedsLayout()
+        resetOrderButton.setTitle(PortfolioStrings.text("manage_assets.reset_order", locale: locale), for: .normal)
+        for (filter, button) in visibilityFilterButtons {
+            button.setTitle(PortfolioStrings.text("manage_assets." + filter.rawValue, locale: locale), for: .normal)
+        }
+        manageAssetStubLabel.text = R.string.localizable.walletManageAssets(preferredLanguages: locale.rLanguages)
+        tableView.accessibilityLabel = manageAssetStubLabel.text
+        doneButton.setTitle(R.string.localizable.commonDone(preferredLanguages: locale.rLanguages), for: .normal)
+        searchTextField.textField.placeholder = R.string.localizable.commonSearch(preferredLanguages: locale.rLanguages)
+    }
+}
+
+private extension AssetManagementViewLayout {
+    func setupTableHeader() {
         headerStack.axis = .vertical
         headerStack.spacing = 16
         headerStack.isLayoutMarginsRelativeArrangement = true
@@ -252,35 +291,5 @@ final class AssetManagementViewLayout: UIView {
             make.height.equalTo(visibilityFilterScrollView.frameLayoutGuide)
         }
 
-        container.snp.makeConstraints { make in
-            make.top.equalTo(navigationBar.snp.bottom)
-            make.leading.trailing.equalToSuperview()
-            keyboardAdoptableConstraint = make.bottom.equalToSuperview().constraint
-        }
-
-        tableView.snp.makeConstraints { make in
-            make.edges.equalToSuperview()
-        }
-
-        addAssetButton.snp.makeConstraints { make in
-            make.leading.trailing.bottom.equalToSuperview().inset(UIConstants.bigOffset)
-            make.height.equalTo(UIConstants.actionHeight)
-        }
-    }
-
-    private func applyLocalization() {
-        updateTypography()
-        headerNeedsSizing = true
-        filterNetworksButton.accessibilityLabel = PortfolioStrings.text("ux.choose_network", locale: locale)
-        emptyResultsLabel.text = R.string.localizable.emptyViewDescription(preferredLanguages: locale.rLanguages)
-        setNeedsLayout()
-        resetOrderButton.setTitle(PortfolioStrings.text("manage_assets.reset_order", locale: locale), for: .normal)
-        for (filter, button) in visibilityFilterButtons {
-            button.setTitle(PortfolioStrings.text("manage_assets." + filter.rawValue, locale: locale), for: .normal)
-        }
-        manageAssetStubLabel.text = R.string.localizable.walletManageAssets(preferredLanguages: locale.rLanguages)
-        tableView.accessibilityLabel = manageAssetStubLabel.text
-        doneButton.setTitle(R.string.localizable.commonDone(preferredLanguages: locale.rLanguages), for: .normal)
-        searchTextField.textField.placeholder = R.string.localizable.commonSearch(preferredLanguages: locale.rLanguages)
     }
 }
