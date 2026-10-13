@@ -2,8 +2,8 @@ import Foundation
 import LocalAuthentication
 import SoraKeystore
 
-// KeychainManager uses a concurrent worker queue. Serialize PIN writes across screen instances
-// so an already-issued older write cannot overwrite a newer PIN after cancellation/navigation.
+/// KeychainManager uses a concurrent worker queue. Serialize PIN writes across screen instances
+/// so an already-issued older write cannot overwrite a newer PIN after cancellation/navigation.
 final class PinSaveCoordinator {
     static let shared = PinSaveCoordinator()
     private var requests: [() -> Void] = []
@@ -26,10 +26,16 @@ final class PinSaveCoordinator {
                     completion(saved)
                     self.finish()
                 }
-                if Thread.isMainThread { deliver() } else { DispatchQueue.main.async(execute: deliver) }
+                if Thread.isMainThread {
+                    deliver()
+                } else {
+                    DispatchQueue.main.async(execute: deliver)
+                }
             }
         }
-        if requests.count == 1 { requests[0]() }
+        if requests.count == 1 {
+            requests[0]()
+        }
     }
 
     private func finish() {
@@ -71,7 +77,11 @@ class PinSetupInteractor {
     }
 
     private func onMain(_ action: @escaping () -> Void) {
-        if Thread.isMainThread { action() } else { DispatchQueue.main.async(execute: action) }
+        if Thread.isMainThread {
+            action()
+        } else {
+            DispatchQueue.main.async(execute: action)
+        }
     }
 
     private func changeState(to next: PinSetupState) {
@@ -95,20 +105,23 @@ class PinSetupInteractor {
                 return self.generation == attempt && self.state == .submitingPincode && self.presenter === output
             },
             completion: { [weak self, weak output = presenter] saved in
-            self?.onMain { [weak self] in
-                guard let self = self, self.generation == attempt, self.state == .submitingPincode,
-                      let output = output, self.presenter === output else { return }
-                self.pincode = nil
-                guard saved else {
-                    self.changeState(to: .saveFailed)
-                    return
+                self?.onMain { [weak self] in
+                    guard let self = self, self.generation == attempt, self.state == .submitingPincode,
+                          let output = output, self.presenter === output else { return }
+                    self.pincode = nil
+                    guard saved else {
+                        self.changeState(to: .saveFailed)
+                        return
+                    }
+                    // The preference must never claim a usable biometric PIN before storage acknowledges it.
+                    if let biometryEnabled = biometryEnabled {
+                        self.settingsManager.biometryEnabled = biometryEnabled
+                    }
+                    self.changeState(to: .submitedPincode)
+                    output.didSavePin()
                 }
-                // The preference must never claim a usable biometric PIN before storage acknowledges it.
-                if let biometryEnabled = biometryEnabled { self.settingsManager.biometryEnabled = biometryEnabled }
-                self.changeState(to: .submitedPincode)
-                output.didSavePin()
             }
-        })
+        )
     }
 }
 
