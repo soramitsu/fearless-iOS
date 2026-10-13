@@ -1810,7 +1810,12 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         let frame = control.convert(control.bounds, to: window)
         let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
         XCTAssertTrue(control.isEnabled)
-        XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true, "Actual backup control is not reachable")
+        if !(hit === control || hit?.isDescendant(of: control) == true) {
+            let attachment = XCTAttachment(string: "control=\(control) frame=\(frame) window=\(window.bounds) hit=\(String(describing: hit))")
+            attachment.name = "backup-control-missed-hit-diagnostic"; attachment.lifetime = .keepAlways; add(attachment)
+            capture(window, name: "backup-control-missed-hit")
+        }
+        XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true, "Actual backup control is not reachable: frame=\(frame), window=\(window.bounds), hit=\(String(describing: hit))")
         control.sendActions(for: .touchUpInside)
         try? await Task.sleep(nanoseconds: 300_000_000)
     }
@@ -1968,6 +1973,10 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         capture(window, name: "mnemonic-ownership-verified-marker-acknowledged")
     }
 
+    func testMnemonicWordControlsStayInsideActualViewport() async throws {
+        try await exerciseMnemonicPopAcknowledgement(animated: false, checkViewport: true)
+    }
+
     func testActualMnemonicControlsAndPopFenceAcknowledgedCompletion() async throws {
         try await exerciseMnemonicPopAcknowledgement(animated: false)
     }
@@ -2021,7 +2030,7 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         }
     }
 
-    private func exerciseMnemonicPopAcknowledgement(animated: Bool, cancelInteractive: Bool? = nil, failDuringTransition: Bool = false) async throws {
+    private func exerciseMnemonicPopAcknowledgement(animated: Bool, cancelInteractive: Bool? = nil, failDuringTransition: Bool = false, checkViewport: Bool = false) async throws {
         let f = try await fixture()
         let mnemonic = try IRMnemonicCreator().mnemonic(fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
         let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events, recordsWholeWalletBackup: true)
@@ -2033,6 +2042,22 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         controller.presenter = presenter; controller.localizationManager = localization
         let (window, navigation) = try await host(controller)
         defer { window.isHidden = true; window.rootViewController = nil }
+        if checkViewport {
+            for width in [CGFloat(320), 390, 320] {
+                window.frame.size.width = width
+                window.setNeedsLayout(); window.layoutIfNeeded()
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                let words = descendants(controller.view).compactMap { $0 as? RoundedButton }.filter { mnemonic.allWords().contains($0.imageWithTitleView?.title ?? "") }
+                XCTAssertEqual(words.count, 12)
+                for word in words {
+                    let frame = word.convert(word.bounds, to: window)
+                    XCTAssertGreaterThanOrEqual(frame.minX, 0, "Word must start inside actual viewport: \(frame), viewport=\(window.bounds)")
+                    XCTAssertLessThanOrEqual(frame.maxX, window.bounds.maxX, "Complete word control must fit actual viewport: \(frame), viewport=\(window.bounds)")
+                }
+                capture(window, name: "mnemonic-actual-viewport-word-rows-\(Int(width))")
+            }
+            return
+        }
         for word in mnemonic.allWords() {
             let button = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? RoundedButton }.first { $0.imageWithTitleView?.title == word })
             await activate(button, in: window)

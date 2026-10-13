@@ -100,14 +100,13 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        guard adaptiveLayout != nil else { return }
         // Match the XIB's root-width-minus-margins constraint before its child layout pass.
         let width = view.bounds.width - 2 * Constants.externalMargin
         guard width > 0 else { return }
         if abs(contentWidth - width) > 0.5 || needsAdaptiveReflow {
             contentWidth = width
             needsAdaptiveReflow = false
-            reflowAdaptiveButtons()
+            reflowWordButtons()
         }
     }
 
@@ -121,9 +120,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     }
 
     private func configureLayout() {
-        contentWidth = adaptiveLayout == nil
-            ? baseDesignSize.width * designScaleRatio.width - 2.0 * Constants.externalMargin
-            : view.bounds.width - 2 * Constants.externalMargin
+        contentWidth = view.bounds.width - 2 * Constants.externalMargin
     }
 
     private func refreshAdaptiveTypography() {
@@ -142,7 +139,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         view.setNeedsLayout()
     }
 
-    private func reflowAdaptiveButtons() {
+    private func reflowWordButtons() {
         orderedButtons.compactMap { $0 as? AccountConfirmWordButton }.forEach {
             $0.maximumWidth = max(1, contentWidth - 2 * Constants.internalMargin)
         }
@@ -156,7 +153,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         let rows = createRowsFromButtons(orderedButtons)
         bottomPlaneHeight.constant = max(44, layoutRows(rows, on: bottomPlaneView)) + 2 * Constants.internalMargin
         originalPositions = positions
-        minHeight = 44 + 2 * Constants.internalMargin
+        minHeight = adaptiveLayout == nil ? bottomPlaneHeight.constant : 44 + 2 * Constants.internalMargin
         layoutSubmittedButtons()
     }
 
@@ -217,7 +214,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
 
         if adaptiveLayout != nil {
             refreshAdaptiveTypography()
-            reflowAdaptiveButtons()
+            reflowWordButtons()
         } else {
             let rows = createRowsFromButtons(pendingButtons)
             minHeight = layoutRows(rows, on: bottomPlaneView) + 2 * Constants.internalMargin
