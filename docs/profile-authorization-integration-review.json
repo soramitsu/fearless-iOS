@@ -1,0 +1,70 @@
+{
+  "recordedAt": "2026-10-13T18:43:36.115807+00:00",
+  "status": "accepted within stated Profile authorization ownership scope; not production release acceptance",
+  "reviewer": "Codex root independent review",
+  "candidate": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/docs/profile-authorization-validation.json",
+  "candidateSha256": "9ac348a335f9bc6f4551f59247b95622a399c0018642f85524c4af42ff434c91",
+  "sourceCommit": "ef1e364fb5299e0d0cc4a3b2e98d66bc22e3fdda",
+  "verifiedPins": {
+    "sourceSha256": 399,
+    "readOnlyDependencySha256": 74,
+    "evidenceSha256": 1844
+  },
+  "mismatches": [],
+  "sourceReview": {
+    "productionFiles": [
+      "fearless/Common/LocalAuthentication/BiometryAuth.swift",
+      "fearless/Common/Protocols/AuthorizationPresentable.swift",
+      "fearless/Modules/Pincode/LocalAuthentification/LocalAuthInteractor.swift",
+      "fearless/Modules/Pincode/PinSetup/PinSetupProtocol.swift",
+      "fearless/Modules/Pincode/PinSetup/PinSetupViewController.swift",
+      "fearless/Modules/Pincode/PinSetup/PinViewFactory.swift",
+      "fearless/Modules/Pincode/ScreenAuthorization/ScreenAuthorizationPresenter.swift",
+      "fearless/Modules/Profile/ProfileWireframe.swift"
+    ],
+    "testFile": "fearlessTests/Modules/Pincode/PinContinuityTests.swift",
+    "findings": [],
+    "observations": [
+      "Read all eight production changes and actual Profile/provider/LocalAuth test paths. Main-queue interactor generations and presenter delivery generations retire stale PIN and biometric completions.",
+      "Shared authorization releases only its owned controller after dismissal, allowing fresh Profile authorization. Secured input is full-screen; cancelled departure is a direct presenter-hook regression, not physical gesture qualification.",
+      "BiometryAuth creates independent LAContext instances, invalidates cancelled/replaced contexts, and fences duplicate or queued replies. Provider tests use a controlled LAContext subclass, not an OS prompt.",
+      "All399 source pins verified from the frozen Git source. The current working test file differs only because the author is running a separately identified visual probe; the frozen evidence remains unchanged."
+    ]
+  },
+  "finalRuns": [
+    {
+      "name": "profile-auth-final-18-v1",
+      "passed": 42,
+      "failed": 0,
+      "skipped": 0,
+      "pngCount": 76,
+      "sourceCommit": "ef1e364fb5299e0d0cc4a3b2e98d66bc22e3fdda"
+    },
+    {
+      "name": "profile-auth-final-27-v1",
+      "passed": 42,
+      "failed": 0,
+      "skipped": 0,
+      "pngCount": 76,
+      "sourceCommit": "ef1e364fb5299e0d0cc4a3b2e98d66bc22e3fdda"
+    }
+  ],
+  "rawViews": [
+    {
+      "path": "build/reports/ios-ux8/profile-auth-final-27-v1-attachments/B5EFF249-461F-426C-B411-87BBC1C37D11.png",
+      "observation": "Russian AX5 Cancel and full keypad readable in this scrolled capture."
+    },
+    {
+      "path": "build/reports/ios-ux8/profile-auth-final-18-v1-attachments/F334E869-28E2-44E8-B756-3E984E49C049.png",
+      "observation": "Chinese AX5 Cancel readable; several numeral glyphs omitted or partially clipped. Retained as unresolved visual follow-up."
+    }
+  ],
+  "limits": [
+    "Real device LAContext prompts, biometric hardware, OS process suspension/termination and physical touch delivery remain unqualified. Background is exercised through UIApplication notifications in the hosted simulator app.",
+    "Application inactivity locking remains existing behavior; its root dismissal makes this ownership path reachable. No missing app-wide lock claim is made and the20minute policy is unchanged.",
+    "Actual Profile modal journeys are qualified; other AuthorizationPresentable consumers compile against the shared helper but are not each driven end-to-end in this slice. General modal gesture and real seed share-sheet ownership remain separate gates.",
+    "Immediate held-PIN raw captures omit some keypad glyphs despite successful control dispatch; settled rendering remains an explicit follow-up in visualReview. This checkpoint does not claim complete pending-PIN visual acceptance.",
+    "No transaction, broadcast, signing, publication, store submission or overall production approval is implied."
+  ],
+  "diagnostics": "Final42+42 have no matching constraint, fatal, detached or unbalanced appearance diagnostics; not a whole-console or physical-device claim."
+}
