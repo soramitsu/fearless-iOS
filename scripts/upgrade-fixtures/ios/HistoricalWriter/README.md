@@ -1,0 +1,29 @@
+# Historical 4.0.4 store and real Keychain replay
+
+This is a **T2 historical-source writer**, not the 4.0.4 application binary or a signed upgrade qualification. It fills the first IC-01 gap: two public sr25519 mnemonic wallets, each with its historical linked Ethereum identity. The existing historical golden oracle supplies the independent public-key/address comparison; no RC code generates expected secrets.
+
+`prepare.py` extracts exact source from app `195b0230743fa3c5fb74fbf05f4e4ee38b2d0bcf`, shared-features `53e0a4bbea854ab32e97392365c3e523b9a0dc66`, and SoraKeystore 1.0.1 commit `17d16225eefbd6ce1d141ddc7447065878e277e2`. It retains full original files, member hashes, and generated hashes. Imports are adapted for one app module; unrelated registry code is represented only by the original String identifier alias. The original import operation, secret writes, mapper bodies, model fields and Keychain implementation execute unchanged. Core Data classes are generated from the old v12 model. The UIKit shell and evidence dumping are harness code.
+
+The writer uses the previously accepted old oracle's compiled libraries, not the RC dependency graph. Give `--oracle` a preserved run of `scripts/upgrade-matrix/ios-historical` from the root audit repository. Its input file contains the public fixture catalog, not reference answers. Preserve and verify that oracle's runtime/source manifests alongside this run.
+
+## Run
+
+Use an isolated owned simulator named `G5-Historical-*`, with no user wallet data. Both **iOS 26.5 and 27.0** are required for this slice. Never erase or replace another simulator.
+
+1. Run `prepare.py --app-repo <ios-repo> --shared-repo <historical-shared-git-repo> --keystore-repo <historical-keystore-git-repo> --oracle <accepted-old-oracle-run> --output <new-writer-run>`.
+2. Run `build.py --run-dir <new-writer-run>`. It refuses source and reused historical-library hash drift and retains compile commands/logs. Install `HistoricalWriter.app` with `simctl`, launch `jp.co.soramitsu.fearlesswallet.dev`, and wait for `Documents/historical-state.json`. Do not treat `writer-error.txt` or app launch alone as success. Preserve the whole Documents directory. The writer refuses to replace a completed snapshot.
+3. Build the current `fearless.tests` scheme for testing, using the existing repository dependency contracts. Pass `CODE_SIGN_ENTITLEMENTS=<writer-run>/simulator-entitlements.plist` so the RC and old source shell have the same **simulator** application/keychain identity. The test build embeds this identity in the simulator executable. It is a fixture seam, not proof of team, distribution, App Store or device entitlement continuity.
+4. Run `qualify.py --simulator <id> --xctestrun <compiled-products>/fearless.tests_iphonesimulator27.0-arm64.xctestrun --golden <root-repo>/config/upgrade-matrix/expected/ios/4.0.4-source-195b023074.json --writer-run <writer-run> --output <new-qualification-run>` for each required runtime. It checks historical public identities, preserves the old store/snapshot, runs only `KeychainContinuityTests`, and requires the exact six named tests to pass once, zero failures/skips and the matching required runtime. It pins both the compiled app and XCTest bundle. It verifies the original store and snapshot remain byte-identical after the application replacement.
+
+`KeychainContinuityTests` uses the production migration/model resolver, mapper, signing wrapper, verified phrase/seed readers, encrypted JSON exporter/decryptor, KeychainManager and PIN authenticator. It compares all 13 old secret records and access attributes. It deliberately reads a copy of the old SQLite file; the original is retained untouched. Its repeated-migration assertion covers a completed retry, not arbitrary process-kill boundaries.
+
+The normal full suite explicitly skips these six externally prepared fixture tests when no old writer state exists. The G5 runner sets `FEARLESS_REQUIRE_HISTORICAL_KEYCHAIN=1`, so absent data fails, and separately rejects any skipped test count. A full-suite skip does not satisfy a G5 cell.
+
+## Limits
+
+- U1/U2 cover these two ordinary-name wallets and default root/linked accounts. Other names, curves, per-chain accounts, JSON/seed imports, TON, other releases, private/public shipped-schema variants and complete inventory remain separate requirements.
+- U3 signs only `fearless-upgrade-matrix-v1|ios|IC-01`, never a transaction. Verification is local; no chain request is made.
+- U4 compares mnemonic and stored raw seed bytes, and decrypts exported JSON before comparing its exact secret/public key. Ciphertext is randomized.
+- U5 compares the historical tags, bytes, access group and `whenUnlockedThisDeviceOnly` protection across the old/RC application replacement.
+- U6 is **partial**: wrong PIN rejected, same old PIN accepted, biometric preference retained, no PIN creation invoked. System biometric authentication, lock-state/accessibility behavior and physical-device entitlement continuity remain open.
+- No T3 application UI, main startup, balance, signed/store, rollback, cloud or broad crash-safe qualification is claimed here.

@@ -1,0 +1,97 @@
+import UIKit
+import CoreData
+import Security
+import IrohaCrypto
+import SSFModels
+
+@main final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: "Writer", sessionRole: session.role)
+        configuration.delegateClass = SceneDelegate.self
+        return configuration
+    }
+}
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        window = UIWindow(windowScene: scene as! UIWindowScene)
+        window!.rootViewController = UIViewController()
+        window!.makeKeyAndVisible()
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        // Only fresh owned simulators; refusal makes a rerun unable to replace evidence.
+        guard !FileManager.default.fileExists(atPath: documents.appendingPathComponent("historical-state.json").path) else { return }
+        do {
+            try writeHistoricalState(documents: documents)
+        } catch {
+            try! String(describing: error).write(to: documents.appendingPathComponent("writer-error.txt"), atomically: true, encoding: .utf8)
+        }
+    }
+}
+func writeHistoricalState(documents: URL) throws {
+    let inputs = try JSONSerialization.jsonObject(with: Data(contentsOf: Bundle.main.url(forResource: "inputs", withExtension: "json")!)) as! [String: Any]
+    let fixtures = inputs["wallets"] as! [[String: Any]]
+    let keychain = Keychain()
+    let factory = HistoricalAccountFactory(keystore: keychain)
+    let model = NSManagedObjectModel(contentsOf: Bundle.main.url(forResource: "Historical", withExtension: "mom")!)!
+    let coordinator = NSPersistentStoreCoordinator(managedObjectModel: model)
+    let folder = documents.appendingPathComponent("CoreData")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let store = try coordinator.addPersistentStore(ofType: NSSQLiteStoreType, configurationName: nil,
+        at: folder.appendingPathComponent("UserDataModel.sqlite"), options: [NSSQLitePragmasOption: ["journal_mode": "DELETE"]])
+    let context = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+    context.persistentStoreCoordinator = coordinator
+    let mapper = ManagedMetaAccountMapper()
+    var observations: [[String: Any]] = []
+    var tags = [KeystoreTagV2.pincode.rawValue]
+    for (index, fixture) in fixtures.enumerated() {
+        let mnemonicText = (fixture["secret"] as! [String: String])["mnemonic"]!
+        let mnemonic = try IRMnemonicCreator().mnemonic(fromList: mnemonicText)
+        let request = MetaAccountImportMnemonicRequest(mnemonic: mnemonic, username: "Historical " + (fixture["id"] as! String),
+            substrateDerivationPath: "", ethereumDerivationPath: DerivationPathConstants.defaultEthereum, cryptoType: .sr25519, defaultChainId: nil)
+        let operation = factory.newMetaAccountOperation(request: request, isBackedUp: false)
+        operation.start()
+        let wallet = try operation.result!.get()
+        let managed = ManagedMetaAccountModel(info: wallet, isSelected: index == 1)
+        let entity = CDMetaAccount(context: context)
+        try mapper.populate(entity: entity, from: managed, using: context)
+        // Each historical save commits before next insertion, as in the app repository.
+        try context.save()
+        let roundtrip = try mapper.transform(entity: entity)
+        precondition(roundtrip.info == wallet)
+        tags += [KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId), KeystoreTagV2.ethereumSecretKeyTagForMetaId(wallet.metaId),
+                 KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId), KeystoreTagV2.ethereumSeedTagForMetaId(wallet.metaId),
+                 KeystoreTagV2.entropyTagForMetaId(wallet.metaId), KeystoreTagV2.ethereumDerivationTagForMetaId(wallet.metaId)]
+        observations.append(["fixture": fixture["id"]!, "metaId": wallet.metaId, "name": wallet.name,
+            "order": roundtrip.order, "isSelected": roundtrip.isSelected,
+            "substratePublicKey": wallet.ecosystem.substratePublicKey!.toHex(),
+            "substrateAccountId": wallet.ecosystem.substrateAccountId!.toHex(),
+            "ethereumPublicKey": wallet.ecosystem.ethereumPublicKey!.toHex(),
+            "ethereumAddress": wallet.ecosystem.ethereumAddress!.toHex(), "mnemonic": mnemonicText])
+    }
+    try coordinator.remove(store)
+    SettingsManager.shared.biometryEnabled = true
+    let publicPin = inputs["publicPin"] as! String
+    // Same dependency, identifier and UTF8 representation as the old PIN writer.
+    KeychainManager.shared.saveSecret(publicPin, for: KeystoreTagV2.pincode.rawValue, completionQueue: .main) { success in
+        do {
+            precondition(success, "Historical PIN acknowledgement failed")
+            var entries: [[String: Any]] = []
+            for tag in tags {
+                let bytes = try keychain.fetchKey(for: tag)
+                let query: [String: Any] = [kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: Data(tag.utf8), kSecReturnAttributes as String: true]
+                var result: CFTypeRef?
+                let status = SecItemCopyMatching(query as CFDictionary, &result)
+                precondition(status == errSecSuccess)
+                let attributes = result as! [String: Any]
+                precondition(attributes[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
+                entries.append(["tag": tag, "hex": bytes.toHex(), "accessible": attributes[kSecAttrAccessible as String]!, "accessGroup": attributes[kSecAttrAccessGroup as String] ?? ""])
+            }
+            let result: [String: Any] = ["release": "4.0.4", "appRevision": "195b0230743fa3c5fb74fbf05f4e4ee38b2d0bcf", "wallets": observations, "keychain": entries, "publicPin": publicPin, "biometryEnabled": SettingsManager.shared.biometryEnabled!, "bundleId": Bundle.main.bundleIdentifier!]
+            let data = try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
+            try data.write(to: documents.appendingPathComponent("historical-state.json"), options: .atomic)
+        } catch {
+            try! String(describing: error).write(to: documents.appendingPathComponent("writer-error.txt"), atomically: true, encoding: .utf8)
+        }
+    }
+}
