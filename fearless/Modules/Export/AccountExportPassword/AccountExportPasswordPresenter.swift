@@ -16,6 +16,12 @@ final class AccountExportPasswordPresenter {
 
     let localizationManager: LocalizationManagerProtocol
 
+    private var isExporting = false
+    private var isLeaving = false
+    private var isDeparturePending = false
+    private var warningPresented = false
+    private var deferredExport: Result<[RestoreJson], Error>?
+
     let flow: ExportFlow
 
     init(flow: ExportFlow, localizationManager: LocalizationManagerProtocol) {
@@ -28,14 +34,19 @@ extension AccountExportPasswordPresenter: AccountExportPasswordPresenterProtocol
     func setup() {
         view?.setPasswordInputViewModel(passwordInputViewModel)
         view?.setPasswordConfirmationViewModel(confirmationViewModel)
+    }
 
+    func didAppearView() {
+        guard !warningPresented, !isLeaving, !isDeparturePending else { return }
+        warningPresented = true
         let locale = localizationManager.selectedLocale
 
         let title = R.string.localizable.accountExportWarningTitle(preferredLanguages: locale.rLanguages)
         let message = R.string.localizable.accountExportWarningMessage(preferredLanguages: locale.rLanguages)
 
         let cancelTitle = R.string.localizable.commonCancel(preferredLanguages: locale.rLanguages)
-        let cancelAction = SheetAlertPresentableAction(title: cancelTitle) { [weak self] in
+        let cancelAction = SheetAlertPresentableAction(title: cancelTitle, handlerAfterDismissal: true) { [weak self] in
+            self?.didLeaveView()
             self?.wireframe.back(from: self?.view)
         }
 
@@ -52,7 +63,30 @@ extension AccountExportPasswordPresenter: AccountExportPasswordPresenterProtocol
         wireframe.present(viewModel: viewModel, from: view)
     }
 
+    func willLeaveView() {
+        isDeparturePending = true
+        view?.setExporting(true)
+    }
+
+    func didCancelLeavingView() {
+        guard !isLeaving else { return }
+        isDeparturePending = false
+        view?.setExporting(isExporting)
+        guard let result = deferredExport else { return }
+        deferredExport = nil
+        switch result {
+        case let .success(jsons): didExport(jsons: jsons)
+        case let .failure(error): didReceive(error: error)
+        }
+    }
+
+    func didLeaveView() {
+        isLeaving = true
+        deferredExport = nil
+    }
+
     func proceed() {
+        guard !isLeaving, !isDeparturePending, !isExporting else { return }
         let password = passwordInputViewModel.inputHandler.normalizedValue
 
         guard password == confirmationViewModel.inputHandler.normalizedValue else {
@@ -60,6 +94,8 @@ extension AccountExportPasswordPresenter: AccountExportPasswordPresenterProtocol
             return
         }
 
+        isExporting = true
+        view?.setExporting(true)
         switch flow {
         case let .single(chain, address, wallet):
             interactor.exportAccount(
@@ -80,10 +116,12 @@ extension AccountExportPasswordPresenter: AccountExportPasswordPresenterProtocol
 
 extension AccountExportPasswordPresenter: AccountExportPasswordInteractorOutputProtocol {
     func didExport(jsons: [RestoreJson]) {
+        guard finishExport(.success(jsons)) else { return }
         wireframe.showJSONExport(jsons, flow: flow, from: view)
     }
 
     func didReceive(error: Error) {
+        guard finishExport(.failure(error)) else { return }
         if let batch = error as? AccountExportBatchError {
             presentIncompleteExport(batch)
             return
@@ -99,6 +137,17 @@ extension AccountExportPasswordPresenter: AccountExportPasswordInteractorOutputP
 }
 
 private extension AccountExportPasswordPresenter {
+    func finishExport(_ result: Result<[RestoreJson], Error>) -> Bool {
+        guard !isLeaving else { return false }
+        if isDeparturePending {
+            if deferredExport == nil { deferredExport = result }
+            return false
+        }
+        isExporting = false
+        view?.setExporting(false)
+        return true
+    }
+
     func presentIncompleteExport(_ error: AccountExportBatchError) {
         let locale = localizationManager.selectedLocale
         let path = Bundle.main.path(forResource: localizationManager.selectedLocalization, ofType: "lproj")
@@ -112,8 +161,12 @@ private extension AccountExportPasswordPresenter {
             return info.chain.name + (address.map { " · " + $0 } ?? "")
         }.joined(separator: "\n")
         let actions: [SheetAlertPresentableAction] = error.available.isEmpty ? [] : [
-            SheetAlertPresentableAction(title: text("action"), style: .pinkBackgroundWhiteText) { [weak self] in
-                guard let self else { return }
+            SheetAlertPresentableAction(
+                title: text("action"),
+                style: .pinkBackgroundWhiteText,
+                handlerAfterDismissal: true
+            ) { [weak self] in
+                guard let self, !self.isLeaving, !self.isDeparturePending else { return }
                 self.wireframe.showJSONExport(error.available, flow: self.flow, from: self.view)
             }
         ]
