@@ -323,26 +323,34 @@ final class SendPresentationTests: XCTestCase {
         send.controller.didStopFeeCalculation()
         XCTAssertFalse(button.wrappingLabel?.isHidden == true)
         XCTAssertTrue(button.isEnabled)
-        let confirm = try confirmFixture(language: "ru", category: .large)
+        let confirm = try confirmFixture(language: "ru", category: .large, pendingFees: true)
         defer { close(confirm.window) }
         let root = confirm.controller.rootView
         await settle(confirm.window)
         for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
             if #available(iOS 17.0, *) { confirm.window.traitOverrides.preferredContentSizeCategory = category }
-            root.feeView.startLoadingIfNeeded()
-            root.tipView.startLoadingIfNeeded()
-            await reveal(root.feeView, scroll: root.contentView.scrollView, window: confirm.window)
-            XCTAssertEqual(root.feeView.valueTop.alpha, 0)
-            let overlays = descendants(root.feeView).compactMap { $0 as? SkrullableView }
-            XCTAssertEqual(overlays.count, 1)
-            for overlay in overlays {
-                XCTAssertTrue(root.feeView.bounds.insetBy(dx: -1, dy: -1).contains(overlay.frame))
+            for state in ["empty", "populated", "empty-reuse"] {
+                let pending = state != "populated"
+                confirm.controller.didReceive(state: .loaded(confirmModel(pendingFees: pending)))
+                for (name, view) in [("fee", root.feeView), ("tip", root.tipView)] {
+                    await reveal(view, scroll: root.contentView.scrollView, window: confirm.window)
+                    if pending {
+                        try assertRenderedSkeleton(view)
+                    } else {
+                        XCTAssertEqual(view.valueTop.alpha, 1)
+                        XCTAssertFalse(descendants(view).contains { $0 is SkrullableView })
+                        assertLabelsFit(view)
+                    }
+                    capture(confirm.controller, name: "send-confirm-loading-ru-\(category.rawValue)-\(state)-\(name)")
+                }
             }
-            capture(confirm.controller, name: "send-confirm-presentation-loading-ru-\(category.rawValue)")
-            root.feeView.stopLoadingIfNeeded()
-            root.tipView.stopLoadingIfNeeded()
-            XCTAssertEqual(root.feeView.valueTop.alpha, 1)
-            XCTAssertFalse(descendants(root.feeView).contains { $0 is SkrullableView })
+            confirm.controller.didReceive(state: .loaded(confirmModel(pendingFees: true, tipRequired: false)))
+            await settle(confirm.window)
+            XCTAssertTrue(root.tipView.isHidden)
+            XCTAssertEqual(root.tipView.valueTop.alpha, 1, "A hidden tip must leave loading state")
+            XCTAssertFalse(descendants(root.tipView).contains { $0 is SkrullableView }, "Hidden tip overlay must be removed")
+            confirm.controller.didReceive(state: .loaded(confirmModel()))
+            await settle(confirm.window)
         }
         confirm.controller.didReceive(isLoading: true)
         XCTAssertFalse(root.confirmButton.accessibilityActivate())
@@ -413,21 +421,52 @@ final class SendPresentationTests: XCTestCase {
         return SendFixture(controller: controller, output: output, localization: localization, window: window, input: input)
     }
 
-    private func confirmFixture(language: String, category: UIContentSizeCategory) throws -> ConfirmFixture {
+    private func confirmFixture(language: String, category: UIContentSizeCategory, pendingFees: Bool = false) throws -> ConfirmFixture {
         let localization = try XCTUnwrap(LocalizationManager(localization: language))
         let output = ConfirmPresentationOutput()
         let controller = WalletSendConfirmViewController(presenter: output, localizationManager: localization)
         let window = try host(controller, category: category)
-        controller.didReceive(state: .loaded(WalletSendConfirmViewModel(
+        controller.didReceive(state: .loaded(confirmModel(pendingFees: pendingFees)))
+        controller.didReceive(isLoading: false)
+        return ConfirmFixture(controller: controller, output: output, localization: localization, window: window)
+    }
+
+    private func confirmModel(pendingFees: Bool = false, tipRequired: Bool = true) -> WalletSendConfirmViewModel {
+        WalletSendConfirmViewModel(
             networkName: "Ethereum Sepolia · ERC-20", networkIsTestnet: true, networkIcon: nil,
             amountAttributedString: NSAttributedString(string: "1,234,567.890123 USDT"), amountString: "1,234,567.890123 USDT",
             senderNameString: "Public long wallet name", senderAddressString: "0x1111111111111111111111111111111111111111",
-            receiverAddressString: recipient, priceString: "$1,234,567.89", feeAmountString: "0.00123456789 ETH", feePriceString: "$3.45",
-            tipRequired: true, tipAmountString: "0.00012345678 ETH", tipPriceString: "$0.34", showWarning: false,
+            receiverAddressString: recipient, priceString: "$1,234,567.89",
+            feeAmountString: pendingFees ? "" : "0.00123456789 ETH", feePriceString: pendingFees ? "" : "$3.45",
+            tipRequired: tipRequired, tipAmountString: pendingFees ? "" : "0.00012345678 ETH",
+            tipPriceString: pendingFees ? "" : "$0.34", showWarning: false,
             symbolViewModel: SymbolViewModel(symbolViewModel: nil, shadowColor: nil)
-        )))
-        controller.didReceive(isLoading: false)
-        return ConfirmFixture(controller: controller, output: output, localization: localization, window: window)
+        )
+    }
+
+    private func assertRenderedSkeleton(_ view: TitleMultiValueView) throws {
+        let overlay = try XCTUnwrap(view.subviews.first { $0 is SkrullableView })
+        XCTAssertEqual(view.subviews.filter { $0 is SkrullableView }.count, 1)
+        XCTAssertTrue(view.bounds.insetBy(dx: -1, dy: -1).contains(overlay.frame))
+        let labels = [view.valueTop, view.valueBottom].filter { !$0.isHidden }
+        let bars = descendants(overlay).flatMap { item in
+            (item.layer.sublayers ?? []).compactMap { layer -> CGRect? in
+                guard layer is CAGradientLayer else { return nil }
+                return item.convert(layer.frame, to: view)
+            }
+        }.sorted { $0.minY < $1.minY }
+        XCTAssertEqual(bars.count, labels.count)
+        for (bar, label) in zip(bars, labels) {
+            let target = label.convert(label.bounds, to: view)
+            XCTAssertEqual(label.alpha, 0)
+            XCTAssertGreaterThan(bar.width, 0)
+            XCTAssertGreaterThan(bar.height, 0)
+            XCTAssertTrue(view.bounds.insetBy(dx: -1, dy: -1).contains(bar))
+            XCTAssertTrue(target.insetBy(dx: -1, dy: -1).contains(bar), "Gradient must lie in its label's reserved bounds")
+            XCTAssertEqual(bar.minX, target.minX, accuracy: 1)
+            XCTAssertEqual(bar.midY, target.midY, accuracy: 1)
+        }
+        for index in bars.indices.dropFirst() { XCTAssertLessThanOrEqual(bars[index - 1].maxY, bars[index].minY) }
     }
 
     private func host(_ controller: UIViewController, category: UIContentSizeCategory) throws -> UIWindow {
@@ -449,13 +488,22 @@ final class SendPresentationTests: XCTestCase {
     }
 
     private func assertLabelsFit(_ parent: UIView) {
-        for label in descendants(parent).compactMap({ $0 as? UILabel }) where !label.isHidden && label.text?.isEmpty == false {
+        for label in descendants(parent).compactMap({ $0 as? UILabel }) where isEffectivelyVisible(label) && label.text?.isEmpty == false {
             let width = label.numberOfLines == 1 ? CGFloat.greatestFiniteMagnitude : label.bounds.width
             let needed = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
             if label.numberOfLines == 1 { XCTAssertGreaterThanOrEqual(label.bounds.width + 1, needed.width, label.text ?? "") }
             XCTAssertGreaterThanOrEqual(label.bounds.height + 1, needed.height, label.text ?? "")
             XCTAssertTrue(parent.bounds.insetBy(dx: -1, dy: -1).contains(label.convert(label.bounds, to: parent)), label.text ?? "")
         }
+    }
+
+    private func isEffectivelyVisible(_ view: UIView) -> Bool {
+        var current: UIView? = view
+        while let item = current {
+            if item.isHidden || item.alpha == 0 { return false }
+            current = item.superview
+        }
+        return true
     }
 
     private func assertHit(_ control: UIControl, window: UIWindow) {
