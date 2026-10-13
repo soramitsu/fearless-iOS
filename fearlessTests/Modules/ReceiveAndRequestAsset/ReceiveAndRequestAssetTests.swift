@@ -1,4 +1,5 @@
 import UIKit
+import SoraFoundation
 import XCTest
 @testable import fearless
 
@@ -545,4 +546,331 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
     }
+}
+
+@MainActor
+final class WalletHeaderPresentationTests: XCTestCase {
+    private let languages = ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"]
+    private let categories: [UIContentSizeCategory] = [.large, .accessibilityExtraExtraExtraLarge]
+    private let address = "0x1234567890abcdef1234567890abcdef12345678"
+    private let network = "Synthetic Long Network · Alpha Beta Gamma"
+
+    func testWalletHeaderAllLocalesAndTextSizes() async throws {
+        for language in languages {
+            for category in categories {
+                let fixture = try makeFixture(language: language, category: category)
+                defer { close(fixture.window) }
+                let layout = fixture.controller.rootView
+                for filtered in [false, true] {
+                    let model = makeBalance(language: language, filtered: filtered)
+                    fixture.balance.didReceiveViewModel(model)
+                    layout.bind(viewModel: .init(
+                        walletName: walletName(language),
+                        selectedFilter: filtered ? network : R.string.localizable.chainSelectionAllNetworks(
+                            preferredLanguages: [language]
+                        ),
+                        selectedFilterImage: nil,
+                        address: filtered ? address : nil,
+                        accountScoreViewModel: nil
+                    ))
+                    await settle(fixture.window)
+                    let tag = "\(language)-\(category.rawValue)-\(filtered ? "filtered" : "all")"
+                    layout.headerScrollView.setContentOffset(.zero, animated: false)
+                    await settle(fixture.window)
+                    capture(fixture.window, name: tag + "-top")
+                    XCTAssertGreaterThanOrEqual(
+                        layout.pageViewControllerContainer.bounds.height,
+                        200,
+                        "Keep a usable asset viewport"
+                    )
+                    let amount = try XCTUnwrap(labels(fixture.balance.view).first { $0.text == model.balanceString })
+                    XCTAssertEqual(
+                        amount.font.pointSize,
+                        UIFont.fw(.displayXL, compatibleWith: fixture.controller.traitCollection).pointSize,
+                        "The portfolio total uses its declared display role"
+                    )
+                    XCTAssertEqual(
+                        amount.font.fontName,
+                        UIFont.fw(.displayXL, compatibleWith: fixture.controller.traitCollection).fontName,
+                        "Amounts use system tabular digits and currency coverage"
+                    )
+                    for label in labels(fixture.balance.view) where !label.isHidden {
+                        assertLabelFits(label, in: fixture.window)
+                    }
+                    for label in labels(layout.selectNetworkButton) { assertLabelFits(label, in: fixture.window) }
+                    let wallet = try XCTUnwrap(labels(layout).first { $0.text == walletName(language) })
+                    assertLabelFits(wallet, in: fixture.window)
+                    let controls: [(UIControl, String)] = [
+                        (layout.switchWalletButton, "ux.switch_wallet"),
+                        (layout.selectNetworkButton, "ux.choose_network"),
+                        (layout.searchButton, "ux.search_assets"),
+                        (layout.scanQRButton, "ux.scan_qr")
+                    ]
+                    for (index, pair) in controls.enumerated() {
+                        let (control, key) = pair
+                        XCTAssertEqual(control.accessibilityLabel, text(key, language: language))
+                        await reveal(control, in: layout.headerScrollView, window: fixture.window)
+                        assertHit(control, in: fixture.window)
+                        capture(fixture.window, name: tag + "-action-\(index)")
+                        control.sendActions(for: .touchUpInside)
+                    }
+                    layout.headerScrollView.setContentOffset(CGPoint(
+                        x: 0, y: max(
+                            0,
+                            layout.headerScrollView.contentSize.height - layout.headerScrollView.bounds.height
+                        )
+                    ), animated: false)
+                    await settle(fixture.window)
+                    capture(fixture.window, name: tag + "-end")
+                    XCTAssertEqual(layout.addressCopyableLabel.isHidden, !filtered)
+                    if filtered { XCTAssertEqual(layout.addressCopyableLabel.accessibilityValue, address) }
+                    XCTAssertEqual(fixture.output.actions, Array(
+                        repeating: ["wallet", "network", "search", "qr"],
+                        count: filtered ? 2 : 1
+                    ).flatMap { $0 })
+                }
+            }
+        }
+    }
+
+    func testWalletHeaderLiveLocaleTypeWidthAndCallbacks() async throws {
+        let fixture = try makeFixture(language: "en", category: .large)
+        defer { close(fixture.window) }
+        let layout = fixture.controller.rootView
+        let originalControls = [layout.switchWalletButton, layout.searchButton, layout.scanQRButton]
+        fixture.balance.didReceiveViewModel(makeBalance(language: "en", filtered: true))
+        layout.bind(viewModel: .init(
+            walletName: walletName("en"),
+            selectedFilter: network,
+            selectedFilterImage: nil,
+            address: address,
+            accountScoreViewModel: nil
+        ))
+        await settle(fixture.window)
+        fixture.localization.selectedLocalization = "ja"
+        fixture.balance.didReceiveViewModel(makeBalance(language: "ja", filtered: true))
+        layout.bind(viewModel: .init(
+            walletName: walletName("ja"),
+            selectedFilter: network,
+            selectedFilterImage: nil,
+            address: address,
+            accountScoreViewModel: nil
+        ))
+        if #available(iOS 17.0, *) {
+            fixture.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        }
+        for width: CGFloat in [640, 320] {
+            fixture.window.frame.size.width = width
+            await settle(fixture.window)
+            capture(fixture.window, name: "live-ja-AX5-width-\(Int(width))-top")
+            XCTAssertEqual(layout.selectNetworkButton.accessibilityLabel, text("ux.choose_network", language: "ja"))
+            for label in labels(fixture.balance.view)
+                where !label.isHidden { assertLabelFits(label, in: fixture.window) }
+            await reveal(layout.searchButton, in: layout.headerScrollView, window: fixture.window)
+            assertHit(layout.searchButton, in: fixture.window)
+        }
+        for (index, control) in [layout.switchWalletButton, layout.searchButton, layout.scanQRButton].enumerated() {
+            XCTAssertTrue(control === originalControls[index])
+        }
+        layout.selectNetworkButton.sendActions(for: .touchUpInside)
+        layout.searchButton.sendActions(for: .touchUpInside)
+        layout.switchWalletButton.sendActions(for: .touchUpInside)
+        layout.scanQRButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(fixture.output.actions, ["network", "search", "wallet", "qr"])
+        let oldPasteboard = UIPasteboard.general.items
+        defer { UIPasteboard.general.items = oldPasteboard }
+        await reveal(layout.addressCopyableLabel, in: layout.headerScrollView, window: fixture.window)
+        XCTAssertTrue(layout.addressCopyableLabel.accessibilityActivate())
+        XCTAssertEqual(UIPasteboard.general.string, address)
+        XCTAssertEqual(fixture.output.actions.last, "copy")
+        capture(fixture.window, name: "live-ja-AX5-address")
+        fixture.balance.didReceiveViewModel(nil)
+        await settle(fixture.window)
+        fixture.balance.didReceiveViewModel(makeBalance(language: "ja", filtered: false))
+        layout.bind(viewModel: .init(
+            walletName: walletName("ja"),
+            selectedFilter: "All networks",
+            selectedFilterImage: nil,
+            address: nil,
+            accountScoreViewModel: nil
+        ))
+        await settle(fixture.window)
+        XCTAssertTrue(layout.addressCopyableLabel.isHidden)
+        XCTAssertTrue(
+            labels(fixture.balance.view)
+                .contains {
+                    !$0.isHidden && $0.alpha == 1 && $0.text == makeBalance(language: "ja", filtered: false)
+                        .balanceString
+                }
+        )
+        XCTAssertFalse(labels(fixture.balance.view).contains { !$0.isHidden && $0.text?.contains(network) == true })
+        capture(fixture.window, name: "live-ja-AX5-loading-to-all")
+    }
+
+    func testFilteredBalanceCaptionUsesRequestedLocale() throws {
+        for language in languages {
+            let model = makeBalance(language: language, filtered: true)
+            let format = text("portfolio.header.showing_filtered", language: language)
+            let marker = format.components(separatedBy: "%@").first ?? ""
+            XCTAssertTrue(
+                model.filteredPartString?.hasPrefix(marker) == true,
+                "Selected locale \(language) must control the factory caption"
+            )
+            XCTAssertTrue(model.filteredPartString?.contains(network) == true)
+            XCTAssertNil(makeBalance(language: language, filtered: false).filteredPartString)
+        }
+    }
+
+    private func makeBalance(language: String, filtered: Bool) -> BalanceInfoViewModel {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let info = WalletBalanceInfo(
+            totalFiatValue: 12345.67, enabledAssetFiatBalance: 12345.67,
+            dayChangePercent: 0.012, dayChangeValue: 148.20,
+            totalDayChangePercent: 0.012, totalDayChangeValue: 148.20,
+            currency: wallet.selectedCurrency, prices: [], accountInfos: [:], exclusions: .init(),
+            filteredPart: filtered ? .init(
+                filter: .chain(id: "synthetic-chain"),
+                networkName: network,
+                fiatBalance: 1620
+            ) : nil
+        )
+        return BalanceInfoViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
+            .buildBalanceInfo(
+                with: .networkManagement(wallet: wallet), balances: [wallet.metaId: info],
+                infoButtonEnabled: false, locale: Locale(identifier: language)
+            )
+    }
+
+    private struct Fixture {
+        let window: UIWindow
+        let controller: WalletMainContainerViewController
+        let balance: BalanceInfoViewController
+        let output: WalletHeaderRecordingOutput
+        let localization: LocalizationManager
+    }
+
+    private func makeFixture(language: String, category: UIContentSizeCategory) throws -> Fixture {
+        let localization = try XCTUnwrap(LocalizationManager(localization: language))
+        let balanceOutput = WalletHeaderBalanceOutput()
+        let balance = BalanceInfoViewController(output: balanceOutput, localizationManager: localization)
+        let output = WalletHeaderRecordingOutput()
+        let controller = WalletMainContainerViewController(
+            balanceInfoViewController: balance, pageControllers: [UIViewController(), UIViewController()],
+            output: output, localizationManager: localization
+        )
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+        window.traitCollection.performAsCurrent {
+            window.rootViewController = controller
+            window.makeKeyAndVisible()
+            window.layoutIfNeeded()
+        }
+        return Fixture(
+            window: window,
+            controller: controller,
+            balance: balance,
+            output: output,
+            localization: localization
+        )
+    }
+
+    private func walletName(_ language: String) -> String {
+        language == "ja" ? "検証用ウォレット・長い表示名" : "Synthetic wallet · Long visible name"
+    }
+
+    private func text(_ key: String, language: String) -> String {
+        guard let path = Bundle.main.path(forResource: language, ofType: "lproj"),
+              let bundle = Bundle(path: path) else { return key }
+        return bundle.localizedString(forKey: key, value: nil, table: nil)
+    }
+
+    private func labels(_ view: UIView) -> [UILabel] { descendants(view).compactMap { $0 as? UILabel } }
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
+    private func close(_ window: UIWindow) { window.isHidden = true; window.rootViewController = nil }
+    private func settle(_ window: UIWindow) async {
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        window.layoutIfNeeded()
+    }
+
+    private func reveal(_ target: UIView, in scroll: UIScrollView, window: UIWindow) async {
+        scroll.scrollRectToVisible(target.convert(target.bounds, to: scroll), animated: false)
+        await settle(window)
+    }
+
+    private func assertHit(
+        _ control: UIControl,
+        in window: UIWindow,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertGreaterThanOrEqual(control.bounds.width, 44, file: file, line: line)
+        XCTAssertGreaterThanOrEqual(control.bounds.height, 44, file: file, line: line)
+        let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: window)
+        let hit = window.hitTest(point, with: nil)
+        XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true, file: file, line: line)
+    }
+
+    private func assertLabelFits(
+        _ label: UILabel,
+        in window: UIWindow,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let text = UILabel()
+        text.font = label.font
+        text.numberOfLines = 0
+        text.attributedText = label.attributedText
+        let fit = text.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+        XCTAssertLessThanOrEqual(
+            fit.height,
+            label.bounds.height + 0.5,
+            "Complete label height: \(label.text ?? "")",
+            file: file,
+            line: line
+        )
+        let frame = label.convert(label.bounds, to: window)
+        XCTAssertGreaterThanOrEqual(frame.minX, -0.5, file: file, line: line)
+        XCTAssertLessThanOrEqual(frame.maxX, window.bounds.width + 0.5, file: file, line: line)
+    }
+
+    private func capture(_ window: UIWindow, name: String) {
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+        }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = "wallet-header-" + name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let metrics = labels(window).map { label in
+            ["text": label.text ?? "", "font": label.font.fontName, "pointSize": label.font.pointSize,
+             "bounds": NSCoder.string(for: label.bounds),
+             "frame": NSCoder.string(for: label.convert(label.bounds, to: window)),
+             "hidden": label.isHidden] as [String: Any]
+        }
+        if let data = try? JSONSerialization.data(withJSONObject: metrics, options: [.prettyPrinted, .sortedKeys]) {
+            let record = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+            record.name = "wallet-header-" + name + "-metrics"
+            record.lifetime = .keepAlways
+            add(record)
+        }
+    }
+}
+
+private final class WalletHeaderBalanceOutput: BalanceInfoViewOutput {
+    func didLoad(view _: BalanceInfoViewInput) {}
+}
+
+private final class WalletHeaderRecordingOutput: WalletMainContainerViewOutput {
+    var actions: [String] = []
+    func didLoad(view _: WalletMainContainerViewInput) {}
+    func didTapOnSwitchWallet() { actions.append("wallet") }
+    func didTapOnQR() { actions.append("qr") }
+    func didTapSearch() { actions.append("search") }
+    func didTapSelectNetwork() { actions.append("network") }
+    func didTapOnBalance() { actions.append("balance") }
+    func addressDidCopied() { actions.append("copy") }
+    func didTapAccountScore() { actions.append("score") }
 }
