@@ -2,6 +2,42 @@ import Foundation
 import LocalAuthentication
 import SoraKeystore
 
+// KeychainManager uses a concurrent worker queue. Serialize PIN writes across screen instances
+// so an already-issued older write cannot overwrite a newer PIN after cancellation/navigation.
+final class PinSaveCoordinator {
+    static let shared = PinSaveCoordinator()
+    private var requests: [() -> Void] = []
+
+    func save(
+        _ pin: String,
+        using secretManager: SecretStoreManagerProtocol,
+        isCurrent: @escaping () -> Bool,
+        completion: @escaping (Bool) -> Void
+    ) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        requests.append { [weak self] in
+            guard let self = self else { return }
+            guard isCurrent() else { self.finish(); return }
+            var answered = false
+            secretManager.saveSecret(pin, for: KeystoreTag.pincode.rawValue, completionQueue: .main) { saved in
+                let deliver = {
+                    guard !answered else { return }
+                    answered = true
+                    completion(saved)
+                    self.finish()
+                }
+                if Thread.isMainThread { deliver() } else { DispatchQueue.main.async(execute: deliver) }
+            }
+        }
+        if requests.count == 1 { requests[0]() }
+    }
+
+    private func finish() {
+        requests.removeFirst()
+        requests.first?()
+    }
+}
+
 class PinSetupInteractor {
     enum PinSetupState {
         case waitingPincode
@@ -51,10 +87,13 @@ class PinSetupInteractor {
     private func submitPincode(biometryEnabled: Bool?, attempt: UInt64) {
         guard generation == attempt, let currentPincode = pincode else { return }
         changeState(to: .submitingPincode)
-        secretManager.saveSecret(
+        PinSaveCoordinator.shared.save(
             currentPincode,
-            for: KeystoreTag.pincode.rawValue,
-            completionQueue: .main
+            using: secretManager,
+            isCurrent: { [weak self, weak output = presenter] in
+                guard let self = self, let output = output else { return false }
+                return self.generation == attempt && self.state == .submitingPincode && self.presenter === output
+            }
         ) { [weak self, weak output = presenter] saved in
             self?.onMain { [weak self] in
                 guard let self = self, self.generation == attempt, self.state == .submitingPincode,

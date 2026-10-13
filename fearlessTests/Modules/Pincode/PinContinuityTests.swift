@@ -983,4 +983,27 @@ final class PinPersistenceTests: XCTestCase {
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)) }
         let attachment = XCTAttachment(image: image); attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
     }
+
+    func testSeparatePinScreensSerializeIssuedWritesAndSkipCancelledQueuedWrites() async throws {
+        let secrets = Secrets()
+        let first = PinChangeInteractor(secretManager: secrets); let firstOutput = Output(); first.presenter = firstOutput
+        let second = PinChangeInteractor(secretManager: secrets); let secondOutput = Output(); second.presenter = secondOutput
+        let third = PinSetupInteractor(secretManager: secrets, settingsManager: Settings(), biometryAuth: Biometry(), locale: Locale(identifier: "en"))
+        let thirdOutput = Output(); third.presenter = thirdOutput
+        first.process(pin: "123456")
+        second.process(pin: "654321")
+        third.process(pin: "999999")
+        XCTAssertEqual(secrets.saves.count, 1)
+        first.cancel(); third.cancel()
+        secrets.answer(0, true); try await settle()
+        XCTAssertEqual(secrets.savedPin, "123456") // Issued persistence is real even after cancellation.
+        XCTAssertEqual(firstOutput.saved, 0)
+        XCTAssertEqual(secrets.saves.count, 2)
+        XCTAssertEqual(secrets.saves[1].0, "654321")
+        secrets.answer(1, true); try await settle()
+        XCTAssertEqual(secrets.savedPin, "654321")
+        XCTAssertEqual(secondOutput.saved, 1)
+        XCTAssertEqual(thirdOutput.saved, 0)
+        XCTAssertEqual(secrets.saves.count, 2)
+    }
 }
