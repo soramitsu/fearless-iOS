@@ -30,7 +30,8 @@ final class AccountConfirmPresenter {
             style: .pinkBackgroundWhiteText,
             button: UIFactory.default.createMainActionButton()
         ) { [weak self] in
-            self?.interactor.skipConfirmation()
+            guard let self, !self.isLeaving, !self.confirming else { return }
+            self.interactor.skipConfirmation()
         }
         let action = [cancelAction, confirmAction]
         let alertTitle = R.string.localizable

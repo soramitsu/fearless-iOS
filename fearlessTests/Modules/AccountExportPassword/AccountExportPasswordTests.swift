@@ -1456,6 +1456,17 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         XCTAssertEqual(output.errors.count, 1)
         let stored = try await reopened(f)
         XCTAssertFalse(stored.hasBackup)
+        var retried = false
+        interactor.didBackupSeed(wallet: f.wallet) { result in
+            if case .success = result { retried = true }
+        }
+        await waitUntil { f.storage.count == 2 }
+        f.storage.finish(1)
+        await settle(f.queue)
+        XCTAssertTrue(retried)
+        XCTAssertEqual(f.events.wallets.count, 1)
+        let afterRetry = try await reopened(f)
+        XCTAssertTrue(afterRetry.hasBackup)
     }
 
     private func succeedSettingsSave(_ f: Fixture, startingAt index: Int) async {
@@ -1474,12 +1485,15 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         func fetchExportDataForWallet(_: MetaAccountModel, accounts _: [ChainAccountInfo]) {}
     }
 
+    private final class SheetPresenter: SheetAlertPresentable {}
+
     private final class Wireframe: ExportRestoreJsonWireframeProtocol, ExportSeedWireframeProtocol, AccountConfirmWireframeProtocol {
         var selection: ModalPickerSelectionCallback?
         var shares: [SharingCompletionHandler] = []
         var sheets: [SheetAlertPresentableViewModel] = []
         var errors: [Error] = []
         var proceeded = 0
+        var renderSheets = false
         func back(view _: ExportGenericViewProtocol?) {}
         func showChangePassword(from _: ExportGenericViewProtocol?) {}
         func showJsonExport(flow _: ExportFlow, from _: ExportGenericViewProtocol?) {}
@@ -1487,7 +1501,10 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         func presentExportActionsFlow(from _: ControllerBackedProtocol?, items _: [JsonExportAction], callback: @escaping ModalPickerSelectionCallback) { selection = callback }
         func share(sources _: [Any], from _: ControllerBackedProtocol?, with handler: SharingCompletionHandler?) { if let handler { shares.append(handler) } }
         func share(source _: UIActivityItemSource, from _: ControllerBackedProtocol?, with handler: SharingCompletionHandler?) { if let handler { shares.append(handler) } }
-        func present(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) { sheets.append(viewModel) }
+        func present(viewModel: SheetAlertPresentableViewModel, from view: ControllerBackedProtocol?) {
+            sheets.append(viewModel)
+            if renderSheets { SheetPresenter().present(viewModel: viewModel, from: view) }
+        }
         func present(error: Error, from _: ControllerBackedProtocol?, locale _: Locale?) -> Bool { errors.append(error); return true }
     }
 
@@ -1497,24 +1514,28 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         let backup: Backup
         let wireframe: Wireframe
         let seedText: String
+        let seedData: ExportSeedData
+        let localization: LocalizationManager
     }
 
-    private func exportFixture(single: Bool = false) throws -> ExportFixture {
+    private func exportFixture(single: Bool = false, locale: String = "en") throws -> ExportFixture {
+        let localization = try XCTUnwrap(LocalizationManager(localization: locale))
         let wallet = AccountGenerator.generateMetaAccount().replacingIsBackuped(false)
         let chain = ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: 0)
         let account = ChainAccountResponse(chainId: chain.chainId, accountId: wallet.substrateAccountId!, publicKey: wallet.substratePublicKey!, name: "Public marker fixture", cryptoType: .sr25519, addressPrefix: chain.addressPrefix, isEthereumBased: false, isChainAccount: false, walletId: wallet.metaId)
         let info = ChainAccountInfo(chain: chain, account: account)
         let flow: ExportFlow = single ? .single(chain: chain, address: "public-fixture", wallet: wallet) : .multiple(wallet: wallet, accounts: [info])
         let model = RestoreJson(data: "public encrypted fixture", chain: chain, cryptoType: .sr25519, fileURL: URL(fileURLWithPath: "/tmp/public-marker.json"), accountId: account.accountId)
-        let json = ExportRestoreJsonPresenter(models: [model], flow: flow, localizationManager: LocalizationManager.shared)
-        let seed = ExportSeedPresenter(flow: flow, localizationManager: LocalizationManager.shared)
+        let json = ExportRestoreJsonPresenter(models: [model], flow: flow, localizationManager: localization)
+        let seed = ExportSeedPresenter(flow: flow, localizationManager: localization)
         let backup = Backup()
         let wireframe = Wireframe()
         json.interacror = backup; json.wireframe = wireframe
         seed.interactor = backup; seed.wireframe = wireframe
         let seedData = Data(repeating: 0x41, count: 32)
-        seed.didReceive(exportData: [ExportSeedData(seed: seedData, derivationPath: nil, chain: chain, cryptoType: .sr25519)], notShown: [])
-        return ExportFixture(json: json, seed: seed, backup: backup, wireframe: wireframe, seedText: seedData.toHex(includePrefix: true))
+        let exportData = ExportSeedData(seed: seedData, derivationPath: nil, chain: chain, cryptoType: .sr25519)
+        seed.didReceive(exportData: [exportData], notShown: [])
+        return ExportFixture(json: json, seed: seed, backup: backup, wireframe: wireframe, seedText: seedData.toHex(includePrefix: true), seedData: exportData, localization: localization)
     }
 
     private func share(_ fixture: ExportFixture, json: Bool) throws {
@@ -1579,6 +1600,142 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         await succeedSettingsSave(f, startingAt: 0)
         XCTAssertEqual(wireframe.proceeded, 0)
         XCTAssertEqual(f.events.wallets.count, 1, "Abandonment cannot undo an acknowledged issued write")
+        let stored = try await reopened(f)
+        XCTAssertTrue(stored.hasBackup)
+    }
+
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
+
+    private func host(_ controller: UIViewController) async throws -> (UIWindow, FearlessNavigationController) {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+        let navigation = FearlessNavigationController(rootViewController: UIViewController())
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        navigation.pushViewController(controller, animated: false)
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        window.layoutIfNeeded()
+        return (window, navigation)
+    }
+
+    private func exportController(_ f: ExportFixture, json: Bool) -> ExportGenericViewController {
+        let uiFactory = UIFactory()
+        let controller = ExportGenericViewController(uiFactory: uiFactory, binder: ExportGenericViewModelBinder(uiFactory: uiFactory), mainTitle: nil, accessoryTitle: nil)
+        controller.localizationManager = f.localization
+        if json { controller.presenter = f.json; f.json.view = controller }
+        else { controller.presenter = f.seed; f.seed.view = controller }
+        return controller
+    }
+
+    private func activate(_ control: UIControl, in window: UIWindow) async {
+        var parent = control.superview
+        while let current = parent {
+            if let scroll = current as? UIScrollView {
+                scroll.scrollRectToVisible(control.convert(control.bounds, to: scroll), animated: false)
+                break
+            }
+            parent = current.superview
+        }
+        window.layoutIfNeeded()
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        let frame = control.convert(control.bounds, to: window)
+        let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+        XCTAssertTrue(control.isEnabled)
+        XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true, "Actual backup control is not reachable")
+        control.sendActions(for: .touchUpInside)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+    }
+
+    private func capture(_ window: UIWindow, name: String) {
+        let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) })
+        attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
+    }
+
+    func testActualJsonAndSeedRetryControlsInAllLocales() async throws {
+        for locale in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
+            for json in [true, false] {
+                let f = try exportFixture(locale: locale)
+                let controller = exportController(f, json: json)
+                let (window, _) = try await host(controller)
+                defer { window.isHidden = true; window.rootViewController = nil }
+                if !json {
+                    f.wireframe.sheets.first?.dismissCompletion?()
+                    f.seed.didReceive(exportData: [f.seedData], notShown: [])
+                    f.wireframe.sheets.removeAll()
+                }
+                if json {
+                    let title = R.string.localizable.exportSubstrateTitle(preferredLanguages: [locale])
+                    let button = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? TriangularedButton }.first { $0.imageWithTitleView?.title == title })
+                    await activate(button, in: window)
+                    try XCTUnwrap(f.wireframe.selection)(0)
+                    try XCTUnwrap(f.wireframe.shares.last)(true)
+                } else { try share(f, json: false) }
+                XCTAssertEqual(f.backup.completions.count, 1)
+                f.wireframe.renderSheets = true
+                f.backup.completions[0](.failure(Failure.storage))
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                window.layoutIfNeeded()
+                XCTAssertTrue(controller.presentedViewController is SheetAletViewController)
+                let retry = try XCTUnwrap(f.wireframe.sheets.last?.actions.first?.button)
+                capture(window, name: "backup-marker-failure-\(json ? "json" : "seed")-\(locale)")
+                await activate(retry, in: window)
+                XCTAssertEqual(f.backup.completions.count, 2)
+                XCTAssertEqual(f.wireframe.shares.count, 1)
+                f.backup.completions[1](.success(()))
+                capture(window, name: "backup-marker-retry-\(json ? "json" : "seed")-\(locale)")
+            }
+        }
+    }
+
+    func testActualExportPopFencesLateMarkerFailure() async throws {
+        for json in [true, false] {
+            let f = try exportFixture()
+            let controller = exportController(f, json: json)
+            let (window, navigation) = try await host(controller)
+            defer { window.isHidden = true; window.rootViewController = nil }
+            if !json { f.wireframe.sheets.removeAll() }
+            try share(f, json: json)
+            XCTAssertEqual(f.backup.completions.count, 1)
+            navigation.popViewController(animated: false)
+            await Task.yield()
+            f.backup.completions[0](.failure(Failure.storage))
+            f.wireframe.shares[0](true)
+            XCTAssertTrue(f.wireframe.sheets.isEmpty)
+            XCTAssertEqual(f.backup.completions.count, 1)
+            XCTAssertEqual(navigation.viewControllers.count, 1)
+        }
+    }
+
+    func testActualMnemonicControlsAndPopFenceAcknowledgedCompletion() async throws {
+        let f = try await fixture()
+        let mnemonic = try IRMnemonicCreator().mnemonic(fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
+        let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events)
+        let wireframe = Wireframe()
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let presenter = AccountConfirmPresenter(interactor: interactor, wireframe: wireframe, localizationManager: localization)
+        interactor.presenter = presenter
+        let controller = AccountConfirmViewController(nib: R.nib.accountConfirmViewController)
+        controller.presenter = presenter; controller.localizationManager = localization
+        let (window, navigation) = try await host(controller)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        for word in mnemonic.allWords() {
+            let button = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? RoundedButton }.first { $0.imageWithTitleView?.title == word })
+            await activate(button, in: window)
+        }
+        let title = R.string.localizable.commonContinue(preferredLanguages: ["en"])
+        let button = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? TriangularedButton }.first { $0.imageWithTitleView?.title == title })
+        await activate(button, in: window)
+        await waitUntil { f.storage.count == 1 }
+        XCTAssertEqual(wireframe.proceeded, 0)
+        capture(window, name: "backup-marker-mnemonic-pending-before-pop")
+        navigation.popViewController(animated: false)
+        await succeedSettingsSave(f, startingAt: 0)
+        XCTAssertEqual(wireframe.proceeded, 0)
+        XCTAssertEqual(navigation.viewControllers.count, 1)
+        XCTAssertEqual(f.events.wallets.count, 1)
         let stored = try await reopened(f)
         XCTAssertTrue(stored.hasBackup)
     }
