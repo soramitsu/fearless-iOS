@@ -6,6 +6,9 @@ import SoraKeystore
 import RobinHood
 import SoraFoundation
 import Cuckoo
+import IrohaCrypto
+import SSFModels
+import SSFUtils
 
 class AccountExportPasswordTests: XCTestCase {
     func testSuccessfullExport() throws {
@@ -116,6 +119,584 @@ class AccountExportPasswordTests: XCTestCase {
 
         wait(for: [expectation], timeout: 15)
     }
+}
+
+/// Drives the real export interactor. All bytes are disposable public test material.
+final class AccountExportBatchTests: XCTestCase {
+    private enum FixtureError: Error { case unavailable }
+
+    private final class Exporter: KeystoreExportWrapperProtocol {
+        var requests: [String] = []
+        var result: (Int) throws -> Data = { index in Data("{\"publicFixture\":\(index)}".utf8) }
+        func export(
+            chainAccount _: ChainAccountResponse, password _: String?, address: String,
+            metaId _: String, accountId _: AccountId?, genesisHash _: String?
+        ) throws -> Data {
+            requests.append(address)
+            return try result(requests.count - 1)
+        }
+    }
+
+    private final class Output: AccountExportPasswordInteractorOutputProtocol {
+        let completion: XCTestExpectation
+        var exports: [[RestoreJson]] = []
+        var errors: [Error] = []
+        init(_ completion: XCTestExpectation) { self.completion = completion }
+        func didExport(jsons: [RestoreJson]) {
+            XCTAssertTrue(Thread.isMainThread)
+            exports.append(jsons)
+            completion.fulfill()
+        }
+
+        func didReceive(error: Error) {
+            XCTAssertTrue(Thread.isMainThread)
+            errors.append(error)
+            completion.fulfill()
+        }
+    }
+
+    private struct Fixture {
+        let interactor: AccountExportPasswordInteractor
+        let wallet: MetaAccountModel
+        let accounts: [ChainAccountInfo]
+        let output: Output
+        let urls: [URL]
+        let directory: URL
+    }
+
+    private func fixture(
+        exporter: KeystoreExportWrapperProtocol, count: Int = 2,
+        wallet providedWallet: MetaAccountModel? = nil, accounts providedAccounts: [ChainAccountInfo]? = nil
+    ) throws -> Fixture {
+        let facade = UserDataStorageTestFacade()
+        let wallet = providedWallet ?? AccountGenerator.generateMetaAccount()
+        let accounts = providedAccounts ?? (0 ..< count).map { index -> ChainAccountInfo in
+            let chain = ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: UInt16(index))
+            let account = ChainAccountResponse(
+                chainId: chain.chainId, accountId: wallet.substrateAccountId!, publicKey: wallet.substratePublicKey!,
+                name: "Public export fixture", cryptoType: .sr25519, addressPrefix: chain.addressPrefix,
+                isEthereumBased: false, isChainAccount: false, walletId: wallet.metaId
+            )
+            return ChainAccountInfo(chain: chain, account: account)
+        }
+        let urls = try accounts.map { info in
+            URL(fileURLWithPath: NSTemporaryDirectory())
+                .appendingPathComponent(try AddressFactory.address(for: info.account.accountId, chain: info.chain) + ".json")
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("public-export-test-" + UUID().uuidString)
+        let interactor = AccountExportPasswordInteractor(
+            exportJsonWrapper: exporter,
+            accountRepository: AnyDataProviderRepository(AccountRepositoryFactory.createRepository(for: facade)),
+            operationManager: OperationManager(operationQueue: OperationQueue()),
+            extrinsicOperationFactory: nil,
+            chainRepository: AnyDataProviderRepository(ChainRepositoryFactory().createRepository(
+                sortDescriptors: [NSSortDescriptor.chainsByAddressPrefix]
+            )),
+            exportDirectory: directory
+        )
+        let output = Output(expectation(description: "batch outcome"))
+        interactor.presenter = output
+        return Fixture(interactor: interactor, wallet: wallet, accounts: accounts, output: output, urls: urls, directory: directory)
+    }
+
+    private func perform(_ fixture: Fixture, accounts: [ChainAccountInfo]? = nil) async {
+        fixture.interactor.exportWallet(wallet: fixture.wallet, accounts: accounts ?? fixture.accounts, password: "public-export-password")
+        await fulfillment(of: [fixture.output.completion], timeout: 5)
+    }
+
+    private func clean(_ fixture: Fixture) {
+        try? FileManager.default.removeItem(at: fixture.directory)
+    }
+
+    func testBulkExportReportsMissingKeyInsteadOfSilentlyReturningPartialBackup() async throws {
+        let exporter = Exporter()
+        exporter.result = { index in
+            if index == 1 { throw FixtureError.unavailable }
+            return Data("{\"publicFixture\":0}".utf8)
+        }
+        let f = try fixture(exporter: exporter)
+        defer { clean(f) }
+        await perform(f)
+        XCTAssertTrue(f.output.exports.isEmpty, "A partial batch must not report ordinary complete-export success")
+        XCTAssertEqual(f.output.errors.count, 1, "The unavailable account must be surfaced")
+        let error = try XCTUnwrap(f.output.errors.first as? AccountExportBatchError)
+        XCTAssertEqual(error.unavailable.map { $0.chain.chainId }, [f.accounts[1].chain.chainId])
+        XCTAssertEqual(error.available.count, 1)
+        XCTAssertEqual(try String(contentsOf: error.available[0].fileURL, encoding: .utf8), error.available[0].data)
+    }
+
+    func testBulkExportRejectsInvalidUTF8InsteadOfSilentlyDroppingAccount() async throws {
+        let exporter = Exporter()
+        exporter.result = { _ in Data([0xFF]) }
+        let f = try fixture(exporter: exporter)
+        defer { clean(f) }
+        await perform(f)
+        XCTAssertTrue(f.output.exports.isEmpty)
+        XCTAssertEqual(f.output.errors.count, 1)
+    }
+
+    func testBulkExportReportsFileWriteFailureInsteadOfEmptySuccess() async throws {
+        let f = try fixture(exporter: Exporter(), count: 1)
+        // A regular file cannot contain the per-export directory. This exercises
+        // a real filesystem failure, not a stubbed success/error callback.
+        try Data("public write obstruction".utf8).write(to: f.directory)
+        defer { clean(f) }
+        await perform(f)
+        XCTAssertTrue(f.output.exports.isEmpty)
+        XCTAssertEqual(f.output.errors.count, 1)
+    }
+
+    func testBulkExportRejectsEmptyRequestedAccountSet() async throws {
+        let f = try fixture(exporter: Exporter())
+        defer { clean(f) }
+        await perform(f, accounts: [])
+        XCTAssertTrue(f.output.exports.isEmpty)
+        XCTAssertEqual(f.output.errors.count, 1)
+    }
+
+    func testActualBatchExportRoundTripsHistoricalSubstrateAndIndependentEthereumKeys() async throws {
+        let keychain = InMemoryKeychain()
+        let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+        let bundle = Bundle(for: Self.self)
+        let substrateURL = try XCTUnwrap(bundle.url(forResource: Constants.validSrKeystoreName, withExtension: "json"))
+        let ethereumURL = try XCTUnwrap(bundle.url(forResource: Constants.validEthereumKeystoreName, withExtension: "json"))
+        try AccountCreationHelper.createMetaAccountFromKeystoreData(
+            substrateData: Data(contentsOf: substrateURL), ethereumData: Data(contentsOf: ethereumURL),
+            substratePassword: Constants.validSrKeystorePassword, ethereumPassword: Constants.validEthereumKeystorePassword,
+            keychain: keychain, settings: settings, cryptoType: .sr25519
+        )
+        let wallet = try XCTUnwrap(settings.value)
+        let accounts = try [false, true].map { ethereum -> ChainAccountInfo in
+            let base = ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: 42)
+            var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(base)) as? [String: Any])
+            object["options"] = ethereum ? ["ethereumBased"] : []
+            let chain = try JSONDecoder().decode(ChainModel.self, from: JSONSerialization.data(withJSONObject: object))
+            let account = ChainAccountResponse(
+                chainId: chain.chainId, accountId: try XCTUnwrap(ethereum ? wallet.ethereumAddress : wallet.substrateAccountId),
+                publicKey: try XCTUnwrap(ethereum ? wallet.ethereumPublicKey : wallet.substratePublicKey), name: wallet.name,
+                cryptoType: ethereum ? .ecdsa : .sr25519, addressPrefix: 42, isEthereumBased: ethereum,
+                isChainAccount: false, walletId: wallet.metaId
+            )
+            return ChainAccountInfo(chain: chain, account: account)
+        }
+        let tags = [
+            fearless.KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId, accountId: nil),
+            fearless.KeystoreTagV2.ethereumSecretKeyTagForMetaId(wallet.metaId, accountId: nil)
+        ]
+        let originals = try tags.map { try keychain.fetchKey(for: $0) }
+        let f = try fixture(exporter: KeystoreExportWrapper(keystore: keychain), wallet: wallet, accounts: accounts)
+        defer { clean(f) }
+        await perform(f)
+        XCTAssertTrue(f.output.errors.isEmpty)
+        let exports = try XCTUnwrap(f.output.exports.first)
+        XCTAssertEqual(exports.count, 2)
+        for (index, exported) in exports.enumerated() {
+            let bytes = try Data(contentsOf: exported.fileURL)
+            XCTAssertEqual(String(data: bytes, encoding: .utf8), exported.data)
+            let definition = try JSONDecoder().decode(KeystoreDefinition.self, from: bytes)
+            let recovered = try KeystoreExtractor().extractFromDefinition(definition, password: "public-export-password")
+            XCTAssertEqual(recovered.secretKeyData, originals[index])
+            XCTAssertEqual(recovered.publicKeyData, accounts[index].account.publicKey)
+            XCTAssertEqual(recovered.cryptoType, accounts[index].account.cryptoType)
+            XCTAssertEqual(recovered.address, try AddressFactory.address(for: accounts[index].account.accountId, chain: accounts[index].chain))
+            XCTAssertEqual(exported.accountId, accounts[index].account.accountId)
+            XCTAssertEqual(definition.encoding.type, ["scrypt", "xsalsa20-poly1305"])
+            XCTAssertEqual(try keychain.fetchKey(for: tags[index]), originals[index])
+        }
+    }
+
+    func testLaterExportCannotReplaceBytesOwnedByEarlierShareModel() async throws {
+        let first = try fixture(exporter: Exporter(), count: 1)
+        defer { clean(first) }
+        await perform(first)
+        let earlier = try XCTUnwrap(first.output.exports.first?.first)
+        let exporter = Exporter()
+        exporter.result = { _ in Data("different encrypted backup bytes".utf8) }
+        let second = try fixture(exporter: exporter, wallet: first.wallet, accounts: first.accounts)
+        defer { clean(second) }
+        await perform(second)
+        let later = try XCTUnwrap(second.output.exports.first?.first)
+        XCTAssertNotEqual(earlier.fileURL, later.fileURL, "Each share must retain its own encrypted file")
+        XCTAssertEqual(try String(contentsOf: earlier.fileURL, encoding: .utf8), earlier.data)
+        XCTAssertEqual(try String(contentsOf: later.fileURL, encoding: .utf8), later.data)
+    }
+
+    func testSameAddressOnTwoChainsKeepsBothExportedFiles() async throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let accounts = (0 ..< 2).map { _ -> ChainAccountInfo in
+            let chain = ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: 0)
+            let account = ChainAccountResponse(
+                chainId: chain.chainId, accountId: wallet.substrateAccountId!, publicKey: wallet.substratePublicKey!,
+                name: "Public chain-specific backup", cryptoType: .sr25519, addressPrefix: chain.addressPrefix,
+                isEthereumBased: false, isChainAccount: true, walletId: wallet.metaId
+            )
+            return ChainAccountInfo(chain: chain, account: account)
+        }
+        let f = try fixture(exporter: Exporter(), wallet: wallet, accounts: accounts)
+        defer { clean(f) }
+        await perform(f)
+        let models = try XCTUnwrap(f.output.exports.first)
+        XCTAssertEqual(models.count, 2)
+        XCTAssertEqual(Set(models.map(\.fileURL)).count, 2)
+        for model in models { XCTAssertEqual(try String(contentsOf: model.fileURL, encoding: .utf8), model.data) }
+    }
+
+    func testCompleteBulkExportReturnsEveryWrittenFileInRequestedOrder() async throws {
+        let f = try fixture(exporter: Exporter())
+        defer { clean(f) }
+        await perform(f)
+        XCTAssertTrue(f.output.errors.isEmpty)
+        let jsons = try XCTUnwrap(f.output.exports.first)
+        XCTAssertEqual(jsons.count, f.accounts.count)
+        XCTAssertEqual(jsons.map { $0.fileURL.lastPathComponent }, f.urls.map(\.lastPathComponent))
+        XCTAssertTrue(jsons.allSatisfy { $0.fileURL.path.hasPrefix(f.directory.path + "/") })
+        for (index, json) in jsons.enumerated() {
+            XCTAssertEqual(json.chain.chainId, f.accounts[index].chain.chainId)
+            XCTAssertEqual(json.data, "{\"publicFixture\":\(index)}")
+            XCTAssertEqual(try String(contentsOf: XCTUnwrap(json.fileURL), encoding: .utf8), json.data)
+        }
+    }
+}
+
+@MainActor
+final class ExportRestoreJsonOwnershipTests: XCTestCase {
+    private final class Backup: ExportRestoreJsonInteractorProtocol {
+        var completions = 0
+        func walletDidBackuped() { completions += 1 }
+    }
+
+    private final class Sharing {
+        var selection: ModalPickerSelectionCallback?
+        var sources: [[Any]] = []
+        var completions: [SharingCompletionHandler?] = []
+    }
+
+    private struct Fixture {
+        let presenter: ExportRestoreJsonPresenter
+        let backup: Backup
+        let sharing: Sharing
+        let models: [RestoreJson]
+    }
+
+    private func fixture(modelCount: Int = 3, requestedCount: Int = 3, single: Bool = false) throws -> Fixture {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let accounts = try (0 ..< requestedCount).map { index -> ChainAccountInfo in
+            let base = ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: UInt16(index))
+            var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(base)) as? [String: Any])
+            object["options"] = index == 2 ? ["ethereumBased"] : []
+            let chain = try JSONDecoder().decode(ChainModel.self, from: JSONSerialization.data(withJSONObject: object))
+            let account = ChainAccountResponse(
+                chainId: chain.chainId, accountId: Data(repeating: UInt8(index + 1), count: index == 2 ? 20 : 32),
+                publicKey: Data(repeating: UInt8(index + 1), count: 32), name: "Public account \(index)",
+                cryptoType: index == 2 ? .ecdsa : .sr25519, addressPrefix: chain.addressPrefix,
+                isEthereumBased: index == 2, isChainAccount: true, walletId: wallet.metaId
+            )
+            return ChainAccountInfo(chain: chain, account: account)
+        }
+        let requested = modelCount == requestedCount ? accounts : [accounts[0], accounts[2]]
+        let models = requested.prefix(modelCount).enumerated().map { index, info in
+            RestoreJson(
+                data: "{\"publicBackup\":\(index)}",
+                chain: info.chain,
+                cryptoType: info.account.cryptoType,
+                fileURL: URL(fileURLWithPath: "/tmp/public-export-\(index).json"), accountId: info.account.accountId
+            )
+        }
+        let flow: ExportFlow = single
+            ? .single(chain: accounts[0].chain, address: "public-account", wallet: wallet)
+            : .multiple(wallet: wallet, accounts: accounts)
+        let presenter = ExportRestoreJsonPresenter(models: models, flow: flow, localizationManager: LocalizationManager.shared)
+        let backup = Backup()
+        let sharing = Sharing()
+        let wireframe = MockExportRestoreJsonWireframeProtocol()
+        stub(wireframe) { stub in
+            when(stub.presentExportActionsFlow(
+                from: any(ControllerBackedProtocol?.self), items: any([JsonExportAction].self),
+                callback: any(ModalPickerSelectionCallback.self)
+            )).then { parameters in sharing.selection = parameters.2 }
+            when(stub.share(
+                sources: any([Any].self), from: any(ControllerBackedProtocol?.self),
+                with: any(SharingCompletionHandler?.self)
+            )).then { parameters in
+                sharing.sources.append(parameters.0)
+                sharing.completions.append(parameters.2)
+            }
+        }
+        presenter.interacror = backup
+        presenter.wireframe = wireframe
+        return Fixture(presenter: presenter, backup: backup, sharing: sharing, models: models)
+    }
+
+    private func select(_ index: Int, in fixture: Fixture, ethereum: Bool = false, completed: Bool = true) throws {
+        if ethereum { fixture.presenter.didTapExportEthereumButton() }
+        else { fixture.presenter.didTapExportSubstrateButton() }
+        try XCTUnwrap(fixture.sharing.selection)(index)
+        try XCTUnwrap(fixture.sharing.completions.last ?? nil)(completed)
+    }
+
+    func testActualExportScreenRoutesEveryFileThroughVisibleGroupButtons() async throws {
+        let f = try fixture()
+        let uiFactory = UIFactory()
+        let controller = ExportGenericViewController(
+            uiFactory: uiFactory, binder: ExportGenericViewModelBinder(uiFactory: uiFactory),
+            mainTitle: LocalizableResource { R.string.localizable.accountExportAction(preferredLanguages: $0.rLanguages) },
+            accessoryTitle: nil
+        )
+        controller.presenter = f.presenter
+        controller.localizationManager = try XCTUnwrap(LocalizationManager(localization: "en"))
+        f.presenter.view = controller
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+        window.rootViewController = FearlessNavigationController(rootViewController: controller)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        window.layoutIfNeeded()
+        func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
+        let buttons = descendants(controller.view).compactMap { $0 as? TriangularedButton }
+        for (title, expected) in [
+            (R.string.localizable.exportSubstrateTitle(preferredLanguages: ["en"]), Array(f.models.prefix(2))),
+            (R.string.localizable.exportEthereumTitle(preferredLanguages: ["en"]), [f.models[2]])
+        ] {
+            let button = try XCTUnwrap(buttons.first { $0.imageWithTitleView?.title == title })
+            var ancestor = button.superview
+            while let view = ancestor {
+                if let scroll = view as? UIScrollView {
+                    scroll.scrollRectToVisible(button.convert(button.bounds, to: scroll), animated: false)
+                    break
+                }
+                ancestor = view.superview
+            }
+            window.layoutIfNeeded()
+            let frame = button.convert(button.bounds, to: window)
+            let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+            XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true)
+            let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            })
+            attachment.name = "actual-backup-export-" + title
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            button.sendActions(for: .touchUpInside)
+            try XCTUnwrap(f.sharing.selection)(0)
+            XCTAssertEqual(f.sharing.sources.last as? [URL], expected.map(\.fileURL))
+            try XCTUnwrap(f.sharing.completions.last ?? nil)(true)
+        }
+        XCTAssertEqual(f.backup.completions, 1)
+    }
+
+    func testFileExportIncludesEveryChainSpecificAccountInGroup() throws {
+        let f = try fixture()
+        try select(0, in: f)
+        XCTAssertEqual(f.sharing.sources[0] as? [URL], Array(f.models.prefix(2)).map(\.fileURL))
+        XCTAssertEqual(f.backup.completions, 0)
+        try select(0, in: f, ethereum: true)
+        XCTAssertEqual(f.sharing.sources[1] as? [URL], [f.models[2].fileURL])
+        XCTAssertEqual(f.backup.completions, 1)
+    }
+
+    func testTextExportIncludesEveryChainSpecificAccountInGroup() throws {
+        let f = try fixture()
+        try select(1, in: f)
+        XCTAssertEqual(f.sharing.sources[0] as? [String], Array(f.models.prefix(2)).map(\.data))
+    }
+
+    func testIncompleteInventoryCannotMarkWalletBackedUp() throws {
+        let f = try fixture(modelCount: 2)
+        try select(0, in: f)
+        try select(0, in: f, ethereum: true)
+        XCTAssertEqual(f.backup.completions, 0)
+    }
+
+    func testSingleEcosystemWalletCompletesAfterItsOnlyGroupIsShared() throws {
+        let f = try fixture(modelCount: 1, requestedCount: 1)
+        try select(0, in: f)
+        XCTAssertEqual(f.backup.completions, 1)
+    }
+
+    func testSingleAccountExportDoesNotClaimWholeWalletBackup() throws {
+        let f = try fixture(modelCount: 1, requestedCount: 1, single: true)
+        try select(0, in: f)
+        XCTAssertEqual(f.backup.completions, 0)
+    }
+
+    func testCancelledShareAndRepeatedCompletionDoNotAdvanceBackupIncorrectly() throws {
+        let f = try fixture()
+        try select(0, in: f, completed: false)
+        try select(0, in: f, ethereum: true)
+        XCTAssertEqual(f.backup.completions, 0)
+        try select(0, in: f)
+        XCTAssertEqual(f.backup.completions, 1)
+        try XCTUnwrap(f.sharing.completions.last ?? nil)(true)
+        XCTAssertEqual(f.backup.completions, 1)
+    }
+}
+
+@MainActor
+final class AccountExportPartialWarningTests: XCTestCase {
+    private final class Capture {
+        var sheets: [SheetAlertPresentableViewModel] = []
+        var exports: [([RestoreJson], ExportFlow)] = []
+    }
+
+    private func fixture(language: String = "en", available: Bool = true) throws
+        -> (AccountExportPasswordPresenter, Capture, AccountExportBatchError) {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let accounts = (0 ..< 3).map { index -> ChainAccountInfo in
+            let chain = ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: UInt16(index))
+            let account = ChainAccountResponse(
+                chainId: chain.chainId, accountId: Data(repeating: UInt8(index + 1), count: 32),
+                publicKey: Data(repeating: UInt8(index + 1), count: 32), name: "Public backup \(index)",
+                cryptoType: .sr25519, addressPrefix: chain.addressPrefix,
+                isEthereumBased: false, isChainAccount: true, walletId: wallet.metaId
+            )
+            return ChainAccountInfo(chain: chain, account: account)
+        }
+        let models = available ? [RestoreJson(
+            data: "public encrypted fixture",
+            chain: accounts[0].chain,
+            cryptoType: .sr25519,
+            fileURL: URL(fileURLWithPath: "/tmp/public-available.json"),
+            accountId: accounts[0].account.accountId
+        )] : []
+        let presenter = AccountExportPasswordPresenter(
+            flow: .multiple(wallet: wallet, accounts: accounts),
+            localizationManager: try XCTUnwrap(LocalizationManager(localization: language))
+        )
+        let capture = Capture()
+        let wireframe = MockAccountExportPasswordWireframeProtocol()
+        stub(wireframe) { stub in
+            when(stub.present(
+                viewModel: any(SheetAlertPresentableViewModel.self),
+                from: any(ControllerBackedProtocol?.self)
+            )).then { capture.sheets.append($0.0) }
+            when(stub.showJSONExport(
+                any([RestoreJson].self),
+                flow: any(ExportFlow.self),
+                from: any(AccountExportPasswordViewProtocol?.self)
+            )).then {
+                capture.exports.append(($0.0, $0.1))
+            }
+        }
+        presenter.wireframe = wireframe
+        return (presenter, capture, AccountExportBatchError(available: models, unavailable: Array(accounts.dropFirst())))
+    }
+
+    func testPartialExportRequiresExplicitActionAndRetainsWholeRequestedInventory() throws {
+        let (presenter, capture, error) = try fixture()
+        presenter.didReceive(error: error)
+        let sheet = try XCTUnwrap(capture.sheets.first)
+        XCTAssertTrue(capture.exports.isEmpty)
+        XCTAssertEqual(sheet.title, "Backup incomplete")
+        XCTAssertTrue(try XCTUnwrap(sheet.message).contains("does not complete this wallet’s backup"))
+        for info in error.unavailable {
+            XCTAssertTrue(try XCTUnwrap(sheet.message).contains(AddressFactory.address(for: info.account.accountId, chain: info.chain)))
+        }
+        XCTAssertEqual(sheet.actions.count, 1)
+        XCTAssertNotNil(sheet.closeAction)
+        try XCTUnwrap(sheet.actions.first?.handler)()
+        XCTAssertEqual(capture.exports.count, 1)
+        XCTAssertEqual(capture.exports[0].0.map(\.fileURL), error.available.map(\.fileURL))
+        XCTAssertEqual(capture.exports[0].1.exportingAccounts.map { $0.account.accountId }, presenter.flow.exportingAccounts.map { $0.account.accountId })
+    }
+
+    func testNoAvailableFilesOffersOnlyClose() throws {
+        let (presenter, capture, error) = try fixture(available: false)
+        presenter.didReceive(error: error)
+        XCTAssertEqual(capture.sheets.count, 1)
+        XCTAssertTrue(try XCTUnwrap(capture.sheets.first).actions.isEmpty)
+        XCTAssertNotNil(capture.sheets.first?.closeAction)
+        XCTAssertTrue(capture.exports.isEmpty)
+    }
+
+    func testEverySupportedLocaleHasCompletePartialBackupCopy() throws {
+        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
+            let (presenter, capture, error) = try fixture(language: language)
+            presenter.didReceive(error: error)
+            let model = try XCTUnwrap(capture.sheets.first)
+            let bundle = try XCTUnwrap(Bundle(path: XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"))))
+            XCTAssertEqual(model.title, bundle.localizedString(forKey: "export.json.partial.title", value: nil, table: "Localizable"))
+            XCTAssertFalse(model.title.contains("export.json.partial"))
+            XCTAssertFalse(try XCTUnwrap(model.message).contains("%@"))
+            XCTAssertFalse(try XCTUnwrap(model.message).contains("export.json.partial"))
+            XCTAssertFalse(try XCTUnwrap(model.actions.first).title.contains("export.json.partial"))
+        }
+    }
+
+    func testActualPartialWarningIsReadableAndActionReachable() async throws {
+        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let (presenter, capture, error) = try fixture(language: language)
+                presenter.didReceive(error: error)
+                let model = try XCTUnwrap(capture.sheets.first)
+                let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+                let window = UIWindow(windowScene: scene)
+                window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+                window.overrideUserInterfaceStyle = .dark
+                if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+                let host = UIViewController()
+                window.rootViewController = host
+                window.makeKeyAndVisible()
+                window.layoutIfNeeded()
+                let controller = SheetAletViewController(viewModel: model)
+                controller.modalPresentationStyle = .custom
+                controller.modalTransitioningFactory = ModalSheetBlurPresentationFactory(configuration: .fearlessBlur)
+                // Wait for the custom presentation completion. Its animator can
+                // still be active on older runtimes when a fixed delay expires.
+                await withCheckedContinuation { continuation in
+                    host.present(controller, animated: false) { continuation.resume() }
+                }
+                window.layoutIfNeeded()
+                defer { window.isHidden = true; window.rootViewController = nil }
+                let labels = descendants(controller.view).compactMap { $0 as? UILabel }
+                let title = try XCTUnwrap(labels.first { $0.text == model.title })
+                let message = try XCTUnwrap(labels.first { $0.text == model.message })
+                let button = try XCTUnwrap(model.actions.first?.button)
+                let image = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                    window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                })
+                image.name = "actual-partial-export-\(language)-\(category.rawValue)"
+                image.lifetime = .keepAlways
+                add(image)
+                for label in [title, message] {
+                    let fitting = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+                    XCTAssertLessThanOrEqual(fitting.height, label.bounds.height + 1, "\(language) complete warning text")
+                    XCTAssertLessThanOrEqual(label.bounds.width, 320, "\(language) warning text must wrap")
+                }
+                if let scroll = descendants(controller.view).compactMap({ $0 as? UIScrollView }).first(where: { $0.contentSize.height > $0.bounds.height }) {
+                    scroll.setContentOffset(CGPoint(x: 0, y: max(0, scroll.contentSize.height - scroll.bounds.height)), animated: false)
+                    window.layoutIfNeeded()
+                    let messageFrame = message.convert(message.bounds, to: scroll)
+                    XCTAssertLessThanOrEqual(messageFrame.maxY, scroll.bounds.maxY + 1, "The complete-backup caveat must be scroll reachable")
+                    let end = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                        window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                    })
+                    end.name = "actual-partial-export-bottom-\(language)-\(category.rawValue)"
+                    end.lifetime = .keepAlways
+                    add(end)
+                }
+                let frame = button.convert(button.bounds, to: window)
+                XCTAssertGreaterThanOrEqual(frame.minY, window.safeAreaInsets.top)
+                XCTAssertLessThanOrEqual(frame.maxY, window.bounds.maxY - window.safeAreaInsets.bottom + 1)
+                let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+                XCTAssertTrue(
+                    hit === button || hit?.isDescendant(of: button) == true,
+                    "\(language)/\(category.rawValue): hit=\(String(describing: hit)), button=\(frame), transitioning=\(controller.isBeingPresented), windowInteractive=\(window.isUserInteractionEnabled)"
+                )
+                button.sendActions(for: .touchUpInside)
+                XCTAssertEqual(capture.exports.count, 1)
+                for _ in 0 ..< 100 where host.presentedViewController != nil {
+                    try? await Task.sleep(nanoseconds: 20_000_000)
+                }
+                XCTAssertNil(host.presentedViewController, "Native action dismisses its warning before another presentation")
+            }
+        }
+    }
+
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
 }
 
 @MainActor

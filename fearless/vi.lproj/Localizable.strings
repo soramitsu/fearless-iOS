@@ -1407,3 +1407,7 @@ thuộc đúng mạng";
 "ux.transfer_networks" = "Chuyển giữa các mạng →";
 
 "ux.receive_network_instruction" = "Chỉ gửi %@ trên mạng %@ đến địa chỉ này.";
+
+"export.json.partial.title" = "Bản sao lưu chưa đầy đủ";
+"export.json.partial.message" = "Không thể xuất các tài khoản sau:\n%@\nVí và khóa của bạn không thay đổi. Xuất các tệp có sẵn không hoàn tất việc sao lưu ví này.";
+"export.json.partial.action" = "Xuất các tệp có sẵn";

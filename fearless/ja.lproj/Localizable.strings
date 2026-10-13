@@ -1426,3 +1426,7 @@
 "portfolio.asset.metadata_missing" = "メタデータなし";
 "portfolio.asset.detected_count" = "検出された資産（%d）";
 "portfolio.asset.detected_review" = "信頼する前に確認してください";
+
+"export.json.partial.title" = "バックアップが未完了です";
+"export.json.partial.message" = "次のアカウントをエクスポートできませんでした：\n%@\nウォレットと鍵は変更されていません。利用可能なファイルをエクスポートしても、このウォレットのバックアップは完了しません。";
+"export.json.partial.action" = "利用可能なファイルをエクスポート";

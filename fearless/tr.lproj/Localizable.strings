@@ -1405,3 +1405,7 @@ ait olduğundan emin olun.";
 "ux.transfer_networks" = "Ağlar arasında transfer →";
 
 "ux.receive_network_instruction" = "Bu adrese yalnızca %@ varlığını %@ ağı üzerinden gönderin.";
+
+"export.json.partial.title" = "Yedekleme tamamlanmadı";
+"export.json.partial.message" = "Bu hesaplar dışa aktarılamadı:\n%@\nCüzdanınız ve anahtarlarınız değişmedi. Kullanılabilir dosyaları dışa aktarmak bu cüzdanın yedeklemesini tamamlamaz.";
+"export.json.partial.action" = "Kullanılabilir dosyaları dışa aktar";
