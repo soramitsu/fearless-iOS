@@ -688,6 +688,8 @@ extension ExportGenericViewController: ExportGenericViewProtocol {
         message.adjustsFontForContentSizeCategory = true
         message.textColor = R.color.colorWhite()
         message.numberOfLines = 0
+        message.lineBreakMode = .byWordWrapping
+        message.setContentCompressionResistancePriority(.required, for: .vertical)
         message.accessibilityIdentifier = "BackupStatusFailure"
         status.addArrangedSubview(message)
         for (title, identifier, action) in [
@@ -720,9 +722,10 @@ extension ExportGenericViewController: ExportGenericViewProtocol {
         containerView.stackView.addArrangedSubview(status)
         backupFailureView = status
         view.layoutIfNeeded()
-        containerView.scrollView.scrollRectToVisible(
-            status.convert(status.bounds, to: containerView.scrollView), animated: false
-        )
+        let scroll = containerView.scrollView
+        let top = message.convert(message.bounds, to: scroll).minY - scroll.adjustedContentInset.top
+        let bottom = max(-scroll.adjustedContentInset.top, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
+        scroll.setContentOffset(CGPoint(x: 0, y: min(top, bottom)), animated: false)
         UIAccessibility.post(notification: .layoutChanged, argument: message)
     }
 
