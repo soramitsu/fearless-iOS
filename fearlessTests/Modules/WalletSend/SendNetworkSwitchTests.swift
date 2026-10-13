@@ -320,6 +320,19 @@ final class SendPresentationTests: XCTestCase {
         assertLabelsFit(confirm.controller.rootView.navigationBar.titleLabel)
     }
 
+    func testSwitchReservedRegionContainsMinimumTouchTargetAcrossLocalesAndTextSizes() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        for language in languages {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let f = try sendFixture(language: language, category: category)
+                defer { close(f.window) }
+                await settle(f.window)
+                await reveal(f.controller.rootView.sendAllSwitch, scroll: f.controller.rootView.contentView.scrollView, window: f.window)
+                assertHit(f.controller.rootView.sendAllSwitch, window: f.window)
+            }
+        }
+    }
+
     func testRecipientClearPasteAndExistingFocusPolicyRemainReachable() async throws {
         try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
         for language in languages {
@@ -642,7 +655,7 @@ final class SendPresentationTests: XCTestCase {
             // Native drawing stays small; its reserved row must contain the complete 44-point hit rectangle.
             let target = CGRect(x: control.bounds.midX - 22, y: control.bounds.midY - 22, width: 44, height: 44)
             if let parent = control.superview {
-                XCTAssertTrue(parent.bounds.contains(control.convert(target, to: parent)))
+                XCTAssertTrue(parent.bounds.contains(control.convert(target, to: parent)), "Switch bounds \(control.bounds), frame \(control.frame), parent \(parent.bounds), target \(control.convert(target, to: parent))")
                 let occupied = control.convert(target, to: parent)
                 for sibling in parent.subviews where sibling !== control && isEffectivelyVisible(sibling) {
                     XCTAssertFalse(occupied.intersects(sibling.frame), "Switch hit target overlaps another view")
