@@ -1006,4 +1006,44 @@ final class PinPersistenceTests: XCTestCase {
         XCTAssertEqual(thirdOutput.saved, 0)
         XCTAssertEqual(secrets.saves.count, 2)
     }
+
+    func testActualNavigationPopFencesPendingPinChangeCompletion() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene); window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let secrets = Secrets(); let interactor = PinChangeInteractor(secretManager: secrets); let wireframe = Wireframe()
+        let presenter = PinSetupPresenter(interactor: interactor, wireframe: wireframe); interactor.presenter = presenter
+        let controller = PinSetupViewController(nib: R.nib.pinSetupViewController)
+        controller.presenter = presenter; controller.mode = .create
+        controller.localizationManager = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let root = UIViewController(); let navigation = UINavigationController(rootViewController: root)
+        window.rootViewController = navigation; window.makeKeyAndVisible(); window.layoutIfNeeded()
+        navigation.pushViewController(controller, animated: false); window.layoutIfNeeded()
+        try tapDigits("123456123456", controller: controller, window: window)
+        XCTAssertEqual(secrets.saves.count, 1)
+        navigation.popViewController(animated: false)
+        secrets.answer(0, true); try await settle()
+        XCTAssertTrue(navigation.topViewController === root)
+        XCTAssertEqual(wireframe.main, 0)
+        XCTAssertEqual(secrets.savedPin, "123456")
+        presenter.submit(pin: "654321")
+        XCTAssertEqual(secrets.saves.count, 1)
+    }
+
+    func testAcknowledgedChangedPinAuthenticatesAndOldPinDoesNot() async throws {
+        let secrets = Secrets(); let interactor = PinChangeInteractor(secretManager: secrets); let output = Output()
+        interactor.presenter = output; interactor.process(pin: "123456"); secrets.answer(0, true); try await settle()
+        let auth = LocalAuthInteractor(secretManager: secrets, settingsManager: Settings(), biometryAuth: Biometry(), locale: Locale(identifier: "en"))
+        final class AuthOutput: LocalAuthInteractorOutputProtocol {
+            var complete = 0; var wrong = 0
+            func didCompleteAuth() { complete += 1 }
+            func didEnterWrongPincode() { wrong += 1 }
+            func didChangeState(to _: LocalAuthInteractor.LocalAuthState) {}
+            func didUnexpectedFail() { XCTFail("Unexpected authentication failure") }
+        }
+        let result = AuthOutput(); auth.startAuth(with: result); auth.process(pin: "111111"); try await settle()
+        XCTAssertEqual(result.wrong, 1); XCTAssertEqual(result.complete, 0)
+        auth.process(pin: "123456"); try await settle()
+        XCTAssertEqual(result.complete, 1)
+    }
 }
