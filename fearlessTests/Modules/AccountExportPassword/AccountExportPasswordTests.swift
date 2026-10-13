@@ -1846,6 +1846,14 @@ final class BackupMarkerDurabilityTests: XCTestCase {
                 window.layoutIfNeeded()
                 XCTAssertNil(controller.presentedViewController)
                 let retry = try XCTUnwrap(descendants(controller.view).first { $0.accessibilityIdentifier == "BackupStatusRetry" } as? UIControl)
+                let message = try XCTUnwrap(descendants(controller.view).first { $0.accessibilityIdentifier == "BackupStatusFailure" } as? UILabel)
+                let fullText = UILabel()
+                fullText.text = message.text
+                fullText.font = message.font
+                fullText.numberOfLines = 0
+                fullText.lineBreakMode = .byWordWrapping
+                let required = fullText.sizeThatFits(CGSize(width: message.bounds.width, height: .greatestFiniteMagnitude))
+                XCTAssertGreaterThanOrEqual(message.bounds.height + 1, required.height, "Full localized error must fit without truncation: \(locale), allocated=\(message.bounds), required=\(required)")
                 capture(window, name: "backup-marker-failure-\(json ? "json" : "seed")-\(locale)")
                 await activate(retry, in: window)
                 XCTAssertEqual(f.backup.completions.count, 2)
