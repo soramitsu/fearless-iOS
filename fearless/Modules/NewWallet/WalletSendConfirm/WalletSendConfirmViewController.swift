@@ -159,3 +159,30 @@ extension WalletSendConfirmViewLayout {
         }
     }
 }
+
+extension BaseNavigationBar {
+    /// Headings that exceed the navigation slot scroll with the form so the Back control and keyboard viewport remain available.
+    func configureSendTitle(_ label: UILabel, in contentStack: UIStackView, traits: UITraitCollection) {
+        label.numberOfLines = 0
+        label.lineBreakMode = .byCharWrapping
+        label.textAlignment = .center
+        let sideInset = UIConstants.bigOffset + LayoutConstants.backButtonSize + UIConstants.defaultOffset
+        let availableWidth = max(1, bounds.width - 2 * sideInset)
+        let titleHeight = label.sizeThatFits(CGSize(width: availableWidth, height: .greatestFiniteMagnitude)).height
+        let expanded = traits.preferredContentSizeCategory.isAccessibilityCategory ||
+            (bounds.width > 0 && titleHeight > LayoutConstants.backButtonSize)
+        let destination = expanded ? contentStack : centerStackView
+        if label.superview !== destination {
+            (label.superview as? UIStackView)?.removeArrangedSubview(label)
+            label.removeFromSuperview()
+            label.snp.removeConstraints()
+            if expanded {
+                contentStack.insertArrangedSubview(label, at: 0)
+                label.snp.makeConstraints { $0.width.equalTo(self).offset(-2 * UIConstants.bigOffset) }
+            } else {
+                setCenterViews([label])
+            }
+        }
+        label.setContentCompressionResistancePriority(expanded ? .required : .defaultHigh, for: .vertical)
+    }
+}

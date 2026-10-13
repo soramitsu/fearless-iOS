@@ -123,6 +123,13 @@ final class SendViewLayout: UIView {
         return switchView
     }()
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if FWAppearance.sendPresentationRestyled {
+            navigationBar.configureSendTitle(navigationTitleLabel, in: contentView.stackView, traits: traitCollection)
+        }
+    }
+
     var locale = Locale.current {
         didSet {
             if locale != oldValue || FWAppearance.sendPresentationRestyled {

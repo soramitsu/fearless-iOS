@@ -151,6 +151,16 @@ import SoraUI
 final class SendPresentationTests: XCTestCase {
     private let languages = ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"]
     private let recipient = "0x2222222222222222222222222222222222222222"
+    private let expectedSendAll: [String: String] = [
+        "en": "Send all tokens and allow this network account to close",
+        "ru": "Отправить все токены и разрешить закрытие аккаунта в этой сети",
+        "ja": "すべてのトークンを送信し、このネットワーク上のアカウントの削除を許可する",
+        "zh-Hans": "发送所有代币，并允许关闭此网络上的账户",
+        "id": "Kirim semua token dan izinkan penutupan akun di jaringan ini",
+        "pt-PT": "Enviar todos os tokens e permitir o encerramento da conta nesta rede",
+        "tr": "Bu ağdaki tüm tokenları gönder ve hesabın kapatılmasına izin ver",
+        "vi": "Gửi tất cả token và cho phép đóng tài khoản trên mạng này"
+    ]
 
     func testActualSendControlsAndMoneyLabelsAcrossLocalesAndTextSizes() async throws {
         try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
@@ -177,6 +187,8 @@ final class SendPresentationTests: XCTestCase {
                 XCTAssertEqual(root.amountView.inputFieldText, f.input.displayAmount)
                 await reveal(root.sendAllContainerView, scroll: root.contentView.scrollView, window: f.window)
                 assertLabelsFit(root.sendAllContainerView)
+                XCTAssertEqual(root.sendAllLabel.text, expectedSendAll[language])
+                capture(f.controller, name: name + "-send-all")
                 assertHit(root.sendAllSwitch, window: f.window)
                 root.sendAllSwitch.isOn = true
                 root.sendAllSwitch.sendActions(for: .valueChanged)
@@ -292,7 +304,15 @@ final class SendPresentationTests: XCTestCase {
         XCTAssertTrue(confirm.controller.rootView.navigationBar.titleLabel.superview === confirm.controller.rootView.contentView.stackView)
         if #available(iOS 17.0, *) { confirm.window.traitOverrides.preferredContentSizeCategory = .large }
         await settle(confirm.window)
+        XCTAssertTrue(confirm.controller.rootView.navigationBar.titleLabel.superview === confirm.controller.rootView.contentView.stackView)
+        assertLabelsFit(confirm.controller.rootView.navigationBar.titleLabel)
+        confirm.window.frame.size.width = 568
+        await settle(confirm.window)
         XCTAssertTrue(confirm.controller.rootView.navigationBar.titleLabel.superview === confirm.controller.rootView.navigationBar.centerStackView)
+        assertLabelsFit(confirm.controller.rootView.navigationBar.titleLabel)
+        confirm.window.frame.size.width = 320
+        await settle(confirm.window)
+        XCTAssertTrue(confirm.controller.rootView.navigationBar.titleLabel.superview === confirm.controller.rootView.contentView.stackView)
         assertLabelsFit(confirm.controller.rootView.navigationBar.titleLabel)
     }
 
@@ -326,9 +346,9 @@ final class SendPresentationTests: XCTestCase {
         }
     }
 
-    private func recipientButton(_ action: String, in root: UIView) throws -> UIButton {
-        try XCTUnwrap(descendants(root).compactMap { $0 as? UIButton }.first { button in
-            button.allTargets.contains { button.actions(forTarget: $0, forControlEvent: .touchUpInside)?.contains(action) == true }
+    private func recipientButton(_ action: String, in root: UIView) throws -> UIControl {
+        try XCTUnwrap(descendants(root).compactMap { $0 as? UIControl }.first { button in
+            button.allTargets.contains { button.actions(forTarget: $0.base, forControlEvent: .touchUpInside)?.contains(action) == true }
         })
     }
 
