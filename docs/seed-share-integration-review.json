@@ -1,0 +1,126 @@
+{
+  "recordedAt": "2026-10-13T20:24:55.940243+00:00",
+  "status": "Independently accepted bounded seed-share ownership change; release gates remain open",
+  "integratedSourceCommit": "95fc8b747cd4c63f048edeb8d58c38dbbb6ff785",
+  "candidateDocumentSha256": "4a24f2256ece0ff405fbc472d8ad301111d495dae032ad6acb0f1442da41dacb",
+  "verification": {
+    "sourceSha256": {
+      "checked": 399,
+      "problems": []
+    },
+    "readOnlyDependencySha256": {
+      "checked": 74,
+      "problems": []
+    },
+    "evidenceSha256": {
+      "checked": 6417,
+      "problems": []
+    }
+  },
+  "integratedSourcePins": {
+    "checked": 399,
+    "mismatches": []
+  },
+  "finalRuns": [
+    {
+      "name": "seed-share-final-18-v2",
+      "passed": 55,
+      "failed": 0,
+      "skipped": 0,
+      "exitCode": 0,
+      "sourceCommit": "61449ed94736de44ff7e37662ab3d269a6f2bfb2",
+      "workingTree": ""
+    },
+    {
+      "name": "seed-share-final-27-v1",
+      "passed": 55,
+      "failed": 0,
+      "skipped": 0,
+      "exitCode": 0,
+      "sourceCommit": "61449ed94736de44ff7e37662ab3d269a6f2bfb2",
+      "workingTree": ""
+    },
+    {
+      "name": "seed-share-legacy-18-v1",
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0,
+      "exitCode": 0,
+      "sourceCommit": "61449ed94736de44ff7e37662ab3d269a6f2bfb2",
+      "workingTree": ""
+    },
+    {
+      "name": "seed-share-legacy-27-v1",
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0,
+      "exitCode": 0,
+      "sourceCommit": "61449ed94736de44ff7e37662ab3d269a6f2bfb2",
+      "workingTree": ""
+    }
+  ],
+  "systemProbes": [
+    {
+      "name": "seed-share-system-probe-18-v4",
+      "passed": 1,
+      "failed": 0,
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "7642F6B8-B54A-41DB-B5B1-B4ADA4B46CC7",
+        "deviceName": "Fearless-I1-Codex-18.1",
+        "modelName": "iPhone 16",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      },
+      "sourceFolder": "build/reports/ios-ux8/seed-share-system-probe-v4",
+      "productionSourceSha256": "9d356e6f8de57d426cdb1bfb3e05d0e5f130a36d02f6b0d6bac4739e5a86bbd2",
+      "ownerFragmentSha256": "4446cc67a0c29270acb8d52480a3d72742ff63f6900b8d0ed27dec373516f3ff",
+      "summary": "build/reports/ios-ux8/seed-share-system-probe-18-v4-summary.json",
+      "resultBundle": "build/reports/ios-ux8/seed-share-system-probe-18-v4.xcresult",
+      "log": "build/reports/ios-ux8/seed-share-system-probe-18-v4.log"
+    },
+    {
+      "name": "seed-share-system-probe-27-v2",
+      "passed": 1,
+      "failed": 0,
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      },
+      "sourceFolder": "build/reports/ios-ux8/seed-share-system-probe-v5",
+      "productionSourceSha256": "9d356e6f8de57d426cdb1bfb3e05d0e5f130a36d02f6b0d6bac4739e5a86bbd2",
+      "ownerFragmentSha256": "4446cc67a0c29270acb8d52480a3d72742ff63f6900b8d0ed27dec373516f3ff",
+      "summary": "build/reports/ios-ux8/seed-share-system-probe-27-v2-summary.json",
+      "resultBundle": "build/reports/ios-ux8/seed-share-system-probe-27-v2.xcresult",
+      "log": "build/reports/ios-ux8/seed-share-system-probe-27-v2.log"
+    }
+  ],
+  "reviewedCaptures": [
+    "build/reports/ios-ux8/seed-share-visual-review-v1.json"
+  ],
+  "rawCapturesIndependentlyViewed": [
+    "seed-share-final-18-v2-attachments/DD8144C1-487D-4D34-9BA5-730BB3ECD438.png",
+    "seed-share-final-27-v1-attachments/A8576892-9FD1-4B1F-B044-C7B119365FE8.png",
+    "seed-share-system-probe-18-v4-attachments/0EDB3C43-5E90-425D-BEA6-9DFF9171990D.png",
+    "seed-share-system-probe-27-v2-attachments/6C84B94C-19D0-45D2-A0FA-BA24F613E467.png"
+  ],
+  "findings": [
+    "Export waits for actual warning dismissal; duplicate and retired owners cannot initiate sharing or mark a backup.",
+    "The shared alert external-dismissal callback is opt-in; existing callers retain default nil.",
+    "Actual UIKit completion must win before deferred external-dismiss cancellation. The original real-probe failure is preserved.",
+    "No signing, seed derivation, encryption or release entry enablement changed."
+  ],
+  "limits": [
+    "Seed raw-text sharing entry remains DEBUG-only via existing gesture #if DEBUG. This checkpoint does not expose it in Release.",
+    "Physical devices, real external sharing extensions/destinations and complete release navigation are not qualified by the isolated activity probe.",
+    "No encryption/signing/seed derivation changes, no real private material exported, no public transaction broadcast, and no host unlock performed.",
+    "No global clean-console claim; raw XCTest/SDK logs retain existing visual-style diagnostics.",
+    "Two failed-probe partial result bundles lack complete xcresult metadata; their raw logs are retained as invalid harness diagnostics, never accepted tests."
+  ]
+}
