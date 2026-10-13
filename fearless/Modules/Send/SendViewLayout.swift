@@ -3,12 +3,9 @@ import SnapKit
 
 final class SendViewLayout: UIView {
     enum LayoutConstants {
-        static let verticalOffset: CGFloat = 25
         static let stackActionHeight: CGFloat = 32
         static let stackViewSpacing: CGFloat = 12
-        static let bottomContainerHeight: CGFloat = 120
         static let stackSubviewHeight: CGFloat = 64
-        static let optionsImageSize: CGFloat = 16
     }
 
     let navigationBar: BaseNavigationBar = {

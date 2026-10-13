@@ -1,6 +1,7 @@
 import UIKit
 import SoraUI
 import SSFUtils
+import SnapKit
 
 final class SearchTriangularedView: UIView {
     enum LayoutConstants {
@@ -12,10 +13,22 @@ final class SearchTriangularedView: UIView {
     }
 
     private var sendPresentation = false
+    private var sendPlaceholderBottom: Constraint?
+    let sendPlaceholderLabel: UILabel = {
+        let label = UILabel()
+        label.numberOfLines = 0
+        label.lineBreakMode = .byWordWrapping
+        label.textColor = R.color.colorAlmostWhite()
+        label.isUserInteractionEnabled = false
+        label.isAccessibilityElement = false
+        label.setContentCompressionResistancePriority(.required, for: .vertical)
+        return label
+    }()
 
     func configureSendPresentation(locale: Locale, traits: UITraitCollection) {
         if !sendPresentation, let labels = titleLabel.superview {
             sendPresentation = true
+            setupSendPlaceholder()
             backgroundView.snp.remakeConstraints { $0.edges.equalToSuperview() }
             addressImage.snp.removeConstraints()
             cleanButton.snp.removeConstraints()
@@ -47,6 +60,33 @@ final class SearchTriangularedView: UIView {
         textField.font = .fw(.monoM, locale: locale, compatibleWith: traits)
         textField.snp.remakeConstraints { $0.height.greaterThanOrEqualTo(ceil(textField.font!.lineHeight) + 8) }
         pasteButton.configureWrappingTitle(locale: locale, compatibleWith: traits)
+        sendPlaceholderLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traits)
+        refreshSendPlaceholder()
+        setNeedsLayout()
+    }
+
+    private func setupSendPlaceholder() {
+        textField.addSubview(sendPlaceholderLabel)
+        sendPlaceholderLabel.snp.makeConstraints { make in
+            make.leading.trailing.equalToSuperview()
+            make.top.equalToSuperview().offset(4)
+            sendPlaceholderBottom = make.bottom.lessThanOrEqualToSuperview().inset(4).constraint
+        }
+        textField.addTarget(self, action: #selector(refreshSendPlaceholder), for: .editingChanged)
+    }
+
+    @objc private func refreshSendPlaceholder() {
+        guard sendPresentation else { return }
+        textField.attributedPlaceholder = nil
+        textField.placeholder = nil
+        sendPlaceholderLabel.text = R.string.localizable.searchTextfieldPlaceholder(
+            preferredLanguages: locale.rLanguages
+        )
+        textField.accessibilityLabel = titleLabel.text
+        textField.accessibilityHint = sendPlaceholderLabel.text
+        let empty = textField.text?.isEmpty != false
+        sendPlaceholderLabel.isHidden = !empty
+        if empty { sendPlaceholderBottom?.activate() } else { sendPlaceholderBottom?.deactivate() }
         setNeedsLayout()
     }
 
@@ -146,9 +186,11 @@ final class SearchTriangularedView: UIView {
     func bind(accountScoreViewModel: AccountScoreViewModel?) {
         textField.text = accountScoreViewModel?.address
         accountScoreView.bind(viewModel: accountScoreViewModel)
+        refreshSendPlaceholder()
     }
 
     func updateState(icon: DrawableIcon?, clearButtonIsHidden: Bool? = nil) {
+        refreshSendPlaceholder()
         if let text = textField.text, text.isNotEmpty {
             cleanButton.isHidden = false
             pasteButton.isHidden = true
