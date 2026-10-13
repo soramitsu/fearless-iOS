@@ -9,6 +9,7 @@ import Cuckoo
 import IrohaCrypto
 import SSFModels
 import SSFUtils
+import CoreData
 
 class AccountExportPasswordTests: XCTestCase {
     func testSuccessfullExport() throws {
@@ -1268,5 +1269,168 @@ final class AccountExportPasswordPresentationTests: XCTestCase {
         diagnostic.name = "export-password-metrics-" + name
         diagnostic.lifetime = .keepAlways
         add(diagnostic)
+    }
+}
+
+@MainActor
+final class BackupMarkerDurabilityTests: XCTestCase {
+    private enum Failure: Error { case storage }
+
+    private final class Events: EventCenterProtocol {
+        private let lock = NSLock()
+        private var recorded: [MetaAccountModel] = []
+        var wallets: [MetaAccountModel] {
+            lock.lock(); defer { lock.unlock() }; return recorded
+        }
+        func notify(with event: EventProtocol) {
+            if let event = event as? MetaAccountModelChangedEvent {
+                lock.lock(); recorded.append(event.account); lock.unlock()
+            }
+        }
+        func add(observer _: EventVisitorProtocol, dispatchIn _: DispatchQueue?) {}
+        func remove(observer _: EventVisitorProtocol) {}
+    }
+
+    private final class Output: AccountConfirmInteractorOutputProtocol, ExportSeedInteractorOutputProtocol {
+        var completed = 0
+        var errors: [Error] = []
+        func didReceive(words _: [String], afterConfirmationFail _: Bool) {}
+        func didCompleteConfirmation() { completed += 1 }
+        func didReceive(error: Error) { errors.append(error) }
+        func didReceive(exportData _: [ExportSeedData], notShown _: [ExportSeedNotShown]) {}
+    }
+
+    private final class Storage: CoreDataServiceProtocol {
+        let configuration: CoreDataServiceConfigurationProtocol
+        let backing: CoreDataServiceProtocol
+        private let lock = NSLock()
+        private var requests: [CoreDataContextInvocationBlock] = []
+        init(backing: CoreDataServiceProtocol) {
+            self.backing = backing
+            configuration = backing.configuration
+        }
+        var count: Int { lock.lock(); defer { lock.unlock() }; return requests.count }
+        func performAsync(block: @escaping CoreDataContextInvocationBlock) {
+            lock.lock(); requests.append(block); lock.unlock()
+        }
+        func finish(_ index: Int, failure: Bool = false) {
+            lock.lock(); let block = requests[index]; lock.unlock()
+            if failure { block(nil, Failure.storage) } else { backing.performAsync(block: block) }
+        }
+        func close() throws {}
+        func drop() throws {}
+    }
+
+    private final class Facade: StorageFacadeProtocol {
+        let databaseService: CoreDataServiceProtocol
+        init(_ service: CoreDataServiceProtocol) { databaseService = service }
+        func createRepository<T, U>(filter: NSPredicate?, sortDescriptors: [NSSortDescriptor], mapper: AnyCoreDataMapper<T, U>) -> CoreDataRepository<T, U> where T: Identifiable, U: NSManagedObject {
+            CoreDataRepository(databaseService: databaseService, mapper: mapper, filter: filter, sortDescriptors: sortDescriptors)
+        }
+        func createAsyncRepository<T, U>(filter: NSPredicate?, sortDescriptors: [NSSortDescriptor], mapper: AnyCoreDataMapper<T, U>) -> AsyncCoreDataRepositoryDefault<T, U> where T: Identifiable, U: NSManagedObject {
+            AsyncCoreDataRepositoryDefault(databaseService: databaseService, mapper: mapper, filter: filter, sortDescriptors: sortDescriptors)
+        }
+    }
+
+    private struct Fixture {
+        let wallet: MetaAccountModel
+        let source: UserDataStorageTestFacade
+        let storage: Storage
+        let facade: Facade
+        let settings: SelectedWalletSettings
+        let queue: OperationQueue
+        let events: Events
+    }
+
+    private func fixture() async throws -> Fixture {
+        let source = UserDataStorageTestFacade()
+        let queue = OperationQueue()
+        let wallet = AccountGenerator.generateMetaAccount().replacingIsBackuped(false)
+        let saved: Result<MetaAccountModel, Error> = await withCheckedContinuation { continuation in
+            SelectedWalletSettings(storageFacade: source, operationQueue: queue)
+                .performSave(value: wallet) { continuation.resume(returning: $0) }
+        }
+        _ = try saved.get()
+        let storage = Storage(backing: source.databaseService)
+        let facade = Facade(storage)
+        let settings = SelectedWalletSettings(storageFacade: facade, operationQueue: queue)
+        settings.applySetupResult(.success(wallet))
+        return Fixture(wallet: wallet, source: source, storage: storage, facade: facade, settings: settings, queue: queue, events: Events())
+    }
+
+    private func waitUntil(_ predicate: () -> Bool) async {
+        for _ in 0 ..< 200 {
+            if predicate() { return }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTFail("Controlled persistence did not reach the expected state")
+    }
+
+    private func settle(_ queue: OperationQueue) async {
+        await waitUntil { queue.operationCount == 0 }
+        try? await Task.sleep(nanoseconds: 30_000_000)
+    }
+
+    private func reopened(_ fixture: Fixture) async throws -> MetaAccountModel {
+        let result: Result<MetaAccountModel?, Error> = await withCheckedContinuation { continuation in
+            SelectedWalletSettings(storageFacade: fixture.source, operationQueue: fixture.queue)
+                .setup(runningCompletionIn: nil) { continuation.resume(returning: $0) }
+        }
+        return try XCTUnwrap(result.get())
+    }
+
+    private func failSettingsSave(_ f: Fixture) async {
+        await waitUntil { f.storage.count == 1 }
+        f.storage.finish(0)
+        await waitUntil { f.storage.count == 2 }
+        f.storage.finish(1, failure: true)
+        await settle(f.queue)
+    }
+
+    func testMnemonicDoesNotPublishOrCompleteBeforeFailedMarkerSave() async throws {
+        let f = try await fixture()
+        let mnemonic = try IRMnemonicCreator().mnemonic(fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
+        let output = Output()
+        let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events)
+        interactor.presenter = output
+        interactor.confirm(words: mnemonic.allWords())
+        XCTAssertEqual(output.completed, 0, "Phrase confirmation must wait for durable backup marker")
+        XCTAssertTrue(f.events.wallets.isEmpty, "No backed-up event may precede persistence")
+        await failSettingsSave(f)
+        XCTAssertEqual(output.completed, 0)
+        XCTAssertEqual(output.errors.count, 1)
+        XCTAssertTrue(f.events.wallets.isEmpty)
+        XCTAssertFalse(try await reopened(f).hasBackup)
+    }
+
+    func testJsonDoesNotPublishBeforeFailedMarkerSave() async throws {
+        let f = try await fixture()
+        let interactor = ExportRestoreJsonInteractor(settings: f.settings, wallet: f.wallet, eventCenter: f.events)
+        interactor.walletDidBackuped()
+        XCTAssertTrue(f.events.wallets.isEmpty, "Successful sharing does not acknowledge local marker persistence")
+        await failSettingsSave(f)
+        XCTAssertTrue(f.events.wallets.isEmpty)
+        XCTAssertFalse(try await reopened(f).hasBackup)
+    }
+
+    func testSeedDoesNotPublishFailedMarkerSaveAsSuccess() async throws {
+        let f = try await fixture()
+        let output = Output()
+        let interactor = ExportSeedInteractor(
+            seedReader: VerifiedSeedExportReader(keystore: InMemoryKeychain()),
+            accountRepository: AnyDataProviderRepository(AccountRepositoryFactory(storageFacade: f.facade).createMetaAccountRepository(for: nil, sortDescriptors: [])),
+            operationManager: OperationManager(operationQueue: f.queue),
+            chainRepository: AnyDataProviderRepository(SubstrateStorageTestFacade().createRepository(filter: nil, sortDescriptors: [], mapper: AnyCoreDataMapper(ChainModelMapper()))),
+            eventCenter: f.events
+        )
+        interactor.presenter = output
+        interactor.didBackupSeed(wallet: f.wallet)
+        await waitUntil { f.storage.count == 1 }
+        XCTAssertTrue(f.events.wallets.isEmpty)
+        f.storage.finish(0, failure: true)
+        await settle(f.queue)
+        XCTAssertTrue(f.events.wallets.isEmpty, "A failed repository operation must not announce hasBackup=true")
+        XCTAssertEqual(output.errors.count, 1)
+        XCTAssertFalse(try await reopened(f).hasBackup)
     }
 }
