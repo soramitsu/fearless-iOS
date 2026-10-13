@@ -1,0 +1,228 @@
+{
+  "recordedAt": "2026-10-13T04:45:36.661310+00:00",
+  "status": "Scoped actual Manage Assets presentation independently reviewed and integrated; overall readiness remains active.",
+  "mergeCommit": "0ffd81b727d16b13723bfe9859e68f75420e97fc",
+  "sourceCommit": "0f3b79accd6bd051fdbe4bc8d31dcf9bc465bc87",
+  "editingSourceCommit": "c37c07f6bb83cc02dc50bf2a9c8bb88f3876d122",
+  "buildDocsCommit": "01e6d45f3236ec267cafbfc99ea2a57b4ea02f89",
+  "manifest": {
+    "path": "docs/manage-presentation-validation.json",
+    "sha256": "6fd896e159815acc5c97227ecc9bbaba275973ff3789673e10e54aae6c32dd42"
+  },
+  "verification": {
+    "verifiedAt": "2026-10-13T04:45:00.833512+00:00",
+    "manifestSha256": "6fd896e159815acc5c97227ecc9bbaba275973ff3789673e10e54aae6c32dd42",
+    "sourceCommit": "0f3b79accd6bd051fdbe4bc8d31dcf9bc465bc87",
+    "sourceCount": 294,
+    "dependencyCount": 25,
+    "evidenceCount": 2880,
+    "changedCount": 9,
+    "failures": []
+  },
+  "integrationNonDocumentationTreeMatchesTestedSource": true,
+  "finalRuns": [
+    {
+      "name": "manage-presentation-layout-18-v4",
+      "sourceCommit": "0f3b79accd6bd051fdbe4bc8d31dcf9bc465bc87",
+      "workingTree": "",
+      "exitCode": 0,
+      "passed": 42,
+      "failed": 0,
+      "skipped": 1,
+      "testFailures": [],
+      "command": "build/reports/ios-ux8/manage-presentation-layout-18-v4-command.json",
+      "summary": "build/reports/ios-ux8/manage-presentation-layout-18-v4-summary.json",
+      "log": "build/reports/ios-ux8/manage-presentation-layout-18-v4.log",
+      "resultBundle": "build/reports/ios-ux8/manage-presentation-layout-18-v4.xcresult",
+      "builtProduct": {
+        "plist": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/fearless.app/Info.plist",
+        "sha256": "b00e2a8031b332b6ec4eb053ddbc20820fb975ce2a05ed96e669c185e03f4f2a",
+        "FWRestyleAssetManagement": "YES",
+        "FWRestylePortfolioList": "YES",
+        "FWRestyleWalletHeader": "YES",
+        "FWRestyleStartupRecovery": "YES",
+        "FWRestyleExportGeneric": "YES",
+        "FWRestyleAccountConfirm": "YES",
+        "FWRestyleAccountCreate": "YES",
+        "FWRestyleWalletEntry": "YES",
+        "FWRestyleWelcome": "YES",
+        "CFBundleIdentifier": "jp.co.soramitsu.fearlesswallet.dev"
+      },
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "7642F6B8-B54A-41DB-B5B1-B4ADA4B46CC7",
+        "deviceName": "Fearless-I1-Codex-18.1",
+        "modelName": "iPhone 16",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      },
+      "pngCount": 117,
+      "pngCountByTest": {
+        "ManageAssetsPresentationTests/testActualLoadingModelRendersContainedBarsAfterVisibleTextSizeChangeAndRestoresValues()": 3,
+        "ManageAssetsPresentationTests/testActualManageRowsHeadersAndActionsAcrossLocalesAndTextSizes()": 96,
+        "ManageAssetsPresentationTests/testLiveBoldTextAndWidthRestoreRolesAndKeepFullWidthAccessibilityRow()": 2,
+        "ManageAssetsPresentationTests/testLiveTypeWidthAndLocalePreserveNativeSearchEditorAndRowIdentity()": 2,
+        "ManageAssetsTests/testGroupHeaderControlsAndFullCaptionFitCompactMaximumText()": 1,
+        "ManageAssetsTests/testHiddenPreferenceCaptionAndBalanceFitCompactMaximumTextAndResetOnReuse()": 1,
+        "ManageAssetsTests/testRealResetOrderSheetFitsAndCancelsInCompactLocalizedWindows()": 9,
+        "ManageAssetsTests/testResetOrderActionFitsShippedLocalesAndDispatchesOnlyWhenAvailable()": 3
+      }
+    },
+    {
+      "name": "manage-presentation-layout-27-v4",
+      "sourceCommit": "0f3b79accd6bd051fdbe4bc8d31dcf9bc465bc87",
+      "workingTree": "",
+      "exitCode": 0,
+      "passed": 42,
+      "failed": 0,
+      "skipped": 1,
+      "testFailures": [],
+      "command": "build/reports/ios-ux8/manage-presentation-layout-27-v4-command.json",
+      "summary": "build/reports/ios-ux8/manage-presentation-layout-27-v4-summary.json",
+      "log": "build/reports/ios-ux8/manage-presentation-layout-27-v4.log",
+      "resultBundle": "build/reports/ios-ux8/manage-presentation-layout-27-v4.xcresult",
+      "builtProduct": {
+        "plist": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/fearless.app/Info.plist",
+        "sha256": "b00e2a8031b332b6ec4eb053ddbc20820fb975ce2a05ed96e669c185e03f4f2a",
+        "FWRestyleAssetManagement": "YES",
+        "FWRestylePortfolioList": "YES",
+        "FWRestyleWalletHeader": "YES",
+        "FWRestyleStartupRecovery": "YES",
+        "FWRestyleExportGeneric": "YES",
+        "FWRestyleAccountConfirm": "YES",
+        "FWRestyleAccountCreate": "YES",
+        "FWRestyleWalletEntry": "YES",
+        "FWRestyleWelcome": "YES",
+        "CFBundleIdentifier": "jp.co.soramitsu.fearlesswallet.dev"
+      },
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      },
+      "pngCount": 117,
+      "pngCountByTest": {
+        "ManageAssetsPresentationTests/testActualLoadingModelRendersContainedBarsAfterVisibleTextSizeChangeAndRestoresValues()": 3,
+        "ManageAssetsPresentationTests/testActualManageRowsHeadersAndActionsAcrossLocalesAndTextSizes()": 96,
+        "ManageAssetsPresentationTests/testLiveBoldTextAndWidthRestoreRolesAndKeepFullWidthAccessibilityRow()": 2,
+        "ManageAssetsPresentationTests/testLiveTypeWidthAndLocalePreserveNativeSearchEditorAndRowIdentity()": 2,
+        "ManageAssetsTests/testGroupHeaderControlsAndFullCaptionFitCompactMaximumText()": 1,
+        "ManageAssetsTests/testHiddenPreferenceCaptionAndBalanceFitCompactMaximumTextAndResetOnReuse()": 1,
+        "ManageAssetsTests/testRealResetOrderSheetFitsAndCancelsInCompactLocalizedWindows()": 9,
+        "ManageAssetsTests/testResetOrderActionFitsShippedLocalesAndDispatchesOnlyWhenAvailable()": 3
+      }
+    }
+  ],
+  "rollbackRuns": [
+    {
+      "name": "manage-presentation-rollback-18-v1",
+      "sourceCommit": "0f3b79accd6bd051fdbe4bc8d31dcf9bc465bc87",
+      "workingTree": "",
+      "exitCode": 0,
+      "passed": 39,
+      "failed": 0,
+      "skipped": 4,
+      "testFailures": [],
+      "command": "build/reports/ios-ux8/manage-presentation-rollback-18-v1-command.json",
+      "summary": "build/reports/ios-ux8/manage-presentation-rollback-18-v1-summary.json",
+      "log": "build/reports/ios-ux8/manage-presentation-rollback-18-v1.log",
+      "resultBundle": "build/reports/ios-ux8/manage-presentation-rollback-18-v1.xcresult",
+      "builtProduct": {
+        "plist": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/fearless.app/Info.plist",
+        "sha256": "70b1709220fade2e4525944533b2b24fa05dac5f0ff0f28a27680d3c3dc43aee",
+        "FWRestyleAssetManagement": "NO",
+        "FWRestylePortfolioList": "YES",
+        "FWRestyleWalletHeader": "YES",
+        "FWRestyleStartupRecovery": "YES",
+        "FWRestyleExportGeneric": "YES",
+        "FWRestyleAccountConfirm": "YES",
+        "FWRestyleAccountCreate": "YES",
+        "FWRestyleWalletEntry": "YES",
+        "FWRestyleWelcome": "YES",
+        "CFBundleIdentifier": "jp.co.soramitsu.fearlesswallet.dev"
+      },
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "7642F6B8-B54A-41DB-B5B1-B4ADA4B46CC7",
+        "deviceName": "Fearless-I1-Codex-18.1",
+        "modelName": "iPhone 16",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      },
+      "pngCount": 20,
+      "pngCountByTest": {
+        "ManageAssetsPresentationTests/testCompiledRollbackKeepsLegacyPresentationAndExactActions()": 6,
+        "ManageAssetsTests/testGroupHeaderControlsAndFullCaptionFitCompactMaximumText()": 1,
+        "ManageAssetsTests/testHiddenPreferenceCaptionAndBalanceFitCompactMaximumTextAndResetOnReuse()": 1,
+        "ManageAssetsTests/testRealResetOrderSheetFitsAndCancelsInCompactLocalizedWindows()": 9,
+        "ManageAssetsTests/testResetOrderActionFitsShippedLocalesAndDispatchesOnlyWhenAvailable()": 3
+      }
+    },
+    {
+      "name": "manage-presentation-rollback-27-v1",
+      "sourceCommit": "0f3b79accd6bd051fdbe4bc8d31dcf9bc465bc87",
+      "workingTree": "",
+      "exitCode": 0,
+      "passed": 39,
+      "failed": 0,
+      "skipped": 4,
+      "testFailures": [],
+      "command": "build/reports/ios-ux8/manage-presentation-rollback-27-v1-command.json",
+      "summary": "build/reports/ios-ux8/manage-presentation-rollback-27-v1-summary.json",
+      "log": "build/reports/ios-ux8/manage-presentation-rollback-27-v1.log",
+      "resultBundle": "build/reports/ios-ux8/manage-presentation-rollback-27-v1.xcresult",
+      "builtProduct": {
+        "plist": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/fearless.app/Info.plist",
+        "sha256": "70b1709220fade2e4525944533b2b24fa05dac5f0ff0f28a27680d3c3dc43aee",
+        "FWRestyleAssetManagement": "NO",
+        "FWRestylePortfolioList": "YES",
+        "FWRestyleWalletHeader": "YES",
+        "FWRestyleStartupRecovery": "YES",
+        "FWRestyleExportGeneric": "YES",
+        "FWRestyleAccountConfirm": "YES",
+        "FWRestyleAccountCreate": "YES",
+        "FWRestyleWalletEntry": "YES",
+        "FWRestyleWelcome": "YES",
+        "CFBundleIdentifier": "jp.co.soramitsu.fearlesswallet.dev"
+      },
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      },
+      "pngCount": 20,
+      "pngCountByTest": {
+        "ManageAssetsPresentationTests/testCompiledRollbackKeepsLegacyPresentationAndExactActions()": 6,
+        "ManageAssetsTests/testGroupHeaderControlsAndFullCaptionFitCompactMaximumText()": 1,
+        "ManageAssetsTests/testHiddenPreferenceCaptionAndBalanceFitCompactMaximumTextAndResetOnReuse()": 1,
+        "ManageAssetsTests/testRealResetOrderSheetFitsAndCancelsInCompactLocalizedWindows()": 9,
+        "ManageAssetsTests/testResetOrderActionFitsShippedLocalesAndDispatchesOnlyWhenAvailable()": 3
+      }
+    }
+  ],
+  "reviewScope": "Initial production/configuration diff, subsequent pure helper/lint refactor, test qualification and terminal evidence. Root inspected three candidate27 raw captures with byte-identical final production, final18 Japanese AX5 loading and Russian AX5 amount/fiat, and compiled-NO27 Russian normal layout. Agent inspected all274 final PNGs through14 sheets plus8raw. No scoped blocker.",
+  "visualReview": [
+    "Both runtimes keep real loading gradients within settled AX5 rows.",
+    "Russian AX5 amount, fiat, network and hidden status remain readable; adjacent scroll content crops normally at viewport edges.",
+    "Vietnamese normal filter/group/row and native controls retain readable layout.",
+    "Compiled-NO retains legacy fonts and horizontally scrolling Russian filter text cropped at viewport edge; this is compatibility coverage, not accessibility approval."
+  ],
+  "limits": [
+    "Bounded original I-A6 Manage presentation slice. Full section11.12 visual styling, hidden chips/eye icon, migration notice and filter-rule product semantics remain separate from this typography/layout checkpoint.",
+    "No all-state empty/error/unverified-section or complete modal-parent visual matrix. No live chain/network/account mutation or real wallet persistence proof from synthetic presentation fixtures. Existing independent preference/reset/grouping regressions are rerun without production changes.",
+    "Shared search/action buttons retain their existing native styles. Normal amount-over-fiat order retained; no generic row-order redesign.",
+    "Physical VoiceOver/touch/swipe, reduce-motion shimmer policy, contrast/effects tiers, actual modal parent composition and performance remain open.",
+    "Full I-A3 direct-font-consumer sweep, remaining Send/confirm/Receive/picker/paused/signing journeys, broad CI/Dev/Release archive and release approval remain open. Manage transitive consumers are not31direct-font-references."
+  ],
+  "lint": "Changed four production Swift files strictlint0. Wider unchanged controller retains six inherited line-length violations."
+}
