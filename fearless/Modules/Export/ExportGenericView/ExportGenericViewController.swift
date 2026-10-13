@@ -721,6 +721,10 @@ extension ExportGenericViewController: ExportGenericViewProtocol {
         }
         containerView.stackView.addArrangedSubview(status)
         backupFailureView = status
+        revealBackupFailure(message)
+    }
+
+    private func revealBackupFailure(_ message: UILabel) {
         view.layoutIfNeeded()
         let scroll = containerView.scrollView
         let top = message.convert(message.bounds, to: scroll).minY - scroll.adjustedContentInset.top
