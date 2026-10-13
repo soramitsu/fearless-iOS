@@ -1432,3 +1432,10 @@ belongs to the right network";
 "recovery.startup_updating" = "Finishing your update…";
 "recovery.startup_opening" = "Opening your wallet…";
 "recovery.startup_keep_open" = "Keep Fearless open.";
+
+/* Portfolio list trust and disclosure state */
+"portfolio.asset.verified" = "Verified";
+"portfolio.asset.detected" = "Detected";
+"portfolio.asset.metadata_missing" = "Metadata missing";
+"portfolio.asset.detected_count" = "Detected assets (%d)";
+"portfolio.asset.detected_review" = "Review before trusting";

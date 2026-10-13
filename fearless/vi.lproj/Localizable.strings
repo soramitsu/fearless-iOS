@@ -1394,3 +1394,12 @@ thuộc đúng mạng";
 "ux.search_assets" = "Tìm tài sản";
 
 "ux.scan_qr" = "Quét mã QR";
+
+/* Portfolio list trust and disclosure state */
+"portfolio.asset.verified" = "Đã xác minh";
+"portfolio.asset.detected" = "Đã phát hiện";
+"portfolio.asset.metadata_missing" = "Thiếu siêu dữ liệu";
+"portfolio.asset.detected_count" = "Tài sản được phát hiện (%d)";
+"portfolio.asset.detected_review" = "Kiểm tra trước khi tin cậy";
+"ux.expanded" = "Đã mở rộng";
+"ux.collapsed" = "Đã thu gọn";

@@ -1391,3 +1391,12 @@
 "ux.search_assets" = "搜索资产";
 
 "ux.scan_qr" = "扫描二维码";
+
+/* Portfolio list trust and disclosure state */
+"portfolio.asset.verified" = "已验证";
+"portfolio.asset.detected" = "已检测";
+"portfolio.asset.metadata_missing" = "缺少元数据";
+"portfolio.asset.detected_count" = "检测到的资产（%d）";
+"portfolio.asset.detected_review" = "信任前请先核查";
+"ux.expanded" = "已展开";
+"ux.collapsed" = "已折叠";

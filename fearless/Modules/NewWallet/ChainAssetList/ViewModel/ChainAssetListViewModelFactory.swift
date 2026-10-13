@@ -281,7 +281,9 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
                 let holding = value(cell)
                 return result + (holding.role == .counted ? holding.fiat : .zero)
             }
-            let sync = NetworkScanStateStore.state(for: chain, walletId: wallet.metaId).attentionText
+            let sync = NetworkScanStateStore.state(for: chain, walletId: wallet.metaId).attentionText(
+                now: Date(), locale: FWAppearance.portfolioListRestyled ? locale : nil
+            )
             var sections: [AssetNetworkSectionViewModel] = []
             if !visible.isEmpty {
                 sections.append(AssetNetworkSectionViewModel(

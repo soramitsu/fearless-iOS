@@ -25,7 +25,8 @@ final class PortfolioActionButton: UIButton {
         titleLabel?.adjustsFontForContentSizeCategory = true
         layer.mask = shapeMask
         if #available(iOS 17.0, *) {
-            registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (button: PortfolioActionButton, _: UITraitCollection) in
+            registerForTraitChanges([UITraitPreferredContentSizeCategory
+                    .self]) { (button: PortfolioActionButton, _: UITraitCollection) in
                 button.setNeedsUpdateConfiguration()
                 button.invalidateIntrinsicContentSize()
             }
@@ -76,15 +77,7 @@ final class ChainAssetListViewLayout: UIView {
         }
     }
 
-    // UIKit supplies selected-state semantics, keyboard control and VoiceOver for both segments.
-    let lensControl: UISegmentedControl = {
-        let control = UISegmentedControl(items: ["", ""])
-        control.selectedSegmentIndex = 0
-        control.selectedSegmentTintColor = UIColor(named: "fwSurfaceRaised2")
-        control.backgroundColor = UIColor(named: "fwSurfaceGlass")
-        control.setTitleTextAttributes([.foregroundColor: UIColor(named: "fwTextPrimary") ?? .white], for: .normal)
-        return control
-    }()
+    let lensControl = PortfolioLensControl()
 
     let customOrderLabel: UILabel = {
         let label = UILabel()
@@ -153,9 +146,13 @@ final class ChainAssetListViewLayout: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if FWAppearance.portfolioListRestyled {
+            customOrderLabel.font = .fw(.bodyS, compatibleWith: traitCollection)
+        }
         containerView.layoutIfNeeded()
         if tableView.tableHeaderView === headerContainer, tableView.bounds.width > 0,
-           headerNeedsSizing || headerWidth != tableView.bounds.width || headerCategory != traitCollection.preferredContentSizeCategory {
+           headerNeedsSizing || headerWidth != tableView.bounds.width || headerCategory != traitCollection
+           .preferredContentSizeCategory {
             headerNeedsSizing = false
             headerWidth = tableView.bounds.width
             headerCategory = traitCollection.preferredContentSizeCategory
@@ -169,7 +166,8 @@ final class ChainAssetListViewLayout: UIView {
             headerContainer.layoutIfNeeded()
         }
         if tableView.tableFooterView != nil,
-           footerSizingWidth != tableView.bounds.width || footerSizingCategory != traitCollection.preferredContentSizeCategory {
+           footerSizingWidth != tableView.bounds.width || footerSizingCategory != traitCollection
+           .preferredContentSizeCategory {
             setFooterView()
         }
     }
@@ -562,5 +560,97 @@ final class PortfolioHiddenFundsNoticeView: UIView {
         contentStack.snp.makeConstraints { make in
             make.edges.equalToSuperview().inset(UIConstants.bigOffset)
         }
+    }
+}
+
+/// Two native buttons can wrap at accessibility sizes while retaining the existing lens action contract.
+final class PortfolioLensControl: UIControl {
+    private let legacy = UISegmentedControl(items: ["", ""])
+    private let stack = UIStackView()
+    let segmentButtons = [UIButton(type: .system), UIButton(type: .system)]
+
+    var selectedSegmentIndex = 0 {
+        didSet { updatePresentation() }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        if FWAppearance.portfolioListRestyled {
+            stack.spacing = 4
+            stack.distribution = .fillEqually
+            addSubview(stack)
+            stack.snp.makeConstraints { $0.edges.equalToSuperview() }
+            for (index, button) in segmentButtons.enumerated() {
+                button.tag = index
+                button.titleLabel?.numberOfLines = 0
+                button.titleLabel?.lineBreakMode = .byWordWrapping
+                button.titleLabel?.textAlignment = .center
+                var config = UIButton.Configuration.plain()
+                config.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
+                config.titleLineBreakMode = .byWordWrapping
+                config.titleAlignment = .center
+                config.baseForegroundColor = UIColor(named: "fwTextPrimary")
+                config
+                    .titleTextAttributesTransformer =
+                    UIConfigurationTextAttributesTransformer { [weak button] attributes in
+                        var attributes = attributes
+                        attributes.font = UIFont.fw(.labelM, compatibleWith: button?.traitCollection)
+                        return attributes
+                    }
+                button.configuration = config
+                button.layer.cornerRadius = FWTokens.Radius.m
+                button.addTarget(self, action: #selector(didSelectButton(_:)), for: .touchUpInside)
+                stack.addArrangedSubview(button)
+                button.snp.makeConstraints { $0.height.greaterThanOrEqualTo(44) }
+            }
+        } else {
+            legacy.selectedSegmentTintColor = UIColor(named: "fwSurfaceRaised2")
+            legacy.backgroundColor = UIColor(named: "fwSurfaceGlass")
+            legacy.setTitleTextAttributes([.foregroundColor: UIColor(named: "fwTextPrimary") ?? .white], for: .normal)
+            legacy.addTarget(self, action: #selector(didSelectLegacy), for: .valueChanged)
+            addSubview(legacy)
+            legacy.snp.makeConstraints { $0.edges.equalToSuperview() }
+        }
+        updatePresentation()
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func setTitle(_ title: String?, forSegmentAt index: Int) {
+        guard segmentButtons.indices.contains(index) else { return }
+        legacy.setTitle(title, forSegmentAt: index)
+        segmentButtons[index].setTitle(title, for: .normal)
+        invalidateIntrinsicContentSize()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        updatePresentation()
+    }
+
+    private func updatePresentation() {
+        legacy.selectedSegmentIndex = selectedSegmentIndex
+        guard FWAppearance.portfolioListRestyled else { return }
+        stack.axis = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? .vertical : .horizontal
+        for (index, button) in segmentButtons.enumerated() {
+            let selected = index == selectedSegmentIndex
+            button.setNeedsUpdateConfiguration()
+            button.isSelected = selected
+            button.accessibilityTraits = selected ? [.button, .selected] : .button
+            button.backgroundColor = UIColor(named: selected ? "fwSurfaceRaised2" : "fwSurfaceGlass")
+            button.invalidateIntrinsicContentSize()
+        }
+        invalidateIntrinsicContentSize()
+    }
+
+    @objc private func didSelectButton(_ button: UIButton) {
+        selectedSegmentIndex = button.tag
+        sendActions(for: .valueChanged)
+    }
+
+    @objc private func didSelectLegacy() {
+        selectedSegmentIndex = legacy.selectedSegmentIndex
+        sendActions(for: .valueChanged)
     }
 }

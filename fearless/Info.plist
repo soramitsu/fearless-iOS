@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>FWRestylePortfolioList</key>
+	<string>$(FW_RESTYLE_PORTFOLIO_LIST)</string>
 	<key>FWRestyleWalletHeader</key>
 	<string>$(FW_RESTYLE_WALLET_HEADER)</string>
 	<key>FWRestyleStartupRecovery</key>
