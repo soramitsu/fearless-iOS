@@ -171,20 +171,17 @@ final class ReceiveAndRequestAssetViewLayout: UIView {
     func bind(assetViewModel: AssetBalanceViewModelProtocol?) {
         segmentedControl.isHidden = assetViewModel == nil
         amountView.bind(viewModel: assetViewModel)
+        if assetViewModel == nil { amountView.textField.resignFirstResponder() }
+        amountView.isHidden = assetViewModel == nil || segmentedControl.selectedSegmentIndex == 0
+        amountView.alpha = amountView.isHidden ? 0 : 1
         if FWAppearance.receivePresentationRestyled {
-            if assetViewModel == nil {
-                amountView.textField.resignFirstResponder()
-                amountView.isHidden = true
-                amountView.alpha = 0
-            } else {
-                amountView.isHidden = segmentedControl.selectedSegmentIndex == 0
-                amountView.alpha = amountView.isHidden ? 0 : 1
-            }
             updateTypography()
-        } else if assetViewModel == nil {
+        } else {
+            let height = assetViewModel == nil
+                ? 480 - LayoutConstants.segmentedControlHeight - UIConstants.bigOffset
+                : (amountView.isHidden ? 480 : 584)
             contentView.snp.updateConstraints { make in
-                make.height.equalTo(480 - LayoutConstants.segmentedControlHeight - UIConstants.bigOffset)
-                    .priority(.medium)
+                make.height.equalTo(height).priority(.medium)
             }
         }
     }
@@ -291,7 +288,7 @@ private extension ReceiveAndRequestAssetViewLayout {
         navigationBar.setCenterViews([navigationTitleLabel])
         navigationBar.snp.remakeConstraints { make in
             make.top.leading.trailing.equalToSuperview()
-            make.height.equalTo(68)
+            make.height.greaterThanOrEqualTo(68)
         }
         contentView.snp.remakeConstraints { make in
             make.top.equalTo(navigationBar.snp.bottom).offset(12)
