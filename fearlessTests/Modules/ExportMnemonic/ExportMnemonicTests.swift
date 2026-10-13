@@ -1566,3 +1566,264 @@ final class MnemonicExportPresentationTests: XCTestCase {
         attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
     }
 }
+
+@MainActor
+final class SeedShareOwnershipTests: XCTestCase {
+    private final class Wireframe: ExportSeedWireframeProtocol {
+        var render = true
+        var sheets: [SheetAlertPresentableViewModel] = []
+        var sharesWhilePresented: [Bool] = []
+        var completions: [SharingCompletionHandler] = []
+        var results: [Bool] = []
+        private let sharing = ExportSeedWireframe()
+        func present(viewModel: SheetAlertPresentableViewModel, from view: ControllerBackedProtocol?) {
+            sheets.append(viewModel)
+            if render { sharing.present(viewModel: viewModel, from: view) }
+        }
+        func share(source: UIActivityItemSource, from view: ControllerBackedProtocol?, with completion: SharingCompletionHandler?) {
+            sharesWhilePresented.append(view?.controller.presentedViewController != nil)
+            if let completion { completions.append(completion) }
+            if render { sharing.share(source: source, from: view) { [weak self] completed in
+                self?.results.append(completed); completion?(completed)
+            } }
+        }
+        func back(view: ExportGenericViewProtocol?) { ExportSeedWireframe().back(view: view) }
+        func showJsonExport(flow: ExportFlow, from view: ExportGenericViewProtocol?) { ExportSeedWireframe().showJsonExport(flow: flow, from: view) }
+    }
+    private final class Interactor: ExportSeedInteractorInputProtocol {
+        weak var presenter: ExportSeedPresenter?
+        var backupCalls = 0
+        let data = ExportSeedData(seed: Data(repeating: 0x41, count: 32), derivationPath: nil,
+            chain: ChainAccountRecordsFixture.chain(id: "public-seed-share-fixture"), cryptoType: .sr25519)
+        func fetchExportDataForAddress(_: String, chain _: ChainModel, wallet _: MetaAccountModel) { deliver() }
+        func fetchExportDataForWallet(_: MetaAccountModel, accounts _: [ChainAccountInfo]) { deliver() }
+        func deliver() { presenter?.didReceive(exportData: [data], notShown: []) }
+        func didBackupSeed(wallet _: MetaAccountModel, completion: @escaping (Result<Void, Error>) -> Void) {
+            backupCalls += 1; completion(.success(()))
+        }
+    }
+    private struct Fixture {
+        let presenter: ExportSeedPresenter
+        let view: ExportGenericViewController
+        let wireframe: Wireframe
+        let interactor: Interactor
+        let window: UIWindow
+        var value: String { interactor.data.seed.toHex(includePrefix: true) }
+        func close() { view.dismiss(animated: false); window.isHidden = true; window.rootViewController = nil }
+    }
+    private func fixture(render: Bool = true, language: String = "en", category: UIContentSizeCategory = .large) throws -> Fixture {
+        let locale = try XCTUnwrap(LocalizationManager(localization: language))
+        let presenter = ExportSeedPresenter(flow: .multiple(wallet: AccountGenerator.generateMetaAccount(), accounts: []), localizationManager: locale)
+        let factory = UIFactory()
+        let view = ExportGenericViewController(uiFactory: factory, binder: ExportGenericViewModelBinder(uiFactory: factory), mainTitle: nil, accessoryTitle: nil)
+        let wireframe = Wireframe(); wireframe.render = render
+        let interactor = Interactor(); interactor.presenter = presenter
+        presenter.wireframe = wireframe; presenter.interactor = interactor; presenter.view = view
+        view.presenter = presenter; view.localizationManager = locale
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene); window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+        let navigation = FearlessNavigationController(rootViewController: UIViewController())
+        navigation.setViewControllers([navigation.viewControllers[0], view], animated: false)
+        window.rootViewController = navigation; window.makeKeyAndVisible(); window.layoutIfNeeded()
+        return Fixture(presenter: presenter, view: view, wireframe: wireframe, interactor: interactor, window: window)
+    }
+    func testActualSeedWarningWaitsForDismissalBeforeSystemShare() async throws {
+        let f = try fixture(); defer { f.close() }
+        await waitUntil { f.wireframe.sheets.count == 1 && self.settled(f.view.presentedViewController, in: f.window) }
+        try await activate(try XCTUnwrap(f.wireframe.sheets[0].actions.first?.button), in: f.window)
+        await waitUntil { f.view.presentedViewController == nil }
+        let row = try XCTUnwrap(descendants(f.view.view).compactMap { $0 as? MultilineTriangularedView }.first)
+        reveal(row, in: f.window)
+        assertHit(row, in: f.window)
+        let gesture = try XCTUnwrap(row.gestureRecognizers?.compactMap { $0 as? UITapGestureRecognizer }.first,
+            "This seed-share entry is intentionally Debug-only; this test must not enable it in Release")
+        f.view.perform(NSSelectorFromString("exportGestureHandler:"), with: gesture)
+        await waitUntil { f.wireframe.sheets.count == 2 && self.settled(f.view.presentedViewController, in: f.window) }
+        capture(f.window, "seed-share-warning-before-export")
+        try await activate(try XCTUnwrap(f.wireframe.sheets[1].actions.first?.button), in: f.window)
+        await waitUntil { self.settled(f.view.presentedViewController as? UIActivityViewController, in: f.window) }
+        XCTAssertEqual(f.wireframe.sharesWhilePresented, [false], "System share must begin after warning dismissal completes")
+        XCTAssertTrue(f.view.presentedViewController is UIActivityViewController, "Actual system share must be attached")
+        XCTAssertEqual(f.interactor.backupCalls, 0)
+        capture(f.window, "seed-share-after-export")
+        if let activity = f.view.presentedViewController {
+            let controls = descendants(activity.view).map { view in
+                "\(type(of: view)) label=\(view.accessibilityLabel ?? "") identifier=\(view.accessibilityIdentifier ?? "") text=\((view as? UILabel)?.text ?? "") frame=\(view.convert(view.bounds, to: f.window))"
+            }.joined(separator: "\n")
+            let attachment = XCTAttachment(string: controls); attachment.name = "seed-share-system-control-inventory"; attachment.lifetime = .keepAlways; add(attachment)
+        }
+    }
+    func testDuplicateWarningsAndSharesHaveOneOwner() async throws {
+        let f = try fixture(render: false); defer { f.close() }
+        await waitUntil { f.wireframe.sheets.count == 1 }
+        f.wireframe.sheets[0].dismissCompletion?()
+        f.presenter.didTapStringExport(f.value); f.presenter.didTapStringExport(f.value)
+        XCTAssertEqual(f.wireframe.sheets.count, 2, "A pending warning must have one owner")
+        f.wireframe.sheets[1].actions.first?.beforeDismissal?()
+        f.wireframe.sheets[1].dismissCompletion?()
+        f.wireframe.sheets[1].actions.first?.handler?()
+        f.presenter.share(f.value)
+        XCTAssertEqual(f.wireframe.completions.count, 1, "A pending system share must have one owner")
+    }
+    func testCancelledShareCanRetryAndDuplicateCallbacksCannotMarkBackup() async throws {
+        let f = try fixture(render: false); defer { f.close() }
+        await waitUntil { f.wireframe.sheets.count == 1 }
+        f.wireframe.sheets[0].dismissCompletion?()
+        f.presenter.share(f.value)
+        let first = try XCTUnwrap(f.wireframe.completions.first)
+        first(false); first(true)
+        XCTAssertEqual(f.interactor.backupCalls, 0)
+        f.presenter.share(f.value)
+        XCTAssertEqual(f.wireframe.completions.count, 2)
+        f.wireframe.completions[1](true); f.wireframe.completions[1](true)
+        XCTAssertEqual(f.interactor.backupCalls, 1)
+    }
+    func testWarningActionAndShareReplyAfterDepartureCannotMarkBackup() async throws {
+        let f = try fixture(render: false); defer { f.close() }
+        await waitUntil { f.wireframe.sheets.count == 1 }
+        f.wireframe.sheets[0].dismissCompletion?()
+        f.presenter.share(f.value)
+        f.presenter.didTapStringExport(f.value)
+        f.presenter.didLeaveView()
+        f.wireframe.sheets.last?.actions.first?.handler?()
+        f.wireframe.completions.first?(true)
+        XCTAssertEqual(f.wireframe.completions.count, 1)
+        XCTAssertEqual(f.interactor.backupCalls, 0)
+    }
+    func testActualExternalShareDismissalReportsCancellationAndAllowsRetry() async throws {
+        let f = try fixture(); defer { f.close() }
+        await waitUntil { f.wireframe.sheets.count == 1 && self.settled(f.view.presentedViewController, in: f.window) }
+        try await activate(try XCTUnwrap(f.wireframe.sheets[0].actions.first?.button), in: f.window)
+        await waitUntil { f.view.presentedViewController == nil }
+        f.presenter.share(f.value)
+        await waitUntil { self.settled(f.view.presentedViewController as? UIActivityViewController, in: f.window) }
+        let activity = try XCTUnwrap(f.view.presentedViewController as? UIActivityViewController)
+        let oldCompletion = activity.completionWithItemsHandler
+        await withCheckedContinuation { continuation in f.view.dismiss(animated: true) { continuation.resume() } }
+        await waitUntil { f.wireframe.results.count == 1 }
+        XCTAssertEqual(f.wireframe.results, [false], "External dismissal must terminate the owned share as cancelled")
+        oldCompletion?(nil, true, nil, nil)
+        XCTAssertEqual(f.interactor.backupCalls, 0, "An abandoned system sheet must not acknowledge backup later")
+        f.presenter.share(f.value)
+        await waitUntil { self.settled(f.view.presentedViewController as? UIActivityViewController, in: f.window) }
+        XCTAssertTrue(f.view.presentedViewController is UIActivityViewController)
+        XCTAssertEqual(f.wireframe.sharesWhilePresented.count, 2)
+        capture(f.window, "seed-share-external-dismiss-retry")
+    }
+    func testDetachedSeedHostDeclinesShareAndAcknowledgesCancellation() async throws {
+        let f = try fixture(render: false)
+        await waitUntil { f.wireframe.sheets.count == 1 }
+        f.wireframe.sheets[0].dismissCompletion?()
+        f.close()
+        var results: [Bool] = []
+        ExportSeedWireframe().share(source: TextSharingSource(message: "public share fixture"), from: f.view) { results.append($0) }
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(results, [false], "A detached seed exporter cannot own a system share")
+    }
+    func testExternalWarningDismissalDoesNotStrandOrReviveItsExport() async throws {
+        let f = try fixture(); defer { f.close() }
+        await waitUntil { f.wireframe.sheets.count == 1 && self.settled(f.view.presentedViewController, in: f.window) }
+        try await activate(try XCTUnwrap(f.wireframe.sheets[0].actions.first?.button), in: f.window)
+        await waitUntil { f.view.presentedViewController == nil }
+        f.presenter.didTapStringExport(f.value)
+        await waitUntil { f.wireframe.sheets.count == 2 && self.settled(f.view.presentedViewController, in: f.window) }
+        let abandoned = f.wireframe.sheets[1]
+        await withCheckedContinuation { continuation in f.view.dismiss(animated: true) { continuation.resume() } }
+        f.presenter.didTapStringExport(f.value)
+        await waitUntil { f.wireframe.sheets.count == 3 && self.settled(f.view.presentedViewController, in: f.window) }
+        XCTAssertEqual(f.wireframe.sheets.count, 3, "External warning dismissal must leave export retry reachable")
+        abandoned.actions.first?.beforeDismissal?(); abandoned.dismissCompletion?(); abandoned.actions.first?.handler?()
+        XCTAssertTrue(f.wireframe.completions.isEmpty, "An abandoned warning must not launch a share over its replacement")
+    }
+    func testExternalInitialWarningDismissalKeepsPartialRecoveryAttached() async throws {
+        let f = try fixture(); defer { f.close() }
+        await waitUntil { f.wireframe.sheets.count == 1 && self.settled(f.view.presentedViewController, in: f.window) }
+        f.presenter.didReceive(exportData: [f.interactor.data], notShown: [ExportSeedNotShown(
+            chain: f.interactor.data.chain, error: UniversalWalletRootRecoveryError.phraseDoesNotMatchWallet)])
+        await withCheckedContinuation { continuation in f.view.dismiss(animated: true) { continuation.resume() } }
+        await waitUntil { f.wireframe.sheets.count == 2 && self.settled(f.view.presentedViewController, in: f.window) }
+        XCTAssertEqual(f.wireframe.sheets.count, 2)
+        XCTAssertTrue(settled(f.view.presentedViewController, in: f.window), "Partial recovery must attach after the abandoned warning")
+        XCTAssertEqual(f.wireframe.sheets.last?.title, R.string.localizable.exportSeedUnavailableTitle(preferredLanguages: ["en"]))
+        XCTAssertTrue(f.wireframe.completions.isEmpty)
+        XCTAssertEqual(f.interactor.backupCalls, 0)
+    }
+    func testActualWarningCancelKeepsRetryReachableAtLargeText() async throws {
+        for language in ["ru", "zh-Hans"] {
+            let f = try fixture(language: language, category: .accessibilityExtraExtraExtraLarge); defer { f.close() }
+            await waitUntil { f.wireframe.sheets.count == 1 && self.settled(f.view.presentedViewController, in: f.window) }
+            try await activate(try XCTUnwrap(f.wireframe.sheets[0].actions.first?.button), in: f.window)
+            await waitUntil { f.view.presentedViewController == nil }
+            f.presenter.didTapStringExport(f.value)
+            await waitUntil { f.wireframe.sheets.count == 2 && self.settled(f.view.presentedViewController, in: f.window) }
+            let warning = try XCTUnwrap(f.view.presentedViewController as? SheetAletViewController)
+            let cancelTitle = R.string.localizable.commonCancel(preferredLanguages: [language])
+            let cancel = try XCTUnwrap(descendants(warning.view).compactMap { $0 as? TriangularedButton }.first {
+                $0.imageWithTitleView?.title == cancelTitle
+            })
+            reveal(cancel, in: f.window); assertHit(cancel, in: f.window)
+            let label = try XCTUnwrap(cancel.wrappingLabel)
+            XCTAssertEqual(label.text, cancelTitle)
+            XCTAssertLessThanOrEqual(label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height,
+                label.bounds.height + 1, "Complete cancel text must fit")
+            capture(f.window, "seed-share-warning-cancel-" + language + "-AX5")
+            try await activate(cancel, in: f.window)
+            await waitUntil { f.view.presentedViewController == nil }
+            XCTAssertTrue(f.wireframe.completions.isEmpty)
+            f.presenter.didTapStringExport(f.value)
+            await waitUntil { f.wireframe.sheets.count == 3 && self.settled(f.view.presentedViewController, in: f.window) }
+            XCTAssertEqual(f.wireframe.sheets.count, 3)
+            XCTAssertEqual(f.interactor.backupCalls, 0)
+        }
+    }
+    func testCurrentSystemCompletionCanMarkOnceBeforeDismissal() async throws {
+        let f = try fixture(); defer { f.close() }
+        await waitUntil { f.wireframe.sheets.count == 1 && self.settled(f.view.presentedViewController, in: f.window) }
+        try await activate(try XCTUnwrap(f.wireframe.sheets[0].actions.first?.button), in: f.window)
+        await waitUntil { f.view.presentedViewController == nil }
+        f.presenter.share(f.value)
+        await waitUntil { self.settled(f.view.presentedViewController as? UIActivityViewController, in: f.window) }
+        let activity = try XCTUnwrap(f.view.presentedViewController as? UIActivityViewController)
+        // Exercise the production activity completion boundary. This does not
+        // claim that an external share destination was invoked or completed.
+        let completion = try XCTUnwrap(activity.completionWithItemsHandler)
+        completion(nil, true, nil, nil); completion(nil, true, nil, nil)
+        await withCheckedContinuation { continuation in f.view.dismiss(animated: true) { continuation.resume() } }
+        XCTAssertEqual(f.wireframe.results, [true])
+        XCTAssertEqual(f.interactor.backupCalls, 1)
+    }
+    private func settled(_ controller: UIViewController?, in window: UIWindow) -> Bool {
+        guard let controller else { return false }
+        return controller.view.window === window && !controller.isBeingPresented && controller.transitionCoordinator == nil
+    }
+    private func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0..<150 { if condition() { return }; try? await Task.sleep(nanoseconds: 20_000_000) }
+    }
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
+    private func reveal(_ view: UIView, in window: UIWindow) {
+        var ancestor = view.superview
+        while let next = ancestor {
+            if let scroll = next as? UIScrollView { scroll.scrollRectToVisible(view.convert(view.bounds, to: scroll), animated: false); break }
+            ancestor = next.superview
+        }
+        window.layoutIfNeeded()
+    }
+    private func assertHit(_ view: UIView, in window: UIWindow) {
+        let frame = view.convert(view.bounds, to: window)
+        let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+        XCTAssertTrue(hit === view || hit?.isDescendant(of: view) == true, "Actual export control must receive its center hit")
+    }
+    private func activate(_ button: UIControl, in window: UIWindow) async throws {
+        reveal(button, in: window); assertHit(button, in: window)
+        button.sendActions(for: .touchUpInside)
+        try? await Task.sleep(nanoseconds: 100_000_000)
+    }
+    private func capture(_ window: UIWindow, _ name: String) {
+        window.layoutIfNeeded()
+        let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+        }); attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
+    }
+}

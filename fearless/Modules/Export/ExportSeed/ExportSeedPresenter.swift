@@ -20,6 +20,9 @@ final class ExportSeedPresenter {
     private var backupPending = false
     private var backupAttempt: UUID?
     private var backupRecorded = false
+    private var shareWarning: UUID?
+    private var confirmedShareWarning: UUID?
+    private var shareAttempt: UUID?
 
     init(flow: ExportFlow, localizationManager: LocalizationManager) {
         self.flow = flow
@@ -27,7 +30,8 @@ final class ExportSeedPresenter {
     }
 
     func didTapStringExport(_ value: String?) {
-        guard !isLeaving, !backupPending, let value = value else {
+        guard !isLeaving, !backupPending, !isWarningOpen, shareWarning == nil, shareAttempt == nil,
+              let value = value else {
             return
         }
 
@@ -36,10 +40,24 @@ final class ExportSeedPresenter {
         let title = R.string.localizable.accountExportWarningTitle(preferredLanguages: locale.rLanguages)
         let message = R.string.localizable.accountExportWarningMessage(preferredLanguages: locale.rLanguages)
 
+        let warning = UUID()
+        shareWarning = warning
+        isWarningOpen = true
         let exportTitle = R.string.localizable.accountExportAction(preferredLanguages: locale.rLanguages)
-        let exportAction = SheetAlertPresentableAction(title: exportTitle) { [weak self] in
-            self?.share(value)
-        }
+        let exportAction = SheetAlertPresentableAction(
+            title: exportTitle,
+            handlerAfterDismissal: true,
+            beforeDismissal: { [weak self] in
+                guard self?.shareWarning == warning else { return }
+                self?.confirmedShareWarning = warning
+            },
+            handler: { [weak self] in
+                guard let self, self.shareWarning == warning, !self.isLeaving else { return }
+                self.shareWarning = nil
+                self.confirmedShareWarning = nil
+                self.share(value)
+            }
+        )
 
         let cancelTitle = R.string.localizable.commonCancel(preferredLanguages: locale.rLanguages)
         let viewModel = SheetAlertPresentableViewModel(
@@ -47,6 +65,14 @@ final class ExportSeedPresenter {
             message: message,
             actions: [exportAction],
             closeAction: cancelTitle,
+            dismissCompletion: { [weak self] in
+                guard let self, self.shareWarning == warning else { return }
+                self.isWarningOpen = false
+                if self.confirmedShareWarning != warning {
+                    self.shareWarning = nil
+                    self.presentNotShownIfNeeded()
+                }
+            },
             icon: R.image.iconWarningBig(),
             scrollableContent: true
         )
@@ -55,13 +81,14 @@ final class ExportSeedPresenter {
     }
 
     func share(_ value: String) {
-        guard !isLeaving, !backupPending else { return }
-        var shareHandled = false
+        guard !isLeaving, !backupPending, !isWarningOpen, shareWarning == nil, shareAttempt == nil else { return }
+        let attempt = UUID()
+        shareAttempt = attempt
         wireframe.share(source: TextSharingSource(message: value), from: view) { [weak self] completed in
-            guard !shareHandled else { return }
-            shareHandled = true
+            guard let self, self.shareAttempt == attempt, !self.isLeaving else { return }
+            self.shareAttempt = nil
             if completed {
-                self?.checkBackuped(for: value)
+                self.checkBackuped(for: value)
             }
         }
     }
@@ -135,6 +162,9 @@ final class ExportSeedPresenter {
 extension ExportSeedPresenter: ExportGenericPresenterProtocol {
     func didLeaveView() {
         isLeaving = true
+        shareWarning = nil
+        confirmedShareWarning = nil
+        shareAttempt = nil
     }
 
     func didLoadView() {
