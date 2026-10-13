@@ -391,10 +391,7 @@ private extension VerifiedSeedExportReaderTests {
     ) -> RecordingExportSeedOutput {
         let interactor = ExportSeedInteractor(
             seedReader: reader,
-            accountRepository: AnyDataProviderRepository(
-                AccountRepositoryFactory(storageFacade: UserDataStorageTestFacade())
-                    .createMetaAccountRepository(for: nil, sortDescriptors: [])
-            ),
+            backupMarker: WalletBackupMarkerStore(storageFacade: UserDataStorageTestFacade()),
             operationManager: OperationManager(),
             chainRepository: AnyDataProviderRepository(
                 SubstrateStorageTestFacade().createRepository(

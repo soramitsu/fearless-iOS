@@ -95,15 +95,9 @@ final class ExportRestoreJsonPresenter {
             guard !self.isLeaving else { return }
             if case .failure = result {
                 let locale = self.localizationManager.selectedLocale
-                let retry = SheetAlertPresentableAction(
-                    title: R.string.localizable.commonRetry(preferredLanguages: locale.rLanguages)
-                ) { [weak self] in self?.recordBackupStatus() }
-                self.wireframe.present(viewModel: SheetAlertPresentableViewModel(
-                    title: R.string.localizable.commonErrorGeneralTitle(preferredLanguages: locale.rLanguages),
-                    message: R.string.localizable.backupStatusSaveFailed(preferredLanguages: locale.rLanguages),
-                    actions: [retry],
-                    closeAction: R.string.localizable.commonCancel(preferredLanguages: locale.rLanguages)
-                ), from: self.view)
+                self.wireframe.presentBackupStatusFailure(from: self.view, locale: locale) { [weak self] in
+                    self?.recordBackupStatus()
+                }
             }
         }
     }

@@ -13,20 +13,20 @@ final class ExportSeedInteractor {
     weak var presenter: ExportSeedInteractorOutputProtocol!
 
     private let seedReader: VerifiedSeedExportReading
-    private let accountRepository: AnyDataProviderRepository<MetaAccountModel>
+    private let backupMarker: WalletBackupMarkerWriting
     private let chainRepository: AnyDataProviderRepository<ChainModel>
     private let operationManager: OperationManagerProtocol
     private let eventCenter: EventCenterProtocol
 
     init(
         seedReader: VerifiedSeedExportReading,
-        accountRepository: AnyDataProviderRepository<MetaAccountModel>,
+        backupMarker: WalletBackupMarkerWriting,
         operationManager: OperationManagerProtocol,
         chainRepository: AnyDataProviderRepository<ChainModel>,
         eventCenter: EventCenterProtocol
     ) {
         self.seedReader = seedReader
-        self.accountRepository = accountRepository
+        self.backupMarker = backupMarker
         self.operationManager = operationManager
         self.chainRepository = chainRepository
         self.eventCenter = eventCenter
@@ -35,29 +35,13 @@ final class ExportSeedInteractor {
 
 extension ExportSeedInteractor: ExportSeedInteractorInputProtocol {
     func didBackupSeed(wallet: MetaAccountModel, completion: @escaping (Result<Void, Error>) -> Void) {
-        let backupedWallet = wallet.replacingIsBackuped(true)
-
-        let saveOperation = accountRepository.saveOperation {
-            [backupedWallet]
-        } _: {
-            []
-        }
-
         let events = eventCenter
-        saveOperation.completionBlock = { [weak saveOperation] in
-            let result: Result<Void, Error> = Result {
-                guard let saveOperation else { throw BaseOperationError.parentOperationCancelled }
-                _ = try saveOperation.extractNoCancellableResultData()
+        backupMarker.recordBackup(of: wallet) { result in
+            if case let .success(savedWallet) = result {
+                events.notify(with: MetaAccountModelChangedEvent(account: savedWallet))
             }
-            DispatchQueue.main.async {
-                if case .success = result {
-                    events.notify(with: MetaAccountModelChangedEvent(account: backupedWallet))
-                }
-                completion(result)
-            }
+            completion(result.map { _ in () })
         }
-
-        operationManager.enqueue(operations: [saveOperation], in: .transient)
     }
 
     func fetchExportDataForWallet(_ wallet: MetaAccountModel, accounts: [ChainAccountInfo]) {

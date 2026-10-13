@@ -45,11 +45,10 @@ extension ExportMnemonicConfirmInteractor: AccountConfirmInteractorInputProtocol
             return
         }
 
-        let backupedWallet = wallet.replacingIsBackuped(true)
         saving = true
         let output = presenter
         let events = eventCenter
-        settings.save(value: backupedWallet, runningCompletionIn: .main) { [weak self, weak output] result in
+        settings.recordBackup(of: wallet) { [weak self, weak output] result in
             self?.saving = false
             switch result {
             case let .success(savedWallet):
