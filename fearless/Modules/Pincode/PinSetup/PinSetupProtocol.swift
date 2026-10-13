@@ -8,6 +8,8 @@ protocol PinSetupViewProtocol: ControllerBackedProtocol, LoadableViewProtocol {
 
     func didChangeAccessoryState(enabled: Bool, availableBiometryType: AvailableBiometryType)
 
+    func didFailSavingPin()
+
     func didReceiveWrongPincode()
 }
 
@@ -19,6 +21,7 @@ protocol PinSetupPresenterProtocol: AnyObject {
 }
 
 protocol PinSetupInteractorInputProtocol: AnyObject {
+    func cancel()
     func process(pin: String)
 }
 
