@@ -802,7 +802,10 @@ final class PortfolioListPresentationTests: XCTestCase {
             AssetNetworkSectionViewModel(
                 id: section.id, chainId: section.chainId, kind: section.kind, networkName: section.networkName,
                 ecosystemName: section.ecosystemName, address: section.address, fiatSubtotal: section.fiatSubtotal,
-                syncStatus: section.syncStatus, detectedCount: section.detectedCount,
+                syncStatus: section.rows.first.flatMap {
+                    NetworkScanStateStore.state(for: $0.chainAsset.chain, walletId: fixture.model.walletId ?? "")
+                        .attentionText(now: Date(), locale: Locale(identifier: "ru"))
+                }, detectedCount: section.detectedCount,
                 rows: section.rows.map { offlineCell($0, language: "ru") }, parentSectionId: section.parentSectionId
             )
         }
@@ -979,7 +982,7 @@ final class PortfolioListPresentationTests: XCTestCase {
                     XCTAssertEqual(cell.rightMenuButtons.map(\.type), [.hide, .show])
                     XCTAssertEqual(
                         cell.rightMenuButtons.last?.currentTitle,
-                        R.string.localizable.swipableCellButtonShow(preferredLanguages: [language])
+                        R.string.localizable.commonShow(preferredLanguages: [language])
                     )
                     fixture.controller.swipeCellDidTap(on: .receive, with: IndexPath(row: 0, section: 0))
                     XCTAssertEqual(fixture.output.assetActions.map(\.1), [source.chainAsset.assetKey])
@@ -1222,6 +1225,11 @@ final class PortfolioListPresentationTests: XCTestCase {
 
     private func assertAsset(_ cell: ChainAccountBalanceTableCell, language: String) {
         assertLabelsFit(cell.cloudView)
+        if FWAppearance.portfolioListRestyled,
+           let amount = labels(cell.cloudView).first(where: { $0.text == "1,250.40" }) {
+            XCTAssertEqual(amount.font.pointSize, UIFont.fw(.numberL, compatibleWith: cell.traitCollection).pointSize, accuracy: 0.5)
+            XCTAssertFalse(amount.font.fontName.contains("Sora"))
+        }
         let expectedTrust = text("portfolio.asset.verified", language).uppercased()
         XCTAssertTrue(
             labels(cell.cloudView).contains { $0.text?.contains(expectedTrust) == true },
