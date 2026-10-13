@@ -717,7 +717,7 @@ final class PinPersistenceTests: XCTestCase {
         var saved = 0
         var decisions: [(Bool) -> Void] = []
         var states: [PinSetupInteractor.PinSetupState] = []
-        func didSavePin() { saved += 1 }
+        func didSavePin() { XCTAssertTrue(Thread.isMainThread); saved += 1 }
         func didStartWaitingBiometryDecision(type _: AvailableBiometryType, completionBlock: @escaping (Bool) -> Void) { decisions.append(completionBlock) }
         func didChangeState(to state: PinSetupInteractor.PinSetupState) { states.append(state) }
     }
@@ -811,5 +811,176 @@ final class PinPersistenceTests: XCTestCase {
         XCTAssertEqual(wireframe.main, 0)
         presenter.submit(pin: "654321")
         XCTAssertEqual(secrets.saves.count, 1)
+    }
+
+    func testSetupRetryRejectsObsoleteBiometryAndSaveCallbacks() async throws {
+        let secrets = Secrets(); let settings = Settings(); settings.biometryEnabled = false
+        let biometry = Biometry(); biometry.availableBiometryType = .faceId; let output = Output()
+        let interactor = PinSetupInteractor(secretManager: secrets, settingsManager: settings, biometryAuth: biometry, locale: Locale(identifier: "en"))
+        interactor.presenter = output
+        interactor.process(pin: "123456"); biometry.answer(0, true)
+        try await settle(); secrets.answer(0, false); try await settle()
+        interactor.process(pin: "654321")
+        biometry.answer(0, true); secrets.answer(0, false)
+        try await settle()
+        XCTAssertEqual(secrets.saves.count, 1)
+        XCTAssertEqual(output.saved, 0)
+        biometry.answer(1, true); try await settle()
+        XCTAssertEqual(secrets.saves.count, 2)
+        XCTAssertEqual(settings.biometryEnabled, false)
+        secrets.answer(1, true); try await settle()
+        XCTAssertEqual(settings.biometryEnabled, true)
+        XCTAssertEqual(output.saved, 1)
+        XCTAssertEqual(secrets.savedPin, "654321")
+        secrets.answer(1, true); try await settle()
+        XCTAssertEqual(output.saved, 1)
+    }
+
+    func testTouchDecisionAcceptAndSkipWaitForPersistence() async throws {
+        for enable in [true, false] {
+            let secrets = Secrets(); let settings = Settings(); settings.biometryEnabled = !enable
+            let biometry = Biometry(); biometry.availableBiometryType = .touchId; let output = Output()
+            let interactor = PinSetupInteractor(secretManager: secrets, settingsManager: settings, biometryAuth: biometry, locale: Locale(identifier: "en"))
+            interactor.presenter = output; interactor.process(pin: "123456")
+            XCTAssertEqual(output.decisions.count, 1); XCTAssertTrue(secrets.saves.isEmpty)
+            output.decisions[0](enable)
+            XCTAssertEqual(settings.biometryEnabled, !enable)
+            secrets.answer(0, true); try await settle()
+            XCTAssertEqual(settings.biometryEnabled, enable)
+            XCTAssertEqual(output.saved, 1)
+            XCTAssertNil(interactor.pincode)
+        }
+    }
+
+    func testCancellationAndRebindingCannotSaveFromLateBiometricDecision() async throws {
+        for type in [AvailableBiometryType.faceId, .touchId] {
+            for cancel in [true, false] {
+                let secrets = Secrets(); let settings = Settings(); settings.biometryEnabled = false
+                let biometry = Biometry(); biometry.availableBiometryType = type
+                let output = Output(); let replacement = Output()
+                let interactor = PinSetupInteractor(secretManager: secrets, settingsManager: settings, biometryAuth: biometry, locale: Locale(identifier: "en"))
+                interactor.presenter = output; interactor.process(pin: "123456")
+                if cancel { interactor.cancel(); XCTAssertNil(interactor.pincode) } else { interactor.presenter = replacement }
+                if type == .faceId { biometry.answer(0, true) } else { output.decisions[0](true) }
+                try await settle()
+                XCTAssertTrue(secrets.saves.isEmpty)
+                XCTAssertEqual(settings.biometryEnabled, false)
+                XCTAssertEqual(output.saved + replacement.saved, 0)
+            }
+        }
+    }
+
+    func testCancelledSetupDoesNotApplyBiometryOnLateAcknowledgement() async throws {
+        let secrets = Secrets(); let settings = Settings(); settings.biometryEnabled = false
+        let biometry = Biometry(); biometry.availableBiometryType = .faceId; let output = Output()
+        let interactor = PinSetupInteractor(secretManager: secrets, settingsManager: settings, biometryAuth: biometry, locale: Locale(identifier: "en"))
+        interactor.presenter = output; interactor.process(pin: "123456")
+        biometry.answer(0, true); try await settle()
+        interactor.cancel(); secrets.answer(0, true); try await settle()
+        // A submitted provider write cannot be cancelled. Only stale app publication is suppressed.
+        XCTAssertEqual(secrets.savedPin, "123456")
+        XCTAssertEqual(settings.biometryEnabled, false)
+        XCTAssertEqual(output.saved, 0)
+        XCTAssertNil(interactor.pincode)
+    }
+
+    func testChangeRetryAndOutputReplacementIgnoreEarlierAcknowledgements() async throws {
+        let secrets = Secrets(); let interactor = PinChangeInteractor(secretManager: secrets)
+        let output = Output(); let replacement = Output(); interactor.presenter = output
+        interactor.process(pin: "123456"); secrets.answer(0, false); try await settle()
+        interactor.process(pin: "654321"); secrets.answer(0, false); try await settle()
+        XCTAssertEqual(output.saved, 0)
+        interactor.presenter = replacement; secrets.answer(1, true); try await settle()
+        XCTAssertEqual(output.saved + replacement.saved, 0)
+    }
+
+    func testCancellationWinsQueuedSuccessNavigation() async throws {
+        let secrets = Secrets(); let interactor = PinChangeInteractor(secretManager: secrets)
+        let wireframe = Wireframe(); let view = View()
+        let presenter = PinSetupPresenter(interactor: interactor, wireframe: wireframe)
+        interactor.presenter = presenter; presenter.didLoad(view: view)
+        presenter.didSavePin(); presenter.cancel(); presenter.didSavePin()
+        try await settle()
+        XCTAssertEqual(wireframe.main, 0)
+    }
+
+    func testActualCreateAndChangeControlsShowFailureAndRetryInAllBundledLocales() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
+            for setup in [true, false] {
+                let window = UIWindow(windowScene: scene)
+                window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+                window.overrideUserInterfaceStyle = .dark
+                if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+                defer { window.isHidden = true; window.rootViewController = nil }
+                let secrets = Secrets(); if setup { secrets.savedPin = nil }
+                let wireframe = Wireframe()
+                let interactor: PinSetupInteractorInputProtocol
+                let presenter: PinSetupPresenter
+                if setup {
+                    let actual = PinSetupInteractor(secretManager: secrets, settingsManager: Settings(), biometryAuth: Biometry(), locale: Locale(identifier: language))
+                    interactor = actual; presenter = PinSetupPresenter(interactor: actual, wireframe: wireframe); actual.presenter = presenter
+                } else {
+                    let actual = PinChangeInteractor(secretManager: secrets)
+                    interactor = actual; presenter = PinSetupPresenter(interactor: actual, wireframe: wireframe); actual.presenter = presenter
+                }
+                let controller = try show(presenter, language: language, setup: setup, in: window)
+                try tapDigits("123456123456", controller: controller, window: window)
+                XCTAssertEqual(secrets.saves.count, 1)
+                XCTAssertFalse(controller.view.isUserInteractionEnabled)
+                secrets.answer(0, false); try await settle()
+                XCTAssertEqual(wireframe.main, 0)
+                XCTAssertEqual(secrets.savedPin, setup ? nil : "111111")
+                XCTAssertTrue(controller.view.isUserInteractionEnabled)
+                let label = try XCTUnwrap(descendants(controller.view).first { $0.accessibilityIdentifier == "PinSaveFailure" } as? UILabel)
+                XCTAssertFalse(label.isHidden)
+                XCTAssertEqual(label.numberOfLines, 0)
+                XCTAssertFalse(label.text?.contains("pincode.save.failed") ?? true)
+                let scroll = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? UIScrollView }.first)
+                scroll.scrollRectToVisible(label.convert(label.bounds, to: scroll), animated: false)
+                window.layoutIfNeeded()
+                XCTAssertLessThanOrEqual(label.intrinsicContentSize.height, label.bounds.height + 1)
+                capture(window, name: "pin-save-failure-" + language + (setup ? "-setup" : "-change") + "-AX5")
+                try tapDigits("654321654321", controller: controller, window: window)
+                XCTAssertEqual(secrets.saves.count, 2)
+                secrets.answer(1, true); try await settle()
+                XCTAssertEqual(secrets.savedPin, "654321")
+                XCTAssertEqual(wireframe.main, 1)
+                XCTAssertTrue(controller.view.isUserInteractionEnabled)
+                capture(window, name: "pin-save-retry-" + language + (setup ? "-setup" : "-change") + "-AX5")
+                withExtendedLifetime(interactor) {}
+            }
+        }
+    }
+
+    private func show(_ presenter: PinSetupPresenterProtocol, language: String, setup: Bool, in window: UIWindow) throws -> PinSetupViewController {
+        let controller = PinSetupViewController(nib: R.nib.pinSetupViewController)
+        controller.presenter = presenter; controller.mode = .create
+        controller.localizableTopTitle = LocalizableResource { locale in
+            setup ? R.string.localizable.pincodeSetupTopTitle(preferredLanguages: locale.rLanguages) : R.string.localizable.profilePincodeChangeTitle(preferredLanguages: locale.rLanguages)
+        }
+        controller.localizationManager = try XCTUnwrap(LocalizationManager(localization: language))
+        window.traitCollection.performAsCurrent {
+            window.rootViewController = controller; controller.loadViewIfNeeded(); window.makeKeyAndVisible(); window.layoutIfNeeded()
+        }
+        return controller
+    }
+
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
+    private func tapDigits(_ pin: String, controller: PinSetupViewController, window: UIWindow) throws {
+        let pinView = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? PinView }.first)
+        for digit in pin {
+            let control = try XCTUnwrap(pinView.numpadView?.subviews.compactMap { $0 as? RoundedButton }.first { $0.imageWithTitleView?.title == String(digit) })
+            let scroll = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? UIScrollView }.first)
+            scroll.scrollRectToVisible(control.convert(control.bounds, to: scroll), animated: false); window.layoutIfNeeded()
+            let rect = control.convert(control.bounds, to: window)
+            let hit = try XCTUnwrap(window.hitTest(CGPoint(x: rect.midX, y: rect.midY), with: nil))
+            XCTAssertTrue(hit === control || hit.isDescendant(of: control))
+            control.sendActions(for: .touchUpInside); window.layoutIfNeeded()
+        }
+    }
+    private func capture(_ window: UIWindow, name: String) {
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)) }
+        let attachment = XCTAttachment(image: image); attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
     }
 }
