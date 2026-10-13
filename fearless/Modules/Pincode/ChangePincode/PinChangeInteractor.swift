@@ -30,8 +30,8 @@ extension PinChangeInteractor: PinSetupInteractorInputProtocol {
                 isCurrent: { [weak self, weak output = self.presenter] in
                     guard let self = self, let output = output else { return false }
                     return self.generation == attempt && self.state == .submitingPincode && self.presenter === output
-                }
-            ) { [weak self, weak output = self.presenter] saved in
+                },
+                completion: { [weak self, weak output = self.presenter] saved in
                 self?.onMain { [weak self] in
                     guard let self = self, self.generation == attempt, self.state == .submitingPincode,
                           let output = output, self.presenter === output else { return }
@@ -39,7 +39,7 @@ extension PinChangeInteractor: PinSetupInteractorInputProtocol {
                     output.didChangeState(to: self.state)
                     if saved { output.didSavePin() }
                 }
-            }
+            })
         }
     }
 

@@ -93,8 +93,8 @@ class PinSetupInteractor {
             isCurrent: { [weak self, weak output = presenter] in
                 guard let self = self, let output = output else { return false }
                 return self.generation == attempt && self.state == .submitingPincode && self.presenter === output
-            }
-        ) { [weak self, weak output = presenter] saved in
+            },
+            completion: { [weak self, weak output = presenter] saved in
             self?.onMain { [weak self] in
                 guard let self = self, self.generation == attempt, self.state == .submitingPincode,
                       let output = output, self.presenter === output else { return }
@@ -108,7 +108,7 @@ class PinSetupInteractor {
                 self.changeState(to: .submitedPincode)
                 output.didSavePin()
             }
-        }
+        })
     }
 }
 
@@ -124,7 +124,9 @@ extension PinSetupInteractor: PinSetupInteractorInputProtocol {
                 self.submitPincode(biometryEnabled: nil, attempt: attempt)
             case .touchId:
                 self.changeState(to: .waitingBiometrics)
-                self.presenter?.didStartWaitingBiometryDecision(type: .touchId) { [weak self, weak output = self.presenter] enabled in
+                self.presenter?.didStartWaitingBiometryDecision(
+                    type: .touchId
+                ) { [weak self, weak output = self.presenter] enabled in
                     self?.onMain { [weak self] in
                         guard let self = self, let output = output, self.presenter === output else { return }
                         self.processBiometry(enabled, attempt: attempt)
