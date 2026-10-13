@@ -644,8 +644,11 @@ final class AccountExportPartialWarningTests: XCTestCase {
                 let controller = SheetAletViewController(viewModel: model)
                 controller.modalPresentationStyle = .custom
                 controller.modalTransitioningFactory = ModalSheetBlurPresentationFactory(configuration: .fearlessBlur)
-                host.present(controller, animated: false)
-                try? await Task.sleep(nanoseconds: 300_000_000)
+                // Wait for the custom presentation completion. Its animator can
+                // still be active on older runtimes when a fixed delay expires.
+                await withCheckedContinuation { continuation in
+                    host.present(controller, animated: false) { continuation.resume() }
+                }
                 window.layoutIfNeeded()
                 defer { window.isHidden = true; window.rootViewController = nil }
                 let labels = descendants(controller.view).compactMap { $0 as? UILabel }
@@ -679,10 +682,16 @@ final class AccountExportPartialWarningTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(frame.minY, window.safeAreaInsets.top)
                 XCTAssertLessThanOrEqual(frame.maxY, window.bounds.maxY - window.safeAreaInsets.bottom + 1)
                 let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
-                XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true)
+                XCTAssertTrue(
+                    hit === button || hit?.isDescendant(of: button) == true,
+                    "\(language)/\(category.rawValue): hit=\(String(describing: hit)), button=\(frame), transitioning=\(controller.isBeingPresented), windowInteractive=\(window.isUserInteractionEnabled)"
+                )
                 button.sendActions(for: .touchUpInside)
                 XCTAssertEqual(capture.exports.count, 1)
-                await withCheckedContinuation { continuation in host.dismiss(animated: false) { continuation.resume() } }
+                for _ in 0 ..< 100 where host.presentedViewController != nil {
+                    try? await Task.sleep(nanoseconds: 20_000_000)
+                }
+                XCTAssertNil(host.presentedViewController, "Native action dismisses its warning before another presentation")
             }
         }
     }
