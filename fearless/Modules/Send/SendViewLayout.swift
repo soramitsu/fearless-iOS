@@ -125,7 +125,7 @@ final class SendViewLayout: UIView {
 
     var locale = Locale.current {
         didSet {
-            if locale != oldValue {
+            if locale != oldValue || FWAppearance.sendPresentationRestyled {
                 applyLocalization()
             }
         }
@@ -141,6 +141,20 @@ final class SendViewLayout: UIView {
         backgroundColor = R.color.colorBlack19()
 
         setupLayout()
+        if FWAppearance.sendPresentationRestyled { setupAdaptiveLayout() }
+        if #available(iOS 17.0, *) {
+            registerForTraitChanges(
+                [UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self]
+            ) { (view: SendViewLayout, _: UITraitCollection) in
+                view.updateTypography()
+            }
+        }
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17.0, *) { return }
+        updateTypography()
     }
 
     @available(*, unavailable)
@@ -195,6 +209,48 @@ final class SendViewLayout: UIView {
 }
 
 private extension SendViewLayout {
+    func setupAdaptiveLayout() {
+        bottomContainer.removeFromSuperview()
+        contentView.stackView.addArrangedSubview(bottomContainer)
+        bottomContainer.snp.remakeConstraints { $0.width.equalTo(self).offset(-2 * UIConstants.bigOffset) }
+        contentView.snp.remakeConstraints { make in
+            make.leading.trailing.equalToSuperview()
+            make.top.equalTo(navigationBar.snp.bottom)
+            keyboardAdoptableConstraint = make.bottom.equalTo(safeAreaLayoutGuide).constraint
+        }
+        contentView.stackView.layoutMargins.bottom = UIConstants.bigOffset
+        for item in [searchView as UIView, amountView, selectNetworkView, feeView, tipView] {
+            item.snp.remakeConstraints { $0.width.equalTo(self).offset(-2 * UIConstants.bigOffset) }
+        }
+        sendAllContainerView.snp.remakeConstraints { make in
+            make.leading.trailing.top.equalToSuperview()
+            make.height.greaterThanOrEqualTo(44)
+        }
+        sendAllLabel.snp.remakeConstraints { make in
+            make.leading.top.bottom.equalToSuperview()
+            make.trailing.equalTo(sendAllSwitch.snp.leading).offset(-12)
+        }
+        sendAllSwitch.snp.remakeConstraints { make in
+            make.trailing.centerY.equalToSuperview()
+            make.width.equalTo(51)
+            make.top.greaterThanOrEqualToSuperview()
+            make.bottom.lessThanOrEqualToSuperview()
+        }
+        optionsStackView.axis = .vertical
+        optionsStackView.distribution = .fill
+        optionsStackView.snp.remakeConstraints { make in
+            make.leading.trailing.equalToSuperview()
+            make.top.equalTo(sendAllContainerView.snp.bottom).offset(12)
+        }
+        actionButton.snp.remakeConstraints { make in
+            make.leading.trailing.bottom.equalToSuperview()
+            make.top.equalTo(optionsStackView.snp.bottom).offset(12)
+        }
+        navigationTitleLabel.numberOfLines = 0
+        navigationTitleLabel.textAlignment = .center
+        updateTypography()
+    }
+
     func setupLayout() {
         addSubview(navigationBar)
         addSubview(contentView)
@@ -330,5 +386,9 @@ private extension SendViewLayout {
         selectNetworkView.title = R.string.localizable.commonNetwork(preferredLanguages: locale.rLanguages)
 
         sendAllLabel.text = R.string.localizable.sendAllTitle(preferredLanguages: locale.rLanguages)
+        if FWAppearance.sendPresentationRestyled {
+            crossNetworkButton.setTitle(PortfolioStrings.text("ux.transfer_networks", locale: locale), for: .normal)
+            updateTypography()
+        }
     }
 }

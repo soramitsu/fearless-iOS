@@ -77,5 +77,84 @@ extension WalletSendConfirmViewController: WalletSendConfirmViewProtocol {
 }
 
 extension WalletSendConfirmViewController: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        guard isViewLoaded, FWAppearance.sendPresentationRestyled else { return }
+        setupLocalization()
+    }
+}
+
+extension WalletSendConfirmViewLayout {
+    func setupAdaptiveLayout() {
+        contentView.snp.remakeConstraints { make in
+            make.leading.trailing.equalToSuperview()
+            make.top.equalTo(navigationBar.snp.bottom)
+            make.bottom.equalTo(safeAreaLayoutGuide)
+        }
+        confirmButton.removeFromSuperview()
+        contentView.stackView.addArrangedSubview(confirmButton)
+        confirmButton.snp.remakeConstraints { $0.width.equalTo(self).offset(-2 * UIConstants.bigOffset) }
+        contentView.stackView.layoutMargins.bottom = UIConstants.bigOffset
+        amountLabel.numberOfLines = 0
+        amountLabel.lineBreakMode = .byCharWrapping
+        amountLabel.snp.makeConstraints { $0.width.equalTo(self).offset(-2 * UIConstants.bigOffset) }
+        [senderView, receiverView, amountView, feeView, tipView].forEach { $0.snp.removeConstraints() }
+        receiverStack.alignment = .top
+        receiverWarningButton.snp.makeConstraints { $0.size.equalTo(44) }
+        navigationBar.titleLabel.numberOfLines = 0
+        navigationBar.titleLabel.textAlignment = .center
+        updateTypography()
+    }
+
+    func updateTypography() {
+        guard FWAppearance.sendPresentationRestyled else { return }
+        amountLabel.font = .fw(.displayL, locale: locale, compatibleWith: traitCollection)
+        navigationBar.titleLabel.font = .fw(.titleM, locale: locale, compatibleWith: traitCollection)
+        senderView.configureSendReview(locale: locale, traits: traitCollection, topStyle: .bodyL, bottomStyle: .monoM)
+        receiverView.configureSendReview(locale: locale, traits: traitCollection, topStyle: .monoM, bottomStyle: .monoM)
+        [amountView, feeView, tipView].forEach {
+            $0.configureSendReview(locale: locale, traits: traitCollection, topStyle: .numberL, bottomStyle: .numberM)
+        }
+        networkView.refreshPresentation(locale: locale)
+        confirmButton.configureWrappingTitle(locale: locale, compatibleWith: traitCollection)
+        setNeedsLayout()
+    }
+
+    func localizeAmount() {
+        guard let currentModel else { return }
+        let value = currentModel.amountString
+        let title = R.string.localizable.sendConfirmAmountTitle(value, preferredLanguages: locale.rLanguages)
+        let attributed = NSMutableAttributedString(string: title)
+        attributed.addAttribute(
+            .foregroundColor, value: R.color.colorWhite()!, range: (title as NSString).range(of: value)
+        )
+        amountLabel.attributedText = attributed
+    }
+
+    func applyLocalization() {
+        senderView.titleLabel.text = R.string.localizable.transactionDetailsFrom(
+            preferredLanguages: locale.rLanguages
+        )
+        receiverView.titleLabel.text = R.string.localizable.walletSendReceiverTitle(
+            preferredLanguages: locale.rLanguages
+        )
+        navigationBar.setTitle(R.string.localizable.commonPreview(
+            preferredLanguages: locale.rLanguages
+        ))
+        amountView.titleLabel.text = R.string.localizable.walletSendAmountTitle(
+            preferredLanguages: locale.rLanguages
+        )
+        feeView.titleLabel.text = R.string.localizable.commonNetworkFee(
+            preferredLanguages: locale.rLanguages
+        )
+        tipView.titleLabel.text = R.string.localizable.walletSendTipTitle(
+            preferredLanguages: locale.rLanguages
+        )
+        confirmButton.imageWithTitleView?.title = R.string.localizable.commonConfirm(
+            preferredLanguages: locale.rLanguages
+        )
+        if FWAppearance.sendPresentationRestyled {
+            localizeAmount()
+            updateTypography()
+        }
+    }
 }

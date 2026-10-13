@@ -43,9 +43,14 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
     private var lazyActionView: UIImageView?
     private var wrappingHeight: NSLayoutConstraint?
     private var wrappingSubtitleLines = 0
+    private var wrappingAction = false
 
     /// Opt in the export presentation rows without changing other detail controls.
-    func configureWrapping(locale: Locale, compatibleWith traits: UITraitCollection, subtitleLines: Int? = nil) {
+    func configureWrapping(
+        locale: Locale, compatibleWith traits: UITraitCollection,
+        subtitleLines: Int? = nil, reservesAction: Bool = false
+    ) {
+        wrappingAction = reservesAction
         if wrappingHeight == nil {
             NSLayoutConstraint.deactivate(constraints.filter {
                 $0.firstItem === self && $0.firstAttribute == .height && $0.secondItem == nil
@@ -150,7 +155,8 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
     private func layoutWrappingContent() {
         let iconWidth: CGFloat = lazyIconView == nil ? 0 : LayoutConstants.iconSize + horizontalSpacing
         let labelX = contentInsets.left + iconWidth
-        let width = max(1, bounds.width - labelX - contentInsets.right)
+        let actionWidth: CGFloat = wrappingAction && lazyActionView?.isHidden == false ? 36 : 0
+        let width = max(1, bounds.width - labelX - contentInsets.right - actionWidth)
         let titleHeight = ceil(titleLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
         let subtitleHeight = ceil(
             subtitleLabel?.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
@@ -164,6 +170,11 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
             width: LayoutConstants.iconSize,
             height: LayoutConstants.iconSize
         )
+        if wrappingAction, let action = lazyActionView {
+            action.frame = CGRect(
+                x: bounds.width - contentInsets.right - 24, y: max(0, (bounds.height - 24) / 2), width: 24, height: 24
+            )
+        }
         let height = max(56, contentInsets.top + titleHeight + 8 + subtitleHeight + contentInsets.bottom)
         if wrappingHeight?.constant != height { wrappingHeight?.constant = height }
     }

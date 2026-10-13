@@ -1401,3 +1401,5 @@ ait olduğundan emin olun.";
 "portfolio.asset.detected_review" = "Güvenmeden önce inceleyin";
 "ux.expanded" = "Genişletildi";
 "ux.collapsed" = "Daraltıldı";
+
+"ux.transfer_networks" = "Ağlar arasında transfer →";

@@ -153,6 +153,7 @@ final class SendPresentationTests: XCTestCase {
     private let recipient = "0x2222222222222222222222222222222222222222"
 
     func testActualSendControlsAndMoneyLabelsAcrossLocalesAndTextSizes() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
         for language in languages {
             for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
                 let f = try sendFixture(language: language, category: category)
@@ -173,11 +174,14 @@ final class SendPresentationTests: XCTestCase {
                 XCTAssertEqual(root.searchView.textField.text, recipient)
                 XCTAssertEqual(root.selectNetworkView.subtitle, "Ethereum · ERC-20")
                 XCTAssertEqual(root.amountView.inputFieldText, f.input.displayAmount)
+                await reveal(root.sendAllContainerView, scroll: root.contentView.scrollView, window: f.window)
+                assertLabelsFit(root.sendAllContainerView)
                 assertHit(root.sendAllSwitch, window: f.window)
                 root.sendAllSwitch.isOn = true
                 root.sendAllSwitch.sendActions(for: .valueChanged)
                 XCTAssertEqual(f.output.all, [true])
                 for (label, button) in [("scan", root.scanButton), ("history", root.historyButton), ("continue", root.actionButton)] {
+                    await reveal(button, scroll: root.contentView.scrollView, window: f.window)
                     assertHit(button, window: f.window)
                     button.sendActions(for: .touchUpInside)
                     capture(f.controller, name: name + "-" + label)
@@ -193,6 +197,7 @@ final class SendPresentationTests: XCTestCase {
     }
 
     func testActualConfirmFullRecipientAmountsAndCallbacksAcrossLocalesAndTextSizes() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
         for language in languages {
             for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
                 let f = try confirmFixture(language: language, category: category)
@@ -216,6 +221,7 @@ final class SendPresentationTests: XCTestCase {
                 XCTAssertFalse(root.networkView.testnetLabel.isHidden)
                 XCTAssertTrue(root.networkView.accessibilityLabel?.contains("Ethereum Sepolia") == true)
                 XCTAssertEqual(root.feeView.valueTop.text, "0.00123456789 ETH")
+                await reveal(root.confirmButton, scroll: root.contentView.scrollView, window: f.window)
                 assertHit(root.confirmButton, window: f.window)
                 root.confirmButton.sendActions(for: .touchUpInside)
                 XCTAssertEqual(f.output.confirm, 1)
@@ -226,6 +232,7 @@ final class SendPresentationTests: XCTestCase {
     }
 
     func testLiveLocaleAndTextSizeRetainNativeAmountEditorAndConfirmValues() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
         let send = try sendFixture(language: "en", category: .large)
         defer { close(send.window) }
         await settle(send.window)
@@ -269,6 +276,101 @@ final class SendPresentationTests: XCTestCase {
             window: confirm.window
         )
         capture(confirm.controller, name: "send-confirm-presentation-live-ja-AX5")
+    }
+
+    func testActualKeyboardNotificationsRetainEditorAndReachContinue() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        let f = try sendFixture(language: "ja", category: .accessibilityExtraExtraExtraLarge)
+        defer { close(f.window) }
+        let root = f.controller.rootView
+        await settle(f.window)
+        let field = root.amountView.textField
+        XCTAssertTrue(field.becomeFirstResponder())
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        let value = field.text
+        let keyboard = CGRect(x: 0, y: 340.5, width: 320, height: 227.5)
+        let info: [AnyHashable: Any] = [
+            UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: keyboard),
+            UIResponder.keyboardAnimationDurationUserInfoKey: 0,
+            UIResponder.keyboardAnimationCurveUserInfoKey: 0
+        ]
+        NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil, userInfo: info)
+        NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: info)
+        await settle(f.window)
+        XCTAssertTrue(field.isFirstResponder)
+        XCTAssertEqual(field.text, value)
+        XCTAssertLessThanOrEqual(root.contentView.convert(root.contentView.bounds, to: f.window).maxY, keyboard.minY + 1)
+        capture(f.controller, name: "send-presentation-keyboard-editor-ja-AX5")
+        await reveal(root.actionButton, scroll: root.contentView.scrollView, window: f.window)
+        XCTAssertTrue(field.isFirstResponder)
+        assertHit(root.actionButton, window: f.window)
+        XCTAssertLessThanOrEqual(root.actionButton.convert(root.actionButton.bounds, to: f.window).maxY, keyboard.minY + 1)
+        capture(f.controller, name: "send-presentation-keyboard-continue-ja-AX5")
+        field.resignFirstResponder()
+        NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil, userInfo: info)
+        await settle(f.window)
+    }
+
+    func testLoadingTransitionsKeepButtonsAndReviewSkeletonContained() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        let send = try sendFixture(language: "ru", category: .accessibilityExtraExtraExtraLarge)
+        defer { close(send.window) }
+        await settle(send.window)
+        let button = send.controller.rootView.actionButton
+        send.controller.didStartFeeCalculation()
+        XCTAssertTrue(button.wrappingLabel?.isHidden == true)
+        XCTAssertFalse(button.accessibilityActivate())
+        send.controller.didStopFeeCalculation()
+        XCTAssertFalse(button.wrappingLabel?.isHidden == true)
+        XCTAssertTrue(button.isEnabled)
+        let confirm = try confirmFixture(language: "ru", category: .large)
+        defer { close(confirm.window) }
+        let root = confirm.controller.rootView
+        await settle(confirm.window)
+        for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+            if #available(iOS 17.0, *) { confirm.window.traitOverrides.preferredContentSizeCategory = category }
+            root.feeView.startLoadingIfNeeded()
+            root.tipView.startLoadingIfNeeded()
+            await reveal(root.feeView, scroll: root.contentView.scrollView, window: confirm.window)
+            XCTAssertEqual(root.feeView.valueTop.alpha, 0)
+            let overlays = descendants(root.feeView).compactMap { $0 as? SkrullableView }
+            XCTAssertEqual(overlays.count, 1)
+            for overlay in overlays {
+                XCTAssertTrue(root.feeView.bounds.insetBy(dx: -1, dy: -1).contains(overlay.frame))
+            }
+            capture(confirm.controller, name: "send-confirm-presentation-loading-ru-\(category.rawValue)")
+            root.feeView.stopLoadingIfNeeded()
+            root.tipView.stopLoadingIfNeeded()
+            XCTAssertEqual(root.feeView.valueTop.alpha, 1)
+            XCTAssertFalse(descendants(root.feeView).contains { $0 is SkrullableView })
+        }
+        confirm.controller.didReceive(isLoading: true)
+        XCTAssertFalse(root.confirmButton.accessibilityActivate())
+        confirm.controller.didReceive(isLoading: false)
+        await reveal(root.confirmButton, scroll: root.contentView.scrollView, window: confirm.window)
+        assertHit(root.confirmButton, window: confirm.window)
+        root.confirmButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(confirm.output.confirm, 1)
+    }
+
+    func testCompiledLegacySendAndConfirmRoutes() async throws {
+        try XCTSkipIf(FWAppearance.sendPresentationRestyled)
+        for language in languages {
+            let send = try sendFixture(language: language, category: .large)
+            await settle(send.window)
+            capture(send.controller, name: "send-presentation-rollback-\(language)-normal")
+            XCTAssertEqual(send.controller.rootView.searchView.textField.text, recipient)
+            send.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+            XCTAssertEqual(send.output.proceed, 1)
+            close(send.window)
+            let confirm = try confirmFixture(language: language, category: .large)
+            await settle(confirm.window)
+            capture(confirm.controller, name: "send-confirm-presentation-rollback-\(language)-normal")
+            XCTAssertEqual(confirm.controller.rootView.receiverView.valueTop.text, recipient)
+            confirm.controller.rootView.confirmButton.sendActions(for: .touchUpInside)
+            XCTAssertEqual(confirm.output.confirm, 1)
+            close(confirm.window)
+        }
     }
 
     private struct SendFixture {
@@ -357,8 +459,17 @@ final class SendPresentationTests: XCTestCase {
     }
 
     private func assertHit(_ control: UIControl, window: UIWindow) {
-        XCTAssertGreaterThanOrEqual(control.bounds.height, 44)
-        XCTAssertGreaterThanOrEqual(control.bounds.width, 44)
+        if control is UISwitch {
+            // A native switch's visual bounds can be shorter than its effective hit area.
+            for offset: CGFloat in [-21, 0, 21] {
+                let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY + offset), to: window)
+                let hit = window.hitTest(point, with: nil)
+                XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true, "Native switch effective44pt touch area")
+            }
+        } else {
+            XCTAssertGreaterThanOrEqual(control.bounds.height, 44)
+            XCTAssertGreaterThanOrEqual(control.bounds.width, 44)
+        }
         let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: window)
         let hit = window.hitTest(point, with: nil)
         XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true, "Control is covered or offscreen")
