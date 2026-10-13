@@ -2230,6 +2230,7 @@ final class AccountExportPasswordLifecycleTests: XCTestCase {
         f.action.sendActions(for: .touchUpInside)
         XCTAssertEqual(f.exporter.requests, 1, "Continue must own one pending export")
         try? await Task.sleep(nanoseconds: 600_000_000)
+        await waitUntil { f.navigation.transitionCoordinator == nil }
         XCTAssertEqual(f.wireframe.exported, 1, "One attempt must open one export screen")
     }
 
@@ -2299,7 +2300,7 @@ final class AccountExportPasswordLifecycleTests: XCTestCase {
         XCTAssertEqual(f.wireframe.exported, 0)
         f.exporter.fail = false
         try await activate(f.action, in: f.window)
-        await waitUntil { f.wireframe.exported == 1 }
+        await waitUntil { f.wireframe.exported == 1 && f.navigation.transitionCoordinator == nil }
         XCTAssertEqual(f.exporter.requests, 2)
         XCTAssertEqual(f.navigation.viewControllers.count, 3)
     }
@@ -2313,7 +2314,7 @@ final class AccountExportPasswordLifecycleTests: XCTestCase {
         XCTAssertNil(f.controller.presentedViewController)
         XCTAssertTrue(f.action.isEnabled)
         try await activate(f.action, in: f.window)
-        await waitUntil { f.wireframe.exported == 2 }
+        await waitUntil { f.wireframe.exported == 2 && f.navigation.transitionCoordinator == nil }
         XCTAssertEqual(f.exporter.requests, 2)
     }
 
@@ -2348,14 +2349,15 @@ final class AccountExportPasswordLifecycleTests: XCTestCase {
             XCTAssertTrue(f.action.isEnabled)
             f.exporter.fail = false
             try await activate(f.action, in: f.window)
-            await waitUntil { f.wireframe.exported == 1 }
+            await waitUntil { f.wireframe.exported == 1 && f.navigation.transitionCoordinator == nil }
         } else if cancel {
-            await waitUntil { f.wireframe.exported == 1 }
+            await waitUntil { f.wireframe.exported == 1 && f.navigation.transitionCoordinator == nil }
             XCTAssertEqual(f.navigation.viewControllers.count, 3)
         } else {
             XCTAssertEqual(f.wireframe.exported, 0)
             XCTAssertEqual(f.navigation.viewControllers.count, 1)
         }
+        await waitUntil { f.navigation.transitionCoordinator == nil }
         capture(f.window, name: "json-export-interactive-\(cancel ? "cancel" : "finish")-\(failure ? "failure" : "success")")
     }
 
