@@ -228,7 +228,6 @@ private extension SendViewLayout {
         }
         sendAllContainerView.snp.remakeConstraints { make in
             make.leading.trailing.top.equalToSuperview()
-            // Keep the 44-point touch region inside the row after native pixel alignment.
             make.height.greaterThanOrEqualTo(46)
         }
         sendAllLabel.snp.remakeConstraints { make in
@@ -236,7 +235,6 @@ private extension SendViewLayout {
             make.trailing.equalTo(sendAllSwitch.snp.leading).offset(-12)
         }
         sendAllSwitch.snp.remakeConstraints { make in
-            // Auto Layout aligns the native alignment rectangle, which can exclude drawing insets.
             make.trailing.equalToSuperview().offset(-max(0, sendAllSwitch.alignmentRectInsets.right))
             make.centerY.equalToSuperview()
             make.width.equalTo(max(44, sendAllSwitch.intrinsicContentSize.width))
