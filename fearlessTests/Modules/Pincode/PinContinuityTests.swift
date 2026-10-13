@@ -667,3 +667,147 @@ final class LocalAuthOwnershipTests: XCTestCase {
         add(attachment)
     }
 }
+
+/// Actual PIN persistence with controlled public in-memory acknowledgements.
+@MainActor
+final class PinPersistenceTests: XCTestCase {
+    private final class Secrets: SecretStoreManagerProtocol {
+        var saves: [(String, DispatchQueue, (Bool) -> Void)] = []
+        var savedPin: String? = "111111"
+        func saveSecret(_ secret: SecretDataRepresentable, for identifier: String, completionQueue: DispatchQueue, completionBlock: @escaping (Bool) -> Void) {
+            XCTAssertEqual(identifier, KeystoreTag.pincode.rawValue)
+            let pin = secret.asSecretData().flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            saves.append((pin, completionQueue, completionBlock))
+        }
+        func answer(_ index: Int, _ success: Bool) {
+            let (pin, queue, completion) = saves[index]
+            if success { savedPin = pin }
+            queue.async { completion(success) }
+        }
+        func loadSecret(for _: String, completionQueue: DispatchQueue, completionBlock: @escaping (SecretDataRepresentable?) -> Void) { completionQueue.async { completionBlock(self.savedPin) } }
+        func removeSecret(for _: String, completionQueue _: DispatchQueue, completionBlock _: @escaping (Bool) -> Void) { XCTFail("PIN persistence must not remove secrets") }
+        func checkSecret(for _: String, completionQueue _: DispatchQueue, completionBlock: @escaping (Bool) -> Void) { completionBlock(savedPin != nil) }
+        func checkSecret(for _: String) -> Bool { savedPin != nil }
+    }
+    private final class Settings: SettingsManagerProtocol {
+        private var values: [String: Any] = [:]
+        func set(value: Bool, for key: String) { values[key] = value }
+        func set(value: Int, for key: String) { values[key] = value }
+        func set(value: Double, for key: String) { values[key] = value }
+        func set(value: String, for key: String) { values[key] = value }
+        func set(value: Data, for key: String) { values[key] = value }
+        func set(anyValue: Any, for key: String) { values[key] = anyValue }
+        func bool(for key: String) -> Bool? { values[key] as? Bool }
+        func integer(for key: String) -> Int? { values[key] as? Int }
+        func double(for key: String) -> Double? { values[key] as? Double }
+        func string(for key: String) -> String? { values[key] as? String }
+        func data(for key: String) -> Data? { values[key] as? Data }
+        func anyValue(for key: String) -> Any? { values[key] }
+        func removeValue(for key: String) { values.removeValue(forKey: key) }
+        func removeAll() { values.removeAll() }
+    }
+    private final class Biometry: BiometryAuthProtocol {
+        var availableBiometryType = AvailableBiometryType.none
+        var replies: [(DispatchQueue, (Bool) -> Void)] = []
+        func authenticate(localizedReason _: String, completionQueue: DispatchQueue, completionBlock: @escaping (Bool) -> Void) { replies.append((completionQueue, completionBlock)) }
+        func answer(_ index: Int, _ result: Bool) { let (queue, completion) = replies[index]; queue.async { completion(result) } }
+    }
+    private final class Output: PinSetupInteractorOutputProtocol {
+        var saved = 0
+        var decisions: [(Bool) -> Void] = []
+        var states: [PinSetupInteractor.PinSetupState] = []
+        func didSavePin() { saved += 1 }
+        func didStartWaitingBiometryDecision(type _: AvailableBiometryType, completionBlock: @escaping (Bool) -> Void) { decisions.append(completionBlock) }
+        func didChangeState(to state: PinSetupInteractor.PinSetupState) { states.append(state) }
+    }
+    private final class View: UIViewController, PinSetupViewProtocol {
+        func didRequestBiometryUsage(biometryType _: AvailableBiometryType, completionBlock _: @escaping (Bool) -> Void) {}
+        func didChangeAccessoryState(enabled _: Bool, availableBiometryType _: AvailableBiometryType) {}
+        func didReceiveWrongPincode() {}
+    }
+    private final class Wireframe: PinSetupWireframeProtocol {
+        var main = 0
+        func showMain(from _: PinSetupViewProtocol?) { main += 1 }
+        func showSignup(from _: PinSetupViewProtocol?) {}
+    }
+    private func settle() async throws { try await Task.sleep(nanoseconds: 100_000_000) }
+
+    func testFailedSetupDoesNotCompleteAndCanRetry() async throws {
+        let secrets = Secrets(); secrets.savedPin = nil
+        let settings = Settings(); let biometry = Biometry(); let output = Output()
+        let interactor = PinSetupInteractor(secretManager: secrets, settingsManager: settings, biometryAuth: biometry, locale: Locale(identifier: "en"))
+        interactor.presenter = output
+        interactor.process(pin: "123456")
+        secrets.answer(0, false)
+        try await settle()
+        XCTAssertEqual(output.saved, 0)
+        XCTAssertNil(secrets.savedPin)
+        XCTAssertNil(interactor.pincode)
+        interactor.process(pin: "654321")
+        XCTAssertEqual(secrets.saves.count, 2)
+        if secrets.saves.count == 2 { secrets.answer(1, true) }
+        try await settle()
+        XCTAssertEqual(output.saved, 1)
+        XCTAssertEqual(secrets.savedPin, "654321")
+    }
+
+    func testBiometryPreferenceChangesOnlyAfterSuccessfulPinWrite() async throws {
+        let secrets = Secrets(); let settings = Settings(); settings.biometryEnabled = false
+        let biometry = Biometry(); biometry.availableBiometryType = .faceId
+        let output = Output()
+        let interactor = PinSetupInteractor(secretManager: secrets, settingsManager: settings, biometryAuth: biometry, locale: Locale(identifier: "en"))
+        interactor.presenter = output
+        interactor.process(pin: "123456")
+        biometry.answer(0, true)
+        try await settle()
+        XCTAssertEqual(settings.biometryEnabled, false)
+        secrets.answer(0, false)
+        try await settle()
+        XCTAssertEqual(settings.biometryEnabled, false)
+        XCTAssertEqual(output.saved, 0)
+    }
+
+    func testFailedChangeRetainsPriorPinAndDoesNotNavigateThenRetrySucceeds() async throws {
+        let secrets = Secrets(); let interactor = PinChangeInteractor(secretManager: secrets)
+        let wireframe = Wireframe(); let view = View()
+        let presenter = PinSetupPresenter(interactor: interactor, wireframe: wireframe)
+        interactor.presenter = presenter; presenter.didLoad(view: view)
+        presenter.submit(pin: "123456")
+        secrets.answer(0, false)
+        try await settle()
+        XCTAssertEqual(secrets.savedPin, "111111")
+        XCTAssertEqual(wireframe.main, 0)
+        presenter.submit(pin: "654321")
+        secrets.answer(1, true)
+        try await settle()
+        XCTAssertEqual(secrets.savedPin, "654321")
+        XCTAssertEqual(wireframe.main, 1)
+    }
+
+    func testChangeRejectsDuplicateSubmissionAndDuplicateAcknowledgement() async throws {
+        let secrets = Secrets(); let interactor = PinChangeInteractor(secretManager: secrets); let output = Output()
+        interactor.presenter = output
+        interactor.process(pin: "123456")
+        interactor.process(pin: "654321")
+        XCTAssertEqual(secrets.saves.count, 1)
+        secrets.answer(0, true)
+        try await settle()
+        secrets.answer(0, true)
+        try await settle()
+        XCTAssertEqual(output.saved, 1)
+    }
+
+    func testCancelledPresenterDoesNotNavigateOnLateWriteAcknowledgement() async throws {
+        let secrets = Secrets(); let interactor = PinChangeInteractor(secretManager: secrets)
+        let wireframe = Wireframe(); let view = View()
+        let presenter = PinSetupPresenter(interactor: interactor, wireframe: wireframe)
+        interactor.presenter = presenter; presenter.didLoad(view: view)
+        presenter.submit(pin: "123456")
+        presenter.cancel()
+        secrets.answer(0, true)
+        try await settle()
+        XCTAssertEqual(wireframe.main, 0)
+        presenter.submit(pin: "654321")
+        XCTAssertEqual(secrets.saves.count, 1)
+    }
+}
