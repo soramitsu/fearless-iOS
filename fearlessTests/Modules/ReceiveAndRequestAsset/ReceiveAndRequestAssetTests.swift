@@ -1625,7 +1625,7 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
     }
 
     func testActualGeneratedRequestQRDecodesExactPublicPayload() async throws {
-        let service = QRServiceDefault()
+        let service = WalletQRService()
         let f = try fixture(qrService: service)
         let initial = expectation(description: "real provider produced initial QR")
         f.view.onImage = { _ in initial.fulfill() }
@@ -1676,7 +1676,7 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
     }
 
     func testInitialSoraReceiveQRDecodesWithoutAnAmount() async throws {
-        let service = QRServiceDefault()
+        let service = WalletQRService()
         let f = try fixture(qrService: service)
         let delivered = expectation(description: "initial Sora Receive QR generated")
         f.view.onImage = { _ in delivered.fulfill() }
@@ -1721,7 +1721,7 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
     }
 
     func testWalletNameWithSeparatorSurvivesGeneratedRequestQR() async throws {
-        let service = QRServiceDefault()
+        let service = WalletQRService()
         let name = "Public: savings: wallet"
         let f = try fixture(qrService: service, walletName: name)
         let initial = expectation(description: "named Receive QR generated")
@@ -1790,6 +1790,28 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
         }
         XCTAssertEqual(info.address, address)
         XCTAssertEqual(info.amount, "42.125")
+    }
+
+    func testRawCameraPreservesPlainAddressAndStopsAfterAValidResult() throws {
+        let f = try fixture()
+        f.presenter.didLoad(view: f.view)
+        f.presenter.close()
+        let address = try XCTUnwrap(f.view.models.first?.address)
+        let output = ReceiveQRScanOutputSpy()
+        let interactor = ScanQRInteractor(qrService: WalletQRService(), qrScanService: ReceiveQRScanServiceStub())
+        interactor.setup(with: output)
+        interactor.lookingMatcher(for: address)
+        XCTAssertEqual(output.matches.last?.address, address)
+        XCTAssertTrue(output.errors.isEmpty)
+        interactor.lookingMatcher(for: address)
+        XCTAssertEqual(output.matches.count, 1, "Frames after a match must not deliver twice")
+        interactor.startScanning()
+        interactor.lookingMatcher(for: "ws://public-qr-fixture")
+        XCTAssertEqual(output.matches.last?.uri, "ws://public-qr-fixture")
+        interactor.startScanning()
+        interactor.stopScanning()
+        interactor.lookingMatcher(for: address)
+        XCTAssertEqual(output.matches.count, 2, "Stopped capture must not deliver another frame")
     }
 
     private struct Fixture {
