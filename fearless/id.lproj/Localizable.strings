@@ -1391,3 +1391,5 @@ akan muncul di sini";
 "ux.collapsed" = "Diciutkan";
 
 "ux.transfer_networks" = "Transfer antar jaringan →";
+
+"ux.receive_network_instruction" = "Kirim hanya %@ melalui jaringan %@ ke alamat ini.";

@@ -1364,3 +1364,5 @@ pertence à rede certa";
 "portfolio.asset.detected_review" = "Verifique antes de confiar";
 
 "ux.transfer_networks" = "Transferir entre redes →";
+
+"ux.receive_network_instruction" = "Envie apenas %@ na rede %@ para este endereço.";

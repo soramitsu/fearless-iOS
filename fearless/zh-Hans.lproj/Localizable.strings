@@ -1402,3 +1402,5 @@
 "ux.collapsed" = "已折叠";
 
 "ux.transfer_networks" = "跨网络转账 →";
+
+"ux.receive_network_instruction" = "仅向此地址发送 %2$@ 网络上的 %1$@。";

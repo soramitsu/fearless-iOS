@@ -1412,3 +1412,5 @@ pertence à rede certa";
 "ux.collapsed" = "Recolhido";
 
 "ux.transfer_networks" = "Transferir entre redes →";
+
+"ux.receive_network_instruction" = "Envie apenas %@ na rede %@ para este endereço.";

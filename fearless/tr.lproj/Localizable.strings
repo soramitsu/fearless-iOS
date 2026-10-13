@@ -1403,3 +1403,5 @@ ait olduğundan emin olun.";
 "ux.collapsed" = "Daraltıldı";
 
 "ux.transfer_networks" = "Ağlar arasında transfer →";
+
+"ux.receive_network_instruction" = "Bu adrese yalnızca %@ varlığını %@ ağı üzerinden gönderin.";

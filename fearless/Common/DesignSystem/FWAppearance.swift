@@ -1,6 +1,10 @@
 import Foundation
 
 enum FWAppearance {
+    static var receivePresentationRestyled: Bool {
+        Bundle.main.object(forInfoDictionaryKey: "FWRestyleReceivePresentation") as? String == "YES"
+    }
+
     static var sendPresentationRestyled: Bool {
         Bundle.main.object(forInfoDictionaryKey: "FWRestyleSendPresentation") as? String == "YES"
     }
