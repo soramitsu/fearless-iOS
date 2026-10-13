@@ -1321,7 +1321,7 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         func drop() throws {}
     }
 
-    private final class Facade: StorageFacadeProtocol {
+    private final class Facade: fearless.StorageFacadeProtocol {
         let databaseService: CoreDataServiceProtocol
         init(_ service: CoreDataServiceProtocol) { databaseService = service }
         func createRepository<T, U>(filter: NSPredicate?, sortDescriptors: [NSSortDescriptor], mapper: AnyCoreDataMapper<T, U>) -> CoreDataRepository<T, U> where T: Identifiable, U: NSManagedObject {
@@ -1400,7 +1400,8 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         XCTAssertEqual(output.completed, 0)
         XCTAssertEqual(output.errors.count, 1)
         XCTAssertTrue(f.events.wallets.isEmpty)
-        XCTAssertFalse(try await reopened(f).hasBackup)
+        let stored = try await reopened(f)
+        XCTAssertFalse(stored.hasBackup)
     }
 
     func testJsonDoesNotPublishBeforeFailedMarkerSave() async throws {
@@ -1410,7 +1411,8 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         XCTAssertTrue(f.events.wallets.isEmpty, "Successful sharing does not acknowledge local marker persistence")
         await failSettingsSave(f)
         XCTAssertTrue(f.events.wallets.isEmpty)
-        XCTAssertFalse(try await reopened(f).hasBackup)
+        let stored = try await reopened(f)
+        XCTAssertFalse(stored.hasBackup)
     }
 
     func testSeedDoesNotPublishFailedMarkerSaveAsSuccess() async throws {
@@ -1431,6 +1433,7 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         await settle(f.queue)
         XCTAssertTrue(f.events.wallets.isEmpty, "A failed repository operation must not announce hasBackup=true")
         XCTAssertEqual(output.errors.count, 1)
-        XCTAssertFalse(try await reopened(f).hasBackup)
+        let stored = try await reopened(f)
+        XCTAssertFalse(stored.hasBackup)
     }
 }
