@@ -1174,16 +1174,21 @@ private final class MnemonicReadOnlyKeys: KeystoreProtocol {
 @MainActor
 final class MnemonicExportPresentationTests: XCTestCase {
     private final class SheetPresenter: SheetAlertPresentable {}
-    private final class Wireframe: ExportMnemonicWireframeProtocol {
+    private final class Wireframe: ExportMnemonicWireframeProtocol, ExportSeedWireframeProtocol {
         var renderSheets = false
         var sheets: [SheetAlertPresentableViewModel] = []
         var jsonRoutes = 0
         var confirmations = 0
+        var backWhilePresented: [Bool] = []
         func present(viewModel: SheetAlertPresentableViewModel, from view: ControllerBackedProtocol?) {
             sheets.append(viewModel)
             if renderSheets { SheetPresenter().present(viewModel: viewModel, from: view) }
         }
-        func back(view: ExportGenericViewProtocol?) { view?.controller.navigationController?.popViewController(animated: false) }
+        func back(view: ExportGenericViewProtocol?) {
+            backWhilePresented.append(view?.controller.presentedViewController != nil)
+            if renderSheets { ExportSeedWireframe().back(view: view) }
+            else { view?.controller.navigationController?.popViewController(animated: false) }
+        }
         func openConfirmationForMnemonic(_: IRMnemonicProtocol, wallet _: MetaAccountModel, from _: ExportGenericViewProtocol?) { confirmations += 1 }
         func showJsonExport(flow: ExportFlow, from view: ExportGenericViewProtocol?) {
             jsonRoutes += 1
@@ -1225,6 +1230,57 @@ final class MnemonicExportPresentationTests: XCTestCase {
         presenter.view = controller; presenter.wireframe = wireframe; presenter.interactor = interactor
         interactor.presenter = presenter
         return Fixture(controller: controller, presenter: presenter, wireframe: wireframe, queue: queue)
+    }
+
+    private final class HeldSeedRequests: ExportSeedInteractorInputProtocol {
+        var requests = 0
+        func fetchExportDataForAddress(_: String, chain _: ChainModel, wallet _: MetaAccountModel) { requests += 1 }
+        func fetchExportDataForWallet(_: MetaAccountModel, accounts _: [ChainAccountInfo]) { requests += 1 }
+        func didBackupSeed(wallet _: MetaAccountModel, completion _: @escaping (Result<Void, Error>) -> Void) {
+            XCTFail("Cancelling initial seed warning must not record backup")
+        }
+    }
+
+    func testAutomaticInitialCancelWaitsForDismissalAndFencesHeldResults() async throws {
+        for useSeed in [false, true] {
+            for animated in [true, false] {
+                let animationsWereEnabled = UIView.areAnimationsEnabled
+                UIView.setAnimationsEnabled(animated)
+                defer { UIView.setAnimationsEnabled(animationsWereEnabled) }
+                let f = try fixture(language: "en", held: true)
+                f.wireframe.renderSheets = true
+                let seed = ExportSeedPresenter(flow: f.presenter.flow, localizationManager: try XCTUnwrap(LocalizationManager(localization: "en")))
+                let requests = HeldSeedRequests()
+                seed.interactor = requests; seed.wireframe = f.wireframe
+                let controller: ExportGenericViewController
+                if useSeed {
+                    let factory = UIFactory()
+                    controller = ExportGenericViewController(uiFactory: factory, binder: ExportGenericViewModelBinder(uiFactory: factory),
+                        mainTitle: LocalizableResource { R.string.localizable.commonContinue(preferredLanguages: $0.rLanguages) }, accessoryTitle: nil)
+                    controller.presenter = seed; controller.localizationManager = seed.localizationManager; seed.view = controller
+                } else { controller = f.controller }
+                let (window, navigation) = try host(controller, category: .large)
+                defer { f.queue.isSuspended = false; window.isHidden = true; window.rootViewController = nil }
+                await waitUntil {
+                    guard let sheet = controller.presentedViewController else { return false }
+                    return sheet.view.window === window && !sheet.isBeingPresented && sheet.transitionCoordinator == nil
+                }
+                let cancel = try XCTUnwrap(f.wireframe.sheets.first?.actions.last?.button)
+                try await activate(cancel, in: window)
+                f.queue.isSuspended = false
+                if useSeed {
+                    XCTAssertEqual(requests.requests, 1)
+                    seed.didReceive(exportData: [], notShown: [ExportSeedNotShown(chain: f.presenter.flow.exportingAccounts[0].chain,
+                        error: UniversalWalletRootRecoveryError.phraseDoesNotMatchWallet)])
+                }
+                await waitUntil { navigation.viewControllers.count == 1 && navigation.transitionCoordinator == nil && controller.presentedViewController == nil }
+                await waitUntil { f.queue.operationCount == 0 }
+                XCTAssertEqual(f.wireframe.backWhilePresented, [false], "Navigation must wait for the actual warning dismissal")
+                XCTAssertEqual(f.wireframe.sheets.count, 1, "Cancel must fence late recovery guidance before dismissal finishes")
+                XCTAssertEqual(f.wireframe.jsonRoutes, 0)
+                capture(window, name: "json-initial-cancel-settled-\(useSeed ? "seed" : "mnemonic")-\(animated ? "animated" : "instant")")
+            }
+        }
     }
 
     func testAutomaticMnemonicRecoveryToJsonPresentsAttachedPasswordWarning() async throws {

@@ -45,10 +45,12 @@ extension AccountExportPasswordPresenter: AccountExportPasswordPresenterProtocol
         let message = R.string.localizable.accountExportWarningMessage(preferredLanguages: locale.rLanguages)
 
         let cancelTitle = R.string.localizable.commonCancel(preferredLanguages: locale.rLanguages)
-        let cancelAction = SheetAlertPresentableAction(title: cancelTitle, handlerAfterDismissal: true) { [weak self] in
-            self?.didLeaveView()
-            self?.wireframe.back(from: self?.view)
-        }
+        let cancelAction = SheetAlertPresentableAction(
+            title: cancelTitle,
+            handlerAfterDismissal: true,
+            beforeDismissal: { [weak self] in self?.didLeaveView() },
+            handler: { [weak self] in self?.wireframe.back(from: self?.view) }
+        )
 
         let proceedTitle = R.string.localizable.commonProceed(preferredLanguages: locale.rLanguages)
         let proceedAction = SheetAlertPresentableAction(title: proceedTitle, style: .pinkBackgroundWhiteText)

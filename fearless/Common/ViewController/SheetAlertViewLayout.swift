@@ -187,6 +187,7 @@ final class SheetAlertViewLayout: UIView {
             )
         }
         button.addAction { [unowned self] in
+            action.beforeDismissal?()
             if action.handlerAfterDismissal, let dismissAndHandle = self.dismissAndHandle {
                 dismissAndHandle { action.handler?() }
             } else {

@@ -60,6 +60,7 @@ struct SheetAlertPresentableAction {
     let button: TriangularedButton
     let handler: (() -> Void)?
     let handlerAfterDismissal: Bool
+    let beforeDismissal: (() -> Void)?
     let style: SheetAlertPresentableActionStyle
 
     init(
@@ -67,12 +68,14 @@ struct SheetAlertPresentableAction {
         style: SheetAlertPresentableActionStyle = .defaultStyle,
         button: TriangularedButton = UIFactory.default.createMainActionButton(),
         handlerAfterDismissal: Bool = false,
+        beforeDismissal: (() -> Void)? = nil,
         handler: (() -> Void)? = nil
     ) {
         self.title = title
         self.button = button
         self.handler = handler
         self.handlerAfterDismissal = handlerAfterDismissal
+        self.beforeDismissal = beforeDismissal
         self.style = style
     }
 }
