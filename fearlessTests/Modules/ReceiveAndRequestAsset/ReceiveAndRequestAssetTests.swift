@@ -1751,7 +1751,7 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
         f.presenter.didLoad(view: f.view)
         await fulfillment(of: [initial], timeout: 2)
         try f.qr.finish(0, result: .success(UIImage()))
-        f.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt("10000000000000000000")!)), for: f.asset)
+        f.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt("10000000000000000000"))), for: f.asset)
         f.presenter.selectAmountPercentage(1)
         await fulfillment(of: [maxRequested], timeout: 2)
         let old = UIImage()
@@ -1760,7 +1760,7 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
         try f.qr.finish(1, result: .success(old))
         await fulfillment(of: [delivered], timeout: 2)
         f.view.onImage = nil
-        f.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt("20000000000000000000")!)), for: f.asset)
+        f.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt("20000000000000000000"))), for: f.asset)
         XCTAssertEqual(f.view.input?.decimalAmount, 20)
         XCTAssertNil(f.view.currentImage, "Changed Max amount must invalidate previous QR immediately")
         f.presenter.share(qrImage: old)
