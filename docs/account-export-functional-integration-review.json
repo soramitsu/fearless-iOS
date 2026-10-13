@@ -1,0 +1,32 @@
+{
+  "recordedAt": "2026-10-13T11:49:06.946124+00:00",
+  "sourceCommit": "3f20b6c21ca53e5f83bdc348569370733b038b75",
+  "integrationMerge": "cd274b81852ae8c0bc0d86f8a42e0f0570f10430",
+  "manifestSha256": "24e785f416ca69ed4f9a006855647cd8a71e5c0fb7674025913a321f8c5dfcea",
+  "decision": "Accept scoped native encrypted JSON export inventory, partial failure reporting and temporary file ownership; overall production audit remains active.",
+  "verified": {
+    "source": 368,
+    "readOnlyDependency": 61,
+    "evidence": 3385,
+    "integratedSource": 368,
+    "changedBuildEditIntegrationIdentical": 14,
+    "finalSummaryCounts": "YES38 pass/0 fail/0 skip and NO32 pass/0 fail/6 intended skips on both iOS27 and18.1"
+  },
+  "review": [
+    "Reviewed all four changed production Swift files, EN copy, final summary JSON and manifest pins.",
+    "Inspected final RU18YES and JA27NO warning at initial and bottom scroll, and actual27YES Substrate AX5 group button. Caveat reachable and button fully wrapped.",
+    "Incomplete batches preserve successful files, explicitly identify unavailable entries and retain full requested inventory. Completion counts every requested chain/account and every shared model once. Unique temporary directories preserve prior share bytes."
+  ],
+  "limits": [
+    "Physical OS share destination persistence/cancellation is not qualified; tests capture the existing SharingCompletionHandler boundary.",
+    "The backup-marking presenter decision is tested. Durable SelectedWalletSettings save-failure handling and already-open wallet edits are separate behavior.",
+    "Existing generic warning sheet uses fixed font styles; this slice qualifies readable/scroll-reachable copy at two traits but does not add Dynamic Type adaptation to that component.",
+    "Real biometric hardware, app authentication/lock lifecycle, initial export warning consent ownership and late callback cancellation are separate active qualification.",
+    "Bulk encryption still runs on its existing caller context; large account-count responsiveness and export cleanup after all external consumers finish are not changed. Temporary encrypted files remain in the sandbox until normal cleanup.",
+    "Public historical fixtures and actual decrypt/key equality are not a full released-app upgrade or physical-device keychain/export journey.",
+    "No complete iOS/Android production, distribution signing, archive, owner-copy or store release claim."
+  ],
+  "diagnostics": [
+    "Initial summary-verification invocation used integration cwd before manifest merge and failed FileNotFoundError; repeated against explicit evidence root after merge passes. Prior source/dependency/evidence rehash was already complete."
+  ]
+}
