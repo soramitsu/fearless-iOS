@@ -507,6 +507,13 @@ extension AccountConfirmViewController: Localizable {
 }
 
 extension AccountConfirmViewController {
+    override func willMove(toParent parent: UIViewController?) {
+        if parent == nil, isViewLoaded {
+            presenter.willLeaveView()
+        }
+        super.willMove(toParent: parent)
+    }
+
     override func didMove(toParent parent: UIViewController?) {
         super.didMove(toParent: parent)
         if parent == nil, isViewLoaded {
@@ -516,10 +523,13 @@ extension AccountConfirmViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        if isBeingDismissed || navigationController?.isBeingDismissed == true {
+        if isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true {
+            presenter.willLeaveView()
             if let transitionCoordinator {
                 transitionCoordinator.animate(alongsideTransition: nil) { [weak self] context in
-                    if !context.isCancelled {
+                    if context.isCancelled {
+                        self?.presenter.didCancelLeavingView()
+                    } else {
                         self?.presenter.didLeaveView()
                     }
                 }
