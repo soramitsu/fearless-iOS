@@ -10,12 +10,20 @@ final class TokenLensViewControllerTests: XCTestCase {
     func testSingletonStaysFlatAndKeepsNetworkAndTrustLabel() throws {
         let (model, _) = try fixture(single: true)
         let output = TokenLensOutputSpy()
-        let controller = ChainAssetListViewController(bannersViewController: nil, output: output, keyboardAdoptable: false, localizationManager: LocalizationManager.shared)
+        let controller = ChainAssetListViewController(
+            bannersViewController: nil,
+            output: output,
+            keyboardAdoptable: false,
+            localizationManager: LocalizationManager.shared
+        )
         let window = try host(controller)
         defer { window.isHidden = true }
         controller.didReceive(viewModel: model)
         let table = controller.rootView.tableView
-        let cell = try XCTUnwrap(controller.tableView(table, cellForRowAt: IndexPath(row: 0, section: 0)) as? ChainAccountBalanceTableCell)
+        let cell = try XCTUnwrap(
+            controller
+                .tableView(table, cellForRowAt: IndexPath(row: 0, section: 0)) as? ChainAccountBalanceTableCell
+        )
         XCTAssertEqual(cell.cloudViewEdgeInsets.left, UIConstants.bigOffset)
         var pending: [UIView] = [cell]
         var labels: [String] = []
@@ -34,12 +42,31 @@ final class TokenLensViewControllerTests: XCTestCase {
     func testPartialAndUnavailableGroupPricesRemainExplicit() throws {
         let (model, _) = try fixture()
         let original = try XCTUnwrap(model.tokenRows.first)
-        let partial = TokenGroupRowModel(id: original.model.id, symbol: original.model.symbol, name: original.model.name, icon: nil, amount: 2, fiat: 1, unpricedNetworkCount: 1, children: original.model.children, zeroChildren: original.model.zeroChildren, isSingleNetwork: false)
+        let partial = TokenGroupRowModel(
+            id: original.model.id,
+            symbol: original.model.symbol,
+            name: original.model.name,
+            icon: nil,
+            amount: 2,
+            fiat: 1,
+            unpricedNetworkCount: 1,
+            children: original.model.children,
+            zeroChildren: original.model.zeroChildren,
+            isSingleNetwork: false
+        )
         let cell = TokenGroupBalanceTableCell(style: .default, reuseIdentifier: nil)
-        cell.bind(TokenGroupRowViewModel(model: partial, amountText: "2 USDT", fiatText: "$1.00"), expanded: false, locale: Locale(identifier: "en"))
+        cell.bind(
+            TokenGroupRowViewModel(model: partial, amountText: "2 USDT", fiatText: "$1.00"),
+            expanded: false,
+            locale: Locale(identifier: "en")
+        )
         XCTAssertEqual(cell.pricingLabel.text, "Networks without a price: 1")
         XCTAssertFalse(cell.pricingLabel.isHidden)
-        cell.bind(TokenGroupRowViewModel(model: partial, amountText: "2 USDT", fiatText: nil), expanded: false, locale: Locale(identifier: "en"))
+        cell.bind(
+            TokenGroupRowViewModel(model: partial, amountText: "2 USDT", fiatText: nil),
+            expanded: false,
+            locale: Locale(identifier: "en")
+        )
         XCTAssertEqual(cell.fiatLabel.text, "Price unavailable")
         XCTAssertTrue(cell.pricingLabel.isHidden)
     }
@@ -48,7 +75,12 @@ final class TokenLensViewControllerTests: XCTestCase {
     func testExpandInsertsExactChildRowsAndKeepsZeroNetworksCollapsed() throws {
         let (model, _) = try fixture()
         let output = TokenLensOutputSpy()
-        let controller = ChainAssetListViewController(bannersViewController: nil, output: output, keyboardAdoptable: false, localizationManager: LocalizationManager.shared)
+        let controller = ChainAssetListViewController(
+            bannersViewController: nil,
+            output: output,
+            keyboardAdoptable: false,
+            localizationManager: LocalizationManager.shared
+        )
         let window = try host(controller)
         defer { window.isHidden = true }
         controller.didReceive(viewModel: model)
@@ -74,15 +106,27 @@ final class TokenLensViewControllerTests: XCTestCase {
         let store = PortfolioCollapseStore(userDefaults: defaults)
         let (model, _) = try fixture()
         let output = TokenLensOutputSpy()
-        let controller = ChainAssetListViewController(bannersViewController: nil, output: output, keyboardAdoptable: false, localizationManager: LocalizationManager.shared, collapseStore: store)
+        let controller = ChainAssetListViewController(
+            bannersViewController: nil,
+            output: output,
+            keyboardAdoptable: false,
+            localizationManager: LocalizationManager.shared,
+            collapseStore: store
+        )
         let window = try host(controller)
         defer { window.isHidden = true }
         controller.didReceive(viewModel: model)
         let table = controller.rootView.tableView
-        let oldCell = try XCTUnwrap(controller.tableView(table, cellForRowAt: IndexPath(row: 0, section: 0)) as? TokenGroupBalanceTableCell)
+        let oldCell = try XCTUnwrap(
+            controller
+                .tableView(table, cellForRowAt: IndexPath(row: 0, section: 0)) as? TokenGroupBalanceTableCell
+        )
         let oldAction = oldCell.onAction
         controller.tableView(table, didSelectRowAt: IndexPath(row: 0, section: 0))
-        XCTAssertEqual(store.identifiers(walletId: try XCTUnwrap(model.walletId), kind: "token"), [model.tokenRows[0].model.id])
+        XCTAssertEqual(
+            store.identifiers(walletId: try XCTUnwrap(model.walletId), kind: "token"),
+            [model.tokenRows[0].model.id]
+        )
         controller.rootView.lensControl.selectedSegmentIndex = 1
         controller.rootView.lensControl.sendActions(for: .valueChanged)
         XCTAssertEqual(output.lenses, [.network])
@@ -106,7 +150,13 @@ final class TokenLensViewControllerTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = PortfolioCollapseStore(userDefaults: defaults)
-        let controller = ChainAssetListViewController(bannersViewController: nil, output: TokenLensOutputSpy(), keyboardAdoptable: false, localizationManager: LocalizationManager.shared, collapseStore: store)
+        let controller = ChainAssetListViewController(
+            bannersViewController: nil,
+            output: TokenLensOutputSpy(),
+            keyboardAdoptable: false,
+            localizationManager: LocalizationManager.shared,
+            collapseStore: store
+        )
         let window = try host(controller)
         defer { window.isHidden = true }
         controller.didReceive(viewModel: model)
@@ -156,24 +206,37 @@ final class TokenLensViewControllerTests: XCTestCase {
     @MainActor
     func testTokenCellLargeTextFitsOnSmallScreen() throws {
         let (model, _) = try fixture()
-        let controller = ChainAssetListViewController(bannersViewController: nil, output: TokenLensOutputSpy(), keyboardAdoptable: false, localizationManager: LocalizationManager.shared)
+        let controller = ChainAssetListViewController(
+            bannersViewController: nil,
+            output: TokenLensOutputSpy(),
+            keyboardAdoptable: false,
+            localizationManager: LocalizationManager.shared
+        )
         let parent = UIViewController()
         parent.addChild(controller)
         parent.view.addSubview(controller.view)
         controller.view.frame = parent.view.bounds
         controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         controller.didMove(toParent: parent)
-        parent.setOverrideTraitCollection(UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge), forChild: controller)
+        parent.setOverrideTraitCollection(
+            UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge),
+            forChild: controller
+        )
         let window = try host(parent)
         defer { window.isHidden = true }
         controller.didReceive(viewModel: model)
         window.layoutIfNeeded()
-        let cell = try XCTUnwrap(controller.rootView.tableView.cellForRow(at: IndexPath(row: 0, section: 0)) as? TokenGroupBalanceTableCell)
-        for label in [cell.symbolLabel, cell.networksLabel, cell.amountLabel, cell.fiatLabel, cell.pricingLabel] where !label.isHidden {
+        let cell = try XCTUnwrap(
+            controller.rootView.tableView
+                .cellForRow(at: IndexPath(row: 0, section: 0)) as? TokenGroupBalanceTableCell
+        )
+        for label in [cell.symbolLabel, cell.networksLabel, cell.amountLabel, cell.fiatLabel, cell.pricingLabel]
+            where !label.isHidden {
             let needed = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
             XCTAssertGreaterThanOrEqual(label.bounds.height + 1, needed.height)
         }
-        let image = UIGraphicsImageRenderer(bounds: controller.view.bounds).image { _ in controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true) }
+        let image = UIGraphicsImageRenderer(bounds: controller.view.bounds)
+            .image { _ in controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true) }
         let attachment = XCTAttachment(image: image)
         attachment.name = "token-lens-small-largest-text"
         attachment.lifetime = .keepAlways
@@ -197,7 +260,10 @@ final class TokenLensViewControllerTests: XCTestCase {
         XCTAssertGreaterThan(title.bounds.height, 10)
         XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
         XCTAssertTrue(button.bounds.contains(title.frame))
-        XCTAssertGreaterThanOrEqual(title.bounds.height + 1, title.sizeThatFits(CGSize(width: title.bounds.width, height: .greatestFiniteMagnitude)).height)
+        XCTAssertGreaterThanOrEqual(
+            title.bounds.height + 1,
+            title.sizeThatFits(CGSize(width: title.bounds.width, height: .greatestFiniteMagnitude)).height
+        )
         let footerAttachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: controller.view.bounds).image { _ in
             controller.view.drawHierarchy(in: controller.view.bounds, afterScreenUpdates: true)
         })
@@ -458,8 +524,10 @@ final class TokenLensViewControllerTests: XCTestCase {
             .transitionCoordinator != nil {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
-        let reopened = try XCTUnwrap((hostController.presentedViewController as? UINavigationController)?
-            .topViewController as? PortfolioFundingPickerViewController)
+        let reopened = try XCTUnwrap(
+            (hostController.presentedViewController as? UINavigationController)?
+                .topViewController as? PortfolioFundingPickerViewController
+        )
         let close = try XCTUnwrap(reopened.navigationItem.leftBarButtonItem)
         try UIApplication.shared.sendAction(XCTUnwrap(close.action), to: close.target, from: close, for: nil)
         for _ in 0 ..< 200
@@ -633,7 +701,12 @@ final class TokenLensViewControllerTests: XCTestCase {
 
     @MainActor
     func testIncreasedContrastUsesTheGeneratedAlternateTextColor() throws {
-        let color = try XCTUnwrap(UIColor(named: "fwTextSecondary", in: Bundle(for: ChainAssetListViewController.self), compatibleWith: nil))
+        let color =
+            try XCTUnwrap(UIColor(
+                named: "fwTextSecondary",
+                in: Bundle(for: ChainAssetListViewController.self),
+                compatibleWith: nil
+            ))
         let normal = color.resolvedColor(with: UITraitCollection(accessibilityContrast: .normal))
         let high = color.resolvedColor(with: UITraitCollection(accessibilityContrast: .high))
         XCTAssertFalse(normal.isEqual(high))
@@ -653,10 +726,16 @@ private final class TokenLensOutputSpy: ChainAssetListViewOutput {
     var lenses: [PortfolioLens] = []
     var groupActions: [SwipableCellButtonType] = []
     func didLoad(view _: ChainAssetListViewInput) {}
-    func didSelectViewModel(_ viewModel: ChainAccountBalanceCellViewModel) { selectedAssets.append(viewModel.chainAsset.assetKey) }
+    func didSelectViewModel(_ viewModel: ChainAccountBalanceCellViewModel) {
+        selectedAssets.append(viewModel.chainAsset.assetKey)
+    }
+
     func didTapAction(actionType _: SwipableCellButtonType, viewModel _: ChainAccountBalanceCellViewModel) {}
     func didSelectLens(_ lens: PortfolioLens, walletId _: String) { lenses.append(lens) }
-    func didTapTokenAction(actionType: SwipableCellButtonType, groupId _: String, walletId _: String) { groupActions.append(actionType) }
+    func didTapTokenAction(actionType: SwipableCellButtonType, groupId _: String, walletId _: String) {
+        groupActions.append(actionType)
+    }
+
     func didPullToRefresh() {}
     func didTapManageAsset() {}
     func didTapHiddenAssetsNotIncluded() {}
@@ -1024,30 +1103,64 @@ final class PortfolioListPresentationTests: XCTestCase {
         guard FWAppearance.portfolioListRestyled else { return }
         let fixture = try makeFixture(language: "ja", category: .large, lens: .network)
         defer { close(fixture) }
+        func publishLoading(_ isLoading: Bool) {
+            let sections = fixture.model.networkSections.map { section in
+                AssetNetworkSectionViewModel(
+                    id: section.id, chainId: section.chainId, kind: section.kind, networkName: section.networkName,
+                    ecosystemName: section.ecosystemName, address: section.address, fiatSubtotal: section.fiatSubtotal,
+                    syncStatus: section.syncStatus, detectedCount: section.detectedCount,
+                    rows: section.rows.map { source in
+                        var row = source
+                        row.isColdBoot = isLoading
+                        return row
+                    }, parentSectionId: section.parentSectionId
+                )
+            }
+            var model = ChainAssetListViewModel(
+                displayState: .defaultList(cells: sections.flatMap(\.rows), withAnimate: false),
+                networkSections: sections
+            )
+            model.walletId = fixture.model.walletId
+            model.lens = .network
+            fixture.controller.didReceive(viewModel: model)
+        }
+        publishLoading(true)
         await settle(fixture.window)
-        let cell = try XCTUnwrap(fixture.controller.rootView.tableView.cellForRow(at: IndexPath(row: 0, section: 0)) as? ChainAccountBalanceTableCell)
-        var loading = try XCTUnwrap(fixture.model.networkSections.first?.rows.first)
-        loading.isColdBoot = true
-        cell.bind(to: loading)
-        await settle(fixture.window)
+        let table = fixture.controller.rootView.tableView
+        let indexPath = IndexPath(row: 0, section: 0)
+        let cell = try XCTUnwrap(table.cellForRow(at: indexPath) as? ChainAccountBalanceTableCell)
         let skeleton = try XCTUnwrap(descendants(cell).first { $0 is SkrullableView })
         let content = try XCTUnwrap(skeleton.superview)
+        let originalSize = content.bounds.size
         XCTAssertEqual(skeleton.frame, content.bounds)
         capture(fixture, name: "portfolio-list-loading-ja-Large")
         if #available(iOS 17.0, *) {
             fixture.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
         }
         await settle(fixture.window)
-        let resizedSkeleton = try XCTUnwrap(descendants(cell).first { $0 is SkrullableView })
-        let resizedContent = try XCTUnwrap(resizedSkeleton.superview)
-        XCTAssertEqual(resizedSkeleton.frame, resizedContent.bounds, "Loading indicator must follow the full-width AX5 row")
-        capture(fixture, name: "portfolio-list-loading-ja-AX5")
-        loading.isColdBoot = false
-        cell.bind(to: loading)
+        table.scrollToRow(at: indexPath, at: .middle, animated: false)
         await settle(fixture.window)
-        XCTAssertFalse(descendants(cell).contains { $0 is SkrullableView })
-        XCTAssertTrue(labels(cell).contains { $0.text == "1,250.40" && $0.alpha == 1 })
-        capture(fixture, name: "portfolio-list-loaded-ja-AX5")
+        let currentCell = try XCTUnwrap(table.cellForRow(at: indexPath) as? ChainAccountBalanceTableCell)
+        XCTAssertTrue(currentCell.window === fixture.window)
+        let resizedSkeleton = try XCTUnwrap(descendants(currentCell).first { $0 is SkrullableView })
+        let resizedContent = try XCTUnwrap(resizedSkeleton.superview)
+        XCTAssertGreaterThan(resizedContent.bounds.height, originalSize.height)
+        XCTAssertEqual(
+            resizedSkeleton.frame,
+            resizedContent.bounds,
+            "Loading indicator must follow the full-width AX5 row"
+        )
+        let visible = resizedSkeleton.convert(resizedSkeleton.bounds, to: fixture.window)
+        XCTAssertTrue(visible.intersects(table.convert(table.bounds, to: fixture.window)))
+        capture(fixture, name: "portfolio-list-loading-ja-AX5-visible")
+        publishLoading(false)
+        await settle(fixture.window)
+        table.scrollToRow(at: indexPath, at: .middle, animated: false)
+        await settle(fixture.window)
+        let loadedCell = try XCTUnwrap(table.cellForRow(at: indexPath) as? ChainAccountBalanceTableCell)
+        XCTAssertFalse(descendants(loadedCell).contains { $0 is SkrullableView })
+        XCTAssertTrue(labels(loadedCell).contains { $0.text == "1,250.40" && $0.alpha == 1 })
+        capture(fixture, name: "portfolio-list-loaded-ja-AX5-visible")
     }
 
     func testDiagnoseSettledFooterReachabilityAndNativeCellFill() async throws {
@@ -1258,7 +1371,11 @@ final class PortfolioListPresentationTests: XCTestCase {
         assertLabelsFit(cell.cloudView)
         if FWAppearance.portfolioListRestyled,
            let amount = labels(cell.cloudView).first(where: { $0.text == "1,250.40" }) {
-            XCTAssertEqual(amount.font.pointSize, UIFont.fw(.numberL, compatibleWith: cell.traitCollection).pointSize, accuracy: 0.5)
+            XCTAssertEqual(
+                amount.font.pointSize,
+                UIFont.fw(.numberL, compatibleWith: cell.traitCollection).pointSize,
+                accuracy: 0.5
+            )
             XCTAssertFalse(amount.font.fontName.contains("Sora"))
         }
         let expectedTrust = text("portfolio.asset.verified", language).uppercased()
