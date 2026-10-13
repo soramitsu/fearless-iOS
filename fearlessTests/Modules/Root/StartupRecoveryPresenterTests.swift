@@ -474,8 +474,8 @@ final class StartupRecoveryPresentationTests: XCTestCase {
                 "text": label.text ?? "",
                 "font": label.font.fontName,
                 "pointSize": label.font.pointSize,
-                "frame": NSStringFromCGRect(label.convert(label.bounds, to: window)),
-                "bounds": NSStringFromCGRect(label.bounds),
+                "frame": NSCoder.string(for: label.convert(label.bounds, to: window)),
+                "bounds": NSCoder.string(for: label.bounds),
             ] as [String: Any]
         }
         if let data = try? JSONSerialization.data(withJSONObject: labels, options: [.prettyPrinted, .sortedKeys]) {
