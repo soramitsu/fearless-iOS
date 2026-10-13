@@ -1001,6 +1001,84 @@ final class MnemonicExportOwnershipTests: XCTestCase {
         XCTAssertEqual(output.models.first { $0.chain.chainId == stored.chainId }?.mnemonic.toString(), otherPhrase)
     }
 
+    func testCorruptRootKeepsVerifiedHistoricalChildPhraseAvailable() throws {
+        let keys = InMemoryKeychain()
+        let original = try makeWallet(keys)
+        let bitcoin = try BitcoinKeyDerivation.deriveAccount(mnemonic: otherPhrase)
+        let stored = ChainAccountModel(chainId: UniversalWalletRegistry.bitcoinMainnet.chainId,
+            accountId: bitcoin.publicKey, publicKey: bitcoin.publicKey, cryptoType: CryptoType.ecdsa.rawValue, ethereumBased: false)
+        let wallet = original.replacingChainAccounts(Set(original.chainAccounts.filter { $0.chainId != stored.chainId }).union([stored]))
+        try keys.saveKey(IRMnemonicCreator().mnemonic(fromList: otherPhrase).entropy(),
+            with: KeystoreTagV2.entropyTagForMetaId(wallet.metaId, accountId: bitcoin.publicKey))
+        try keys.saveKey(Data([0xff]), with: KeystoreTagV2.entropyTagForMetaId(wallet.metaId))
+        let chain = UniversalWalletRegistry.bitcoinMainnetChainModel
+        let info = ChainAccountInfo(chain: chain, account: try XCTUnwrap(wallet.fetch(for: chain.accountRequest())))
+        let readOnly = MnemonicReadOnlyKeys(keys)
+        let output = record(wallet: wallet, accounts: [info], keys: readOnly)
+        XCTAssertEqual(output.models.count, 1, "A damaged unrelated root must not hide verified child material")
+        XCTAssertEqual(output.models.first?.mnemonic.toString(), otherPhrase)
+        XCTAssertNil(output.models.first?.backupProof)
+        XCTAssertEqual(readOnly.writeAttempts, 0)
+    }
+
+    func testCorruptRootKeepsHistoricalChildSigningMaterialAndExactTransaction() throws {
+        let keys = InMemoryKeychain()
+        let wallet = try BitcoinTestWallet.wallet()
+        let chain = BitcoinTestWallet.chain
+        let account = try XCTUnwrap(wallet.fetch(for: chain.accountRequest()))
+        let entropy = try IRMnemonicCreator().mnemonic(fromList: BitcoinTestWallet.mnemonic).entropy()
+        try keys.saveKey(entropy, with: KeystoreTagV2.entropyTagForMetaId(wallet.metaId, accountId: account.accountId))
+        let readOnly = MnemonicReadOnlyKeys(keys)
+        let provider = KeychainUniversalWalletMnemonicProvider(keystore: readOnly)
+        let healthy = try XCTUnwrap(provider.mnemonic(for: wallet, chain: chain))
+        let inputs = [BitcoinSpendableUtxo(address: BitcoinTestWallet.address,
+            txid: String(repeating: "11", count: 32), valueSats: 100000, vout: 0)]
+        let outputs = [BitcoinPaymentOutput(address: BitcoinTestWallet.recipient, valueSats: 50000)]
+        let before = try BitcoinTransactionBuilder.buildP2wpkhTransaction(mnemonic: healthy,
+            inputs: inputs, outputs: outputs, changeAddress: BitcoinTestWallet.address, feeSats: 1000)
+        try keys.saveKey(Data([0xff]), with: KeystoreTagV2.entropyTagForMetaId(wallet.metaId))
+        let afterPhrase = try XCTUnwrap(provider.mnemonic(for: wallet, chain: chain))
+        let after = try BitcoinTransactionBuilder.buildP2wpkhTransaction(mnemonic: afterPhrase,
+            inputs: inputs, outputs: outputs, changeAddress: BitcoinTestWallet.address, feeSats: 1000)
+        XCTAssertEqual(afterPhrase, healthy)
+        XCTAssertEqual(after.txHex, before.txHex, "The original child must produce the exact same signed transaction")
+        XCTAssertEqual(after.txid, before.txid)
+        XCTAssertEqual(readOnly.writeAttempts, 0)
+    }
+
+    func testDamagedRootNeverPermitsUnverifiedHistoricalChildMaterial() throws {
+        let keys = InMemoryKeychain()
+        let wallet = try BitcoinTestWallet.wallet()
+        let account = try XCTUnwrap(wallet.fetch(for: BitcoinTestWallet.chain.accountRequest()))
+        try keys.saveKey(Data([0xff]), with: KeystoreTagV2.entropyTagForMetaId(wallet.metaId))
+        try keys.saveKey(IRMnemonicCreator().mnemonic(fromList: phrase).entropy(),
+            with: KeystoreTagV2.entropyTagForMetaId(wallet.metaId, accountId: account.accountId))
+        let readOnly = MnemonicReadOnlyKeys(keys)
+        XCTAssertThrowsError(try VerifiedMnemonicExportReader(keystore: readOnly).fetch(wallet: wallet,
+            info: ChainAccountInfo(chain: BitcoinTestWallet.chain, account: account)))
+        XCTAssertThrowsError(try KeychainUniversalWalletMnemonicProvider(keystore: readOnly).mnemonic(for: wallet, chain: BitcoinTestWallet.chain))
+        try keys.deleteKey(for: KeystoreTagV2.entropyTagForMetaId(wallet.metaId, accountId: account.accountId))
+        XCTAssertThrowsError(try KeychainUniversalWalletMnemonicProvider(keystore: readOnly).mnemonic(for: wallet, chain: BitcoinTestWallet.chain))
+        XCTAssertEqual(readOnly.writeAttempts, 0)
+    }
+
+    func testInvalidRootSeedBridgeKeepsOnlyVerifiedHistoricalChildMaterial() throws {
+        let keys = InMemoryKeychain()
+        let wallet = try BitcoinTestWallet.wallet()
+        let account = try XCTUnwrap(wallet.fetch(for: BitcoinTestWallet.chain.accountRequest()))
+        try keys.saveKey(Data(UniversalWalletSeedBridge.contract.utf8), with: KeystoreTagV2.universalWalletSecretSourceTagForMetaId(wallet.metaId))
+        try keys.saveKey(Data([0xff]), with: KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId))
+        try keys.saveKey(IRMnemonicCreator().mnemonic(fromList: BitcoinTestWallet.mnemonic).entropy(),
+            with: KeystoreTagV2.entropyTagForMetaId(wallet.metaId, accountId: account.accountId))
+        let readOnly = MnemonicReadOnlyKeys(keys)
+        let reader = VerifiedMnemonicExportReader(keystore: readOnly)
+        let exported = try reader.fetch(wallet: wallet, info: ChainAccountInfo(chain: BitcoinTestWallet.chain, account: account))
+        XCTAssertEqual(exported.mnemonic.toString(), BitcoinTestWallet.mnemonic)
+        XCTAssertNil(reader.backupProof(wallet: wallet, exports: [exported]))
+        XCTAssertEqual(try KeychainUniversalWalletMnemonicProvider(keystore: readOnly).mnemonic(for: wallet, chain: BitcoinTestWallet.chain), BitcoinTestWallet.mnemonic)
+        XCTAssertEqual(readOnly.writeAttempts, 0)
+    }
+
     func testNewInvalidRequestCancelsEarlierHeldVerification() throws {
         let keys = InMemoryKeychain()
         let wallet = try makeWallet(keys)
