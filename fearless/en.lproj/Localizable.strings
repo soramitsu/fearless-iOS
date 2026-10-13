@@ -760,7 +760,7 @@ Terms and Conditions and Privacy Policy";
 "select.save.type" = "Select save type";
 "select.suggested.validators.warning" = "Algorithmic validator suggestions do not constitute financial consultation or advice. Staking is a high-risk activity, and algorithmic validator suggestions do not necessarily mitigate this risk. A validator suggested by the algorithm could still leave the pool of candidates. A validator suggested by the algorithm could also change their parameters (e.g.,commission rates, etc.) at any time after having been suggested and/or selected. You could lose rewards for these or other reasons. Only stake tokens and use validator suggestions at your own discretion, after conducting due diligence and carefully considering the risks involved.";
 "select.validators.disclaimer" = "DISCLAIMER: Algorithmic validator suggestions do not constitute financial consultation or advice. Staking is a high-risk activity and algorithmic validator suggestions do not necessarily mitigate this risk. A validator suggested by the algorithm could still be slashed. A validator suggested by the algorithm could also change their parameters (e.g. commission rates, etc.) at any time after having been suggested and/or selected. You could lose tokens or rewards for these or other reasons. Only stake tokens and use validator suggestions at your own discretion, after conducting due diligence and carefully considering the risks involved.";
-"send.all.title" = "Send all tokens and reap the account";
+"send.all.title" = "Send all tokens and allow this network account to close";
 "send.confirm.amount.title" = "Sending\n%@";
 "send.fund.title" = "Send fund";
 "settings.add.wallet" = "Add wallet";

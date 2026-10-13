@@ -392,26 +392,3 @@ final class SendAllSwitch: UISwitch {
         return bounds.insetBy(dx: 0, dy: -max(0, (44 - bounds.height) / 2)).contains(point)
     }
 }
-
-extension BaseNavigationBar {
-    /// Large accessibility headings scroll with the form so the Back control and keyboard viewport remain available.
-    func configureSendTitle(_ label: UILabel, in contentStack: UIStackView, traits: UITraitCollection) {
-        let expanded = traits.preferredContentSizeCategory.isAccessibilityCategory
-        let destination = expanded ? contentStack : centerStackView
-        label.numberOfLines = 0
-        label.lineBreakMode = .byCharWrapping
-        label.textAlignment = .center
-        if label.superview !== destination {
-            (label.superview as? UIStackView)?.removeArrangedSubview(label)
-            label.removeFromSuperview()
-            label.snp.removeConstraints()
-            if expanded {
-                contentStack.insertArrangedSubview(label, at: 0)
-                label.snp.makeConstraints { $0.width.equalTo(self).offset(-2 * UIConstants.bigOffset) }
-            } else {
-                setCenterViews([label])
-            }
-        }
-        label.setContentCompressionResistancePriority(expanded ? .required : .defaultHigh, for: .vertical)
-    }
-}
