@@ -677,8 +677,9 @@ final class WalletHeaderPresentationTests: XCTestCase {
         layout.switchWalletButton.sendActions(for: .touchUpInside)
         layout.scanQRButton.sendActions(for: .touchUpInside)
         XCTAssertEqual(fixture.output.actions, ["network", "search", "wallet", "qr"])
-        let oldPasteboard = UIPasteboard.general.items
-        defer { UIPasteboard.general.items = oldPasteboard }
+        // Read only the synthetic value this app writes; reading prior clipboard items can
+        // wait for the simulator privacy prompt and is unrelated to the copy callback.
+        defer { UIPasteboard.general.string = nil }
         await reveal(layout.addressCopyableLabel, in: layout.headerScrollView, window: fixture.window)
         XCTAssertTrue(layout.addressCopyableLabel.accessibilityActivate())
         XCTAssertEqual(UIPasteboard.general.string, address)
