@@ -502,9 +502,9 @@
       "path": "fearless.xcodeproj/project.pbxproj",
       "buildSha256": "3018d3477c859183f088d2dbe2d41b93704acd4b88ad425b6a572d38b737a06e",
       "editingSha256": "3c7bfb861fd74e3a62735b53e760090f10facefe72421cd94a7e592e9aa6f10c",
-      "previousBuildSha256": "a6a6edf18cb12066ff42ddaff87f53081d6b988b1220c39e3d841f5c44cb1b3f",
-      "previousEditingSha256": "e6f2adac034a663e586190a357bec1c1547c3f5ea560548374cbde13914a1df8",
-      "explanation": "The identical four WalletQRService PBX rows were added in both lanes. Removing those four rows restores each previously accepted lane-specific project hash; inherited build-project differences remain.",
+      "previousBuildSha256": "eba70d596c66975c9310286d7713f35e6edda12b9dd6cf37f153d4c933bb05d2",
+      "previousEditingSha256": "67d1d23848c2dde0b96029337544be80599f72f976e783dda506bc8c1c1f99e2",
+      "explanation": "The identical four WalletBackupMarkerStore PBX rows were added in both lanes. Removing them reproduces each marker-baseline project byte for byte (build c79ac38bf; edit 12eaec125). The sole lane difference remains the inherited R.swift alwaysOutOfDate = 1 build-lane setting.",
       "note": "Inherited edit/build overlay unchanged; shared PBX addition included identically in both lanes."
     }
   ],
@@ -21330,6 +21330,7 @@
     "build/reports/ios-ux8/backup-marker-text-focused-27-v1.xcresult/database.sqlite3": "996861e98498f9d552067629ca695e96784e12807cafe3f2c673daf6810f7db2",
     "build/reports/ios-ux8/receive-presentation-export.py": "409652365a8ce5ee0f6d75eb8a8703224854e11ab7479af86fd2fecab0f9f7dc",
     "build/reports/ios-ux8/welcome-layout-27-v3-command.json": "109f984c5e0ac91306a628e278a82b17a52ce300816d68aa92ce3b76fac321cc",
-    "docs/pin-persistence-validation.json": "527d901217c3cd6f39bd14126a3408abf57a413f37b15718fe7a744757a71bab"
+    "docs/pin-persistence-validation.json": "527d901217c3cd6f39bd14126a3408abf57a413f37b15718fe7a744757a71bab",
+    "build/reports/ios-ux8/backup-marker-pbx-provenance-correction-v1.json": "5b400e82dc9da504e2b1ac72b4d8b77947307506fbd4e754c4fc218d8711d76d"
   }
 }
