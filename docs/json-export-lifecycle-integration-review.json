@@ -1,0 +1,98 @@
+{
+  "recordedAt": "2026-10-13T18:08:56.755283+00:00",
+  "status": "Accepted for bounded JSON warning and export navigation lifecycle integration; overall release remains open.",
+  "sourceCommit": "1729bdef453e80d452e1a60d28ba3ad80375bed0",
+  "baseCommit": "4a4709a10fa62e2da2ccb7aa35a8b7087038c6d9",
+  "manifest": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/docs/json-export-lifecycle-validation.json",
+  "manifestSha256": "2209738071d15889efee2c11a1ffadb8d8444c01c9d6edce07547e4cfd9ad7d9",
+  "hashReview": {
+    "sourceSha256": {
+      "checked": 394,
+      "mismatches": []
+    },
+    "readOnlyDependencySha256": {
+      "checked": 72,
+      "mismatches": []
+    },
+    "evidenceSha256": {
+      "checked": 20526,
+      "mismatches": []
+    }
+  },
+  "gitSourcePins": {
+    "checked": 394,
+    "mismatches": []
+  },
+  "sourceReview": [
+    "Reviewed all 11 production Swift changes and the real automatic recovery and initial Cancel test paths.",
+    "Warnings wait for actual attachment and start once per controller; early recovery waits for setup.",
+    "Cancel invalidates pending delivery before dismissal; Back navigation waits for owned dismissal completion. Duplicate actions are rejected.",
+    "Interactive Back completion invalidates export delivery; cancellation restores a deferred reply.",
+    "Sheet geometry uses container bounds; completed transitions restore alpha; recovery warnings opt into scrollable full-height content with wrapping intrinsic-height actions. Other sheet layout defaults remain unchanged."
+  ],
+  "validation": [
+    {
+      "run": "json-warning-final-27-v4",
+      "passed": 86,
+      "failed": 0,
+      "skipped": 0,
+      "png": 538,
+      "threeRelevantLayoutFlags": "YES"
+    },
+    {
+      "run": "json-warning-final-18-v3",
+      "passed": 86,
+      "failed": 0,
+      "skipped": 0,
+      "png": 538,
+      "threeRelevantLayoutFlags": "YES"
+    },
+    {
+      "run": "json-warning-legacy-27-v1",
+      "passed": 20,
+      "failed": 0,
+      "skipped": 0,
+      "png": 219,
+      "threeRelevantLayoutFlags": "NO"
+    },
+    {
+      "run": "json-warning-legacy-18-v1",
+      "passed": 20,
+      "failed": 0,
+      "skipped": 0,
+      "png": 219,
+      "threeRelevantLayoutFlags": "NO"
+    }
+  ],
+  "visualReview": {
+    "rawCaptures": [
+      {
+        "path": "build/reports/ios-ux8/json-warning-final-27-v4-attachments/0443D777-7E2D-46D1-9D57-44558D6B5D2C.png",
+        "sha256": "d00901625b7c220b0fc1b5509543b6a293656c9bb1623ca3f73567c78f0f54e5"
+      },
+      {
+        "path": "build/reports/ios-ux8/json-warning-final-27-v4-attachments/358DEE44-BB25-4EE1-96A8-428A00AE9932.png",
+        "sha256": "c0c270f7eb711bb937c3ec568628feb45f5f4cbebbf2350891fdb50cfb958d63"
+      },
+      {
+        "path": "build/reports/ios-ux8/json-warning-final-18-v3-attachments/F0F14465-3506-4BDB-804B-DAB514ECC0ED.png",
+        "sha256": "1bffa8bed64d45ec464a1662d161e83c6fe031d82b27882dbed121fcd69854be"
+      }
+    ],
+    "assessment": "Root inspected these three raw AX5 Chinese/Russian action captures. Both controls are readable and contained. Russian long Proceed wraps its final letter without clipping. Automated geometry and hit checks provide broader tested coverage."
+  },
+  "lint": {
+    "formatProductionFiles": 11,
+    "strictCleanFiles": 6,
+    "wholeSourceStrictClean": false,
+    "inheritedViolationCount": 7,
+    "baselineFilenameRuleReasonMatches": true
+  },
+  "diagnostics": "All four final selected constraint, fatal, test, detached-presentation and unbalanced-appearance scans are empty. Core Data model and statusBarStyle diagnostics are not covered by a clean-console claim.",
+  "limits": [
+    "Tests use known public fixture keys and controlled operations. Real hardware Keychain, power loss, real share-sheet lifetime, document provider transfer and OS process restart are not qualified by this slice.",
+    "Automatic recovery modal presentation and tested navigation cancellation are qualified only in the listed simulator journeys. General modal pan gestures, external dismissal, Profile authentication/background and LAContext ownership remain separate open work. Physical edge-swipe delivery is not exercised; UIKit percent-driven transitions are controlled by the fixture.",
+    "Scrolling snapshots and text/control geometry cover the tested native locales, widths and type sizes. They do not establish full app accessibility, VoiceOver, landscape or physical-device acceptance.",
+    "No signing, store submission, publication or overall production approval is implied."
+  ]
+}
