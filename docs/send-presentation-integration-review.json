@@ -1,0 +1,619 @@
+{
+  "recordedAt": "2026-10-13T07:33:23.437280+00:00",
+  "status": "Scoped Send and Confirm presentation independently reviewed and integrated. Overall production readiness remains active.",
+  "mergeCommit": "75349203202d0422f033dac4580a6a0d713fa10f",
+  "sourceCommit": "2763e8b3d6f29444af0d9755cc2d122c9169ddd1",
+  "editingSourceCommit": "3d5b1767a6847005fa8925a5b4a1a9c7174ace55",
+  "buildDocsCommit": "ff48aba3ea188c034d1e21b7bbc66a6c1f527516",
+  "manifest": {
+    "path": "docs/send-presentation-validation.json",
+    "sha256": "0dc832f6d71b06cc3d03cf0b661508c4355a31eb1871e953f88278e9e0c32bad"
+  },
+  "verification": {
+    "sourceCount": 327,
+    "dependencyCount": 25,
+    "evidenceCount": 7134,
+    "changedCount": 25,
+    "hashMismatches": [],
+    "changedFilesMatchEditingBuildAndIntegration": true,
+    "integrationNonDocumentationTreeMatchesTestedSource": true
+  },
+  "finalRuns": [
+    {
+      "name": "send-presentation-layout-18-v7",
+      "sourceCommit": "2763e8b3d6f29444af0d9755cc2d122c9169ddd1",
+      "workingTree": "",
+      "exitCode": 0,
+      "passed": 18,
+      "failed": 0,
+      "skipped": 1,
+      "testFailures": [],
+      "command": "build/reports/ios-ux8/send-presentation-layout-18-v7-command.json",
+      "summary": "build/reports/ios-ux8/send-presentation-layout-18-v7-summary.json",
+      "log": "build/reports/ios-ux8/send-presentation-layout-18-v7.log",
+      "resultBundle": "build/reports/ios-ux8/send-presentation-layout-18-v7.xcresult",
+      "builtProduct": {
+        "plist": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/fearless.app/Info.plist",
+        "sha256": "a92e19dc30c363cd35affefab736da6e0d1babf5dadaad5abd9da47ad3947aa6",
+        "FWRestyleSendPresentation": "YES",
+        "FWRestyleAssetManagement": "YES",
+        "FWRestylePortfolioList": "YES",
+        "FWRestyleWalletHeader": "YES",
+        "FWRestyleStartupRecovery": "YES",
+        "FWRestyleExportGeneric": "YES",
+        "FWRestyleAccountConfirm": "YES",
+        "FWRestyleAccountCreate": "YES",
+        "FWRestyleWalletEntry": "YES",
+        "FWRestyleWelcome": "YES",
+        "CFBundleIdentifier": "jp.co.soramitsu.fearlesswallet.dev"
+      },
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "7642F6B8-B54A-41DB-B5B1-B4ADA4B46CC7",
+        "deviceName": "Fearless-I1-Codex-18.1",
+        "modelName": "iPhone 16",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      },
+      "pngCount": 329,
+      "pngCountByTest": {
+        "SendPresentationTests/testActualConfirmFullRecipientAmountsAndCallbacksAcrossLocalesAndTextSizes()": 128,
+        "SendPresentationTests/testActualKeyboardNotificationsRetainEditorAndReachContinue()": 2,
+        "SendPresentationTests/testActualSendControlsAndMoneyLabelsAcrossLocalesAndTextSizes()": 160,
+        "SendPresentationTests/testLiveLocaleAndTextSizeRetainNativeAmountEditorAndConfirmValues()": 3,
+        "SendPresentationTests/testLoadingTransitionsKeepButtonsAndReviewSkeletonContained()": 18,
+        "SendPresentationTests/testRecipientClearPasteAndExistingFocusPolicyRemainReachable()": 16,
+        "WalletSendConfirmNetworkRowTests/testLongNetworkWrapsOnSmallScreenAtLargestTextSize()": 2
+      }
+    },
+    {
+      "name": "send-presentation-layout-27-v7",
+      "sourceCommit": "2763e8b3d6f29444af0d9755cc2d122c9169ddd1",
+      "workingTree": "",
+      "exitCode": 0,
+      "passed": 18,
+      "failed": 0,
+      "skipped": 1,
+      "testFailures": [],
+      "command": "build/reports/ios-ux8/send-presentation-layout-27-v7-command.json",
+      "summary": "build/reports/ios-ux8/send-presentation-layout-27-v7-summary.json",
+      "log": "build/reports/ios-ux8/send-presentation-layout-27-v7.log",
+      "resultBundle": "build/reports/ios-ux8/send-presentation-layout-27-v7.xcresult",
+      "builtProduct": {
+        "plist": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/fearless.app/Info.plist",
+        "sha256": "a92e19dc30c363cd35affefab736da6e0d1babf5dadaad5abd9da47ad3947aa6",
+        "FWRestyleSendPresentation": "YES",
+        "FWRestyleAssetManagement": "YES",
+        "FWRestylePortfolioList": "YES",
+        "FWRestyleWalletHeader": "YES",
+        "FWRestyleStartupRecovery": "YES",
+        "FWRestyleExportGeneric": "YES",
+        "FWRestyleAccountConfirm": "YES",
+        "FWRestyleAccountCreate": "YES",
+        "FWRestyleWalletEntry": "YES",
+        "FWRestyleWelcome": "YES",
+        "CFBundleIdentifier": "jp.co.soramitsu.fearlesswallet.dev"
+      },
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      },
+      "pngCount": 329,
+      "pngCountByTest": {
+        "SendPresentationTests/testActualConfirmFullRecipientAmountsAndCallbacksAcrossLocalesAndTextSizes()": 128,
+        "SendPresentationTests/testActualKeyboardNotificationsRetainEditorAndReachContinue()": 2,
+        "SendPresentationTests/testActualSendControlsAndMoneyLabelsAcrossLocalesAndTextSizes()": 160,
+        "SendPresentationTests/testLiveLocaleAndTextSizeRetainNativeAmountEditorAndConfirmValues()": 3,
+        "SendPresentationTests/testLoadingTransitionsKeepButtonsAndReviewSkeletonContained()": 18,
+        "SendPresentationTests/testRecipientClearPasteAndExistingFocusPolicyRemainReachable()": 16,
+        "WalletSendConfirmNetworkRowTests/testLongNetworkWrapsOnSmallScreenAtLargestTextSize()": 2
+      }
+    }
+  ],
+  "rollbackRuns": [
+    {
+      "name": "send-presentation-rollback-18-v1",
+      "sourceCommit": "2763e8b3d6f29444af0d9755cc2d122c9169ddd1",
+      "workingTree": "",
+      "exitCode": 0,
+      "passed": 12,
+      "failed": 0,
+      "skipped": 7,
+      "testFailures": [],
+      "command": "build/reports/ios-ux8/send-presentation-rollback-18-v1-command.json",
+      "summary": "build/reports/ios-ux8/send-presentation-rollback-18-v1-summary.json",
+      "log": "build/reports/ios-ux8/send-presentation-rollback-18-v1.log",
+      "resultBundle": "build/reports/ios-ux8/send-presentation-rollback-18-v1.xcresult",
+      "builtProduct": {
+        "plist": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/fearless.app/Info.plist",
+        "sha256": "1e97d40995dd27c135952105ccec99c444834afeb544e8dcb817eb021f1373c1",
+        "FWRestyleSendPresentation": "NO",
+        "FWRestyleAssetManagement": "YES",
+        "FWRestylePortfolioList": "YES",
+        "FWRestyleWalletHeader": "YES",
+        "FWRestyleStartupRecovery": "YES",
+        "FWRestyleExportGeneric": "YES",
+        "FWRestyleAccountConfirm": "YES",
+        "FWRestyleAccountCreate": "YES",
+        "FWRestyleWalletEntry": "YES",
+        "FWRestyleWelcome": "YES",
+        "CFBundleIdentifier": "jp.co.soramitsu.fearlesswallet.dev"
+      },
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "7642F6B8-B54A-41DB-B5B1-B4ADA4B46CC7",
+        "deviceName": "Fearless-I1-Codex-18.1",
+        "modelName": "iPhone 16",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      },
+      "pngCount": 18,
+      "pngCountByTest": {
+        "SendPresentationTests/testCompiledLegacySendAndConfirmRoutes()": 16,
+        "WalletSendConfirmNetworkRowTests/testLongNetworkWrapsOnSmallScreenAtLargestTextSize()": 2
+      }
+    },
+    {
+      "name": "send-presentation-rollback-27-v1",
+      "sourceCommit": "2763e8b3d6f29444af0d9755cc2d122c9169ddd1",
+      "workingTree": "",
+      "exitCode": 0,
+      "passed": 12,
+      "failed": 0,
+      "skipped": 7,
+      "testFailures": [],
+      "command": "build/reports/ios-ux8/send-presentation-rollback-27-v1-command.json",
+      "summary": "build/reports/ios-ux8/send-presentation-rollback-27-v1-summary.json",
+      "log": "build/reports/ios-ux8/send-presentation-rollback-27-v1.log",
+      "resultBundle": "build/reports/ios-ux8/send-presentation-rollback-27-v1.xcresult",
+      "builtProduct": {
+        "plist": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/fearless.app/Info.plist",
+        "sha256": "1e97d40995dd27c135952105ccec99c444834afeb544e8dcb817eb021f1373c1",
+        "FWRestyleSendPresentation": "NO",
+        "FWRestyleAssetManagement": "YES",
+        "FWRestylePortfolioList": "YES",
+        "FWRestyleWalletHeader": "YES",
+        "FWRestyleStartupRecovery": "YES",
+        "FWRestyleExportGeneric": "YES",
+        "FWRestyleAccountConfirm": "YES",
+        "FWRestyleAccountCreate": "YES",
+        "FWRestyleWalletEntry": "YES",
+        "FWRestyleWelcome": "YES",
+        "CFBundleIdentifier": "jp.co.soramitsu.fearlesswallet.dev"
+      },
+      "device": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      },
+      "pngCount": 18,
+      "pngCountByTest": {
+        "SendPresentationTests/testCompiledLegacySendAndConfirmRoutes()": 16,
+        "WalletSendConfirmNetworkRowTests/testLongNetworkWrapsOnSmallScreenAtLargestTextSize()": 2
+      }
+    }
+  ],
+  "checks": {
+    "swiftLint": "Ten changed production Swift files retain20 inherited violations versus21 baseline. Four files pass strict lint0. No new violation; wider repository clean lint is not claimed. Baseline snapshots and all ten diagnostic/final lint logs preserved.",
+    "diffCheck": "git diff --check passed; every changed file byte-identical across source lanes.",
+    "constraintDiagnostics": {
+      "sourceCommit": "2763e8b3d6f29444af0d9755cc2d122c9169ddd1",
+      "status": "No unsatisfiable Auto Layout constraint diagnostics or compiler errors in the four final logs. Inherited localization, SVGKit umbrella-header and AppIntents warnings plus simulator haptic resource diagnostics retained.",
+      "runs": [
+        {
+          "run": "send-presentation-layout-27-v7",
+          "path": "build/reports/ios-ux8/send-presentation-layout-27-v7.log",
+          "sha256": "29472dcda4cadb61b55915af891df8c49a6b8482f2fbeb2e474eb4efd33b4f73",
+          "constraintDiagnostics": [],
+          "compilerErrors": [],
+          "warnings": [
+            {
+              "line": 4439,
+              "text": "warning: [R.swift] For updating to R.swift 6.0, read our migration guide: https://github.com/mac-cain13/R.swift/blob/master/Documentation/Migration.md"
+            },
+            {
+              "line": 4440,
+              "text": "warning: [R.swift] Strings file 'Localizable' (ru) is missing translations for keys: 'passkey.backup.drive.confirm.account'"
+            },
+            {
+              "line": 4441,
+              "text": "warning: [R.swift] Strings file 'Localizable' (ja) is missing translations for keys: 'passkey.backup.drive.confirm.account'"
+            },
+            {
+              "line": 4442,
+              "text": "warning: [R.swift] Strings file 'Localizable' (id) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4443,
+              "text": "warning: [R.swift] Strings file 'Localizable' (zh-Hans) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4444,
+              "text": "warning: [R.swift] Strings file 'Localizable' (pt-PT) is missing translations for keys: 'account.stats.avg.transaction.time.title', 'account.stats.description.text', 'account.stats.hold.tokens.usd.title', 'account.stats.max.transaction.time.title', 'account.stats.min.transactions.time.title', 'account.stats.native.balance.usd.title', 'account.stats.rejected.transactions.title', 'account.stats.title', 'account.stats.total.transactions.title', 'account.stats.updated.title', 'account.stats.wallet.age.title', 'lp.apy.alert.text', 'lp.apy.alert.title', 'lp.apy.title', 'lp.available.pools.title', 'lp.banner.action.details.title', 'lp.banner.text', 'lp.confirm.liquidity.screen.title', 'lp.confirm.liquidity.warning.text', 'lp.network.fee.alert.text', 'lp.network.fee.alert.title', 'lp.pool.details.title', 'lp.pool.remove.warning.text', 'lp.pool.remove.warning.title', 'lp.remove.button.title', 'lp.remove.liquidity.screen.title', 'lp.reward.token.text', 'lp.reward.token.title', 'lp.slippage.title', 'lp.supply.button.title', 'lp.supply.liquidity.screen.title', 'lp.token.pooled.text', 'lp.user.pools.title', 'network.issue.main', 'nft.load.error', 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry', 'validator.info.min.stake.alert.text', 'validator.info.min.stake.among.active.nominators.text'"
+            },
+            {
+              "line": 4445,
+              "text": "warning: [R.swift] Strings file 'Localizable' (vi) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4446,
+              "text": "warning: [R.swift] Strings file 'Localizable' (tr) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4447,
+              "text": "warning: [R.swift] Skipping string for key crowdloan.too.small.contribution.message (Localizable), format specifiers don't match for all locales: en, ru, ja, zh-Hans, vi, pt-PT, tr, id"
+            },
+            {
+              "line": 4467,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/fearless/Common/Model/LegacyTonConnect/LegacyTonConnectViews.swift:252:13: warning: result of 'try?' is unused [#NoUsage]"
+            },
+            {
+              "line": 4471,
+              "text": "    |             `- warning: result of 'try?' is unused [#NoUsage]"
+            },
+            {
+              "line": 4475,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/fearless/Common/Operation/LegacyTonAccountImportOperation.swift:22:13: warning: class 'LegacyTonAccountImportOperation' must restate inherited '@unchecked Sendable' conformance"
+            },
+            {
+              "line": 4479,
+              "text": "    |             `- warning: class 'LegacyTonAccountImportOperation' must restate inherited '@unchecked Sendable' conformance"
+            },
+            {
+              "line": 4483,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/fearless/Common/Operation/MetaAccountOperationFactory.swift:28:21: warning: class 'UniversalRootRecoveryOperation' must restate inherited '@unchecked Sendable' conformance"
+            },
+            {
+              "line": 4487,
+              "text": "    |                     `- warning: class 'UniversalRootRecoveryOperation' must restate inherited '@unchecked Sendable' conformance"
+            },
+            {
+              "line": 4491,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/fearless/Modules/AssetManagement/AssetManagementViewLayout.swift:76:16: warning: 'contentEdgeInsets' was deprecated in iOS 15.0: This property is ignored when using UIButtonConfiguration [#DeprecatedDeclaration]"
+            },
+            {
+              "line": 4495,
+              "text": "    |                `- warning: 'contentEdgeInsets' was deprecated in iOS 15.0: This property is ignored when using UIButtonConfiguration [#DeprecatedDeclaration]"
+            },
+            {
+              "line": 4551,
+              "text": "2026-10-13 16:08:38.114 appintentsmetadataprocessor[33313:76748370] warning: Metadata extraction skipped, no AppIntents.framework dependency found"
+            },
+            {
+              "line": 4560,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/fearless.xcodeproj: fearlessIntegrationTests: ld: warning: building for iOS-simulator-15.0, but linking with dylib '@rpath/XCTest.framework/XCTest' which was built for newer version 17.0"
+            },
+            {
+              "line": 4561,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/fearless.xcodeproj: fearlessIntegrationTests: ld: warning: building for iOS-simulator-15.0, but linking with dylib '@rpath/libXCTestSwiftSupport.dylib' which was built for newer version 17.0"
+            },
+            {
+              "line": 6439,
+              "text": "2026-10-13 16:08:38.794 appintentsmetadataprocessor[33381:76748616] warning: Metadata extraction skipped, no AppIntents.framework dependency found"
+            },
+            {
+              "line": 6468,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/SVGKit/SVGKit.framework/Headers/SVGKit.h:177:1: warning: umbrella header for module 'SVGKit' does not include header 'SVGKDefine_Private.h'"
+            },
+            {
+              "line": 6472,
+              "text": "    | `- warning: umbrella header for module 'SVGKit' does not include header 'SVGKDefine_Private.h'"
+            },
+            {
+              "line": 6479,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/SVGKit/SVGKit.framework/Headers/SVGKit.h:177:1: warning: umbrella header for module 'SVGKit' does not include header 'SVGKImageRep.h'"
+            },
+            {
+              "line": 6483,
+              "text": "    | `- warning: umbrella header for module 'SVGKit' does not include header 'SVGKImageRep.h'"
+            },
+            {
+              "line": 6491,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/SVGKit/SVGKit.framework/Headers/SVGKit.h:177:1: warning: umbrella header for module 'SVGKit' does not include header 'SVGKExporterNSImage.h'"
+            },
+            {
+              "line": 6495,
+              "text": "    | `- warning: umbrella header for module 'SVGKit' does not include header 'SVGKExporterNSImage.h'"
+            },
+            {
+              "line": 6546,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/fearless.xcodeproj: fearlessTests: ld: warning: building for iOS-simulator-15.0, but linking with dylib '@rpath/XCTest.framework/XCTest' which was built for newer version 17.0"
+            },
+            {
+              "line": 6547,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/fearless.xcodeproj: fearlessTests: ld: warning: building for iOS-simulator-15.0, but linking with dylib '@rpath/libXCTestSwiftSupport.dylib' which was built for newer version 17.0"
+            },
+            {
+              "line": 6553,
+              "text": "2026-10-13 16:08:49.945 appintentsmetadataprocessor[33887:76750274] warning: Metadata extraction skipped, no AppIntents.framework dependency found"
+            }
+          ],
+          "simulatorHapticPatternDiagnostics": 27
+        },
+        {
+          "run": "send-presentation-layout-18-v7",
+          "path": "build/reports/ios-ux8/send-presentation-layout-18-v7.log",
+          "sha256": "fcca20839a4c1934c61ab5db4bfb705937dffa994342b33dff6cedb4dd9aecc9",
+          "constraintDiagnostics": [],
+          "compilerErrors": [],
+          "warnings": [
+            {
+              "line": 4630,
+              "text": "warning: [R.swift] For updating to R.swift 6.0, read our migration guide: https://github.com/mac-cain13/R.swift/blob/master/Documentation/Migration.md"
+            },
+            {
+              "line": 4631,
+              "text": "warning: [R.swift] Strings file 'Localizable' (zh-Hans) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4632,
+              "text": "warning: [R.swift] Strings file 'Localizable' (vi) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4633,
+              "text": "warning: [R.swift] Strings file 'Localizable' (ja) is missing translations for keys: 'passkey.backup.drive.confirm.account'"
+            },
+            {
+              "line": 4634,
+              "text": "warning: [R.swift] Strings file 'Localizable' (id) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4635,
+              "text": "warning: [R.swift] Strings file 'Localizable' (pt-PT) is missing translations for keys: 'account.stats.avg.transaction.time.title', 'account.stats.description.text', 'account.stats.hold.tokens.usd.title', 'account.stats.max.transaction.time.title', 'account.stats.min.transactions.time.title', 'account.stats.native.balance.usd.title', 'account.stats.rejected.transactions.title', 'account.stats.title', 'account.stats.total.transactions.title', 'account.stats.updated.title', 'account.stats.wallet.age.title', 'lp.apy.alert.text', 'lp.apy.alert.title', 'lp.apy.title', 'lp.available.pools.title', 'lp.banner.action.details.title', 'lp.banner.text', 'lp.confirm.liquidity.screen.title', 'lp.confirm.liquidity.warning.text', 'lp.network.fee.alert.text', 'lp.network.fee.alert.title', 'lp.pool.details.title', 'lp.pool.remove.warning.text', 'lp.pool.remove.warning.title', 'lp.remove.button.title', 'lp.remove.liquidity.screen.title', 'lp.reward.token.text', 'lp.reward.token.title', 'lp.slippage.title', 'lp.supply.button.title', 'lp.supply.liquidity.screen.title', 'lp.token.pooled.text', 'lp.user.pools.title', 'network.issue.main', 'nft.load.error', 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry', 'validator.info.min.stake.alert.text', 'validator.info.min.stake.among.active.nominators.text'"
+            },
+            {
+              "line": 4636,
+              "text": "warning: [R.swift] Strings file 'Localizable' (ru) is missing translations for keys: 'passkey.backup.drive.confirm.account'"
+            },
+            {
+              "line": 4637,
+              "text": "warning: [R.swift] Strings file 'Localizable' (tr) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4638,
+              "text": "warning: [R.swift] Skipping string for key crowdloan.too.small.contribution.message (Localizable), format specifiers don't match for all locales: en, ru, ja, zh-Hans, vi, pt-PT, tr, id"
+            },
+            {
+              "line": 6815,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/SVGKit/SVGKit.framework/Headers/SVGKit.h:177:1: warning: umbrella header for module 'SVGKit' does not include header 'SVGKDefine_Private.h'"
+            },
+            {
+              "line": 6819,
+              "text": "    | `- warning: umbrella header for module 'SVGKit' does not include header 'SVGKDefine_Private.h'"
+            },
+            {
+              "line": 6826,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/SVGKit/SVGKit.framework/Headers/SVGKit.h:177:1: warning: umbrella header for module 'SVGKit' does not include header 'SVGKImageRep.h'"
+            },
+            {
+              "line": 6830,
+              "text": "    | `- warning: umbrella header for module 'SVGKit' does not include header 'SVGKImageRep.h'"
+            },
+            {
+              "line": 6838,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/SVGKit/SVGKit.framework/Headers/SVGKit.h:177:1: warning: umbrella header for module 'SVGKit' does not include header 'SVGKExporterNSImage.h'"
+            },
+            {
+              "line": 6842,
+              "text": "    | `- warning: umbrella header for module 'SVGKit' does not include header 'SVGKExporterNSImage.h'"
+            },
+            {
+              "line": 7003,
+              "text": "2026-10-13 16:13:28.275 appintentsmetadataprocessor[51870:76813721] warning: Metadata extraction skipped, no AppIntents.framework dependency found"
+            }
+          ],
+          "simulatorHapticPatternDiagnostics": 0
+        },
+        {
+          "run": "send-presentation-rollback-27-v1",
+          "path": "build/reports/ios-ux8/send-presentation-rollback-27-v1.log",
+          "sha256": "a2a6d9d3039cadf2490c5c6b1865211fccde19c5eb966f958d94726fe29c2ab8",
+          "constraintDiagnostics": [],
+          "compilerErrors": [],
+          "warnings": [
+            {
+              "line": 4630,
+              "text": "warning: [R.swift] For updating to R.swift 6.0, read our migration guide: https://github.com/mac-cain13/R.swift/blob/master/Documentation/Migration.md"
+            },
+            {
+              "line": 4631,
+              "text": "warning: [R.swift] Strings file 'Localizable' (ja) is missing translations for keys: 'passkey.backup.drive.confirm.account'"
+            },
+            {
+              "line": 4632,
+              "text": "warning: [R.swift] Strings file 'Localizable' (tr) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4633,
+              "text": "warning: [R.swift] Strings file 'Localizable' (vi) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4634,
+              "text": "warning: [R.swift] Strings file 'Localizable' (pt-PT) is missing translations for keys: 'account.stats.avg.transaction.time.title', 'account.stats.description.text', 'account.stats.hold.tokens.usd.title', 'account.stats.max.transaction.time.title', 'account.stats.min.transactions.time.title', 'account.stats.native.balance.usd.title', 'account.stats.rejected.transactions.title', 'account.stats.title', 'account.stats.total.transactions.title', 'account.stats.updated.title', 'account.stats.wallet.age.title', 'lp.apy.alert.text', 'lp.apy.alert.title', 'lp.apy.title', 'lp.available.pools.title', 'lp.banner.action.details.title', 'lp.banner.text', 'lp.confirm.liquidity.screen.title', 'lp.confirm.liquidity.warning.text', 'lp.network.fee.alert.text', 'lp.network.fee.alert.title', 'lp.pool.details.title', 'lp.pool.remove.warning.text', 'lp.pool.remove.warning.title', 'lp.remove.button.title', 'lp.remove.liquidity.screen.title', 'lp.reward.token.text', 'lp.reward.token.title', 'lp.slippage.title', 'lp.supply.button.title', 'lp.supply.liquidity.screen.title', 'lp.token.pooled.text', 'lp.user.pools.title', 'network.issue.main', 'nft.load.error', 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry', 'validator.info.min.stake.alert.text', 'validator.info.min.stake.among.active.nominators.text'"
+            },
+            {
+              "line": 4635,
+              "text": "warning: [R.swift] Strings file 'Localizable' (ru) is missing translations for keys: 'passkey.backup.drive.confirm.account'"
+            },
+            {
+              "line": 4636,
+              "text": "warning: [R.swift] Strings file 'Localizable' (id) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4637,
+              "text": "warning: [R.swift] Strings file 'Localizable' (zh-Hans) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4638,
+              "text": "warning: [R.swift] Skipping string for key crowdloan.too.small.contribution.message (Localizable), format specifiers don't match for all locales: en, ru, ja, zh-Hans, vi, pt-PT, tr, id"
+            },
+            {
+              "line": 6811,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/SVGKit/SVGKit.framework/Headers/SVGKit.h:177:1: warning: umbrella header for module 'SVGKit' does not include header 'SVGKDefine_Private.h'"
+            },
+            {
+              "line": 6815,
+              "text": "    | `- warning: umbrella header for module 'SVGKit' does not include header 'SVGKDefine_Private.h'"
+            },
+            {
+              "line": 6822,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/SVGKit/SVGKit.framework/Headers/SVGKit.h:177:1: warning: umbrella header for module 'SVGKit' does not include header 'SVGKImageRep.h'"
+            },
+            {
+              "line": 6826,
+              "text": "    | `- warning: umbrella header for module 'SVGKit' does not include header 'SVGKImageRep.h'"
+            },
+            {
+              "line": 6834,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/SVGKit/SVGKit.framework/Headers/SVGKit.h:177:1: warning: umbrella header for module 'SVGKit' does not include header 'SVGKExporterNSImage.h'"
+            },
+            {
+              "line": 6838,
+              "text": "    | `- warning: umbrella header for module 'SVGKit' does not include header 'SVGKExporterNSImage.h'"
+            },
+            {
+              "line": 7003,
+              "text": "2026-10-13 16:17:36.720 appintentsmetadataprocessor[59117:76854970] warning: Metadata extraction skipped, no AppIntents.framework dependency found"
+            }
+          ],
+          "simulatorHapticPatternDiagnostics": 0
+        },
+        {
+          "run": "send-presentation-rollback-18-v1",
+          "path": "build/reports/ios-ux8/send-presentation-rollback-18-v1.log",
+          "sha256": "86c234a1f7692384e9c1022838883c574fb0a28b695d752830004bbe5e14deab",
+          "constraintDiagnostics": [],
+          "compilerErrors": [],
+          "warnings": [
+            {
+              "line": 4630,
+              "text": "warning: [R.swift] For updating to R.swift 6.0, read our migration guide: https://github.com/mac-cain13/R.swift/blob/master/Documentation/Migration.md"
+            },
+            {
+              "line": 4631,
+              "text": "warning: [R.swift] Strings file 'Localizable' (ru) is missing translations for keys: 'passkey.backup.drive.confirm.account'"
+            },
+            {
+              "line": 4632,
+              "text": "warning: [R.swift] Strings file 'Localizable' (pt-PT) is missing translations for keys: 'account.stats.avg.transaction.time.title', 'account.stats.description.text', 'account.stats.hold.tokens.usd.title', 'account.stats.max.transaction.time.title', 'account.stats.min.transactions.time.title', 'account.stats.native.balance.usd.title', 'account.stats.rejected.transactions.title', 'account.stats.title', 'account.stats.total.transactions.title', 'account.stats.updated.title', 'account.stats.wallet.age.title', 'lp.apy.alert.text', 'lp.apy.alert.title', 'lp.apy.title', 'lp.available.pools.title', 'lp.banner.action.details.title', 'lp.banner.text', 'lp.confirm.liquidity.screen.title', 'lp.confirm.liquidity.warning.text', 'lp.network.fee.alert.text', 'lp.network.fee.alert.title', 'lp.pool.details.title', 'lp.pool.remove.warning.text', 'lp.pool.remove.warning.title', 'lp.remove.button.title', 'lp.remove.liquidity.screen.title', 'lp.reward.token.text', 'lp.reward.token.title', 'lp.slippage.title', 'lp.supply.button.title', 'lp.supply.liquidity.screen.title', 'lp.token.pooled.text', 'lp.user.pools.title', 'network.issue.main', 'nft.load.error', 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry', 'validator.info.min.stake.alert.text', 'validator.info.min.stake.among.active.nominators.text'"
+            },
+            {
+              "line": 4633,
+              "text": "warning: [R.swift] Strings file 'Localizable' (id) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4634,
+              "text": "warning: [R.swift] Strings file 'Localizable' (vi) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4635,
+              "text": "warning: [R.swift] Strings file 'Localizable' (zh-Hans) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4636,
+              "text": "warning: [R.swift] Strings file 'Localizable' (ja) is missing translations for keys: 'passkey.backup.drive.confirm.account'"
+            },
+            {
+              "line": 4637,
+              "text": "warning: [R.swift] Strings file 'Localizable' (tr) is missing translations for keys: 'passkey.backup.drive.confirm.account', 'tab.cross_chain', 'tab.defi', 'tab.polkaswap', 'tab.portfolio', 'ux.back', 'ux.explore_earn', 'ux.manage_wallets', 'ux.positions_empty', 'ux.positions_explore', 'ux.positions_loading', 'ux.positions_stale', 'ux.positions_unavailable', 'ux.receive_network_instruction', 'ux.refresh_positions', 'ux.retry'"
+            },
+            {
+              "line": 4638,
+              "text": "warning: [R.swift] Skipping string for key crowdloan.too.small.contribution.message (Localizable), format specifiers don't match for all locales: en, ru, ja, zh-Hans, vi, pt-PT, tr, id"
+            },
+            {
+              "line": 6816,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/SVGKit/SVGKit.framework/Headers/SVGKit.h:177:1: warning: umbrella header for module 'SVGKit' does not include header 'SVGKDefine_Private.h'"
+            },
+            {
+              "line": 6820,
+              "text": "    | `- warning: umbrella header for module 'SVGKit' does not include header 'SVGKDefine_Private.h'"
+            },
+            {
+              "line": 6827,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/SVGKit/SVGKit.framework/Headers/SVGKit.h:177:1: warning: umbrella header for module 'SVGKit' does not include header 'SVGKImageRep.h'"
+            },
+            {
+              "line": 6831,
+              "text": "    | `- warning: umbrella header for module 'SVGKit' does not include header 'SVGKImageRep.h'"
+            },
+            {
+              "line": 6839,
+              "text": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-integration/build/DerivedData/Build/Products/Debug-iphonesimulator/SVGKit/SVGKit.framework/Headers/SVGKit.h:177:1: warning: umbrella header for module 'SVGKit' does not include header 'SVGKExporterNSImage.h'"
+            },
+            {
+              "line": 6843,
+              "text": "    | `- warning: umbrella header for module 'SVGKit' does not include header 'SVGKExporterNSImage.h'"
+            },
+            {
+              "line": 7000,
+              "text": "2026-10-13 16:19:08.945 appintentsmetadataprocessor[64541:76878090] warning: Metadata extraction skipped, no AppIntents.framework dependency found"
+            }
+          ],
+          "simulatorHapticPatternDiagnostics": 0
+        }
+      ]
+    }
+  },
+  "rootReview": {
+    "source": "Production presentation diff reviewed at8db39a054 in prior checkpoint; final2763e8b3 delta reserves46pt native switch row, uses native intrinsic width/alignment insets and strengthens containment tests without weakening assertions.",
+    "rawCaptures": [
+      {
+        "run": "send-presentation-layout-27-v5",
+        "files": [
+          "231BDC69-3D73-402B-B1FF-B3227C2E26A9.png",
+          "9ED97AA9-E369-4074-BE20-DB7E0D53241A.png",
+          "6687F0D6-3569-491D-AED2-B28F6B90D38A.png",
+          "B2B87D5D-00B2-4139-AE72-CD3414FF0B92.png"
+        ]
+      },
+      {
+        "run": "send-presentation-layout-27-v7",
+        "files": [
+          "DE644D18-49B6-40EC-804B-8A3806463F90.png",
+          "F65E5330-6871-4891-AE03-48D1481E94ED.png",
+          "63ED20AB-5112-4D8B-BCFA-A9047E50097F.png"
+        ]
+      },
+      {
+        "run": "send-presentation-layout-18-v7",
+        "files": [
+          "99C07325-7750-4297-82EF-BF79ECCD900A.png",
+          "D9E73B2B-F7B2-4E34-B2C6-014A6CFA151D.png"
+        ]
+      },
+      {
+        "run": "send-presentation-rollback-27-v1",
+        "files": [
+          "09AAD822-7908-4EB8-B12B-BE7ADADA711F.png"
+        ]
+      },
+      {
+        "run": "send-presentation-rollback-18-v1",
+        "files": [
+          "F533C75A-EC11-483A-AC81-0128315C9768.png"
+        ]
+      }
+    ],
+    "observations": "Final switch drawings and touch regions remain inside rows; localized recipient prompts, wrapped review content and loading footprints are preserved. Russian word breaks atAX5 are visible. Prior content at viewport boundaries is scroll clipping. Compiled-NO retains inherited truncation and switch edge placement; no rollback accessibility acceptance. Loading fixture CTA availability is not actual-presenter fee readiness."
+  },
+  "limits": [
+    "Bounded original I-A6 Send/Confirm presentation slice. Existing field focus policy, nonempty Send middle truncation, large monetary values wrapping across digits and nil symbol/icon fixture remain explicit. Confirm displays the complete exact recipient.",
+    "The fixture manually enables Send-all to qualify layout and callback; real presenter only shows it for positive minimum balance/free balance and a utility asset. Fixture EVM network/USDT values do not assert real presenter availability or fee/provider truth.",
+    "No actual presenter transaction flow, full fee/error/scam states, editable network/asset picker flow, cross-network route, authenticated confirmation, result or broadcast acceptance. Existing11 network/request-scope regressions rerun unchanged except corrected coordinate assertion in network row test.",
+    "Full Calm/contrast/effects palette, physical accessibility, real touch/keyboard, performance and full I-A3 direct-font-consumer coverage remain open. These transitive Send consumers are not31directfontreferences.",
+    "Remaining original I-A6 Receive, pickers, paused/signing and broader hero/recovery data gates, full CI/Dev/Release archive and release readiness remain separate."
+  ],
+  "next": "Actual Receive/Request presentation, semantic translation review, remaining authentication/signing/full-send/physical accessibility and broad release gates."
+}
