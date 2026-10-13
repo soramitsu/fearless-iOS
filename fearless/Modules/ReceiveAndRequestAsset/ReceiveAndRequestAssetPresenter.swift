@@ -182,7 +182,7 @@ final class ReceiveAndRequestAssetPresenter {
             var input = inputResult?.absoluteValue(from: balance) {
             var drounded = Decimal()
             NSDecimalRound(&drounded, &input, 2, .plain)
-            inputAmount = input.stringWithPointSeparator
+            inputAmount = drounded.stringWithPointSeparator
         }
         return .addressInfo(SoraQRInfo(
             prefix: SubstrateQRConstants.prefix,
@@ -301,10 +301,15 @@ extension ReceiveAndRequestAssetPresenter: ReceiveAndRequestAssetInteractorOutpu
                 return
             }
             let key = chainAsset.uniqueKey(accountId: accountId)
+            let previousAmount = inputResult?.absoluteValue(from: getBalance())
             accountInfos[key] = accountInfo
             if self.chainAsset == chainAsset {
                 provideAssetVewModel()
                 provideInputViewModel()
+                if case .rate? = inputResult,
+                   previousAmount != inputResult?.absoluteValue(from: getBalance()) {
+                    generateQR()
+                }
             }
         case let .failure(failure):
             Logger.shared.customError(failure)

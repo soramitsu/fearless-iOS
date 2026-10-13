@@ -26,7 +26,7 @@ final class ScanQRAssembly {
             delegateQueue: nil
         )
 
-        let qrService = QRServiceDefault()
+        let qrService = WalletQRService()
 
         let interactor = ScanQRInteractor(
             qrService: qrService,
