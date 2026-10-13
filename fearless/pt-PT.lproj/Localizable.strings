@@ -1343,3 +1343,7 @@ pertence à rede certa";
 
 "import.legacy_ton_phrase" = "Frase de recuperação TON antiga";
 "import.legacy_ton_phrase_placeholder" = "Introduza a sua frase de recuperação TON antiga";
+
+"recovery.startup_updating" = "A concluir a atualização…";
+"recovery.startup_opening" = "A abrir a carteira…";
+"recovery.startup_keep_open" = "Mantenha o Fearless aberto.";

@@ -1423,3 +1423,7 @@ Euro cash";
 
 "import.legacy_ton_phrase" = "Фраза восстановления старого TON-кошелька";
 "import.legacy_ton_phrase_placeholder" = "Введите фразу восстановления TON-кошелька старого формата";
+
+"recovery.startup_updating" = "Завершаем обновление…";
+"recovery.startup_opening" = "Открываем кошелёк…";
+"recovery.startup_keep_open" = "Не закрывайте Fearless.";

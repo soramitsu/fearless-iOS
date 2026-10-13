@@ -1382,3 +1382,7 @@ thuộc đúng mạng";
 
 "import.legacy_ton_phrase" = "Cụm từ khôi phục TON cũ";
 "import.legacy_ton_phrase_placeholder" = "Nhập cụm từ khôi phục TON cũ của bạn";
+
+"recovery.startup_updating" = "Đang hoàn tất cập nhật…";
+"recovery.startup_opening" = "Đang mở ví…";
+"recovery.startup_keep_open" = "Hãy giữ Fearless mở.";

@@ -20,15 +20,25 @@ struct StartupRecoveryViewModel {
     let message: String
     let incidentCode: String
     let actions: [Action]
+    let locale: String
+    private let failure: RootSetupFailure
+    private let consecutiveFailures: Int
 
-    init(failure: RootSetupFailure, consecutiveFailures: Int) {
-        title = RecoveryText.string("title")
+    init(
+        failure: RootSetupFailure,
+        consecutiveFailures: Int,
+        locale: String = LocalizationManager.shared.selectedLocalization
+    ) {
+        self.failure = failure
+        self.consecutiveFailures = consecutiveFailures
+        self.locale = locale
+        title = RecoveryText.string("title", locale: locale)
         incidentCode = failure.incidentCode.rawValue
         let networkFailure = failure.phase == .substrateMigration || failure.phase == .substratePreflight
-        var body = RecoveryText.string(networkFailure ? "network_message" : "wallet_message")
+        var body = RecoveryText.string(networkFailure ? "network_message" : "wallet_message", locale: locale)
         if case let .freeStorage(bytes) = failure.recoveryAction {
             body += "\n\n" + String(
-                format: RecoveryText.string("free_storage"),
+                format: RecoveryText.string("free_storage", locale: locale),
                 ByteCountFormatter.string(fromByteCount: Int64(clamping: bytes), countStyle: .file)
             )
         }
@@ -53,6 +63,10 @@ struct StartupRecoveryViewModel {
         actions = available
     }
 
+    func localized(for locale: String) -> StartupRecoveryViewModel {
+        StartupRecoveryViewModel(failure: failure, consecutiveFailures: consecutiveFailures, locale: locale)
+    }
+
     /// No wallet identifiers, addresses, file paths or error descriptions leave
     /// the app with this action. The user sends the message themselves.
     var helpURL: URL? {
@@ -65,15 +79,17 @@ struct StartupRecoveryViewModel {
 }
 
 extension StartupRecoveryViewModel.Action {
-    var title: String {
+    var title: String { localizedTitle(locale: LocalizationManager.shared.selectedLocalization) }
+
+    func localizedTitle(locale: String) -> String {
         switch self {
-        case .retry: return RecoveryText.string("retry")
-        case .freshNetworkData: return RecoveryText.string("fresh_network")
-        case .restoreWalletAccess: return RecoveryText.string("restore_access")
-        case .continueInEnglish: return RecoveryText.string("english")
-        case .emergencyExport: return RecoveryText.string("export")
-        case .previousData: return RecoveryText.string("previous_data")
-        case .help: return RecoveryText.string("help")
+        case .retry: return RecoveryText.string("retry", locale: locale)
+        case .freshNetworkData: return RecoveryText.string("fresh_network", locale: locale)
+        case .restoreWalletAccess: return RecoveryText.string("restore_access", locale: locale)
+        case .continueInEnglish: return RecoveryText.string("english", locale: locale)
+        case .emergencyExport: return RecoveryText.string("export", locale: locale)
+        case .previousData: return RecoveryText.string("previous_data", locale: locale)
+        case .help: return RecoveryText.string("help", locale: locale)
         }
     }
 }

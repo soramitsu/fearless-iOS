@@ -1,7 +1,8 @@
 import UIKit
+import SoraFoundation
 
 final class StartupRecoveryViewController: UIViewController, ControllerBackedProtocol {
-    let model: StartupRecoveryViewModel
+    private(set) var model: StartupRecoveryViewModel
     private let handler: (StartupRecoveryViewModel.Action) -> Void
 
     init(model: StartupRecoveryViewModel, handler: @escaping (StartupRecoveryViewModel.Action) -> Void) {
@@ -10,6 +11,7 @@ final class StartupRecoveryViewController: UIViewController, ControllerBackedPro
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .fullScreen
         isModalInPresentation = true
+        localizationManager = LocalizationManager.shared
     }
 
     @available(*, unavailable)
@@ -18,6 +20,9 @@ final class StartupRecoveryViewController: UIViewController, ControllerBackedPro
     }
 
     override func loadView() {
+        if FWAppearance.startupRecoveryRestyled {
+            model = model.localized(for: localizationManager?.selectedLocalization ?? model.locale)
+        }
         let layout = StartupRecoveryViewLayout()
         layout.bind(model: model) { [weak self] action in self?.perform(action) }
         view = layout
@@ -37,13 +42,17 @@ final class StartupRecoveryViewController: UIViewController, ControllerBackedPro
             RetainedDataRestoreRouter.shared.authorizeRecovery(from: self) { [weak self] granted in
                 guard granted, let self else { return }
                 let alert = UIAlertController(
-                    title: action.title,
-                    message: RecoveryText.string("restore_access_warning"),
+                    title: action.localizedTitle(locale: model.locale),
+                    message: RecoveryText.string("restore_access_warning", locale: model.locale),
                     preferredStyle: .alert
                 )
-                alert.addAction(UIAlertAction(title: RecoveryText.string("close"), style: .cancel))
                 alert
-                    .addAction(UIAlertAction(title: RecoveryText.string("continue"), style: .default) { [weak self] _ in
+                    .addAction(UIAlertAction(title: RecoveryText.string("close", locale: model.locale), style: .cancel))
+                alert
+                    .addAction(UIAlertAction(
+                        title: RecoveryText.string("continue", locale: model.locale),
+                        style: .default
+                    ) { [weak self] _ in
                         self?.finish(action)
                     })
                 self.present(alert, animated: true)
@@ -65,5 +74,18 @@ extension RootWireframeProtocol {
         handler: @escaping (StartupRecoveryViewModel.Action) -> Void
     ) {
         view?.controller.present(StartupRecoveryViewController(model: model, handler: handler), animated: true)
+    }
+}
+
+extension StartupRecoveryViewController: Localizable {
+    func applyLocalization() {
+        guard FWAppearance.startupRecoveryRestyled, isViewLoaded,
+              let layout = view as? StartupRecoveryViewLayout else { return }
+        model = model
+            .localized(
+                for: localizationManager?.selectedLocalization ?? LocalizationManager.shared
+                    .selectedLocalization
+            )
+        layout.bind(model: model) { [weak self] action in self?.perform(action) }
     }
 }

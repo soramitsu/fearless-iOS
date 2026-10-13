@@ -1428,3 +1428,7 @@ belongs to the right network";
 
 "import.legacy_ton_phrase" = "Legacy TON recovery phrase";
 "import.legacy_ton_phrase_placeholder" = "Enter your native TON recovery phrase";
+
+"recovery.startup_updating" = "Finishing your update…";
+"recovery.startup_opening" = "Opening your wallet…";
+"recovery.startup_keep_open" = "Keep Fearless open.";

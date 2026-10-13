@@ -1380,3 +1380,7 @@ ait olduğundan emin olun.";
 
 "import.legacy_ton_phrase" = "Eski TON kurtarma ifadesi";
 "import.legacy_ton_phrase_placeholder" = "Eski TON kurtarma ifadenizi girin";
+
+"recovery.startup_updating" = "Güncelleme tamamlanıyor…";
+"recovery.startup_opening" = "Cüzdanınız açılıyor…";
+"recovery.startup_keep_open" = "Fearless açık kalsın.";

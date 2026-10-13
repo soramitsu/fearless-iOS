@@ -1379,3 +1379,7 @@
 
 "import.legacy_ton_phrase" = "旧版 TON 恢复助记词";
 "import.legacy_ton_phrase_placeholder" = "输入旧版 TON 恢复助记词";
+
+"recovery.startup_updating" = "正在完成更新…";
+"recovery.startup_opening" = "正在打开钱包…";
+"recovery.startup_keep_open" = "请保持 Fearless 打开。";

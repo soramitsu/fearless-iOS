@@ -1415,3 +1415,7 @@
 
 "import.legacy_ton_phrase" = "旧形式の TON リカバリーフレーズ";
 "import.legacy_ton_phrase_placeholder" = "旧形式の TON リカバリーフレーズを入力してください";
+
+"recovery.startup_updating" = "更新を完了しています…";
+"recovery.startup_opening" = "ウォレットを開いています…";
+"recovery.startup_keep_open" = "Fearlessを開いたままにしてください。";

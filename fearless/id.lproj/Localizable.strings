@@ -1368,3 +1368,7 @@ akan muncul di sini";
 
 "import.legacy_ton_phrase" = "Frasa pemulihan TON lama";
 "import.legacy_ton_phrase_placeholder" = "Masukkan frasa pemulihan TON lama Anda";
+
+"recovery.startup_updating" = "Menyelesaikan pembaruan…";
+"recovery.startup_opening" = "Membuka dompet…";
+"recovery.startup_keep_open" = "Biarkan Fearless tetap terbuka.";
