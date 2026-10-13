@@ -75,7 +75,7 @@ final class SearchTriangularedView: UIView {
         textField.removeFromSuperview()
         let container = UIView()
         row.insertArrangedSubview(container, at: index)
-        row.alignment = .fill
+        row.alignment = .center
         container.addSubview(textField)
         container.addSubview(sendPlaceholderLabel)
         sendPlaceholderLabel.snp.makeConstraints { make in
