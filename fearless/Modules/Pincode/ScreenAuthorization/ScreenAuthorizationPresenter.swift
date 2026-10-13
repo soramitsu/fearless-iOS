@@ -4,6 +4,7 @@ final class ScreenAuthorizationPresenter {
     private weak var view: PinSetupViewProtocol?
     private var wireframe: ScreenAuthorizationWireframeProtocol
     private var interactor: LocalAuthInteractorInputProtocol
+    private var finished = false
 
     init(
         wireframe: ScreenAuthorizationWireframeProtocol,
@@ -26,14 +27,23 @@ extension ScreenAuthorizationPresenter: PinSetupPresenterProtocol {
     }
 
     func cancel() {
-        wireframe.showAuthorizationCompletion(with: false)
+        finish(with: false)
+    }
+
+    private func finish(with result: Bool) {
+        guard !finished else { return }
+        finished = true
+        interactor.cancelAuth()
+        wireframe.showAuthorizationCompletion(with: result)
     }
 
     func activateBiometricAuth() {
+        guard !finished else { return }
         interactor.startAuth(with: self)
     }
 
     func submit(pin: String) {
+        guard !finished else { return }
         interactor.process(pin: pin)
     }
 }
@@ -41,7 +51,8 @@ extension ScreenAuthorizationPresenter: PinSetupPresenterProtocol {
 extension ScreenAuthorizationPresenter: LocalAuthInteractorOutputProtocol {
     func didEnterWrongPincode() {
         DispatchQueue.main.async { [weak self] in
-            self?.view?.didReceiveWrongPincode()
+            guard let self = self, !self.finished else { return }
+            self.view?.didReceiveWrongPincode()
         }
     }
 
@@ -49,13 +60,13 @@ extension ScreenAuthorizationPresenter: LocalAuthInteractorOutputProtocol {
 
     func didCompleteAuth() {
         DispatchQueue.main.async { [weak self] in
-            self?.wireframe.showAuthorizationCompletion(with: true)
+            self?.finish(with: true)
         }
     }
 
     func didUnexpectedFail() {
         DispatchQueue.main.async { [weak self] in
-            self?.wireframe.showAuthorizationCompletion(with: false)
+            self?.finish(with: false)
         }
     }
 }
