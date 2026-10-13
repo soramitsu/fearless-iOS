@@ -1969,6 +1969,59 @@ final class BackupMarkerDurabilityTests: XCTestCase {
     }
 
     func testActualMnemonicControlsAndPopFenceAcknowledgedCompletion() async throws {
+        try await exerciseMnemonicPopAcknowledgement(animated: false)
+    }
+
+    func testActualAnimatedMnemonicPopFencesAcknowledgedCompletion() async throws {
+        try await exerciseMnemonicPopAcknowledgement(animated: true)
+    }
+
+    func testCancelledInteractiveMnemonicPopResumesAcknowledgedCompletion() async throws {
+        try await exerciseMnemonicPopAcknowledgement(animated: true, cancelInteractive: true)
+    }
+
+    func testCompletedInteractiveMnemonicPopDiscardsAcknowledgedCompletion() async throws {
+        try await exerciseMnemonicPopAcknowledgement(animated: true, cancelInteractive: false)
+    }
+
+    func testCancelledInteractiveMnemonicPopRestoresStorageFailureRetry() async throws {
+        try await exerciseMnemonicPopAcknowledgement(animated: true, cancelInteractive: true, failDuringTransition: true)
+    }
+
+    private final class InteractivePopDriver: NSObject, UINavigationControllerDelegate, UIViewControllerAnimatedTransitioning {
+        let interaction = UIPercentDrivenInteractiveTransition()
+        private(set) var started = false
+        private(set) var isInteractive = false
+        private(set) var completed = false
+
+        func navigationController(_: UINavigationController, animationControllerFor operation: UINavigationController.Operation,
+            from _: UIViewController, to _: UIViewController) -> UIViewControllerAnimatedTransitioning? {
+            operation == .pop ? self : nil
+        }
+        func navigationController(_: UINavigationController, interactionControllerFor _: UIViewControllerAnimatedTransitioning) -> UIViewControllerInteractiveTransitioning? { interaction }
+        func transitionDuration(using _: UIViewControllerContextTransitioning?) -> TimeInterval { 0.5 }
+        func animateTransition(using context: UIViewControllerContextTransitioning) {
+            guard let from = context.view(forKey: .from), let to = context.view(forKey: .to) else {
+                XCTFail("Actual navigation transition views are required")
+                context.completeTransition(false)
+                return
+            }
+            context.containerView.insertSubview(to, belowSubview: from)
+            to.frame = context.containerView.bounds
+            isInteractive = context.isInteractive
+            started = true
+            UIView.animate(withDuration: 0.5, delay: 0, options: .curveLinear) {
+                from.transform = CGAffineTransform(translationX: context.containerView.bounds.width, y: 0)
+            } completion: { _ in
+                from.transform = .identity
+                if context.transitionWasCancelled { to.removeFromSuperview() }
+                context.completeTransition(!context.transitionWasCancelled)
+                self.completed = true
+            }
+        }
+    }
+
+    private func exerciseMnemonicPopAcknowledgement(animated: Bool, cancelInteractive: Bool? = nil, failDuringTransition: Bool = false) async throws {
         let f = try await fixture()
         let mnemonic = try IRMnemonicCreator().mnemonic(fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
         let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events, recordsWholeWalletBackup: true)
@@ -1990,10 +2043,40 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         await waitUntil { f.storage.count == 1 }
         XCTAssertEqual(wireframe.proceeded, 0)
         capture(window, name: "backup-marker-mnemonic-pending-before-pop")
-        navigation.popViewController(animated: false)
-        await succeedSettingsSave(f, startingAt: 0)
-        XCTAssertEqual(wireframe.proceeded, 0)
-        XCTAssertEqual(navigation.viewControllers.count, 1)
+        let interactive = cancelInteractive.map { _ in InteractivePopDriver() }
+        if let interactive { navigation.delegate = interactive }
+        XCTAssertTrue(navigation.popViewController(animated: animated) === controller)
+        if let interactive {
+            await waitUntil { interactive.started }
+            XCTAssertTrue(interactive.isInteractive, "The actual UIKit transition must be interactive")
+            interactive.interaction.update(0.35)
+        }
+        if failDuringTransition { await failSettingsSave(f) } else { await succeedSettingsSave(f, startingAt: 0) }
+        if let interactive, let cancelInteractive {
+            XCTAssertTrue(wireframe.errors.isEmpty, "An unresolved departure cannot present an error")
+            XCTAssertEqual(wireframe.proceeded, 0, "An unresolved departure cannot navigate after persistence")
+            if cancelInteractive { interactive.interaction.cancel() } else { interactive.interaction.finish() }
+            await waitUntil { interactive.completed }
+            XCTAssertEqual(wireframe.proceeded, cancelInteractive && !failDuringTransition ? 1 : 0)
+            XCTAssertEqual(navigation.viewControllers.count, cancelInteractive ? 2 : 1)
+            XCTAssertEqual(controller.parent === navigation, cancelInteractive)
+            capture(window, name: "mnemonic-owned-interactive-\(cancelInteractive ? "cancel" : "finish")")
+            if failDuringTransition {
+                XCTAssertTrue(cancelInteractive)
+                XCTAssertEqual(wireframe.errors.count, 1)
+                XCTAssertTrue(f.events.wallets.isEmpty)
+                let failedWallet = try await reopened(f)
+                XCTAssertFalse(failedWallet.hasBackup)
+                await activate(button, in: window)
+                await waitUntil { f.storage.count == 2 }
+                await succeedSettingsSave(f, startingAt: 1)
+                XCTAssertEqual(wireframe.proceeded, 1)
+            }
+        } else {
+            await waitUntil { controller.parent == nil }
+            XCTAssertEqual(wireframe.proceeded, 0)
+            XCTAssertEqual(navigation.viewControllers.count, 1)
+        }
         XCTAssertEqual(f.events.wallets.count, 1)
         let stored = try await reopened(f)
         XCTAssertTrue(stored.hasBackup)
