@@ -1138,13 +1138,28 @@ final class PortfolioListPresentationTests: XCTestCase {
                 }
             }
             XCTAssertEqual(bars.count, 3)
-            for (index, bar) in bars.enumerated() {
+            for (index, bar) in bars.prefix(3).enumerated() {
                 XCTAssertGreaterThan(bar.width, 0)
                 XCTAssertGreaterThan(bar.height, 0)
                 XCTAssertTrue(
                     skeleton.bounds.insetBy(dx: -0.5, dy: -0.5).contains(bar),
                     "Skeleton bar outside row: \(bar)"
                 )
+                let text = ["$1.00", "1,250.40", "$1,250.40"][index]
+                if let target = labels(skeleton.superview ?? skeleton).first(where: { $0.text == text }) {
+                    let frame = target.convert(target.bounds, to: skeleton)
+                    XCTAssertEqual(bar.midY, frame.midY, accuracy: 0.5, "Loading bar follows its actual amount label")
+                    if skeleton.traitCollection.preferredContentSizeCategory.isAccessibilityCategory {
+                        XCTAssertEqual(
+                            bar.minX,
+                            frame.minX,
+                            accuracy: 0.5,
+                            "Stacked loading bars follow left-aligned values"
+                        )
+                    }
+                } else {
+                    XCTFail("Loading target label missing: \(text)")
+                }
                 for other in bars.dropFirst(index + 1) {
                     XCTAssertFalse(
                         bar.intersects(other),
