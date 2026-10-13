@@ -148,6 +148,10 @@ final class TokenGroupBalanceTableCell: SwipableTableViewCell {
             expanded ? "ux.expanded" : "ux.collapsed",
             locale: locale
         )
+        configureActions(model: model, expanded: expanded, locale: locale)
+    }
+
+    private func configureActions(model: TokenGroupRowModel, expanded: Bool, locale: Locale) {
         leftMenuButtons = model.allChildren.contains(where: { $0.value.transferable > .zero })
             ? [SwipeCellButton.createSendButton(locale: locale), SwipeCellButton.createReceiveButton(locale: locale)]
             : [SwipeCellButton.createReceiveButton(locale: locale)]
@@ -184,6 +188,18 @@ final class TokenGroupBalanceTableCell: SwipableTableViewCell {
         amountLabel.font = .fw(.numberM, compatibleWith: traitCollection)
         fiatLabel.font = .fw(.numberL, compatibleWith: traitCollection)
         pricingLabel.font = .fw(.bodyS, compatibleWith: traitCollection)
+        let stacked = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        labels.snp.remakeConstraints { make in
+            make.bottom.equalToSuperview().inset(16)
+            if stacked {
+                make.leading.trailing.equalToSuperview().inset(16)
+                make.top.equalTo(iconView.snp.bottom).offset(12)
+            } else {
+                make.leading.equalTo(iconView.snp.trailing).offset(12)
+                make.top.equalToSuperview().inset(16)
+                make.trailing.equalTo(chevron.snp.leading).offset(-8)
+            }
+        }
     }
 
     override func accessibilityActivate() -> Bool {

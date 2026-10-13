@@ -934,6 +934,88 @@ final class PortfolioListPresentationTests: XCTestCase {
         }
     }
 
+    func testDetectedAndMissingMetadataRowsInEveryLocaleAndSize() async throws {
+        guard FWAppearance.portfolioListRestyled else { return }
+        for language in languages {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                for trust in [AssetMetadataTrust.unverified, .missing] {
+                    let fixture = try makeFixture(language: language, category: category, lens: .network)
+                    let section = try XCTUnwrap(fixture.model.networkSections.first)
+                    let source = try XCTUnwrap(section.rows.first)
+                    let row = offlineCell(source, language: language, trust: trust)
+                    let detected = AssetNetworkSectionViewModel(
+                        id: section.id, chainId: section.chainId, kind: .detected, networkName: section.networkName,
+                        ecosystemName: section.ecosystemName, address: section.address, fiatSubtotal: nil,
+                        syncStatus: nil, detectedCount: 1, rows: [row]
+                    )
+                    var model = ChainAssetListViewModel(
+                        displayState: .defaultList(cells: [row], withAnimate: false), networkSections: [detected]
+                    )
+                    model.walletId = fixture.model.walletId
+                    model.lens = .network
+                    fixture.controller.didReceive(viewModel: model)
+                    await settle(fixture.window)
+                    let table = fixture.controller.rootView.tableView
+                    let header = try XCTUnwrap(table.headerView(forSection: 0) as? AssetNetworkHeaderView)
+                    assertLabelsFit(header.contentView)
+                    XCTAssertTrue(
+                        header.accessibilityLabel?
+                            .contains(text("portfolio.asset.detected_review", language)) == true
+                    )
+                    XCTAssertTrue(header.accessibilityActivate())
+                    await settle(fixture.window)
+                    table.scrollToRow(at: IndexPath(row: 0, section: 0), at: .top, animated: false)
+                    await settle(fixture.window)
+                    let cell = try XCTUnwrap(
+                        table
+                            .cellForRow(at: IndexPath(row: 0, section: 0)) as? ChainAccountBalanceTableCell
+                    )
+                    let key = trust == .missing ? "portfolio.asset.metadata_missing" : "portfolio.asset.detected"
+                    XCTAssertTrue(
+                        labels(cell.cloudView)
+                            .contains { $0.text?.contains(text(key, language).uppercased()) == true }
+                    )
+                    assertLabelsFit(cell.cloudView)
+                    XCTAssertEqual(cell.rightMenuButtons.map(\.type), [.hide, .show])
+                    XCTAssertEqual(
+                        cell.rightMenuButtons.last?.currentTitle,
+                        R.string.localizable.swipableCellButtonShow(preferredLanguages: [language])
+                    )
+                    fixture.controller.swipeCellDidTap(on: .receive, with: IndexPath(row: 0, section: 0))
+                    XCTAssertEqual(fixture.output.assetActions.map(\.1), [source.chainAsset.assetKey])
+                    capture(fixture, name: "portfolio-list-\(language)-\(category.rawValue)-\(trust.rawValue)-row")
+                    close(fixture)
+                }
+            }
+        }
+    }
+
+    func testCompiledRollbackRetainsNativeLensAndExactAssetRoutes() async throws {
+        guard !FWAppearance.portfolioListRestyled else { return }
+        for language in ["en", "ru", "ja"] {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let fixture = try makeFixture(language: language, category: category, lens: .network)
+                defer { close(fixture) }
+                await settle(fixture.window)
+                let lens = try XCTUnwrap(
+                    descendants(fixture.controller.rootView.lensControl)
+                        .compactMap { $0 as? UISegmentedControl }.first
+                )
+                XCTAssertEqual(lens.selectedSegmentIndex, 1)
+                lens.selectedSegmentIndex = 0
+                lens.sendActions(for: .valueChanged)
+                XCTAssertEqual(fixture.output.lenses, [.token])
+                let expected = try XCTUnwrap(fixture.model.networkSections.first?.rows.first?.chainAsset.assetKey)
+                fixture.controller.tableView(
+                    fixture.controller.rootView.tableView,
+                    didSelectRowAt: IndexPath(row: 0, section: 0)
+                )
+                XCTAssertEqual(fixture.output.selectedAssets, [expected])
+                capture(fixture, name: "portfolio-list-rollback-\(language)-\(category.rawValue)")
+            }
+        }
+    }
+
     func testDiagnoseSettledFooterReachabilityAndNativeCellFill() async throws {
         for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
             let fixture = try makeFixture(language: "en", category: category, lens: .token)
@@ -1121,7 +1203,7 @@ final class PortfolioListPresentationTests: XCTestCase {
             assetContainsChainAssets: row.assetContainsChainAssets,
             chainIconViewViewModel: .init(maxImagesCount: 0, chainImages: []),
             chainAsset: row.chainAsset,
-            metadataTrust: row.metadataTrust,
+            metadataTrust: trust.map { AssetMetadataTrustInfo(trust: $0, provenance: .indexer) } ?? row.metadataTrust,
             assetName: row.assetName,
             assetInfo: row.assetInfo,
             imageViewModel: nil,
