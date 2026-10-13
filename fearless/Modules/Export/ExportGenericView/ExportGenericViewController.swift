@@ -724,7 +724,10 @@ extension ExportGenericViewController: ExportGenericViewProtocol {
         view.layoutIfNeeded()
         let scroll = containerView.scrollView
         let top = message.convert(message.bounds, to: scroll).minY - scroll.adjustedContentInset.top
-        let bottom = max(-scroll.adjustedContentInset.top, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
+        let bottom = max(
+            -scroll.adjustedContentInset.top,
+            scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom
+        )
         scroll.setContentOffset(CGPoint(x: 0, y: min(top, bottom)), animated: false)
         UIAccessibility.post(notification: .layoutChanged, argument: message)
     }
