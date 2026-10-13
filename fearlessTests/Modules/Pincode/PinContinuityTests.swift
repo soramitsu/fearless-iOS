@@ -351,6 +351,7 @@ final class LocalAuthOwnershipTests: XCTestCase {
     }
 
     private final class View: UIViewController, PinSetupViewProtocol {
+        func didFailSavingPin() {}
         var wrongPins = 0
         func didRequestBiometryUsage(biometryType _: AvailableBiometryType, completionBlock _: @escaping (Bool) -> Void) {}
         func didChangeAccessoryState(enabled _: Bool, availableBiometryType _: AvailableBiometryType) {}
@@ -721,6 +722,7 @@ final class PinPersistenceTests: XCTestCase {
         func didChangeState(to state: PinSetupInteractor.PinSetupState) { states.append(state) }
     }
     private final class View: UIViewController, PinSetupViewProtocol {
+        func didFailSavingPin() {}
         func didRequestBiometryUsage(biometryType _: AvailableBiometryType, completionBlock _: @escaping (Bool) -> Void) {}
         func didChangeAccessoryState(enabled _: Bool, availableBiometryType _: AvailableBiometryType) {}
         func didReceiveWrongPincode() {}

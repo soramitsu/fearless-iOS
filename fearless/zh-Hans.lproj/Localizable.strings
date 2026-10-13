@@ -1408,3 +1408,5 @@
 "export.json.partial.title" = "备份不完整";
 "export.json.partial.message" = "无法导出以下账户：\n%@\n您的钱包和密钥未发生变化。导出可用文件并不代表此钱包的备份已完成。";
 "export.json.partial.action" = "导出可用文件";
+
+"pincode.save.failed" = "无法保存PIN码。请重新输入并确认。";

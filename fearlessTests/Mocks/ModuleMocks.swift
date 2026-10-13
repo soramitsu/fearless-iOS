@@ -16115,6 +16115,8 @@ import UIKit
 @testable import fearless
 
 class MockPinSetupViewProtocol: PinSetupViewProtocol, Cuckoo.ProtocolMock, @unchecked Sendable {
+    func didFailSavingPin() {}
+
     typealias MocksType = PinSetupViewProtocol
     typealias Stubbing = __StubbingProxy_PinSetupViewProtocol
     typealias Verification = __VerificationProxy_PinSetupViewProtocol
@@ -16375,6 +16377,8 @@ class MockPinSetupViewProtocol: PinSetupViewProtocol, Cuckoo.ProtocolMock, @unch
 }
 
 class PinSetupViewProtocolStub:PinSetupViewProtocol, @unchecked Sendable {
+    func didFailSavingPin() {}
+
     
     var isSetup: Bool {
         get {
@@ -16605,6 +16609,8 @@ class PinSetupPresenterProtocolStub:PinSetupPresenterProtocol, @unchecked Sendab
 
 
 class MockPinSetupInteractorInputProtocol: PinSetupInteractorInputProtocol, Cuckoo.ProtocolMock, @unchecked Sendable {
+    func cancel() {}
+
     typealias MocksType = PinSetupInteractorInputProtocol
     typealias Stubbing = __StubbingProxy_PinSetupInteractorInputProtocol
     typealias Verification = __VerificationProxy_PinSetupInteractorInputProtocol
@@ -16673,6 +16679,8 @@ class MockPinSetupInteractorInputProtocol: PinSetupInteractorInputProtocol, Cuck
 }
 
 class PinSetupInteractorInputProtocolStub:PinSetupInteractorInputProtocol, @unchecked Sendable {
+    func cancel() {}
+
 
 
     

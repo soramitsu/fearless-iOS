@@ -1411,3 +1411,5 @@ thuộc đúng mạng";
 "export.json.partial.title" = "Bản sao lưu chưa đầy đủ";
 "export.json.partial.message" = "Không thể xuất các tài khoản sau:\n%@\nVí và khóa của bạn không thay đổi. Xuất các tệp có sẵn không hoàn tất việc sao lưu ví này.";
 "export.json.partial.action" = "Xuất các tệp có sẵn";
+
+"pincode.save.failed" = "Không thể lưu mã PIN. Hãy nhập và xác nhận lại để thử lại.";

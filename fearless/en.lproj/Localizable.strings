@@ -1443,3 +1443,5 @@ belongs to the right network";
 "export.json.partial.title" = "Backup incomplete";
 "export.json.partial.message" = "These accounts could not be exported:\n%@\nYour wallet and keys have not changed. Exporting the available files does not complete this wallet’s backup.";
 "export.json.partial.action" = "Export available files";
+
+"pincode.save.failed" = "Could not save your PIN. Enter and confirm it again to retry.";

@@ -1397,3 +1397,5 @@ akan muncul di sini";
 "export.json.partial.title" = "Cadangan belum lengkap";
 "export.json.partial.message" = "Akun berikut tidak dapat diekspor:\n%@\nDompet dan kunci Anda tidak berubah. Mengekspor berkas yang tersedia tidak menyelesaikan pencadangan dompet ini.";
 "export.json.partial.action" = "Ekspor berkas yang tersedia";
+
+"pincode.save.failed" = "PIN Anda tidak dapat disimpan. Masukkan dan konfirmasi lagi untuk mencoba kembali.";
