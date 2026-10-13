@@ -1386,3 +1386,11 @@ thuộc đúng mạng";
 "recovery.startup_updating" = "Đang hoàn tất cập nhật…";
 "recovery.startup_opening" = "Đang mở ví…";
 "recovery.startup_keep_open" = "Hãy giữ Fearless mở.";
+
+"ux.switch_wallet" = "Chuyển ví";
+
+"ux.choose_network" = "Chọn mạng";
+
+"ux.search_assets" = "Tìm tài sản";
+
+"ux.scan_qr" = "Quét mã QR";

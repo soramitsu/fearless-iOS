@@ -40,6 +40,7 @@ final class WalletMainContainerViewController: UIViewController, ViewHolder, All
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        if FWAppearance.walletHeaderRestyled { applyLocalization() }
         output.didLoad(view: self)
         setup()
     }
@@ -130,6 +131,7 @@ extension WalletMainContainerViewController: WalletMainContainerViewInput {
 
 extension WalletMainContainerViewController: Localizable {
     func applyLocalization() {
+        if FWAppearance.walletHeaderRestyled, !isViewLoaded { return }
         rootView.locale = selectedLocale
     }
 }

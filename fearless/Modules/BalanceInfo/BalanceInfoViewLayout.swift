@@ -34,6 +34,8 @@ final class BalanceInfoViewLayout: UIView {
         return label
     }()
 
+    private let vStackView = UIFactory.default.createVerticalStackView(spacing: 2)
+    private var portfolioLocale: Locale?
     private var skeletonView: SkrullableView?
 
     override init(frame: CGRect) {
@@ -44,6 +46,33 @@ final class BalanceInfoViewLayout: UIView {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    /// Only WalletMainContainer opts into the portfolio total's presentation roles.
+    func configurePortfolioPresentation(locale: Locale) {
+        guard FWAppearance.walletHeaderRestyled else { return }
+        if portfolioLocale == nil {
+            vStackView.removeArrangedSubview(balanceContainerView)
+            vStackView.insertArrangedSubview(balanceContainerView, at: 0)
+            filteredPartLabel.setContentCompressionResistancePriority(.required, for: .vertical)
+            balanceLabel.accessibilityTraits.insert(.header)
+            balanceLabel.textColor = R.color.fwTextPrimary()
+            filteredPartLabel.textColor = R.color.fwTextSecondary()
+        }
+        portfolioLocale = locale
+        updatePortfolioTypography()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        updatePortfolioTypography()
+    }
+
+    private func updatePortfolioTypography() {
+        guard let locale = portfolioLocale else { return }
+        balanceLabel.font = .fw(.displayXL, locale: locale, compatibleWith: traitCollection)
+        priceLabel.font = .fw(.labelM, locale: locale, compatibleWith: traitCollection)
+        filteredPartLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traitCollection)
     }
 
     func bind(viewModel: BalanceInfoViewModel?) {
@@ -64,7 +93,6 @@ final class BalanceInfoViewLayout: UIView {
     private func setupLayout() {
         balanceContainerView.addArrangedSubview(balanceLabel)
 
-        let vStackView = UIFactory.default.createVerticalStackView(spacing: 2)
         vStackView.alignment = .fill
         addSubview(vStackView)
         vStackView.snp.makeConstraints { make in
@@ -166,12 +194,18 @@ extension BalanceInfoViewLayout: SkeletonLoadable {
         return [
             SingleSkeleton.createRow(
                 spaceSize: spaceSize,
-                position: CGPoint(x: UIConstants.offset12 + UIConstants.normalAddressIconSize.width + UIConstants.hugeOffset, y: spaceSize.height / 2),
+                position: CGPoint(
+                    x: UIConstants.offset12 + UIConstants.normalAddressIconSize.width + UIConstants.hugeOffset,
+                    y: spaceSize.height / 2
+                ),
                 size: titleSize
             ),
             SingleSkeleton.createRow(
                 spaceSize: spaceSize,
-                position: CGPoint(x: UIConstants.offset12 + UIConstants.normalAddressIconSize.width + UIConstants.hugeOffset, y: spaceSize.height / 2 + defaultHeight / 2 + UIConstants.offset12),
+                position: CGPoint(
+                    x: UIConstants.offset12 + UIConstants.normalAddressIconSize.width + UIConstants.hugeOffset,
+                    y: spaceSize.height / 2 + defaultHeight / 2 + UIConstants.offset12
+                ),
                 size: incomeSize
             )
         ]

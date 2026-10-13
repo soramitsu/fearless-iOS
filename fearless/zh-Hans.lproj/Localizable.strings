@@ -1383,3 +1383,11 @@
 "recovery.startup_updating" = "正在完成更新…";
 "recovery.startup_opening" = "正在打开钱包…";
 "recovery.startup_keep_open" = "请保持 Fearless 打开。";
+
+"ux.switch_wallet" = "切换钱包";
+
+"ux.choose_network" = "选择网络";
+
+"ux.search_assets" = "搜索资产";
+
+"ux.scan_qr" = "扫描二维码";

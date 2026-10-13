@@ -1384,3 +1384,11 @@ ait olduğundan emin olun.";
 "recovery.startup_updating" = "Güncelleme tamamlanıyor…";
 "recovery.startup_opening" = "Cüzdanınız açılıyor…";
 "recovery.startup_keep_open" = "Fearless açık kalsın.";
+
+"ux.switch_wallet" = "Cüzdan değiştir";
+
+"ux.choose_network" = "Ağ seç";
+
+"ux.search_assets" = "Varlık ara";
+
+"ux.scan_qr" = "QR kodunu tara";

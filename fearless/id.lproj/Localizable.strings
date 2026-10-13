@@ -1372,3 +1372,11 @@ akan muncul di sini";
 "recovery.startup_updating" = "Menyelesaikan pembaruan…";
 "recovery.startup_opening" = "Membuka dompet…";
 "recovery.startup_keep_open" = "Biarkan Fearless tetap terbuka.";
+
+"ux.switch_wallet" = "Ganti dompet";
+
+"ux.choose_network" = "Pilih jaringan";
+
+"ux.search_assets" = "Cari aset";
+
+"ux.scan_qr" = "Pindai kode QR";

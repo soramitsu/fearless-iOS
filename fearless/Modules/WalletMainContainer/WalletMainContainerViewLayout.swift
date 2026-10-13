@@ -102,6 +102,7 @@ final class WalletMainContainerViewLayout: UIView {
         super.init(frame: frame)
         setupLayout()
         updateHeaderScrolling()
+        applyLocalization()
     }
 
     @available(*, unavailable)
@@ -112,10 +113,11 @@ final class WalletMainContainerViewLayout: UIView {
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         updateHeaderScrolling()
+        updateTypography()
     }
 
     private func updateHeaderScrolling() {
-        if traitCollection.preferredContentSizeCategory.isAccessibilityCategory {
+        if FWAppearance.walletHeaderRestyled || traitCollection.preferredContentSizeCategory.isAccessibilityCategory {
             headerHeightLimit?.activate()
         } else {
             headerHeightLimit?.deactivate()
@@ -140,6 +142,7 @@ final class WalletMainContainerViewLayout: UIView {
     }
 
     func addBalance(_ view: UIView) {
+        (view as? BalanceInfoViewLayout)?.configurePortfolioPresentation(locale: locale)
         walletBalanceViewContainer.addSubview(view)
         view.snp.makeConstraints { make in
             make.edges.equalToSuperview()
@@ -158,6 +161,27 @@ final class WalletMainContainerViewLayout: UIView {
             R.string.localizable.nftsStub(preferredLanguages: locale.rLanguages)
         ]
         segmentedControl.setSegmentItems(localizedItems)
+        guard FWAppearance.walletHeaderRestyled else { return }
+        switchWalletButton.accessibilityLabel = PortfolioHeaderText.string("ux.switch_wallet", locale: locale)
+        selectNetworkButton.accessibilityLabel = PortfolioHeaderText.string("ux.choose_network", locale: locale)
+        searchButton.accessibilityLabel = PortfolioHeaderText.string("ux.search_assets", locale: locale)
+        scanQRButton.accessibilityLabel = PortfolioHeaderText.string("ux.scan_qr", locale: locale)
+        addressCopyableLabel.accessibilityLabel = R.string.localizable
+            .commonCopyAddress(preferredLanguages: locale.rLanguages)
+        walletBalanceViewContainer.subviews.compactMap { $0 as? BalanceInfoViewLayout }.forEach {
+            $0.configurePortfolioPresentation(locale: locale)
+        }
+        updateTypography()
+    }
+
+    private func updateTypography() {
+        guard FWAppearance.walletHeaderRestyled else { return }
+        walletNameTitle.numberOfLines = 0
+        walletNameTitle.lineBreakMode = .byCharWrapping
+        walletNameTitle.setContentCompressionResistancePriority(.required, for: .vertical)
+        walletNameTitle.font = .fw(.titleS, locale: locale, compatibleWith: traitCollection)
+        selectNetworkButton.applyTypography(.fw(.bodyM, locale: locale, compatibleWith: traitCollection))
+        addressCopyableLabel.applyTypography(.fw(.bodyS, locale: locale, compatibleWith: traitCollection))
     }
 
     // MARK: - Private layout methods
@@ -174,7 +198,8 @@ final class WalletMainContainerViewLayout: UIView {
             make.top.equalTo(safeAreaLayoutGuide.snp.top).offset(5)
             make.leading.trailing.equalToSuperview()
             make.height.equalTo(contentView.snp.height).priority(.high)
-            headerHeightLimit = make.height.lessThanOrEqualTo(safeAreaLayoutGuide.snp.height).multipliedBy(0.55).constraint
+            headerHeightLimit = make.height.lessThanOrEqualTo(safeAreaLayoutGuide.snp.height).multipliedBy(0.55)
+                .constraint
         }
         contentView.snp.makeConstraints { make in
             make.edges.equalTo(headerScrollView.contentLayoutGuide)
@@ -217,8 +242,16 @@ final class WalletMainContainerViewLayout: UIView {
         navigationContainerView.snp.makeConstraints { make in
             make.width.equalTo(contentView.snp.width).offset(-2.0 * UIConstants.horizontalInset)
         }
-        switchWalletButton.accessibilityLabel = NSLocalizedString("ux.switch_wallet", value: "Switch wallet", comment: "")
-        selectNetworkButton.accessibilityLabel = NSLocalizedString("ux.choose_network", value: "Choose network", comment: "")
+        switchWalletButton.accessibilityLabel = NSLocalizedString(
+            "ux.switch_wallet",
+            value: "Switch wallet",
+            comment: ""
+        )
+        selectNetworkButton.accessibilityLabel = NSLocalizedString(
+            "ux.choose_network",
+            value: "Choose network",
+            comment: ""
+        )
         searchButton.accessibilityLabel = NSLocalizedString("ux.search_assets", value: "Search assets", comment: "")
         scanQRButton.accessibilityLabel = NSLocalizedString("ux.scan_qr", value: "Scan QR code", comment: "")
     }
@@ -273,5 +306,16 @@ final class WalletMainContainerViewLayout: UIView {
         pageViewController.view.snp.makeConstraints { make in
             make.edges.equalToSuperview()
         }
+    }
+}
+
+/// Resource lookup follows the selected app locale, including its region fallback.
+enum PortfolioHeaderText {
+    static func string(_ key: String, locale: Locale) -> String {
+        let path = Bundle.main.path(forResource: locale.identifier, ofType: "lproj")
+            ?? locale.languageCode.flatMap { Bundle.main.path(forResource: $0, ofType: "lproj") }
+            ?? Bundle.main.path(forResource: "en", ofType: "lproj")
+        let bundle = path.flatMap(Bundle.init(path:)) ?? .main
+        return bundle.localizedString(forKey: key, value: nil, table: "Localizable")
     }
 }
