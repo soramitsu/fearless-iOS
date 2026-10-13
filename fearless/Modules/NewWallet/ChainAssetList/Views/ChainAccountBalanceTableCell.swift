@@ -440,7 +440,7 @@ private extension ChainAccountBalanceTableCell {
             priceView.valueLabel
         ].forEach {
             $0.numberOfLines = 0
-            $0.lineBreakMode = .byCharWrapping
+            $0.lineBreakMode = .byWordWrapping
             $0.setContentCompressionResistancePriority(.required, for: .vertical)
         }
     }

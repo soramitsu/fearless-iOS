@@ -611,7 +611,7 @@ final class AssetNetworkHeaderView: UITableViewHeaderFooterView {
         titleLabel.font = .fw(.titleS, compatibleWith: traitCollection)
         detailLabel.font = .fw(.bodyS, compatibleWith: traitCollection)
         subtotalLabel.font = .fw(.numberM, compatibleWith: traitCollection)
-        [titleLabel, detailLabel, subtotalLabel].forEach { $0.lineBreakMode = .byCharWrapping }
+        [titleLabel, detailLabel, subtotalLabel].forEach { $0.lineBreakMode = .byWordWrapping }
     }
 
     func bind(_ viewModel: AssetNetworkSectionViewModel, collapsed: Bool, locale: Locale = .current) {

@@ -65,7 +65,7 @@ final class TokenGroupBalanceTableCell: SwipableTableViewCell {
         let values = FWAppearance.portfolioListRestyled ? [fiatLabel, amountLabel] : [amountLabel, fiatLabel]
         for label in [symbolLabel, networksLabel] + values + [pricingLabel] {
             label.numberOfLines = 0
-            label.lineBreakMode = .byCharWrapping
+            label.lineBreakMode = .byWordWrapping
             label.adjustsFontForContentSizeCategory = true
             label.textColor = UIColor(named: "fwTextPrimary")
             label.setContentCompressionResistancePriority(.required, for: .vertical)
