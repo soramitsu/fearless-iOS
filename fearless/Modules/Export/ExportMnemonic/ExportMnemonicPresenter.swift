@@ -14,6 +14,7 @@ final class ExportMnemonicPresenter {
     private(set) var exportDatas: [ExportMnemonicData]?
     private var isLeaving = false
     private var isWarningOpen = false
+    private var warningPresented = false
     private var notShown: [ExportMnemonicNotShown] = []
     private var notShownNoticePresented = false
 
@@ -25,7 +26,8 @@ final class ExportMnemonicPresenter {
 
 extension ExportMnemonicPresenter: ExportGenericPresenterProtocol {
     func didLoadView() {
-        guard !isLeaving else { return }
+        guard !isLeaving, !warningPresented else { return }
+        warningPresented = true
         isWarningOpen = true
         let locale = localizationManager.selectedLocale
 
@@ -59,6 +61,8 @@ extension ExportMnemonicPresenter: ExportGenericPresenterProtocol {
     }
 
     func setup() {
+        // Hold recovery notices until the attached initial warning has closed.
+        isWarningOpen = true
         guard !isLeaving else { return }
         switch flow {
         case let .single(chain, address, wallet):
@@ -139,7 +143,8 @@ private extension ExportMnemonicPresenter {
         let languages = localizationManager.selectedLocale.rLanguages
         let action = SheetAlertPresentableAction(
             title: R.string.localizable.backupWalletJson(preferredLanguages: languages),
-            style: .pinkBackgroundWhiteText
+            style: .pinkBackgroundWhiteText,
+            handlerAfterDismissal: true
         ) { [weak self] in
             guard let self, !self.isLeaving else { return }
             self.wireframe.showJsonExport(flow: self.flow, from: self.view)

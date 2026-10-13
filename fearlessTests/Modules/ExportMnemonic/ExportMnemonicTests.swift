@@ -1173,11 +1173,16 @@ private final class MnemonicReadOnlyKeys: KeystoreProtocol {
 
 @MainActor
 final class MnemonicExportPresentationTests: XCTestCase {
+    private final class SheetPresenter: SheetAlertPresentable {}
     private final class Wireframe: ExportMnemonicWireframeProtocol {
+        var renderSheets = false
         var sheets: [SheetAlertPresentableViewModel] = []
         var jsonRoutes = 0
         var confirmations = 0
-        func present(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) { sheets.append(viewModel) }
+        func present(viewModel: SheetAlertPresentableViewModel, from view: ControllerBackedProtocol?) {
+            sheets.append(viewModel)
+            if renderSheets { SheetPresenter().present(viewModel: viewModel, from: view) }
+        }
         func back(view: ExportGenericViewProtocol?) { view?.controller.navigationController?.popViewController(animated: false) }
         func openConfirmationForMnemonic(_: IRMnemonicProtocol, wallet _: MetaAccountModel, from _: ExportGenericViewProtocol?) { confirmations += 1 }
         func showJsonExport(flow: ExportFlow, from view: ExportGenericViewProtocol?) {
@@ -1220,6 +1225,82 @@ final class MnemonicExportPresentationTests: XCTestCase {
         presenter.view = controller; presenter.wireframe = wireframe; presenter.interactor = interactor
         interactor.presenter = presenter
         return Fixture(controller: controller, presenter: presenter, wireframe: wireframe, queue: queue)
+    }
+
+    func testAutomaticMnemonicRecoveryToJsonPresentsAttachedPasswordWarning() async throws {
+        try await exerciseAutomaticRecovery(language: "en", category: .large, width: 320)
+    }
+
+    func testAutomaticRecoveryControlsAllLocalesAndTypeSizes() async throws {
+        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                try await exerciseAutomaticRecovery(language: language, category: category, width: 320)
+            }
+        }
+        for language in ["ru", "zh-Hans"] {
+            try await exerciseAutomaticRecovery(language: language, category: .accessibilityExtraExtraExtraLarge, width: 390)
+        }
+    }
+
+    private func exerciseAutomaticRecovery(language: String, category: UIContentSizeCategory, width: CGFloat) async throws {
+        let previousLanguage = LocalizationManager.shared.selectedLocalization
+        LocalizationManager.shared.selectedLocalization = language
+        defer { LocalizationManager.shared.selectedLocalization = previousLanguage }
+        let name = "\(language)-\(category.rawValue)-\(Int(width))"
+        let f = try fixture(language: language)
+        f.wireframe.renderSheets = true
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene); window.frame = CGRect(x: 0, y: 0, width: width, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+        let navigation = FearlessNavigationController(rootViewController: UIViewController())
+        window.rootViewController = navigation; window.makeKeyAndVisible()
+        navigation.pushViewController(f.controller, animated: true)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        await waitUntil { f.controller.presentedViewController?.view.window != nil && f.presenter.exportDatas != nil && f.controller.presentedViewController?.isBeingPresented == false && f.controller.presentedViewController?.transitionCoordinator == nil }
+        let initialButton = try XCTUnwrap(f.wireframe.sheets.first?.actions.first?.button)
+        await waitUntil { self.isReachable(initialButton, in: window) }
+        capture(window, name: "json-recovery-automatic-initial-warning-" + name)
+        try await activate(initialButton, in: window)
+        await waitUntil { f.wireframe.sheets.count == 2 && f.controller.presentedViewController?.view.window != nil && f.controller.presentedViewController?.isBeingPresented == false && f.controller.presentedViewController?.transitionCoordinator == nil }
+        let recoveryButton = try XCTUnwrap(f.wireframe.sheets.last?.actions.first?.button)
+        await waitUntil { self.isReachable(recoveryButton, in: window) }
+        capture(window, name: "json-recovery-automatic-incomplete-warning-" + name)
+        try await activate(recoveryButton, in: window)
+        recoveryButton.sendActions(for: .touchUpInside)
+        await waitUntil { navigation.topViewController is AccountExportPasswordViewController }
+        XCTAssertEqual(f.wireframe.jsonRoutes, 1, "Repeated taps during dismissal must own one JSON navigation")
+        let password = try XCTUnwrap(navigation.topViewController as? AccountExportPasswordViewController)
+        await waitUntil { password.presentedViewController?.view.window != nil && password.presentedViewController?.isBeingPresented == false && password.presentedViewController?.transitionCoordinator == nil }
+        capture(window, name: "json-warning-automatic-recovery-transition-" + name)
+        let sheet = try XCTUnwrap(password.presentedViewController as? SheetAletViewController)
+        XCTAssertTrue(sheet.view.window === window)
+        let proceed = R.string.localizable.commonProceed(preferredLanguages: LocalizationManager.shared.selectedLocale.rLanguages)
+        let controls = descendants(sheet.view).compactMap { $0 as? TriangularedButton }
+        XCTAssertEqual(controls.filter { $0.imageWithTitleView?.title == proceed }.count, 1)
+        let cancel = R.string.localizable.commonCancel(preferredLanguages: [language])
+        let cancelButton = try XCTUnwrap(controls.first { $0.imageWithTitleView?.title == cancel })
+        var ancestor: UIView? = cancelButton
+        var ancestors: [String] = []
+        while let current = ancestor {
+            ancestors.append("\(type(of: current)): alpha=\(current.alpha), hidden=\(current.isHidden), interactive=\(current.isUserInteractionEnabled), frame=\(current.frame)")
+            ancestor = current.superview
+        }
+        let alphaEvidence = XCTAttachment(string: ancestors.joined(separator: "\n"))
+        alphaEvidence.name = "json-warning-ancestor-alpha-" + name; alphaEvidence.lifetime = .keepAlways; add(alphaEvidence)
+        XCTAssertEqual(sheet.presentationController?.containerView?.alpha, 1, "The completed modal must be visible and receive touches")
+
+        await waitUntil { self.isReachable(cancelButton, in: window) }
+        try await activate(cancelButton, in: window)
+        await waitUntil { navigation.topViewController === f.controller && navigation.transitionCoordinator == nil }
+        XCTAssertNil(f.controller.presentedViewController, "Returning from JSON cancellation must not stack another initial warning")
+    }
+
+    private func isReachable(_ button: UIControl, in window: UIWindow) -> Bool {
+        window.layoutIfNeeded()
+        let frame = button.convert(button.bounds, to: window)
+        let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+        return button.window === window && (hit === button || hit?.isDescendant(of: button) == true)
     }
 
     func testActualPartialPhraseWarningAndJsonRecoveryControlsInEveryLocale() async throws {
@@ -1277,7 +1358,7 @@ final class MnemonicExportPresentationTests: XCTestCase {
         let f = try fixture(language: "en", held: true)
         let (window, navigation) = try host(f.controller, category: .large)
         defer { f.queue.isSuspended = false; window.isHidden = true; window.rootViewController = nil }
-        await waitUntil { f.queue.operationCount > 0 }
+        await waitUntil { f.queue.operationCount > 0 && f.wireframe.sheets.count == 1 }
         XCTAssertEqual(f.wireframe.sheets.count, 1)
         navigation.popViewController(animated: false)
         f.queue.isSuspended = false
@@ -1356,7 +1437,7 @@ final class MnemonicExportPresentationTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(frame.minY, window.safeAreaInsets.top)
         XCTAssertLessThanOrEqual(frame.maxY, window.bounds.maxY - window.safeAreaInsets.bottom + 1)
         let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
-        XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true)
+        XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true, "Control \(String(describing: (button as? TriangularedButton)?.imageWithTitleView?.title)) frame=\(frame) hit=\(String(describing: hit))")
         button.sendActions(for: .touchUpInside)
         try? await Task.sleep(nanoseconds: 100_000_000)
     }

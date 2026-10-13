@@ -14,6 +14,7 @@ final class ExportSeedPresenter {
     /// while any is left, and the user is told which ones once the export warning is closed.
     private var notShown: [ExportSeedNotShown] = []
     private var isWarningOpen = false
+    private var warningPresented = false
     private var isLeaving = false
     private var notShownNoticePresented = false
     private var backupPending = false
@@ -104,9 +105,10 @@ final class ExportSeedPresenter {
         let networks = notShown.map(\.chain.name).joined(separator: "\n")
         let jsonAction = SheetAlertPresentableAction(
             title: R.string.localizable.backupWalletJson(preferredLanguages: languages),
-            style: .pinkBackgroundWhiteText
+            style: .pinkBackgroundWhiteText,
+            handlerAfterDismissal: true
         ) { [weak self] in
-            guard let self else {
+            guard let self, !self.isLeaving else {
                 return
             }
             self.wireframe.showJsonExport(flow: self.flow, from: self.view)
@@ -134,7 +136,8 @@ extension ExportSeedPresenter: ExportGenericPresenterProtocol {
     }
 
     func didLoadView() {
-        guard !isLeaving else { return }
+        guard !isLeaving, !warningPresented else { return }
+        warningPresented = true
         let locale = localizationManager.selectedLocale
 
         let title = R.string.localizable.accountExportWarningTitle(preferredLanguages: locale.rLanguages)
@@ -164,6 +167,8 @@ extension ExportSeedPresenter: ExportGenericPresenterProtocol {
     }
 
     func setup() {
+        // Hold recovery notices until the attached initial warning has closed.
+        isWarningOpen = true
         switch flow {
         case let .single(chain, address, wallet):
             interactor.fetchExportDataForAddress(address, chain: chain, wallet: wallet)

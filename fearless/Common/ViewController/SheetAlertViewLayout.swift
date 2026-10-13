@@ -16,6 +16,8 @@ final class SheetAlertViewLayout: UIView {
         }
     }
 
+    var dismissAndHandle: ((@escaping () -> Void) -> Void)?
+
     private let viewModel: SheetAlertPresentableViewModel
 
     let closeButton: UIButton = {
@@ -164,8 +166,12 @@ final class SheetAlertViewLayout: UIView {
 
         button.imageWithTitleView?.title = action.title
         button.addAction { [unowned self] in
-            self.closeButton.sendActions(for: .touchUpInside)
-            action.handler?()
+            if action.handlerAfterDismissal, let dismissAndHandle = self.dismissAndHandle {
+                dismissAndHandle { action.handler?() }
+            } else {
+                self.closeButton.sendActions(for: .touchUpInside)
+                action.handler?()
+            }
         }
         return button
     }

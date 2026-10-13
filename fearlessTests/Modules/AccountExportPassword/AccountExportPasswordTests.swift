@@ -31,6 +31,7 @@ class AccountExportPasswordTests: XCTestCase {
         let wallet = try XCTUnwrap(settings.value)
 
         let view = MockAccountExportPasswordViewProtocol()
+        view.enableDefaultImplementation(AccountExportPasswordViewProtocolStub())
         let wireframe = MockAccountExportPasswordWireframeProtocol()
 
         let chain = ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: UInt16(0))
@@ -2106,4 +2107,285 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         let stored = try await reopened(f)
         XCTAssertTrue(stored.hasBackup)
     }
+}
+
+@MainActor
+final class AccountExportPasswordLifecycleTests: XCTestCase {
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
+
+    func testActualFactoryPresentsInitialWarningAfterNavigationAttachment() async throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let view = try XCTUnwrap(AccountExportPasswordViewFactory.createView(flow: .multiple(wallet: wallet, accounts: [])))
+        let controller = try XCTUnwrap(view.controller as? AccountExportPasswordViewController)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        let navigation = FearlessNavigationController(rootViewController: UIViewController())
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        navigation.pushViewController(controller, animated: true)
+        for _ in 0..<100 where controller.presentedViewController?.view.window == nil {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        window.layoutIfNeeded()
+        let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        })
+        attachment.name = "json-warning-production-initial-presentation"; attachment.lifetime = .keepAlways; add(attachment)
+        let sheet = try XCTUnwrap(controller.presentedViewController as? SheetAletViewController,
+            "Actual factory warning must appear only after the password controller is attached")
+        XCTAssertTrue(sheet.view.window === window)
+        let locale = LocalizationManager.shared.selectedLocale
+        let proceed = R.string.localizable.commonProceed(preferredLanguages: locale.rLanguages)
+        let cancel = R.string.localizable.commonCancel(preferredLanguages: locale.rLanguages)
+        let controls = descendants(sheet.view).compactMap { $0 as? TriangularedButton }
+        XCTAssertEqual(controls.filter { $0.imageWithTitleView?.title == proceed }.count, 1)
+        XCTAssertEqual(controls.filter { $0.imageWithTitleView?.title == cancel }.count, 1)
+        await waitUntil { !sheet.isBeingPresented && sheet.transitionCoordinator == nil }
+        capture(window, name: "json-warning-attached-before-cancel")
+        try activate(try XCTUnwrap(controls.first { $0.imageWithTitleView?.title == cancel }), in: window)
+        await waitUntil { navigation.viewControllers.count == 1 && navigation.presentedViewController == nil }
+    }
+    private final class Exporter: KeystoreExportWrapperProtocol {
+        var requests = 0
+        var fail = false
+        func export(chainAccount _: ChainAccountResponse, password _: String?, address _: String,
+                    metaId _: String, accountId _: AccountId?, genesisHash _: String?) throws -> Data {
+            requests += 1
+            if fail { throw AccountExportPasswordInteractorError.invalidResult }
+            return Data("{\"publicFixture\":true}".utf8)
+        }
+    }
+
+    private final class Wireframe: AccountExportPasswordWireframeProtocol {
+        let real = AccountExportPasswordWireframe()
+        var exported = 0
+        func showJSONExport(_ jsons: [RestoreJson], flow: ExportFlow, from view: AccountExportPasswordViewProtocol?) {
+            exported += 1
+            real.showJSONExport(jsons, flow: flow, from: view)
+        }
+        func back(from view: ControllerBackedProtocol?) { real.back(from: view) }
+    }
+
+    private struct Fixture {
+        let window: UIWindow
+        let navigation: FearlessNavigationController
+        let controller: AccountExportPasswordViewController
+        let presenter: AccountExportPasswordPresenter
+        let exporter: Exporter
+        let wireframe: Wireframe
+        let directory: URL
+        let action: TriangularedButton
+    }
+
+    private func readyFixture() async throws -> Fixture {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let chain = ChainModelGenerator.generateChain(generatingAssets: 0, addressPrefix: 0)
+        let info = ChainAccountInfo(chain: chain, account: try XCTUnwrap(wallet.fetch(for: chain.accountRequest())))
+        let view = try XCTUnwrap(AccountExportPasswordViewFactory.createView(flow: .multiple(wallet: wallet, accounts: [info])))
+        let controller = try XCTUnwrap(view.controller as? AccountExportPasswordViewController)
+        let presenter = try XCTUnwrap(controller.presenter as? AccountExportPasswordPresenter)
+        let exporter = Exporter(); let wireframe = Wireframe()
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("public-json-lifecycle-" + UUID().uuidString)
+        let interactor = AccountExportPasswordInteractor(exportJsonWrapper: exporter,
+            accountRepository: AnyDataProviderRepository(AccountRepositoryFactory.createRepository(for: UserDataStorageTestFacade())),
+            operationManager: OperationManager(operationQueue: OperationQueue()), extrinsicOperationFactory: nil,
+            chainRepository: AnyDataProviderRepository(ChainRepositoryFactory().createRepository(sortDescriptors: [NSSortDescriptor.chainsByAddressPrefix])), exportDirectory: directory)
+        presenter.interactor = interactor; presenter.wireframe = wireframe; interactor.presenter = presenter
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene); window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        let navigation = FearlessNavigationController(rootViewController: UIViewController())
+        window.rootViewController = navigation; window.makeKeyAndVisible()
+        navigation.pushViewController(controller, animated: true)
+        for _ in 0..<100 where controller.presentedViewController?.view.window == nil { try? await Task.sleep(nanoseconds: 10_000_000) }
+        let sheet = try XCTUnwrap(controller.presentedViewController)
+        let proceedTitle = R.string.localizable.commonProceed(preferredLanguages: LocalizationManager.shared.selectedLocale.rLanguages)
+        let proceed = try XCTUnwrap(descendants(sheet.view).compactMap { $0 as? TriangularedButton }.first { $0.imageWithTitleView?.title == proceedTitle })
+        await waitUntil { !sheet.isBeingPresented && sheet.transitionCoordinator == nil && sheet.view.window === window }
+        try activate(proceed, in: window)
+        for _ in 0..<100 where controller.presentedViewController != nil { try? await Task.sleep(nanoseconds: 10_000_000) }
+        let fields = descendants(controller.view).compactMap { $0 as? AnimatedTextField }
+        XCTAssertEqual(fields.count, 2)
+        for field in fields {
+            XCTAssertTrue(controller.animatedTextField(field, shouldChangeCharactersIn: NSRange(location: 0, length: 0), replacementString: "public-password"))
+            field.text = "public-password"; field.sendActions(for: .editingChanged)
+        }
+        let title = R.string.localizable.commonContinue(preferredLanguages: LocalizationManager.shared.selectedLocale.rLanguages)
+        let action = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? TriangularedButton }.first { $0.imageWithTitleView?.title == title })
+        XCTAssertTrue(action.isEnabled)
+        return Fixture(window: window, navigation: navigation, controller: controller, presenter: presenter,
+                       exporter: exporter, wireframe: wireframe, directory: directory, action: action)
+    }
+
+    private func clean(_ f: Fixture) {
+        f.window.isHidden = true; f.window.rootViewController = nil
+        try? FileManager.default.removeItem(at: f.directory)
+    }
+
+    func testRepeatedContinueStartsOnlyOneActualExportBeforeReply() async throws {
+        let f = try await readyFixture(); defer { clean(f) }
+        f.action.sendActions(for: .touchUpInside)
+        f.action.sendActions(for: .touchUpInside)
+        XCTAssertEqual(f.exporter.requests, 1, "Continue must own one pending export")
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        XCTAssertEqual(f.wireframe.exported, 1, "One attempt must open one export screen")
+    }
+
+    func testActualQueuedBatchReplyCannotPushDuringAnimatedBack() async throws {
+        let f = try await readyFixture(); defer { clean(f) }
+        f.action.sendActions(for: .touchUpInside)
+        XCTAssertEqual(f.exporter.requests, 1)
+        f.navigation.popViewController(animated: true)
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        XCTAssertEqual(f.wireframe.exported, 0, "An issued batch result must not route after Back starts")
+        XCTAssertEqual(f.navigation.viewControllers.count, 1)
+    }
+    private func waitUntil(_ predicate: () -> Bool) async {
+        for _ in 0..<200 {
+            if predicate() { return }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTFail("Actual JSON export UI did not settle")
+    }
+
+    private func activate(_ button: UIControl, in window: UIWindow) throws {
+        var ancestor = button.superview
+        while let view = ancestor {
+            if let scroll = view as? UIScrollView {
+                scroll.scrollRectToVisible(button.convert(button.bounds, to: scroll), animated: false)
+                break
+            }
+            ancestor = view.superview
+        }
+        window.layoutIfNeeded()
+        let frame = button.convert(button.bounds, to: window)
+        XCTAssertGreaterThanOrEqual(frame.minY, window.safeAreaInsets.top)
+        XCTAssertLessThanOrEqual(frame.maxY, window.bounds.maxY - window.safeAreaInsets.bottom + 1)
+        let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+        XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true)
+        button.sendActions(for: .touchUpInside)
+    }
+
+    private func capture(_ window: UIWindow, name: String) {
+        let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        })
+        attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
+    }
+
+    private func closeFailure(_ f: Fixture) async throws {
+        await waitUntil { f.controller.presentedViewController?.isBeingPresented == false && f.controller.presentedViewController?.transitionCoordinator == nil }
+        let sheet = try XCTUnwrap(f.controller.presentedViewController as? SheetAletViewController)
+        let title = R.string.localizable.commonClose(preferredLanguages: LocalizationManager.shared.selectedLocale.rLanguages)
+        let close = try XCTUnwrap(descendants(sheet.view).compactMap { $0 as? TriangularedButton }.first { $0.imageWithTitleView?.title == title })
+        capture(f.window, name: "json-export-retryable-failure")
+        try activate(close, in: f.window)
+        await waitUntil { f.controller.presentedViewController == nil }
+    }
+
+    func testActualFailedExportOffersCloseAndSameControlRetry() async throws {
+        let f = try await readyFixture(); defer { clean(f) }
+        f.exporter.fail = true
+        try activate(f.action, in: f.window)
+        XCTAssertFalse(f.action.isEnabled)
+        try await closeFailure(f)
+        XCTAssertTrue(f.action.isEnabled)
+        XCTAssertEqual(f.wireframe.exported, 0)
+        f.exporter.fail = false
+        try activate(f.action, in: f.window)
+        await waitUntil { f.wireframe.exported == 1 }
+        XCTAssertEqual(f.exporter.requests, 2)
+        XCTAssertEqual(f.navigation.viewControllers.count, 3)
+    }
+
+    func testReturningFromExportDoesNotRepeatWarningAndAllowsNewExport() async throws {
+        let f = try await readyFixture(); defer { clean(f) }
+        try activate(f.action, in: f.window)
+        await waitUntil { f.wireframe.exported == 1 && f.navigation.transitionCoordinator == nil }
+        f.navigation.popViewController(animated: false)
+        await waitUntil { f.navigation.topViewController === f.controller && f.controller.view.window != nil }
+        XCTAssertNil(f.controller.presentedViewController)
+        XCTAssertTrue(f.action.isEnabled)
+        try activate(f.action, in: f.window)
+        await waitUntil { f.wireframe.exported == 2 }
+        XCTAssertEqual(f.exporter.requests, 2)
+    }
+
+    func testCancelledInteractiveBackResumesQueuedSuccess() async throws {
+        try await exerciseInteractiveBack(cancel: true)
+    }
+
+    func testFinishedInteractiveBackDiscardsQueuedSuccess() async throws {
+        try await exerciseInteractiveBack(cancel: false)
+    }
+
+    func testCancelledInteractiveBackRetainsFailureAndRetry() async throws {
+        try await exerciseInteractiveBack(cancel: true, failure: true)
+    }
+
+    private func exerciseInteractiveBack(cancel: Bool, failure: Bool = false) async throws {
+        let f = try await readyFixture(); defer { clean(f) }
+        let driver = InteractivePopDriver(); f.navigation.delegate = driver
+        f.exporter.fail = failure
+        try activate(f.action, in: f.window)
+        XCTAssertTrue(f.navigation.popViewController(animated: true) === f.controller)
+        await waitUntil { driver.started }
+        XCTAssertTrue(driver.isInteractive)
+        driver.interaction.update(0.35)
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        XCTAssertEqual(f.wireframe.exported, 0)
+        XCTAssertNil(f.controller.presentedViewController)
+        if cancel { driver.interaction.cancel() } else { driver.interaction.finish() }
+        await waitUntil { driver.completed }
+        if cancel && failure {
+            try await closeFailure(f)
+            XCTAssertTrue(f.action.isEnabled)
+            f.exporter.fail = false
+            try activate(f.action, in: f.window)
+            await waitUntil { f.wireframe.exported == 1 }
+        } else if cancel {
+            await waitUntil { f.wireframe.exported == 1 }
+            XCTAssertEqual(f.navigation.viewControllers.count, 3)
+        } else {
+            XCTAssertEqual(f.wireframe.exported, 0)
+            XCTAssertEqual(f.navigation.viewControllers.count, 1)
+        }
+        capture(f.window, name: "json-export-interactive-\(cancel ? "cancel" : "finish")-\(failure ? "failure" : "success")")
+    }
+
+    private final class InteractivePopDriver: NSObject, UINavigationControllerDelegate, UIViewControllerAnimatedTransitioning {
+        let interaction = UIPercentDrivenInteractiveTransition()
+        private(set) var started = false
+        private(set) var isInteractive = false
+        private(set) var completed = false
+
+        func navigationController(_: UINavigationController, animationControllerFor operation: UINavigationController.Operation,
+            from _: UIViewController, to _: UIViewController) -> UIViewControllerAnimatedTransitioning? {
+            operation == .pop ? self : nil
+        }
+        func navigationController(_: UINavigationController, interactionControllerFor _: UIViewControllerAnimatedTransitioning) -> UIViewControllerInteractiveTransitioning? { interaction }
+        func transitionDuration(using _: UIViewControllerContextTransitioning?) -> TimeInterval { 0.5 }
+        func animateTransition(using context: UIViewControllerContextTransitioning) {
+            guard let from = context.view(forKey: .from), let to = context.view(forKey: .to) else {
+                XCTFail("Actual navigation transition views are required")
+                context.completeTransition(false)
+                return
+            }
+            context.containerView.insertSubview(to, belowSubview: from)
+            to.frame = context.containerView.bounds
+            isInteractive = context.isInteractive
+            started = true
+            UIView.animate(withDuration: 0.5, delay: 0, options: .curveLinear) {
+                from.transform = CGAffineTransform(translationX: context.containerView.bounds.width, y: 0)
+            } completion: { _ in
+                from.transform = .identity
+                if context.transitionWasCancelled { to.removeFromSuperview() }
+                context.completeTransition(!context.transitionWasCancelled)
+                self.completed = true
+            }
+        }
+    }
+
 }
