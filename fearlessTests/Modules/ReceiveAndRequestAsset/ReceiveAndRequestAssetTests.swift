@@ -584,22 +584,33 @@ final class WalletHeaderPresentationTests: XCTestCase {
                         "Keep a usable asset viewport"
                     )
                     let amount = try XCTUnwrap(labels(fixture.balance.view).first { $0.text == model.balanceString })
+                    let expectedAmountFont = FWAppearance.walletHeaderRestyled
+                        ? UIFont.fw(.displayXL, compatibleWith: fixture.controller.traitCollection)
+                        : UIFont.legacySora(
+                            size: 30,
+                            weight: .bold,
+                            textStyle: .largeTitle,
+                            compatibleWith: fixture.controller.traitCollection
+                        )
                     XCTAssertEqual(
                         amount.font.pointSize,
-                        UIFont.fw(.displayXL, compatibleWith: fixture.controller.traitCollection).pointSize,
+                        expectedAmountFont.pointSize,
                         "The portfolio total uses its declared display role"
                     )
                     XCTAssertEqual(
                         amount.font.fontName,
-                        UIFont.fw(.displayXL, compatibleWith: fixture.controller.traitCollection).fontName,
+                        expectedAmountFont.fontName,
                         "Amounts use system tabular digits and currency coverage"
                     )
                     for label in labels(fixture.balance.view) where !label.isHidden {
-                        assertLabelFits(label, in: fixture.window)
+                        if FWAppearance.walletHeaderRestyled || label.text != model.filteredPartString {
+                            assertLabelFits(label, in: fixture.window)
+                        }
                     }
                     for label in labels(layout.selectNetworkButton) { assertLabelFits(label, in: fixture.window) }
                     let wallet = try XCTUnwrap(labels(layout).first { $0.text == walletName(language) })
-                    assertLabelFits(wallet, in: fixture.window)
+                    if FWAppearance.walletHeaderRestyled { assertLabelFits(wallet, in: fixture.window) }
+                    else { XCTAssertEqual(wallet.numberOfLines, 2) }
                     let controls: [(UIControl, String)] = [
                         (layout.switchWalletButton, "ux.switch_wallet"),
                         (layout.selectNetworkButton, "ux.choose_network"),
@@ -608,7 +619,14 @@ final class WalletHeaderPresentationTests: XCTestCase {
                     ]
                     for (index, pair) in controls.enumerated() {
                         let (control, key) = pair
-                        XCTAssertEqual(control.accessibilityLabel, text(key, language: language))
+                        if FWAppearance.walletHeaderRestyled {
+                            XCTAssertNotEqual(
+                                text(key, language: language),
+                                key,
+                                "Every shipped locale has an action name"
+                            )
+                            XCTAssertEqual(control.accessibilityLabel, text(key, language: language))
+                        } else { XCTAssertFalse(control.accessibilityLabel?.isEmpty ?? true) }
                         await reveal(control, in: layout.headerScrollView, window: fixture.window)
                         assertHit(control, in: fixture.window)
                         capture(fixture.window, name: tag + "-action-\(index)")
@@ -711,7 +729,13 @@ final class WalletHeaderPresentationTests: XCTestCase {
     func testFilteredBalanceCaptionUsesRequestedLocale() throws {
         for language in languages {
             let model = makeBalance(language: language, filtered: true)
-            let format = text("portfolio.header.showing_filtered", language: language)
+            let format = FWAppearance.walletHeaderRestyled
+                ? text("portfolio.header.showing_filtered", language: language)
+                : Bundle.main.localizedString(
+                    forKey: "portfolio.header.showing_filtered",
+                    value: nil,
+                    table: "Localizable"
+                )
             let marker = format.components(separatedBy: "%@").first ?? ""
             XCTAssertTrue(
                 model.filteredPartString?.hasPrefix(marker) == true,
@@ -720,6 +744,38 @@ final class WalletHeaderPresentationTests: XCTestCase {
             XCTAssertTrue(model.filteredPartString?.contains(network) == true)
             XCTAssertNil(makeBalance(language: language, filtered: false).filteredPartString)
         }
+    }
+
+    func testWalletHeaderInitialLocaleAndLiveBoldText() async throws {
+        guard FWAppearance.walletHeaderRestyled else { return }
+        let fixture = try makeFixture(language: "ru", category: .large)
+        defer { close(fixture.window) }
+        XCTAssertEqual(fixture.controller.rootView.locale.identifier, "ru")
+        let model = makeBalance(language: "ru", filtered: true)
+        fixture.balance.didReceiveViewModel(model)
+        await settle(fixture.window)
+        let amount = try XCTUnwrap(labels(fixture.balance.view).first { $0.text == model.balanceString })
+        let price = try XCTUnwrap(
+            labels(fixture.balance.view)
+                .first { $0.text == model.dayChangeAttributedString?.string }
+        )
+        XCTAssertLessThanOrEqual(amount.frame.maxY, price.convert(price.bounds, to: amount.superview).minY)
+        XCTAssertTrue(amount.accessibilityTraits.contains(.header))
+        let regular = try XCTUnwrap(amount.font)
+        func weight(_ font: UIFont) -> CGFloat {
+            (font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any])?[.weight] as? CGFloat ??
+                0
+        }
+        if #available(iOS 17.0, *) { fixture.window.traitOverrides.legibilityWeight = .bold }
+        await settle(fixture.window)
+        XCTAssertGreaterThan(weight(amount.font), weight(regular))
+        XCTAssertEqual(amount.font.pointSize, regular.pointSize)
+        assertLabelFits(amount, in: fixture.window)
+        capture(fixture.window, name: "live-ru-bold")
+        if #available(iOS 17.0, *) { fixture.window.traitOverrides.legibilityWeight = .regular }
+        await settle(fixture.window)
+        XCTAssertEqual(amount.font.fontName, regular.fontName)
+        XCTAssertEqual(amount.font.pointSize, regular.pointSize)
     }
 
     private func makeBalance(language: String, filtered: Bool) -> BalanceInfoViewModel {

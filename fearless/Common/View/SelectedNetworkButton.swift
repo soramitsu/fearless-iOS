@@ -39,6 +39,11 @@ final class SelectedNetworkButton: UIControl {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// Opt-in typography for rebuilt owners; existing consumers retain their legacy role.
+    func applyTypography(_ font: UIFont) {
+        title.font = font
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         layer.cornerRadius = bounds.height / 2

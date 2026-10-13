@@ -34,6 +34,11 @@ final class CopyableLabelView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// Opt-in typography for rebuilt owners; existing consumers retain their legacy role.
+    func applyTypography(_ font: UIFont) {
+        label.font = font
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         layer.cornerRadius = frame.height / 2

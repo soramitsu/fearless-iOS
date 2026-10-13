@@ -1393,3 +1393,11 @@ pertence à rede certa";
 "recovery.startup_updating" = "Concluindo a atualização…";
 "recovery.startup_opening" = "Abrindo sua carteira…";
 "recovery.startup_keep_open" = "Mantenha o Fearless aberto.";
+
+"ux.switch_wallet" = "Mudar de carteira";
+
+"ux.choose_network" = "Escolher rede";
+
+"ux.search_assets" = "Pesquisar ativos";
+
+"ux.scan_qr" = "Ler código QR";
