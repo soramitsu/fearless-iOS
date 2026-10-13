@@ -1283,9 +1283,9 @@ pertence à rede certa";
 "recovery.restore_warning" = "Restaurar estes dados na próxima abertura? Os dados atuais também serão guardados. As chaves e o PIN não serão alterados. Feche e volte a abrir o Fearless após confirmar.";
 "recovery.restore_queued" = "Restauração agendada. Abra o seletor de aplicações, deslize o Fearless para cima para o fechar e abra-o novamente. A restauração ocorre antes de abrir a carteira.";
 
-"portfolio.zero_networks" = "Redes sem saldo: %d";
 "send.network.unavailable" = "Este token não está disponível em %@.";
 "send.confirm.test_tokens_no_value" = "Os tokens de teste não têm valor";
+"portfolio.zero_networks" = "Redes sem saldo: %d";
 
 "portfolio.lens.tokens" = "Tokens";
 "portfolio.lens.networks" = "Redes";
@@ -1343,3 +1343,7 @@ pertence à rede certa";
 
 "import.legacy_ton_phrase" = "Frase de recuperação TON antiga";
 "import.legacy_ton_phrase_placeholder" = "Introduza a sua frase de recuperação TON antiga";
+
+"recovery.startup_updating" = "A concluir a atualização…";
+"recovery.startup_opening" = "A abrir a carteira…";
+"recovery.startup_keep_open" = "Mantenha o Fearless aberto.";

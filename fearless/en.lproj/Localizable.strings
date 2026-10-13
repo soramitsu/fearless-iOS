@@ -1372,9 +1372,9 @@ belongs to the right network";
 "recovery.restore_warning" = "Restore this previous data on the next app launch? Your current data will also be retained. Your keys and PIN will not be changed. Close and reopen Fearless after confirming.";
 "recovery.restore_queued" = "Restore scheduled. Open the app switcher, swipe Fearless up to close it, then open Fearless again. The restore happens before your wallet opens.";
 
-"portfolio.zero_networks" = "Networks with no balance: %d";
 "send.network.unavailable" = "This token isn't available on %@.";
 "send.confirm.test_tokens_no_value" = "Test tokens have no value";
+"portfolio.zero_networks" = "Networks with no balance: %d";
 
 "portfolio.lens.tokens" = "Tokens";
 "portfolio.lens.networks" = "Networks";
@@ -1428,3 +1428,7 @@ belongs to the right network";
 
 "import.legacy_ton_phrase" = "Legacy TON recovery phrase";
 "import.legacy_ton_phrase_placeholder" = "Enter your native TON recovery phrase";
+
+"recovery.startup_updating" = "Finishing your update…";
+"recovery.startup_opening" = "Opening your wallet…";
+"recovery.startup_keep_open" = "Keep Fearless open.";

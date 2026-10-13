@@ -1367,9 +1367,9 @@ Euro cash";
 "recovery.restore_warning" = "Восстановить данные при следующем запуске? Текущие данные тоже будут сохранены. Ключи и PIN не изменятся. После подтверждения закройте и снова откройте Fearless.";
 "recovery.restore_queued" = "Восстановление запланировано. Откройте переключатель приложений, смахните Fearless вверх, чтобы закрыть его, затем откройте Fearless снова. Восстановление произойдёт до открытия кошелька.";
 
-"portfolio.zero_networks" = "Сетей без средств: %d";
 "send.network.unavailable" = "Этот токен недоступен в сети %@.";
 "send.confirm.test_tokens_no_value" = "Тестовые токены не имеют стоимости";
+"portfolio.zero_networks" = "Сетей без средств: %d";
 
 "portfolio.lens.tokens" = "Токены";
 "portfolio.lens.networks" = "Сети";
@@ -1423,3 +1423,7 @@ Euro cash";
 
 "import.legacy_ton_phrase" = "Фраза восстановления старого TON-кошелька";
 "import.legacy_ton_phrase_placeholder" = "Введите фразу восстановления TON-кошелька старого формата";
+
+"recovery.startup_updating" = "Завершаем обновление…";
+"recovery.startup_opening" = "Открываем кошелёк…";
+"recovery.startup_keep_open" = "Не закрывайте Fearless.";

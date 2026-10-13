@@ -2,6 +2,7 @@ import UIKit
 
 final class StartupRecoveryViewLayout: UIView {
     let stack = UIStackView()
+    private var boundActions: [StartupRecoveryViewModel.Action] = []
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -32,6 +33,18 @@ final class StartupRecoveryViewLayout: UIView {
     }
 
     func bind(model: StartupRecoveryViewModel, action: @escaping (StartupRecoveryViewModel.Action) -> Void) {
+        if boundActions == model.actions, stack.arrangedSubviews.count == model.actions.count + 2 {
+            let labels = stack.arrangedSubviews.compactMap { $0 as? UILabel }
+            labels[0].text = model.title
+            labels[1].text = model.message
+            let buttons = stack.arrangedSubviews.compactMap { $0 as? UIButton }
+            for (button, item) in zip(buttons, model.actions) {
+                button.configuration?.title = item.localizedTitle(locale: model.locale)
+            }
+            return
+        }
+        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        boundActions = model.actions
         for (text, style) in [(model.title, UIFont.TextStyle.title1), (model.message, .body)] {
             let label = UILabel()
             label.text = text
@@ -43,7 +56,7 @@ final class StartupRecoveryViewLayout: UIView {
         }
         for item in model.actions {
             var configuration = UIButton.Configuration.plain()
-            configuration.title = item.title
+            configuration.title = item.localizedTitle(locale: model.locale)
             configuration.titleAlignment = .center
             configuration.titleLineBreakMode = .byWordWrapping
             configuration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)

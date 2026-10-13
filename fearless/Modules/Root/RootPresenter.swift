@@ -106,6 +106,7 @@ final class RootPresenter {
     private var setupPurpose: SetupPurpose?
     private var setupStartedAt: TimeInterval?
     private var isShowingSlowMessage = false
+    private var presentationPhase: RootSetupPhase?
     private var consecutiveFailures: [String: Int] = [:]
 
     init(
@@ -269,7 +270,10 @@ final class RootPresenter {
     private func showSetupFailure(_ failure: RootSetupFailure) {
         let code = failure.incidentCode.rawValue
         consecutiveFailures[code, default: 0] += 1
-        let model = StartupRecoveryViewModel(failure: failure, consecutiveFailures: consecutiveFailures[code, default: 1])
+        let model = StartupRecoveryViewModel(
+            failure: failure,
+            consecutiveFailures: consecutiveFailures[code, default: 1]
+        )
         wireframe.showStartupRecovery(from: view, model: model) { [weak self] action in
             self?.recoverAfterFailure(action, phase: failure.phase)
         }
@@ -300,6 +304,7 @@ extension RootPresenter: RootPresenterProtocol {
             setupPurpose = .launch
             setupStartedAt = ProcessInfo.processInfo.systemUptime
             isShowingSlowMessage = false
+            presentationPhase = nil
             (view as? RootViewProtocol)?.didReceive(state: .plain)
         }
         interactor.setup(runMigrations: true)
@@ -311,6 +316,7 @@ extension RootPresenter: RootPresenterProtocol {
             setupPurpose = .reload
             setupStartedAt = ProcessInfo.processInfo.systemUptime
             isShowingSlowMessage = false
+            presentationPhase = nil
             (view as? RootViewProtocol)?.didReceive(state: .plain)
         }
         interactor.setup(runMigrations: false)
@@ -320,21 +326,26 @@ extension RootPresenter: RootPresenterProtocol {
 extension RootPresenter: RootInteractorOutputProtocol {
     func didUpdateSetup(_ state: RootSetupState) {
         switch state {
-        case .running:
-            if !isShowingSlowMessage {
+        case let .running(phase):
+            presentationPhase = phase
+            if FWAppearance.startupRecoveryRestyled {
+                refreshStartupGuidance()
+            } else if !isShowingSlowMessage {
                 (view as? RootViewProtocol)?.didReceive(state: .plain)
             }
         case let .slow(phase, elapsedTime):
+            presentationPhase = phase
             isShowingSlowMessage = true
             startupReadinessReporter.reportSlow(
                 phase: phase,
                 elapsedTime: elapsedTime
             )
-            (view as? RootViewProtocol)?.didReceive(
-                state: .updating(
-                    message: "Updating/opening your wallet—keep Fearless open."
-                )
-            )
+            if FWAppearance.startupRecoveryRestyled {
+                refreshStartupGuidance()
+            } else {
+                (view as? RootViewProtocol)?
+                    .didReceive(state: .updating(message: "Updating/opening your wallet—keep Fearless open."))
+            }
         case .ready:
             guard let setupPurpose else {
                 return
@@ -342,6 +353,7 @@ extension RootPresenter: RootInteractorOutputProtocol {
 
             self.setupPurpose = nil
             isShowingSlowMessage = false
+            presentationPhase = nil
             (view as? RootViewProtocol)?.didReceive(state: .plain)
 
             switch setupPurpose {
@@ -359,6 +371,7 @@ extension RootPresenter: RootInteractorOutputProtocol {
         setupPurpose = nil
         loadTask?.cancel()
         isShowingSlowMessage = false
+        presentationPhase = nil
         (view as? RootViewProtocol)?.didReceive(state: .plain)
         startupReadinessReporter.reportFailure(failure)
         showSetupFailure(failure)
@@ -366,7 +379,18 @@ extension RootPresenter: RootInteractorOutputProtocol {
 }
 
 extension RootPresenter: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        if FWAppearance.startupRecoveryRestyled { refreshStartupGuidance() }
+    }
+
+    private func refreshStartupGuidance() {
+        guard let phase = presentationPhase else { return }
+        let locale = localizationManager?.selectedLocalization ?? LocalizationManager.shared.selectedLocalization
+        let key = phase == .selectedWalletOpening ? "startup_opening" : "startup_updating"
+        let message = RecoveryText.string(key, locale: locale) + "\n\n" + RecoveryText
+            .string("startup_keep_open", locale: locale)
+        (view as? RootViewProtocol)?.didReceive(state: .updating(message: message))
+    }
 }
 
 private extension RootSetupRecoveryAction {
