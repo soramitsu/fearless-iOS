@@ -1,0 +1,349 @@
+{
+  "recordedAt": "2026-10-13T18:47:34.942679+00:00",
+  "status": "named raw-image omission concern resolved",
+  "sourceCommit": "ef1e364fb5299e0d0cc4a3b2e98d66bc22e3fdda",
+  "diagnosis": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/build/reports/ios-ux8/pin-render-probe-diagnosis-v1.json",
+  "diagnosisSha256": "e82f645e75859448de9f76ca9156e95e808204114e1ae6879f7e5fb4fb91ed6e",
+  "verifiedEvidencePins": 84,
+  "mismatches": [],
+  "independentMethod": "Read-only Pillow RGB decoding and all ten actual UIKit label rectangles; no image edits. Equal RGB bytes and strictly contained nonempty glyph ink verified independently.",
+  "images": [
+    {
+      "file": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/build/reports/ios-ux8/pin-render-probe-18-v2-attachments/35D67762-FEDE-4402-8312-9498D1C27922.png",
+      "sha256": "501ff082227851a5865ec58dfbc72ba31e3d4d448ac605c0b575c5dbf54f142a",
+      "glyphs": {
+        "0": {
+          "rgbSha256": "c52d49efa298ea031c9152bccb9f2ee03dc8f5309ab54dc28bc8a863467ba283",
+          "whitePixels": 4431,
+          "inkBounds": [
+            8,
+            43,
+            98,
+            170
+          ],
+          "box": [
+            426,
+            1219,
+            534,
+            1431
+          ]
+        },
+        "1": {
+          "rgbSha256": "3427e40a1964a19571381640f621a8ef7e6c676c7b80544f437a225c910f3c84",
+          "whitePixels": 2400,
+          "inkBounds": [
+            22,
+            45,
+            71,
+            168
+          ],
+          "box": [
+            126,
+            319,
+            234,
+            531
+          ]
+        },
+        "2": {
+          "rgbSha256": "55d1dd27f27c2110af2306d265e98a7edce068a774983b49e2933590bd4b6d36",
+          "whitePixels": 3823,
+          "inkBounds": [
+            14,
+            43,
+            95,
+            168
+          ],
+          "box": [
+            426,
+            319,
+            534,
+            531
+          ]
+        },
+        "3": {
+          "rgbSha256": "96c01dfe6efb91c2bdee60cd20173ed790e9b210449418a4d0e5cabd43b21b53",
+          "whitePixels": 3988,
+          "inkBounds": [
+            10,
+            43,
+            95,
+            170
+          ],
+          "box": [
+            726,
+            319,
+            834,
+            531
+          ]
+        },
+        "4": {
+          "rgbSha256": "fb2f9f9ac82dd70d234cf741af2f7a707644ced61a7df5ce0a8c9be4a0390ed8",
+          "whitePixels": 4046,
+          "inkBounds": [
+            7,
+            45,
+            101,
+            168
+          ],
+          "box": [
+            126,
+            619,
+            234,
+            831
+          ]
+        },
+        "5": {
+          "rgbSha256": "cb551dfff3cfc5e81e074235e93c96bc798afd3780e6f3d4ed420fb12b8ef3e1",
+          "whitePixels": 4357,
+          "inkBounds": [
+            12,
+            45,
+            99,
+            170
+          ],
+          "box": [
+            426,
+            619,
+            534,
+            831
+          ]
+        },
+        "6": {
+          "rgbSha256": "46f52a17a1944047dd38112bb24bc3b03724e81501573e400c702efa43609e47",
+          "whitePixels": 4921,
+          "inkBounds": [
+            8,
+            43,
+            96,
+            170
+          ],
+          "box": [
+            726,
+            619,
+            834,
+            831
+          ]
+        },
+        "7": {
+          "rgbSha256": "fa5b1e2271e15366df35a7958239bb2f6cdf3fc70e826055b2b1ded93bb66c14",
+          "whitePixels": 2795,
+          "inkBounds": [
+            11,
+            45,
+            94,
+            168
+          ],
+          "box": [
+            126,
+            919,
+            234,
+            1131
+          ]
+        },
+        "8": {
+          "rgbSha256": "56d65214dcb6f20c9b7d92a92a6804d3b68d8827ae712cf056f58f3182e964c9",
+          "whitePixels": 5109,
+          "inkBounds": [
+            8,
+            43,
+            98,
+            170
+          ],
+          "box": [
+            426,
+            919,
+            534,
+            1131
+          ]
+        },
+        "9": {
+          "rgbSha256": "30722f0602dbf9934ddb236ce9f43e53202192eaa9d4ce35aa690199dfc7a0a6",
+          "whitePixels": 4921,
+          "inkBounds": [
+            10,
+            43,
+            98,
+            170
+          ],
+          "box": [
+            726,
+            919,
+            834,
+            1131
+          ]
+        }
+      }
+    },
+    {
+      "file": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio/build/reports/ios-ux8/profile-auth-final-18-v1-attachments/F334E869-28E2-44E8-B756-3E984E49C049.png",
+      "sha256": "6276faf859ee83d2dd1900e14ddff547c0b73437df74c18d1e50158791d0c295",
+      "glyphs": {
+        "0": {
+          "rgbSha256": "c52d49efa298ea031c9152bccb9f2ee03dc8f5309ab54dc28bc8a863467ba283",
+          "whitePixels": 4431,
+          "inkBounds": [
+            8,
+            43,
+            98,
+            170
+          ],
+          "box": [
+            426,
+            1219,
+            534,
+            1431
+          ]
+        },
+        "1": {
+          "rgbSha256": "3427e40a1964a19571381640f621a8ef7e6c676c7b80544f437a225c910f3c84",
+          "whitePixels": 2400,
+          "inkBounds": [
+            22,
+            45,
+            71,
+            168
+          ],
+          "box": [
+            126,
+            319,
+            234,
+            531
+          ]
+        },
+        "2": {
+          "rgbSha256": "55d1dd27f27c2110af2306d265e98a7edce068a774983b49e2933590bd4b6d36",
+          "whitePixels": 3823,
+          "inkBounds": [
+            14,
+            43,
+            95,
+            168
+          ],
+          "box": [
+            426,
+            319,
+            534,
+            531
+          ]
+        },
+        "3": {
+          "rgbSha256": "96c01dfe6efb91c2bdee60cd20173ed790e9b210449418a4d0e5cabd43b21b53",
+          "whitePixels": 3988,
+          "inkBounds": [
+            10,
+            43,
+            95,
+            170
+          ],
+          "box": [
+            726,
+            319,
+            834,
+            531
+          ]
+        },
+        "4": {
+          "rgbSha256": "fb2f9f9ac82dd70d234cf741af2f7a707644ced61a7df5ce0a8c9be4a0390ed8",
+          "whitePixels": 4046,
+          "inkBounds": [
+            7,
+            45,
+            101,
+            168
+          ],
+          "box": [
+            126,
+            619,
+            234,
+            831
+          ]
+        },
+        "5": {
+          "rgbSha256": "cb551dfff3cfc5e81e074235e93c96bc798afd3780e6f3d4ed420fb12b8ef3e1",
+          "whitePixels": 4357,
+          "inkBounds": [
+            12,
+            45,
+            99,
+            170
+          ],
+          "box": [
+            426,
+            619,
+            534,
+            831
+          ]
+        },
+        "6": {
+          "rgbSha256": "46f52a17a1944047dd38112bb24bc3b03724e81501573e400c702efa43609e47",
+          "whitePixels": 4921,
+          "inkBounds": [
+            8,
+            43,
+            96,
+            170
+          ],
+          "box": [
+            726,
+            619,
+            834,
+            831
+          ]
+        },
+        "7": {
+          "rgbSha256": "fa5b1e2271e15366df35a7958239bb2f6cdf3fc70e826055b2b1ded93bb66c14",
+          "whitePixels": 2795,
+          "inkBounds": [
+            11,
+            45,
+            94,
+            168
+          ],
+          "box": [
+            126,
+            919,
+            234,
+            1131
+          ]
+        },
+        "8": {
+          "rgbSha256": "56d65214dcb6f20c9b7d92a92a6804d3b68d8827ae712cf056f58f3182e964c9",
+          "whitePixels": 5109,
+          "inkBounds": [
+            8,
+            43,
+            98,
+            170
+          ],
+          "box": [
+            426,
+            919,
+            534,
+            1131
+          ]
+        },
+        "9": {
+          "rgbSha256": "30722f0602dbf9934ddb236ce9f43e53202192eaa9d4ce35aa690199dfc7a0a6",
+          "whitePixels": 4921,
+          "inkBounds": [
+            10,
+            43,
+            98,
+            170
+          ],
+          "box": [
+            726,
+            919,
+            834,
+            1131
+          ]
+        }
+      }
+    }
+  ],
+  "conclusion": "The Chinese18 screenshot contains all ten complete numeral glyphs, byte-identical in their label rectangles to the settled Russian18 probe. Apparent omissions in the tool preview are not omissions in stored pixels. This supersedes the named unresolved observation in the earlier integration review; no app source change is warranted.",
+  "limits": [
+    "This supplemental result resolves the named raw-image concern only; it does not add physical-device, OS-biometric, VoiceOver or broader PIN visual qualification.",
+    "Frozen Profile candidate and its visual caveat are unchanged. This later diagnosis supersedes that specific unresolved capture observation through separate evidence."
+  ]
+}
