@@ -54,12 +54,14 @@ final class AssetManagementTableCell: UITableViewCell {
     let assetTextsContainer = UIFactory.default.createVerticalStackView()
     let balanceTextsContainer = UIFactory.default.createVerticalStackView()
     private var skeletonView: SkrullableView?
+    private var loadingTargetFrames: [CGRect] = []
 
     private var viewModel: AssetManagementTableCellViewModel?
     private var bindingId = UUID()
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        if FWAppearance.assetManagementRestyled { stopLoadingIfNeeded() }
         bindingId = UUID()
         preferenceLabel.text = nil
         accessibilityLabel = nil
@@ -76,6 +78,11 @@ final class AssetManagementTableCell: UITableViewCell {
         selectionStyle = .none
         setupLayout()
         updateTextLayout()
+        if #available(iOS 17.0, *) {
+            registerForTraitChanges([UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self]) {
+                (cell: AssetManagementTableCell, _: UITraitCollection) in cell.updateTextLayout()
+            }
+        }
     }
 
     @available(*, unavailable)
@@ -85,7 +92,15 @@ final class AssetManagementTableCell: UITableViewCell {
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17.0, *) { return }
         updateTextLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if FWAppearance.assetManagementRestyled, viewModel?.isLoadingBalance == true {
+            updateLoadingSkeleton()
+        }
     }
 
     private func updateTextLayout() {
@@ -93,6 +108,38 @@ final class AssetManagementTableCell: UITableViewCell {
         textContainer.axis = stacked ? .vertical : .horizontal
         balanceLabel.textAlignment = stacked ? .left : .right
         fiatBalanceLabel.textAlignment = stacked ? .left : .right
+        guard FWAppearance.assetManagementRestyled else { return }
+        symbolLabel.font = .fw(.titleS, compatibleWith: traitCollection)
+        chainNameLabel.font = .fw(.bodyS, compatibleWith: traitCollection)
+        preferenceLabel.font = .fw(.bodyS, compatibleWith: traitCollection)
+        balanceLabel.font = .fw(.numberL, compatibleWith: traitCollection)
+        fiatBalanceLabel.font = .fw(.numberM, compatibleWith: traitCollection)
+        iconImageView.snp.remakeConstraints { make in
+            make.leading.equalToSuperview().offset(UIConstants.bigOffset)
+            make.size.equalTo(32)
+            if stacked { make.top.equalToSuperview().inset(12) }
+            else { make.centerY.equalToSuperview() }
+        }
+        textContainer.snp.remakeConstraints { make in
+            make.height.greaterThanOrEqualTo(39)
+            if stacked {
+                make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
+                make.top.equalTo(iconImageView.snp.bottom).offset(12)
+                make.bottom.equalToSuperview().inset(12)
+            } else {
+                make.leading.equalTo(iconImageView.snp.trailing).offset(12)
+                make.top.bottom.equalToSuperview().inset(8)
+            }
+        }
+        switchView.snp.remakeConstraints { make in
+            make.trailing.equalToSuperview().inset(UIConstants.bigOffset)
+            if stacked { make.centerY.equalTo(iconImageView) }
+            else {
+                make.leading.equalTo(textContainer.snp.trailing).offset(12)
+                make.centerY.equalToSuperview()
+            }
+        }
+        setNeedsLayout()
     }
 
     func bind(viewModel: AssetManagementTableCellViewModel) {
@@ -126,11 +173,18 @@ final class AssetManagementTableCell: UITableViewCell {
         fiatBalanceLabel.text = viewModel.balance.price
         switchView.isOn = !viewModel.hidden
 
+        updateTextLayout()
         applyStyle(isOn: !viewModel.hidden, hasGroup: viewModel.hasGroup)
         viewModel.isLoadingBalance ? startLoadingIfNeeded() : stopLoadingIfNeeded()
     }
 
     private func startLoadingIfNeeded() {
+        if FWAppearance.assetManagementRestyled {
+            balanceLabel.alpha = 0
+            fiatBalanceLabel.alpha = 0
+            setNeedsLayout()
+            return
+        }
         guard skeletonView == nil else {
             return
         }
@@ -142,6 +196,7 @@ final class AssetManagementTableCell: UITableViewCell {
     }
 
     private func stopLoadingIfNeeded() {
+        loadingTargetFrames = []
         balanceLabel.alpha = 1.0
         fiatBalanceLabel.alpha = 1.0
 
@@ -152,6 +207,43 @@ final class AssetManagementTableCell: UITableViewCell {
         skeletonView?.stopSkrulling()
         skeletonView?.removeFromSuperview()
         skeletonView = nil
+    }
+
+    private func updateLoadingSkeleton() {
+        contentView.layoutIfNeeded()
+        textContainer.layoutIfNeeded()
+        balanceTextsContainer.layoutIfNeeded()
+        let size = contentView.bounds.size
+        guard size.width > 0, size.height > 0 else { return }
+        let labels = [balanceLabel, fiatBalanceLabel]
+        let frames = labels.map { $0.convert($0.bounds, to: contentView) }
+        guard skeletonView?.bounds.size != size || frames != loadingTargetFrames else { return }
+        skeletonView?.stopSkrulling()
+        skeletonView?.removeFromSuperview()
+        let stacked = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        let preferred = [CGSize(width: 72, height: 14), CGSize(width: 52, height: 10)]
+        let rows = zip(frames, preferred).map { frame, preferredSize -> Skeletonable in
+            let bar = CGSize(
+                width: min(preferredSize.width, size.width),
+                height: min(preferredSize.height, size.height)
+            )
+            let x = stacked ? frame.minX : frame.maxX - bar.width
+            let position = CGPoint(
+                x: max(0, min(x, size.width - bar.width)),
+                y: max(bar.height / 2, min(frame.midY, size.height - bar.height / 2))
+            )
+            return SingleSkeleton.createRow(spaceSize: size, position: position, size: bar)
+        }
+        let skeleton = Skrull(size: size, decorations: [], skeletons: rows)
+            .fillSkeletonStart(R.color.colorSkeletonStart()!)
+            .fillSkeletonEnd(color: R.color.colorSkeletonEnd()!)
+            .build()
+        skeleton.frame = CGRect(origin: .zero, size: size)
+        skeleton.isUserInteractionEnabled = false
+        contentView.addSubview(skeleton)
+        skeletonView = skeleton
+        loadingTargetFrames = frames
+        skeleton.startSkrulling()
     }
 
     private func setupSkeleton() {
