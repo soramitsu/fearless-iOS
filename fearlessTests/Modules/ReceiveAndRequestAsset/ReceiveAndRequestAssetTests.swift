@@ -998,8 +998,6 @@ private final class WalletHeaderRecordingOutput: WalletMainContainerViewOutput {
     func didTapAccountScore() { actions.append("score") }
 }
 
-
-
 @MainActor
 final class ReceivePresentationTests: XCTestCase {
     private let languages = ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"]
@@ -1693,7 +1691,26 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
         XCTAssertTrue(info.amount == nil || info.amount == "")
         XCTAssertEqual(info.assetId, "fixture-xor")
         XCTAssertEqual(info.address, f.view.models.last?.address)
+        guard case let .qrInfo(.sora(legacyInfo)) = try QRServiceDefault().extractQrCode(from: image) else {
+            return XCTFail("New no-amount QR must remain readable by the installed six-field decoder")
+        }
+        XCTAssertEqual(legacyInfo.amount, "")
+        XCTAssertEqual(legacyInfo.address, info.address)
+        XCTAssertEqual(legacyInfo.assetId, info.assetId)
         f.presenter.close()
+    }
+
+    func testLegacyFiveFieldReceiveImageRemainsReadable() async throws {
+        let legacy = SoraQRInfo(prefix: "substrate", address: "public-legacy-address", rawPublicKey: Data(repeating: 0x22, count: 32), username: "Public legacy wallet", assetId: "fixture-xor", amount: nil)
+        let image = try await QRServiceDefault().generate(with: .addressInfo(legacy), qrSize: CGSize(width: 240, height: 240))
+        guard case let .qrInfo(.sora(info)) = try WalletQRService().extractQrCode(from: image) else {
+            return XCTFail("Previously saved five-field Receive QR must remain readable")
+        }
+        XCTAssertNil(info.amount)
+        XCTAssertEqual(info.username, legacy.username)
+        XCTAssertEqual(info.assetId, legacy.assetId)
+        XCTAssertEqual(info.address, legacy.address)
+        XCTAssertEqual(info.rawPublicKey, legacy.rawPublicKey)
     }
 
     func testBokoloRequestPayloadUsesItsRoundedAmount() async throws {
@@ -1716,6 +1733,14 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
         }
         XCTAssertEqual(info.assetId, BokoloConstants.bokoloCashAssetCurrencyId)
         XCTAssertEqual(info.amount, "12.35")
+        let service = WalletQRService()
+        let image = try await service.generate(with: .addressInfo(info), qrSize: CGSize(width: 240, height: 240))
+        guard case let .qrInfo(.sora(decoded)) = try service.extractQrCode(from: image) else {
+            return XCTFail("Actual rounded Bokolo Request QR must decode")
+        }
+        XCTAssertEqual(decoded.amount, "12.35")
+        XCTAssertEqual(decoded.assetId, info.assetId)
+        XCTAssertEqual(decoded.address, info.address)
         try f.qr.finish(2, result: .success(UIImage()))
         f.presenter.close()
     }
@@ -1728,6 +1753,12 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
         f.view.onImage = { _ in initial.fulfill() }
         f.presenter.didLoad(view: f.view)
         await fulfillment(of: [initial], timeout: 3)
+        guard case let .qrInfo(.sora(initialInfo)) = try service.extractQrCode(from: XCTUnwrap(f.view.currentImage)) else {
+            return XCTFail("Named Receive QR without an amount must decode")
+        }
+        XCTAssertEqual(initialInfo.username, name)
+        XCTAssertNil(initialInfo.amount)
+        XCTAssertEqual(initialInfo.assetId, "fixture-xor")
         let request = expectation(description: "named Request QR generated")
         f.view.onImage = { _ in request.fulfill() }
         f.presenter.updateAmount(7)
@@ -1743,35 +1774,37 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
     }
 
     func testMaxBalanceUpdateInvalidatesAndRegeneratesRequestedAmount() async throws {
-        let f = try fixture()
-        let initial = expectation(description: "initial QR requested")
-        let maxRequested = expectation(description: "initial Max QR requested")
-        let updated = expectation(description: "new balance Max QR requested")
-        f.qr.started = { index in [initial, maxRequested, updated][index].fulfill() }
-        f.presenter.didLoad(view: f.view)
-        await fulfillment(of: [initial], timeout: 2)
-        try f.qr.finish(0, result: .success(UIImage()))
-        f.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt("10000000000000000000"))), for: f.asset)
-        f.presenter.selectAmountPercentage(1)
-        await fulfillment(of: [maxRequested], timeout: 2)
-        let old = UIImage()
-        let delivered = expectation(description: "initial Max QR delivered")
-        f.view.onImage = { _ in delivered.fulfill() }
-        try f.qr.finish(1, result: .success(old))
-        await fulfillment(of: [delivered], timeout: 2)
-        f.view.onImage = nil
-        f.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt("20000000000000000000"))), for: f.asset)
-        XCTAssertEqual(f.view.input?.decimalAmount, 20)
-        XCTAssertNil(f.view.currentImage, "Changed Max amount must invalidate previous QR immediately")
-        f.presenter.share(qrImage: old)
-        XCTAssertTrue(f.router.shares.isEmpty)
-        await fulfillment(of: [updated], timeout: 2)
-        guard case let .addressInfo(info) = try f.qr.request(2) else {
-            return XCTFail("Updated Max must produce an amount payload")
+        for rate in [Decimal(0.5), Decimal(1)] {
+            let f = try fixture()
+            let initial = expectation(description: "initial QR requested")
+            let maxRequested = expectation(description: "initial Max QR requested")
+            let updated = expectation(description: "new balance Max QR requested")
+            f.qr.started = { index in [initial, maxRequested, updated][index].fulfill() }
+            f.presenter.didLoad(view: f.view)
+            await fulfillment(of: [initial], timeout: 2)
+            try f.qr.finish(0, result: .success(UIImage()))
+            f.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt("10000000000000000000"))), for: f.asset)
+            f.presenter.selectAmountPercentage(rate)
+            await fulfillment(of: [maxRequested], timeout: 2)
+            let old = UIImage()
+            let delivered = expectation(description: "initial Max QR delivered")
+            f.view.onImage = { _ in delivered.fulfill() }
+            try f.qr.finish(1, result: .success(old))
+            await fulfillment(of: [delivered], timeout: 2)
+            f.view.onImage = nil
+            f.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt("20000000000000000000"))), for: f.asset)
+            XCTAssertEqual(f.view.input?.decimalAmount, 20 * rate)
+            XCTAssertNil(f.view.currentImage, "Changed Max amount must invalidate previous QR immediately")
+            f.presenter.share(qrImage: old)
+            XCTAssertTrue(f.router.shares.isEmpty)
+            await fulfillment(of: [updated], timeout: 2)
+            guard case let .addressInfo(info) = try f.qr.request(2) else {
+                return XCTFail("Updated Max must produce an amount payload")
+            }
+            XCTAssertEqual(info.amount, rate == 1 ? "20" : "10")
+            try f.qr.finish(2, result: .success(UIImage()))
+            f.presenter.close()
         }
-        XCTAssertEqual(info.amount, "20")
-        try f.qr.finish(2, result: .success(UIImage()))
-        f.presenter.close()
     }
 
     func testRawCameraPayloadReachesTheWalletQRDecoder() throws {
@@ -1856,11 +1889,13 @@ private final class ReceiveControlledQRService: QRService {
             started?(index)
         }
     }
+
     func request(_ index: Int) throws -> QRType {
         lock.lock(); defer { lock.unlock() }
         guard let request = requests[index] else { throw ReceiveQRFixtureError.missingRequest }
         return request
     }
+
     func finish(_ index: Int, result: Result<UIImage, Error>) throws {
         lock.lock()
         let continuation = pending.removeValue(forKey: index)
@@ -1894,6 +1929,7 @@ private final class ReceiveQRRouterSpy: ReceiveAndRequestAssetRouterInput {
     func present(error: Error, from _: ControllerBackedProtocol?, locale _: Locale?) -> Bool {
         errors.append(error); onError?(error); return true
     }
+
     func dismiss(view _: ControllerBackedProtocol?) { dismissCount += 1 }
     func showSelectAsset(from _: ControllerBackedProtocol?, wallet _: MetaAccountModel, selectedAssetId _: AssetModel.Id?, chainAssets _: [ChainAsset]?, output _: SelectAssetModuleOutput) {}
 }
