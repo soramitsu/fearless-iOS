@@ -113,6 +113,8 @@ extension ReceiveAndRequestAssetViewController: ReceiveAndRequestAssetViewInput 
         if let amountViewModel = amountInputViewModel {
             amountViewModel.observable.add(observer: self)
             rootView.amountView.inputFieldText = amountViewModel.displayAmount
+        } else {
+            rootView.amountView.inputFieldText = nil
         }
     }
 }
@@ -123,6 +125,13 @@ extension ReceiveAndRequestAssetViewController: Localizable {
     func applyLocalization() {
         guard isViewLoaded else { return }
         rootView.locale = selectedLocale
+        if FWAppearance.receivePresentationRestyled,
+           let accessory = rootView.amountView.textField.inputAccessoryView as? AmountInputAccessoryView {
+            accessory.items?.first { $0.action == #selector(AmountInputAccessoryView.actionSelect100) }?.title =
+                R.string.localizable.commonMax(preferredLanguages: selectedLocale.rLanguages).uppercased()
+            accessory.items?.first { $0.action == #selector(AmountInputAccessoryView.actionSelectDone) }?.title =
+                R.string.localizable.commonDone(preferredLanguages: selectedLocale.rLanguages)
+        }
     }
 }
 
@@ -169,8 +178,10 @@ extension ReceiveAndRequestAssetViewController: KeyboardViewAdoptable {
     func updateWhileKeyboardFrameChanging(_ frame: CGRect) {
         guard FWAppearance.receivePresentationRestyled else { return }
         let localFrame = view.convert(frame, from: nil)
+        let scale = max(1, view.window?.screen.scale ?? traitCollection.displayScale)
         let overlap = frame.isEmpty ? 0 : max(0, view.bounds.maxY - localFrame.minY - view.safeAreaInsets.bottom)
-        rootView.keyboardAdoptableConstraint?.update(inset: overlap)
+        // Keep the visible scroll boundary above a keyboard edge between physical pixels.
+        rootView.keyboardAdoptableConstraint?.update(inset: ceil(overlap * scale) / scale)
         view.layoutIfNeeded()
         let field = rootView.amountView.textField
         if !frame.isEmpty, field.isFirstResponder {
