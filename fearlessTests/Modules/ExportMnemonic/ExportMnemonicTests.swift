@@ -6,6 +6,7 @@ import RobinHood
 import Cuckoo
 import IrohaCrypto
 import UIKit
+import struct SSFModels.ChainAccountModel
 
 class ExportMnemonicTests: XCTestCase {
     func testMnemonicCreationProvisionsBitcoinMainnetAccount() throws {
@@ -206,7 +207,7 @@ class ExportMnemonicTests: XCTestCase {
             }
         }
         
-        let chain = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 0)
+        let chain = ChainAccountRecordsFixture.chain(id: "ethereum-export", ethereumBased: true)
         let ethereumPublicKey = try XCTUnwrap(givenAccount.ethereumPublicKey)
         let ethereumAddress = try XCTUnwrap(givenAccount.ethereumAddress)
         let accountResponse = fearless.ChainAccountResponse(
@@ -756,5 +757,528 @@ final class ExportGenericPresentationTests: XCTestCase {
         metrics.name = "export-generic-metrics-" + name
         metrics.lifetime = .keepAlways
         add(metrics)
+    }
+}
+
+
+/// Public deterministic fixtures exercise the released creation and export paths.
+final class MnemonicExportOwnershipTests: XCTestCase {
+    private let phrase = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+    private let otherPhrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+
+    func testHealthyStoredPhraseRecreatesDisplayedAccount() throws {
+        let keys = InMemoryKeychain()
+        let wallet = try makeWallet(keys)
+        let info = try substrateInfo(wallet)
+        let output = record(wallet: wallet, accounts: [info], keys: keys)
+        XCTAssertEqual(output.models.count, 1)
+        XCTAssertTrue(output.errors.isEmpty)
+        XCTAssertEqual(output.models.first?.mnemonic.toString(), phrase)
+    }
+
+    func testReplacedEntropyIsRejectedBeforePhraseIsShown() throws {
+        let keys = InMemoryKeychain()
+        let wallet = try makeWallet(keys)
+        try keys.saveKey(IRMnemonicCreator().mnemonic(fromList: otherPhrase).entropy(),
+                         with: KeystoreTagV2.entropyTagForMetaId(wallet.metaId))
+        let output = record(wallet: wallet, accounts: [try substrateInfo(wallet)], keys: keys)
+        XCTAssertTrue(output.models.isEmpty, "The phrase for a different key must never be displayed")
+        XCTAssertEqual(output.errors.count, 1)
+    }
+
+    func testReplacedDerivationPathIsRejectedBeforePhraseIsShown() throws {
+        let keys = InMemoryKeychain()
+        let wallet = try makeWallet(keys)
+        try keys.saveKey(Data("//Other".utf8),
+                         with: KeystoreTagV2.substrateDerivationTagForMetaId(wallet.metaId))
+        let output = record(wallet: wallet, accounts: [try substrateInfo(wallet)], keys: keys)
+        XCTAssertTrue(output.models.isEmpty, "Correct words with the wrong path restore a different account")
+        XCTAssertEqual(output.errors.count, 1)
+    }
+
+    func testGeneratedDedicatedAccountsUseVerifiedWalletRoot() throws {
+        let keys = InMemoryKeychain()
+        let wallet = try makeWallet(keys)
+        let chains = [UniversalWalletRegistry.bitcoinMainnetChainModel, UniversalWalletRegistry.tairaChainModel]
+        let accounts = try chains.map { chain in
+            ChainAccountInfo(chain: chain, account: try XCTUnwrap(wallet.fetch(for: chain.accountRequest())))
+        }
+        let output = record(wallet: wallet, accounts: accounts, keys: keys)
+        XCTAssertEqual(output.models.count, 2, "Generated dedicated accounts share the verified wallet root")
+        XCTAssertTrue(output.errors.isEmpty)
+    }
+
+    func testSingleCustomAccountUsesResolvedAccountTag() throws {
+        let keys = InMemoryKeychain()
+        let original = try makeWallet(keys)
+        let imported = MetaAccountOperationFactory(keystore: keys).importChainAccountOperation(
+            request: ChainAccountImportMnemonicRequest(
+                mnemonic: try IRMnemonicCreator().mnemonic(fromList: otherPhrase), username: original.name,
+                derivationPath: "//Custom", cryptoType: .sr25519, isEthereum: false, meta: original,
+                chainId: "mnemonic-source-chain"
+            )
+        )
+        OperationQueue().addOperations([imported], waitUntilFinished: true)
+        let wallet = try imported.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let chain = ChainAccountRecordsFixture.chain(id: "mnemonic-display-chain")
+        let custom = try XCTUnwrap(wallet.chainAccounts.first { $0.chainId == "mnemonic-source-chain" })
+        let address = try custom.accountId.toAddress(using: .substrate(chain.addressPrefix))
+        let output = MnemonicOwnershipOutput(expectation: expectation(description: "single result"))
+        let interactor = makeInteractor(keys, output: output)
+        interactor.fetchExportDataForAddress(address, chain: chain, wallet: wallet)
+        wait(for: [output.expectation], timeout: 10)
+        XCTAssertEqual(output.models.count, 1)
+        XCTAssertEqual(output.models.first?.mnemonic.toString(), otherPhrase)
+        XCTAssertEqual(output.models.first?.derivationPath, "//Custom")
+        XCTAssertTrue(output.errors.isEmpty)
+    }
+
+    func testWholeWalletProofRequiresEveryVerifiedIdentityAndExactPhrase() throws {
+        let keys = InMemoryKeychain()
+        let wallet = try makeWallet(keys)
+        let reader = VerifiedMnemonicExportReader(keystore: keys)
+        let exports = try fullAccounts(wallet).map { try reader.fetch(wallet: wallet, info: $0) }
+        let proof = try XCTUnwrap(reader.backupProof(wallet: wallet, exports: exports))
+        XCTAssertTrue(proof.covers(exports[0].mnemonic, wallet: wallet))
+        XCTAssertFalse(proof.covers(try IRMnemonicCreator().mnemonic(fromList: otherPhrase), wallet: wallet))
+        XCTAssertFalse(proof.covers(exports[0].mnemonic, wallet: wallet.replacingIsBackuped(true)))
+        for index in exports.indices {
+            XCTAssertNil(reader.backupProof(wallet: wallet, exports: exports.enumerated().filter { $0.offset != index }.map(\.element)))
+        }
+        XCTAssertNil(reader.backupProof(wallet: wallet, exports: [exports[0], exports[0], exports[0], exports[0]]))
+    }
+
+    func testSubstrateAlgorithmsAndEthereumRoundTripOriginalKeys() throws {
+        for crypto: CryptoType in [.sr25519, .ed25519, .ecdsa] {
+            let keys = InMemoryKeychain()
+            let wallet = try makeWallet(keys, crypto: crypto)
+            let output = record(wallet: wallet, accounts: try fullAccounts(wallet), keys: keys)
+            XCTAssertEqual(output.models.count, 4)
+            XCTAssertTrue(output.models.allSatisfy { $0.backupProof != nil })
+            let request = MetaAccountImportMnemonicRequest(
+                mnemonic: try XCTUnwrap(output.models.first?.mnemonic), username: "Restored public fixture",
+                substrateDerivationPath: "//Fixture", ethereumDerivationPath: DerivationPathConstants.defaultEthereum,
+                cryptoType: crypto, defaultChainId: nil
+            )
+            let operation = MetaAccountOperationFactory(keystore: InMemoryKeychain()).newMetaAccountOperation(request: request, isBackuped: false)
+            OperationQueue().addOperations([operation], waitUntilFinished: true)
+            let restored = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+            XCTAssertEqual(restored.substratePublicKey, wallet.substratePublicKey)
+            XCTAssertEqual(restored.substrateAccountId, wallet.substrateAccountId)
+            XCTAssertEqual(restored.ethereumAddress, wallet.ethereumAddress)
+            XCTAssertEqual(restored.ethereumPublicKey, wallet.ethereumPublicKey)
+            XCTAssertEqual(restored.chainAccounts, wallet.chainAccounts)
+        }
+    }
+
+    func testMissingEthereumPathLeavesVerifiedRecoveryMaterialWithoutWalletProof() throws {
+        let keys = InMemoryKeychain()
+        let wallet = try makeWallet(keys)
+        try keys.deleteKey(for: KeystoreTagV2.ethereumDerivationTagForMetaId(wallet.metaId))
+        let output = record(wallet: wallet, accounts: try fullAccounts(wallet), keys: keys)
+        XCTAssertEqual(output.models.count, 3)
+        XCTAssertEqual(output.notShown.count, 1)
+        XCTAssertTrue(output.models.allSatisfy { $0.backupProof == nil })
+        XCTAssertEqual(output.notShown.first?.chain.chainId, "mnemonic-ethereum")
+    }
+
+    func testMalformedPathBytesCannotBeTreatedAsAnEmptyPath() throws {
+        let keys = InMemoryKeychain()
+        let wallet = try makeWallet(keys)
+        try keys.saveKey(Data([0xff, 0xff]), with: KeystoreTagV2.substrateDerivationTagForMetaId(wallet.metaId))
+        XCTAssertThrowsError(try VerifiedMnemonicExportReader(keystore: keys).fetch(wallet: wallet, info: substrateInfo(wallet)))
+    }
+
+    func testVerifiedCustomPhraseDoesNotStandForOtherWalletAccounts() throws {
+        let keys = InMemoryKeychain()
+        let original = try makeWallet(keys)
+        let operation = MetaAccountOperationFactory(keystore: keys).importChainAccountOperation(request: ChainAccountImportMnemonicRequest(
+            mnemonic: try IRMnemonicCreator().mnemonic(fromList: otherPhrase), username: original.name,
+            derivationPath: "//Custom", cryptoType: .sr25519, isEthereum: false, meta: original, chainId: "mnemonic-custom"
+        ))
+        OperationQueue().addOperations([operation], waitUntilFinished: true)
+        let wallet = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let customChain = ChainAccountRecordsFixture.chain(id: "mnemonic-custom")
+        let custom = ChainAccountInfo(chain: customChain, account: try XCTUnwrap(wallet.fetch(for: customChain.accountRequest())))
+        let output = record(wallet: wallet, accounts: try fullAccounts(wallet) + [custom], keys: keys)
+        XCTAssertEqual(output.models.count, 5)
+        XCTAssertTrue(output.notShown.isEmpty)
+        XCTAssertTrue(output.models.allSatisfy { $0.backupProof == nil })
+        XCTAssertEqual(output.models.last?.mnemonic.toString(), otherPhrase)
+    }
+
+    func testVerifiedSingleAccountNeverReceivesWholeWalletProof() throws {
+        let keys = InMemoryKeychain()
+        let wallet = try makeWallet(keys)
+        let info = try substrateInfo(wallet)
+        let output = MnemonicOwnershipOutput(expectation: expectation(description: "single result"))
+        let interactor = makeInteractor(keys, output: output)
+        interactor.fetchExportDataForAddress(try XCTUnwrap(info.account.toAddress()), chain: info.chain, wallet: wallet)
+        wait(for: [output.expectation], timeout: 10)
+        XCTAssertEqual(output.models.count, 1)
+        XCTAssertNil(output.models.first?.backupProof)
+    }
+
+    func testLegacyNativeTonPhraseRetainsItsExactBytesAndVerifiedIdentity() throws {
+        let keys = InMemoryKeychain()
+        let wallet = try LegacyNativeTonFixture.wallet()
+        let bytes = Data(LegacyNativeTonFixture.phrase.utf8)
+        try keys.saveKey(bytes, with: KeystoreTagV2.entropyTagForMetaId(wallet.metaId))
+        let chain = ChainAccountRecordsFixture.chain(id: "-239")
+        let info = ChainAccountInfo(chain: chain, account: try XCTUnwrap(wallet.fetch(for: chain.accountRequest())))
+        let output = record(wallet: wallet, accounts: [info], keys: keys)
+        XCTAssertEqual(output.models.count, 1)
+        XCTAssertEqual(output.models.first?.mnemonic.entropy(), bytes)
+        XCTAssertNotNil(output.models.first?.backupProof)
+        try keys.saveKey(Data(otherPhrase.utf8), with: KeystoreTagV2.entropyTagForMetaId(wallet.metaId))
+        XCTAssertThrowsError(try VerifiedMnemonicExportReader(keystore: keys).fetch(wallet: wallet, info: info))
+    }
+
+    func testVerificationNeverWritesOrDeletesStoredSecrets() throws {
+        let keys = InMemoryKeychain()
+        let wallet = try makeWallet(keys)
+        let probe = MnemonicReadOnlyKeys(keys)
+        let reader = VerifiedMnemonicExportReader(keystore: probe)
+        let exports = try fullAccounts(wallet).map { try reader.fetch(wallet: wallet, info: $0) }
+        XCTAssertNotNil(reader.backupProof(wallet: wallet, exports: exports))
+        XCTAssertEqual(probe.writeAttempts, 0)
+        try keys.saveKey(IRMnemonicCreator().mnemonic(fromList: otherPhrase).entropy(), with: KeystoreTagV2.entropyTagForMetaId(wallet.metaId))
+        XCTAssertThrowsError(try reader.fetch(wallet: wallet, info: substrateInfo(wallet)))
+        XCTAssertEqual(probe.writeAttempts, 0)
+    }
+
+    func testEveryDedicatedRecipeVerifiesItsActualOriginalPublicKey() throws {
+        let keys = InMemoryKeychain()
+        var wallet = try makeWallet(keys)
+        let cohorts: [(String, Data, CryptoType)] = [
+            (UniversalWalletRegistry.bitcoinTestnet.chainId, try BitcoinKeyDerivation.deriveAccount(mnemonic: phrase, network: .testnet).publicKey, .ecdsa),
+            (UniversalWalletRegistry.solanaMainnet.chainId, try SolanaKeyDerivation.deriveAccount(mnemonic: phrase).publicKey, .ed25519),
+            (UniversalWalletRegistry.solanaDevnet.chainId, try SolanaKeyDerivation.deriveAccount(mnemonic: phrase).publicKey, .ed25519),
+            (UniversalWalletRegistry.nexus.chainId, try IrohaKeyDerivation.deriveAccount(mnemonic: phrase).publicKey, .ed25519),
+            (UniversalWalletRegistry.tonMainnetRegistryEntry.chainId, try TonKeyDerivation.deriveAccount(mnemonic: phrase).publicKey, .ed25519)
+        ]
+        wallet = wallet.replacingChainAccounts(wallet.chainAccounts.union(cohorts.map {
+            ChainAccountModel(chainId: $0.0, accountId: $0.1, publicKey: $0.1, cryptoType: $0.2.rawValue, ethereumBased: false)
+        }))
+        let reader = VerifiedMnemonicExportReader(keystore: keys)
+        for (chainId, _, _) in cohorts {
+            let chain = ChainAccountRecordsFixture.chain(id: chainId)
+            let info = ChainAccountInfo(chain: chain, account: try XCTUnwrap(wallet.fetch(for: chain.accountRequest())))
+            XCTAssertEqual(try reader.fetch(wallet: wallet, info: info).mnemonic.toString(), phrase)
+        }
+    }
+
+    func testMarkedRawSeedBridgeOnlyExportsDedicatedKeysItRecreates() throws {
+        let keys = InMemoryKeychain()
+        let walletSeed = Data(repeating: 0, count: 32)
+        let bridgePhrase = try UniversalWalletSeedBridge.mnemonic(fromWalletSeed: walletSeed)
+        let wallet = try UniversalWalletAccountProvisioning.addingAppOwnedAccounts(
+            to: AccountGenerator.generateMetaAccount(), mnemonic: bridgePhrase
+        )
+        try keys.saveKey(walletSeed, with: KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId))
+        try keys.saveKey(Data(UniversalWalletSeedBridge.contract.utf8), with: KeystoreTagV2.universalWalletSecretSourceTagForMetaId(wallet.metaId))
+        let chain = UniversalWalletRegistry.bitcoinMainnetChainModel
+        let info = ChainAccountInfo(chain: chain, account: try XCTUnwrap(wallet.fetch(for: chain.accountRequest())))
+        let reader = VerifiedMnemonicExportReader(keystore: keys)
+        XCTAssertEqual(try reader.fetch(wallet: wallet, info: info).mnemonic.toString(), bridgePhrase)
+        try keys.deleteKey(for: KeystoreTagV2.universalWalletSecretSourceTagForMetaId(wallet.metaId))
+        XCTAssertThrowsError(try reader.fetch(wallet: wallet, info: info))
+    }
+
+    func testDifferentDedicatedChainPhraseIsVerifiedWithoutClaimingWalletBackup() throws {
+        let keys = InMemoryKeychain()
+        let original = try makeWallet(keys)
+        let bitcoin = try BitcoinKeyDerivation.deriveAccount(mnemonic: otherPhrase)
+        let stored = ChainAccountModel(chainId: UniversalWalletRegistry.bitcoinMainnet.chainId,
+            accountId: bitcoin.publicKey, publicKey: bitcoin.publicKey, cryptoType: CryptoType.ecdsa.rawValue, ethereumBased: false)
+        let wallet = original.replacingChainAccounts(Set(original.chainAccounts.filter { $0.chainId != stored.chainId }).union([stored]))
+        try keys.saveKey(IRMnemonicCreator().mnemonic(fromList: otherPhrase).entropy(),
+                         with: KeystoreTagV2.entropyTagForMetaId(wallet.metaId, accountId: bitcoin.publicKey))
+        let output = record(wallet: wallet, accounts: try fullAccounts(wallet), keys: keys)
+        XCTAssertEqual(output.models.count, 4)
+        XCTAssertTrue(output.notShown.isEmpty)
+        XCTAssertTrue(output.models.allSatisfy { $0.backupProof == nil })
+        XCTAssertEqual(output.models.first { $0.chain.chainId == stored.chainId }?.mnemonic.toString(), otherPhrase)
+    }
+
+    func testNewInvalidRequestCancelsEarlierHeldVerification() throws {
+        let keys = InMemoryKeychain()
+        let wallet = try makeWallet(keys)
+        let info = try substrateInfo(wallet)
+        let queue = OperationQueue(); queue.isSuspended = true
+        defer { queue.isSuspended = false }
+        let output = MnemonicOwnershipOutput(expectation: expectation(description: "latest invalid request"))
+        output.expectation.assertForOverFulfill = true
+        let interactor = ExportMnemonicInteractor(keystore: keys,
+            repository: AnyDataProviderRepository(AccountRepositoryFactory.createRepository(for: UserDataStorageTestFacade())),
+            operationManager: OperationManager(operationQueue: queue))
+        interactor.presenter = output
+        interactor.fetchExportDataForWallet(wallet: wallet, accounts: [info])
+        interactor.fetchExportDataForAddress("not-an-address", chain: info.chain, wallet: wallet)
+        wait(for: [output.expectation], timeout: 2)
+        let drained = expectation(description: "old work completed")
+        queue.addBarrierBlock { DispatchQueue.main.async { drained.fulfill() } }
+        queue.isSuspended = false
+        wait(for: [drained], timeout: 10)
+        XCTAssertTrue(output.models.isEmpty)
+        XCTAssertEqual(output.errors.count, 1)
+    }
+
+    private func fullAccounts(_ wallet: MetaAccountModel) throws -> [ChainAccountInfo] {
+        let chains = [ChainAccountRecordsFixture.chain(id: "mnemonic-substrate"),
+                      ChainAccountRecordsFixture.chain(id: "mnemonic-ethereum", ethereumBased: true),
+                      UniversalWalletRegistry.bitcoinMainnetChainModel, UniversalWalletRegistry.tairaChainModel]
+        return try chains.map { ChainAccountInfo(chain: $0, account: try XCTUnwrap(wallet.fetch(for: $0.accountRequest()))) }
+    }
+
+    private func makeWallet(_ keys: KeystoreProtocol, crypto: CryptoType = .sr25519) throws -> MetaAccountModel {
+        let request = MetaAccountImportMnemonicRequest(
+            mnemonic: try IRMnemonicCreator().mnemonic(fromList: phrase), username: "Public mnemonic fixture",
+            substrateDerivationPath: "//Fixture", ethereumDerivationPath: DerivationPathConstants.defaultEthereum,
+            cryptoType: crypto, defaultChainId: nil
+        )
+        let operation = MetaAccountOperationFactory(keystore: keys).newMetaAccountOperation(request: request, isBackuped: false)
+        OperationQueue().addOperations([operation], waitUntilFinished: true)
+        return try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+    }
+
+    private func substrateInfo(_ wallet: MetaAccountModel) throws -> ChainAccountInfo {
+        let chain = ChainAccountRecordsFixture.chain(id: "mnemonic-substrate")
+        return ChainAccountInfo(chain: chain, account: try XCTUnwrap(wallet.fetch(for: chain.accountRequest())))
+    }
+
+    private func makeInteractor(_ keys: KeystoreProtocol, output: MnemonicOwnershipOutput) -> ExportMnemonicInteractor {
+        let interactor = ExportMnemonicInteractor(
+            keystore: keys,
+            repository: AnyDataProviderRepository(AccountRepositoryFactory.createRepository(for: UserDataStorageTestFacade())),
+            operationManager: OperationManager()
+        )
+        interactor.presenter = output
+        return interactor
+    }
+
+    private func record(wallet: MetaAccountModel, accounts: [ChainAccountInfo], keys: KeystoreProtocol) -> MnemonicOwnershipOutput {
+        let output = MnemonicOwnershipOutput(expectation: expectation(description: "wallet result"))
+        let interactor = makeInteractor(keys, output: output)
+        interactor.fetchExportDataForWallet(wallet: wallet, accounts: accounts)
+        wait(for: [output.expectation], timeout: 10)
+        return output
+    }
+}
+
+private final class MnemonicOwnershipOutput: ExportMnemonicInteractorOutputProtocol {
+    let expectation: XCTestExpectation
+    var models: [ExportMnemonicData] = []
+    var errors: [Error] = []
+    var notShown: [ExportMnemonicNotShown] = []
+    init(expectation: XCTestExpectation) { self.expectation = expectation }
+    func didReceive(exportDatas: [ExportMnemonicData]) { models = exportDatas; expectation.fulfill() }
+    func didReceive(exportDatas: [ExportMnemonicData], notShown: [ExportMnemonicNotShown]) {
+        self.notShown = notShown
+        models = exportDatas
+        if models.isEmpty, let error = notShown.first?.error { errors.append(error) }
+        expectation.fulfill()
+    }
+    func didReceive(error: Error) { errors.append(error); expectation.fulfill() }
+}
+
+private final class MnemonicReadOnlyKeys: KeystoreProtocol {
+    private let base: KeystoreProtocol
+    private(set) var writeAttempts = 0
+    init(_ base: KeystoreProtocol) { self.base = base }
+    func addKey(_: Data, with _: String) throws { writeAttempts += 1; throw KeystoreError.unexpectedFail }
+    func updateKey(_: Data, with _: String) throws { writeAttempts += 1; throw KeystoreError.unexpectedFail }
+    func deleteKey(for _: String) throws { writeAttempts += 1; throw KeystoreError.unexpectedFail }
+    func fetchKey(for identifier: String) throws -> Data { try base.fetchKey(for: identifier) }
+    func checkKey(for identifier: String) throws -> Bool { try base.checkKey(for: identifier) }
+}
+
+@MainActor
+final class MnemonicExportPresentationTests: XCTestCase {
+    private final class Wireframe: ExportMnemonicWireframeProtocol {
+        var sheets: [SheetAlertPresentableViewModel] = []
+        var jsonRoutes = 0
+        var confirmations = 0
+        func present(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) { sheets.append(viewModel) }
+        func back(view: ExportGenericViewProtocol?) { view?.controller.navigationController?.popViewController(animated: false) }
+        func openConfirmationForMnemonic(_: IRMnemonicProtocol, wallet _: MetaAccountModel, from _: ExportGenericViewProtocol?) { confirmations += 1 }
+        func showJsonExport(flow: ExportFlow, from view: ExportGenericViewProtocol?) {
+            jsonRoutes += 1
+            ExportSeedWireframe().showJsonExport(flow: flow, from: view)
+        }
+    }
+
+    private struct Fixture {
+        let controller: ExportGenericViewController
+        let presenter: ExportMnemonicPresenter
+        let wireframe: Wireframe
+        let queue: OperationQueue
+    }
+
+    private func fixture(language: String, held: Bool = false) throws -> Fixture {
+        let keys = InMemoryKeychain()
+        let request = MetaAccountImportMnemonicRequest(
+            mnemonic: try IRMnemonicCreator().mnemonic(fromList: "legal winner thank year wave sausage worth useful legal winner thank yellow"),
+            username: "Public phrase recovery fixture", substrateDerivationPath: "//Fixture",
+            ethereumDerivationPath: DerivationPathConstants.defaultEthereum, cryptoType: .sr25519, defaultChainId: nil
+        )
+        let operation = MetaAccountOperationFactory(keystore: keys).newMetaAccountOperation(request: request, isBackuped: false)
+        OperationQueue().addOperations([operation], waitUntilFinished: true)
+        let wallet = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        try keys.saveKey(Data("//Wrong".utf8), with: KeystoreTagV2.substrateDerivationTagForMetaId(wallet.metaId))
+        let chains = [ChainAccountRecordsFixture.chain(id: "public-substrate"), ChainAccountRecordsFixture.chain(id: "public-ethereum", ethereumBased: true)]
+        let accounts = try chains.map { ChainAccountInfo(chain: $0, account: try XCTUnwrap(wallet.fetch(for: $0.accountRequest()))) }
+        let localization = try XCTUnwrap(LocalizationManager(localization: language))
+        let presenter = ExportMnemonicPresenter(flow: .multiple(wallet: wallet, accounts: accounts), localizationManager: localization)
+        let queue = OperationQueue(); queue.isSuspended = held
+        let interactor = ExportMnemonicInteractor(keystore: keys,
+            repository: AnyDataProviderRepository(AccountRepositoryFactory.createRepository(for: UserDataStorageTestFacade())),
+            operationManager: OperationManager(operationQueue: queue))
+        let wireframe = Wireframe()
+        let factory = UIFactory()
+        let controller = ExportGenericViewController(uiFactory: factory, binder: ExportGenericViewModelBinder(uiFactory: factory),
+            mainTitle: LocalizableResource { R.string.localizable.commonContinue(preferredLanguages: $0.rLanguages) }, accessoryTitle: nil)
+        controller.presenter = presenter; controller.localizationManager = localization
+        presenter.view = controller; presenter.wireframe = wireframe; presenter.interactor = interactor
+        interactor.presenter = presenter
+        return Fixture(controller: controller, presenter: presenter, wireframe: wireframe, queue: queue)
+    }
+
+    func testActualPartialPhraseWarningAndJsonRecoveryControlsInEveryLocale() async throws {
+        for language in ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"] {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let f = try fixture(language: language)
+                let (window, navigation) = try host(f.controller, category: category)
+                defer { window.isHidden = true; window.rootViewController = nil }
+                await waitUntil { f.wireframe.sheets.count == 1 && f.presenter.exportDatas != nil }
+                XCTAssertEqual(f.presenter.exportDatas?.count, 1, "The healthy Ethereum recovery material remains available")
+                XCTAssertNil(f.presenter.exportDatas?.first?.backupProof)
+                let warning = try XCTUnwrap(f.wireframe.sheets.first)
+                let warningController = try await show(warning, from: f.controller, window: window)
+                try await activate(try XCTUnwrap(warning.actions.first?.button), in: window)
+                await waitUntil { warningController.presentingViewController == nil && f.wireframe.sheets.count == 2 }
+                let model = f.wireframe.sheets[1]
+                let bundle = try XCTUnwrap(Bundle(path: XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"))))
+                XCTAssertEqual(model.title, bundle.localizedString(forKey: "export.mnemonic.unavailable.title", value: nil, table: "Localizable"))
+                XCTAssertFalse(try XCTUnwrap(model.message).contains("%@"))
+                let sheet = try await show(model, from: f.controller, window: window)
+                let labels = descendants(sheet.view).compactMap { $0 as? UILabel }
+                for label in labels.filter({ $0.text == model.title || $0.text == model.message }) {
+                    let required = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+                    XCTAssertLessThanOrEqual(required.height, label.bounds.height + 1, "Complete \(language) phrase recovery warning")
+                }
+                capture(window, name: "mnemonic-partial-\(language)-\(category.rawValue)")
+                let button = try XCTUnwrap(model.actions.first?.button)
+                try await activate(button, in: window)
+                await waitUntil { navigation.topViewController is AccountExportPasswordViewController }
+                XCTAssertEqual(f.wireframe.jsonRoutes, 1)
+                XCTAssertEqual(f.wireframe.confirmations, 0)
+                capture(window, name: "mnemonic-json-recovery-\(language)-\(category.rawValue)")
+            }
+        }
+    }
+
+    func testActualPopDuringHeldVerificationSuppressesLateWordsAndRecoveryWarning() async throws {
+        let f = try fixture(language: "en", held: true)
+        let (window, navigation) = try host(f.controller, category: .large)
+        defer { f.queue.isSuspended = false; window.isHidden = true; window.rootViewController = nil }
+        await waitUntil { f.queue.operationCount > 0 }
+        XCTAssertEqual(f.wireframe.sheets.count, 1)
+        navigation.popViewController(animated: false)
+        f.queue.isSuspended = false
+        await waitUntil { f.queue.operationCount == 0 }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertNil(f.presenter.exportDatas)
+        XCTAssertEqual(f.wireframe.sheets.count, 1)
+        XCTAssertEqual(f.wireframe.jsonRoutes, 0)
+        f.presenter.activateExport()
+        XCTAssertEqual(f.wireframe.confirmations, 0)
+        XCTAssertEqual(navigation.viewControllers.count, 1)
+        capture(window, name: "mnemonic-abandoned-held-verification")
+    }
+
+    func testActualWarningCancelDiscardsHeldVerification() async throws {
+        let f = try fixture(language: "en", held: true)
+        let (window, navigation) = try host(f.controller, category: .large)
+        defer { f.queue.isSuspended = false; window.isHidden = true; window.rootViewController = nil }
+        await waitUntil { f.queue.operationCount > 0 && f.wireframe.sheets.count == 1 }
+        let warning = try XCTUnwrap(f.wireframe.sheets.first)
+        _ = try await show(warning, from: f.controller, window: window)
+        try await activate(try XCTUnwrap(warning.actions.last?.button), in: window)
+        f.queue.isSuspended = false
+        await waitUntil { f.queue.operationCount == 0 && navigation.viewControllers.count == 1 }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertNil(f.presenter.exportDatas)
+        XCTAssertEqual(f.wireframe.sheets.count, 1)
+        XCTAssertEqual(f.wireframe.confirmations, 0)
+        capture(window, name: "mnemonic-warning-cancel-held-verification")
+    }
+
+    func testRejectedNativeTonPhraseDoesNotOfferUnsupportedJsonExport() throws {
+        let wallet = try LegacyNativeTonFixture.wallet()
+        let chain = ChainAccountRecordsFixture.chain(id: "-239")
+        let account = try XCTUnwrap(wallet.fetch(for: chain.accountRequest()))
+        let presenter = ExportMnemonicPresenter(flow: .multiple(wallet: wallet, accounts: [ChainAccountInfo(chain: chain, account: account)]),
+            localizationManager: try XCTUnwrap(LocalizationManager(localization: "en")))
+        let wireframe = Wireframe(); presenter.wireframe = wireframe
+        presenter.didReceive(exportDatas: [], notShown: [ExportMnemonicNotShown(chain: chain, error: UniversalWalletRootRecoveryError.phraseDoesNotMatchWallet)])
+        let warning = try XCTUnwrap(wireframe.sheets.first)
+        XCTAssertTrue(warning.actions.isEmpty)
+        XCTAssertNotNil(warning.closeAction)
+        XCTAssertEqual(warning.message, R.string.localizable.universalRecoveryMismatchMessage(preferredLanguages: ["en"]))
+        XCTAssertEqual(wireframe.jsonRoutes, 0)
+    }
+
+    private func host(_ controller: UIViewController, category: UIContentSizeCategory) throws -> (UIWindow, UINavigationController) {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+        let navigation = FearlessNavigationController(rootViewController: UIViewController())
+        navigation.setViewControllers([navigation.viewControllers[0], controller], animated: false)
+        window.rootViewController = navigation; window.makeKeyAndVisible(); window.layoutIfNeeded()
+        return (window, navigation)
+    }
+
+    private func show(_ model: SheetAlertPresentableViewModel, from host: UIViewController, window: UIWindow) async throws -> SheetAletViewController {
+        let sheet = SheetAletViewController(viewModel: model)
+        sheet.modalPresentationStyle = .custom
+        sheet.modalTransitioningFactory = ModalSheetBlurPresentationFactory(configuration: .fearlessBlur)
+        await withCheckedContinuation { continuation in host.present(sheet, animated: false) { continuation.resume() } }
+        window.layoutIfNeeded()
+        return sheet
+    }
+
+    private func activate(_ button: UIControl, in window: UIWindow) async throws {
+        var ancestor = button.superview
+        while let view = ancestor {
+            if let scroll = view as? UIScrollView { scroll.scrollRectToVisible(button.convert(button.bounds, to: scroll), animated: false); break }
+            ancestor = view.superview
+        }
+        window.layoutIfNeeded()
+        let frame = button.convert(button.bounds, to: window)
+        XCTAssertGreaterThanOrEqual(frame.minY, window.safeAreaInsets.top)
+        XCTAssertLessThanOrEqual(frame.maxY, window.bounds.maxY - window.safeAreaInsets.bottom + 1)
+        let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+        XCTAssertTrue(hit === button || hit?.isDescendant(of: button) == true)
+        button.sendActions(for: .touchUpInside)
+        try? await Task.sleep(nanoseconds: 100_000_000)
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0 ..< 200 {
+            if condition() { return }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTFail("Owned mnemonic UI did not settle")
+    }
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
+    private func capture(_ window: UIWindow, name: String) {
+        window.layoutIfNeeded()
+        let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+        })
+        attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
     }
 }

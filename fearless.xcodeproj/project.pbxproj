@@ -1736,6 +1736,7 @@
 		C6E5671768DA68535DA5B1C7 /* ControllerAccountConfirmationViewFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F02DBCA4A63A5E52E3739374 /* ControllerAccountConfirmationViewFactory.swift */; };
 		C6FB932E27C9334100563E61 /* AvailableExportOptionsProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6FB932D27C9334100563E61 /* AvailableExportOptionsProvider.swift */; };
 		EE93F2A0415D93F13C84B9A7 /* VerifiedSeedExportReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F9285B03E4DA4B1BBA2B47C /* VerifiedSeedExportReader.swift */; };
+		71E20BF734906D0537A0C7D1 /* VerifiedMnemonicExportReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 849F9B281D7476D83F30A470 /* VerifiedMnemonicExportReader.swift */; };
 		C6FBA6D82C65DDBC008B18D9 /* AssetModelMapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6FBA6D72C65DDBC008B18D9 /* AssetModelMapper.swift */; };
 		C6FBA6DA2C65EA56008B18D9 /* AssetRepositoryFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6FBA6D92C65EA56008B18D9 /* AssetRepositoryFactory.swift */; };
 		C6FBA6DC2C69E006008B18D9 /* PriceDataHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6FBA6DB2C69E006008B18D9 /* PriceDataHelper.swift */; };
@@ -5104,6 +5105,7 @@
 		C6F8BBBA9EABA266B288333F /* AnalyticsValidatorsViewFactory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AnalyticsValidatorsViewFactory.swift; sourceTree = "<group>"; };
 		C6FB932D27C9334100563E61 /* AvailableExportOptionsProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AvailableExportOptionsProvider.swift; sourceTree = "<group>"; };
 		0F9285B03E4DA4B1BBA2B47C /* VerifiedSeedExportReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerifiedSeedExportReader.swift; sourceTree = "<group>"; };
+		849F9B281D7476D83F30A470 /* VerifiedMnemonicExportReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerifiedMnemonicExportReader.swift; sourceTree = "<group>"; };
 		C6FBA6D72C65DDBC008B18D9 /* AssetModelMapper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetModelMapper.swift; sourceTree = "<group>"; };
 		C6FBA6D92C65EA56008B18D9 /* AssetRepositoryFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetRepositoryFactory.swift; sourceTree = "<group>"; };
 		C6FBA6DB2C69E006008B18D9 /* PriceDataHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PriceDataHelper.swift; sourceTree = "<group>"; };
@@ -10063,6 +10065,7 @@
 				FA402F2E27C7C646008CF986 /* ExportAction.swift */,
 				C6FB932D27C9334100563E61 /* AvailableExportOptionsProvider.swift */,
 				0F9285B03E4DA4B1BBA2B47C /* VerifiedSeedExportReader.swift */,
+				849F9B281D7476D83F30A470 /* VerifiedMnemonicExportReader.swift */,
 				FA99422C28002BB800D771E5 /* MissingAccountOptions.swift */,
 				C6992F0C2807E796003BC769 /* ReplaceChainOption.swift */,
 				FA15BC0E2823AE4D0037C023 /* ParachainStakingCandidate.swift */,
@@ -19695,6 +19698,7 @@
 				C6264C2E2799C7EE00FCA0DB /* WalletDetailsViewLayout.swift in Sources */,
 				C6FB932E27C9334100563E61 /* AvailableExportOptionsProvider.swift in Sources */,
 				EE93F2A0415D93F13C84B9A7 /* VerifiedSeedExportReader.swift in Sources */,
+				71E20BF734906D0537A0C7D1 /* VerifiedMnemonicExportReader.swift in Sources */,
 				4F66A13E327CBDD04A2411FA /* WalletTransactionHistoryViewLayout.swift in Sources */,
 				FA8800612B31A027000AE5EB /* StakingAccountResolverV14.swift in Sources */,
 				D41CA684433AD861BEC2213B /* WalletTransactionHistoryViewFactory.swift in Sources */,
