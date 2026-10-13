@@ -88,6 +88,7 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
     private var chainIconsView = ChainCollectionView()
     private var skeletonView: SkrullableView?
     private var isRestyledLoading = false
+    private var loadingTargetFrames: [CGRect] = []
 
     private lazy var hideButton = SwipeCellButton.createHideButton(locale: locale)
     private lazy var showButton = SwipeCellButton.createShowButton(locale: locale)
@@ -190,8 +191,15 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
         super.layoutSubviews()
         guard FWAppearance.portfolioListRestyled, isRestyledLoading else { return }
         contentStackView.layoutIfNeeded()
+        balanceView.layoutIfNeeded()
+        priceView.layoutIfNeeded()
         let size = contentStackView.bounds.size
-        guard size.width > 0, size.height > 0, skeletonView?.bounds.size != size else { return }
+        let frames = [priceView.keyLabel, balanceView.valueLabel, priceView.valueLabel].map {
+            $0.convert($0.bounds, to: contentStackView)
+        }
+        guard size.width > 0, size.height > 0,
+              skeletonView?.bounds.size != size || frames != loadingTargetFrames else { return }
+        loadingTargetFrames = frames
         skeletonView?.stopSkrulling()
         skeletonView?.removeFromSuperview()
         skeletonView = nil
@@ -407,8 +415,33 @@ extension ChainAccountBalanceTableCell {
         skeletonView.startSkrulling()
     }
 
+    private func createRestyledLoadingSkeletons(for spaceSize: CGSize) -> [Skeletonable] {
+        let placements: [(UIView, CGSize, Bool)] = [
+            (priceView.keyLabel, LayoutConstants.priceRowSize, false),
+            (balanceView.valueLabel, LayoutConstants.balanceRowSize, true),
+            (priceView.valueLabel, LayoutConstants.balancePriceRowSize, true)
+        ]
+        let stacked = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        return placements.map { label, preferredSize, trailing in
+            let frame = label.convert(label.bounds, to: contentStackView)
+            let size = CGSize(
+                width: min(preferredSize.width, spaceSize.width),
+                height: min(preferredSize.height, spaceSize.height)
+            )
+            let x = trailing && !stacked ? frame.maxX - size.width : frame.minX
+            let position = CGPoint(
+                x: max(0, min(x, spaceSize.width - size.width)),
+                y: max(size.height / 2, min(frame.midY, spaceSize.height - size.height / 2))
+            )
+            return SingleSkeleton.createRow(spaceSize: spaceSize, position: position, size: size)
+        }
+    }
+
     private func createLoadingSkeletons(for spaceSize: CGSize) -> [Skeletonable] {
-        [
+        if FWAppearance.portfolioListRestyled {
+            return createRestyledLoadingSkeletons(for: spaceSize)
+        }
+        return [
             SingleSkeleton.createRow(
                 under: priceView.keyLabel,
                 containerView: contentStackView,
