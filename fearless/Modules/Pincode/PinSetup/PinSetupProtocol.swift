@@ -11,6 +11,7 @@ protocol PinSetupViewProtocol: ControllerBackedProtocol, LoadableViewProtocol {
     func didFailSavingPin()
 
     func didReceiveWrongPincode()
+    func resetAuthenticationInput()
 }
 
 protocol PinSetupPresenterProtocol: AnyObject {
@@ -18,6 +19,9 @@ protocol PinSetupPresenterProtocol: AnyObject {
     func cancel()
     func activateBiometricAuth()
     func submit(pin: String)
+    func willLeaveView()
+    func didLeaveView()
+    func didCancelLeavingView()
 }
 
 protocol PinSetupInteractorInputProtocol: AnyObject {
@@ -46,4 +50,14 @@ protocol PinViewFactoryProtocol: AnyObject {
     static func createScreenAuthorizationView(with wireframe: ScreenAuthorizationWireframeProtocol, cancellable: Bool)
         -> PinSetupViewProtocol?
     static func createPinCheckView() -> PinSetupViewProtocol?
+}
+
+extension PinSetupViewProtocol {
+    func resetAuthenticationInput() {}
+}
+
+extension PinSetupPresenterProtocol {
+    func willLeaveView() {}
+    func didLeaveView() {}
+    func didCancelLeavingView() {}
 }

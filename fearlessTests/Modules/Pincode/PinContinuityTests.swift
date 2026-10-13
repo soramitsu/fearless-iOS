@@ -2,7 +2,10 @@
 import SoraFoundation
 import SoraKeystore
 import SoraUI
+import struct SSFModels.Currency
+import SSFUtils
 import UIKit
+import LocalAuthentication
 import XCTest
 
 /// Presentation/input continuity only; this fixture never opens the keystore or signs.
@@ -356,6 +359,8 @@ final class LocalAuthOwnershipTests: XCTestCase {
     private final class View: UIViewController, PinSetupViewProtocol {
         func didFailSavingPin() {}
         var wrongPins = 0
+        var resets = 0
+        func resetAuthenticationInput() { resets += 1 }
         func didRequestBiometryUsage(biometryType _: AvailableBiometryType, completionBlock _: @escaping (Bool) -> Void) {}
         func didChangeAccessoryState(enabled _: Bool, availableBiometryType _: AvailableBiometryType) {}
         func didReceiveWrongPincode() { wrongPins += 1 }
@@ -404,6 +409,44 @@ final class LocalAuthOwnershipTests: XCTestCase {
     private func settle() async throws {
         // Allow actual production global callback -> main presentation delivery.
         try await Task.sleep(nanoseconds: 100_000_000)
+    }
+
+    func testQueuedSuccessCannotAuthorizeAfterDepartureWasCancelled() async throws {
+        let f = Fixture(biometric: true)
+        let wireframe = Wireframe()
+        let presenter = ScreenAuthorizationPresenter(wireframe: wireframe, interactor: f.interactor)
+        let view = View()
+        presenter.didLoad(view: view)
+        presenter.didCompleteAuth()
+        presenter.willLeaveView()
+        presenter.didCancelLeavingView()
+        try await settle()
+        XCTAssertTrue(wireframe.results.isEmpty, "A queued success from the retired attempt cannot authorize the restarted screen")
+        f.biometry.answer(1, true)
+        try await settle()
+        XCTAssertEqual(wireframe.results, [true])
+    }
+
+    func testCancelledDepartureRestartsInputWithoutAcceptingOldBiometry() async throws {
+        let f = Fixture(biometric: true)
+        let wireframe = Wireframe()
+        let presenter = ScreenAuthorizationPresenter(wireframe: wireframe, interactor: f.interactor)
+        let view = View()
+        presenter.didLoad(view: view)
+        presenter.willLeaveView()
+        presenter.didCompleteAuth()
+        f.biometry.answer(0, true)
+        try await settle()
+        XCTAssertTrue(wireframe.results.isEmpty)
+        presenter.didCancelLeavingView()
+        XCTAssertEqual(view.resets, 1)
+        XCTAssertEqual(f.biometry.replies.count, 2)
+        f.biometry.answer(0, true)
+        try await settle()
+        XCTAssertTrue(wireframe.results.isEmpty)
+        f.biometry.answer(1, true)
+        try await settle()
+        XCTAssertEqual(wireframe.results, [true])
     }
 
     func testCancelledScreenIgnoresLateCorrectPin() async throws {
@@ -601,6 +644,7 @@ final class LocalAuthOwnershipTests: XCTestCase {
             let first = Fixture()
             let firstPresenter = ScreenAuthorizationPresenter(wireframe: wireframe, interactor: first.interactor)
             let firstController = try show(firstPresenter, language: language, in: window)
+            try await settle()
             try tapDigits("123456", controller: firstController, window: window)
             XCTAssertEqual(first.secrets.loads.count, 1)
             let cancel = try XCTUnwrap(descendants(firstController.view).compactMap { $0 as? UIButton }.first)
@@ -611,6 +655,7 @@ final class LocalAuthOwnershipTests: XCTestCase {
             let second = Fixture()
             let secondPresenter = ScreenAuthorizationPresenter(wireframe: wireframe, interactor: second.interactor)
             let secondController = try show(secondPresenter, language: language, in: window)
+            try await settle()
             try tapDigits("654321", controller: secondController, window: window)
             XCTAssertEqual(second.secrets.loads.count, 1)
             first.secrets.answer(0, "123456")
@@ -1056,5 +1101,447 @@ final class PinPersistenceTests: XCTestCase {
         XCTAssertEqual(result.wrong, 1); XCTAssertEqual(result.complete, 0)
         auth.process(pin: "123456"); try await settle()
         XCTAssertEqual(result.complete, 1)
+    }
+}
+
+@MainActor
+final class ProfileAuthorizationLifecycleTests: XCTestCase {
+    private final class Secrets: SecretStoreManagerProtocol {
+        var loads: [(DispatchQueue, (SecretDataRepresentable?) -> Void)] = []
+        func loadSecret(for _: String, completionQueue: DispatchQueue, completionBlock: @escaping (SecretDataRepresentable?) -> Void) {
+            loads.append((completionQueue, completionBlock))
+        }
+        func answer(_ index: Int, _ pin: String?) {
+            let (queue, completion) = loads[index]
+            queue.async { completion(pin) }
+        }
+        func saveSecret(_: SecretDataRepresentable, for _: String, completionQueue _: DispatchQueue, completionBlock _: @escaping (Bool) -> Void) { XCTFail("Authentication must not save a secret") }
+        func removeSecret(for _: String, completionQueue _: DispatchQueue, completionBlock _: @escaping (Bool) -> Void) { XCTFail("Authentication must not remove a secret") }
+        func checkSecret(for _: String, completionQueue _: DispatchQueue, completionBlock: @escaping (Bool) -> Void) { completionBlock(true) }
+        func checkSecret(for _: String) -> Bool { true }
+    }
+
+    private final class Settings: SettingsManagerProtocol {
+        private var values: [String: Any] = [:]
+        func set(value: Bool, for key: String) { values[key] = value }
+        func set(value: Int, for key: String) { values[key] = value }
+        func set(value: Double, for key: String) { values[key] = value }
+        func set(value: String, for key: String) { values[key] = value }
+        func set(value: Data, for key: String) { values[key] = value }
+        func set(anyValue: Any, for key: String) { values[key] = anyValue }
+        func bool(for key: String) -> Bool? { values[key] as? Bool }
+        func integer(for key: String) -> Int? { values[key] as? Int }
+        func double(for key: String) -> Double? { values[key] as? Double }
+        func string(for key: String) -> String? { values[key] as? String }
+        func data(for key: String) -> Data? { values[key] as? Data }
+        func anyValue(for key: String) -> Any? { values[key] }
+        func removeValue(for key: String) { values.removeValue(forKey: key) }
+        func removeAll() { values.removeAll() }
+    }
+
+    private final class Biometry: BiometryAuthProtocol {
+        var availableBiometryType = AvailableBiometryType.faceId
+        var replies: [(DispatchQueue, (Bool) -> Void)] = []
+        var cancellations = 0
+        func cancelAuthentication() { cancellations += 1 }
+        func authenticate(localizedReason _: String, completionQueue: DispatchQueue, completionBlock: @escaping (Bool) -> Void) {
+            replies.append((completionQueue, completionBlock))
+        }
+        func answer(_ index: Int, _ result: Bool) {
+            let (queue, completion) = replies[index]
+            queue.async { completion(result) }
+        }
+    }
+
+
+    private final class ProfileData: ProfileInteractorInputProtocol {
+        func setup(with _: ProfileInteractorOutputProtocol) {}
+        func updateWallet(_: MetaAccountModel) {}
+        func logout(completion: @escaping () -> Void) { XCTFail("Fixture must not log out"); completion() }
+        func update(currency _: Currency) {}
+    }
+
+    private final class ViewModels: ProfileViewModelFactoryProtocol {
+        let model = ProfileViewModel(
+            profileUserViewModel: WalletsManagmentCellViewModel(isSelected: true, walletName: "Public fixture", fiatBalance: nil, dayChange: nil, accountScoreViewModel: nil),
+            profileOptionViewModel: [ProfileOptionViewModel(title: "Change PIN", icon: nil, accessoryTitle: nil, accessoryImage: nil, accessoryType: .arrow, option: .changePincode)],
+            logoutViewModel: ProfileOptionViewModel(title: "Logout", icon: nil, accessoryTitle: nil, accessoryImage: nil, accessoryType: .arrow, option: nil)
+        )
+        func createProfileViewModel(from _: MetaAccountModel, locale _: Locale, language _: Language, currency _: Currency, balance _: WalletBalanceInfo?, missingAccountIssue _: [ChainIssue]) -> ProfileViewModelProtocol { model }
+    }
+
+    private final class Attempt {
+        let secrets = Secrets()
+        let biometry = Biometry()
+        var controller: PinSetupViewController!
+    }
+
+    private final class Factory {
+        var attempts: [Attempt] = []
+        let settings = Settings()
+        let localization: LocalizationManager
+        init(biometric: Bool, language: String) throws {
+            localization = try XCTUnwrap(LocalizationManager(localization: language))
+            settings.biometryEnabled = biometric
+        }
+        func make(wireframe: ScreenAuthorizationWireframeProtocol, cancellable: Bool) -> PinSetupViewProtocol? {
+            let attempt = Attempt()
+            let interactor = LocalAuthInteractor(secretManager: attempt.secrets, settingsManager: settings, biometryAuth: attempt.biometry, locale: localization.selectedLocale)
+            let result = PinViewFactory.createScreenAuthorizationView(with: wireframe, cancellable: cancellable, interactor: interactor, localizationManager: localization)
+            attempt.controller = result as? PinSetupViewController
+            attempts.append(attempt)
+            return result
+        }
+    }
+
+    private final class SceneNavigation: UINavigationController {
+        var hasAppeared = false
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            hasAppeared = true
+        }
+    }
+
+    private struct Fixture {
+        let factory: Factory
+        let profile: ProfileViewController
+        let navigation: SceneNavigation
+        let window: UIWindow
+    }
+
+    private func show(biometric: Bool = false, language: String = "en", enlarged: Bool = false) async throws -> Fixture {
+        let factory = try Factory(biometric: biometric, language: language)
+        let wireframe = ProfileWireframe(authorizationViewFactory: factory.make)
+        let models = ViewModels()
+        let presenter = ProfilePresenter(viewModelFactory: models, interactor: ProfileData(), wireframe: wireframe, logger: Logger.shared, settings: factory.settings, eventCenter: EventCenter(), localizationManager: factory.localization)
+        let profile = ProfileViewController(presenter: presenter, iconGenerating: UniversalIconGenerator(), localizationManager: factory.localization)
+        let navigation = SceneNavigation(rootViewController: profile)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: enlarged ? 320 : 390, height: enlarged ? 568 : 844)
+        if #available(iOS 17.0, *) {
+            window.traitOverrides.preferredContentSizeCategory = enlarged ? .accessibilityExtraExtraExtraLarge : .large
+        }
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        profile.loadViewIfNeeded()
+        profile.didReceive(state: .loaded(models.model))
+        window.layoutIfNeeded()
+        try await waitUntil("Actual Profile root appearance must finish before presenting") { navigation.hasAppeared }
+        return Fixture(factory: factory, profile: profile, navigation: navigation, window: window)
+    }
+
+    private func waitUntil(_ description: String, _ condition: () -> Bool) async throws {
+        for _ in 0..<100 {
+            if condition() { return }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTFail(description)
+    }
+
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(descendants) }
+
+    private func open(_ fixture: Fixture, settled: Bool = true) async throws -> Attempt {
+        let table = fixture.profile.rootView.tableView
+        var selected: IndexPath?
+        for section in 0..<table.numberOfSections {
+            for row in 0..<table.numberOfRows(inSection: section) {
+                let index = IndexPath(row: row, section: section)
+                let cell = fixture.profile.tableView(table, cellForRowAt: index)
+                if descendants(cell).compactMap({ ($0 as? UILabel)?.text }).contains("Change PIN") { selected = index }
+            }
+        }
+        let index = try XCTUnwrap(selected)
+        table.scrollToRow(at: index, at: .middle, animated: false)
+        fixture.window.layoutIfNeeded()
+        let cell = try XCTUnwrap(table.cellForRow(at: index))
+        let rect = cell.convert(cell.bounds, to: fixture.window)
+        let hit = try XCTUnwrap(fixture.window.hitTest(CGPoint(x: rect.midX, y: rect.midY), with: nil))
+        XCTAssertTrue(hit === cell || hit.isDescendant(of: cell))
+        // Deliver the table's public selection callback after validating the real cell's hit ownership.
+        fixture.profile.tableView(table, didSelectRowAt: index)
+        let attempt = try XCTUnwrap(fixture.factory.attempts.last)
+        if settled {
+            try await waitUntil("Authorization must settle in the real scene") { attempt.controller.view.window != nil && attempt.controller.transitionCoordinator == nil }
+            capture(fixture, name: "authorization-attempt-\(fixture.factory.attempts.count)")
+        }
+        return attempt
+    }
+
+    private func capture(_ fixture: Fixture, name: String) {
+        let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: fixture.window.bounds).image { _ in
+            XCTAssertTrue(fixture.window.drawHierarchy(in: fixture.window.bounds, afterScreenUpdates: true))
+        })
+        attachment.name = "profile-auth-" + name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func enter(_ digits: String, attempt: Attempt, fixture: Fixture) throws {
+        let controls = descendants(attempt.controller.view).compactMap { $0 as? RoundedButton }
+        let scroll = try XCTUnwrap(descendants(attempt.controller.view).compactMap { $0 as? UIScrollView }.first)
+        for digit in digits {
+            let key = try XCTUnwrap(controls.first { $0.imageWithTitleView?.title == String(digit) })
+            scroll.scrollRectToVisible(key.convert(key.bounds, to: scroll), animated: false)
+            fixture.window.layoutIfNeeded()
+            let rect = key.convert(key.bounds, to: fixture.window)
+            let hit = try XCTUnwrap(fixture.window.hitTest(CGPoint(x: rect.midX, y: rect.midY), with: nil))
+            XCTAssertTrue(hit === key || hit.isDescendant(of: key))
+            key.sendActions(for: .touchUpInside)
+        }
+    }
+
+    private func close(_ fixture: Fixture) async throws {
+        fixture.navigation.dismiss(animated: false)
+        try await waitUntil("Fixture modal teardown") { fixture.navigation.presentedViewController == nil && fixture.navigation.transitionCoordinator == nil }
+        fixture.window.isHidden = true
+        fixture.window.rootViewController = nil
+        fixture.factory.attempts.removeAll()
+    }
+
+    func testActualProfileExternalDismissalReleasesAuthorizationForNextTap() async throws {
+        let fixture = try await show()
+        let first = try await open(fixture)
+        try enter("123456", attempt: first, fixture: fixture)
+        XCTAssertEqual(first.secrets.loads.count, 1)
+        fixture.navigation.dismiss(animated: false)
+        try await waitUntil("External dismissal must finish") { first.controller.presentingViewController == nil }
+        let next = try await open(fixture)
+        XCTAssertEqual(fixture.factory.attempts.count, 2, "A dismissed authorization cannot strand Profile's next Change PIN action")
+        XCTAssertFalse(next === first)
+        first.secrets.answer(0, "123456")
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertTrue(fixture.navigation.topViewController === fixture.profile)
+        try await close(fixture)
+    }
+
+    func testActualProfileBackgroundRejectsHeldCorrectPin() async throws {
+        let fixture = try await show()
+        let attempt = try await open(fixture)
+        try enter("123456", attempt: attempt, fixture: fixture)
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: UIApplication.shared)
+        attempt.secrets.answer(0, "123456")
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertTrue(fixture.navigation.topViewController === fixture.profile, "A request retired by background must not open PIN change")
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: UIApplication.shared)
+        try await close(fixture)
+    }
+
+    func testActualProfileBackgroundRejectsHeldSuccessfulBiometry() async throws {
+        let fixture = try await show(biometric: true)
+        let attempt = try await open(fixture)
+        XCTAssertEqual(attempt.biometry.replies.count, 1)
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: UIApplication.shared)
+        attempt.biometry.answer(0, true)
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertTrue(fixture.navigation.topViewController === fixture.profile, "Background must retire the owned biometric request")
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: UIApplication.shared)
+        try await close(fixture)
+    }
+
+    func testActualProfileForegroundStartsFreshAuthorizationAfterBackground() async throws {
+        let fixture = try await show()
+        let first = try await open(fixture)
+        try enter("123456", attempt: first, fixture: fixture)
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: UIApplication.shared)
+        try await waitUntil("Background must dismiss the retired authorization") { fixture.navigation.presentedViewController == nil && fixture.navigation.transitionCoordinator == nil }
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: UIApplication.shared)
+        let next = try await open(fixture)
+        XCTAssertEqual(fixture.factory.attempts.count, 2)
+        first.secrets.answer(0, "123456")
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertTrue(fixture.navigation.topViewController === fixture.profile)
+        try enter("123456", attempt: next, fixture: fixture)
+        next.secrets.answer(0, "123456")
+        try await waitUntil("Fresh foreground authorization remains usable") { (fixture.navigation.topViewController as? PinSetupViewController)?.mode == .create && fixture.navigation.transitionCoordinator == nil }
+        capture(fixture, name: "foreground-fresh-pin-change")
+        try await close(fixture)
+    }
+
+    private func tapCancel(_ attempt: Attempt, fixture: Fixture) throws {
+        let cancel = try XCTUnwrap(descendants(attempt.controller.view).compactMap { $0 as? UIButton }.first { $0.currentTitle == R.string.localizable.commonCancel(preferredLanguages: fixture.factory.localization.selectedLocale.rLanguages) })
+        let scroll = try XCTUnwrap(descendants(attempt.controller.view).compactMap { $0 as? UIScrollView }.first)
+        scroll.scrollRectToVisible(cancel.convert(cancel.bounds, to: scroll), animated: false)
+        fixture.window.layoutIfNeeded()
+        let rect = cancel.convert(cancel.bounds, to: fixture.window)
+        let hit = try XCTUnwrap(fixture.window.hitTest(CGPoint(x: rect.midX, y: rect.midY), with: nil))
+        XCTAssertTrue(hit === cancel || hit.isDescendant(of: cancel))
+        capture(fixture, name: "cancel-visible-" + fixture.factory.localization.selectedLocale.identifier)
+        cancel.sendActions(for: .touchUpInside)
+    }
+
+    func testActualProfileLocalizedEnlargedCancelAndReentry() async throws {
+        for language in ["ru", "zh-Hans"] {
+            let fixture = try await show(language: language, enlarged: true)
+            let first = try await open(fixture)
+            try enter("123456", attempt: first, fixture: fixture)
+            try tapCancel(first, fixture: fixture)
+            try await waitUntil("Localized Cancel completes dismissal") { fixture.navigation.presentedViewController == nil && fixture.navigation.transitionCoordinator == nil }
+            let next = try await open(fixture)
+            XCTAssertEqual(fixture.factory.attempts.count, 2)
+            first.secrets.answer(0, "123456")
+            try await Task.sleep(nanoseconds: 150_000_000)
+            XCTAssertTrue(fixture.navigation.topViewController === fixture.profile)
+            try tapCancel(next, fixture: fixture)
+            try await waitUntil("Fresh localized authorization remains cancellable") { fixture.navigation.presentedViewController == nil && fixture.navigation.transitionCoordinator == nil }
+            try await close(fixture)
+        }
+    }
+
+    func testActualProfileCancelButtonRetiresBiometryAndAllowsFreshSuccess() async throws {
+        let fixture = try await show(biometric: true)
+        let first = try await open(fixture)
+        let cancellationsBefore = first.biometry.cancellations
+        try tapCancel(first, fixture: fixture)
+        XCTAssertGreaterThan(first.biometry.cancellations, cancellationsBefore)
+        try await waitUntil("Actual Cancel dismisses authorization") { fixture.navigation.presentedViewController == nil && fixture.navigation.transitionCoordinator == nil }
+        let next = try await open(fixture)
+        first.biometry.answer(0, true)
+        try await Task.sleep(nanoseconds: 150_000_000)
+        XCTAssertTrue(fixture.navigation.topViewController === fixture.profile)
+        next.biometry.answer(0, true)
+        try await waitUntil("Fresh biometric success opens PIN change") { (fixture.navigation.topViewController as? PinSetupViewController)?.mode == .create && fixture.navigation.transitionCoordinator == nil }
+        capture(fixture, name: "cancel-then-fresh-biometry")
+        try await close(fixture)
+    }
+
+    func testActualProfileBackgroundDuringPresentationRetiresAttempt() async throws {
+        let fixture = try await show(biometric: true)
+        let attempt = try await open(fixture, settled: false)
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: UIApplication.shared)
+        if !attempt.biometry.replies.isEmpty { attempt.biometry.answer(0, true) }
+        try await waitUntil("Background during presentation must release the modal") { fixture.navigation.presentedViewController == nil && fixture.navigation.transitionCoordinator == nil }
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: UIApplication.shared)
+        let next = try await open(fixture)
+        XCTAssertEqual(fixture.factory.attempts.count, 2)
+        XCTAssertFalse(next === attempt)
+        XCTAssertTrue(fixture.navigation.topViewController === fixture.profile)
+        try await close(fixture)
+    }
+
+    func testActualProfileExternalAnimatedDismissalRejectsReplyDuringTransition() async throws {
+        let fixture = try await show()
+        let attempt = try await open(fixture)
+        try enter("123456", attempt: attempt, fixture: fixture)
+        fixture.navigation.dismiss(animated: true)
+        attempt.secrets.answer(0, "123456")
+        try await waitUntil("External animated dismissal finishes") { fixture.navigation.presentedViewController == nil && fixture.navigation.transitionCoordinator == nil }
+        XCTAssertTrue(fixture.navigation.topViewController === fixture.profile)
+        _ = try await open(fixture)
+        XCTAssertEqual(fixture.factory.attempts.count, 2)
+        try await close(fixture)
+    }
+
+    func testActualProfileCorrectPinOpensChangeAfterAuthorizationDismissal() async throws {
+        let fixture = try await show()
+        let attempt = try await open(fixture)
+        try enter("123456", attempt: attempt, fixture: fixture)
+        attempt.secrets.answer(0, "123456")
+        try await waitUntil("Current successful authorization opens PIN change") { (fixture.navigation.topViewController as? PinSetupViewController)?.mode == .create && fixture.navigation.transitionCoordinator == nil }
+        XCTAssertNil(fixture.navigation.presentedViewController)
+        capture(fixture, name: "acknowledged-pin-change")
+        try await close(fixture)
+    }
+}
+
+@MainActor
+final class BiometryContextOwnershipTests: XCTestCase {
+    private final class Context: LAContext {
+        var replies: [@Sendable (Bool, Error?) -> Void] = []
+        var invalidations = 0
+        var available = true
+        override var biometryType: LABiometryType { .faceID }
+        override func canEvaluatePolicy(_: LAPolicy, error _: NSErrorPointer) -> Bool { available }
+        override func evaluatePolicy(_: LAPolicy, localizedReason _: String, reply: @escaping @Sendable (Bool, Error?) -> Void) { replies.append(reply) }
+        override func invalidate() { invalidations += 1 }
+    }
+
+    func testUnavailableContextReturnsFalseWithoutEvaluatingAndCancellationCanRetireIt() async throws {
+        for cancelled in [false, true] {
+            let context = Context()
+            context.available = false
+            let provider = BiometryAuth(contextFactory: { context })
+            XCTAssertEqual(provider.availableBiometryType, .none)
+            var results: [Bool] = []
+            provider.authenticate(localizedReason: "Public fixture", completionQueue: .main) { results.append($0) }
+            if cancelled { provider.cancelAuthentication() }
+            try await Task.sleep(nanoseconds: 100_000_000)
+            XCTAssertTrue(context.replies.isEmpty)
+            XCTAssertEqual(results, cancelled ? [] : [false])
+            XCTAssertEqual(context.invalidations, 1)
+        }
+    }
+
+    func testProviderReleaseInvalidatesHeldContextAndCannotDeliverItsReply() async throws {
+        let context = Context()
+        var provider: BiometryAuth? = BiometryAuth(contextFactory: { context })
+        var results: [Bool] = []
+        provider?.authenticate(localizedReason: "Public fixture", completionQueue: .main) { results.append($0) }
+        weak var retired = provider
+        provider = nil
+        XCTAssertNil(retired)
+        XCTAssertEqual(context.invalidations, 1)
+        context.replies.first?(true, nil)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertTrue(results.isEmpty)
+    }
+
+    func testFailedContextCanRetryWithFreshSuccessfulEvaluation() async throws {
+        let first = Context()
+        let second = Context()
+        var created = 0
+        let provider = BiometryAuth(contextFactory: { defer { created += 1 }; return created == 0 ? first : second })
+        var results: [Bool] = []
+        provider.authenticate(localizedReason: "Public fixture", completionQueue: .main) { results.append($0) }
+        first.replies.first?(false, nil)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(results, [false])
+        XCTAssertEqual(first.invalidations, 1)
+        provider.authenticate(localizedReason: "Retry", completionQueue: .main) { results.append($0) }
+        first.replies.first?(true, nil)
+        second.replies.first?(true, nil)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(results, [false, true])
+        XCTAssertEqual(created, 2)
+        XCTAssertEqual(second.invalidations, 1)
+    }
+
+    func testCancellationInvalidatesActualContextAndFencesLateOrQueuedReply() async throws {
+        for queuedBeforeCancel in [false, true] {
+            let context = Context()
+            let provider = BiometryAuth(contextFactory: { context })
+            var results: [Bool] = []
+            provider.authenticate(localizedReason: "Public fixture", completionQueue: .main) { results.append($0) }
+            XCTAssertEqual(context.replies.count, 1)
+            if queuedBeforeCancel { context.replies[0](true, nil) }
+            provider.cancelAuthentication()
+            if !queuedBeforeCancel { context.replies[0](true, nil) }
+            try await Task.sleep(nanoseconds: 100_000_000)
+            XCTAssertEqual(context.invalidations, 1, "Cancel must invalidate the owned LAContext")
+            XCTAssertTrue(results.isEmpty, "Cancellation must retire late and already queued context replies")
+        }
+    }
+
+    func testReplacementGetsFreshContextAndOldReplyCannotRetireCurrentOne() async throws {
+        let first = Context()
+        let second = Context()
+        var created = 0
+        let provider = BiometryAuth(contextFactory: {
+            defer { created += 1 }
+            return created == 0 ? first : second
+        })
+        var firstResults: [Bool] = []
+        var secondResults: [Bool] = []
+        provider.authenticate(localizedReason: "First public fixture", completionQueue: .main) { firstResults.append($0) }
+        provider.authenticate(localizedReason: "Second public fixture", completionQueue: .main) { secondResults.append($0) }
+        XCTAssertEqual(created, 2, "Every evaluation must own a fresh context")
+        XCTAssertEqual(first.invalidations, 1)
+        XCTAssertEqual(second.invalidations, 0)
+        first.replies.first?(true, nil)
+        second.replies.first?(true, nil)
+        second.replies.first?(false, nil)
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertTrue(firstResults.isEmpty)
+        XCTAssertEqual(secondResults, [true], "The current context succeeds once, regardless of old or duplicate replies")
     }
 }
