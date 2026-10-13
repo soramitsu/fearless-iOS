@@ -1,0 +1,79 @@
+{
+  "recordedAt": "2026-10-13T10:52:43.852540+00:00",
+  "status": "Accepted bounded Sora Receive/Request payload, rounded Bokolo amount, rate-balance regeneration and queued camera generation continuity. Full release gates remain open.",
+  "integrationCommit": "708ffb5d9d9c014306095b0a242dfa5cfdc0025c",
+  "qualifiedSource": "43adc0146af27d357ee8c4bc1b344a035fd71139",
+  "qualifiedManifest": "docs/receive-qr-payload-validation.json",
+  "manifestSha256": "eab1011b0074cf0c82f54a5ca7395540dea076cd40825382c8597bdad3e85e24",
+  "independentVerification": {
+    "sourcePins": 349,
+    "dependencyPins": 45,
+    "evidencePins": 1836,
+    "mismatches": [],
+    "integrationSourcePinsMatch": true,
+    "testsRerunByReviewer": false
+  },
+  "reviewedCode": [
+    "fearless.xcodeproj/project.pbxproj",
+    "fearless/ApplicationLayer/Services/QRService/WalletQRService.swift",
+    "fearless/Modules/ReceiveAndRequestAsset/ReceiveAndRequestAssetAssembly.swift",
+    "fearless/Modules/ReceiveAndRequestAsset/ReceiveAndRequestAssetPresenter.swift",
+    "fearless/Modules/ScanQR/ScanQRAssembly.swift",
+    "fearless/Modules/ScanQR/ScanQRInteractor.swift",
+    "fearlessTests/Modules/ReceiveAndRequestAsset/ReceiveAndRequestAssetTests.swift"
+  ],
+  "rawCapturesReviewed": [
+    "build/reports/ios-ux8/receive-qr-payload-final-27-yes-v2-attachments/FBA8F637-0488-421F-A26F-B10D3EEC0B83.png"
+  ],
+  "runs": [
+    {
+      "name": "receive-qr-payload-final-18-no-v2",
+      "passed": 36,
+      "failed": 0,
+      "skipped": 5,
+      "exitCode": 0,
+      "command": "build/reports/ios-ux8/receive-qr-payload-final-18-no-v2-command.json"
+    },
+    {
+      "name": "receive-qr-payload-final-18-yes-v2",
+      "passed": 40,
+      "failed": 0,
+      "skipped": 1,
+      "exitCode": 0,
+      "command": "build/reports/ios-ux8/receive-qr-payload-final-18-yes-v2-command.json"
+    },
+    {
+      "name": "receive-qr-payload-final-27-no-v2",
+      "passed": 36,
+      "failed": 0,
+      "skipped": 5,
+      "exitCode": 0,
+      "command": "build/reports/ios-ux8/receive-qr-payload-final-27-no-v2-command.json"
+    },
+    {
+      "name": "receive-qr-payload-final-27-yes-v2",
+      "passed": 40,
+      "failed": 0,
+      "skipped": 1,
+      "exitCode": 0,
+      "command": "build/reports/ios-ux8/receive-qr-payload-final-27-yes-v2-command.json"
+    }
+  ],
+  "acceptedBehavior": [
+    "Repo-owned WalletQRService retains an empty sixth field for nil Sora amounts, accepts prior five-field Receive images, and parses username delimiters by anchoring asset and amount at the end. Installed third-party source is unchanged.",
+    "Default image generation and non-Sora image decoding delegate to the installed QRService. Raw camera text uses the same Sora matcher, preserves the ws route, and locally re-encodes remaining text for the installed image-only decoders.",
+    "The camera interactor captures a synchronized generation before the main-thread hop and stops on a valid result. Old queued frames cannot enter a subsequent capture cycle; stopped or duplicate raw frames are ignored.",
+    "Bokolo Request serializes the already-computed amount rounded to two decimal places. Balance updates regenerate selected-asset rate-based QR payloads when their effective requested amount changes, immediately retiring visible/shareable prior images.",
+    "Existing asynchronous QR generation ownership, exact image sharing, cancellation and close guards are retained."
+  ],
+  "limits": [
+    "Non-Sora chains still produce a plain address QR; this slice does not add or qualify requested-amount encoding on those chains.",
+    "Legacy five-field images whose username already contains colon separators are intrinsically ambiguous; compatibility proof covers prior five-field images without delimiter names. New generation retains the final field.",
+    "External recipient applications using the unmodified six-field decoder may still reject colon-containing names. This change qualifies Fearless internal parsing; it does not change or qualify other apps.",
+    "Default fallback decoding remains third-party behavior. This is not an exhaustive malformed-payload or all supported QR-format security audit.",
+    "Camera coverage is raw decoded text routed through the real interactor and public image extraction, not a physical-camera, optical distortion or logo-overlay scan test.",
+    "Nil/42.125/7 Sora and Bokolo12.35 public fixtures are qualified; all assets, amount bounds, precision extremes and third-party recipient behaviors are not.",
+    "The existing presentation/ownership manifests retain legacy rollback typography, full design, archive and broader release-readiness limits."
+  ],
+  "lint": "All five changed production Swift files strict lint exit0, no violations. Final builds also run SwiftFormat."
+}
