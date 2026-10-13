@@ -87,6 +87,7 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
     private let metadataStackView = UIStackView()
     private var chainIconsView = ChainCollectionView()
     private var skeletonView: SkrullableView?
+    private var isRestyledLoading = false
 
     private lazy var hideButton = SwipeCellButton.createHideButton(locale: locale)
     private lazy var showButton = SwipeCellButton.createShowButton(locale: locale)
@@ -183,6 +184,18 @@ final class ChainAccountBalanceTableCell: SwipableTableViewCell {
 
         locale = viewModel.locale
         updateTextLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard FWAppearance.portfolioListRestyled, isRestyledLoading else { return }
+        contentStackView.layoutIfNeeded()
+        let size = contentStackView.bounds.size
+        guard size.width > 0, size.height > 0, skeletonView?.bounds.size != size else { return }
+        skeletonView?.stopSkrulling()
+        skeletonView?.removeFromSuperview()
+        skeletonView = nil
+        setupLoadingSkeleton()
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -326,6 +339,15 @@ extension ChainAccountBalanceTableCell {
     }
 
     private func startLoading() {
+        if FWAppearance.portfolioListRestyled {
+            isRestyledLoading = true
+            priceView.keyLabel.alpha = 0
+            priceView.valueLabel.alpha = 0
+            balanceView.valueLabel.alpha = 0
+            transferableLabel.alpha = 0
+            setNeedsLayout()
+            return
+        }
         layoutIfNeeded()
         guard skeletonView == nil, backgroundTriangularedView.frame.size != .zero else {
             return
@@ -340,6 +362,13 @@ extension ChainAccountBalanceTableCell {
     }
 
     private func stopLoadingIfNeeded() {
+        if FWAppearance.portfolioListRestyled {
+            isRestyledLoading = false
+            priceView.keyLabel.alpha = 1
+            priceView.valueLabel.alpha = 1
+            balanceView.valueLabel.alpha = 1
+            transferableLabel.alpha = 1
+        }
         guard skeletonView != nil else {
             return
         }
@@ -440,7 +469,7 @@ private extension ChainAccountBalanceTableCell {
             priceView.valueLabel
         ].forEach {
             $0.numberOfLines = 0
-            $0.lineBreakMode = .byWordWrapping
+            $0.lineBreakMode = FWAppearance.portfolioListRestyled ? .byWordWrapping : .byCharWrapping
             $0.setContentCompressionResistancePriority(.required, for: .vertical)
         }
     }

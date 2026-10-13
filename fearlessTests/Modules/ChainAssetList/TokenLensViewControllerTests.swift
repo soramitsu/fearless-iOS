@@ -1084,6 +1084,12 @@ final class PortfolioListPresentationTests: XCTestCase {
                     descendants(fixture.controller.rootView.lensControl)
                         .compactMap { $0 as? UISegmentedControl }.first
                 )
+                let row = try XCTUnwrap(
+                    fixture.controller.rootView.tableView.cellForRow(at: IndexPath(row: 0, section: 0))
+                        as? ChainAccountBalanceTableCell
+                )
+                let amount = try XCTUnwrap(labels(row).first { $0.text == "1,250.40" })
+                XCTAssertEqual(amount.lineBreakMode, .byCharWrapping)
                 XCTAssertEqual(lens.selectedSegmentIndex, 1)
                 lens.selectedSegmentIndex = 0
                 lens.sendActions(for: .valueChanged)
