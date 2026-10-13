@@ -71,7 +71,7 @@ private final class WalletSoraQRMatcher: QRMatcher {
             assetIndex = fields.count - 2
             amount = last.isEmpty ? nil : last
         }
-        let name = fields[3..<assetIndex].joined(separator: SubstrateQRConstants.fieldsSeparator)
+        let name = fields[3 ..< assetIndex].joined(separator: SubstrateQRConstants.fieldsSeparator)
         return .qrInfo(.sora(SoraQRInfo(
             prefix: fields[0], address: fields[1], rawPublicKey: publicKey,
             username: name, assetId: fields[assetIndex], amount: amount
