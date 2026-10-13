@@ -1439,3 +1439,7 @@ belongs to the right network";
 "portfolio.asset.metadata_missing" = "Metadata missing";
 "portfolio.asset.detected_count" = "Detected assets (%d)";
 "portfolio.asset.detected_review" = "Review before trusting";
+
+"export.json.partial.title" = "Backup incomplete";
+"export.json.partial.message" = "These accounts could not be exported:\n%@\nYour wallet and keys have not changed. Exporting the available files does not complete this wallet’s backup.";
+"export.json.partial.action" = "Export available files";

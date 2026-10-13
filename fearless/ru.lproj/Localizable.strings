@@ -1434,3 +1434,7 @@ Euro cash";
 "portfolio.asset.metadata_missing" = "Нет метаданных";
 "portfolio.asset.detected_count" = "Обнаруженные активы (%d)";
 "portfolio.asset.detected_review" = "Проверьте, прежде чем доверять";
+
+"export.json.partial.title" = "Резервная копия неполная";
+"export.json.partial.message" = "Не удалось экспортировать эти аккаунты:\n%@\nКошелёк и ключи не изменены. Экспорт доступных файлов не завершает резервное копирование этого кошелька.";
+"export.json.partial.action" = "Экспортировать доступные файлы";

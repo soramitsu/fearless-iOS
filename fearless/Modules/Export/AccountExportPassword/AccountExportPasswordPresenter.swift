@@ -84,6 +84,10 @@ extension AccountExportPasswordPresenter: AccountExportPasswordInteractorOutputP
     }
 
     func didReceive(error: Error) {
+        if let batch = error as? AccountExportBatchError {
+            presentIncompleteExport(batch)
+            return
+        }
         if !wireframe.present(error: error, from: view, locale: localizationManager.selectedLocale) {
             _ = wireframe.present(
                 error: CommonError.undefined,
@@ -91,5 +95,35 @@ extension AccountExportPasswordPresenter: AccountExportPasswordInteractorOutputP
                 locale: localizationManager.selectedLocale
             )
         }
+    }
+}
+
+private extension AccountExportPasswordPresenter {
+    func presentIncompleteExport(_ error: AccountExportBatchError) {
+        let locale = localizationManager.selectedLocale
+        let path = Bundle.main.path(forResource: localizationManager.selectedLocalization, ofType: "lproj")
+            ?? Bundle.main.path(forResource: "en", ofType: "lproj")
+        let bundle = path.flatMap(Bundle.init(path:)) ?? .main
+        func text(_ key: String) -> String {
+            bundle.localizedString(forKey: "export.json.partial." + key, value: nil, table: "Localizable")
+        }
+        let accounts = error.unavailable.map { info in
+            let address = try? AddressFactory.address(for: info.account.accountId, chain: info.chain)
+            return info.chain.name + (address.map { " · " + $0 } ?? "")
+        }.joined(separator: "\n")
+        let actions: [SheetAlertPresentableAction] = error.available.isEmpty ? [] : [
+            SheetAlertPresentableAction(title: text("action"), style: .pinkBackgroundWhiteText) { [weak self] in
+                guard let self else { return }
+                self.wireframe.showJSONExport(error.available, flow: self.flow, from: self.view)
+            }
+        ]
+        let viewModel = SheetAlertPresentableViewModel(
+            title: text("title"),
+            message: String(format: text("message"), locale: locale, accounts),
+            actions: actions,
+            closeAction: R.string.localizable.commonClose(preferredLanguages: locale.rLanguages),
+            icon: R.image.iconWarningBig()
+        )
+        wireframe.present(viewModel: viewModel, from: view)
     }
 }

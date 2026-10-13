@@ -11,6 +11,14 @@ enum AccountExportPasswordInteractorError: Error {
     case missingGenesisHash
 }
 
+/// Keeps successful recovery files available without treating an incomplete batch as a complete backup.
+struct AccountExportBatchError: LocalizedError {
+    let available: [RestoreJson]
+    let unavailable: [ChainAccountInfo]
+
+    var errorDescription: String? { "Some accounts could not be exported." }
+}
+
 final class AccountExportPasswordInteractor {
     weak var presenter: AccountExportPasswordInteractorOutputProtocol!
 
@@ -42,33 +50,41 @@ extension AccountExportPasswordInteractor: AccountExportPasswordInteractorInputP
         password: String
     ) {
         var jsons: [RestoreJson] = []
+        var unavailable: [ChainAccountInfo] = []
 
         for chainAccount in accounts {
-            if let data = try? exportJsonWrapper.export(
-                chainAccount: chainAccount.account,
-                password: password,
-                address: AddressFactory.address(for: chainAccount.account.accountId, chain: chainAccount.chain),
-                metaId: wallet.metaId,
-                accountId: chainAccount.account.isChainAccount ? chainAccount.account.accountId : nil,
-                genesisHash: nil
-            ), let result = String(data: data, encoding: .utf8) {
-                do {
-                    let fileUrl = try URL(fileURLWithPath: NSTemporaryDirectory() + "/\(AddressFactory.address(for: chainAccount.account.accountId, chain: chainAccount.chain)).json")
-                    try result.write(toFile: fileUrl.path, atomically: true, encoding: .utf8)
-                    let json = RestoreJson(
-                        data: result,
-                        chain: chainAccount.chain,
-                        cryptoType: nil,
-                        fileURL: fileUrl
-                    )
-
-                    jsons.append(json)
-                } catch {}
+            do {
+                let address = try AddressFactory.address(for: chainAccount.account.accountId, chain: chainAccount.chain)
+                let data = try exportJsonWrapper.export(
+                    chainAccount: chainAccount.account,
+                    password: password,
+                    address: address,
+                    metaId: wallet.metaId,
+                    accountId: chainAccount.account.isChainAccount ? chainAccount.account.accountId : nil,
+                    genesisHash: nil
+                )
+                guard let result = String(data: data, encoding: .utf8) else {
+                    throw AccountExportPasswordInteractorError.invalidResult
+                }
+                let fileURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(address + ".json")
+                try result.write(to: fileURL, atomically: true, encoding: .utf8)
+                jsons.append(RestoreJson(
+                    data: result, chain: chainAccount.chain, cryptoType: chainAccount.account.cryptoType,
+                    fileURL: fileURL, accountId: chainAccount.account.accountId
+                ))
+            } catch {
+                unavailable.append(chainAccount)
             }
         }
 
         DispatchQueue.main.async { [weak self] in
-            self?.presenter.didExport(jsons: jsons)
+            if !unavailable.isEmpty {
+                self?.presenter.didReceive(error: AccountExportBatchError(available: jsons, unavailable: unavailable))
+            } else if jsons.isEmpty {
+                self?.presenter.didReceive(error: AccountExportPasswordInteractorError.missingAccount)
+            } else {
+                self?.presenter.didExport(jsons: jsons)
+            }
         }
     }
 
@@ -160,7 +176,8 @@ extension AccountExportPasswordInteractor: AccountExportPasswordInteractorInputP
                 data: content,
                 chain: chain,
                 cryptoType: chainAccount.cryptoType,
-                fileURL: fileUrl
+                fileURL: fileUrl,
+                accountId: chainAccount.accountId
             )
         }
 
