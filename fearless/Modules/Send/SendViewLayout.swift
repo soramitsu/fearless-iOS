@@ -228,7 +228,8 @@ private extension SendViewLayout {
         }
         sendAllContainerView.snp.remakeConstraints { make in
             make.leading.trailing.top.equalToSuperview()
-            make.height.greaterThanOrEqualTo(44)
+            // Keep the 44-point touch region inside the row after native pixel alignment.
+            make.height.greaterThanOrEqualTo(46)
         }
         sendAllLabel.snp.remakeConstraints { make in
             make.leading.top.bottom.equalToSuperview()
@@ -236,7 +237,7 @@ private extension SendViewLayout {
         }
         sendAllSwitch.snp.remakeConstraints { make in
             make.trailing.centerY.equalToSuperview()
-            make.width.equalTo(51)
+            make.width.equalTo(max(44, sendAllSwitch.intrinsicContentSize.width))
             make.top.greaterThanOrEqualToSuperview()
             make.bottom.lessThanOrEqualToSuperview()
         }

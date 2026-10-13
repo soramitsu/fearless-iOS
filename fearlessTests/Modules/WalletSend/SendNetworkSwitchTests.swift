@@ -327,7 +327,7 @@ final class SendPresentationTests: XCTestCase {
                 let f = try sendFixture(language: language, category: category)
                 defer { close(f.window) }
                 await settle(f.window)
-                await reveal(f.controller.rootView.sendAllSwitch, scroll: f.controller.rootView.contentView.scrollView, window: f.window)
+                await reveal(f.controller.rootView.sendAllContainerView, scroll: f.controller.rootView.contentView.scrollView, window: f.window)
                 assertHit(f.controller.rootView.sendAllSwitch, window: f.window)
             }
         }
@@ -381,6 +381,10 @@ final class SendPresentationTests: XCTestCase {
             paste.sendActions(for: .touchUpInside)
             XCTAssertEqual(f.output.paste, 1)
             capture(f.controller, name: "send-recipient-paste-\(language)-AX5")
+            await reveal(prompt, scroll: root.contentView.scrollView, window: f.window)
+            let viewport = root.contentView.scrollView.convert(root.contentView.scrollView.bounds, to: f.window)
+            XCTAssertTrue(viewport.insetBy(dx: -1, dy: -1).contains(prompt.convert(prompt.bounds, to: f.window)))
+            capture(f.controller, name: "send-recipient-prompt-\(language)-AX5")
             f.window.frame.size.width = 568
             await settle(f.window)
             assertLabelsFit(root.searchView)
@@ -656,6 +660,7 @@ final class SendPresentationTests: XCTestCase {
             let target = CGRect(x: control.bounds.midX - 22, y: control.bounds.midY - 22, width: 44, height: 44)
             if let parent = control.superview {
                 XCTAssertTrue(parent.bounds.contains(control.convert(target, to: parent)), "Switch bounds \(control.bounds), frame \(control.frame), parent \(parent.bounds), target \(control.convert(target, to: parent))")
+                XCTAssertTrue(parent.bounds.contains(control.convert(control.bounds, to: parent)), "Native switch drawing must remain inside its row")
                 let occupied = control.convert(target, to: parent)
                 for sibling in parent.subviews where sibling !== control && isEffectivelyVisible(sibling) {
                     XCTAssertFalse(occupied.intersects(sibling.frame), "Switch hit target overlaps another view")
