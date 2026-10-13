@@ -416,21 +416,21 @@ extension ChainAccountBalanceTableCell {
     }
 
     private func createRestyledLoadingSkeletons(for spaceSize: CGSize) -> [Skeletonable] {
-        let placements: [(UIView, CGSize, Bool)] = [
-            (priceView.keyLabel, LayoutConstants.priceRowSize, false),
-            (balanceView.valueLabel, LayoutConstants.balanceRowSize, true),
-            (priceView.valueLabel, LayoutConstants.balancePriceRowSize, true)
+        let placements: [(UIView, CGSize)] = [
+            (priceView.keyLabel, LayoutConstants.priceRowSize),
+            (balanceView.valueLabel, LayoutConstants.balanceRowSize),
+            (priceView.valueLabel, LayoutConstants.balancePriceRowSize)
         ]
         let stacked = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
-        return placements.map { label, preferredSize, trailing in
+        return placements.map { label, preferredSize in
             let frame = label.convert(label.bounds, to: contentStackView)
             let size = CGSize(
                 width: min(preferredSize.width, spaceSize.width),
                 height: min(preferredSize.height, spaceSize.height)
             )
-            let x = trailing && !stacked ? frame.maxX - size.width : frame.minX
+            let positionX = label !== priceView.keyLabel && !stacked ? frame.maxX - size.width : frame.minX
             let position = CGPoint(
-                x: max(0, min(x, spaceSize.width - size.width)),
+                x: max(0, min(positionX, spaceSize.width - size.width)),
                 y: max(size.height / 2, min(frame.midY, spaceSize.height - size.height / 2))
             )
             return SingleSkeleton.createRow(spaceSize: spaceSize, position: position, size: size)
