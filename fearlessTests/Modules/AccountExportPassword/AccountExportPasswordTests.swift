@@ -1854,7 +1854,15 @@ final class BackupMarkerDurabilityTests: XCTestCase {
                 fullText.lineBreakMode = .byWordWrapping
                 let required = fullText.sizeThatFits(CGSize(width: message.bounds.width, height: .greatestFiniteMagnitude))
                 XCTAssertGreaterThanOrEqual(message.bounds.height + 1, required.height, "Full localized error must fit without truncation: \(locale), allocated=\(message.bounds), required=\(required)")
+                let messageFrame = message.convert(message.bounds, to: window)
+                XCTAssertGreaterThanOrEqual(messageFrame.minY, controller.view.safeAreaInsets.top - 1, "The failure begins inside the readable viewport")
+                XCTAssertLessThan(messageFrame.minY, window.bounds.maxY - message.font.lineHeight, "The first error line is visible")
                 capture(window, name: "backup-marker-failure-\(json ? "json" : "seed")-\(locale)")
+                if let scroll = descendants(controller.view).compactMap({ $0 as? UIScrollView }).first {
+                    scroll.scrollRectToVisible(retry.convert(retry.bounds, to: scroll), animated: false)
+                    window.layoutIfNeeded()
+                }
+                capture(window, name: "backup-marker-actions-\(json ? "json" : "seed")-\(locale)")
                 await activate(retry, in: window)
                 XCTAssertEqual(f.backup.completions.count, 2)
                 XCTAssertEqual(f.wireframe.shares.count, 1)
