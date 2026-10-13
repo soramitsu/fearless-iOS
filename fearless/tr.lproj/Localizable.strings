@@ -763,7 +763,7 @@ burada görmek için NFT'leri satın alın veya bastırın";
 "select.save.type" = "Kayıt türü seçin";
 "select.suggested.validators.warning" = "Algoritmik doğrulayıcı önerileri finansal danışmanlık veya tavsiye teşkil etmez. Staking yüksek riskli bir faaliyettir ve algoritmik doğrulayıcı önerileri bu riski mutlaka azaltmaz. Algoritmanın önerdiği bir doğrulayıcı yine de aday havuzundan çıkabilir. Algoritma tarafından önerilen bir doğrulayıcı, önerildikten ve/veya seçildikten sonra herhangi bir zamanda parametrelerini (örn. komisyon oranları vb.) değiştirebilir. Bu veya başka nedenlerden dolayı ödüllerinizi kaybedebilirsiniz. Durum tespiti yaptıktan ve ilgili riskleri dikkatlice değerlendirdikten sonra, yalnızca kendi takdirinize bağlı olarak tokenları stake edin ve doğrulayıcı önerilerini kullanın.";
 "select.validators.disclaimer" = "SORUMLULUK REDDİ: Algoritmanın validatör tavsiyeleri finansal danışmanlık veya tavsiye teşkil etmez. Stake yapmak yüksek riskli bir faaliyettir ve algoritmanın validatör tavsiyeleri bu riski azaltmaz. Algoritma tarafından önerilen bir validatör yine de durabilir. Algoritma tarafından önerilen bir validatör, önerildikten ve/veya seçildikten sonra herhangi bir zamanda parametrelerini (örneğin komisyon oranlarını vb.) değiştirebilir. Bu veya başka nedenlerle tokenlerinizi veya ödüllerinizi kaybedebilirsiniz. Durum tespiti yapıldıktan sonra ve ilgili riskleri dikkatlice değerlendirdikten sonra, yalnızca kendi takdirinize bağlı olarak tokenlerinizi stake edin ve validatör tavsiyelerini kullanın.";
-"send.all.title" = "Send all tokens and reap the account";
+"send.all.title" = "Bu ağdaki tüm tokenları gönder ve hesabın kapatılmasına izin ver";
 "send.confirm.amount.title" = "gönderiliyor\n%@";
 "send.fund.title" = "Fon gönder";
 "settings.add.wallet" = "Cüzdan ekle";
@@ -1401,3 +1401,5 @@ ait olduğundan emin olun.";
 "portfolio.asset.detected_review" = "Güvenmeden önce inceleyin";
 "ux.expanded" = "Genişletildi";
 "ux.collapsed" = "Daraltıldı";
+
+"ux.transfer_networks" = "Ağlar arasında transfer →";

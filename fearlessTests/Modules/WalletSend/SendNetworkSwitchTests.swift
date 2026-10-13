@@ -141,3 +141,611 @@ enum SendNetworkFixture {
         return chains.flatMap(\.chainAssets) + UniversalWalletRegistry.appOwnedProductionChains.flatMap(\.chainAssets)
     }
 }
+
+@testable import fearless
+import SoraFoundation
+import SoraUI
+import UIKit
+
+@MainActor
+final class SendPresentationTests: XCTestCase {
+    private let languages = ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"]
+    private let recipient = "0x2222222222222222222222222222222222222222"
+    private let expectedSendAll: [String: String] = [
+        "en": "Send all tokens and allow this network account to close",
+        "ru": "Отправить все токены и разрешить закрытие аккаунта в этой сети",
+        "ja": "すべてのトークンを送信し、このネットワーク上のアカウントの削除を許可する",
+        "zh-Hans": "发送所有代币，并允许关闭此网络上的账户",
+        "id": "Kirim semua token dan izinkan penutupan akun di jaringan ini",
+        "pt-PT": "Enviar todos os tokens e permitir o encerramento da conta nesta rede",
+        "tr": "Bu ağdaki tüm tokenları gönder ve hesabın kapatılmasına izin ver",
+        "vi": "Gửi tất cả token và cho phép đóng tài khoản trên mạng này",
+    ]
+
+    func testActualSendControlsAndMoneyLabelsAcrossLocalesAndTextSizes() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        for language in languages {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let f = try sendFixture(language: language, category: category)
+                defer { close(f.window) }
+                await settle(f.window)
+                let root = f.controller.rootView
+                let name = "send-presentation-\(language)-\(category.rawValue)"
+                capture(f.controller, name: name + "-top")
+                assertFont(root.navigationTitleLabel, .titleM, language)
+                assertLabelsFit(root.navigationTitleLabel)
+                assertFont(root.amountView.textField, .displayL, language)
+                assertFont(root.searchView.textField, .monoM, language)
+                for (label, view) in [("recipient", root.searchView as UIView), ("amount", root.amountView),
+                                      ("network", root.selectNetworkView), ("fee", root.feeView), ("tip", root.tipView)]
+                {
+                    await reveal(view, scroll: root.contentView.scrollView, window: f.window)
+                    assertLabelsFit(view)
+                    capture(f.controller, name: name + "-" + label)
+                }
+                XCTAssertEqual(root.searchView.textField.text, recipient)
+                XCTAssertEqual(root.selectNetworkView.subtitle, "Ethereum · ERC-20")
+                XCTAssertEqual(root.amountView.inputFieldText, f.input.displayAmount)
+                await reveal(root.sendAllContainerView, scroll: root.contentView.scrollView, window: f.window)
+                assertLabelsFit(root.sendAllContainerView)
+                XCTAssertEqual(root.sendAllLabel.text, expectedSendAll[language])
+                capture(f.controller, name: name + "-send-all")
+                assertHit(root.sendAllSwitch, window: f.window)
+                root.sendAllSwitch.isOn = true
+                root.sendAllSwitch.sendActions(for: .valueChanged)
+                XCTAssertEqual(f.output.all, [true])
+                for (label, button) in [("scan", root.scanButton), ("history", root.historyButton), ("continue", root.actionButton)] {
+                    await reveal(button, scroll: root.contentView.scrollView, window: f.window)
+                    assertHit(button, window: f.window)
+                    button.sendActions(for: .touchUpInside)
+                    capture(f.controller, name: name + "-" + label)
+                }
+                XCTAssertEqual(f.output.scan, 1)
+                XCTAssertEqual(f.output.history, 1)
+                XCTAssertEqual(f.output.proceed, 1)
+                assertHit(root.navigationBar.backButton, window: f.window)
+                root.navigationBar.backButton.sendActions(for: .touchUpInside)
+                XCTAssertEqual(f.output.back, 1)
+            }
+        }
+    }
+
+    func testActualConfirmFullRecipientAmountsAndCallbacksAcrossLocalesAndTextSizes() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        for language in languages {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let f = try confirmFixture(language: language, category: category)
+                defer { close(f.window) }
+                await settle(f.window)
+                let root = f.controller.rootView
+                let name = "send-confirm-presentation-\(language)-\(category.rawValue)"
+                capture(f.controller, name: name + "-top")
+                assertFont(root.amountLabel, .displayL, language)
+                assertLabelsFit(root.navigationBar.titleLabel)
+                assertFont(root.networkView.nameLabel, .titleS, language)
+                XCTAssertTrue(root.infoViewsStackView.arrangedSubviews.first === root.networkView)
+                XCTAssertEqual(root.receiverView.valueTop.text, recipient)
+                XCTAssertEqual(root.receiverView.valueTop.numberOfLines, 0, "Full recipient must wrap for review")
+                for (label, view) in [("network", root.networkView as UIView), ("sender", root.senderView),
+                                      ("receiver", root.receiverView), ("amount", root.amountView),
+                                      ("fee", root.feeView), ("tip", root.tipView)]
+                {
+                    await reveal(view, scroll: root.contentView.scrollView, window: f.window)
+                    assertLabelsFit(view)
+                    capture(f.controller, name: name + "-" + label)
+                }
+                XCTAssertFalse(root.networkView.testnetLabel.isHidden)
+                XCTAssertTrue(root.networkView.accessibilityLabel?.contains("Ethereum Sepolia") == true)
+                XCTAssertEqual(root.feeView.valueTop.text, "0.00123456789 ETH")
+                await reveal(root.confirmButton, scroll: root.contentView.scrollView, window: f.window)
+                assertHit(root.confirmButton, window: f.window)
+                assertLabelsFit(root.confirmButton)
+                capture(f.controller, name: name + "-confirm")
+                root.confirmButton.sendActions(for: .touchUpInside)
+                XCTAssertEqual(f.output.confirm, 1)
+                root.navigationBar.backButton.sendActions(for: .touchUpInside)
+                XCTAssertEqual(f.output.back, 1)
+            }
+        }
+    }
+
+    func testLiveLocaleAndTextSizeRetainNativeAmountEditorAndConfirmValues() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        let send = try sendFixture(language: "en", category: .large)
+        defer { close(send.window) }
+        await settle(send.window)
+        let root = send.controller.rootView
+        let input = root.amountView.textField
+        await reveal(root.amountView, scroll: root.contentView.scrollView, window: send.window)
+        XCTAssertTrue(input.becomeFirstResponder())
+        if let position = input.position(from: input.beginningOfDocument, offset: 4) {
+            input.selectedTextRange = input.textRange(from: position, to: position)
+        }
+        let before = input.text
+        send.localization.selectedLocalization = "ja"
+        await settle(send.window)
+        XCTAssertTrue(input.isFirstResponder)
+        XCTAssertEqual(input.text, before)
+        XCTAssertEqual(input.selectedTextRange.map { input.offset(from: input.beginningOfDocument, to: $0.start) }, 4)
+        XCTAssertEqual(root.navigationTitleLabel.text, R.string.localizable.sendFundTitle(preferredLanguages: ["ja"]))
+        capture(send.controller, name: "send-presentation-live-ja-editor")
+        input.resignFirstResponder()
+        if #available(iOS 17.0, *) { send.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+        await settle(send.window)
+        assertFont(root.navigationTitleLabel, .titleM, "ja")
+        assertFont(input, .displayL, "ja")
+        assertLabelsFit(root.navigationTitleLabel)
+        XCTAssertTrue(root.navigationTitleLabel.superview === root.contentView.stackView)
+        capture(send.controller, name: "send-presentation-live-ja-AX5")
+        if #available(iOS 17.0, *) { send.window.traitOverrides.preferredContentSizeCategory = .large }
+        await settle(send.window)
+        XCTAssertTrue(root.navigationTitleLabel.superview === root.navigationBar.centerStackView)
+        assertLabelsFit(root.navigationTitleLabel)
+
+        let confirm = try confirmFixture(language: "en", category: .large)
+        defer { close(confirm.window) }
+        await settle(confirm.window)
+        confirm.localization.selectedLocalization = "ja"
+        if #available(iOS 17.0, *) { confirm.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+        await settle(confirm.window)
+        XCTAssertEqual(
+            confirm.controller.rootView.receiverView.titleLabel.text,
+            R.string.localizable.walletSendReceiverTitle(preferredLanguages: ["ja"])
+        )
+        XCTAssertEqual(confirm.controller.rootView.receiverView.valueTop.text, recipient)
+        assertFont(confirm.controller.rootView.amountLabel, .displayL, "ja")
+        await reveal(
+            confirm.controller.rootView.receiverView,
+            scroll: confirm.controller.rootView.contentView.scrollView,
+            window: confirm.window
+        )
+        assertLabelsFit(confirm.controller.rootView.navigationBar.titleLabel)
+        XCTAssertTrue(confirm.controller.rootView.navigationBar.titleLabel.superview === confirm.controller.rootView.contentView.stackView)
+        capture(confirm.controller, name: "send-confirm-presentation-live-ja-AX5")
+        confirm.localization.selectedLocalization = "ru"
+        await settle(confirm.window)
+        assertLabelsFit(confirm.controller.rootView.navigationBar.titleLabel)
+        XCTAssertTrue(confirm.controller.rootView.navigationBar.titleLabel.superview === confirm.controller.rootView.contentView.stackView)
+        if #available(iOS 17.0, *) { confirm.window.traitOverrides.preferredContentSizeCategory = .large }
+        await settle(confirm.window)
+        XCTAssertTrue(confirm.controller.rootView.navigationBar.titleLabel.superview === confirm.controller.rootView.contentView.stackView)
+        assertLabelsFit(confirm.controller.rootView.navigationBar.titleLabel)
+        confirm.window.frame.size.width = 568
+        await settle(confirm.window)
+        XCTAssertTrue(confirm.controller.rootView.navigationBar.titleLabel.superview === confirm.controller.rootView.navigationBar.centerStackView)
+        assertLabelsFit(confirm.controller.rootView.navigationBar.titleLabel)
+        confirm.window.frame.size.width = 320
+        await settle(confirm.window)
+        XCTAssertTrue(confirm.controller.rootView.navigationBar.titleLabel.superview === confirm.controller.rootView.contentView.stackView)
+        assertLabelsFit(confirm.controller.rootView.navigationBar.titleLabel)
+    }
+
+    func testSwitchReservedRegionContainsMinimumTouchTargetAcrossLocalesAndTextSizes() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        for language in languages {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let f = try sendFixture(language: language, category: category)
+                defer { close(f.window) }
+                await settle(f.window)
+                await reveal(f.controller.rootView.sendAllContainerView, scroll: f.controller.rootView.contentView.scrollView, window: f.window)
+                assertHit(f.controller.rootView.sendAllSwitch, window: f.window)
+            }
+        }
+    }
+
+    func testRecipientClearPasteAndExistingFocusPolicyRemainReachable() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        for language in languages {
+            let f = try sendFixture(language: language, category: .accessibilityExtraExtraExtraLarge)
+            defer { close(f.window) }
+            let root = f.controller.rootView
+            await settle(f.window)
+            await reveal(root.searchView, scroll: root.contentView.scrollView, window: f.window)
+            let field = root.searchView.textField
+            _ = field.becomeFirstResponder()
+            await settle(f.window)
+            XCTAssertFalse(field.isFirstResponder, "Preserve the existing recipient focus policy")
+            XCTAssertEqual(field.text, recipient)
+            let clear = try recipientButton("clean", in: root.searchView)
+            await reveal(clear, scroll: root.contentView.scrollView, window: f.window)
+            assertHit(clear, window: f.window)
+            clear.sendActions(for: .touchUpInside)
+            await settle(f.window)
+            XCTAssertTrue(field.text?.isEmpty != false)
+            XCTAssertEqual(
+                root.searchView.sendPlaceholderLabel.text,
+                R.string.localizable.searchTextfieldPlaceholder(preferredLanguages: [language])
+            )
+            assertFont(root.searchView.sendPlaceholderLabel, .bodyM, language)
+            XCTAssertFalse(root.searchView.sendPlaceholderLabel.isHidden)
+            XCTAssertNil(field.attributedPlaceholder)
+            XCTAssertEqual(f.output.search, [""])
+            let paste = try recipientButton("pasteTapped", in: root.searchView)
+            await reveal(paste, scroll: root.contentView.scrollView, window: f.window)
+            let prompt = root.searchView.sendPlaceholderLabel
+            let diagnostic: [String: Any] = [
+                "locale": language,
+                "intrinsic": NSCoder.string(for: prompt.intrinsicContentSize),
+                "fitting": NSCoder.string(for: prompt.sizeThatFits(CGSize(width: prompt.bounds.width, height: .greatestFiniteMagnitude))),
+                "preferredMaxLayoutWidth": prompt.preferredMaxLayoutWidth,
+                "compression": prompt.contentCompressionResistancePriority(for: .vertical).rawValue,
+                "constraints": prompt.constraintsAffectingLayout(for: .vertical).map { $0.description },
+                "parentConstraints": prompt.superview?.constraints.map { $0.description } ?? [],
+            ]
+            let diagnosticAttachment = XCTAttachment(data: try JSONSerialization.data(withJSONObject: diagnostic, options: [.prettyPrinted, .sortedKeys]), uniformTypeIdentifier: "public.json")
+            diagnosticAttachment.name = "recipient-prompt-constraints-\(language)"
+            diagnosticAttachment.lifetime = .keepAlways
+            add(diagnosticAttachment)
+            assertLabelsFit(root.searchView)
+            assertHit(paste, window: f.window)
+            paste.sendActions(for: .touchUpInside)
+            XCTAssertEqual(f.output.paste, 1)
+            capture(f.controller, name: "send-recipient-paste-\(language)-AX5")
+            await reveal(prompt, scroll: root.contentView.scrollView, window: f.window)
+            let viewport = root.contentView.scrollView.convert(root.contentView.scrollView.bounds, to: f.window)
+            XCTAssertTrue(viewport.insetBy(dx: -1, dy: -1).contains(prompt.convert(prompt.bounds, to: f.window)))
+            capture(f.controller, name: "send-recipient-prompt-\(language)-AX5")
+            f.window.frame.size.width = 568
+            await settle(f.window)
+            assertLabelsFit(root.searchView)
+            if #available(iOS 17.0, *) { f.window.traitOverrides.preferredContentSizeCategory = .large }
+            await settle(f.window)
+            assertFont(root.searchView.sendPlaceholderLabel, .bodyM, language)
+            assertLabelsFit(root.searchView)
+            f.window.frame.size.width = 320
+            if #available(iOS 17.0, *) { f.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+            await settle(f.window)
+            assertLabelsFit(root.searchView)
+            f.controller.didReceive(viewModel: RecipientViewModel(address: recipient, icon: nil, isValid: true, canEditing: true))
+            await settle(f.window)
+            XCTAssertTrue(root.searchView.sendPlaceholderLabel.isHidden)
+            XCTAssertEqual(field.text, recipient)
+        }
+    }
+
+    private func recipientButton(_ action: String, in root: UIView) throws -> UIControl {
+        try XCTUnwrap(descendants(root).compactMap { $0 as? UIControl }.first { button in
+            button.allTargets.contains { button.actions(forTarget: $0.base, forControlEvent: .touchUpInside)?.contains(action) == true }
+        })
+    }
+
+    func testActualKeyboardNotificationsRetainEditorAndReachContinue() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        let f = try sendFixture(language: "ja", category: .accessibilityExtraExtraExtraLarge)
+        defer { close(f.window) }
+        let root = f.controller.rootView
+        await settle(f.window)
+        let field = root.amountView.textField
+        XCTAssertTrue(field.becomeFirstResponder())
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        let value = field.text
+        let keyboard = CGRect(x: 0, y: 340.5, width: 320, height: 227.5)
+        let info: [AnyHashable: Any] = [
+            UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: keyboard),
+            UIResponder.keyboardAnimationDurationUserInfoKey: 0,
+            UIResponder.keyboardAnimationCurveUserInfoKey: 0,
+        ]
+        NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil, userInfo: info)
+        NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: info)
+        await settle(f.window)
+        XCTAssertTrue(field.isFirstResponder)
+        XCTAssertEqual(field.text, value)
+        XCTAssertLessThanOrEqual(root.contentView.convert(root.contentView.bounds, to: f.window).maxY, keyboard.minY + 1)
+        capture(f.controller, name: "send-presentation-keyboard-editor-ja-AX5")
+        await reveal(root.actionButton, scroll: root.contentView.scrollView, window: f.window)
+        XCTAssertTrue(field.isFirstResponder)
+        assertHit(root.actionButton, window: f.window)
+        XCTAssertLessThanOrEqual(root.actionButton.convert(root.actionButton.bounds, to: f.window).maxY, keyboard.minY + 1)
+        capture(f.controller, name: "send-presentation-keyboard-continue-ja-AX5")
+        field.resignFirstResponder()
+        NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil, userInfo: info)
+        await settle(f.window)
+    }
+
+    func testLoadingTransitionsKeepButtonsAndReviewSkeletonContained() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        let send = try sendFixture(language: "ru", category: .accessibilityExtraExtraExtraLarge)
+        defer { close(send.window) }
+        await settle(send.window)
+        let button = send.controller.rootView.actionButton
+        send.controller.didStartFeeCalculation()
+        XCTAssertTrue(button.wrappingLabel?.isHidden == true)
+        XCTAssertFalse(button.accessibilityActivate())
+        send.controller.didStopFeeCalculation()
+        XCTAssertFalse(button.wrappingLabel?.isHidden == true)
+        XCTAssertTrue(button.isEnabled)
+        for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+            if #available(iOS 17.0, *) { send.window.traitOverrides.preferredContentSizeCategory = category }
+            let fee = send.controller.rootView.feeView
+            for (step, pending) in [true, false, true].enumerated() {
+                send.controller.didReceive(feeViewModel: pending ? nil : BalanceViewModel(amount: "0.00123456789 ETH", price: "$3.45"))
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                await reveal(fee, scroll: send.controller.rootView.contentView.scrollView, window: send.window)
+                XCTAssertEqual(fee.activityIndicator.isAnimating, pending)
+                XCTAssertEqual(fee.fiatLabel == nil, pending)
+                assertLabelsFit(fee)
+                if pending {
+                    XCTAssertTrue(fee.bounds.contains(fee.activityIndicator.frame))
+                    XCTAssertGreaterThanOrEqual(fee.activityIndicator.frame.minY, fee.titleLabel.frame.maxY)
+                }
+                capture(send.controller, name: "send-fee-\(category.rawValue)-step-\(step)-pending-\(pending)")
+            }
+        }
+        let confirm = try confirmFixture(language: "ru", category: .large, pendingFees: true)
+        defer { close(confirm.window) }
+        let root = confirm.controller.rootView
+        await settle(confirm.window)
+        for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+            if #available(iOS 17.0, *) { confirm.window.traitOverrides.preferredContentSizeCategory = category }
+            for state in ["empty", "populated", "empty-reuse"] {
+                let pending = state != "populated"
+                confirm.controller.didReceive(state: .loaded(confirmModel(pendingFees: pending)))
+                for (name, view) in [("fee", root.feeView), ("tip", root.tipView)] {
+                    await reveal(view, scroll: root.contentView.scrollView, window: confirm.window)
+                    if pending {
+                        try assertRenderedSkeleton(view)
+                    } else {
+                        XCTAssertEqual(view.valueTop.alpha, 1)
+                        XCTAssertFalse(descendants(view).contains { $0 is SkrullableView })
+                        assertLabelsFit(view)
+                    }
+                    capture(confirm.controller, name: "send-confirm-loading-ru-\(category.rawValue)-\(state)-\(name)")
+                }
+            }
+            confirm.controller.didReceive(state: .loaded(confirmModel(pendingFees: true, tipRequired: false)))
+            await settle(confirm.window)
+            XCTAssertTrue(root.tipView.isHidden)
+            XCTAssertEqual(root.tipView.valueTop.alpha, 1, "A hidden tip must leave loading state")
+            XCTAssertFalse(descendants(root.tipView).contains { $0 is SkrullableView }, "Hidden tip overlay must be removed")
+            confirm.controller.didReceive(state: .loaded(confirmModel()))
+            await settle(confirm.window)
+        }
+        confirm.controller.didReceive(isLoading: true)
+        XCTAssertFalse(root.confirmButton.accessibilityActivate())
+        confirm.controller.didReceive(isLoading: false)
+        await reveal(root.confirmButton, scroll: root.contentView.scrollView, window: confirm.window)
+        assertHit(root.confirmButton, window: confirm.window)
+        root.confirmButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(confirm.output.confirm, 1)
+    }
+
+    func testCompiledLegacySendAndConfirmRoutes() async throws {
+        try XCTSkipIf(FWAppearance.sendPresentationRestyled)
+        for language in languages {
+            let send = try sendFixture(language: language, category: .large)
+            await settle(send.window)
+            capture(send.controller, name: "send-presentation-rollback-\(language)-normal")
+            XCTAssertEqual(send.controller.rootView.searchView.textField.text, recipient)
+            send.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+            XCTAssertEqual(send.output.proceed, 1)
+            close(send.window)
+            let confirm = try confirmFixture(language: language, category: .large)
+            await settle(confirm.window)
+            capture(confirm.controller, name: "send-confirm-presentation-rollback-\(language)-normal")
+            XCTAssertEqual(confirm.controller.rootView.receiverView.valueTop.text, recipient)
+            confirm.controller.rootView.confirmButton.sendActions(for: .touchUpInside)
+            XCTAssertEqual(confirm.output.confirm, 1)
+            close(confirm.window)
+        }
+    }
+
+    private struct SendFixture {
+        let controller: SendViewController
+        let output: SendPresentationOutput
+        let localization: LocalizationManager
+        let window: UIWindow
+        let input: AmountInputViewModel
+    }
+
+    private struct ConfirmFixture {
+        let controller: WalletSendConfirmViewController
+        let output: ConfirmPresentationOutput
+        let localization: LocalizationManager
+        let window: UIWindow
+    }
+
+    private func sendFixture(language: String, category: UIContentSizeCategory) throws -> SendFixture {
+        let localization = try XCTUnwrap(LocalizationManager(localization: language))
+        let output = SendPresentationOutput()
+        let controller = SendViewController(initialData: .address(recipient), output: output, localizationManager: localization)
+        let window = try host(controller, category: category)
+        controller.didReceive(assetBalanceViewModel: AssetBalanceViewModel(
+            symbol: "USDT", balance: "123,456.789012", fiatBalance: "$123,456.78", price: "$1.00", iconViewModel: nil, selectable: true
+        ))
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = 8
+        formatter.usesGroupingSeparator = false
+        let input = AmountInputViewModel(symbol: "USDT", amount: Decimal(string: "1234.5678"), formatter: formatter, inputLocale: Locale(identifier: "en"), precision: 8)
+        controller.didReceive(amountInputViewModel: input)
+        controller.didReceive(viewModel: RecipientViewModel(address: recipient, icon: nil, isValid: true, canEditing: true))
+        controller.didReceive(selectNetworkViewModel: SelectNetworkViewModel(chainName: "Ethereum · ERC-20", iconViewModel: nil))
+        controller.didReceive(feeViewModel: BalanceViewModel(amount: "0.00123456789 ETH", price: "$3.45"))
+        controller.didReceive(tipViewModel: TipViewModel(balanceViewModel: BalanceViewModel(amount: "0.00012345678 ETH", price: "$0.34"), tipRequired: true))
+        controller.switchEnableSendAllVisibility(isVisible: true)
+        controller.setHistoryButton(isVisible: true)
+        controller.didStopFeeCalculation()
+        return SendFixture(controller: controller, output: output, localization: localization, window: window, input: input)
+    }
+
+    private func confirmFixture(language: String, category: UIContentSizeCategory, pendingFees: Bool = false) throws -> ConfirmFixture {
+        let localization = try XCTUnwrap(LocalizationManager(localization: language))
+        let output = ConfirmPresentationOutput()
+        let controller = WalletSendConfirmViewController(presenter: output, localizationManager: localization)
+        let window = try host(controller, category: category)
+        controller.didReceive(state: .loaded(confirmModel(pendingFees: pendingFees)))
+        controller.didReceive(isLoading: false)
+        return ConfirmFixture(controller: controller, output: output, localization: localization, window: window)
+    }
+
+    private func confirmModel(pendingFees: Bool = false, tipRequired: Bool = true) -> WalletSendConfirmViewModel {
+        WalletSendConfirmViewModel(
+            networkName: "Ethereum Sepolia · ERC-20", networkIsTestnet: true, networkIcon: nil,
+            amountAttributedString: NSAttributedString(string: "1,234,567.890123 USDT"), amountString: "1,234,567.890123 USDT",
+            senderNameString: "Public long wallet name", senderAddressString: "0x1111111111111111111111111111111111111111",
+            receiverAddressString: recipient, priceString: "$1,234,567.89",
+            feeAmountString: pendingFees ? "" : "0.00123456789 ETH", feePriceString: pendingFees ? "" : "$3.45",
+            tipRequired: tipRequired, tipAmountString: pendingFees ? "" : "0.00012345678 ETH",
+            tipPriceString: pendingFees ? "" : "$0.34", showWarning: false,
+            symbolViewModel: SymbolViewModel(symbolViewModel: nil, shadowColor: nil)
+        )
+    }
+
+    private func assertRenderedSkeleton(_ view: TitleMultiValueView) throws {
+        let overlay = try XCTUnwrap(view.subviews.first { $0 is SkrullableView })
+        XCTAssertEqual(view.subviews.filter { $0 is SkrullableView }.count, 1)
+        XCTAssertTrue(view.bounds.insetBy(dx: -1, dy: -1).contains(overlay.frame))
+        let labels = [view.valueTop, view.valueBottom].filter { !$0.isHidden }
+        let bars = descendants(overlay).flatMap { item in
+            (item.layer.sublayers ?? []).compactMap { layer -> CGRect? in
+                guard layer is CAGradientLayer else { return nil }
+                return item.convert(layer.frame, to: view)
+            }
+        }.sorted { $0.minY < $1.minY }
+        XCTAssertEqual(bars.count, labels.count)
+        for (bar, label) in zip(bars, labels) {
+            let target = label.convert(label.bounds, to: view)
+            XCTAssertEqual(label.alpha, 0)
+            XCTAssertGreaterThan(bar.width, 0)
+            XCTAssertGreaterThan(bar.height, 0)
+            XCTAssertTrue(view.bounds.insetBy(dx: -1, dy: -1).contains(bar))
+            XCTAssertTrue(target.insetBy(dx: -1, dy: -1).contains(bar), "Gradient must lie in its label's reserved bounds")
+            XCTAssertEqual(bar.minX, target.minX, accuracy: 1)
+            XCTAssertEqual(bar.midY, target.midY, accuracy: 1)
+        }
+        for index in bars.indices.dropFirst() { XCTAssertLessThanOrEqual(bars[index - 1].maxY, bars[index].minY) }
+    }
+
+    private func host(_ controller: UIViewController, category: UIContentSizeCategory) throws -> UIWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        return window
+    }
+
+    private func assertFont(_ view: UIView, _ role: FWFontStyle, _ language: String) {
+        let actual = (view as? UILabel)?.font ?? (view as? UITextField)?.font
+        let expected = UIFont.fw(role, locale: Locale(identifier: language), compatibleWith: view.traitCollection)
+        XCTAssertEqual(actual?.fontName, expected.fontName)
+        XCTAssertEqual(actual?.pointSize ?? 0, expected.pointSize, accuracy: 0.5)
+    }
+
+    private func assertLabelsFit(_ parent: UIView) {
+        for label in descendants(parent).compactMap({ $0 as? UILabel }) where isEffectivelyVisible(label) && label.text?.isEmpty == false {
+            let width = label.numberOfLines == 1 ? CGFloat.greatestFiniteMagnitude : label.bounds.width
+            let needed = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+            if label.numberOfLines == 1 { XCTAssertGreaterThanOrEqual(label.bounds.width + 1, needed.width, label.text ?? "") }
+            XCTAssertGreaterThanOrEqual(label.bounds.height + 1, needed.height, label.text ?? "")
+            XCTAssertTrue(parent.bounds.insetBy(dx: -1, dy: -1).contains(label.convert(label.bounds, to: parent)), label.text ?? "")
+        }
+    }
+
+    private func isEffectivelyVisible(_ view: UIView) -> Bool {
+        var current: UIView? = view
+        while let item = current {
+            if item.isHidden || item.alpha == 0 { return false }
+            current = item.superview
+        }
+        return true
+    }
+
+    private func assertHit(_ control: UIControl, window: UIWindow) {
+        if control is UISwitch {
+            // Native drawing stays small; its reserved row must contain the complete 44-point hit rectangle.
+            let target = CGRect(x: control.bounds.midX - 22, y: control.bounds.midY - 22, width: 44, height: 44)
+            if let parent = control.superview {
+                XCTAssertTrue(parent.bounds.contains(control.convert(target, to: parent)), "Switch bounds \(control.bounds), frame \(control.frame), parent \(parent.bounds), target \(control.convert(target, to: parent))")
+                XCTAssertTrue(parent.bounds.contains(control.convert(control.bounds, to: parent)), "Native switch bounds \(control.bounds), frame \(control.frame), parent \(parent.bounds), alignment \(control.alignmentRectInsets), intrinsic \(control.intrinsicContentSize), fitting \(control.sizeThatFits(.zero)), drawing \(control.convert(control.bounds, to: parent))")
+                let occupied = control.convert(target, to: parent)
+                for sibling in parent.subviews where sibling !== control && isEffectivelyVisible(sibling) {
+                    XCTAssertFalse(occupied.intersects(sibling.frame), "Switch hit target overlaps another view")
+                }
+            }
+            for dx: CGFloat in [-21, 0, 21] {
+                for dy: CGFloat in [-21, 0, 21] {
+                    let point = control.convert(CGPoint(x: control.bounds.midX + dx, y: control.bounds.midY + dy), to: window)
+                    let hit = window.hitTest(point, with: nil)
+                    XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true, "Native switch effective44pt touch area")
+                }
+            }
+        } else {
+            XCTAssertGreaterThanOrEqual(control.bounds.height, 44)
+            XCTAssertGreaterThanOrEqual(control.bounds.width, 44)
+        }
+        let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: window)
+        let hit = window.hitTest(point, with: nil)
+        XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true, "Control is covered or offscreen")
+    }
+
+    private func reveal(_ view: UIView, scroll: UIScrollView, window: UIWindow) async {
+        for _ in 0 ..< 3 {
+            scroll.scrollRectToVisible(view.convert(view.bounds, to: scroll), animated: false)
+            await settle(window)
+        }
+    }
+
+    private func settle(_ window: UIWindow) async {
+        try? await Task.sleep(nanoseconds: 120_000_000)
+        window.layoutIfNeeded()
+    }
+
+    private func close(_ window: UIWindow) {
+        window.endEditing(true)
+        window.isHidden = true
+        window.rootViewController = nil
+    }
+
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(descendants) }
+
+    private func capture(_ controller: UIViewController, name: String) {
+        let view = controller.view!
+        let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: view.bounds).image { _ in
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
+        })
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let rows = descendants(view).compactMap { $0 as? UILabel }.map { [
+            "text": $0.text ?? "", "font": $0.font.fontName, "size": String(Double($0.font.pointSize)),
+            "bounds": NSCoder.string(for: $0.bounds), "frame": NSCoder.string(for: $0.convert($0.bounds, to: view)),
+            "adjustsFontSizeToFitWidth": String($0.adjustsFontSizeToFitWidth), "minimumScaleFactor": String(Double($0.minimumScaleFactor)),
+        ] }
+        if let data = try? JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys]) {
+            let metrics = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+            metrics.name = name + "-metrics"
+            metrics.lifetime = .keepAlways
+            add(metrics)
+        }
+    }
+}
+
+private final class SendPresentationOutput: SendViewOutput {
+    var scan = 0, history = 0, proceed = 0, back = 0, paste = 0
+    var search: [String] = []
+    var all: [Bool] = []
+    func didLoad(view _: SendViewInput) {}
+    func didTapBackButton() { back += 1 }
+    func didTapContinueButton() { proceed += 1 }
+    func didTapScanButton() { scan += 1 }
+    func didTapHistoryButton() { history += 1 }
+    func didTapPasteButton() { paste += 1 }
+    func didTapSelectAsset() {}
+    func didTapSelectNetwork() {}
+    func searchTextDidChanged(_ value: String) { search.append(value) }
+    func selectAmountPercentage(_: Float, validate _: Bool) {}
+    func updateAmount(_: Decimal) {}
+    func didSwitchSendAll(_ enabled: Bool) { all.append(enabled) }
+}
+
+private final class ConfirmPresentationOutput: WalletSendConfirmPresenterProtocol {
+    var confirm = 0, back = 0, warning = 0
+    func setup() {}
+    func didTapConfirmButton() { confirm += 1 }
+    func didTapBackButton() { back += 1 }
+    func didTapScamWarningButton() { warning += 1 }
+}

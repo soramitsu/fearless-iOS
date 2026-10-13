@@ -111,6 +111,8 @@ final class WalletSendConfirmViewLayout: UIView {
         return button
     }()
 
+    private(set) var currentModel: WalletSendConfirmViewModel?
+
     var locale = Locale.current {
         didSet {
             applyLocalization()
@@ -122,90 +124,34 @@ final class WalletSendConfirmViewLayout: UIView {
         backgroundColor = R.color.colorBlack19()
         setupLayout()
         configure()
+        if FWAppearance.sendPresentationRestyled { setupAdaptiveLayout() }
+        if #available(iOS 17.0, *) {
+            registerForTraitChanges(
+                [UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self]
+            ) { (view: WalletSendConfirmViewLayout, _: UITraitCollection) in
+                view.updateTypography()
+            }
+        }
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17.0, *) { return }
+        updateTypography()
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
 
         navigationBar.backButton.layer.cornerRadius = navigationBar.backButton.frame.size.height / 2
+        if FWAppearance.sendPresentationRestyled {
+            updateNavigationTitleLayout()
+        }
     }
 
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("init(coder:) has not been implemented")
-    }
-
-    func bind(confirmViewModel: WalletSendConfirmViewModel) {
-        networkView.bind(
-            name: confirmViewModel.networkName,
-            isTestnet: confirmViewModel.networkIsTestnet,
-            icon: confirmViewModel.networkIcon,
-            locale: locale
-        )
-        amountLabel.attributedText = confirmViewModel.amountAttributedString
-        senderView.valueTop.text = confirmViewModel.senderNameString
-        senderView.valueBottom.text = confirmViewModel.senderAddressString
-        receiverView.valueTop.text = confirmViewModel.receiverAddressString
-        amountView.valueTop.text = confirmViewModel.amountString
-        amountView.valueBottom.text = confirmViewModel.priceString
-        feeView.valueTop.text = confirmViewModel.feeAmountString
-        feeView.valueBottom.text = confirmViewModel.feePriceString
-        tipView.valueTop.text = confirmViewModel.tipAmountString
-        tipView.valueBottom.text = confirmViewModel.tipPriceString
-        tipView.isHidden = !confirmViewModel.tipRequired
-        receiverWarningButton.isHidden = !confirmViewModel.showWarning
-        symbolView.bind(viewModel: confirmViewModel.symbolViewModel)
-
-        confirmViewModel.feeAmountString.isEmpty
-            ? feeView.startLoadingIfNeeded()
-            : feeView.stopLoadingIfNeeded()
-
-        confirmViewModel.tipAmountString.isEmpty
-            ? tipView.startLoadingIfNeeded()
-            : tipView.stopLoadingIfNeeded()
-    }
-
-    private func configure() {
-        senderView.valueBottom.lineBreakMode = .byTruncatingMiddle
-        senderView.valueBottom.textAlignment = .right
-        senderView.valueTop.textAlignment = .right
-        receiverView.valueTop.lineBreakMode = .byTruncatingMiddle
-        receiverView.valueTop.textAlignment = .right
-        amountView.valueBottom.textAlignment = .right
-        amountView.valueTop.textAlignment = .right
-        feeView.valueBottom.textAlignment = .right
-        feeView.valueTop.textAlignment = .right
-        tipView.valueBottom.textAlignment = .right
-        tipView.valueTop.textAlignment = .right
-        senderView.borderView.isHidden = true
-        receiverView.borderView.isHidden = true
-        amountView.borderView.isHidden = true
-        feeView.borderView.isHidden = true
-        tipView.borderView.isHidden = true
-    }
-
-    private func applyLocalization() {
-        senderView.titleLabel.text = R.string.localizable.transactionDetailsFrom(
-            preferredLanguages: locale.rLanguages
-        )
-        receiverView.titleLabel.text = R.string.localizable.walletSendReceiverTitle(
-            preferredLanguages: locale.rLanguages
-        )
-        navigationBar.setTitle(R.string.localizable.commonPreview(
-            preferredLanguages: locale.rLanguages
-        ))
-        amountView.titleLabel.text = R.string.localizable.walletSendAmountTitle(
-            preferredLanguages: locale.rLanguages
-        )
-        feeView.titleLabel.text = R.string.localizable.commonNetworkFee(
-            preferredLanguages: locale.rLanguages
-        )
-        tipView.titleLabel.text = R.string.localizable.walletSendTipTitle(
-            preferredLanguages: locale.rLanguages
-        )
-        confirmButton.imageWithTitleView?.title = R.string.localizable.commonConfirm(
-            preferredLanguages: locale.rLanguages
-        )
     }
 
     private func setupLayout() {
@@ -317,12 +263,79 @@ final class WalletSendConfirmViewLayout: UIView {
     }
 }
 
+extension WalletSendConfirmViewLayout {
+    func bind(confirmViewModel: WalletSendConfirmViewModel) {
+        currentModel = confirmViewModel
+        networkView.bind(
+            name: confirmViewModel.networkName,
+            isTestnet: confirmViewModel.networkIsTestnet,
+            icon: confirmViewModel.networkIcon,
+            locale: locale
+        )
+        amountLabel.attributedText = confirmViewModel.amountAttributedString
+        if FWAppearance.sendPresentationRestyled { localizeAmount() }
+        senderView.valueTop.text = confirmViewModel.senderNameString
+        senderView.valueBottom.text = confirmViewModel.senderAddressString
+        receiverView.valueTop.text = confirmViewModel.receiverAddressString
+        amountView.valueTop.text = confirmViewModel.amountString
+        amountView.valueBottom.text = confirmViewModel.priceString
+        feeView.valueTop.text = confirmViewModel.feeAmountString
+        feeView.valueBottom.text = confirmViewModel.feePriceString
+        tipView.valueTop.text = confirmViewModel.tipAmountString
+        tipView.valueBottom.text = confirmViewModel.tipPriceString
+        if FWAppearance.sendPresentationRestyled {
+            receiverView.valueBottom.isHidden = true
+            [senderView, amountView, feeView, tipView].forEach {
+                $0.valueBottom.isHidden = $0.valueBottom.text?.isEmpty != false
+            }
+        }
+        tipView.isHidden = !confirmViewModel.tipRequired
+        receiverWarningButton.isHidden = !confirmViewModel.showWarning
+        symbolView.bind(viewModel: confirmViewModel.symbolViewModel)
+
+        confirmViewModel.feeAmountString.isEmpty
+            ? feeView.startLoadingIfNeeded()
+            : feeView.stopLoadingIfNeeded()
+
+        if FWAppearance.sendPresentationRestyled, !confirmViewModel.tipRequired {
+            tipView.stopLoadingIfNeeded()
+        } else {
+            confirmViewModel.tipAmountString.isEmpty
+                ? tipView.startLoadingIfNeeded()
+                : tipView.stopLoadingIfNeeded()
+        }
+    }
+}
+
+private extension WalletSendConfirmViewLayout {
+    func configure() {
+        senderView.valueBottom.lineBreakMode = .byTruncatingMiddle
+        senderView.valueBottom.textAlignment = .right
+        senderView.valueTop.textAlignment = .right
+        receiverView.valueTop.lineBreakMode = .byTruncatingMiddle
+        receiverView.valueTop.textAlignment = .right
+        amountView.valueBottom.textAlignment = .right
+        amountView.valueTop.textAlignment = .right
+        feeView.valueBottom.textAlignment = .right
+        feeView.valueTop.textAlignment = .right
+        tipView.valueBottom.textAlignment = .right
+        tipView.valueTop.textAlignment = .right
+        senderView.borderView.isHidden = true
+        receiverView.borderView.isHidden = true
+        amountView.borderView.isHidden = true
+        feeView.borderView.isHidden = true
+        tipView.borderView.isHidden = true
+    }
+}
+
 /// Always visible first detail; long network names and accessibility text wrap without truncation.
 final class SendConfirmNetworkView: UIView {
     let titleLabel = UILabel()
     let nameLabel = UILabel()
     let testnetLabel = UILabel()
     private let iconView = UIImageView()
+    private var networkName = ""
+    private var networkIsTestnet = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -360,14 +373,27 @@ final class SendConfirmNetworkView: UIView {
     required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func bind(name: String, isTestnet: Bool, icon: ImageViewModelProtocol?, locale: Locale) {
+        networkName = name
+        networkIsTestnet = isTestnet
+        refreshPresentation(locale: locale)
+        iconView.image = nil
+        iconView.isHidden = icon == nil
+        icon?.loadImage(on: iconView, targetSize: CGSize(width: 28, height: 28), animated: false)
+    }
+
+    func refreshPresentation(locale: Locale) {
+        let name = networkName
+        let isTestnet = networkIsTestnet
         titleLabel.text = R.string.localizable.commonNetwork(preferredLanguages: locale.rLanguages).uppercased(with: locale)
         nameLabel.text = name
         testnetLabel.text = R.string.localizable.labelTestnet(preferredLanguages: locale.rLanguages).uppercased(with: locale) + " · " +
             R.string.localizable.sendConfirmTest_tokens_no_value(preferredLanguages: locale.rLanguages)
         testnetLabel.isHidden = !isTestnet
-        iconView.image = nil
-        iconView.isHidden = icon == nil
-        icon?.loadImage(on: iconView, targetSize: CGSize(width: 28, height: 28), animated: false)
+        if FWAppearance.sendPresentationRestyled {
+            titleLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traitCollection)
+            nameLabel.font = .fw(.titleS, locale: locale, compatibleWith: traitCollection)
+            testnetLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
+        }
         accessibilityLabel = [titleLabel.text, name, isTestnet ? testnetLabel.text : nil].compactMap { $0 }.joined(separator: ", ")
     }
 }

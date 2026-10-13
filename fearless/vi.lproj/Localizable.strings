@@ -765,7 +765,7 @@ Xin lưu ý rằng việc ký giao dịch này sẽ phải chịu phí giao dị
 "select.save.type" = "Chọn kiểu lưu";
 "select.suggested.validators.warning" = "Các thuật toán đề xuất validator không cấu thành tư vấn hoặc tư vấn tài chính. Staking là một hoạt động có rủi ro cao và các đề xuất của trình xác thực thuật toán không nhất thiết phải giảm thiểu rủi ro này. Một trình xác thực được đề xuất bởi thuật toán vẫn có thể rời khỏi nhóm ứng cử viên. Trình xác thực được đề xuất bởi thuật toán cũng có thể thay đổi các tham số của chúng (ví dụ: tỷ lệ hoa hồng, v.v.) bất kỳ lúc nào sau khi được đề xuất và / hoặc chọn. Bạn có thể mất phần thưởng vì những lý do này hoặc lý do khác. Chỉ đặt cọc token và sử dụng các đề xuất của trình xác thực theo quyết định của riêng bạn, sau khi tiến hành thẩm định và xem xét cẩn thận các rủi ro liên quan.";
 "select.validators.disclaimer" = "TUYÊN BỐ MIỄN TRỪ TRÁCH NHIỆM: Thuật toán đề xuất validator không phải là lời khuyên hoặc tư vấn đầu tư. Staking là một hoạt động có rủi ro cao và các đề xuất của thuật toán không nhất thiết giảm thiểu rủi ro này. Thuật toán đề xuất validator vẫn có thể bị slash. Các validator được đề xuất bởi thuật toán cũng có thể thay đổi các tham số của họ (ví dụ: tỷ lệ hoa hồng, v.v.) bất kỳ lúc nào sau khi được đề xuất và/hoặc chọn. Bạn có thể bị mất token hoặc phần thưởng vì những lý do này hoặc lý do khác. Chỉ stake token và sử dụng các validator theo quyết định của riêng bạn, sau khi bạn đã tiến hành thẩm định và xem xét cẩn thận các rủi ro liên quan.";
-"send.all.title" = "Gửi tất cả các token và nhận thưởng về tài khoản";
+"send.all.title" = "Gửi tất cả token và cho phép đóng tài khoản trên mạng này";
 "send.confirm.amount.title" = "Đang gửi \n %@";
 "send.fund.title" = "Gửi tiền";
 "settings.add.wallet" = "Thêm ví";
@@ -1403,3 +1403,5 @@ thuộc đúng mạng";
 "portfolio.asset.detected_review" = "Kiểm tra trước khi tin cậy";
 "ux.expanded" = "Đã mở rộng";
 "ux.collapsed" = "Đã thu gọn";
+
+"ux.transfer_networks" = "Chuyển giữa các mạng →";
