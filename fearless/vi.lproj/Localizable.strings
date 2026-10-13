@@ -1405,3 +1405,5 @@ thuộc đúng mạng";
 "ux.collapsed" = "Đã thu gọn";
 
 "ux.transfer_networks" = "Chuyển giữa các mạng →";
+
+"ux.receive_network_instruction" = "Chỉ gửi %@ trên mạng %@ đến địa chỉ này.";

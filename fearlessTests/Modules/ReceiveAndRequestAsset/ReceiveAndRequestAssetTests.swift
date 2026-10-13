@@ -1,5 +1,6 @@
 import UIKit
 import SoraFoundation
+import IrohaCrypto
 import XCTest
 @testable import fearless
 
@@ -378,7 +379,8 @@ final class ReceiveAndRequestAssetTests: XCTestCase {
                         XCTAssertFalse(visibleAddress.isNull, "Address must remain reachable at \(position)")
                         XCTAssertGreaterThan(visibleAddress.height, 0)
                         XCTAssertGreaterThanOrEqual(visibleAddress.minY, view.navigationBar.frame.maxY)
-                        XCTAssertLessThanOrEqual(visibleAddress.maxY, view.copyButton.frame.minY + 1)
+                        let copyFrame = view.copyButton.convert(view.copyButton.bounds, to: view)
+                        XCTAssertLessThanOrEqual(visibleAddress.maxY, copyFrame.minY + 1)
                         if position == "start" {
                             XCTAssertEqual(visibleAddress.minY, addressFrame.minY, accuracy: 1)
                         } else {
@@ -990,4 +992,509 @@ private final class WalletHeaderRecordingOutput: WalletMainContainerViewOutput {
     func didTapOnBalance() { actions.append("balance") }
     func addressDidCopied() { actions.append("copy") }
     func didTapAccountScore() { actions.append("score") }
+}
+
+
+
+@MainActor
+final class ReceivePresentationTests: XCTestCase {
+    private let languages = ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"]
+    private let address = "0x2222222222222222222222222222222222222222"
+
+    func testActualReceiveAndRequestAcrossLocalesAndTextSizes() async throws {
+        try XCTSkipUnless(FWAppearance.receivePresentationRestyled, "Adaptive presentation is compiled out")
+        for language in languages {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                for request in [false, true] {
+                    let f = try fixture(language: language, category: category, request: request)
+                    defer { close(f.window) }
+                    await settle(f.window)
+                    let root = f.controller.rootView
+                    let name = "receive-presentation-\(request ? "request" : "receive")-\(language)-\(category.rawValue)"
+                    capture(f.controller, name: name + "-top")
+                    XCTAssertEqual(root.networkLabel.text, "\(f.model.asset) · \(f.model.networkName)")
+                    XCTAssertEqual(root.addressLabel.text, f.model.address)
+                    XCTAssertEqual(root.addressLabel.accessibilityLabel, f.model.address)
+                    XCTAssertTrue(root.qrView.qrImageView.image === f.image)
+                    assertLabelsFit(root.navigationBar)
+                    assertFont(root.networkLabel, .titleS, language)
+                    assertFont(root.networkInstructionLabel, .bodyM, language)
+                    assertFont(root.addressLabel, .monoM, language)
+                    if request {
+                        await reveal(root.segmentedControl, fixture: f)
+                        assertHit(root.segmentedControl, window: f.window)
+                        assertLabelsFit(root.segmentedControl)
+                        try tapSegment(1, fixture: f)
+                        await settle(f.window, duration: 550_000_000)
+                        XCTAssertFalse(root.amountView.isHidden)
+                        await reveal(root.amountView, fixture: f)
+                        assertLabelsFit(root.amountView)
+                        assertFont(root.amountView.textField, .displayL, language)
+                        XCTAssertEqual(root.amountView.inputFieldText, f.input.displayAmount)
+                        root.amountView.selectHandler?()
+                        XCTAssertEqual(f.output.assetSelections, 1)
+                        capture(f.controller, name: name + "-amount")
+                    } else {
+                        XCTAssertTrue(root.segmentedControl.isHidden)
+                        XCTAssertTrue(root.amountView.isHidden)
+                    }
+                    for (suffix, target) in [("network", root.networkInstructionLabel as UIView), ("qr", root.qrView), ("address", root.addressLabel)] {
+                        await reveal(target, fixture: f)
+                        assertLabelsFit(target)
+                        XCTAssertLessThanOrEqual(target.bounds.width, 288)
+                        capture(f.controller, name: name + "-" + suffix)
+                    }
+                    XCTAssertGreaterThan(root.qrView.qrImageView.bounds.width, 0)
+                    XCTAssertEqual(root.qrView.qrImageView.bounds.width, root.qrView.qrImageView.bounds.height, accuracy: 0.5)
+                    XCTAssertTrue(root.qrView.bounds.contains(root.qrView.qrImageView.frame))
+                    // Read only this test app's own copy result; external pasteboard reads can require user consent.
+                    UIPasteboard.general.string = "Receive copy fixture"
+                    await reveal(root.copyButton, fixture: f)
+                    assertHit(root.copyButton, window: f.window)
+                    assertLabelsFit(root.copyButton)
+                    root.copyButton.sendActions(for: .touchUpInside)
+                    XCTAssertEqual(UIPasteboard.general.string, f.model.address)
+                    XCTAssertEqual(f.output.closes, 1)
+                    await reveal(root.shareButton, fixture: f)
+                    assertHit(root.shareButton, window: f.window)
+                    assertLabelsFit(root.shareButton)
+                    root.shareButton.sendActions(for: .touchUpInside)
+                    XCTAssertEqual(f.output.images.count, 1)
+                    XCTAssertTrue(f.output.images.first === f.image)
+                    capture(f.controller, name: name + "-actions")
+                    root.navigationBar.backButton.sendActions(for: .touchUpInside)
+                    XCTAssertEqual(f.output.closes, 2)
+                }
+            }
+        }
+    }
+
+    func testLiveLocaleTextSizeWidthAndEditorContinuity() async throws {
+        try XCTSkipUnless(FWAppearance.receivePresentationRestyled, "Adaptive presentation is compiled out")
+        let f = try fixture(language: "en", category: .large, request: true)
+        defer { close(f.window) }
+        await settle(f.window)
+        try tapSegment(1, fixture: f)
+        await settle(f.window, duration: 550_000_000)
+        let root = f.controller.rootView
+        let field = root.amountView.textField
+        await reveal(field, fixture: f)
+        XCTAssertTrue(field.becomeFirstResponder())
+        let position = try XCTUnwrap(field.position(from: field.beginningOfDocument, offset: 3))
+        field.selectedTextRange = field.textRange(from: position, to: position)
+        let originalText = field.text
+        f.localization.selectedLocalization = "ja"
+        f.controller.applyLocalization()
+        await settle(f.window)
+        XCTAssertTrue(field.isFirstResponder)
+        XCTAssertEqual(field.text, originalText)
+        XCTAssertEqual(field.offset(from: field.beginningOfDocument, to: try XCTUnwrap(field.selectedTextRange).start), 3)
+        XCTAssertEqual(root.navigationTitleLabel.text, R.string.localizable.walletReceiveNavigationTitle("XOR", preferredLanguages: ["ja"]))
+        XCTAssertEqual(root.networkInstructionLabel.text, "このアドレスには XOR を SORA Testnet ネットワークでのみ送金してください。")
+        for width: CGFloat in [568, 320] {
+            f.window.frame.size.width = width
+            if #available(iOS 17.0, *) { f.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+            await settle(f.window)
+            assertFont(root.networkLabel, .titleS, "ja")
+            await reveal(root.networkInstructionLabel, fixture: f)
+            assertLabelsFit(root.networkInstructionLabel)
+            await reveal(field, fixture: f)
+            assertFont(field, .displayL, "ja")
+            XCTAssertTrue(field.isFirstResponder)
+            XCTAssertEqual(field.text, originalText)
+            capture(f.controller, name: "receive-presentation-live-ja-AX5-\(Int(width))")
+        }
+        let regular = try XCTUnwrap(field.font)
+        if #available(iOS 17.0, *) { f.window.traitOverrides.legibilityWeight = .bold }
+        await settle(f.window)
+        let bold = try XCTUnwrap(field.font)
+        XCTAssertEqual(bold.pointSize, regular.pointSize, accuracy: 0.5)
+        XCTAssertGreaterThan(weight(bold), weight(regular))
+        if #available(iOS 17.0, *) {
+            f.window.traitOverrides.legibilityWeight = .regular
+            f.window.traitOverrides.preferredContentSizeCategory = .large
+        }
+        await settle(f.window)
+        assertFont(field, .displayL, "ja")
+        XCTAssertTrue(root.qrView.qrImageView.image === f.image)
+        XCTAssertEqual(root.addressLabel.text, f.model.address)
+    }
+
+    func testAmountModelReplacementDetachesOldObserverAndPreservesCallbacks() async throws {
+        let f = try fixture(language: "en", category: .large, request: true)
+        defer { close(f.window) }
+        await settle(f.window)
+        let replacement = input(amount: "42.5")
+        f.controller.didReceive(amountInputViewModel: replacement)
+        f.output.amounts.removeAll()
+        f.input.didUpdateAmount(to: 123)
+        XCTAssertTrue(f.output.amounts.isEmpty, "Old model must not update the current request or trigger QR regeneration")
+        replacement.didUpdateAmount(to: 24)
+        XCTAssertEqual(f.output.amounts, [24])
+        XCTAssertEqual(f.controller.rootView.amountView.inputFieldText, replacement.displayAmount)
+        f.controller.didReceive(amountInputViewModel: nil)
+        f.output.amounts.removeAll()
+        replacement.didUpdateAmount(to: 99)
+        XCTAssertTrue(f.output.amounts.isEmpty, "Detached input must not submit a spurious zero request")
+        f.controller.didReceive(amountInputViewModel: replacement)
+        f.controller.didSelect(on: AmountInputAccessoryView(), percentage: 0.5)
+        XCTAssertEqual(f.output.percentages, [0.5])
+    }
+
+    func testActiveRequestEditorAndActionsStayAboveKeyboardNotificationFrame() async throws {
+        try XCTSkipUnless(FWAppearance.receivePresentationRestyled, "Adaptive presentation is compiled out")
+        let f = try fixture(language: "ja", category: .accessibilityExtraExtraExtraLarge, request: true)
+        defer { close(f.window) }
+        await settle(f.window)
+        try tapSegment(1, fixture: f)
+        await settle(f.window, duration: 550_000_000)
+        let root = f.controller.rootView
+        let field = root.amountView.textField
+        await reveal(field, fixture: f)
+        XCTAssertTrue(field.becomeFirstResponder())
+        await settle(f.window, duration: 600_000_000)
+        let initialText = field.text
+        let position = try XCTUnwrap(field.position(from: field.beginningOfDocument, offset: 3))
+        field.selectedTextRange = field.textRange(from: position, to: position)
+        let frame = CGRect(x: 0, y: 340.5, width: 320, height: 227.5)
+        let info: [AnyHashable: Any] = [UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: frame), UIResponder.keyboardAnimationDurationUserInfoKey: 0]
+        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillChangeFrameNotification] {
+            NotificationCenter.default.post(name: name, object: nil, userInfo: info)
+            await settle(f.window)
+        }
+        await reveal(field, fixture: f)
+        XCTAssertLessThanOrEqual(field.convert(field.bounds, to: f.controller.view).maxY, 340.5)
+        XCTAssertTrue(field.isFirstResponder)
+        XCTAssertEqual(field.text, initialText)
+        XCTAssertEqual(field.offset(from: field.beginningOfDocument, to: try XCTUnwrap(field.selectedTextRange).start), 3)
+        capture(f.controller, name: "receive-presentation-request-ja-AX5-keyboard-editor")
+        for control in [root.copyButton, root.shareButton] {
+            await reveal(control, fixture: f)
+            assertHit(control, window: f.window)
+            XCTAssertLessThanOrEqual(control.convert(control.bounds, to: f.controller.view).maxY, 340.5)
+            XCTAssertTrue(field.isFirstResponder)
+        }
+        capture(f.controller, name: "receive-presentation-request-ja-AX5-keyboard-actions")
+        NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil, userInfo: info)
+    }
+
+    func testSelectedRequestIndicatorSurvivesLayoutAndLocaleReflow() async throws {
+        let f = try fixture(language: "en", category: .large, request: true)
+        defer { close(f.window) }
+        await settle(f.window)
+        try tapSegment(1, fixture: f)
+        await settle(f.window, duration: 550_000_000)
+        let control = f.controller.rootView.segmentedControl
+        for width: CGFloat in [320, 568, 320] {
+            f.window.frame.size.width = width
+            control.setNeedsLayout()
+            await settle(f.window)
+            await reveal(control, fixture: f)
+            XCTAssertEqual(control.selectedSegmentIndex, 1)
+            let slider = try XCTUnwrap(descendants(control).compactMap { $0 as? FWSegmentedControl.SliderView }.first)
+            let frame = slider.convert(slider.bounds, to: control)
+            XCTAssertEqual(frame.midX, control.bounds.width * 0.75, accuracy: 1, "Selection drawing must track the selected Request segment")
+            capture(f.controller, name: "receive-presentation-request-selected-width-\(Int(width))")
+        }
+    }
+
+    func testAccessibleSegmentsReuseAndExactReplacementIdentity() async throws {
+        try XCTSkipUnless(FWAppearance.receivePresentationRestyled, "Adaptive presentation is compiled out")
+        let f = try fixture(language: "ru", category: .accessibilityExtraExtraExtraLarge, request: true)
+        defer { close(f.window) }
+        await settle(f.window)
+        let root = f.controller.rootView
+        await reveal(root.segmentedControl, fixture: f)
+        let initial = try XCTUnwrap(root.segmentedControl.accessibilityElements as? [UIAccessibilityElement])
+        XCTAssertEqual(initial.count, 2)
+        for element in initial {
+            XCTAssertGreaterThanOrEqual(element.accessibilityFrameInContainerSpace.height, 44)
+            XCTAssertGreaterThanOrEqual(element.accessibilityFrameInContainerSpace.width, 44)
+            XCTAssertTrue(element.accessibilityTraits.contains(.button))
+        }
+        XCTAssertTrue(initial[1].accessibilityActivate())
+        await settle(f.window, duration: 550_000_000)
+        XCTAssertEqual(root.segmentedControl.selectedSegmentIndex, 1)
+        XCTAssertFalse(root.amountView.isHidden)
+        let selected = try XCTUnwrap(root.segmentedControl.accessibilityElements as? [UIAccessibilityElement])
+        XCTAssertTrue(selected[1].accessibilityTraits.contains(.selected))
+        XCTAssertFalse(selected[0].accessibilityTraits.contains(.selected))
+        root.segmentedControl.isEnabled = false
+        XCTAssertFalse(selected[0].accessibilityActivate())
+        XCTAssertEqual(root.segmentedControl.selectedSegmentIndex, 1)
+        root.segmentedControl.isEnabled = true
+        await reveal(root.amountView.textField, fixture: f)
+        XCTAssertTrue(root.amountView.textField.becomeFirstResponder())
+        let replacementAddress = "0x3333333333333333333333333333333333333333"
+        let model = ReceiveAssetViewModel(asset: "ETH", networkName: "Ethereum Sepolia", accountName: "Replacement public wallet", address: replacementAddress, isSora: false)
+        let replacementImage = UIImage(systemName: "qrcode")!
+        f.controller.didReceive(viewModel: model)
+        f.controller.didReceive(assetBalanceViewModel: nil)
+        f.controller.didReceive(amountInputViewModel: nil)
+        f.controller.didReceive(image: replacementImage)
+        await settle(f.window)
+        XCTAssertTrue(root.amountView.isHidden)
+        XCTAssertTrue(root.segmentedControl.isHidden)
+        XCTAssertFalse(root.amountView.textField.isFirstResponder)
+        XCTAssertEqual(root.networkLabel.text, "ETH · Ethereum Sepolia")
+        XCTAssertEqual(root.addressLabel.text, replacementAddress)
+        XCTAssertEqual(root.addressLabel.accessibilityLabel, replacementAddress)
+        await reveal(root.copyButton, fixture: f)
+        root.copyButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(UIPasteboard.general.string, replacementAddress)
+        await reveal(root.shareButton, fixture: f)
+        root.shareButton.sendActions(for: .touchUpInside)
+        XCTAssertTrue(f.output.images.last === replacementImage)
+        f.controller.didReceive(viewModel: f.model)
+        f.controller.didReceive(assetBalanceViewModel: AssetBalanceViewModel(symbol: "XOR", balance: "22", fiatBalance: nil, price: nil, iconViewModel: nil, selectable: true))
+        f.controller.didReceive(amountInputViewModel: f.input)
+        await settle(f.window)
+        XCTAssertFalse(root.segmentedControl.isHidden)
+        XCTAssertFalse(root.amountView.isHidden)
+        XCTAssertEqual(root.amountView.textField.text, f.input.displayAmount)
+        await reveal(root.segmentedControl, fixture: f)
+        let restored = try XCTUnwrap(root.segmentedControl.accessibilityElements as? [UIAccessibilityElement])
+        XCTAssertTrue(restored[0].accessibilityActivate())
+        await settle(f.window, duration: 550_000_000)
+        XCTAssertTrue(root.amountView.isHidden)
+        capture(f.controller, name: "receive-presentation-reuse-ru-AX5")
+    }
+
+    func testRequestModelRemovalAndRebindKeepControlsConsistent() async throws {
+        let f = try fixture(language: "en", category: .large, request: true)
+        defer { close(f.window) }
+        await settle(f.window)
+        let root = f.controller.rootView
+        try tapSegment(1, fixture: f)
+        await settle(f.window, duration: 550_000_000)
+        XCTAssertFalse(root.amountView.isHidden)
+        await reveal(root.amountView.textField, fixture: f)
+        XCTAssertTrue(root.amountView.textField.becomeFirstResponder())
+        f.controller.didReceive(assetBalanceViewModel: nil)
+        f.controller.didReceive(amountInputViewModel: nil)
+        await settle(f.window)
+        XCTAssertTrue(root.segmentedControl.isHidden)
+        XCTAssertTrue(root.amountView.isHidden)
+        XCTAssertFalse(root.amountView.textField.isFirstResponder)
+        XCTAssertTrue(root.amountView.textField.text?.isEmpty ?? true)
+        f.controller.didReceive(assetBalanceViewModel: AssetBalanceViewModel(symbol: "XOR", balance: "22", fiatBalance: nil, price: nil, iconViewModel: nil, selectable: true))
+        f.controller.didReceive(amountInputViewModel: f.input)
+        await settle(f.window)
+        XCTAssertFalse(root.segmentedControl.isHidden)
+        XCTAssertFalse(root.amountView.isHidden)
+        XCTAssertEqual(root.amountView.textField.text, f.input.displayAmount)
+        try tapSegment(0, fixture: f)
+        await settle(f.window, duration: 550_000_000)
+        XCTAssertTrue(root.amountView.isHidden)
+        capture(f.controller, name: "receive-presentation-request-model-rebind")
+    }
+
+    func testSafeAreaHeaderAndLiveAccessoryLanguage() async throws {
+        try XCTSkipUnless(FWAppearance.receivePresentationRestyled, "Adaptive presentation is compiled out")
+        let f = try fixture(language: "en", category: .large, request: true)
+        defer { close(f.window) }
+        await settle(f.window)
+        let root = f.controller.rootView
+        let back = root.navigationBar.backButton.convert(root.navigationBar.backButton.bounds, to: root.navigationBar)
+        XCTAssertTrue(root.navigationBar.bounds.contains(back), "Back must remain inside its header")
+        XCTAssertLessThanOrEqual(root.navigationBar.backButton.convert(root.navigationBar.backButton.bounds, to: root).maxY, root.contentView.frame.minY)
+        XCTAssertEqual(root.navigationTitleLabel.text, "Receive XOR")
+        assertLabelsFit(root.navigationBar)
+        let toolbar = try XCTUnwrap(root.amountView.textField.inputAccessoryView as? AmountInputAccessoryView)
+        let maxItem = try XCTUnwrap(toolbar.items?.first { $0.action == #selector(AmountInputAccessoryView.actionSelect100) })
+        let doneItem = try XCTUnwrap(toolbar.items?.first { $0.action == #selector(AmountInputAccessoryView.actionSelectDone) })
+        XCTAssertEqual(maxItem.title, R.string.localizable.commonMax(preferredLanguages: ["en"]).uppercased())
+        XCTAssertEqual(doneItem.title, R.string.localizable.commonDone(preferredLanguages: ["en"]))
+        try tapSegment(1, fixture: f)
+        await settle(f.window, duration: 550_000_000)
+        await reveal(root.amountView.textField, fixture: f)
+        XCTAssertTrue(root.amountView.textField.becomeFirstResponder())
+        f.localization.selectedLocalization = "ja"
+        f.controller.applyLocalization()
+        await settle(f.window)
+        XCTAssertTrue(root.amountView.textField.inputAccessoryView === toolbar)
+        XCTAssertTrue(root.amountView.textField.isFirstResponder)
+        XCTAssertEqual(maxItem.title, R.string.localizable.commonMax(preferredLanguages: ["ja"]).uppercased())
+        XCTAssertEqual(doneItem.title, R.string.localizable.commonDone(preferredLanguages: ["ja"]))
+        toolbar.actionSelect50()
+        XCTAssertEqual(f.output.percentages, [0.5])
+        XCTAssertFalse(root.amountView.textField.isFirstResponder)
+        XCTAssertTrue(root.amountView.textField.becomeFirstResponder())
+        toolbar.actionSelectDone()
+        XCTAssertFalse(root.amountView.textField.isFirstResponder)
+    }
+
+    func testLocalizationBeforeViewLoadPreservesLazyLifecycle() throws {
+        let manager = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let controller = ReceiveAndRequestAssetViewController(output: ReceivePresentationOutput(), localizationManager: manager)
+        XCTAssertFalse(controller.isViewLoaded)
+        controller.applyLocalization()
+        XCTAssertFalse(controller.isViewLoaded)
+    }
+
+    func testCompiledRollbackKeepsExactIdentityAndRequestCallbacks() async throws {
+        try XCTSkipIf(FWAppearance.receivePresentationRestyled, "Requires compiled rollback flag")
+        for (language, category) in [("en", UIContentSizeCategory.large), ("ru", .accessibilityExtraExtraExtraLarge)] {
+            for request in [false, true] {
+                let f = try fixture(language: language, category: category, request: request)
+                defer { close(f.window) }
+                await settle(f.window)
+                let root = f.controller.rootView
+                if request {
+                    try tapSegment(1, fixture: f)
+                    await settle(f.window, duration: 550_000_000)
+                    XCTAssertFalse(root.amountView.isHidden)
+                    XCTAssertEqual(root.amountView.inputFieldText, f.input.displayAmount)
+                }
+                XCTAssertEqual(root.addressLabel.text, f.model.address)
+                XCTAssertTrue(root.qrView.qrImageView.image === f.image)
+                capture(f.controller, name: "receive-presentation-rollback-\(language)-\(category.rawValue)-\(request ? "request" : "receive")")
+                await reveal(root.copyButton, fixture: f)
+                root.copyButton.sendActions(for: .touchUpInside)
+                XCTAssertEqual(UIPasteboard.general.string, f.model.address)
+                root.shareButton.sendActions(for: .touchUpInside)
+                XCTAssertTrue(f.output.images.last === f.image)
+                XCTAssertEqual(f.output.closes, 1)
+            }
+        }
+    }
+
+    private struct Fixture {
+        let controller: ReceiveAndRequestAssetViewController
+        let output: ReceivePresentationOutput
+        let localization: LocalizationManager
+        let window: UIWindow
+        let input: AmountInputViewModel
+        let image: UIImage
+        let model: ReceiveAssetViewModel
+    }
+
+    private func fixture(language: String, category: UIContentSizeCategory, request: Bool) throws -> Fixture {
+        let localization = try XCTUnwrap(LocalizationManager(localization: language))
+        let output = ReceivePresentationOutput()
+        let controller = ReceiveAndRequestAssetViewController(output: output, localizationManager: localization)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        controller.applyLocalization()
+        let displayAddress = request ? try SS58AddressFactory().address(fromAccountId: Data(repeating: 0x22, count: 32), type: 69) : address
+        let model = ReceiveAssetViewModel(asset: request ? "XOR" : "USDT", networkName: request ? "SORA Testnet" : "Ethereum Sepolia · ERC-20", accountName: "Public long wallet name", address: displayAddress, isSora: request)
+        controller.didReceive(viewModel: model)
+        controller.didReceive(assetBalanceViewModel: request ? AssetBalanceViewModel(symbol: model.asset, balance: "123,456.789012", fiatBalance: "$123,456.78", price: "$1.00", iconViewModel: nil, selectable: true) : nil)
+        let inputModel = input(amount: "1234.5678")
+        controller.didReceive(amountInputViewModel: request ? inputModel : nil)
+        let qr = try XCTUnwrap(CIFilter(name: "CIQRCodeGenerator"))
+        qr.setValue(Data(displayAddress.utf8), forKey: "inputMessage")
+        qr.setValue("H", forKey: "inputCorrectionLevel")
+        let code = try XCTUnwrap(qr.outputImage).transformed(by: CGAffineTransform(scaleX: 5, y: 5))
+        let image = UIImage(cgImage: try XCTUnwrap(CIContext().createCGImage(code, from: code.extent)))
+        controller.didReceive(image: image)
+        return Fixture(controller: controller, output: output, localization: localization, window: window, input: inputModel, image: image, model: model)
+    }
+
+    private func input(amount: String) -> AmountInputViewModel {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.maximumFractionDigits = 8
+        formatter.usesGroupingSeparator = false
+        return AmountInputViewModel(symbol: "USDT", amount: Decimal(string: amount), formatter: formatter, inputLocale: Locale(identifier: "en"), precision: 8)
+    }
+
+    private func tapSegment(_ index: Int, fixture: Fixture) throws {
+        let control = fixture.controller.rootView.segmentedControl
+        let action = NSSelectorFromString("didTapWithTapGesture:")
+        XCTAssertTrue(control.responds(to: action), "Fixture uses the production tap recognizer callback")
+        guard control.responds(to: action) else { throw NSError(domain: "Receive fixture gesture", code: 1) }
+        let point = CGPoint(x: control.bounds.width * (CGFloat(index) + 0.5) / 2, y: control.bounds.midY)
+        let tap = ReceivePresentationTap(point: point)
+        control.perform(action, with: tap)
+        XCTAssertEqual(control.selectedSegmentIndex, index)
+    }
+
+    private func assertFont(_ view: UIView, _ role: FWFontStyle, _ language: String) {
+        let actual = (view as? UILabel)?.font ?? (view as? UITextField)?.font
+        let expected = UIFont.fw(role, locale: Locale(identifier: language), compatibleWith: view.traitCollection)
+        XCTAssertEqual(actual?.fontName, expected.fontName)
+        XCTAssertEqual(actual?.pointSize ?? 0, expected.pointSize, accuracy: 0.5)
+    }
+
+    private func weight(_ font: UIFont) -> CGFloat {
+        (font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any])?[.weight] as? CGFloat ?? 0
+    }
+
+    private func assertLabelsFit(_ parent: UIView) {
+        for label in descendants(parent).compactMap({ $0 as? UILabel }) where visible(label) && label.text?.isEmpty == false {
+            let needed = label.sizeThatFits(CGSize(width: label.numberOfLines == 1 ? .greatestFiniteMagnitude : label.bounds.width, height: .greatestFiniteMagnitude))
+            if label.numberOfLines == 1 { XCTAssertGreaterThanOrEqual(label.bounds.width + 1, needed.width, label.text ?? "") }
+            XCTAssertGreaterThanOrEqual(label.bounds.height + 1, needed.height, label.text ?? "")
+            XCTAssertTrue(parent.bounds.insetBy(dx: -1, dy: -1).contains(label.convert(label.bounds, to: parent)), label.text ?? "")
+        }
+    }
+
+    private func visible(_ view: UIView) -> Bool {
+        var item: UIView? = view
+        while let current = item { if current.isHidden || current.alpha == 0 { return false }; item = current.superview }
+        return true
+    }
+
+    private func assertHit(_ control: UIControl, window: UIWindow) {
+        XCTAssertGreaterThanOrEqual(control.bounds.width, 44)
+        XCTAssertGreaterThanOrEqual(control.bounds.height, 44)
+        let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: window)
+        let hit = window.hitTest(point, with: nil)
+        XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true, "Control covered or offscreen")
+    }
+
+    private func reveal(_ view: UIView, fixture: Fixture) async {
+        let scroll = fixture.controller.rootView.contentView.scrollView
+        for _ in 0 ..< 2 {
+            if view.isDescendant(of: scroll) { scroll.scrollRectToVisible(view.convert(view.bounds, to: scroll), animated: false) }
+            await settle(fixture.window)
+        }
+    }
+
+    private func settle(_ window: UIWindow, duration: UInt64 = 120_000_000) async {
+        try? await Task.sleep(nanoseconds: duration)
+        window.layoutIfNeeded()
+    }
+
+    private func close(_ window: UIWindow) { window.endEditing(true); window.isHidden = true; window.rootViewController = nil }
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(descendants) }
+
+    private func capture(_ controller: UIViewController, name: String) {
+        let view = controller.view!
+        let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: view.bounds).image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) })
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let rows = descendants(view).compactMap { $0 as? UILabel }.map { ["text": $0.text ?? "", "font": $0.font.fontName, "size": String(Double($0.font.pointSize)), "bounds": NSCoder.string(for: $0.bounds), "frame": NSCoder.string(for: $0.convert($0.bounds, to: view))] }
+        if let data = try? JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys]) {
+            let metrics = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+            metrics.name = name + "-metrics"; metrics.lifetime = .keepAlways; add(metrics)
+        }
+    }
+}
+
+private final class ReceivePresentationOutput: ReceiveAndRequestAssetViewOutput {
+    var closes = 0, assetSelections = 0
+    var images: [UIImage] = []
+    var percentages: [Float] = []
+    var amounts: [Decimal] = []
+    func didLoad(view _: ReceiveAndRequestAssetViewInput) {}
+    func share(qrImage: UIImage) { images.append(qrImage) }
+    func close() { closes += 1 }
+    func presentAccountOptions() {}
+    func didTapSelectAsset() { assetSelections += 1 }
+    func selectAmountPercentage(_ percentage: Float) { percentages.append(percentage) }
+    func updateAmount(_ newValue: Decimal) { amounts.append(newValue) }
+}
+
+private final class ReceivePresentationTap: UITapGestureRecognizer {
+    let point: CGPoint
+    init(point: CGPoint) { self.point = point; super.init(target: nil, action: nil) }
+    override func location(in _: UIView?) -> CGPoint { point }
 }

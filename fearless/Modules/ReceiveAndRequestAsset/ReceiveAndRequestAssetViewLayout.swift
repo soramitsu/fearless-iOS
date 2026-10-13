@@ -1,4 +1,5 @@
 import UIKit
+import SnapKit
 
 final class ReceiveAndRequestAssetViewLayout: UIView {
     private enum LayoutConstants {
@@ -12,6 +13,11 @@ final class ReceiveAndRequestAssetViewLayout: UIView {
         static let segmentedControlHeight: CGFloat = 32
         static let animateDuration = 0.4
     }
+
+    let navigationTitleLabel = UILabel()
+    var keyboardAdoptableConstraint: Constraint?
+    private var displayedModel: ReceiveAssetViewModel?
+    private var adaptiveLayoutReady = false
 
     private let indicator = UIFactory.default.createIndicatorView()
     let navigationBar: BaseNavigationBar = {
@@ -87,7 +93,7 @@ final class ReceiveAndRequestAssetViewLayout: UIView {
 
     var locale = Locale.current {
         didSet {
-            if locale != oldValue {
+            if locale != oldValue || FWAppearance.receivePresentationRestyled {
                 applyLocale()
             }
         }
@@ -97,6 +103,14 @@ final class ReceiveAndRequestAssetViewLayout: UIView {
         super.init(frame: frame)
         setupLayout()
         segmentedControl.delegate = self
+        if FWAppearance.receivePresentationRestyled { setupAdaptiveLayout() }
+        if #available(iOS 17.0, *) {
+            registerForTraitChanges(
+                [UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self]
+            ) { (view: ReceiveAndRequestAssetViewLayout, _: UITraitCollection) in
+                view.updateTypography()
+            }
+        }
     }
 
     @available(*, unavailable)
@@ -104,14 +118,51 @@ final class ReceiveAndRequestAssetViewLayout: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if FWAppearance.receivePresentationRestyled {
+            navigationBar.configureSendTitle(navigationTitleLabel, in: contentView.stackView, traits: traitCollection)
+        }
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17.0, *) { return }
+        updateTypography()
+    }
+
     func bind(viewModel: ReceiveAssetViewModel) {
-        let title = R.string.localizable.walletReceiveNavigationTitle(viewModel.asset, preferredLanguages: locale.rLanguages)
-        navigationBar.setTitle(title)
-        networkLabel.text = "\(viewModel.asset) · \(viewModel.networkName)"
-        networkInstructionLabel.text = String(
-            format: NSLocalizedString("ux.receive_network_instruction", value: "Send only %@ on %@ to this address.", comment: "Asset and network"),
-            viewModel.asset, viewModel.networkName
+        displayedModel = viewModel
+        applyDisplayModel(viewModel)
+    }
+
+    private func applyDisplayModel(_ viewModel: ReceiveAssetViewModel) {
+        let title = R.string.localizable.walletReceiveNavigationTitle(
+            viewModel.asset, preferredLanguages: locale.rLanguages
         )
+        if FWAppearance.receivePresentationRestyled {
+            navigationTitleLabel.text = title
+            navigationTitleLabel.accessibilityTraits = .header
+        } else {
+            navigationBar.setTitle(title)
+        }
+        networkLabel.text = "\(viewModel.asset) · \(viewModel.networkName)"
+        let instruction: String
+        if FWAppearance.receivePresentationRestyled {
+            let path = Bundle.main.path(forResource: locale.rLanguages?.first ?? "en", ofType: "lproj")
+                ?? Bundle.main.path(forResource: "en", ofType: "lproj")
+            let bundle = path.flatMap(Bundle.init(path:)) ?? .main
+            instruction = bundle.localizedString(
+                forKey: "ux.receive_network_instruction",
+                value: "Send only %@ on %@ to this address.", table: "Localizable"
+            )
+        } else {
+            instruction = NSLocalizedString(
+                "ux.receive_network_instruction",
+                value: "Send only %@ on %@ to this address.", comment: "Asset and network"
+            )
+        }
+        networkInstructionLabel.text = String(format: instruction, viewModel.asset, viewModel.networkName)
         walletLabel.text = viewModel.accountName
         addressLabel.text = viewModel.address
         addressLabel.accessibilityLabel = viewModel.address
@@ -120,15 +171,25 @@ final class ReceiveAndRequestAssetViewLayout: UIView {
     func bind(assetViewModel: AssetBalanceViewModelProtocol?) {
         segmentedControl.isHidden = assetViewModel == nil
         amountView.bind(viewModel: assetViewModel)
-        if assetViewModel == nil {
+        if assetViewModel == nil { amountView.textField.resignFirstResponder() }
+        amountView.isHidden = assetViewModel == nil || segmentedControl.selectedSegmentIndex == 0
+        amountView.alpha = amountView.isHidden ? 0 : 1
+        if FWAppearance.receivePresentationRestyled {
+            updateTypography()
+        } else {
+            let height = assetViewModel == nil
+                ? 480 - LayoutConstants.segmentedControlHeight - UIConstants.bigOffset
+                : (amountView.isHidden ? 480 : 584)
             contentView.snp.updateConstraints { make in
-                make.height.equalTo(480 - LayoutConstants.segmentedControlHeight - UIConstants.bigOffset).priority(.medium)
+                make.height.equalTo(height).priority(.medium)
             }
         }
     }
 
     private func applyLocale() {
-        navigationBar.backButton.accessibilityLabel = R.string.localizable.commonClose(preferredLanguages: locale.rLanguages)
+        navigationBar.backButton.accessibilityLabel = R.string.localizable.commonClose(
+            preferredLanguages: locale.rLanguages
+        )
         copyButton.imageWithTitleView?.title = R.string.localizable.commonCopy(preferredLanguages: locale.rLanguages)
         shareButton.imageWithTitleView?.title = R.string.localizable.commonShare(preferredLanguages: locale.rLanguages)
 
@@ -138,6 +199,10 @@ final class ReceiveAndRequestAssetViewLayout: UIView {
         ]
         segmentedControl.setSegmentItems(segmentTitles)
         amountView.locale = locale
+        if FWAppearance.receivePresentationRestyled {
+            if let displayedModel { applyDisplayModel(displayedModel) }
+            updateTypography()
+        }
     }
 
     private func setupLayout() {
@@ -216,15 +281,64 @@ final class ReceiveAndRequestAssetViewLayout: UIView {
     }
 }
 
+private extension ReceiveAndRequestAssetViewLayout {
+    func setupAdaptiveLayout() {
+        navigationBar.titleLabel.removeFromSuperview()
+        navigationTitleLabel.textColor = R.color.colorWhite()
+        navigationBar.setCenterViews([navigationTitleLabel])
+        navigationBar.snp.remakeConstraints { make in
+            make.top.leading.trailing.equalToSuperview()
+            make.height.greaterThanOrEqualTo(68)
+        }
+        contentView.snp.remakeConstraints { make in
+            make.top.equalTo(navigationBar.snp.bottom).offset(12)
+            make.leading.trailing.equalToSuperview().inset(UIConstants.bigOffset)
+            keyboardAdoptableConstraint = make.bottom.equalTo(safeAreaLayoutGuide).constraint
+        }
+        contentView.stackView.layoutMargins = UIEdgeInsets(top: 0, left: 0, bottom: 16, right: 0)
+        [copyButton, shareButton].forEach { button in
+            button.snp.removeConstraints()
+            button.removeFromSuperview()
+            contentView.stackView.addArrangedSubview(button)
+            button.snp.makeConstraints { $0.width.equalToSuperview() }
+        }
+        amountView.snp.remakeConstraints { $0.width.equalToSuperview() }
+        segmentedControl.snp.remakeConstraints { $0.width.equalToSuperview() }
+        [walletLabel, networkInstructionLabel].forEach { $0.lineBreakMode = .byWordWrapping }
+        [addressLabel, networkLabel].forEach { $0.lineBreakMode = .byCharWrapping }
+        [walletLabel, addressLabel, networkLabel, networkInstructionLabel].forEach {
+            $0.setContentCompressionResistancePriority(.required, for: .vertical)
+        }
+        adaptiveLayoutReady = true
+        updateTypography()
+    }
+
+    func updateTypography() {
+        guard FWAppearance.receivePresentationRestyled, adaptiveLayoutReady else { return }
+        navigationTitleLabel.font = .fw(.titleM, locale: locale, compatibleWith: traitCollection)
+        networkLabel.font = .fw(.titleS, locale: locale, compatibleWith: traitCollection)
+        networkInstructionLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
+        walletLabel.font = .fw(.titleS, locale: locale, compatibleWith: traitCollection)
+        addressLabel.font = .fw(.monoM, locale: locale, compatibleWith: traitCollection)
+        segmentedControl.configureWrapping(locale: locale, traits: traitCollection)
+        amountView.configureSendPresentation(locale: locale, traits: traitCollection)
+        [copyButton, shareButton].forEach { $0.configureWrappingTitle(locale: locale, compatibleWith: traitCollection) }
+        setNeedsLayout()
+    }
+}
+
 extension ReceiveAndRequestAssetViewLayout: FWSegmentedControlDelegate {
     func didSelect(_ segmentIndex: Int) {
+        if FWAppearance.receivePresentationRestyled, segmentIndex == 0 { amountView.textField.resignFirstResponder() }
         UIView.animate(withDuration: LayoutConstants.animateDuration) {
             self.amountView.isHidden = segmentIndex == 0
             let alpha = segmentIndex == 0 ? 0.0 : 1.0
             self.amountView.alpha = alpha
             let contentViewHeight = segmentIndex == 0 ? 480 : 584
-            self.contentView.snp.updateConstraints { make in
-                make.height.equalTo(contentViewHeight)
+            if !FWAppearance.receivePresentationRestyled {
+                self.contentView.snp.updateConstraints { make in
+                    make.height.equalTo(contentViewHeight).priority(.medium)
+                }
             }
             self.layoutIfNeeded()
         }
