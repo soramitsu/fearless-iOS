@@ -1856,9 +1856,12 @@ final class ReceiveQRGenerationOwnershipTests: XCTestCase {
         output.onMatch = { _ in stale.fulfill() }
         // Hold the main actor while a capture queue schedules its result, then
         // retire that capture and start the next one before draining main.
-        DispatchQueue.global().sync {
+        let queued = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
             interactor.lookingMatcher(for: "ws://public-obsolete-capture")
+            queued.signal()
         }
+        XCTAssertEqual(queued.wait(timeout: .now() + 2), .success)
         interactor.stopScanning()
         interactor.startScanning()
         await fulfillment(of: [stale], timeout: 0.3)
