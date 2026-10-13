@@ -22,7 +22,7 @@ final class ReceiveAndRequestAssetAssembly {
         )
         let router = ReceiveAndRequestAssetRouter()
 
-        let qrService = QRServiceDefault()
+        let qrService = WalletQRService()
         let sharingFactory = AccountShareFactory()
 
         let presenter = ReceiveAndRequestAssetPresenter(
