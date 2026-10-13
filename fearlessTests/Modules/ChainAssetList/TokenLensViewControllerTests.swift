@@ -744,8 +744,15 @@ final class PortfolioListPresentationTests: XCTestCase {
                         capture(fixture, name: prefix + "-asset")
                     }
                     let footer = fixture.controller.rootView.footerButton
-                    table.scrollRectToVisible(footer.convert(footer.bounds, to: table), animated: false)
-                    await settle(fixture.window)
+                    // Self-sizing offscreen rows refine the content extent while scrolling.
+                    // The diagnostic proves this converges in three passes at AX5.
+                    for _ in 0 ..< 8 {
+                        table.scrollRectToVisible(footer.convert(footer.bounds, to: table), animated: false)
+                        await settle(fixture.window)
+                        let viewport = table.convert(table.bounds.inset(by: table.adjustedContentInset), to: fixture.window)
+                        let frame = footer.convert(footer.bounds, to: fixture.window)
+                        if viewport.insetBy(dx: -0.5, dy: -0.5).contains(frame) { break }
+                    }
                     assertLabelsFit(footer)
                     let point = footer.convert(
                         CGPoint(x: footer.bounds.midX, y: footer.bounds.midY),
@@ -902,7 +909,13 @@ final class PortfolioListPresentationTests: XCTestCase {
         window.overrideUserInterfaceStyle = .dark
         if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
         window.traitCollection.performAsCurrent {
-            window.rootViewController = controller
+            let parent = UIViewController()
+            parent.view.backgroundColor = UIColor(named: "fwBgBase")
+            parent.addChild(controller)
+            parent.view.addSubview(controller.view)
+            controller.view.snp.makeConstraints { $0.edges.equalToSuperview() }
+            controller.didMove(toParent: parent)
+            window.rootViewController = parent
             window.makeKeyAndVisible()
             window.layoutIfNeeded()
         }
@@ -1071,7 +1084,9 @@ final class PortfolioListPresentationTests: XCTestCase {
     }
 
     private func capture(_ fixture: Fixture, name: String) {
-        let view = fixture.controller.view!
+        // ChainAssetList is a transparent child in the real portfolio. Include its native
+        // parent background rather than interpreting an RGBA child PNG on an arbitrary matte.
+        let view = fixture.window.rootViewController!.view!
         let image = UIGraphicsImageRenderer(bounds: view.bounds)
             .image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) }
         let attachment = XCTAttachment(image: image)
