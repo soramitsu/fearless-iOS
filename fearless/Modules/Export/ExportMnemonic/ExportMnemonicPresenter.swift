@@ -38,10 +38,12 @@ extension ExportMnemonicPresenter: ExportGenericPresenterProtocol {
         let exportAction = SheetAlertPresentableAction(title: exportTitle, style: .pinkBackgroundWhiteText)
 
         let cancelTitle = R.string.localizable.commonCancel(preferredLanguages: locale.rLanguages)
-        let cancelAction = SheetAlertPresentableAction(title: cancelTitle) { [weak self] in
-            self?.didLeaveView()
-            self?.wireframe.back(view: self?.view)
-        }
+        let cancelAction = SheetAlertPresentableAction(
+            title: cancelTitle,
+            handlerAfterDismissal: true,
+            beforeDismissal: { [weak self] in self?.didLeaveView() },
+            handler: { [weak self] in self?.wireframe.back(view: self?.view) }
+        )
         let viewModel = SheetAlertPresentableViewModel(
             title: title,
             message: message,
