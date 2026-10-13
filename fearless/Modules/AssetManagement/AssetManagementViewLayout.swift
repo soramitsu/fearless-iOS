@@ -29,7 +29,10 @@ final class AssetManagementViewLayout: UIView {
         button.configuration?.image = UIImage(systemName: "chevron.down")
         button.configuration?.imagePlacement = .trailing
         button.configuration?.imagePadding = 8
-        button.configuration?.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+        button.configuration?.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
+            pointSize: 14,
+            weight: .semibold
+        )
         return button
     }()
 
@@ -99,7 +102,9 @@ final class AssetManagementViewLayout: UIView {
         // The table is nested in container, so its width is not settled by the
         // root view's layout pass alone (including the first on-screen pass).
         container.layoutIfNeeded()
-        if tableView.bounds.width > 0, headerNeedsSizing || headerWidth != tableView.bounds.width || headerCategory != traitCollection.preferredContentSizeCategory {
+        if tableView.bounds.width > 0,
+           headerNeedsSizing || headerWidth != tableView.bounds.width || headerCategory != traitCollection
+           .preferredContentSizeCategory {
             headerNeedsSizing = false
             headerWidth = tableView.bounds.width
             headerCategory = traitCollection.preferredContentSizeCategory
@@ -117,7 +122,10 @@ final class AssetManagementViewLayout: UIView {
         guard let filter = pendingVisibleFilter,
               let button = visibilityFilterButtons.first(where: { $0.0 == filter })?.1,
               button.bounds.width > 0, visibilityFilterScrollView.bounds.width > 0 else { return }
-        visibilityFilterScrollView.scrollRectToVisible(button.convert(button.bounds, to: visibilityFilterScrollView), animated: false)
+        visibilityFilterScrollView.scrollRectToVisible(
+            button.convert(button.bounds, to: visibilityFilterScrollView),
+            animated: false
+        )
         pendingVisibleFilter = nil
     }
 
@@ -147,6 +155,32 @@ final class AssetManagementViewLayout: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         setupLayout()
+        updateTypography()
+        if #available(iOS 17.0, *) {
+            registerForTraitChanges(
+                [UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self]
+            ) { (view: AssetManagementViewLayout, _: UITraitCollection) in
+                view.updateTypography()
+            }
+        }
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17.0, *) { return }
+        updateTypography()
+    }
+
+    private func updateTypography() {
+        guard FWAppearance.assetManagementRestyled else { return }
+        manageAssetStubLabel.font = .fw(.titleS, compatibleWith: traitCollection)
+        emptyResultsLabel.font = .fw(.bodyM, compatibleWith: traitCollection)
+        for (_, button) in visibilityFilterButtons {
+            button.titleLabel?.font = .fw(.labelM, compatibleWith: traitCollection)
+            button.invalidateIntrinsicContentSize()
+        }
+        headerNeedsSizing = true
+        setNeedsLayout()
     }
 
     @available(*, unavailable)
@@ -182,11 +216,60 @@ final class AssetManagementViewLayout: UIView {
             make.leading.trailing.equalToSuperview()
             make.height.greaterThanOrEqualTo(68)
         }
+        setupTableHeader()
+
+        container.snp.makeConstraints { make in
+            make.top.equalTo(navigationBar.snp.bottom)
+            make.leading.trailing.equalToSuperview()
+            keyboardAdoptableConstraint = make.bottom.equalToSuperview().constraint
+        }
+
+        tableView.snp.makeConstraints { make in
+            make.edges.equalToSuperview()
+        }
+
+        addAssetButton.snp.makeConstraints { make in
+            make.leading.trailing.bottom.equalToSuperview().inset(UIConstants.bigOffset)
+            make.height.equalTo(UIConstants.actionHeight)
+        }
+    }
+
+    private func applyLocalization() {
+        updateTypography()
+        headerNeedsSizing = true
+        filterNetworksButton.accessibilityLabel = PortfolioStrings.text("ux.choose_network", locale: locale)
+        emptyResultsLabel.text = R.string.localizable.emptyViewDescription(preferredLanguages: locale.rLanguages)
+        setNeedsLayout()
+        resetOrderButton.setTitle(PortfolioStrings.text("manage_assets.reset_order", locale: locale), for: .normal)
+        for (filter, button) in visibilityFilterButtons {
+            button.setTitle(PortfolioStrings.text("manage_assets." + filter.rawValue, locale: locale), for: .normal)
+        }
+        manageAssetStubLabel.text = R.string.localizable.walletManageAssets(preferredLanguages: locale.rLanguages)
+        tableView.accessibilityLabel = manageAssetStubLabel.text
+        doneButton.setTitle(R.string.localizable.commonDone(preferredLanguages: locale.rLanguages), for: .normal)
+        searchTextField.textField.placeholder = R.string.localizable.commonSearch(preferredLanguages: locale.rLanguages)
+    }
+}
+
+private extension AssetManagementViewLayout {
+    func setupTableHeader() {
         headerStack.axis = .vertical
         headerStack.spacing = 16
         headerStack.isLayoutMarginsRelativeArrangement = true
-        headerStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 8, leading: UIConstants.bigOffset, bottom: 16, trailing: UIConstants.bigOffset)
-        [filterNetworksButton, searchTextField, visibilityFilterScrollView, resetOrderButton, manageAssetStubLabel, emptyResultsLabel].forEach(headerStack.addArrangedSubview)
+        headerStack.directionalLayoutMargins = NSDirectionalEdgeInsets(
+            top: 8,
+            leading: UIConstants.bigOffset,
+            bottom: 16,
+            trailing: UIConstants.bigOffset
+        )
+        [
+            filterNetworksButton,
+            searchTextField,
+            visibilityFilterScrollView,
+            resetOrderButton,
+            manageAssetStubLabel,
+            emptyResultsLabel
+        ].forEach(headerStack.addArrangedSubview)
         headerContainer.addSubview(headerStack)
         headerStack.snp.makeConstraints { $0.edges.equalToSuperview() }
         // Attach before measurement so configured controls inherit this screen's traits.
@@ -207,35 +290,5 @@ final class AssetManagementViewLayout: UIView {
             make.edges.equalTo(visibilityFilterScrollView.contentLayoutGuide)
             make.height.equalTo(visibilityFilterScrollView.frameLayoutGuide)
         }
-
-        container.snp.makeConstraints { make in
-            make.top.equalTo(navigationBar.snp.bottom)
-            make.leading.trailing.equalToSuperview()
-            keyboardAdoptableConstraint = make.bottom.equalToSuperview().constraint
-        }
-
-        tableView.snp.makeConstraints { make in
-            make.edges.equalToSuperview()
-        }
-
-        addAssetButton.snp.makeConstraints { make in
-            make.leading.trailing.bottom.equalToSuperview().inset(UIConstants.bigOffset)
-            make.height.equalTo(UIConstants.actionHeight)
-        }
-    }
-
-    private func applyLocalization() {
-        headerNeedsSizing = true
-        filterNetworksButton.accessibilityLabel = PortfolioStrings.text("ux.choose_network", locale: locale)
-        emptyResultsLabel.text = R.string.localizable.emptyViewDescription(preferredLanguages: locale.rLanguages)
-        setNeedsLayout()
-        resetOrderButton.setTitle(PortfolioStrings.text("manage_assets.reset_order", locale: locale), for: .normal)
-        for (filter, button) in visibilityFilterButtons {
-            button.setTitle(PortfolioStrings.text("manage_assets." + filter.rawValue, locale: locale), for: .normal)
-        }
-        manageAssetStubLabel.text = R.string.localizable.walletManageAssets(preferredLanguages: locale.rLanguages)
-        tableView.accessibilityLabel = manageAssetStubLabel.text
-        doneButton.setTitle(R.string.localizable.commonDone(preferredLanguages: locale.rLanguages), for: .normal)
-        searchTextField.textField.placeholder = R.string.localizable.commonSearch(preferredLanguages: locale.rLanguages)
     }
 }

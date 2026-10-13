@@ -1,6 +1,7 @@
 import XCTest
 import UIKit
 import SoraFoundation
+import SoraUI
 import SSFModels
 import RobinHood
 import BigInt
@@ -962,4 +963,562 @@ private final class ManageWalletSettingsStub: PersistentValueSettings<MetaAccoun
         saveCount += 1
         completionClosure(fail ? .failure(ManageTestFailure.unavailable) : .success(value))
     }
+}
+
+
+@MainActor
+final class ManageAssetsPresentationTests: XCTestCase {
+    private let languages = ["en", "ru", "ja", "zh-Hans", "id", "pt-PT", "tr", "vi"]
+
+    func testActualManageRowsHeadersAndActionsAcrossLocalesAndTextSizes() async throws {
+        try XCTSkipUnless(FWAppearance.assetManagementRestyled)
+        for language in languages {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let f = try fixture(language: language, category: category)
+                defer { close(f) }
+                let root = f.controller.rootView, table = root.tableView
+                await settle(f)
+                let name = "manage-presentation-\(language)-\(category.rawValue)"
+                capture(f, name: name + "-top")
+                assertFont(root.manageAssetStubLabel, .titleS)
+                assertFont(root.emptyResultsLabel, .bodyM)
+                for (filter, button) in root.visibilityFilterButtons {
+                    XCTAssertEqual(
+                        button.currentTitle,
+                        PortfolioStrings.text("manage_assets." + filter.rawValue, locale: Locale(identifier: language))
+                    )
+                    assertFont(try XCTUnwrap(button.titleLabel), .labelM)
+                    root.setVisibilityFilter(filter)
+                    await settle(f)
+                    await reveal(root.visibilityFilterScrollView, f)
+                    assertHit(button, f)
+                    button.sendActions(for: .touchUpInside)
+                    XCTAssertEqual(f.output.filters.last, filter)
+                }
+                root.setVisibilityFilter(.all)
+                await settle(f)
+                await reveal(root.resetOrderButton, f)
+                assertHit(root.resetOrderButton, f)
+                root.resetOrderButton.sendActions(for: .touchUpInside)
+                XCTAssertEqual(f.output.resets, 1)
+                capture(f, name: name + "-reset")
+                await reveal(root.filterNetworksButton, f)
+                assertHit(root.filterNetworksButton, f)
+                root.filterNetworksButton.sendActions(for: .touchUpInside)
+                XCTAssertEqual(f.output.networks, 1)
+                root.searchTextField.textField.text = "USDT"
+                root.searchTextField.textFieldDidChange()
+                XCTAssertEqual(f.output.searches.last!, "USDT")
+                table.scrollRectToVisible(table.rectForHeader(inSection: 0), animated: false)
+                await settle(f)
+                let header = try XCTUnwrap(table.headerView(forSection: 0) as? AssetManagementTableHeaderView)
+                assertFont(header.symbolLabel, .titleS)
+                assertFont(header.countLabel, .bodyM)
+                assertLabelsFit(header)
+                await reveal(header.visibilityButton, f)
+                assertHit(header.visibilityButton, f)
+                header.visibilityButton.sendActions(for: .touchUpInside)
+                XCTAssertEqual(f.output.groups.last, "group:usdt")
+                XCTAssertEqual(
+                    header.visibilityButton.accessibilityValue,
+                    PortfolioStrings.text("manage_assets.mixed", locale: Locale(identifier: language))
+                )
+                XCTAssertTrue(header.textContainer.accessibilityActivate())
+                XCTAssertEqual(f.output.expansions.last, "group:usdt")
+                capture(f, name: name + "-group")
+                for row in 0 ..< 3 {
+                    let index = IndexPath(row: row, section: 0)
+                    for _ in 0 ..< 3 {
+                        table.scrollToRow(at: index, at: .middle, animated: false)
+                        await settle(f)
+                    }
+                    let cell = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
+                    let model = f.model.list[0].cells[row]
+                    XCTAssertEqual(cell.symbolLabel.text, model.assetName)
+                    XCTAssertEqual(cell.chainNameLabel.text, model.chainName)
+                    XCTAssertEqual(cell.preferenceLabel.text, model.preferenceCaption)
+                    XCTAssertEqual(cell.switchView.isOn, !model.hidden)
+                    assertCell(cell)
+                    assertRowHit(cell, f)
+                    let before = f.output.assets.count
+                    f.controller.tableView(table, didSelectRowAt: index)
+                    XCTAssertEqual(f.output.assets.count, before + 1)
+                    XCTAssertEqual(f.output.assets.last, model.chainAsset.assetKey)
+                    let action = try XCTUnwrap(cell.accessibilityCustomActions?.first)
+                    XCTAssertTrue(action.actionHandler?(action) == true)
+                    XCTAssertEqual(f.output.automatic.last, model.chainAsset.assetKey)
+                    capture(f, name: name + "-row\(row)")
+                }
+                assertHit(root.doneButton, f)
+                root.doneButton.sendActions(for: .touchUpInside)
+                XCTAssertEqual(f.output.done, 1)
+                table.refreshControl?.sendActions(for: .valueChanged)
+                XCTAssertEqual(f.output.refreshes, 1)
+            }
+        }
+    }
+
+    func testLiveTypeWidthAndLocalePreserveNativeSearchEditorAndRowIdentity() async throws {
+        try XCTSkipUnless(FWAppearance.assetManagementRestyled)
+        let f = try fixture(language: "en", category: .large)
+        defer { close(f) }
+        let root = f.controller.rootView
+        await settle(f)
+        let input = root.searchTextField.textField
+        await reveal(input, f)
+        input.text = "USDT public search"
+        XCTAssertTrue(input.becomeFirstResponder())
+        if let start = input.position(from: input.beginningOfDocument, offset: 4) {
+            input.selectedTextRange = input.textRange(from: start, to: start)
+        }
+        f.localization.selectedLocalization = "ru"
+        // Production presenter independently republishes the localized model. Deliver the
+        // same factory-built identities, retaining the active native editor.
+        f.controller.didReceive(viewModel: try model(f, language: "ru"))
+        await settle(f)
+        XCTAssertTrue(input.isFirstResponder)
+        XCTAssertEqual(input.text, "USDT public search")
+        XCTAssertEqual(input.selectedTextRange.map { input.offset(from: input.beginningOfDocument, to: $0.start) }, 4)
+        XCTAssertEqual(
+            root.visibilityFilterButtons[0].1.currentTitle,
+            PortfolioStrings.text("manage_assets.all", locale: Locale(identifier: "ru"))
+        )
+        capture(f, name: "manage-presentation-live-ru-search")
+        input.resignFirstResponder()
+        if #available(iOS 17.0, *) {
+            f.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        }
+        f.window.frame.size.width = 640
+        await settle(f)
+        f.window.frame.size.width = 320
+        await settle(f)
+        assertFont(root.manageAssetStubLabel, .titleS)
+        assertFont(root.emptyResultsLabel, .bodyM)
+        for (_, button) in root.visibilityFilterButtons { assertFont(try XCTUnwrap(button.titleLabel), .labelM) }
+        let index = IndexPath(row: 0, section: 0)
+        root.tableView.scrollToRow(at: index, at: .middle, animated: false)
+        await settle(f)
+        let cell = try XCTUnwrap(root.tableView.cellForRow(at: index) as? AssetManagementTableCell)
+        assertCell(cell)
+        f.controller.tableView(root.tableView, didSelectRowAt: index)
+        XCTAssertEqual(f.output.assets.last, f.model.list[0].cells[0].chainAsset.assetKey)
+        capture(f, name: "manage-presentation-live-ru-AX5-row")
+    }
+
+    func testActualLoadingModelRendersContainedBarsAfterVisibleTextSizeChangeAndRestoresValues() async throws {
+        try XCTSkipUnless(FWAppearance.assetManagementRestyled)
+        let f = try fixture(language: "ja", category: .large)
+        defer { close(f) }
+        let table = f.controller.rootView.tableView
+        var pending = f.model
+        pending.list[0].cells[0].isLoadingBalance = true
+        f.controller.didReceive(viewModel: pending)
+        await settle(f)
+        let index = IndexPath(row: 0, section: 0)
+        for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+            if #available(iOS 17.0, *) { f.window.traitOverrides.preferredContentSizeCategory = category }
+            for _ in 0 ..< 3 {
+                await settle(f)
+                table.scrollToRow(at: index, at: .middle, animated: false)
+            }
+            await settle(f)
+            let cell = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
+            let skeleton = try XCTUnwrap(descendants(cell).first { $0 is SkrullableView })
+            let bars = descendants(skeleton).flatMap { view in
+                (view.layer.sublayers ?? []).compactMap { layer -> CGRect? in
+                    guard layer is CAGradientLayer else { return nil }
+                    return view.convert(layer.frame, to: cell.contentView)
+                }
+            }
+            XCTAssertEqual(bars.count, 2)
+            for bar in bars {
+                XCTAssertTrue(
+                    cell.contentView.bounds.insetBy(dx: -1, dy: -1).contains(bar),
+                    "Rendered gradient outside content: \(bar) / \(cell.contentView.bounds)"
+                )
+            }
+            if bars.count == 2 {
+                XCTAssertFalse(bars[0].intersects(bars[1]))
+                for (bar, label) in zip(bars, [cell.balanceLabel, cell.fiatBalanceLabel]) {
+                    let target = label.convert(label.bounds, to: cell.contentView)
+                    XCTAssertEqual(bar.midY, target.midY, accuracy: 1, "Rendered bar follows its exact amount label")
+                    if category.isAccessibilityCategory {
+                        XCTAssertEqual(bar.minX, target.minX, accuracy: 1, "AX values and loading bars share alignment")
+                    }
+                }
+            }
+            let metrics =
+                XCTAttachment(string: "content=\(cell.contentView.bounds); skeleton=\(skeleton.frame); bars=\(bars)")
+            metrics.name = "manage-loading-rendered-bars-" + category.rawValue
+            metrics.lifetime = .keepAlways
+            add(metrics)
+            XCTAssertEqual(skeleton.bounds.size.width, cell.contentView.bounds.width, accuracy: 1)
+            XCTAssertEqual(skeleton.bounds.size.height, cell.contentView.bounds.height, accuracy: 1)
+            XCTAssertEqual(cell.balanceLabel.alpha, 0)
+            capture(f, name: "manage-presentation-loading-ja-\(category.rawValue)")
+        }
+        let prior = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
+        prior.prepareForReuse()
+        prior.setNeedsLayout()
+        prior.layoutIfNeeded()
+        XCTAssertFalse(descendants(prior).contains { $0 is SkrullableView })
+        XCTAssertEqual(prior.balanceLabel.alpha, 1)
+        prior.bind(viewModel: pending.list[0].cells[0])
+        prior.setNeedsLayout()
+        prior.layoutIfNeeded()
+        XCTAssertTrue(descendants(prior).contains { $0 is SkrullableView })
+        XCTAssertEqual(prior.balanceLabel.alpha, 0)
+        prior.bind(viewModel: f.model.list[0].cells[0])
+        prior.layoutIfNeeded()
+        XCTAssertFalse(descendants(prior).contains { $0 is SkrullableView })
+        XCTAssertEqual(prior.balanceLabel.alpha, 1)
+        f.controller.didReceive(viewModel: f.model)
+        await settle(f)
+        table.scrollToRow(at: index, at: .middle, animated: false)
+        await settle(f)
+        let loaded = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
+        XCTAssertFalse(descendants(loaded).contains { $0 is SkrullableView })
+        XCTAssertEqual(loaded.balanceLabel.alpha, 1)
+        XCTAssertEqual(loaded.fiatBalanceLabel.alpha, 1)
+        capture(f, name: "manage-presentation-loaded-ja-AX5")
+    }
+
+    func testLiveBoldTextAndWidthRestoreRolesAndKeepFullWidthAccessibilityRow() async throws {
+        try XCTSkipUnless(FWAppearance.assetManagementRestyled)
+        let f = try fixture(language: "ru", category: .accessibilityExtraExtraExtraLarge)
+        defer { close(f) }
+        let table = f.controller.rootView.tableView
+        let index = IndexPath(row: 0, section: 0)
+        await settle(f)
+        table.scrollToRow(at: index, at: .top, animated: false)
+        await settle(f)
+        let regularCell = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
+        let regularFonts = [regularCell.symbolLabel, regularCell.chainNameLabel, regularCell.preferenceLabel,
+                            regularCell.balanceLabel, regularCell.fiatBalanceLabel].map { $0.font! }
+        for width in [CGFloat(640), CGFloat(320)] {
+            f.window.frame.size.width = width
+            if #available(iOS 17.0, *) { f.window.traitOverrides.legibilityWeight = .bold }
+            await settle(f)
+            table.scrollToRow(at: index, at: .top, animated: false)
+            await settle(f)
+            let cell = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
+            // On iOS18 a later fresh UIFont resolution can add another platform weight
+            // step. Qualify the rendered Bold Text contract against the captured regular
+            // fonts, not the name of a newly created font under already-bold traits.
+            assertCell(cell, exactFontNames: false)
+            XCTAssertEqual(cell.textContainer.frame.minX, UIConstants.bigOffset, accuracy: 1)
+            XCTAssertEqual(
+                cell.textContainer.frame.maxX,
+                cell.contentView.bounds.width - UIConstants.bigOffset,
+                accuracy: 1
+            )
+            XCTAssertGreaterThanOrEqual(cell.textContainer.frame.minY, cell.iconImageView.frame.maxY + 11)
+            XCTAssertGreaterThanOrEqual(cell.textContainer.frame.minY, cell.switchView.frame.maxY + 10)
+            let rendered = [cell.symbolLabel, cell.chainNameLabel, cell.preferenceLabel,
+                            cell.balanceLabel, cell.fiatBalanceLabel]
+            for (label, regular) in zip(rendered, regularFonts) {
+                XCTAssertEqual(label.font.pointSize, regular.pointSize, accuracy: 0.1)
+                let oldTraits = regular.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+                let newTraits = label.font.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+                XCTAssertGreaterThan((newTraits?[.weight] as? NSNumber)?.doubleValue ?? 0,
+                                     (oldTraits?[.weight] as? NSNumber)?.doubleValue ?? 0)
+            }
+            capture(f, name: "manage-presentation-live-bold-ru-AX5-\(Int(width))")
+        }
+        if #available(iOS 17.0, *) { f.window.traitOverrides.legibilityWeight = .regular }
+        await settle(f)
+        let restored = try XCTUnwrap(table.cellForRow(at: index) as? AssetManagementTableCell)
+        let restoredLabels = [restored.symbolLabel, restored.chainNameLabel, restored.preferenceLabel,
+                              restored.balanceLabel, restored.fiatBalanceLabel]
+        for (label, regular) in zip(restoredLabels, regularFonts) {
+            XCTAssertEqual(label.font.fontName, regular.fontName)
+            XCTAssertEqual(label.font.pointSize, regular.pointSize, accuracy: 0.1)
+        }
+        assertCell(restored)
+        f.controller.tableView(table, didSelectRowAt: index)
+        XCTAssertEqual(f.output.assets.last, f.model.list[0].cells[0].chainAsset.assetKey)
+    }
+
+    func testCompiledRollbackKeepsLegacyPresentationAndExactActions() async throws {
+        try XCTSkipIf(FWAppearance.assetManagementRestyled)
+        for language in ["en", "ru", "ja"] {
+            let f = try fixture(language: language, category: .large)
+            defer { close(f) }
+            let root = f.controller.rootView, table = root.tableView
+            await settle(f)
+            capture(f, name: "manage-presentation-rollback-\(language)-top")
+            XCTAssertEqual(root.manageAssetStubLabel.font.fontName, UIFont.h5Title.fontName)
+            await reveal(root.resetOrderButton, f)
+            assertHit(root.resetOrderButton, f)
+            root.resetOrderButton.sendActions(for: .touchUpInside)
+            XCTAssertEqual(f.output.resets, 1)
+            table.scrollToRow(at: IndexPath(row: 0, section: 0), at: .middle, animated: false)
+            await settle(f)
+            let cell = try XCTUnwrap(table.cellForRow(at: IndexPath(row: 0, section: 0)) as? AssetManagementTableCell)
+            XCTAssertEqual(cell.balanceLabel.font.fontName, UIFont.h5Title.fontName)
+            f.controller.tableView(table, didSelectRowAt: IndexPath(row: 0, section: 0))
+            XCTAssertEqual(f.output.assets.last, f.model.list[0].cells[0].chainAsset.assetKey)
+            let action = try XCTUnwrap(cell.accessibilityCustomActions?.first)
+            XCTAssertTrue(action.actionHandler?(action) == true)
+            XCTAssertEqual(f.output.automatic.last, f.model.list[0].cells[0].chainAsset.assetKey)
+            capture(f, name: "manage-presentation-rollback-\(language)-row")
+        }
+    }
+
+    private struct Fixture {
+        let controller: AssetManagementViewController
+        let output: ManagePresentationOutput
+        let window: UIWindow
+        let localization: LocalizationManager
+        let defaults: UserDefaults
+        let suite: String
+        let wallet: MetaAccountModel
+        let assets: [ChainAsset]
+        let model: AssetManagementViewModel
+    }
+
+    private func fixture(language: String, category: UIContentSizeCategory) throws -> Fixture {
+        let localization = try XCTUnwrap(LocalizationManager(localization: language))
+        let output = ManagePresentationOutput()
+        let controller = AssetManagementViewController(output: output, localizationManager: localization)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        let suite = "manage-presentation-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let assets = try SendNetworkFixture.assets()
+            .filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }
+            .sorted { $0.chain.name < $1.chain.name }
+        XCTAssertEqual(assets.count, 3)
+        let wallet = AccountGenerator.generateMetaAccount().replacingAssetKeysOrder(["custom"])
+        AssetVisibilityPreferenceStore.setPreference(
+            .hidden,
+            walletId: wallet.metaId,
+            assetKey: assets[0].assetKey,
+            userDefaults: defaults
+        )
+        AssetVisibilityPreferenceStore.setPreference(
+            .shown,
+            walletId: wallet.metaId,
+            assetKey: assets[1].assetKey,
+            userDefaults: defaults
+        )
+        let raw = try buildModel(assets: assets, wallet: wallet, defaults: defaults, language: language)
+        controller.didReceive(viewModel: raw)
+        return Fixture(
+            controller: controller,
+            output: output,
+            window: window,
+            localization: localization,
+            defaults: defaults,
+            suite: suite,
+            wallet: wallet,
+            assets: assets,
+            model: raw
+        )
+    }
+
+    private func model(_ f: Fixture, language: String) throws -> AssetManagementViewModel {
+        try buildModel(assets: f.assets, wallet: f.wallet, defaults: f.defaults, language: language)
+    }
+
+    private func buildModel(
+        assets: [ChainAsset],
+        wallet: MetaAccountModel,
+        defaults: UserDefaults,
+        language: String
+    ) throws -> AssetManagementViewModel {
+        var infos: [ChainAssetKey: AccountInfo?] = [:]
+        for asset in assets {
+            let account = try XCTUnwrap(wallet.fetch(for: asset.chain.accountRequest()))
+            infos[asset.uniqueKey(accountId: account.accountId)] = AccountInfo(
+                nonce: 0,
+                consumers: 0,
+                providers: 0,
+                data: AccountData(free: 1_250_400_000, reserved: 0, frozen: 0, flags: 0)
+            )
+        }
+        let factory = AssetManagementViewModelFactoryDefault(
+            assetBalanceFormatterFactory: AssetBalanceFormatterFactory(),
+            userDefaults: defaults
+        )
+        var result = factory.buildViewModel(
+            chainAssets: assets,
+            accountInfos: infos,
+            wallet: wallet,
+            locale: Locale(identifier: language),
+            filter: nil,
+            search: nil,
+            pendingAccountInfoChainAssets: []
+        )
+        result.list = result.list.map { section in
+            AssetManagementTableSection(
+                hasView: section.hasView,
+                assetImage: nil,
+                assetName: section.assetName,
+                assetCount: section.assetCount,
+                isExpanded: true,
+                cells: section.cells.map { row in
+                    AssetManagementTableCellViewModel(
+                        chainAsset: row.chainAsset,
+                        assetImage: nil,
+                        assetName: row.assetName,
+                        chainName: row.chainName,
+                        balance: BalanceViewModel(amount: "1,250.40", price: "$1,250.40"),
+                        decimalPrice: row.decimalPrice,
+                        hidden: row.hidden,
+                        hasGroup: row.hasGroup,
+                        isLoadingBalance: row.isLoadingBalance,
+                        preference: row.preference,
+                        preferenceCaption: row.preferenceCaption,
+                        amount: row.amount,
+                        valueRole: row.valueRole
+                    )
+                },
+                isAllDisabled: section.isAllDisabled,
+                totalBalance: section.totalBalance,
+                totalFiatBalance: section.totalFiatBalance,
+                rank: section.rank,
+                id: section.id,
+                visibilityMembers: section.visibilityMembers,
+                groupVisibility: section.groupVisibility
+            )
+        }
+        return result
+    }
+
+    private func assertCell(_ cell: AssetManagementTableCell, exactFontNames: Bool = true) {
+        assertFont(cell.symbolLabel, .titleS, exactName: exactFontNames)
+        assertFont(cell.chainNameLabel, .bodyS, exactName: exactFontNames)
+        assertFont(cell.preferenceLabel, .bodyS, exactName: exactFontNames)
+        assertFont(cell.balanceLabel, .numberL, exactName: exactFontNames)
+        assertFont(cell.fiatBalanceLabel, .numberM, exactName: exactFontNames)
+        assertLabelsFit(cell.contentView)
+        for label in [cell.balanceLabel, cell.fiatBalanceLabel] {
+            XCTAssertFalse(label.font.fontName.contains("Sora"), "Amounts must use system tabular figures")
+        }
+    }
+
+    private func assertFont(_ label: UILabel, _ role: FWFontStyle, exactName: Bool = true) {
+        let expected = UIFont.fw(role, compatibleWith: label.traitCollection)
+        if exactName { XCTAssertEqual(label.font.fontName, expected.fontName, label.text ?? "") }
+        XCTAssertEqual(label.font.pointSize, expected.pointSize, accuracy: 0.5, label.text ?? "")
+    }
+
+    private func assertLabelsFit(_ parent: UIView) {
+        for label in descendants(parent).compactMap({ $0 as? UILabel })
+            where !label.isHidden && label.text?.isEmpty == false
+        {
+            XCTAssertGreaterThan(label.bounds.width, 0, label.text ?? "")
+            XCTAssertGreaterThanOrEqual(
+                label.bounds.height + 1,
+                label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height,
+                label.text ?? ""
+            )
+            XCTAssertTrue(
+                parent.bounds.insetBy(dx: -1, dy: -1).contains(label.convert(label.bounds, to: parent)),
+                label.text ?? ""
+            )
+        }
+    }
+
+    private func assertRowHit(_ cell: AssetManagementTableCell, _ f: Fixture) {
+        let table = f.controller.rootView.tableView
+        let visible = cell.convert(cell.bounds, to: f.window)
+            .intersection(table.convert(table.bounds.inset(by: table.adjustedContentInset), to: f.window))
+        XCTAssertGreaterThanOrEqual(visible.height, 44)
+        let point = CGPoint(x: visible.midX, y: visible.midY)
+        let hit = f.window.hitTest(point, with: nil)
+        XCTAssertTrue(hit === cell || hit?.isDescendant(of: cell) == true, "Visible row accepts its actual hit path")
+        // UISwitch is a state indicator; the cell owns the exact-identity tap callback.
+        XCTAssertFalse(cell.switchView.isUserInteractionEnabled)
+    }
+
+    private func assertHit(_ control: UIControl, _ f: Fixture) {
+        XCTAssertGreaterThanOrEqual(control.bounds.height, 44)
+        XCTAssertGreaterThanOrEqual(control.bounds.width, 44)
+        let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: f.window)
+        let hit = f.window.hitTest(point, with: nil)
+        XCTAssertTrue(
+            hit === control || hit?.isDescendant(of: control) == true,
+            "Control is covered or offscreen: \(control)"
+        )
+    }
+
+    private func reveal(_ view: UIView, _ f: Fixture) async {
+        let table = f.controller.rootView.tableView
+        for _ in 0 ..< 8 {
+            table.scrollRectToVisible(view.convert(view.bounds, to: table), animated: false)
+            await settle(f)
+            if table.bounds.inset(by: table.adjustedContentInset).insetBy(dx: -1, dy: -1)
+                .contains(view.convert(view.bounds, to: table)) { break }
+        }
+    }
+
+    private func settle(_ f: Fixture) async {
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        f.window.layoutIfNeeded()
+    }
+
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(descendants) }
+
+    private func close(_ f: Fixture) {
+        f.controller.view.endEditing(true)
+        f.window.isHidden = true
+        f.window.rootViewController = nil
+        f.defaults.removePersistentDomain(forName: f.suite)
+    }
+
+    private func capture(_ f: Fixture, name: String) {
+        let view = f.controller.view!
+        let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: view.bounds).image { _ in
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
+        })
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let metrics = descendants(view).compactMap { $0 as? UILabel }.filter { !$0.isHidden }.map { [
+            "text": $0.text ?? "",
+            "font": $0.font.fontName,
+            "size": String(Double($0.font.pointSize)),
+            "bounds": NSCoder.string(for: $0.bounds),
+            "frame": NSCoder.string(for: $0.convert($0.bounds, to: view)),
+        ] }
+        if let data = try? JSONSerialization.data(withJSONObject: metrics, options: [.prettyPrinted, .sortedKeys]) {
+            let item = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+            item.name = name + "-metrics"; item.lifetime = .keepAlways; add(item)
+        }
+    }
+}
+
+private final class ManagePresentationOutput: AssetManagementViewOutput {
+    var done = 0, networks = 0, resets = 0, refreshes = 0
+    var filters: [ManageAssetsFilter] = []
+    var searches: [String?] = []
+    var groups: [String] = [], expansions: [String] = []
+    var assets: [AssetKey] = [], automatic: [AssetKey] = []
+    func didLoad(view _: AssetManagementViewInput) {}
+    func doneButtonDidTapped() { done += 1 }
+    func searchTextDidChanged(_ text: String?) { searches.append(text) }
+    func allNetworkButtonDidTapped() { networks += 1 }
+    func didSelectRow(at indexPath: IndexPath, viewModel: AssetManagementViewModel) {
+        assets.append(viewModel.list[indexPath.section].cells[indexPath.row].chainAsset.assetKey)
+    }
+
+    func didTap(on section: Int, viewModel: AssetManagementViewModel) { expansions.append(viewModel.list[section].id) }
+    func didPullToRefresh() { refreshes += 1 }
+    func didSelectVisibilityFilter(_ filter: ManageAssetsFilter) { filters.append(filter) }
+    func didToggleGroup(on section: Int, viewModel: AssetManagementViewModel) {
+        groups.append(viewModel.list[section].id)
+    }
+
+    func didResetToAutomatic(at indexPath: IndexPath, viewModel: AssetManagementViewModel) {
+        automatic.append(viewModel.list[indexPath.section].cells[indexPath.row].chainAsset.assetKey)
+    }
+
+    func didTapResetOrder() { resets += 1 }
 }
