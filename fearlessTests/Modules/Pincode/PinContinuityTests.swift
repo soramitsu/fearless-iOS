@@ -226,7 +226,10 @@ final class PinContinuityTests: XCTestCase {
 
     private func assertLayout(_ fixture: Fixture, file: StaticString = #filePath, line: UInt = #line) throws {
         fixture.window.layoutIfNeeded()
-        let labels = try XCTUnwrap(fixture.controller.topLabel.superview).subviews.compactMap { $0 as? UILabel }
+        let allLabels = try XCTUnwrap(fixture.controller.topLabel.superview).subviews.compactMap { $0 as? UILabel }
+        let error = try XCTUnwrap(allLabels.first { $0.accessibilityIdentifier == "PinSaveFailure" })
+        XCTAssertTrue(error.isHidden, "Untouched PIN screens must not show a persistence error", file: file, line: line)
+        let labels = allLabels.filter { $0 !== error }
         XCTAssertEqual(labels.count, 2, file: file, line: line)
         for label in labels {
             let fitting = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
