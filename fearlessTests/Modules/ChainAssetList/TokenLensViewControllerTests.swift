@@ -1131,23 +1131,28 @@ final class PortfolioListPresentationTests: XCTestCase {
             fixture.controller.didReceive(viewModel: model)
         }
         func assertBars(_ skeleton: UIView) {
-            let bars = (skeleton.layer.sublayers ?? []).compactMap { $0 as? CAGradientLayer }
+            let bars = descendants(skeleton).flatMap { view in
+                (view.layer.sublayers ?? []).compactMap { layer -> CGRect? in
+                    guard layer is CAGradientLayer else { return nil }
+                    return view.convert(layer.frame, to: skeleton)
+                }
+            }
             XCTAssertEqual(bars.count, 3)
             for (index, bar) in bars.enumerated() {
-                XCTAssertGreaterThan(bar.frame.width, 0)
-                XCTAssertGreaterThan(bar.frame.height, 0)
+                XCTAssertGreaterThan(bar.width, 0)
+                XCTAssertGreaterThan(bar.height, 0)
                 XCTAssertTrue(
-                    skeleton.bounds.insetBy(dx: -0.5, dy: -0.5).contains(bar.frame),
-                    "Skeleton bar outside row: \(bar.frame)"
+                    skeleton.bounds.insetBy(dx: -0.5, dy: -0.5).contains(bar),
+                    "Skeleton bar outside row: \(bar)"
                 )
                 for other in bars.dropFirst(index + 1) {
                     XCTAssertFalse(
-                        bar.frame.intersects(other.frame),
-                        "Skeleton bars overlap: \(bar.frame) and \(other.frame)"
+                        bar.intersects(other),
+                        "Skeleton bars overlap: \(bar) and \(other)"
                     )
                 }
             }
-            let metrics = bars.map { NSCoder.string(for: $0.frame) }
+            let metrics = bars.map { NSCoder.string(for: $0) }
             let attachment = XCTAttachment(string: metrics.joined(separator: "\n"))
             attachment.name = "portfolio-loading-rendered-bars"
             attachment.lifetime = .keepAlways
