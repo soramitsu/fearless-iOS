@@ -1130,6 +1130,29 @@ final class PortfolioListPresentationTests: XCTestCase {
             model.lens = .network
             fixture.controller.didReceive(viewModel: model)
         }
+        func assertBars(_ skeleton: UIView) {
+            let bars = (skeleton.layer.sublayers ?? []).compactMap { $0 as? CAGradientLayer }
+            XCTAssertEqual(bars.count, 3)
+            for (index, bar) in bars.enumerated() {
+                XCTAssertGreaterThan(bar.frame.width, 0)
+                XCTAssertGreaterThan(bar.frame.height, 0)
+                XCTAssertTrue(
+                    skeleton.bounds.insetBy(dx: -0.5, dy: -0.5).contains(bar.frame),
+                    "Skeleton bar outside row: \(bar.frame)"
+                )
+                for other in bars.dropFirst(index + 1) {
+                    XCTAssertFalse(
+                        bar.frame.intersects(other.frame),
+                        "Skeleton bars overlap: \(bar.frame) and \(other.frame)"
+                    )
+                }
+            }
+            let metrics = bars.map { NSCoder.string(for: $0.frame) }
+            let attachment = XCTAttachment(string: metrics.joined(separator: "\n"))
+            attachment.name = "portfolio-loading-rendered-bars"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
         publishLoading(true)
         await settle(fixture.window)
         let table = fixture.controller.rootView.tableView
@@ -1139,6 +1162,7 @@ final class PortfolioListPresentationTests: XCTestCase {
         let content = try XCTUnwrap(skeleton.superview)
         let originalSize = content.bounds.size
         XCTAssertEqual(skeleton.frame, content.bounds)
+        assertBars(skeleton)
         capture(fixture, name: "portfolio-list-loading-ja-Large")
         if #available(iOS 17.0, *) {
             fixture.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
@@ -1156,6 +1180,7 @@ final class PortfolioListPresentationTests: XCTestCase {
             resizedContent.bounds,
             "Loading indicator must follow the full-width AX5 row"
         )
+        assertBars(resizedSkeleton)
         let visible = resizedSkeleton.convert(resizedSkeleton.bounds, to: fixture.window)
         XCTAssertTrue(visible.intersects(table.convert(table.bounds, to: fixture.window)))
         capture(fixture, name: "portfolio-list-loading-ja-AX5-visible")
