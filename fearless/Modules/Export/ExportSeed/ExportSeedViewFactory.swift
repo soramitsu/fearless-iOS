@@ -1,7 +1,7 @@
 import Foundation
-import SoraKeystore
 import RobinHood
 import SoraFoundation
+import SoraKeystore
 
 final class ExportSeedViewFactory: ExportSeedViewFactoryProtocol {
     static func createViewForAddress(flow: ExportFlow) -> ExportGenericViewProtocol? {

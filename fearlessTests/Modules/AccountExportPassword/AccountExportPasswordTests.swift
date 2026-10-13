@@ -1294,9 +1294,10 @@ final class BackupMarkerDurabilityTests: XCTestCase {
     private final class Output: AccountConfirmInteractorOutputProtocol, ExportSeedInteractorOutputProtocol {
         var completed = 0
         var errors: [Error] = []
+        var result: ((Result<Void, Error>) -> Void)?
         func didReceive(words _: [String], afterConfirmationFail _: Bool) {}
-        func didCompleteConfirmation() { completed += 1 }
-        func didReceive(error: Error) { errors.append(error) }
+        func didCompleteConfirmation() { completed += 1; result?(.success(())) }
+        func didReceive(error: Error) { errors.append(error); result?(.failure(error)) }
         func didReceive(exportData _: [ExportSeedData], notShown _: [ExportSeedNotShown]) {}
     }
 
@@ -1604,6 +1605,19 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         XCTAssertTrue(stored.hasBackup)
     }
 
+    func testUnverifiedMnemonicConfirmationDoesNotMarkWholeWallet() async throws {
+        let f = try await fixture()
+        let mnemonic = try IRMnemonicCreator().mnemonic(fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
+        let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events)
+        let output = Output(); interactor.presenter = output
+        interactor.confirm(words: mnemonic.allWords())
+        await succeedSettingsSave(f, startingAt: 0)
+        XCTAssertEqual(output.completed, 1)
+        XCTAssertTrue(f.events.wallets.isEmpty, "Word confirmation without verified account coverage is not a whole-wallet backup")
+        let stored = try await reopened(f)
+        XCTAssertFalse(stored.hasBackup)
+    }
+
     private func storedRecords(_ f: Fixture) async throws -> [MetaAccountSelectionModel] {
         let repository = f.source.createRepository(mapper: AnyCoreDataMapper(MetaAccountSelectionMapper()))
         let operation = repository.fetchAllOperation(with: RepositoryFetchOptions(includesProperties: true, includesSubentities: true))
@@ -1626,71 +1640,95 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         try result.get()
     }
 
-    func testDelayedJsonMarkerPreservesNewerWalletNameAndSelection() async throws {
-        let f = try await fixture()
-        let interactor = ExportRestoreJsonInteractor(settings: f.settings, wallet: f.wallet, eventCenter: f.events)
-        var result: Result<Void, Error>?
-        interactor.walletDidBackuped { result = $0 }
-        await waitUntil { f.storage.count == 1 }
-        let other = AccountGenerator.generateMetaAccount()
-        let saved: Result<MetaAccountModel, Error> = await withCheckedContinuation { continuation in
-            SelectedWalletSettings(storageFacade: f.source, operationQueue: OperationQueue())
-                .performSave(value: other) { continuation.resume(returning: $0) }
+    private func startMarker(_ f: Fixture, flow: Int, completion: @escaping (Result<Void, Error>) -> Void) throws -> [AnyObject] {
+        if flow == 0 {
+            let interactor = ExportRestoreJsonInteractor(settings: f.settings, wallet: f.wallet, eventCenter: f.events)
+            interactor.walletDidBackuped(completion: completion)
+            return [interactor]
         }
-        _ = try saved.get()
-        f.settings.applySetupResult(.success(other))
-        try await mutate(f) { context in
-            let request = NSFetchRequest<CDMetaAccount>(entityName: "CDMetaAccount")
-            request.predicate = NSPredicate(format: "metaId == %@", f.wallet.metaId)
-            try XCTUnwrap(context.fetch(request).first).name = "Renamed during export"
+        if flow == 1 {
+            let interactor = ExportSeedInteractor(seedReader: VerifiedSeedExportReader(keystore: InMemoryKeychain()), backupMarker: f.settings, operationManager: OperationManager(operationQueue: f.queue), chainRepository: AnyDataProviderRepository(SubstrateStorageTestFacade().createRepository(filter: nil, sortDescriptors: [], mapper: AnyCoreDataMapper(ChainModelMapper()))), eventCenter: f.events)
+            interactor.didBackupSeed(wallet: f.wallet, completion: completion)
+            return [interactor]
         }
-        await succeedSettingsSave(f, startingAt: 0)
-        if case .failure = result { XCTFail("A display edit does not invalidate the exported key inventory") }
-        let records = try await storedRecords(f)
-        XCTAssertEqual(records.first(where: { $0.isSelected })?.identifier, other.metaId)
-        XCTAssertEqual(records.first(where: { $0.identifier == f.wallet.metaId })?.wallet?.name, "Renamed during export")
-        XCTAssertEqual(f.events.wallets.last?.name, "Renamed during export")
-        XCTAssertEqual(f.settings.value?.metaId, other.metaId)
+        let mnemonic = try IRMnemonicCreator().mnemonic(fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
+        let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events)
+        let output = Output(); output.result = completion; interactor.presenter = output
+        interactor.confirm(words: mnemonic.allWords())
+        return [interactor, output]
     }
 
-    func testDelayedJsonMarkerDoesNotRestoreDeletedWallet() async throws {
-        let f = try await fixture()
-        let interactor = ExportRestoreJsonInteractor(settings: f.settings, wallet: f.wallet, eventCenter: f.events)
-        var result: Result<Void, Error>?
-        interactor.walletDidBackuped { result = $0 }
-        await waitUntil { f.storage.count == 1 }
-        try await mutate(f) { context in
-            let request = NSFetchRequest<CDMetaAccount>(entityName: "CDMetaAccount")
-            request.predicate = NSPredicate(format: "metaId == %@", f.wallet.metaId)
-            for row in try context.fetch(request) { context.delete(row) }
+    func testDelayedMarkersPreserveNewerWalletNameAndSelection() async throws {
+        for flow in 0 ... 2 {
+            let f = try await fixture()
+            var result: Result<Void, Error>?
+            let owners = try startMarker(f, flow: flow) { result = $0 }
+            await waitUntil { f.storage.count == 1 }
+            let other = AccountGenerator.generateMetaAccount()
+            let saved: Result<MetaAccountModel, Error> = await withCheckedContinuation { continuation in
+                SelectedWalletSettings(storageFacade: f.source, operationQueue: OperationQueue())
+                    .performSave(value: other) { continuation.resume(returning: $0) }
+            }
+            _ = try saved.get()
+            f.settings.applySetupResult(.success(other))
+            try await mutate(f) { context in
+                let request = NSFetchRequest<CDMetaAccount>(entityName: "CDMetaAccount")
+                request.predicate = NSPredicate(format: "metaId == %@", f.wallet.metaId)
+                try XCTUnwrap(context.fetch(request).first).name = "Renamed during export"
+            }
+            await succeedSettingsSave(f, startingAt: 0)
+            if case .failure = result { XCTFail("A display edit does not invalidate the exported key inventory") }
+            let records = try await storedRecords(f)
+            XCTAssertEqual(records.first(where: { $0.isSelected })?.identifier, other.metaId)
+            XCTAssertEqual(records.first(where: { $0.identifier == f.wallet.metaId })?.wallet?.name, "Renamed during export")
+            XCTAssertEqual(f.events.wallets.last?.name, "Renamed during export")
+            XCTAssertEqual(f.settings.value?.metaId, other.metaId)
+            withExtendedLifetime(owners) {}
         }
-        await succeedSettingsSave(f, startingAt: 0)
-        if case .success = result { XCTFail("Deleted export owner must not be recreated") }
-        XCTAssertTrue(f.events.wallets.isEmpty)
-        let records = try await storedRecords(f)
-        XCTAssertTrue(records.isEmpty)
     }
 
-    func testDelayedJsonMarkerRejectsChangedExportInventory() async throws {
-        let f = try await fixture()
-        let interactor = ExportRestoreJsonInteractor(settings: f.settings, wallet: f.wallet, eventCenter: f.events)
-        var result: Result<Void, Error>?
-        interactor.walletDidBackuped { result = $0 }
-        await waitUntil { f.storage.count == 1 }
-        let newer = AccountGenerator.generateMetaAccount()
-        try await mutate(f) { context in
-            let request = NSFetchRequest<CDMetaAccount>(entityName: "CDMetaAccount")
-            request.predicate = NSPredicate(format: "metaId == %@", f.wallet.metaId)
-            let row = try XCTUnwrap(context.fetch(request).first)
-            row.substrateAccountId = newer.substrateAccountId?.toHex()
-            row.substratePublicKey = newer.substratePublicKey
+    func testDelayedMarkersDoNotRestoreDeletedWallet() async throws {
+        for flow in 0 ... 2 {
+            let f = try await fixture()
+            var result: Result<Void, Error>?
+            let owners = try startMarker(f, flow: flow) { result = $0 }
+            await waitUntil { f.storage.count == 1 }
+            try await mutate(f) { context in
+                let request = NSFetchRequest<CDMetaAccount>(entityName: "CDMetaAccount")
+                request.predicate = NSPredicate(format: "metaId == %@", f.wallet.metaId)
+                for row in try context.fetch(request) { context.delete(row) }
+            }
+            await succeedSettingsSave(f, startingAt: 0)
+            if case .success = result { XCTFail("Deleted export owner must not be recreated") }
+            XCTAssertTrue(f.events.wallets.isEmpty)
+            let records = try await storedRecords(f)
+            XCTAssertTrue(records.isEmpty)
+            withExtendedLifetime(owners) {}
         }
-        await succeedSettingsSave(f, startingAt: 0)
-        if case .success = result { XCTFail("Old exports do not cover replacement keys") }
-        XCTAssertTrue(f.events.wallets.isEmpty)
-        let records = try await storedRecords(f)
-        XCTAssertEqual(records.first?.wallet?.substratePublicKey, newer.substratePublicKey)
-        XCTAssertEqual(records.first?.wallet?.hasBackup, false)
+    }
+
+    func testDelayedMarkersRejectChangedExportInventory() async throws {
+        for flow in 0 ... 2 {
+            let f = try await fixture()
+            var result: Result<Void, Error>?
+            let owners = try startMarker(f, flow: flow) { result = $0 }
+            await waitUntil { f.storage.count == 1 }
+            let newer = AccountGenerator.generateMetaAccount()
+            try await mutate(f) { context in
+                let request = NSFetchRequest<CDMetaAccount>(entityName: "CDMetaAccount")
+                request.predicate = NSPredicate(format: "metaId == %@", f.wallet.metaId)
+                let row = try XCTUnwrap(context.fetch(request).first)
+                row.substrateAccountId = newer.substrateAccountId?.toHex()
+                row.substratePublicKey = newer.substratePublicKey
+            }
+            await succeedSettingsSave(f, startingAt: 0)
+            if case .success = result { XCTFail("Old exports do not cover replacement keys") }
+            XCTAssertTrue(f.events.wallets.isEmpty)
+            let records = try await storedRecords(f)
+            XCTAssertEqual(records.first?.wallet?.substratePublicKey, newer.substratePublicKey)
+            XCTAssertEqual(records.first?.wallet?.hasBackup, false)
+            withExtendedLifetime(owners) {}
+        }
     }
 
     private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
@@ -1776,6 +1814,26 @@ final class BackupMarkerDurabilityTests: XCTestCase {
                 f.backup.completions[1](.success(()))
                 capture(window, name: "backup-marker-retry-\(json ? "json" : "seed")-\(locale)")
             }
+        }
+    }
+
+    func testActualBackupCancelLeavesFailedMarkerRetryableWithoutExportingAgain() async throws {
+        for json in [true, false] {
+            let f = try exportFixture()
+            let controller = exportController(f, json: json)
+            let (window, _) = try await host(controller)
+            defer { window.isHidden = true; window.rootViewController = nil }
+            if !json { f.wireframe.sheets.removeAll() }
+            try share(f, json: json)
+            f.wireframe.renderSheets = true
+            f.backup.completions[0](.failure(Failure.storage))
+            let cancel = try XCTUnwrap(descendants(controller.view).first { $0.accessibilityIdentifier == "BackupStatusCancel" } as? UIControl)
+            await activate(cancel, in: window)
+            XCTAssertFalse(descendants(controller.view).contains { $0.accessibilityIdentifier == "BackupStatusFailure" })
+            XCTAssertEqual(f.backup.completions.count, 1)
+            XCTAssertEqual(f.wireframe.shares.count, 1)
+            f.backup.completions[0](.success(()))
+            XCTAssertEqual(f.backup.completions.count, 1)
         }
     }
 
