@@ -374,9 +374,16 @@ final class LocalAuthOwnershipTests: XCTestCase {
         var wrongPins = 0
         var states: [LocalAuthInteractor.LocalAuthState] = []
         func didEnterWrongPincode() { wrongPins += 1 }
-        func didChangeState(to state: LocalAuthInteractor.LocalAuthState) { states.append(state) }
-        func didCompleteAuth() { completions += 1 }
+        func didChangeState(to state: LocalAuthInteractor.LocalAuthState) { XCTAssertTrue(Thread.isMainThread); states.append(state) }
+        func didCompleteAuth() { XCTAssertTrue(Thread.isMainThread); completions += 1 }
         func didUnexpectedFail() { XCTFail("Unexpected authentication failure") }
+    }
+
+    private final class MainWireframe: PinSetupWireframeProtocol {
+        var main = 0
+        var signup = 0
+        func showMain(from _: PinSetupViewProtocol?) { main += 1 }
+        func showSignup(from _: PinSetupViewProtocol?) { signup += 1 }
     }
 
     private struct Fixture {
@@ -509,5 +516,154 @@ final class LocalAuthOwnershipTests: XCTestCase {
         presenter.didCompleteAuth()
         try await settle()
         XCTAssertEqual(wireframe.results, [true])
+    }
+
+    func testDirectCancellationClearsPinAndFencesTheSameOwnerOnRestart() async throws {
+        let f = Fixture()
+        let output = Output()
+        f.interactor.startAuth(with: output)
+        f.interactor.process(pin: "123456")
+        f.interactor.cancelAuth()
+        XCTAssertNil(f.interactor.pincode)
+        f.interactor.startAuth(with: output)
+        f.interactor.process(pin: "654321")
+        f.secrets.answer(0, "123456")
+        try await settle()
+        XCTAssertEqual(output.completions, 0)
+        f.secrets.answer(1, "654321")
+        try await settle()
+        XCTAssertEqual(output.completions, 1)
+        XCTAssertNil(f.interactor.pincode)
+    }
+
+    func testCurrentBiometryCompletesOnceAndMissingStoredPinDoesNotAuthenticate() async throws {
+        let biometric = Fixture(biometric: true)
+        let output = Output()
+        biometric.interactor.startAuth(with: output)
+        biometric.biometry.answer(0, true)
+        try await settle()
+        biometric.biometry.answer(0, true)
+        biometric.interactor.startAuth(with: output)
+        try await settle()
+        XCTAssertEqual(output.completions, 1)
+        XCTAssertEqual(biometric.biometry.replies.count, 1)
+
+        let pin = Fixture()
+        let pinOutput = Output()
+        pin.interactor.startAuth(with: pinOutput)
+        pin.interactor.process(pin: "123456")
+        pin.secrets.answer(0, nil)
+        try await settle()
+        XCTAssertEqual(pinOutput.completions, 0)
+        XCTAssertEqual(pinOutput.wrongPins, 1)
+    }
+
+    func testCurrentCheckAndUnlockPresentersStillCompleteAfterBiometricFallback() async throws {
+        let f = Fixture(biometric: true)
+        let wireframe = MainWireframe()
+        let presenter = LocalAuthPresenter(wireframe: wireframe, interactor: f.interactor)
+        let view = View()
+        presenter.didLoad(view: view)
+        f.biometry.answer(0, false)
+        try await settle()
+        presenter.submit(pin: "123456")
+        f.secrets.answer(0, "123456")
+        try await settle()
+        XCTAssertEqual(wireframe.main, 1)
+        XCTAssertEqual(wireframe.signup, 0)
+        let check = Fixture()
+        let output = CheckOutput()
+        let checkPresenter = CheckPincodePresenter(interactor: check.interactor, moduleOutput: output)
+        checkPresenter.didLoad(view: view)
+        checkPresenter.submit(pin: "123456")
+        check.secrets.answer(0, "123456")
+        try await settle()
+        checkPresenter.didCompleteAuth()
+        checkPresenter.cancel()
+        try await settle()
+        XCTAssertEqual(output.checks, 1)
+        XCTAssertEqual(output.closes, 0)
+    }
+
+    func testActualPinControlsCancelBeforeLateReplyAndAuthorizeOnlyTheNextScreen() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        for language in ["en", "ru"] {
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+            window.overrideUserInterfaceStyle = .dark
+            if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+            defer { window.isHidden = true; window.rootViewController = nil }
+            let wireframe = Wireframe()
+            let first = Fixture()
+            let firstPresenter = ScreenAuthorizationPresenter(wireframe: wireframe, interactor: first.interactor)
+            let firstController = try show(firstPresenter, language: language, in: window)
+            try tapDigits("123456", controller: firstController, window: window)
+            XCTAssertEqual(first.secrets.loads.count, 1)
+            let cancel = try XCTUnwrap(descendants(firstController.view).compactMap { $0 as? UIButton }.first)
+            try tap(cancel, controller: firstController, window: window)
+            XCTAssertEqual(wireframe.results, [false])
+            capture(window, name: "actual-auth-cancel-" + language + "-AX5")
+
+            let second = Fixture()
+            let secondPresenter = ScreenAuthorizationPresenter(wireframe: wireframe, interactor: second.interactor)
+            let secondController = try show(secondPresenter, language: language, in: window)
+            try tapDigits("654321", controller: secondController, window: window)
+            XCTAssertEqual(second.secrets.loads.count, 1)
+            first.secrets.answer(0, "123456")
+            try await settle()
+            XCTAssertEqual(wireframe.results, [false])
+            second.secrets.answer(0, "654321")
+            try await settle()
+            XCTAssertEqual(wireframe.results, [false, true])
+            capture(window, name: "actual-auth-next-screen-" + language + "-AX5")
+        }
+    }
+
+    private func show(_ presenter: PinSetupPresenterProtocol, language: String, in window: UIWindow) throws -> PinSetupViewController {
+        let controller = PinSetupViewController(nib: R.nib.pinSetupViewController)
+        controller.presenter = presenter
+        controller.mode = .securedInput
+        controller.cancellable = true
+        controller.localizationManager = try XCTUnwrap(LocalizationManager(localization: language))
+        window.traitCollection.performAsCurrent {
+            window.rootViewController = controller
+            controller.loadViewIfNeeded()
+            window.makeKeyAndVisible()
+            window.layoutIfNeeded()
+        }
+        return controller
+    }
+
+    private func descendants(_ view: UIView) -> [UIView] {
+        [view] + view.subviews.flatMap { descendants($0) }
+    }
+
+    private func tapDigits(_ pin: String, controller: PinSetupViewController, window: UIWindow) throws {
+        let pinView = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? PinView }.first)
+        for digit in pin {
+            let control = try XCTUnwrap(pinView.numpadView?.subviews.compactMap { $0 as? RoundedButton }.first { $0.imageWithTitleView?.title == String(digit) })
+            try tap(control, controller: controller, window: window)
+        }
+    }
+
+    private func tap(_ control: UIControl, controller: PinSetupViewController, window: UIWindow) throws {
+        let scroll = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? UIScrollView }.first)
+        scroll.scrollRectToVisible(control.convert(control.bounds, to: scroll), animated: false)
+        window.layoutIfNeeded()
+        let rect = control.convert(control.bounds, to: window)
+        let hit = try XCTUnwrap(window.hitTest(CGPoint(x: rect.midX, y: rect.midY), with: nil))
+        XCTAssertTrue(hit === control || hit.isDescendant(of: control))
+        control.sendActions(for: .touchUpInside)
+        window.layoutIfNeeded()
+    }
+
+    private func capture(_ window: UIWindow, name: String) {
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+        }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 }

@@ -119,7 +119,10 @@ extension LocalAuthInteractor: LocalAuthInteractorInputProtocol {
             self.pincode = pin
             self.changeState(to: .checkingPincode)
             guard self.generation == attempt, self.state == .checkingPincode else { return }
-            self.secretManager.loadSecret(for: KeystoreTag.pincode.rawValue, completionQueue: .main) { [weak self] secret in
+            self.secretManager.loadSecret(
+                for: KeystoreTag.pincode.rawValue,
+                completionQueue: .main
+            ) { [weak self] secret in
                 self?.onMain { [weak self] in
                     self?.processStored(pin: secret?.toUTF8String(), attempt: attempt)
                 }
