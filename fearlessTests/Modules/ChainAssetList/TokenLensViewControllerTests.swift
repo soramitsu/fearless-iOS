@@ -2,6 +2,7 @@ import XCTest
 import UIKit
 import SSFModels
 import SoraFoundation
+import SoraUI
 @testable import fearless
 
 final class TokenLensViewControllerTests: XCTestCase {
@@ -1017,6 +1018,36 @@ final class PortfolioListPresentationTests: XCTestCase {
                 capture(fixture, name: "portfolio-list-rollback-\(language)-\(category.rawValue)")
             }
         }
+    }
+
+    func testLoadingIndicatorTracksLiveTextSizeAndLoadedTransition() async throws {
+        guard FWAppearance.portfolioListRestyled else { return }
+        let fixture = try makeFixture(language: "ja", category: .large, lens: .network)
+        defer { close(fixture) }
+        await settle(fixture.window)
+        let cell = try XCTUnwrap(fixture.controller.rootView.tableView.cellForRow(at: IndexPath(row: 0, section: 0)) as? ChainAccountBalanceTableCell)
+        var loading = try XCTUnwrap(fixture.model.networkSections.first?.rows.first)
+        loading.isColdBoot = true
+        cell.bind(to: loading)
+        await settle(fixture.window)
+        let skeleton = try XCTUnwrap(descendants(cell).first { $0 is SkrullableView })
+        let content = try XCTUnwrap(skeleton.superview)
+        XCTAssertEqual(skeleton.frame, content.bounds)
+        capture(fixture, name: "portfolio-list-loading-ja-Large")
+        if #available(iOS 17.0, *) {
+            fixture.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        }
+        await settle(fixture.window)
+        let resizedSkeleton = try XCTUnwrap(descendants(cell).first { $0 is SkrullableView })
+        let resizedContent = try XCTUnwrap(resizedSkeleton.superview)
+        XCTAssertEqual(resizedSkeleton.frame, resizedContent.bounds, "Loading indicator must follow the full-width AX5 row")
+        capture(fixture, name: "portfolio-list-loading-ja-AX5")
+        loading.isColdBoot = false
+        cell.bind(to: loading)
+        await settle(fixture.window)
+        XCTAssertFalse(descendants(cell).contains { $0 is SkrullableView })
+        XCTAssertTrue(labels(cell).contains { $0.text == "1,250.40" && $0.alpha == 1 })
+        capture(fixture, name: "portfolio-list-loaded-ja-AX5")
     }
 
     func testDiagnoseSettledFooterReachabilityAndNativeCellFill() async throws {
