@@ -729,7 +729,7 @@ final class WalletHeaderPresentationTests: XCTestCase {
             totalDayChangePercent: 0.012, totalDayChangeValue: 148.20,
             currency: wallet.selectedCurrency, prices: [], accountInfos: [:], exclusions: .init(),
             filteredPart: filtered ? .init(
-                filter: .chain(id: "synthetic-chain"),
+                filter: .chain("synthetic-chain"),
                 networkName: network,
                 fiatBalance: 1620
             ) : nil
