@@ -1485,9 +1485,23 @@ class MockAccountConfirmPresenterProtocol: AccountConfirmPresenterProtocol, Cuck
         )
     }
 
+    func didLeaveView() {
+        cuckoo_manager.call(
+            "didLeaveView()", parameters: (), escapingParameters: (),
+            superclassCall: Cuckoo.MockManager.crashOnProtocolSuperclassCall(),
+            defaultCall: __defaultImplStub!.didLeaveView()
+        )
+    }
+
     struct __StubbingProxy_AccountConfirmPresenterProtocol: Cuckoo.StubbingProxy {
         private let cuckoo_manager: Cuckoo.MockManager
     
+        func didLeaveView() -> Cuckoo.ProtocolStubNoReturnFunction<()> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockAccountConfirmPresenterProtocol.self,
+                method: "didLeaveView()", parameterMatchers: matchers))
+        }
+
         init(manager: Cuckoo.MockManager) {
             self.cuckoo_manager = manager
         }
@@ -1530,6 +1544,13 @@ class MockAccountConfirmPresenterProtocol: AccountConfirmPresenterProtocol, Cuck
         private let callMatcher: Cuckoo.CallMatcher
         private let sourceLocation: Cuckoo.SourceLocation
     
+        @discardableResult
+        func didLeaveView() -> Cuckoo.__DoNotUse<(), Void> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify("didLeaveView()", callMatcher: callMatcher,
+                parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+
         init(manager: Cuckoo.MockManager, callMatcher: Cuckoo.CallMatcher, sourceLocation: Cuckoo.SourceLocation) {
             self.cuckoo_manager = manager
             self.callMatcher = callMatcher
@@ -1587,6 +1608,8 @@ class MockAccountConfirmPresenterProtocol: AccountConfirmPresenterProtocol, Cuck
 }
 
 class AccountConfirmPresenterProtocolStub:AccountConfirmPresenterProtocol, @unchecked Sendable {
+
+    func didLeaveView() {}
 
 
     
@@ -12528,9 +12551,23 @@ class MockExportGenericPresenterProtocol: ExportGenericPresenterProtocol, Cuckoo
         )
     }
 
+    func didLeaveView() {
+        cuckoo_manager.call(
+            "didLeaveView()", parameters: (), escapingParameters: (),
+            superclassCall: Cuckoo.MockManager.crashOnProtocolSuperclassCall(),
+            defaultCall: __defaultImplStub!.didLeaveView()
+        )
+    }
+
     struct __StubbingProxy_ExportGenericPresenterProtocol: Cuckoo.StubbingProxy {
         private let cuckoo_manager: Cuckoo.MockManager
     
+        func didLeaveView() -> Cuckoo.ProtocolStubNoReturnFunction<()> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockExportGenericPresenterProtocol.self,
+                method: "didLeaveView()", parameterMatchers: matchers))
+        }
+
         init(manager: Cuckoo.MockManager) {
             self.cuckoo_manager = manager
         }
@@ -12601,6 +12638,13 @@ class MockExportGenericPresenterProtocol: ExportGenericPresenterProtocol, Cuckoo
         private let callMatcher: Cuckoo.CallMatcher
         private let sourceLocation: Cuckoo.SourceLocation
     
+        @discardableResult
+        func didLeaveView() -> Cuckoo.__DoNotUse<(), Void> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify("didLeaveView()", callMatcher: callMatcher,
+                parameterMatchers: matchers, sourceLocation: sourceLocation)
+        }
+
         init(manager: Cuckoo.MockManager, callMatcher: Cuckoo.CallMatcher, sourceLocation: Cuckoo.SourceLocation) {
             self.cuckoo_manager = manager
             self.callMatcher = callMatcher
@@ -12698,6 +12742,8 @@ class MockExportGenericPresenterProtocol: ExportGenericPresenterProtocol, Cuckoo
 }
 
 class ExportGenericPresenterProtocolStub:ExportGenericPresenterProtocol, @unchecked Sendable {
+
+    func didLeaveView() {}
     
     var flow: ExportFlow {
         get {

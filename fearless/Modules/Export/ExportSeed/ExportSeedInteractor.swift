@@ -1,9 +1,9 @@
-import UIKit
-import SoraKeystore
-import RobinHood
 import IrohaCrypto
-import SSFUtils
+import RobinHood
+import SoraKeystore
 import SSFModels
+import SSFUtils
+import UIKit
 
 enum ExportSeedInteractorError: Error {
     case missingAccount
@@ -34,7 +34,7 @@ final class ExportSeedInteractor {
 }
 
 extension ExportSeedInteractor: ExportSeedInteractorInputProtocol {
-    func didBackupSeed(wallet: MetaAccountModel) {
+    func didBackupSeed(wallet: MetaAccountModel, completion: @escaping (Result<Void, Error>) -> Void) {
         let backupedWallet = wallet.replacingIsBackuped(true)
 
         let saveOperation = accountRepository.saveOperation {
@@ -43,9 +43,18 @@ extension ExportSeedInteractor: ExportSeedInteractorInputProtocol {
             []
         }
 
-        saveOperation.completionBlock = { [weak self] in
-            let event = MetaAccountModelChangedEvent(account: backupedWallet)
-            self?.eventCenter.notify(with: event)
+        let events = eventCenter
+        saveOperation.completionBlock = { [weak saveOperation] in
+            let result: Result<Void, Error> = Result {
+                guard let saveOperation else { throw BaseOperationError.parentOperationCancelled }
+                _ = try saveOperation.extractNoCancellableResultData()
+            }
+            DispatchQueue.main.async {
+                if case .success = result {
+                    events.notify(with: MetaAccountModelChangedEvent(account: backupedWallet))
+                }
+                completion(result)
+            }
         }
 
         operationManager.enqueue(operations: [saveOperation], in: .transient)

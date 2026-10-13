@@ -1413,3 +1413,5 @@ thuộc đúng mạng";
 "export.json.partial.action" = "Xuất các tệp có sẵn";
 
 "pincode.save.failed" = "Không thể lưu mã PIN. Hãy nhập và xác nhận lại để thử lại.";
+
+"backup.status.save.failed" = "Không thể lưu trạng thái sao lưu. Vui lòng thử lại.";

@@ -1399,3 +1399,5 @@ akan muncul di sini";
 "export.json.partial.action" = "Ekspor berkas yang tersedia";
 
 "pincode.save.failed" = "PIN Anda tidak dapat disimpan. Masukkan dan konfirmasi lagi untuk mencoba kembali.";
+
+"backup.status.save.failed" = "Tidak dapat menyimpan status cadangan. Coba lagi.";
