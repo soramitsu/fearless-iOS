@@ -6,6 +6,8 @@ final class AccountConfirmPresenter {
     var wireframe: AccountConfirmWireframeProtocol
     var interactor: AccountConfirmInteractorInputProtocol
     private var isLeaving = false
+    private var isDeparturePending = false
+    private var deferredConfirmation: Result<Void, Error>?
     private var confirming = false
 
     init(
@@ -30,7 +32,7 @@ final class AccountConfirmPresenter {
             style: .pinkBackgroundWhiteText,
             button: UIFactory.default.createMainActionButton()
         ) { [weak self] in
-            guard let self, !self.isLeaving, !self.confirming else { return }
+            guard let self, !self.isLeaving, !self.isDeparturePending, !self.confirming else { return }
             self.interactor.skipConfirmation()
         }
         let action = [cancelAction, confirmAction]
@@ -50,8 +52,24 @@ final class AccountConfirmPresenter {
 }
 
 extension AccountConfirmPresenter: AccountConfirmPresenterProtocol {
+    func willLeaveView() {
+        isDeparturePending = true
+    }
+
+    func didCancelLeavingView() {
+        guard !isLeaving else { return }
+        isDeparturePending = false
+        guard let result = deferredConfirmation else { return }
+        deferredConfirmation = nil
+        switch result {
+        case .success: didCompleteConfirmation()
+        case let .failure(error): didReceive(error: error)
+        }
+    }
+
     func didLeaveView() {
         isLeaving = true
+        deferredConfirmation = nil
     }
 
     func didLoad(view: AccountConfirmViewProtocol) {
@@ -60,18 +78,18 @@ extension AccountConfirmPresenter: AccountConfirmPresenterProtocol {
     }
 
     func requestWords() {
-        guard !isLeaving, !confirming else { return }
+        guard !isLeaving, !isDeparturePending, !confirming else { return }
         interactor.requestWords()
     }
 
     func confirm(words: [String]) {
-        guard !isLeaving, !confirming else { return }
+        guard !isLeaving, !isDeparturePending, !confirming else { return }
         confirming = true
         interactor.confirm(words: words)
     }
 
     func skip() {
-        guard !isLeaving, !confirming else { return }
+        guard !isLeaving, !isDeparturePending, !confirming else { return }
         showNotBackedupAlert()
     }
 }
@@ -101,12 +119,20 @@ extension AccountConfirmPresenter: AccountConfirmInteractorOutputProtocol {
 
     func didCompleteConfirmation() {
         guard !isLeaving else { return }
+        if isDeparturePending {
+            if deferredConfirmation == nil { deferredConfirmation = .success(()) }
+            return
+        }
         isLeaving = true
         wireframe.proceed(from: view, flow: interactor.flow)
     }
 
     func didReceive(error: Error) {
         guard !isLeaving else { return }
+        if isDeparturePending {
+            if deferredConfirmation == nil { deferredConfirmation = .failure(error) }
+            return
+        }
         confirming = false
         let locale = localizationManager?.selectedLocale ?? Locale.current
 

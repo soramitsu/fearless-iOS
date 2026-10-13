@@ -3,6 +3,8 @@ protocol AccountConfirmViewProtocol: ControllerBackedProtocol {
 }
 
 protocol AccountConfirmPresenterProtocol: AnyObject {
+    func willLeaveView()
+    func didCancelLeavingView()
     func didLeaveView()
     func didLoad(view: AccountConfirmViewProtocol)
     func requestWords()
@@ -41,5 +43,7 @@ protocol AccountConfirmViewFactoryProtocol: AnyObject {
 }
 
 extension AccountConfirmPresenterProtocol {
+    func willLeaveView() {}
+    func didCancelLeavingView() {}
     func didLeaveView() {}
 }
