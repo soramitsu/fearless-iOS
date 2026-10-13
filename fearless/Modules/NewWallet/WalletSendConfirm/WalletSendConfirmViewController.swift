@@ -109,7 +109,7 @@ extension WalletSendConfirmViewLayout {
         guard FWAppearance.sendPresentationRestyled else { return }
         amountLabel.font = .fw(.displayL, locale: locale, compatibleWith: traitCollection)
         navigationBar.titleLabel.font = .fw(.titleM, locale: locale, compatibleWith: traitCollection)
-        navigationBar.configureSendTitle(navigationBar.titleLabel, in: contentView.stackView, traits: traitCollection)
+        updateNavigationTitleLayout()
         senderView.configureSendReview(locale: locale, traits: traitCollection, topStyle: .bodyL, bottomStyle: .monoM)
         receiverView.configureSendReview(locale: locale, traits: traitCollection, topStyle: .monoM, bottomStyle: .monoM)
         [amountView, feeView, tipView].forEach {
@@ -118,6 +118,12 @@ extension WalletSendConfirmViewLayout {
         networkView.refreshPresentation(locale: locale)
         confirmButton.configureWrappingTitle(locale: locale, compatibleWith: traitCollection)
         setNeedsLayout()
+    }
+
+    func updateNavigationTitleLayout() {
+        navigationBar.configureSendTitle(
+            navigationBar.titleLabel, in: contentView.stackView, traits: traitCollection
+        )
     }
 
     func localizeAmount() {
@@ -161,7 +167,7 @@ extension WalletSendConfirmViewLayout {
 }
 
 extension BaseNavigationBar {
-    /// Headings that exceed the navigation slot scroll with the form so the Back control and keyboard viewport remain available.
+    /// Oversized headings scroll with the form, keeping Back and the keyboard viewport available.
     func configureSendTitle(_ label: UILabel, in contentStack: UIStackView, traits: UITraitCollection) {
         label.numberOfLines = 0
         label.lineBreakMode = .byCharWrapping

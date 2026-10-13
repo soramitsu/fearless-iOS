@@ -335,6 +335,13 @@ final class SendPresentationTests: XCTestCase {
             clear.sendActions(for: .touchUpInside)
             await settle(f.window)
             XCTAssertTrue(field.text?.isEmpty != false)
+            XCTAssertEqual(
+                root.searchView.sendPlaceholderLabel.text,
+                R.string.localizable.searchTextfieldPlaceholder(preferredLanguages: [language])
+            )
+            assertFont(root.searchView.sendPlaceholderLabel, .bodyM, language)
+            XCTAssertFalse(root.searchView.sendPlaceholderLabel.isHidden)
+            XCTAssertNil(field.attributedPlaceholder)
             XCTAssertEqual(f.output.search, [""])
             let paste = try recipientButton("pasteTapped", in: root.searchView)
             await reveal(paste, scroll: root.contentView.scrollView, window: f.window)
@@ -343,6 +350,10 @@ final class SendPresentationTests: XCTestCase {
             paste.sendActions(for: .touchUpInside)
             XCTAssertEqual(f.output.paste, 1)
             capture(f.controller, name: "send-recipient-paste-\(language)-AX5")
+            f.controller.didReceive(viewModel: RecipientViewModel(address: recipient, icon: nil, isValid: true, canEditing: true))
+            await settle(f.window)
+            XCTAssertTrue(root.searchView.sendPlaceholderLabel.isHidden)
+            XCTAssertEqual(field.text, recipient)
         }
     }
 
@@ -397,6 +408,23 @@ final class SendPresentationTests: XCTestCase {
         send.controller.didStopFeeCalculation()
         XCTAssertFalse(button.wrappingLabel?.isHidden == true)
         XCTAssertTrue(button.isEnabled)
+        for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+            if #available(iOS 17.0, *) { send.window.traitOverrides.preferredContentSizeCategory = category }
+            let fee = send.controller.rootView.feeView
+            for (step, pending) in [true, false, true].enumerated() {
+                send.controller.didReceive(feeViewModel: pending ? nil : BalanceViewModel(amount: "0.00123456789 ETH", price: "$3.45"))
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                await reveal(fee, scroll: send.controller.rootView.contentView.scrollView, window: send.window)
+                XCTAssertEqual(fee.activityIndicator.isAnimating, pending)
+                XCTAssertEqual(fee.fiatLabel == nil, pending)
+                assertLabelsFit(fee)
+                if pending {
+                    XCTAssertTrue(fee.bounds.contains(fee.activityIndicator.frame))
+                    XCTAssertGreaterThanOrEqual(fee.activityIndicator.frame.minY, fee.titleLabel.frame.maxY)
+                }
+                capture(send.controller, name: "send-fee-\(category.rawValue)-step-\(step)-pending-\(pending)")
+            }
+        }
         let confirm = try confirmFixture(language: "ru", category: .large, pendingFees: true)
         defer { close(confirm.window) }
         let root = confirm.controller.rootView
@@ -637,7 +665,8 @@ final class SendPresentationTests: XCTestCase {
         add(attachment)
         let rows = descendants(view).compactMap { $0 as? UILabel }.map { [
             "text": $0.text ?? "", "font": $0.font.fontName, "size": String(Double($0.font.pointSize)),
-            "bounds": NSCoder.string(for: $0.bounds), "frame": NSCoder.string(for: $0.convert($0.bounds, to: view))
+            "bounds": NSCoder.string(for: $0.bounds), "frame": NSCoder.string(for: $0.convert($0.bounds, to: view)),
+            "adjustsFontSizeToFitWidth": String($0.adjustsFontSizeToFitWidth), "minimumScaleFactor": String(Double($0.minimumScaleFactor))
         ] }
         if let data = try? JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys]) {
             let metrics = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")

@@ -145,7 +145,7 @@ final class WalletSendConfirmViewLayout: UIView {
 
         navigationBar.backButton.layer.cornerRadius = navigationBar.backButton.frame.size.height / 2
         if FWAppearance.sendPresentationRestyled {
-            navigationBar.configureSendTitle(navigationBar.titleLabel, in: contentView.stackView, traits: traitCollection)
+            updateNavigationTitleLayout()
         }
     }
 
