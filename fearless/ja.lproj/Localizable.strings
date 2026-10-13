@@ -1359,9 +1359,9 @@
 "recovery.restore_warning" = "次の起動時にこのデータを復元しますか？現在のデータも保持されます。鍵とPINは変更されません。確認後、Fearlessを閉じて再度開いてください。";
 "recovery.restore_queued" = "復元を予約しました。アプリスイッチャーでFearlessを上にスワイプして終了し、もう一度開いてください。ウォレットが開く前に復元されます。";
 
-"portfolio.zero_networks" = "%d ネットワーク・残高なし";
 "send.network.unavailable" = "このトークンは %@ では利用できません。";
 "send.confirm.test_tokens_no_value" = "テストトークンに価値はありません";
+"portfolio.zero_networks" = "%d ネットワーク・残高なし";
 
 "portfolio.lens.tokens" = "トークン";
 "portfolio.lens.networks" = "ネットワーク";
@@ -1415,3 +1415,7 @@
 
 "import.legacy_ton_phrase" = "旧形式の TON リカバリーフレーズ";
 "import.legacy_ton_phrase_placeholder" = "旧形式の TON リカバリーフレーズを入力してください";
+
+"recovery.startup_updating" = "更新を完了しています…";
+"recovery.startup_opening" = "ウォレットを開いています…";
+"recovery.startup_keep_open" = "Fearlessを開いたままにしてください。";

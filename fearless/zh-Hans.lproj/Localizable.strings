@@ -1323,9 +1323,9 @@
 "recovery.restore_warning" = "在下次启动时恢复这些数据吗？当前数据也将保留。密钥和 PIN 不会更改。确认后请关闭并重新打开 Fearless。";
 "recovery.restore_queued" = "已安排恢复。请打开应用切换器，向上轻扫 Fearless 以关闭它，然后重新打开 Fearless。恢复将在钱包打开前执行。";
 
-"portfolio.zero_networks" = "%d 个网络 · 无余额";
 "send.network.unavailable" = "此代币在 %@ 上不可用。";
 "send.confirm.test_tokens_no_value" = "测试代币没有价值";
+"portfolio.zero_networks" = "%d 个网络 · 无余额";
 
 "portfolio.lens.tokens" = "代币";
 "portfolio.lens.networks" = "网络";
@@ -1379,3 +1379,7 @@
 
 "import.legacy_ton_phrase" = "旧版 TON 恢复助记词";
 "import.legacy_ton_phrase_placeholder" = "输入旧版 TON 恢复助记词";
+
+"recovery.startup_updating" = "正在完成更新…";
+"recovery.startup_opening" = "正在打开钱包…";
+"recovery.startup_keep_open" = "请保持 Fearless 打开。";

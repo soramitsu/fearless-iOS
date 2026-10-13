@@ -2475,7 +2475,10 @@ class RootTests: XCTestCase {
         guard case let .updating(message)? = view.receivedStates.last else {
             return XCTFail("Expected nonterminal startup guidance")
         }
-        XCTAssertEqual(message, "Updating/opening your wallet—keep Fearless open.")
+        let expected = FWAppearance.startupRecoveryRestyled
+            ? RecoveryText.string("startup_updating") + "\n\n" + RecoveryText.string("startup_keep_open")
+            : "Updating/opening your wallet—keep Fearless open."
+        XCTAssertEqual(message, expected)
         XCTAssertEqual(
             readinessReporter.slowEvents,
             [RootSetupSlowEvent(phase: .substratePreflight, elapsedTime: 15)]
