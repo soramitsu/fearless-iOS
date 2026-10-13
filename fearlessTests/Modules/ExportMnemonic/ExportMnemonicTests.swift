@@ -1391,6 +1391,12 @@ final class MnemonicExportPresentationTests: XCTestCase {
                 let button = try XCTUnwrap(model.actions.first?.button)
                 try await activate(button, in: window)
                 await waitUntil { navigation.topViewController is AccountExportPasswordViewController }
+                await waitUntil {
+                    guard let password = navigation.topViewController as? AccountExportPasswordViewController,
+                          let warning = password.presentedViewController else { return false }
+                    return navigation.transitionCoordinator == nil && warning.view.window === window
+                        && !warning.isBeingPresented && warning.transitionCoordinator == nil
+                }
                 XCTAssertEqual(f.wireframe.jsonRoutes, 1)
                 XCTAssertEqual(f.wireframe.confirmations, 0)
                 capture(window, name: "mnemonic-json-recovery-\(language)-\(category.rawValue)")
@@ -1404,6 +1410,8 @@ final class MnemonicExportPresentationTests: XCTestCase {
         defer { f.queue.isSuspended = false; window.isHidden = true; window.rootViewController = nil }
         await waitUntil { f.queue.operationCount > 0 && f.wireframe.sheets.count == 1 }
         XCTAssertEqual(f.wireframe.sheets.count, 1)
+        await waitUntil { navigation.transitionCoordinator == nil && f.controller.view.window === window }
+        try? await Task.sleep(nanoseconds: 50_000_000)
         navigation.popViewController(animated: false)
         f.queue.isSuspended = false
         await waitUntil { f.queue.operationCount == 0 }
