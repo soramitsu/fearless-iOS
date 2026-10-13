@@ -1887,7 +1887,7 @@ private final class ReceiveQRScanOutputSpy: ScanQRInteractorOutput, QRCaptureSer
     func didReceive(matcher: QRMatcherType) { matches.append(matcher) }
     func qrCapture(service _: QRCaptureServiceProtocol, didSetup _: AVCaptureSession) {}
     func qrCapture(service _: QRCaptureServiceProtocol, didMatch _: String) {}
-    func qrCapture(service _: QRCaptureServiceProtocol, didReceive _: QRCaptureServiceError) {}
+    func qrCapture(service _: QRCaptureServiceProtocol, didReceive _: Error) {}
 }
 
 private final class ReceiveQRScanServiceStub: QRCaptureServiceProtocol {
