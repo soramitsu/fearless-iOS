@@ -774,6 +774,20 @@ final class PortfolioListPresentationTests: XCTestCase {
         let originalSize = originalLabel.font.pointSize
         fixture.localization.selectedLocalization = "ru"
         fixture.controller.applyLocalization()
+        // The real presenter republishes localized view models. Keep its wallet/asset identities
+        // while emulating that public input; an absent fixture presenter is not a production bug.
+        let sections = fixture.model.networkSections.map { section in
+            AssetNetworkSectionViewModel(
+                id: section.id, chainId: section.chainId, kind: section.kind, networkName: section.networkName,
+                ecosystemName: section.ecosystemName, address: section.address, fiatSubtotal: section.fiatSubtotal,
+                syncStatus: section.syncStatus, detectedCount: section.detectedCount,
+                rows: section.rows.map { offlineCell($0, language: "ru") }, parentSectionId: section.parentSectionId
+            )
+        }
+        var localizedModel = ChainAssetListViewModel(displayState: .defaultList(cells: sections.flatMap(\.rows), withAnimate: false), networkSections: sections)
+        localizedModel.walletId = fixture.model.walletId
+        localizedModel.lens = .network
+        fixture.controller.didReceive(viewModel: localizedModel)
         if #available(iOS 17.0, *) {
             fixture.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
         }
@@ -1025,8 +1039,8 @@ final class PortfolioListPresentationTests: XCTestCase {
             "text": $0.text ?? "",
             "font": $0.font.fontName,
             "size": $0.font.pointSize,
-            "bounds": NSStringFromCGRect($0.bounds),
-            "frame": NSStringFromCGRect($0.convert($0.bounds, to: view)),
+            "bounds": NSCoder.string(for: $0.bounds),
+            "frame": NSCoder.string(for: $0.convert($0.bounds, to: view)),
         ] }
         if let data = try? JSONSerialization.data(withJSONObject: metrics, options: [.prettyPrinted, .sortedKeys]) {
             let detail = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
