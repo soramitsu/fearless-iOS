@@ -290,6 +290,5 @@ private extension AssetManagementViewLayout {
             make.edges.equalTo(visibilityFilterScrollView.contentLayoutGuide)
             make.height.equalTo(visibilityFilterScrollView.frameLayoutGuide)
         }
-
     }
 }
