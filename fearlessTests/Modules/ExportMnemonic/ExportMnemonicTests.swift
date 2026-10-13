@@ -1168,6 +1168,23 @@ final class MnemonicExportPresentationTests: XCTestCase {
                     XCTAssertLessThanOrEqual(required.height, label.bounds.height + 1, "Complete \(language) phrase recovery warning")
                 }
                 capture(window, name: "mnemonic-partial-\(language)-\(category.rawValue)")
+                let messageLabel = try XCTUnwrap(labels.first { $0.text == model.message })
+                var messageAncestor = messageLabel.superview
+                while let ancestor = messageAncestor {
+                    if let scroll = ancestor as? UIScrollView {
+                        scroll.setContentOffset(CGPoint(x: 0, y: max(-scroll.adjustedContentInset.top,
+                            scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)), animated: false)
+                        window.layoutIfNeeded()
+                        let messageBottom = messageLabel.convert(CGRect(x: 0, y: max(0, messageLabel.bounds.height - messageLabel.font.lineHeight),
+                            width: messageLabel.bounds.width, height: messageLabel.font.lineHeight), to: window)
+                        let viewport = scroll.convert(scroll.bounds, to: window)
+                        XCTAssertGreaterThanOrEqual(messageBottom.minY, viewport.minY - 1, "Last recovery guidance line must be reachable")
+                        XCTAssertLessThanOrEqual(messageBottom.maxY, viewport.maxY + 1, "Last recovery guidance line must be reachable")
+                        break
+                    }
+                    messageAncestor = ancestor.superview
+                }
+                capture(window, name: "mnemonic-partial-guidance-\(language)-\(category.rawValue)")
                 let button = try XCTUnwrap(model.actions.first?.button)
                 try await activate(button, in: window)
                 await waitUntil { navigation.topViewController is AccountExportPasswordViewController }
