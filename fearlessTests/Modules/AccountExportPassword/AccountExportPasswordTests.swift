@@ -1390,7 +1390,7 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         let f = try await fixture()
         let mnemonic = try IRMnemonicCreator().mnemonic(fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
         let output = Output()
-        let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events)
+        let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events, recordsWholeWalletBackup: true)
         interactor.presenter = output
         interactor.confirm(words: mnemonic.allWords())
         XCTAssertEqual(output.completed, 0, "Phrase confirmation must wait for durable backup marker")
@@ -1591,7 +1591,7 @@ final class BackupMarkerDurabilityTests: XCTestCase {
     func testAbandonedMnemonicPresenterDoesNotNavigateAfterAcknowledgedWrite() async throws {
         let f = try await fixture()
         let mnemonic = try IRMnemonicCreator().mnemonic(fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
-        let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events)
+        let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events, recordsWholeWalletBackup: true)
         let wireframe = Wireframe()
         let presenter = AccountConfirmPresenter(interactor: interactor, wireframe: wireframe, localizationManager: LocalizationManager.shared)
         interactor.presenter = presenter
@@ -1608,10 +1608,11 @@ final class BackupMarkerDurabilityTests: XCTestCase {
     func testUnverifiedMnemonicConfirmationDoesNotMarkWholeWallet() async throws {
         let f = try await fixture()
         let mnemonic = try IRMnemonicCreator().mnemonic(fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
-        let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events)
+        let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events, recordsWholeWalletBackup: false)
         let output = Output(); interactor.presenter = output
         interactor.confirm(words: mnemonic.allWords())
-        await succeedSettingsSave(f, startingAt: 0)
+        await settle(f.queue)
+        XCTAssertEqual(f.storage.count, 0)
         XCTAssertEqual(output.completed, 1)
         XCTAssertTrue(f.events.wallets.isEmpty, "Word confirmation without verified account coverage is not a whole-wallet backup")
         let stored = try await reopened(f)
@@ -1652,7 +1653,7 @@ final class BackupMarkerDurabilityTests: XCTestCase {
             return [interactor]
         }
         let mnemonic = try IRMnemonicCreator().mnemonic(fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
-        let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events)
+        let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events, recordsWholeWalletBackup: true)
         let output = Output(); output.result = completion; interactor.presenter = output
         interactor.confirm(words: mnemonic.allWords())
         return [interactor, output]
@@ -1729,6 +1730,26 @@ final class BackupMarkerDurabilityTests: XCTestCase {
             XCTAssertEqual(records.first?.wallet?.hasBackup, false)
             withExtendedLifetime(owners) {}
         }
+    }
+
+    func testMarkerAcknowledgementPreservesNewerSelectedCacheMetadata() async throws {
+        let f = try await fixture()
+        var result: Result<Void, Error>?
+        f.settings.recordBackup(of: f.wallet) { result = $0.map { _ in () } }
+        await waitUntil { f.storage.count == 1 }
+        let renamed = f.wallet.replacingName("Current cache name")
+        f.settings.applySetupResult(.success(renamed))
+        try await mutate(f) { context in
+            let request = NSFetchRequest<CDMetaAccount>(entityName: "CDMetaAccount")
+            try XCTUnwrap(context.fetch(request).first).name = renamed.name
+        }
+        await succeedSettingsSave(f, startingAt: 0)
+        XCTAssertNotNil(result)
+        XCTAssertEqual(f.settings.value?.name, renamed.name)
+        XCTAssertEqual(f.settings.value?.hasBackup, true)
+        let stored = try await reopened(f)
+        XCTAssertEqual(stored.name, renamed.name)
+        XCTAssertTrue(stored.hasBackup)
     }
 
     private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
@@ -1859,7 +1880,7 @@ final class BackupMarkerDurabilityTests: XCTestCase {
     func testActualMnemonicControlsAndPopFenceAcknowledgedCompletion() async throws {
         let f = try await fixture()
         let mnemonic = try IRMnemonicCreator().mnemonic(fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
-        let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events)
+        let interactor = ExportMnemonicConfirmInteractor(mnemonic: mnemonic, settings: f.settings, wallet: f.wallet, eventCenter: f.events, recordsWholeWalletBackup: true)
         let wireframe = Wireframe()
         let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
         let presenter = AccountConfirmPresenter(interactor: interactor, wireframe: wireframe, localizationManager: localization)

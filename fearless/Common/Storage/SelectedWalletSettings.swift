@@ -341,10 +341,11 @@ final class SelectedWalletSettings: PersistentValueSettings<MetaAccountModel> {
     ) {
         performAfterPendingSaves {
             WalletBackupMarkerStore(storageFacade: self.storageFacade).recordBackup(of: exportedWallet) { result in
-                if case let .success(saved) = result {
-                    self.applySetupResultAtomically(.success(saved)) { applyValue in
-                        guard self.internalValue?.metaId == saved.metaId,
-                              self.internalValue == exportedWallet else { return false }
+                if case .success = result,
+                   let current = self.value,
+                   WalletBackupMarkerStore.sameInventory(current, exportedWallet) {
+                    self.applySetupResultAtomically(.success(current.replacingIsBackuped(true))) { applyValue in
+                        guard self.internalValue == current else { return false }
                         _ = self.replaceSetupGeneration()
                         applyValue()
                         return true
@@ -453,7 +454,7 @@ final class WalletBackupMarkerStore: WalletBackupMarkerWriting {
         }
     }
 
-    private static func sameInventory(_ current: MetaAccountModel, _ exported: MetaAccountModel) -> Bool {
+    static func sameInventory(_ current: MetaAccountModel, _ exported: MetaAccountModel) -> Bool {
         current.metaId == exported.metaId &&
             current.substrateAccountId == exported.substrateAccountId &&
             current.substratePublicKey == exported.substratePublicKey &&
