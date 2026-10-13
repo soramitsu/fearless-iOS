@@ -304,8 +304,9 @@ private extension ReceiveAndRequestAssetViewLayout {
         }
         amountView.snp.remakeConstraints { $0.width.equalToSuperview() }
         segmentedControl.snp.remakeConstraints { $0.width.equalToSuperview() }
+        [walletLabel, networkInstructionLabel].forEach { $0.lineBreakMode = .byWordWrapping }
+        [addressLabel, networkLabel].forEach { $0.lineBreakMode = .byCharWrapping }
         [walletLabel, addressLabel, networkLabel, networkInstructionLabel].forEach {
-            $0.lineBreakMode = .byCharWrapping
             $0.setContentCompressionResistancePriority(.required, for: .vertical)
         }
         adaptiveLayoutReady = true
