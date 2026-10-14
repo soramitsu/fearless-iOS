@@ -2429,7 +2429,13 @@ extension AccountImportTests {
                 NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
             }
         } else if departure == "covered" {
-            navigation.pushViewController(UIViewController(), animated: false)
+            let covering = UIViewController()
+            navigation.pushViewController(covering, animated: false)
+            window.layoutIfNeeded()
+            await tonWait { covering.viewIfLoaded?.window != nil && controller.view.window == nil &&
+                covering.transitionCoordinator == nil && navigation.topViewController === covering }
+            XCTAssertNil(controller.view.window, "The owner must actually depart before the return is qualified")
+            try tonCapture(window, "held-import-cover-before-ack")
             if resumeBeforeAcknowledgement {
                 navigation.popViewController(animated: false)
                 await tonWait { controller.view.window != nil && navigation.topViewController === controller }
