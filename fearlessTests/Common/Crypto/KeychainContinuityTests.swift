@@ -12,12 +12,16 @@ private struct HistoricalKeychainSnapshot: Decodable {
     struct Wallet: Decodable {
         let fixture, metaId, name, substratePublicKey, substrateAccountId: String
         let ethereumPublicKey, ethereumAddress, mnemonic: String
+        let cryptoType: UInt8?
+        let substrateDerivationPath, ethereumDerivationPath: String?
+        let substrateAddresses: [String: String]?
         let order: UInt32
         let isSelected: Bool
     }
 
     struct Secret: Decodable { let tag, hex, accessible, accessGroup: String }
     let release, appRevision, publicPin, bundleId: String
+    let profile: String?
     let biometryEnabled: Bool
     let wallets: [Wallet]
     let keychain: [Secret]
@@ -50,8 +54,18 @@ final class KeychainContinuityTests: XCTestCase {
         XCTAssertEqual(snapshot.release, "4.0.4")
         XCTAssertEqual(snapshot.appRevision, "195b0230743fa3c5fb74fbf05f4e4ee38b2d0bcf")
         XCTAssertEqual(snapshot.bundleId, Bundle.main.bundleIdentifier)
-        XCTAssertEqual(snapshot.wallets.count, 2)
-        XCTAssertEqual(snapshot.keychain.count, 13)
+        let roots = ["GW-M1", "GW-M2"]
+        let profile = snapshot.profile ?? "mnemonic-roots-v1"
+        if profile == "mnemonic-curves-paths-v1" {
+            XCTAssertEqual(snapshot.wallets.map(\.fixture), roots + [
+                "GW-M4-sr25519", "GW-M4-ed25519", "GW-M4-ecdsa", "GW-M5-hard-soft", "GW-M5-soft"
+            ])
+            XCTAssertEqual(snapshot.keychain.count, 48)
+        } else {
+            XCTAssertEqual(profile, "mnemonic-roots-v1", "Unknown historical fixture profile")
+            XCTAssertEqual(snapshot.wallets.map(\.fixture), roots)
+            XCTAssertEqual(snapshot.keychain.count, 13)
+        }
         originalStore = docs.appendingPathComponent("CoreData/UserDataModel.sqlite")
         scratch = FileManager.default.temporaryDirectory
             .appendingPathComponent("HistoricalKeychain-" + UUID().uuidString)
@@ -79,6 +93,7 @@ final class KeychainContinuityTests: XCTestCase {
     func testU2EveryHistoricalPublicIdentityAndAddressSurvives() throws {
         for wallet in try migratedWallets().map(\.info) {
             let old = try expected(wallet)
+            XCTAssertEqual(wallet.substrateCryptoType, old.cryptoType ?? CryptoType.sr25519.rawValue)
             XCTAssertEqual(wallet.substratePublicKey, try bytes(old.substratePublicKey))
             XCTAssertEqual(wallet.substrateAccountId, try bytes(old.substrateAccountId))
             XCTAssertEqual(wallet.ethereumPublicKey, try bytes(old.ethereumPublicKey))
@@ -105,7 +120,7 @@ final class KeychainContinuityTests: XCTestCase {
                 XCTAssertEqual(response.accountId, try bytes(old.substrateAccountId))
                 XCTAssertEqual(
                     try response.accountId.toAddress(using: .sfSubstrate(prefix)),
-                    try XCTUnwrap(golden[old.fixture])[index]
+                    try XCTUnwrap(old.substrateAddresses?[String(prefix)] ?? golden[old.fixture]?[index])
                 )
             }
             XCTAssertEqual(try account(wallet, ethereum: true).account.accountId, try bytes(old.ethereumAddress))
@@ -113,7 +128,8 @@ final class KeychainContinuityTests: XCTestCase {
     }
 
     func testU3ProductionSigningVerifiesEveryHistoricalAccount() throws {
-        let message = Data("fearless-upgrade-matrix-v1|ios|IC-01".utf8)
+        let cohort = snapshot.profile == "mnemonic-curves-paths-v1" ? "IC-02+GW-M5" : "IC-01"
+        let message = Data("fearless-upgrade-matrix-v1|ios|\(cohort)".utf8)
         for wallet in try migratedWallets().map(\.info) {
             for ethereum in [false, true] {
                 let info = try account(wallet, ethereum: ethereum)
@@ -122,11 +138,18 @@ final class KeychainContinuityTests: XCTestCase {
                     metaId: wallet.metaId,
                     accountResponse: info.account
                 ).sign(message)
-                if ethereum {
+                if ethereum || info.account.cryptoType == .ecdsa {
+                    let digest = try ethereum ? message.keccak256() : message.blake2b32()
                     XCTAssertTrue(try SECSignatureVerifier().verify(
                         signature,
-                        forOriginalData: message.keccak256(),
+                        forOriginalData: digest,
                         usingPublicKey: SECPublicKey(rawData: info.account.publicKey)
+                    ))
+                } else if info.account.cryptoType == .ed25519 {
+                    XCTAssertTrue(try EDSignatureVerifier().verify(
+                        signature,
+                        forOriginalData: message,
+                        usingPublicKey: EDPublicKey(rawData: info.account.publicKey)
                     ))
                 } else {
                     XCTAssertTrue(Sr25519SpecVerifier.verify(
@@ -149,7 +172,9 @@ final class KeychainContinuityTests: XCTestCase {
                 let info = try account(wallet, ethereum: ethereum)
                 let mnemonic = try mnemonicReader.fetch(wallet: wallet, info: info)
                 XCTAssertEqual(mnemonic.mnemonic.allWords().joined(separator: " "), old.mnemonic)
-                XCTAssertEqual(mnemonic.derivationPath ?? "", ethereum ? "//44//60//0/0/0" : "")
+                let expectedPath = ethereum ? old.ethereumDerivationPath ?? "//44//60//0/0/0"
+                    : old.substrateDerivationPath ?? ""
+                XCTAssertEqual(mnemonic.derivationPath ?? "", expectedPath)
                 let seed = try seedReader.fetchSeed(
                     metaId: wallet.metaId,
                     accountId: nil,
@@ -160,6 +185,11 @@ final class KeychainContinuityTests: XCTestCase {
                 let seedTag = ethereum ? fearless.KeystoreTagV2.ethereumSeedTagForMetaId(wallet.metaId)
                     : fearless.KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId)
                 XCTAssertEqual(seed.seed, try oldSecret(seedTag))
+                if ethereum {
+                    XCTAssertNil(seed.derivationPath, "Ethereum export is the already-derived private key")
+                } else {
+                    XCTAssertEqual(seed.derivationPath ?? "", expectedPath)
+                }
                 let address = try info.account.accountId.toAddress(using: ethereum ? .sfEthereum : .sfSubstrate(0))
                 let json = try KeystoreExportWrapper(keystore: keychain).export(
                     chainAccount: info.account,

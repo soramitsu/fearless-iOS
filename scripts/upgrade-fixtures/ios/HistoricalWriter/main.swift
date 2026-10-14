@@ -47,12 +47,15 @@ func writeHistoricalState(documents: URL) throws {
     for (index, fixture) in fixtures.enumerated() {
         let mnemonicText = (fixture["secret"] as! [String: String])["mnemonic"]!
         let mnemonic = try IRMnemonicCreator().mnemonic(fromList: mnemonicText)
+        let substratePath = fixture["substrateDerivationPath"] as? String ?? ""
+        let ethereumPath = fixture["ethereumDerivationPath"] as? String ?? DerivationPathConstants.defaultEthereum
+        let crypto = CryptoType(rawValue: UInt8(fixture["cryptoType"] as? Int ?? 1))!
         let request = MetaAccountImportMnemonicRequest(mnemonic: mnemonic, username: "Historical " + (fixture["id"] as! String),
-            substrateDerivationPath: "", ethereumDerivationPath: DerivationPathConstants.defaultEthereum, cryptoType: .sr25519, defaultChainId: nil)
+            substrateDerivationPath: substratePath, ethereumDerivationPath: ethereumPath, cryptoType: crypto, defaultChainId: nil)
         let operation = factory.newMetaAccountOperation(request: request, isBackedUp: false)
         operation.start()
         let wallet = try operation.result!.get()
-        let managed = ManagedMetaAccountModel(info: wallet, isSelected: index == 1)
+        let managed = ManagedMetaAccountModel(info: wallet, isSelected: index == fixtures.count - 1)
         let entity = CDMetaAccount(context: context)
         try mapper.populate(entity: entity, from: managed, using: context)
         // Each historical save commits before next insertion, as in the app repository.
@@ -62,8 +65,14 @@ func writeHistoricalState(documents: URL) throws {
         tags += [KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId), KeystoreTagV2.ethereumSecretKeyTagForMetaId(wallet.metaId),
                  KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId), KeystoreTagV2.ethereumSeedTagForMetaId(wallet.metaId),
                  KeystoreTagV2.entropyTagForMetaId(wallet.metaId), KeystoreTagV2.ethereumDerivationTagForMetaId(wallet.metaId)]
+        if !substratePath.isEmpty { tags.append(KeystoreTagV2.substrateDerivationTagForMetaId(wallet.metaId)) }
+        var addresses: [String: String] = [:]
+        for prefix in [UInt16(0), 2, 42] {
+            addresses[String(prefix)] = try SS58AddressFactory().address(fromAccountId: wallet.ecosystem.substrateAccountId!, type: prefix)
+        }
         observations.append(["fixture": fixture["id"]!, "metaId": wallet.metaId, "name": wallet.name,
             "order": roundtrip.order, "isSelected": roundtrip.isSelected,
+            "cryptoType": crypto.rawValue, "substrateDerivationPath": substratePath, "ethereumDerivationPath": ethereumPath, "substrateAddresses": addresses,
             "substratePublicKey": wallet.ecosystem.substratePublicKey!.toHex(),
             "substrateAccountId": wallet.ecosystem.substrateAccountId!.toHex(),
             "ethereumPublicKey": wallet.ecosystem.ethereumPublicKey!.toHex(),
@@ -87,7 +96,7 @@ func writeHistoricalState(documents: URL) throws {
                 precondition(attributes[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
                 entries.append(["tag": tag, "hex": bytes.toHex(), "accessible": attributes[kSecAttrAccessible as String]!, "accessGroup": attributes[kSecAttrAccessGroup as String] ?? ""])
             }
-            let result: [String: Any] = ["release": "4.0.4", "appRevision": "195b0230743fa3c5fb74fbf05f4e4ee38b2d0bcf", "wallets": observations, "keychain": entries, "publicPin": publicPin, "biometryEnabled": SettingsManager.shared.biometryEnabled!, "bundleId": Bundle.main.bundleIdentifier!]
+            let result: [String: Any] = ["profile": inputs["profile"] ?? "mnemonic-roots-v1", "release": "4.0.4", "appRevision": "195b0230743fa3c5fb74fbf05f4e4ee38b2d0bcf", "wallets": observations, "keychain": entries, "publicPin": publicPin, "biometryEnabled": SettingsManager.shared.biometryEnabled!, "bundleId": Bundle.main.bundleIdentifier!]
             let data = try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
             try data.write(to: documents.appendingPathComponent("historical-state.json"), options: .atomic)
         } catch {

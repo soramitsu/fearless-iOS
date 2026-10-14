@@ -27,3 +27,11 @@ The normal full suite explicitly skips these six externally prepared fixture tes
 - U5 compares the historical tags, bytes, access group and `whenUnlockedThisDeviceOnly` protection across the old/RC application replacement.
 - U6 is **partial**: wrong PIN rejected, same old PIN accepted, biometric preference retained, no PIN creation invoked. System biometric authentication, lock-state/accessibility behavior and physical-device entitlement continuity remain open.
 - No T3 application UI, main startup, balance, signed/store, rollback, cloud or broad crash-safe qualification is claimed here.
+
+## Additional curve and path profile
+
+`--profile mnemonic-curves-paths-v1` on both `prepare.py` and `qualify.py` selects seven wallets: the two root controls, GW-M4 custom hardened/password paths on sr25519, ed25519 and ECDSA with Ethereum index 1, and both mandatory GW-M5 sr25519 soft variants. Use new owned simulators to preserve an earlier writer's state. The exact expected inventory is seven wallets and 48 unique Keychain records.
+
+The writer emits SS58 addresses using the historical address factory. The reader compares those addresses and original curve/path/public-key fields, verifies all 14 account signatures locally, and compares phrase, seed and decrypted JSON exports. The runner separately compares all four mandatory GW-M5 outputs and the available GW-M4 entries against the accepted historical oracle. The additional GW-M4 ECDSA/password combination lacks an entry in that golden catalog: it is tested against the exact historical writer's stored identity, without claiming an independent pre-existing golden value.
+
+This profile adds bounded IC-02 and soft-junction coverage. It does not exercise raw-seed-only or JSON-only import, per-chain records, legacy SubstrateData variants or full U6. The original `mnemonic-roots-v1` inventory remains supported; its frozen qualification artifacts are unchanged.
