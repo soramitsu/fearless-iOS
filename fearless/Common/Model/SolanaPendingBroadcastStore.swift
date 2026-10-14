@@ -37,6 +37,18 @@ struct SolanaPendingBroadcast: Codable, Equatable {
         self.reportedAsSent = reportedAsSent
         self.genesisHash = genesisHash
     }
+
+    /// The height is not covered by the signature. This only rejects impossible values;
+    /// a positive stored height is not independently proven expiry information.
+    func validatedTransaction(for scope: SolanaPendingBroadcastScope) throws -> ParsedSolanaTransaction {
+        guard SolanaPendingBroadcastScope(walletId: walletId, chainId: chainId) == scope,
+              lastValidBlockHeight >= 0 else {
+            throw SolanaPendingBroadcastStoreError.invalidRecord
+        }
+        return try SolanaTransactionSigner.verifySerializedTransaction(
+            base64: transactionBase64, expectedSignature: signature
+        )
+    }
 }
 
 /// One wallet on one Solana network; chain aliases resolve to the same scope.
@@ -74,6 +86,7 @@ extension SolanaPendingBroadcastStoring {
 enum SolanaPendingBroadcastStoreError: Error, Equatable {
     case notPersisted
     case unreadableRecord
+    case invalidRecord
 }
 
 /// `UserDefaults` keeps the record across restarts, so a transfer interrupted between signing
@@ -113,7 +126,9 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
         guard let value = userDefaults.object(forKey: key) else { return .absent }
         guard let data = value as? Data else { return .unreadable }
         do {
-            return try .pending(Self.decoder.decode(SolanaPendingBroadcast.self, from: data))
+            let record = try Self.decoder.decode(SolanaPendingBroadcast.self, from: data)
+            _ = try record.validatedTransaction(for: scope)
+            return .pending(record)
         } catch {
             logger?.error("Unreadable Solana pending broadcast record was preserved: \(error)")
             return .unreadable
@@ -129,6 +144,7 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
         guard readStateLocked(for: scope) != .unreadable else {
             throw SolanaPendingBroadcastStoreError.unreadableRecord
         }
+        _ = try record.validatedTransaction(for: scope)
         let key = Self.key(for: scope)
         userDefaults.set(data, forKey: key)
         guard userDefaults.data(forKey: key) == data else {

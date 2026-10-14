@@ -681,12 +681,14 @@ enum SolanaPriorTransferState: Equatable {
 final class SolanaTransactionBroadcaster {
     private let rpcClient: SolanaRpcClientProtocol
     private let store: SolanaPendingBroadcastStoring
+    private let expectedPayer: String
     private let policy: SolanaConfirmationPolicy
     private let now: () -> Date
     private let sleep: (TimeInterval) async throws -> Void
 
     init(
         rpcClient: SolanaRpcClientProtocol,
+        expectedPayer: String,
         store: SolanaPendingBroadcastStoring = SolanaPendingBroadcastStore.shared,
         policy: SolanaConfirmationPolicy = .standard,
         now: @escaping () -> Date = Date.init,
@@ -696,6 +698,7 @@ final class SolanaTransactionBroadcaster {
     ) {
         self.rpcClient = rpcClient
         self.store = store
+        self.expectedPayer = expectedPayer
         self.policy = policy
         self.now = now
         self.sleep = sleep
@@ -703,7 +706,7 @@ final class SolanaTransactionBroadcaster {
 
     /// No endpoint may supply the missing identity of a historical retained payment.
     func unavailableSignature(for scope: SolanaPendingBroadcastScope) -> String? {
-        guard let record = store.pending(for: scope), !isBound(record, to: scope) else { return nil }
+        guard case let .pending(record) = recoveryState(for: scope), !isBound(record, to: scope) else { return nil }
         return record.signature
     }
 
@@ -713,7 +716,7 @@ final class SolanaTransactionBroadcaster {
         rpcURL: String?
     ) async -> SolanaPriorTransferState {
         let record: SolanaPendingBroadcast
-        switch store.readState(for: scope) {
+        switch recoveryState(for: scope) {
         case .absent: return .clear
         case .unreadable: return .unreadableRecord
         case let .pending(value): record = value
@@ -769,6 +772,9 @@ final class SolanaTransactionBroadcaster {
             reportedAsSent: false,
             genesisHash: genesisHash
         )
+        guard try record.validatedTransaction(for: scope).accountKeys.first == expectedPayer else {
+            throw SolanaPendingBroadcastStoreError.invalidRecord
+        }
         do {
             try store.save(record, for: scope)
         } catch SolanaPendingBroadcastStoreError.unreadableRecord {
@@ -786,7 +792,7 @@ final class SolanaTransactionBroadcaster {
         rpcURL: String?
     ) async -> SolanaTransferOutcome? {
         let record: SolanaPendingBroadcast
-        switch store.readState(for: scope) {
+        switch recoveryState(for: scope) {
         case .absent: return nil
         case .unreadable: return .recoveryRecordUnreadable
         case let .pending(value): record = value
@@ -797,8 +803,16 @@ final class SolanaTransactionBroadcaster {
         return await send(record, scope: scope, options: options, rpcURL: rpcURL, isFirstAttempt: false)
     }
 
+    private func recoveryState(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcastReadState {
+        let state = store.readState(for: scope)
+        guard case let .pending(record) = state else { return state }
+        guard let transaction = try? record.validatedTransaction(for: scope),
+              transaction.accountKeys.first == expectedPayer else { return .unreadable }
+        return state
+    }
+
     private func isBound(_ record: SolanaPendingBroadcast, to scope: SolanaPendingBroadcastScope) -> Bool {
-        record.walletId == scope.walletId && record.chainId == scope.chainId &&
+        SolanaPendingBroadcastScope(walletId: record.walletId, chainId: record.chainId) == scope &&
             record.genesisHash != nil && record.genesisHash == rpcClient.expectedGenesisHash
     }
 

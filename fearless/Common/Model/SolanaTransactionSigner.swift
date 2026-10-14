@@ -28,6 +28,8 @@ enum SolanaTransactionSignerError: Error, Equatable {
     case trailingMessageBytes
     case missingRequiredSignatureSlots
     case signerMismatch
+    case invalidSignature
+    case signatureMismatch
     case signerNotFound
     case signerNotRequired
 }
@@ -39,6 +41,7 @@ enum SolanaTransactionVersion: Equatable {
 
 struct ParsedSolanaTransaction: Equatable {
     let accountKeys: [String]
+    let accountKeyBytes: [Data]
     let addressTableLookupCount: Int
     let instructionCount: Int
     let messageBytes: Data
@@ -94,6 +97,7 @@ enum SolanaTransactionSigner {
 
         return ParsedSolanaTransaction(
             accountKeys: message.accountKeys,
+            accountKeyBytes: message.accountKeyBytes,
             addressTableLookupCount: message.addressTableLookupCount,
             instructionCount: message.instructionCount,
             messageBytes: messageBytes,
@@ -110,6 +114,33 @@ enum SolanaTransactionSigner {
 
     static func parseSerializedTransaction(base64: String) throws -> ParsedSolanaTransaction {
         try parseSerializedTransaction(decodeBase64Transaction(base64))
+    }
+
+    /// Verifies the retained identity and every required signature without reading keys.
+    /// Parsing alone is also used for unsigned transactions and cannot establish this.
+    static func verifySerializedTransaction(base64: String, expectedSignature: String) throws -> ParsedSolanaTransaction {
+        let wire = try decodeBase64Transaction(base64)
+        let parsed = try parseSerializedTransaction(wire)
+        guard parsed.requiredSignatures > 0,
+              parsed.signatureCount == parsed.requiredSignatures,
+              parsed.readonlySignedAccounts < parsed.requiredSignatures else {
+            throw SolanaTransactionSignerError.invalidRequiredSignatureCount
+        }
+        for index in 0 ..< parsed.requiredSignatures {
+            let start = parsed.signaturesOffset + index * signatureBytes
+            let signature = wire.subdata(in: start ..< start + signatureBytes)
+            if index == 0, base58Encode(Array(signature)) != expectedSignature {
+                throw SolanaTransactionSignerError.signatureMismatch
+            }
+            guard try SolanaSigner.verifyMessage(
+                publicKey: parsed.accountKeyBytes[index],
+                message: parsed.messageBytes,
+                signature: signature
+            ) else {
+                throw SolanaTransactionSignerError.invalidSignature
+            }
+        }
+        return parsed
     }
 
     static func signSerializedTransaction(
@@ -215,8 +246,11 @@ enum SolanaTransactionSigner {
         try ensureAvailable(message, offset: offset, length: accountCount.value * publicKeyBytes, error: .truncatedAccountKeys)
 
         var accountKeys: [String] = []
+        var accountKeyBytes: [Data] = []
         for _ in 0 ..< accountCount.value {
-            accountKeys.append(base58Encode(Array(message[offset ..< offset + publicKeyBytes])))
+            let publicKey = message.subdata(in: offset ..< offset + publicKeyBytes)
+            accountKeyBytes.append(publicKey)
+            accountKeys.append(base58Encode(Array(publicKey)))
             offset += publicKeyBytes
         }
 
@@ -240,6 +274,7 @@ enum SolanaTransactionSigner {
 
         return ParsedSolanaTransaction(
             accountKeys: accountKeys,
+            accountKeyBytes: accountKeyBytes,
             addressTableLookupCount: addressTableLookupCount,
             instructionCount: instructions.count,
             messageBytes: Data(),
