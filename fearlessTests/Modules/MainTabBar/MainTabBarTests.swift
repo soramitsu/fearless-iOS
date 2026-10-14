@@ -818,16 +818,13 @@ final class MainTabBarTests: XCTestCase {
     }
 
     func testDetectedNetworkHeaderRetainsReviewContext() {
-        let previousLanguage = LocalizationManager.shared.selectedLocalization
-        LocalizationManager.shared.selectedLocalization = "en"
-        defer { LocalizationManager.shared.selectedLocalization = previousLanguage }
         let header = AssetNetworkHeaderView(reuseIdentifier: nil)
         header.bind(AssetNetworkSectionViewModel(
             id: "detected", chainId: "unit", kind: .detected,
             networkName: "Ethereum", ecosystemName: "EVM", address: nil,
             fiatSubtotal: nil, syncStatus: nil,
             detectedCount: 3, rows: []
-        ), collapsed: false)
+        ), collapsed: false, locale: Locale(identifier: "en"))
         XCTAssertEqual(header.accessibilityLabel, "Detected assets (3), Ethereum · Review before trusting")
         var toggles = 0
         header.onTap = { toggles += 1 }
