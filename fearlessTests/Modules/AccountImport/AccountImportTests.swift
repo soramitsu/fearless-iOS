@@ -4,6 +4,9 @@ import SoraKeystore
 import RobinHood
 import Cuckoo
 import CoreData
+import AVFoundation
+import SSFCloudStorage
+import SSFQRService
 import IrohaCrypto
 import SoraFoundation
 import struct SSFModels.ChainAccountModel
@@ -3031,5 +3034,196 @@ extension AccountImportTests {
         operation = nil
         XCTAssertEqual(keys.snapshot, after, "Successful acknowledgement must seal keys before the operation is released")
         withExtendedLifetime((interactor, output)) {}
+    }
+}
+
+private final class GenericImportCallbackRecorder: BackupPasswordInteractorOutput, GetPreinstalledWalletInteractorOutput,
+    BackupCreatePasswordInteractorOutput {
+    let completion: (Error?) -> Void
+    init(_ completion: @escaping (Error?) -> Void) { self.completion = completion }
+    func didReceiveAccountImport(error: Error) { completion(error) }
+    func didCompleteAccountImport() { completion(nil) }
+    func didReceive(error: Error) { completion(error) }
+    func didComplete(accountsNotRestored: [ChainAccountModel]) { completion(nil) }
+    func didReceiveBackup(result: Result<OpenBackupAccount, Error>) {}
+    func showGoogleIssueError() {}
+    func handleQRService(error: Error) {}
+    func handleAddress(_ address: String) {}
+    func handleMatched(code: String) {}
+    func qrCapture(service: QRCaptureServiceProtocol, didSetup captureSession: AVCaptureSession) {}
+    func qrCapture(service: QRCaptureServiceProtocol, didMatch code: String) {}
+    func qrCapture(service: QRCaptureServiceProtocol, didReceive error: Error) {}
+}
+
+private final class GenericImportRecordingFactory: MetaAccountOperationFactoryProtocol {
+    let factory: MetaAccountOperationFactory
+    weak var operation: BaseOperation<MetaAccountModel>?
+    init(keys: KeystoreProtocol) { factory = MetaAccountOperationFactory(keystore: keys) }
+    private func record(_ value: BaseOperation<MetaAccountModel>) -> BaseOperation<MetaAccountModel> {
+        operation = value; return value
+    }
+    func newMetaAccountOperation(request: MetaAccountImportMnemonicRequest, isBackuped: Bool) -> BaseOperation<MetaAccountModel> {
+        record(factory.newMetaAccountOperation(request: request, isBackuped: isBackuped))
+    }
+    func newMetaAccountOperation(request: MetaAccountImportSeedRequest, isBackuped: Bool) -> BaseOperation<MetaAccountModel> {
+        record(factory.newMetaAccountOperation(request: request, isBackuped: isBackuped))
+    }
+    func newMetaAccountOperation(request: MetaAccountImportKeystoreRequest, isBackuped: Bool) -> BaseOperation<MetaAccountModel> {
+        record(factory.newMetaAccountOperation(request: request, isBackuped: isBackuped))
+    }
+    func importChainAccountOperation(request: ChainAccountImportMnemonicRequest) -> BaseOperation<MetaAccountModel> {
+        record(factory.importChainAccountOperation(request: request))
+    }
+    func importChainAccountOperation(request: ChainAccountImportSeedRequest) -> BaseOperation<MetaAccountModel> {
+        record(factory.importChainAccountOperation(request: request))
+    }
+    func importChainAccountOperation(request: ChainAccountImportKeystoreRequest) -> BaseOperation<MetaAccountModel> {
+        record(factory.importChainAccountOperation(request: request))
+    }
+}
+
+extension AccountImportTests {
+    func testGenericCloudRestoreAcknowledgesKeys() throws { try genericOtherImportCaller(qr: false, fails: false) }
+    func testGenericCloudRestoreRollsBackFailedKeys() throws { try genericOtherImportCaller(qr: false, fails: true) }
+    func testGenericQrImportAcknowledgesKeys() throws { try genericOtherImportCaller(qr: true, fails: false) }
+    func testGenericQrImportRollsBackFailedKeys() throws { try genericOtherImportCaller(qr: true, fails: true) }
+
+    private func genericOtherImportCaller(qr: Bool, fails: Bool) throws {
+        let keys = GenericImportFaultKeychain()
+        let oldWallet = try genericOriginalWallet(keys)
+        let before = keys.snapshot
+        let healthy = UserDataStorageTestFacade()
+        let storage = ControllableImportStorageFacade(healthy)
+        let settings = SelectedWalletSettings(storageFacade: storage, operationQueue: OperationQueue())
+        try AccountCreationHelper.selectMetaAccount(oldWallet, settings: settings)
+        storage.service.failureEnabled = fails
+        let events = MockEventCenterProtocol()
+        stub(events) { stub in when(stub.notify(with: any())).thenDoNothing() }
+        let factory = MetaAccountOperationFactory(keystore: keys)
+        let repository = AnyDataProviderRepository(AccountRepositoryFactory(storageFacade: storage)
+            .createMetaAccountRepository(for: nil, sortDescriptors: []))
+        let done = expectation(description: "Actual additional caller acknowledgement")
+        let output = GenericImportCallbackRecorder { error in XCTAssertEqual(error != nil, fails); done.fulfill() }
+        let interactor: BaseAccountImportInteractor
+        if qr {
+            let actual = GetPreinstalledWalletInteractor(qrService: QRServiceDefault(),
+                qrScanService: QRCaptureServiceFactory().createService(delegate: nil, delegateQueue: nil),
+                accountOperationFactory: factory, accountRepository: repository, operationManager: OperationManager(),
+                keystoreImportService: KeystoreImportService(logger: Logger.shared), defaultSource: .mnemonic,
+                settings: settings, eventCenter: events)
+            actual.setup(with: output); interactor = actual
+        } else {
+            let actual = BackupPasswordInteractor(accountOperationFactory: factory, accountRepository: repository,
+                operationManager: OperationManager(), settings: settings,
+                keystoreImportService: KeystoreImportService(logger: Logger.shared), eventCenter: events,
+                defaultSource: .mnemonic)
+            actual.setup(with: output); interactor = actual
+        }
+        let operation = try genericImportOperation(.mnemonic, keys: keys)
+        interactor.importAccountUsingOperation(operation)
+        wait(for: [done], timeout: 15)
+        if fails {
+            XCTAssertEqual(keys.snapshot, before)
+            XCTAssertEqual(settings.value, oldWallet)
+        } else {
+            let saved = try XCTUnwrap(settings.value)
+            let committed = keys.snapshot
+            XCTAssertNotEqual(committed, before)
+            try (operation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+            XCTAssertEqual(keys.snapshot, committed, "Actual store acknowledgement must seal key ownership")
+            XCTAssertTrue(try ChainAccountRecordsFixture.wallets(in: healthy).contains { $0.metaId == saved.metaId })
+        }
+        withExtendedLifetime((interactor, output, operation)) {}
+    }
+
+    func testGenericCloudCreateStoreFailureRollsBackKeys() throws { try genericCloudCreate(fails: true) }
+    func testGenericCloudCreateLaterCloudFailurePreservesAcknowledgedKeys() throws { try genericCloudCreate(fails: false) }
+
+    private func genericCloudCreate(fails: Bool) throws {
+        let keys = GenericImportFaultKeychain()
+        let oldWallet = try genericOriginalWallet(keys)
+        let before = keys.snapshot
+        let healthy = UserDataStorageTestFacade()
+        let storage = ControllableImportStorageFacade(healthy)
+        let settings = SelectedWalletSettings(storageFacade: storage, operationQueue: OperationQueue())
+        try AccountCreationHelper.selectMetaAccount(oldWallet, settings: settings)
+        storage.service.failureEnabled = fails
+        let events = MockEventCenterProtocol()
+        stub(events) { stub in when(stub.notify(with: any())).thenDoNothing() }
+        let factory = GenericImportRecordingFactory(keys: keys)
+        let request = MetaAccountImportMnemonicRequest(mnemonic: try IRMnemonicCreator().mnemonic(fromList:
+            "bottom drive obey lake curtain smoke basket hold race lonely fit walk"), username: "Public cloud create",
+            substrateDerivationPath: "", ethereumDerivationPath: DerivationPathConstants.defaultEthereum,
+            cryptoType: .sr25519, defaultChainId: nil)
+        let interactor = BackupCreatePasswordInteractor(createPasswordFlow: .createWallet(request),
+            accountOperationFactory: factory,
+            accountRepository: AnyDataProviderRepository(AccountRepositoryFactory(storageFacade: storage)
+                .createMetaAccountRepository(for: nil, sortDescriptors: [])),
+            settings: settings, operationManager: OperationManager(), eventCenter: events,
+            secretManager: MockSecretStoreManagerProtocol(), keystore: keys,
+            exportJsonWrapper: KeystoreExportWrapper(keystore: keys))
+        let done = expectation(description: "Store rejection or later unavailable cloud")
+        let output = GenericImportCallbackRecorder { error in
+            XCTAssertNotNil(error)
+            if !fails { XCTAssertTrue(error is BackupCreatePasswordError) }
+            done.fulfill()
+        }
+        interactor.setup(with: output)
+        interactor.cloudStorage = nil
+        interactor.createAndBackupAccount(password: "public-cloud-fixture")
+        wait(for: [done], timeout: 15)
+        if fails {
+            XCTAssertEqual(keys.snapshot, before)
+            XCTAssertEqual(settings.value, oldWallet)
+        } else {
+            let acknowledged = keys.snapshot
+            XCTAssertNotEqual(acknowledged, before)
+            XCTAssertNotEqual(settings.value?.metaId, oldWallet.metaId)
+            try (factory.operation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+            XCTAssertEqual(keys.snapshot, acknowledged, "Later cloud failure cannot undo the acknowledged local wallet")
+            XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: healthy).count, 2)
+        }
+        withExtendedLifetime((interactor, output)) {}
+    }
+
+    func testGenericDependentRecoveryRetainsOlderPendingRootKeys() throws {
+        try genericRootDependency(olderFailsFirst: false)
+    }
+    func testGenericRecoveryCannotPublishAlreadyRolledBackProvisionalRoot() throws {
+        try genericRootDependency(olderFailsFirst: true)
+    }
+
+    private func genericRootDependency(olderFailsFirst: Bool) throws {
+        let keys = GenericImportFaultKeychain()
+        let rootOperation = MetaAccountOperationFactory(keystore: keys).newMetaAccountOperation(
+            request: MetaAccountImportMnemonicRequest(mnemonic: try IRMnemonicCreator().mnemonic(fromList:
+                "bottom drive obey lake curtain smoke basket hold race lonely fit walk"), username: "Provisional root",
+                substrateDerivationPath: "", ethereumDerivationPath: DerivationPathConstants.defaultEthereum,
+                cryptoType: .sr25519, defaultChainId: nil), isBackuped: false)
+        rootOperation.start()
+        let wallet = try rootOperation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let before = keys.snapshot
+        let rootTag = KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId)
+        let expected = try XCTUnwrap(before[rootTag])
+        if olderFailsFirst { try (rootOperation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges() }
+        let recovery = MetaAccountOperationFactory(keystore: keys).importChainAccountOperation(
+            request: ChainAccountImportMnemonicRequest(mnemonic: try IRMnemonicCreator().mnemonic(fromList:
+                "bottom drive obey lake curtain smoke basket hold race lonely fit walk"), username: wallet.name,
+                derivationPath: "", cryptoType: .sr25519, isEthereum: false, meta: wallet,
+                chainId: UniversalWalletRegistry.bitcoinMainnet.chainId))
+        recovery.start()
+        if olderFailsFirst {
+            XCTAssertThrowsError(try recovery.extractResultData(throwing: BaseOperationError.parentOperationCancelled))
+            XCTAssertTrue(keys.snapshot.isEmpty)
+        } else {
+            let recovered = try recovery.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+            let storage = UserDataStorageTestFacade()
+            let settings = SelectedWalletSettings(storageFacade: storage, operationQueue: OperationQueue())
+            try AccountCreationHelper.selectMetaAccount(recovered, settings: settings,
+                importOperation: recovery as? PersistenceBoundKeychainOperation)
+            try (rootOperation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+            XCTAssertEqual(keys.snapshot[rootTag], expected, "Saved dependent wallet still needs the original root signer")
+            XCTAssertEqual(keys.snapshot, before)
+        }
     }
 }
