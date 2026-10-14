@@ -6,17 +6,17 @@ CURVES = 'mnemonic-curves-paths-v1'
 ETHEREUM_ROOT = '//44//60//0/0/0'
 VARIANTS = {
     BASE: [
-        ('GW-M1', 'GW-M1', 1, '', ETHEREUM_ROOT, 'GW-M1/sr25519/root/publicKey', 'GW-M1/ethereum/m44h-60h-0h-0-0/address'),
-        ('GW-M2', 'GW-M2', 1, '', ETHEREUM_ROOT, 'GW-M2/sr25519/root/publicKey', 'GW-M2/ethereum/m44h-60h-0h-0-0/address'),
+        ('GW-M1', 'GW-M1', 'sr25519', '', ETHEREUM_ROOT, 'GW-M1/sr25519/root/publicKey', 'GW-M1/ethereum/m44h-60h-0h-0-0/address'),
+        ('GW-M2', 'GW-M2', 'sr25519', '', ETHEREUM_ROOT, 'GW-M2/sr25519/root/publicKey', 'GW-M2/ethereum/m44h-60h-0h-0-0/address'),
     ],
 }
 VARIANTS[CURVES] = VARIANTS[BASE] + [
-    ('GW-M4-sr25519', 'GW-M4', 1, '//polkadot//0///p@ss', '//44//60//0/0/1', 'GW-M4/sr25519/hard-password/publicKey', 'GW-M4/ethereum/m44h-60h-0h-0-1/address'),
-    ('GW-M4-ed25519', 'GW-M4', 0, '//polkadot//0///p@ss', '//44//60//0/0/1', 'GW-M4/ed25519/hard-password/publicKey', 'GW-M4/ethereum/m44h-60h-0h-0-1/address'),
+    ('GW-M4-sr25519', 'GW-M4', 'sr25519', '//polkadot//0///p@ss', '//44//60//0/0/1', 'GW-M4/sr25519/hard-password/publicKey', 'GW-M4/ethereum/m44h-60h-0h-0-1/address'),
+    ('GW-M4-ed25519', 'GW-M4', 'ed25519', '//polkadot//0///p@ss', '//44//60//0/0/1', 'GW-M4/ed25519/hard-password/publicKey', 'GW-M4/ethereum/m44h-60h-0h-0-1/address'),
     # This extra ECDSA/path case has historical writer evidence; the accepted golden catalog lacks this check.
-    ('GW-M4-ecdsa', 'GW-M4', 2, '//polkadot//0///p@ss', '//44//60//0/0/1', None, 'GW-M4/ethereum/m44h-60h-0h-0-1/address'),
-    ('GW-M5-hard-soft', 'GW-M5', 1, '//polkadot/0', ETHEREUM_ROOT, 'GW-M5/sr25519/hard-soft/publicKey', 'GW-M1/ethereum/m44h-60h-0h-0-0/address'),
-    ('GW-M5-soft', 'GW-M5', 1, '/0', ETHEREUM_ROOT, 'GW-M5/sr25519/soft/publicKey', 'GW-M1/ethereum/m44h-60h-0h-0-0/address'),
+    ('GW-M4-ecdsa', 'GW-M4', 'ecdsa', '//polkadot//0///p@ss', '//44//60//0/0/1', None, 'GW-M4/ethereum/m44h-60h-0h-0-1/address'),
+    ('GW-M5-hard-soft', 'GW-M5', 'sr25519', '//polkadot/0', ETHEREUM_ROOT, 'GW-M5/sr25519/hard-soft/publicKey', 'GW-M1/ethereum/m44h-60h-0h-0-0/address'),
+    ('GW-M5-soft', 'GW-M5', 'sr25519', '/0', ETHEREUM_ROOT, 'GW-M5/sr25519/soft/publicKey', 'GW-M1/ethereum/m44h-60h-0h-0-0/address'),
 ]
 
 def make_wallets(catalog, profile):
@@ -41,7 +41,7 @@ def require_snapshot(state, profile, golden):
         raise ValueError('Historical secret inventory missing or duplicated')
     clean = lambda value: value.lower().removeprefix('0x')
     for wallet, (_, _, curve, path, eth_path, key_check, address_check) in zip(state['wallets'], variants):
-        if wallet.get('cryptoType', 1) != curve or wallet.get('substrateDerivationPath', '') != path or wallet.get('ethereumDerivationPath', ETHEREUM_ROOT) != eth_path:
+        if wallet.get('cryptoType', 0) != {'sr25519':0,'ed25519':1,'ecdsa':2}[curve] or wallet.get('substrateDerivationPath', '') != path or wallet.get('ethereumDerivationPath', ETHEREUM_ROOT) != eth_path:
             raise ValueError('Historical curve/path differs from the required inventory')
         if key_check and clean(wallet['substratePublicKey']) != clean(golden['values'][key_check]):
             raise ValueError('Historical public key differs from accepted old oracle')
