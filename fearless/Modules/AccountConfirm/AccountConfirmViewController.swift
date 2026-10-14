@@ -93,6 +93,13 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         if skipButtonTitle != nil {
             createSkipButton()
         }
+        if adaptiveLayout == nil, showsExactMnemonicSpacing, skipButton == nil {
+            // The legacy footer remains anchored, but its exact-token action must fit its full title.
+            buttonsHeightConstraint.isActive = false
+            nextButton.constraints.filter { $0.firstAttribute == .height && $0.secondItem == nil }
+                .forEach { $0.isActive = false }
+            nextButton.topAnchor.constraint(equalTo: buttonsView.topAnchor).isActive = true
+        }
 
         setupNavigationItem()
         setupLocalization()
@@ -116,7 +123,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
-        guard isViewLoaded, adaptiveLayout != nil else { return }
+        guard isViewLoaded, adaptiveLayout != nil || showsExactMnemonicSpacing else { return }
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory ||
             previousTraitCollection?.legibilityWeight != traitCollection.legibilityWeight {
             refreshAdaptiveTypography()
@@ -135,6 +142,13 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
             locale: selectedLocale,
             traits: traitCollection
         )
+        if adaptiveLayout == nil, showsExactMnemonicSpacing, skipButton == nil {
+            nextButton.configureWrappingTitle(locale: selectedLocale, compatibleWith: traitCollection)
+            nextButton.wrappingLabel?.font = .legacySora(
+                size: 16, weight: .bold, textStyle: .headline, compatibleWith: traitCollection
+            )
+            nextButton.wrappingLabel?.lineBreakMode = .byCharWrapping
+        }
         orderedButtons.compactMap { $0 as? AccountConfirmWordButton }.forEach {
             $0.refresh(locale: selectedLocale, traits: traitCollection, adaptiveFont: adaptiveLayout != nil)
         }
