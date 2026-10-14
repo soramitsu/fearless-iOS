@@ -1120,7 +1120,11 @@ final class MnemonicExportOwnershipTests: XCTestCase {
         )
         let operation = MetaAccountOperationFactory(keystore: keys).newMetaAccountOperation(request: request, isBackuped: false)
         OperationQueue().addOperations([operation], waitUntilFinished: true)
-        return try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let wallet = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+        try AccountCreationHelper.selectMetaAccount(wallet, settings: settings,
+            importOperation: operation as? PersistenceBoundKeychainOperation)
+        return wallet
     }
 
     private func substrateInfo(_ wallet: MetaAccountModel) throws -> ChainAccountInfo {
@@ -1216,6 +1220,9 @@ final class MnemonicExportPresentationTests: XCTestCase {
         let operation = MetaAccountOperationFactory(keystore: keys).newMetaAccountOperation(request: request, isBackuped: false)
         OperationQueue().addOperations([operation], waitUntilFinished: true)
         let wallet = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+        try AccountCreationHelper.selectMetaAccount(wallet, settings: settings,
+            importOperation: operation as? PersistenceBoundKeychainOperation)
         try keys.saveKey(Data("//Wrong".utf8), with: KeystoreTagV2.substrateDerivationTagForMetaId(wallet.metaId))
         let chains = [ChainAccountRecordsFixture.chain(id: "public-substrate"), ChainAccountRecordsFixture.chain(id: "public-ethereum", ethereumBased: true)]
         let accounts = try chains.map { ChainAccountInfo(chain: $0, account: try XCTUnwrap(wallet.fetch(for: $0.accountRequest()))) }
