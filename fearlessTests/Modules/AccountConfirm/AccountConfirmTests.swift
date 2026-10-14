@@ -8,6 +8,7 @@ import SoraFoundation
 import UIKit
 import SoraUI
 import TonSwift
+import SSFModels
 
 class AccountConfirmTests: XCTestCase {
 
