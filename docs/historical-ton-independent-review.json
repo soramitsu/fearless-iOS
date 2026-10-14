@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "verdict": "Accepted bounded IC07 exact historical TON reader checkpoint with five prior profiles requalified; fresh recovery and overall readiness remain open",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-ton-candidate-v1.json",
+    "sha256": "7e8f9a6ed5e0bf11645159678ddbef5123f69e152da788f320d5d2a44977c958"
+  },
+  "sourceCommit": "8340457f4d750f3159cf1e91802c37b19ff2f290",
+  "readerBuildCommit": "8340457f4d750f3159cf1e91802c37b19ff2f290",
+  "integrationSourceCommits": [
+    "5f718960d",
+    "82a02da74",
+    "4991fd166",
+    "a19f75eec"
+  ],
+  "reviewedFiles": [
+    "fearless/Common/Model/TonKeyDerivation.swift",
+    "fearlessTests/Common/Crypto/KeychainContinuityTests.swift",
+    "fearlessTests/UniversalWalletAccountAddressResolverTests.swift",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/README.md",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/main.swift",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/prepare.py",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/profiles.py",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/test_profiles.py"
+  ],
+  "reviewEvidence": [
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-ton-independent-rehash-v1.json",
+      "sha256": "0a4f847a260b994962c73478db4738dfb5cf184982d6f5720c594628e5b71fb6"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-ton-independent-provenance-v1.json",
+      "sha256": "541bca5ff7dd79356c50613629da122b0ebae26aba56d6b55afb2531ce671973"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-ton-independent-runner-tests-v1.log",
+      "sha256": "21be5b7627a7e7ccaceb28cf290e2a1e975ffe0ef06727222824c830ab0c04a7"
+    }
+  ],
+  "checks": {
+    "gitSourcePins": 4379,
+    "readOnlyDependencies": 77,
+    "evidencePins": 2854,
+    "nestedRuntimePins": 1972,
+    "historicalGitPins": 35,
+    "exactHistoricalFactoryBodies": 21,
+    "descriptorFields": 3,
+    "additionalExactMembers": 2,
+    "runnerGuardTestsPass": 14,
+    "tonContinuityRuns": 2,
+    "priorProfileRuns": 10,
+    "continuityPasses": 72,
+    "targetedNativeRegressionPasses": 18,
+    "nativeFailures": 0,
+    "nativeSkips": 0,
+    "tonWalletsPerRuntime": 7,
+    "localSignaturesPerRuntime": 7,
+    "keychainRecordsPerRuntime": 16,
+    "preservedAllOriginalStoresAndSnapshots": true,
+    "integrationSourcePinsMatched": 4379
+  },
+  "sourceReview": [
+    "Only production behavior change removes the new-import wordlist gate from reading stored TON phrases. UTF8 and exact single-space split are preserved; mandatory derived private-key public identity and suffix validation remain. No normalization or storage writes.",
+    "All 35 historical inputs and 21 extracted factory bodies rechecked against original Git objects. TON return annotation only drops its module qualifier for the standalone writer; no executed statement changes.",
+    "Writer uses exact GW-T1/GW-T2a\u2013f text and original TON factory/mapper/Keychain. Seven historical identities, serialized v4R2 addresses, exact phrase exports and local signatures survive. The empty tag is explicitly a separate old saveSeed helper control, not a claimed TON import side effect.",
+    "Raw test trees verify every named method: 12 runs of six continuity tests plus nine native regressions on both runtimes. Original stores/snapshots and all protected records are byte-identical.",
+    "Negative tests retain rejection of invalid UTF8, mismatched phrase-derived identity and corrupt existing secret keys. The earlier reader failures for five irregular inputs remain evidence.",
+    "Fresh import currently normalizes five historical typed forms into another identity; dedicated baseline and repair are active. IC07 accepts only the stored-reader/export model boundary and does not qualify actual irregular-text backup presentation or re-import."
+  ],
+  "findings": [],
+  "limits": [
+    "T2 exact historical source subset, not historical IPA/application UI or signed/store qualification.",
+    "Fresh historical UserData v12 payload only; public98daa733/privateed735976 legacy SubstrateData variants remain open.",
+    "Seven TON wallets from GW-T1/GW-T2 exact inputs. 4.0.4 source only; other historical releases and native import UI are not qualified.",
+    "The empty-tag item is an explicit compatibility probe through the old saveSeed/tag helper using public GW-S1, not a side effect of normal old TON import.",
+    "All21 extracted factory bodies are original; newTonMetaAccountOperation return annotation removes only SSFModels. for standalone compilation, explicitly pinned. No RC derivation supplies expected secrets.",
+    "U4 is current reader/export model proof only. Fresh native TON import candidate selection, irregular-text warning, actual backup presentation/copy/re-import remain explicit required follow-ups.",
+    "U6 is partial original PIN and preference continuity with NoDeviceBiometry. System biometry, physical/store identity and key-access lock-state gates remain open.",
+    "Original store retained; migration reads a copy. No arbitrary process-kill/rollback/main startup/T3/T4/full U7 qualification.",
+    "Only fixed offline signing and mocked unit transport; no public transaction or broadcast."
+  ]
+}
