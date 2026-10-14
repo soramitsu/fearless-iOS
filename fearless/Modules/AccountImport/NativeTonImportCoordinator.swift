@@ -52,13 +52,17 @@ final class NativeTonImportCoordinator {
         return operation
     }
 
-    func cancel() {
+    private func clearPending() {
         requestId = nil
         confirmed = false
         operation?.cancel()
         operation = nil
-        let ownedSheet = sheet
         sheet = nil
+    }
+
+    func cancel() {
+        let ownedSheet = sheet
+        clearPending()
         ownedSheet?.dismiss(animated: false)
     }
 
@@ -165,9 +169,7 @@ final class NativeTonImportCoordinator {
         sheet.rootView.closeButton.addAction { [weak self] in
             // Fence queued candidate taps immediately, before the dismissal animation ends.
             guard self?.requestId == id else { return }
-            self?.requestId = nil
-            self?.confirmed = false
-            self?.sheet = nil
+            self?.clearPending()
         }
         owner.view.endEditing(true)
         owner.present(sheet, animated: true)
