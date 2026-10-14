@@ -445,6 +445,11 @@ extension ExportGenericViewController {
         }
 
         let newOptionView = exportViewModel.accept(binder: binder, locale: selectedLocale)
+        if let exactView = newOptionView as? ExactMnemonicExportView {
+            exactView.copyRequested = { [weak self] phrase in
+                (self?.presenter as? ExactMnemonicExportCopying)?.copyExactMnemonic(phrase) == true
+            }
+        }
         newOptionView.backgroundColor = R.color.colorBlack19()!
         newOptionView.translatesAutoresizingMaskIntoConstraints = false
 

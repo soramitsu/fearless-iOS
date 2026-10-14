@@ -1898,10 +1898,86 @@ final class ExactTonMnemonicExportTests: XCTestCase {
         XCTAssertFalse(descendants(fixture.controller.view).contains { $0.accessibilityIdentifier == "ton-export-copy-exact" })
     }
 
-    private func host(_ controller: UIViewController) throws -> (UIWindow, UINavigationController) {
+    func testActualCopyPreservesHistoricalIdentityAndLateControlCannotCopyAfterBack() async throws {
+        let fixture = try fixture(irregular: true)
+        let (window, navigation) = try host(fixture.controller)
+        defer { window.isHidden = true; window.rootViewController = nil; UIPasteboard.general.items = [] }
+        await waitUntil { fixture.presenter.exportDatas?.count == 1 && fixture.controller.presentedViewController != nil }
+        let copy = try XCTUnwrap(descendants(fixture.controller.view).compactMap { $0 as? UIControl }.first { $0.accessibilityIdentifier == "ton-export-copy-exact" })
+        UIPasteboard.general.string = "public sentinel before warning"
+        copy.sendActions(for: .touchUpInside)
+        XCTAssertEqual(UIPasteboard.general.string, "public sentinel before warning")
+        try await closeWarning(fixture.controller, window: window)
+        reveal(copy, in: window); copy.sendActions(for: .touchUpInside)
+        let copied = try XCTUnwrap(UIPasteboard.general.string)
+        XCTAssertEqual(Data(copied.utf8), Data(phrase.utf8))
+        let selected = try XCTUnwrap(LegacyTonMnemonic.importCandidates(copied).first { $0.publicKey == publicKey })
+        XCTAssertEqual(selected.address, address)
+        let request = MetaAccountImportMnemonicRequest(mnemonic: selected.mnemonic, username: "Public exact recovery",
+            substrateDerivationPath: "", ethereumDerivationPath: "", cryptoType: .ed25519, defaultChainId: "-239")
+        let operation = MetaAccountOperationFactory(keystore: fixture.keys).newMetaAccountOperation(request: request, isBackuped: false)
+        OperationQueue().addOperations([operation], waitUntilFinished: true)
+        let restored = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        XCTAssertEqual(restored.legacyTonAccount?.publicKey, publicKey)
+        XCTAssertEqual(try fixture.keys.fetchKey(for: KeystoreTagV2.entropyTagForMetaId(restored.metaId)), Data(phrase.utf8))
+        XCTAssertEqual(try fixture.keys.fetchKey(for: KeystoreTagV2.entropyTagForMetaId(fixture.wallet.metaId)), Data(phrase.utf8))
+        XCTAssertFalse(fixture.wallet.hasBackup)
+        navigation.popViewController(animated: false)
+        await waitUntil { fixture.presenter.exportDatas == nil }
+        UIPasteboard.general.string = "public sentinel after Back"
+        copy.sendActions(for: .touchUpInside)
+        XCTAssertEqual(UIPasteboard.general.string, "public sentinel after Back")
+    }
+
+    func testExactCopyExpiresFromActualSystemPasteboard() async throws {
+        let fixture = try fixture(irregular: true)
+        let (window, _) = try host(fixture.controller)
+        defer { window.isHidden = true; window.rootViewController = nil; UIPasteboard.general.items = [] }
+        try await closeWarning(fixture.controller, window: window)
+        await waitUntil { fixture.presenter.exportDatas?.count == 1 }
+        let copy = try XCTUnwrap(descendants(fixture.controller.view).compactMap { $0 as? UIControl }.first { $0.accessibilityIdentifier == "ton-export-copy-exact" })
+        reveal(copy, in: window); copy.sendActions(for: .touchUpInside)
+        XCTAssertEqual(UIPasteboard.general.string, phrase)
+        try await Task.sleep(nanoseconds: 61_000_000_000)
+        XCTAssertFalse(UIPasteboard.general.hasStrings, "The copied public fixture must expire without another clipboard write")
+    }
+
+    func testActualExactCopyWarningAndTextFitAtNormalAndAccessibilitySizes() async throws {
+        for language in ["en", "ru", "zh-Hans"] {
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let fixture = try fixture(irregular: true, language: language)
+                let (window, _) = try host(fixture.controller, category: category)
+                defer { window.isHidden = true; window.rootViewController = nil; UIPasteboard.general.items = [] }
+                try await closeWarning(fixture.controller, window: window)
+                await waitUntil { fixture.presenter.exportDatas?.count == 1 }
+                window.layoutIfNeeded()
+                let warning = try XCTUnwrap(descendants(fixture.controller.view).compactMap { $0 as? UILabel }.first { $0.accessibilityIdentifier == "ton-export-spacing-warning" })
+                let text = try XCTUnwrap(descendants(fixture.controller.view).compactMap { $0 as? UILabel }.first { $0.accessibilityIdentifier == "ton-export-exact-text" })
+                XCTAssertEqual(warning.text, R.string.localizable.exportTonExactWarning(preferredLanguages: [language]))
+                XCTAssertEqual(text.text, phrase)
+                for label in [warning, text] {
+                    let expected = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+                    XCTAssertLessThanOrEqual(expected.height, label.bounds.height + 1)
+                    XCTAssertLessThanOrEqual(label.bounds.width, 288)
+                    if let scroll = descendants(fixture.controller.view).compactMap({ $0 as? UIScrollView }).first {
+                        scroll.setContentOffset(CGPoint(x: 0, y: max(0, label.convert(label.bounds, to: scroll).minY - 12)), animated: false)
+                    }
+                    capture(window, "exact-\(language)-\(category.rawValue)-\(label.accessibilityIdentifier ?? "text")")
+                }
+                let copy = try XCTUnwrap(descendants(fixture.controller.view).compactMap { $0 as? UIControl }.first { $0.accessibilityIdentifier == "ton-export-copy-exact" })
+                reveal(copy, in: window)
+                capture(window, "copy-\(language)-\(category.rawValue)")
+                copy.sendActions(for: .touchUpInside)
+                XCTAssertEqual(UIPasteboard.general.string, phrase)
+            }
+        }
+    }
+
+    private func host(_ controller: UIViewController, category: UIContentSizeCategory = .large) throws -> (UIWindow, UINavigationController) {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene); window.frame = CGRect(x: 0, y: 0, width: 320, height: 640)
         window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
         let navigation = FearlessNavigationController(rootViewController: UIViewController())
         navigation.setViewControllers([navigation.viewControllers[0], controller], animated: false)
         window.rootViewController = navigation; window.makeKeyAndVisible(); window.layoutIfNeeded()

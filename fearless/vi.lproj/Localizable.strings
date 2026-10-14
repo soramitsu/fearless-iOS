@@ -1424,3 +1424,8 @@ thuộc đúng mạng";
 "import.ton.spacing_warning" = "Dấu cách và xuống dòng có thể làm thay đổi địa chỉ TON cũ. Hãy so sánh cả hai địa chỉ với ví trước đây, rồi chọn địa chỉ cần khôi phục. Chưa có dữ liệu nào được nhập cho đến khi bạn chọn.";
 "import.ton.as_typed" = "Như đã nhập";
 "import.ton.normalized" = "Khoảng cách chuẩn";
+
+// Exact legacy TON spacing recovery
+"export.ton.exact.title" = "Cụm từ TON nguyên bản";
+"export.ton.exact.warning" = "Khoảng trắng hoặc xuống dòng trong bản sao lưu TON này ảnh hưởng đến việc khôi phục. Dùng Sao chép nguyên bản để giữ nguyên chúng. Thay đổi khoảng trắng có thể khôi phục một địa chỉ khác. Cụm từ đã sao chép chỉ có trên thiết bị này và hết hạn sau một phút.";
+"export.ton.exact.copy" = "Sao chép nguyên bản";

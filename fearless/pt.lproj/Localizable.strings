@@ -1427,3 +1427,8 @@ pertence à rede certa";
 "import.ton.spacing_warning" = "Espaços e quebras de linha podem alterar um endereço TON antigo. Compare os dois endereços com sua carteira anterior e escolha o que deseja restaurar. Nada será importado antes da escolha.";
 "import.ton.as_typed" = "Como digitado";
 "import.ton.normalized" = "Espaçamento padrão";
+
+// Exact legacy TON spacing recovery
+"export.ton.exact.title" = "Frase TON exata";
+"export.ton.exact.warning" = "Os espaços e as quebras de linha deste backup TON são importantes. Use Copiar frase exata para preservá-los. Alterar os espaços pode restaurar outro endereço. A frase copiada permanece apenas neste dispositivo e expira após um minuto.";
+"export.ton.exact.copy" = "Copiar frase exata";

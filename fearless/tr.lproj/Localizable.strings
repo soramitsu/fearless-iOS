@@ -1422,3 +1422,8 @@ ait olduğundan emin olun.";
 "import.ton.spacing_warning" = "Boşluklar ve satır sonları eski TON adresini değiştirebilir. İki adresi de önceki cüzdanınızla karşılaştırın ve geri yüklemek istediğinizi seçin. Seçim yapana kadar hiçbir şey içe aktarılmaz.";
 "import.ton.as_typed" = "Yazıldığı gibi";
 "import.ton.normalized" = "Standart boşluklar";
+
+// Exact legacy TON spacing recovery
+"export.ton.exact.title" = "Tam TON ifadesi";
+"export.ton.exact.warning" = "Bu TON yedeğindeki boşluklar veya satır sonları önemlidir. Bunları korumak için Tam ifadeyi kopyala seçeneğini kullanın. Boşlukları değiştirmek farklı bir adresi geri yükleyebilir. Kopyalanan ifade yalnızca bu cihazda kalır ve bir dakika sonra süresi dolar.";
+"export.ton.exact.copy" = "Tam ifadeyi kopyala";

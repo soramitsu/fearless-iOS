@@ -1,7 +1,9 @@
 import Foundation
+import IrohaCrypto
 import SoraFoundation
 import SSFModels
 import SSFUtils
+import UIKit
 
 final class ExportMnemonicPresenter {
     weak var view: ExportGenericViewProtocol?
@@ -109,7 +111,8 @@ extension ExportMnemonicPresenter: ExportMnemonicInteractorOutputProtocol {
                 cryptoType: exportData.cryptoType,
                 derivationPath: exportData.derivationPath,
                 mnemonic: exportData.mnemonic.allWords(),
-                ethereumBased: exportData.chain.isEthereumBased
+                ethereumBased: exportData.chain.isEthereumBased,
+                exactPhrase: exactPhraseForPresentation(exportData.mnemonic)
             )
         }
 
@@ -135,6 +138,14 @@ extension ExportMnemonicPresenter: ExportMnemonicInteractorOutputProtocol {
 }
 
 private extension ExportMnemonicPresenter {
+    func exactPhraseForPresentation(_ mnemonic: IRMnemonicProtocol) -> String? {
+        guard let native = mnemonic as? LegacyTonMnemonic else { return nil }
+        let phrase = native.toString()
+        let normalized = phrase.components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }.joined(separator: " ")
+        return phrase == normalized ? nil : phrase
+    }
+
     func warningDidClose() {
         isWarningOpen = false
         presentNotShownIfNeeded()
@@ -171,5 +182,25 @@ private extension ExportMnemonicPresenter {
             scrollableContent: true
         )
         wireframe.present(viewModel: model, from: view)
+    }
+}
+
+extension ExportMnemonicPresenter: ExactMnemonicExportCopying {
+    func copyExactMnemonic(_ phrase: String) -> Bool {
+        guard !isLeaving, !isWarningOpen,
+              UIApplication.shared.applicationState == .active,
+              let controller = view?.controller, controller.viewIfLoaded?.window != nil,
+              !controller.isBeingDismissed, !controller.isMovingFromParent,
+              controller.presentedViewController == nil, controller.transitionCoordinator == nil,
+              controller.navigationController?.isBeingDismissed != true,
+              controller.navigationController?.transitionCoordinator == nil,
+              controller.navigationController.map({ $0.topViewController === controller }) ?? true,
+              exportDatas?.contains(where: { exactPhraseForPresentation($0.mnemonic) == phrase }) == true
+        else { return false }
+        UIPasteboard.general.setItems([["public.utf8-plain-text": phrase]], options: [
+            .localOnly: true,
+            .expirationDate: Date(timeIntervalSinceNow: 60)
+        ])
+        return true
     }
 }

@@ -1456,3 +1456,8 @@ belongs to the right network";
 "import.ton.spacing_warning" = "Spaces and line breaks can change a legacy TON address. Compare both addresses with your previous wallet, then choose the one you want to restore. Nothing is imported until you choose.";
 "import.ton.as_typed" = "As typed";
 "import.ton.normalized" = "Standard spacing";
+
+// Exact legacy TON spacing recovery
+"export.ton.exact.title" = "Exact TON phrase";
+"export.ton.exact.warning" = "This TON backup contains significant spaces or line breaks. Use Copy exact phrase to preserve them. Changing the spacing may restore a different address. The copied phrase stays on this device and expires after one minute.";
+"export.ton.exact.copy" = "Copy exact phrase";
