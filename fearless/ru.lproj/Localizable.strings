@@ -1460,6 +1460,6 @@ Euro cash";
 /* Significant legacy TON spacing is display-only; raw confirmation tokens remain unchanged. */
 "confirmation.exact.details" = "Выберите все элементы в исходном порядке. Пустой элемент сохраняет дополнительный пробел или пробел в начале либо конце фразы. Названия в скобках обозначают переносы строк, табуляцию и другие пробельные символы. Сохраните каждый элемент исходной фразы.";
 "confirmation.exact.empty" = "Пустой элемент";
-"confirmation.exact.line_break" = "Перенос строки";
+"confirmation.exact.line.break" = "Перенос строки";
 "confirmation.exact.tab" = "Табуляция";
-"confirmation.exact.carriage_return" = "Возврат каретки";
+"confirmation.exact.carriage.return" = "Возврат каретки";

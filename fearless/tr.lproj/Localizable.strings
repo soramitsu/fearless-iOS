@@ -1431,6 +1431,6 @@ ait olduğundan emin olun.";
 /* Significant legacy TON spacing is display-only; raw confirmation tokens remain unchanged. */
 "confirmation.exact.details" = "Her öğeyi özgün sırasıyla seçin. Boş öğe, fazladan veya baştaki ya da sondaki boşluğu korur. Köşeli parantez içindeki adlar satır sonlarını, sekmeleri ve diğer boşluk karakterlerini belirtir. Her öğeyi özgün ifadede olduğu gibi koruyun.";
 "confirmation.exact.empty" = "Boş öğe";
-"confirmation.exact.line_break" = "Satır sonu";
+"confirmation.exact.line.break" = "Satır sonu";
 "confirmation.exact.tab" = "Sekme";
-"confirmation.exact.carriage_return" = "Satır başı";
+"confirmation.exact.carriage.return" = "Satır başı";

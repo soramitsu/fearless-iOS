@@ -1419,6 +1419,6 @@ akan muncul di sini";
 /* Significant legacy TON spacing is display-only; raw confirmation tokens remain unchanged. */
 "confirmation.exact.details" = "Pilih setiap entri sesuai urutan aslinya. Entri kosong mempertahankan spasi tambahan, awal, atau akhir. Nama dalam kurung siku menunjukkan pergantian baris, tab, dan karakter spasi lainnya. Pertahankan setiap entri persis seperti dalam frasa asli.";
 "confirmation.exact.empty" = "Entri kosong";
-"confirmation.exact.line_break" = "Baris baru";
+"confirmation.exact.line.break" = "Baris baru";
 "confirmation.exact.tab" = "Tab";
-"confirmation.exact.carriage_return" = "Kembali ke awal baris";
+"confirmation.exact.carriage.return" = "Kembali ke awal baris";

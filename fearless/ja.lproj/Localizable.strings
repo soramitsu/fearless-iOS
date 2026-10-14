@@ -1452,6 +1452,6 @@
 /* Significant legacy TON spacing is display-only; raw confirmation tokens remain unchanged. */
 "confirmation.exact.details" = "すべての項目を元の順序で選んでください。空の項目は、余分なスペースや先頭・末尾のスペースを保持します。角括弧内の名前は、改行、タブ、その他の空白文字を示します。元のフレーズの項目をすべて保持してください。";
 "confirmation.exact.empty" = "空の項目";
-"confirmation.exact.line_break" = "改行";
+"confirmation.exact.line.break" = "改行";
 "confirmation.exact.tab" = "タブ";
-"confirmation.exact.carriage_return" = "復帰";
+"confirmation.exact.carriage.return" = "復帰";

@@ -1465,6 +1465,6 @@ belongs to the right network";
 /* Significant legacy TON spacing is display-only; raw confirmation tokens remain unchanged. */
 "confirmation.exact.details" = "Choose every entry in its original order. An empty entry preserves an extra, leading or trailing space. Bracketed names identify line breaks, tabs and other whitespace. Keep every entry exactly as it was in the original phrase.";
 "confirmation.exact.empty" = "Empty entry";
-"confirmation.exact.line_break" = "Line break";
+"confirmation.exact.line.break" = "Line break";
 "confirmation.exact.tab" = "Tab";
-"confirmation.exact.carriage_return" = "Carriage return";
+"confirmation.exact.carriage.return" = "Carriage return";
