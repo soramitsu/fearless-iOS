@@ -1992,7 +1992,7 @@ final class BackupMarkerDurabilityTests: XCTestCase {
             chainAccounts: [], assetKeysOrder: nil, canExportEthereumMnemonic: true, unusedChainIds: nil,
             selectedCurrency: Currency.defaultCurrency(), networkManagmentFilter: "-239", assetsVisibility: [],
             hasBackup: false, favouriteChainIds: [], legacyTonAccount: native)
-        let tag = KeystoreTagV2.entropyTagForMetaId(wallet.metaId)
+        let tag = fearless.KeystoreTagV2.entropyTagForMetaId(wallet.metaId)
         try keys.saveKey(Data(phrase.utf8), with: tag)
         let f = try await fixture(wallet: wallet)
         let chain = ChainAccountRecordsFixture.chain(id: "-239")
