@@ -1449,7 +1449,7 @@ extension SolanaSendServiceTests {
         let transport = ClusterTransport(genesis: genesis, wrongQuote: fallback)
         let client = try SolanaFailoverRpcClient(endpoints: urls, transport: transport, health: UniversalWalletEndpointHealth())
         let keys = ClusterKeyReadRecorder()
-        let wallet = Self.walletWithSolanaAccount(chainId: chain.chainId)
+        let wallet = try Self.walletWithSolanaAccount(chainId: chain.chainId)
         let defaults = UserDefaults(suiteName: "solana-cluster-local-\(UUID().uuidString)")!
         let store = SolanaPendingBroadcastStore(userDefaults: defaults, logger: nil)
         let service = try SolanaTransferService(wallet: wallet, chain: chain,
