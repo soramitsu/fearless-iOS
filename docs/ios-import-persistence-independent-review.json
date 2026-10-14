@@ -1,0 +1,70 @@
+{
+  "format": "fearless.ios.import-persistence.independent-review",
+  "version": 1,
+  "status": "accepted within bounded documented scope; overall audit remains active",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-import-persistence-candidate-v1.json",
+    "sha256": "ebca4e6be4b3a00c2266a5e26b7ad38148bddfcf9990ed5f9f097e16297c9d9f"
+  },
+  "sourceCommit": "d0ce208cd822fdfed3188753121af94800455b06",
+  "compiledReaderCommit": "8df181fdfbd4a2c03ca995a2c80cc6fbf03bfe96",
+  "independentRehash": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-import-persistence-independent-rehash-v1.json",
+    "sha256": "c43f63779e1c06acee0a1246cae026116ed86c94021416e37e041936c7fa26e5"
+  },
+  "counts": {
+    "dependencies": 77,
+    "evidence": 7340,
+    "gitSource": 4391,
+    "nestedPins": 975
+  },
+  "readerFiles": 948,
+  "runs": [
+    {
+      "name": "final-18-v1",
+      "passed": 127,
+      "os": "18.1",
+      "captures": 22
+    },
+    {
+      "name": "final-26-v1",
+      "passed": 127,
+      "os": "26.5",
+      "captures": 22
+    },
+    {
+      "name": "fixed-27-v4",
+      "passed": 127,
+      "os": "27.0",
+      "captures": 22
+    }
+  ],
+  "sourceReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-import-persistence-independent-source-review-v2.json",
+    "sha256": "2ca3b07a5516fa75114d82e306a2d480be1a61e149952e866460db5436fb52b1",
+    "productionDiffToFinal": "No production changes from reviewed7c2ba109e to finald0ce208cd; final changes are test-only and runner inventory."
+  },
+  "baseline": "Four observed failures/two healthy controls; late Back/background navigation, background error sheet and newer selected-wallet overwrite. Failed attempts retained.",
+  "disposition": [
+    "Actual store acknowledgement is terminal; UI interruption does not undo committed keys/wallets. Explicit Continue does not repeat import.",
+    "Atomic optional selection save rejects newer pending/current selection or metadata; current-selection truth suppresses stale events and automatic navigation.",
+    "Actual attached-cover departure/return-before-ack passes; original synchronous zero-yield push/pop expectation failure remains outside this established lifecycle boundary.",
+    "381 exact named passes across18.1/26.5/27.0, zero skips/failures; seven adversarial runner guards independently rerun."
+  ],
+  "visualReview": [
+    "Root viewed final18 held-import-continue-false-covered-false.png and final26 held-import-continue-false-selection-false.png: Japanese labels wrap, Continue is visible/reachable; public fixture phrase retained. These are normal-size controls, not full locale/restyle/contrast qualification."
+  ],
+  "limits": [
+    "No complete G5 cell, overall audit, release, physical biometric, signed/store, or public-chain qualification.",
+    "Key storage in these import fixtures is in-memory; settings/Core Data and actual factories/controllers are real. Prior historical simulator Keychain proof remains distinct.",
+    "Background tests exercise real notification handlers in-process, not external OS or physical background.",
+    "No generic mnemonic/raw-seed/JSON atomicity claim. Next baseline must include intermediate key write failure and later settings failure, original-key preservation, orphan cleanup and identical-byte overlapping owner writes.",
+    "Pre-write optional Ethereum prompt Cancel/dismissal/lifetime and external delayed keystore metadata callbacks remain unqualified.",
+    "Original zero-yield stack replacement failure remains documented; final acceptance covers established UIKit attachment departure and current-top ownership.",
+    "New actual held-save UI captures are normal-size Japanese system locale; retained chooser regressions include en/ru/zh-Hans AX5. No new full-screen all-locale restyle/focus/contrast claim.",
+    "Scoped production lint completed with8 warnings and0 serious violations; no all-source strict lint or clean-console claim.",
+    "Prior irregular TON shuffled-word confirmation and unexplained clipboard-expiry observation remain open.",
+    "Released-owner native TON failed-save cleanup is proven with successful deletion. AddAccount explicit failure callback is owner-dependent; deinit best-effort cleanup is not durable error recovery. Generic/overlapping-write/delete-failure follow-up remains open."
+  ],
+  "publicationReady": false
+}
