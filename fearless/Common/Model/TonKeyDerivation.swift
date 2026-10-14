@@ -30,7 +30,8 @@ enum TonKeyDerivation {
         let publicKey = try Curve25519.Signing.PrivateKey(rawRepresentation: privateKey).publicKey.rawRepresentation
         guard secret.suffix(32) == publicKey else { throw TonSendServiceError.invalidAccount }
         let addresses = try TonAddressCodec.v4R2Addresses(publicKey: publicKey)
-        guard try TonSwift.Address.parse(request.senderAddress).toRaw() == TonSwift.Address.parse(addresses.nonBounceable).toRaw()
+        guard try TonSwift.Address.parse(request.senderAddress).toRaw() ==
+            TonSwift.Address.parse(addresses.nonBounceable).toRaw()
         else { throw TonSendServiceError.invalidAccount }
         return TonDerivedAccount(
             derivationPath: "",
@@ -94,7 +95,7 @@ struct LegacyTonAccount: Equatable, Codable {
         guard contractVersion == "v4R2", publicKey.count == 32,
               let address = try? JSONDecoder().decode(TonSwift.Address.self, from: serializedAddress),
               address.workchain == 0, address.hash.count == 32,
-              try address.hash == (TonAddressCodec.v4R2AccountHash(publicKey: publicKey))
+              try address.hash == TonAddressCodec.v4R2AccountHash(publicKey: publicKey)
         else { throw TonSendServiceError.invalidAccount }
         self.serializedAddress = serializedAddress
         self.publicKey = publicKey
