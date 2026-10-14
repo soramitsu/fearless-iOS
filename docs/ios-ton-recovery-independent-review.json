@@ -1,0 +1,116 @@
+{
+  "format": "fearless.ios.ton-recovery.independent-review",
+  "version": 1,
+  "status": "accepted bounded candidate-selection checkpoint; production-readiness goal remains active",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-ton-recovery-candidate-v1.json",
+    "sha256": "da454b2839cd6a29b3bd8653fc1adbb5ebab692a4c04a573b16e2faa7aeea2a4"
+  },
+  "sourceCommit": "fb7c62366b8ac094074da9d0c337869bb46bfc9c",
+  "integrationSourceCommit": "ad4c885fd",
+  "integrationManifestCommit": "e2533ba29",
+  "sourceEquality": {
+    "pins": 4384,
+    "mismatches": [],
+    "nonDocumentationGitDiff": []
+  },
+  "independentRehash": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-ton-recovery-independent-rehash-v1.json",
+    "sha256": "e28b1f47edf45aae16e609e4727d882ffc1cb3a4c361afb2f59486f70b20f94d"
+  },
+  "verification": {
+    "candidate": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-ton-recovery-candidate-v1.json",
+      "sha256": "da454b2839cd6a29b3bd8653fc1adbb5ebab692a4c04a573b16e2faa7aeea2a4"
+    },
+    "sourceCommit": "fb7c62366b8ac094074da9d0c337869bb46bfc9c",
+    "counts": {
+      "dependencies": 77,
+      "evidence": 6901,
+      "gitSource": 4384,
+      "nestedPins": 1936
+    },
+    "mismatches": [],
+    "changedFiles": [
+      "fearless.xcodeproj/project.pbxproj",
+      "fearless/Common/Model/TonKeyDerivation.swift",
+      "fearless/Common/Operation/LegacyTonAccountImportOperation.swift",
+      "fearless/Common/Operation/MetaAccountOperationFactory.swift",
+      "fearless/Modules/AccountImport/AccountImportPresenter.swift",
+      "fearless/Modules/AccountImport/AccountImportViewController.swift",
+      "fearless/Modules/AccountImport/NativeTonImportCoordinator.swift",
+      "fearless/en.lproj/Localizable.strings",
+      "fearless/id.lproj/Localizable.strings",
+      "fearless/ja.lproj/Localizable.strings",
+      "fearless/pt-PT.lproj/Localizable.strings",
+      "fearless/pt.lproj/Localizable.strings",
+      "fearless/ru.lproj/Localizable.strings",
+      "fearless/tr.lproj/Localizable.strings",
+      "fearless/vi.lproj/Localizable.strings",
+      "fearless/zh-Hans.lproj/Localizable.strings",
+      "fearlessTests/Modules/AccountImport/AccountImportTests.swift",
+      "scripts/upgrade-fixtures/ios/TonRecovery/README.md",
+      "scripts/upgrade-fixtures/ios/TonRecovery/inventory.json",
+      "scripts/upgrade-fixtures/ios/TonRecovery/qualify.py",
+      "scripts/upgrade-fixtures/ios/TonRecovery/test_qualify.py"
+    ],
+    "compiledDiff": [
+      "scripts/upgrade-fixtures/ios/TonRecovery/README.md",
+      "scripts/upgrade-fixtures/ios/TonRecovery/inventory.json",
+      "scripts/upgrade-fixtures/ios/TonRecovery/qualify.py",
+      "scripts/upgrade-fixtures/ios/TonRecovery/test_qualify.py"
+    ],
+    "readers": {
+      "reader-ui-v3": 947,
+      "reader-ui-18-v1": 948
+    },
+    "rawRuns": [
+      {
+        "name": "ui-27-v3",
+        "passed": 53,
+        "os": "27.0",
+        "captures": 13
+      },
+      {
+        "name": "ui-26-v1",
+        "passed": 53,
+        "os": "26.5",
+        "captures": 13
+      },
+      {
+        "name": "ui-18-v2",
+        "passed": 53,
+        "os": "18.1",
+        "captures": 13
+      },
+      {
+        "name": "runner-18-v1",
+        "passed": 53,
+        "os": "18.1",
+        "captures": 13
+      }
+    ],
+    "guardsExit": 0,
+    "sourceReview": "Separate code/visual review required"
+  },
+  "codeReview": [
+    "Exact typed input is preserved; native candidate derivation occurs off main queue before writes. Identity deduplication avoids unnecessary choices.",
+    "Ambiguous direct imports reject; explicit phrase/public selection is derived and checked again before new staged tags. Existing historical sentinel and exact selected bytes are checked.",
+    "Actual address controls bind displayed full address to selected identity. Duplicate/stale discovery, Cancel animation, external dismissal, background and actual Back during discovery fence callbacks.",
+    "Raw results independently establish53 named passes on each27/26.5/18.1 and53 repeated through the public runner18. Seven adversarial runner guards rerun.",
+    "Compiled0dd and qualifiedfb7 application/project/test resources are identical; four runner files are the only difference. Pre18 runtime artifact is separately pinned and naturally embeds Swift compatibility library."
+  ],
+  "rootVisuals": [
+    "ui-27-v3/captures/instructions-ru-AX5-false.png",
+    "ui-26-v1/captures/choose-zh-Hans-AX5-ton-import-normalized.png"
+  ],
+  "remaining": [
+    "No physical device, signed/store, network broadcast, complete G5 or production release acceptance.",
+    "Actual UIKit controls run in process; no XCUITest end-to-end app navigation claim.",
+    "Fresh selected-candidate writes use actual operation factory with in-memory keystore; complete fresh choice\u2192systemKeychain\u2192restart journey remains open.",
+    "AX5 en/ru/zh-Hans 320\u00d7640 controls require scrolling; no separate normal-text ambiguous chooser visual matrix.",
+    "Already-issued persistence callback ownership after navigation remains a separate follow-up.",
+    "Exact irregular-phrase export representation/copy and full export-to-import presentation remain next.",
+    "Existing strict lint failures explicitly retained; no clean-console or all-lint claim."
+  ]
+}
