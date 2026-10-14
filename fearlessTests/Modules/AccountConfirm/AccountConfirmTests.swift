@@ -785,6 +785,106 @@ final class AccountConfirmPresentationTests: XCTestCase {
         }
     }
 
+    func testOrdinaryFactoryFootersFitAtNormalTextInEveryLocale() async throws {
+        try await assertOrdinaryFactoryFooters(category: .large)
+    }
+
+    func testOrdinaryFactoryFootersFitAtLargestTextInEveryLocale() async throws {
+        try await assertOrdinaryFactoryFooters(category: .accessibilityExtraExtraExtraLarge)
+    }
+
+    private func assertOrdinaryFactoryFooters(category: UIContentSizeCategory) async throws {
+        let ordinary = try IRMnemonicCreator().mnemonic(
+            fromList: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+        )
+        let canonical = LegacyTonMnemonic(phrase: historicalCanonicalTonPhrase)
+        let native = try LegacyNativeTonFixture.account()
+        for language in languages {
+            for creating in [true, false] {
+                let localization = try XCTUnwrap(LocalizationManager(localization: language))
+                let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+                let controller: AccountConfirmViewController
+                let words: [String]
+                if creating {
+                    let request = MetaAccountImportMnemonicRequest(
+                        mnemonic: ordinary, username: "Public footer fixture", substrateDerivationPath: "",
+                        ethereumDerivationPath: DerivationPathConstants.defaultEthereum,
+                        cryptoType: .sr25519, defaultChainId: nil
+                    )
+                    controller = try XCTUnwrap(AccountConfirmViewFactory.createViewForOnboarding(flow: .wallet(request))?.controller as? AccountConfirmViewController)
+                    words = ordinary.allWords()
+                } else {
+                    controller = try XCTUnwrap(ExportMnemonicConfirmViewFactory.createViewForMnemonic(
+                        canonical, wallet: tonConfirmationWallet(native), backupProof: nil, settings: settings
+                    )?.controller as? AccountConfirmViewController)
+                    words = canonical.allWords()
+                }
+                // Keep the actual factory's titles/skip configuration, but never create a shared wallet.
+                let presenter = Presenter()
+                controller.presenter = presenter
+                controller.localizationManager = localization
+                let window = try show(controller, category: category)
+                defer { close(window) }
+                controller.didReceive(words: words, afterConfirmationFail: false)
+                await settle(window)
+                XCTAssertFalse(controller.showsExactMnemonicSpacing)
+                XCTAssertEqual(presenter.loaded, 1)
+                let actions = descendants(controller.view).compactMap { $0 as? TriangularedButton }
+                XCTAssertEqual(actions.count, creating ? 2 : 1)
+                let nextTitle = creating
+                    ? R.string.localizable.commonContinue(preferredLanguages: [language])
+                    : R.string.localizable.commonConfirm(preferredLanguages: [language])
+                let next = try XCTUnwrap(actions.first { $0.imageWithTitleView?.title == nextTitle })
+                XCTAssertFalse(next.isEnabled)
+                XCTAssertFalse(next.accessibilityActivate())
+                let name = "ordinary-footer-\(creating ? "create" : "canonical-backup")-\(language)-\(category.rawValue)-restyled-\(FWAppearance.accountConfirmRestyled)"
+                for (index, action) in actions.enumerated() {
+                    await reveal(action, in: window, scroll: nil)
+                    capture(window, name: name + "-pending-\(index)")
+                    assertVisibleLabelsFit(action)
+                    let frame = action.convert(action.bounds, to: window)
+                    let pixel: (CGFloat) -> CGFloat = { ($0 * window.screen.scale).rounded() }
+                    XCTAssertGreaterThanOrEqual(pixel(frame.minX), 0)
+                    XCTAssertLessThanOrEqual(pixel(frame.maxX), pixel(window.bounds.width))
+                    XCTAssertGreaterThanOrEqual(pixel(frame.minY), 0)
+                    XCTAssertLessThanOrEqual(pixel(frame.maxY), pixel(window.bounds.height))
+                    XCTAssertGreaterThanOrEqual(frame.height, 44)
+                    let geometry = XCTAttachment(string: "action=\(index); frame=\(frame); window=\(window.bounds); scale=\(window.screen.scale)")
+                    geometry.name = name + "-geometry-\(index)"
+                    geometry.lifetime = .keepAlways
+                    add(geometry)
+                    if !FWAppearance.accountConfirmRestyled {
+                        let expected: UIFont = action === next
+                            ? .legacySora(size: 16, weight: .bold, textStyle: .headline, compatibleWith: action.traitCollection)
+                            : .legacySora(size: 14, weight: .bold, textStyle: .subheadline, compatibleWith: action.traitCollection)
+                        for label in descendants(action).compactMap({ $0 as? UILabel }).filter({ isVisible($0) }) {
+                            XCTAssertEqual(label.font, expected)
+                        }
+                        if category == .large { XCTAssertEqual(action.bounds.height, 52, accuracy: 0.5) }
+                    }
+                }
+                if creating {
+                    let skip = try XCTUnwrap(actions.first { $0 !== next })
+                    XCTAssertEqual(skip.imageWithTitleView?.title, R.string.localizable.confirmationSkipAction(preferredLanguages: [language]))
+                    XCTAssertGreaterThanOrEqual(next.convert(next.bounds, to: window).minY - skip.convert(skip.bounds, to: window).maxY, 7.5)
+                    await activate(skip, in: window, scroll: nil)
+                    XCTAssertEqual(presenter.skips, 1)
+                    XCTAssertTrue(presenter.confirmed.isEmpty)
+                }
+                let scroll = try scrollView(controller)
+                for choice in wordButtons(controller) { await activate(choice, in: window, scroll: scroll) }
+                XCTAssertTrue(next.isEnabled)
+                await reveal(next, in: window, scroll: nil)
+                assertVisibleLabelsFit(next)
+                capture(window, name: name + "-enabled")
+                await activate(next, in: window, scroll: nil)
+                XCTAssertEqual(presenter.confirmed, [words])
+                XCTAssertEqual(canonical.entropy(), Data(historicalCanonicalTonPhrase.utf8))
+                XCTAssertNil(settings.value)
+            }
+        }
+    }
+
     func testWrongHistoricalSequenceRemainsRejectedBeforeCorrectRetry() async throws {
         let mnemonic = LegacyTonMnemonic(phrase: historicalCanonicalTonPhrase + " ")
         let native = try LegacyTonAccount(serializedAddress: JSONEncoder().encode(TonSwift.Address.parse("UQCzKbSV4o5EZJ1V0Ld9VpWUAwyLfNv4gyx00SeEFg1rtZEY")),
