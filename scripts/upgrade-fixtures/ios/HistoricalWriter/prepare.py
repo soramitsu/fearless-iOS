@@ -23,6 +23,7 @@ def member(text, name):
     return text[start:end]
 def main():
     p=argparse.ArgumentParser();p.add_argument('--app-repo',required=True);p.add_argument('--shared-repo',required=True);p.add_argument('--keystore-repo',required=True);p.add_argument('--oracle',required=True);p.add_argument('--output',required=True);p.add_argument('--profile',choices=list(VARIANTS),default=BASE);a=p.parse_args()
+    a.app_repo=str(pathlib.Path(a.app_repo).resolve());a.shared_repo=str(pathlib.Path(a.shared_repo).resolve());a.keystore_repo=str(pathlib.Path(a.keystore_repo).resolve())
     out=pathlib.Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False);src=out/'source';src.mkdir();pins=[];generated=[]
     def read(repo,revision,path):
         data=subprocess.check_output(['git','-C',repo,'show',revision+':'+path]);target=src/path;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(data);pins.append(dict(repo=repo,revision=revision,path=path,sha256=sha(data),output=str(target)));return data.decode()
@@ -30,6 +31,8 @@ def main():
         # Import adaptation only, all executed member bodies remain verbatim.
         clean='\n'.join(line for line in text.split('\n') if line not in ['import RobinHood','import SoraKeystore','import SSFAccountManagmentStorage'])
         target=out/name;target.write_text(clean);generated.append(dict(path=str(target),sha256=sha(target.read_bytes())))
+    read(a.app_repo,APP,'fearless/Common/Storage/SelectedWalletSettings.swift')
+    read(a.app_repo,APP,'fearless/Modules/AccountImport/AccountImportInteractor.swift')
     old=read(a.app_repo,APP,'fearless/Common/Operation/MetaAccountOperationFactory.swift')
     decls=['private struct AccountQuery','private struct TonAccountQuery','private enum SeedSource','func createKeypairFactory','func getJunctionResult','func deriveSeed','private func generateKeypair','private func getQuery','private func getTonQuery','func saveSecretKey','func saveEntropy','func saveDerivationPath','func saveSeed','func createMetaAccount','func newMetaAccountOperation(\n        request: MetaAccountImportMnemonicRequest','func newMetaAccountOperation(\n        request: MetaAccountImportSeedRequest','func newMetaAccountOperation(\n        request: MetaAccountImportKeystoreRequest']
     decls += ['func importChainAccountOperation(\n        request: ChainAccountImport' + kind + 'Request' for kind in ['Mnemonic','Seed','Keystore']]
