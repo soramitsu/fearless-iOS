@@ -1472,3 +1472,5 @@ belongs to the right network";
 /* Preserved Solana payment with unavailable original cluster identity. */
 "solana.transfer.recovery_unavailable.title" = "Saved transfer needs review";
 "solana.transfer.recovery_unavailable.message" = "The original network for this saved transfer cannot be verified. Fearless has kept the transfer record. Status checks and retry are unavailable. Do not send a replacement until the original transfer is resolved.\n%@";
+
+"solana.transfer.recovery_unreadable.message" = "Fearless cannot read a saved transfer record for this wallet and Solana network. The original data has been kept. Sending a new transfer, status checks and retry are unavailable because the earlier outcome is unknown. Do not send a replacement until the original transfer is resolved. Other wallet functions remain available.";

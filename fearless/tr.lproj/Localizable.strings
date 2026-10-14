@@ -1438,3 +1438,5 @@ ait olduğundan emin olun.";
 /* Preserved Solana payment with unavailable original cluster identity. */
 "solana.transfer.recovery_unavailable.title" = "Kaydedilen transfer incelenmeli";
 "solana.transfer.recovery_unavailable.message" = "Bu kaydedilmiş transferin ilk ağı doğrulanamıyor. Fearless transfer kaydını sakladı. Durum kontrolü ve yeniden gönderim kullanılamıyor. İlk transferin sonucu belirlenene kadar yerine yeni bir transfer göndermeyin.\n%@";
+
+"solana.transfer.recovery_unreadable.message" = "Fearless, bu cüzdan ve Solana ağı için kaydedilmiş transfer kaydını okuyamıyor. Özgün veriler korunmuştur. Önceki transferin sonucu bilinmediğinden yeni transfer gönderme, durum kontrolü ve yeniden deneme kullanılamaz. Özgün transferin sonucu netleşene kadar yerine başka bir transfer göndermeyin. Diğer cüzdan işlevleri kullanılabilir.";

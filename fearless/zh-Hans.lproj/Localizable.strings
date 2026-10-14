@@ -1437,3 +1437,5 @@
 /* Preserved Solana payment with unavailable original cluster identity. */
 "solana.transfer.recovery_unavailable.title" = "需要核查已保存的转账";
 "solana.transfer.recovery_unavailable.message" = "无法验证此已保存转账的原始网络。Fearless 已保留转账记录。目前无法查询状态或重试。在确认原始转账结果之前，请勿另行发送替代转账。\n%@";
+
+"solana.transfer.recovery_unreadable.message" = "Fearless 无法读取此钱包和 Solana 网络的已保存转账记录。原始数据已保留。由于先前转账的结果未知，无法发起新转账、查询状态或重试。在确认原转账结果之前，请勿发送替代转账。钱包的其他功能仍可使用。";

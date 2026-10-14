@@ -1440,3 +1440,5 @@ thuộc đúng mạng";
 /* Preserved Solana payment with unavailable original cluster identity. */
 "solana.transfer.recovery_unavailable.title" = "Cần kiểm tra giao dịch đã lưu";
 "solana.transfer.recovery_unavailable.message" = "Không thể xác minh mạng ban đầu của giao dịch đã lưu này. Fearless vẫn giữ bản ghi giao dịch. Hiện không thể kiểm tra trạng thái hoặc gửi lại. Không gửi giao dịch thay thế cho đến khi xác định được kết quả của giao dịch ban đầu.\n%@";
+
+"solana.transfer.recovery_unreadable.message" = "Fearless không thể đọc bản ghi giao dịch đã lưu cho ví và mạng Solana này. Dữ liệu gốc vẫn được giữ lại. Không thể gửi giao dịch mới, kiểm tra trạng thái hoặc thử lại vì chưa biết kết quả giao dịch trước. Không gửi giao dịch thay thế cho đến khi xác định được kết quả giao dịch gốc. Các chức năng khác của ví vẫn khả dụng.";

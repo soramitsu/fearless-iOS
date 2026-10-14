@@ -1426,3 +1426,5 @@ akan muncul di sini";
 /* Preserved Solana payment with unavailable original cluster identity. */
 "solana.transfer.recovery_unavailable.title" = "Transfer tersimpan perlu diperiksa";
 "solana.transfer.recovery_unavailable.message" = "Jaringan asal transfer tersimpan ini tidak dapat diverifikasi. Fearless telah menyimpan catatan transfer. Pemeriksaan status dan pengiriman ulang tidak tersedia. Jangan kirim transfer pengganti sebelum hasil transfer awal dipastikan.\n%@";
+
+"solana.transfer.recovery_unreadable.message" = "Fearless tidak dapat membaca catatan transfer tersimpan untuk dompet dan jaringan Solana ini. Data asli tetap disimpan. Transfer baru, pemeriksaan status, dan percobaan ulang tidak tersedia karena hasil transfer sebelumnya belum diketahui. Jangan kirim transfer pengganti sampai hasil transfer asli dipastikan. Fungsi dompet lainnya tetap tersedia.";

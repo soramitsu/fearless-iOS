@@ -3,9 +3,9 @@ import Foundation
 /// A signed Solana transaction the wallet handed to the cluster. While it exists the wallet
 /// signs nothing new for this wallet and network: a retry after a lost reply would otherwise
 /// sign a second transaction with a fresh blockhash, and both could land. A Solana transaction
-/// can only land until its blockhash expires (`lastValidBlockHeight`), so every record
-/// resolves within minutes. It holds the signed transaction (public once broadcast) and never
-/// key material.
+/// can only land until its blockhash expires (`lastValidBlockHeight`), but an unreadable or
+/// unbound record cannot establish that outcome. It holds the signed transaction (public
+/// once broadcast) and never key material.
 struct SolanaPendingBroadcast: Codable, Equatable {
     let walletId: String
     let chainId: String
@@ -50,15 +50,30 @@ struct SolanaPendingBroadcastScope: Hashable {
     }
 }
 
+enum SolanaPendingBroadcastReadState: Equatable {
+    case absent
+    case pending(SolanaPendingBroadcast)
+    case unreadable
+}
+
 protocol SolanaPendingBroadcastStoring: AnyObject {
+    /// Payment admission must distinguish an absent record from preserved unreadable data.
+    func readState(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcastReadState
     func pending(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast?
     func save(_ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope) throws
     /// Removes the record only if it is still the one for `signature`.
     func clear(signature: String, for scope: SolanaPendingBroadcastScope)
 }
 
+extension SolanaPendingBroadcastStoring {
+    func readState(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcastReadState {
+        pending(for: scope).map(SolanaPendingBroadcastReadState.pending) ?? .absent
+    }
+}
+
 enum SolanaPendingBroadcastStoreError: Error, Equatable {
     case notPersisted
+    case unreadableRecord
 }
 
 /// `UserDefaults` keeps the record across restarts, so a transfer interrupted between signing
@@ -79,22 +94,29 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
     }
 
     func pending(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast? {
+        guard case let .pending(record) = readState(for: scope) else { return nil }
+        return record
+    }
+
+    func readState(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcastReadState {
         Self.lock.lock()
         defer { Self.lock.unlock() }
+        return readStateLocked(for: scope)
+    }
 
+    private func readStateLocked(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcastReadState {
+        // Older versions moved unreadable bytes here and removed the active key. Their
+        // original outcome is still unknown, including when a newer active record exists.
+        let archiveKey = [Self.unreadableKeyPrefix, scope.walletId, scope.chainId].joined(separator: ":")
+        guard userDefaults.object(forKey: archiveKey) == nil else { return .unreadable }
         let key = Self.key(for: scope)
-        guard let data = userDefaults.data(forKey: key) else {
-            return nil
-        }
+        guard let value = userDefaults.object(forKey: key) else { return .absent }
+        guard let data = value as? Data else { return .unreadable }
         do {
-            return try Self.decoder.decode(SolanaPendingBroadcast.self, from: data)
+            return try .pending(Self.decoder.decode(SolanaPendingBroadcast.self, from: data))
         } catch {
-            // Only this class writes the key, so this is a damaged preference file. Keep the
-            // bytes for diagnosis and do not let them lock the wallet's Solana for good.
-            userDefaults.set(data, forKey: [Self.unreadableKeyPrefix, scope.walletId, scope.chainId].joined(separator: ":"))
-            userDefaults.removeObject(forKey: key)
-            logger?.error("Unreadable Solana pending broadcast record was set aside: \(error)")
-            return nil
+            logger?.error("Unreadable Solana pending broadcast record was preserved: \(error)")
+            return .unreadable
         }
     }
 
@@ -104,6 +126,9 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
         Self.lock.lock()
         defer { Self.lock.unlock() }
 
+        guard readStateLocked(for: scope) != .unreadable else {
+            throw SolanaPendingBroadcastStoreError.unreadableRecord
+        }
         let key = Self.key(for: scope)
         userDefaults.set(data, forKey: key)
         guard userDefaults.data(forKey: key) == data else {
@@ -117,8 +142,7 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
 
         let key = Self.key(for: scope)
         guard
-            let data = userDefaults.data(forKey: key),
-            let record = try? Self.decoder.decode(SolanaPendingBroadcast.self, from: data),
+            case let .pending(record) = readStateLocked(for: scope),
             record.signature == signature
         else {
             return
