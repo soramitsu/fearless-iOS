@@ -1430,6 +1430,6 @@
 /* Significant legacy TON spacing is display-only; raw confirmation tokens remain unchanged. */
 "confirmation.exact.details" = "请按原始顺序选择所有条目。空条目保留多余的空格或开头、结尾的空格。方括号中的名称表示换行、制表符及其他空白字符。请完整保留原始助记词的每个条目。";
 "confirmation.exact.empty" = "空条目";
-"confirmation.exact.line_break" = "换行";
+"confirmation.exact.line.break" = "换行";
 "confirmation.exact.tab" = "制表符";
-"confirmation.exact.carriage_return" = "回车";
+"confirmation.exact.carriage.return" = "回车";

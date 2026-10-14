@@ -1436,6 +1436,6 @@ pertence à rede certa";
 /* Significant legacy TON spacing is display-only; raw confirmation tokens remain unchanged. */
 "confirmation.exact.details" = "Escolha todas as entradas pela ordem original. Uma entrada vazia preserva um espaço adicional, inicial ou final. Os nomes entre parênteses retos identificam quebras de linha, tabulações e outros espaços em branco. Mantenha todas as entradas exatamente como na frase original.";
 "confirmation.exact.empty" = "Entrada vazia";
-"confirmation.exact.line_break" = "Quebra de linha";
+"confirmation.exact.line.break" = "Quebra de linha";
 "confirmation.exact.tab" = "Tabulação";
-"confirmation.exact.carriage_return" = "Retorno de carro";
+"confirmation.exact.carriage.return" = "Retorno de carro";

@@ -1433,6 +1433,6 @@ thuộc đúng mạng";
 /* Significant legacy TON spacing is display-only; raw confirmation tokens remain unchanged. */
 "confirmation.exact.details" = "Chọn từng mục theo đúng thứ tự ban đầu. Mục trống giữ nguyên dấu cách thừa, ở đầu hoặc cuối. Tên trong ngoặc vuông biểu thị dấu xuống dòng, tab và các ký tự khoảng trắng khác. Giữ nguyên mọi mục như trong cụm từ gốc.";
 "confirmation.exact.empty" = "Mục trống";
-"confirmation.exact.line_break" = "Xuống dòng";
+"confirmation.exact.line.break" = "Xuống dòng";
 "confirmation.exact.tab" = "Tab";
-"confirmation.exact.carriage_return" = "Về đầu dòng";
+"confirmation.exact.carriage.return" = "Về đầu dòng";
