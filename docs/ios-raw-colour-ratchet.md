@@ -7,9 +7,10 @@ complete balanced argument text, its containing source lines, path and occurrenc
 count identify each exception. Comments are intentionally scanned too. This is a
 conservative source-text rule, not a Swift syntax parser.
 
-The initial exact inventory is 30 occurrences / 29 source contexts / 20 files at
-`0ceddd35436633f03450a4ffdbac8c6382800fb8`. Replaying the same rule against the plan's
-iOS source `9415f7f7b8f37b1807229655c300f7d40e32d7fe` gives the same counts. The plan's
+The initial exact inventory is 30 occurrences / 29 source contexts / 20 files,
+pinned to the shared original iOS ancestor
+`9415f7f7b8f37b1807229655c300f7d40e32d7fe`. Replaying the same rule against the later
+lane observation `0ceddd35436633f03450a4ffdbac8c6382800fb8` gives the same counts. The plan's
 older estimate of about 116 code literals had no supplied exact site inventory or
 counting implementation. These counts do **not** establish retirement of that debt.
 Wrapper functions, named system colours, SwiftUI constructors and xib colours are
@@ -19,8 +20,10 @@ outside this deliberately bounded rule. No production colour changes here.
 Removed sites must be deleted from the baseline. Increasing a count, changing a
 colour or context, moving a site, or restoring an already-retired exception fails.
 Migration should introduce a semantic role in the theme and remove its exception.
-Initial adoption checks every exception against the pinned ancestor's actual Git
-source; later comparisons require the baseline's original source identity to stay
+Initial adoption requires the anchor to precede both HEAD and the actual comparison
+base, then checks every exception against that ancestor's actual Git source. A new
+anchor committed inside a review branch cannot grandfather additions. Later
+comparisons require the baseline's original source identity to stay
 unchanged and its inventory only to shrink.
 
 Local checks compare against `HEAD`; use `--base-ref COMMIT` to check a branch

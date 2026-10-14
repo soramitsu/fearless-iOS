@@ -152,6 +152,27 @@ class RawColourRatchetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Initial exceptions exceed'):
             guard.audit_raw_colours(root)
 
+    def test_initial_adoption_cannot_grandfather_an_anchor_from_inside_the_branch(self):
+        root, baseline = self.fixture()
+        base = guard.resolved_commit(root, 'HEAD')  # This actual base has no baseline.
+        new_source = COLOUR + '\nlet newColour = UIColor(hex: 0x123456)'
+        (root / SOURCE_PATH).write_text(new_source)
+        self.commit(root)
+        baseline['sourceCommit'] = guard.resolved_commit(root, 'HEAD')
+        baseline['sites'] = guard.raw_colour_sites(SOURCE_PATH, new_source)
+        self.save_baseline(root, baseline)
+        with self.assertRaisesRegex(ValueError, 'comparison base'):
+            guard.audit_raw_colours(root, base)
+
+    def test_baseline_schema_version_rejects_boolean_and_float(self):
+        _, baseline = self.fixture()
+        for value in [True, 1.0]:
+            with self.subTest(value=value, value_type=type(value)):
+                malformed = copy.deepcopy(baseline)
+                malformed['schemaVersion'] = value
+                with self.assertRaises(ValueError):
+                    guard.parse_baseline(malformed)
+
     def test_missing_and_invalid_base_or_initial_anchor_never_silently_skip(self):
         root, baseline = self.fixture()
         for ref in ['', 'missing-ref', '-h']:

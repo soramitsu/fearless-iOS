@@ -133,7 +133,8 @@ def scan_raw_colours(root):
 
 
 def parse_baseline(value):
-    if (not isinstance(value, dict) or value.get('schemaVersion') != 1
+    if (not isinstance(value, dict) or type(value.get('schemaVersion')) is not int
+            or value['schemaVersion'] != 1
             or not isinstance(value.get('sourceCommit'), str)
             or not re.fullmatch(r'[0-9a-f]{40}', value['sourceCommit'])
             or not isinstance(value.get('sites'), list)):
@@ -210,6 +211,10 @@ def audit_raw_colours(root, base_ref='HEAD'):
         # pinned historical source, which must be an ancestor of this checkout.
         anchor = resolved_commit(root, baseline['sourceCommit'])
         git(root, 'merge-base', '--is-ancestor', anchor, 'HEAD')
+        try:
+            git(root, 'merge-base', '--is-ancestor', anchor, commit)
+        except subprocess.CalledProcessError as error:
+            raise ValueError('Initial source anchor must precede the actual comparison base') from error
         if compare_sites(baseline['sites'], historical_sites(root, anchor))['added']:
             raise ValueError('Initial exceptions exceed the pinned historical source inventory')
         comparison = 'initial adoption from exact historical inventory ' + anchor
