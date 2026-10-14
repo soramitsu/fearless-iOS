@@ -2069,7 +2069,19 @@ extension AccountImportTests {
         try await heldImportSaveAfterDeparture(fails: true)
     }
 
-    private func heldImportSaveAfterDeparture(fails: Bool) async throws {
+    func testActualImportBackgroundDuringHeldSaveDoesNotNavigate() async throws {
+        try await heldImportSaveAfterDeparture(fails: false, departure: "background")
+    }
+
+    func testActualImportBackgroundDuringHeldFailedSaveDoesNotPresentError() async throws {
+        try await heldImportSaveAfterDeparture(fails: true, departure: "background")
+    }
+
+    func testActualOwnedImportWaitsForAcknowledgementThenNavigatesOnce() async throws {
+        try await heldImportSaveAfterDeparture(fails: false, departure: "none")
+    }
+
+    private func heldImportSaveAfterDeparture(fails: Bool, departure: String = "back") async throws {
         let healthyStorage = UserDataStorageTestFacade()
         let storage: StorageFacadeProtocol = fails ? AlwaysFailingAccountImportStorageFacade() : healthyStorage
         let settingsQueue = OperationQueue()
@@ -2096,7 +2108,7 @@ extension AccountImportTests {
         let controller = AccountImportViewController(presenter: presenter)
         presenter.view = controller; interactor.presenter = presenter
         let (window, navigation) = try tonHost(controller)
-        defer { window.isHidden = true; window.rootViewController = nil }
+        defer { window.isHidden = true; window.rootViewController = nil; withExtendedLifetime((controller, presenter, interactor)) {} }
         presenter.usernameViewModel?.inputHandler.changeValue(to: "Public held import")
         controller.rootView.usernameTextField.text = "Public held import"
         controller.rootView.usernameTextField.animatedInputField.sendActions(for: .editingChanged)
@@ -2110,8 +2122,12 @@ extension AccountImportTests {
         XCTAssertEqual(try keys.fetchKey(for: entropyTag), Data(nativeTonRecoveryFixture.utf8))
         XCTAssertEqual(wireframe.navigations, 0, "No navigation before durable acknowledgement")
         XCTAssertEqual(wireframe.alerts, 0)
-        navigation.popViewController(animated: false)
-        await tonWait { controller.view.window == nil }
+        if departure == "back" {
+            navigation.popViewController(animated: false)
+            await tonWait { controller.view.window == nil }
+        } else if departure == "background" {
+            NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+        }
         var settled = false
         settings.performAfterPendingSaves { DispatchQueue.main.async { settled = true } }
         settingsQueue.isSuspended = false
@@ -2126,7 +2142,11 @@ extension AccountImportTests {
             XCTAssertEqual(stored.legacyTonAccount?.publicKey, pendingWallet.legacyTonAccount?.publicKey)
             XCTAssertEqual(try keys.fetchKey(for: entropyTag), Data(nativeTonRecoveryFixture.utf8))
         }
-        XCTAssertEqual(wireframe.navigations, 0, "Back must revoke the late import navigation")
-        XCTAssertEqual(wireframe.alerts, 0, "A departed presenter must not show a late storage error")
+        XCTAssertEqual(wireframe.navigations, departure == "none" && !fails ? 1 : 0,
+                       "Only the active import owner may navigate after acknowledgement")
+        if departure != "none" {
+            XCTAssertEqual(wireframe.alerts, 0, "A departed presenter must not show a late storage error")
+            XCTAssertNil(controller.presentedViewController, "A background/departed import must not present a late error sheet")
+        }
     }
 }
