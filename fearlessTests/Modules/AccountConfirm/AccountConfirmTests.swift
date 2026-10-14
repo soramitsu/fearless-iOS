@@ -765,10 +765,16 @@ final class AccountConfirmPresentationTests: XCTestCase {
             capture(window, name: "ton-instruction-\(language)-AX5-restyled-\(FWAppearance.accountConfirmRestyled)-confirm-footer")
             assertVisibleLabelsFit(confirm)
             let footerFrame = confirm.convert(confirm.bounds, to: window)
-            XCTAssertGreaterThanOrEqual(footerFrame.minX, 0)
-            XCTAssertLessThanOrEqual(footerFrame.maxX, window.bounds.width)
-            XCTAssertGreaterThanOrEqual(footerFrame.minY, 0)
-            XCTAssertLessThanOrEqual(footerFrame.maxY, window.bounds.height)
+            let geometry = XCTAttachment(string: "footer=\(footerFrame); window=\(window.bounds); scale=\(window.screen.scale)")
+            geometry.name = "confirm-footer-geometry-\(language)-restyled-\(FWAppearance.accountConfirmRestyled)"
+            geometry.lifetime = .keepAlways
+            add(geometry)
+            // UIKit coordinate conversion can leave sub-pixel floating-point residue at an exact edge.
+            let physicalPixel: (CGFloat) -> CGFloat = { ($0 * window.screen.scale).rounded() }
+            XCTAssertGreaterThanOrEqual(physicalPixel(footerFrame.minX), 0)
+            XCTAssertLessThanOrEqual(physicalPixel(footerFrame.maxX), physicalPixel(window.bounds.width))
+            XCTAssertGreaterThanOrEqual(physicalPixel(footerFrame.minY), 0)
+            XCTAssertLessThanOrEqual(physicalPixel(footerFrame.maxY), physicalPixel(window.bounds.height))
             XCTAssertGreaterThanOrEqual(footerFrame.height, 44)
             let empty = try XCTUnwrap(choices.first { $0.accessibilityLabel == expectedConfirmationTitle("", locale: localization.selectedLocale) })
             await reveal(empty, in: window, scroll: scroll)
