@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Always inspect live source before dependency cleanup, builds or cached tests.
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-raw-colours.py
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-check-raw-colours.py
+
 # Runs unit and integration tests across Debug and Release configurations.
 #
 # Usage:

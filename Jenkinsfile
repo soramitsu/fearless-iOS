@@ -66,6 +66,14 @@ try {
     '''
   }
 
+  stage('Raw Colour Ratchet') {
+    sh label: 'Inspect live Swift source and require baseline shrink', script: '''
+      set -euo pipefail
+      PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-raw-colours.py --ci
+      PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-check-raw-colours.py
+    '''
+  }
+
   stage('Unit Tests') {
     // Publish both human-readable and classic Jenkins context for branch protection
     ghNotifySafe context: 'jenkins/ios-tests', status: 'PENDING', description: 'Running iOS unit tests'
