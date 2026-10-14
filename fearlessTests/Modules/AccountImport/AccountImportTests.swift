@@ -3626,7 +3626,7 @@ extension AccountImportTests {
         )
         let priorKeys = keys.snapshot
         let provider = KeychainUniversalWalletMnemonicProvider(keystore: keys)
-        let originalMnemonic = try provider.rootMnemonic(for: original)
+        let originalMnemonic = try XCTUnwrap(provider.rootMnemonic(for: original))
         let btcChain = UniversalWalletRegistry.bitcoinMainnetChainModel
         let solChain = UniversalWalletRegistry.solanaMainnetChainModel
         let originalBitcoin = try XCTUnwrap(original.fetch(for: btcChain.accountRequest()))
@@ -3673,11 +3673,11 @@ extension AccountImportTests {
             XCTAssertEqual(exported.mnemonic.toString(), originalMnemonic)
             XCTAssertEqual(try provider.mnemonic(for: updated, chain: chain), originalMnemonic)
         }
-        let afterBitcoin = try signedBitcoin(provider.mnemonic(for: updated, chain: btcChain))
+        let afterBitcoin = try signedBitcoin(XCTUnwrap(provider.mnemonic(for: updated, chain: btcChain)))
         XCTAssertEqual(afterBitcoin.txHex, beforeBitcoin.txHex)
         XCTAssertEqual(afterBitcoin.txid, beforeBitcoin.txid)
         let message = Data("Public local child import continuity".utf8)
-        let signed = try SolanaSigner.signMessage(mnemonic: provider.mnemonic(for: updated, chain: solChain), message: message)
+        let signed = try SolanaSigner.signMessage(mnemonic: XCTUnwrap(provider.mnemonic(for: updated, chain: solChain)), message: message)
         XCTAssertEqual(signed.publicKey, originalSolana.publicKey)
         XCTAssertTrue(try SolanaSigner.verifyMessage(
             publicKey: originalSolana.publicKey,

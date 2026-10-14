@@ -818,6 +818,9 @@ final class MainTabBarTests: XCTestCase {
     }
 
     func testDetectedNetworkHeaderRetainsReviewContext() {
+        let previousLanguage = LocalizationManager.shared.selectedLocalization
+        LocalizationManager.shared.selectedLocalization = "en"
+        defer { LocalizationManager.shared.selectedLocalization = previousLanguage }
         let header = AssetNetworkHeaderView(reuseIdentifier: nil)
         header.bind(AssetNetworkSectionViewModel(
             id: "detected", chainId: "unit", kind: .detected,
