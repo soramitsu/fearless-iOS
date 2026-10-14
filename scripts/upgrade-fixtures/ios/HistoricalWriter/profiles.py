@@ -7,6 +7,7 @@ BASE = 'mnemonic-roots-v1'
 CURVES = 'mnemonic-curves-paths-v1'
 SEEDS = 'raw-seeds-v1'
 JSON_ONLY = 'json-only-v1'
+CHAINS = 'per-chain-v1'
 ETHEREUM_ROOT = '//44//60//0/0/0'
 VARIANTS = {
     BASE: [
@@ -34,6 +35,23 @@ VARIANTS[JSON_ONLY] = [
     for curve in ['sr25519', 'ed25519', 'ecdsa']
 ]
 
+# Chain identifiers are checked against the exact historical Chain.genesisHash member by prepare.py.
+CHAIN_IMPORTS = [
+    ('GW-M2-kusama', 'GW-M2', 'mnemonic', 'sr25519', '', 'kusama',
+     'b0a8d493285c2df73290dfb7e61f870f17b41801197a149ca93654499ea3dafe', 2, False,
+     'GW-M2/sr25519/root/publicKey'),
+    ('GW-S1-westend', 'GW-S1', 'seed', 'ed25519', '', 'westend',
+     'e143f23803ac50e8f6f8e62695d1ce9e4e1d68aa36c1cd2cfd15340213f3423e', 42, False,
+     'GW-S1/ed25519/seed/publicKey'),
+    ('GW-J1-rococo', 'GW-J1', 'json', 'ecdsa', '', 'rococo',
+     '6408de7737c59c238890533af25896a2c20608d8b380bb01029acb392781063e', 42, False,
+     'GW-J1/json-decrypt/ecdsa/publicKey'),
+    ('GW-M2-moonriver', 'GW-M2', 'mnemonic', 'ecdsa', ETHEREUM_ROOT, 'moonriver',
+     '401a1f9dca3da46f5c4091016c8a2f26dcea05865116b286f60f668207d1474b', 1285, True,
+     'GW-M2/ethereum/m44h-60h-0h-0-0/address'),
+]
+VARIANTS[CHAINS] = [('GW-M1-chain', *VARIANTS[BASE][0][1:])]
+
 def make_wallets(catalog, profile):
     by_id = {w['id']: w for w in catalog['wallets']}
     wallets = []
@@ -47,13 +65,18 @@ def make_wallets(catalog, profile):
             secret['ethereumPrivateKeyHex'] = by_id['GW-S2']['secret']['privateKeyHex']
         wallets.append(dict(id=variant, catalogId=source, secret=secret, importKind='json' if profile == JSON_ONLY else 'seed' if profile == SEEDS else 'mnemonic', cryptoType=curve,
                             substrateDerivationPath=path, ethereumDerivationPath=ethereum_path))
+    if profile == CHAINS:
+        wallets[0]['chainImports'] = [dict(id=name, catalogId=source, secret=copy.deepcopy(by_id[source]['secret']),
+            importKind=kind, cryptoType=curve, derivationPath=path, chainName=chain, chainId=chain_id,
+            addressPrefix=prefix, ethereumBased=ethereum)
+            for name, source, kind, curve, path, chain, chain_id, prefix, ethereum, _ in CHAIN_IMPORTS]
     return wallets
 
 def require_snapshot(state, profile, golden):
     variants = VARIANTS[profile]
     if state.get('profile', BASE) != profile or [w['fixture'] for w in state['wallets']] != [v[0] for v in variants]:
         raise ValueError('Historical inventory does not match the required profile')
-    expected_keys = 4 if profile == JSON_ONLY else 1 + sum((2 + (2 if v[4] is not None else 0)) if profile == SEEDS else 6 + bool(v[3]) for v in variants)
+    expected_keys = 14 if profile == CHAINS else 4 if profile == JSON_ONLY else 1 + sum((2 + (2 if v[4] is not None else 0)) if profile == SEEDS else 6 + bool(v[3]) for v in variants)
     if len(state['keychain']) != expected_keys or len({k['tag'] for k in state['keychain']}) != expected_keys:
         raise ValueError('Historical secret inventory missing or duplicated')
     clean = lambda value: value.lower().removeprefix('0x')
@@ -89,6 +112,29 @@ def require_snapshot(state, profile, golden):
         expected = ['wrong-password', 'NFD-password', 'ethereum-v3']
         if [p.get('probe') for p in probes] != expected or any(p.get('rejected') is not True or p.get('keysUnchanged') is not True for p in probes):
             raise ValueError('Historical JSON rejection evidence missing or mutated secrets')
+
+    if profile == CHAINS:
+        wallet = state['wallets'][0]
+        children = wallet.get('chainAccounts', [])
+        if [c.get('fixture') for c in children] != [v[0] for v in CHAIN_IMPORTS] or len({c['chainId'] for c in children}) != 4:
+            raise ValueError('Historical per-chain inventory missing or duplicated')
+        if state.get('publicPin') != '135790' or set(wallet.get('originalRootSeeds', {})) != {'substrate', 'ethereum'}:
+            raise ValueError('Original root seed capture or public PIN missing')
+        for child, (_, _, kind, curve, path, _, chain_id, prefix, ethereum, check) in zip(children, CHAIN_IMPORTS):
+            if (child.get('cryptoType') != {'sr25519':0,'ed25519':1,'ecdsa':2}[curve]
+                or child.get('chainId') != chain_id or child.get('ethereumBased') != ethereum
+                or child.get('addressPrefix') != prefix or child.get('derivationPath') != path
+                or child.get('importKind') != kind or not child.get('expectedExportSeed')):
+                raise ValueError('Historical per-chain descriptor or stored export capture drift')
+            actual = child['accountId'] if ethereum else child['publicKey']
+            if clean(actual) != clean(golden['values'][check]):
+                raise ValueError('Historical child identity differs from accepted old oracle')
+            if (child.get('mnemonic') is not None) != (kind == 'mnemonic'):
+                raise ValueError('Historical child phrase availability drift')
+        by_tag = {k['tag']: k.get('hex') for k in state['keychain']}
+        for ecosystem, original in wallet['originalRootSeeds'].items():
+            if not original or by_tag.get(wallet['rootSeedTags'][ecosystem]) == original:
+                raise ValueError('Historical overwritten root seed behavior not preserved')
 
 def require_input_pins(run, manifest):
     if hashlib.sha256((Path(run) / 'inputs.json').read_bytes()).hexdigest() != manifest['inputSha256']:
