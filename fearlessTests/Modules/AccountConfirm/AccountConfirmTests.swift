@@ -696,6 +696,79 @@ final class AccountConfirmPresentationTests: XCTestCase {
         XCTAssertEqual(presenter.confirmed, [words])
     }
 
+    func testActualHistoricalFactoryInstructionIsFullyReachableAtLargestTextInEveryLocale() async throws {
+        let phrase = historicalCanonicalTonPhrase + " "
+        let mnemonic = LegacyTonMnemonic(phrase: phrase)
+        let native = try LegacyTonAccount(
+            serializedAddress: JSONEncoder().encode(TonSwift.Address.parse("UQCzKbSV4o5EZJ1V0Ld9VpWUAwyLfNv4gyx00SeEFg1rtZEY")),
+            publicKey: Data(hexStringSSF: "f14148c55ccec237ef9d9f23b42e7e76faf019814c5001326433c7e64c09abcb"), contractVersion: "v4R2"
+        )
+        for language in languages {
+            let localization = try XCTUnwrap(LocalizationManager(localization: language))
+            let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+            let controller = try XCTUnwrap(ExportMnemonicConfirmViewFactory.createViewForMnemonic(
+                mnemonic, wallet: tonConfirmationWallet(native), backupProof: nil, settings: settings
+            )?.controller as? AccountConfirmViewController)
+            controller.localizationManager = localization
+            let window = try show(controller, category: .accessibilityExtraExtraExtraLarge)
+            defer { close(window) }
+            await settle(window)
+            XCTAssertTrue(controller.showsExactMnemonicSpacing)
+            XCTAssertEqual(controller.traitCollection.preferredContentSizeCategory, .accessibilityExtraExtraExtraLarge)
+            let expected = R.string.localizable.confirmationExactDetails(preferredLanguages: [language])
+            let instruction = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? UILabel }.first { $0.text == expected })
+            XCTAssertEqual(instruction.numberOfLines, 0)
+            XCTAssertFalse(instruction.adjustsFontSizeToFitWidth)
+            XCTAssertFalse(instruction.isHidden)
+            XCTAssertGreaterThan(instruction.alpha, 0)
+            let fitting = instruction.sizeThatFits(CGSize(width: instruction.bounds.width, height: .greatestFiniteMagnitude))
+            XCTAssertGreaterThan(fitting.height, instruction.font.lineHeight)
+            XCTAssertLessThanOrEqual(fitting.height, instruction.bounds.height + 0.5, "Entire localized instruction must fit its label")
+            if FWAppearance.accountConfirmRestyled {
+                XCTAssertEqual(instruction.font, UIFont.fw(.bodyL, locale: localization.selectedLocale, compatibleWith: instruction.traitCollection))
+            }
+            let scroll = try scrollView(controller)
+            let visibleViewport = scroll.convert(scroll.bounds, to: window).intersection(window.bounds)
+            // Check every vertical slice, not just the heading or the last line of a tall label.
+            let sliceHeight = min(instruction.font.lineHeight * 2, visibleViewport.height / 2)
+            XCTAssertGreaterThan(sliceHeight, 0)
+            var sliceY: CGFloat = 0
+            var sliceIndex = 0
+            while sliceY < instruction.bounds.height {
+                let slice = CGRect(x: 0, y: sliceY, width: instruction.bounds.width,
+                                   height: min(sliceHeight, instruction.bounds.height - sliceY))
+                scroll.scrollRectToVisible(instruction.convert(slice, to: scroll), animated: false)
+                await settle(window)
+                let visibleSlice = instruction.convert(slice, to: window)
+                XCTAssertGreaterThanOrEqual(visibleSlice.minY, visibleViewport.minY - 0.5)
+                XCTAssertLessThanOrEqual(visibleSlice.maxY, visibleViewport.maxY + 0.5)
+                XCTAssertGreaterThanOrEqual(visibleSlice.minX, visibleViewport.minX - 0.5)
+                XCTAssertLessThanOrEqual(visibleSlice.maxX, visibleViewport.maxX + 0.5)
+                capture(window, name: "ton-instruction-\(language)-AX5-restyled-\(FWAppearance.accountConfirmRestyled)-slice-\(sliceIndex)")
+                sliceY += sliceHeight
+                sliceIndex += 1
+            }
+            let choices = wordButtons(controller)
+            assertWordLayout(choices)
+            for choice in choices {
+                XCTAssertTrue(choice is AccountConfirmWordButton)
+                let expectedFont: UIFont = FWAppearance.accountConfirmRestyled
+                    ? .fw(.phraseWord, locale: localization.selectedLocale, compatibleWith: choice.traitCollection)
+                    : .p1Paragraph
+                XCTAssertEqual(choice.imageWithTitleView?.titleFont, expectedFont)
+                for label in descendants(choice).compactMap({ $0 as? UILabel }).filter({ isVisible($0) }) {
+                    XCTAssertEqual(label.font, expectedFont, "The actual displayed word must use the compiled mode's font")
+                }
+            }
+            let empty = try XCTUnwrap(choices.first { $0.accessibilityLabel == expectedConfirmationTitle("", locale: localization.selectedLocale) })
+            await reveal(empty, in: window, scroll: scroll)
+            capture(window, name: "ton-instruction-\(language)-AX5-restyled-\(FWAppearance.accountConfirmRestyled)-empty-choice")
+            await activate(empty, in: window, scroll: scroll)
+            XCTAssertEqual(mnemonic.entropy(), Data(phrase.utf8))
+            XCTAssertNil(settings.value)
+        }
+    }
+
     func testWrongHistoricalSequenceRemainsRejectedBeforeCorrectRetry() async throws {
         let mnemonic = LegacyTonMnemonic(phrase: historicalCanonicalTonPhrase + " ")
         let native = try LegacyTonAccount(serializedAddress: JSONEncoder().encode(TonSwift.Address.parse("UQCzKbSV4o5EZJ1V0Ld9VpWUAwyLfNv4gyx00SeEFg1rtZEY")),
@@ -711,7 +784,7 @@ final class AccountConfirmPresentationTests: XCTestCase {
         await settle(window)
         let scroll = try scrollView(controller)
         let confirm = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? TriangularedButton }.first)
-        for sequence in [Array(mnemonic.allWords().reversed()), mnemonic.allWords()] {
+        for (attempt, sequence) in [Array(mnemonic.allWords().reversed()), mnemonic.allWords()].enumerated() {
             var choices = wordButtons(controller)
             for word in sequence {
                 let title = expectedConfirmationTitle(word, locale: LocalizationManager.shared.selectedLocale)
@@ -720,8 +793,19 @@ final class AccountConfirmPresentationTests: XCTestCase {
             }
             await activate(confirm, in: window, scroll: nil)
             await settle(window)
+            if attempt == 0 {
+                // The protocol's default-argument presentation opens the actual mismatch sheet.
+                let sheet = try XCTUnwrap(controller.presentedViewController as? SheetAletViewController)
+                XCTAssertEqual(wireframe.completed, 0)
+                XCTAssertNil(settings.value)
+                let ok = R.string.localizable.commonOk(preferredLanguages: LocalizationManager.shared.selectedLocale.rLanguages)
+                let close = try XCTUnwrap(descendants(sheet.view).compactMap { $0 as? TriangularedButton }
+                    .first { $0.imageWithTitleView?.title == ok })
+                capture(window, name: "ton-wrong-sequence-actual-mismatch-sheet")
+                await activate(close, in: window, scroll: nil)
+                XCTAssertNil(controller.presentedViewController)
+            }
         }
-        XCTAssertEqual(wireframe.mismatches, 1)
         XCTAssertEqual(wireframe.completed, 1)
         XCTAssertNil(settings.value)
         XCTAssertEqual(mnemonic.entropy(), Data((historicalCanonicalTonPhrase + " ").utf8))
