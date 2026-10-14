@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "status": "accepted for bounded in-process generic import Keychain ownership and acknowledged wallet persistence",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-generic-import-atomicity-candidate-v2.json",
+    "sha256": "b2144a21ffe28d68df2755da9b4a38a2ce93503f332f75610f654e64bfbfd7f3"
+  },
+  "sourceCommit": "9bcd5aa07c930a58f2d601fd6601b9c904750de6",
+  "baseCommit": "c05937d661f7aaa9049406d1262c28fd3172ccaa",
+  "verification": {
+    "rehash": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-generic-import-independent-rehash-v2.json",
+      "sha256": "eabbeb4a9a6a15844f134f89e8fb9573efe83c0e91750a0dda1f35e47fa00724"
+    },
+    "namedResultsAndHistoricalProvenance": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-generic-import-independent-results-v2.json",
+      "sha256": "dc86e2986ab913eba57222df82b6c092aa65c4659b007b293878b90b0409c7c9"
+    },
+    "sourceFilesAndGitBlobs": 4393,
+    "readOnlyDependencies": 77,
+    "evidenceFiles": 46103,
+    "frozenReaderFiles": 948,
+    "historicalWriterManifests": 6,
+    "historicalSourceAndGeneratedPins": 350,
+    "requiredPassingResults": 3348,
+    "fullSuiteSkipped": 67,
+    "genericAndHealthyCasesOnEachRuntime": 72,
+    "distinctBaselineFailuresNowPassOnEachRuntime": 28,
+    "fullRunnerAdversarialTestsRepeated": 10,
+    "mismatches": []
+  },
+  "sourceAssessment": [
+    "Final production behavior matches the previously independently reviewed2cee0ead1 ownership correction; dedicated helper extraction at9bcd5aa07 is independently byte-proved with only one separator newline removed and no access-level change.",
+    "All generic mnemonic/raw seed/JSON root and chain factories, UniversalRoot and TON paths bind provisional Keychain changes to actual wallet persistence. Ordered per-tag revisions retain older valid state, handle mutation-before-error, preserve distinguishable external writes and lease still-referenced provisional keys by their actual root/child namespace.",
+    "All seven import/confirmation persistence callers retain operation ownership through save acknowledgement; successful durable save commits even if presentation ownership is gone, failures roll back only owned revisions, newer wallet selection is retained, and publication dependencies survive metadata/network alias copies.",
+    "Later known-answer/export test fixture changes retain actual factory operations through real SelectedWalletSettings/CoreData acknowledgement; expected cryptographic bytes are unchanged. Explicit header locale corrects an ambient-locale test assumption. Native Close tests assert public item semantics plus actual leading-control bounds/hit targets without claiming external VoiceOver.",
+    "Native baseline failures are preserved. Independent result parsing verifies all72 generic/healthy cases and28 distinct preserved failures pass on27.0/26.5/18.1, all2863 full named results match the inventory, and all67 skipped names remain explicit. Each historical replay has the exact6 required names, current frozen reader pins and identical before/after original payload/store digests.",
+    "Independently re-read embedded Mach-O fixture entitlements from the frozen executable and confirmed the historical default Keychain and existing WalletConnect app-group values. This is simulator fixture identity only."
+  ],
+  "visualReview": {
+    "paths": [
+      "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-generic-import-atomicity-v1/final-targeted-26-v1/captures/held-import-continue-false-selection-false.png",
+      "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-generic-import-atomicity-v1/final-targeted-18-v1/captures/held-import-continue-false-covered-false.png"
+    ],
+    "observation": "Both raw public-fixture captures retain readable wrapped Japanese source/phrase fields and visible Continue/Back; OS-native styles differ as expected. No new paint acceptance."
+  },
+  "diagnosticNotes": [
+    "Candidatev1 is superseded because a redirected stdout log was pinned while still empty; v2 freezes logs outside the pinned directory and independently rehashes without mismatches.",
+    "Independent parser initially assumed flat baseline names and a globally resolved dot repository. Corrected to the recorded per-run schema and the historical iOS application checkout; exact historical Git blobs and output bytes then match. Candidate and old evidence unchanged.",
+    "Earlier simulator pasteboard IPC stall remains unexplained. Final UI suites are serialized; no causal claim from a later passing run."
+  ],
+  "limits": [
+    "Process-local ordered ownership is not a crash journal or cross-process atomicity protocol. Power-loss between Keychain and wallet-store persistence is not qualified.",
+    "Unrelated writers outside the ledger are protected when observed bytes differ; identical-byte external writes cannot establish ownership.",
+    "Cleanup failure remains explicit. Retry requires retained operation lifetime; deallocation is best-effort/logged rather than durable recovery after storage unavailability.",
+    "Fault injection uses an in-memory KeystoreProtocol backend with real factory and actual wallet storage. A separate real-system-Keychain two-instance case and historical old-writer replays qualify their narrower scopes.",
+    "Historical artifacts are exact4.0.4 source-writer subsets and preserved simulator stores, not a shipped signed binary. Fixture simulator entitlements do not qualify production distribution signing.",
+    "67 full-suite skips remain explicit: placeholders, private-chain and copied-store external fixtures, compiled rollback gates, historical no-fixture cases and inherited unsupported tests. Only historical six skipped methods are separately replayed in the12required fixture runs here.",
+    "Earlier parallel26.5 pasteboard IPC stall remains unexplained; final UI suites are serialized. No retrospective claim that concurrency caused it.",
+    "Public native Close semantics/geometry/hit tests do not prove external VoiceOver accessibility; UIKit27 private descendants expose no direct label.",
+    "No physical biometric, complete export confirmation for irregular TON phrases, all-screen restyle, release/store or overall production-ready claim."
+  ],
+  "readiness": "No overall production-ready, full G5, crash consistency, physical biometric, signed distribution or publication claim."
+}

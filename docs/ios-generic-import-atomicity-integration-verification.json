@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "status": "accepted generic import source integrated with exact source/dependency equality",
+  "integrationCommit": "229f476957f0a526d00051e045eb9277f1409b7c",
+  "sourceCommit": "9bcd5aa07c930a58f2d601fd6601b9c904750de6",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-generic-import-atomicity-candidate-v2.json",
+    "sha256": "b2144a21ffe28d68df2755da9b4a38a2ce93503f332f75610f654e64bfbfd7f3"
+  },
+  "independentReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-generic-import-atomicity-independent-review-v3.json",
+    "sha256": "14878b3d7ddf34da6203f939bd0b112997c6810382295fad614bca5707008acd"
+  },
+  "sourcePins": 4393,
+  "dependencyPins": 77,
+  "mismatches": [],
+  "nonDocumentationDiff": [],
+  "requiredPassingResults": 3348,
+  "declaredFullSuiteSkips": 67,
+  "limits": [
+    "Process-local ordered ownership is not a crash journal or cross-process atomicity protocol. Power-loss between Keychain and wallet-store persistence is not qualified.",
+    "Unrelated writers outside the ledger are protected when observed bytes differ; identical-byte external writes cannot establish ownership.",
+    "Cleanup failure remains explicit. Retry requires retained operation lifetime; deallocation is best-effort/logged rather than durable recovery after storage unavailability.",
+    "Fault injection uses an in-memory KeystoreProtocol backend with real factory and actual wallet storage. A separate real-system-Keychain two-instance case and historical old-writer replays qualify their narrower scopes.",
+    "Historical artifacts are exact4.0.4 source-writer subsets and preserved simulator stores, not a shipped signed binary. Fixture simulator entitlements do not qualify production distribution signing.",
+    "67 full-suite skips remain explicit: placeholders, private-chain and copied-store external fixtures, compiled rollback gates, historical no-fixture cases and inherited unsupported tests. Only historical six skipped methods are separately replayed in the12required fixture runs here.",
+    "Earlier parallel26.5 pasteboard IPC stall remains unexplained; final UI suites are serialized. No retrospective claim that concurrency caused it.",
+    "Public native Close semantics/geometry/hit tests do not prove external VoiceOver accessibility; UIKit27 private descendants expose no direct label.",
+    "No physical biometric, complete export confirmation for irregular TON phrases, all-screen restyle, release/store or overall production-ready claim."
+  ]
+}
