@@ -1,0 +1,56 @@
+"""Explicit public fixture inventories. No expected secrets or RC derivation lives here."""
+import copy
+
+BASE = 'mnemonic-roots-v1'
+CURVES = 'mnemonic-curves-paths-v1'
+ETHEREUM_ROOT = '//44//60//0/0/0'
+VARIANTS = {
+    BASE: [
+        ('GW-M1', 'GW-M1', 1, '', ETHEREUM_ROOT, 'GW-M1/sr25519/root/publicKey', 'GW-M1/ethereum/m44h-60h-0h-0-0/address'),
+        ('GW-M2', 'GW-M2', 1, '', ETHEREUM_ROOT, 'GW-M2/sr25519/root/publicKey', 'GW-M2/ethereum/m44h-60h-0h-0-0/address'),
+    ],
+}
+VARIANTS[CURVES] = VARIANTS[BASE] + [
+    ('GW-M4-sr25519', 'GW-M4', 1, '//polkadot//0///p@ss', '//44//60//0/0/1', 'GW-M4/sr25519/hard-password/publicKey', 'GW-M4/ethereum/m44h-60h-0h-0-1/address'),
+    ('GW-M4-ed25519', 'GW-M4', 0, '//polkadot//0///p@ss', '//44//60//0/0/1', 'GW-M4/ed25519/hard-password/publicKey', 'GW-M4/ethereum/m44h-60h-0h-0-1/address'),
+    # This extra ECDSA/path case has historical writer evidence; the accepted golden catalog lacks this check.
+    ('GW-M4-ecdsa', 'GW-M4', 2, '//polkadot//0///p@ss', '//44//60//0/0/1', None, 'GW-M4/ethereum/m44h-60h-0h-0-1/address'),
+    ('GW-M5-hard-soft', 'GW-M5', 1, '//polkadot/0', ETHEREUM_ROOT, 'GW-M5/sr25519/hard-soft/publicKey', 'GW-M1/ethereum/m44h-60h-0h-0-0/address'),
+    ('GW-M5-soft', 'GW-M5', 1, '/0', ETHEREUM_ROOT, 'GW-M5/sr25519/soft/publicKey', 'GW-M1/ethereum/m44h-60h-0h-0-0/address'),
+]
+
+def make_wallets(catalog, profile):
+    by_id = {w['id']: w for w in catalog['wallets']}
+    wallets = []
+    for variant, source, curve, path, ethereum_path, _, _ in VARIANTS[profile]:
+        secret = copy.deepcopy(by_id[source]['secret'])
+        if source == 'GW-M4' and (secret['substratePath'] != path or secret['ethereumPath'] != "m/44'/60'/0'/0/1"):
+            raise ValueError('Custom-path public catalog drift')
+        if source == 'GW-M5' and path not in secret['substratePaths']:
+            raise ValueError('Soft-junction public catalog drift')
+        wallets.append(dict(id=variant, catalogId=source, secret=secret, cryptoType=curve,
+                            substrateDerivationPath=path, ethereumDerivationPath=ethereum_path))
+    return wallets
+
+def require_snapshot(state, profile, golden):
+    variants = VARIANTS[profile]
+    if state.get('profile', BASE) != profile or [w['fixture'] for w in state['wallets']] != [v[0] for v in variants]:
+        raise ValueError('Historical inventory does not match the required profile')
+    expected_keys = 1 + sum(6 + bool(v[3]) for v in variants)
+    if len(state['keychain']) != expected_keys or len({k['tag'] for k in state['keychain']}) != expected_keys:
+        raise ValueError('Historical secret inventory missing or duplicated')
+    clean = lambda value: value.lower().removeprefix('0x')
+    for wallet, (_, _, curve, path, eth_path, key_check, address_check) in zip(state['wallets'], variants):
+        if wallet.get('cryptoType', 1) != curve or wallet.get('substrateDerivationPath', '') != path or wallet.get('ethereumDerivationPath', ETHEREUM_ROOT) != eth_path:
+            raise ValueError('Historical curve/path differs from the required inventory')
+        if key_check and clean(wallet['substratePublicKey']) != clean(golden['values'][key_check]):
+            raise ValueError('Historical public key differs from accepted old oracle')
+        if clean(wallet['ethereumAddress']) != clean(golden['values'][address_check]):
+            raise ValueError('Historical linked Ethereum identity differs from accepted old oracle')
+    if profile == CURVES:
+        # All four mandatory GW-M5 entries, including addresses, are independently checked.
+        for variant, prefix, check in [('GW-M5-hard-soft', '0', 'GW-M5/sr25519/hard-soft/ss58-0'),
+                                       ('GW-M5-soft', '42', 'GW-M5/sr25519/soft/ss58-42')]:
+            wallet = next(w for w in state['wallets'] if w['fixture'] == variant)
+            if wallet['substrateAddresses'][prefix] != golden['values'][check]:
+                raise ValueError('Historical soft-junction address differs from accepted old oracle')

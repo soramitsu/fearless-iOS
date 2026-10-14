@@ -6,6 +6,7 @@ prepare/build and install/launch HistoricalWriter first. It fails for missing ol
 state, wrong source identities, any skipped test, or changed preserved store.
 """
 import argparse,hashlib,json,pathlib,plistlib,shutil,subprocess,time
+from profiles import BASE, VARIANTS, require_snapshot
 if not __debug__: raise RuntimeError('Run without Python optimization; source/evidence assertions are mandatory')
 BUNDLE='jp.co.soramitsu.fearlesswallet.dev'
 REQUIRED_TESTS={
@@ -36,19 +37,17 @@ def require_summary(summary):
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def pin(p):return dict(path=str(p),bytes=p.stat().st_size,sha256=digest(p))
 def main():
- p=argparse.ArgumentParser();p.add_argument('--simulator',required=True);p.add_argument('--xctestrun',required=True);p.add_argument('--golden',required=True);p.add_argument('--writer-run',required=True);p.add_argument('--output',required=True);a=p.parse_args();out=pathlib.Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
+ p=argparse.ArgumentParser();p.add_argument('--simulator',required=True);p.add_argument('--xctestrun',required=True);p.add_argument('--golden',required=True);p.add_argument('--writer-run',required=True);p.add_argument('--output',required=True);p.add_argument('--profile',choices=list(VARIANTS),default=BASE);a=p.parse_args();out=pathlib.Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False)
  devices=json.loads(subprocess.check_output(['xcrun','simctl','list','devices','--json'],text=True));device=next(d for ds in devices['devices'].values() for d in ds if d['udid']==a.simulator)
  assert device['name'].startswith('G5-Historical-') and device['state']=='Booted',device
  writer=pathlib.Path(a.writer_run).resolve();golden=pathlib.Path(a.golden).resolve();expected=json.loads(golden.read_text())
  assert expected['generator']['appRevision']=='195b0230743fa3c5fb74fbf05f4e4ee38b2d0bcf'
  def container():return pathlib.Path(subprocess.check_output(['xcrun','simctl','get_app_container',a.simulator,BUNDLE,'data'],text=True).strip())
- docs=container()/'Documents';snapshot=docs/'historical-state.json';state=json.loads(snapshot.read_text());assert state['appRevision']==expected['generator']['appRevision'];assert len(state['wallets'])==2 and len(state['keychain'])==13
- for wallet in state['wallets']:
-  assert wallet['substratePublicKey'].removeprefix('0x')==expected['values'][wallet['fixture']+'/sr25519/root/publicKey'].removeprefix('0x')
-  assert wallet['ethereumAddress'].lower().removeprefix('0x')==expected['values'][wallet['fixture']+'/ethereum/m44h-60h-0h-0-0/address'].lower().removeprefix('0x')
+ docs=container()/'Documents';snapshot=docs/'historical-state.json';state=json.loads(snapshot.read_text());assert state['appRevision']==expected['generator']['appRevision']
+ require_snapshot(state,a.profile,expected)
  oldstore=docs/'CoreData/UserDataModel.sqlite';before=dict(state=digest(snapshot),store=digest(oldstore));shutil.copytree(docs,out/'before')
  # Keep the exact old payloads, model, writer and app. Never use RC to seed these.
- record=dict(runner=pin(pathlib.Path(__file__).resolve()),readerCommit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),readerTest=pin(pathlib.Path('fearlessTests/Common/Crypto/KeychainContinuityTests.swift').resolve()),format='fearless.ios.historical-keychain.qualification',version=1,startedAt=time.time(),device=device,golden=pin(golden),writerSource=pin(writer/'source-pins.json'),writerBinary=pin(writer/'HistoricalWriter.app/HistoricalWriter'),before=before,limits=['T2 old-source writer subset, not shipped binary','Simulator application identity is an explicit fixture entitlement, not distribution signing qualification','Real biometric authentication and all other historical cohorts remain open'])
+ record=dict(profile=a.profile,runner=pin(pathlib.Path(__file__).resolve()),readerCommit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(),readerTest=pin(pathlib.Path('fearlessTests/Common/Crypto/KeychainContinuityTests.swift').resolve()),format='fearless.ios.historical-keychain.qualification',version=1,startedAt=time.time(),device=device,golden=pin(golden),writerSource=pin(writer/'source-pins.json'),writerBinary=pin(writer/'HistoricalWriter.app/HistoricalWriter'),before=before,limits=['T2 old-source writer subset, not shipped binary','Simulator application identity is an explicit fixture entitlement, not distribution signing qualification','Real biometric authentication and all other historical cohorts remain open'])
  xctest=pathlib.Path(a.xctestrun).resolve();original=plistlib.loads(xctest.read_bytes());targets=[]
  def adapt(value):
   if isinstance(value,str):return value.replace('__TESTROOT__',str(xctest.parent))

@@ -6,6 +6,7 @@ lets these live in one standalone app module. ChainModel.Id's String alias is
 supplied without the unrelated registry. No storage or crypto body is rewritten.
 """
 import argparse, hashlib, json, pathlib, subprocess
+from profiles import BASE, VARIANTS, make_wallets
 if not __debug__: raise RuntimeError('Run without Python optimization; source/evidence assertions are mandatory')
 APP='195b0230743fa3c5fb74fbf05f4e4ee38b2d0bcf'
 SSF='53e0a4bbea854ab32e97392365c3e523b9a0dc66'
@@ -20,7 +21,7 @@ def member(text, name):
         end+=1
     return text[start:end]
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--app-repo',required=True);p.add_argument('--shared-repo',required=True);p.add_argument('--keystore-repo',required=True);p.add_argument('--oracle',required=True);p.add_argument('--output',required=True);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--app-repo',required=True);p.add_argument('--shared-repo',required=True);p.add_argument('--keystore-repo',required=True);p.add_argument('--oracle',required=True);p.add_argument('--output',required=True);p.add_argument('--profile',choices=list(VARIANTS),default=BASE);a=p.parse_args()
     out=pathlib.Path(a.output).resolve();out.mkdir(parents=True,exist_ok=False);src=out/'source';src.mkdir();pins=[];generated=[]
     def read(repo,revision,path):
         data=subprocess.check_output(['git','-C',repo,'show',revision+':'+path]);target=src/path;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(data);pins.append(dict(repo=repo,revision=revision,path=path,sha256=sha(data),output=str(target)));return data.decode()
@@ -56,8 +57,8 @@ def main():
     emit('BiometryPreference.swift',member(settings,'enum SettingsKey:')+'\nextension SettingsManagerProtocol {\n'+member(settings,'var biometryEnabled:')+'\n}')
     modelpath='Sources/SSFAccountManagmentStorage/Resources/UserDataModel.xcdatamodeld/MultiassetUserDataModel_v12.xcdatamodel/contents'
     read(a.shared_repo,SSF,modelpath)
-    oracle=pathlib.Path(a.oracle).resolve();inputs=json.loads((oracle/'inputs.json').read_text());wallets=[w for w in inputs['wallets'] if w['id'] in ['GW-M1','GW-M2']]
-    (out/'inputs.json').write_text(json.dumps(dict(wallets=wallets,publicPin='246810'),indent=2)+'\n')
+    oracle=pathlib.Path(a.oracle).resolve();inputs=json.loads((oracle/'inputs.json').read_text());wallets=make_wallets(inputs,a.profile)
+    (out/'inputs.json').write_text(json.dumps(dict(wallets=wallets,publicPin='246810',profile=a.profile),indent=2)+'\n')
     (out/'source-pins.json').write_text(json.dumps(dict(appRevision=APP,sharedRevision=SSF,keystoreRevision=KEYSTORE,source=pins,generated=generated,members=memberpins,oracle=str(oracle),inputSha256=sha((out/'inputs.json').read_bytes()),limits=['T2 source-writer subset; not the historical application binary','Exact historical import, mapper and Keychain implementations; unrelated imports removed','ChainModel.Id String alias supplied without network registry','No RC secret derivation used by writer']),indent=2)+'\n')
     print(json.dumps(dict(output=str(out),source=len(pins),members=len(memberpins))))
 if __name__=='__main__': main()
