@@ -185,6 +185,9 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
     }
 
     func testPresenter_whenBitcoinPaused_thenShowsSheetWithReceiveAction() throws {
+        let previousLanguage = LocalizationManager.shared.selectedLocalization
+        LocalizationManager.shared.selectedLocalization = "zh-Hans"
+        defer { LocalizationManager.shared.selectedLocalization = previousLanguage }
         let context = makePresenter(chainAsset: ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset))
 
         context.presenter.didReceiveDependenciesError(
@@ -195,7 +198,7 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         let sheet = try XCTUnwrap(context.router.presentedSheets.first)
         XCTAssertEqual(context.router.presentedSheets.count, 1)
         XCTAssertEqual(sheet.title, "Bitcoin sending is paused right now")
-        XCTAssertEqual(sheet.actions.first?.title, R.string.localizable.commonActionReceive(preferredLanguages: nil))
+        XCTAssertEqual(sheet.actions.first?.title, R.string.localizable.commonActionReceive(preferredLanguages: ["zh-Hans"]))
         XCTAssertNotNil(sheet.closeAction)
         XCTAssertNotNil(sheet.dismissCompletion)
 
@@ -219,6 +222,9 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
     }
 
     func testPresenter_whenUnknownPreparationFailure_thenOffersRetryThatReroutes() throws {
+        let previousLanguage = LocalizationManager.shared.selectedLocalization
+        LocalizationManager.shared.selectedLocalization = "zh-Hans"
+        defer { LocalizationManager.shared.selectedLocalization = previousLanguage }
         let context = makePresenter(chainAsset: ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset))
         let routedBeforeError = context.interactor.updatedChainAssets.count
 
@@ -228,7 +234,7 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         sheet.dismissCompletion?()
 
         XCTAssertEqual(sheet.title, "Couldn't prepare this transfer")
-        XCTAssertEqual(sheet.actions.map(\.title), [R.string.localizable.commonRetry(preferredLanguages: nil)])
+        XCTAssertEqual(sheet.actions.map(\.title), [R.string.localizable.commonRetry(preferredLanguages: ["zh-Hans"])])
         XCTAssertEqual(context.interactor.updatedChainAssets.count, routedBeforeError + 1)
         XCTAssertEqual(context.router.dismissCount, 0)
 
