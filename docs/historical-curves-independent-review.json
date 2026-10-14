@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "verdict": "Accepted bounded IC-02 and GW-M5 historical-source/current-reader checkpoint; overall readiness remains open",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-curves-candidate-v1.json",
+    "sha256": "8232517b6c8d76a9ebdb2f5abfec321fe28a3ca4543d2f3fe338493d14010031"
+  },
+  "sourceCommit": "9672d2bfa5747b34674c3cd4e16deffdbfb43d6f",
+  "readerBuildCommit": "64e3213f9858d3bce8dbc08d8e35215706d0daec",
+  "reviewedFiles": [
+    "fearlessTests/Common/Crypto/KeychainContinuityTests.swift",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/README.md",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/main.swift",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/prepare.py",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/profiles.py",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/qualify.py",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/test_profiles.py"
+  ],
+  "reviewEvidence": [
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-curves-independent-rehash-v1.json",
+      "sha256": "c618bb4c36d92aedb14d156328829ef36152f2c05569563c3c5c4aa93910a1d8"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-curves-independent-provenance-v1.json",
+      "sha256": "ed579aabe844d120d6a6344c27368adfdd6ab229feb2e62e1da140fdafc9b1fb"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-curves-independent-runner-tests-v1.log",
+      "sha256": "62cfbeb2911bb226088bfb0918eb4b05008ea70b20bce854ee2ca8a564bd37a5"
+    }
+  ],
+  "checks": {
+    "gitSourcePins": 4379,
+    "readOnlyDependencies": 77,
+    "evidencePins": 1354,
+    "nestedRuntimePins": 1911,
+    "historicalGitPins": 28,
+    "unchangedExtractedHistoricalFiles": 28,
+    "exactHistoricalFactoryMembers": 15,
+    "runnerGuardTestsPass": 6,
+    "runs": 2,
+    "nativePassPerRuntime": 6,
+    "nativeSkips": 0,
+    "walletsPerRuntime": 7,
+    "localSignaturesPerRuntime": 14,
+    "keychainRecordsPerRuntime": 48,
+    "preservedOldStoreAndSnapshot": true,
+    "compiledAppReaderEquivalentAtFinalSource": true
+  },
+  "sourceReview": [
+    "Reader compares exact old identities, curve and paths, using independent accepted golden checks where present.",
+    "Actual production signing and verified phrase/seed/JSON readers are exercised; each algorithm uses its corresponding local verifier.",
+    "Runner rejects missing/duplicate/wrong inventory, curve/path and golden identity; final profiles.py is pinned with the invoking runner.",
+    "Historical factory, mapper, model and Keychain implementations are unchanged from independently accepted IC01; only public fixture selection and current-reader assertions expand.",
+    "No production app modifications. Two failed harness attempts are retained; no failed or partial store is counted as a passing runtime."
+  ],
+  "findings": [],
+  "limits": [
+    "T2 exact historical-source writer subset, not historical IPA/application UI, signed or store upgrade.",
+    "Fresh historical UserData model .version13 == MultiassetUserDataModel_v12 only; public98daa733/privateed735976 legacy SubstrateData variants remain open.",
+    "Seven public wallets: two ordinary root controls plus IC-02 custom hardened/password sr25519, ed25519, ECDSA and two mandatory GW-M5 soft variants. Other cohort imports/secret representations, names, per-chain accounts and releases remain open.",
+    "Additional GW-M4 ECDSA/password lacks a pre-existing golden catalog entry; compare actual historical writer identity only without claiming an independent catalog value.",
+    "Simulator application/keychain identity YLWWUD25VZ.jp.co.soramitsu.fearlesswallet.dev is an explicit fixture entitlement; no distribution team entitlement continuity claim.",
+    "U6 partial only; system/physical biometry, device lock accessibility, other PIN states remain open.",
+    "Original SQLite preserved; production migration reads a copy. No main startup/navigation, balance, U7 guided recovery, crash/rollback, T3/T4 or complete required-cell acceptance.",
+    "No transaction or public chain request: fixed offline message signatures only.",
+    "Reader compiled at64e3213f9; final9672 only standalone writer/profile/test harness repairs. Explicit compiled-source equality and exact final runner files are pinned."
+  ]
+}
