@@ -57,22 +57,13 @@ final class ImportKeychainTransaction: KeystoreProtocol {
         }
     }
 
-    private struct WalletIdentity: Hashable {
-        let metaId: String
-        let substrate: Data?
-        let ethereum: Data?
-        let ton: Data?
-        let chains: Set<ChainAccountModel>
-        init(_ wallet: MetaAccountModel) {
-            metaId = wallet.metaId
-            substrate = wallet.substratePublicKey
-            ethereum = wallet.ethereumPublicKey
-            ton = wallet.legacyTonAccount?.publicKey
-            chains = wallet.chainAccounts
-        }
+    /// These identities follow the actual KeystoreTagV2 namespace. Metadata, network
+    /// aliases and unrelated inventory edits cannot hide a still-referenced signer.
+    private enum AccountIdentity: Hashable {
+        case substrate(String), ethereum(String), ton(String), chain(String, Data)
     }
 
-    private struct PublicationKey: Hashable { let domain: Domain; let identity: WalletIdentity }
+    private struct PublicationKey: Hashable { let domain: Domain; let identity: AccountIdentity }
     private struct Publication {
         weak var store: AnyObject?
         let requiredTags: Set<String>
@@ -90,7 +81,7 @@ final class ImportKeychainTransaction: KeystoreProtocol {
     private var touched: Set<Tag> = []
     private var written: Set<Tag> = []
     private var state = State.pending
-    private var inheritedRequirements: Set<String> = []
+    private var inheritedRequirements: [AccountIdentity: Set<String>] = [:]
 
     init(keystore: KeystoreProtocol) {
         self.keystore = keystore
@@ -157,13 +148,15 @@ final class ImportKeychainTransaction: KeystoreProtocol {
     func acquireDependencies(of wallet: MetaAccountModel) throws {
         Self.lock.lock(); defer { Self.lock.unlock() }
         guard state == .pending else { throw KeystoreError.unexpectedFail }
-        let key = PublicationKey(domain: domain, identity: WalletIdentity(wallet))
-        if let publication = Self.publications[key],
-           domain == .system || publication.store === keystore {
-            for name in publication.requiredTags {
-                guard try value(for: name) != nil else { throw KeystoreError.noKeyFound }
+        for identity in Self.secretTagGroups(for: wallet).keys {
+            let key = PublicationKey(domain: domain, identity: identity)
+            if let publication = Self.publications[key],
+               domain == .system || publication.store === keystore {
+                for name in publication.requiredTags {
+                    guard try value(for: name) != nil else { throw KeystoreError.noKeyFound }
+                }
+                inheritedRequirements[identity] = publication.requiredTags
             }
-            inheritedRequirements = publication.requiredTags
         }
         for name in Self.secretTags(for: wallet) {
             let tag = Tag(domain: domain, name: name)
@@ -183,32 +176,64 @@ final class ImportKeychainTransaction: KeystoreProtocol {
         // Its temporary read lease must not turn unrelated keys into orphaned durable data.
         try rollback(discarded)
         touched.subtract(discarded)
-        let identity = WalletIdentity(wallet)
-        let addsIdentity = previous.map { WalletIdentity($0) != identity } ?? true
-        let required = inheritedRequirements.intersection(allowed)
-            .union(addsIdentity ? Set(touched.map(\.name)).intersection(allowed) : [])
-        guard !required.isEmpty else { return }
-        Self.publications[PublicationKey(domain: domain, identity: identity)] = Publication(
-            store: keystore, requiredTags: required
-        )
+        let previousIdentities = Set(previous.map { Self.secretTagGroups(for: $0).keys.map { $0 } } ?? [])
+        for (identity, tags) in Self.secretTagGroups(for: wallet) {
+            let inherited = inheritedRequirements[identity] ?? []
+            let newlyIssued = previousIdentities.contains(identity) ? Set<String>() : Set(touched.map(\.name))
+            let required = inherited.union(newlyIssued).intersection(tags)
+            guard !required.isEmpty else { continue }
+            Self.publications[PublicationKey(domain: domain, identity: identity)] = Publication(
+                store: keystore, requiredTags: required
+            )
+        }
         // Drop expired injected-store records without retaining test/application stores.
         Self.publications = Self.publications.filter { $0.key.domain == .system || $0.value.store != nil }
     }
 
     private static func secretTags(for wallet: MetaAccountModel) -> Set<String> {
-        let accountIds: [Data?] = [nil] + wallet.chainAccounts.map { Optional($0.accountId) }
-        var tags = Set(accountIds.flatMap { accountId in
-            [KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId, accountId: accountId),
-             KeystoreTagV2.ethereumSecretKeyTagForMetaId(wallet.metaId, accountId: accountId),
-             KeystoreTagV2.tonSecretKeyTagForMetaId(wallet.metaId, accountId: accountId),
-             KeystoreTagV2.entropyTagForMetaId(wallet.metaId, accountId: accountId),
-             KeystoreTagV2.substrateDerivationTagForMetaId(wallet.metaId, accountId: accountId),
-             KeystoreTagV2.ethereumDerivationTagForMetaId(wallet.metaId, accountId: accountId),
-             KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId, accountId: accountId),
-             KeystoreTagV2.ethereumSeedTagForMetaId(wallet.metaId, accountId: accountId)]
-        })
-        tags.insert(KeystoreTagV2.universalWalletSecretSourceTagForMetaId(wallet.metaId))
-        return tags
+        Set(secretTagGroups(for: wallet).values.flatMap { $0 })
+    }
+
+    private static func secretTagGroups(for wallet: MetaAccountModel) -> [AccountIdentity: Set<String>] {
+        let metaId = wallet.metaId
+        let entropy = KeystoreTagV2.entropyTagForMetaId(metaId)
+        let rootSeed = KeystoreTagV2.substrateSeedTagForMetaId(metaId)
+        let bridge = KeystoreTagV2.universalWalletSecretSourceTagForMetaId(metaId)
+        var groups: [AccountIdentity: Set<String>] = [:]
+        if wallet.substratePublicKey != nil || wallet.substrateAccountId != nil {
+            groups[.substrate(metaId)] = [entropy, rootSeed, bridge,
+                                          KeystoreTagV2.substrateSecretKeyTagForMetaId(metaId),
+                                          KeystoreTagV2.substrateDerivationTagForMetaId(metaId)]
+        }
+        if wallet.ethereumPublicKey != nil || wallet.ethereumAddress != nil {
+            groups[.ethereum(metaId)] = [entropy,
+                                         KeystoreTagV2.ethereumSecretKeyTagForMetaId(metaId),
+                                         KeystoreTagV2.ethereumDerivationTagForMetaId(metaId),
+                                         KeystoreTagV2.ethereumSeedTagForMetaId(metaId)]
+        }
+        if wallet.legacyTonAccount != nil {
+            groups[.ton(metaId)] = [entropy, KeystoreTagV2.tonSecretKeyTagForMetaId(metaId)]
+        }
+        for account in wallet.chainAccounts {
+            let accountId = account.accountId
+            var tags: Set<String> = [
+                KeystoreTagV2.substrateSecretKeyTagForMetaId(metaId, accountId: accountId),
+                KeystoreTagV2.ethereumSecretKeyTagForMetaId(metaId, accountId: accountId),
+                KeystoreTagV2.tonSecretKeyTagForMetaId(metaId, accountId: accountId),
+                KeystoreTagV2.entropyTagForMetaId(metaId, accountId: accountId),
+                KeystoreTagV2.substrateDerivationTagForMetaId(metaId, accountId: accountId),
+                KeystoreTagV2.ethereumDerivationTagForMetaId(metaId, accountId: accountId),
+                KeystoreTagV2.substrateSeedTagForMetaId(metaId, accountId: accountId),
+                KeystoreTagV2.ethereumSeedTagForMetaId(metaId, accountId: accountId)
+            ]
+            if UniversalWalletRegistry.bitcoinNetwork(for: account.chainId) != nil ||
+                UniversalWalletChainAccountSupport.chainId(account.chainId, matches: UniversalWalletRegistry.solanaMainnet.chainId) ||
+                UniversalWalletChainAccountSupport.chainId(account.chainId, matches: UniversalWalletRegistry.taira.chainId) {
+                tags.formUnion([entropy, rootSeed, bridge])
+            }
+            groups[.chain(metaId, accountId), default: []].formUnion(tags)
+        }
+        return groups
     }
 
     func addKey(_ key: Data, with identifier: String) throws {

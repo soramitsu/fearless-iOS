@@ -484,9 +484,11 @@ class AccountImportTests: XCTestCase {
             let operation = MetaAccountOperationFactory(keystore: keychain)
                 .newMetaAccountOperation(request: request, isBackuped: true)
             operation.start()
-            return try operation.extractResultData(
-                throwing: BaseOperationError.parentOperationCancelled
-            )
+            let wallet = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+            let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+            try AccountCreationHelper.selectMetaAccount(wallet, settings: settings,
+                importOperation: operation as? PersistenceBoundKeychainOperation)
+            return wallet
         }
 
         let firstKeychain = InMemoryKeychain()
@@ -3549,5 +3551,54 @@ extension AccountImportTests {
         next.start()
         XCTAssertThrowsError(try next.extractResultData(throwing: BaseOperationError.parentOperationCancelled))
         XCTAssertEqual(keys.snapshot, before)
+    }
+}
+
+extension AccountImportTests {
+    @MainActor func testGenericConfirmationRejectsDuplicateUntilWalletAcknowledgement() async throws {
+        try await genericDuplicateConfirmation(.confirmation)
+    }
+    @MainActor func testGenericAddConfirmationRejectsDuplicateUntilWalletAcknowledgement() async throws {
+        try await genericDuplicateConfirmation(.addConfirmation)
+    }
+    @MainActor func testGenericCloudCreateRejectsDuplicateUntilWalletAcknowledgement() async throws {
+        try await genericDuplicateConfirmation(.cloudCreate)
+    }
+    @MainActor private func genericDuplicateConfirmation(_ caller: GenericCaller) async throws {
+        let keys = GenericImportFaultKeychain()
+        let original = try genericOriginalWallet(keys)
+        let storage = UserDataStorageTestFacade()
+        let queue = OperationQueue()
+        let settings = SelectedWalletSettings(storageFacade: storage, operationQueue: queue)
+        try AccountCreationHelper.selectMetaAccount(original, settings: settings)
+        queue.isSuspended = true
+        defer { queue.isSuspended = false }
+        let events = MockEventCenterProtocol()
+        stub(events) { stub in when(stub.notify(with: any())).thenDoNothing() }
+        var callbacks = 0
+        let output = GenericImportCallbackRecorder { _ in callbacks += 1 }
+        let owner = try genericCaller(caller, keys: keys, storage: storage, settings: settings,
+            manager: OperationManager(), events: events, output: output)
+        let first = try genericImportOperation(.mnemonic, keys: keys)
+        let second = try genericImportOperation(.seed, keys: keys)
+        genericIssue(first, to: owner)
+        await tonWait { settings.value?.metaId != original.metaId && queue.operationCount > 0 }
+        let pendingKeys = keys.snapshot
+        genericIssue(second, to: owner)
+        XCTAssertFalse(second.isExecuting)
+        XCTAssertFalse(second.isFinished)
+        XCTAssertEqual(keys.snapshot, pendingKeys)
+        XCTAssertEqual(callbacks, 0)
+        queue.isSuspended = false
+        await tonWait { callbacks == 1 }
+        XCTAssertEqual(callbacks, 1)
+        XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: storage).count, 2)
+        try (first as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+        XCTAssertEqual(keys.snapshot, pendingKeys)
+        genericIssue(second, to: owner)
+        await tonWait { callbacks == 2 }
+        XCTAssertEqual(callbacks, 2)
+        XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: storage).count, 3)
+        withExtendedLifetime((owner, output)) {}
     }
 }
