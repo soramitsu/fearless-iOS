@@ -759,9 +759,12 @@ final class WalletSendConfirmPresenter {
                 locale: selectedLocale,
                 signature
             ),
-            actions: [solanaCopyAction(signature, localizedTitle: unavailableIdentity
-                ? R.string.localizable.walletTransactionDetailCopyId(preferredLanguages: selectedLocale.rLanguages)
-                : nil)],
+            actions: [solanaCopyAction(
+                signature,
+                localizedTitle: unavailableIdentity
+                    ? R.string.localizable.walletTransactionDetailCopyId(preferredLanguages: selectedLocale.rLanguages)
+                    : nil
+            )],
             closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
             dismissCompletion: { [weak self] in
                 self?.requoteBitcoinTransfer()

@@ -785,7 +785,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         // The balance the wallet shows comes from the same node, not from the SORA indexer.
         let shown = try await SolanaRpcBalanceSync(rpcClient: context.client).balances(
             wallet: context.address,
-            network: UniversalWalletRegistry.solanaMainnet
+            network: try validator.capturedNetwork()
         )
         XCTAssertEqual(shown.nativeBalance.amount, String(senderAfter))
         XCTAssertNil(context.store.pending(for: context.scope))
@@ -851,7 +851,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         // The app sees the holding through its own JSON-RPC balance reader.
         let shown = try await SolanaRpcBalanceSync(rpcClient: context.client).balances(
             wallet: context.address,
-            network: UniversalWalletRegistry.solanaMainnet
+            network: try validator.capturedNetwork()
         )
         XCTAssertEqual(shown.tokenBalances.map(\.tokenAccountId), [source])
 
@@ -1011,7 +1011,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
 
         let shown = try await SolanaRpcBalanceSync(rpcClient: context.client).balances(
             wallet: context.address,
-            network: UniversalWalletRegistry.solanaMainnet
+            network: try validator.capturedNetwork()
         )
 
         XCTAssertTrue(shown.tokenBalances.contains { $0.tokenAccountId == source })
@@ -1035,7 +1035,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         try await validator.waitUntilConfirmed(signature)
         let shown = try await SolanaRpcBalanceSync(rpcClient: context.client).balances(
             wallet: context.address,
-            network: UniversalWalletRegistry.solanaMainnet
+            network: try validator.capturedNetwork()
         )
 
         let received = try await validator.balance(of: recipient)
@@ -1078,8 +1078,9 @@ final class SolanaLocalChainE2ETests: XCTestCase {
             )
         ])
         let chain = Self.chain(nodes: nodes, extraAssets: extraAssets)
-        let endpoints = SolanaRpcEndpoints.endpoints(for: chain, network: UniversalWalletRegistry.solanaMainnet, providerURL: nil)
         let definition = try validator.capturedNetwork()
+        let endpoints = SolanaRpcEndpoints.endpoints(for: chain, network: definition, providerURL: nil)
+        XCTAssertTrue(endpoints.allSatisfy { URL(string: $0)?.host == "127.0.0.1" }, "Private fixture cannot use public endpoints")
         let client = try SolanaFailoverRpcClient(endpoints: endpoints, health: UniversalWalletEndpointHealth(),
                                                 expectedGenesisHash: definition.genesisHash)
         let suite = "SolanaLocalChainE2ETests.\(UUID().uuidString)"
