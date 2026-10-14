@@ -785,6 +785,168 @@ final class AccountConfirmPresentationTests: XCTestCase {
         }
     }
 
+    func testOrdinaryFactoryHeadingIsCompleteAcrossLocalesAndTextSizes() async throws {
+        for language in languages {
+            for category in categories {
+                let fixture = try ordinaryTextFixture(language: language, creating: true)
+                let window = try show(fixture.controller, category: category)
+                defer { close(window) }
+                await settle(window)
+                let heading = try XCTUnwrap(descendants(window).compactMap { $0 as? UILabel }
+                    .first { $0.text == fixture.controller.title && self.isVisible($0) })
+                let expected: UIFont = FWAppearance.accountConfirmRestyled
+                    ? .fw(.titleL, locale: Locale(identifier: language), compatibleWith: heading.traitCollection)
+                    : .legacySora(size: 18, weight: .bold, textStyle: .title3, compatibleWith: heading.traitCollection)
+                XCTAssertEqual(heading.font, expected, "Actual displayed heading must follow its current traits")
+                assertCompleteLabel(heading)
+                try await assertLabelSlicesReachable(heading, controller: fixture.controller, window: window,
+                                                    name: "ordinary-heading-\(language)-\(category.rawValue)")
+                XCTAssertNil(fixture.settings.value)
+            }
+        }
+    }
+
+    func testOrdinaryFactoryInstructionScalesAndRemainsFullyReachable() async throws {
+        for language in languages {
+            for category in categories {
+                let fixture = try ordinaryTextFixture(language: language, creating: false)
+                let window = try show(fixture.controller, category: category)
+                defer { close(window) }
+                await settle(window)
+                let expectedText = R.string.localizable.accountConfirmationDetails(preferredLanguages: [language])
+                let instruction = try XCTUnwrap(descendants(fixture.controller.view).compactMap { $0 as? UILabel }
+                    .first { $0.text == expectedText })
+                let expected: UIFont = FWAppearance.accountConfirmRestyled
+                    ? .fw(.bodyL, locale: Locale(identifier: language), compatibleWith: instruction.traitCollection)
+                    : .legacySora(size: 16, weight: .regular, textStyle: .body, compatibleWith: instruction.traitCollection)
+                XCTAssertEqual(instruction.font, expected, "Actual instruction must respect the requested text size")
+                XCTAssertEqual(instruction.numberOfLines, 0)
+                assertCompleteLabel(instruction)
+                try await assertLabelSlicesReachable(instruction, controller: fixture.controller, window: window,
+                                                    name: "ordinary-instruction-\(language)-\(category.rawValue)")
+                XCTAssertNil(fixture.settings.value)
+            }
+        }
+    }
+
+    func testValidPhrasePendingAndSelectedWordsRemainFullyReachableAtLargestText() async throws {
+        for creating in [true, false] {
+            let fixture = try ordinaryTextFixture(language: "en", creating: creating)
+            let controller = fixture.controller
+            let window = try show(controller, category: .accessibilityExtraExtraExtraLarge)
+            defer { close(window) }
+            window.traitCollection.performAsCurrent {
+                controller.didReceive(words: fixture.words, afterConfirmationFail: false)
+            }
+            await settle(window)
+            let choices = wordButtons(controller)
+            assertWordLayout(choices)
+            XCTAssertEqual(choices.compactMap { $0.imageWithTitleView?.title }, fixture.words)
+            let scroll = try scrollView(controller)
+            for (index, choice) in choices.enumerated() {
+                try await assertChoiceReadable(choice, controller: controller, window: window,
+                                               name: "valid-phrase-\(creating)-pending-\(index)")
+                await activate(choice, in: window, scroll: scroll, dispatchWithDisplayedTraits: true)
+            }
+            for (index, choice) in choices.enumerated() {
+                try await assertChoiceReadable(choice, controller: controller, window: window,
+                                               name: "valid-phrase-\(creating)-selected-\(index)")
+            }
+            let next = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? TriangularedButton }
+                .first { $0.imageWithTitleView?.title == controller.nextButtonTitle.value(for: Locale(identifier: "en")) })
+            XCTAssertTrue(next.isEnabled)
+            await activate(next, in: window, scroll: nil, dispatchWithDisplayedTraits: true)
+            XCTAssertEqual(fixture.presenter.confirmed, [fixture.words])
+            fixture.presenter.resetWords = fixture.words
+            let reset = try XCTUnwrap(controller.navigationItem.rightBarButtonItem?.customView as? UIButton)
+            await activate(reset, in: window, scroll: nil, dispatchWithDisplayedTraits: true)
+            XCTAssertEqual(fixture.presenter.resets, 1)
+            XCTAssertFalse(next.isEnabled)
+            XCTAssertFalse(wordButtons(controller).contains { choices.contains($0) })
+            XCTAssertNil(fixture.settings.value)
+        }
+    }
+
+    private func ordinaryTextFixture(language: String, creating: Bool) throws -> (
+        controller: AccountConfirmViewController, words: [String], presenter: Presenter, settings: SelectedWalletSettings
+    ) {
+        let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+        let controller: AccountConfirmViewController
+        let words: [String]
+        if creating {
+            let mnemonic = try IRMnemonicCreator().mnemonic(
+                fromList: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+            )
+            let request = MetaAccountImportMnemonicRequest(
+                mnemonic: mnemonic, username: "Public heading fixture", substrateDerivationPath: "",
+                ethereumDerivationPath: DerivationPathConstants.defaultEthereum,
+                cryptoType: .sr25519, defaultChainId: nil
+            )
+            controller = try XCTUnwrap(AccountConfirmViewFactory.createViewForOnboarding(flow: .wallet(request))?.controller as? AccountConfirmViewController)
+            words = mnemonic.allWords()
+        } else {
+            let mnemonic = LegacyTonMnemonic(phrase: historicalCanonicalTonPhrase)
+            controller = try XCTUnwrap(ExportMnemonicConfirmViewFactory.createViewForMnemonic(
+                mnemonic, wallet: tonConfirmationWallet(try LegacyNativeTonFixture.account()), backupProof: nil, settings: settings
+            )?.controller as? AccountConfirmViewController)
+            words = mnemonic.allWords()
+        }
+        let presenter = Presenter()
+        controller.presenter = presenter
+        controller.localizationManager = try XCTUnwrap(LocalizationManager(localization: language))
+        return (controller, words, presenter, settings)
+    }
+
+    private func assertCompleteLabel(_ label: UILabel, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(label.adjustsFontSizeToFitWidth, file: file, line: line)
+        let fitting = label.sizeThatFits(CGSize(
+            width: label.numberOfLines == 1 ? .greatestFiniteMagnitude : label.bounds.width,
+            height: .greatestFiniteMagnitude
+        ))
+        XCTAssertLessThanOrEqual(fitting.width, label.bounds.width + 0.5, "Full text must not be ellipsized", file: file, line: line)
+        XCTAssertLessThanOrEqual(fitting.height, label.bounds.height + 0.5, file: file, line: line)
+    }
+
+    private func assertLabelSlicesReachable(
+        _ label: UILabel, controller: UIViewController, window: UIWindow, name: String
+    ) async throws {
+        let scroll = try scrollView(controller)
+        let isScrolling = label.isDescendant(of: scroll)
+        let viewport = isScrolling ? scroll.convert(scroll.bounds, to: window).intersection(window.bounds) : window.bounds
+        let height = min(label.font.lineHeight, viewport.height / 2)
+        XCTAssertGreaterThan(height, 0)
+        guard height > 0 else { return }
+        var y: CGFloat = 0
+        var index = 0
+        while y < label.bounds.height {
+            let slice = CGRect(x: 0, y: y, width: label.bounds.width, height: min(height, label.bounds.height - y))
+            if isScrolling { scroll.scrollRectToVisible(label.convert(slice, to: scroll), animated: false) }
+            await settle(window)
+            let frame = label.convert(slice, to: window)
+            XCTAssertGreaterThanOrEqual(frame.minX, viewport.minX - 0.5)
+            XCTAssertLessThanOrEqual(frame.maxX, viewport.maxX + 0.5)
+            XCTAssertGreaterThanOrEqual(frame.minY, viewport.minY - 0.5)
+            XCTAssertLessThanOrEqual(frame.maxY, viewport.maxY + 0.5)
+            capture(window, name: name + "-slice-\(index)-restyled-\(FWAppearance.accountConfirmRestyled)")
+            y += height
+            index += 1
+        }
+    }
+
+    private func assertChoiceReadable(
+        _ choice: RoundedButton, controller: UIViewController, window: UIWindow, name: String
+    ) async throws {
+        assertWordLayout([choice])
+        for label in descendants(choice).compactMap({ $0 as? UILabel }).filter({ isVisible($0) }) {
+            assertCompleteLabel(label)
+            try await assertLabelSlicesReachable(label, controller: controller, window: window, name: name)
+        }
+        await reveal(choice, in: window, scroll: try scrollView(controller))
+        let frame = choice.convert(choice.bounds, to: window)
+        let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+        XCTAssertTrue(hit === choice || hit?.isDescendant(of: choice) == true)
+    }
+
     func testOrdinaryFactoryFootersFitAtNormalTextInEveryLocale() async throws {
         try await assertOrdinaryFactoryFooters(category: .large)
     }
