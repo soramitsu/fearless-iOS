@@ -11,6 +11,21 @@ import class SSFModels.ChainModel
 
 private let nativeTonRecoveryFixture = "cluster notice abandon frost gospel boring element situate click mix vague replace imitate garment useful crater resource dose tenant theme foam ancient phrase slight"
 
+// Public IC07 observations from the exact released 4.0.4 factory, not current derivation.
+// Frozen origin: ios-historical-ton-v1/writer-documents-v1-27-0/historical-state.json.
+private let historicalTypedTonRecoveryCases: [(name: String, phrase: String, publicKey: String)] = [
+    ("GW-T2a", nativeTonRecoveryFixture.replacingOccurrences(of: "abandon frost", with: "abandon  frost"),
+     "2d4279cae4f717c80f4b56f4d67b6c189d5fcd260a2a75673c8014fd41da2ea3"),
+    ("GW-T2b", nativeTonRecoveryFixture + " ",
+     "f14148c55ccec237ef9d9f23b42e7e76faf019814c5001326433c7e64c09abcb"),
+    ("GW-T2c", " " + nativeTonRecoveryFixture,
+     "b9588e31c14c27cb4826927f2b8a0a0037823e7c619391bfc1435aa5d73930c7"),
+    ("GW-T2e", nativeTonRecoveryFixture.replacingOccurrences(of: "replace imitate", with: "replace\nimitate"),
+     "b16e6d3125e0112bd863148b12cf978beb31d6a54bb21998fea1a0d6cf8eebef"),
+    ("GW-T2f", nativeTonRecoveryFixture.replacingOccurrences(of: "abandon frost", with: "abandon  frost")
+        .replacingOccurrences(of: "click mix", with: "click  mix") + " ",
+     "3a549170be054e76b1dec7ec3f8e64724f1946d9681eeb8038176a9744598c1f")]
+
 class AccountImportTests: XCTestCase {
     private func nativeTonRecoveryOperation(_ keychain: KeystoreProtocol) throws -> BaseOperation<MetaAccountModel> {
         MetaAccountOperationFactory(keystore: keychain).newMetaAccountOperation(
@@ -21,6 +36,39 @@ class AccountImportTests: XCTestCase {
                 cryptoType: .sr25519, defaultChainId: nil
             ), isBackuped: true
         )
+    }
+
+    func testAmbiguousNativeTonImportCannotSilentlySelectAnotherHistoricalIdentity() throws {
+        for item in historicalTypedTonRecoveryCases {
+            let keychain = NativeTonRecoveryTestKeychain()
+            keychain.values["older-wallet-secret"] = Data([9, 8, 7])
+            let operation = LegacyTonAccountImportOperation(
+                keystore: keychain, phrase: item.phrase, username: item.name, isBackuped: true
+            )
+            operation.start()
+            if case let .success(wallet)? = operation.result {
+                let actual = wallet.legacyTonAccount?.publicKey.toHex(includePrefix: false) ?? "missing"
+                XCTFail("\(item.name) silently imported \(actual); original \(item.publicKey) requires explicit choice")
+            }
+            XCTAssertEqual(Set(keychain.values.keys), ["older-wallet-secret"], "No writes before candidate selection")
+            try operation.rollbackKeychainChanges()
+            XCTAssertEqual(keychain.values, ["older-wallet-secret": Data([9, 8, 7])])
+        }
+    }
+
+    func testNativeTonInputPreservesTypedBytesBeforeCandidateSelection() {
+        for item in historicalTypedTonRecoveryCases {
+            let presenter = AccountImportPresenter(
+                wireframe: MockAccountImportWireframeProtocol(), interactor: MockAccountImportInteractorInputProtocol(),
+                flow: .wallet(step: .substrate)
+            )
+            presenter.didReceiveAccountImport(metadata: MetaAccountImportMetadata(
+                availableSources: AccountImportSource.allCases, defaultSource: .legacyTonMnemonic,
+                availableCryptoTypes: CryptoType.allCases, defaultCryptoType: .sr25519
+            ))
+            presenter.sourceViewModel?.inputHandler.changeValue(to: item.phrase)
+            XCTAssertEqual(presenter.sourceViewModel?.inputHandler.normalizedValue, item.phrase, item.name)
+        }
     }
 
     func testNativeTonRecoveryKeepsExactIdentityPhraseAndIndependentLegacySecrets() throws {
