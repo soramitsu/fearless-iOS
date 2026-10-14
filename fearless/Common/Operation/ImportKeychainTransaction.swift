@@ -351,4 +351,3 @@ final class PersistenceBoundImportOperation: BaseOperation<MetaAccountModel>, Pe
         try transaction.rollback()
     }
 }
-
