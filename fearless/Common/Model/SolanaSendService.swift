@@ -761,6 +761,8 @@ final class SolanaTransactionBroadcaster {
         options: SolanaBroadcastOptions,
         rpcURL: String?
     ) async throws -> SolanaTransferOutcome {
+        // Direct callers must preserve inconsistent existing data just like service recovery.
+        if case .unreadable = recoveryState(for: scope) { return .recoveryRecordUnreadable }
         guard let genesisHash = rpcClient.expectedGenesisHash else { throw SolanaRpcClientError.unboundCluster }
         let record = SolanaPendingBroadcast(
             walletId: scope.walletId,
