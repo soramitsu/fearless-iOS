@@ -27,9 +27,7 @@ private struct HistoricalKeychainSnapshot: Decodable {
     let keychain: [Secret]
 }
 
-/// T2: reads a store and real simulator Keychain written by the pinned 4.0.4 app
-/// subset before this app is installed. The writer never links current crypto.
-/// The dedicated runner requires all six tests to execute, with zero skips.
+/// T2 replay over the pinned historical writer’s store and real simulator Keychain.
 final class KeychainContinuityTests: XCTestCase {
     private var snapshot: HistoricalKeychainSnapshot!
     private var originalStore: URL!
@@ -102,7 +100,6 @@ final class KeychainContinuityTests: XCTestCase {
             XCTAssertEqual(wallet.substrateAccountId, try bytes(old.substrateAccountId))
             XCTAssertEqual(wallet.ethereumPublicKey, try old.ethereumPublicKey.map(bytes))
             XCTAssertEqual(wallet.ethereumAddress, try old.ethereumAddress.map(bytes))
-            // Accepted historical-source golden catalog; no RC-computed expected address.
             let golden: [String: [String]] = [
                 "GW-M1": [
                     "13KVd4f2a4S5pLp4gTTFezyXdPWx27vQ9vS6xBXJ9yWVd7xo",
@@ -255,7 +252,6 @@ final class KeychainContinuityTests: XCTestCase {
         XCTAssertEqual(auth.state, .completed)
         XCTAssertEqual(SettingsManager.shared.biometryEnabled, true)
         try assertSecretsUnchanged()
-        // Real biometric system authentication remains a separate device gate.
     }
 }
 
