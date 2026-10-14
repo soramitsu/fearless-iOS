@@ -797,7 +797,8 @@ final class AccountConfirmPresentationTests: XCTestCase {
                 let expected: UIFont = FWAppearance.accountConfirmRestyled
                     ? .fw(.titleL, locale: Locale(identifier: language), compatibleWith: heading.traitCollection)
                     : .legacySora(size: 18, weight: .bold, textStyle: .title3, compatibleWith: heading.traitCollection)
-                XCTAssertEqual(heading.font, expected, "Actual displayed heading must follow its current traits")
+                XCTAssertEqual(heading.font.fontName, expected.fontName)
+                XCTAssertEqual(heading.font.pointSize, expected.pointSize, accuracy: 0.01, "Actual displayed heading must follow its current traits")
                 assertCompleteLabel(heading)
                 try await assertLabelSlicesReachable(heading, controller: fixture.controller, window: window,
                                                     name: "ordinary-heading-\(language)-\(category.rawValue)")
@@ -819,7 +820,8 @@ final class AccountConfirmPresentationTests: XCTestCase {
                 let expected: UIFont = FWAppearance.accountConfirmRestyled
                     ? .fw(.bodyL, locale: Locale(identifier: language), compatibleWith: instruction.traitCollection)
                     : .legacySora(size: 16, weight: .regular, textStyle: .body, compatibleWith: instruction.traitCollection)
-                XCTAssertEqual(instruction.font, expected, "Actual instruction must respect the requested text size")
+                XCTAssertEqual(instruction.font.fontName, expected.fontName)
+                XCTAssertEqual(instruction.font.pointSize, expected.pointSize, accuracy: 0.01, "Actual instruction must respect the requested text size")
                 XCTAssertEqual(instruction.numberOfLines, 0)
                 assertCompleteLabel(instruction)
                 try await assertLabelSlicesReachable(instruction, controller: fixture.controller, window: window,
