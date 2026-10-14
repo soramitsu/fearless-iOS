@@ -1923,6 +1923,7 @@ extension AccountImportTests {
                 }
                 await tonWait { owner.presentedViewController?.viewIfLoaded?.window != nil && owner.presentedViewController?.transitionCoordinator == nil }
                 let sheet = try XCTUnwrap(owner.presentedViewController as? SheetAletViewController)
+                try tonCapture(window, "instructions-\(language)-AX5-\(normalized)")
                 XCTAssertTrue(received.isEmpty, "No import before the user chooses")
                 XCTAssertTrue(coordinator.isPending)
                 let identifier = normalized ? "ton-import-normalized" : "ton-import-as-typed"
@@ -1936,7 +1937,7 @@ extension AccountImportTests {
                 let expectedPhrase = normalized ? nativeTonRecoveryFixture : old.phrase
                 let expectedPublicKey = normalized ? "34eb4b67d64f74d989ce2bc2e3dfddb7ed4cb0eec92f29fbecd05b1eabab0254" : old.publicKey
                 XCTAssertEqual(mnemonic.toString(), expectedPhrase)
-                XCTAssertEqual(mnemonic.importPublicKey, try Data(hexString: expectedPublicKey))
+                XCTAssertEqual(mnemonic.importPublicKey, try XCTUnwrap(Data(hexString: "0x" + expectedPublicKey)))
                 let keychain = NativeTonRecoveryTestKeychain()
                 keychain.values["previous-wallet"] = Data([7, 9])
                 let operation = MetaAccountOperationFactory(keystore: keychain).newMetaAccountOperation(request: MetaAccountImportMnemonicRequest(
@@ -1945,7 +1946,7 @@ extension AccountImportTests {
                 ), isBackuped: true)
                 operation.start()
                 let wallet = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
-                XCTAssertEqual(wallet.legacyTonAccount?.publicKey, try Data(hexString: expectedPublicKey))
+                XCTAssertEqual(wallet.legacyTonAccount?.publicKey, try XCTUnwrap(Data(hexString: "0x" + expectedPublicKey)))
                 XCTAssertEqual(try keychain.fetchKey(for: KeystoreTagV2.entropyTagForMetaId(wallet.metaId)), Data(expectedPhrase.utf8))
                 try (operation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
                 XCTAssertEqual(keychain.values, ["previous-wallet": Data([7, 9])])
@@ -2034,7 +2035,10 @@ extension AccountImportTests {
         presenter.usernameViewModel?.inputHandler.changeValue(to: "Abandoned")
         presenter.proceed()
         XCTAssertTrue(coordinator.isPending)
+        await tonWait { controller.view.window != nil && controller.transitionCoordinator == nil }
+        try? await Task.sleep(nanoseconds: 100_000_000)
         navigation.popViewController(animated: false)
+        await tonWait { !coordinator.isPending }
         XCTAssertFalse(coordinator.isPending)
         XCTAssertTrue(operation.isCancelled)
         try XCTUnwrap(reply)(.success(LegacyTonMnemonic.importCandidates(historicalTypedTonRecoveryCases[0].phrase)))
