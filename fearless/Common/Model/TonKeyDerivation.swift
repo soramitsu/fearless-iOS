@@ -1,8 +1,8 @@
+import CryptoKit
 import Foundation
 import IrohaCrypto
-import TonSwift
-import CryptoKit
 import SoraKeystore
+import TonSwift
 
 struct TonDerivedAccount: Equatable {
     let derivationPath: String
@@ -94,7 +94,7 @@ struct LegacyTonAccount: Equatable, Codable {
         guard contractVersion == "v4R2", publicKey.count == 32,
               let address = try? JSONDecoder().decode(TonSwift.Address.self, from: serializedAddress),
               address.workchain == 0, address.hash.count == 32,
-              address.hash == (try TonAddressCodec.v4R2AccountHash(publicKey: publicKey))
+              try address.hash == (TonAddressCodec.v4R2AccountHash(publicKey: publicKey))
         else { throw TonSendServiceError.invalidAccount }
         self.serializedAddress = serializedAddress
         self.publicKey = publicKey
@@ -129,10 +129,10 @@ struct LegacyTonAccount: Equatable, Codable {
         guard let phrase = String(data: storedPhrase, encoding: .utf8) else {
             throw TonSendServiceError.invalidAccount
         }
+        // Historical native TON imports derived from the exact split, including
+        // empty or newline-containing entries. Ownership is proved by the stored
+        // public identity below; applying new-import word rules loses valid backups.
         let words = phrase.components(separatedBy: " ")
-        guard !words.isEmpty, words.allSatisfy({ TonSwift.Mnemonic.words.contains($0.lowercased()) }) else {
-            throw TonSendServiceError.invalidAccount
-        }
         let keypair = try TonSwift.Mnemonic.mnemonicToPrivateKey(mnemonicArray: words)
         _ = try validatedPrivateKey(keypair.privateKey.data)
         return LegacyTonMnemonic(phrase: phrase)
@@ -153,10 +153,27 @@ struct LegacyTonAccount: Equatable, Codable {
 /// The released TON entropy tag stores the phrase itself, not BIP39 entropy.
 final class LegacyTonMnemonic: NSObject, IRMnemonicProtocol {
     private let phrase: String
-    init(phrase: String) { self.phrase = phrase }
-    func entropy() -> Data { Data(phrase.utf8) }
-    func word(at index: UInt) -> String { allWords()[Int(index)] }
-    func numberOfWords() -> UInt { UInt(allWords().count) }
-    func allWords() -> [String] { phrase.components(separatedBy: " ") }
-    func toString() -> String { phrase }
+    init(phrase: String) {
+        self.phrase = phrase
+    }
+
+    func entropy() -> Data {
+        Data(phrase.utf8)
+    }
+
+    func word(at index: UInt) -> String {
+        allWords()[Int(index)]
+    }
+
+    func numberOfWords() -> UInt {
+        UInt(allWords().count)
+    }
+
+    func allWords() -> [String] {
+        phrase.components(separatedBy: " ")
+    }
+
+    func toString() -> String {
+        phrase
+    }
 }
