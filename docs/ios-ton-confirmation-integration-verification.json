@@ -1,0 +1,28 @@
+{
+  "candidateSha256": "9f0424525f6e27a0d4b0bc41440ae02e3ab5eac48eb711dccec66a72d135c1be",
+  "reviewSha256": "bebf05c4b0883c1fb139ec76962bc2e46f3c4e5051c76b3cf821eb0b2890ac46",
+  "sourceCommit": "6131b95c982a67d69f4143dd72f6b82791ca2294",
+  "integrationCommit": "6be4c1fb812cbd9fc5ec1392a2000de2acce0b1a",
+  "changedFilesExact": 14,
+  "nonDocumentSourceFilesExact": 4534,
+  "nonDocumentTreeDifference": [],
+  "remainingDocumentDifferences": [
+    "docs/historical-chain-independent-review.json",
+    "docs/historical-curves-independent-review.json",
+    "docs/historical-json-independent-review.json",
+    "docs/historical-keychain-independent-review.json",
+    "docs/historical-seeds-independent-review.json",
+    "docs/historical-ton-independent-review.json",
+    "docs/ios-contrast-contract-independent-review.json",
+    "docs/ios-contrast-contract-integration-verification.json",
+    "docs/ios-generic-import-atomicity-independent-review.json",
+    "docs/ios-generic-import-atomicity-integration-verification.json",
+    "docs/ios-import-persistence-independent-review.json",
+    "docs/ios-raw-colour-independent-review.json",
+    "docs/ios-raw-colour-integration-verification.json",
+    "docs/ios-ton-confirmation-validation.json",
+    "docs/ios-ton-exact-export-independent-review.json",
+    "docs/ios-ton-recovery-independent-review.json"
+  ],
+  "scope": "Source-exact integration of independently qualified checkpoint; no repeat build/test or broader runtime/release claim."
+}

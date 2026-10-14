@@ -1,0 +1,203 @@
+{
+  "status": "Accepted bounded exact-token confirmation and irregular legacy footer checkpoint; no overall production-readiness claim",
+  "candidateSha256": "9f0424525f6e27a0d4b0bc41440ae02e3ab5eac48eb711dccec66a72d135c1be",
+  "sourceCommit": "6131b95c982a67d69f4143dd72f6b82791ca2294",
+  "changedFilesVerified": 14,
+  "gitSnapshotPins": 4652,
+  "currentNonDocumentSourcePins": 4534,
+  "dependencyPins": 77,
+  "evidencePins": 37274,
+  "mismatches": [],
+  "readerFiles": {
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-ton-confirmation-v1/final-reader-v2": 950,
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-ton-confirmation-v1/final-legacy-reader-v2": 950
+  },
+  "runs": [
+    {
+      "name": "final-27-v2",
+      "runtime": "27.0",
+      "flag": "YES",
+      "passed": 25,
+      "skipped": 0,
+      "namedTests": [
+        "AccountConfirmPresentationTests/testActualHistoricalFactoryInstructionIsFullyReachableAtLargestTextInEveryLocale()",
+        "AccountConfirmPresentationTests/testCanonicalTonFactoryConfirmsUsingActualChoices()",
+        "AccountConfirmPresentationTests/testConfirmationBaselineAllLocalesAndTypeSizes()",
+        "AccountConfirmPresentationTests/testDuplicateWordIdentityAndAccessibleActivationKeepExactOrder()",
+        "AccountConfirmPresentationTests/testHistoricalDoubleSpaceConfirmationHasNoBlankChoice()",
+        "AccountConfirmPresentationTests/testHistoricalLeadingSpaceConfirmationHasNoBlankChoice()",
+        "AccountConfirmPresentationTests/testHistoricalLineBreakConfirmationNamesItsSignificantSeparator()",
+        "AccountConfirmPresentationTests/testHistoricalRepeatedEmptyChoicesRemainReadable()",
+        "AccountConfirmPresentationTests/testHistoricalTrailingSpaceConfirmationHasNoBlankChoice()",
+        "AccountConfirmPresentationTests/testLiveLocaleTypeAndWidthPreserveSelection()",
+        "AccountConfirmPresentationTests/testLiveSpacingLocaleAndStaleResetControlCannotChangeRawConfirmation()",
+        "AccountConfirmPresentationTests/testOversizedSyntheticWordDoesNotHideFollowingChoices()",
+        "AccountConfirmPresentationTests/testSelectionOrderDeselectResetAndRetryPreserveCallbacks()",
+        "AccountConfirmPresentationTests/testSignificantWhitespaceNamesAcrossLocalesAndSizesRetainExactTokens()",
+        "AccountConfirmPresentationTests/testWrongHistoricalSequenceRemainsRejectedBeforeCorrectRetry()",
+        "AccountConfirmTests/testBitcoinPhraseConfirmationPersistsBothAccountsUnderWalletRoot()",
+        "AccountConfirmTests/testEventCenterRemovalFromObserverDeinitDoesNotRetainObserver()",
+        "AccountConfirmTests/testMnemonicConfirm()",
+        "BackupMarkerDurabilityTests/testHistoricalTonExactControlsWaitForDurableMarkerAndRetry()",
+        "BackupMarkerDurabilityTests/testUnverifiedMnemonicConfirmationDoesNotMarkWholeWallet()",
+        "BackupMarkerDurabilityTests/testVerifiedMnemonicFactoryControlsWaitForDurableMarker()",
+        "ExactTonMnemonicExportTests/testActualCopyPreservesHistoricalIdentityAndLateControlCannotCopyAfterBack()",
+        "ExactTonMnemonicExportTests/testActualVerifiedIrregularExportHasExactCopyInsteadOfAmbiguousWordTiles()",
+        "ExactTonMnemonicExportTests/testCanonicalNativePhraseRetainsExistingWordPresentation()",
+        "ExactTonMnemonicExportTests/testEveryHistoricalSpacingVariantCopiesAndReimportsItsOriginalIdentity()"
+      ]
+    },
+    {
+      "name": "final-26-v2",
+      "runtime": "26.5",
+      "flag": "YES",
+      "passed": 25,
+      "skipped": 0,
+      "namedTests": [
+        "AccountConfirmPresentationTests/testActualHistoricalFactoryInstructionIsFullyReachableAtLargestTextInEveryLocale()",
+        "AccountConfirmPresentationTests/testCanonicalTonFactoryConfirmsUsingActualChoices()",
+        "AccountConfirmPresentationTests/testConfirmationBaselineAllLocalesAndTypeSizes()",
+        "AccountConfirmPresentationTests/testDuplicateWordIdentityAndAccessibleActivationKeepExactOrder()",
+        "AccountConfirmPresentationTests/testHistoricalDoubleSpaceConfirmationHasNoBlankChoice()",
+        "AccountConfirmPresentationTests/testHistoricalLeadingSpaceConfirmationHasNoBlankChoice()",
+        "AccountConfirmPresentationTests/testHistoricalLineBreakConfirmationNamesItsSignificantSeparator()",
+        "AccountConfirmPresentationTests/testHistoricalRepeatedEmptyChoicesRemainReadable()",
+        "AccountConfirmPresentationTests/testHistoricalTrailingSpaceConfirmationHasNoBlankChoice()",
+        "AccountConfirmPresentationTests/testLiveLocaleTypeAndWidthPreserveSelection()",
+        "AccountConfirmPresentationTests/testLiveSpacingLocaleAndStaleResetControlCannotChangeRawConfirmation()",
+        "AccountConfirmPresentationTests/testOversizedSyntheticWordDoesNotHideFollowingChoices()",
+        "AccountConfirmPresentationTests/testSelectionOrderDeselectResetAndRetryPreserveCallbacks()",
+        "AccountConfirmPresentationTests/testSignificantWhitespaceNamesAcrossLocalesAndSizesRetainExactTokens()",
+        "AccountConfirmPresentationTests/testWrongHistoricalSequenceRemainsRejectedBeforeCorrectRetry()",
+        "AccountConfirmTests/testBitcoinPhraseConfirmationPersistsBothAccountsUnderWalletRoot()",
+        "AccountConfirmTests/testEventCenterRemovalFromObserverDeinitDoesNotRetainObserver()",
+        "AccountConfirmTests/testMnemonicConfirm()",
+        "BackupMarkerDurabilityTests/testHistoricalTonExactControlsWaitForDurableMarkerAndRetry()",
+        "BackupMarkerDurabilityTests/testUnverifiedMnemonicConfirmationDoesNotMarkWholeWallet()",
+        "BackupMarkerDurabilityTests/testVerifiedMnemonicFactoryControlsWaitForDurableMarker()",
+        "ExactTonMnemonicExportTests/testActualCopyPreservesHistoricalIdentityAndLateControlCannotCopyAfterBack()",
+        "ExactTonMnemonicExportTests/testActualVerifiedIrregularExportHasExactCopyInsteadOfAmbiguousWordTiles()",
+        "ExactTonMnemonicExportTests/testCanonicalNativePhraseRetainsExistingWordPresentation()",
+        "ExactTonMnemonicExportTests/testEveryHistoricalSpacingVariantCopiesAndReimportsItsOriginalIdentity()"
+      ]
+    },
+    {
+      "name": "final-18-v2",
+      "runtime": "18.1",
+      "flag": "YES",
+      "passed": 25,
+      "skipped": 0,
+      "namedTests": [
+        "AccountConfirmPresentationTests/testActualHistoricalFactoryInstructionIsFullyReachableAtLargestTextInEveryLocale()",
+        "AccountConfirmPresentationTests/testCanonicalTonFactoryConfirmsUsingActualChoices()",
+        "AccountConfirmPresentationTests/testConfirmationBaselineAllLocalesAndTypeSizes()",
+        "AccountConfirmPresentationTests/testDuplicateWordIdentityAndAccessibleActivationKeepExactOrder()",
+        "AccountConfirmPresentationTests/testHistoricalDoubleSpaceConfirmationHasNoBlankChoice()",
+        "AccountConfirmPresentationTests/testHistoricalLeadingSpaceConfirmationHasNoBlankChoice()",
+        "AccountConfirmPresentationTests/testHistoricalLineBreakConfirmationNamesItsSignificantSeparator()",
+        "AccountConfirmPresentationTests/testHistoricalRepeatedEmptyChoicesRemainReadable()",
+        "AccountConfirmPresentationTests/testHistoricalTrailingSpaceConfirmationHasNoBlankChoice()",
+        "AccountConfirmPresentationTests/testLiveLocaleTypeAndWidthPreserveSelection()",
+        "AccountConfirmPresentationTests/testLiveSpacingLocaleAndStaleResetControlCannotChangeRawConfirmation()",
+        "AccountConfirmPresentationTests/testOversizedSyntheticWordDoesNotHideFollowingChoices()",
+        "AccountConfirmPresentationTests/testSelectionOrderDeselectResetAndRetryPreserveCallbacks()",
+        "AccountConfirmPresentationTests/testSignificantWhitespaceNamesAcrossLocalesAndSizesRetainExactTokens()",
+        "AccountConfirmPresentationTests/testWrongHistoricalSequenceRemainsRejectedBeforeCorrectRetry()",
+        "AccountConfirmTests/testBitcoinPhraseConfirmationPersistsBothAccountsUnderWalletRoot()",
+        "AccountConfirmTests/testEventCenterRemovalFromObserverDeinitDoesNotRetainObserver()",
+        "AccountConfirmTests/testMnemonicConfirm()",
+        "BackupMarkerDurabilityTests/testHistoricalTonExactControlsWaitForDurableMarkerAndRetry()",
+        "BackupMarkerDurabilityTests/testUnverifiedMnemonicConfirmationDoesNotMarkWholeWallet()",
+        "BackupMarkerDurabilityTests/testVerifiedMnemonicFactoryControlsWaitForDurableMarker()",
+        "ExactTonMnemonicExportTests/testActualCopyPreservesHistoricalIdentityAndLateControlCannotCopyAfterBack()",
+        "ExactTonMnemonicExportTests/testActualVerifiedIrregularExportHasExactCopyInsteadOfAmbiguousWordTiles()",
+        "ExactTonMnemonicExportTests/testCanonicalNativePhraseRetainsExistingWordPresentation()",
+        "ExactTonMnemonicExportTests/testEveryHistoricalSpacingVariantCopiesAndReimportsItsOriginalIdentity()"
+      ]
+    },
+    {
+      "name": "final-legacy-27-v2",
+      "runtime": "27.0",
+      "flag": "NO",
+      "passed": 11,
+      "skipped": 0,
+      "namedTests": [
+        "AccountConfirmPresentationTests/testActualHistoricalFactoryInstructionIsFullyReachableAtLargestTextInEveryLocale()",
+        "AccountConfirmPresentationTests/testCanonicalTonFactoryConfirmsUsingActualChoices()",
+        "AccountConfirmPresentationTests/testHistoricalDoubleSpaceConfirmationHasNoBlankChoice()",
+        "AccountConfirmPresentationTests/testHistoricalLeadingSpaceConfirmationHasNoBlankChoice()",
+        "AccountConfirmPresentationTests/testHistoricalLineBreakConfirmationNamesItsSignificantSeparator()",
+        "AccountConfirmPresentationTests/testHistoricalRepeatedEmptyChoicesRemainReadable()",
+        "AccountConfirmPresentationTests/testHistoricalTrailingSpaceConfirmationHasNoBlankChoice()",
+        "AccountConfirmPresentationTests/testLiveSpacingLocaleAndStaleResetControlCannotChangeRawConfirmation()",
+        "AccountConfirmPresentationTests/testSignificantWhitespaceNamesAcrossLocalesAndSizesRetainExactTokens()",
+        "AccountConfirmPresentationTests/testWrongHistoricalSequenceRemainsRejectedBeforeCorrectRetry()",
+        "BackupMarkerDurabilityTests/testHistoricalTonExactControlsWaitForDurableMarkerAndRetry()"
+      ]
+    },
+    {
+      "name": "final-legacy-18-v2",
+      "runtime": "18.1",
+      "flag": "NO",
+      "passed": 11,
+      "skipped": 0,
+      "namedTests": [
+        "AccountConfirmPresentationTests/testActualHistoricalFactoryInstructionIsFullyReachableAtLargestTextInEveryLocale()",
+        "AccountConfirmPresentationTests/testCanonicalTonFactoryConfirmsUsingActualChoices()",
+        "AccountConfirmPresentationTests/testHistoricalDoubleSpaceConfirmationHasNoBlankChoice()",
+        "AccountConfirmPresentationTests/testHistoricalLeadingSpaceConfirmationHasNoBlankChoice()",
+        "AccountConfirmPresentationTests/testHistoricalLineBreakConfirmationNamesItsSignificantSeparator()",
+        "AccountConfirmPresentationTests/testHistoricalRepeatedEmptyChoicesRemainReadable()",
+        "AccountConfirmPresentationTests/testHistoricalTrailingSpaceConfirmationHasNoBlankChoice()",
+        "AccountConfirmPresentationTests/testLiveSpacingLocaleAndStaleResetControlCannotChangeRawConfirmation()",
+        "AccountConfirmPresentationTests/testSignificantWhitespaceNamesAcrossLocalesAndSizesRetainExactTokens()",
+        "AccountConfirmPresentationTests/testWrongHistoricalSequenceRemainsRejectedBeforeCorrectRetry()",
+        "BackupMarkerDurabilityTests/testHistoricalTonExactControlsWaitForDurableMarkerAndRetry()"
+      ]
+    }
+  ],
+  "independentVisualInspection": [
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-ton-confirmation-v1/final-legacy-27-v2/attachments/FBBFF9F4-DCF9-4E57-B4FE-A7BC532D7C53.png",
+      "sha256": "e837e227db6ed057cf46deab124ce8905d9b01932388548dcb1d8b0636de3b3e"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-ton-confirmation-v1/final-legacy-18-v2/attachments/9BF3C445-65CF-4025-AA38-BCC9A432B9A9.png",
+      "sha256": "4fb1509e89d7f44bb45b7af8727f81aa2fd10a583dd7599a62ab0e3dc03f6967"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-ton-confirmation-v1/final-27-v2/attachments/D836B826-357D-47B4-9BC1-E4E21B7935E6.png",
+      "sha256": "bf9175362f4cc69a09006ac9c8260641e685d6ddab058d95c6e4fe58f7c931e8"
+    }
+  ],
+  "sourceFindings": [
+    "No actionable blocker found in raw-token/button identity separation, localized display-only notation, exact factory gating, ordinary/canonical control preservation, and retained reset/deselection/locale sequence.",
+    "Original legacy Sora typography is retained while the irregular no-skip footer wraps/grows; production diff matches the reproduced clipping case. The final test-only comparison rounds window bounds to physical pixels, while label fitting and44pt minimum checks remain.",
+    "Actual persisted marker fixtures require verified complete inventory, held save does not navigate, failed acknowledgement remains false and retry can succeed. This does not constitute another historical-store migration."
+  ],
+  "reproductions": {
+    "historicalPresentationFailures": 5,
+    "healthyCanonicalControl": 1,
+    "legacyFooterFailureMethods": 1,
+    "footerLocales": 8
+  },
+  "hostChecks": {
+    "rawColourTests": 21,
+    "runnerGuardTests": 7,
+    "productionSwiftLintErrors": 0,
+    "productionSwiftLintWarnings": 1,
+    "warningScope": "Inherited file_length threshold, increased file length; tests are not covered by the scoped lint command."
+  },
+  "limits": [
+    "Footer/window coordinates round to the nearest physical device pixel, allowing discrepancies below half a physical pixel. Raw geometry per locale is retained; visible-label fitting is independently asserted.",
+    "AX5 legacy footer correction/proof is restricted to the irregular LegacyTon no-skip route. Canonical/ordinary legacy NO retains its original layout and healthy normal-size control coverage. The original fixed52 footer there remains a separate source-derived large-text clipping lead, not new layout acceptance.",
+    "No physical VoiceOver, keyboard/switch-control or distribution/store qualification. Accessibility names and actual UIControl hit paths are exercised in simulator.",
+    "This is a bounded confirmation repair, not a fresh full-app test suite or whole-wallet recovery attestation. Only actual proven complete inventory can publish a whole-wallet backup marker.",
+    "Historical expected identities/phrases are reused verbatim from accepted old4.0.4 writer output. Current control regressions use isolated in-memory key storage plus actual production verified reader, with real persisted marker fixture separately; this is not another old-store/Keychain migration run.",
+    "Legacy NO retains the original Sora p1Paragraph role, which already scales via UIFontMetrics; the final font reference explicitly uses the displayed choice traits. Existing legacy instruction font behavior is retained. Adaptive layout and font assertions are explicitly separate.",
+    "Full design-system color/effects/accessory-border migration, all native system presentation ownership, crash/cross-process import recovery and broader audit gates remain separate.",
+    "Inherited simulator statusBarStyle/appearance diagnostics remain in raw logs; no clean-console claim.",
+    "Scoped lint of the three changed production Swift files has zero errors and one file_length warning for580-line AccountConfirmViewController (preexisting threshold violation, increased length); test files are not included in this lint command. No lint waiver or baseline loosening."
+  ],
+  "documentationNote": "All source snapshot pins verified at qualified Git commit; current non-document files verified separately so subsequent documentation-only evidence commit is permitted."
+}
