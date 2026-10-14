@@ -313,7 +313,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
                 // Expected: the earlier one could still land.
             }
             let secondAttempt = rpc.methods.dropFirst(methodsBefore)
-            XCTAssertEqual(Set(secondAttempt), ["getBlockHeight", "getSignatureStatuses"], "Only the earlier transfer was looked up")
+            XCTAssertEqual(Set(secondAttempt), ["getBlock", "isBlockhashValid", "getSignatureStatuses"], "Only the earlier transfer was looked up")
             XCTAssertEqual(rpc.sentTransactions.count, 1)
         }
     }

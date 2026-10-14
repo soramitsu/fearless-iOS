@@ -1376,7 +1376,7 @@ extension SolanaSendServiceTests {
         let old = legacyClusterRecord(scope: scope)
         let record = SolanaPendingBroadcast(walletId: old.walletId, chainId: old.chainId, signature: old.signature,
             transactionBase64: old.transactionBase64, lastValidBlockHeight: old.lastValidBlockHeight,
-            createdAt: old.createdAt, reportedAsSent: false, genesisHash: ClusterTransport.mainnet)
+            createdAt: old.createdAt, reportedAsSent: false, genesisHash: ClusterTransport.mainnet, blockhashContextSlot: 100)
         try fixture.store.save(record, for: scope)
         let devnetClient = try fixture.client.bound(toGenesisHash: ClusterTransport.devnet)
         XCTAssertEqual(devnetClient.expectedGenesisHash, ClusterTransport.devnet)
