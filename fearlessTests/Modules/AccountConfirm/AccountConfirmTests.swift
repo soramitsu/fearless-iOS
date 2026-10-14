@@ -947,46 +947,6 @@ final class AccountConfirmPresentationTests: XCTestCase {
                 XCTAssertEqual(wordButtons(controller), choices)
                 XCTAssertTrue(controller.navigationItem.rightBarButtonItem?.customView === reset)
                 for choice in choices { try assertOrdinaryChoiceFont(choice) }
-                let choice = try XCTUnwrap(choices.first)
-                let traitDescription: (UITraitCollection) -> String = {
-                    "category=\($0.preferredContentSizeCategory.rawValue); legibility=\($0.legibilityWeight.rawValue)"
-                }
-                let regular = UITraitCollection(traitsFrom: [choice.traitCollection, UITraitCollection(legibilityWeight: .regular)])
-                let bold = UITraitCollection(traitsFrom: [choice.traitCollection, UITraitCollection(legibilityWeight: .bold)])
-                var fontEnvironment = [
-                    "creating=\(creating); requested=\(category.rawValue)/\(weight.rawValue)",
-                    "current: \(traitDescription(.current))",
-                    "controller: \(traitDescription(controller.traitCollection))",
-                    "root: \(traitDescription(controller.view.traitCollection))",
-                    "choice: \(traitDescription(choice.traitCollection))"
-                ]
-                for label in descendants(choice).compactMap({ $0 as? UILabel }).filter({ isVisible($0) }) {
-                    fontEnvironment.append("label: \(traitDescription(label.traitCollection)); font=\(label.font.fontName)/\(label.font.pointSize)")
-                }
-                for (name, ambient) in [("own", choice.traitCollection), ("regular", regular), ("bold", bold)] {
-                    ambient.performAsCurrent {
-                        let system = UIFont.systemFont(ofSize: 17, weight: .bold)
-                        let resolved = UIFont.fw(.phraseWord, locale: Locale(identifier: "en"), compatibleWith: choice.traitCollection)
-                        fontEnvironment.append("ambient=\(name): systemBold=\(system.fontName); fw=\(resolved.fontName)/\(resolved.pointSize)")
-                    }
-                }
-                let diagnostic = XCTAttachment(string: fontEnvironment.joined(separator: "\n"))
-                diagnostic.name = "ordinary-word-font-environment-\(creating)-\(category.rawValue)-\(weight.rawValue)"
-                diagnostic.lifetime = .keepAlways
-                add(diagnostic)
-                if weight == .bold, let measured = choice as? AccountConfirmWordButton {
-                    measured.refresh(locale: Locale(identifier: "en"), traits: choice.traitCollection,
-                                     adaptiveFont: FWAppearance.accountConfirmRestyled)
-                    let immediate = descendants(choice).compactMap { $0 as? UILabel }.filter { isVisible($0) }
-                        .map { $0.font.fontName }.joined(separator: ",")
-                    await settle(window)
-                    let later = descendants(choice).compactMap { $0 as? UILabel }.filter { isVisible($0) }
-                        .map { $0.font.fontName }.joined(separator: ",")
-                    let replay = XCTAttachment(string: "settled explicit refresh: immediate=\(immediate); later=\(later)")
-                    replay.name = "ordinary-word-settled-refresh-\(creating)"
-                    replay.lifetime = .keepAlways
-                    add(replay)
-                }
                 // The separate normal-target test retains the 44pt accessibility requirement.
                 assertWordLayout(choices, minimumHeight: 1)
                 await reveal(choices[0], in: window, scroll: scroll)
