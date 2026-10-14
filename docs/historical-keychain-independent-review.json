@@ -1,0 +1,40 @@
+{
+  "status": "accepted-with-explicit-limits",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-keychain-candidate-v1.json",
+    "sha256": "019adaecbb76843f3c16de4bab2fe2f683a929fc6ab3513d0b216f23329ddd63"
+  },
+  "sourceCommit": "96e79858353bcb0a0fb3f800138f25ecb555a076",
+  "verification": [
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-keychain-independent-rehash-v1.json",
+      "sha256": "aa0086a0d4e465ca78a2d22ad0782e187b31ba6cc7ae03c9ff8f9446df06e34f"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-keychain-independent-provenance-v1.json",
+      "sha256": "8e43703f4f0f0f47a8b309377bea5f0bd8253ea7dbc0f562c0993a654f140e56"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-keychain-independent-runner-tests-v1.log",
+      "sha256": "4b5be103d140f4fbd58ae5b336be5beb9065818359c769e8f44c1bea0b70e88c"
+    }
+  ],
+  "assessment": [
+    "All4377 current source hashes match Git source96e798583 and filesystem;77 read-only dependencies,1855 evidence pins and nested runtime binaries match.",
+    "Independently checked28 writer Git sources,3 historical model selection Git sources and15 exact historical import factory member bodies. Import adaptations do not rewrite the executed bodies.",
+    "Actual old SoraKeystore writes13 entries; current production migration runs against copied historical SQLite, current mapper/signature/export/PIN readers execute against the actual simulator Keychain.",
+    "Raw named results establish6passes/0fail/0skip on each26.5 and27.0, and original store/snapshot hashes retained. Runner adversarial count/name/runtime tests independently pass3/3.",
+    "No production files changed. Exact historical payload source and simulator entitlement seam are explicit. No required-cell completion is inferred from the related historical group label."
+  ],
+  "limits": [
+    "T2 exact historical-source writer subset, not a historical IPA/application UI or signed/store upgrade.",
+    "Old app195b selects .version13 == MultiassetUserDataModel_v12 from shared53e0. Fresh historical UserData store is exercised; public98daa733/privateed735976 legacy SubstrateData variants are not replayed by this slice.",
+    "IC-01 public GW-M1 and GW-M2 sr25519+linked Ethereum only. Other wallet cohorts, all mandatory GW-M5, names/curve/path variants and other releases remain separate.",
+    "Simulator application/keychain identity YLWWUD25VZ.jp.co.soramitsu.fearlesswallet.dev is an explicit fixture entitlement, not proof of App Store/TestFlight team/entitlement continuity.",
+    "U6 partial PIN and retained enabled preference only; real biometric and physical-device access still required.",
+    "Original SQLite is preserved and copied for production migration. No main startup/navigation, balances, U7 guided recovery, crash/rollback, T3/T4 or complete required-cell acceptance.",
+    "Normal full suite may explicitly skip absent externally seeded fixtures; dedicated runner requires the exact six named tests and zero skips. No passing matrix cells are fabricated from skips or this bounded result.",
+    "No public network transaction was requested or signed; only fixed offline message signatures.",
+    "Final tests run from frozen reader-v5 app/XCTest copy. Rebuilt writer-v8 verifies final build script against byte-identical writer sources/generated classes and inputs; runtime fixtures were written by preserved writer-v7. Writer binary differs across rebuild paths and is not falsely claimed byte-identical."
+  ]
+}
