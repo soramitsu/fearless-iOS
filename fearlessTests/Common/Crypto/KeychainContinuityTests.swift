@@ -440,7 +440,7 @@ private extension KeychainContinuityTests {
         XCTAssertEqual(exported.mnemonic.allWords(), phrase.components(separatedBy: " "))
         XCTAssertNil(exported.derivationPath)
         XCTAssertNotNil(reader.backupProof(wallet: wallet, exports: [exported]))
-        XCTAssertNil(try keychain.loadIfKeyExists(fearless.KeystoreTagV2.tonSeedTagForMetaId(wallet.metaId)))
+        XCTAssertNil(try keychain.loadIfKeyExists(wallet.metaId + "-tonSeed"))
     }
 
     func childAccount(_ wallet: MetaAccountModel, child: HistoricalKeychainSnapshot.Child) throws -> ChainAccountInfo {
