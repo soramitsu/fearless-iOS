@@ -1042,9 +1042,11 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         XCTAssertEqual(received, 50_000_000)
         XCTAssertEqual(shown.nativeBalance.amount, String(1_000_000_000 - 50_000_000 - 5002))
         let requests = try await proxy.requests()
-        // Status lookups ask every node on purpose; everything else stopped at the first "no".
-        let statusLookups: Set = ["getBlockHeight", "getSignatureStatuses"]
-        XCTAssertEqual(requests["a-primary"]?.filter { !statusLookups.contains($0) }.count, 1)
+        // Status lookups ask every node, but every primary attempt must stop at its failed
+        // genesis handshake. No business or status payload may reach this unverified node.
+        let primaryRequests = try XCTUnwrap(requests["a-primary"])
+        XCTAssertFalse(primaryRequests.isEmpty)
+        XCTAssertTrue(primaryRequests.allSatisfy { $0 == "getGenesisHash" }, "Unexpected primary payload: \(primaryRequests)")
         XCTAssertTrue(requests["b-secondary"]?.contains("sendTransaction") == true)
     }
 
