@@ -2049,3 +2049,84 @@ extension AccountImportTests {
         verify(interactor, never()).importMetaAccount(request: any())
     }
 }
+
+private final class ImportPersistenceRecordingWireframe: AccountImportWireframeProtocolStub, @unchecked Sendable {
+    var navigations = 0
+    var alerts = 0
+    override func proceed(from view: AccountImportViewProtocol?, flow: AccountImportFlow) { navigations += 1 }
+    override func present(viewModel: SheetAlertPresentableViewModel, from view: ControllerBackedProtocol?) { alerts += 1 }
+    override func present(message: String?, title: String, closeAction: String?, from view: ControllerBackedProtocol?, actions: [SheetAlertPresentableAction]) { alerts += 1 }
+    override func presentInfo(message: String?, title: String, from view: ControllerBackedProtocol?) { alerts += 1 }
+}
+
+@MainActor
+extension AccountImportTests {
+    func testActualImportBackDuringHeldSavePreservesCommittedKeysWithoutLateNavigation() async throws {
+        try await heldImportSaveAfterDeparture(fails: false)
+    }
+
+    func testActualImportBackDuringHeldFailedSaveRollsBackWithoutLateAlert() async throws {
+        try await heldImportSaveAfterDeparture(fails: true)
+    }
+
+    private func heldImportSaveAfterDeparture(fails: Bool) async throws {
+        let healthyStorage = UserDataStorageTestFacade()
+        let storage: StorageFacadeProtocol = fails ? AlwaysFailingAccountImportStorageFacade() : healthyStorage
+        let settingsQueue = OperationQueue()
+        settingsQueue.isSuspended = true
+        defer { settingsQueue.isSuspended = false }
+        let settings = SelectedWalletSettings(storageFacade: storage, operationQueue: settingsQueue)
+        let keys = NativeTonRecoveryTestKeychain()
+        keys.values["preexisting-public-sentinel"] = Data([8, 7, 6])
+        let factory = MetaAccountOperationFactory(keystore: keys)
+        let events = MockEventCenterProtocol()
+        stub(events) { stub in when(stub.notify(with: any())).thenDoNothing() }
+        let interactor = AccountImportInteractor(
+            accountOperationFactory: factory,
+            accountRepository: AnyDataProviderRepository(AccountRepositoryFactory(storageFacade: storage)
+                .createMetaAccountRepository(for: nil, sortDescriptors: [])),
+            operationManager: OperationManager(), settings: settings,
+            keystoreImportService: KeystoreImportService(logger: Logger.shared), eventCenter: events,
+            defaultSource: .legacyTonMnemonic,
+            walletRecordsInspector: StoredWalletRecordsInspector(storageFacade: storage)
+        )
+        let wireframe = ImportPersistenceRecordingWireframe()
+        let presenter = AccountImportPresenter(wireframe: wireframe, interactor: interactor,
+            flow: .wallet(step: .substrate))
+        let controller = AccountImportViewController(presenter: presenter)
+        presenter.view = controller; interactor.presenter = presenter
+        let (window, navigation) = try tonHost(controller)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        presenter.usernameViewModel?.inputHandler.changeValue(to: "Public held import")
+        controller.rootView.usernameTextField.text = "Public held import"
+        controller.rootView.usernameTextField.animatedInputField.sendActions(for: .editingChanged)
+        controller.rootView.textView.text = nativeTonRecoveryFixture
+        controller.textViewDidChange(controller.rootView.textView)
+        XCTAssertTrue(controller.rootView.nextButton.isUserInteractionEnabled)
+        try await tonActivate(controller.rootView.nextButton, window: window)
+        await tonWait { settings.value != nil && settingsQueue.operationCount > 0 }
+        let pendingWallet = try XCTUnwrap(settings.value)
+        let entropyTag = KeystoreTagV2.entropyTagForMetaId(pendingWallet.metaId)
+        XCTAssertEqual(try keys.fetchKey(for: entropyTag), Data(nativeTonRecoveryFixture.utf8))
+        XCTAssertEqual(wireframe.navigations, 0, "No navigation before durable acknowledgement")
+        XCTAssertEqual(wireframe.alerts, 0)
+        navigation.popViewController(animated: false)
+        await tonWait { controller.view.window == nil }
+        var settled = false
+        settings.performAfterPendingSaves { DispatchQueue.main.async { settled = true } }
+        settingsQueue.isSuspended = false
+        await tonWait { settled }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(keys.values["preexisting-public-sentinel"], Data([8, 7, 6]))
+        if fails {
+            XCTAssertNil(settings.value)
+            XCTAssertFalse(try keys.checkKey(for: entropyTag), "Failed durable write must roll back staged keys")
+        } else {
+            let stored = try XCTUnwrap(ChainAccountRecordsFixture.wallets(in: healthyStorage).first { $0.metaId == pendingWallet.metaId })
+            XCTAssertEqual(stored.legacyTonAccount?.publicKey, pendingWallet.legacyTonAccount?.publicKey)
+            XCTAssertEqual(try keys.fetchKey(for: entropyTag), Data(nativeTonRecoveryFixture.utf8))
+        }
+        XCTAssertEqual(wireframe.navigations, 0, "Back must revoke the late import navigation")
+        XCTAssertEqual(wireframe.alerts, 0, "A departed presenter must not show a late storage error")
+    }
+}
