@@ -825,7 +825,9 @@ final class AccountConfirmPresentationTests: XCTestCase {
                 controller.localizationManager = localization
                 let window = try show(controller, category: category)
                 defer { close(window) }
-                controller.didReceive(words: words, afterConfirmationFail: false)
+                window.traitCollection.performAsCurrent {
+                    controller.didReceive(words: words, afterConfirmationFail: false)
+                }
                 await settle(window)
                 XCTAssertFalse(controller.showsExactMnemonicSpacing)
                 XCTAssertEqual(presenter.loaded, 1)
@@ -867,17 +869,17 @@ final class AccountConfirmPresentationTests: XCTestCase {
                     let skip = try XCTUnwrap(actions.first { $0 !== next })
                     XCTAssertEqual(skip.imageWithTitleView?.title, R.string.localizable.confirmationSkipAction(preferredLanguages: [language]))
                     XCTAssertGreaterThanOrEqual(next.convert(next.bounds, to: window).minY - skip.convert(skip.bounds, to: window).maxY, 7.5)
-                    await activate(skip, in: window, scroll: nil)
+                    await activate(skip, in: window, scroll: nil, dispatchWithDisplayedTraits: true)
                     XCTAssertEqual(presenter.skips, 1)
                     XCTAssertTrue(presenter.confirmed.isEmpty)
                 }
                 let scroll = try scrollView(controller)
-                for choice in wordButtons(controller) { await activate(choice, in: window, scroll: scroll) }
+                for choice in wordButtons(controller) { await activate(choice, in: window, scroll: scroll, dispatchWithDisplayedTraits: true) }
                 XCTAssertTrue(next.isEnabled)
                 await reveal(next, in: window, scroll: nil)
                 assertVisibleLabelsFit(next)
                 capture(window, name: name + "-enabled")
-                await activate(next, in: window, scroll: nil)
+                await activate(next, in: window, scroll: nil, dispatchWithDisplayedTraits: true)
                 XCTAssertEqual(presenter.confirmed, [words])
                 XCTAssertEqual(canonical.entropy(), Data(historicalCanonicalTonPhrase.utf8))
                 XCTAssertNil(settings.value)
@@ -1079,7 +1081,9 @@ final class AccountConfirmPresentationTests: XCTestCase {
         await settle(window)
     }
 
-    private func activate(_ control: UIControl, in window: UIWindow, scroll: UIScrollView?) async {
+    private func activate(
+        _ control: UIControl, in window: UIWindow, scroll: UIScrollView?, dispatchWithDisplayedTraits: Bool = false
+    ) async {
         await reveal(control, in: window, scroll: scroll)
         let frame = control.convert(control.bounds, to: window)
         let point = CGPoint(x: frame.midX, y: frame.midY)
@@ -1088,7 +1092,12 @@ final class AccountConfirmPresentationTests: XCTestCase {
             hit === control || hit?.isDescendant(of: control) == true,
             "Expected actual hit path for \(control): hit \(String(describing: hit))"
         )
-        control.sendActions(for: .touchUpInside)
+        if dispatchWithDisplayedTraits {
+            // The fixture overrides only this window, not the simulator-wide text-size setting.
+            window.traitCollection.performAsCurrent { control.sendActions(for: .touchUpInside) }
+        } else {
+            control.sendActions(for: .touchUpInside)
+        }
         await settle(window)
     }
 
