@@ -98,8 +98,8 @@ final class AccountConfirmWordButton: RoundedButton {
         accessibilityTraits = .button
     }
 
-    func refresh(locale: Locale, traits: UITraitCollection) {
-        let font = UIFont.fw(.phraseWord, locale: locale, compatibleWith: traits)
+    func refresh(locale: Locale, traits: UITraitCollection, adaptiveFont: Bool = true) {
+        let font = adaptiveFont ? UIFont.fw(.phraseWord, locale: locale, compatibleWith: traits) : .p1Paragraph
         imageWithTitleView?.titleFont = font
         wordLabel.font = font
         wordLabel.text = imageWithTitleView?.title

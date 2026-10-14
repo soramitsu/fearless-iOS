@@ -1,4 +1,5 @@
 import XCTest
+import TonSwift
 import UIKit
 import SoraUI
 @testable import fearless
@@ -1978,6 +1979,69 @@ final class BackupMarkerDurabilityTests: XCTestCase {
         let acknowledgedWallet = try await reopened(f)
         XCTAssertTrue(acknowledgedWallet.hasBackup)
         capture(window, name: "mnemonic-ownership-verified-marker-acknowledged")
+    }
+
+    func testHistoricalTonExactControlsWaitForDurableMarkerAndRetry() async throws {
+        // IC07 historical iOS 4.0.4 public identity; exact original significant spaces.
+        let phrase = "cluster notice abandon  frost gospel boring element situate click mix vague replace imitate garment useful crater resource dose tenant theme foam ancient phrase slight"
+        let keys = InMemoryKeychain()
+        let native = try LegacyTonAccount(serializedAddress: JSONEncoder().encode(TonSwift.Address.parse("UQDvaKHy6izOBPGdot4wtkje_R2PF_RQl86qPA3e4p3-P84h")),
+            publicKey: Data(hexStringSSF: "2d4279cae4f717c80f4b56f4d67b6c189d5fcd260a2a75673c8014fd41da2ea3"), contractVersion: "v4R2")
+        let wallet = MetaAccountModel(metaId: "public-ton-confirm-marker", name: "Public TON marker", substrateAccountId: nil,
+            substrateCryptoType: CryptoType.ed25519.rawValue, substratePublicKey: nil, ethereumAddress: nil, ethereumPublicKey: nil,
+            chainAccounts: [], assetKeysOrder: nil, canExportEthereumMnemonic: true, unusedChainIds: nil,
+            selectedCurrency: Currency.defaultCurrency(), networkManagmentFilter: "-239", assetsVisibility: [],
+            hasBackup: false, favouriteChainIds: [], legacyTonAccount: native)
+        let tag = KeystoreTagV2.entropyTagForMetaId(wallet.metaId)
+        try keys.saveKey(Data(phrase.utf8), with: tag)
+        let f = try await fixture(wallet: wallet)
+        let chain = ChainAccountRecordsFixture.chain(id: "-239")
+        let reader = VerifiedMnemonicExportReader(keystore: keys)
+        let exported = try reader.fetch(wallet: wallet, info: ChainAccountInfo(chain: chain,
+            account: XCTUnwrap(wallet.fetch(for: chain.accountRequest()))))
+        let mnemonic = exported.mnemonic
+        let proof = try XCTUnwrap(reader.backupProof(wallet: wallet, exports: [exported]))
+        let view = try XCTUnwrap(ExportMnemonicConfirmViewFactory.createViewForMnemonic(
+            mnemonic, wallet: wallet, backupProof: proof, settings: f.settings, eventCenter: f.events
+        ))
+        let controller = try XCTUnwrap(view.controller as? AccountConfirmViewController)
+        let presenter = try XCTUnwrap(controller.presenter as? AccountConfirmPresenter)
+        let wireframe = Wireframe(); presenter.wireframe = wireframe
+        let (window, _) = try await host(controller)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        var selectedButtons: Set<ObjectIdentifier> = []
+        for word in mnemonic.allWords() {
+            let visibleTitle = word.isEmpty ? "[" + R.string.localizable.confirmationExactEmpty(
+                preferredLanguages: LocalizationManager.shared.selectedLocale.rLanguages) + "]" : word
+            let button = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? RoundedButton }.first {
+                $0.imageWithTitleView?.title == visibleTitle && !selectedButtons.contains(ObjectIdentifier($0))
+            })
+            await activate(button, in: window)
+            selectedButtons.insert(ObjectIdentifier(button))
+        }
+        let title = R.string.localizable.commonConfirm(preferredLanguages: LocalizationManager.shared.selectedLocale.rLanguages)
+        let button = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? TriangularedButton }.first { $0.imageWithTitleView?.title == title })
+        await activate(button, in: window)
+        await waitUntil { f.storage.count == 1 }
+        guard f.storage.count == 1 else { throw Failure.storage }
+        XCTAssertEqual(wireframe.proceeded, 0)
+        XCTAssertTrue(f.events.wallets.isEmpty)
+        capture(window, name: "ton-exact-confirm-verified-marker-held")
+        await failSettingsSave(f)
+        XCTAssertEqual(wireframe.proceeded, 0)
+        let failedWallet = try await reopened(f)
+        XCTAssertFalse(failedWallet.hasBackup)
+        await activate(button, in: window)
+        await waitUntil { f.storage.count == 2 }
+        guard f.storage.count == 2 else { throw Failure.storage }
+        await succeedSettingsSave(f, startingAt: 1)
+        XCTAssertEqual(wireframe.proceeded, 1)
+        XCTAssertEqual(f.events.wallets.count, 1)
+        let acknowledgedWallet = try await reopened(f)
+        XCTAssertTrue(acknowledgedWallet.hasBackup)
+        XCTAssertEqual(try keys.fetchKey(for: tag), Data(phrase.utf8))
+        XCTAssertEqual(acknowledgedWallet.legacyTonAccount, wallet.legacyTonAccount)
+        capture(window, name: "ton-exact-confirm-verified-marker-acknowledged")
     }
 
     func testMnemonicWordControlsStayInsideActualViewport() async throws {

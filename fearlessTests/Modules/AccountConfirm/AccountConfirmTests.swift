@@ -613,6 +613,120 @@ final class AccountConfirmPresentationTests: XCTestCase {
         XCTAssertEqual(mnemonic.entropy(), Data(historicalCanonicalTonPhrase.utf8))
     }
 
+
+    private final class ExportConfirmationWireframe: AccountConfirmWireframeProtocol {
+        var completed = 0
+        var mismatches = 0
+        func proceed(from _: AccountConfirmViewProtocol?, flow _: AccountConfirmFlow?) { completed += 1 }
+        func present(error _: Error, from _: ControllerBackedProtocol?, locale _: Locale?) -> Bool { true }
+        func present(message _: String?, title _: String, closeAction _: String?, from _: ControllerBackedProtocol?, actions _: [SheetAlertPresentableAction]) { mismatches += 1 }
+    }
+
+    private func expectedConfirmationTitle(_ word: String, locale: Locale) -> String {
+        let languages = locale.rLanguages
+        if word.isEmpty { return "[" + R.string.localizable.confirmationExactEmpty(preferredLanguages: languages) + "]" }
+        return word.replacingOccurrences(of: "\n", with: " [" + R.string.localizable.confirmationExactLineBreak(preferredLanguages: languages) + "] ")
+            .replacingOccurrences(of: "\t", with: " [" + R.string.localizable.confirmationExactTab(preferredLanguages: languages) + "] ")
+            .replacingOccurrences(of: "\r", with: " [" + R.string.localizable.confirmationExactCarriageReturn(preferredLanguages: languages) + "] ")
+            .replacingOccurrences(of: "\u{00a0}", with: " [U+00A0] ")
+    }
+
+    func testSignificantWhitespaceNamesAcrossLocalesAndSizesRetainExactTokens() async throws {
+        // Synthetic display-only controls extend the historical LF/empty cases to TAB/CR/NBSP.
+        let words = ["", "before\nafter", "before\tafter", "before\rafter", "\u{00a0}", "", "repeat"]
+        for language in languages {
+            for category in categories {
+                let localization = try XCTUnwrap(LocalizationManager(localization: language))
+                let presenter = Presenter()
+                let controller = makeController(presenter, localization: localization, skip: false)
+                controller.showsExactMnemonicSpacing = true
+                let window = try show(controller, category: category)
+                defer { close(window) }
+                controller.didReceive(words: words, afterConfirmationFail: false)
+                await settle(window)
+                let choices = wordButtons(controller)
+                XCTAssertEqual(choices.map { $0.imageWithTitleView?.title }, words.map { Optional(expectedConfirmationTitle($0, locale: localization.selectedLocale)) })
+                XCTAssertEqual(choices.map(\.accessibilityLabel), choices.map { $0.imageWithTitleView?.title })
+                assertWordLayout(choices)
+                let scroll = try scrollView(controller)
+                for (index, choice) in choices.enumerated() {
+                    await reveal(choice, in: window, scroll: scroll)
+                    capture(window, name: "ton-spacing-\(language)-\(category.rawValue)-\(index)")
+                    await activate(choice, in: window, scroll: scroll)
+                }
+                // Distinct empty choices retain distinct controls despite identical labels.
+                await activate(choices[0], in: window, scroll: scroll)
+                let next = try nextButton(controller, locale: localization.selectedLocale)
+                XCTAssertFalse(next.isEnabled)
+                await activate(choices[0], in: window, scroll: scroll)
+                await activate(next, in: window, scroll: nil)
+                XCTAssertEqual(presenter.confirmed, [Array(words.dropFirst()) + [words[0]]])
+            }
+        }
+    }
+
+    func testLiveSpacingLocaleAndStaleResetControlCannotChangeRawConfirmation() async throws {
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let presenter = Presenter()
+        let controller = makeController(presenter, localization: localization, skip: false)
+        controller.showsExactMnemonicSpacing = true
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        let words = ["", "left\tright", "tail"]
+        presenter.resetWords = words
+        controller.didReceive(words: words, afterConfirmationFail: false)
+        await settle(window)
+        let old = wordButtons(controller)
+        let scroll = try scrollView(controller)
+        await activate(old[0], in: window, scroll: scroll)
+        localization.selectedLocalization = "ru"
+        controller.applyLocalization()
+        await settle(window)
+        XCTAssertEqual(wordButtons(controller), old)
+        XCTAssertEqual(old[0].accessibilityLabel, expectedConfirmationTitle("", locale: localization.selectedLocale))
+        let reset = try XCTUnwrap(controller.navigationItem.rightBarButtonItem?.customView as? UIButton)
+        await activate(reset, in: window, scroll: nil)
+        let next = try nextButton(controller, locale: localization.selectedLocale)
+        old.forEach { $0.sendActions(for: .touchUpInside) }
+        XCTAssertFalse(next.isEnabled)
+        let fresh = wordButtons(controller)
+        XCTAssertFalse(fresh.contains { old.contains($0) })
+        for choice in fresh { await activate(choice, in: window, scroll: scroll) }
+        await activate(next, in: window, scroll: nil)
+        XCTAssertEqual(presenter.confirmed, [words])
+    }
+
+    func testWrongHistoricalSequenceRemainsRejectedBeforeCorrectRetry() async throws {
+        let mnemonic = LegacyTonMnemonic(phrase: historicalCanonicalTonPhrase + " ")
+        let native = try LegacyTonAccount(serializedAddress: JSONEncoder().encode(TonSwift.Address.parse("UQCzKbSV4o5EZJ1V0Ld9VpWUAwyLfNv4gyx00SeEFg1rtZEY")),
+            publicKey: Data(hexStringSSF: "f14148c55ccec237ef9d9f23b42e7e76faf019814c5001326433c7e64c09abcb"), contractVersion: "v4R2")
+        let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+        let controller = try XCTUnwrap(ExportMnemonicConfirmViewFactory.createViewForMnemonic(mnemonic,
+            wallet: tonConfirmationWallet(native), backupProof: nil, settings: settings)?.controller as? AccountConfirmViewController)
+        let wireframe = ExportConfirmationWireframe()
+        let presenter = try XCTUnwrap(controller.presenter as? AccountConfirmPresenter)
+        presenter.wireframe = wireframe
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        await settle(window)
+        let scroll = try scrollView(controller)
+        let confirm = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? TriangularedButton }.first)
+        for sequence in [Array(mnemonic.allWords().reversed()), mnemonic.allWords()] {
+            var choices = wordButtons(controller)
+            for word in sequence {
+                let title = expectedConfirmationTitle(word, locale: LocalizationManager.shared.selectedLocale)
+                let index = try XCTUnwrap(choices.firstIndex { $0.imageWithTitleView?.title == title })
+                await activate(choices.remove(at: index), in: window, scroll: scroll)
+            }
+            await activate(confirm, in: window, scroll: nil)
+            await settle(window)
+        }
+        XCTAssertEqual(wireframe.mismatches, 1)
+        XCTAssertEqual(wireframe.completed, 1)
+        XCTAssertNil(settings.value)
+        XCTAssertEqual(mnemonic.entropy(), Data((historicalCanonicalTonPhrase + " ").utf8))
+    }
+
     private func tonConfirmationWallet(_ native: LegacyTonAccount) -> MetaAccountModel {
         MetaAccountModel(metaId: "public-ton-confirmation", name: "Public legacy TON confirmation", substrateAccountId: nil,
             substrateCryptoType: CryptoType.ed25519.rawValue, substratePublicKey: nil, ethereumAddress: nil, ethereumPublicKey: nil,
@@ -638,13 +752,16 @@ final class AccountConfirmPresentationTests: XCTestCase {
         let controller = try XCTUnwrap(ExportMnemonicConfirmViewFactory.createViewForMnemonic(
             exported.mnemonic, wallet: wallet, backupProof: nil, settings: settings
         )?.controller as? AccountConfirmViewController)
+        let wireframe = ExportConfirmationWireframe()
+        let presenter = try XCTUnwrap(controller.presenter as? AccountConfirmPresenter)
+        presenter.wireframe = wireframe
         let window = try show(controller, category: .large)
         defer { close(window) }
         await settle(window)
         let choices = wordButtons(controller)
         XCTAssertEqual(choices.count, exported.mnemonic.allWords().count)
         let scroll = try scrollView(controller)
-        let special = choices.filter { ($0.imageWithTitleView?.title ?? "").isEmpty || ($0.imageWithTitleView?.title ?? "").contains("\n") }
+        let special = choices.filter { ($0.imageWithTitleView?.title ?? "").contains("[") }
         for (index, choice) in special.enumerated() {
             await reveal(choice, in: window, scroll: scroll)
             capture(window, name: "ton-" + name + "-choice-\(index)")
@@ -657,6 +774,17 @@ final class AccountConfirmPresentationTests: XCTestCase {
             XCTAssertFalse(title.contains("\n") || title.contains("\t"), "Significant whitespace must be explicitly named, not rendered as invisible spacing")
             XCTAssertFalse(accessible.contains("\n") || accessible.contains("\t"), "Assistive name must distinguish the separator")
         }
+        var pending = choices
+        for word in exported.mnemonic.allWords() {
+            let title = expectedConfirmationTitle(word, locale: LocalizationManager.shared.selectedLocale)
+            let index = try XCTUnwrap(pending.firstIndex { $0.imageWithTitleView?.title == title })
+            await activate(pending.remove(at: index), in: window, scroll: scroll)
+        }
+        let confirm = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? TriangularedButton }.first)
+        XCTAssertTrue(confirm.isEnabled)
+        await activate(confirm, in: window, scroll: nil)
+        XCTAssertEqual(wireframe.completed, 1, "Correct raw historical sequence must reach the actual interactor")
+        XCTAssertEqual(wireframe.mismatches, 0)
         XCTAssertEqual(try keys.fetchKey(for: tag), Data(phrase.utf8))
         XCTAssertNil(settings.value)
     }

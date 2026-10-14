@@ -1456,3 +1456,10 @@ Euro cash";
 "export.ton.exact.title" = "Точная фраза TON";
 "export.ton.exact.warning" = "Пробелы и переносы строк в этой резервной копии TON имеют значение. Нажмите «Копировать точную фразу», чтобы сохранить их. Изменение пробелов может восстановить другой адрес. Скопированная фраза остаётся на этом устройстве и удаляется из буфера через минуту.";
 "export.ton.exact.copy" = "Копировать точную фразу";
+
+/* Significant legacy TON spacing is display-only; raw confirmation tokens remain unchanged. */
+"confirmation.exact.details" = "Выберите все элементы в исходном порядке. Пустой элемент сохраняет дополнительный пробел или пробел в начале либо конце фразы. Названия в скобках обозначают переносы строк, табуляцию и другие пробельные символы. Сохраните каждый элемент исходной фразы.";
+"confirmation.exact.empty" = "Пустой элемент";
+"confirmation.exact.line_break" = "Перенос строки";
+"confirmation.exact.tab" = "Табуляция";
+"confirmation.exact.carriage_return" = "Возврат каретки";

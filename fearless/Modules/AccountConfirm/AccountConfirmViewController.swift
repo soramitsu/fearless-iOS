@@ -23,6 +23,8 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     }
 
     var presenter: AccountConfirmPresenterProtocol!
+    /// Significant-spacing presentation for legacy TON export confirmation.
+    var showsExactMnemonicSpacing = false
 
     @IBOutlet private var scrollView: UIScrollView!
     @IBOutlet private var contentView: UIView!
@@ -58,6 +60,8 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     private var contentWidth: CGFloat = 0.0
     private var adaptiveLayout: AccountConfirmAdaptiveLayout?
     private var orderedButtons: [RoundedButton] = []
+    // Display labels are never used as secret material, including after a locale change.
+    private var wordValues: [RoundedButton: String] = [:]
     private var needsAdaptiveReflow = false
 
     private var selectedLocale: Locale {
@@ -124,8 +128,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     }
 
     private func refreshAdaptiveTypography() {
-        guard let adaptiveLayout else { return }
-        adaptiveLayout.refresh(
+        adaptiveLayout?.refresh(
             title: title,
             details: detailsLabel,
             actions: [nextButton, skipButton].compactMap { $0 },
@@ -133,7 +136,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
             traits: traitCollection
         )
         orderedButtons.compactMap { $0 as? AccountConfirmWordButton }.forEach {
-            $0.refresh(locale: selectedLocale, traits: traitCollection)
+            $0.refresh(locale: selectedLocale, traits: traitCollection, adaptiveFont: adaptiveLayout != nil)
         }
         needsAdaptiveReflow = true
         view.setNeedsLayout()
@@ -167,8 +170,13 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
             preferredLanguages: locale.rLanguages
         )
 
-        detailsLabel.text = R.string.localizable
-            .accountConfirmationDetails(preferredLanguages: locale.rLanguages)
+        detailsLabel.text = showsExactMnemonicSpacing
+            ? R.string.localizable.confirmationExactDetails(preferredLanguages: locale.rLanguages)
+            : R.string.localizable.accountConfirmationDetails(preferredLanguages: locale.rLanguages)
+        for (button, word) in wordValues {
+            button.imageWithTitleView?.title = displayTitle(for: word)
+            button.accessibilityLabel = button.imageWithTitleView?.title
+        }
 
         nextButton.imageWithTitleView?.title = nextButtonTitle.value(for: locale)
         nextButton.invalidateLayout()
@@ -178,7 +186,8 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     }
 
     private func createButton() -> RoundedButton {
-        let button: RoundedButton = adaptiveLayout == nil ? RoundedButton() : AccountConfirmWordButton()
+        let button: RoundedButton = adaptiveLayout == nil && !showsExactMnemonicSpacing
+            ? RoundedButton() : AccountConfirmWordButton()
         button.translatesAutoresizingMaskIntoConstraints = false
         button.roundedBackgroundView?.shadowOpacity = 0.0
         button.contentInsets = Constants.itemContentInsets
@@ -203,7 +212,9 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
 
         let newPendingButtons: [RoundedButton] = words.map { word in
             let button = createButton()
-            button.imageWithTitleView?.title = word
+            wordValues[button] = word
+            button.imageWithTitleView?.title = displayTitle(for: word)
+            button.accessibilityLabel = button.imageWithTitleView?.title
             return button
         }
 
@@ -212,7 +223,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         pendingButtons = newPendingButtons
         orderedButtons = newPendingButtons
 
-        if adaptiveLayout != nil {
+        if adaptiveLayout != nil || showsExactMnemonicSpacing {
             refreshAdaptiveTypography()
             reflowWordButtons()
         } else {
@@ -230,6 +241,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         pendingButtons = []
         submittedButtons = []
         orderedButtons = []
+        wordValues = [:]
         positions = [:]
         originalPositions = [:]
     }
@@ -286,12 +298,8 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
             return
         }
 
-        let words: [String] = submittedButtons.reduce(into: []) { list, button in
-            if let title = button.imageWithTitleView?.title {
-                list.append(title)
-            }
-        }
-
+        let words = submittedButtons.compactMap { wordValues[$0] }
+        guard words.count == submittedButtons.count else { return }
         presenter.confirm(words: words)
     }
 
@@ -301,6 +309,26 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
 }
 
 extension AccountConfirmViewController {
+    private func displayTitle(for word: String) -> String {
+        guard showsExactMnemonicSpacing else { return word }
+        let languages = selectedLocale.rLanguages
+        if word.isEmpty {
+            return "[" + R.string.localizable.confirmationExactEmpty(preferredLanguages: languages) + "]"
+        }
+        return word.unicodeScalars.map { scalar in
+            let name: String
+            switch scalar.value {
+            case 9: name = R.string.localizable.confirmationExactTab(preferredLanguages: languages)
+            case 10: name = R.string.localizable.confirmationExactLineBreak(preferredLanguages: languages)
+            case 13: name = R.string.localizable.confirmationExactCarriageReturn(preferredLanguages: languages)
+            default:
+                guard CharacterSet.whitespacesAndNewlines.contains(scalar) else { return String(scalar) }
+                name = String(format: "U+%04X", scalar.value)
+            }
+            return " [" + name + "] "
+        }.joined()
+    }
+
     private func layoutButtons() {
         layoutPendingButtons()
         layoutSubmittedButtons()

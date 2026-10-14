@@ -1415,3 +1415,10 @@ akan muncul di sini";
 "export.ton.exact.title" = "Frasa TON persis";
 "export.ton.exact.warning" = "Spasi atau baris baru dalam cadangan TON ini memengaruhi pemulihan. Gunakan Salin frasa persis untuk mempertahankannya. Mengubah spasi dapat memulihkan alamat lain. Frasa yang disalin hanya ada di perangkat ini dan kedaluwarsa setelah satu menit.";
 "export.ton.exact.copy" = "Salin frasa persis";
+
+/* Significant legacy TON spacing is display-only; raw confirmation tokens remain unchanged. */
+"confirmation.exact.details" = "Pilih setiap entri sesuai urutan aslinya. Entri kosong mempertahankan spasi tambahan, awal, atau akhir. Nama dalam kurung siku menunjukkan pergantian baris, tab, dan karakter spasi lainnya. Pertahankan setiap entri persis seperti dalam frasa asli.";
+"confirmation.exact.empty" = "Entri kosong";
+"confirmation.exact.line_break" = "Baris baru";
+"confirmation.exact.tab" = "Tab";
+"confirmation.exact.carriage_return" = "Kembali ke awal baris";

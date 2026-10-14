@@ -1388,3 +1388,10 @@ pertence à rede certa";
 "export.ton.exact.title" = "Frase TON exata";
 "export.ton.exact.warning" = "Os espaços e as quebras de linha desta cópia de segurança TON são importantes. Use Copiar frase exata para os preservar. Alterar os espaços pode restaurar outro endereço. A frase copiada permanece apenas neste dispositivo e expira após um minuto.";
 "export.ton.exact.copy" = "Copiar frase exata";
+
+/* Significant legacy TON spacing is display-only; raw confirmation tokens remain unchanged. */
+"confirmation.exact.details" = "Escolha todas as entradas pela ordem original. Uma entrada vazia preserva um espaço adicional, inicial ou final. Os nomes entre parênteses retos identificam quebras de linha, tabulações e outros espaços em branco. Mantenha todas as entradas exatamente como na frase original.";
+"confirmation.exact.empty" = "Entrada vazia";
+"confirmation.exact.line_break" = "Quebra de linha";
+"confirmation.exact.tab" = "Tabulação";
+"confirmation.exact.carriage_return" = "Retorno de carro";

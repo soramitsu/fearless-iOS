@@ -1429,3 +1429,10 @@ thuộc đúng mạng";
 "export.ton.exact.title" = "Cụm từ TON nguyên bản";
 "export.ton.exact.warning" = "Khoảng trắng hoặc xuống dòng trong bản sao lưu TON này ảnh hưởng đến việc khôi phục. Dùng Sao chép nguyên bản để giữ nguyên chúng. Thay đổi khoảng trắng có thể khôi phục một địa chỉ khác. Cụm từ đã sao chép chỉ có trên thiết bị này và hết hạn sau một phút.";
 "export.ton.exact.copy" = "Sao chép nguyên bản";
+
+/* Significant legacy TON spacing is display-only; raw confirmation tokens remain unchanged. */
+"confirmation.exact.details" = "Chọn từng mục theo đúng thứ tự ban đầu. Mục trống giữ nguyên dấu cách thừa, ở đầu hoặc cuối. Tên trong ngoặc vuông biểu thị dấu xuống dòng, tab và các ký tự khoảng trắng khác. Giữ nguyên mọi mục như trong cụm từ gốc.";
+"confirmation.exact.empty" = "Mục trống";
+"confirmation.exact.line_break" = "Xuống dòng";
+"confirmation.exact.tab" = "Tab";
+"confirmation.exact.carriage_return" = "Về đầu dòng";
