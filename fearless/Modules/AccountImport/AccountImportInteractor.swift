@@ -1,9 +1,9 @@
-import UIKit
 import IrohaCrypto
-import SSFUtils
 import RobinHood
 import SoraKeystore
 import SSFModels
+import SSFUtils
+import UIKit
 
 final class AccountImportInteractor: BaseAccountImportInteractor {
     private(set) var settings: SelectedWalletSettings
@@ -37,15 +37,18 @@ final class AccountImportInteractor: BaseAccountImportInteractor {
     override func importAccountUsingOperation(_ importOperation: BaseOperation<MetaAccountModel>) {
         let importedChainId = uniqueChainImportChainId
         let saveOperation: ClosureOperation<MetaAccountModel> = ClosureOperation {
-            let accountItem = try importOperation
+            try importOperation
                 .extractResultData(throwing: BaseOperationError.parentOperationCancelled)
-            return accountItem
         }
 
         saveOperation.completionBlock = { [weak self] in
             let result = saveOperation.result
             saveOperation.completionBlock = nil
             DispatchQueue.main.async {
+                guard self != nil else {
+                    ImportKeychainPersistence.rollback(importOperation, after: BaseOperationError.parentOperationCancelled)
+                    return
+                }
                 switch result {
                 case .success:
                     do {
@@ -84,6 +87,7 @@ final class AccountImportInteractor: BaseAccountImportInteractor {
                     } catch {
                         self?.presenter?.didReceiveAccountImport(error: error)
                     }
+
                 case let .failure(error):
                     self?.presenter?.didReceiveAccountImport(error: error)
 
@@ -154,7 +158,9 @@ final class AccountImportInteractor: BaseAccountImportInteractor {
                         completion((try? result.get()) ?? savedWallet)
                     }
                 )
-                if !accepted { completion(savedWallet) }
+                if !accepted {
+                    completion(savedWallet)
+                }
             }
         }
 

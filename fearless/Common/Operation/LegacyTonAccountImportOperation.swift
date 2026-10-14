@@ -118,6 +118,7 @@ final class LegacyTonAccountImportOperation: BaseOperation<MetaAccountModel>, Pe
             for (tag, data) in writes {
                 try transaction.addKey(data, with: tag)
             }
+            try transaction.publish(wallet, replacing: nil)
             result = .success(wallet)
         } catch {
             do {
