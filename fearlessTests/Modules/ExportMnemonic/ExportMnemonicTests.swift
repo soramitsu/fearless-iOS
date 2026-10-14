@@ -1845,11 +1845,17 @@ final class ExactTonMnemonicExportTests: XCTestCase {
         let chain: ChainModel
     }
 
-    private func fixture(irregular: Bool, language: String = "en") throws -> Fixture {
-        let phrase = irregular ? self.phrase : LegacyNativeTonFixture.phrase
-        let native = irregular
-            ? try LegacyTonAccount(serializedAddress: JSONEncoder().encode(TonSwift.Address.parse(address)), publicKey: publicKey, contractVersion: "v4R2")
-            : try LegacyNativeTonFixture.account()
+    private func fixture(irregular: Bool, language: String = "en", historical: (phrase: String, address: String, publicKey: String)? = nil) throws -> Fixture {
+        let phrase = historical?.phrase ?? (irregular ? self.phrase : LegacyNativeTonFixture.phrase)
+        let native: LegacyTonAccount
+        if let historical {
+            native = try LegacyTonAccount(serializedAddress: JSONEncoder().encode(TonSwift.Address.parse(historical.address)),
+                publicKey: Data(hexString: historical.publicKey), contractVersion: "v4R2")
+        } else {
+            native = irregular
+                ? try LegacyTonAccount(serializedAddress: JSONEncoder().encode(TonSwift.Address.parse(address)), publicKey: publicKey, contractVersion: "v4R2")
+                : try LegacyNativeTonFixture.account()
+        }
         let wallet = MetaAccountModel(metaId: "public-ton-exact-export", name: "Public legacy TON backup", substrateAccountId: nil,
             substrateCryptoType: CryptoType.ed25519.rawValue, substratePublicKey: nil, ethereumAddress: nil, ethereumPublicKey: nil,
             chainAccounts: [], assetKeysOrder: nil, canExportEthereumMnemonic: true, unusedChainIds: nil,
@@ -1927,6 +1933,40 @@ final class ExactTonMnemonicExportTests: XCTestCase {
         UIPasteboard.general.string = "public sentinel after Back"
         copy.sendActions(for: .touchUpInside)
         XCTAssertEqual(UIPasteboard.general.string, "public sentinel after Back")
+    }
+
+    func testEveryHistoricalSpacingVariantCopiesAndReimportsItsOriginalIdentity() async throws {
+        // Exact public outputs of released 4.0.4 factory: IC07 historical-state.json.
+        let canonical = LegacyNativeTonFixture.phrase
+        let cases: [(phrase: String, address: String, publicKey: String)] = [
+            (phrase, address, publicKey.toHex()),
+            (canonical + " ", "UQCzKbSV4o5EZJ1V0Ld9VpWUAwyLfNv4gyx00SeEFg1rtZEY", "f14148c55ccec237ef9d9f23b42e7e76faf019814c5001326433c7e64c09abcb"),
+            (" " + canonical, "UQDOGZbd-5sN775xG9AiCozK4jM5lpdLfj_khrp9NAc4Nm50", "b9588e31c14c27cb4826927f2b8a0a0037823e7c619391bfc1435aa5d73930c7"),
+            (canonical.replacingOccurrences(of: "replace imitate", with: "replace\nimitate"), "UQCUK6IuxFKqWmDLauEd_NAekoFIF0Wk0ZtgCReipRp_qY5N", "b16e6d3125e0112bd863148b12cf978beb31d6a54bb21998fea1a0d6cf8eebef"),
+            (phrase.replacingOccurrences(of: "click mix", with: "click  mix") + " ", "UQDAvPv3OlQQnILPvED5YznIIVJVsbyhpsTNHfuOIh6jDv9q", "3a549170be054e76b1dec7ec3f8e64724f1946d9681eeb8038176a9744598c1f")
+        ]
+        for item in cases {
+            let fixture = try fixture(irregular: true, historical: item)
+            let (window, _) = try host(fixture.controller)
+            defer { window.isHidden = true; window.rootViewController = nil; UIPasteboard.general.items = [] }
+            try await closeWarning(fixture.controller, window: window)
+            await waitUntil { fixture.presenter.exportDatas?.count == 1 }
+            let copy = try XCTUnwrap(descendants(fixture.controller.view).compactMap { $0 as? UIControl }.first { $0.accessibilityIdentifier == "ton-export-copy-exact" })
+            reveal(copy, in: window); copy.sendActions(for: .touchUpInside)
+            let copied = try XCTUnwrap(UIPasteboard.general.string)
+            XCTAssertEqual(Data(copied.utf8), Data(item.phrase.utf8))
+            let selected = try XCTUnwrap(LegacyTonMnemonic.importCandidates(copied).first { $0.publicKey.toHex() == item.publicKey })
+            XCTAssertEqual(selected.address, item.address)
+            let operation = MetaAccountOperationFactory(keystore: fixture.keys).newMetaAccountOperation(request:
+                MetaAccountImportMnemonicRequest(mnemonic: selected.mnemonic, username: "Public exact restore",
+                    substrateDerivationPath: "", ethereumDerivationPath: "", cryptoType: .ed25519, defaultChainId: "-239"), isBackuped: false)
+            OperationQueue().addOperations([operation], waitUntilFinished: true)
+            let restored = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+            XCTAssertEqual(restored.legacyTonAccount?.publicKey.toHex(), item.publicKey)
+            XCTAssertEqual(try fixture.keys.fetchKey(for: KeystoreTagV2.entropyTagForMetaId(restored.metaId)), Data(item.phrase.utf8))
+            XCTAssertEqual(try fixture.keys.fetchKey(for: KeystoreTagV2.entropyTagForMetaId(fixture.wallet.metaId)), Data(item.phrase.utf8))
+            XCTAssertFalse(fixture.wallet.hasBackup)
+        }
     }
 
     func testExactCopyExpiresFromActualSystemPasteboard() async throws {
