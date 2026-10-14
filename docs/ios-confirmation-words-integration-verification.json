@@ -1,0 +1,18 @@
+{
+  "status": "Verified identical integrated non-documentation tree; bounded word typography/target correction accepted",
+  "qualifiedSourceCommit": "acaa3d7d64b89b07302449e231074fb6b950f5b9",
+  "integrationCommit": "14389f98714ed83ebf7e7725b7cdbb021205f4b6",
+  "candidateSha256": "6dfa3838f573d4d082eb16bbf0dc202b289e17a7492af2060fe3b15838518c90",
+  "reviewSha256": "8a2cc6854a944ca2828b64d51df37295ade0052746ee9d6a5b3f5dc2ffbf0840",
+  "nonDocumentSourceFilesVerified": 4534,
+  "changedSourceFiles": [
+    "fearless/Modules/AccountConfirm/AccountConfirmAdaptiveLayout.swift",
+    "fearless/Modules/AccountConfirm/AccountConfirmViewController.swift",
+    "fearlessTests/Modules/AccountConfirm/AccountConfirmTests.swift"
+  ],
+  "nonDocumentTreeDiff": [],
+  "evidencePinsVerified": 64225,
+  "mismatches": [],
+  "integrationMethod": "Applied exact final Git blobs for all3 changed source files to the previously identical base; intermediate diagnostic source commits remain in source history and raw evidence. Preserved existing integration documentation and added final manifest/review.",
+  "limits": "No new native run or global production-readiness claim. Final review records existing legacy AX5 footer word wrapping as design polish remaining."
+}
