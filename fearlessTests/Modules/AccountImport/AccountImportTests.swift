@@ -2623,3 +2623,182 @@ extension AccountImportTests {
         verify(events, never()).notify(with: any())
     }
 }
+
+private final class GenericImportFaultKeychain: KeystoreProtocol {
+    private let lock = NSRecursiveLock()
+    private var stored: [String: Data] = [:]
+    private var writes = 0
+    var failWrite: Int?
+    var failAfterMutation = false
+    var snapshot: [String: Data] {
+        lock.lock(); defer { lock.unlock() }; return stored
+    }
+    func resetFault(at: Int?, afterMutation: Bool = false) {
+        lock.lock(); defer { lock.unlock() }
+        writes = 0; failWrite = at; failAfterMutation = afterMutation
+    }
+    func addKey(_ key: Data, with identifier: String) throws {
+        try write(key, identifier: identifier, mustExist: false)
+    }
+    func updateKey(_ key: Data, with identifier: String) throws {
+        try write(key, identifier: identifier, mustExist: true)
+    }
+    private func write(_ key: Data, identifier: String, mustExist: Bool) throws {
+        lock.lock(); defer { lock.unlock() }
+        guard (stored[identifier] != nil) == mustExist else {
+            throw mustExist ? KeystoreError.noKeyFound : KeystoreError.duplicatedItem
+        }
+        writes += 1
+        if writes == failWrite && !failAfterMutation { throw KeystoreError.unexpectedFail }
+        stored[identifier] = key
+        if writes == failWrite { throw KeystoreError.unexpectedFail }
+    }
+    func fetchKey(for identifier: String) throws -> Data {
+        lock.lock(); defer { lock.unlock() }
+        guard let value = stored[identifier] else { throw KeystoreError.noKeyFound }
+        return value
+    }
+    func checkKey(for identifier: String) throws -> Bool {
+        lock.lock(); defer { lock.unlock() }; return stored[identifier] != nil
+    }
+    func deleteKey(for identifier: String) throws {
+        lock.lock(); defer { lock.unlock() }; stored.removeValue(forKey: identifier)
+    }
+}
+
+extension AccountImportTests {
+    private enum GenericImportFixture { case mnemonic, seed, json }
+
+    private func genericImportOperation(_ source: GenericImportFixture, keys: KeystoreProtocol,
+                                        wallet: MetaAccountModel? = nil) throws -> BaseOperation<MetaAccountModel> {
+        let factory = MetaAccountOperationFactory(keystore: keys)
+        let mnemonic = try IRMnemonicCreator().mnemonic(fromList:
+            "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
+        let seed = "0x" + String(repeating: "3c", count: 32)
+        let path = "//public-import"
+        let substrateURL = try XCTUnwrap(Bundle(for: Self.self).url(
+            forResource: Constants.validSrKeystoreName, withExtension: "json"))
+        let ethereumURL = try XCTUnwrap(Bundle(for: Self.self).url(
+            forResource: Constants.validEthereumKeystoreName, withExtension: "json"))
+        let json = try String(contentsOf: substrateURL)
+        if let wallet {
+            let chain = ChainAccountRecordsFixture.polkadotChainId
+            switch source {
+            case .mnemonic:
+                return factory.importChainAccountOperation(request: ChainAccountImportMnemonicRequest(
+                    mnemonic: mnemonic, username: wallet.name, derivationPath: path, cryptoType: .sr25519,
+                    isEthereum: false, meta: wallet, chainId: chain))
+            case .seed:
+                return factory.importChainAccountOperation(request: ChainAccountImportSeedRequest(
+                    seed: seed, username: wallet.name, derivationPath: path, cryptoType: .sr25519,
+                    isEthereum: false, meta: wallet, chainId: chain))
+            case .json:
+                return factory.importChainAccountOperation(request: ChainAccountImportKeystoreRequest(
+                    keystore: json, password: Constants.validSrKeystorePassword, username: wallet.name,
+                    cryptoType: .sr25519, isEthereum: false, meta: wallet, chainId: chain))
+            }
+        }
+        switch source {
+        case .mnemonic:
+            return factory.newMetaAccountOperation(request: MetaAccountImportMnemonicRequest(
+                mnemonic: mnemonic, username: "Public atomic import", substrateDerivationPath: path,
+                ethereumDerivationPath: DerivationPathConstants.defaultEthereum, cryptoType: .sr25519,
+                defaultChainId: nil), isBackuped: true)
+        case .seed:
+            return factory.newMetaAccountOperation(request: MetaAccountImportSeedRequest(
+                substrateSeed: seed, ethereumSeed: seed, username: "Public atomic import",
+                substrateDerivationPath: path, ethereumDerivationPath: DerivationPathConstants.defaultEthereum,
+                cryptoType: .sr25519), isBackuped: true)
+        case .json:
+            return factory.newMetaAccountOperation(request: MetaAccountImportKeystoreRequest(
+                substrateKeystore: json, ethereumKeystore: try String(contentsOf: ethereumURL),
+                substratePassword: Constants.validSrKeystorePassword,
+                ethereumPassword: Constants.validEthereumKeystorePassword,
+                username: "Public atomic import", cryptoType: .sr25519), isBackuped: true)
+        }
+    }
+
+    private func genericOriginalWallet(_ keys: GenericImportFaultKeychain) throws -> MetaAccountModel {
+        // Healthy original wallet with actual derived keys, separately committed before a fault.
+        let operation = try nativeTonRecoveryOperation(keys)
+        operation.start()
+        let wallet = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        (operation as? PersistenceBoundKeychainOperation)?.commitKeychainChanges()
+        return wallet
+    }
+
+    func testGenericMnemonicRootIntermediateWriteRollsBack() throws { try genericIntermediate(.mnemonic) }
+    func testGenericSeedRootIntermediateWriteRollsBack() throws { try genericIntermediate(.seed) }
+    func testGenericJsonRootIntermediateWriteRollsBack() throws { try genericIntermediate(.json) }
+    func testGenericMnemonicChainIntermediateWriteRollsBack() throws { try genericIntermediate(.mnemonic, chain: true) }
+    func testGenericSeedChainIntermediateWriteRollsBack() throws { try genericIntermediate(.seed, chain: true) }
+    func testGenericJsonChainMutationThenFailureRollsBack() throws { try genericIntermediate(.json, chain: true) }
+
+    private func genericIntermediate(_ source: GenericImportFixture, chain: Bool = false) throws {
+        let keys = GenericImportFaultKeychain()
+        let oldWallet = try genericOriginalWallet(keys)
+        let before = keys.snapshot
+        let operation = try genericImportOperation(source, keys: keys, wallet: chain ? oldWallet : nil)
+        // JSON per-chain has one write. A write-then-error probes ambiguous transport failure separately.
+        keys.resetFault(at: chain && source == .json ? 1 : 2, afterMutation: chain && source == .json)
+        operation.start()
+        XCTAssertThrowsError(try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled))
+        XCTAssertEqual(keys.snapshot, before, "Failed import must restore the exact prior key inventory")
+    }
+
+    func testGenericMnemonicRootFailedSettingsRemovesNewKeys() throws { try genericSettings(.mnemonic, fails: true) }
+    func testGenericSeedRootFailedSettingsRemovesNewKeys() throws { try genericSettings(.seed, fails: true) }
+    func testGenericJsonRootFailedSettingsRemovesNewKeys() throws { try genericSettings(.json, fails: true) }
+    func testGenericMnemonicChainFailedSettingsRemovesNewKeys() throws { try genericSettings(.mnemonic, chain: true, fails: true) }
+    func testGenericSeedChainFailedSettingsRemovesNewKeys() throws { try genericSettings(.seed, chain: true, fails: true) }
+    func testGenericJsonChainFailedSettingsRemovesNewKeys() throws { try genericSettings(.json, chain: true, fails: true) }
+    func testGenericMnemonicRootAcknowledgedSettingsKeepsKeys() throws { try genericSettings(.mnemonic, fails: false) }
+    func testGenericSeedRootAcknowledgedSettingsKeepsKeys() throws { try genericSettings(.seed, fails: false) }
+    func testGenericJsonRootAcknowledgedSettingsKeepsKeys() throws { try genericSettings(.json, fails: false) }
+
+    private func genericSettings(_ source: GenericImportFixture, chain: Bool = false, fails: Bool) throws {
+        let keys = GenericImportFaultKeychain()
+        let oldWallet = try genericOriginalWallet(keys)
+        let before = keys.snapshot
+        let healthy = UserDataStorageTestFacade()
+        let storage = ControllableImportStorageFacade(healthy)
+        let settings = SelectedWalletSettings(storageFacade: storage, operationQueue: OperationQueue())
+        try AccountCreationHelper.selectMetaAccount(oldWallet, settings: settings)
+        storage.service.failureEnabled = fails
+        let events = MockEventCenterProtocol()
+        stub(events) { stub in when(stub.notify(with: any())).thenDoNothing() }
+        let output = MockAccountImportInteractorOutputProtocol()
+        let settled = expectation(description: "Actual settings result")
+        stub(output) { stub in
+            when(stub.didCompleteAccountImport()).then { XCTAssertFalse(fails); settled.fulfill() }
+            when(stub.didReceiveAccountImport(error: any())).then { _ in XCTAssertTrue(fails); settled.fulfill() }
+        }
+        let interactor = AccountImportInteractor(
+            accountOperationFactory: MetaAccountOperationFactory(keystore: keys),
+            accountRepository: AnyDataProviderRepository(AccountRepositoryFactory(storageFacade: storage)
+                .createMetaAccountRepository(for: nil, sortDescriptors: [])),
+            operationManager: OperationManager(), settings: settings,
+            keystoreImportService: KeystoreImportService(logger: Logger.shared), eventCenter: events,
+            defaultSource: .mnemonic, walletRecordsInspector: StoredWalletRecordsInspector(storageFacade: storage))
+        interactor.presenter = output
+        let operation = try genericImportOperation(source, keys: keys, wallet: chain ? oldWallet : nil)
+        interactor.importAccountUsingOperation(operation)
+        wait(for: [settled], timeout: 15)
+        let original = try XCTUnwrap(ChainAccountRecordsFixture.wallets(in: healthy).first { $0.metaId == oldWallet.metaId })
+        XCTAssertEqual(original, oldWallet)
+        for (tag, value) in before { XCTAssertEqual(keys.snapshot[tag], value) }
+        if fails {
+            XCTAssertEqual(settings.value, oldWallet)
+            XCTAssertEqual(keys.snapshot, before, "A failed wallet save must not leave new key material")
+            XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: healthy).count, 1)
+        } else {
+            let imported = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+            XCTAssertEqual(settings.value?.metaId, imported.metaId)
+            XCTAssertNotEqual(keys.snapshot, before)
+            XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: healthy).count, 2)
+            try (operation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+            XCTAssertNotEqual(keys.snapshot, before, "Acknowledgement seals ownership against later rollback")
+        }
+        withExtendedLifetime((interactor, output, operation)) {}
+    }
+}
