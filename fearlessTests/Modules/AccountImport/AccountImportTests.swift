@@ -1921,7 +1921,7 @@ extension AccountImportTests {
                                   isCurrent: { true }) { result in
                     do { received.append(try result.get()) } catch { XCTFail("\(error)") }
                 }
-                await tonWait { owner.presentedViewController?.viewIfLoaded?.window != nil && owner.presentedViewController?.transitionCoordinator == nil }
+                await tonWait { owner.presentedViewController?.viewIfLoaded?.window != nil && owner.presentedViewController?.isBeingPresented == false && owner.presentedViewController?.transitionCoordinator == nil }
                 let sheet = try XCTUnwrap(owner.presentedViewController as? SheetAletViewController)
                 try tonCapture(window, "instructions-\(language)-AX5-\(normalized)")
                 XCTAssertTrue(received.isEmpty, "No import before the user chooses")
@@ -1997,7 +1997,7 @@ extension AccountImportTests {
             var delivered = 0
             coordinator.start(phrase: historicalTypedTonRecoveryCases[0].phrase, locale: Locale(identifier: "en"), from: owner,
                               isCurrent: { true }) { _ in delivered += 1 }
-            await tonWait { owner.presentedViewController?.viewIfLoaded?.window != nil && owner.presentedViewController?.transitionCoordinator == nil }
+            await tonWait { owner.presentedViewController?.viewIfLoaded?.window != nil && owner.presentedViewController?.isBeingPresented == false && owner.presentedViewController?.transitionCoordinator == nil }
             let sheet = try XCTUnwrap(owner.presentedViewController as? SheetAletViewController)
             let stale = try XCTUnwrap(tonDescendants(sheet.view).compactMap { $0 as? UIControl }.first { $0.accessibilityIdentifier == "ton-import-as-typed" })
             if mode == "cancel" {
