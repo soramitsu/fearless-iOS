@@ -3510,3 +3510,44 @@ extension AccountImportTests {
         XCTAssertTrue(missingKeys.snapshot.isEmpty)
     }
 }
+
+extension AccountImportTests {
+    func testGenericProvisionalRootRequirementsSurviveInventoryProjection() throws {
+        let keys = GenericImportFaultKeychain()
+        let request = MetaAccountImportMnemonicRequest(mnemonic: try IRMnemonicCreator().mnemonic(fromList:
+            "bottom drive obey lake curtain smoke basket hold race lonely fit walk"), username: "Projected public root",
+            substrateDerivationPath: "", ethereumDerivationPath: DerivationPathConstants.defaultEthereum,
+            cryptoType: .sr25519, defaultChainId: nil)
+        let first = MetaAccountOperationFactory(keystore: keys).newMetaAccountOperation(request: request, isBackuped: false)
+        first.start()
+        let provisional = try first.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        XCTAssertFalse(provisional.chainAccounts.isEmpty)
+        let projected = provisional.replacingChainAccounts([])
+        try (first as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+        let next = MetaAccountOperationFactory(keystore: keys).importChainAccountOperation(
+            request: ChainAccountImportMnemonicRequest(mnemonic: request.mnemonic, username: projected.name,
+                derivationPath: "", cryptoType: .sr25519, isEthereum: false, meta: projected,
+                chainId: UniversalWalletRegistry.bitcoinMainnet.chainId))
+        next.start()
+        XCTAssertThrowsError(try next.extractResultData(throwing: BaseOperationError.parentOperationCancelled))
+        XCTAssertTrue(keys.snapshot.isEmpty)
+    }
+
+    func testGenericProvisionalChainRequirementsSurviveNetworkAliasCopy() throws {
+        let keys = GenericImportFaultKeychain()
+        let original = try genericOriginalWallet(keys)
+        let before = keys.snapshot
+        let first = try genericImportOperation(.mnemonic, keys: keys, wallet: original)
+        first.start()
+        let provisional = try first.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let account = try XCTUnwrap(provisional.chainAccounts.first)
+        let alias = ChainAccountModel(chainId: "0x" + account.chainId, accountId: account.accountId,
+            publicKey: account.publicKey, cryptoType: account.cryptoType, ethereumBased: account.ethereumBased)
+        let copied = provisional.replacingChainAccounts([alias]).replacingIsBackuped(true)
+        try (first as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+        let next = try genericImportOperation(.seed, keys: keys, wallet: copied, chainId: "public-second-chain")
+        next.start()
+        XCTAssertThrowsError(try next.extractResultData(throwing: BaseOperationError.parentOperationCancelled))
+        XCTAssertEqual(keys.snapshot, before)
+    }
+}
