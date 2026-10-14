@@ -55,7 +55,9 @@ extension AddAccount {
                             switch result {
                             case let .success(savedAccount):
                                 (importOperation as? PersistenceBoundKeychainOperation)?.commitKeychainChanges()
-                                self?.eventCenter.notify(with: SelectedAccountChanged(account: savedAccount))
+                                if self?.settings.value == savedAccount {
+                                    self?.eventCenter.notify(with: SelectedAccountChanged(account: savedAccount))
+                                }
                                 self?.presenter?.didCompleteAccountImport()
                             case let .failure(error):
                                 self?.finishImportFailure(error, importOperation: importOperation)

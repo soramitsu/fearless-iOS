@@ -19,6 +19,9 @@ final class AccountImportViewController: UIViewController, ViewHolder {
     private var selectedSource: AccountImportSource?
     private var selectedChainType: AccountCreateChainType?
     private var isFirstLayoutCompleted: Bool = false
+    private var importPending = false
+    private var importCommitted = false
+    private var importContainerInteraction: [(UIView, Bool)]?
     var keyboardHandler: KeyboardHandler?
 
     private var locale: Locale {
@@ -53,6 +56,11 @@ final class AccountImportViewController: UIViewController, ViewHolder {
         setupKeyboardHandler()
 
         navigationController?.isNavigationBarHidden = false
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        (presenter as? AccountImportPresentationOwning)?.resumeImportPresentation()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -161,6 +169,10 @@ private extension AccountImportViewController {
     }
 
     func updateNextButton() {
+        if importPending || importCommitted {
+            rootView.nextButton.set(enabled: importCommitted)
+            return
+        }
         var isEnabled = true
 
         if let viewModel = sourceViewModel, viewModel.inputHandler.required {
@@ -616,5 +628,31 @@ private extension AccountImportViewController {
             return ethereumDerivationPathModel
         }
         return nil
+    }
+}
+
+/// Keeps the acknowledged import visible without allowing the form to imply that
+/// editing it will replace an already committed wallet when Continue is tapped.
+protocol AccountImportPersistenceView: AnyObject {
+    func bindImportPersistence(pending: Bool, committed: Bool)
+}
+
+extension AccountImportViewController: AccountImportPersistenceView {
+    func bindImportPersistence(pending: Bool, committed: Bool) {
+        importPending = pending
+        importCommitted = committed
+        if pending || committed {
+            view.endEditing(true)
+            if importContainerInteraction == nil {
+                importContainerInteraction = rootView.contentView.stackView.arrangedSubviews
+                    .filter { $0 !== rootView.nextButton }
+                    .map { ($0, $0.isUserInteractionEnabled) }
+            }
+            importContainerInteraction?.forEach { $0.0.isUserInteractionEnabled = false }
+        } else {
+            importContainerInteraction?.forEach { $0.0.isUserInteractionEnabled = $0.1 }
+            importContainerInteraction = nil
+        }
+        updateNextButton()
     }
 }

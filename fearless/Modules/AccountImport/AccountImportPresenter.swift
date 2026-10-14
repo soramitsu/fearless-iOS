@@ -124,6 +124,11 @@ final class AccountImportPresenter: NSObject {
 
     private lazy var jsonDeserializer = JSONSerialization()
     private var isImportInProgress = false
+    private var hasCommittedImport = false
+    private var didNavigateAfterImport = false
+    private var isImportPresentationSuspended = false
+    private var isApplicationActive = true
+    private var requiresExplicitImportCompletion = false
     private let nativeTonImport: NativeTonImportCoordinator
     private var inputState: ErrorPresentableInputField.State = .normal {
         didSet {
@@ -141,10 +146,60 @@ final class AccountImportPresenter: NSObject {
         self.interactor = interactor
         self.flow = flow
         self.nativeTonImport = nativeTonImport
+        super.init()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(importApplicationWillResignActive),
+            name: UIApplication.willResignActiveNotification, object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(importApplicationDidBecomeActive),
+            name: UIApplication.didBecomeActiveNotification, object: nil
+        )
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 }
 
 private extension AccountImportPresenter {
+    var ownsImportPresentation: Bool {
+        guard
+            !isImportPresentationSuspended, isApplicationActive, !didNavigateAfterImport,
+            UIApplication.shared.applicationState != .background,
+            let controller = view?.controller,
+            controller.viewIfLoaded?.window != nil,
+            !controller.isBeingDismissed, !controller.isMovingFromParent,
+            controller.navigationController.map({ $0.topViewController === controller }) ?? true
+        else { return false }
+        return true
+    }
+
+    @objc func importApplicationWillResignActive() {
+        isApplicationActive = false
+        if isImportInProgress { requiresExplicitImportCompletion = true }
+        nativeTonImport.cancel()
+    }
+
+    @objc func importApplicationDidBecomeActive() {
+        // Becoming active never replays a completion. Continue explicitly finishes
+        // an acknowledged import without issuing another key/store transaction.
+        isApplicationActive = true
+    }
+
+    func updateImportPersistenceView() {
+        (view as? AccountImportPersistenceView)?.bindImportPersistence(
+            pending: isImportInProgress, committed: hasCommittedImport
+        )
+    }
+
+    func finishCommittedImport() {
+        guard hasCommittedImport, ownsImportPresentation,
+              view?.controller.presentedViewController == nil else { return }
+        didNavigateAfterImport = true
+        wireframe.proceed(from: view, flow: flow)
+    }
+
     var isDedicatedBitcoinChainFlow: Bool {
         guard case let .chain(model) = flow else {
             return false
@@ -546,11 +601,13 @@ private extension AccountImportPresenter {
     }
 
     func createAccount(data: AccountImportRequestData) {
-        guard !isImportInProgress else {
+        guard ownsImportPresentation, !isImportInProgress, !hasCommittedImport else {
             return
         }
 
+        requiresExplicitImportCompletion = false
         isImportInProgress = true
+        updateImportPersistenceView()
 
         switch flow {
         case let .chain(model):
@@ -763,6 +820,7 @@ extension AccountImportPresenter: AccountImportPresenterProtocol {
     }
 
     func selectSourceType() {
+        guard ownsImportPresentation, !isImportInProgress, !hasCommittedImport else { return }
         if let metadata = metadata {
             let context = AccountImportContext.sourceType.rawValue as NSString
             let selectedSourceType = self.selectedSourceType ?? metadata.defaultSource
@@ -778,6 +836,7 @@ extension AccountImportPresenter: AccountImportPresenterProtocol {
     }
 
     func selectCryptoType() {
+        guard ownsImportPresentation, !isImportInProgress, !hasCommittedImport else { return }
         if let metadata = metadata {
             let context = AccountImportContext.cryptoType.rawValue as NSString
             let selectedType = selectedCryptoType ?? metadata.defaultCryptoType
@@ -792,6 +851,7 @@ extension AccountImportPresenter: AccountImportPresenterProtocol {
     }
 
     func activateUpload() {
+        guard ownsImportPresentation, !isImportInProgress, !hasCommittedImport else { return }
         let locale = localizationManager?.selectedLocale
 
         let pasteTitle = R.string.localizable
@@ -930,6 +990,11 @@ extension AccountImportPresenter: AccountImportPresenterProtocol {
     }
 
     func proceed() {
+        guard ownsImportPresentation else { return }
+        if hasCommittedImport {
+            finishCommittedImport()
+            return
+        }
         guard
             !isImportInProgress, !nativeTonImport.isPending,
             let selectedSourceType = selectedSourceType,
@@ -998,12 +1063,15 @@ extension AccountImportPresenter: AccountImportPresenterProtocol {
                         self?.sourceViewModel?.inputHandler.value == data.source &&
                         self?.usernameViewModel?.inputHandler.value == data.username
                 }, completion: { [weak self] result in
-                    guard let self, !self.isImportInProgress else { return }
+                    guard let self, self.ownsImportPresentation,
+                          !self.isImportInProgress, !self.hasCommittedImport else { return }
                     switch result {
                     case let .failure(error):
                         self.didReceiveAccountImport(error: error)
                     case let .success(mnemonic):
+                        self.requiresExplicitImportCompletion = false
                         self.isImportInProgress = true
+                        self.updateImportPersistenceView()
                         let source = MetaAccountImportRequestSource.MnemonicImportRequestData(
                             mnemonic: mnemonic, substrateDerivationPath: "", ethereumDerivationPath: ""
                         )
@@ -1073,12 +1141,19 @@ extension AccountImportPresenter: AccountImportInteractorOutputProtocol {
     }
 
     func didCompleteAccountImport() {
+        guard isImportInProgress, !hasCommittedImport else { return }
         isImportInProgress = false
-        wireframe.proceed(from: view, flow: flow)
+        hasCommittedImport = true
+        updateImportPersistenceView()
+        if !requiresExplicitImportCompletion { finishCommittedImport() }
     }
 
     func didReceiveAccountImport(error: Error) {
+        guard !hasCommittedImport, !didNavigateAfterImport else { return }
         isImportInProgress = false
+        updateImportPersistenceView()
+        guard !requiresExplicitImportCompletion, ownsImportPresentation,
+              view?.controller.presentedViewController == nil else { return }
         let locale = localizationManager?.selectedLocale ?? Locale.current
 
         guard !wireframe.present(error: error, from: view, locale: locale) else {
@@ -1216,10 +1291,21 @@ extension AccountImportPresenter: UIDocumentPickerDelegate {
     }
 }
 
-/// Cancellation owns only candidate discovery/presentation. Already-issued persistence
-/// retains its acknowledgement and rollback semantics in the import interactor.
-extension AccountImportPresenter: NativeTonImportLifecycleOwning {
+protocol AccountImportPresentationOwning: NativeTonImportLifecycleOwning {
+    func resumeImportPresentation()
+}
+
+/// Leaving revokes presentation, not persistence. Acknowledged keys remain committed.
+extension AccountImportPresenter: AccountImportPresentationOwning {
     func cancelPendingNativeTonImport() {
+        isImportPresentationSuspended = true
+        if isImportInProgress { requiresExplicitImportCompletion = true }
         nativeTonImport.cancel()
+    }
+
+    func resumeImportPresentation() {
+        // Also restores a cancelled interactive Back gesture. Late acknowledgements
+        // still require an explicit Continue after ownership has been interrupted.
+        isImportPresentationSuspended = false
     }
 }
