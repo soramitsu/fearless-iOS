@@ -317,17 +317,25 @@ final class ChainAssetListTests: XCTestCase {
                         window.bounds.contains(barFrame),
                         "The native bar must stay inside the presenting window"
                     )
-                    XCTAssertTrue(controls
-                        .contains {
-                            $0.accessibilityLabel == picker.navigationItem.leftBarButtonItem?.accessibilityLabel
-                        })
+                    // UIKit 27 exposes native bar accessibility separately from its private UIView tree.
+                    // Assert the public item semantics and actual leading hit targets independently.
+                    let closeItem = try XCTUnwrap(picker.navigationItem.leftBarButtonItem)
+                    XCTAssertEqual(closeItem.accessibilityLabel, PortfolioStrings.text(
+                        "common.cancel", locale: Locale(identifier: localeId)
+                    ))
+                    XCTAssertNotNil(closeItem.image)
+                    XCTAssertTrue(closeItem.isEnabled)
+                    let closeControls = controls.filter {
+                        $0.convert($0.bounds, to: window).midX < barFrame.minX + barFrame.width / 4
+                    }
+                    XCTAssertFalse(closeControls.isEmpty, "The leading native close control must be rendered")
                     for control in controls {
                         let frame = control.convert(control.bounds, to: window)
                         XCTAssertTrue(
                             window.bounds.insetBy(dx: -1, dy: -1).contains(frame),
                             "The full native close hit target must be visible: \(frame)"
                         )
-                        if control.accessibilityLabel == picker.navigationItem.leftBarButtonItem?.accessibilityLabel {
+                        if closeControls.contains(where: { $0 === control }) {
                             let hit = try XCTUnwrap(window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil))
                             XCTAssertTrue(hit === control || hit.isDescendant(of: control))
                         }
