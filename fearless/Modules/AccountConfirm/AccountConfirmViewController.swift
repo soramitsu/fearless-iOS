@@ -139,28 +139,6 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         contentWidth = view.bounds.width - 2 * Constants.externalMargin
     }
 
-    private func setupLegacyHeading() {
-        // A navigation-bar title cannot wrap at large text sizes. Keep the native navigation
-        // controls and controller title, and expose the full heading in the scroll content.
-        navigationItem.titleView = UIView()
-        let heading = UILabel()
-        heading.translatesAutoresizingMaskIntoConstraints = false
-        heading.numberOfLines = 0
-        heading.textColor = detailsLabel.textColor
-        heading.accessibilityTraits.insert(.header)
-        contentView.constraints.filter {
-            $0.firstItem as? UIView === topPlaneView && $0.firstAttribute == .top
-        }.forEach { $0.isActive = false }
-        contentView.addSubview(heading)
-        NSLayoutConstraint.activate([
-            heading.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            heading.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            heading.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 26),
-            topPlaneView.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 16)
-        ])
-        legacyHeadingLabel = heading
-    }
-
     private func reflowWordButtons() {
         orderedButtons.compactMap { $0 as? AccountConfirmWordButton }.forEach {
             $0.maximumWidth = max(1, contentWidth - 2 * Constants.internalMargin)
@@ -328,6 +306,28 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
 }
 
 extension AccountConfirmViewController {
+    private func setupLegacyHeading() {
+        // A navigation-bar title cannot wrap at large text sizes. Keep the native navigation
+        // controls and controller title, and expose the full heading in the scroll content.
+        navigationItem.titleView = UIView()
+        let heading = UILabel()
+        heading.translatesAutoresizingMaskIntoConstraints = false
+        heading.numberOfLines = 0
+        heading.textColor = detailsLabel.textColor
+        heading.accessibilityTraits.insert(.header)
+        contentView.constraints.filter {
+            $0.firstItem as? UIView === topPlaneView && $0.firstAttribute == .top
+        }.forEach { $0.isActive = false }
+        contentView.addSubview(heading)
+        NSLayoutConstraint.activate([
+            heading.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            heading.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            heading.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 26),
+            topPlaneView.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 16)
+        ])
+        legacyHeadingLabel = heading
+    }
+
     private func refreshAdaptiveTypography() {
         adaptiveLayout?.refresh(
             title: title,
