@@ -646,9 +646,9 @@ final class WalletSendConfirmPresenter {
         UniversalWalletRegistry.solanaNetwork(for: chainAsset.chain.chainId) != nil
     }
 
-    private func solanaCopyAction(_ signature: String) -> SheetAlertPresentableAction {
+    private func solanaCopyAction(_ signature: String, localizedTitle: String? = nil) -> SheetAlertPresentableAction {
         SheetAlertPresentableAction(
-            title: recoveryLocalizedString(
+            title: localizedTitle ?? recoveryLocalizedString(
                 key: "solana.transfer.copy_signature",
                 fallback: "Copy transaction ID"
             )
@@ -759,7 +759,9 @@ final class WalletSendConfirmPresenter {
                 locale: selectedLocale,
                 signature
             ),
-            actions: [solanaCopyAction(signature)],
+            actions: [solanaCopyAction(signature, localizedTitle: unavailableIdentity
+                ? R.string.localizable.walletTransactionDetailCopyId(preferredLanguages: selectedLocale.rLanguages)
+                : nil)],
             closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
             dismissCompletion: { [weak self] in
                 self?.requoteBitcoinTransfer()
