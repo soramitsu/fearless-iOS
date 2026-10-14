@@ -62,7 +62,9 @@ final class AccountImportInteractor: BaseAccountImportInteractor {
                                     if self?.settings.value == wallet {
                                         self?.eventCenter.notify(with: SelectedAccountChanged(account: wallet))
                                     }
-                                    self?.presenter?.didCompleteAccountImport()
+                                    self?.presenter?.completeAccountImport(
+                                        selectionIsCurrent: self?.settings.value == wallet
+                                    )
                                 }
                             case let .failure(error):
                                 do {
@@ -131,10 +133,12 @@ final class AccountImportInteractor: BaseAccountImportInteractor {
         )
 
         selectOperation.completionBlock = { [weak self] in
+            let result = selectOperation.result
+            selectOperation.completionBlock = nil
             DispatchQueue.main.async {
                 guard
                     let self,
-                    let selectedWallet = try? selectOperation.extractNoCancellableResultData()
+                    let selectedWallet = try? result?.get()
                 else {
                     completion(savedWallet)
                     return

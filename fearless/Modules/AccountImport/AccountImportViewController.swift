@@ -65,6 +65,7 @@ final class AccountImportViewController: UIViewController, ViewHolder {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        (presenter as? AccountImportPresentationOwning)?.suspendPendingImportPresentation()
         if isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true {
             (presenter as? NativeTonImportLifecycleOwning)?.cancelPendingNativeTonImport()
         }

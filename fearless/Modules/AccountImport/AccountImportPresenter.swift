@@ -124,6 +124,7 @@ final class AccountImportPresenter: NSObject {
 
     private lazy var jsonDeserializer = JSONSerialization()
     private var isImportInProgress = false
+    private var isPersistencePending = false
     private var hasCommittedImport = false
     private var didNavigateAfterImport = false
     private var isImportPresentationSuspended = false
@@ -177,7 +178,7 @@ private extension AccountImportPresenter {
 
     @objc func importApplicationWillResignActive() {
         isApplicationActive = false
-        if isImportInProgress { requiresExplicitImportCompletion = true }
+        if isPersistencePending { requiresExplicitImportCompletion = true }
         nativeTonImport.cancel()
     }
 
@@ -187,9 +188,23 @@ private extension AccountImportPresenter {
         isApplicationActive = true
     }
 
+    func persistMetaAccount(request: MetaAccountImportRequest) {
+        guard ownsImportPresentation, isImportInProgress, !isPersistencePending, !hasCommittedImport else { return }
+        isPersistencePending = true
+        updateImportPersistenceView()
+        interactor.importMetaAccount(request: request)
+    }
+
+    func persistUniqueChain(request: UniqueChainImportRequest) {
+        guard ownsImportPresentation, isImportInProgress, !isPersistencePending, !hasCommittedImport else { return }
+        isPersistencePending = true
+        updateImportPersistenceView()
+        interactor.importUniqueChain(request: request)
+    }
+
     func updateImportPersistenceView() {
         (view as? AccountImportPersistenceView)?.bindImportPersistence(
-            pending: isImportInProgress, committed: hasCommittedImport
+            pending: isPersistencePending, committed: hasCommittedImport
         )
     }
 
@@ -607,7 +622,6 @@ private extension AccountImportPresenter {
 
         requiresExplicitImportCompletion = false
         isImportInProgress = true
-        updateImportPersistenceView()
 
         switch flow {
         case let .chain(model):
@@ -653,7 +667,7 @@ private extension AccountImportPresenter {
                 cryptoType: data.selectedCryptoType,
                 defaultChainId: nil
             )
-            interactor.importMetaAccount(request: request)
+            persistMetaAccount(request: request)
         case (.seed, .substrate):
             askIfNeedAddEthereum { [weak self] in
                 self?.showSecondStep(data: data)
@@ -671,7 +685,7 @@ private extension AccountImportPresenter {
                     cryptoType: data.selectedCryptoType,
                     defaultChainId: nil
                 )
-                self?.interactor.importMetaAccount(request: request)
+                self?.persistMetaAccount(request: request)
             }
         case (.keystore, .substrate):
             askIfNeedAddEthereum { [weak self] in
@@ -690,7 +704,7 @@ private extension AccountImportPresenter {
                     cryptoType: data.selectedCryptoType,
                     defaultChainId: nil
                 )
-                self?.interactor.importMetaAccount(request: request)
+                self?.persistMetaAccount(request: request)
             }
         case let (.seed, .ethereum(previousStepData)):
             let sourceData = MetaAccountImportRequestSource.SeedImportRequestData(
@@ -706,7 +720,7 @@ private extension AccountImportPresenter {
                 cryptoType: previousStepData.cryptoType,
                 defaultChainId: nil
             )
-            interactor.importMetaAccount(request: request)
+            persistMetaAccount(request: request)
         case let (.keystore, .ethereum(previousStepData)):
             let sourceData = MetaAccountImportRequestSource.KeystoreImportRequestData(
                 substrateKeystore: previousStepData.source,
@@ -721,7 +735,7 @@ private extension AccountImportPresenter {
                 cryptoType: previousStepData.cryptoType,
                 defaultChainId: nil
             )
-            interactor.importMetaAccount(request: request)
+            persistMetaAccount(request: request)
         }
     }
 
@@ -773,7 +787,7 @@ private extension AccountImportPresenter {
             meta: data.meta,
             chain: data.chain
         )
-        interactor.importUniqueChain(request: request)
+        persistUniqueChain(request: request)
     }
 
     func validateSource(with value: String) -> Error? {
@@ -1071,11 +1085,10 @@ extension AccountImportPresenter: AccountImportPresenterProtocol {
                     case let .success(mnemonic):
                         self.requiresExplicitImportCompletion = false
                         self.isImportInProgress = true
-                        self.updateImportPersistenceView()
                         let source = MetaAccountImportRequestSource.MnemonicImportRequestData(
                             mnemonic: mnemonic, substrateDerivationPath: "", ethereumDerivationPath: ""
                         )
-                        self.interactor.importMetaAccount(request: MetaAccountImportRequest(
+                        self.persistMetaAccount(request: MetaAccountImportRequest(
                             source: .mnemonic(data: source), username: data.username,
                             cryptoType: data.selectedCryptoType, defaultChainId: nil
                         ))
@@ -1141,16 +1154,13 @@ extension AccountImportPresenter: AccountImportInteractorOutputProtocol {
     }
 
     func didCompleteAccountImport() {
-        guard isImportInProgress, !hasCommittedImport else { return }
-        isImportInProgress = false
-        hasCommittedImport = true
-        updateImportPersistenceView()
-        if !requiresExplicitImportCompletion { finishCommittedImport() }
+        didAcknowledgeAccountImport(selectionIsCurrent: true)
     }
 
     func didReceiveAccountImport(error: Error) {
         guard !hasCommittedImport, !didNavigateAfterImport else { return }
         isImportInProgress = false
+        isPersistencePending = false
         updateImportPersistenceView()
         guard !requiresExplicitImportCompletion, ownsImportPresentation,
               view?.controller.presentedViewController == nil else { return }
@@ -1292,14 +1302,49 @@ extension AccountImportPresenter: UIDocumentPickerDelegate {
 }
 
 protocol AccountImportPresentationOwning: NativeTonImportLifecycleOwning {
+    func suspendPendingImportPresentation()
     func resumeImportPresentation()
+}
+
+protocol AccountImportAcknowledgementReceiving: AnyObject {
+    func didAcknowledgeAccountImport(selectionIsCurrent: Bool)
+}
+
+extension AccountImportInteractorOutputProtocol {
+    func completeAccountImport(selectionIsCurrent: Bool) {
+        if let owner = self as? AccountImportAcknowledgementReceiving {
+            owner.didAcknowledgeAccountImport(selectionIsCurrent: selectionIsCurrent)
+        } else {
+            didCompleteAccountImport()
+        }
+    }
+}
+
+extension AccountImportPresenter: AccountImportAcknowledgementReceiving {
+    func didAcknowledgeAccountImport(selectionIsCurrent: Bool) {
+        guard isPersistencePending, !hasCommittedImport else { return }
+        isImportInProgress = false
+        isPersistencePending = false
+        hasCommittedImport = true
+        requiresExplicitImportCompletion = requiresExplicitImportCompletion || !selectionIsCurrent
+        updateImportPersistenceView()
+        if !requiresExplicitImportCompletion { finishCommittedImport() }
+    }
 }
 
 /// Leaving revokes presentation, not persistence. Acknowledged keys remain committed.
 extension AccountImportPresenter: AccountImportPresentationOwning {
+    func suspendPendingImportPresentation() {
+        // A chooser may cover the form before any persistence is issued. Only an
+        // outstanding write needs a terminal Continue after a covering transition.
+        guard isPersistencePending else { return }
+        isImportPresentationSuspended = true
+        requiresExplicitImportCompletion = true
+    }
+
     func cancelPendingNativeTonImport() {
         isImportPresentationSuspended = true
-        if isImportInProgress { requiresExplicitImportCompletion = true }
+        if isPersistencePending { requiresExplicitImportCompletion = true }
         nativeTonImport.cancel()
     }
 
