@@ -2802,3 +2802,115 @@ extension AccountImportTests {
         withExtendedLifetime((interactor, output, operation)) {}
     }
 }
+
+extension AccountImportTests {
+    func testGenericMnemonicChainFailedWriteRestoresPriorOpaquePayloads() throws {
+        try genericExistingPayloads(.mnemonic, settingsFailure: false)
+    }
+    func testGenericSeedChainFailedWriteRestoresPriorOpaquePayloads() throws {
+        try genericExistingPayloads(.seed, settingsFailure: false)
+    }
+    func testGenericJsonChainFailedWriteRestoresPriorOpaquePayloads() throws {
+        try genericExistingPayloads(.json, settingsFailure: false)
+    }
+    func testGenericMnemonicChainFailedSettingsRestoresPriorOpaquePayloads() throws {
+        try genericExistingPayloads(.mnemonic, settingsFailure: true)
+    }
+    func testGenericSeedChainFailedSettingsRestoresPriorOpaquePayloads() throws {
+        try genericExistingPayloads(.seed, settingsFailure: true)
+    }
+    func testGenericJsonChainFailedSettingsRestoresPriorOpaquePayloads() throws {
+        try genericExistingPayloads(.json, settingsFailure: true)
+    }
+
+    private func genericExistingPayloads(_ source: GenericImportFixture, settingsFailure: Bool) throws {
+        let keys = GenericImportFaultKeychain()
+        let root = try genericOriginalWallet(keys)
+        let originalRootKeys = keys.snapshot
+        let first = try genericImportOperation(source, keys: keys, wallet: root)
+        first.start()
+        let wallet = try first.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        (first as? PersistenceBoundKeychainOperation)?.commitKeychainChanges()
+        let targetTags = Set(keys.snapshot.keys).subtracting(originalRootKeys.keys)
+        XCTAssertFalse(targetTags.isEmpty)
+        // Preservation is required even for historical/unverified opaque payloads.
+        // The separately derived original root remains healthy and byte-identical.
+        for tag in targetTags { try keys.saveKey(Data(("prior opaque fixture:" + tag).utf8), with: tag) }
+        let before = keys.snapshot
+        let operation = try genericImportOperation(source, keys: keys, wallet: wallet)
+        if !settingsFailure {
+            keys.resetFault(at: source == .json ? 1 : 2, afterMutation: source == .json)
+            operation.start()
+            XCTAssertThrowsError(try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled))
+        } else {
+            operation.start()
+            let imported = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+            let healthy = UserDataStorageTestFacade()
+            let storage = ControllableImportStorageFacade(healthy)
+            let settings = SelectedWalletSettings(storageFacade: storage, operationQueue: OperationQueue())
+            try AccountCreationHelper.selectMetaAccount(wallet, settings: settings)
+            storage.service.failureEnabled = true
+            let failed = expectation(description: "Prior-payload actual storage rejection")
+            settings.save(value: imported, runningCompletionIn: .main) { result in
+                if case .success = result { XCTFail("Expected actual store failure") }
+                do { try (operation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges() }
+                catch { XCTFail("Rollback failed: \(error)") }
+                failed.fulfill()
+            }
+            wait(for: [failed], timeout: 10)
+            XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: healthy), [wallet])
+        }
+        XCTAssertEqual(keys.snapshot, before, "No failed operation owns a replacement of prior opaque material")
+        for (tag, value) in originalRootKeys { XCTAssertEqual(keys.snapshot[tag], value) }
+    }
+
+    func testGenericSameByteNewerCommitSurvivesOlderFailedSave() throws {
+        let keys = GenericImportFaultKeychain()
+        let wallet = try genericOriginalWallet(keys)
+        let original = keys.snapshot
+        let first = try genericImportOperation(.mnemonic, keys: keys, wallet: wallet)
+        first.start()
+        let firstValue = try first.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let afterFirst = keys.snapshot
+        let second = try genericImportOperation(.mnemonic, keys: keys, wallet: wallet)
+        second.start()
+        let secondValue = try second.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        XCTAssertEqual(secondValue, firstValue)
+        XCTAssertEqual(keys.snapshot, afterFirst, "Newer write deliberately contains identical bytes")
+        XCTAssertNotEqual(afterFirst, original)
+        let healthy = UserDataStorageTestFacade()
+        let storage = ControllableImportStorageFacade(healthy)
+        let settings = SelectedWalletSettings(storageFacade: storage, operationQueue: OperationQueue())
+        try AccountCreationHelper.selectMetaAccount(secondValue, settings: settings)
+        (second as? PersistenceBoundKeychainOperation)?.commitKeychainChanges()
+        storage.service.failureEnabled = true
+        let failed = expectation(description: "Older save fails after newer acknowledgement")
+        settings.save(value: firstValue, runningCompletionIn: .main) { result in
+            if case .success = result { XCTFail("Expected actual storage failure") }
+            do { try (first as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges() }
+            catch { XCTFail("Older rollback failed: \(error)") }
+            failed.fulfill()
+        }
+        wait(for: [failed], timeout: 10)
+        XCTAssertEqual(keys.snapshot, afterFirst, "Byte equality cannot transfer newer key ownership to the old failed import")
+        XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: healthy), [secondValue])
+    }
+
+    func testGenericOverlappingFailuresDoNotResurrectOlderKeys() throws {
+        for olderFailsFirst in [true, false] {
+            let keys = GenericImportFaultKeychain()
+            let wallet = try genericOriginalWallet(keys)
+            let original = keys.snapshot
+            let first = try genericImportOperation(.mnemonic, keys: keys, wallet: wallet)
+            first.start()
+            _ = try first.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+            let second = try genericImportOperation(.mnemonic, keys: keys, wallet: wallet)
+            second.start()
+            _ = try second.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+            for operation in olderFailsFirst ? [first, second] : [second, first] {
+                try (operation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+            }
+            XCTAssertEqual(keys.snapshot, original, "Two failed overlapping imports must not resurrect one another")
+        }
+    }
+}
