@@ -904,7 +904,8 @@ final class AccountConfirmPresentationTests: XCTestCase {
         for choice in choices.dropFirst() {
             await activate(choice, in: window, scroll: try scrollView(controller), dispatchWithDisplayedTraits: true)
         }
-        await activate(try nextButton(controller, locale: controller.localizationManager!.selectedLocale),
+        let finalLocale = try XCTUnwrap(controller.localizationManager?.selectedLocale)
+        await activate(try nextButton(controller, locale: finalLocale),
                        in: window, scroll: nil, dispatchWithDisplayedTraits: true)
         XCTAssertEqual(fixture.presenter.confirmed, [fixture.words])
         fixture.presenter.resetWords = fixture.words
