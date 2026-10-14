@@ -1,6 +1,9 @@
 import copy
 import unittest
-from profiles import BASE, CURVES, SEEDS, VARIANTS, make_wallets, require_snapshot
+import hashlib
+import tempfile
+from pathlib import Path
+from profiles import BASE, CURVES, SEEDS, JSON_ONLY, VARIANTS, make_wallets, require_snapshot, require_input_pins
 
 class ProfileInventoryTests(unittest.TestCase):
     def catalog(self):
@@ -77,5 +80,30 @@ class ProfileInventoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):require_snapshot(wrong,SEEDS,golden)
         wrong=copy.deepcopy(valid);wrong['keychain'].pop()
         with self.assertRaises(ValueError):require_snapshot(wrong,SEEDS,golden)
+
+    def test_json_inventory_and_gate_require_all_curves_and_actual_rejection_outcomes(self):
+        catalog=dict(wallets=[dict(id='GW-J1',secret=dict(of='GW-M1',password='Public-pässwörd'))])
+        wallets=make_wallets(catalog,JSON_ONLY)
+        self.assertEqual([w['cryptoType'] for w in wallets],['sr25519','ed25519','ecdsa'])
+        self.assertTrue(all(w['importKind']=='json' and w['secret']==catalog['wallets'][0]['secret'] for w in wallets))
+        golden=dict(values={v[5]:'aa' for v in VARIANTS[JSON_ONLY]})
+        state=dict(profile=JSON_ONLY,wallets=[dict(fixture=v[0],cryptoType=i,substrateDerivationPath='',substratePublicKey='aa') for i,v in enumerate(VARIANTS[JSON_ONLY])],keychain=[dict(tag=str(i)) for i in range(4)],negativeImports=[dict(probe=p,rejected=True,keysUnchanged=True) for p in ['wrong-password','NFD-password','ethereum-v3']])
+        require_snapshot(state,JSON_ONLY,golden)
+        for field,value in [('rejected',False),('keysUnchanged',False),('probe','different')]:
+            wrong=copy.deepcopy(state);wrong['negativeImports'][0][field]=value
+            with self.subTest(field=field),self.assertRaises(ValueError):require_snapshot(wrong,JSON_ONLY,golden)
+        wrong=copy.deepcopy(state);wrong['negativeImports'].pop()
+        with self.assertRaises(ValueError):require_snapshot(wrong,JSON_ONLY,golden)
+
+    def test_writer_input_and_original_encrypted_fixture_pins_reject_post_prepare_drift(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);inputs=root/'inputs.json';fixture=root/'original.json'
+            inputs.write_bytes(b'public inputs');fixture.write_bytes(b'old encrypted file')
+            manifest=dict(inputSha256=hashlib.sha256(inputs.read_bytes()).hexdigest(),publicFixturePins=[dict(path=str(fixture),bytes=fixture.stat().st_size,sha256=hashlib.sha256(fixture.read_bytes()).hexdigest())])
+            require_input_pins(root,manifest)
+            inputs.write_bytes(b'changed')
+            with self.assertRaises(ValueError):require_input_pins(root,manifest)
+            inputs.write_bytes(b'public inputs');fixture.write_bytes(b'changed old encrypted file')
+            with self.assertRaises(ValueError):require_input_pins(root,manifest)
 
 if __name__=='__main__':unittest.main()
