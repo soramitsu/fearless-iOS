@@ -1,0 +1,32 @@
+{
+  "status": "Verified identical integrated non-documentation tree",
+  "qualifiedSourceCommit": "ce79157628b67f8cb57910b70e048d9492033d1e",
+  "integrationCommit": "6136f21825a9cc72f9220cbd92272509b68a3fb4",
+  "candidateSha256": "713cfa63a8ef22639de66c48e7a19881155ab3a3f0c5cbe3b6a6caed70473f24",
+  "reviewSha256": "be87904009caf9bfa6827721a1bd962e003cb73b0853060776c0c052b00216fb",
+  "nonDocumentSourceFilesVerified": 4509,
+  "nonDocumentTreeDiff": [],
+  "documentationOnlyDifferences": [
+    "docs/historical-chain-independent-review.json",
+    "docs/historical-curves-independent-review.json",
+    "docs/historical-json-independent-review.json",
+    "docs/historical-keychain-independent-review.json",
+    "docs/historical-seeds-independent-review.json",
+    "docs/historical-ton-independent-review.json",
+    "docs/ios-confirmation-heading-validation.json",
+    "docs/ios-contrast-contract-independent-review.json",
+    "docs/ios-contrast-contract-integration-verification.json",
+    "docs/ios-generic-import-atomicity-independent-review.json",
+    "docs/ios-generic-import-atomicity-integration-verification.json",
+    "docs/ios-import-persistence-independent-review.json",
+    "docs/ios-ordinary-confirmation-footer-independent-review.json",
+    "docs/ios-ordinary-confirmation-footer-integration-verification.json",
+    "docs/ios-raw-colour-independent-review.json",
+    "docs/ios-raw-colour-integration-verification.json",
+    "docs/ios-ton-confirmation-independent-review.json",
+    "docs/ios-ton-confirmation-integration-verification.json",
+    "docs/ios-ton-exact-export-independent-review.json",
+    "docs/ios-ton-recovery-independent-review.json"
+  ],
+  "limits": "Source integration verification, not a new native run or release claim."
+}
