@@ -1628,6 +1628,128 @@ class AccountImportTests: XCTestCase {
         verify(eventCenter).notify(with: any())
     }
 
+    @MainActor
+    func testHeldPerChainImportDoesNotReselectWalletAfterNewerSelection() async throws {
+        // IK-11: a save never makes a stored alternative the account in use, but importing
+        // that same account for its network is the user's explicit choice to use it.
+        let keychain = InMemoryKeychain()
+        let operationFactory = MetaAccountOperationFactory(keystore: keychain)
+        let storageFacade = UserDataStorageTestFacade()
+        let settingsQueue = OperationQueue()
+        let settings = SelectedWalletSettings(storageFacade: storageFacade, operationQueue: settingsQueue)
+        let polkadot = ChainAccountRecordsFixture.chain(id: ChainAccountRecordsFixture.polkadotChainId)
+        let olderSeed = "0x" + String(repeating: "3c", count: 32)
+
+        let walletOperation = operationFactory.newMetaAccountOperation(
+            request: MetaAccountImportMnemonicRequest(
+                mnemonic: try IRMnemonicCreator().mnemonic(
+                    fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk"
+                ),
+                username: "Main", substrateDerivationPath: "",
+                ethereumDerivationPath: DerivationPathConstants.defaultEthereum,
+                cryptoType: .sr25519, defaultChainId: nil
+            ),
+            isBackuped: true
+        )
+        OperationQueue().addOperations([walletOperation], waitUntilFinished: true)
+        let wallet = try walletOperation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        try ChainAccountRecordsFixture.save(wallet, in: storageFacade)
+
+        // The older Polkadot account as the 4.0.x releases left it: stored but not in use.
+        let olderOperation = operationFactory.importChainAccountOperation(request: ChainAccountImportSeedRequest(
+            seed: olderSeed, username: wallet.name, derivationPath: "", cryptoType: .sr25519,
+            isEthereum: false, meta: wallet, chainId: polkadot.chainId
+        ))
+        OperationQueue().addOperations([olderOperation], waitUntilFinished: true)
+        let olderAccount = try XCTUnwrap(
+            try olderOperation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+                .chainAccounts.first { $0.chainId == polkadot.chainId }
+        )
+        try ChainAccountRecordsFixture.insertHiddenRow(olderAccount, in: wallet.metaId, facade: storageFacade)
+        XCTAssertEqual(
+            try ChainAccountRecordsFixture.wallets(in: storageFacade).first?
+                .fetch(for: polkadot.accountRequest())?.accountId,
+            wallet.substrateAccountId
+        )
+
+        let secondOperation = try nativeTonRecoveryOperation(keychain)
+        OperationQueue().addOperations([secondOperation], waitUntilFinished: true)
+        let second = try secondOperation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let initialized = expectation(description: "Both wallets durably stored with first selected")
+        settings.save(value: second, runningCompletionIn: .main) { result in
+            if case .failure(let error) = result { XCTFail("Unexpected fixture persistence error: \(error)") }
+        }
+        settings.save(value: wallet, runningCompletionIn: .main) { result in
+            if case .failure(let error) = result { XCTFail("Unexpected fixture persistence error: \(error)") }
+            initialized.fulfill()
+        }
+        await fulfillment(of: [initialized], timeout: 10)
+        (secondOperation as? PersistenceBoundKeychainOperation)?.commitKeychainChanges()
+        XCTAssertEqual(settings.value?.metaId, wallet.metaId)
+        XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: storageFacade).count, 2)
+        let protectedOriginalRoot = try keychain.fetchKey(for: KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId))
+        let protectedSecondPhrase = try keychain.fetchKey(for: KeystoreTagV2.entropyTagForMetaId(second.metaId))
+        let eventCenter = MockEventCenterProtocol()
+        var announcedSelections: [String] = []
+        stub(eventCenter) { stub in
+            when(stub.notify(with: any())).then { event in
+                if let selected = event as? SelectedAccountChanged { announcedSelections.append(selected.account.metaId) }
+            }
+        }
+        let interactor = AccountImportInteractor(
+            accountOperationFactory: operationFactory,
+            accountRepository: AnyDataProviderRepository(
+                AccountRepositoryFactory(storageFacade: storageFacade).createMetaAccountRepository(
+                    for: nil, sortDescriptors: []
+                )
+            ),
+            operationManager: OperationManager(),
+            settings: settings,
+            keystoreImportService: KeystoreImportService(logger: Logger.shared),
+            eventCenter: eventCenter,
+            defaultSource: .seed,
+            walletRecordsInspector: StoredWalletRecordsInspector(storageFacade: storageFacade)
+        )
+        let presenter = MockAccountImportInteractorOutputProtocol()
+        interactor.presenter = presenter
+        let completed = expectation(description: "Per-chain import completes")
+        stub(presenter) { stub in
+            when(stub.didCompleteAccountImport()).then { completed.fulfill() }
+            when(stub.didReceiveAccountImport(error: any())).then { error in
+                XCTFail("Unexpected import error: \(error)")
+            }
+        }
+
+        settingsQueue.isSuspended = true
+        defer { settingsQueue.isSuspended = false; withExtendedLifetime((interactor, presenter, secondOperation)) {} }
+        interactor.importUniqueChain(request: UniqueChainImportRequest(
+            source: .seed(data: .init(seed: olderSeed, derivationPath: "")),
+            username: wallet.name,
+            cryptoType: .sr25519,
+            meta: wallet,
+            chain: polkadot
+        ))
+        await tonWait { settingsQueue.operationCount > 0 }
+        let selectedSecond = expectation(description: "Newer selected wallet acknowledged")
+        settings.save(value: second, runningCompletionIn: .main) { result in
+            if case .failure(let error) = result { XCTFail("Unexpected newer selection failure: \(error)") }
+            selectedSecond.fulfill()
+        }
+        XCTAssertEqual(settings.value?.metaId, second.metaId)
+        settingsQueue.isSuspended = false
+        await fulfillment(of: [completed, selectedSecond], timeout: 10)
+        var settled = false
+        settings.performAfterPendingSaves { DispatchQueue.main.async { settled = true } }
+        await tonWait { settled }
+        XCTAssertEqual(settings.value?.metaId, second.metaId, "Optional import follow-up must not reselect an older wallet")
+        let projections = try ChainAccountRecordsFixture.projections(in: storageFacade)
+        XCTAssertEqual(projections.filter(\.isSelected).map(\.identifier), [second.metaId])
+        XCTAssertFalse(announcedSelections.contains(wallet.metaId), "Do not announce an imported wallet as current after a newer selection")
+        XCTAssertEqual(try keychain.fetchKey(for: KeystoreTagV2.entropyTagForMetaId(second.metaId)), protectedSecondPhrase)
+        XCTAssertNotNil(projections.first { $0.identifier == wallet.metaId }?.wallet)
+        XCTAssertEqual(try keychain.fetchKey(for: KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId)), protectedOriginalRoot)
+    }
+
     func testMnemonicRestore() {
         // given
 
