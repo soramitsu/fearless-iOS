@@ -793,6 +793,50 @@ final class AccountConfirmPresentationTests: XCTestCase {
         try await assertOrdinaryFactoryFooters(category: .accessibilityExtraExtraExtraLarge)
     }
 
+    func testOrdinaryFooterLiveTypeAndLocalePreserveControlsAndSelection() async throws {
+        let localization = try XCTUnwrap(LocalizationManager(localization: "en"))
+        let presenter = Presenter()
+        let controller = makeController(presenter, localization: localization, skip: true)
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        let words = ["abandon", "about", "abandon"]
+        window.traitCollection.performAsCurrent { controller.didReceive(words: words, afterConfirmationFail: false) }
+        await settle(window)
+        let choices = wordButtons(controller)
+        let scroll = try scrollView(controller)
+        let next = try nextButton(controller, locale: localization.selectedLocale)
+        let actions = descendants(controller.view).compactMap { $0 as? TriangularedButton }
+        await activate(choices[0], in: window, scroll: scroll, dispatchWithDisplayedTraits: true)
+        for (language, category) in [("ru", UIContentSizeCategory.accessibilityExtraExtraExtraLarge), ("en", .large)] {
+            localization.selectedLocalization = language
+            if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+            await settle(window)
+            window.traitCollection.performAsCurrent { controller.applyLocalization() }
+            await settle(window)
+            XCTAssertEqual(wordButtons(controller), choices)
+            XCTAssertEqual(descendants(controller.view).compactMap { $0 as? TriangularedButton }, actions)
+            XCTAssertFalse(next.isEnabled)
+            for (index, action) in actions.enumerated() {
+                await reveal(action, in: window, scroll: nil)
+                capture(window, name: "ordinary-live-\(language)-\(category.rawValue)-action-\(index)")
+                assertVisibleLabelsFit(action)
+                if !FWAppearance.accountConfirmRestyled {
+                    let expected: UIFont = action === next
+                        ? .legacySora(size: 16, weight: .bold, textStyle: .headline, compatibleWith: action.traitCollection)
+                        : .legacySora(size: 14, weight: .bold, textStyle: .subheadline, compatibleWith: action.traitCollection)
+                    for label in descendants(action).compactMap({ $0 as? UILabel }).filter({ isVisible($0) }) {
+                        XCTAssertEqual(label.font, expected)
+                    }
+                    if category == .large { XCTAssertEqual(action.bounds.height, 52, accuracy: 0.5) }
+                }
+            }
+        }
+        for choice in choices.dropFirst() { await activate(choice, in: window, scroll: scroll, dispatchWithDisplayedTraits: true) }
+        await activate(next, in: window, scroll: nil, dispatchWithDisplayedTraits: true)
+        XCTAssertEqual(presenter.confirmed, [words])
+        XCTAssertEqual(presenter.loaded, 1)
+    }
+
     private func assertOrdinaryFactoryFooters(category: UIContentSizeCategory) async throws {
         let ordinary = try IRMnemonicCreator().mnemonic(
             fromList: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
