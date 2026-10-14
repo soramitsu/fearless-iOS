@@ -49,6 +49,10 @@ extension AddAccount {
                 let result = saveOperation.result
                 saveOperation.completionBlock = nil
                 DispatchQueue.main.async {
+                    guard self != nil else {
+                        ImportKeychainPersistence.rollback(importOperation, after: BaseOperationError.parentOperationCancelled)
+                        return
+                    }
                     switch result {
                     case .success:
                         self?.settings.save(value: item, runningCompletionIn: .main) { result in
@@ -102,6 +106,10 @@ extension AddAccount {
                 let result = importOperation.result
                 importOperation.completionBlock = nil
                 DispatchQueue.main.async {
+                    guard self != nil else {
+                        ImportKeychainPersistence.rollback(importOperation, after: BaseOperationError.parentOperationCancelled)
+                        return
+                    }
                     switch result {
                     case let .success(accountItem):
                         self?.importAccountItem(accountItem, importOperation: importOperation)

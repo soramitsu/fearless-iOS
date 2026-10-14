@@ -2678,7 +2678,7 @@ extension AccountImportTests {
     private enum GenericImportFixture { case mnemonic, seed, json }
 
     private func genericImportOperation(_ source: GenericImportFixture, keys: KeystoreProtocol,
-                                        wallet: MetaAccountModel? = nil) throws -> BaseOperation<MetaAccountModel> {
+                                        wallet: MetaAccountModel? = nil, chainId: String? = nil) throws -> BaseOperation<MetaAccountModel> {
         let factory = MetaAccountOperationFactory(keystore: keys)
         let mnemonic = try IRMnemonicCreator().mnemonic(fromList:
             "bottom drive obey lake curtain smoke basket hold race lonely fit walk")
@@ -2690,7 +2690,7 @@ extension AccountImportTests {
             forResource: Constants.validEthereumKeystoreName, withExtension: "json"))
         let json = try String(contentsOf: substrateURL)
         if let wallet {
-            let chain = ChainAccountRecordsFixture.polkadotChainId
+            let chain = chainId ?? ChainAccountRecordsFixture.polkadotChainId
             switch source {
             case .mnemonic:
                 return factory.importChainAccountOperation(request: ChainAccountImportMnemonicRequest(
@@ -3038,9 +3038,14 @@ extension AccountImportTests {
 }
 
 private final class GenericImportCallbackRecorder: BackupPasswordInteractorOutput, GetPreinstalledWalletInteractorOutput,
-    BackupCreatePasswordInteractorOutput {
+    BackupCreatePasswordInteractorOutput, AccountImportInteractorOutputProtocol, AccountConfirmInteractorOutputProtocol {
     let completion: (Error?) -> Void
     init(_ completion: @escaping (Error?) -> Void) { self.completion = completion }
+    func didReceiveAccountImport(metadata: MetaAccountImportMetadata) {}
+    func didSuggestKeystore(text: String, preferredInfo: MetaAccountImportPreferredInfo?) {}
+    func didFailToDeriveMetadataFromKeystore() {}
+    func didReceive(words: [String], afterConfirmationFail: Bool) {}
+    func didCompleteConfirmation() { completion(nil) }
     func didReceiveAccountImport(error: Error) { completion(error) }
     func didCompleteAccountImport() { completion(nil) }
     func didReceive(error: Error) { completion(error) }
@@ -3225,5 +3230,283 @@ extension AccountImportTests {
             XCTAssertEqual(keys.snapshot[rootTag], expected, "Saved dependent wallet still needs the original root signer")
             XCTAssertEqual(keys.snapshot, before)
         }
+    }
+}
+
+extension AccountImportTests {
+    private enum GenericCaller: CaseIterable { case root, adding, confirmation, addConfirmation, cloudRestore, qr, cloudCreate }
+
+    private func genericCaller(_ caller: GenericCaller, keys: KeystoreProtocol, storage: StorageFacadeProtocol,
+                               settings: SelectedWalletSettings, manager: OperationManagerProtocol,
+                               events: EventCenterProtocol, output: GenericImportCallbackRecorder) throws -> AnyObject {
+        let factory = MetaAccountOperationFactory(keystore: keys)
+        let repository = AnyDataProviderRepository(AccountRepositoryFactory(storageFacade: storage)
+            .createMetaAccountRepository(for: nil, sortDescriptors: []))
+        let service = KeystoreImportService(logger: Logger.shared)
+        let request = MetaAccountImportMnemonicRequest(mnemonic: try IRMnemonicCreator().mnemonic(fromList:
+            "bottom drive obey lake curtain smoke basket hold race lonely fit walk"), username: "Public held caller",
+            substrateDerivationPath: "", ethereumDerivationPath: DerivationPathConstants.defaultEthereum,
+            cryptoType: .sr25519, defaultChainId: nil)
+        switch caller {
+        case .root:
+            let owner = AccountImportInteractor(accountOperationFactory: factory, accountRepository: repository,
+                operationManager: manager, settings: settings, keystoreImportService: service, eventCenter: events,
+                defaultSource: .mnemonic, walletRecordsInspector: StoredWalletRecordsInspector(storageFacade: storage))
+            owner.presenter = output; return owner
+        case .adding:
+            let owner = AddAccount.AccountImportInteractor(accountOperationFactory: factory, accountRepository: repository,
+                operationManager: manager, settings: settings, keystoreImportService: service,
+                eventCenter: events, defaultSource: .mnemonic)
+            owner.presenter = output; return owner
+        case .confirmation:
+            let owner = AccountConfirmInteractor(flow: .wallet(request), accountOperationFactory: factory,
+                accountRepository: repository, settings: settings, operationManager: manager, eventCenter: events)
+            owner.presenter = output; return owner
+        case .addConfirmation:
+            let owner = AddAccount.AccountConfirmInteractor(flow: .wallet(request), accountOperationFactory: factory,
+                accountRepository: repository, operationManager: manager, settings: settings, eventCenter: events)
+            owner.presenter = output; return owner
+        case .cloudRestore:
+            let owner = BackupPasswordInteractor(accountOperationFactory: factory, accountRepository: repository,
+                operationManager: manager, settings: settings, keystoreImportService: service,
+                eventCenter: events, defaultSource: .mnemonic)
+            owner.setup(with: output); return owner
+        case .qr:
+            let owner = GetPreinstalledWalletInteractor(qrService: QRServiceDefault(),
+                qrScanService: QRCaptureServiceFactory().createService(delegate: nil, delegateQueue: nil),
+                accountOperationFactory: factory, accountRepository: repository, operationManager: manager,
+                keystoreImportService: service, defaultSource: .mnemonic, settings: settings, eventCenter: events)
+            owner.setup(with: output); return owner
+        case .cloudCreate:
+            let owner = BackupCreatePasswordInteractor(createPasswordFlow: .createWallet(request),
+                accountOperationFactory: factory, accountRepository: repository, settings: settings,
+                operationManager: manager, eventCenter: events, secretManager: MockSecretStoreManagerProtocol(),
+                keystore: keys, exportJsonWrapper: KeystoreExportWrapper(keystore: keys))
+            owner.setup(with: output); return owner
+        }
+    }
+
+    private func genericIssue(_ operation: BaseOperation<MetaAccountModel>, to owner: AnyObject) {
+        if let importer = owner as? BaseAccountImportInteractor { importer.importAccountUsingOperation(operation) }
+        else if let creator = owner as? BaseAccountConfirmInteractor { creator.createAccountUsingOperation(operation) }
+        else { XCTFail("Unsupported actual caller") }
+    }
+
+    @MainActor
+    private func genericReleasedCaller(_ caller: GenericCaller, fails: Bool, beforeWrite: Bool = false) async throws {
+        let keys = GenericImportFaultKeychain()
+        let original = try genericOriginalWallet(keys)
+        let before = keys.snapshot
+        let healthy = UserDataStorageTestFacade()
+        let storage = ControllableImportStorageFacade(healthy)
+        let saveQueue = OperationQueue()
+        let settings = SelectedWalletSettings(storageFacade: storage, operationQueue: saveQueue)
+        try AccountCreationHelper.selectMetaAccount(original, settings: settings)
+        saveQueue.isSuspended = true
+        defer { saveQueue.isSuspended = false }
+        let importQueue = OperationQueue()
+        importQueue.isSuspended = beforeWrite
+        defer { importQueue.isSuspended = false }
+        let manager = OperationManager(operationQueue: importQueue)
+        let events = MockEventCenterProtocol()
+        stub(events) { stub in when(stub.notify(with: any())).then { _ in XCTFail("Released caller notified UI") } }
+        let output = GenericImportCallbackRecorder { _ in XCTFail("Released caller invoked output") }
+        var owner: AnyObject? = try genericCaller(caller, keys: keys, storage: storage, settings: settings,
+            manager: manager, events: events, output: output)
+        weak var oldOwner = owner
+        let operation = try genericImportOperation(.mnemonic, keys: keys)
+        genericIssue(operation, to: try XCTUnwrap(owner))
+        if !beforeWrite {
+            await tonWait { settings.value?.metaId != original.metaId && saveQueue.operationCount > 0 }
+            XCTAssertNotEqual(settings.value?.metaId, original.metaId)
+            XCTAssertNotEqual(keys.snapshot, before)
+        }
+        owner = nil
+        await tonWait { oldOwner == nil }
+        XCTAssertNil(oldOwner)
+        storage.service.failureEnabled = fails
+        if beforeWrite {
+            importQueue.isSuspended = false
+            await tonWait { operation.isFinished && keys.snapshot == before }
+            XCTAssertEqual(keys.snapshot, before, "Unissued save must explicitly roll back even while the operation is retained")
+            XCTAssertEqual(saveQueue.operationCount, 0)
+            XCTAssertEqual(settings.value, original)
+        } else {
+            var settled = false
+            settings.performAfterPendingSaves { DispatchQueue.main.async { settled = true } }
+            saveQueue.isSuspended = false
+            await tonWait { settled }
+            if fails {
+                XCTAssertEqual(settings.value, original)
+                XCTAssertEqual(keys.snapshot, before, "Cleanup must not depend on operation deinit")
+            } else {
+                XCTAssertNotEqual(settings.value?.metaId, original.metaId)
+                let committed = keys.snapshot
+                try (operation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+                XCTAssertEqual(keys.snapshot, committed)
+            }
+        }
+        storage.service.failureEnabled = false
+        XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: healthy).count, beforeWrite || fails ? 1 : 2)
+        withExtendedLifetime((operation, manager, output)) {}
+    }
+
+    @MainActor func testGenericRootAcknowledgesAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.root, fails: false, beforeWrite: false)
+    }
+
+    @MainActor func testGenericRootRollsBackAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.root, fails: true, beforeWrite: false)
+    }
+
+    @MainActor func testGenericRootRollsBackBeforeSaveAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.root, fails: false, beforeWrite: true)
+    }
+
+    @MainActor func testGenericAddAcknowledgesAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.adding, fails: false, beforeWrite: false)
+    }
+
+    @MainActor func testGenericAddRollsBackAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.adding, fails: true, beforeWrite: false)
+    }
+
+    @MainActor func testGenericAddRollsBackBeforeSaveAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.adding, fails: false, beforeWrite: true)
+    }
+
+    @MainActor func testGenericConfirmationAcknowledgesAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.confirmation, fails: false, beforeWrite: false)
+    }
+
+    @MainActor func testGenericConfirmationRollsBackAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.confirmation, fails: true, beforeWrite: false)
+    }
+
+    @MainActor func testGenericConfirmationRollsBackBeforeSaveAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.confirmation, fails: false, beforeWrite: true)
+    }
+
+    @MainActor func testGenericAddConfirmationAcknowledgesAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.addConfirmation, fails: false, beforeWrite: false)
+    }
+
+    @MainActor func testGenericAddConfirmationRollsBackAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.addConfirmation, fails: true, beforeWrite: false)
+    }
+
+    @MainActor func testGenericAddConfirmationRollsBackBeforeSaveAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.addConfirmation, fails: false, beforeWrite: true)
+    }
+
+    @MainActor func testGenericCloudRestoreAcknowledgesAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.cloudRestore, fails: false, beforeWrite: false)
+    }
+
+    @MainActor func testGenericCloudRestoreRollsBackAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.cloudRestore, fails: true, beforeWrite: false)
+    }
+
+    @MainActor func testGenericCloudRestoreRollsBackBeforeSaveAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.cloudRestore, fails: false, beforeWrite: true)
+    }
+
+    @MainActor func testGenericQRAcknowledgesAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.qr, fails: false, beforeWrite: false)
+    }
+
+    @MainActor func testGenericQRRollsBackAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.qr, fails: true, beforeWrite: false)
+    }
+
+    @MainActor func testGenericQRRollsBackBeforeSaveAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.qr, fails: false, beforeWrite: true)
+    }
+
+    @MainActor func testGenericCloudCreateAcknowledgesAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.cloudCreate, fails: false, beforeWrite: false)
+    }
+
+    @MainActor func testGenericCloudCreateRollsBackAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.cloudCreate, fails: true, beforeWrite: false)
+    }
+
+    @MainActor func testGenericCloudCreateRollsBackBeforeSaveAfterOwnerRelease() async throws {
+        try await genericReleasedCaller(.cloudCreate, fails: false, beforeWrite: true)
+    }
+}
+
+extension AccountImportTests {
+    func testGenericDependentChainRetainsProvisionalSigner() throws {
+        try genericChainDependency(olderFailsFirst: false, replacement: false)
+    }
+    func testGenericDependentChainRejectsAlreadyRemovedSigner() throws {
+        try genericChainDependency(olderFailsFirst: true, replacement: false)
+    }
+    func testGenericReplacementDoesNotCommitUnreferencedProvisionalKeys() throws {
+        try genericChainDependency(olderFailsFirst: false, replacement: true)
+    }
+    private func genericChainDependency(olderFailsFirst: Bool, replacement: Bool) throws {
+        let keys = GenericImportFaultKeychain()
+        let original = try genericOriginalWallet(keys)
+        let committedRoot = keys.snapshot
+        let first = try genericImportOperation(.mnemonic, keys: keys, wallet: original)
+        first.start()
+        let provisional = try first.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let provisionalKeys = keys.snapshot.filter { committedRoot[$0.key] == nil }
+        XCTAssertFalse(provisionalKeys.isEmpty)
+        if olderFailsFirst { try (first as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges() }
+        let next = try genericImportOperation(.seed, keys: keys, wallet: provisional,
+            chainId: replacement ? nil : "public-second-chain")
+        next.start()
+        if olderFailsFirst {
+            XCTAssertThrowsError(try next.extractResultData(throwing: BaseOperationError.parentOperationCancelled))
+            XCTAssertEqual(keys.snapshot, committedRoot)
+        } else {
+            let saved = try next.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+            let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+            try AccountCreationHelper.selectMetaAccount(saved, settings: settings,
+                importOperation: next as? PersistenceBoundKeychainOperation)
+            try (first as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+            for (tag, value) in provisionalKeys {
+                XCTAssertEqual(keys.snapshot[tag], replacement ? nil : value,
+                    "Only keys referenced by the saved model should retain a provisional lease")
+            }
+            for (tag, value) in committedRoot { XCTAssertEqual(keys.snapshot[tag], value) }
+        }
+    }
+
+    func testGenericDependentFailureReleasesAllProvisionalLeases() throws {
+        let keys = GenericImportFaultKeychain()
+        let original = try genericOriginalWallet(keys)
+        let before = keys.snapshot
+        let first = try genericImportOperation(.mnemonic, keys: keys, wallet: original)
+        first.start()
+        let provisional = try first.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let next = try genericImportOperation(.seed, keys: keys, wallet: provisional, chainId: "public-second-chain")
+        next.start()
+        _ = try next.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        try (first as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+        XCTAssertNotEqual(keys.snapshot, before)
+        try (next as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+        XCTAssertEqual(keys.snapshot, before)
+    }
+
+    func testGenericUnseenHistoricalMissingKeysCanStillImportSeparateAccount() throws {
+        let keys = GenericImportFaultKeychain()
+        let model = try genericOriginalWallet(keys)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(model)) as? [String: Any])
+        object["metaId"] = UUID().uuidString
+        let historical = try JSONDecoder().decode(MetaAccountModel.self, from: JSONSerialization.data(withJSONObject: object))
+        let missingKeys = GenericImportFaultKeychain()
+        let operation = try genericImportOperation(.seed, keys: missingKeys, wallet: historical)
+        operation.start()
+        let imported = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        XCTAssertEqual(imported.metaId, historical.metaId)
+        XCTAssertEqual(imported.legacyTonAccount, historical.legacyTonAccount)
+        XCTAssertEqual(imported.chainAccounts.count, 1)
+        XCTAssertNil(missingKeys.snapshot[KeystoreTagV2.tonSecretKeyTagForMetaId(historical.metaId)])
+        try (operation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+        XCTAssertTrue(missingKeys.snapshot.isEmpty)
     }
 }

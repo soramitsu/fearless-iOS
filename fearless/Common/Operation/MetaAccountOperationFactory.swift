@@ -25,6 +25,20 @@ protocol PersistenceBoundKeychainOperation: AnyObject {
     func rollbackKeychainChanges() throws
 }
 
+enum ImportKeychainPersistence {
+    @discardableResult
+    static func rollback(_ operation: BaseOperation<MetaAccountModel>, after error: Error) -> Error {
+        do {
+            try (operation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+            return error
+        } catch let rollbackError {
+            Logger.shared.error("Import failed and key rollback failed: " +
+                "\(error.localizedDescription); \(rollbackError.localizedDescription)")
+            return rollbackError
+        }
+    }
+}
+
 /// Coordinates issued import writes until the wallet store acknowledges them.
 /// Revisions are scoped to the underlying Keychain domain, not the factory instance.
 /// This protects overlapping imports in this process; it is not a crash journal.
@@ -43,14 +57,40 @@ final class ImportKeychainTransaction: KeystoreProtocol {
         }
     }
 
+    private struct WalletIdentity: Hashable {
+        let metaId: String
+        let substrate: Data?
+        let ethereum: Data?
+        let ton: Data?
+        let chains: Set<ChainAccountModel>
+        init(_ wallet: MetaAccountModel) {
+            metaId = wallet.metaId
+            substrate = wallet.substratePublicKey
+            ethereum = wallet.ethereumPublicKey
+            ton = wallet.legacyTonAccount?.publicKey
+            chains = wallet.chainAccounts
+        }
+    }
+
+    private struct PublicationKey: Hashable { let domain: Domain; let identity: WalletIdentity }
+    private struct Publication {
+        weak var store: AnyObject?
+        let requiredTags: Set<String>
+    }
+
     private static let lock = NSRecursiveLock()
     private static var entries: [Tag: Entry] = [:]
+    /// Only identities issued in this process are tracked. No historical/view-only model
+    /// is reclassified by inferred missing-key rules; no secret bytes are retained here.
+    private static var publications: [PublicationKey: Publication] = [:]
 
     private let keystore: KeystoreProtocol
     private let domain: Domain
     private let owner = UUID()
     private var touched: Set<Tag> = []
+    private var written: Set<Tag> = []
     private var state = State.pending
+    private var inheritedRequirements: Set<String> = []
 
     init(keystore: KeystoreProtocol) {
         self.keystore = keystore
@@ -87,6 +127,7 @@ final class ImportKeychainTransaction: KeystoreProtocol {
         entry.revisions.append(Revision(owner: owner, value: value, state: .pending))
         entry.visible = value
         touched.insert(tag)
+        written.insert(tag)
         Self.entries[tag] = entry
         do {
             if updating {
@@ -108,6 +149,66 @@ final class ImportKeychainTransaction: KeystoreProtocol {
             }
             throw error
         }
+    }
+
+    /// Keep the exact model's still-provisional keys alive while a newer import uses it.
+    /// Acquisition shares rollback's lock, including the existence check for previously
+    /// issued material. An already rolled-back provisional model cannot be published.
+    func acquireDependencies(of wallet: MetaAccountModel) throws {
+        Self.lock.lock(); defer { Self.lock.unlock() }
+        guard state == .pending else { throw KeystoreError.unexpectedFail }
+        let key = PublicationKey(domain: domain, identity: WalletIdentity(wallet))
+        if let publication = Self.publications[key],
+           domain == .system || publication.store === keystore {
+            for name in publication.requiredTags {
+                guard try value(for: name) != nil else { throw KeystoreError.noKeyFound }
+            }
+            inheritedRequirements = publication.requiredTags
+        }
+        for name in Self.secretTags(for: wallet) {
+            let tag = Tag(domain: domain, name: name)
+            guard var entry = Self.entries[tag], let observed = try value(for: name),
+                  observed == entry.visible else { continue }
+            entry.revisions.append(Revision(owner: owner, value: observed, state: .pending))
+            touched.insert(tag)
+            Self.entries[tag] = entry
+        }
+    }
+
+    func publish(_ wallet: MetaAccountModel, replacing previous: MetaAccountModel?) throws {
+        Self.lock.lock(); defer { Self.lock.unlock() }
+        let allowed = Self.secretTags(for: wallet)
+        let discarded = Set(touched.filter { !written.contains($0) && !allowed.contains($0.name) })
+        // A replacement may no longer reference an old provisional chain account.
+        // Its temporary read lease must not turn unrelated keys into orphaned durable data.
+        try rollback(discarded)
+        touched.subtract(discarded)
+        let identity = WalletIdentity(wallet)
+        let addsIdentity = previous.map { WalletIdentity($0) != identity } ?? true
+        let required = inheritedRequirements.intersection(allowed)
+            .union(addsIdentity ? Set(touched.map(\.name)).intersection(allowed) : [])
+        guard !required.isEmpty else { return }
+        Self.publications[PublicationKey(domain: domain, identity: identity)] = Publication(
+            store: keystore, requiredTags: required
+        )
+        // Drop expired injected-store records without retaining test/application stores.
+        Self.publications = Self.publications.filter { $0.key.domain == .system || $0.value.store != nil }
+    }
+
+    private static func secretTags(for wallet: MetaAccountModel) -> Set<String> {
+        let accountIds: [Data?] = [nil] + wallet.chainAccounts.map { Optional($0.accountId) }
+        var tags = Set(accountIds.flatMap { accountId in
+            [KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId, accountId: accountId),
+             KeystoreTagV2.ethereumSecretKeyTagForMetaId(wallet.metaId, accountId: accountId),
+             KeystoreTagV2.tonSecretKeyTagForMetaId(wallet.metaId, accountId: accountId),
+             KeystoreTagV2.entropyTagForMetaId(wallet.metaId, accountId: accountId),
+             KeystoreTagV2.substrateDerivationTagForMetaId(wallet.metaId, accountId: accountId),
+             KeystoreTagV2.ethereumDerivationTagForMetaId(wallet.metaId, accountId: accountId),
+             KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId, accountId: accountId),
+             KeystoreTagV2.ethereumSeedTagForMetaId(wallet.metaId, accountId: accountId)]
+        })
+        tags.insert(KeystoreTagV2.universalWalletSecretSourceTagForMetaId(wallet.metaId))
+        return tags
     }
 
     func addKey(_ key: Data, with identifier: String) throws {
@@ -150,8 +251,12 @@ final class ImportKeychainTransaction: KeystoreProtocol {
         Self.lock.lock(); defer { Self.lock.unlock() }
         guard state != .committed else { return }
         state = .rolledBack
+        try rollback(touched)
+    }
+
+    private func rollback(_ tags: Set<Tag>) throws {
         var firstError: Error?
-        for tag in touched.sorted(by: { $0.name < $1.name }) {
+        for tag in tags.sorted(by: { $0.name < $1.name }) {
             guard var entry = Self.entries[tag], entry.revisions.contains(where: { $0.owner == owner }) else { continue }
             for index in entry.revisions.indices where entry.revisions[index].owner == owner {
                 entry.revisions[index].state = .rolledBack
@@ -195,8 +300,14 @@ final class ImportKeychainTransaction: KeystoreProtocol {
 final class PersistenceBoundImportOperation: BaseOperation<MetaAccountModel>, PersistenceBoundKeychainOperation {
     private let transaction: ImportKeychainTransaction
     private let body: (KeystoreProtocol) throws -> MetaAccountModel
+    private let previous: MetaAccountModel?
 
-    init(keystore: KeystoreProtocol, body: @escaping (KeystoreProtocol) throws -> MetaAccountModel) {
+    init(
+        keystore: KeystoreProtocol,
+        replacing previous: MetaAccountModel? = nil,
+        body: @escaping (KeystoreProtocol) throws -> MetaAccountModel
+    ) {
+        self.previous = previous
         transaction = ImportKeychainTransaction(keystore: keystore)
         self.body = body
         super.init()
@@ -206,8 +317,12 @@ final class PersistenceBoundImportOperation: BaseOperation<MetaAccountModel>, Pe
         super.main()
         guard !isCancelled, result == nil else { return }
         do {
+            if let previous {
+                try transaction.acquireDependencies(of: previous)
+            }
             let account = try body(transaction)
             guard !isCancelled else { throw BaseOperationError.parentOperationCancelled }
+            try transaction.publish(account, replacing: previous)
             result = .success(account)
         } catch {
             do { try transaction.rollback(); result = .failure(error) }
@@ -294,21 +409,22 @@ final class MetaAccountOperationFactory {
 
 private extension MetaAccountOperationFactory {
     func keychainBoundOperation(
+        replacing previous: MetaAccountModel? = nil,
         _ body: @escaping (MetaAccountOperationFactory) throws -> MetaAccountModel
     ) -> BaseOperation<MetaAccountModel> {
-        PersistenceBoundImportOperation(keystore: keystore) { transactionalStore in
+        PersistenceBoundImportOperation(keystore: keystore, replacing: previous) { transactionalStore in
             try body(MetaAccountOperationFactory(keystore: transactionalStore))
         }
     }
 
     func universalRootRecoveryOperation(
-        metaId: MetaAccountId, entropy: Data,
+        wallet: MetaAccountModel, entropy: Data,
         body: @escaping () throws -> MetaAccountModel
     ) -> BaseOperation<MetaAccountModel> {
-        PersistenceBoundImportOperation(keystore: keystore) { transactionalStore in
-            let wallet = try body()
-            try transactionalStore.saveKey(entropy, with: KeystoreTagV2.entropyTagForMetaId(metaId))
-            return wallet
+        PersistenceBoundImportOperation(keystore: keystore, replacing: wallet) { transactionalStore in
+            let recovered = try body()
+            try transactionalStore.saveKey(entropy, with: KeystoreTagV2.entropyTagForMetaId(wallet.metaId))
+            return recovered
         }
     }
 
@@ -822,7 +938,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
     func importChainAccountOperation(request: ChainAccountImportMnemonicRequest) -> BaseOperation<MetaAccountModel> {
         if let bitcoinNetwork = UniversalWalletRegistry.bitcoinNetwork(for: request.chainId) {
             return universalRootRecoveryOperation(
-                metaId: request.meta.metaId,
+                wallet: request.meta,
                 entropy: request.mnemonic.entropy()
             ) { [self] in
                 guard bitcoinNetwork == UniversalWalletRegistry.bitcoinMainnet else {
@@ -843,7 +959,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
             matches: UniversalWalletRegistry.solanaMainnet.chainId
         ) {
             return universalRootRecoveryOperation(
-                metaId: request.meta.metaId,
+                wallet: request.meta,
                 entropy: request.mnemonic.entropy()
             ) { [self] in
                 try recoverUniversalRootAccounts(
@@ -853,7 +969,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
             }
         }
 
-        return keychainBoundOperation { factory in
+        return keychainBoundOperation(replacing: request.meta) { factory in
             let query = try factory.getQuery(
                 seedSource: .mnemonic(request.mnemonic),
                 derivationPath: request.derivationPath,
@@ -895,7 +1011,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
     }
 
     func importChainAccountOperation(request: ChainAccountImportSeedRequest) -> BaseOperation<MetaAccountModel> {
-        keychainBoundOperation { factory in
+        keychainBoundOperation(replacing: request.meta) { factory in
             guard !factory.isUniversalRootManagedChain(request.chainId) else {
                 throw AccountOperationFactoryError.unsupportedNetwork
             }
@@ -940,7 +1056,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
     }
 
     func importChainAccountOperation(request: ChainAccountImportKeystoreRequest) -> BaseOperation<MetaAccountModel> {
-        keychainBoundOperation { factory in
+        keychainBoundOperation(replacing: request.meta) { factory in
             guard !factory.isUniversalRootManagedChain(request.chainId) else {
                 throw AccountOperationFactoryError.unsupportedNetwork
             }

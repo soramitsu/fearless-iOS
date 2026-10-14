@@ -1,9 +1,9 @@
-import UIKit
-import SSFCloudStorage
+import IrohaCrypto
 import RobinHood
 import SoraKeystore
-import IrohaCrypto
+import SSFCloudStorage
 import SSFModels
+import UIKit
 
 protocol BackupCreatePasswordInteractorOutput: AnyObject {
     func didReceive(error: Error)
@@ -81,51 +81,56 @@ final class BackupCreatePasswordInteractor: BaseAccountConfirmInteractor {
         }
 
         let saveOperation: ClosureOperation<MetaAccountModel> = ClosureOperation {
-            let accountItem = try importOperation
+            try importOperation
                 .extractResultData(throwing: BaseOperationError.parentOperationCancelled)
-            return accountItem
         }
 
         saveOperation.completionBlock = { [weak self] in
-            self?.currentOperation = nil
-            self?.handleCreateAccountOperation(result: saveOperation.result)
+            let result = saveOperation.result
+            saveOperation.completionBlock = nil
+            DispatchQueue.main.async {
+                guard let self else {
+                    ImportKeychainPersistence.rollback(importOperation, after: BaseOperationError.parentOperationCancelled)
+                    return
+                }
+                self.handleCreateAccountOperation(result: result, importOperation: importOperation)
+            }
         }
 
         saveOperation.addDependency(importOperation)
-
-        operationManager.enqueue(
-            operations: [importOperation, saveOperation],
-            in: .transient
-        )
+        currentOperation = saveOperation
+        operationManager.enqueue(operations: [importOperation, saveOperation], in: .transient)
     }
 
-    // MARK: - Private methods
-
-    // create new wallet with google backup flow
-    private func handleCreateAccountOperation(result: Result<MetaAccountModel, Error>?) {
+    /// The local wallet acknowledgement owns the keys. A later cloud failure cannot undo it.
+    private func handleCreateAccountOperation(
+        result: Result<MetaAccountModel, Error>?, importOperation: BaseOperation<MetaAccountModel>
+    ) {
         switch result {
         case let .success(wallet):
-            settings.save(value: wallet, runningCompletionIn: .main) { result in
+            settings.save(value: wallet, runningCompletionIn: .main) { [weak self] result in
+                self?.currentOperation = nil
                 switch result {
                 case let .success(savedWallet):
+                    (importOperation as? PersistenceBoundKeychainOperation)?.commitKeychainChanges()
+                    guard let self else { return }
                     self.eventCenter.notify(with: SelectedAccountChanged(account: savedWallet))
-                    switch self.flow {
-                    case let .wallet(request):
+                    if case let .wallet(request) = self.flow {
                         self.saveBackupAccount(wallet: savedWallet, requestType: .mnemonic(request))
-                    default:
-                        break
                     }
                 case let .failure(error):
-                    self.output?.didReceive(error: error)
+                    let failure = ImportKeychainPersistence.rollback(importOperation, after: error)
+                    self?.output?.didReceive(error: failure)
                 }
             }
-
         case let .failure(error):
-            output?.didReceive(error: error)
-
+            currentOperation = nil
+            let failure = ImportKeychainPersistence.rollback(importOperation, after: error)
+            output?.didReceive(error: failure)
         case .none:
-            let error = BaseOperationError.parentOperationCancelled
-            output?.didReceive(error: error)
+            currentOperation = nil
+            let failure = ImportKeychainPersistence.rollback(importOperation, after: BaseOperationError.parentOperationCancelled)
+            output?.didReceive(error: failure)
         }
     }
 

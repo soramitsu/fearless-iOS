@@ -42,45 +42,32 @@ class AccountConfirmInteractor: BaseAccountConfirmInteractor {
             let result = saveOperation.result
             saveOperation.completionBlock = nil
             DispatchQueue.main.async {
-                self?.currentOperation = nil
-
+                guard let self else {
+                    ImportKeychainPersistence.rollback(importOperation, after: BaseOperationError.parentOperationCancelled)
+                    return
+                }
                 switch result {
-                case .success:
-                    do {
-                        let accountItem = try importOperation
-                            .extractResultData(throwing: BaseOperationError.parentOperationCancelled)
-                        self?.settings.save(value: accountItem, runningCompletionIn: .main) { result in
-                            switch result {
-                            case let .success(savedAccount):
-                                (importOperation as? PersistenceBoundKeychainOperation)?
-                                    .commitKeychainChanges()
-                                self?.eventCenter.notify(with: SelectedAccountChanged(account: savedAccount))
-                                self?.presenter?.didCompleteConfirmation()
-                            case let .failure(error):
-                                do {
-                                    try (importOperation as? PersistenceBoundKeychainOperation)?
-                                        .rollbackKeychainChanges()
-                                    self?.presenter?.didReceive(error: error)
-                                } catch let rollbackError {
-                                    Logger.shared.error(
-                                        "Wallet persistence and recovery-secret rollback failed: " +
-                                            "\(error.localizedDescription); " +
-                                            "\(rollbackError.localizedDescription)"
-                                    )
-                                    self?.presenter?.didReceive(error: rollbackError)
-                                }
-                            }
+                case let .success(accountItem):
+                    self.settings.save(value: accountItem, runningCompletionIn: .main) { [weak self] result in
+                        self?.currentOperation = nil
+                        switch result {
+                        case let .success(savedAccount):
+                            (importOperation as? PersistenceBoundKeychainOperation)?.commitKeychainChanges()
+                            self?.eventCenter.notify(with: SelectedAccountChanged(account: savedAccount))
+                            self?.presenter?.didCompleteConfirmation()
+                        case let .failure(error):
+                            let failure = ImportKeychainPersistence.rollback(importOperation, after: error)
+                            self?.presenter?.didReceive(error: failure)
                         }
-                    } catch {
-                        self?.presenter?.didReceive(error: error)
                     }
-
                 case let .failure(error):
-                    self?.presenter?.didReceive(error: error)
-
+                    self.currentOperation = nil
+                    let failure = ImportKeychainPersistence.rollback(importOperation, after: error)
+                    self.presenter?.didReceive(error: failure)
                 case .none:
-                    let error = BaseOperationError.parentOperationCancelled
-                    self?.presenter?.didReceive(error: error)
+                    self.currentOperation = nil
+                    let failure = ImportKeychainPersistence.rollback(importOperation, after: BaseOperationError.parentOperationCancelled)
+                    self.presenter?.didReceive(error: failure)
                 }
             }
         }

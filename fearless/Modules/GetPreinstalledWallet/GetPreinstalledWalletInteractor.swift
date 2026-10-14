@@ -1,6 +1,6 @@
-import UIKit
-import SSFQRService
 import RobinHood
+import SSFQRService
+import UIKit
 
 final class GetPreinstalledWalletInteractor: BaseAccountImportInteractor {
     // MARK: - Private properties
@@ -40,36 +40,36 @@ final class GetPreinstalledWalletInteractor: BaseAccountImportInteractor {
         let saveOperation: ClosureOperation<MetaAccountModel> = ClosureOperation {
             let accountItem = try importOperation
                 .extractResultData(throwing: BaseOperationError.parentOperationCancelled)
-            let updatedWallet = accountItem.replacingIsBackuped(true)
-            return updatedWallet
+            return accountItem.replacingIsBackuped(true)
         }
 
         saveOperation.completionBlock = { [weak self] in
+            let result = saveOperation.result
+            saveOperation.completionBlock = nil
             DispatchQueue.main.async {
-                switch saveOperation.result {
-                case .success:
-                    do {
-                        let accountItem = try saveOperation
-                            .extractResultData(throwing: BaseOperationError.parentOperationCancelled)
-                        self?.settings.save(value: accountItem, runningCompletionIn: .main) { result in
-                            switch result {
-                            case let .success(savedAccount):
-                                self?.output?.didCompleteAccountImport()
-                                self?.eventCenter.notify(with: SelectedAccountChanged(account: savedAccount))
-                            case let .failure(error):
-                                self?.output?.didReceiveAccountImport(error: error)
-                            }
+                guard let self else {
+                    ImportKeychainPersistence.rollback(importOperation, after: BaseOperationError.parentOperationCancelled)
+                    return
+                }
+                switch result {
+                case let .success(accountItem):
+                    self.settings.save(value: accountItem, runningCompletionIn: .main) { [weak self] result in
+                        switch result {
+                        case let .success(savedAccount):
+                            (importOperation as? PersistenceBoundKeychainOperation)?.commitKeychainChanges()
+                            self?.output?.didCompleteAccountImport()
+                            self?.eventCenter.notify(with: SelectedAccountChanged(account: savedAccount))
+                        case let .failure(error):
+                            let failure = ImportKeychainPersistence.rollback(importOperation, after: error)
+                            self?.output?.didReceiveAccountImport(error: failure)
                         }
-                    } catch {
-                        self?.output?.didReceiveAccountImport(error: error)
                     }
-
                 case let .failure(error):
-                    self?.output?.didReceiveAccountImport(error: error)
-
+                    let failure = ImportKeychainPersistence.rollback(importOperation, after: error)
+                    self.output?.didReceiveAccountImport(error: failure)
                 case .none:
-                    let error = BaseOperationError.parentOperationCancelled
-                    self?.output?.didReceiveAccountImport(error: error)
+                    let failure = ImportKeychainPersistence.rollback(importOperation, after: BaseOperationError.parentOperationCancelled)
+                    self.output?.didReceiveAccountImport(error: failure)
                 }
             }
         }
