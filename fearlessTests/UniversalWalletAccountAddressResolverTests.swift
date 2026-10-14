@@ -1582,6 +1582,24 @@ final class LegacyNativeTonUpgradeTests: XCTestCase {
         XCTAssertFalse(try phraseOnly.checkKey(for: tag))
     }
 
+    func testStoredNativePhraseRequiresExactIdentityAndValidUtf8() throws {
+        let native = try LegacyNativeTonFixture.account()
+        let phrase = LegacyNativeTonFixture.phrase
+        let words = phrase.components(separatedBy: " ")
+        let otherExactPhrases = [
+            " " + phrase,
+            phrase + " ",
+            words.joined(separator: "  "),
+            words.joined(separator: "\n"),
+            ""
+        ]
+        for otherPhrase in otherExactPhrases {
+            // Normalizing these bytes would silently accept the wrong stored key.
+            XCTAssertThrowsError(try native.mnemonic(from: Data(otherPhrase.utf8)))
+        }
+        XCTAssertThrowsError(try native.mnemonic(from: Data([0xFF, 0xFE])))
+    }
+
     func testCorruptExistingKeyDoesNotFallBackSilentlyAndMismatchedPhraseCannotExport() throws {
         let native = try LegacyNativeTonFixture.account()
         let wallet = try LegacyNativeTonFixture.wallet()
