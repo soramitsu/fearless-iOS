@@ -1546,6 +1546,79 @@ extension SolanaSendServiceTests {
         XCTAssertNil(fixture.defaults.object(forKey: activeKey))
     }
 
+    func testUnreadablePendingProducesTypedNoSignatureFailureForSubmitAndRetry() async throws {
+        for archived in [false, true] {
+            let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+            let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+            let key = archived ? "solana.pending_broadcast.unreadable:\(scope.walletId):\(scope.chainId)"
+                : SolanaPendingBroadcastStore.key(for: scope)
+            fixture.defaults.set(Data("{public unreadable fixture".utf8), forKey: key)
+            do {
+                _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+                XCTFail("Must reject unreadable pending data")
+            } catch TransferServiceError.solanaRecoveryRecordUnreadable {} catch {
+                XCTFail("Unexpected submit error: \(error)")
+            }
+            do {
+                _ = try await fixture.service.retryUnresolvedTransfer(hash: legacyClusterRecord(scope: scope).signature)
+                XCTFail("Must reject retry without a trustworthy stored identity")
+            } catch TransferServiceError.solanaRecoveryRecordUnreadable {} catch {
+                XCTFail("Unexpected retry error: \(error)")
+            }
+            XCTAssertEqual(fixture.keys.reads, 0)
+            XCTAssertTrue(fixture.transport.requests.isEmpty)
+        }
+    }
+
+    func testUnreadableStorePreservesHistoricalAndNewerActiveBytesAgainstSaveAndClear() throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let record = legacyClusterRecord(scope: scope)
+        try fixture.store.save(record, for: scope)
+        XCTAssertEqual(fixture.store.readState(for: scope), .pending(record))
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        let active = try XCTUnwrap(fixture.defaults.data(forKey: key))
+        let archiveKey = "solana.pending_broadcast.unreadable:\(scope.walletId):\(scope.chainId)"
+        let archived = Data("{older unknown transfer".utf8)
+        fixture.defaults.set(archived, forKey: archiveKey)
+        let reopened = SolanaPendingBroadcastStore(userDefaults: fixture.defaults, logger: nil)
+        XCTAssertEqual(reopened.readState(for: scope), .unreadable)
+        XCTAssertThrowsError(try reopened.save(record, for: scope)) {
+            XCTAssertEqual($0 as? SolanaPendingBroadcastStoreError, .unreadableRecord)
+        }
+        reopened.clear(signature: record.signature, for: scope)
+        XCTAssertEqual(fixture.defaults.data(forKey: key), active)
+        XCTAssertEqual(fixture.defaults.data(forKey: archiveKey), archived)
+        let other = SolanaPendingBroadcastScope(walletId: scope.walletId + "-other", chainId: scope.chainId)
+        XCTAssertEqual(reopened.readState(for: other), .absent)
+        try reopened.save(legacyClusterRecord(scope: other), for: other)
+        XCTAssertEqual(reopened.readState(for: other), .pending(legacyClusterRecord(scope: other)))
+    }
+
+    func testUnreadableDirectBroadcasterDoesNotResolveRetryOrTransmitPreparedBytes() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        let bytes = Data("{preserved unreadable record".utf8)
+        fixture.defaults.set(bytes, forKey: key)
+        let broadcaster = SolanaTransactionBroadcaster(
+            rpcClient: try fixture.client.bound(toGenesisHash: ClusterTransport.mainnet), store: fixture.store)
+        let record = legacyClusterRecord(scope: scope)
+        let signed = SignedSolanaTransaction(requiredSignatures: 1, signedTransaction: Data("impossible public bytes".utf8),
+            signedTransactionBase64: record.transactionBase64, signatureBase58: record.signature,
+            signer: Self.sender, version: .legacy)
+        let prior = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(prior, .unreadableRecord)
+        let retry = await broadcaster.retry(signature: record.signature, scope: scope,
+            options: SolanaBroadcastOptions(preflightCommitment: .confirmed), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(retry, .recoveryRecordUnreadable)
+        let broadcast = try await broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: scope,
+            options: SolanaBroadcastOptions(preflightCommitment: .confirmed), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(broadcast, .recoveryRecordUnreadable)
+        XCTAssertTrue(fixture.transport.requests.isEmpty)
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes)
+    }
+
     private func legacyClusterRecord(scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast {
         SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
             signature: "5NfHnqDyzT9qyfxZDq2sSskAMGuFZ3VRqW4EQxghKqrKYdKq6cZNW1J34w7qE6nGx1eDQe5s2eKxB2ZtE1xU9qgN",

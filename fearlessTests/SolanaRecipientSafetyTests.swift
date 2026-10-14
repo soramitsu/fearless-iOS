@@ -519,7 +519,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         XCTAssertFalse(try String(decoding: JSONEncoder().encode(record), as: UTF8.self).contains(Self.mnemonic))
     }
 
-    func testUnreadablePendingRecordIsSetAsideNotLockingSolanaForever() throws {
+    func testUnreadablePendingRecordRemainsInPlaceAndCannotAuthorizeReplacement() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "solana-pending-\(UUID().uuidString)"))
         let key = SolanaPendingBroadcastStore.key(for: Self.scope)
         defaults.set(Data("{not json".utf8), forKey: key)
@@ -527,12 +527,9 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         let store = SolanaPendingBroadcastStore(userDefaults: defaults, logger: nil)
 
         XCTAssertNil(store.pending(for: Self.scope))
-        XCTAssertNil(defaults.data(forKey: key))
-        XCTAssertEqual(
-            defaults.data(forKey: "solana.pending_broadcast.unreadable:\(Self.scope.walletId):\(Self.scope.chainId)"),
-            Data("{not json".utf8),
-            "The bytes are kept for diagnosis"
-        )
+        XCTAssertEqual(store.readState(for: Self.scope), .unreadable)
+        XCTAssertEqual(defaults.data(forKey: key), Data("{not json".utf8))
+        XCTAssertNil(defaults.object(forKey: "solana.pending_broadcast.unreadable:\(Self.scope.walletId):\(Self.scope.chainId)"))
     }
 
     // MARK: - Builders

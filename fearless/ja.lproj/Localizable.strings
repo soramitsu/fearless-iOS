@@ -1459,3 +1459,5 @@
 /* Preserved Solana payment with unavailable original cluster identity. */
 "solana.transfer.recovery_unavailable.title" = "保存された送金の確認が必要です";
 "solana.transfer.recovery_unavailable.message" = "保存された送金の元のネットワークを確認できません。Fearless は送金記録を保持しています。状態の確認と再送信は利用できません。元の送金結果が判明するまで、代わりの送金を行わないでください。\n%@";
+
+"solana.transfer.recovery_unreadable.message" = "このウォレットとSolanaネットワークの保存済み送金記録をFearlessで読み取れません。元のデータは保持されています。以前の送金結果が不明なため、新しい送金、状況確認、再送は利用できません。元の送金結果が確認できるまで、代わりの送金を行わないでください。ウォレットのその他の機能は利用できます。";

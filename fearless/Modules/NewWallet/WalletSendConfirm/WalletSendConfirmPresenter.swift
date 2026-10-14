@@ -702,6 +702,10 @@ final class WalletSendConfirmPresenter {
 
     /// Nothing was signed for this transfer. Every case reads the fee and balance again on close.
     private func presentSolanaPriorTransfer(_ error: TransferServiceError) -> Bool {
+        if case .solanaRecoveryRecordUnreadable = error {
+            presentUnreadableSolanaRecord()
+            return true
+        }
         let titleKey: String
         let titleFallback: String
         let messageKey: String
@@ -774,6 +778,28 @@ final class WalletSendConfirmPresenter {
         )
         wireframe.present(viewModel: viewModel, from: view)
         return true
+    }
+
+    private func presentUnreadableSolanaRecord() {
+        let viewModel = SheetAlertPresentableViewModel(
+            title: recoveryLocalizedString(
+                key: "solana.transfer.recovery_unavailable.title",
+                fallback: "Saved transfer needs review"
+            ),
+            message: recoveryLocalizedString(
+                key: "solana.transfer.recovery_unreadable.message",
+                fallback: "Fearless cannot read a saved transfer record for this wallet and Solana network. " +
+                    "The original data has been kept. Sending a new transfer, status checks and retry are " +
+                    "unavailable because the earlier outcome is unknown. Do not send a replacement until " +
+                    "the original transfer is resolved. Other wallet functions remain available."
+            ),
+            actions: [],
+            closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
+            dismissCompletion: { [weak self] in self?.requoteBitcoinTransfer() },
+            icon: R.image.iconWarningBig(),
+            scrollableContent: true
+        )
+        wireframe.present(viewModel: viewModel, from: view)
     }
 
     /// Nothing left the wallet and the reason is known; the user may simply try again.

@@ -648,6 +648,8 @@ enum SolanaTransferOutcome: Equatable {
     case unknown(signature: String)
     /// The retained payment has no matching original cluster binding; no lookup or retry occurred.
     case recoveryUnavailable(signature: String)
+    /// Preserved data cannot be read safely; there is no trustworthy signature to look up.
+    case recoveryRecordUnreadable
 }
 
 enum SolanaTransferNotSentReason: Equatable {
@@ -663,6 +665,7 @@ enum SolanaTransferNotSentReason: Equatable {
 enum SolanaPriorTransferState: Equatable {
     /// Nothing is pending, or what was pending is settled and the user already knows.
     case clear
+    case unreadableRecord
     /// It landed although the user was told its outcome was unknown.
     case sentAfterAll(signature: String)
     /// The user was told it was sent, but it expired without landing or failed on chain.
@@ -709,8 +712,11 @@ final class SolanaTransactionBroadcaster {
         scope: SolanaPendingBroadcastScope,
         rpcURL: String?
     ) async -> SolanaPriorTransferState {
-        guard let record = store.pending(for: scope) else {
-            return .clear
+        let record: SolanaPendingBroadcast
+        switch store.readState(for: scope) {
+        case .absent: return .clear
+        case .unreadable: return .unreadableRecord
+        case let .pending(value): record = value
         }
 
         guard isBound(record, to: scope) else {
@@ -763,7 +769,11 @@ final class SolanaTransactionBroadcaster {
             reportedAsSent: false,
             genesisHash: genesisHash
         )
-        try store.save(record, for: scope)
+        do {
+            try store.save(record, for: scope)
+        } catch SolanaPendingBroadcastStoreError.unreadableRecord {
+            return .recoveryRecordUnreadable
+        }
 
         return await send(record, scope: scope, options: options, rpcURL: rpcURL, isFirstAttempt: true)
     }
@@ -775,9 +785,13 @@ final class SolanaTransactionBroadcaster {
         options: SolanaBroadcastOptions,
         rpcURL: String?
     ) async -> SolanaTransferOutcome? {
-        guard let record = store.pending(for: scope), record.signature == signature else {
-            return nil
+        let record: SolanaPendingBroadcast
+        switch store.readState(for: scope) {
+        case .absent: return nil
+        case .unreadable: return .recoveryRecordUnreadable
+        case let .pending(value): record = value
         }
+        guard record.signature == signature else { return nil }
 
         guard isBound(record, to: scope) else { return .recoveryUnavailable(signature: record.signature) }
         return await send(record, scope: scope, options: options, rpcURL: rpcURL, isFirstAttempt: false)

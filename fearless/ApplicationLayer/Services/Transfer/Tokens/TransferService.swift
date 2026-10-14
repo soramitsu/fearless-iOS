@@ -44,6 +44,8 @@ enum TransferServiceError: Error {
     case solanaPriorTransferUnresolved(signature: String)
     /// Original cluster identity is absent or differs; keep the record without lookup or replay.
     case solanaRecoveryUnavailable(signature: String)
+    /// Preserved pending-payment data is unreadable; no trustworthy ID or outcome is available.
+    case solanaRecoveryRecordUnreadable
     /// An earlier Solana transfer whose outcome was unknown did land; this one was not sent.
     case solanaPriorTransferConfirmed(signature: String)
     /// An earlier Solana transfer reported as sent expired or failed without moving the
@@ -1422,6 +1424,8 @@ final class SolanaTransferService: TransferServiceProtocol {
         switch await broadcaster.priorTransferState(scope: scope, rpcURL: rpcURL) {
         case .clear:
             return
+        case .unreadableRecord:
+            throw TransferServiceError.solanaRecoveryRecordUnreadable
         case let .sentAfterAll(signature):
             throw TransferServiceError.solanaPriorTransferConfirmed(signature: signature)
         case let .notSentAfterAll(signature):
@@ -1560,6 +1564,8 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw TransferServiceError.solanaBroadcastOutcomeUnknown(signature: signature)
         case let .recoveryUnavailable(signature):
             throw TransferServiceError.solanaRecoveryUnavailable(signature: signature)
+        case .recoveryRecordUnreadable:
+            throw TransferServiceError.solanaRecoveryRecordUnreadable
         }
     }
 

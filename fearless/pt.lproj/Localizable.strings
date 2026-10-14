@@ -1443,3 +1443,5 @@ pertence à rede certa";
 /* Preserved Solana payment with unavailable original cluster identity. */
 "solana.transfer.recovery_unavailable.title" = "A transferência guardada precisa de revisão";
 "solana.transfer.recovery_unavailable.message" = "Não é possível verificar a rede original desta transferência guardada. A Fearless manteve o registo da transferência. A consulta do estado e o reenvio estão indisponíveis. Não envie uma transferência de substituição até que o resultado da transferência original seja esclarecido.\n%@";
+
+"solana.transfer.recovery_unreadable.message" = "A Fearless não consegue ler o registo de transferência guardado para esta carteira e rede Solana. Os dados originais foram preservados. Não é possível enviar uma nova transferência, consultar o estado ou tentar novamente porque o resultado anterior é desconhecido. Não envie uma transferência de substituição até esclarecer o resultado da original. As outras funções da carteira continuam disponíveis.";
