@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "verdict": "Accepted bounded IC05 historical-source/current-reader checkpoint with all four earlier profiles requalified; overall readiness remains open",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-chain-candidate-v1.json",
+    "sha256": "7b47a1a13879a2ce2c2069d441a46b0a4dcad9e1973759583d342c6984982c54"
+  },
+  "sourceCommit": "2c2ad109043128640138bb7dabc291d622128571",
+  "readerBuildCommit": "530a2077249af36a4e8de6f4a607a8797b8ee1ab",
+  "integrationSourceCommits": [
+    "de7a993b5",
+    "50336a303",
+    "252eb4ebc"
+  ],
+  "reviewedFiles": [
+    "fearlessTests/Common/Crypto/KeychainContinuityTests.swift",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/README.md",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/main.swift",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/prepare.py",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/profiles.py",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/test_profiles.py"
+  ],
+  "reviewEvidence": [
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-chain-independent-rehash-v1.json",
+      "sha256": "2f17f8c1718949417f9be774b934a806bde02e069f42f316e0088d0ecd6d903a"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-chain-independent-provenance-v1.json",
+      "sha256": "5577bb5ff5ca1ab4c23b0ef4fcd5a8bcd7a8b4785463246a4fc9f69c7987eaa4"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-chain-independent-runner-tests-v1.log",
+      "sha256": "85d572226caa7f09cbd887437797a3a9c8f9dc2cf4a950e210ef2d3bf3782511"
+    }
+  ],
+  "checks": {
+    "gitSourcePins": 4379,
+    "readOnlyDependencies": 77,
+    "evidencePins": 1743,
+    "nestedRuntimePins": 1955,
+    "historicalGitPins": 32,
+    "exactHistoricalFactoryMembers": 20,
+    "descriptorFields": 3,
+    "additionalExactMembers": 2,
+    "originalEncryptedInputBytes": 1,
+    "runnerGuardTestsPass": 12,
+    "chainRuns": 2,
+    "priorProfileRuns": 8,
+    "totalNativePass": 60,
+    "nativeSkips": 0,
+    "chainWalletsPerRuntime": 1,
+    "childRecordsPerRuntime": 4,
+    "localSignaturesPerRuntime": 6,
+    "keychainRecordsPerRuntime": 14,
+    "preservedAllOriginalStoresAndSnapshots": true,
+    "integrationSourcePinsMatched": 4379
+  },
+  "sourceReview": [
+    "Exact old mnemonic, raw-seed and JSON per-chain import bodies execute with original mapper and Keychain code. The bounded harness descriptor includes only historical chainId/ecosystem fields; no registry/network claim.",
+    "Four child identities and the two root identities are checked against accepted historical oracles. The single original encrypted JSON payload is byte-identical; provenance independently rechecked against original Git blobs.",
+    "Old per-chain imports actually overwrite root Substrate and Ethereum seed tags. The writer captures original root bytes before these operations. Current verified readers return those exact root exports while the overwritten tags and all 14 Keychain records remain unchanged.",
+    "Production account selection/signing/export paths cover all six root and child identities. Local signatures verify; seed and JSON children do not fabricate phrases, and mixed inventory cannot gain a whole-wallet mnemonic backup proof.",
+    "Writer glue retains existing managed order using the historical caller semantics. Failed earlier harness attempts are retained and superseded by v3; application and XCTest source are identical to frozen compiled reader530a20772.",
+    "All ten raw runtime test trees contain the required six named passes with zero failures/skips. Original PIN135790 is tested for IC05; biometry is a stub and remains partial."
+  ],
+  "findings": [],
+  "limits": [
+    "T2 exact historical source subset, not historical IPA/application UI or signed/store qualification.",
+    "Fresh historical UserData v12 payload only; public98daa733/privateed735976 legacy SubstrateData variants remain open.",
+    "Minimal historical chain descriptor supplies only original chainId/ecosystem declarations used by exact old import bodies; harness initializer, no old registry/endpoint behavior claim.",
+    "IC05 bounded four mixed imports on one wallet: GW-M2 sr25519 Kusama, GW-S1 ed25519 Westend, exact GW-J1 ECDSA JSON Rococo, GW-M2 Ethereum Moonriver. Other per-chain curves/paths/formats/import UI remain open.",
+    "Expected root seeds and per-child export seeds are actual old Keychain observations at the original write point, not RC-derived values. Current readers verify them against original public identities; historical overwritten tags are never repaired by this test.",
+    "U6 partial actual wrong/right PIN and enabled preference only. System biometry, lock-state/accessibility and physical/distribution entitlements remain open.",
+    "Explicit simulator fixture entitlement is not App Store team/signing continuity.",
+    "Original store retained; migration reads a copy. No arbitrary process-kill, rollback, main startup, T3/T4 or full U7 qualification.",
+    "Only fixed offline message signing; no transaction, public chain request or broadcast."
+  ]
+}
