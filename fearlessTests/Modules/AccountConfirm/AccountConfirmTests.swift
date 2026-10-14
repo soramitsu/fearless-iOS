@@ -543,7 +543,7 @@ final class AccountConfirmPresentationTests: XCTestCase {
         try await assertHistoricalConfirmationChoices(
             phrase: historicalCanonicalTonPhrase.replacingOccurrences(of: "abandon frost", with: "abandon  frost"),
             address: "UQDvaKHy6izOBPGdot4wtkje_R2PF_RQl86qPA3e4p3-P84h",
-            publicKey: "2d4279cae4f7c78c0f4b56f4d67b6c189d5fcd260a2a75673c8014fd41da2ea3", name: "double-space"
+            publicKey: "2d4279cae4f717c80f4b56f4d67b6c189d5fcd260a2a75673c8014fd41da2ea3", name: "double-space"
         )
     }
 
