@@ -1433,6 +1433,119 @@ extension SolanaSendServiceTests {
             chain: chain, rpcClient: FakeSolanaRpcClient(), networkDefinition: UniversalWalletRegistry.solanaDevnet))
     }
 
+    func testUnreadablePendingReadKeepsOriginalActiveBytesAcrossStoreRecreation() throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        let bytes = Data("{interrupted-public-fixture".utf8)
+        fixture.defaults.set(bytes, forKey: key)
+        _ = fixture.store.pending(for: scope)
+        let reopened = SolanaPendingBroadcastStore(userDefaults: fixture.defaults, logger: nil)
+        _ = reopened.pending(for: scope)
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes)
+        XCTAssertTrue(fixture.transport.requests.isEmpty)
+        XCTAssertEqual(fixture.keys.reads, 0)
+    }
+
+    func testUnreadablePendingBlocksActualSubmitBeforeMnemonicAndRPC() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        let bytes = Data("{interrupted-public-fixture".utf8)
+        fixture.defaults.set(bytes, forKey: key)
+        do {
+            _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("An unreadable pending payment must prevent a replacement")
+        } catch {}
+        XCTAssertEqual(fixture.keys.reads, 0)
+        XCTAssertTrue(fixture.transport.requests.isEmpty)
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes)
+    }
+
+    func testWrongTypePendingBlocksActualSubmitWithoutTreatingItAsAbsence() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        fixture.defaults.set("wrong-type-public-fixture", forKey: key)
+        do {
+            _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("A present unreadable value is not an absent payment")
+        } catch {}
+        XCTAssertEqual(fixture.keys.reads, 0)
+        XCTAssertTrue(fixture.transport.requests.isEmpty)
+        XCTAssertEqual(fixture.defaults.string(forKey: key), "wrong-type-public-fixture")
+    }
+
+    func testUnreadablePendingCannotBeOverwrittenBySavingAnotherRecord() throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        let bytes = Data("{interrupted-public-fixture".utf8)
+        fixture.defaults.set(bytes, forKey: key)
+        XCTAssertThrowsError(try fixture.store.save(legacyClusterRecord(scope: scope), for: scope))
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes)
+    }
+
+    func testUnreadablePendingRetryPreservesBytesAndDoesNoRPC() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        let bytes = Data("{interrupted-public-fixture".utf8)
+        fixture.defaults.set(bytes, forKey: key)
+        do {
+            _ = try await fixture.service.retryUnresolvedTransfer(hash: legacyClusterRecord(scope: scope).signature)
+            XCTFail("An unreadable pending payment cannot be retried")
+        } catch {}
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes)
+        XCTAssertTrue(fixture.transport.requests.isEmpty)
+        XCTAssertEqual(fixture.keys.reads, 0)
+    }
+
+    func testUnreadableOtherWalletDoesNotBlockHealthyScopeAdmission() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let other = SolanaPendingBroadcastScope(walletId: fixture.walletId + "-other", chainId: fixture.chain.chainId)
+        let key = SolanaPendingBroadcastStore.key(for: other)
+        let bytes = Data("{other-public-fixture".utf8)
+        fixture.defaults.set(bytes, forKey: key)
+        do {
+            _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("This healthy fixture intentionally has no stored mnemonic")
+        } catch {}
+        XCTAssertEqual(fixture.keys.reads, 1)
+        XCTAssertEqual(fixture.transport.methods, ["getGenesisHash"])
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes)
+    }
+
+    func testUnreadablePendingDoesNotDisableHealthyBalanceReading() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        let bytes = Data("{interrupted-public-fixture".utf8)
+        fixture.defaults.set(bytes, forKey: key)
+        let balance = try await SolanaRpcBalanceSync(rpcClient: fixture.client).balances(
+            wallet: Self.sender, network: UniversalWalletRegistry.solanaMainnet, rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(balance.nativeBalance.amount, "2000000000")
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes)
+        XCTAssertEqual(fixture.keys.reads, 0)
+    }
+    func testPreviouslySetAsidePendingBlocksActualSubmitBeforeMnemonicAndRPC() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let activeKey = SolanaPendingBroadcastStore.key(for: scope)
+        let archiveKey = "solana.pending_broadcast.unreadable:\(scope.walletId):\(scope.chainId)"
+        let bytes = Data("{preserved-by-the-original-store".utf8)
+        fixture.defaults.set(bytes, forKey: archiveKey)
+        XCTAssertNil(fixture.defaults.object(forKey: activeKey))
+        do {
+            _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("Previously set-aside unknown payment bytes cannot authorize a replacement")
+        } catch {}
+        XCTAssertEqual(fixture.keys.reads, 0)
+        XCTAssertTrue(fixture.transport.requests.isEmpty)
+        XCTAssertEqual(fixture.defaults.data(forKey: archiveKey), bytes)
+        XCTAssertNil(fixture.defaults.object(forKey: activeKey))
+    }
+
     private func legacyClusterRecord(scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast {
         SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
             signature: "5NfHnqDyzT9qyfxZDq2sSskAMGuFZ3VRqW4EQxghKqrKYdKq6cZNW1J34w7qE6nGx1eDQe5s2eKxB2ZtE1xU9qgN",
