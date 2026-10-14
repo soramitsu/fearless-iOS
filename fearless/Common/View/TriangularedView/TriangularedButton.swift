@@ -14,6 +14,7 @@ class TriangularedButton: BackgroundedContentControl {
     private var isLoading: Bool = false
     private(set) var wrappingLabel: UILabel?
     private var wrappingHeight: Constraint?
+    private var wrappingMinimumHeight: CGFloat = 56
     private var wrappingLeading: Constraint?
     private var wrappingIcon: UIImageView?
 
@@ -22,7 +23,10 @@ class TriangularedButton: BackgroundedContentControl {
     }
 
     /// Keep this control's action/loading/disabled semantics while wrapping its title.
-    func configureWrappingTitle(locale: Locale, compatibleWith traits: UITraitCollection) {
+    func configureWrappingTitle(
+        locale: Locale, compatibleWith traits: UITraitCollection, minimumHeight: CGFloat = 56
+    ) {
+        wrappingMinimumHeight = max(44, minimumHeight)
         if wrappingLabel == nil {
             let label = UILabel()
             label.numberOfLines = 0
@@ -46,7 +50,7 @@ class TriangularedButton: BackgroundedContentControl {
             }
             wrappingIcon = icon
             wrappingLabel = label
-            snp.makeConstraints { wrappingHeight = $0.height.equalTo(56).constraint }
+            snp.makeConstraints { wrappingHeight = $0.height.equalTo(wrappingMinimumHeight).constraint }
         }
         wrappingIcon?.image = imageWithTitleView?.iconImage
         wrappingIcon?.isHidden = isLoading || wrappingIcon?.image == nil
@@ -62,7 +66,7 @@ class TriangularedButton: BackgroundedContentControl {
     override var intrinsicContentSize: CGSize {
         guard let label = wrappingLabel else { return super.intrinsicContentSize }
         let size = label.sizeThatFits(CGSize(width: wrappingTextWidth, height: .greatestFiniteMagnitude))
-        return CGSize(width: UIView.noIntrinsicMetric, height: max(56, ceil(size.height) + 28))
+        return CGSize(width: UIView.noIntrinsicMetric, height: max(wrappingMinimumHeight, ceil(size.height) + 28))
     }
 
     override func layoutSubviews() {
@@ -73,7 +77,7 @@ class TriangularedButton: BackgroundedContentControl {
         wrappingIcon?.isHidden = isLoading || wrappingIcon?.image == nil
         label.textColor = imageWithTitleView?.titleColor
         let size = label.sizeThatFits(CGSize(width: wrappingTextWidth, height: .greatestFiniteMagnitude))
-        wrappingHeight?.update(offset: max(56, ceil(size.height) + 28))
+        wrappingHeight?.update(offset: max(wrappingMinimumHeight, ceil(size.height) + 28))
         let width = wrappingTextWidth
         if label.preferredMaxLayoutWidth != width {
             label.preferredMaxLayoutWidth = width

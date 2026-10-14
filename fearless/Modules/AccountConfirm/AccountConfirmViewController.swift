@@ -93,12 +93,14 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         if skipButtonTitle != nil {
             createSkipButton()
         }
-        if adaptiveLayout == nil, showsExactMnemonicSpacing, skipButton == nil {
-            // The legacy footer remains anchored, but its exact-token action must fit its full title.
+        if adaptiveLayout == nil {
+            // Preserve the fixed-bottom legacy footer while allowing each full title to grow.
             buttonsHeightConstraint.isActive = false
-            nextButton.constraints.filter { $0.firstAttribute == .height && $0.secondItem == nil }
-                .forEach { $0.isActive = false }
-            nextButton.topAnchor.constraint(equalTo: buttonsView.topAnchor).isActive = true
+            [nextButton, skipButton].compactMap { $0 }.forEach { button in
+                button.constraints.filter { $0.firstAttribute == .height && $0.secondItem == nil }
+                    .forEach { $0.isActive = false }
+            }
+            (skipButton ?? nextButton).topAnchor.constraint(equalTo: buttonsView.topAnchor).isActive = true
         }
 
         setupNavigationItem()
@@ -123,7 +125,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
-        guard isViewLoaded, adaptiveLayout != nil || showsExactMnemonicSpacing else { return }
+        guard isViewLoaded else { return }
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory ||
             previousTraitCollection?.legibilityWeight != traitCollection.legibilityWeight {
             refreshAdaptiveTypography()
@@ -309,12 +311,19 @@ extension AccountConfirmViewController {
             locale: selectedLocale,
             traits: traitCollection
         )
-        if adaptiveLayout == nil, showsExactMnemonicSpacing, skipButton == nil {
-            nextButton.configureWrappingTitle(locale: selectedLocale, compatibleWith: traitCollection)
-            nextButton.wrappingLabel?.font = .legacySora(
-                size: 16, weight: .bold, textStyle: .headline, compatibleWith: traitCollection
-            )
-            nextButton.wrappingLabel?.lineBreakMode = .byCharWrapping
+        if adaptiveLayout == nil {
+            [nextButton, skipButton].compactMap { $0 }.forEach { button in
+                let isPrimary = button === nextButton
+                let minimumHeight: CGFloat = isPrimary ? (showsExactMnemonicSpacing ? 56 : 52) : UIConstants.actionHeight
+                button.configureWrappingTitle(
+                    locale: selectedLocale, compatibleWith: traitCollection, minimumHeight: minimumHeight
+                )
+                button.wrappingLabel?.font = .legacySora(
+                    size: isPrimary ? 16 : 14, weight: .bold,
+                    textStyle: isPrimary ? .headline : .subheadline, compatibleWith: traitCollection
+                )
+                button.wrappingLabel?.lineBreakMode = .byCharWrapping
+            }
         }
         orderedButtons.compactMap { $0 as? AccountConfirmWordButton }.forEach {
             $0.refresh(locale: selectedLocale, traits: traitCollection, adaptiveFont: adaptiveLayout != nil)
