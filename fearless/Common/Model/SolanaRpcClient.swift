@@ -322,8 +322,10 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
             rpcURL: rpcURL
         ) { value in
             guard let object = value as? [String: Any] else { throw SolanaRpcClientError.invalidSignatureStatusResponse }
-            return try (Self.normalizeContext(object["context"], error: .invalidSignatureStatusResponse),
-                        Self.normalizeSignatureStatuses(value, count: normalized.count))
+            return try (
+                Self.normalizeContext(object["context"], error: .invalidSignatureStatusResponse),
+                Self.normalizeSignatureStatuses(value, count: normalized.count)
+            )
         }
     }
 
@@ -981,8 +983,6 @@ extension SolanaRpcClientProtocol {
     func verifyCluster(rpcURL _: String?) async throws {
         throw SolanaRpcClientError.unboundCluster
     }
-
-
 }
 
 /// How one node answered a broadcast. Only `ambiguous` can mean the transaction is with the
