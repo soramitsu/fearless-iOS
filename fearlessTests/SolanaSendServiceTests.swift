@@ -1176,3 +1176,189 @@ final class SolanaSendServiceTests: XCTestCase {
         )
     }
 }
+
+// Append to SolanaSendServiceTests.swift. Public local fixtures only; no URLSession/network.
+extension SolanaSendServiceTests {
+    func testClusterBoundFeeRejectsWrongClusterAtCustomEndpoint() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.devnet)
+        do {
+            _ = try await fixture.service.estimateFee(for: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("Mainnet fee must not accept a devnet endpoint response")
+        } catch {}
+        XCTAssertFalse(fixture.transport.methods.contains("getFeeForMessage"))
+        XCTAssertEqual(fixture.keys.reads, 0)
+    }
+
+    func testClusterBoundFeeAllowsExpectedMainnetAndDevnetCustomEndpoints() async throws {
+        for (network, genesis) in [(UniversalWalletRegistry.solanaMainnet, ClusterTransport.mainnet),
+                                  (UniversalWalletRegistry.solanaDevnet, ClusterTransport.devnet)] {
+            let fixture = try clusterFixture(network: network, genesis: genesis)
+            let fee = try await fixture.service.estimateFee(for: Self.nativeTransfer(chain: fixture.chain))
+            XCTAssertEqual(fee, BigUInt(5_000))
+            XCTAssertEqual(fixture.keys.reads, 0)
+            XCTAssertTrue(fixture.transport.methods.contains("getFeeForMessage"))
+            XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+            XCTAssertEqual(Set(fixture.transport.urls), [ClusterTransport.custom])
+        }
+    }
+
+    func testClusterBoundBalanceRejectsWrongCluster() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.devnet)
+        do {
+            _ = try await SolanaRpcBalanceSync(rpcClient: fixture.client).balances(
+                wallet: Self.sender, network: UniversalWalletRegistry.solanaMainnet, rpcURL: ClusterTransport.custom)
+            XCTFail("Mainnet balance must not display a devnet endpoint's amount")
+        } catch {}
+        XCTAssertFalse(fixture.transport.methods.contains("getBalance"))
+    }
+
+    func testClusterBoundBalanceAllowsExpectedCustomEndpoint() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let result = try await SolanaRpcBalanceSync(rpcClient: fixture.client).balances(
+            wallet: Self.sender, network: UniversalWalletRegistry.solanaMainnet, rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(result.nativeBalance.amount, "2000000000")
+        XCTAssertEqual(result.chainId, UniversalWalletRegistry.solanaMainnet.chainId)
+        XCTAssertEqual(fixture.keys.reads, 0)
+    }
+
+    func testClusterBoundSubmitRejectsWrongClusterBeforeMnemonicAccess() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.devnet)
+        do {
+            _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("No fixture mnemonic is available")
+        } catch {}
+        XCTAssertEqual(fixture.keys.reads, 0, "A rejected cluster must not request stored mnemonic material")
+        XCTAssertFalse(fixture.transport.methods.contains("simulateTransaction"))
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+    }
+
+    func testClusterBoundSubmitExpectedClusterReachesExistingMissingKeyFailure() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        do {
+            _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("No fixture mnemonic is available")
+        } catch {}
+        XCTAssertEqual(fixture.keys.reads, 1)
+        XCTAssertFalse(fixture.transport.methods.contains("simulateTransaction"))
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+    }
+
+    func testClusterBoundFailoverSkipsWrongClusterQuote() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.devnet, fallback: true)
+        let fee = try await fixture.service.estimateFee(for: Self.nativeTransfer(chain: fixture.chain))
+        XCTAssertEqual(fee, BigUInt(5_000), "The wrong cluster's 777-lamport quote is not a healthy fallback")
+        XCTAssertFalse(fixture.transport.requests.contains { $0.0 == ClusterTransport.custom && $0.1 == "getFeeForMessage" })
+        XCTAssertTrue(fixture.transport.requests.contains { $0.0 == ClusterTransport.fallback && $0.1 == "getFeeForMessage" })
+    }
+
+    func testClusterBoundRecoveryCannotExpireUnboundRecordOnWrongCluster() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.devnet)
+        let scope = SolanaPendingBroadcastScope(walletId: "public-cluster-fixture", chainId: UniversalWalletRegistry.solanaMainnet.chainId)
+        let record = legacyClusterRecord(scope: scope)
+        try fixture.store.save(record, for: scope)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        let original = try XCTUnwrap(fixture.defaults.data(forKey: key))
+        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, store: fixture.store,
+                                                       policy: .init(timeout: 0, pollInterval: 0))
+        let state = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(state, .unresolved(signature: record.signature))
+        XCTAssertEqual(fixture.defaults.data(forKey: key), original, "Never delete unbound original bytes from current-cluster inference")
+        XCTAssertEqual(SolanaPendingBroadcastStore(userDefaults: fixture.defaults, logger: nil).pending(for: scope), record)
+    }
+
+    func testClusterBoundRecoveryCannotReplayUnboundRecordOnWrongCluster() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.devnet)
+        let scope = SolanaPendingBroadcastScope(walletId: "public-cluster-fixture", chainId: UniversalWalletRegistry.solanaMainnet.chainId)
+        let record = legacyClusterRecord(scope: scope)
+        try fixture.store.save(record, for: scope)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        let original = try XCTUnwrap(fixture.defaults.data(forKey: key))
+        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, store: fixture.store,
+                                                       policy: .init(timeout: 0, pollInterval: 0))
+        _ = await broadcaster.retry(signature: record.signature, scope: scope,
+                                    options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+        XCTAssertEqual(fixture.defaults.data(forKey: key), original)
+    }
+
+    private func legacyClusterRecord(scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast {
+        SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
+            signature: "5NfHnqDyzT9qyfxZDq2sSskAMGuFZ3VRqW4EQxghKqrKYdKq6cZNW1J34w7qE6nGx1eDQe5s2eKxB2ZtE1xU9qgN",
+            transactionBase64: Data("local fake bytes; never broadcast".utf8).base64EncodedString(),
+            lastValidBlockHeight: 99, createdAt: Date(timeIntervalSince1970: 1_760_000_000), reportedAsSent: false)
+    }
+
+    private func clusterFixture(network: UniversalWalletRegistry.SolanaNetwork = UniversalWalletRegistry.solanaMainnet,
+                                genesis: String, fallback: Bool = false) throws -> ClusterFixture {
+        let urls = [ClusterTransport.custom] + (fallback ? [ClusterTransport.fallback] : [])
+        let chain = Self.solanaChain(network: network, nodes: urls.map {
+            ChainNodeModel(url: URL(string: $0)!, name: "Public deterministic fixture", apikey: nil)
+        })
+        let transport = ClusterTransport(genesis: genesis, wrongQuote: fallback)
+        let client = try SolanaFailoverRpcClient(endpoints: urls, transport: transport, health: UniversalWalletEndpointHealth())
+        let keys = ClusterKeyReadRecorder()
+        let defaults = UserDefaults(suiteName: "solana-cluster-local-\(UUID().uuidString)")!
+        let store = SolanaPendingBroadcastStore(userDefaults: defaults, logger: nil)
+        let service = try SolanaTransferService(wallet: Self.walletWithSolanaAccount(chainId: chain.chainId), chain: chain,
+            rpcClient: client, balanceSync: FakeSolanaTransferBalanceSync(nativeLamports: "2000000000"),
+            mnemonicProvider: keys, pendingStore: store, providerRPCURL: nil)
+        return ClusterFixture(chain: chain, service: service, client: client, transport: transport,
+                              keys: keys, store: store, defaults: defaults)
+    }
+
+    private struct ClusterFixture {
+        let chain: ChainModel
+        let service: SolanaTransferService
+        let client: SolanaFailoverRpcClient
+        let transport: ClusterTransport
+        let keys: ClusterKeyReadRecorder
+        let store: SolanaPendingBroadcastStore
+        let defaults: UserDefaults
+    }
+
+    private final class ClusterKeyReadRecorder: UniversalWalletMnemonicProviding {
+        private(set) var reads = 0
+        func mnemonic(for _: MetaAccountModel, chain _: ChainModel) throws -> String? {
+            reads += 1
+            return nil
+        }
+    }
+
+    private final class ClusterTransport: UniversalWalletHTTPTransport {
+        // Same exact public cluster identities as the independently qualified Android registry.
+        static let mainnet = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"
+        static let devnet = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
+        static let custom = "https://a-custom.invalid/rpc"
+        static let fallback = "https://b-fallback.invalid/rpc"
+        let genesis: String
+        let wrongQuote: Bool
+        private(set) var requests: [(String, String)] = []
+        var methods: [String] { requests.map { $0.1 } }
+        var urls: [String] { requests.map { $0.0 } }
+
+        init(genesis: String, wrongQuote: Bool) { self.genesis = genesis; self.wrongQuote = wrongQuote }
+
+        func perform(_ request: URLRequest) async throws -> Data {
+            let body = try XCTUnwrap(request.httpBody)
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            let method = try XCTUnwrap(json["method"] as? String)
+            let url = try XCTUnwrap(request.url?.absoluteString)
+            requests.append((url, method))
+            let result: Any
+            switch method {
+            case "getGenesisHash": result = url == Self.fallback ? Self.mainnet : genesis
+            case "getAccountInfo": result = ["context": ["slot": 1], "value": NSNull()] as [String: Any]
+            case "getRecentPrioritizationFees": result = [] as [Int]
+            case "getLatestBlockhash": result = ["context": ["slot": 1], "value": ["blockhash": SolanaSendServiceTests.blockhash, "lastValidBlockHeight": 99]] as [String: Any]
+            case "getFeeForMessage": result = ["context": ["slot": 1], "value": wrongQuote && url == Self.custom ? 777 : 5_000] as [String: Any]
+            case "getBalance": result = ["context": ["slot": 1], "value": 2_000_000_000] as [String: Any]
+            case "getTokenAccountsByOwner": result = ["context": ["slot": 1], "value": []] as [String: Any]
+            case "getBlockHeight": result = 1000
+            case "getSignatureStatuses": result = ["context": ["slot": 1], "value": [NSNull()]] as [String: Any]
+            case "sendTransaction": throw URLError(.networkConnectionLost) // Recorder only, never a network writer.
+            default: throw URLError(.unsupportedURL)
+            }
+            return try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": try XCTUnwrap(json["id"]), "result": result])
+        }
+    }
+}
