@@ -84,14 +84,14 @@ final class FWContrastContractTests: XCTestCase {
         XCTAssertEqual(try number(pair["minimumDeltaE76"]), 40)
         for high in [false, true] {
             let recipes = Recipes(model: model, high: high, byteAlpha: false)
-            let up = try recipes.native("priceUp").rgb
+            let priceUp = try recipes.native("priceUp").rgb
             let down = try recipes.native("priceDown").rgb
             for (simulation, rounded) in [("protan", 54.0), ("deutan", 67.0)] {
-                let distance = try deltaE(up, down, simulation)
+                let distance = try deltaE(priceUp, down, simulation)
                 XCTAssertGreaterThanOrEqual(distance, 40)
                 XCTAssertEqual(distance.rounded(), rounded)
             }
-            XCTAssertEqual(try deltaE(up, up, "protan"), 0)
+            XCTAssertEqual(try deltaE(priceUp, priceUp, "protan"), 0)
         }
         XCTAssertLessThan(try deltaE([14, 211, 59], [240, 0, 4], "deutan"), 40)
     }
@@ -147,7 +147,8 @@ private func dictionary(_ value: Any?) throws -> Object {
 }
 
 private func number(_ value: Any?) throws -> Double {
-    guard let result = value as? Double, result.isFinite else { throw ContractFailure(description: "Missing finite number") }
+    guard let result = value as? Double,
+          result.isFinite else { throw ContractFailure(description: "Missing finite number") }
     return result
 }
 
@@ -201,7 +202,10 @@ private struct Model {
         recipes = try dictionary(contract["recipes"]).compactMapValues { $0 as? Object }
         guard let pairs = contract["pairs"] as? [Object] else { throw ContractFailure(description: "Missing pairs") }
         groups = pairs
-        try require(contract["format"] as? String == "fearless.contrast-pairs" && number(contract["version"]) == 1, "Wrong contract format")
+        try require(
+            contract["format"] as? String == "fearless.contrast-pairs" && number(contract["version"]) == 1,
+            "Wrong contract format"
+        )
     }
 
     func extensions(_ token: Object) throws -> Object {
@@ -211,8 +215,12 @@ private struct Model {
     func paint(_ token: Object) throws -> Paint {
         let value = try dictionary(token["$value"])
         guard let hex = value["hex"] as? String, hex.count == 7, hex.first == "#",
-              let rgb = UInt32(hex.dropFirst(), radix: 16) else { throw ContractFailure(description: "Invalid RGB token") }
-        return try Paint(rgb: [16, 8, 0].map { Double((rgb >> $0) & 255) }, alpha: value["alpha"].map { try number($0) } ?? 1)
+              let rgb = UInt32(hex.dropFirst(), radix: 16)
+        else { throw ContractFailure(description: "Invalid RGB token") }
+        return try Paint(
+            rgb: [16, 8, 0].map { Double((rgb >> $0) & 255) },
+            alpha: value["alpha"].map { try number($0) } ?? 1
+        )
     }
 }
 
@@ -226,9 +234,13 @@ private struct Recipes {
         if let override = overrides[name] {
             return override
         }
-        guard let token = model.semantic[name] else { throw ContractFailure(description: "Missing semantic colour \(name)") }
+        guard let token = model.semantic[name]
+        else { throw ContractFailure(description: "Missing semantic colour \(name)") }
         if let asset = try model.extensions(token)["ios"] as? String {
-            let traits = UITraitCollection(traitsFrom: [.init(userInterfaceStyle: .dark), .init(accessibilityContrast: high ? .high : .normal)])
+            let traits = UITraitCollection(traitsFrom: [
+                .init(userInterfaceStyle: .dark),
+                .init(accessibilityContrast: high ? .high : .normal)
+            ])
             guard let color = UIColor(named: asset, in: .main, compatibleWith: traits) else {
                 throw ContractFailure(description: "Missing compiled asset \(asset)")
             }
@@ -254,7 +266,7 @@ private struct Recipes {
         try require(!visiting.contains(name), "Cyclic recipe \(name)")
         let next = visiting.union([name])
         if model.semantic[name] != nil {
-            var p = try native(name); p.alpha = try alpha(p.alpha); return [p]
+            var paint = try native(name); paint.alpha = try alpha(paint.alpha); return [paint]
         }
         guard let recipe = model.recipes[name] else { throw ContractFailure(description: "Unknown recipe \(name)") }
         if let token = recipe["token"] as? String {
@@ -262,14 +274,15 @@ private struct Recipes {
         }
         if let name = recipe["aurora"] as? String {
             let token = try dictionary(dictionary(model.color["aurora"])[name])
-            var p = try model.paint(token); p.alpha = try alpha(p.alpha); return [p]
+            var paint = try model.paint(token); paint.alpha = try alpha(paint.alpha); return [paint]
         }
         if let variants = recipe["variants"] as? [String] {
             try require(!variants.isEmpty, "Empty recipe \(name)")
             return try variants.flatMap { try resolve($0, visiting: next) }
         }
         if let name = recipe["gradient"] as? String {
-            guard let source = generatedGradients[name] else { throw ContractFailure(description: "Unknown generated gradient") }
+            guard let source = generatedGradients[name]
+            else { throw ContractFailure(description: "Unknown generated gradient") }
             return try gradient(source.colors.map { try Paint(color: $0) })
         }
         guard let bgName = recipe["background"] as? String, let fgName = recipe["over"] as? String else {
@@ -281,13 +294,14 @@ private struct Recipes {
         }
         if let source = recipe["alphaSource"] as? String {
             try require(["status", "info"].contains(source), "Unknown container alpha")
-            opacity = try alpha(Double(source == "status" ? FWTokens.Alpha.statusContainer : FWTokens.Alpha.infoContainer))
+            opacity =
+                try alpha(Double(source == "status" ? FWTokens.Alpha.statusContainer : FWTokens.Alpha.infoContainer))
         }
-        return try resolve(bgName, visiting: next).flatMap { bg in
-            try require(bg.alpha == 1, "Nonopaque backdrop")
+        return try resolve(bgName, visiting: next).flatMap { background in
+            try require(background.alpha == 1, "Nonopaque backdrop")
             return try resolve(fgName, visiting: next).map { front in
-                var fg = front; fg.alpha = opacity ?? fg.alpha
-                return Paint(rgb: over(fg, bg))
+                var foreground = front; foreground.alpha = opacity ?? foreground.alpha
+                return Paint(rgb: over(foreground, background))
             }
         }
     }
@@ -304,20 +318,23 @@ private struct Recipes {
             try require(["text", "nonText"].contains(kind), "Unknown threshold kind")
             let minimum = kind == "text" ? 4.5 : 3
             try require(number(group["minimum"]) == minimum, "Weakened threshold")
-            for fg in front {
-                for bg in back {
-                    let foregrounds = try resolve(fg), backgrounds = try resolve(bg)
+            for foreground in front {
+                for background in back {
+                    let foregrounds = try resolve(foreground), backgrounds = try resolve(background)
                     try require(!foregrounds.isEmpty && !backgrounds.isEmpty, "Empty variants")
                     var worst = Double.infinity, count = 0
                     for background in backgrounds {
                         try require(background.alpha == 1, "Nonopaque pair background")
                         for foreground in foregrounds {
                             let ratio = contrast(over(foreground, background), background.rgb)
-                            try require(ratio >= minimum, "\(id): \(fg)/\(bg) ratio \(ratio) < \(minimum)")
+                            try require(
+                                ratio >= minimum,
+                                "\(id): \(foreground)/\(background) ratio \(ratio) < \(minimum)"
+                            )
                             worst = min(worst, ratio); count += 1
                         }
                     }
-                    rows.append(["group": id, "foreground": fg, "background": bg, "highContrast": high,
+                    rows.append(["group": id, "foreground": foreground, "background": background, "highContrast": high,
                                  "byteAlpha": byteAlpha, "ratio": worst, "variants": count])
                 }
             }
@@ -330,17 +347,22 @@ private struct Recipes {
 private func gradient(_ stops: [Paint]) throws -> [Paint] {
     try require(stops.count >= 2 && stops.allSatisfy { $0.alpha == 1 }, "Invalid opaque gradient")
     var output = Set<Paint>()
-    for (a, b) in zip(stops, stops.dropFirst()) {
+    for (first, second) in zip(stops, stops.dropFirst()) {
         var positions: Set<Double> = [0, 1]
         for channel in 0 ..< 3 {
-            let low = Int(min(a.rgb[channel], b.rgb[channel])), high = Int(max(a.rgb[channel], b.rgb[channel]))
+            let low = Int(min(first.rgb[channel], second.rgb[channel])), high = Int(max(
+                first.rgb[channel],
+                second.rgb[channel]
+            ))
             for value in low ..< high {
-                let t = (Double(value) + 0.5 - a.rgb[channel]) / (b.rgb[channel] - a.rgb[channel])
-                positions.formUnion([t, max(0, t - 1e-10), min(1, t + 1e-10)])
+                let position = (Double(value) + 0.5 - first.rgb[channel]) / (second.rgb[channel] - first.rgb[channel])
+                positions.formUnion([position, max(0, position - 1e-10), min(1, position + 1e-10)])
             }
         }
-        for t in positions {
-            output.insert(Paint(rgb: (0 ..< 3).map { (a.rgb[$0] + (b.rgb[$0] - a.rgb[$0]) * t).rounded() }))
+        for position in positions {
+            output
+                .insert(Paint(rgb: (0 ..< 3)
+                        .map { (first.rgb[$0] + (second.rgb[$0] - first.rgb[$0]) * position).rounded() }))
         }
     }
     return Array(output)
@@ -354,15 +376,15 @@ private func linear(_ channel: Double) -> Double {
     channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
 }
 
-private func contrast(_ a: [Double], _ b: [Double]) -> Double {
+private func contrast(_ first: [Double], _ second: [Double]) -> Double {
     func luminance(_ rgb: [Double]) -> Double {
         zip(rgb, [0.2126, 0.7152, 0.0722]).reduce(0) { $0 + linear($1.0 / 255) * $1.1 }
     }
-    let x = luminance(a), y = luminance(b)
-    return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    let firstValue = luminance(first), secondValue = luminance(second)
+    return (max(firstValue, secondValue) + 0.05) / (min(firstValue, secondValue) + 0.05)
 }
 
-private func deltaE(_ a: [Double], _ b: [Double], _ simulation: String) throws -> Double {
+private func deltaE(_ first: [Double], _ second: [Double], _ simulation: String) throws -> Double {
     let matrices = [
         "protan": [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
         "deutan": [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]]
@@ -371,16 +393,16 @@ private func deltaE(_ a: [Double], _ b: [Double], _ simulation: String) throws -
     func lab(_ rgb: [Double]) -> [Double] {
         let channels = rgb.map { linear($0 / 255) }
         let transformed = matrix.map { row in min(1, max(0, zip(row, channels).reduce(0) { $0 + $1.0 * $1.1 })) }
-        let r = transformed[0], g = transformed[1], b = transformed[2]
+        let red = transformed[0], green = transformed[1], blue = transformed[2]
         func f(_ value: Double) -> Double {
             value > 0.008856 ? pow(value, 1 / 3) : 7.787 * value + 16 / 116
         }
-        let x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047)
-        let y = f(0.2126 * r + 0.7152 * g + 0.0722 * b)
-        let z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883)
-        return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
+        let firstValue = f((0.4124 * red + 0.3576 * green + 0.1805 * blue) / 0.95047)
+        let secondValue = f(0.2126 * red + 0.7152 * green + 0.0722 * blue)
+        let thirdValue = f((0.0193 * red + 0.1192 * green + 0.9505 * blue) / 1.08883)
+        return [116 * secondValue - 16, 500 * (firstValue - secondValue), 200 * (secondValue - thirdValue)]
     }
-    return sqrt(zip(lab(a), lab(b)).reduce(0) { $0 + pow($1.0 - $1.1, 2) })
+    return sqrt(zip(lab(first), lab(second)).reduce(0) { $0 + pow($1.0 - $1.1, 2) })
 }
 
 private func digest(_ data: Data) -> String {
