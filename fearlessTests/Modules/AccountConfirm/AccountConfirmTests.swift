@@ -760,6 +760,16 @@ final class AccountConfirmPresentationTests: XCTestCase {
                     XCTAssertEqual(label.font, expectedFont, "The actual displayed word must use the compiled mode's font")
                 }
             }
+            let confirm = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? TriangularedButton }.first)
+            await reveal(confirm, in: window, scroll: nil)
+            capture(window, name: "ton-instruction-\(language)-AX5-restyled-\(FWAppearance.accountConfirmRestyled)-confirm-footer")
+            assertVisibleLabelsFit(confirm)
+            let footerFrame = confirm.convert(confirm.bounds, to: window)
+            XCTAssertGreaterThanOrEqual(footerFrame.minX, 0)
+            XCTAssertLessThanOrEqual(footerFrame.maxX, window.bounds.width)
+            XCTAssertGreaterThanOrEqual(footerFrame.minY, 0)
+            XCTAssertLessThanOrEqual(footerFrame.maxY, window.bounds.height)
+            XCTAssertGreaterThanOrEqual(footerFrame.height, 44)
             let empty = try XCTUnwrap(choices.first { $0.accessibilityLabel == expectedConfirmationTitle("", locale: localization.selectedLocale) })
             await reveal(empty, in: window, scroll: scroll)
             capture(window, name: "ton-instruction-\(language)-AX5-restyled-\(FWAppearance.accountConfirmRestyled)-empty-choice")
