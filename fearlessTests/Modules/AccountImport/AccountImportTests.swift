@@ -71,6 +71,57 @@ class AccountImportTests: XCTestCase {
         }
     }
 
+    func testExplicitNativeTonCandidateReproducesHistoricalIdentityAndExactBytes() throws {
+        for item in historicalTypedTonRecoveryCases {
+            let candidates = try LegacyTonMnemonic.importCandidates(item.phrase)
+            XCTAssertEqual(candidates.count, 2, item.name)
+            XCTAssertEqual(candidates[0].publicKey.toHex(includePrefix: false), item.publicKey)
+            XCTAssertEqual(candidates[0].phrase, item.phrase)
+            XCTAssertEqual(candidates[1].publicKey.toHex(includePrefix: false),
+                           "34eb4b67d64f74d989ce2bc2e3dfddb7ed4cb0eec92f29fbecd05b1eabab0254")
+            XCTAssertEqual(candidates[1].address, "UQDd4MlN_A6WTKFTKGXIlS9SytvKo5A8E1ws429SmjCPbIbM")
+            for candidate in candidates {
+                let keychain = NativeTonRecoveryTestKeychain()
+                keychain.values["older-wallet-secret"] = Data([9, 8, 7])
+                let operation = MetaAccountOperationFactory(keystore: keychain).newMetaAccountOperation(
+                    request: MetaAccountImportMnemonicRequest(
+                        mnemonic: candidate.mnemonic, username: item.name, substrateDerivationPath: "",
+                        ethereumDerivationPath: DerivationPathConstants.defaultEthereum,
+                        cryptoType: .sr25519, defaultChainId: nil
+                    ), isBackuped: true
+                )
+                operation.start()
+                let wallet = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+                let native = try XCTUnwrap(wallet.legacyTonAccount)
+                XCTAssertEqual(native.publicKey, candidate.publicKey)
+                XCTAssertEqual(native.address, candidate.address)
+                XCTAssertEqual(try keychain.fetchKey(for: KeystoreTagV2.entropyTagForMetaId(wallet.metaId)),
+                               Data(candidate.phrase.utf8))
+                let credentials = try native.signingCredentials(keystore: keychain, metaId: wallet.metaId)
+                XCTAssertEqual(try native.validatedPrivateKey(XCTUnwrap(credentials.legacyNativePrivateKey)).count, 64)
+                try (operation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+                XCTAssertEqual(keychain.values, ["older-wallet-secret": Data([9, 8, 7])])
+            }
+        }
+    }
+
+    func testNativeTonCandidateSelectionCannotBindCanonicalKeyToTypedPhrase() throws {
+        let phrase = historicalTypedTonRecoveryCases[0].phrase
+        let candidates = try LegacyTonMnemonic.importCandidates(phrase)
+        let keychain = NativeTonRecoveryTestKeychain()
+        let operation = LegacyTonAccountImportOperation(
+            keystore: keychain, phrase: phrase, username: "Wrong selection", isBackuped: true,
+            selectedPublicKey: candidates[1].publicKey
+        )
+        operation.start()
+        XCTAssertThrowsError(try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled))
+        XCTAssertTrue(keychain.values.isEmpty)
+        let titleCase = "Cluster" + nativeTonRecoveryFixture.dropFirst("cluster".count)
+        let sameIdentity = try LegacyTonMnemonic.importCandidates(titleCase)
+        XCTAssertEqual(sameIdentity.count, 1)
+        XCTAssertEqual(try LegacyTonMnemonic.validatedForImport(titleCase).toString(), titleCase)
+    }
+
     func testNativeTonRecoveryKeepsExactIdentityPhraseAndIndependentLegacySecrets() throws {
         let keychain = NativeTonRecoveryTestKeychain()
         keychain.values["older-wallet-secret"] = Data([9, 8, 7])

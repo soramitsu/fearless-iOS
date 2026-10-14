@@ -5,15 +5,57 @@ import SSFModels
 import SSFUtils
 import TonSwift
 
+struct LegacyTonImportCandidate {
+    enum Form { case asTyped, normalized }
+    let form: Form
+    let phrase: String
+    let publicKey: Data
+    let address: String
+
+    var mnemonic: LegacyTonMnemonic {
+        LegacyTonMnemonic(phrase: phrase, importPublicKey: publicKey)
+    }
+}
+
+enum LegacyTonImportError: Error { case ambiguousPhrase }
+
 extension LegacyTonMnemonic {
-    static func validatedForImport(_ phrase: String) throws -> LegacyTonMnemonic {
+    static func importCandidates(_ phrase: String) throws -> [LegacyTonImportCandidate] {
         let words = phrase.split(whereSeparator: { $0.isWhitespace }).map(String.init)
-        // Released import accepted valid native phrases up to 24 words.
+        // Keep native phrase validation; only derivation preserves historical typed whitespace.
         guard !words.isEmpty, words.count <= 24,
               TonSwift.Mnemonic.mnemonicValidate(mnemonicArray: words) else {
             throw AccountCreateError.invalidMnemonicFormat
         }
-        return LegacyTonMnemonic(phrase: words.joined(separator: " "))
+        let normalized = words.joined(separator: " ")
+        let forms: [(LegacyTonImportCandidate.Form, String)] = [(.asTyped, phrase), (.normalized, normalized)]
+        var candidates: [LegacyTonImportCandidate] = []
+        for (form, text) in forms {
+            let pair = try TonSwift.Mnemonic.mnemonicToPrivateKey(mnemonicArray: text.components(separatedBy: " "))
+            guard !candidates.contains(where: { $0.publicKey == pair.publicKey.data }) else { continue }
+            let address = try WalletV4R2(publicKey: pair.publicKey.data).address()
+            candidates.append(LegacyTonImportCandidate(
+                form: form, phrase: text, publicKey: pair.publicKey.data,
+                address: address.toString(bounceable: false)
+            ))
+        }
+        return candidates
+    }
+
+    static func validatedForImport(_ phrase: String) throws -> LegacyTonMnemonic {
+        let candidates = try importCandidates(phrase)
+        guard candidates.count == 1, let candidate = candidates.first else {
+            throw LegacyTonImportError.ambiguousPhrase
+        }
+        return candidate.mnemonic
+    }
+
+    static func selectedForImport(_ phrase: String, publicKey: Data) throws -> LegacyTonMnemonic {
+        let candidates = try importCandidates(phrase)
+        guard let candidate = candidates.first(where: { $0.phrase == phrase && $0.publicKey == publicKey }) else {
+            throw TonSendServiceError.invalidAccount
+        }
+        return candidate.mnemonic
     }
 }
 
@@ -24,15 +66,17 @@ final class LegacyTonAccountImportOperation: BaseOperation<MetaAccountModel>, Pe
     private let phrase: String
     private let username: String
     private let isBackuped: Bool
+    private let selectedPublicKey: Data?
     private let stateLock = NSLock()
     private var stagedTags: [String] = []
     private var committed = false
 
-    init(keystore: KeystoreProtocol, phrase: String, username: String, isBackuped: Bool) {
+    init(keystore: KeystoreProtocol, phrase: String, username: String, isBackuped: Bool, selectedPublicKey: Data? = nil) {
         self.keystore = keystore
         self.phrase = phrase
         self.username = username
         self.isBackuped = isBackuped
+        self.selectedPublicKey = selectedPublicKey
         super.init()
     }
 
@@ -42,7 +86,8 @@ final class LegacyTonAccountImportOperation: BaseOperation<MetaAccountModel>, Pe
         stateLock.lock()
         defer { stateLock.unlock() }
         do {
-            let mnemonic = try LegacyTonMnemonic.validatedForImport(phrase)
+            let mnemonic = try selectedPublicKey.map { try LegacyTonMnemonic.selectedForImport(phrase, publicKey: $0) }
+                ?? LegacyTonMnemonic.validatedForImport(phrase)
             let pair = try TonSwift.Mnemonic.mnemonicToPrivateKey(mnemonicArray: mnemonic.allWords())
             let address = try WalletV4R2(publicKey: pair.publicKey.data).address()
             let legacy = try LegacyTonAccount(
@@ -106,10 +151,14 @@ final class LegacyTonAccountImportOperation: BaseOperation<MetaAccountModel>, Pe
                 try keystore.deleteKeyIfExists(for: tag)
                 stagedTags.removeAll { $0 == tag }
             } catch {
-                if firstError == nil { firstError = error }
+                if firstError == nil {
+                    firstError = error
+                }
             }
         }
-        if let firstError { throw firstError }
+        if let firstError {
+            throw firstError
+        }
     }
 
     deinit {

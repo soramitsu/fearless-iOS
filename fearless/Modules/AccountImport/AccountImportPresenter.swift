@@ -1,9 +1,9 @@
 import Foundation
-import SoraFoundation
-import Rswift
-import SSFUtils
-import SSFModels
 import IrohaCrypto
+import Rswift
+import SoraFoundation
+import SSFModels
+import SSFUtils
 
 // swiftlint:disable function_body_length file_length
 enum AccountImportContext: String {
@@ -254,9 +254,9 @@ private extension AccountImportPresenter {
         guard let selectedSourceType = selectedSourceType else { return }
         let inputHandler: InputHandling
         switch selectedSourceType {
-        case .mnemonic, .legacyTonMnemonic:
+        case .mnemonic:
             inputHandler = InputHandler(value: value, normalizer: MnemonicTextNormalizer())
-        case .seed, .keystore:
+        case .legacyTonMnemonic, .seed, .keystore:
             inputHandler = InputHandler(value: value)
         }
         let viewModel = InputViewModel(
@@ -936,8 +936,9 @@ extension AccountImportPresenter: AccountImportPresenterProtocol {
         else {
             return
         }
-        let input = sourceViewModel.inputHandler.normalizedValue
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let input = selectedSourceType == .legacyTonMnemonic
+            ? sourceViewModel.inputHandler.value
+            : sourceViewModel.inputHandler.normalizedValue.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if let error = validateSource(with: input) {
             _ = wireframe.present(
