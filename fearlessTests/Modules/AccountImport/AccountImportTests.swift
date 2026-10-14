@@ -2000,7 +2000,7 @@ private final class HeldActualImportInspector: StoredWalletRecordsInspecting {
         ClosureOperation {
             let operation = self.actual.selectChainAccountOperation(update, walletId: walletId)
             operation.start()
-            let value = try operation.extractNoCancellableResultData()
+            let value = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
             if self.hold {
                 self.condition.lock()
                 defer { self.condition.unlock() }
@@ -2441,7 +2441,7 @@ extension AccountImportTests {
                 ethereumDerivationPath: DerivationPathConstants.defaultEthereum, cryptoType: .sr25519,
                 defaultChainId: nil), isBackuped: true)
             newer.start()
-            let newerWallet = try newer.extractNoCancellableResultData()
+            let newerWallet = try newer.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
             settings.save(value: newerWallet, runningCompletionIn: .main) { result in
                 if case let .failure(error) = result { XCTFail("Newer selection failed: \(error)") }
             }
@@ -2526,5 +2526,94 @@ extension AccountImportTests {
             XCTAssertEqual(wireframe.navigations, 1)
             XCTAssertEqual(saveInvocations, fails ? 2 : expectedSaveInvocations)
         }
+    }
+}
+
+@MainActor
+extension AccountImportTests {
+    func testDeallocatedImportOwnerStillCommitsAcknowledgedKeys() async throws {
+        try await deallocatedImportOwner(adding: false, fails: false)
+    }
+
+    func testDeallocatedImportOwnerStillRollsBackFailedKeys() async throws {
+        try await deallocatedImportOwner(adding: false, fails: true)
+    }
+
+    func testDeallocatedAddAccountOwnerStillCommitsAcknowledgedKeys() async throws {
+        try await deallocatedImportOwner(adding: true, fails: false)
+    }
+
+    func testDeallocatedAddAccountOwnerStillRollsBackFailedKeys() async throws {
+        try await deallocatedImportOwner(adding: true, fails: true)
+    }
+
+    private func deallocatedImportOwner(adding: Bool, fails: Bool) async throws {
+        let healthyStorage = UserDataStorageTestFacade()
+        let storage = ControllableImportStorageFacade(healthyStorage)
+        let queue = OperationQueue()
+        queue.isSuspended = true
+        defer { queue.isSuspended = false }
+        let settings = SelectedWalletSettings(storageFacade: storage, operationQueue: queue)
+        let keys = NativeTonRecoveryTestKeychain()
+        keys.values["preserved-before-import"] = Data([2, 6, 9])
+        let factory = MetaAccountOperationFactory(keystore: keys)
+        let events = MockEventCenterProtocol()
+        stub(events) { stub in when(stub.notify(with: any())).thenDoNothing() }
+        let repository = AnyDataProviderRepository(AccountRepositoryFactory(storageFacade: storage)
+            .createMetaAccountRepository(for: nil, sortDescriptors: []))
+        var interactor: BaseAccountImportInteractor?
+        if adding {
+            interactor = AddAccount.AccountImportInteractor(
+                accountOperationFactory: factory, accountRepository: repository,
+                operationManager: OperationManager(), settings: settings,
+                keystoreImportService: KeystoreImportService(logger: Logger.shared),
+                eventCenter: events, defaultSource: .legacyTonMnemonic
+            )
+        } else {
+            interactor = AccountImportInteractor(
+                accountOperationFactory: factory, accountRepository: repository,
+                operationManager: OperationManager(), settings: settings,
+                keystoreImportService: KeystoreImportService(logger: Logger.shared),
+                eventCenter: events, defaultSource: .legacyTonMnemonic,
+                walletRecordsInspector: StoredWalletRecordsInspector(storageFacade: storage)
+            )
+        }
+        weak var oldInteractor = interactor
+        let output = MockAccountImportInteractorOutputProtocol()
+        stub(output) { stub in
+            when(stub.didCompleteAccountImport()).then { XCTFail("Released owner completed UI") }
+            when(stub.didReceiveAccountImport(error: any())).then { _ in XCTFail("Released owner presented error") }
+        }
+        interactor?.presenter = output
+        interactor?.importMetaAccount(request: MetaAccountImportRequest(
+            source: .mnemonic(data: .init(mnemonic: try LegacyTonMnemonic.validatedForImport(nativeTonRecoveryFixture),
+                substrateDerivationPath: "", ethereumDerivationPath: "")),
+            username: "Released public owner", cryptoType: .sr25519, defaultChainId: nil
+        ))
+        await tonWait { settings.value != nil && queue.operationCount > 0 }
+        let pending = try XCTUnwrap(settings.value)
+        let entropy = KeystoreTagV2.entropyTagForMetaId(pending.metaId)
+        XCTAssertEqual(keys.values[entropy], Data(nativeTonRecoveryFixture.utf8))
+        storage.service.failureEnabled = fails
+        interactor = nil
+        await tonWait { oldInteractor == nil }
+        XCTAssertNil(oldInteractor)
+        var settled = false
+        settings.performAfterPendingSaves { DispatchQueue.main.async { settled = true } }
+        queue.isSuspended = false
+        await tonWait { settled }
+        if fails {
+            await tonWait { keys.values[entropy] == nil }
+            XCTAssertNil(settings.value)
+            XCTAssertEqual(keys.values, ["preserved-before-import": Data([2, 6, 9])])
+            XCTAssertTrue(try ChainAccountRecordsFixture.wallets(in: healthyStorage).isEmpty)
+        } else {
+            XCTAssertEqual(keys.values[entropy], Data(nativeTonRecoveryFixture.utf8))
+            let stored = try XCTUnwrap(ChainAccountRecordsFixture.wallets(in: healthyStorage).first)
+            XCTAssertEqual(stored.metaId, pending.metaId)
+            XCTAssertEqual(stored.legacyTonAccount?.publicKey, pending.legacyTonAccount?.publicKey)
+            XCTAssertEqual(keys.values["preserved-before-import"], Data([2, 6, 9]))
+        }
+        verify(events, never()).notify(with: any())
     }
 }
