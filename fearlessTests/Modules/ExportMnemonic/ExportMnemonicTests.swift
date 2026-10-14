@@ -1850,7 +1850,7 @@ final class ExactTonMnemonicExportTests: XCTestCase {
         let native: LegacyTonAccount
         if let historical {
             native = try LegacyTonAccount(serializedAddress: JSONEncoder().encode(TonSwift.Address.parse(historical.address)),
-                publicKey: XCTUnwrap(Data(hexString: historical.publicKey)), contractVersion: "v4R2")
+                publicKey: Data(hexStringSSF: historical.publicKey), contractVersion: "v4R2")
         } else {
             native = irregular
                 ? try LegacyTonAccount(serializedAddress: JSONEncoder().encode(TonSwift.Address.parse(address)), publicKey: publicKey, contractVersion: "v4R2")
