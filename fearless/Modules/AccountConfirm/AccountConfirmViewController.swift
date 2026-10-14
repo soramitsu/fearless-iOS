@@ -183,8 +183,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     }
 
     private func createButton() -> RoundedButton {
-        let button: RoundedButton = adaptiveLayout == nil && !showsExactMnemonicSpacing
-            ? RoundedButton() : AccountConfirmWordButton()
+        let button = AccountConfirmWordButton()
         button.translatesAutoresizingMaskIntoConstraints = false
         button.roundedBackgroundView?.shadowOpacity = 0.0
         button.contentInsets = Constants.itemContentInsets
@@ -220,14 +219,8 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         pendingButtons = newPendingButtons
         orderedButtons = newPendingButtons
 
-        if adaptiveLayout != nil || showsExactMnemonicSpacing {
-            refreshAdaptiveTypography()
-            reflowWordButtons()
-        } else {
-            let rows = createRowsFromButtons(pendingButtons)
-            minHeight = layoutRows(rows, on: bottomPlaneView) + 2 * Constants.internalMargin
-            layoutButtons()
-        }
+        refreshAdaptiveTypography()
+        reflowWordButtons()
         updateNextButton()
     }
 

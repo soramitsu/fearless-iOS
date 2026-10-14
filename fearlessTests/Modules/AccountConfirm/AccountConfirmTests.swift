@@ -993,6 +993,19 @@ final class AccountConfirmPresentationTests: XCTestCase {
         capture(window, name: "ordinary-normal-word-minimum-target")
         assertWordLayout(choices)
         for choice in choices { XCTAssertGreaterThanOrEqual(choice.bounds.width, 44) }
+        let shortest = try XCTUnwrap(choices.first)
+        for x: CGFloat in [-21.9, 21.9] {
+            for y: CGFloat in [-21.9, 21.9] {
+                let point = shortest.convert(CGPoint(x: shortest.bounds.midX + x, y: shortest.bounds.midY + y), to: window)
+                let hit = window.hitTest(point, with: nil)
+                XCTAssertTrue(hit === shortest || hit?.isDescendant(of: shortest) == true,
+                              "The entire 44pt minimum target must belong to the actual short-word control")
+            }
+        }
+        XCTAssertTrue(shortest.accessibilityActivate())
+        await settle(window)
+        XCTAssertFalse(try nextButton(fixture.controller, locale: Locale(identifier: "en")).isEnabled)
+        XCTAssertTrue(fixture.presenter.confirmed.isEmpty)
         XCTAssertNil(fixture.settings.value)
     }
 
