@@ -1,0 +1,31 @@
+{
+  "status": "Verified identical integrated non-documentation tree; bounded unreadable pending-record preservation and admission refusal accepted",
+  "qualifiedSourceCommit": "3f36a9509110109e193280a6c1091521bc19590b",
+  "integrationCommit": "7d9f83c652230c05b5fa5e3b6389eacd560e8160",
+  "candidateSha256": "e3327a69e885df065bed6deca773b5b81efe0f887e2faf6f0f46ecb3bbe20d34",
+  "reviewSha256": "5aa867e719969ae71812739f3231a3a1ac9eeebdbfd5f481b410b96180303336",
+  "nonDocumentSourceFilesVerified": 4535,
+  "changedSourceFiles": [
+    "fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift",
+    "fearless/Common/Model/SolanaPendingBroadcastStore.swift",
+    "fearless/Common/Model/SolanaSendService.swift",
+    "fearless/Modules/NewWallet/WalletSendConfirm/WalletSendConfirmPresenter.swift",
+    "fearless/en.lproj/Localizable.strings",
+    "fearless/id.lproj/Localizable.strings",
+    "fearless/ja.lproj/Localizable.strings",
+    "fearless/pt-PT.lproj/Localizable.strings",
+    "fearless/pt.lproj/Localizable.strings",
+    "fearless/ru.lproj/Localizable.strings",
+    "fearless/tr.lproj/Localizable.strings",
+    "fearless/vi.lproj/Localizable.strings",
+    "fearless/zh-Hans.lproj/Localizable.strings",
+    "fearlessTests/Modules/WalletSend/SendDependencyErrorSurfacingTests.swift",
+    "fearlessTests/SolanaRecipientSafetyTests.swift",
+    "fearlessTests/SolanaSendServiceTests.swift"
+  ],
+  "nonDocumentTreeDiff": [],
+  "evidencePinsVerified": 3575,
+  "mismatches": [],
+  "integrationMethod": "Applied exact final Git blobs for all16 changed non-document files to the previously identical base; intermediate diagnostic source commits remain in source history and raw evidence. Preserved existing integration documentation and added final manifest/review.",
+  "limits": "No new native run or global production-readiness claim. Successfully decoded but semantically invalid records, physical persistence/concurrency, other send ownership, full migration/physical/store and global design gates remain open. Eight packaged locales normal/AX5 and Close-only action are qualified; nine changed locale files include unbundled pt."
+}
