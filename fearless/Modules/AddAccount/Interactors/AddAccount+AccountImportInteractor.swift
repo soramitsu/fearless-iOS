@@ -1,8 +1,8 @@
-import UIKit
 import IrohaCrypto
-import SSFUtils
 import RobinHood
 import SoraKeystore
+import SSFUtils
+import UIKit
 
 extension AddAccount {
     final class AccountImportInteractor: BaseAccountImportInteractor {
@@ -62,16 +62,16 @@ extension AddAccount {
                                     selectionIsCurrent: self?.settings.value == savedAccount
                                 )
                             case let .failure(error):
-                                self?.finishImportFailure(error, importOperation: importOperation)
+                                Self.finishImportFailure(error, importOperation: importOperation, presenter: self?.presenter)
                             }
                         }
 
                     case let .failure(error):
-                        self?.finishImportFailure(error, importOperation: importOperation)
+                        Self.finishImportFailure(error, importOperation: importOperation, presenter: self?.presenter)
 
                     case .none:
                         let error = BaseOperationError.parentOperationCancelled
-                        self?.finishImportFailure(error, importOperation: importOperation)
+                        Self.finishImportFailure(error, importOperation: importOperation, presenter: self?.presenter)
                     }
                 }
             }
@@ -84,11 +84,15 @@ extension AddAccount {
             )
         }
 
-        private func finishImportFailure(_ error: Error, importOperation: BaseOperation<MetaAccountModel>) {
+        private static func finishImportFailure(
+            _ error: Error, importOperation: BaseOperation<MetaAccountModel>,
+            presenter: AccountImportInteractorOutputProtocol?
+        ) {
             do {
                 try (importOperation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
                 presenter?.didReceiveAccountImport(error: error)
             } catch let rollbackError {
+                Logger.shared.error("Import rollback failed: \(rollbackError.localizedDescription)")
                 presenter?.didReceiveAccountImport(error: rollbackError)
             }
         }

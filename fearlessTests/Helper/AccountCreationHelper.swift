@@ -42,7 +42,7 @@ final class AccountCreationHelper {
         let accountItem = try operation
             .extractResultData(throwing: BaseOperationError.parentOperationCancelled)
 
-        try selectMetaAccount(accountItem, settings: settings)
+        try selectMetaAccount(accountItem, settings: settings, importOperation: operation as? PersistenceBoundKeychainOperation)
     }
 
     static func createMetaAccountFromSeed(
@@ -78,7 +78,7 @@ final class AccountCreationHelper {
         let accountItem = try operation
         .extractResultData(throwing: BaseOperationError.parentOperationCancelled)
 
-        try selectMetaAccount(accountItem, settings: settings)
+        try selectMetaAccount(accountItem, settings: settings, importOperation: operation as? PersistenceBoundKeychainOperation)
     }
 
     static func createMetaAccountFromKeystoreData(
@@ -114,10 +114,11 @@ final class AccountCreationHelper {
         let accountItem = try operation
         .extractResultData(throwing: BaseOperationError.parentOperationCancelled)
 
-        try selectMetaAccount(accountItem, settings: settings)
+        try selectMetaAccount(accountItem, settings: settings, importOperation: operation as? PersistenceBoundKeychainOperation)
     }
 
-    static func selectMetaAccount(_ accountItem: fearless.MetaAccountModel, settings: SelectedWalletSettings) throws {
+    static func selectMetaAccount(_ accountItem: fearless.MetaAccountModel, settings: SelectedWalletSettings,
+                                  importOperation: PersistenceBoundKeychainOperation? = nil) throws {
         let saveSemaphore = DispatchSemaphore(value: 0)
         var saveResult: Result<fearless.MetaAccountModel, Error>?
 
@@ -130,8 +131,9 @@ final class AccountCreationHelper {
 
         switch saveResult {
         case .success:
-            break
+            importOperation?.commitKeychainChanges()
         case let .failure(error):
+            try importOperation?.rollbackKeychainChanges()
             throw error
         case .none:
             throw BaseOperationError.parentOperationCancelled

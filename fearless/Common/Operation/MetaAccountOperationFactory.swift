@@ -25,93 +25,203 @@ protocol PersistenceBoundKeychainOperation: AnyObject {
     func rollbackKeychainChanges() throws
 }
 
-private final class UniversalRootRecoveryOperation:
-    BaseOperation<MetaAccountModel>,
-    PersistenceBoundKeychainOperation {
-    private enum MutationState {
-        case pending
-        case applied(previousEntropy: Data?)
-        case committed
-        case rolledBack
+/// Coordinates issued import writes until the wallet store acknowledges them.
+/// Revisions are scoped to the underlying Keychain domain, not the factory instance.
+/// This protects overlapping imports in this process; it is not a crash journal.
+final class ImportKeychainTransaction: KeystoreProtocol {
+    private enum Domain: Hashable { case system, object(ObjectIdentifier) }
+    private struct Tag: Hashable { let domain: Domain; let name: String }
+    private enum State { case pending, committed, rolledBack }
+    private struct Revision { let owner: UUID; let value: Data; var state: State }
+    private struct Entry {
+        let store: KeystoreProtocol // Retains injected store identity until outstanding revisions settle.
+        let original: Data?
+        var visible: Data?
+        var revisions: [Revision]
+        var desired: Data? {
+            revisions.last(where: { $0.state != .rolledBack })?.value ?? original
+        }
     }
 
-    private let keystore: KeystoreProtocol
-    private let entropyTag: String
-    private let entropy: Data
-    private let closure: () throws -> MetaAccountModel
-    private let stateLock = NSLock()
-    private var mutationState: MutationState = .pending
+    private static let lock = NSRecursiveLock()
+    private static var entries: [Tag: Entry] = [:]
 
-    init(
-        keystore: KeystoreProtocol,
-        metaId: MetaAccountId,
-        entropy: Data,
-        closure: @escaping () throws -> MetaAccountModel
-    ) {
+    private let keystore: KeystoreProtocol
+    private let domain: Domain
+    private let owner = UUID()
+    private var touched: Set<Tag> = []
+    private var state = State.pending
+
+    init(keystore: KeystoreProtocol) {
         self.keystore = keystore
-        entropyTag = KeystoreTagV2.entropyTagForMetaId(metaId)
-        self.entropy = entropy
-        self.closure = closure
+        // SoraKeystore.Keychain instances address the same application-tag namespace.
+        domain = keystore is Keychain ? .system : .object(ObjectIdentifier(keystore))
+    }
+
+    private func value(for name: String) throws -> Data? {
+        do { return try keystore.fetchKey(for: name) }
+        catch KeystoreError.noKeyFound { return nil }
+    }
+
+    private static func retainOrFinish(_ entry: Entry, for tag: Tag) {
+        if !entry.revisions.contains(where: { $0.state == .pending }), entry.visible == entry.desired {
+            entries.removeValue(forKey: tag)
+        } else {
+            entries[tag] = entry
+        }
+    }
+
+    private func write(_ value: Data, tag name: String, updating: Bool) throws {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        guard state == .pending else { throw KeystoreError.unexpectedFail }
+        let tag = Tag(domain: domain, name: name)
+        let prior = try self.value(for: name)
+        guard (prior != nil) == updating else {
+            throw updating ? KeystoreError.noKeyFound : KeystoreError.duplicatedItem
+        }
+        // A nonparticipant changed the item: retain its current value as the new baseline.
+        // Never restore an old snapshot over a different observed owner.
+        var entry = Self.entries[tag].flatMap { $0.visible == prior ? $0 : nil }
+            ?? Entry(store: keystore, original: prior, visible: prior, revisions: [])
+        entry.revisions.append(Revision(owner: owner, value: value, state: .pending))
+        entry.visible = value
+        touched.insert(tag)
+        Self.entries[tag] = entry
+        do {
+            if updating {
+                try keystore.updateKey(value, with: name)
+            } else {
+                try keystore.addKey(value, with: name)
+            }
+        } catch {
+            // A backend may throw after mutation. Keep that attempted revision so
+            // rollback owns it. If it provably did not write, discard only this attempt.
+            if let observed = try? self.value(for: name), observed != value {
+                if observed == prior {
+                    entry.revisions.removeLast()
+                    entry.visible = prior
+                    Self.retainOrFinish(entry, for: tag)
+                } else {
+                    Self.entries.removeValue(forKey: tag)
+                }
+            }
+            throw error
+        }
+    }
+
+    func addKey(_ key: Data, with identifier: String) throws {
+        try write(key, tag: identifier, updating: false)
+    }
+
+    func updateKey(_ key: Data, with identifier: String) throws {
+        try write(key, tag: identifier, updating: true)
+    }
+
+    func fetchKey(for identifier: String) throws -> Data {
+        Self.lock.lock(); defer { Self.lock.unlock() }
+        return try keystore.fetchKey(for: identifier)
+    }
+
+    func checkKey(for identifier: String) throws -> Bool {
+        Self.lock.lock(); defer { Self.lock.unlock() }
+        return try keystore.checkKey(for: identifier)
+    }
+
+    func deleteKey(for _: String) throws {
+        // Import plans only add/update. Arbitrary deletes must not bypass revision ownership.
+        throw KeystoreError.unexpectedFail
+    }
+
+    func commit() {
+        Self.lock.lock(); defer { Self.lock.unlock() }
+        guard state == .pending else { return }
+        state = .committed
+        for tag in touched {
+            guard var entry = Self.entries[tag] else { continue }
+            for index in entry.revisions.indices where entry.revisions[index].owner == owner {
+                entry.revisions[index].state = .committed
+            }
+            Self.retainOrFinish(entry, for: tag)
+        }
+    }
+
+    func rollback() throws {
+        Self.lock.lock(); defer { Self.lock.unlock() }
+        guard state != .committed else { return }
+        state = .rolledBack
+        var firstError: Error?
+        for tag in touched.sorted(by: { $0.name < $1.name }) {
+            guard var entry = Self.entries[tag], entry.revisions.contains(where: { $0.owner == owner }) else { continue }
+            for index in entry.revisions.indices where entry.revisions[index].owner == owner {
+                entry.revisions[index].state = .rolledBack
+            }
+            Self.entries[tag] = entry
+            do {
+                let observed = try value(for: tag.name)
+                let desired = entry.desired
+                guard observed == entry.visible || observed == desired else {
+                    // A different observed write owns the current bytes.
+                    Self.entries.removeValue(forKey: tag)
+                    continue
+                }
+                if observed != desired {
+                    if let desired {
+                        try keystore.saveKey(desired, with: tag.name)
+                    } else {
+                        try keystore.deleteKeyIfExists(for: tag.name)
+                    }
+                }
+                entry.visible = desired
+                Self.retainOrFinish(entry, for: tag)
+            } catch {
+                // Retain the revision for an explicit retry; do not call failed cleanup success.
+                if firstError == nil {
+                    firstError = error
+                }
+            }
+        }
+        if let firstError {
+            throw firstError
+        }
+    }
+
+    deinit {
+        do { try rollback() }
+        catch { Logger.shared.error("Import key rollback failed after owner release: \(error.localizedDescription)") }
+    }
+}
+
+final class PersistenceBoundImportOperation: BaseOperation<MetaAccountModel>, PersistenceBoundKeychainOperation {
+    private let transaction: ImportKeychainTransaction
+    private let body: (KeystoreProtocol) throws -> MetaAccountModel
+
+    init(keystore: KeystoreProtocol, body: @escaping (KeystoreProtocol) throws -> MetaAccountModel) {
+        transaction = ImportKeychainTransaction(keystore: keystore)
+        self.body = body
+        super.init()
     }
 
     override func main() {
         super.main()
-
-        guard !isCancelled, result == nil else {
-            return
-        }
-
+        guard !isCancelled, result == nil else { return }
         do {
-            let account = try closure()
-            let previousEntropy: Data?
-            do {
-                previousEntropy = try keystore.fetchKey(for: entropyTag)
-            } catch KeystoreError.noKeyFound {
-                previousEntropy = nil
-            }
-
-            try keystore.saveKey(entropy, with: entropyTag)
-
-            stateLock.lock()
-            mutationState = .applied(previousEntropy: previousEntropy)
-            stateLock.unlock()
-
+            let account = try body(transaction)
+            guard !isCancelled else { throw BaseOperationError.parentOperationCancelled }
             result = .success(account)
         } catch {
-            result = .failure(error)
+            do { try transaction.rollback(); result = .failure(error) }
+            catch { result = .failure(error) }
         }
     }
 
     func commitKeychainChanges() {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-
-        guard case .applied = mutationState else {
-            return
-        }
-
-        mutationState = .committed
+        guard case .success? = result else { return }
+        transaction.commit()
     }
 
     func rollbackKeychainChanges() throws {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-
-        guard case let .applied(previousEntropy) = mutationState else {
-            return
-        }
-
-        if let previousEntropy {
-            try keystore.saveKey(previousEntropy, with: entropyTag)
-        } else {
-            try keystore.deleteKeyIfExists(for: entropyTag)
-        }
-
-        mutationState = .rolledBack
-    }
-
-    deinit {
-        try? rollbackKeychainChanges()
+        try transaction.rollback()
     }
 }
 
@@ -183,6 +293,25 @@ final class MetaAccountOperationFactory {
 }
 
 private extension MetaAccountOperationFactory {
+    func keychainBoundOperation(
+        _ body: @escaping (MetaAccountOperationFactory) throws -> MetaAccountModel
+    ) -> BaseOperation<MetaAccountModel> {
+        PersistenceBoundImportOperation(keystore: keystore) { transactionalStore in
+            try body(MetaAccountOperationFactory(keystore: transactionalStore))
+        }
+    }
+
+    func universalRootRecoveryOperation(
+        metaId: MetaAccountId, entropy: Data,
+        body: @escaping () throws -> MetaAccountModel
+    ) -> BaseOperation<MetaAccountModel> {
+        PersistenceBoundImportOperation(keystore: keystore) { transactionalStore in
+            let wallet = try body()
+            try transactionalStore.saveKey(entropy, with: KeystoreTagV2.entropyTagForMetaId(metaId))
+            return wallet
+        }
+    }
+
     // MARK: - Factory functions
 
     func createKeypairFactory(_ cryptoType: CryptoType, isEthereumBased: Bool) -> KeypairFactoryProtocol {
@@ -484,15 +613,15 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
                 username: request.username, isBackuped: isBackuped, selectedPublicKey: native.importPublicKey
             )
         }
-        return ClosureOperation { [self] in
-            let substrateQuery = try getQuery(
+        return keychainBoundOperation { factory in
+            let substrateQuery = try factory.getQuery(
                 seedSource: .mnemonic(request.mnemonic),
                 derivationPath: request.substrateDerivationPath,
                 cryptoType: request.cryptoType,
                 ethereumBased: false
             )
 
-            let ethereumQuery = try getQuery(
+            let ethereumQuery = try factory.getQuery(
                 seedSource: .mnemonic(request.mnemonic),
                 derivationPath: request.ethereumDerivationPath,
                 cryptoType: .ecdsa,
@@ -521,7 +650,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
                 ethereumBased: false
             )
 
-            let metaAccount = try createMetaAccount(
+            let metaAccount = try factory.createMetaAccount(
                 name: request.username,
                 substratePublicKey: substrateQuery.publicKey,
                 substrateCryptoType: request.cryptoType,
@@ -533,15 +662,15 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
 
             let metaId = metaAccount.metaId
 
-            try saveSecretKey(substrateQuery.privateKey, metaId: metaId, ethereumBased: false)
-            try saveDerivationPath(request.substrateDerivationPath, metaId: metaId, ethereumBased: false)
-            try saveSeed(substrateQuery.seed, metaId: metaId, ethereumBased: false)
+            try factory.saveSecretKey(substrateQuery.privateKey, metaId: metaId, ethereumBased: false)
+            try factory.saveDerivationPath(request.substrateDerivationPath, metaId: metaId, ethereumBased: false)
+            try factory.saveSeed(substrateQuery.seed, metaId: metaId, ethereumBased: false)
 
-            try saveSecretKey(ethereumQuery.privateKey, metaId: metaId, ethereumBased: true)
-            try saveDerivationPath(request.ethereumDerivationPath, metaId: metaId, ethereumBased: true)
-            try saveSeed(ethereumQuery.privateKey, metaId: metaId, ethereumBased: true)
+            try factory.saveSecretKey(ethereumQuery.privateKey, metaId: metaId, ethereumBased: true)
+            try factory.saveDerivationPath(request.ethereumDerivationPath, metaId: metaId, ethereumBased: true)
+            try factory.saveSeed(ethereumQuery.privateKey, metaId: metaId, ethereumBased: true)
 
-            try saveEntropy(request.mnemonic.entropy(), metaId: metaId)
+            try factory.saveEntropy(request.mnemonic.entropy(), metaId: metaId)
 
             return metaAccount
         }
@@ -552,9 +681,9 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
         request: MetaAccountImportSeedRequest,
         isBackuped: Bool
     ) -> BaseOperation<MetaAccountModel> {
-        ClosureOperation { [self] in
+        keychainBoundOperation { factory in
             let substrateSeed = try Data(hexStringSSF: request.substrateSeed)
-            let substrateQuery = try getQuery(
+            let substrateQuery = try factory.getQuery(
                 seedSource: .seed(substrateSeed),
                 derivationPath: request.substrateDerivationPath,
                 cryptoType: request.cryptoType,
@@ -565,7 +694,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
             if let ethereumSeedString = request.ethereumSeed,
                let ethereumSeed = try? Data(hexStringSSF: ethereumSeedString),
                let ethereumDerivationPath = request.ethereumDerivationPath {
-                ethereumQuery = try getQuery(
+                ethereumQuery = try factory.getQuery(
                     seedSource: .seed(ethereumSeed),
                     derivationPath: ethereumDerivationPath,
                     cryptoType: .ecdsa,
@@ -573,7 +702,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
                 )
             }
 
-            let baseMetaAccount = try createMetaAccount(
+            let baseMetaAccount = try factory.createMetaAccount(
                 name: request.username,
                 substratePublicKey: substrateQuery.publicKey,
                 substrateCryptoType: request.cryptoType,
@@ -590,17 +719,17 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
 
             let metaId = metaAccount.metaId
 
-            try saveSecretKey(substrateQuery.privateKey, metaId: metaId, ethereumBased: false)
-            try saveDerivationPath(request.substrateDerivationPath, metaId: metaId, ethereumBased: false)
-            try saveSeed(substrateQuery.seed, metaId: metaId, ethereumBased: false)
+            try factory.saveSecretKey(substrateQuery.privateKey, metaId: metaId, ethereumBased: false)
+            try factory.saveDerivationPath(request.substrateDerivationPath, metaId: metaId, ethereumBased: false)
+            try factory.saveSeed(substrateQuery.seed, metaId: metaId, ethereumBased: false)
 
             if let query = ethereumQuery, let derivationPath = request.ethereumDerivationPath {
-                try saveSecretKey(query.privateKey, metaId: metaId, ethereumBased: true)
-                try saveDerivationPath(derivationPath, metaId: metaId, ethereumBased: true)
-                try saveSeed(query.privateKey, metaId: metaId, ethereumBased: true)
+                try factory.saveSecretKey(query.privateKey, metaId: metaId, ethereumBased: true)
+                try factory.saveDerivationPath(derivationPath, metaId: metaId, ethereumBased: true)
+                try factory.saveSeed(query.privateKey, metaId: metaId, ethereumBased: true)
             }
 
-            try saveUniversalWalletSeedBridgeContract(metaId: metaId)
+            try factory.saveUniversalWalletSeedBridgeContract(metaId: metaId)
 
             return metaAccount
         }
@@ -610,7 +739,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
         request: MetaAccountImportKeystoreRequest,
         isBackuped: Bool
     ) -> BaseOperation<MetaAccountModel> {
-        ClosureOperation { [self] in
+        keychainBoundOperation { factory in
             let keystoreExtractor = KeystoreExtractor()
 
             guard let substrateData = request.substrateKeystore.data(using: .utf8) else {
@@ -664,9 +793,9 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
             let metaId = UUID().uuidString
             let accountId = try substratePublicKey.rawData().publicKeyToAccountId()
 
-            try saveSecretKey(substrateKeystore.secretKeyData, metaId: metaId, ethereumBased: false)
+            try factory.saveSecretKey(substrateKeystore.secretKeyData, metaId: metaId, ethereumBased: false)
             if let ethereumKeystore = ethereumKeystore {
-                try saveSecretKey(ethereumKeystore.secretKeyData, metaId: metaId, ethereumBased: true)
+                try factory.saveSecretKey(ethereumKeystore.secretKeyData, metaId: metaId, ethereumBased: true)
             }
 
             return MetaAccountModel(
@@ -692,8 +821,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
 
     func importChainAccountOperation(request: ChainAccountImportMnemonicRequest) -> BaseOperation<MetaAccountModel> {
         if let bitcoinNetwork = UniversalWalletRegistry.bitcoinNetwork(for: request.chainId) {
-            return UniversalRootRecoveryOperation(
-                keystore: keystore,
+            return universalRootRecoveryOperation(
                 metaId: request.meta.metaId,
                 entropy: request.mnemonic.entropy()
             ) { [self] in
@@ -714,8 +842,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
             request.chainId,
             matches: UniversalWalletRegistry.solanaMainnet.chainId
         ) {
-            return UniversalRootRecoveryOperation(
-                keystore: keystore,
+            return universalRootRecoveryOperation(
                 metaId: request.meta.metaId,
                 entropy: request.mnemonic.entropy()
             ) { [self] in
@@ -726,8 +853,8 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
             }
         }
 
-        return ClosureOperation { [self] in
-            let query = try getQuery(
+        return keychainBoundOperation { factory in
+            let query = try factory.getQuery(
                 seedSource: .mnemonic(request.mnemonic),
                 derivationPath: request.derivationPath,
                 cryptoType: request.cryptoType,
@@ -738,22 +865,22 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
             let accountId = request.isEthereum ?
                 try query.publicKey.ethereumAddressFromPublicKey() : try query.publicKey.publicKeyToAccountId()
 
-            try saveSecretKey(
+            try factory.saveSecretKey(
                 query.privateKey,
                 metaId: metaId,
                 accountId: accountId,
                 ethereumBased: request.isEthereum
             )
 
-            try saveDerivationPath(
+            try factory.saveDerivationPath(
                 request.derivationPath,
                 metaId: metaId,
                 accountId: accountId,
                 ethereumBased: request.isEthereum
             )
 
-            try saveSeed(query.seed, metaId: metaId, accountId: accountId, ethereumBased: request.isEthereum)
-            try saveEntropy(request.mnemonic.entropy(), metaId: metaId, accountId: accountId)
+            try factory.saveSeed(query.seed, metaId: metaId, accountId: accountId, ethereumBased: request.isEthereum)
+            try factory.saveEntropy(request.mnemonic.entropy(), metaId: metaId, accountId: accountId)
 
             let chainAccount = ChainAccountModel(
                 chainId: request.chainId,
@@ -768,13 +895,13 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
     }
 
     func importChainAccountOperation(request: ChainAccountImportSeedRequest) -> BaseOperation<MetaAccountModel> {
-        ClosureOperation { [self] in
-            guard !isUniversalRootManagedChain(request.chainId) else {
+        keychainBoundOperation { factory in
+            guard !factory.isUniversalRootManagedChain(request.chainId) else {
                 throw AccountOperationFactoryError.unsupportedNetwork
             }
 
             let seed = try Data(hexStringSSF: request.seed)
-            let query = try getQuery(
+            let query = try factory.getQuery(
                 seedSource: .seed(seed),
                 derivationPath: request.derivationPath,
                 cryptoType: request.cryptoType,
@@ -784,21 +911,21 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
                 try query.publicKey.ethereumAddressFromPublicKey() : try query.publicKey.publicKeyToAccountId()
             let metaId = request.meta.metaId
 
-            try saveSecretKey(
+            try factory.saveSecretKey(
                 query.privateKey,
                 metaId: metaId,
                 accountId: accountId,
                 ethereumBased: request.isEthereum
             )
 
-            try saveDerivationPath(
+            try factory.saveDerivationPath(
                 request.derivationPath,
                 metaId: metaId,
                 accountId: accountId,
                 ethereumBased: request.isEthereum
             )
 
-            try saveSeed(seed, metaId: metaId, accountId: accountId, ethereumBased: request.isEthereum)
+            try factory.saveSeed(seed, metaId: metaId, accountId: accountId, ethereumBased: request.isEthereum)
 
             let chainAccount = ChainAccountModel(
                 chainId: request.chainId,
@@ -813,8 +940,8 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
     }
 
     func importChainAccountOperation(request: ChainAccountImportKeystoreRequest) -> BaseOperation<MetaAccountModel> {
-        ClosureOperation { [self] in
-            guard !isUniversalRootManagedChain(request.chainId) else {
+        keychainBoundOperation { factory in
+            guard !factory.isUniversalRootManagedChain(request.chainId) else {
                 throw AccountOperationFactoryError.unsupportedNetwork
             }
 
@@ -855,7 +982,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
             let accountId = request.isEthereum ?
                 try publicKey.rawData().ethereumAddressFromPublicKey() : try publicKey.rawData().publicKeyToAccountId()
 
-            try saveSecretKey(
+            try factory.saveSecretKey(
                 keystore.secretKeyData,
                 metaId: request.meta.metaId,
                 accountId: accountId,

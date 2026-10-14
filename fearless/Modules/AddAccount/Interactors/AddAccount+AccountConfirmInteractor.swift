@@ -1,7 +1,7 @@
-import UIKit
-import SoraKeystore
 import IrohaCrypto
 import RobinHood
+import SoraKeystore
+import UIKit
 
 // TODO: Check how to convert this to chain account import
 extension AddAccount {
@@ -36,16 +36,17 @@ extension AddAccount {
             }
 
             let saveOperation: ClosureOperation<MetaAccountModel> = ClosureOperation {
-                let accountItem = try importOperation
+                try importOperation
                     .extractResultData(throwing: BaseOperationError.parentOperationCancelled)
-                return accountItem
             }
 
             saveOperation.completionBlock = { [weak self] in
+                let result = saveOperation.result
+                saveOperation.completionBlock = nil
                 DispatchQueue.main.async {
                     self?.currentOperation = nil
 
-                    switch saveOperation.result {
+                    switch result {
                     case .success:
                         do {
                             let accountItem = try importOperation
@@ -53,15 +54,23 @@ extension AddAccount {
                             self?.settings.save(value: accountItem, runningCompletionIn: .main) { result in
                                 switch result {
                                 case let .success(savedAccount):
+                                    (importOperation as? PersistenceBoundKeychainOperation)?.commitKeychainChanges()
                                     self?.eventCenter.notify(with: SelectedAccountChanged(account: savedAccount))
                                     self?.presenter?.didCompleteConfirmation()
                                 case let .failure(error):
-                                    self?.presenter?.didReceive(error: error)
+                                    do {
+                                        try (importOperation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+                                        self?.presenter?.didReceive(error: error)
+                                    } catch {
+                                        Logger.shared.error("Confirmation rollback failed: \(error.localizedDescription)")
+                                        self?.presenter?.didReceive(error: error)
+                                    }
                                 }
                             }
                         } catch {
                             self?.presenter?.didReceive(error: error)
                         }
+
                     case let .failure(error):
                         self?.presenter?.didReceive(error: error)
 

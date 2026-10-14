@@ -2628,6 +2628,8 @@ private final class GenericImportFaultKeychain: KeystoreProtocol {
     private let lock = NSRecursiveLock()
     private var stored: [String: Data] = [:]
     private var writes = 0
+    var failDelete = false
+    var failRead = false
     var failWrite: Int?
     var failAfterMutation = false
     var snapshot: [String: Data] {
@@ -2655,6 +2657,7 @@ private final class GenericImportFaultKeychain: KeystoreProtocol {
     }
     func fetchKey(for identifier: String) throws -> Data {
         lock.lock(); defer { lock.unlock() }
+        if failRead { throw KeystoreError.unexpectedFail }
         guard let value = stored[identifier] else { throw KeystoreError.noKeyFound }
         return value
     }
@@ -2662,7 +2665,9 @@ private final class GenericImportFaultKeychain: KeystoreProtocol {
         lock.lock(); defer { lock.unlock() }; return stored[identifier] != nil
     }
     func deleteKey(for identifier: String) throws {
-        lock.lock(); defer { lock.unlock() }; stored.removeValue(forKey: identifier)
+        lock.lock(); defer { lock.unlock() }
+        if failDelete { throw KeystoreError.unexpectedFail }
+        stored.removeValue(forKey: identifier)
     }
 }
 
@@ -2912,5 +2917,119 @@ extension AccountImportTests {
             }
             XCTAssertEqual(keys.snapshot, original, "Two failed overlapping imports must not resurrect one another")
         }
+    }
+}
+
+extension AccountImportTests {
+    func testGenericSeparateSystemKeychainInstancesShareWriteOwnership() throws {
+        let tag = "public-generic-import-ownership-" + UUID().uuidString
+        let firstStore = Keychain(), secondStore = Keychain()
+        XCTAssertFalse(try firstStore.checkKey(for: tag))
+        defer { try? firstStore.deleteKeyIfExists(for: tag) }
+        let first = ImportKeychainTransaction(keystore: firstStore)
+        let second = ImportKeychainTransaction(keystore: secondStore)
+        let bytes = Data("public-identical-overlap".utf8)
+        try first.saveKey(bytes, with: tag)
+        try second.saveKey(bytes, with: tag)
+        second.commit()
+        try first.rollback()
+        XCTAssertEqual(try secondStore.fetchKey(for: tag), bytes)
+    }
+
+    func testGenericFailedDeleteIsReportedAndRetryPreservesOtherKeys() throws {
+        let keys = GenericImportFaultKeychain()
+        try keys.addKey(Data([7]), with: "unrelated")
+        let transaction = ImportKeychainTransaction(keystore: keys)
+        try transaction.saveKey(Data([1]), with: "new-public-key")
+        keys.failDelete = true
+        XCTAssertThrowsError(try transaction.rollback())
+        XCTAssertEqual(keys.snapshot, ["new-public-key": Data([1]), "unrelated": Data([7])])
+        keys.failDelete = false
+        try transaction.rollback()
+        XCTAssertEqual(keys.snapshot, ["unrelated": Data([7])])
+    }
+
+    func testGenericUnreadablePriorValueCannotBeOverwritten() throws {
+        let keys = GenericImportFaultKeychain()
+        try keys.addKey(Data([7]), with: "existing")
+        keys.failRead = true
+        let transaction = ImportKeychainTransaction(keystore: keys)
+        XCTAssertThrowsError(try transaction.saveKey(Data([1]), with: "existing"))
+        XCTAssertEqual(keys.snapshot, ["existing": Data([7])])
+        keys.failRead = false
+        try transaction.rollback()
+    }
+
+    func testGenericDifferentExternalWriteIsPreservedOnRollback() throws {
+        let keys = GenericImportFaultKeychain()
+        let transaction = ImportKeychainTransaction(keystore: keys)
+        try transaction.saveKey(Data([1]), with: "public-key")
+        try keys.saveKey(Data([2]), with: "public-key")
+        try transaction.rollback()
+        XCTAssertEqual(keys.snapshot, ["public-key": Data([2])])
+    }
+
+    func testGenericUnacknowledgedOperationReleaseRemovesKeys() throws {
+        let keys = GenericImportFaultKeychain()
+        let original = try genericOriginalWallet(keys)
+        let before = keys.snapshot
+        var operation: BaseOperation<MetaAccountModel>? = try genericImportOperation(.mnemonic, keys: keys, wallet: original)
+        operation?.start()
+        _ = try XCTUnwrap(operation).extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        XCTAssertNotEqual(keys.snapshot, before)
+        operation = nil
+        XCTAssertEqual(keys.snapshot, before)
+    }
+
+    func testGenericConfirmationAcknowledgesKeys() throws { try genericConfirmation(adding: false, fails: false) }
+    func testGenericConfirmationRollsBackFailedKeys() throws { try genericConfirmation(adding: false, fails: true) }
+    func testGenericAddConfirmationAcknowledgesKeys() throws { try genericConfirmation(adding: true, fails: false) }
+    func testGenericAddConfirmationRollsBackFailedKeys() throws { try genericConfirmation(adding: true, fails: true) }
+
+    private func genericConfirmation(adding: Bool, fails: Bool) throws {
+        let keys = GenericImportFaultKeychain()
+        let original = try genericOriginalWallet(keys)
+        let before = keys.snapshot
+        let healthy = UserDataStorageTestFacade()
+        let storage = ControllableImportStorageFacade(healthy)
+        let settings = SelectedWalletSettings(storageFacade: storage, operationQueue: OperationQueue())
+        try AccountCreationHelper.selectMetaAccount(original, settings: settings)
+        storage.service.failureEnabled = fails
+        let request = MetaAccountImportMnemonicRequest(
+            mnemonic: try IRMnemonicCreator().mnemonic(fromList:
+                "bottom drive obey lake curtain smoke basket hold race lonely fit walk"),
+            username: "Public confirmation", substrateDerivationPath: "",
+            ethereumDerivationPath: DerivationPathConstants.defaultEthereum,
+            cryptoType: .sr25519, defaultChainId: nil)
+        let events = MockEventCenterProtocol()
+        stub(events) { stub in when(stub.notify(with: any())).thenDoNothing() }
+        let factory = MetaAccountOperationFactory(keystore: keys)
+        let repository = AnyDataProviderRepository(AccountRepositoryFactory(storageFacade: storage)
+            .createMetaAccountRepository(for: nil, sortDescriptors: []))
+        let interactor: BaseAccountConfirmInteractor
+        if adding {
+            interactor = AddAccount.AccountConfirmInteractor(flow: .wallet(request), accountOperationFactory: factory,
+                accountRepository: repository, operationManager: OperationManager(), settings: settings, eventCenter: events)
+        } else {
+            interactor = AccountConfirmInteractor(flow: .wallet(request), accountOperationFactory: factory,
+                accountRepository: repository, settings: settings, operationManager: OperationManager(), eventCenter: events)
+        }
+        let output = MockAccountConfirmInteractorOutputProtocol()
+        let settled = expectation(description: "Actual confirmation store result")
+        stub(output) { stub in
+            when(stub.didCompleteConfirmation()).then { XCTAssertFalse(fails); settled.fulfill() }
+            when(stub.didReceive(error: any())).then { _ in XCTAssertTrue(fails); settled.fulfill() }
+        }
+        interactor.presenter = output
+        var operation: BaseOperation<MetaAccountModel>? = factory.newMetaAccountOperation(request: request, isBackuped: true)
+        interactor.createAccountUsingOperation(try XCTUnwrap(operation))
+        wait(for: [settled], timeout: 15)
+        let after = keys.snapshot
+        if fails { XCTAssertEqual(after, before); XCTAssertEqual(settings.value, original) }
+        else { XCTAssertNotEqual(after, before); XCTAssertNotEqual(settings.value?.metaId, original.metaId) }
+        try (operation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+        operation = nil
+        XCTAssertEqual(keys.snapshot, after, "Successful acknowledgement must seal keys before the operation is released")
+        withExtendedLifetime((interactor, output)) {}
     }
 }

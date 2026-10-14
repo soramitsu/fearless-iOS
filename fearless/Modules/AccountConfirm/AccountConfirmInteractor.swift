@@ -1,7 +1,7 @@
-import UIKit
-import SoraKeystore
 import IrohaCrypto
 import RobinHood
+import SoraKeystore
+import UIKit
 
 class AccountConfirmInteractor: BaseAccountConfirmInteractor {
     private(set) var settings: SelectedWalletSettings
@@ -34,16 +34,17 @@ class AccountConfirmInteractor: BaseAccountConfirmInteractor {
         }
 
         let saveOperation: ClosureOperation<MetaAccountModel> = ClosureOperation {
-            let accountItem = try importOperation
+            try importOperation
                 .extractResultData(throwing: BaseOperationError.parentOperationCancelled)
-            return accountItem
         }
 
         saveOperation.completionBlock = { [weak self] in
+            let result = saveOperation.result
+            saveOperation.completionBlock = nil
             DispatchQueue.main.async {
                 self?.currentOperation = nil
 
-                switch saveOperation.result {
+                switch result {
                 case .success:
                     do {
                         let accountItem = try importOperation
@@ -73,6 +74,7 @@ class AccountConfirmInteractor: BaseAccountConfirmInteractor {
                     } catch {
                         self?.presenter?.didReceive(error: error)
                     }
+
                 case let .failure(error):
                     self?.presenter?.didReceive(error: error)
 
