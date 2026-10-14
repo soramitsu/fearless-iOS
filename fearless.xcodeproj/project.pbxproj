@@ -3356,6 +3356,9 @@
 		CEB06F8DD5724418937B8215 /* FWWelcomeActionButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8214 /* FWWelcomeActionButton.swift */; };
 		CEB06F8DD5724418937B8217 /* FWWelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEB06F8DD5724418937B8216 /* FWWelcomeView.swift */; };
 		AF508074650B4E7BB85E3B26 /* AccountConfirmAdaptiveLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AAC8F4B8B4C4B038290ED1C /* AccountConfirmAdaptiveLayout.swift */; };
+		1CDF04DED5A6CCAEEE079C21 /* FWContrastContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 716BC0525E2E618300664085 /* FWContrastContractTests.swift */; };
+		87745008BE874230F4F2677B /* fw.tokens.json in Resources */ = {isa = PBXBuildFile; fileRef = 1978EEFA99341C4C12D099AE /* fw.tokens.json */; };
+		A4A900021A3C95798CC92530 /* fw.contrast-pairs.json in Resources */ = {isa = PBXBuildFile; fileRef = 6667CFC4BA36C4626D0A42D6 /* fw.contrast-pairs.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -6758,6 +6761,9 @@
 		CEB06F8DD5724418937B8214 /* FWWelcomeActionButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Common/DesignSystem/FWWelcomeActionButton.swift; sourceTree = SOURCE_ROOT; };
 		CEB06F8DD5724418937B8216 /* FWWelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Common/DesignSystem/FWWelcomeView.swift; sourceTree = SOURCE_ROOT; };
 		9AAC8F4B8B4C4B038290ED1C /* AccountConfirmAdaptiveLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountConfirmAdaptiveLayout.swift; sourceTree = "<group>"; };
+		716BC0525E2E618300664085 /* FWContrastContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FWContrastContractTests.swift"; path = "FWContrastContractTests.swift"; sourceTree = "<group>"; };
+		1978EEFA99341C4C12D099AE /* fw.tokens.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "fw.tokens.json"; path = "design/fw.tokens.json"; sourceTree = SOURCE_ROOT; };
+		6667CFC4BA36C4626D0A42D6 /* fw.contrast-pairs.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "fw.contrast-pairs.json"; path = "design/fw.contrast-pairs.json"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11421,6 +11427,9 @@
 				A15CC198E9449072B007C73F /* FontLicensesTests.swift */,
 				81A614B3A3BB8FF6E26BBE03 /* FWDesignSystemViewTests.swift */,
 				E9EE4560DAD43E5490212023 /* FWDesignSystemTests.swift */,
+				6667CFC4BA36C4626D0A42D6 /* fw.contrast-pairs.json */,
+				1978EEFA99341C4C12D099AE /* fw.tokens.json */,
+				716BC0525E2E618300664085 /* FWContrastContractTests.swift */,
 				2E9A742138600DB5752EE190 /* LegacyVisibilityMigrationV2Tests.swift */,
 			);
 			path = Helpers;
@@ -16856,6 +16865,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A4A900021A3C95798CC92530 /* fw.contrast-pairs.json in Resources */,
+				87745008BE874230F4F2677B /* fw.tokens.json in Resources */,
 				84FACB2D25F562CB00F32ED4 /* westend-metadata in Resources */,
 				FA936BFB2872E3940059B97A /* validEthereumKeystore.json in Resources */,
 				FA936BFD2872E3A20059B97A /* westend-metadata-v14 in Resources */,
@@ -20393,6 +20404,7 @@
 				F696F263D4D4C81B75CBE2F2 /* FontLicensesTests.swift in Sources */,
 				BD3F694EAB5F538418BF1EAF /* FWDesignSystemViewTests.swift in Sources */,
 				586694D7DB2A10673A22421B /* FWDesignSystemTests.swift in Sources */,
+				1CDF04DED5A6CCAEEE079C21 /* FWContrastContractTests.swift in Sources */,
 				F55CE496E412929DAFAD4F0E /* LegacyVisibilityMigrationV2Tests.swift in Sources */,
 				99EB28E35DE569EF96143B37 /* WalletBalanceTotalsTests.swift in Sources */,
 				10D947C50774D424158D0253 /* NetworkLensPresentationTests.swift in Sources */,
