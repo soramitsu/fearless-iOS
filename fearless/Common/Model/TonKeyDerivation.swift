@@ -154,8 +154,12 @@ struct LegacyTonAccount: Equatable, Codable {
 /// The released TON entropy tag stores the phrase itself, not BIP39 entropy.
 final class LegacyTonMnemonic: NSObject, IRMnemonicProtocol {
     private let phrase: String
-    init(phrase: String) {
+    /// Public identity selected by the import UI; the operation re-derives it before any write.
+    let importPublicKey: Data?
+
+    init(phrase: String, importPublicKey: Data? = nil) {
         self.phrase = phrase
+        self.importPublicKey = importPublicKey
     }
 
     func entropy() -> Data {

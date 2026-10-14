@@ -1,10 +1,10 @@
 import Foundation
-import SSFUtils
 import IrohaCrypto
 import RobinHood
 import SoraKeystore
-import SSFModels
 import SSFCrypto
+import SSFModels
+import SSFUtils
 
 protocol MetaAccountOperationFactoryProtocol {
     func newMetaAccountOperation(request: MetaAccountImportMnemonicRequest, isBackuped: Bool) -> BaseOperation<MetaAccountModel>
@@ -306,8 +306,8 @@ private extension MetaAccountOperationFactory {
         if isEthereum, let seedSource = seedSource, case SeedSource.seed = seedSource {
             let privateKey = try SECPrivateKey(rawData: seed)
 
-            return (
-                publicKey: try SECKeyFactory().derive(fromPrivateKey: privateKey).publicKey().rawData(),
+            return try (
+                publicKey: SECKeyFactory().derive(fromPrivateKey: privateKey).publicKey().rawData(),
                 secretKey: seed
             )
 
@@ -481,7 +481,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
         if let native = request.mnemonic as? LegacyTonMnemonic {
             return LegacyTonAccountImportOperation(
                 keystore: keystore, phrase: native.toString(),
-                username: request.username, isBackuped: isBackuped
+                username: request.username, isBackuped: isBackuped, selectedPublicKey: native.importPublicKey
             )
         }
         return ClosureOperation { [self] in
@@ -547,7 +547,7 @@ extension MetaAccountOperationFactory: MetaAccountOperationFactoryProtocol {
         }
     }
 
-    //  We use seed vs seed.miniSeed for mnemonic. Check if it works for SeedRequest.
+    ///  We use seed vs seed.miniSeed for mnemonic. Check if it works for SeedRequest.
     func newMetaAccountOperation(
         request: MetaAccountImportSeedRequest,
         isBackuped: Bool
