@@ -456,6 +456,9 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
     }
 
     func testSolanaUnboundRecoveryOffersOnlyCopyAndCloseWithoutRetryOrExpiryPromise() throws {
+        let previousLanguage = LocalizationManager.shared.selectedLocalization
+        LocalizationManager.shared.selectedLocalization = "en"
+        defer { LocalizationManager.shared.selectedLocalization = previousLanguage }
         let context = makeSolanaConfirmPresenter()
         context.presenter.didTransfer(result: .failure(TransferServiceError.solanaRecoveryUnavailable(signature: Self.solanaSignature)))
         let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
@@ -477,7 +480,9 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         let previousLanguage = LocalizationManager.shared.selectedLocalization
         defer { LocalizationManager.shared.selectedLocalization = previousLanguage }
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        for language in ["en", "ru", "ja", "zh-Hans", "id", "vi", "tr", "pt", "pt-PT"] {
+        let languages = ["en", "ru", "ja", "zh-Hans", "id", "vi", "tr", "pt-PT"]
+        XCTAssertEqual(Set(Bundle.main.localizations.filter { $0 != "Base" }), Set(languages))
+        for language in languages {
             LocalizationManager.shared.selectedLocalization = language
             for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
                 let context = makeSolanaConfirmPresenter()
