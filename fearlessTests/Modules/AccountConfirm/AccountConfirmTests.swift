@@ -799,6 +799,7 @@ final class AccountConfirmPresentationTests: XCTestCase {
                     : .legacySora(size: 18, weight: .bold, textStyle: .title3, compatibleWith: heading.traitCollection)
                 XCTAssertEqual(heading.font.fontName, expected.fontName)
                 XCTAssertEqual(heading.font.pointSize, expected.pointSize, accuracy: 0.01, "Actual displayed heading must follow its current traits")
+                XCTAssertTrue(heading.accessibilityTraits.contains(.header))
                 assertCompleteLabel(heading)
                 try await assertLabelSlicesReachable(heading, controller: fixture.controller, window: window,
                                                     name: "ordinary-heading-\(language)-\(category.rawValue)")
@@ -867,6 +868,55 @@ final class AccountConfirmPresentationTests: XCTestCase {
             XCTAssertFalse(wordButtons(controller).contains { choices.contains($0) })
             XCTAssertNil(fixture.settings.value)
         }
+    }
+
+    func testOrdinaryFactoryLiveTextKeepsHeadingSelectionAndNativeBack() async throws {
+        let fixture = try ordinaryTextFixture(language: "en", creating: true)
+        let controller = fixture.controller
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        let navigation = try XCTUnwrap(controller.navigationController)
+        let previous = UIViewController()
+        navigation.setViewControllers([previous, controller], animated: false)
+        window.traitCollection.performAsCurrent {
+            controller.didReceive(words: fixture.words, afterConfirmationFail: false)
+        }
+        await settle(window)
+        let choices = wordButtons(controller)
+        let reset = try XCTUnwrap(controller.navigationItem.rightBarButtonItem?.customView as? UIButton)
+        await activate(choices[0], in: window, scroll: try scrollView(controller), dispatchWithDisplayedTraits: true)
+        for (language, category) in [("ru", UIContentSizeCategory.accessibilityExtraExtraExtraLarge), ("ja", .large)] {
+            controller.localizationManager?.selectedLocalization = language
+            if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+            await settle(window)
+            window.traitCollection.performAsCurrent { controller.applyLocalization() }
+            await settle(window)
+            XCTAssertEqual(controller.title, R.string.localizable.accountConfirmationTitle(preferredLanguages: [language]))
+            XCTAssertEqual(wordButtons(controller), choices)
+            XCTAssertTrue(controller.navigationItem.rightBarButtonItem?.customView === reset)
+            let heading = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? UILabel }
+                .first { $0.text == controller.title })
+            XCTAssertTrue(heading.accessibilityTraits.contains(.header))
+            assertCompleteLabel(heading)
+            try await assertLabelSlicesReachable(heading, controller: controller, window: window,
+                                                name: "ordinary-live-heading-\(language)")
+        }
+        for choice in choices.dropFirst() {
+            await activate(choice, in: window, scroll: try scrollView(controller), dispatchWithDisplayedTraits: true)
+        }
+        await activate(try nextButton(controller, locale: controller.localizationManager!.selectedLocale),
+                       in: window, scroll: nil, dispatchWithDisplayedTraits: true)
+        XCTAssertEqual(fixture.presenter.confirmed, [fixture.words])
+        fixture.presenter.resetWords = fixture.words
+        await activate(reset, in: window, scroll: nil, dispatchWithDisplayedTraits: true)
+        XCTAssertEqual(fixture.presenter.resets, 1)
+        let back = try XCTUnwrap(descendants(navigation.navigationBar).compactMap { $0 as? UIControl }.first {
+            let frame = $0.convert($0.bounds, to: window)
+            return self.isVisible($0) && frame.width > 0 && frame.maxX < window.bounds.midX && $0 !== reset
+        })
+        await activate(back, in: window, scroll: nil)
+        XCTAssertTrue(navigation.topViewController === previous, "The original native Back control must still navigate")
+        XCTAssertNil(fixture.settings.value)
     }
 
     private func ordinaryTextFixture(language: String, creating: Bool) throws -> (
