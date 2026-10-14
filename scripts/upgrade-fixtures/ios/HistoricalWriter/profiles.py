@@ -8,6 +8,7 @@ CURVES = 'mnemonic-curves-paths-v1'
 SEEDS = 'raw-seeds-v1'
 JSON_ONLY = 'json-only-v1'
 CHAINS = 'per-chain-v1'
+TON = 'ton-typed-v1'
 ETHEREUM_ROOT = '//44//60//0/0/0'
 VARIANTS = {
     BASE: [
@@ -52,6 +53,8 @@ CHAIN_IMPORTS = [
 ]
 VARIANTS[CHAINS] = [('GW-M1-chain', *VARIANTS[BASE][0][1:])]
 
+VARIANTS[TON] = [(name, name, 'ed25519', '', None, None, None) for name in ['GW-T1'] + ['GW-T2'+suffix for suffix in 'abcdef']]
+
 def make_wallets(catalog, profile):
     by_id = {w['id']: w for w in catalog['wallets']}
     wallets = []
@@ -63,7 +66,7 @@ def make_wallets(catalog, profile):
             raise ValueError('Soft-junction public catalog drift')
         if profile == SEEDS and address_check:
             secret['ethereumPrivateKeyHex'] = by_id['GW-S2']['secret']['privateKeyHex']
-        wallets.append(dict(id=variant, catalogId=source, secret=secret, importKind='json' if profile == JSON_ONLY else 'seed' if profile == SEEDS else 'mnemonic', cryptoType=curve,
+        wallets.append(dict(id=variant, catalogId=source, secret=secret, importKind='ton' if profile == TON else 'json' if profile == JSON_ONLY else 'seed' if profile == SEEDS else 'mnemonic', cryptoType=curve,
                             substrateDerivationPath=path, ethereumDerivationPath=ethereum_path))
     if profile == CHAINS:
         wallets[0]['chainImports'] = [dict(id=name, catalogId=source, secret=copy.deepcopy(by_id[source]['secret']),
@@ -76,6 +79,9 @@ def require_snapshot(state, profile, golden):
     variants = VARIANTS[profile]
     if state.get('profile', BASE) != profile or [w['fixture'] for w in state['wallets']] != [v[0] for v in variants]:
         raise ValueError('Historical inventory does not match the required profile')
+    if profile == TON:
+        require_ton_snapshot(state, golden)
+        return
     expected_keys = 14 if profile == CHAINS else 4 if profile == JSON_ONLY else 1 + sum((2 + (2 if v[4] is not None else 0)) if profile == SEEDS else 6 + bool(v[3]) for v in variants)
     if len(state['keychain']) != expected_keys or len({k['tag'] for k in state['keychain']}) != expected_keys:
         raise ValueError('Historical secret inventory missing or duplicated')
@@ -135,6 +141,28 @@ def require_snapshot(state, profile, golden):
         for ecosystem, original in wallet['originalRootSeeds'].items():
             if not original or by_tag.get(wallet['rootSeedTags'][ecosystem]) == original:
                 raise ValueError('Historical overwritten root seed behavior not preserved')
+
+def require_ton_snapshot(state, golden):
+    if len(state['keychain']) != 16 or len({k['tag'] for k in state['keychain']}) != 16 or '' not in {k['tag'] for k in state['keychain']}:
+        raise ValueError('Historical TON or explicit empty-tag inventory missing/duplicated')
+    if state.get('publicPin') != '135790' or state.get('emptyTagFixture', {}).get('origin') != 'explicit-old-helper-compatibility-probe':
+        raise ValueError('TON public PIN or explicit empty-tag provenance missing')
+    control=state['emptyTagFixture'];empty=next(k for k in state['keychain'] if k['tag']=='')
+    if control.get('normalTonImportWritesEmptyTag') is not False or control.get('publicCatalog') != 'GW-S1' or control.get('bytes') != len(bytes.fromhex(empty['hex'])):
+        raise ValueError('Empty-tag compatibility control provenance or bytes differ')
+    for wallet in state['wallets']:
+        name=wallet['fixture'];prefix=name+'/ton-native/'+('exact' if name=='GW-T1' else 'exact-split')
+        if wallet.get('tonPublicKey') != golden['values'][prefix+'/publicKey'].lower().removeprefix('0x') or wallet.get('tonAddress') != golden['values'][prefix+'/v4r2-address']:
+            raise ValueError('Historical TON identity differs from accepted old oracle')
+        if wallet.get('tonContractVersion') != 'v4R2' or not wallet.get('tonSerializedAddress') or not wallet.get('tonPhrase'):
+            raise ValueError('Historical TON stored fields missing')
+        if any(wallet.get(key) is not None for key in ['substratePublicKey','substrateAccountId','ethereumPublicKey','ethereumAddress','mnemonic']):
+            raise ValueError('TON-only fixture contains fabricated regular root identity')
+        if name!='GW-T1' and hashlib.sha256(wallet['tonPhrase'].encode()).hexdigest()!=golden['values'][name+'/export/sha256']:
+            raise ValueError('Historical typed phrase was normalized or changed')
+        stored=next(k['hex'] for k in state['keychain'] if k['tag']==wallet['metaId']+'-entropy')
+        if bytes.fromhex(stored)!=wallet['tonPhrase'].encode():
+            raise ValueError('Historical TON entropy tag does not preserve exact UTF8')
 
 def require_input_pins(run, manifest):
     if hashlib.sha256((Path(run) / 'inputs.json').read_bytes()).hexdigest() != manifest['inputSha256']:
