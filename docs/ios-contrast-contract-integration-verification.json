@@ -1,0 +1,19 @@
+{
+  "status": "source-exact integration of independently accepted bounded contrast contract",
+  "integratedSourceCommit": "f6d5cb541f1205fac556b7ef19d77d5ee6d9fd4e",
+  "candidateCommit": "7e36ef8adc366e871f32d8e143dada8d0e30778c",
+  "allSourcePinsExact": 4396,
+  "entireNonDocumentationTreeExact": true,
+  "candidateSha256": "4b9dd7d3fd0f8060c4d41d9547b4fd50dbd84ea4ab115cf0eeac6f4c8baf0dc3",
+  "independentReviewSha256": "0f905f9027a08c1dbd0fb8b7d064e3f1160c1ab61b6d26b020f4d68c36c7ec86",
+  "testPasses": 57,
+  "skips": 0,
+  "limits": [
+    "No production palette, effects, component or consumer is changed. This adds the previously missing iOS executable shared contract.",
+    "Aurora/layer/opacity recipes come from the accepted shared JSON and compiled token constants, not rendered screen pixel sampling. Correct production role placement, glyph contrast, live blur, all states/locales and VoiceOver remain separate gates.",
+    "Only19 relevant XCTest methods run per runtime for this test-only change; this is not a fresh full-app suite qualification.",
+    "All runtimes are simulators with fixture test signing. Binding26.5 and extra27/18.1 are recorded independently; no physical/store/release claim.",
+    "Inherited UIKit statusBarStyle/unbalanced-appearance diagnostic messages remain in raw gallery logs; no clean-console claim.",
+    "Current legacy raw-color migration and new raw-color guard remain separate follow-up work."
+  ]
+}

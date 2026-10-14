@@ -1,0 +1,62 @@
+{
+  "status": "accepted bounded native contrast contract; no production screen or release acceptance",
+  "sourceCommit": "7e36ef8adc366e871f32d8e143dada8d0e30778c",
+  "baseCommit": "4956fdcf3a9192069e1fa9727e68cf38ea31e805",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-contrast-contract-candidate-v1.json",
+    "sha256": "4b9dd7d3fd0f8060c4d41d9547b4fd50dbd84ea4ab115cf0eeac6f4c8baf0dc3"
+  },
+  "independentVerification": {
+    "candidate": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-contrast-contract-candidate-v1.json",
+    "candidateSha256": "4b9dd7d3fd0f8060c4d41d9547b4fd50dbd84ea4ab115cf0eeac6f4c8baf0dc3",
+    "counts": {
+      "source": 4396,
+      "dependencies": 77,
+      "evidence": 1382,
+      "gitSource": 4396,
+      "reader": 950,
+      "exactRowsPerRuntime": 688,
+      "exactVariantsPerRuntime": 2996
+    },
+    "runtime": [
+      {
+        "runtime": "27.0",
+        "exactNamedPasses": 19,
+        "skips": 0
+      },
+      {
+        "runtime": "26.5",
+        "exactNamedPasses": 19,
+        "skips": 0
+      },
+      {
+        "runtime": "18.1",
+        "exactNamedPasses": 19,
+        "skips": 0
+      }
+    ],
+    "sourceDrift": [],
+    "evidenceDrift": []
+  },
+  "sharedInputsVerified": {
+    "/Users/takemiyamakoto/dev/fearless/.worktrees/root-integration/config/design/fw.tokens.json": "18180aa767b87b8ac0bb767622e172328d95145817a1475a840905eec55b4315",
+    "/Users/takemiyamakoto/dev/fearless/.worktrees/root-integration/config/design/fw.contrast-pairs.json": "c1cda5d513e1095459004426104ef8d2e80f4bb3dc96d6b2012904ccfd180737"
+  },
+  "findings": [],
+  "sourceReview": [
+    "All four changed files are test source, exact shared JSON inputs or test-target PBX registration; no production palette or consumer changes.",
+    "UIKit named assets resolve both actual native traits; digest,45 semantic/41 asset inventory, generated gradient stops/locations/angles and native container alpha are bound to the accepted contract.",
+    "Contrast uses unrounded ratios over 8-bit composites; full role inventory rejects missing, duplicate, cyclic, empty and weakened cases. Both source and byte alpha inventories are exhaustively compared to the accepted shared report.",
+    "Opposing-channel gradient midpoint regression preserves exact transition colours; CVD checks use native prices with the two declared simulation floors and reject the legacy pair.",
+    "Raw XCTest nodes independently match all19 selected names and success on27.0,26.5,18.1. Frozen app/test binaries, resources and source/dependencies rehash without drift."
+  ],
+  "limits": [
+    "No production palette, effects, component or consumer is changed. This adds the previously missing iOS executable shared contract.",
+    "Aurora/layer/opacity recipes come from the accepted shared JSON and compiled token constants, not rendered screen pixel sampling. Correct production role placement, glyph contrast, live blur, all states/locales and VoiceOver remain separate gates.",
+    "Only19 relevant XCTest methods run per runtime for this test-only change; this is not a fresh full-app suite qualification.",
+    "All runtimes are simulators with fixture test signing. Binding26.5 and extra27/18.1 are recorded independently; no physical/store/release claim.",
+    "Inherited UIKit statusBarStyle/unbalanced-appearance diagnostic messages remain in raw gallery logs; no clean-console claim.",
+    "Current legacy raw-color migration and new raw-color guard remain separate follow-up work."
+  ],
+  "diagnostic": "Initial independent verifier used the incorrect root design/ path; corrected to the existing config/design/ location. Product checks and source were unaffected."
+}
