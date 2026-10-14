@@ -1,6 +1,7 @@
 // One source-bound historical replay fixture covers all six named invariants.
 // swiftlint:disable file_length
 import CoreData
+import CryptoKit
 @testable import fearless
 import IrohaCrypto
 import RobinHood
@@ -12,7 +13,9 @@ import XCTest
 
 private struct HistoricalKeychainSnapshot: Decodable {
     struct Wallet: Decodable {
-        let fixture, metaId, name, substratePublicKey, substrateAccountId: String
+        let fixture, metaId, name: String
+        let substratePublicKey, substrateAccountId: String?
+        let tonPublicKey, tonAddress, tonSerializedAddress, tonContractVersion, tonPhrase: String?
         let ethereumPublicKey, ethereumAddress, mnemonic: String?
         let cryptoType: UInt8?
         let substrateDerivationPath, ethereumDerivationPath: String?
@@ -66,33 +69,7 @@ final class KeychainContinuityTests: XCTestCase {
         XCTAssertEqual(snapshot.release, "4.0.4")
         XCTAssertEqual(snapshot.appRevision, "195b0230743fa3c5fb74fbf05f4e4ee38b2d0bcf")
         XCTAssertEqual(snapshot.bundleId, Bundle.main.bundleIdentifier)
-        let roots = ["GW-M1", "GW-M2"]
-        let profile = snapshot.profile ?? "mnemonic-roots-v1"
-        if profile == "per-chain-v1" {
-            XCTAssertEqual(snapshot.wallets.map(\.fixture), ["GW-M1-chain"])
-            XCTAssertEqual(snapshot.keychain.count, 14)
-            XCTAssertEqual(snapshot.publicPin, "135790")
-            XCTAssertEqual(snapshot.wallets.first?.chainAccounts?.map(\.fixture), [
-                "GW-M2-kusama", "GW-S1-westend", "GW-J1-rococo", "GW-M2-moonriver"
-            ])
-        } else if profile == "json-only-v1" {
-            XCTAssertEqual(snapshot.wallets.map(\.fixture), ["GW-J1-sr25519", "GW-J1-ed25519", "GW-J1-ecdsa"])
-            XCTAssertEqual(snapshot.keychain.count, 4)
-            XCTAssertTrue(snapshot.wallets.allSatisfy { $0.mnemonic == nil && $0.ethereumAddress == nil })
-        } else if profile == "raw-seeds-v1" {
-            XCTAssertEqual(snapshot.wallets.map(\.fixture), ["GW-S1-sr25519", "GW-S1-ed25519", "GW-S1-with-GW-S2"])
-            XCTAssertEqual(snapshot.keychain.count, 9)
-            XCTAssertTrue(snapshot.wallets.allSatisfy { $0.mnemonic == nil })
-        } else if profile == "mnemonic-curves-paths-v1" {
-            XCTAssertEqual(snapshot.wallets.map(\.fixture), roots + [
-                "GW-M4-sr25519", "GW-M4-ed25519", "GW-M4-ecdsa", "GW-M5-hard-soft", "GW-M5-soft"
-            ])
-            XCTAssertEqual(snapshot.keychain.count, 48)
-        } else {
-            XCTAssertEqual(profile, "mnemonic-roots-v1", "Unknown historical fixture profile")
-            XCTAssertEqual(snapshot.wallets.map(\.fixture), roots)
-            XCTAssertEqual(snapshot.keychain.count, 13)
-        }
+        assertHistoricalInventory()
         originalStore = docs.appendingPathComponent("CoreData/UserDataModel.sqlite")
         scratch = FileManager.default.temporaryDirectory
             .appendingPathComponent("HistoricalKeychain-" + UUID().uuidString)
@@ -129,35 +106,16 @@ final class KeychainContinuityTests: XCTestCase {
     func testU2EveryHistoricalPublicIdentityAndAddressSurvives() throws {
         for wallet in try migratedWallets().map(\.info) {
             let old = try expected(wallet)
+            if old.tonPublicKey != nil {
+                try assertTonIdentity(wallet: wallet, old: old)
+                continue
+            }
             XCTAssertEqual(wallet.substrateCryptoType, old.cryptoType ?? CryptoType.sr25519.rawValue)
-            XCTAssertEqual(wallet.substratePublicKey, try bytes(old.substratePublicKey))
-            XCTAssertEqual(wallet.substrateAccountId, try bytes(old.substrateAccountId))
+            XCTAssertEqual(wallet.substratePublicKey, try bytes(XCTUnwrap(old.substratePublicKey)))
+            XCTAssertEqual(wallet.substrateAccountId, try bytes(XCTUnwrap(old.substrateAccountId)))
             XCTAssertEqual(wallet.ethereumPublicKey, try old.ethereumPublicKey.map(bytes))
             XCTAssertEqual(wallet.ethereumAddress, try old.ethereumAddress.map(bytes))
-            let golden: [String: [String]] = [
-                "GW-M1": [
-                    "13KVd4f2a4S5pLp4gTTFezyXdPWx27vQ9vS6xBXJ9yWVd7xo",
-                    "Etp93jqLeBY8TczVXDJQoWNvMoY8VBSXoYNBYou5ghUBeC1",
-                    "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH"
-                ],
-                "GW-M2": [
-                    "13DyfGHEWo6GF98AxoBbovBHy82rrr4H3LrWaxggtEpgku8o",
-                    "EoJBFN3HNqiZFw6mrweZii9G6KSyDKKRDxmpKyHox1fKcFE",
-                    "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe"
-                ]
-            ]
-            for (index, prefix) in [UInt16(0), 2, 42].enumerated() {
-                let chain = ChainAccountRecordsFixture.chain(
-                    id: ChainAccountRecordsFixture.polkadotChainId,
-                    prefix: prefix
-                )
-                let response = try XCTUnwrap(wallet.fetch(for: chain.accountRequest()))
-                XCTAssertEqual(response.accountId, try bytes(old.substrateAccountId))
-                XCTAssertEqual(
-                    try response.accountId.toAddress(using: .sfSubstrate(prefix)),
-                    try XCTUnwrap(old.substrateAddresses?[String(prefix)] ?? golden[old.fixture]?[index])
-                )
-            }
+            try assertRootAddresses(wallet: wallet, old: old)
             for child in old.chainAccounts ?? [] {
                 let info = try childAccount(wallet, child: child)
                 XCTAssertTrue(info.account.isChainAccount)
@@ -180,12 +138,17 @@ final class KeychainContinuityTests: XCTestCase {
     }
 
     func testU3ProductionSigningVerifiesEveryHistoricalAccount() throws {
-        let cohort = snapshot.profile == "per-chain-v1" ? "IC-05"
+        let cohort = snapshot.profile == "ton-typed-v1" ? "IC-07"
+            : snapshot.profile == "per-chain-v1" ? "IC-05"
             : snapshot.profile == "json-only-v1" ? "IC-04"
             : snapshot.profile == "raw-seeds-v1" ? "IC-03"
             : snapshot.profile == "mnemonic-curves-paths-v1" ? "IC-02+GW-M5" : "IC-01"
         let message = Data("fearless-upgrade-matrix-v1|ios|\(cohort)".utf8)
         for wallet in try migratedWallets().map(\.info) {
+            if try expected(wallet).tonPublicKey != nil {
+                try assertTonSignature(wallet: wallet, message: message)
+                continue
+            }
             let rootInfos = try ([false] + (wallet.ethereumAddress == nil ? [] : [true]))
                 .map { try account(wallet, ethereum: $0) }
             let childInfos = try (expected(wallet).chainAccounts ?? []).map { try childAccount(wallet, child: $0) }
@@ -226,6 +189,14 @@ final class KeychainContinuityTests: XCTestCase {
         let seedReader = VerifiedSeedExportReader(keystore: keychain)
         for wallet in try migratedWallets().map(\.info) {
             let old = try expected(wallet)
+            if old.tonPublicKey != nil {
+                do {
+                    try assertTonPhrase(wallet: wallet, old: old)
+                } catch {
+                    XCTFail("Exact historical TON phrase export failed for \(old.fixture): \(error)")
+                }
+                continue
+            }
             for ethereum in [false] + (wallet.ethereumAddress == nil ? [] : [true]) {
                 let info = try account(wallet, ethereum: ethereum)
                 let expectedPath = ethereum ? old.ethereumDerivationPath ?? "//44//60//0/0/0"
@@ -296,6 +267,68 @@ final class KeychainContinuityTests: XCTestCase {
 }
 
 private extension KeychainContinuityTests {
+    func assertHistoricalInventory() {
+        let roots = ["GW-M1", "GW-M2"]
+        let profile = snapshot.profile ?? "mnemonic-roots-v1"
+        if profile == "ton-typed-v1" {
+            XCTAssertEqual(snapshot.wallets.map(\.fixture), ["GW-T1"] + "abcdef".map { "GW-T2" + String($0) })
+            XCTAssertEqual(snapshot.keychain.count, 16)
+            XCTAssertEqual(snapshot.publicPin, "135790")
+            XCTAssertTrue(snapshot.keychain.contains { $0.tag.isEmpty })
+        } else if profile == "per-chain-v1" {
+            XCTAssertEqual(snapshot.wallets.map(\.fixture), ["GW-M1-chain"])
+            XCTAssertEqual(snapshot.keychain.count, 14)
+            XCTAssertEqual(snapshot.publicPin, "135790")
+            XCTAssertEqual(snapshot.wallets.first?.chainAccounts?.map(\.fixture), [
+                "GW-M2-kusama", "GW-S1-westend", "GW-J1-rococo", "GW-M2-moonriver"
+            ])
+        } else if profile == "json-only-v1" {
+            XCTAssertEqual(snapshot.wallets.map(\.fixture), ["GW-J1-sr25519", "GW-J1-ed25519", "GW-J1-ecdsa"])
+            XCTAssertEqual(snapshot.keychain.count, 4)
+            XCTAssertTrue(snapshot.wallets.allSatisfy { $0.mnemonic == nil && $0.ethereumAddress == nil })
+        } else if profile == "raw-seeds-v1" {
+            XCTAssertEqual(snapshot.wallets.map(\.fixture), ["GW-S1-sr25519", "GW-S1-ed25519", "GW-S1-with-GW-S2"])
+            XCTAssertEqual(snapshot.keychain.count, 9)
+            XCTAssertTrue(snapshot.wallets.allSatisfy { $0.mnemonic == nil })
+        } else if profile == "mnemonic-curves-paths-v1" {
+            XCTAssertEqual(snapshot.wallets.map(\.fixture), roots + [
+                "GW-M4-sr25519", "GW-M4-ed25519", "GW-M4-ecdsa", "GW-M5-hard-soft", "GW-M5-soft"
+            ])
+            XCTAssertEqual(snapshot.keychain.count, 48)
+        } else {
+            XCTAssertEqual(profile, "mnemonic-roots-v1", "Unknown historical fixture profile")
+            XCTAssertEqual(snapshot.wallets.map(\.fixture), roots)
+            XCTAssertEqual(snapshot.keychain.count, 13)
+        }
+    }
+
+    func assertRootAddresses(wallet: MetaAccountModel, old: HistoricalKeychainSnapshot.Wallet) throws {
+        let golden: [String: [String]] = [
+            "GW-M1": [
+                "13KVd4f2a4S5pLp4gTTFezyXdPWx27vQ9vS6xBXJ9yWVd7xo",
+                "Etp93jqLeBY8TczVXDJQoWNvMoY8VBSXoYNBYou5ghUBeC1",
+                "5EPCUjPxiHAcNooYipQFWr9NmmXJKpNG5RhcntXwbtUySrgH"
+            ],
+            "GW-M2": [
+                "13DyfGHEWo6GF98AxoBbovBHy82rrr4H3LrWaxggtEpgku8o",
+                "EoJBFN3HNqiZFw6mrweZii9G6KSyDKKRDxmpKyHox1fKcFE",
+                "5EHgWw2Af1pnoc7f1A8bfmM97W3DAYW8xr82RfhLL9oAabAe"
+            ]
+        ]
+        for (index, prefix) in [UInt16(0), 2, 42].enumerated() {
+            let chain = ChainAccountRecordsFixture.chain(
+                id: ChainAccountRecordsFixture.polkadotChainId,
+                prefix: prefix
+            )
+            let response = try XCTUnwrap(wallet.fetch(for: chain.accountRequest()))
+            XCTAssertEqual(response.accountId, try bytes(XCTUnwrap(old.substrateAccountId)))
+            XCTAssertEqual(
+                try response.accountId.toAddress(using: .sfSubstrate(prefix)),
+                try XCTUnwrap(old.substrateAddresses?[String(prefix)] ?? golden[old.fixture]?[index])
+            )
+        }
+    }
+
     func assertSeedAvailability(
         reader: VerifiedSeedExportReader,
         wallet: MetaAccountModel,
@@ -355,6 +388,59 @@ private extension KeychainContinuityTests {
             XCTAssertNil(try keychain.loadIfKeyExists(entropyTag))
             XCTAssertNil(reader.backupProof(wallet: wallet, exports: []))
         }
+    }
+
+    func tonAccount(_ wallet: MetaAccountModel) throws -> ChainAccountInfo {
+        let chain = ChainAccountRecordsFixture.chain(id: TonChainSelection.mainnetChainId)
+        return try ChainAccountInfo(chain: chain, account: XCTUnwrap(wallet.fetch(for: chain.accountRequest())))
+    }
+
+    func assertTonIdentity(wallet: MetaAccountModel, old: HistoricalKeychainSnapshot.Wallet) throws {
+        let legacy = try XCTUnwrap(wallet.legacyTonAccount)
+        XCTAssertEqual(legacy.publicKey, try bytes(XCTUnwrap(old.tonPublicKey)))
+        XCTAssertEqual(legacy.serializedAddress, try bytes(XCTUnwrap(old.tonSerializedAddress)))
+        XCTAssertEqual(legacy.contractVersion, old.tonContractVersion)
+        XCTAssertEqual(legacy.address, old.tonAddress)
+        XCTAssertNil(wallet.substratePublicKey)
+        XCTAssertNil(wallet.substrateAccountId)
+        XCTAssertNil(wallet.ethereumPublicKey)
+        XCTAssertNil(wallet.ethereumAddress)
+        let info = try tonAccount(wallet)
+        XCTAssertEqual(info.account.publicKey, legacy.publicKey)
+        XCTAssertEqual(info.account.accountId, legacy.serializedAddress)
+        XCTAssertEqual(info.account.cryptoType, .ed25519)
+        XCTAssertFalse(info.account.isChainAccount)
+    }
+
+    func assertTonSignature(wallet: MetaAccountModel, message: Data) throws {
+        let legacy = try XCTUnwrap(wallet.legacyTonAccount)
+        let credentials = try legacy.signingCredentials(keystore: keychain, metaId: wallet.metaId)
+        let secret = try XCTUnwrap(credentials.legacyNativePrivateKey)
+        XCTAssertEqual(secret, try oldSecret(fearless.KeystoreTagV2.tonSecretKeyTagForMetaId(wallet.metaId)))
+        // Production credential lookup/identity validation plus local native signing primitive; no transaction.
+        let key = try Curve25519.Signing.PrivateKey(rawRepresentation: secret.prefix(32))
+        let signature = try key.signature(for: message)
+        let publicKey = try Curve25519.Signing.PublicKey(
+            rawRepresentation: bytes(XCTUnwrap(expected(wallet).tonPublicKey))
+        )
+        XCTAssertTrue(publicKey.isValidSignature(signature, for: message))
+    }
+
+    func assertTonPhrase(wallet: MetaAccountModel, old: HistoricalKeychainSnapshot.Wallet) throws {
+        let phrase = try XCTUnwrap(old.tonPhrase)
+        let stored = try oldSecret(fearless.KeystoreTagV2.entropyTagForMetaId(wallet.metaId))
+        XCTAssertEqual(stored, Data(phrase.utf8))
+        let options = AvailableExportOptionsProvider(keystore: keychain)
+            .getAvailableExportOptions(for: wallet, accountId: nil)
+        XCTAssertEqual(options, [.mnemonic], "Native TON offers its verified exact phrase, not BIP39/JSON exports")
+        let reader = VerifiedMnemonicExportReader(keystore: keychain)
+        let exported = try reader.fetch(wallet: wallet, info: tonAccount(wallet))
+        XCTAssertEqual(exported.mnemonic.toString(), phrase)
+        XCTAssertEqual(exported.mnemonic.entropy(), stored)
+        XCTAssertEqual(exported.mnemonic.allWords(), phrase.components(separatedBy: " "))
+        XCTAssertNil(exported.derivationPath)
+        XCTAssertNotNil(reader.backupProof(wallet: wallet, exports: [exported]))
+        XCTAssertNil(try keychain.loadIfKeyExists(fearless.KeystoreTagV2.tonSeedTagForMetaId(wallet.metaId)))
     }
 
     func childAccount(_ wallet: MetaAccountModel, child: HistoricalKeychainSnapshot.Child) throws -> ChainAccountInfo {

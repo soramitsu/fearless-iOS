@@ -51,7 +51,11 @@ func writeHistoricalState(documents: URL) throws {
         let ethereumPath = fixture["ethereumDerivationPath"] as? String
         let crypto = CryptoType(rawValue: fixture["cryptoType"] as? String ?? "sr25519")!
         let operation: BaseOperation<MetaAccountModel>
-        if fixture["importKind"] as? String == "json" {
+        if fixture["importKind"] as? String == "ton" {
+            let text = secret["tonPhrase"] as? String ?? secret["storedText"] as! String
+            operation = factory.newTonMetaAccountOperation(request: MetaAccountImportTonMnemonicRequest(
+                mnemonic: text, username: "Historical " + (fixture["id"] as! String)), isBackedUp: false)
+        } else if fixture["importKind"] as? String == "json" {
             let request = MetaAccountImportKeystoreRequest(substrateKeystore: secret["keystoreJson"] as! String,
                 ethereumKeystore: nil, substratePassword: secret["password"] as! String,
                 ethereumPassword: nil, username: "Historical " + (fixture["id"] as! String), cryptoType: crypto)
@@ -77,6 +81,17 @@ func writeHistoricalState(documents: URL) throws {
         try context.save()
         let roundtrip = try mapper.transform(entity: entity)
         precondition(roundtrip.info == wallet)
+        if wallet.ecosystem.isTon {
+            tags += [KeystoreTagV2.tonSecretKeyTagForMetaId(wallet.metaId), KeystoreTagV2.entropyTagForMetaId(wallet.metaId)]
+            observations.append(["fixture": fixture["id"]!, "metaId": wallet.metaId, "name": wallet.name,
+                "order": roundtrip.order, "isSelected": roundtrip.isSelected,
+                "tonPublicKey": wallet.ecosystem.tonPublicKey!.toHex(),
+                "tonAddress": wallet.ecosystem.tonAddress!.toString(bounceable: false),
+                "tonSerializedAddress": entity.tonAddress!.toHex(),
+                "tonContractVersion": wallet.ecosystem.tonContractVersion!.rawValue,
+                "tonPhrase": secret["tonPhrase"] as? String ?? secret["storedText"] as! String])
+            continue
+        }
         tags.append(KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId))
         if fixture["importKind"] as? String != "json" { tags.append(KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId)) }
         if mnemonicText != nil { tags.append(KeystoreTagV2.entropyTagForMetaId(wallet.metaId)) }
@@ -128,6 +143,16 @@ func writeHistoricalState(documents: URL) throws {
             negativeImports.append(["probe": name, "rejected": true, "keysUnchanged": true, "error": String(describing: error)])
         }
     }
+    var emptyTagFixture: [String: Any] = [:]
+    if inputs["profile"] as? String == "ton-typed-v1" {
+        // Compatibility control through the exact old helper. Normal TON import above does not call saveSeed.
+        let seed = try Data(hexStringSSF: (inputs["negative"] as! [String: Any])["emptyTagSeedHex"] as! String)
+        precondition(KeystoreTagV2.seedKeyTag(for: .ton, metaId: "public-probe", accountId: nil) == "")
+        try factory.saveSeed(seed, metaId: "public-probe", ecosystem: .ton)
+        tags.append("")
+        emptyTagFixture = ["origin": "explicit-old-helper-compatibility-probe", "publicCatalog": "GW-S1",
+            "normalTonImportWritesEmptyTag": false, "bytes": seed.count]
+    }
     try coordinator.remove(store)
     SettingsManager.shared.biometryEnabled = true
     let publicPin = inputs["publicPin"] as! String
@@ -146,7 +171,7 @@ func writeHistoricalState(documents: URL) throws {
                 precondition(attributes[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
                 entries.append(["tag": tag, "hex": bytes.toHex(), "accessible": attributes[kSecAttrAccessible as String]!, "accessGroup": attributes[kSecAttrAccessGroup as String] ?? ""])
             }
-            let result: [String: Any] = ["profile": inputs["profile"] ?? "mnemonic-roots-v1", "release": "4.0.4", "appRevision": "195b0230743fa3c5fb74fbf05f4e4ee38b2d0bcf", "wallets": observations, "keychain": entries, "negativeImports": negativeImports, "publicPin": publicPin, "biometryEnabled": SettingsManager.shared.biometryEnabled!, "bundleId": Bundle.main.bundleIdentifier!]
+            let result: [String: Any] = ["profile": inputs["profile"] ?? "mnemonic-roots-v1", "release": "4.0.4", "appRevision": "195b0230743fa3c5fb74fbf05f4e4ee38b2d0bcf", "wallets": observations, "keychain": entries, "negativeImports": negativeImports, "emptyTagFixture": emptyTagFixture, "publicPin": publicPin, "biometryEnabled": SettingsManager.shared.biometryEnabled!, "bundleId": Bundle.main.bundleIdentifier!]
             let data = try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
             try data.write(to: documents.appendingPathComponent("historical-state.json"), options: .atomic)
         } catch {

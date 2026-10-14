@@ -3,7 +3,7 @@ import unittest
 import hashlib
 import tempfile
 from pathlib import Path
-from profiles import BASE, CURVES, SEEDS, JSON_ONLY, CHAINS, CHAIN_IMPORTS, VARIANTS, make_wallets, require_snapshot, require_input_pins
+from profiles import BASE, CURVES, SEEDS, JSON_ONLY, CHAINS, CHAIN_IMPORTS, TON, VARIANTS, make_wallets, require_snapshot, require_input_pins
 
 class ProfileInventoryTests(unittest.TestCase):
     def catalog(self):
@@ -135,6 +135,35 @@ class ProfileInventoryTests(unittest.TestCase):
         wrong=copy.deepcopy(state);wrong['publicPin']='246810';invalid.append(wrong)
         for wrong in invalid:
             with self.subTest(wrong=wrong),self.assertRaises(ValueError):require_snapshot(wrong,CHAINS,golden)
+
+    def test_ton_inventory_preserves_every_exact_typed_phrase(self):
+        phrases=['one two','one  two','one two ',' one two','One two','one\ntwo','one  two ']
+        catalog=dict(wallets=[dict(id=v[0],secret={('tonPhrase' if i==0 else 'storedText'):phrases[i]}) for i,v in enumerate(VARIANTS[TON])])
+        before=copy.deepcopy(catalog);wallets=make_wallets(catalog,TON)
+        self.assertEqual(len(wallets),7)
+        self.assertTrue(all(w['importKind']=='ton' and w['ethereumDerivationPath'] is None for w in wallets))
+        self.assertEqual([w['secret'] for w in wallets],[w['secret'] for w in catalog['wallets']])
+        self.assertEqual(catalog,before)
+
+    def test_ton_gate_rejects_normalization_fabricated_roots_and_unproven_empty_tag_claims(self):
+        wallets=[];keys=[dict(tag='pincode',hex='313335373930'),dict(tag='',hex='00'*32)];golden=dict(values={})
+        for i,v in enumerate(VARIANTS[TON]):
+            name=v[0];phrase='public  typed phrase ';meta='meta'+str(i)
+            wallets.append(dict(fixture=name,metaId=meta,tonPublicKey='aa',tonAddress='address',tonContractVersion='v4R2',tonSerializedAddress='bb',tonPhrase=phrase))
+            prefix=name+'/ton-native/'+('exact' if i==0 else 'exact-split')
+            golden['values'][prefix+'/publicKey']='aa';golden['values'][prefix+'/v4r2-address']='address'
+            if i:golden['values'][name+'/export/sha256']=hashlib.sha256(phrase.encode()).hexdigest()
+            keys.extend([dict(tag=meta+'-entropy',hex=phrase.encode().hex()),dict(tag=meta+'-tonSecretKey',hex='cc')])
+        state=dict(profile=TON,wallets=wallets,keychain=keys,publicPin='135790',emptyTagFixture=dict(origin='explicit-old-helper-compatibility-probe',normalTonImportWritesEmptyTag=False,publicCatalog='GW-S1',bytes=32))
+        require_snapshot(state,TON,golden);invalid=[]
+        for field,value in [('tonPhrase','public typed phrase'),('tonPublicKey','ff'),('tonAddress','wrong'),('tonContractVersion','v5'),('substratePublicKey','aa')]:
+            wrong=copy.deepcopy(state);wrong['wallets'][1][field]=value;invalid.append(wrong)
+        wrong=copy.deepcopy(state);wrong['keychain'].pop(1);invalid.append(wrong)
+        wrong=copy.deepcopy(state);wrong['emptyTagFixture']['normalTonImportWritesEmptyTag']=True;invalid.append(wrong)
+        wrong=copy.deepcopy(state);wrong['emptyTagFixture']['origin']='normal import';invalid.append(wrong)
+        wrong=copy.deepcopy(state);wrong['wallets'].pop();invalid.append(wrong)
+        for wrong in invalid:
+            with self.subTest(wrong=wrong),self.assertRaises(ValueError):require_snapshot(wrong,TON,golden)
 
     def test_writer_input_and_original_encrypted_fixture_pins_reject_post_prepare_drift(self):
         with tempfile.TemporaryDirectory() as d:
