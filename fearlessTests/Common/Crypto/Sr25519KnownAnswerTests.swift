@@ -372,7 +372,11 @@ final class Sr25519KnownAnswerTests: XCTestCase {
             throw Sr25519KnownAnswers.Failure.unknownImport(wallet.importKind)
         }
         OperationQueue().addOperations([operation], waitUntilFinished: true)
-        return try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let model = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+        try AccountCreationHelper.selectMetaAccount(model, settings: settings,
+            importOperation: operation as? PersistenceBoundKeychainOperation)
+        return model
     }
 
     private func importKeystore(_ keystore: Sr25519KnownAnswers.Keystore, keychain: KeystoreProtocol) throws
@@ -388,7 +392,11 @@ final class Sr25519KnownAnswerTests: XCTestCase {
         let operation = MetaAccountOperationFactory(keystore: keychain)
             .newMetaAccountOperation(request: request, isBackuped: true)
         OperationQueue().addOperations([operation], waitUntilFinished: true)
-        return try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let model = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+        try AccountCreationHelper.selectMetaAccount(model, settings: settings,
+            importOperation: operation as? PersistenceBoundKeychainOperation)
+        return model
     }
 }
 
