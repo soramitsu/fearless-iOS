@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "verdict": "Accepted bounded IC-03 raw-seed historical-source/current-reader checkpoint; overall readiness remains open",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-seeds-candidate-v1.json",
+    "sha256": "774feff619f79cedb83dfd4551ae0af10b4f87bb649a00e114e61d14503ebc07"
+  },
+  "sourceCommit": "00af81ef0dff74b6104566b65026daf6d2ef659e",
+  "readerBuildCommit": "00af81ef0dff74b6104566b65026daf6d2ef659e",
+  "reviewedFiles": [
+    "fearlessTests/Common/Crypto/KeychainContinuityTests.swift",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/README.md",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/main.swift",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/prepare.py",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/profiles.py",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/test_profiles.py"
+  ],
+  "reviewEvidence": [
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-seeds-independent-rehash-v2.json",
+      "sha256": "85b26352930c48f4f4d63cec34b30a0c20824b6797cb35acdef0d39a7cc6e3bf"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-seeds-independent-provenance-v1.json",
+      "sha256": "efa0088080fa8d6850fab45f99348d528963dfd5174cc8a293ed3c1f60e9cd7d"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-seeds-independent-runner-tests-v1.log",
+      "sha256": "75ff54e727b57e4bd7b88956ed0c92c4b9a416e6f0976707e8fb54aa385ac0bd"
+    }
+  ],
+  "checks": {
+    "gitSourcePins": 4379,
+    "readOnlyDependencies": 77,
+    "evidencePins": 1178,
+    "nestedRuntimePins": 1911,
+    "historicalGitPins": 28,
+    "exactHistoricalFactoryMembers": 16,
+    "runnerGuardTestsPass": 8,
+    "runs": 2,
+    "nativePassPerRuntime": 6,
+    "nativeSkips": 0,
+    "walletsPerRuntime": 3,
+    "localSignaturesPerRuntime": 4,
+    "keychainRecordsPerRuntime": 9,
+    "preservedOldStoreAndSnapshot": true
+  },
+  "sourceReview": [
+    "Exact original MetaAccountImportSeedRequest and seed factory operation populate the old model and actual Keychain.",
+    "Current reader compares historical identities and accepted GW-S1/GW-S2 golden values, with no linked Ethereum account invented for the two substrate-only wallets.",
+    "Phrase reader rejects missing material; entropy remains absent and no backup proof is fabricated. Stored seed and decrypted JSON bytes match actual original tags.",
+    "Production signing verifies four offline signatures; wrong/original PIN checks retain their explicitly partial U6 scope.",
+    "Eight runner guards pass. No production application modifications.",
+    "Initial independent rehash referenced the intentionally advancing lane reader; preserved v1 diagnostic is superseded by v2 exact candidate-Git verification of that source pin. Immutable artifacts and all Git pins match."
+  ],
+  "findings": [],
+  "limits": [
+    "T2 source-writer subset, not historical IPA/application UI or signed/store qualification.",
+    "Fresh UserData v12 historical model only; public98daa733/privateed735976 legacy SubstrateData variants remain open.",
+    "IC-03 bounded GW-S1 sr25519/ed25519 root seed-only plus optional linked GW-S2 Ethereum private key. Custom seed paths, Substrate ECDSA seed import, JSON-only imports, per-chain records, other names/releases remain separate.",
+    "No mnemonic was inserted. Missing phrase API outcome is tested, but U7 actual recovery UI is not qualified by this checkpoint.",
+    "Original store preserved; production migration reads a copy. No arbitrary crash/rollback, main startup or T3/T4 claim.",
+    "U6 partial wrong/right PIN and enabled preference only; system biometry, lock-state, physical/distribution entitlements remain open.",
+    "Explicit simulator fixture entitlement is not App Store team/signing continuity.",
+    "Only four fixed offline message signatures; no transaction or public chain request."
+  ]
+}
