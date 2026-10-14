@@ -1,3 +1,5 @@
+// One source-bound historical replay fixture covers all six named invariants.
+// swiftlint:disable file_length
 import CoreData
 @testable import fearless
 import IrohaCrypto
@@ -54,7 +56,11 @@ final class KeychainContinuityTests: XCTestCase {
         XCTAssertEqual(snapshot.bundleId, Bundle.main.bundleIdentifier)
         let roots = ["GW-M1", "GW-M2"]
         let profile = snapshot.profile ?? "mnemonic-roots-v1"
-        if profile == "raw-seeds-v1" {
+        if profile == "json-only-v1" {
+            XCTAssertEqual(snapshot.wallets.map(\.fixture), ["GW-J1-sr25519", "GW-J1-ed25519", "GW-J1-ecdsa"])
+            XCTAssertEqual(snapshot.keychain.count, 4)
+            XCTAssertTrue(snapshot.wallets.allSatisfy { $0.mnemonic == nil && $0.ethereumAddress == nil })
+        } else if profile == "raw-seeds-v1" {
             XCTAssertEqual(snapshot.wallets.map(\.fixture), ["GW-S1-sr25519", "GW-S1-ed25519", "GW-S1-with-GW-S2"])
             XCTAssertEqual(snapshot.keychain.count, 9)
             XCTAssertTrue(snapshot.wallets.allSatisfy { $0.mnemonic == nil })
@@ -134,7 +140,8 @@ final class KeychainContinuityTests: XCTestCase {
     }
 
     func testU3ProductionSigningVerifiesEveryHistoricalAccount() throws {
-        let cohort = snapshot.profile == "raw-seeds-v1" ? "IC-03"
+        let cohort = snapshot.profile == "json-only-v1" ? "IC-04"
+            : snapshot.profile == "raw-seeds-v1" ? "IC-03"
             : snapshot.profile == "mnemonic-curves-paths-v1" ? "IC-02+GW-M5" : "IC-01"
         let message = Data("fearless-upgrade-matrix-v1|ios|\(cohort)".utf8)
         for wallet in try migratedWallets().map(\.info) {
@@ -182,21 +189,9 @@ final class KeychainContinuityTests: XCTestCase {
                 try assertPhraseAvailability(
                     reader: mnemonicReader, wallet: wallet, old: old, info: info, expectedPath: expectedPath
                 )
-                let seed = try seedReader.fetchSeed(
-                    metaId: wallet.metaId,
-                    accountId: nil,
-                    publicKey: info.account.publicKey,
-                    cryptoType: info.account.cryptoType,
-                    ethereumBased: ethereum
+                try assertSeedAvailability(
+                    reader: seedReader, wallet: wallet, info: info, ethereum: ethereum, expectedPath: expectedPath
                 )
-                let seedTag = ethereum ? fearless.KeystoreTagV2.ethereumSeedTagForMetaId(wallet.metaId)
-                    : fearless.KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId)
-                XCTAssertEqual(seed.seed, try oldSecret(seedTag))
-                if ethereum {
-                    XCTAssertNil(seed.derivationPath, "Ethereum export is the already-derived private key")
-                } else {
-                    XCTAssertEqual(seed.derivationPath ?? "", expectedPath)
-                }
                 let address = try info.account.accountId.toAddress(using: ethereum ? .sfEthereum : .sfSubstrate(0))
                 let json = try KeystoreExportWrapper(keystore: keychain).export(
                     chainAccount: info.account,
@@ -256,6 +251,41 @@ final class KeychainContinuityTests: XCTestCase {
 }
 
 private extension KeychainContinuityTests {
+    func assertSeedAvailability(
+        reader: VerifiedSeedExportReader,
+        wallet: MetaAccountModel,
+        info: ChainAccountInfo,
+        ethereum: Bool,
+        expectedPath: String
+    ) throws {
+        let seedTag = ethereum ? fearless.KeystoreTagV2.ethereumSeedTagForMetaId(wallet.metaId)
+            : fearless.KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId)
+        if snapshot.profile == "json-only-v1" {
+            XCTAssertNil(try keychain.loadIfKeyExists(seedTag), "Historical JSON import stored no raw seed")
+            if info.account.cryptoType == .sr25519 {
+                XCTAssertThrowsError(try reader.fetchSeed(
+                    metaId: wallet.metaId, accountId: nil, publicKey: info.account.publicKey,
+                    cryptoType: info.account.cryptoType, ethereumBased: ethereum
+                )) { error in
+                    XCTAssertEqual(error as? VerifiedSeedExportError, .missingSeed)
+                }
+                return
+            }
+        }
+        let seed = try reader.fetchSeed(
+            metaId: wallet.metaId, accountId: nil, publicKey: info.account.publicKey,
+            cryptoType: info.account.cryptoType, ethereumBased: ethereum
+        )
+        let expectedTag = snapshot.profile == "json-only-v1"
+            ? fearless.KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId) : seedTag
+        XCTAssertEqual(seed.seed, try oldSecret(expectedTag))
+        if ethereum || snapshot.profile == "json-only-v1" {
+            XCTAssertNil(seed.derivationPath, "Export is the already-derived private key")
+        } else {
+            XCTAssertEqual(seed.derivationPath ?? "", expectedPath)
+        }
+    }
+
     func assertPhraseAvailability(
         reader: VerifiedMnemonicExportReader,
         wallet: MetaAccountModel,
@@ -398,3 +428,5 @@ private extension KeychainContinuityTests {
         func cancelAuthentication() {}
     }
 }
+
+// swiftlint:enable file_length

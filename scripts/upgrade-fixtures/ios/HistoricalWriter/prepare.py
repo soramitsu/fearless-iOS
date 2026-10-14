@@ -6,7 +6,7 @@ lets these live in one standalone app module. ChainModel.Id's String alias is
 supplied without the unrelated registry. No storage or crypto body is rewritten.
 """
 import argparse, hashlib, json, pathlib, subprocess
-from profiles import BASE, VARIANTS, make_wallets
+from profiles import BASE, JSON_ONLY, VARIANTS, make_wallets
 if not __debug__: raise RuntimeError('Run without Python optimization; source/evidence assertions are mandatory')
 APP='195b0230743fa3c5fb74fbf05f4e4ee38b2d0bcf'
 SSF='53e0a4bbea854ab32e97392365c3e523b9a0dc66'
@@ -30,13 +30,13 @@ def main():
         clean='\n'.join(line for line in text.split('\n') if line not in ['import RobinHood','import SoraKeystore','import SSFAccountManagmentStorage'])
         target=out/name;target.write_text(clean);generated.append(dict(path=str(target),sha256=sha(target.read_bytes())))
     old=read(a.app_repo,APP,'fearless/Common/Operation/MetaAccountOperationFactory.swift')
-    decls=['private struct AccountQuery','private struct TonAccountQuery','private enum SeedSource','func createKeypairFactory','func getJunctionResult','func deriveSeed','private func generateKeypair','private func getQuery','private func getTonQuery','func saveSecretKey','func saveEntropy','func saveDerivationPath','func saveSeed','func createMetaAccount','func newMetaAccountOperation(\n        request: MetaAccountImportMnemonicRequest','func newMetaAccountOperation(\n        request: MetaAccountImportSeedRequest']
+    decls=['private struct AccountQuery','private struct TonAccountQuery','private enum SeedSource','func createKeypairFactory','func getJunctionResult','func deriveSeed','private func generateKeypair','private func getQuery','private func getTonQuery','func saveSecretKey','func saveEntropy','func saveDerivationPath','func saveSeed','func createMetaAccount','func newMetaAccountOperation(\n        request: MetaAccountImportMnemonicRequest','func newMetaAccountOperation(\n        request: MetaAccountImportSeedRequest','func newMetaAccountOperation(\n        request: MetaAccountImportKeystoreRequest']
     bodies=[member(old[old.index('final class MetaAccountOperationFactory'):],d) for d in decls]
     emit('HistoricalAccountFactory.swift','import Foundation\nimport IrohaCrypto\nimport SSFUtils\nimport SSFModels\nimport SSFCrypto\nimport TonSwift\nfinal class HistoricalAccountFactory {\nprivate let keystore: KeystoreProtocol\ninit(keystore: KeystoreProtocol) { self.keystore=keystore }\n'+'\n\n'.join(bodies)+'\n}\n')
     memberpins=[dict(declaration=d,sha256=sha(b.encode())) for d,b in zip(decls,bodies)]
     for name,path in [('AccountOperationFactoryError.swift','fearless/Common/Operation/AccountOperationFactoryError.swift'),('KeystoreTag.swift','fearless/Common/Model/KeystoreTag.swift'),('DerivationPathConstants.swift','fearless/Common/Helpers/DerivationPathConstants.swift'),('ManagedMetaAccountMapper.swift','fearless/Common/Storage/EntityToModel/ManagedMetaAccountMapper.swift'),('ManagedMetaAccountModel.swift','fearless/Common/Model/ChainRegistry/ManagedMetaAccountModel.swift')]:
         emit(name,read(a.app_repo,APP,path))
-    request=read(a.app_repo,APP,'fearless/Modules/AccountImport/Model/AccountImportRequest.swift');emit('Request.swift','import IrohaCrypto\nimport SSFModels\n'+member(request,'struct MetaAccountImportMnemonicRequest')+'\n'+member(request,'struct MetaAccountImportSeedRequest'))
+    request=read(a.app_repo,APP,'fearless/Modules/AccountImport/Model/AccountImportRequest.swift');emit('Request.swift','import IrohaCrypto\nimport SSFModels\n'+member(request,'struct MetaAccountImportMnemonicRequest')+'\n'+member(request,'struct MetaAccountImportSeedRequest')+'\n'+member(request,'struct MetaAccountImportKeystoreRequest'))
     root='Sources/SSFModels/SSFModels/'
     model=read(a.shared_repo,SSF,root+'MetaAccountModel.swift');emit('MetaAccountModel.swift','import Foundation\nimport SSFModels\npublic typealias MetaAccountId = String\n'+member(model,'public struct MetaAccountModel:'))
     for name in ['SubstrateAlias.swift','WalletEcosystem.swift','TonContractVersion.swift','Currency.swift','Ecosystem.swift','AssetVisibility.swift','ChainAccountModel.swift']:
@@ -58,7 +58,15 @@ def main():
     modelpath='Sources/SSFAccountManagmentStorage/Resources/UserDataModel.xcdatamodeld/MultiassetUserDataModel_v12.xcdatamodel/contents'
     read(a.shared_repo,SSF,modelpath)
     oracle=pathlib.Path(a.oracle).resolve();inputs=json.loads((oracle/'inputs.json').read_text());wallets=make_wallets(inputs,a.profile)
-    (out/'inputs.json').write_text(json.dumps(dict(wallets=wallets,publicPin='246810',profile=a.profile),indent=2)+'\n')
-    (out/'source-pins.json').write_text(json.dumps(dict(appRevision=APP,sharedRevision=SSF,keystoreRevision=KEYSTORE,source=pins,generated=generated,members=memberpins,oracle=str(oracle),inputSha256=sha((out/'inputs.json').read_bytes()),limits=['T2 source-writer subset; not the historical application binary','Exact historical import, mapper and Keychain implementations; unrelated imports removed','ChainModel.Id String alias supplied without network registry','No RC secret derivation used by writer']),indent=2)+'\n')
+    fixturepins=[];negative={}
+    if a.profile == JSON_ONLY:
+        for wallet in wallets:
+            path=oracle/'public-fixtures'/f"GW-J1-{wallet['cryptoType']}.json"
+            raw=path.read_bytes();wallet['secret']['keystoreJson']=raw.decode('utf8')
+            fixturepins.append(dict(path=str(path),sha256=sha(raw),bytes=len(raw)))
+        path=oracle/'public-ethereum-v3-input.json';raw=path.read_bytes()
+        negative['ethereumV3']=raw.decode('utf8');fixturepins.append(dict(path=str(path),sha256=sha(raw),bytes=len(raw)))
+    (out/'inputs.json').write_text(json.dumps(dict(wallets=wallets,publicPin='246810',profile=a.profile,negative=negative),indent=2)+'\n')
+    (out/'source-pins.json').write_text(json.dumps(dict(appRevision=APP,sharedRevision=SSF,keystoreRevision=KEYSTORE,source=pins,generated=generated,members=memberpins,publicFixturePins=fixturepins,oracle=str(oracle),inputSha256=sha((out/'inputs.json').read_bytes()),limits=['T2 source-writer subset; not the historical application binary','Exact historical import, mapper and Keychain implementations; unrelated imports removed','ChainModel.Id String alias supplied without network registry','No RC secret derivation used by writer']),indent=2)+'\n')
     print(json.dumps(dict(output=str(out),source=len(pins),members=len(memberpins))))
 if __name__=='__main__': main()

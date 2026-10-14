@@ -41,3 +41,11 @@ This profile adds bounded IC-02 and soft-junction coverage. It does not exercise
 `--profile raw-seeds-v1` selects GW-S1 sr25519 and ed25519 without Ethereum, plus a third wallet combining the exact GW-S1 seed with GW-S2's separate Ethereum private key at the empty derivation path. The actual historical `MetaAccountImportSeedRequest` implementation writes three wallets and nine Keychain records. No entropy or phrase is inserted. Expected public identities come from the accepted historical golden catalog.
 
 The reader requires the absent Ethereum accounts to remain absent, verifies four offline signatures, and compares exact seed and decrypted JSON exports. It also requires phrase export to return the actual missing-phrase error, refuses an empty backup proof, and checks that no entropy tag was created. This is bounded IC-03 coverage, not JSON-only import, application recovery UI, every seed/path variant or full U6.
+
+## Encrypted JSON-only profile
+
+`--profile json-only-v1` imports the three exact retained GW-J1 encrypted sr25519, ed25519 and ECDSA JSON files produced by the accepted historical oracle. `prepare.py` pins their original bytes and embeds their exact UTF-8 content in inputs; `build.py` rejects input or original-file drift. The historical `MetaAccountImportKeystoreRequest` implementation creates three wallets with only three secret keys, plus the historical PIN: four real Keychain records. No phrase or raw-seed tag is inserted.
+
+Actual old imports reject the wrong and NFD-normalized public passwords, and reject the retained Ethereum V3 file as a linked import. The writer checks the whole application-accessible Keychain key inventory before and after each failed operation. These negative results are required by the runner; Ethereum V3 is not counted as a successfully imported historical wallet.
+
+The current reader verifies three offline signatures and exact decrypted JSON exports. Phrase export must remain unavailable for all three. sr25519 raw-seed export must report missingSeed; ed25519/ECDSA may export the verified stored secret as the already-derived seed, without inventing a raw-seed tag. This is bounded IC-04 secret-only continuity, not application recovery UI, every JSON format or full U6.

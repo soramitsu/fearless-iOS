@@ -51,7 +51,12 @@ func writeHistoricalState(documents: URL) throws {
         let ethereumPath = fixture["ethereumDerivationPath"] as? String
         let crypto = CryptoType(rawValue: fixture["cryptoType"] as? String ?? "sr25519")!
         let operation: BaseOperation<MetaAccountModel>
-        if fixture["importKind"] as? String == "seed" {
+        if fixture["importKind"] as? String == "json" {
+            let request = MetaAccountImportKeystoreRequest(substrateKeystore: secret["keystoreJson"] as! String,
+                ethereumKeystore: nil, substratePassword: secret["password"] as! String,
+                ethereumPassword: nil, username: "Historical " + (fixture["id"] as! String), cryptoType: crypto)
+            operation = factory.newMetaAccountOperation(request: request, isBackedUp: false)
+        } else if fixture["importKind"] as? String == "seed" {
             let request = MetaAccountImportSeedRequest(substrateSeed: secret["seedHex"] as! String,
                 ethereumSeed: secret["ethereumPrivateKeyHex"] as? String,
                 username: "Historical " + (fixture["id"] as! String), substrateDerivationPath: substratePath,
@@ -72,7 +77,8 @@ func writeHistoricalState(documents: URL) throws {
         try context.save()
         let roundtrip = try mapper.transform(entity: entity)
         precondition(roundtrip.info == wallet)
-        tags += [KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId), KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId)]
+        tags.append(KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId))
+        if fixture["importKind"] as? String != "json" { tags.append(KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId)) }
         if mnemonicText != nil { tags.append(KeystoreTagV2.entropyTagForMetaId(wallet.metaId)) }
         if wallet.ecosystem.ethereumPublicKey != nil {
             tags += [KeystoreTagV2.ethereumSecretKeyTagForMetaId(wallet.metaId), KeystoreTagV2.ethereumSeedTagForMetaId(wallet.metaId)]
@@ -94,6 +100,25 @@ func writeHistoricalState(documents: URL) throws {
         if let value = mnemonicText { observation["mnemonic"] = value }
         observations.append(observation)
     }
+    var negativeImports: [[String: Any]] = []
+    if inputs["profile"] as? String == "json-only-v1" {
+        let secret = fixtures[0]["secret"] as! [String: Any]
+        let password = secret["password"] as! String
+        let v3 = (inputs["negative"] as! [String: Any])["ethereumV3"] as! String
+        for (name, attemptPassword, ethereumJson) in [("wrong-password", password + "-wrong", nil as String?),
+                ("NFD-password", password.decomposedStringWithCanonicalMapping, nil), ("ethereum-v3", password, v3)] {
+            let before = try historicalSecrets()
+            let request = MetaAccountImportKeystoreRequest(substrateKeystore: secret["keystoreJson"] as! String,
+                ethereumKeystore: ethereumJson, substratePassword: attemptPassword,
+                ethereumPassword: password, username: "Rejected fixture", cryptoType: .sr25519)
+            let operation = factory.newMetaAccountOperation(request: request, isBackedUp: false)
+            operation.start()
+            guard case let .failure(error) = operation.result! else { fatalError("Historical negative import accepted") }
+            let after = try historicalSecrets()
+            precondition(after == before, "Rejected historical import mutated Keychain")
+            negativeImports.append(["probe": name, "rejected": true, "keysUnchanged": true, "error": String(describing: error)])
+        }
+    }
     try coordinator.remove(store)
     SettingsManager.shared.biometryEnabled = true
     let publicPin = inputs["publicPin"] as! String
@@ -112,11 +137,28 @@ func writeHistoricalState(documents: URL) throws {
                 precondition(attributes[kSecAttrAccessible as String] as? String == kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String)
                 entries.append(["tag": tag, "hex": bytes.toHex(), "accessible": attributes[kSecAttrAccessible as String]!, "accessGroup": attributes[kSecAttrAccessGroup as String] ?? ""])
             }
-            let result: [String: Any] = ["profile": inputs["profile"] ?? "mnemonic-roots-v1", "release": "4.0.4", "appRevision": "195b0230743fa3c5fb74fbf05f4e4ee38b2d0bcf", "wallets": observations, "keychain": entries, "publicPin": publicPin, "biometryEnabled": SettingsManager.shared.biometryEnabled!, "bundleId": Bundle.main.bundleIdentifier!]
+            let result: [String: Any] = ["profile": inputs["profile"] ?? "mnemonic-roots-v1", "release": "4.0.4", "appRevision": "195b0230743fa3c5fb74fbf05f4e4ee38b2d0bcf", "wallets": observations, "keychain": entries, "negativeImports": negativeImports, "publicPin": publicPin, "biometryEnabled": SettingsManager.shared.biometryEnabled!, "bundleId": Bundle.main.bundleIdentifier!]
             let data = try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
             try data.write(to: documents.appendingPathComponent("historical-state.json"), options: .atomic)
         } catch {
             try! String(describing: error).write(to: documents.appendingPathComponent("writer-error.txt"), atomically: true, encoding: .utf8)
         }
     }
+}
+
+// Whole application-accessible SecItem key inventory, not only the expected fixture tags.
+func historicalSecrets() throws -> [String: String] {
+    let query: [String: Any] = [kSecClass as String: kSecClassKey, kSecReturnAttributes as String: true,
+        kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitAll]
+    var result: CFTypeRef?
+    let status = SecItemCopyMatching(query as CFDictionary, &result)
+    if status == errSecItemNotFound { return [:] }
+    guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+    var inventory: [String: String] = [:]
+    for record in result as! [[String: Any]] {
+        let tag = (record[kSecAttrApplicationTag as String] as! Data).base64EncodedString()
+        precondition(inventory[tag] == nil)
+        inventory[tag] = (record[kSecValueData as String] as! Data).base64EncodedString()
+    }
+    return inventory
 }

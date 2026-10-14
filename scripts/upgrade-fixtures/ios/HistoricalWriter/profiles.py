@@ -1,9 +1,12 @@
 """Explicit public fixture inventories. No expected secrets or RC derivation lives here."""
 import copy
+import hashlib
+from pathlib import Path
 
 BASE = 'mnemonic-roots-v1'
 CURVES = 'mnemonic-curves-paths-v1'
 SEEDS = 'raw-seeds-v1'
+JSON_ONLY = 'json-only-v1'
 ETHEREUM_ROOT = '//44//60//0/0/0'
 VARIANTS = {
     BASE: [
@@ -26,6 +29,11 @@ VARIANTS[SEEDS] = [
     ('GW-S1-with-GW-S2', 'GW-S1', 'sr25519', '', '', 'GW-S1/sr25519/seed/publicKey', 'GW-S2/ethereum-private-key/address'),
 ]
 
+VARIANTS[JSON_ONLY] = [
+    ('GW-J1-' + curve, 'GW-J1', curve, '', None, 'GW-J1/json-decrypt/' + curve + '/publicKey', None)
+    for curve in ['sr25519', 'ed25519', 'ecdsa']
+]
+
 def make_wallets(catalog, profile):
     by_id = {w['id']: w for w in catalog['wallets']}
     wallets = []
@@ -37,7 +45,7 @@ def make_wallets(catalog, profile):
             raise ValueError('Soft-junction public catalog drift')
         if profile == SEEDS and address_check:
             secret['ethereumPrivateKeyHex'] = by_id['GW-S2']['secret']['privateKeyHex']
-        wallets.append(dict(id=variant, catalogId=source, secret=secret, importKind='seed' if profile == SEEDS else 'mnemonic', cryptoType=curve,
+        wallets.append(dict(id=variant, catalogId=source, secret=secret, importKind='json' if profile == JSON_ONLY else 'seed' if profile == SEEDS else 'mnemonic', cryptoType=curve,
                             substrateDerivationPath=path, ethereumDerivationPath=ethereum_path))
     return wallets
 
@@ -45,16 +53,16 @@ def require_snapshot(state, profile, golden):
     variants = VARIANTS[profile]
     if state.get('profile', BASE) != profile or [w['fixture'] for w in state['wallets']] != [v[0] for v in variants]:
         raise ValueError('Historical inventory does not match the required profile')
-    expected_keys = 1 + sum((2 + (2 if v[4] is not None else 0)) if profile == SEEDS else 6 + bool(v[3]) for v in variants)
+    expected_keys = 4 if profile == JSON_ONLY else 1 + sum((2 + (2 if v[4] is not None else 0)) if profile == SEEDS else 6 + bool(v[3]) for v in variants)
     if len(state['keychain']) != expected_keys or len({k['tag'] for k in state['keychain']}) != expected_keys:
         raise ValueError('Historical secret inventory missing or duplicated')
     clean = lambda value: value.lower().removeprefix('0x')
     for wallet, (_, _, curve, path, eth_path, key_check, address_check) in zip(state['wallets'], variants):
-        if wallet.get('cryptoType', 0) != {'sr25519':0,'ed25519':1,'ecdsa':2}[curve] or wallet.get('substrateDerivationPath', '') != path or wallet.get('ethereumDerivationPath', None if profile == SEEDS else ETHEREUM_ROOT) != eth_path:
+        if wallet.get('cryptoType', 0) != {'sr25519':0,'ed25519':1,'ecdsa':2}[curve] or wallet.get('substrateDerivationPath', '') != path or wallet.get('ethereumDerivationPath', None if profile in (SEEDS, JSON_ONLY) else ETHEREUM_ROOT) != eth_path:
             raise ValueError('Historical curve/path differs from the required inventory')
         if key_check and clean(wallet['substratePublicKey']) != clean(golden['values'][key_check]):
             raise ValueError('Historical public key differs from accepted old oracle')
-        if profile == SEEDS and wallet.get('mnemonic') is not None:
+        if profile in (SEEDS, JSON_ONLY) and wallet.get('mnemonic') is not None:
             raise ValueError('Seed-only historical fixture unexpectedly contains a mnemonic')
         if address_check is None:
             if wallet.get('ethereumAddress') is not None or wallet.get('ethereumPublicKey') is not None:
@@ -75,3 +83,17 @@ def require_snapshot(state, profile, golden):
                 for prefix in ['0', '42']:
                     if wallet['substrateAddresses'][prefix] != golden['values']['GW-S1/sr25519/seed/ss58-' + prefix]:
                         raise ValueError('Historical raw-seed address differs from accepted old oracle')
+
+    if profile == JSON_ONLY:
+        probes = state.get('negativeImports', [])
+        expected = ['wrong-password', 'NFD-password', 'ethereum-v3']
+        if [p.get('probe') for p in probes] != expected or any(p.get('rejected') is not True or p.get('keysUnchanged') is not True for p in probes):
+            raise ValueError('Historical JSON rejection evidence missing or mutated secrets')
+
+def require_input_pins(run, manifest):
+    if hashlib.sha256((Path(run) / 'inputs.json').read_bytes()).hexdigest() != manifest['inputSha256']:
+        raise ValueError('Historical writer input drift')
+    for pin in manifest.get('publicFixturePins', []):
+        raw = Path(pin['path']).read_bytes()
+        if len(raw) != pin['bytes'] or hashlib.sha256(raw).hexdigest() != pin['sha256']:
+            raise ValueError('Historical encrypted fixture drift')

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Compile a prepared, pinned old writer with isolated old oracle libraries."""
 import argparse,hashlib,json,pathlib,plistlib,shutil,subprocess
+from profiles import require_input_pins
 if not __debug__: raise RuntimeError('Run without Python optimization; source/evidence assertions are mandatory')
 p=argparse.ArgumentParser();p.add_argument('--run-dir',required=True);a=p.parse_args();r=pathlib.Path(a.run_dir).resolve();j=json.loads((r/'source-pins.json').read_text());oracle=pathlib.Path(j['oracle']);settings=json.loads((oracle/'swift-build-settings.json').read_text());base=settings['base'];build=pathlib.Path(settings['buildDirectory']);tool=pathlib.Path(__file__).parent
+require_input_pins(r,j)
 for pin in j['source']+j['generated']:assert hashlib.sha256(pathlib.Path(pin.get('output',pin.get('path'))).read_bytes()).hexdigest()==pin['sha256'],pin
 runtime=json.loads((oracle/'runtime-pins.json').read_text())
 assert runtime['compiled'],'Missing historical compiled provenance'
