@@ -1,0 +1,120 @@
+{
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-ton-exact-export-candidate-v1.json",
+    "sha256": "f762d2782b06628e98d0dca2be5921f5806de571136acef17cfa9898b4bcab93"
+  },
+  "sourceCommit": "31795b64cddefb179ee76c5b253f639a0398f452",
+  "counts": {
+    "dependencies": 77,
+    "evidence": 8021,
+    "gitSource": 4388,
+    "nestedPins": 984
+  },
+  "mismatches": [],
+  "changedFiles": [
+    "fearless.xcodeproj/project.pbxproj",
+    "fearless/Modules/Export/ExportGenericView/ExactMnemonicExportView.swift",
+    "fearless/Modules/Export/ExportGenericView/ExportGenericViewController.swift",
+    "fearless/Modules/Export/ExportGenericView/ExportGenericViewModel.swift",
+    "fearless/Modules/Export/ExportGenericView/ExportGenericViewModelBinder.swift",
+    "fearless/Modules/Export/ExportMnemonic/ExportMnemonicPresenter.swift",
+    "fearless/en.lproj/Localizable.strings",
+    "fearless/id.lproj/Localizable.strings",
+    "fearless/ja.lproj/Localizable.strings",
+    "fearless/pt-PT.lproj/Localizable.strings",
+    "fearless/pt.lproj/Localizable.strings",
+    "fearless/ru.lproj/Localizable.strings",
+    "fearless/tr.lproj/Localizable.strings",
+    "fearless/vi.lproj/Localizable.strings",
+    "fearless/zh-Hans.lproj/Localizable.strings",
+    "fearlessTests/Modules/ExportMnemonic/ExportMnemonicTests.swift",
+    "scripts/upgrade-fixtures/ios/TonExactExport/README.md",
+    "scripts/upgrade-fixtures/ios/TonExactExport/inventory.json",
+    "scripts/upgrade-fixtures/ios/TonExactExport/run.py"
+  ],
+  "compiledDiff": [
+    "scripts/upgrade-fixtures/ios/TonExactExport/README.md",
+    "scripts/upgrade-fixtures/ios/TonExactExport/inventory.json"
+  ],
+  "readerFiles": 948,
+  "rawRuns": [
+    {
+      "name": "final-18-v3",
+      "passed": 101,
+      "os": "18.1",
+      "expiry": {
+        "actualStringPresent": false,
+        "actualStringSha256": "",
+        "copiedChangeCount": 113,
+        "elapsedSeconds": 61.10403108596802,
+        "finalChangeCount": 114,
+        "hasStringsAfterDataRead": false,
+        "hasStringsBeforeDataRead": false,
+        "originalPublicPhraseStillReadable": false
+      }
+    },
+    {
+      "name": "final-26-v1",
+      "passed": 101,
+      "os": "26.5",
+      "expiry": {
+        "actualStringPresent": false,
+        "actualStringSha256": "",
+        "copiedChangeCount": 61,
+        "elapsedSeconds": 61.0392370223999,
+        "finalChangeCount": 62,
+        "hasStringsAfterDataRead": false,
+        "hasStringsBeforeDataRead": false,
+        "originalPublicPhraseStillReadable": false
+      }
+    },
+    {
+      "name": "final-27-v1",
+      "passed": 101,
+      "os": "27.0",
+      "expiry": {
+        "actualStringPresent": false,
+        "actualStringSha256": "",
+        "copiedChangeCount": 56,
+        "elapsedSeconds": 61.02879297733307,
+        "finalChangeCount": 57,
+        "hasStringsAfterDataRead": false,
+        "hasStringsBeforeDataRead": false,
+        "originalPublicPhraseStillReadable": false
+      }
+    }
+  ],
+  "guardsExit": 0,
+  "sourceReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-ton-exact-export-independent-source-review-v1.json",
+    "sha256": "36b214958dbc91bc2e7f2d401feb00dc30ffeb7fd8ed30b06605532d361acd92",
+    "successorReview": "All production/project/localization bytes unchanged from reviewed20c0f5a1f; reviewed subsequent exact five historical vectors, SSF decoder correction, retained61-second assertion/actual-content diagnostics and source-bound runner."
+  },
+  "decision": "accepted for bounded exact irregular TON export/copy correction; full recovery and release qualification remain open",
+  "baseline": {
+    "actualFailedMethods": 1,
+    "actualPassedMethods": 1,
+    "failedAssertions": [
+      "significant whitespace cannot be conveyed in numbered word tiles",
+      "exact copy control missing"
+    ]
+  },
+  "visualReview": [
+    "final-27-v1/captures/export/copy-ru-UICTContentSizeCategoryAccessibilityXXXL.png",
+    "final-18-v3/captures/export/exact-ru-UICTContentSizeCategoryAccessibilityXXXL-ton-export-spacing-warning.png"
+  ],
+  "limits": [
+    "Prior hasStrings-only expiry failure is unexplained; later actual-content passes are observed results, not proof of cause or a production expiry fix.",
+    "Word confirmation for irregular forms, detached-child callbacks, already-issued import persistence/navigation and wider validator provenance remain separate open work.",
+    "Exact UILabel text wraps characters and does not visually distinguish every whitespace byte; exact Copy provides byte preservation.",
+    "No full all-locale/effects/border-contrast acceptance is inferred for the new accessory control from these focused copy/layout captures.",
+    "In-process UIKit and in-memory key reimport; no full fresh system-Keychain/restart, cross-device localOnly, physical, signed/store, complete G5 cell or release qualification."
+  ],
+  "independentHarnessDiagnostic": "First rehash attempt assumed an old source-equivalence JSON field and failed; corrected field access, immutable candidate unchanged.",
+  "integration": {
+    "commitBeforeReview": "c266ccd71a9e6cd8d23c32e800ec0c09460d3043",
+    "sourcePins": 4388,
+    "mismatches": [],
+    "nonDocumentationDiff": []
+  }
+}
