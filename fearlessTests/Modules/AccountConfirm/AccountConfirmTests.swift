@@ -827,7 +827,9 @@ final class AccountConfirmPresentationTests: XCTestCase {
                     for label in descendants(action).compactMap({ $0 as? UILabel }).filter({ isVisible($0) }) {
                         XCTAssertEqual(label.font, expected)
                     }
-                    if category == .large { XCTAssertEqual(action.bounds.height, 52, accuracy: 0.5) }
+                    if category == .large {
+                        XCTAssertEqual(action.bounds.height, action === next ? 52 : UIConstants.actionHeight, accuracy: 0.5)
+                    }
                 }
             }
         }
@@ -906,7 +908,9 @@ final class AccountConfirmPresentationTests: XCTestCase {
                         for label in descendants(action).compactMap({ $0 as? UILabel }).filter({ isVisible($0) }) {
                             XCTAssertEqual(label.font, expected)
                         }
-                        if category == .large { XCTAssertEqual(action.bounds.height, 52, accuracy: 0.5) }
+                        if category == .large {
+                        XCTAssertEqual(action.bounds.height, action === next ? 52 : UIConstants.actionHeight, accuracy: 0.5)
+                    }
                     }
                 }
                 if creating {
