@@ -201,7 +201,10 @@ func importHistoricalChildren(_ imports: [[String: Any]], wallet: MetaAccountMod
         }
         operation.start()
         updated = try operation.result!.get()
-        try mapper.populate(entity: entity, from: ManagedMetaAccountModel(info: updated, isSelected: true), using: context)
+        // Match old SelectedWalletSettings.performSave: retain the existing managed row's order.
+        let previous = try mapper.transform(entity: entity)
+        try mapper.populate(entity: entity, from: ManagedMetaAccountModel(
+            info: updated, isSelected: true, order: previous.order), using: context)
         try context.save()
         let roundtrip = try mapper.transform(entity: entity)
         precondition(roundtrip.info == updated)
