@@ -337,7 +337,15 @@ final class ChainAssetListTests: XCTestCase {
                         )
                         if closeControls.contains(where: { $0 === control }) {
                             let hit = try XCTUnwrap(window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil))
-                            XCTAssertTrue(hit === control || hit.isDescendant(of: control))
+                            let hitDetails = XCTAttachment(string:
+                                "probe=\(type(of: control)); hit=\(type(of: hit)); hitFrame=\(hit.convert(hit.bounds, to: window))"
+                            )
+                            hitDetails.name = "token-group-close-hit-\(action)-\(localeId)-\(category.rawValue)"
+                            hitDetails.lifetime = .keepAlways
+                            add(hitDetails)
+                            XCTAssertTrue(closeControls.contains {
+                                hit === $0 || hit.isDescendant(of: $0)
+                            }, "The center must resolve to the native leading close control")
                         }
                     }
                     let options = try XCTUnwrap(router.fundingOptions.last)
