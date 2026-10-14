@@ -1,6 +1,6 @@
 import copy
 import unittest
-from profiles import BASE, CURVES, VARIANTS, make_wallets, require_snapshot
+from profiles import BASE, CURVES, SEEDS, VARIANTS, make_wallets, require_snapshot
 
 class ProfileInventoryTests(unittest.TestCase):
     def catalog(self):
@@ -45,5 +45,37 @@ class ProfileInventoryTests(unittest.TestCase):
         wrong=copy.deepcopy(valid);wrong['wallets'][-1]['substrateAddresses']['42']='other';invalid.append(wrong)
         for state in invalid:
             with self.subTest(state=state),self.assertRaises(ValueError):require_snapshot(state,CURVES,golden)
+
+    def test_seed_inventory_preserves_exact_catalog_seed_without_inventing_mnemonic_or_ethereum(self):
+        catalog=dict(wallets=[dict(id='GW-S1',secret=dict(seedHex='0x1234')),dict(id='GW-S2',secret=dict(privateKeyHex='0xabcd'))])
+        original=copy.deepcopy(catalog)
+        wallets=make_wallets(catalog,SEEDS)
+        self.assertEqual([w['cryptoType'] for w in wallets],['sr25519','ed25519','sr25519'])
+        self.assertTrue(all(w['importKind']=='seed' and w['secret']['seedHex']=='0x1234' and 'mnemonic' not in w['secret'] for w in wallets))
+        self.assertNotIn('ethereumPrivateKeyHex',wallets[0]['secret'])
+        self.assertIsNone(wallets[1]['ethereumDerivationPath'])
+        self.assertEqual(wallets[2]['ethereumDerivationPath'],'')
+        self.assertEqual(wallets[2]['secret']['ethereumPrivateKeyHex'],'0xabcd')
+        self.assertEqual(catalog,original)
+
+    def test_seed_gate_rejects_fabricated_phrase_or_optional_account_and_retains_golden_checks(self):
+        golden=dict(values={});wallets=[]
+        for name,_,curve,path,eth,key,addr in VARIANTS[SEEDS]:
+            golden['values'][key]='aa'
+            w=dict(fixture=name,cryptoType={'sr25519':0,'ed25519':1}[curve],substrateDerivationPath=path,substratePublicKey='aa',substrateAddresses={'0':'s0','42':'s42'})
+            if addr:
+                golden['values'][addr]='bb';w.update(ethereumAddress='bb',ethereumPublicKey='cc',ethereumDerivationPath=eth)
+            wallets.append(w)
+        golden['values']['GW-S1/sr25519/seed/ss58-0']='s0'
+        golden['values']['GW-S1/sr25519/seed/ss58-42']='s42'
+        valid=dict(profile=SEEDS,wallets=wallets,keychain=[dict(tag=str(i)) for i in range(9)])
+        require_snapshot(valid,SEEDS,golden)
+        for field,value in [('mnemonic','fabricated'),('ethereumAddress','bb'),('ethereumPublicKey','cc'),('substratePublicKey','ff')]:
+            wrong=copy.deepcopy(valid);wrong['wallets'][0][field]=value
+            with self.subTest(field=field),self.assertRaises(ValueError):require_snapshot(wrong,SEEDS,golden)
+        wrong=copy.deepcopy(valid);wrong['wallets'][0]['substrateAddresses']['42']='wrong'
+        with self.assertRaises(ValueError):require_snapshot(wrong,SEEDS,golden)
+        wrong=copy.deepcopy(valid);wrong['keychain'].pop()
+        with self.assertRaises(ValueError):require_snapshot(wrong,SEEDS,golden)
 
 if __name__=='__main__':unittest.main()

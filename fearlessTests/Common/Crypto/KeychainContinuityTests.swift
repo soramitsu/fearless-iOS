@@ -11,7 +11,7 @@ import XCTest
 private struct HistoricalKeychainSnapshot: Decodable {
     struct Wallet: Decodable {
         let fixture, metaId, name, substratePublicKey, substrateAccountId: String
-        let ethereumPublicKey, ethereumAddress, mnemonic: String
+        let ethereumPublicKey, ethereumAddress, mnemonic: String?
         let cryptoType: UInt8?
         let substrateDerivationPath, ethereumDerivationPath: String?
         let substrateAddresses: [String: String]?
@@ -56,7 +56,11 @@ final class KeychainContinuityTests: XCTestCase {
         XCTAssertEqual(snapshot.bundleId, Bundle.main.bundleIdentifier)
         let roots = ["GW-M1", "GW-M2"]
         let profile = snapshot.profile ?? "mnemonic-roots-v1"
-        if profile == "mnemonic-curves-paths-v1" {
+        if profile == "raw-seeds-v1" {
+            XCTAssertEqual(snapshot.wallets.map(\.fixture), ["GW-S1-sr25519", "GW-S1-ed25519", "GW-S1-with-GW-S2"])
+            XCTAssertEqual(snapshot.keychain.count, 9)
+            XCTAssertTrue(snapshot.wallets.allSatisfy { $0.mnemonic == nil })
+        } else if profile == "mnemonic-curves-paths-v1" {
             XCTAssertEqual(snapshot.wallets.map(\.fixture), roots + [
                 "GW-M4-sr25519", "GW-M4-ed25519", "GW-M4-ecdsa", "GW-M5-hard-soft", "GW-M5-soft"
             ])
@@ -96,8 +100,8 @@ final class KeychainContinuityTests: XCTestCase {
             XCTAssertEqual(wallet.substrateCryptoType, old.cryptoType ?? CryptoType.sr25519.rawValue)
             XCTAssertEqual(wallet.substratePublicKey, try bytes(old.substratePublicKey))
             XCTAssertEqual(wallet.substrateAccountId, try bytes(old.substrateAccountId))
-            XCTAssertEqual(wallet.ethereumPublicKey, try bytes(old.ethereumPublicKey))
-            XCTAssertEqual(wallet.ethereumAddress, try bytes(old.ethereumAddress))
+            XCTAssertEqual(wallet.ethereumPublicKey, try old.ethereumPublicKey.map(bytes))
+            XCTAssertEqual(wallet.ethereumAddress, try old.ethereumAddress.map(bytes))
             // Accepted historical-source golden catalog; no RC-computed expected address.
             let golden: [String: [String]] = [
                 "GW-M1": [
@@ -123,15 +127,21 @@ final class KeychainContinuityTests: XCTestCase {
                     try XCTUnwrap(old.substrateAddresses?[String(prefix)] ?? golden[old.fixture]?[index])
                 )
             }
-            XCTAssertEqual(try account(wallet, ethereum: true).account.accountId, try bytes(old.ethereumAddress))
+            if let address = old.ethereumAddress {
+                XCTAssertEqual(try account(wallet, ethereum: true).account.accountId, try bytes(address))
+            } else {
+                let chain = ChainAccountRecordsFixture.chain(id: "historical-missing-ethereum", ethereumBased: true)
+                XCTAssertNil(wallet.fetch(for: chain.accountRequest()), "Seed-only import must not fabricate Ethereum")
+            }
         }
     }
 
     func testU3ProductionSigningVerifiesEveryHistoricalAccount() throws {
-        let cohort = snapshot.profile == "mnemonic-curves-paths-v1" ? "IC-02+GW-M5" : "IC-01"
+        let cohort = snapshot.profile == "raw-seeds-v1" ? "IC-03"
+            : snapshot.profile == "mnemonic-curves-paths-v1" ? "IC-02+GW-M5" : "IC-01"
         let message = Data("fearless-upgrade-matrix-v1|ios|\(cohort)".utf8)
         for wallet in try migratedWallets().map(\.info) {
-            for ethereum in [false, true] {
+            for ethereum in [false] + (wallet.ethereumAddress == nil ? [] : [true]) {
                 let info = try account(wallet, ethereum: ethereum)
                 let signature = try SigningWrapper(
                     keystore: keychain,
@@ -168,13 +178,13 @@ final class KeychainContinuityTests: XCTestCase {
         let seedReader = VerifiedSeedExportReader(keystore: keychain)
         for wallet in try migratedWallets().map(\.info) {
             let old = try expected(wallet)
-            for ethereum in [false, true] {
+            for ethereum in [false] + (wallet.ethereumAddress == nil ? [] : [true]) {
                 let info = try account(wallet, ethereum: ethereum)
-                let mnemonic = try mnemonicReader.fetch(wallet: wallet, info: info)
-                XCTAssertEqual(mnemonic.mnemonic.allWords().joined(separator: " "), old.mnemonic)
                 let expectedPath = ethereum ? old.ethereumDerivationPath ?? "//44//60//0/0/0"
                     : old.substrateDerivationPath ?? ""
-                XCTAssertEqual(mnemonic.derivationPath ?? "", expectedPath)
+                try assertPhraseAvailability(
+                    reader: mnemonicReader, wallet: wallet, old: old, info: info, expectedPath: expectedPath
+                )
                 let seed = try seedReader.fetchSeed(
                     metaId: wallet.metaId,
                     accountId: nil,
@@ -250,6 +260,27 @@ final class KeychainContinuityTests: XCTestCase {
 }
 
 private extension KeychainContinuityTests {
+    func assertPhraseAvailability(
+        reader: VerifiedMnemonicExportReader,
+        wallet: MetaAccountModel,
+        old: HistoricalKeychainSnapshot.Wallet,
+        info: ChainAccountInfo,
+        expectedPath: String
+    ) throws {
+        if let phrase = old.mnemonic {
+            let mnemonic = try reader.fetch(wallet: wallet, info: info)
+            XCTAssertEqual(mnemonic.mnemonic.allWords().joined(separator: " "), phrase)
+            XCTAssertEqual(mnemonic.derivationPath ?? "", expectedPath)
+        } else {
+            XCTAssertThrowsError(try reader.fetch(wallet: wallet, info: info)) { error in
+                XCTAssertEqual(error as? UniversalWalletRootRecoveryError, .phraseDoesNotMatchWallet)
+            }
+            let entropyTag = fearless.KeystoreTagV2.entropyTagForMetaId(wallet.metaId)
+            XCTAssertNil(try keychain.loadIfKeyExists(entropyTag))
+            XCTAssertNil(reader.backupProof(wallet: wallet, exports: []))
+        }
+    }
+
     func bytes(_ hex: String) throws -> Data {
         try Data(hexStringSSF: hex)
     }

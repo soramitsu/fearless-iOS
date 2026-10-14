@@ -35,3 +35,9 @@ The normal full suite explicitly skips these six externally prepared fixture tes
 The writer emits SS58 addresses using the historical address factory. The reader compares those addresses and original curve/path/public-key fields, verifies all 14 account signatures locally, and compares phrase, seed and decrypted JSON exports. The runner separately compares all four mandatory GW-M5 outputs and the available GW-M4 entries against the accepted historical oracle. The additional GW-M4 ECDSA/password combination lacks an entry in that golden catalog: it is tested against the exact historical writer's stored identity, without claiming an independent pre-existing golden value.
 
 This profile adds bounded IC-02 and soft-junction coverage. It does not exercise raw-seed-only or JSON-only import, per-chain records, legacy SubstrateData variants or full U6. The original `mnemonic-roots-v1` inventory remains supported; its frozen qualification artifacts are unchanged.
+
+## Raw-seed-only profile
+
+`--profile raw-seeds-v1` selects GW-S1 sr25519 and ed25519 without Ethereum, plus a third wallet combining the exact GW-S1 seed with GW-S2's separate Ethereum private key at the empty derivation path. The actual historical `MetaAccountImportSeedRequest` implementation writes three wallets and nine Keychain records. No entropy or phrase is inserted. Expected public identities come from the accepted historical golden catalog.
+
+The reader requires the absent Ethereum accounts to remain absent, verifies four offline signatures, and compares exact seed and decrypted JSON exports. It also requires phrase export to return the actual missing-phrase error, refuses an empty backup proof, and checks that no entropy tag was created. This is bounded IC-03 coverage, not JSON-only import, application recovery UI, every seed/path variant or full U6.

@@ -45,14 +45,24 @@ func writeHistoricalState(documents: URL) throws {
     var observations: [[String: Any]] = []
     var tags = [KeystoreTagV2.pincode.rawValue]
     for (index, fixture) in fixtures.enumerated() {
-        let mnemonicText = (fixture["secret"] as! [String: Any])["mnemonic"] as! String
-        let mnemonic = try IRMnemonicCreator().mnemonic(fromList: mnemonicText)
+        let secret = fixture["secret"] as! [String: Any]
+        let mnemonicText = secret["mnemonic"] as? String
         let substratePath = fixture["substrateDerivationPath"] as? String ?? ""
-        let ethereumPath = fixture["ethereumDerivationPath"] as? String ?? DerivationPathConstants.defaultEthereum
+        let ethereumPath = fixture["ethereumDerivationPath"] as? String
         let crypto = CryptoType(rawValue: fixture["cryptoType"] as? String ?? "sr25519")!
-        let request = MetaAccountImportMnemonicRequest(mnemonic: mnemonic, username: "Historical " + (fixture["id"] as! String),
-            substrateDerivationPath: substratePath, ethereumDerivationPath: ethereumPath, cryptoType: crypto, defaultChainId: nil)
-        let operation = factory.newMetaAccountOperation(request: request, isBackedUp: false)
+        let operation: BaseOperation<MetaAccountModel>
+        if fixture["importKind"] as? String == "seed" {
+            let request = MetaAccountImportSeedRequest(substrateSeed: secret["seedHex"] as! String,
+                ethereumSeed: secret["ethereumPrivateKeyHex"] as? String,
+                username: "Historical " + (fixture["id"] as! String), substrateDerivationPath: substratePath,
+                ethereumDerivationPath: ethereumPath, cryptoType: crypto)
+            operation = factory.newMetaAccountOperation(request: request, isBackedUp: false)
+        } else {
+            let mnemonic = try IRMnemonicCreator().mnemonic(fromList: mnemonicText!)
+            let request = MetaAccountImportMnemonicRequest(mnemonic: mnemonic, username: "Historical " + (fixture["id"] as! String),
+                substrateDerivationPath: substratePath, ethereumDerivationPath: ethereumPath!, cryptoType: crypto, defaultChainId: nil)
+            operation = factory.newMetaAccountOperation(request: request, isBackedUp: false)
+        }
         operation.start()
         let wallet = try operation.result!.get()
         let managed = ManagedMetaAccountModel(info: wallet, isSelected: index == fixtures.count - 1)
@@ -62,21 +72,27 @@ func writeHistoricalState(documents: URL) throws {
         try context.save()
         let roundtrip = try mapper.transform(entity: entity)
         precondition(roundtrip.info == wallet)
-        tags += [KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId), KeystoreTagV2.ethereumSecretKeyTagForMetaId(wallet.metaId),
-                 KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId), KeystoreTagV2.ethereumSeedTagForMetaId(wallet.metaId),
-                 KeystoreTagV2.entropyTagForMetaId(wallet.metaId), KeystoreTagV2.ethereumDerivationTagForMetaId(wallet.metaId)]
+        tags += [KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId), KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId)]
+        if mnemonicText != nil { tags.append(KeystoreTagV2.entropyTagForMetaId(wallet.metaId)) }
+        if wallet.ecosystem.ethereumPublicKey != nil {
+            tags += [KeystoreTagV2.ethereumSecretKeyTagForMetaId(wallet.metaId), KeystoreTagV2.ethereumSeedTagForMetaId(wallet.metaId)]
+            if let path = ethereumPath, !path.isEmpty { tags.append(KeystoreTagV2.ethereumDerivationTagForMetaId(wallet.metaId)) }
+        }
         if !substratePath.isEmpty { tags.append(KeystoreTagV2.substrateDerivationTagForMetaId(wallet.metaId)) }
         var addresses: [String: String] = [:]
         for prefix in [UInt16(0), 2, 42] {
             addresses[String(prefix)] = try SS58AddressFactory().address(fromAccountId: wallet.ecosystem.substrateAccountId!, type: prefix)
         }
-        observations.append(["fixture": fixture["id"]!, "metaId": wallet.metaId, "name": wallet.name,
+        var observation: [String: Any] = ["fixture": fixture["id"]!, "metaId": wallet.metaId, "name": wallet.name,
             "order": roundtrip.order, "isSelected": roundtrip.isSelected,
-            "cryptoType": crypto.rawValue, "substrateDerivationPath": substratePath, "ethereumDerivationPath": ethereumPath, "substrateAddresses": addresses,
+            "cryptoType": crypto.rawValue, "substrateDerivationPath": substratePath, "substrateAddresses": addresses,
             "substratePublicKey": wallet.ecosystem.substratePublicKey!.toHex(),
-            "substrateAccountId": wallet.ecosystem.substrateAccountId!.toHex(),
-            "ethereumPublicKey": wallet.ecosystem.ethereumPublicKey!.toHex(),
-            "ethereumAddress": wallet.ecosystem.ethereumAddress!.toHex(), "mnemonic": mnemonicText])
+            "substrateAccountId": wallet.ecosystem.substrateAccountId!.toHex()]
+        if let value = wallet.ecosystem.ethereumPublicKey { observation["ethereumPublicKey"] = value.toHex() }
+        if let value = wallet.ecosystem.ethereumAddress { observation["ethereumAddress"] = value.toHex() }
+        if let value = ethereumPath { observation["ethereumDerivationPath"] = value }
+        if let value = mnemonicText { observation["mnemonic"] = value }
+        observations.append(observation)
     }
     try coordinator.remove(store)
     SettingsManager.shared.biometryEnabled = true
