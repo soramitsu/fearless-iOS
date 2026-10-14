@@ -59,6 +59,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
 
     private var contentWidth: CGFloat = 0.0
     private var adaptiveLayout: AccountConfirmAdaptiveLayout?
+    private var legacyHeadingLabel: UILabel?
     private var orderedButtons: [RoundedButton] = []
     // Display labels are never used as secret material, including after a locale change.
     private var wordValues: [RoundedButton: String] = [:]
@@ -89,6 +90,8 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
                 actionsHeight: buttonsHeightConstraint
             )
             navigationItem.titleView = UIView()
+        } else {
+            setupLegacyHeading()
         }
         if skipButtonTitle != nil {
             createSkipButton()
@@ -134,6 +137,28 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
 
     private func configureLayout() {
         contentWidth = view.bounds.width - 2 * Constants.externalMargin
+    }
+
+    private func setupLegacyHeading() {
+        // A navigation-bar title cannot wrap at large text sizes. Keep the native navigation
+        // controls and controller title, and expose the full heading in the scroll content.
+        navigationItem.titleView = UIView()
+        let heading = UILabel()
+        heading.translatesAutoresizingMaskIntoConstraints = false
+        heading.numberOfLines = 0
+        heading.textColor = detailsLabel.textColor
+        heading.accessibilityTraits.insert(.header)
+        contentView.constraints.filter {
+            $0.firstItem as? UIView === topPlaneView && $0.firstAttribute == .top
+        }.forEach { $0.isActive = false }
+        contentView.addSubview(heading)
+        NSLayoutConstraint.activate([
+            heading.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            heading.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            heading.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 26),
+            topPlaneView.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 16)
+        ])
+        legacyHeadingLabel = heading
     }
 
     private func reflowWordButtons() {
@@ -312,6 +337,13 @@ extension AccountConfirmViewController {
             traits: traitCollection
         )
         if adaptiveLayout == nil {
+            legacyHeadingLabel?.text = title
+            legacyHeadingLabel?.font = .legacySora(
+                size: 18, weight: .bold, textStyle: .title3, compatibleWith: traitCollection
+            )
+            detailsLabel.font = .legacySora(
+                size: 16, weight: .regular, textStyle: .body, compatibleWith: traitCollection
+            )
             [nextButton, skipButton].compactMap { $0 }.forEach { button in
                 let isPrimary = button === nextButton
                 let minimumHeight: CGFloat = isPrimary
