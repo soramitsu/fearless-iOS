@@ -99,7 +99,8 @@ final class AccountConfirmWordButton: RoundedButton {
     }
 
     func refresh(locale: Locale, traits: UITraitCollection, adaptiveFont: Bool = true) {
-        let font = adaptiveFont ? UIFont.fw(.phraseWord, locale: locale, compatibleWith: traits) : .p1Paragraph
+        let font = adaptiveFont ? UIFont.fw(.phraseWord, locale: locale, compatibleWith: traits)
+            : .legacySora(size: 14, weight: .regular, textStyle: .callout, compatibleWith: traits)
         imageWithTitleView?.titleFont = font
         wordLabel.font = font
         wordLabel.text = imageWithTitleView?.title
@@ -111,7 +112,7 @@ final class AccountConfirmWordButton: RoundedButton {
 
     override var intrinsicContentSize: CGSize {
         let horizontalInsets = contentInsets.left + contentInsets.right
-        let width = min(maximumWidth, ceil(wordLabel.intrinsicContentSize.width) + horizontalInsets)
+        let width = min(maximumWidth, max(44, ceil(wordLabel.intrinsicContentSize.width) + horizontalInsets))
         let fitting = wordLabel.sizeThatFits(CGSize(
             width: max(1, width - horizontalInsets),
             height: .greatestFiniteMagnitude

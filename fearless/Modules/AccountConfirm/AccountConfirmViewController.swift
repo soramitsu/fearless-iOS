@@ -64,6 +64,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     // Display labels are never used as secret material, including after a locale change.
     private var wordValues: [RoundedButton: String] = [:]
     private var needsAdaptiveReflow = false
+    private var needsTypographyRefresh = false
 
     private var selectedLocale: Locale {
         localizationManager?.selectedLocale ?? .current
@@ -116,6 +117,10 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        if needsTypographyRefresh {
+            needsTypographyRefresh = false
+            refreshAdaptiveTypography()
+        }
         // Match the XIB's root-width-minus-margins constraint before its child layout pass.
         let width = view.bounds.width - 2 * Constants.externalMargin
         guard width > 0 else { return }
@@ -131,7 +136,10 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         guard isViewLoaded else { return }
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory ||
             previousTraitCollection?.legibilityWeight != traitCollection.legibilityWeight {
-            refreshAdaptiveTypography()
+            // UIKit may still be propagating Bold Text while this callback runs on iOS 18.
+            // Resolve fonts and reflow together after the view hierarchy receives its traits.
+            needsTypographyRefresh = true
+            view.setNeedsLayout()
         }
     }
 
@@ -183,8 +191,7 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
     }
 
     private func createButton() -> RoundedButton {
-        let button: RoundedButton = adaptiveLayout == nil && !showsExactMnemonicSpacing
-            ? RoundedButton() : AccountConfirmWordButton()
+        let button = AccountConfirmWordButton()
         button.translatesAutoresizingMaskIntoConstraints = false
         button.roundedBackgroundView?.shadowOpacity = 0.0
         button.contentInsets = Constants.itemContentInsets
@@ -220,14 +227,8 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         pendingButtons = newPendingButtons
         orderedButtons = newPendingButtons
 
-        if adaptiveLayout != nil || showsExactMnemonicSpacing {
-            refreshAdaptiveTypography()
-            reflowWordButtons()
-        } else {
-            let rows = createRowsFromButtons(pendingButtons)
-            minHeight = layoutRows(rows, on: bottomPlaneView) + 2 * Constants.internalMargin
-            layoutButtons()
-        }
+        refreshAdaptiveTypography()
+        reflowWordButtons()
         updateNextButton()
     }
 
