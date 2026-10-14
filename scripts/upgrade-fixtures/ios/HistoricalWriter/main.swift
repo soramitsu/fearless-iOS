@@ -49,7 +49,7 @@ func writeHistoricalState(documents: URL) throws {
         let mnemonic = try IRMnemonicCreator().mnemonic(fromList: mnemonicText)
         let substratePath = fixture["substrateDerivationPath"] as? String ?? ""
         let ethereumPath = fixture["ethereumDerivationPath"] as? String ?? DerivationPathConstants.defaultEthereum
-        let crypto = CryptoType(rawValue: UInt8(fixture["cryptoType"] as? Int ?? 1))!
+        let crypto = CryptoType(rawValue: fixture["cryptoType"] as? String ?? "sr25519")!
         let request = MetaAccountImportMnemonicRequest(mnemonic: mnemonic, username: "Historical " + (fixture["id"] as! String),
             substrateDerivationPath: substratePath, ethereumDerivationPath: ethereumPath, cryptoType: crypto, defaultChainId: nil)
         let operation = factory.newMetaAccountOperation(request: request, isBackedUp: false)

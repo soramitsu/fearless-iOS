@@ -13,7 +13,7 @@ class ProfileInventoryTests(unittest.TestCase):
         wallets=make_wallets(catalog,CURVES)
         self.assertEqual(len(wallets),7)
         self.assertEqual([w['substrateDerivationPath'] for w in wallets[-2:]],['//polkadot/0','/0'])
-        self.assertEqual([w['cryptoType'] for w in wallets[2:5]],[1,0,2])
+        self.assertEqual([w['cryptoType'] for w in wallets[2:5]],['sr25519','ed25519','ecdsa'])
         self.assertEqual([w['id'] for w in make_wallets(catalog,BASE)],['GW-M1','GW-M2'])
         wallets[0]['secret']['mnemonic']='changed'
         self.assertEqual(catalog,saved)
@@ -31,7 +31,7 @@ class ProfileInventoryTests(unittest.TestCase):
         for i,(name,_,curve,path,eth,key,addr) in enumerate(VARIANTS[CURVES]):
             if key:golden['values'][key]='aa'
             golden['values'][addr]='bb'
-            wallets.append(dict(fixture=name,cryptoType=curve,substrateDerivationPath=path,
+            wallets.append(dict(fixture=name,cryptoType={'sr25519':0,'ed25519':1,'ecdsa':2}[curve],substrateDerivationPath=path,
                 ethereumDerivationPath=eth,substratePublicKey='aa',ethereumAddress='bb',substrateAddresses={'0':'address0','42':'address42'}))
         golden['values']['GW-M5/sr25519/hard-soft/ss58-0']='address0'
         golden['values']['GW-M5/sr25519/soft/ss58-42']='address42'
@@ -40,7 +40,7 @@ class ProfileInventoryTests(unittest.TestCase):
         invalid=[]
         wrong=copy.deepcopy(valid);wrong['wallets'].pop();invalid.append(wrong)
         wrong=copy.deepcopy(valid);wrong['keychain'][1]=wrong['keychain'][0];invalid.append(wrong)
-        for field,value in [('cryptoType',0),('substrateDerivationPath','/other'),('ethereumDerivationPath','/other'),('substratePublicKey','cc'),('ethereumAddress','cc')]:
+        for field,value in [('cryptoType',1),('substrateDerivationPath','/other'),('ethereumDerivationPath','/other'),('substratePublicKey','cc'),('ethereumAddress','cc')]:
             wrong=copy.deepcopy(valid);wrong['wallets'][0][field]=value;invalid.append(wrong)
         wrong=copy.deepcopy(valid);wrong['wallets'][-1]['substrateAddresses']['42']='other';invalid.append(wrong)
         for state in invalid:
