@@ -56,7 +56,9 @@ final class AccountImportInteractor: BaseAccountImportInteractor {
                             case let .success(savedAccount):
                                 (importOperation as? PersistenceBoundKeychainOperation)?
                                     .commitKeychainChanges()
-                                self?.useImportedChainAccount(from: accountItem, in: savedAccount, chainId: importedChainId) { wallet in
+                                self?.useImportedChainAccount(
+                                    from: accountItem, in: savedAccount, chainId: importedChainId
+                                ) { wallet in
                                     if self?.settings.value == wallet {
                                         self?.eventCenter.notify(with: SelectedAccountChanged(account: wallet))
                                     }
@@ -143,10 +145,11 @@ final class AccountImportInteractor: BaseAccountImportInteractor {
                 let accepted = self.settings.save(
                     value: selectedWallet,
                     ifCurrentValueSatisfies: { $0 == savedWallet },
-                    runningCompletionIn: .main
-                ) { result in
-                    completion((try? result.get()) ?? savedWallet)
-                }
+                    runningCompletionIn: .main,
+                    completionClosure: { result in
+                        completion((try? result.get()) ?? savedWallet)
+                    }
+                )
                 if !accepted { completion(savedWallet) }
             }
         }
