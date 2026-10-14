@@ -1937,7 +1937,7 @@ extension AccountImportTests {
                 let expectedPhrase = normalized ? nativeTonRecoveryFixture : old.phrase
                 let expectedPublicKey = normalized ? "34eb4b67d64f74d989ce2bc2e3dfddb7ed4cb0eec92f29fbecd05b1eabab0254" : old.publicKey
                 XCTAssertEqual(mnemonic.toString(), expectedPhrase)
-                XCTAssertEqual(mnemonic.importPublicKey, try XCTUnwrap(Data(hexString: "0x" + expectedPublicKey)))
+                XCTAssertEqual(mnemonic.importPublicKey?.toHex(includePrefix: false), expectedPublicKey)
                 let keychain = NativeTonRecoveryTestKeychain()
                 keychain.values["previous-wallet"] = Data([7, 9])
                 let operation = MetaAccountOperationFactory(keystore: keychain).newMetaAccountOperation(request: MetaAccountImportMnemonicRequest(
@@ -1946,7 +1946,8 @@ extension AccountImportTests {
                 ), isBackuped: true)
                 operation.start()
                 let wallet = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
-                XCTAssertEqual(wallet.legacyTonAccount?.publicKey, try XCTUnwrap(Data(hexString: "0x" + expectedPublicKey)))
+                XCTAssertEqual(wallet.legacyTonAccount?.publicKey.toHex(includePrefix: false), expectedPublicKey)
+                XCTAssertTrue((button as? TriangularedButton)?.imageWithTitleView?.title?.hasSuffix(try XCTUnwrap(wallet.legacyTonAccount).address) == true)
                 XCTAssertEqual(try keychain.fetchKey(for: KeystoreTagV2.entropyTagForMetaId(wallet.metaId)), Data(expectedPhrase.utf8))
                 try (operation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
                 XCTAssertEqual(keychain.values, ["previous-wallet": Data([7, 9])])
@@ -2001,6 +2002,7 @@ extension AccountImportTests {
             let stale = try XCTUnwrap(tonDescendants(sheet.view).compactMap { $0 as? UIControl }.first { $0.accessibilityIdentifier == "ton-import-as-typed" })
             if mode == "cancel" {
                 try await tonActivate(sheet.rootView.closeButton, window: window, capture: "cancel-native-ton-choice")
+                stale.sendActions(for: .touchUpInside) // Queued selection during the Cancel animation must be fenced.
             } else if mode == "external" {
                 owner.dismiss(animated: false)
             } else {
