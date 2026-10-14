@@ -920,16 +920,122 @@ final class AccountConfirmPresentationTests: XCTestCase {
         XCTAssertNil(fixture.settings.value)
     }
 
-    private func ordinaryTextFixture(language: String, creating: Bool) throws -> (
+    func testOrdinaryFactoryWordsFollowLiveTextAndBoldWithoutReplacingChoices() async throws {
+        for creating in [true, false] {
+            let fixture = try ordinaryTextFixture(language: "en", creating: creating)
+            let controller = fixture.controller
+            let window = try show(controller, category: .large)
+            defer { close(window) }
+            window.traitCollection.performAsCurrent {
+                controller.didReceive(words: fixture.words, afterConfirmationFail: false)
+            }
+            await settle(window)
+            let choices = wordButtons(controller)
+            let reset = try XCTUnwrap(controller.navigationItem.rightBarButtonItem?.customView as? UIButton)
+            let scroll = try scrollView(controller)
+            await activate(choices[0], in: window, scroll: scroll, dispatchWithDisplayedTraits: true)
+            for (category, weight) in [
+                (UIContentSizeCategory.accessibilityExtraExtraExtraLarge, UILegibilityWeight.regular),
+                (.accessibilityExtraExtraExtraLarge, .bold),
+                (.large, .regular)
+            ] {
+                if #available(iOS 17.0, *) {
+                    window.traitOverrides.preferredContentSizeCategory = category
+                    window.traitOverrides.legibilityWeight = weight
+                }
+                await settle(window)
+                XCTAssertEqual(wordButtons(controller), choices)
+                XCTAssertTrue(controller.navigationItem.rightBarButtonItem?.customView === reset)
+                for choice in choices { try assertOrdinaryChoiceFont(choice) }
+                assertWordLayout(choices)
+                await reveal(choices[0], in: window, scroll: scroll)
+                capture(window, name: "ordinary-word-live-\(creating)-\(category.rawValue)-\(weight.rawValue)")
+            }
+            for choice in choices.dropFirst() {
+                await activate(choice, in: window, scroll: scroll, dispatchWithDisplayedTraits: true)
+            }
+            let next = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? TriangularedButton }
+                .first { $0.imageWithTitleView?.title == controller.nextButtonTitle.value(for: Locale(identifier: "en")) })
+            XCTAssertTrue(next.isEnabled)
+            await activate(next, in: window, scroll: nil, dispatchWithDisplayedTraits: true)
+            XCTAssertEqual(fixture.presenter.confirmed, [fixture.words])
+            fixture.presenter.resetWords = fixture.words
+            await activate(reset, in: window, scroll: nil, dispatchWithDisplayedTraits: true)
+            XCTAssertFalse(next.isEnabled)
+            XCTAssertFalse(wordButtons(controller).contains { choices.contains($0) })
+            XCTAssertNil(fixture.settings.value)
+        }
+    }
+
+    func testValidWideOrdinaryWordAndFollowingChoicesRemainReachableAtNormalText() async throws {
+        try await assertValidWideOrdinaryPhrase(category: .large)
+    }
+
+    func testValidWideOrdinaryWordAndFollowingChoicesRemainReachableAtLargestText() async throws {
+        try await assertValidWideOrdinaryPhrase(category: .accessibilityExtraExtraExtraLarge)
+    }
+
+    private func assertValidWideOrdinaryPhrase(category: UIContentSizeCategory) async throws {
+        // Public BIP39 checksum-valid input; the actual mnemonic creator validates it below.
+        let phrase = "mushroom abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon able"
+        let fixture = try ordinaryTextFixture(language: "en", creating: true, publicMnemonicPhrase: phrase)
+        XCTAssertEqual(fixture.words.joined(separator: " "), phrase)
+        let controller = fixture.controller
+        let window = try show(controller, category: category)
+        defer { close(window) }
+        window.traitCollection.performAsCurrent {
+            controller.didReceive(words: fixture.words, afterConfirmationFail: false)
+        }
+        await settle(window)
+        let choices = wordButtons(controller)
+        XCTAssertEqual(choices.count, fixture.words.count)
+        XCTAssertEqual(choices.compactMap { $0.imageWithTitleView?.title }, fixture.words)
+        capture(window, name: "ordinary-wide-public-\(category.rawValue)-pending-before")
+        for choice in choices { try assertOrdinaryChoiceFont(choice) }
+        assertWordLayout(choices)
+        // Do not fabricate control activation after the layout assertion proves missing rows.
+        guard choices.allSatisfy({ $0.bounds.width > 0 && $0.bounds.height >= 44 }) else { return }
+        let scroll = try scrollView(controller)
+        for (index, choice) in choices.enumerated() {
+            try await assertChoiceReadable(choice, controller: controller, window: window,
+                                           name: "ordinary-wide-public-\(category.rawValue)-pending-\(index)")
+            await activate(choice, in: window, scroll: scroll, dispatchWithDisplayedTraits: true)
+        }
+        for (index, choice) in choices.enumerated() {
+            try await assertChoiceReadable(choice, controller: controller, window: window,
+                                           name: "ordinary-wide-public-\(category.rawValue)-selected-\(index)")
+        }
+        let next = try nextButton(controller, locale: Locale(identifier: "en"))
+        XCTAssertTrue(next.isEnabled)
+        await activate(next, in: window, scroll: nil, dispatchWithDisplayedTraits: true)
+        XCTAssertEqual(fixture.presenter.confirmed, [fixture.words])
+        XCTAssertNil(fixture.settings.value)
+    }
+
+    private func assertOrdinaryChoiceFont(_ choice: RoundedButton) throws {
+        let expected: UIFont = FWAppearance.accountConfirmRestyled
+            ? .fw(.phraseWord, locale: Locale(identifier: "en"), compatibleWith: choice.traitCollection)
+            : .legacySora(size: 14, weight: .regular, textStyle: .callout, compatibleWith: choice.traitCollection)
+        let labels = descendants(choice).compactMap { $0 as? UILabel }.filter { isVisible($0) }
+        XCTAssertFalse(labels.isEmpty, "A real rendered word label is required")
+        for label in labels {
+            XCTAssertEqual(label.font.fontName, expected.fontName, "Rendered word must follow its own current Bold Text trait")
+            XCTAssertEqual(label.font.pointSize, expected.pointSize, accuracy: 0.01,
+                           "Rendered word must follow its own current Dynamic Type trait")
+        }
+    }
+
+    private func ordinaryTextFixture(
+        language: String, creating: Bool,
+        publicMnemonicPhrase: String = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+    ) throws -> (
         controller: AccountConfirmViewController, words: [String], presenter: Presenter, settings: SelectedWalletSettings
     ) {
         let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
         let controller: AccountConfirmViewController
         let words: [String]
         if creating {
-            let mnemonic = try IRMnemonicCreator().mnemonic(
-                fromList: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-            )
+            let mnemonic = try IRMnemonicCreator().mnemonic(fromList: publicMnemonicPhrase)
             let request = MetaAccountImportMnemonicRequest(
                 mnemonic: mnemonic, username: "Public heading fixture", substrateDerivationPath: "",
                 ethereumDerivationPath: DerivationPathConstants.defaultEthereum,
