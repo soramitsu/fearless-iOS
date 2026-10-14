@@ -1,4 +1,5 @@
 import XCTest
+import CryptoKit
 @testable import fearless
 import SoraKeystore
 import SoraFoundation
@@ -1972,14 +1973,38 @@ final class ExactTonMnemonicExportTests: XCTestCase {
     func testExactCopyExpiresFromActualSystemPasteboard() async throws {
         let fixture = try fixture(irregular: true)
         let (window, _) = try host(fixture.controller)
-        defer { window.isHidden = true; window.rootViewController = nil; UIPasteboard.general.items = [] }
+        var copiedChangeCount: Int?
+        defer {
+            window.isHidden = true; window.rootViewController = nil
+            if UIPasteboard.general.changeCount == copiedChangeCount { UIPasteboard.general.items = [] }
+        }
         try await closeWarning(fixture.controller, window: window)
         await waitUntil { fixture.presenter.exportDatas?.count == 1 }
         let copy = try XCTUnwrap(descendants(fixture.controller.view).compactMap { $0 as? UIControl }.first { $0.accessibilityIdentifier == "ton-export-copy-exact" })
         reveal(copy, in: window); copy.sendActions(for: .touchUpInside)
+        copiedChangeCount = UIPasteboard.general.changeCount
+        let started = Date()
         XCTAssertEqual(UIPasteboard.general.string, phrase)
         try await Task.sleep(nanoseconds: 61_000_000_000)
-        XCTAssertFalse(UIPasteboard.general.hasStrings, "The copied public fixture must expire without another clipboard write")
+        let metadataHasStrings = UIPasteboard.general.hasStrings
+        let finalChangeCount = UIPasteboard.general.changeCount
+        let actualString = UIPasteboard.general.string
+        let observation: [String: Any] = [
+            "elapsedSeconds": Date().timeIntervalSince(started), "copiedChangeCount": copiedChangeCount ?? -1,
+            "finalChangeCount": finalChangeCount, "hasStringsBeforeDataRead": metadataHasStrings,
+            "hasStringsAfterDataRead": UIPasteboard.general.hasStrings, "actualStringPresent": actualString != nil,
+            "originalPublicPhraseStillReadable": actualString == phrase,
+            "actualStringSha256": actualString.map { SHA256.hash(data: Data($0.utf8)).map { String(format: "%02x", $0) }.joined() } ?? ""
+        ]
+        let data = try JSONSerialization.data(withJSONObject: observation, options: [.prettyPrinted, .sortedKeys])
+        let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+        attachment.name = "exact-copy-expiry-observation"; attachment.lifetime = .keepAlways; add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["TON_EXPORT_EVIDENCE_DIR"] {
+            let url = URL(fileURLWithPath: directory); try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            try data.write(to: url.appendingPathComponent("expiry-observation.json"))
+        }
+        XCTAssertNotEqual(actualString, phrase, "The actual public phrase must no longer be readable")
+        XCTAssertFalse(metadataHasStrings, "The copied public fixture must expire without another clipboard write")
     }
 
     func testActualExactCopyWarningAndTextFitAtNormalAndAccessibilitySizes() async throws {
