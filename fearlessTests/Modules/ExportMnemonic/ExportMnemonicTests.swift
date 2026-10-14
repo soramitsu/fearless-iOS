@@ -8,6 +8,7 @@ import IrohaCrypto
 import UIKit
 import TonSwift
 import struct SSFModels.ChainAccountModel
+import struct SSFModels.Currency
 
 class ExportMnemonicTests: XCTestCase {
     func testMnemonicCreationProvisionsBitcoinMainnetAccount() throws {
