@@ -6,6 +6,7 @@ import RobinHood
 import Cuckoo
 import IrohaCrypto
 import UIKit
+import TonSwift
 import struct SSFModels.ChainAccountModel
 
 class ExportMnemonicTests: XCTestCase {
@@ -1825,5 +1826,119 @@ final class SeedShareOwnershipTests: XCTestCase {
         let attachment = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
         }); attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
+    }
+}
+
+@MainActor
+final class ExactTonMnemonicExportTests: XCTestCase {
+    // Public IC07 GW-T2a historical writer identity; no current-derived expectation.
+    private let phrase = "cluster notice abandon  frost gospel boring element situate click mix vague replace imitate garment useful crater resource dose tenant theme foam ancient phrase slight"
+    private let address = "UQDvaKHy6izOBPGdot4wtkje_R2PF_RQl86qPA3e4p3-P84h"
+    private let publicKey = Data([0x2d, 0x42, 0x79, 0xca, 0xe4, 0xf7, 0x17, 0xc8, 0x0f, 0x4b, 0x56, 0xf4, 0xd6, 0x7b, 0x6c, 0x18, 0x9d, 0x5f, 0xcd, 0x26, 0x0a, 0x2a, 0x75, 0x67, 0x3c, 0x80, 0x14, 0xfd, 0x41, 0xda, 0x2e, 0xa3])
+
+    private struct Fixture {
+        let controller: ExportGenericViewController
+        let presenter: ExportMnemonicPresenter
+        let wallet: MetaAccountModel
+        let keys: InMemoryKeychain
+        let chain: ChainModel
+    }
+
+    private func fixture(irregular: Bool, language: String = "en") throws -> Fixture {
+        let phrase = irregular ? self.phrase : LegacyNativeTonFixture.phrase
+        let native = irregular
+            ? try LegacyTonAccount(serializedAddress: JSONEncoder().encode(TonSwift.Address.parse(address)), publicKey: publicKey, contractVersion: "v4R2")
+            : try LegacyNativeTonFixture.account()
+        let wallet = MetaAccountModel(metaId: "public-ton-exact-export", name: "Public legacy TON backup", substrateAccountId: nil,
+            substrateCryptoType: CryptoType.ed25519.rawValue, substratePublicKey: nil, ethereumAddress: nil, ethereumPublicKey: nil,
+            chainAccounts: [], assetKeysOrder: nil, canExportEthereumMnemonic: true, unusedChainIds: nil,
+            selectedCurrency: Currency.defaultCurrency(), networkManagmentFilter: "-239", assetsVisibility: [],
+            hasBackup: false, favouriteChainIds: [], legacyTonAccount: native)
+        let keys = InMemoryKeychain()
+        try keys.saveKey(Data(phrase.utf8), with: KeystoreTagV2.entropyTagForMetaId(wallet.metaId))
+        let chain = ChainAccountRecordsFixture.chain(id: "-239")
+        let account = try XCTUnwrap(wallet.fetch(for: chain.accountRequest()))
+        let localization = try XCTUnwrap(LocalizationManager(localization: language))
+        let presenter = ExportMnemonicPresenter(flow: .multiple(wallet: wallet, accounts: [ChainAccountInfo(chain: chain, account: account)]), localizationManager: localization)
+        let interactor = ExportMnemonicInteractor(keystore: keys,
+            repository: AnyDataProviderRepository(AccountRepositoryFactory.createRepository(for: UserDataStorageTestFacade())),
+            operationManager: OperationManager())
+        let factory = UIFactory()
+        let controller = ExportGenericViewController(uiFactory: factory, binder: ExportGenericViewModelBinder(uiFactory: factory),
+            mainTitle: LocalizableResource { R.string.localizable.commonContinue(preferredLanguages: $0.rLanguages) }, accessoryTitle: nil)
+        controller.presenter = presenter; controller.localizationManager = localization
+        presenter.view = controller; presenter.interactor = interactor; presenter.wireframe = ExportMnemonicWireframe()
+        interactor.presenter = presenter
+        return Fixture(controller: controller, presenter: presenter, wallet: wallet, keys: keys, chain: chain)
+    }
+
+    func testActualVerifiedIrregularExportHasExactCopyInsteadOfAmbiguousWordTiles() async throws {
+        let fixture = try fixture(irregular: true)
+        let (window, _) = try host(fixture.controller)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        try await closeWarning(fixture.controller, window: window)
+        await waitUntil { fixture.presenter.exportDatas?.count == 1 }
+        XCTAssertEqual(fixture.presenter.exportDatas?.first?.mnemonic.toString(), phrase)
+        XCTAssertEqual(fixture.wallet.legacyTonAccount?.publicKey, publicKey)
+        XCTAssertFalse(descendants(fixture.controller.view).contains { $0 is TitledMnemonicView }, "Numbered word tiles cannot convey significant empty entries and line breaks")
+        let copy = descendants(fixture.controller.view).compactMap { $0 as? UIControl }.first { $0.accessibilityIdentifier == "ton-export-copy-exact" }
+        capture(window, "irregular-ton-exact-copy")
+        XCTAssertNotNil(copy, "Verified legacy phrase needs an explicit exact-byte recovery copy route")
+    }
+
+    func testCanonicalNativePhraseRetainsExistingWordPresentation() async throws {
+        let fixture = try fixture(irregular: false)
+        let (window, _) = try host(fixture.controller)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        try await closeWarning(fixture.controller, window: window)
+        await waitUntil { fixture.presenter.exportDatas?.count == 1 }
+        XCTAssertEqual(fixture.presenter.exportDatas?.first?.mnemonic.toString(), LegacyNativeTonFixture.phrase)
+        XCTAssertTrue(descendants(fixture.controller.view).contains { $0 is TitledMnemonicView })
+        XCTAssertFalse(descendants(fixture.controller.view).contains { $0.accessibilityIdentifier == "ton-export-copy-exact" })
+    }
+
+    private func host(_ controller: UIViewController) throws -> (UIWindow, UINavigationController) {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene); window.frame = CGRect(x: 0, y: 0, width: 320, height: 640)
+        window.overrideUserInterfaceStyle = .dark
+        let navigation = FearlessNavigationController(rootViewController: UIViewController())
+        navigation.setViewControllers([navigation.viewControllers[0], controller], animated: false)
+        window.rootViewController = navigation; window.makeKeyAndVisible(); window.layoutIfNeeded()
+        return (window, navigation)
+    }
+
+    private func closeWarning(_ controller: UIViewController, window: UIWindow) async throws {
+        await waitUntil { controller.presentedViewController is SheetAletViewController && controller.presentedViewController?.isBeingPresented == false }
+        let sheet = try XCTUnwrap(controller.presentedViewController)
+        let proceed = try XCTUnwrap(descendants(sheet.view).compactMap { $0 as? TriangularedButton }.first)
+        reveal(proceed, in: window); proceed.sendActions(for: .touchUpInside)
+        await waitUntil { controller.presentedViewController == nil }
+    }
+
+    private func reveal(_ view: UIView, in window: UIWindow) {
+        var ancestor = view.superview
+        while let next = ancestor {
+            if let scroll = next as? UIScrollView { scroll.scrollRectToVisible(view.convert(view.bounds, to: scroll), animated: false); break }
+            ancestor = next.superview
+        }
+        window.layoutIfNeeded()
+        let frame = view.convert(view.bounds, to: window)
+        let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+        XCTAssertTrue(hit === view || hit?.isDescendant(of: view) == true)
+    }
+    private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
+    private func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0 ..< 200 { if condition() { return }; try? await Task.sleep(nanoseconds: 20_000_000) }
+        XCTFail("Actual native TON export did not settle")
+    }
+    private func capture(_ window: UIWindow, _ name: String) {
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+        }
+        let attachment = XCTAttachment(image: image); attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
+        if let directory = ProcessInfo.processInfo.environment["TON_EXPORT_EVIDENCE_DIR"] {
+            let url = URL(fileURLWithPath: directory); try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            try? image.pngData()?.write(to: url.appendingPathComponent(name + ".png"))
+        }
     }
 }
