@@ -754,7 +754,7 @@ final class AccountConfirmPresentationTests: XCTestCase {
                 XCTAssertTrue(choice is AccountConfirmWordButton)
                 let expectedFont: UIFont = FWAppearance.accountConfirmRestyled
                     ? .fw(.phraseWord, locale: localization.selectedLocale, compatibleWith: choice.traitCollection)
-                    : .p1Paragraph
+                    : .legacySora(size: 14, weight: .regular, textStyle: .callout, compatibleWith: choice.traitCollection)
                 XCTAssertEqual(choice.imageWithTitleView?.titleFont, expectedFont)
                 for label in descendants(choice).compactMap({ $0 as? UILabel }).filter({ isVisible($0) }) {
                     XCTAssertEqual(label.font, expectedFont, "The actual displayed word must use the compiled mode's font")
