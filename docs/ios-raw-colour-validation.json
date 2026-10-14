@@ -1,68 +1,74 @@
 {
   "format": "fearless.ios.raw-colour-ratchet.candidate",
-  "version": 1,
-  "recordedAt": "2026-10-14T07:54:08.236375+00:00",
+  "version": 2,
+  "recordedAt": "2026-10-14T08:01:34.653507+00:00",
   "status": "Bounded direct UIKit raw-colour source ratchet; independent acceptance pending. No app/runtime source or colour change.",
   "sourceRoot": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio",
-  "sourceCommit": "e30692f199b790b178dccae9bd95496f812169cc",
+  "sourceCommit": "66b7901fefcaa2f3f250b1addd9ba58c7370817e",
   "baseCommit": "0ceddd35436633f03450a4ffdbac8c6382800fb8",
   "sourcePins": {
     ".github/workflows/ios-release-safety.yml": "4b01f7effcbb772f2dc273fa44bc277065979ff8ffdfb96231409f7da71c5f43",
     "Jenkinsfile": "724b69d294ec6b67e78e9c4f26a935d0d53d608da76c20d8ac8c2a7efa8a0734",
-    "design/fw.raw-colour-baseline.ios.json": "c4bc1b2d8aa8fc7d64c56284e1453b845cbd7af45ff9beaf7eb25404c107de20",
-    "docs/ios-raw-colour-ratchet.md": "b2cc6bad35304a3ced3ef6affb8378aaf6d33737dc214ffa36c14f0ddc184c86",
-    "scripts/check-raw-colours.py": "61aa3dc7d1e61bde7ef4526085ee9226791c4cb34ef6eb28093b73ac849a612d",
-    "scripts/test-check-raw-colours.py": "c76fa85ca6d9617beea431f0789c85cac74804a0c8bd61180050f0b0a0de872d",
+    "design/fw.raw-colour-baseline.ios.json": "c45d85d080e5ec9b1b5163734c8e62d6fcf1d03a384d326806da11261ad88d41",
+    "docs/ios-raw-colour-ratchet.md": "7188f44804d0ea4402f387b752738e99d291a3a7e212c3c9880e8908283fe245",
+    "scripts/check-raw-colours.py": "62bf735c855df3e3930df9d64dd5ebc0651c950d6723e5d55b4df79a303c888e",
+    "scripts/test-check-raw-colours.py": "aeb21c1d269b66d9baf5f55b071778ae3c97e60c3459785c7248928bfb65dea8",
     "scripts/test-matrix.sh": "ad72d92cee72aa4f9f40b1be1737d0c95964f8c23ee3c5fbceda7474ec3b9894"
   },
   "sourceSnapshot": {
-    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/qualification-v1-run.json",
-    "sha256": "5650f1270f39a522feef2284cadd518c2e0d4f7fdbada3e59891c85504cf1290",
-    "bytes": 678944
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/final-source-snapshot-v1.json",
+    "sha256": "490139c1988702da876f462324a618039309919ae97ea2150fa70bc0359adf95",
+    "bytes": 677721
   },
   "sourceSnapshotFiles": 4651,
+  "qualificationRawSnapshotFiles": 4652,
   "sourceSnapshotStableAndGitExact": true,
   "unitTests": {
-    "passed": 19,
+    "passed": 21,
     "failed": 0,
     "skipped": 0,
     "log": {
-      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/unit-final-v1.stderr.log",
-      "sha256": "5c6db459fe10ab65f7124d48f54e3f26fcef5cc268b759520374375a2b68e502",
-      "bytes": 2035
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/unit-final-v1.stderr.log",
+      "sha256": "c9332469c2b3167bd39cb8374e8ef0299c7ed65764675ce5bfd5b7e6fba16d43",
+      "bytes": 2244
     }
   },
   "actualCheckoutReplay": {
     "initialBootstrap": {
-      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/cli-adoption-v1.stdout.log",
-      "sha256": "00c1cfae12d95bde6186d44351a5826495a37db62579743c1341a624ef327d2b",
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-adoption-v1.stdout.log",
+      "sha256": "321c44a405a48c31f03685ede422bf35ff1ba2e9dee8e3342cf6aeef1bb35455",
+      "bytes": 231
+    },
+    "actualIntegrationBase": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-integration-base-v2.json",
+      "sha256": "ea1e4ebc0f32ee34aa763b11aff3ab7aafd805335cc7a6965a9642a702cae88b",
       "bytes": 231
     },
     "sameHead": {
-      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/cli-head-v1.stdout.log",
-      "sha256": "5ad91fb33088b833fdeec1f2d519aaeebc7dc510e2adcc612823f25807f9a13f",
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-head-v1.stdout.log",
+      "sha256": "239b30f1bd98a3db69049c5095e086f494680df94d5bc7446e82cbea2024ce5d",
       "bytes": 200
     },
     "injectedCLIRejection": {
-      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/cli-injected-v1.stderr.log",
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-injected-v1.stderr.log",
       "sha256": "43185d2ac7fea046b57a0b28dde7673e0d06ff5aec343704af6cb1fc6b5d1b3a",
       "bytes": 277
     },
     "injectedActualTestMatrixRejection": {
-      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/matrix-injected-v1.stderr.log",
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/matrix-injected-v1.stderr.log",
       "sha256": "43185d2ac7fea046b57a0b28dde7673e0d06ff5aec343704af6cb1fc6b5d1b3a",
       "bytes": 277
     },
     "restoredPass": {
-      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/cli-restored-v1.stdout.log",
-      "sha256": "5ad91fb33088b833fdeec1f2d519aaeebc7dc510e2adcc612823f25807f9a13f",
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-restored-v1.stdout.log",
+      "sha256": "239b30f1bd98a3db69049c5095e086f494680df94d5bc7446e82cbea2024ce5d",
       "bytes": 200
     },
-    "scope": "Temporary untracked public Swift fixture in real production source tree. Both CLI and actual test-matrix exit1 before dependency cleanup/Xcode. Fixture removed in finally; all4651 tracked hashes unchanged afterward."
+    "scope": "Temporary untracked public Swift fixture in real production source tree. Both CLI and actual test-matrix exit1 before dependency cleanup/Xcode. Fixture removed in finally; all4652 qualification tracked hashes unchanged afterward; final comparison excludes the generated validation document that is replaced by this manifest."
   },
   "historicalInventory": {
-    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/historical-inventory-final-v1.json",
-    "sha256": "03b85e19d533392ee36e4db1229e7e7215d1ef3fbf3a2029fa92b3de119848e6",
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/historical-inventory-final-v1.json",
+    "sha256": "06fc765752ec04e970c796915dd2f78eacce20ab7f9831e1f7285df3793de885",
     "bytes": 912393
   },
   "inventory": {
@@ -76,46 +82,67 @@
   "behavior": [
     "Scans live production fearless/**/*.swift, including untracked files, excluding only Common/DesignSystem. Detects direct UIColor red/hex constructors across whitespace and nested comments, retains full balanced arguments plus exact source context/path/count.",
     "Missing/malformed/unclosed/link-based inventories fail closed. Removed sites require shrinking baseline; duplicate occurrences, new contexts, moves and changed later channels fail.",
-    "Actual Git base comparisons prohibit expansion and reintroduction, preserve baseline source identity, and check pinned ancestor source for initial adoption. Missing/unresolvable CI base never silently falls back.",
+    "Initial source anchor9415 must precede both HEAD and the actual comparison base; a new branch-local anchor is rejected. Schema versions require an integer, rejecting boolean/float impostors. Actual Git base comparisons prohibit expansion and reintroduction, preserve baseline source identity, and check pinned ancestor source for initial adoption. Missing/unresolvable CI base never silently falls back.",
     "GitHub release contracts use the actual PR/push base and full fetched history. Jenkins has a pre-unit stage using an explicit/fetched base. Local test-matrix executes the source guard and tests before cleanup or cached builds."
   ],
+  "reviewCorrections": {
+    "supersededCandidate": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-candidate-v1.json",
+      "sha256": "0777837d47e819a0b4e632c8e4d29149f312369af96af9a2f434c13490b90aa3",
+      "bytes": 11768
+    },
+    "baseline": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/review-before-v1.log",
+      "sha256": "5704abc5c8f26e2b962083d653ea7d49a89343631a3252a837899ef308781f05",
+      "bytes": 3379
+    },
+    "reproducedFailures": 2,
+    "healthyTestsBefore": 19,
+    "retainedConcurrentProbeDiagnostic": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/integration-probe-diagnostic-v1.json",
+      "sha256": "c6dc4472c5813b876f69ecc3b3c93dabe9bf661c7ec93f6f58a952610feab15a",
+      "bytes": 462
+    },
+    "resolution": "Both strict schema type and actual comparison-base ancestry regressions pass. Original9415 is shared with integration;0ced is only an inventory observation."
+  },
   "limits": [
     "This is the exact constructor rule from design-system14.0, not a complete Swift AST or all-colour scanner. Wrappers, named colours, other UIColor initializers, SwiftUI Color and xib values remain outside its scope.",
-    "The plan estimated116 legacy code sites without an exact supplied inventory. Same-rule replay produces30 at both9415 and the current anchor; this does not establish migration or removal of the broader original colour debt.",
+    "The plan estimated116 legacy code sites without an exact supplied inventory. Same-rule replay produces30 at both9415 and the later0ced observation; this does not establish migration or removal of the broader original colour debt.",
     "Python host tests and source/CLI qualification only. No APK/app build, new UIKit runtime, visual, physical or release claim is needed or made for these test/CI-only changes.",
     "Local default compares againstHEAD; review/history ratcheting requires the CI base or explicit --base-ref. First Jenkins jobs need a valid fetched comparison base.",
     "The changed GitHub/Jenkins entrypoints are source-reviewed and host-script tested; no remote CI job was dispatched."
   ],
   "evidencePins": {
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/cli-adoption-v1.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/cli-adoption-v1.stdout.log": "00c1cfae12d95bde6186d44351a5826495a37db62579743c1341a624ef327d2b",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/cli-head-v1.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/cli-head-v1.stdout.log": "5ad91fb33088b833fdeec1f2d519aaeebc7dc510e2adcc612823f25807f9a13f",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/cli-initial-v1.json": "00c1cfae12d95bde6186d44351a5826495a37db62579743c1341a624ef327d2b",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/cli-injected-v1.stderr.log": "43185d2ac7fea046b57a0b28dde7673e0d06ff5aec343704af6cb1fc6b5d1b3a",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/cli-injected-v1.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/cli-restored-v1.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/cli-restored-v1.stdout.log": "5ad91fb33088b833fdeec1f2d519aaeebc7dc510e2adcc612823f25807f9a13f",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/draft/check-raw-colours.py": "41d0d8dc2c04b81896ff0690b35229b57f4f9ab8bf39e254172d604b1e74176a",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/draft/inventory-draft.json": "369c5bf210c30d35469599cd0a080a86455e5d9ae12dd80394f36be9c58b99cd",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/draft/test-check-raw-colours.py": "2b2e27c066a795d6412811aaadbbf0ac531524a4c69d97de9a232da527d531d0",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/freeze-candidate-v1.py": "33243a2c86b69a19756ea966f92df1362b66d1137e73146a05cc13bb54132c4e",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/historical-inventory-final-v1.json": "03b85e19d533392ee36e4db1229e7e7215d1ef3fbf3a2029fa92b3de119848e6",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/historical-inventory-v1.json": "178feae0e97c111e4f7e1e24b3b3a900707febc3609088d77e3b2be0a71f0814",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/injected-fixture.swift.txt": "f5dedcf7c2be575dd760c43bc3ccc0349becf06097e8bec051ec66b3919a33cd",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/matrix-injected-v1.stderr.log": "43185d2ac7fea046b57a0b28dde7673e0d06ff5aec343704af6cb1fc6b5d1b3a",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/matrix-injected-v1.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/qualification-v1-run.json": "5650f1270f39a522feef2284cadd518c2e0d4f7fdbada3e59891c85504cf1290",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/qualify-v1.py": "a4750665e6e0fc88fedba3cc4390593360ddf6d1d3ac65197ccf4bf5321e3437",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/shell-syntax-v1.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/shell-syntax-v1.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/toolchain-v1.json": "b320f5f54d99fe96d607d5c860c8fa556db3241e9085f4eb4b645b451e7b6aa8",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/unit-final-v1.stderr.log": "5c6db459fe10ab65f7124d48f54e3f26fcef5cc268b759520374375a2b68e502",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/unit-final-v1.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/unit-v1.log": "8725b9120578c6fc5ff65594d51757a6d89a2e8684d1033f50c2360a6f532c14",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/unit-v2.log": "8c4e9d90bd3f080e76f2027abfbecf821c124969ecb623492f71b2c5ec1b854f",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/unit-v3.log": "517fb8ddb14ec743dc7a4faae48dcc61d4031ac7bd2e324ae61c62bf965f6918",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v1/unit-v4.log": "519c8e732ef11051d759aa9123e98740dc211425a2e0a2c55ed7aae2db5bbd67",
-    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/plan/design-system.md": "8ab82a28210c33e4c2b2042680240c5d6a2043571017e563b5a471174d5665e8"
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-adoption-v1.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-adoption-v1.stdout.log": "321c44a405a48c31f03685ede422bf35ff1ba2e9dee8e3342cf6aeef1bb35455",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-head-v1.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-head-v1.stdout.log": "239b30f1bd98a3db69049c5095e086f494680df94d5bc7446e82cbea2024ce5d",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-injected-v1.stderr.log": "43185d2ac7fea046b57a0b28dde7673e0d06ff5aec343704af6cb1fc6b5d1b3a",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-injected-v1.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-integration-base-v1.json": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-integration-base-v1.stderr.log": "43185d2ac7fea046b57a0b28dde7673e0d06ff5aec343704af6cb1fc6b5d1b3a",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-integration-base-v2.json": "ea1e4ebc0f32ee34aa763b11aff3ab7aafd805335cc7a6965a9642a702cae88b",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-integration-base-v2.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-restored-v1.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/cli-restored-v1.stdout.log": "239b30f1bd98a3db69049c5095e086f494680df94d5bc7446e82cbea2024ce5d",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/final-source-snapshot-v1.json": "490139c1988702da876f462324a618039309919ae97ea2150fa70bc0359adf95",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/freeze-candidate-v2.py": "b364c540e9aaf59cb6d25c701ef4f56f1af34ddef02ba4917ac3290f1230a97b",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/historical-inventory-final-v1.json": "06fc765752ec04e970c796915dd2f78eacce20ab7f9831e1f7285df3793de885",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/injected-fixture.swift.txt": "f5dedcf7c2be575dd760c43bc3ccc0349becf06097e8bec051ec66b3919a33cd",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/integration-probe-diagnostic-v1.json": "c6dc4472c5813b876f69ecc3b3c93dabe9bf661c7ec93f6f58a952610feab15a",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/matrix-injected-v1.stderr.log": "43185d2ac7fea046b57a0b28dde7673e0d06ff5aec343704af6cb1fc6b5d1b3a",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/matrix-injected-v1.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/qualification-v1-run.json": "267ff686107c0e783f1c1e26c4d526408d0880bf857391606c43472200102ce3",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/qualify-v1.py": "a4750665e6e0fc88fedba3cc4390593360ddf6d1d3ac65197ccf4bf5321e3437",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/review-before-v1.log": "5704abc5c8f26e2b962083d653ea7d49a89343631a3252a837899ef308781f05",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/review-fixed-v1.log": "7261aca9ce3fe795e33de53806fb0df5b5bd26e52260aa132360bfcabcab0fd6",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/review-regressions-before.patch": "edbb1e7e0daf85f9ad2feb70991398db146598c4cef5104dbaaf6b231215e1f4",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/shell-syntax-v1.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/shell-syntax-v1.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/toolchain-v1.json": "de7314beaa63000f50d0693d0b14907c0e2953c76273199f39c7c115e4e19ef5",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/unit-final-v1.stderr.log": "c9332469c2b3167bd39cb8374e8ef0299c7ed65764675ce5bfd5b7e6fba16d43",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-v2/unit-final-v1.stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/plan/design-system.md": "8ab82a28210c33e4c2b2042680240c5d6a2043571017e563b5a471174d5665e8",
+    "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-candidate-v1.json": "0777837d47e819a0b4e632c8e4d29149f312369af96af9a2f434c13490b90aa3"
   }
 }
