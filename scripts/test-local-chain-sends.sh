@@ -164,6 +164,12 @@ wait_http "http://127.0.0.1:$SOL_RPC_PORT" '{"jsonrpc":"2.0","id":1,"method":"ge
 wait_http "http://127.0.0.1:$SOL_PROXY_PORT/svc/a-primary" '{"jsonrpc":"2.0","id":1,"method":"getHealth"}'
 wait_http "http://127.0.0.1:$SOL_RPC_PORT" '{"jsonrpc":"2.0","id":1,"method":"getAccountInfo","params":["'"$SPL_SOURCE"'"]}'
 
+# Capture the owned validator identity once before the test process. The private fixture
+# explicitly binds to these bytes; production never infers old payment identity this way.
+curl -sf -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getGenesisHash","params":[]}' \
+  "http://127.0.0.1:$SOL_RPC_PORT" > "$WORK_DIR/solana/genesis-response.json"
+SOL_GENESIS_HASH="$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); h=d["result"]; assert d["id"]==1 and isinstance(h,str) and h; print(h)' "$WORK_DIR/solana/genesis-response.json")"
+
 ONLY_TESTING=()
 for suite in $SUITES; do
   ONLY_TESTING+=("-only-testing:$suite")
@@ -172,6 +178,7 @@ done
 echo "[local-chains] running ${SUITES}"
 set +e
 TEST_RUNNER_FEARLESS_E2E_ESPLORA_URL="http://127.0.0.1:$SHIM_PORT" \
+TEST_RUNNER_FEARLESS_E2E_SOLANA_GENESIS_HASH="$SOL_GENESIS_HASH" \
 TEST_RUNNER_FEARLESS_E2E_SOLANA_RPC_URL="http://127.0.0.1:$SOL_RPC_PORT" \
 TEST_RUNNER_FEARLESS_E2E_SOLANA_PROXY_URL="http://127.0.0.1:$SOL_PROXY_PORT" \
 TEST_RUNNER_FEARLESS_E2E_SOLANA_SPL_MINT="$SPL_MINT" \

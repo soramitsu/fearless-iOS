@@ -790,6 +790,8 @@ enum SolanaTransferOutcome: Equatable {
     case notSent(SolanaTransferNotSentReason)
     /// It may be with the cluster; the record stays until it lands or expires.
     case unknown(signature: String)
+    /// The retained payment has no matching original cluster binding; no lookup or retry occurred.
+    case recoveryUnavailable(signature: String)
 }
 
 enum SolanaTransferNotSentReason: Equatable {
@@ -838,6 +840,12 @@ final class SolanaTransactionBroadcaster {
         self.policy = policy
         self.now = now
         self.sleep = sleep
+    }
+
+    /// No endpoint may supply the missing identity of a historical retained payment.
+    func unavailableSignature(for scope: SolanaPendingBroadcastScope) -> String? {
+        guard let record = store.pending(for: scope), !isBound(record, to: scope) else { return nil }
+        return record.signature
     }
 
     /// Settles an earlier transfer before a new one is signed.
@@ -915,7 +923,7 @@ final class SolanaTransactionBroadcaster {
             return nil
         }
 
-        guard isBound(record, to: scope) else { return .unknown(signature: record.signature) }
+        guard isBound(record, to: scope) else { return .recoveryUnavailable(signature: record.signature) }
         return await send(record, scope: scope, options: options, rpcURL: rpcURL, isFirstAttempt: false)
     }
 

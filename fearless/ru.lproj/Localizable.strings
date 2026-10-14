@@ -1463,3 +1463,7 @@ Euro cash";
 "confirmation.exact.line.break" = "Перенос строки";
 "confirmation.exact.tab" = "Табуляция";
 "confirmation.exact.carriage.return" = "Возврат каретки";
+
+/* Preserved Solana payment with unavailable original cluster identity. */
+"solana.transfer.recovery_unavailable.title" = "Сохранённый перевод требует проверки";
+"solana.transfer.recovery_unavailable.message" = "Не удалось подтвердить исходную сеть сохранённого перевода. Fearless сохранил запись о переводе. Проверка статуса и повторная отправка недоступны. Не отправляйте новый перевод взамен этого, пока его результат не будет выяснен.\n%@";

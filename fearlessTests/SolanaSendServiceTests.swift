@@ -1342,7 +1342,7 @@ extension SolanaSendServiceTests {
         let outcome = await broadcaster.retry(signature: record.signature, scope: scope,
                                               options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
         XCTAssertEqual(state, .unresolved(signature: record.signature))
-        XCTAssertEqual(outcome, .unknown(signature: record.signature))
+        XCTAssertEqual(outcome, .recoveryUnavailable(signature: record.signature))
         XCTAssertTrue(fixture.transport.requests.isEmpty)
         XCTAssertEqual(fixture.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: scope)), original)
     }
@@ -1390,6 +1390,49 @@ extension SolanaSendServiceTests {
         XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
     }
 
+    func testClusterBoundServicePreservesUnavailableRecordBeforeAnyKeyOrRPCWork() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let record = legacyClusterRecord(scope: scope)
+        try fixture.store.save(record, for: scope)
+        let original = fixture.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: scope))
+        for retry in [false, true] {
+            do {
+                if retry { _ = try await fixture.service.retryUnresolvedTransfer(hash: record.signature) }
+                else { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)) }
+                XCTFail("Unavailable original identity must stay explicit")
+            } catch let TransferServiceError.solanaRecoveryUnavailable(signature) {
+                XCTAssertEqual(signature, record.signature)
+            }
+        }
+        XCTAssertEqual(fixture.keys.reads, 0)
+        XCTAssertTrue(fixture.transport.requests.isEmpty)
+        XCTAssertEqual(fixture.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: scope)), original)
+    }
+
+    func testClusterBoundExplicitPrivateDefinitionUsesItsCapturedGenesis() async throws {
+        let publicNetwork = UniversalWalletRegistry.solanaMainnet
+        let privateNetwork = UniversalWalletRegistry.SolanaNetwork(
+            id: "private-validator-fixture", genesisHash: Self.blockhash, chainId: publicNetwork.chainId,
+            name: "Private deterministic fixture", indexerBaseURL: publicNetwork.indexerBaseURL,
+            rpcURL: URL(string: ClusterTransport.custom)!, enabledByDefault: false, nativeAsset: publicNetwork.nativeAsset)
+        let fixture = try clusterFixture(network: privateNetwork, genesis: Self.blockhash)
+        let fee = try await fixture.service.estimateFee(for: Self.nativeTransfer(chain: fixture.chain))
+        XCTAssertEqual(fee, BigUInt(5_000))
+        fixture.transport.genesis = ClusterTransport.mainnet
+        do {
+            _ = try await fixture.service.estimateFee(for: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("Public mainnet cannot stand in for the captured private cluster")
+        } catch {}
+        XCTAssertEqual(fixture.keys.reads, 0)
+    }
+
+    func testClusterBoundRejectsNetworkDefinitionForDifferentChain() throws {
+        let chain = Self.solanaChain(network: UniversalWalletRegistry.solanaMainnet)
+        XCTAssertThrowsError(try SolanaTransferService(wallet: Self.walletWithSolanaAccount(chainId: chain.chainId),
+            chain: chain, rpcClient: FakeSolanaRpcClient(), networkDefinition: UniversalWalletRegistry.solanaDevnet))
+    }
+
     private func legacyClusterRecord(scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast {
         SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
             signature: "5NfHnqDyzT9qyfxZDq2sSskAMGuFZ3VRqW4EQxghKqrKYdKq6cZNW1J34w7qE6nGx1eDQe5s2eKxB2ZtE1xU9qgN",
@@ -1406,13 +1449,14 @@ extension SolanaSendServiceTests {
         let transport = ClusterTransport(genesis: genesis, wrongQuote: fallback)
         let client = try SolanaFailoverRpcClient(endpoints: urls, transport: transport, health: UniversalWalletEndpointHealth())
         let keys = ClusterKeyReadRecorder()
+        let wallet = Self.walletWithSolanaAccount(chainId: chain.chainId)
         let defaults = UserDefaults(suiteName: "solana-cluster-local-\(UUID().uuidString)")!
         let store = SolanaPendingBroadcastStore(userDefaults: defaults, logger: nil)
-        let service = try SolanaTransferService(wallet: Self.walletWithSolanaAccount(chainId: chain.chainId), chain: chain,
+        let service = try SolanaTransferService(wallet: wallet, chain: chain,
             rpcClient: client, balanceSync: FakeSolanaTransferBalanceSync(nativeLamports: "2000000000"),
-            mnemonicProvider: keys, pendingStore: store, providerRPCURL: nil)
+            mnemonicProvider: keys, pendingStore: store, providerRPCURL: nil, networkDefinition: [UniversalWalletRegistry.solanaMainnet.id, UniversalWalletRegistry.solanaDevnet.id].contains(network.id) ? nil : network)
         return ClusterFixture(chain: chain, service: service, client: client, transport: transport,
-                              keys: keys, store: store, defaults: defaults)
+                              keys: keys, store: store, defaults: defaults, walletId: wallet.metaId)
     }
 
     private struct ClusterFixture {
@@ -1423,6 +1467,7 @@ extension SolanaSendServiceTests {
         let keys: ClusterKeyReadRecorder
         let store: SolanaPendingBroadcastStore
         let defaults: UserDefaults
+        let walletId: String
     }
 
     private final class ClusterKeyReadRecorder: UniversalWalletMnemonicProviding {

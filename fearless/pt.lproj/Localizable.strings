@@ -1439,3 +1439,7 @@ pertence à rede certa";
 "confirmation.exact.line.break" = "Quebra de linha";
 "confirmation.exact.tab" = "Tabulação";
 "confirmation.exact.carriage.return" = "Retorno de carro";
+
+/* Preserved Solana payment with unavailable original cluster identity. */
+"solana.transfer.recovery_unavailable.title" = "A transferência guardada precisa de revisão";
+"solana.transfer.recovery_unavailable.message" = "Não é possível verificar a rede original desta transferência guardada. A Fearless manteve o registo da transferência. A consulta do estado e o reenvio estão indisponíveis. Não envie uma transferência de substituição até que o resultado da transferência original seja esclarecido.\n%@";

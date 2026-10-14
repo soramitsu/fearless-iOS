@@ -42,6 +42,8 @@ enum TransferServiceError: Error {
     case solanaBroadcastOutcomeUnknown(signature: String)
     /// An earlier Solana transfer could still land, so this one was not signed or sent.
     case solanaPriorTransferUnresolved(signature: String)
+    /// Original cluster identity is absent or differs; keep the record without lookup or replay.
+    case solanaRecoveryUnavailable(signature: String)
     /// An earlier Solana transfer whose outcome was unknown did land; this one was not sent.
     case solanaPriorTransferConfirmed(signature: String)
     /// An earlier Solana transfer reported as sent expired or failed without moving the
@@ -1182,12 +1184,17 @@ final class SolanaTransferService: TransferServiceProtocol {
         sendGate: UniversalSendGate = .production,
         pendingStore: SolanaPendingBroadcastStoring = SolanaPendingBroadcastStore.shared,
         confirmationPolicy: SolanaConfirmationPolicy = .standard,
-        providerRPCURL: String? = SolanaRpcEndpoints.configuredProviderURL
+        providerRPCURL: String? = SolanaRpcEndpoints.configuredProviderURL,
+        networkDefinition: UniversalWalletRegistry.SolanaNetwork? = nil
     ) throws {
         self.wallet = wallet
         self.chain = chain
         self.sendGate = sendGate
-        network = try Self.solanaNetwork(for: chain)
+        network = try networkDefinition ?? Self.solanaNetwork(for: chain)
+        guard UniversalWalletChainAccountSupport.canonicalChainId(for: network.chainId).lowercased() ==
+            UniversalWalletChainAccountSupport.canonicalChainId(for: chain.chainId).lowercased() else {
+            throw TransferServiceError.transferFailed(reason: "Solana network definition does not match selected chain")
+        }
         let endpoints = SolanaRpcEndpoints.endpoints(for: chain, network: network, providerURL: providerRPCURL)
         guard let primary = endpoints.first else {
             throw TransferServiceError.transferFailed(reason: "No Solana RPC node is configured for \(chain.chainId)")
@@ -1340,6 +1347,15 @@ final class SolanaTransferService: TransferServiceProtocol {
         try sendGate.requireTransfer(on: .solana)
         let context = try resolveContext(failure: TransferServiceError.transferFailed(reason:))
 
+        let scope = pendingScope
+        guard SolanaSubmissionRegistry.shared.begin(scope) else {
+            throw TransferServiceError.transferFailed(reason: "Another Solana transfer from this wallet is still being sent")
+        }
+        defer { SolanaSubmissionRegistry.shared.end(scope) }
+
+        // Double-pay guard: while an earlier transfer could still land, nothing new is signed.
+        try await requireNoTransferInFlight(scope: scope)
+
         try await rpcClient.verifyCluster(rpcURL: rpcURL)
         try Task.checkCancellation()
         guard let mnemonic = try mnemonicProvider.mnemonic(for: wallet, chain: chain) else {
@@ -1356,15 +1372,6 @@ final class SolanaTransferService: TransferServiceProtocol {
         guard derivedAddress == context.sourceAddress else {
             throw TransferServiceError.transferFailed(reason: "Solana mnemonic does not match selected wallet")
         }
-
-        let scope = pendingScope
-        guard SolanaSubmissionRegistry.shared.begin(scope) else {
-            throw TransferServiceError.transferFailed(reason: "Another Solana transfer from this wallet is still being sent")
-        }
-        defer { SolanaSubmissionRegistry.shared.end(scope) }
-
-        // Double-pay guard: while an earlier transfer could still land, nothing new is signed.
-        try await requireNoTransferInFlight(scope: scope)
 
         let prepared: (signed: SignedSolanaTransaction, lastValidBlockHeight: Int64)
         do {
@@ -1409,6 +1416,9 @@ final class SolanaTransferService: TransferServiceProtocol {
     }
 
     private func requireNoTransferInFlight(scope: SolanaPendingBroadcastScope) async throws {
+        if let signature = broadcaster.unavailableSignature(for: scope) {
+            throw TransferServiceError.solanaRecoveryUnavailable(signature: signature)
+        }
         switch await broadcaster.priorTransferState(scope: scope, rpcURL: rpcURL) {
         case .clear:
             return
@@ -1548,6 +1558,8 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw TransferServiceError.solanaTransferNotSent(reason)
         case let .unknown(signature):
             throw TransferServiceError.solanaBroadcastOutcomeUnknown(signature: signature)
+        case let .recoveryUnavailable(signature):
+            throw TransferServiceError.solanaRecoveryUnavailable(signature: signature)
         }
     }
 
