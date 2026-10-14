@@ -7,6 +7,7 @@ import RobinHood
 import SoraFoundation
 import UIKit
 import SoraUI
+import TonSwift
 
 class AccountConfirmTests: XCTestCase {
 
@@ -531,6 +532,132 @@ final class AccountConfirmPresentationTests: XCTestCase {
         await activate(next, in: window, scroll: nil)
         XCTAssertEqual(presenter.confirmed, [[words[0], words[2], words[1]]])
         capture(window, name: "duplicate-identity-and-accessible-activation")
+    }
+
+
+    // Public IC07 fixtures written by historical iOS 4.0.4; expectations are not RC-derived.
+    private let historicalCanonicalTonPhrase = "cluster notice abandon frost gospel boring element situate click mix vague replace imitate garment useful crater resource dose tenant theme foam ancient phrase slight"
+
+    func testHistoricalDoubleSpaceConfirmationHasNoBlankChoice() async throws {
+        try await assertHistoricalConfirmationChoices(
+            phrase: historicalCanonicalTonPhrase.replacingOccurrences(of: "abandon frost", with: "abandon  frost"),
+            address: "UQDvaKHy6izOBPGdot4wtkje_R2PF_RQl86qPA3e4p3-P84h",
+            publicKey: "2d4279cae4f7c78c0f4b56f4d67b6c189d5fcd260a2a75673c8014fd41da2ea3", name: "double-space"
+        )
+    }
+
+    func testHistoricalTrailingSpaceConfirmationHasNoBlankChoice() async throws {
+        try await assertHistoricalConfirmationChoices(
+            phrase: historicalCanonicalTonPhrase + " ", address: "UQCzKbSV4o5EZJ1V0Ld9VpWUAwyLfNv4gyx00SeEFg1rtZEY",
+            publicKey: "f14148c55ccec237ef9d9f23b42e7e76faf019814c5001326433c7e64c09abcb", name: "trailing-space"
+        )
+    }
+
+    func testHistoricalLeadingSpaceConfirmationHasNoBlankChoice() async throws {
+        try await assertHistoricalConfirmationChoices(
+            phrase: " " + historicalCanonicalTonPhrase, address: "UQDOGZbd-5sN775xG9AiCozK4jM5lpdLfj_khrp9NAc4Nm50",
+            publicKey: "b9588e31c14c27cb4826927f2b8a0a0037823e7c619391bfc1435aa5d73930c7", name: "leading-space"
+        )
+    }
+
+    func testHistoricalLineBreakConfirmationNamesItsSignificantSeparator() async throws {
+        try await assertHistoricalConfirmationChoices(
+            phrase: historicalCanonicalTonPhrase.replacingOccurrences(of: "replace imitate", with: "replace\nimitate"),
+            address: "UQCUK6IuxFKqWmDLauEd_NAekoFIF0Wk0ZtgCReipRp_qY5N",
+            publicKey: "b16e6d3125e0112bd863148b12cf978beb31d6a54bb21998fea1a0d6cf8eebef", name: "line-break"
+        )
+    }
+
+    func testHistoricalRepeatedEmptyChoicesRemainReadable() async throws {
+        try await assertHistoricalConfirmationChoices(
+            phrase: historicalCanonicalTonPhrase.replacingOccurrences(of: "abandon frost", with: "abandon  frost")
+                .replacingOccurrences(of: "click mix", with: "click  mix") + " ",
+            address: "UQDAvPv3OlQQnILPvED5YznIIVJVsbyhpsTNHfuOIh6jDv9q",
+            publicKey: "3a549170be054e76b1dec7ec3f8e64724f1946d9681eeb8038176a9744598c1f", name: "repeated-space"
+        )
+    }
+
+    func testCanonicalTonFactoryConfirmsUsingActualChoices() async throws {
+        let native = try LegacyNativeTonFixture.account()
+        let wallet = tonConfirmationWallet(native)
+        let mnemonic = LegacyTonMnemonic(phrase: historicalCanonicalTonPhrase)
+        let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+        let controller = try XCTUnwrap(ExportMnemonicConfirmViewFactory.createViewForMnemonic(
+            mnemonic, wallet: wallet, backupProof: nil, settings: settings
+        )?.controller as? AccountConfirmViewController)
+        let presenter = try XCTUnwrap(controller.presenter as? AccountConfirmPresenter)
+        let wireframe = MockAccountConfirmWireframeProtocol()
+        var completions = 0
+        stub(wireframe) { stub in
+            when(stub.proceed(from: any(AccountConfirmViewProtocol?.self), flow: any(AccountConfirmFlow?.self)))
+                .then { _ in completions += 1 }
+        }
+        presenter.wireframe = wireframe
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        await settle(window)
+        let scroll = try scrollView(controller)
+        var choices = wordButtons(controller)
+        XCTAssertEqual(choices.count, mnemonic.allWords().count)
+        for word in mnemonic.allWords() {
+            let index = try XCTUnwrap(choices.firstIndex { $0.imageWithTitleView?.title == word })
+            await activate(choices.remove(at: index), in: window, scroll: scroll)
+        }
+        let confirm = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? TriangularedButton }.first)
+        XCTAssertTrue(confirm.isEnabled)
+        capture(window, name: "ton-canonical-correct-sequence")
+        await activate(confirm, in: window, scroll: nil)
+        XCTAssertEqual(completions, 1)
+        XCTAssertNil(settings.value, "Unproven confirmation must not mark or select a wallet")
+        XCTAssertEqual(mnemonic.entropy(), Data(historicalCanonicalTonPhrase.utf8))
+    }
+
+    private func tonConfirmationWallet(_ native: LegacyTonAccount) -> MetaAccountModel {
+        MetaAccountModel(metaId: "public-ton-confirmation", name: "Public legacy TON confirmation", substrateAccountId: nil,
+            substrateCryptoType: CryptoType.ed25519.rawValue, substratePublicKey: nil, ethereumAddress: nil, ethereumPublicKey: nil,
+            chainAccounts: [], assetKeysOrder: nil, canExportEthereumMnemonic: true, unusedChainIds: nil,
+            selectedCurrency: Currency.defaultCurrency(), networkManagmentFilter: "-239", assetsVisibility: [],
+            hasBackup: false, favouriteChainIds: [], legacyTonAccount: native)
+    }
+
+    private func assertHistoricalConfirmationChoices(phrase: String, address: String, publicKey: String, name: String) async throws {
+        let native = try LegacyTonAccount(serializedAddress: JSONEncoder().encode(TonSwift.Address.parse(address)),
+            publicKey: Data(hexStringSSF: publicKey), contractVersion: "v4R2")
+        let wallet = tonConfirmationWallet(native)
+        let keys = InMemoryKeychain()
+        let tag = KeystoreTagV2.entropyTagForMetaId(wallet.metaId)
+        try keys.saveKey(Data(phrase.utf8), with: tag)
+        let chain = ChainAccountRecordsFixture.chain(id: "-239")
+        let account = try XCTUnwrap(wallet.fetch(for: chain.accountRequest()))
+        let reader = VerifiedMnemonicExportReader(keystore: keys)
+        let exported = try reader.fetch(wallet: wallet, info: ChainAccountInfo(chain: chain, account: account))
+        XCTAssertEqual(exported.mnemonic.entropy(), Data(phrase.utf8))
+        XCTAssertEqual(wallet.legacyTonAccount?.publicKey, try Data(hexStringSSF: publicKey))
+        let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+        let controller = try XCTUnwrap(ExportMnemonicConfirmViewFactory.createViewForMnemonic(
+            exported.mnemonic, wallet: wallet, backupProof: nil, settings: settings
+        )?.controller as? AccountConfirmViewController)
+        let window = try show(controller, category: .large)
+        defer { close(window) }
+        await settle(window)
+        let choices = wordButtons(controller)
+        XCTAssertEqual(choices.count, exported.mnemonic.allWords().count)
+        let scroll = try scrollView(controller)
+        let special = choices.filter { ($0.imageWithTitleView?.title ?? "").isEmpty || ($0.imageWithTitleView?.title ?? "").contains("\n") }
+        for (index, choice) in special.enumerated() {
+            await reveal(choice, in: window, scroll: scroll)
+            capture(window, name: "ton-" + name + "-choice-\(index)")
+        }
+        for choice in choices {
+            let title = choice.imageWithTitleView?.title ?? ""
+            let accessible = choice.accessibilityLabel ?? ""
+            XCTAssertFalse(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "Significant empty token must have a visible label")
+            XCTAssertFalse(accessible.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "Significant empty token must have an accessible name")
+            XCTAssertFalse(title.contains("\n") || title.contains("\t"), "Significant whitespace must be explicitly named, not rendered as invisible spacing")
+            XCTAssertFalse(accessible.contains("\n") || accessible.contains("\t"), "Assistive name must distinguish the separator")
+        }
+        XCTAssertEqual(try keys.fetchKey(for: tag), Data(phrase.utf8))
+        XCTAssertNil(settings.value)
     }
 
     private func makeController(
