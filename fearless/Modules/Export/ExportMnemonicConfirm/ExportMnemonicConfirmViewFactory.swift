@@ -18,6 +18,9 @@ final class ExportMnemonicConfirmViewFactory: ExportMnemonicConfirmViewFactoryPr
         eventCenter: EventCenterProtocol = EventCenter.shared
     ) -> AccountConfirmViewProtocol? {
         let view = AccountConfirmViewController(nib: R.nib.accountConfirmViewController)
+        view.showsExactMnemonicSpacing = mnemonic is LegacyTonMnemonic && mnemonic.allWords().contains {
+            $0.isEmpty || $0.unicodeScalars.contains { CharacterSet.whitespacesAndNewlines.contains($0) }
+        }
         view.nextButtonTitle = LocalizableResource { locale in
             R.string.localizable.commonConfirm(preferredLanguages: locale.rLanguages)
         }
