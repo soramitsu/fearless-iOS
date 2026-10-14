@@ -314,7 +314,8 @@ extension AccountConfirmViewController {
         if adaptiveLayout == nil {
             [nextButton, skipButton].compactMap { $0 }.forEach { button in
                 let isPrimary = button === nextButton
-                let minimumHeight: CGFloat = isPrimary ? (showsExactMnemonicSpacing ? 56 : 52) : UIConstants.actionHeight
+                let minimumHeight: CGFloat = isPrimary
+                    ? (showsExactMnemonicSpacing ? 56 : 52) : UIConstants.actionHeight
                 button.configureWrappingTitle(
                     locale: selectedLocale, compatibleWith: traitCollection, minimumHeight: minimumHeight
                 )
