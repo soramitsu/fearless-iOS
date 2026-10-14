@@ -31,8 +31,12 @@ protocol SolanaRpcClientProtocol {
         rpcURL: String?
     ) async throws -> [SolanaSignatureStatus?]
     func blockHeight(commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> Int64
-    func signatureStatusObservation(_ signature: String, rpcURL: String?) async throws -> SolanaSignatureStatusObservation
-    func blockhashValidity(_ blockhash: String, minContextSlot: Int64?, rpcURL: String?) async throws -> SolanaBlockhashValidity
+    func signatureStatusObservation(
+        _ signature: String, rpcURL: String?
+    ) async throws -> SolanaSignatureStatusObservation
+    func blockhashValidity(
+        _ blockhash: String, minContextSlot: Int64?, rpcURL: String?
+    ) async throws -> SolanaBlockhashValidity
     func finalizedBlockhash(slot: Int64, rpcURL: String?) async throws -> String?
     /// Recent compute-unit prices (micro-lamports) paid by transactions that wrote the given
     /// accounts.
@@ -269,15 +273,21 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
     func signatureStatuses(
         _ signatures: [String], searchTransactionHistory: Bool = true, rpcURL: String? = nil
     ) async throws -> [SolanaSignatureStatus?] {
-        try await signatureObservations(signatures, searchTransactionHistory: searchTransactionHistory, rpcURL: rpcURL).statuses
+        try await signatureObservations(
+            signatures, searchTransactionHistory: searchTransactionHistory, rpcURL: rpcURL
+        ).statuses
     }
 
-    func signatureStatusObservation(_ signature: String, rpcURL: String?) async throws -> SolanaSignatureStatusObservation {
+    func signatureStatusObservation(
+        _ signature: String, rpcURL: String?
+    ) async throws -> SolanaSignatureStatusObservation {
         let answer = try await signatureObservations([signature], searchTransactionHistory: true, rpcURL: rpcURL)
         return SolanaSignatureStatusObservation(context: answer.context, status: answer.statuses.first ?? nil)
     }
 
-    func blockhashValidity(_ blockhash: String, minContextSlot: Int64?, rpcURL: String?) async throws -> SolanaBlockhashValidity {
+    func blockhashValidity(
+        _ blockhash: String, minContextSlot: Int64?, rpcURL: String?
+    ) async throws -> SolanaBlockhashValidity {
         let normalized = try SolanaRpcRoutes.normalizePublicKey(blockhash)
         var config: [String: Any] = ["commitment": SolanaRpcCommitment.finalized.rawValue]
         if let minContextSlot {
@@ -287,14 +297,23 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         return try await request(method: "isBlockhashValid", params: [normalized, config], rpcURL: rpcURL) { value in
             guard let object = value as? [String: Any],
                   let number = object["value"] as? NSNumber,
-                  CFGetTypeID(number) == CFBooleanGetTypeID() else { throw SolanaRpcClientError.invalidBlockhashResponse }
-            return try SolanaBlockhashValidity(context: Self.normalizeContext(object["context"], error: .invalidBlockhashResponse), isValid: number.boolValue)
+                  CFGetTypeID(number) == CFBooleanGetTypeID() else {
+                throw SolanaRpcClientError.invalidBlockhashResponse
+            }
+            return try SolanaBlockhashValidity(
+                context: Self.normalizeContext(object["context"], error: .invalidBlockhashResponse),
+                isValid: number.boolValue
+            )
         }
     }
 
     func finalizedBlockhash(slot: Int64, rpcURL: String?) async throws -> String? {
         guard slot >= 0 else { throw SolanaRpcClientError.invalidBlockhashResponse }
-        return try await request(method: "getBlock", params: [slot, ["commitment": "finalized", "transactionDetails": "none", "rewards": false]], rpcURL: rpcURL) { value in
+        return try await request(
+            method: "getBlock",
+            params: [slot, ["commitment": "finalized", "transactionDetails": "none", "rewards": false]],
+            rpcURL: rpcURL
+        ) { value in
             if value is NSNull { return nil }
             guard let object = value as? [String: Any], let hash = object["blockhash"] as? String else {
                 throw SolanaRpcClientError.invalidBlockhashResponse
@@ -321,7 +340,9 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
             ],
             rpcURL: rpcURL
         ) { value in
-            guard let object = value as? [String: Any] else { throw SolanaRpcClientError.invalidSignatureStatusResponse }
+            guard let object = value as? [String: Any] else {
+                throw SolanaRpcClientError.invalidSignatureStatusResponse
+            }
             return try (
                 Self.normalizeContext(object["context"], error: .invalidSignatureStatusResponse),
                 Self.normalizeSignatureStatuses(value, count: normalized.count)

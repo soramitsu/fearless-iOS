@@ -1994,6 +1994,43 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(fixture.keys.reads, 0)
     }
 
+    func testExpiryProofReattestsClusterAfterFinalizedBlockAndPreservesRecord() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let bytes = try semanticEncodedRecord(semanticPublicRecord(scope: scope), changes: ["blockhashContextSlot": 100])
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        fixture.defaults.set(bytes, forKey: key)
+        fixture.transport.afterBlock = { fixture.transport.genesis = ClusterTransport.devnet }
+        do { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)); XCTFail("Cluster changed") }
+        catch {}
+        XCTAssertTrue(fixture.transport.methods.contains("getBlock"))
+        XCTAssertFalse(fixture.transport.methods.contains("isBlockhashValid"))
+        XCTAssertEqual(fixture.keys.reads, 0)
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes)
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+    }
+
+    func testExpiryPreviousMatchingProofDoesNotAuthorizeLaterChangedCluster() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let record = try semanticPublicRecord(scope: scope)
+        let bytes = try semanticEncodedRecord(record, changes: ["blockhashContextSlot": 100])
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        fixture.defaults.set(bytes, forKey: key)
+        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, expectedPayer: Self.sender, store: fixture.store)
+        fixture.transport.blockhashIsValid = true
+        let first = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(first, .unresolved(signature: record.signature))
+        let before = fixture.transport.methods.count
+        fixture.transport.genesis = ClusterTransport.devnet
+        fixture.transport.blockhashIsValid = false
+        let second = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(second, .unresolved(signature: record.signature))
+        XCTAssertEqual(Array(fixture.transport.methods.dropFirst(before)), ["getGenesisHash"])
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes)
+        XCTAssertEqual(fixture.keys.reads, 0)
+    }
+
     private func assertExpiryRecordPreserved(hint: Int64? = 100, fallback: Bool = false,
         configure: (ClusterTransport) -> Void = { _ in }, file: StaticString = #filePath, line: UInt = #line) async throws {
         let fixture = try clusterFixture(genesis: ClusterTransport.mainnet, fallback: fallback)
@@ -2110,6 +2147,7 @@ extension SolanaSendServiceTests {
         var failExpiryRequests = false
         var signatureLanded = false
         var afterFee: (() -> Void)?
+        var afterBlock: (() -> Void)?
         let wrongQuote: Bool
         private(set) var requests: [(String, String)] = []
         private(set) var rpcBodies: [[String: Any]] = []
@@ -2144,6 +2182,7 @@ extension SolanaSendServiceTests {
                 if let hash = finalizedBlockhash {
                     result = ["blockhash": hash, "blockHeight": 80, "parentSlot": 99, "previousBlockhash": SolanaSendServiceTests.recipient] as [String: Any]
                 } else { result = NSNull() }
+                afterBlock?()
 
             case "getBlockHeight": result = 1000
             case "getSignatureStatuses":

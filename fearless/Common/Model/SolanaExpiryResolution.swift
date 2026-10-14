@@ -23,12 +23,18 @@ extension ParsedSolanaTransaction {
 }
 
 extension SolanaRpcClientProtocol {
-    func signatureStatusObservation(_ signature: String, rpcURL: String?) async throws -> SolanaSignatureStatusObservation {
-        let status = try await signatureStatuses([signature], searchTransactionHistory: true, rpcURL: rpcURL).first ?? nil
+    func signatureStatusObservation(
+        _ signature: String, rpcURL: String?
+    ) async throws -> SolanaSignatureStatusObservation {
+        let status = try await signatureStatuses(
+            [signature], searchTransactionHistory: true, rpcURL: rpcURL
+        ).first ?? nil
         return SolanaSignatureStatusObservation(context: nil, status: status)
     }
 
-    func blockhashValidity(_: String, minContextSlot _: Int64?, rpcURL _: String?) async throws -> SolanaBlockhashValidity {
+    func blockhashValidity(
+        _: String, minContextSlot _: Int64?, rpcURL _: String?
+    ) async throws -> SolanaBlockhashValidity {
         throw SolanaRpcClientError.invalidBlockhashResponse
     }
 
@@ -64,7 +70,9 @@ extension SolanaRpcClientProtocol {
             }
         }
 
-        let validity = try await blockhashValidity(transaction.recentBlockhash, minContextSlot: provenSlot, rpcURL: rpcURL)
+        let validity = try await blockhashValidity(
+            transaction.recentBlockhash, minContextSlot: provenSlot, rpcURL: rpcURL
+        )
         guard !validity.isValid, let provenSlot, validity.context.slot > provenSlot else { return .pending }
         let final = try await signatureStatusObservation(signature, rpcURL: rpcURL)
         if let status = final.status, status.isConfirmed { return .landed(status) }

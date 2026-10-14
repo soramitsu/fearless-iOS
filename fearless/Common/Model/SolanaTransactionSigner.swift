@@ -232,7 +232,14 @@ enum SolanaTransactionSigner {
         )
     }
 
-    private static func skipCompiledInstructions(_ message: Data, offset: Int) throws -> (count: Int, offset: Int, programIndex: Int?, data: Data?) {
+    private struct CompiledInstructions {
+        let count: Int
+        let offset: Int
+        let programIndex: Int?
+        let data: Data?
+    }
+
+    private static func skipCompiledInstructions(_ message: Data, offset: Int) throws -> CompiledInstructions {
         var offset = offset
         let instructionCount = try readCompactU16(message, offset: offset, error: .invalidInstructionCount)
         offset = instructionCount.offset
@@ -256,7 +263,9 @@ enum SolanaTransactionSigner {
             offset += dataLength.value
         }
 
-        return (instructionCount.value, offset, firstProgramIndex, firstData)
+        return CompiledInstructions(
+            count: instructionCount.value, offset: offset, programIndex: firstProgramIndex, data: firstData
+        )
     }
 
     private static func skipAddressTableLookups(_ message: Data, offset: Int) throws -> (count: Int, offset: Int) {

@@ -529,6 +529,37 @@ final class SolanaRpcClientTests: XCTestCase {
         )
     }
 
+    func testExpiryRPCRejectsNonBooleanValidityAndMalformedContext() async throws {
+        for value in ["0", "1", "null", "\"false\""] {
+            let rpc = try SolanaRpcClient(transport: FakeSolanaRpcTransport(fixedResponse:
+                Self.rpcResponse(id: 1, result: "{\"context\":{\"slot\":100},\"value\":\(value)}")))
+            await assertRpcError(.invalidBlockhashResponse) {
+                _ = try await rpc.blockhashValidity(Self.blockhash, minContextSlot: 1, rpcURL: nil)
+            }
+        }
+        for slot in ["true", "false", "-1", "1.5", "18446744073709551615", "null", "\"100\""] {
+            let rpc = try SolanaRpcClient(transport: FakeSolanaRpcTransport(fixedResponse:
+                Self.rpcResponse(id: 1, result: "{\"context\":{\"slot\":\(slot)},\"value\":false}")))
+            await assertRpcError(.invalidBlockhashResponse) {
+                _ = try await rpc.blockhashValidity(Self.blockhash, minContextSlot: 1, rpcURL: nil)
+            }
+        }
+    }
+
+    func testExpiryRPCRejectsMalformedStatusContextAndBlockHash() async throws {
+        for slot in ["true", "1.5", "-1", "null"] {
+            let rpc = try SolanaRpcClient(transport: FakeSolanaRpcTransport(fixedResponse:
+                Self.rpcResponse(id: 1, result: "{\"context\":{\"slot\":\(slot)},\"value\":[null]}")))
+            await assertRpcError(.invalidSignatureStatusResponse) {
+                _ = try await rpc.signatureStatusObservation(Self.signature, rpcURL: nil)
+            }
+        }
+        let rpc = try SolanaRpcClient(transport: FakeSolanaRpcTransport(fixedResponse:
+            Self.rpcResponse(id: 1, result: #"{"blockhash":"bad"}"#)))
+        do { _ = try await rpc.finalizedBlockhash(slot: 1, rpcURL: nil); XCTFail("Invalid hash") }
+        catch { XCTAssertEqual(error as? SolanaRpcClientError, .invalidAccountAddress) }
+    }
+
     private func assertFailoverError(
         _ expected: SolanaRpcClientError?,
         file: StaticString = #filePath,
