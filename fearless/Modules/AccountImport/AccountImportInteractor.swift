@@ -35,6 +35,7 @@ final class AccountImportInteractor: BaseAccountImportInteractor {
     }
 
     override func importAccountUsingOperation(_ importOperation: BaseOperation<MetaAccountModel>) {
+        let importedChainId = uniqueChainImportChainId
         let saveOperation: ClosureOperation<MetaAccountModel> = ClosureOperation {
             let accountItem = try importOperation
                 .extractResultData(throwing: BaseOperationError.parentOperationCancelled)
@@ -55,8 +56,10 @@ final class AccountImportInteractor: BaseAccountImportInteractor {
                             case let .success(savedAccount):
                                 (importOperation as? PersistenceBoundKeychainOperation)?
                                     .commitKeychainChanges()
-                                self?.useImportedChainAccount(from: accountItem, in: savedAccount) { wallet in
-                                    self?.eventCenter.notify(with: SelectedAccountChanged(account: wallet))
+                                self?.useImportedChainAccount(from: accountItem, in: savedAccount, chainId: importedChainId) { wallet in
+                                    if self?.settings.value == wallet {
+                                        self?.eventCenter.notify(with: SelectedAccountChanged(account: wallet))
+                                    }
                                     self?.presenter?.didCompleteAccountImport()
                                 }
                             case let .failure(error):
@@ -102,10 +105,12 @@ final class AccountImportInteractor: BaseAccountImportInteractor {
     private func useImportedChainAccount(
         from importedWallet: MetaAccountModel,
         in savedWallet: MetaAccountModel,
+        chainId: ChainModel.Id?,
         completion: @escaping (MetaAccountModel) -> Void
     ) {
         guard
-            let chainId = uniqueChainImportChainId,
+            settings.value == savedWallet,
+            let chainId,
             let imported = importedWallet.chainAccounts.first(where: {
                 UniversalWalletChainAccountSupport.chainId($0.chainId, matches: chainId)
             }),
@@ -133,9 +138,16 @@ final class AccountImportInteractor: BaseAccountImportInteractor {
                     return
                 }
 
-                self.settings.save(value: selectedWallet, runningCompletionIn: .main) { result in
-                    completion((try? result.get()) ?? selectedWallet)
+                // The optional chain choice must not restore an older selected wallet
+                // or overwrite edits made while the inspector was running.
+                let accepted = self.settings.save(
+                    value: selectedWallet,
+                    ifCurrentValueSatisfies: { $0 == savedWallet },
+                    runningCompletionIn: .main
+                ) { result in
+                    completion((try? result.get()) ?? savedWallet)
                 }
+                if !accepted { completion(savedWallet) }
             }
         }
 

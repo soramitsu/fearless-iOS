@@ -1750,8 +1750,12 @@ class AccountImportTests: XCTestCase {
         XCTAssertEqual(try keychain.fetchKey(for: KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId)), protectedOriginalRoot)
     }
 
-    func testMnemonicRestore() {
+    @MainActor
+    func testMnemonicRestore() throws {
         // given
+        let owner = UIViewController()
+        let (window, _) = try tonHost(owner)
+        defer { window.isHidden = true; window.rootViewController = nil }
 
         let view = MockAccountImportViewProtocol()
         let wireframe = MockAccountImportWireframeProtocol()
@@ -1800,7 +1804,7 @@ class AccountImportTests: XCTestCase {
         var usernameViewModel: InputViewModelProtocol?
 
         stub(view) { stub in
-            when(stub.controller.get).thenReturn(UIViewController())
+            when(stub.controller.get).thenReturn(owner)
             when(stub.didCompleteSourceTypeSelection()).thenDoNothing()
             when(stub.didCompleteCryptoTypeSelection()).thenDoNothing()
             when(stub.didValidateSubstrateDerivationPath(any(FieldStatus.self))).thenDoNothing()
@@ -1943,6 +1947,45 @@ private final class AlwaysFailingAccountImportStorageFacade: StorageFacadeProtoc
             filter: filter,
             sortDescriptors: sortDescriptors
         )
+    }
+}
+
+private final class ControllableImportCoreDataService: CoreDataServiceProtocol {
+    let underlying: CoreDataServiceProtocol
+    private let lock = NSLock()
+    private var shouldFail = false
+    var failureEnabled: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return shouldFail }
+        set { lock.lock(); shouldFail = newValue; lock.unlock() }
+    }
+    var configuration: CoreDataServiceConfigurationProtocol { underlying.configuration }
+    init(_ underlying: CoreDataServiceProtocol) { self.underlying = underlying }
+    func performAsync(block: @escaping CoreDataContextInvocationBlock) {
+        if failureEnabled {
+            block(nil, NSError(domain: "HeldImportPersistenceFailure", code: 1))
+        } else {
+            underlying.performAsync(block: block)
+        }
+    }
+    func close() throws { try underlying.close() }
+    func drop() throws { try underlying.drop() }
+}
+
+private final class ControllableImportStorageFacade: StorageFacadeProtocol {
+    let service: ControllableImportCoreDataService
+    var databaseService: CoreDataServiceProtocol { service }
+    init(_ underlying: StorageFacadeProtocol) { service = ControllableImportCoreDataService(underlying.databaseService) }
+    func createRepository<T, U>(filter: NSPredicate?, sortDescriptors: [NSSortDescriptor],
+                                mapper: AnyCoreDataMapper<T, U>) -> CoreDataRepository<T, U>
+        where T: Identifiable, U: NSManagedObject {
+        CoreDataRepository(databaseService: databaseService, mapper: mapper,
+                           filter: filter, sortDescriptors: sortDescriptors)
+    }
+    func createAsyncRepository<T, U>(filter: NSPredicate?, sortDescriptors: [NSSortDescriptor],
+                                     mapper: AnyCoreDataMapper<T, U>) -> AsyncCoreDataRepositoryDefault<T, U>
+        where T: Identifiable, U: NSManagedObject {
+        AsyncCoreDataRepositoryDefault(databaseService: databaseService, mapper: mapper,
+                                       filter: filter, sortDescriptors: sortDescriptors)
     }
 }
 
@@ -2203,19 +2246,64 @@ extension AccountImportTests {
         try await heldImportSaveAfterDeparture(fails: false, departure: "none")
     }
 
-    private func heldImportSaveAfterDeparture(fails: Bool, departure: String = "back") async throws {
+    func testActualImportBackgroundSuccessContinuesWithoutAnotherPersistence() async throws {
+        try await heldImportSaveAfterDeparture(fails: false, departure: "background", resume: true)
+    }
+
+    func testActualImportForegroundBeforeAcknowledgementRequiresExplicitContinue() async throws {
+        try await heldImportSaveAfterDeparture(fails: false, departure: "background", resume: true,
+                                              resumeBeforeAcknowledgement: true)
+    }
+
+    func testActualImportFailedBackgroundSaveCanRetryAfterReturning() async throws {
+        try await heldImportSaveAfterDeparture(fails: true, departure: "background", resume: true)
+    }
+
+    func testActualOwnedImportFailureCanRetryWithActualContinue() async throws {
+        try await heldImportSaveAfterDeparture(fails: true, departure: "none", resume: true)
+    }
+
+    func testActualAddingWalletBackgroundSuccessContinuesWithoutAnotherPersistence() async throws {
+        try await heldImportSaveAfterDeparture(fails: false, departure: "background", resume: true, adding: true)
+    }
+
+    func testActualAddingWalletBackgroundFailureCanRetry() async throws {
+        try await heldImportSaveAfterDeparture(fails: true, departure: "background", resume: true, adding: true)
+    }
+
+    func testActualImportCoveredByNewerNavigationDoesNotNavigate() async throws {
+        try await heldImportSaveAfterDeparture(fails: false, departure: "covered", resume: true)
+    }
+
+    private func heldImportSaveAfterDeparture(
+        fails: Bool, departure: String = "back", resume: Bool = false,
+        resumeBeforeAcknowledgement: Bool = false, adding: Bool = false
+    ) async throws {
         let healthyStorage = UserDataStorageTestFacade()
-        let storage: StorageFacadeProtocol = fails ? AlwaysFailingAccountImportStorageFacade() : healthyStorage
+        let storage = ControllableImportStorageFacade(healthyStorage)
         let settingsQueue = OperationQueue()
         settingsQueue.isSuspended = true
         defer { settingsQueue.isSuspended = false }
-        let settings = SelectedWalletSettings(storageFacade: storage, operationQueue: settingsQueue)
+        var saveInvocations = 0
+        let settings = SelectedWalletSettings(storageFacade: storage, operationQueue: settingsQueue,
+                                             savePreparationHook: { saveInvocations += 1 })
         let keys = NativeTonRecoveryTestKeychain()
         keys.values["preexisting-public-sentinel"] = Data([8, 7, 6])
         let factory = MetaAccountOperationFactory(keystore: keys)
         let events = MockEventCenterProtocol()
         stub(events) { stub in when(stub.notify(with: any())).thenDoNothing() }
-        let interactor = AccountImportInteractor(
+        let interactor: BaseAccountImportInteractor
+        if adding {
+            interactor = AddAccount.AccountImportInteractor(
+                accountOperationFactory: factory,
+                accountRepository: AnyDataProviderRepository(AccountRepositoryFactory(storageFacade: storage)
+                    .createMetaAccountRepository(for: nil, sortDescriptors: [])),
+                operationManager: OperationManager(), settings: settings,
+                keystoreImportService: KeystoreImportService(logger: Logger.shared), eventCenter: events,
+                defaultSource: .legacyTonMnemonic
+            )
+        } else {
+            interactor = AccountImportInteractor(
             accountOperationFactory: factory,
             accountRepository: AnyDataProviderRepository(AccountRepositoryFactory(storageFacade: storage)
                 .createMetaAccountRepository(for: nil, sortDescriptors: [])),
@@ -2223,7 +2311,8 @@ extension AccountImportTests {
             keystoreImportService: KeystoreImportService(logger: Logger.shared), eventCenter: events,
             defaultSource: .legacyTonMnemonic,
             walletRecordsInspector: StoredWalletRecordsInspector(storageFacade: storage)
-        )
+            )
+        }
         let wireframe = ImportPersistenceRecordingWireframe()
         let presenter = AccountImportPresenter(wireframe: wireframe, interactor: interactor,
             flow: .wallet(step: .substrate))
@@ -2244,11 +2333,22 @@ extension AccountImportTests {
         XCTAssertEqual(try keys.fetchKey(for: entropyTag), Data(nativeTonRecoveryFixture.utf8))
         XCTAssertEqual(wireframe.navigations, 0, "No navigation before durable acknowledgement")
         XCTAssertEqual(wireframe.alerts, 0)
+        XCTAssertEqual(saveInvocations, 1)
+        XCTAssertFalse(controller.rootView.textViewContainer.isUserInteractionEnabled)
+        XCTAssertFalse(controller.rootView.nextButton.isUserInteractionEnabled)
+        controller.rootView.nextButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(saveInvocations, 1, "Queued duplicate action cannot issue another save")
+        storage.service.failureEnabled = fails
         if departure == "back" {
             navigation.popViewController(animated: false)
             await tonWait { controller.view.window == nil }
         } else if departure == "background" {
             NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+            if resumeBeforeAcknowledgement {
+                NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+            }
+        } else if departure == "covered" {
+            navigation.pushViewController(UIViewController(), animated: false)
         }
         var settled = false
         settings.performAfterPendingSaves { DispatchQueue.main.async { settled = true } }
@@ -2269,6 +2369,58 @@ extension AccountImportTests {
         if departure != "none" {
             XCTAssertEqual(wireframe.alerts, 0, "A departed presenter must not show a late storage error")
             XCTAssertNil(controller.presentedViewController, "A background/departed import must not present a late error sheet")
+        }
+        if departure == "back" {
+            controller.rootView.nextButton.sendActions(for: .touchUpInside)
+            XCTAssertEqual(saveInvocations, 1, "Detached controls cannot retry or replace a committed wallet")
+            XCTAssertEqual(wireframe.navigations, 0)
+        }
+        if resume {
+            if departure == "background" {
+                NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+            } else if departure == "covered" {
+                navigation.popViewController(animated: false)
+                await tonWait { controller.view.window != nil && navigation.topViewController === controller }
+            }
+            if fails && departure == "none" {
+                await tonWait { controller.presentedViewController?.viewIfLoaded?.window != nil &&
+                    controller.presentedViewController?.transitionCoordinator == nil }
+                let errorSheet = try XCTUnwrap(controller.presentedViewController as? SheetAletViewController)
+                try await tonActivate(errorSheet.rootView.closeButton, window: window)
+                await tonWait { controller.presentedViewController == nil }
+            }
+            XCTAssertEqual(wireframe.navigations, 0)
+            let keysBeforeContinue = keys.values
+            if fails {
+                XCTAssertTrue(controller.rootView.textViewContainer.isUserInteractionEnabled)
+                storage.service.failureEnabled = false
+                settingsQueue.isSuspended = true
+            } else {
+                XCTAssertFalse(controller.rootView.textViewContainer.isUserInteractionEnabled,
+                               "Committed phrase cannot be edited to imply a different retry")
+            }
+            try await tonActivate(controller.rootView.nextButton, window: window,
+                                  capture: "held-import-continue-\(adding)-\(departure)-\(fails)")
+            if fails {
+                await tonWait { saveInvocations == 2 && settingsQueue.operationCount > 0 }
+                XCTAssertEqual(wireframe.navigations, 0)
+                settingsQueue.isSuspended = false
+                await tonWait { wireframe.navigations == 1 }
+                let retried = try XCTUnwrap(settings.value)
+                XCTAssertEqual(try keys.fetchKey(for: KeystoreTagV2.entropyTagForMetaId(retried.metaId)),
+                               Data(nativeTonRecoveryFixture.utf8))
+                XCTAssertFalse(try keys.checkKey(for: entropyTag))
+                XCTAssertEqual(saveInvocations, 2)
+            } else {
+                XCTAssertEqual(keys.values, keysBeforeContinue)
+                XCTAssertEqual(saveInvocations, 1, "Continue after acknowledgement never reimports")
+                XCTAssertEqual(wireframe.navigations, 1)
+            }
+            XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: healthyStorage).count, 1)
+            controller.rootView.nextButton.sendActions(for: .touchUpInside)
+            presenter.didCompleteAccountImport() // Duplicate completion cannot navigate twice.
+            XCTAssertEqual(wireframe.navigations, 1)
+            XCTAssertEqual(saveInvocations, fails ? 2 : 1)
         }
     }
 }
