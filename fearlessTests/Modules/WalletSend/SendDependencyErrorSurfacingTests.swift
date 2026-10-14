@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 import BigInt
 import RobinHood
 import SoraFoundation
@@ -184,6 +185,9 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
     }
 
     func testPresenter_whenBitcoinPaused_thenShowsSheetWithReceiveAction() throws {
+        let previousLanguage = LocalizationManager.shared.selectedLocalization
+        LocalizationManager.shared.selectedLocalization = "zh-Hans"
+        defer { LocalizationManager.shared.selectedLocalization = previousLanguage }
         let context = makePresenter(chainAsset: ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset))
 
         context.presenter.didReceiveDependenciesError(
@@ -194,7 +198,7 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         let sheet = try XCTUnwrap(context.router.presentedSheets.first)
         XCTAssertEqual(context.router.presentedSheets.count, 1)
         XCTAssertEqual(sheet.title, "Bitcoin sending is paused right now")
-        XCTAssertEqual(sheet.actions.first?.title, R.string.localizable.commonActionReceive(preferredLanguages: nil))
+        XCTAssertEqual(sheet.actions.first?.title, R.string.localizable.commonActionReceive(preferredLanguages: ["zh-Hans"]))
         XCTAssertNotNil(sheet.closeAction)
         XCTAssertNotNil(sheet.dismissCompletion)
 
@@ -218,6 +222,9 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
     }
 
     func testPresenter_whenUnknownPreparationFailure_thenOffersRetryThatReroutes() throws {
+        let previousLanguage = LocalizationManager.shared.selectedLocalization
+        LocalizationManager.shared.selectedLocalization = "zh-Hans"
+        defer { LocalizationManager.shared.selectedLocalization = previousLanguage }
         let context = makePresenter(chainAsset: ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset))
         let routedBeforeError = context.interactor.updatedChainAssets.count
 
@@ -227,7 +234,7 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         sheet.dismissCompletion?()
 
         XCTAssertEqual(sheet.title, "Couldn't prepare this transfer")
-        XCTAssertEqual(sheet.actions.map(\.title), [R.string.localizable.commonRetry(preferredLanguages: nil)])
+        XCTAssertEqual(sheet.actions.map(\.title), [R.string.localizable.commonRetry(preferredLanguages: ["zh-Hans"])])
         XCTAssertEqual(context.interactor.updatedChainAssets.count, routedBeforeError + 1)
         XCTAssertEqual(context.router.dismissCount, 0)
 
@@ -452,6 +459,122 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         sheet.dismissCompletion?()
         XCTAssertEqual(context.interactor.retriedHashes, [Self.solanaSignature])
         XCTAssertEqual(context.interactor.refreshFeeCount, 0, "Retry re-sends the signed transaction; nothing is quoted or signed")
+    }
+
+    func testSolanaUnboundRecoveryOffersOnlyCopyAndCloseWithoutRetryOrExpiryPromise() throws {
+        let previousLanguage = LocalizationManager.shared.selectedLocalization
+        LocalizationManager.shared.selectedLocalization = "en"
+        defer { LocalizationManager.shared.selectedLocalization = previousLanguage }
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaRecoveryUnavailable(signature: Self.solanaSignature)))
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        XCTAssertEqual(sheet.title, "Saved transfer needs review")
+        XCTAssertTrue(sheet.message?.contains("cannot be verified") == true)
+        XCTAssertTrue(sheet.message?.contains("Status checks and retry are unavailable") == true)
+        XCTAssertFalse(sheet.message?.contains("two minutes") == true)
+        XCTAssertTrue(sheet.message?.contains(Self.solanaSignature) == true)
+        XCTAssertEqual(sheet.actions.map(\.title), ["Copy ID"])
+        sheet.actions[0].handler?()
+        XCTAssertEqual(UIPasteboard.general.string, Self.solanaSignature)
+        sheet.dismissCompletion?()
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
+        XCTAssertEqual(context.interactor.refreshFeeCount, 1)
+    }
+
+    @MainActor
+    func testSolanaUnboundRecoveryActualSheetAllLocalesNormalAndAX5Controls() async throws {
+        let previousLanguage = LocalizationManager.shared.selectedLocalization
+        defer { LocalizationManager.shared.selectedLocalization = previousLanguage }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let languages = ["en", "ru", "ja", "zh-Hans", "id", "vi", "tr", "pt-PT"]
+        XCTAssertEqual(Set(Bundle.main.localizations.filter { $0 != "Base" }), Set(languages))
+        for language in languages {
+            LocalizationManager.shared.selectedLocalization = language
+            for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+                let context = makeSolanaConfirmPresenter()
+                context.presenter.didTransfer(result: .failure(TransferServiceError.solanaRecoveryUnavailable(signature: Self.solanaSignature)))
+                let model = try XCTUnwrap(context.wireframe.presentedSheets.first)
+                XCTAssertTrue(model.scrollableContent)
+                let bundle = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
+                let title = bundle.localizedString(forKey: "solana.transfer.recovery_unavailable.title", value: nil, table: nil)
+                let message = bundle.localizedString(forKey: "solana.transfer.recovery_unavailable.message", value: nil, table: nil)
+                XCTAssertFalse(title.hasPrefix("solana.transfer."))
+                XCTAssertEqual(model.title, title)
+                XCTAssertEqual(model.actions.map(\.title), [bundle.localizedString(forKey: "wallet.transaction.detail.copy.id", value: nil, table: nil)])
+                XCTAssertEqual(model.closeAction, bundle.localizedString(forKey: "common.close", value: nil, table: nil))
+                XCTAssertEqual(model.message, String(format: message, locale: Locale(identifier: language), Self.solanaSignature))
+                let window = UIWindow(windowScene: scene)
+                window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+                window.overrideUserInterfaceStyle = .dark
+                if #available(iOS 17.0, *) { window.traitOverrides.preferredContentSizeCategory = category }
+                let host = UIViewController()
+                window.rootViewController = host
+                window.makeKeyAndVisible()
+                defer { window.isHidden = true; window.rootViewController = nil }
+                let sheet = SheetAletViewController(viewModel: model)
+                sheet.modalPresentationStyle = .custom
+                sheet.modalTransitioningFactory = ModalSheetBlurPresentationFactory(configuration: .fearlessBlur)
+                await withCheckedContinuation { continuation in host.present(sheet, animated: false) { continuation.resume() } }
+                window.layoutIfNeeded()
+                let labels = recoveryDescendants(sheet.view).compactMap { $0 as? UILabel }
+                for text in [model.title, try XCTUnwrap(model.message)] {
+                    let label = try XCTUnwrap(labels.first { $0.text == text })
+                    XCTAssertEqual(label.numberOfLines, 0)
+                    XCTAssertGreaterThan(label.bounds.width, 0)
+                    let required = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+                    XCTAssertGreaterThanOrEqual(label.bounds.height + 1, required.height, "\(language) \(category): \(text)")
+                    XCTAssertLessThanOrEqual(label.convert(label.bounds, to: sheet.view).maxX, sheet.view.bounds.width + 1)
+                }
+                captureRecovery(window, "cluster-unbound-\(language)-\(category.rawValue)-top")
+                let controls = recoveryDescendants(sheet.view).compactMap { $0 as? TriangularedButton }
+                let expectedTitle = category == .large ? model.actions[0].title : try XCTUnwrap(model.closeAction)
+                let control = try XCTUnwrap(controls.first { $0.imageWithTitleView?.title == expectedTitle })
+                var ancestor = control.superview
+                while let view = ancestor {
+                    if let scroll = view as? UIScrollView {
+                        scroll.scrollRectToVisible(control.convert(control.bounds, to: scroll), animated: false)
+                        break
+                    }
+                    ancestor = view.superview
+                }
+                window.layoutIfNeeded()
+                let frame = control.convert(control.bounds, to: window)
+                XCTAssertGreaterThanOrEqual(frame.width, 44)
+                XCTAssertGreaterThanOrEqual(frame.height, 44)
+                XCTAssertGreaterThanOrEqual(frame.minX, 0)
+                XCTAssertLessThanOrEqual(frame.maxX, window.bounds.width + 1)
+                XCTAssertGreaterThanOrEqual(frame.minY, window.safeAreaInsets.top)
+                XCTAssertLessThanOrEqual(frame.maxY, window.bounds.height - window.safeAreaInsets.bottom + 1)
+                let hit = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+                XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true)
+                captureRecovery(window, "cluster-unbound-\(language)-\(category.rawValue)-control")
+                control.sendActions(for: .touchUpInside)
+                for _ in 0..<100 {
+                    if sheet.presentingViewController == nil { break }
+                    try await Task.sleep(nanoseconds: 20_000_000)
+                }
+                XCTAssertNil(sheet.presentingViewController)
+                XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
+                XCTAssertEqual(context.interactor.refreshFeeCount, 1)
+                if category == .large { XCTAssertEqual(UIPasteboard.general.string, Self.solanaSignature) }
+            }
+        }
+    }
+
+    @MainActor
+    private func recoveryDescendants(_ view: UIView) -> [UIView] {
+        [view] + view.subviews.flatMap { recoveryDescendants($0) }
+    }
+
+    @MainActor
+    private func captureRecovery(_ window: UIWindow, _ name: String) {
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+        }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     func testSolanaUnknownOutcomeSheet_whenClosed_thenNothingIsRetried() throws {

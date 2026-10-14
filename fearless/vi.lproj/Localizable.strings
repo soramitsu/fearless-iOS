@@ -1436,3 +1436,7 @@ thuộc đúng mạng";
 "confirmation.exact.line.break" = "Xuống dòng";
 "confirmation.exact.tab" = "Tab";
 "confirmation.exact.carriage.return" = "Về đầu dòng";
+
+/* Preserved Solana payment with unavailable original cluster identity. */
+"solana.transfer.recovery_unavailable.title" = "Cần kiểm tra giao dịch đã lưu";
+"solana.transfer.recovery_unavailable.message" = "Không thể xác minh mạng ban đầu của giao dịch đã lưu này. Fearless vẫn giữ bản ghi giao dịch. Hiện không thể kiểm tra trạng thái hoặc gửi lại. Không gửi giao dịch thay thế cho đến khi xác định được kết quả của giao dịch ban đầu.\n%@";

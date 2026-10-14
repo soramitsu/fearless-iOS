@@ -64,6 +64,7 @@ final class SolanaSendService {
             }
         }
 
+        try await rpcClient.verifyCluster(rpcURL: request.rpcURL)
         let signed = try SolanaTransactionSigner.signSerializedTransaction(
             mnemonic: request.mnemonic,
             transactionBase64: unsigned.transactionBase64,
@@ -204,6 +205,7 @@ final class SolanaSendService {
             )
         }
 
+        try await rpcClient.verifyCluster(rpcURL: request.rpcURL)
         let signed = try SolanaTransactionSigner.signSerializedTransaction(
             mnemonic: request.mnemonic,
             transactionBase64: unsigned.transactionBase64,
@@ -624,128 +626,6 @@ final class SolanaBalanceSyncSendBalanceProvider: SolanaSendBalanceProvider {
 
 // MARK: - Ambiguous broadcasts
 
-/// A signed Solana transaction the wallet handed to the cluster. While it exists the wallet
-/// signs nothing new for this wallet and network: a retry after a lost reply would otherwise
-/// sign a second transaction with a fresh blockhash, and both could land. A Solana transaction
-/// can only land until its blockhash expires (`lastValidBlockHeight`), so every record
-/// resolves within minutes. It holds the signed transaction (public once broadcast) and never
-/// key material.
-struct SolanaPendingBroadcast: Codable, Equatable {
-    let walletId: String
-    let chainId: String
-    let signature: String
-    let transactionBase64: String
-    let lastValidBlockHeight: Int64
-    let createdAt: Date
-    /// The user was told the transfer was sent (a node accepted it) before it was confirmed.
-    var reportedAsSent: Bool
-}
-
-/// One wallet on one Solana network; chain aliases resolve to the same scope.
-struct SolanaPendingBroadcastScope: Hashable {
-    let walletId: String
-    let chainId: String
-
-    init(walletId: String, chainId: String) {
-        self.walletId = walletId
-        self.chainId = UniversalWalletChainAccountSupport.canonicalChainId(for: chainId).lowercased()
-    }
-}
-
-protocol SolanaPendingBroadcastStoring: AnyObject {
-    func pending(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast?
-    func save(_ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope) throws
-    /// Removes the record only if it is still the one for `signature`.
-    func clear(signature: String, for scope: SolanaPendingBroadcastScope)
-}
-
-enum SolanaPendingBroadcastStoreError: Error, Equatable {
-    case notPersisted
-}
-
-/// `UserDefaults` keeps the record across restarts, so a transfer interrupted between signing
-/// and the node's reply is still checked on the next launch.
-final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
-    static let shared = SolanaPendingBroadcastStore()
-
-    private static let keyPrefix = "solana.pending_broadcast"
-    private static let unreadableKeyPrefix = "solana.pending_broadcast.unreadable"
-    private static let lock = NSLock()
-
-    private let userDefaults: UserDefaults
-    private let logger: LoggerProtocol?
-
-    init(userDefaults: UserDefaults = .standard, logger: LoggerProtocol? = Logger.shared) {
-        self.userDefaults = userDefaults
-        self.logger = logger
-    }
-
-    func pending(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast? {
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
-
-        let key = Self.key(for: scope)
-        guard let data = userDefaults.data(forKey: key) else {
-            return nil
-        }
-        do {
-            return try Self.decoder.decode(SolanaPendingBroadcast.self, from: data)
-        } catch {
-            // Only this class writes the key, so this is a damaged preference file. Keep the
-            // bytes for diagnosis and do not let them lock the wallet's Solana for good.
-            userDefaults.set(data, forKey: [Self.unreadableKeyPrefix, scope.walletId, scope.chainId].joined(separator: ":"))
-            userDefaults.removeObject(forKey: key)
-            logger?.error("Unreadable Solana pending broadcast record was set aside: \(error)")
-            return nil
-        }
-    }
-
-    func save(_ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope) throws {
-        let data = try Self.encoder.encode(record)
-
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
-
-        let key = Self.key(for: scope)
-        userDefaults.set(data, forKey: key)
-        guard userDefaults.data(forKey: key) == data else {
-            throw SolanaPendingBroadcastStoreError.notPersisted
-        }
-    }
-
-    func clear(signature: String, for scope: SolanaPendingBroadcastScope) {
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
-
-        let key = Self.key(for: scope)
-        guard
-            let data = userDefaults.data(forKey: key),
-            let record = try? Self.decoder.decode(SolanaPendingBroadcast.self, from: data),
-            record.signature == signature
-        else {
-            return
-        }
-        userDefaults.removeObject(forKey: key)
-    }
-
-    static func key(for scope: SolanaPendingBroadcastScope) -> String {
-        [keyPrefix, scope.walletId, scope.chainId].joined(separator: ":")
-    }
-
-    private static let encoder: JSONEncoder = {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .millisecondsSince1970
-        encoder.outputFormatting = .sortedKeys
-        return encoder
-    }()
-
-    private static let decoder: JSONDecoder = {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .millisecondsSince1970
-        return decoder
-    }()
-}
-
 /// How long the wallet waits for a broadcast transaction to show up confirmed before it
 /// answers the user. Solana confirms in about a second; the blockhash expires after roughly
 /// 150 blocks (about a minute), which bounds how long an outcome can stay unknown.
@@ -766,6 +646,8 @@ enum SolanaTransferOutcome: Equatable {
     case notSent(SolanaTransferNotSentReason)
     /// It may be with the cluster; the record stays until it lands or expires.
     case unknown(signature: String)
+    /// The retained payment has no matching original cluster binding; no lookup or retry occurred.
+    case recoveryUnavailable(signature: String)
 }
 
 enum SolanaTransferNotSentReason: Equatable {
@@ -816,6 +698,12 @@ final class SolanaTransactionBroadcaster {
         self.sleep = sleep
     }
 
+    /// No endpoint may supply the missing identity of a historical retained payment.
+    func unavailableSignature(for scope: SolanaPendingBroadcastScope) -> String? {
+        guard let record = store.pending(for: scope), !isBound(record, to: scope) else { return nil }
+        return record.signature
+    }
+
     /// Settles an earlier transfer before a new one is signed.
     func priorTransferState(
         scope: SolanaPendingBroadcastScope,
@@ -825,6 +713,9 @@ final class SolanaTransactionBroadcaster {
             return .clear
         }
 
+        guard isBound(record, to: scope) else {
+            return .unresolved(signature: record.signature)
+        }
         let resolution: SolanaSignatureResolution
         do {
             resolution = try await rpcClient.resolveSignature(
@@ -861,6 +752,7 @@ final class SolanaTransactionBroadcaster {
         options: SolanaBroadcastOptions,
         rpcURL: String?
     ) async throws -> SolanaTransferOutcome {
+        guard let genesisHash = rpcClient.expectedGenesisHash else { throw SolanaRpcClientError.unboundCluster }
         let record = SolanaPendingBroadcast(
             walletId: scope.walletId,
             chainId: scope.chainId,
@@ -868,7 +760,8 @@ final class SolanaTransactionBroadcaster {
             transactionBase64: signed.signedTransactionBase64,
             lastValidBlockHeight: lastValidBlockHeight,
             createdAt: now(),
-            reportedAsSent: false
+            reportedAsSent: false,
+            genesisHash: genesisHash
         )
         try store.save(record, for: scope)
 
@@ -886,7 +779,13 @@ final class SolanaTransactionBroadcaster {
             return nil
         }
 
+        guard isBound(record, to: scope) else { return .recoveryUnavailable(signature: record.signature) }
         return await send(record, scope: scope, options: options, rpcURL: rpcURL, isFirstAttempt: false)
+    }
+
+    private func isBound(_ record: SolanaPendingBroadcast, to scope: SolanaPendingBroadcastScope) -> Bool {
+        record.walletId == scope.walletId && record.chainId == scope.chainId &&
+            record.genesisHash != nil && record.genesisHash == rpcClient.expectedGenesisHash
     }
 
     private func send(

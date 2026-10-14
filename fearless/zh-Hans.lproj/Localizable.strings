@@ -1433,3 +1433,7 @@
 "confirmation.exact.line.break" = "换行";
 "confirmation.exact.tab" = "制表符";
 "confirmation.exact.carriage.return" = "回车";
+
+/* Preserved Solana payment with unavailable original cluster identity. */
+"solana.transfer.recovery_unavailable.title" = "需要核查已保存的转账";
+"solana.transfer.recovery_unavailable.message" = "无法验证此已保存转账的原始网络。Fearless 已保留转账记录。目前无法查询状态或重试。在确认原始转账结果之前，请勿另行发送替代转账。\n%@";

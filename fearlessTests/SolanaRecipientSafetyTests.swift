@@ -497,7 +497,8 @@ final class SolanaRecipientSafetyTests: XCTestCase {
             transactionBase64: signed.signedTransactionBase64,
             lastValidBlockHeight: 1000,
             createdAt: Date(timeIntervalSince1970: 1_760_000_000),
-            reportedAsSent: false
+            reportedAsSent: false,
+            genesisHash: UniversalWalletRegistry.solanaMainnet.genesisHash
         )
         try SolanaPendingBroadcastStore(userDefaults: defaults, logger: nil).save(record, for: Self.scope)
 
@@ -692,6 +693,14 @@ final class SolanaRecipientSafetyTests: XCTestCase {
 /// A Solana cluster the test scripts: accounts, rent, fee, broadcast replies, block heights
 /// and signature statuses. It records every method it is asked, in order.
 final class ScriptedSolanaRpc: SolanaRpcClientProtocol {
+    // Explicit protocol fixture binding; endpoint attestation is tested with actual clients separately.
+    var expectedGenesisHash: String? = UniversalWalletRegistry.solanaMainnet.genesisHash
+    func bound(toGenesisHash genesisHash: String) throws -> SolanaRpcClientProtocol {
+        expectedGenesisHash = genesisHash
+        return self
+    }
+    func verifyCluster(rpcURL _: String?) async throws { try Task.checkCancellation() }
+
     static let feeLamports: Int64 = 5000
 
     var accounts: [String: SolanaAccountInfo] = [:]

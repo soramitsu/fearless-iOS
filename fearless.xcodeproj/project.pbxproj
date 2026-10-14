@@ -3106,6 +3106,7 @@
 		FAE601982ECA700100000001 /* SolanaRpcClientTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601992ECA700100000001 /* SolanaRpcClientTests.swift */; };
 		FAE6019A2ECA700100000001 /* SolanaTransferTransactionBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6019B2ECA700100000001 /* SolanaTransferTransactionBuilder.swift */; };
 		FAE6019C2ECA700100000001 /* SolanaSendService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6019D2ECA700100000001 /* SolanaSendService.swift */; };
+		DCD396AEDFB146BEB2033B80 /* SolanaPendingBroadcastStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 550DFCBAA1774B11AB267D36 /* SolanaPendingBroadcastStore.swift */; };
 		FAE6019E2ECA700100000001 /* SolanaTransferTransactionBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE6019F2ECA700100000001 /* SolanaTransferTransactionBuilderTests.swift */; };
 		FAE601A02ECA700100000001 /* SolanaSendServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601A12ECA700100000001 /* SolanaSendServiceTests.swift */; };
 		FAE601A22ECA700100000001 /* BitcoinHistoryOperationFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601A32ECA700100000001 /* BitcoinHistoryOperationFactory.swift */; };
@@ -6504,6 +6505,7 @@
 		FAE601992ECA700100000001 /* SolanaRpcClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaRpcClientTests.swift; sourceTree = "<group>"; };
 		FAE6019B2ECA700100000001 /* SolanaTransferTransactionBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTransferTransactionBuilder.swift; sourceTree = "<group>"; };
 		FAE6019D2ECA700100000001 /* SolanaSendService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaSendService.swift; sourceTree = "<group>"; };
+		550DFCBAA1774B11AB267D36 /* SolanaPendingBroadcastStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaPendingBroadcastStore.swift; sourceTree = "<group>"; };
 		FAE6019F2ECA700100000001 /* SolanaTransferTransactionBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTransferTransactionBuilderTests.swift; sourceTree = "<group>"; };
 		FAE601A12ECA700100000001 /* SolanaSendServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaSendServiceTests.swift; sourceTree = "<group>"; };
 		FAE601A32ECA700100000001 /* BitcoinHistoryOperationFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BitcoinHistoryOperationFactory.swift; sourceTree = "<group>"; };
@@ -10119,6 +10121,7 @@
 				FAE601972ECA700100000001 /* SolanaRpcClient.swift */,
 				FAE6019B2ECA700100000001 /* SolanaTransferTransactionBuilder.swift */,
 				FAE6019D2ECA700100000001 /* SolanaSendService.swift */,
+				550DFCBAA1774B11AB267D36 /* SolanaPendingBroadcastStore.swift */,
 				FAE601412ECA700100000001 /* BitcoinIndexerClient.swift */,
 				FAE6016B2ECA700100000001 /* BitcoinReceiveDiscovery.swift */,
 				FAE6016F2ECA700100000001 /* BitcoinBalanceSync.swift */,
@@ -18293,6 +18296,7 @@
 				FAE601962ECA700100000001 /* SolanaRpcClient.swift in Sources */,
 				FAE6019A2ECA700100000001 /* SolanaTransferTransactionBuilder.swift in Sources */,
 				FAE6019C2ECA700100000001 /* SolanaSendService.swift in Sources */,
+				DCD396AEDFB146BEB2033B80 /* SolanaPendingBroadcastStore.swift in Sources */,
 				FAE601402ECA700100000001 /* BitcoinIndexerClient.swift in Sources */,
 				FAE6016A2ECA700100000001 /* BitcoinReceiveDiscovery.swift in Sources */,
 				FAE6016E2ECA700100000001 /* BitcoinBalanceSync.swift in Sources */,

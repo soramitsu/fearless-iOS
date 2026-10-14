@@ -1422,3 +1422,7 @@ akan muncul di sini";
 "confirmation.exact.line.break" = "Baris baru";
 "confirmation.exact.tab" = "Tab";
 "confirmation.exact.carriage.return" = "Kembali ke awal baris";
+
+/* Preserved Solana payment with unavailable original cluster identity. */
+"solana.transfer.recovery_unavailable.title" = "Transfer tersimpan perlu diperiksa";
+"solana.transfer.recovery_unavailable.message" = "Jaringan asal transfer tersimpan ini tidak dapat diverifikasi. Fearless telah menyimpan catatan transfer. Pemeriksaan status dan pengiriman ulang tidak tersedia. Jangan kirim transfer pengganti sebelum hasil transfer awal dipastikan.\n%@";

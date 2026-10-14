@@ -646,9 +646,9 @@ final class WalletSendConfirmPresenter {
         UniversalWalletRegistry.solanaNetwork(for: chainAsset.chain.chainId) != nil
     }
 
-    private func solanaCopyAction(_ signature: String) -> SheetAlertPresentableAction {
+    private func solanaCopyAction(_ signature: String, localizedTitle: String? = nil) -> SheetAlertPresentableAction {
         SheetAlertPresentableAction(
-            title: recoveryLocalizedString(
+            title: localizedTitle ?? recoveryLocalizedString(
                 key: "solana.transfer.copy_signature",
                 fallback: "Copy transaction ID"
             )
@@ -707,8 +707,18 @@ final class WalletSendConfirmPresenter {
         let messageKey: String
         let messageFallback: String
         let signature: String
+        var unavailableIdentity = false
 
         switch error {
+        case let .solanaRecoveryUnavailable(value):
+            unavailableIdentity = true
+            signature = value
+            titleKey = "solana.transfer.recovery_unavailable.title"
+            titleFallback = "Saved transfer needs review"
+            messageKey = "solana.transfer.recovery_unavailable.message"
+            messageFallback = "The original network for this saved transfer cannot be verified. Fearless has kept " +
+                "the transfer record. Status checks and retry are unavailable. Do not send a replacement " +
+                "until the original transfer is resolved.\n%@"
         case let .solanaPriorTransferUnresolved(value):
             signature = value
             titleKey = "solana.transfer.prior_unresolved.title"
@@ -749,12 +759,18 @@ final class WalletSendConfirmPresenter {
                 locale: selectedLocale,
                 signature
             ),
-            actions: [solanaCopyAction(signature)],
+            actions: [solanaCopyAction(
+                signature,
+                localizedTitle: unavailableIdentity
+                    ? R.string.localizable.walletTransactionDetailCopyId(preferredLanguages: selectedLocale.rLanguages)
+                    : nil
+            )],
             closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
             dismissCompletion: { [weak self] in
                 self?.requoteBitcoinTransfer()
             },
-            icon: R.image.iconWarningBig()
+            icon: R.image.iconWarningBig(),
+            scrollableContent: unavailableIdentity
         )
         wireframe.present(viewModel: viewModel, from: view)
         return true

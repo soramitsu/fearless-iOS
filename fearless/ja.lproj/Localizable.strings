@@ -1455,3 +1455,7 @@
 "confirmation.exact.line.break" = "改行";
 "confirmation.exact.tab" = "タブ";
 "confirmation.exact.carriage.return" = "復帰";
+
+/* Preserved Solana payment with unavailable original cluster identity. */
+"solana.transfer.recovery_unavailable.title" = "保存された送金の確認が必要です";
+"solana.transfer.recovery_unavailable.message" = "保存された送金の元のネットワークを確認できません。Fearless は送金記録を保持しています。状態の確認と再送信は利用できません。元の送金結果が判明するまで、代わりの送金を行わないでください。\n%@";

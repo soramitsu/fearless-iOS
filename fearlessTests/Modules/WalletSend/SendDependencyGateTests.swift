@@ -364,6 +364,14 @@ private final class BitcoinIndexerClientSpy: BitcoinIndexerClientProtocol {
 }
 
 private final class SolanaRpcClientSpy: SolanaRpcClientProtocol {
+    // Explicit protocol fixture binding; endpoint attestation is tested with actual clients separately.
+    var expectedGenesisHash: String? = UniversalWalletRegistry.solanaMainnet.genesisHash
+    func bound(toGenesisHash genesisHash: String) throws -> SolanaRpcClientProtocol {
+        expectedGenesisHash = genesisHash
+        return self
+    }
+    func verifyCluster(rpcURL _: String?) async throws { try Task.checkCancellation() }
+
     private(set) var callCount = 0
 
     func latestBlockhash(commitment _: SolanaRpcCommitment, rpcURL _: String?) async throws -> SolanaLatestBlockhashResponse {
@@ -635,7 +643,8 @@ final class SendLocalChainE2ETests: XCTestCase {
                 userDefaults: UserDefaults(suiteName: "SendLocalChainE2ETests.\(UUID().uuidString)")!,
                 logger: nil
             ),
-            providerRPCURL: nil
+            providerRPCURL: nil,
+            networkDefinition: try validator.capturedNetwork()
         )
     }
 
@@ -776,7 +785,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         // The balance the wallet shows comes from the same node, not from the SORA indexer.
         let shown = try await SolanaRpcBalanceSync(rpcClient: context.client).balances(
             wallet: context.address,
-            network: UniversalWalletRegistry.solanaMainnet
+            network: try validator.capturedNetwork()
         )
         XCTAssertEqual(shown.nativeBalance.amount, String(senderAfter))
         XCTAssertNil(context.store.pending(for: context.scope))
@@ -842,7 +851,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         // The app sees the holding through its own JSON-RPC balance reader.
         let shown = try await SolanaRpcBalanceSync(rpcClient: context.client).balances(
             wallet: context.address,
-            network: UniversalWalletRegistry.solanaMainnet
+            network: try validator.capturedNetwork()
         )
         XCTAssertEqual(shown.tokenBalances.map(\.tokenAccountId), [source])
 
@@ -1002,7 +1011,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
 
         let shown = try await SolanaRpcBalanceSync(rpcClient: context.client).balances(
             wallet: context.address,
-            network: UniversalWalletRegistry.solanaMainnet
+            network: try validator.capturedNetwork()
         )
 
         XCTAssertTrue(shown.tokenBalances.contains { $0.tokenAccountId == source })
@@ -1026,16 +1035,18 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         try await validator.waitUntilConfirmed(signature)
         let shown = try await SolanaRpcBalanceSync(rpcClient: context.client).balances(
             wallet: context.address,
-            network: UniversalWalletRegistry.solanaMainnet
+            network: try validator.capturedNetwork()
         )
 
         let received = try await validator.balance(of: recipient)
         XCTAssertEqual(received, 50_000_000)
         XCTAssertEqual(shown.nativeBalance.amount, String(1_000_000_000 - 50_000_000 - 5002))
         let requests = try await proxy.requests()
-        // Status lookups ask every node on purpose; everything else stopped at the first "no".
-        let statusLookups: Set = ["getBlockHeight", "getSignatureStatuses"]
-        XCTAssertEqual(requests["a-primary"]?.filter { !statusLookups.contains($0) }.count, 1)
+        // Status lookups ask every node, but every primary attempt must stop at its failed
+        // genesis handshake. No business or status payload may reach this unverified node.
+        let primaryRequests = try XCTUnwrap(requests["a-primary"])
+        XCTAssertFalse(primaryRequests.isEmpty)
+        XCTAssertTrue(primaryRequests.allSatisfy { $0 == "getGenesisHash" }, "Unexpected primary payload: \(primaryRequests)")
         XCTAssertTrue(requests["b-secondary"]?.contains("sendTransaction") == true)
     }
 
@@ -1069,8 +1080,11 @@ final class SolanaLocalChainE2ETests: XCTestCase {
             )
         ])
         let chain = Self.chain(nodes: nodes, extraAssets: extraAssets)
-        let endpoints = SolanaRpcEndpoints.endpoints(for: chain, network: UniversalWalletRegistry.solanaMainnet, providerURL: nil)
-        let client = try SolanaFailoverRpcClient(endpoints: endpoints, health: UniversalWalletEndpointHealth())
+        let definition = try validator.capturedNetwork()
+        let endpoints = SolanaRpcEndpoints.endpoints(for: chain, network: definition, providerURL: nil)
+        XCTAssertTrue(endpoints.allSatisfy { URL(string: $0)?.host == "127.0.0.1" }, "Private fixture cannot use public endpoints")
+        let client = try SolanaFailoverRpcClient(endpoints: endpoints, health: UniversalWalletEndpointHealth(),
+                                                expectedGenesisHash: definition.genesisHash)
         let suite = "SolanaLocalChainE2ETests.\(UUID().uuidString)"
         stores.append(suite)
         let store = try SolanaPendingBroadcastStore(userDefaults: XCTUnwrap(UserDefaults(suiteName: suite)), logger: nil)
@@ -1082,7 +1096,8 @@ final class SolanaLocalChainE2ETests: XCTestCase {
             sendGate: .production,
             pendingStore: store,
             confirmationPolicy: SolanaConfirmationPolicy(timeout: 3, pollInterval: 0.25),
-            providerRPCURL: nil
+            providerRPCURL: nil,
+            networkDefinition: definition
         )
         try await validator.airdrop(to: account.address, lamports: funding)
 
@@ -1725,6 +1740,18 @@ private final class LocalSolanaValidator {
 
     init(rpcURL: URL) {
         self.rpcURL = rpcURL
+    }
+
+    /// The runner records the controlled validator's genesis before XCTest begins. Never
+    /// infer a retained payment's identity from an endpoint during recovery.
+    func capturedNetwork() throws -> UniversalWalletRegistry.SolanaNetwork {
+        let hash = try XCTUnwrap(ProcessInfo.processInfo.environment["FEARLESS_E2E_SOLANA_GENESIS_HASH"],
+                                 "The local-chain runner must pin the private validator genesis")
+        XCTAssertEqual(try SolanaRpcRoutes.normalizePublicKey(hash), hash)
+        let registry = UniversalWalletRegistry.solanaMainnet
+        return UniversalWalletRegistry.SolanaNetwork(id: "private-validator", genesisHash: hash,
+            chainId: registry.chainId, name: "Private validator", indexerBaseURL: registry.indexerBaseURL,
+            rpcURL: rpcURL, enabledByDefault: false, nativeAsset: registry.nativeAsset)
     }
 
     func airdrop(to address: String, lamports: Int64) async throws {

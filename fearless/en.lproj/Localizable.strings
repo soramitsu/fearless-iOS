@@ -1468,3 +1468,7 @@ belongs to the right network";
 "confirmation.exact.line.break" = "Line break";
 "confirmation.exact.tab" = "Tab";
 "confirmation.exact.carriage.return" = "Carriage return";
+
+/* Preserved Solana payment with unavailable original cluster identity. */
+"solana.transfer.recovery_unavailable.title" = "Saved transfer needs review";
+"solana.transfer.recovery_unavailable.message" = "The original network for this saved transfer cannot be verified. Fearless has kept the transfer record. Status checks and retry are unavailable. Do not send a replacement until the original transfer is resolved.\n%@";
