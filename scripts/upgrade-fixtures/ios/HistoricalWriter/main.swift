@@ -98,6 +98,15 @@ func writeHistoricalState(documents: URL) throws {
         if let value = wallet.ecosystem.ethereumAddress { observation["ethereumAddress"] = value.toHex() }
         if let value = ethereumPath { observation["ethereumDerivationPath"] = value }
         if let value = mnemonicText { observation["mnemonic"] = value }
+        if let imports = fixture["chainImports"] as? [[String: Any]] {
+            let rootTags = ["substrate": KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId),
+                "ethereum": KeystoreTagV2.ethereumSeedTagForMetaId(wallet.metaId)]
+            // Capture old stored root bytes before the exact old child imports overwrite these tags.
+            observation["originalRootSeeds"] = try rootTags.mapValues { try keychain.fetchKey(for: $0).toHex() }
+            observation["rootSeedTags"] = rootTags
+            observation["chainAccounts"] = try importHistoricalChildren(imports, wallet: wallet, factory: factory,
+                keychain: keychain, mapper: mapper, entity: entity, context: context, tags: &tags)
+        }
         observations.append(observation)
     }
     var negativeImports: [[String: Any]] = []
@@ -161,4 +170,62 @@ func historicalSecrets() throws -> [String: String] {
         inventory[tag] = (record[kSecValueData as String] as! Data).base64EncodedString()
     }
     return inventory
+}
+
+// Input descriptors contain only fields read by the unchanged historical import bodies.
+func importHistoricalChildren(_ imports: [[String: Any]], wallet: MetaAccountModel,
+    factory: HistoricalAccountFactory, keychain: Keychain, mapper: ManagedMetaAccountMapper,
+    entity: CDMetaAccount, context: NSManagedObjectContext, tags: inout [String]) throws -> [[String: Any]] {
+    var updated = wallet
+    var observations: [[String: Any]] = []
+    for input in imports {
+        let secret = input["secret"] as! [String: Any]
+        let kind = input["importKind"] as! String
+        let ethereum = input["ethereumBased"] as! Bool
+        let path = input["derivationPath"] as! String
+        let curve = CryptoType(rawValue: input["cryptoType"] as! String)!
+        let chain = ChainModel(chainId: input["chainId"] as! String, ecosystem: ethereum ? .ethereumBased : .substrate)
+        let operation: BaseOperation<MetaAccountModel>
+        if kind == "mnemonic" {
+            operation = factory.importChainAccountOperation(request: ChainAccountImportMnemonicRequest(
+                wallet: updated, mnemonic: try IRMnemonicCreator().mnemonic(fromList: secret["mnemonic"] as! String),
+                username: input["id"] as! String, derivationPath: path, cryptoType: curve, chains: [chain]))
+        } else if kind == "seed" {
+            operation = factory.importChainAccountOperation(request: ChainAccountImportSeedRequest(
+                wallet: updated, seed: secret["seedHex"] as! String, username: input["id"] as! String,
+                derivationPath: path, cryptoType: curve, chains: [chain]))
+        } else {
+            operation = factory.importChainAccountOperation(request: ChainAccountImportKeystoreRequest(
+                wallet: updated, keystore: secret["keystoreJson"] as! String, password: secret["password"] as! String,
+                username: input["id"] as! String, cryptoType: curve, chains: [chain]))
+        }
+        operation.start()
+        updated = try operation.result!.get()
+        try mapper.populate(entity: entity, from: ManagedMetaAccountModel(info: updated, isSelected: true), using: context)
+        try context.save()
+        let roundtrip = try mapper.transform(entity: entity)
+        precondition(roundtrip.info == updated)
+        let child = updated.chainAccounts.first { $0.chainId == chain.chainId }!
+        let secretTag = KeystoreTagV2.secretKeyTag(for: chain.ecosystem, metaId: wallet.metaId, accountId: child.accountId)
+        tags.append(secretTag)
+        if kind == "mnemonic" { tags.append(KeystoreTagV2.entropyTagForMetaId(wallet.metaId, accountId: child.accountId)) }
+        if !path.isEmpty {
+            tags.append(ethereum ? KeystoreTagV2.ethereumDerivationTagForMetaId(wallet.metaId, accountId: child.accountId)
+                : KeystoreTagV2.substrateDerivationTagForMetaId(wallet.metaId, accountId: child.accountId))
+        }
+        // Capture at the moment the historical writer produced it, never from an RC recipe.
+        let exportTag = kind == "json" || ethereum ? secretTag
+            : KeystoreTagV2.seedKeyTag(for: chain.ecosystem, metaId: wallet.metaId, accountId: nil)
+        let exportSeed = try keychain.fetchKey(for: exportTag)
+        let address = ethereum ? "0x" + child.accountId.toHex()
+            : try SS58AddressFactory().address(fromAccountId: child.accountId, type: UInt16(input["addressPrefix"] as! Int))
+        var observation: [String: Any] = ["fixture": input["id"]!, "importKind": kind, "chainId": chain.chainId,
+            "cryptoType": child.cryptoType, "publicKey": child.publicKey.toHex(), "accountId": child.accountId.toHex(),
+            "ethereumBased": ethereum, "addressPrefix": input["addressPrefix"]!, "address": address,
+            "derivationPath": path, "expectedExportSeed": exportSeed.toHex(), "exportCaptureTag": exportTag]
+        if let phrase = secret["mnemonic"] { observation["mnemonic"] = phrase }
+        observations.append(observation)
+    }
+    precondition(updated.chainAccounts.count == imports.count)
+    return observations
 }

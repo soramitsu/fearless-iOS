@@ -3,7 +3,7 @@ import unittest
 import hashlib
 import tempfile
 from pathlib import Path
-from profiles import BASE, CURVES, SEEDS, JSON_ONLY, VARIANTS, make_wallets, require_snapshot, require_input_pins
+from profiles import BASE, CURVES, SEEDS, JSON_ONLY, CHAINS, CHAIN_IMPORTS, VARIANTS, make_wallets, require_snapshot, require_input_pins
 
 class ProfileInventoryTests(unittest.TestCase):
     def catalog(self):
@@ -94,6 +94,47 @@ class ProfileInventoryTests(unittest.TestCase):
             with self.subTest(field=field),self.assertRaises(ValueError):require_snapshot(wrong,JSON_ONLY,golden)
         wrong=copy.deepcopy(state);wrong['negativeImports'].pop()
         with self.assertRaises(ValueError):require_snapshot(wrong,JSON_ONLY,golden)
+
+    def test_chain_inventory_copies_each_original_secret_and_has_distinct_historical_descriptors(self):
+        catalog=self.catalog()
+        catalog['wallets'] += [dict(id='GW-S1',secret=dict(seedHex='0x1234')),dict(id='GW-J1',secret=dict(password='public'))]
+        before=copy.deepcopy(catalog)
+        wallets=make_wallets(catalog,CHAINS)
+        self.assertEqual([w['id'] for w in wallets],['GW-M1-chain'])
+        children=wallets[0]['chainImports']
+        self.assertEqual([c['catalogId'] for c in children],['GW-M2','GW-S1','GW-J1','GW-M2'])
+        self.assertEqual([c['importKind'] for c in children],['mnemonic','seed','json','mnemonic'])
+        self.assertEqual(len(set(c['chainId'] for c in children)),4)
+        for child in children:
+            self.assertEqual(child['secret'],next(w['secret'] for w in catalog['wallets'] if w['id']==child['catalogId']))
+        children[0]['secret']['mnemonic']='changed'
+        self.assertEqual(catalog,before)
+
+    def test_chain_gate_requires_every_old_identity_capture_and_actual_root_overwrite(self):
+        golden=dict(values={VARIANTS[CHAINS][0][5]:'aa',VARIANTS[CHAINS][0][6]:'bb'})
+        children=[]
+        for name,_,kind,curve,path,_,chain_id,prefix,ethereum,check in CHAIN_IMPORTS:
+            golden['values'][check]='cc'
+            child=dict(fixture=name,importKind=kind,cryptoType={'sr25519':0,'ed25519':1,'ecdsa':2}[curve],
+                derivationPath=path,chainId=chain_id,addressPrefix=prefix,ethereumBased=ethereum,
+                publicKey='cc',accountId='cc',expectedExportSeed='dd')
+            if kind=='mnemonic': child['mnemonic']='public phrase'
+            children.append(child)
+        wallet=dict(fixture='GW-M1-chain',cryptoType=0,substrateDerivationPath='',ethereumDerivationPath='//44//60//0/0/0',
+            substratePublicKey='aa',ethereumAddress='bb',chainAccounts=children,
+            originalRootSeeds={'substrate':'original-sub','ethereum':'original-eth'},rootSeedTags={'substrate':'0','ethereum':'1'})
+        state=dict(profile=CHAINS,wallets=[wallet],publicPin='135790',keychain=[dict(tag=str(i),hex='overwritten') for i in range(14)])
+        require_snapshot(state,CHAINS,golden)
+        invalid=[]
+        wrong=copy.deepcopy(state);wrong['wallets'][0]['chainAccounts'].pop();invalid.append(wrong)
+        for field,value in [('chainId','wrong'),('cryptoType',1),('publicKey','ff'),('expectedExportSeed',''),('ethereumBased',True),('derivationPath','/wrong')]:
+            wrong=copy.deepcopy(state);wrong['wallets'][0]['chainAccounts'][0][field]=value;invalid.append(wrong)
+        wrong=copy.deepcopy(state);wrong['wallets'][0]['chainAccounts'][1]['mnemonic']='fabricated';invalid.append(wrong)
+        wrong=copy.deepcopy(state);wrong['keychain'][0]['hex']='original-sub';invalid.append(wrong)
+        wrong=copy.deepcopy(state);wrong['wallets'][0]['originalRootSeeds'].pop('ethereum');invalid.append(wrong)
+        wrong=copy.deepcopy(state);wrong['publicPin']='246810';invalid.append(wrong)
+        for wrong in invalid:
+            with self.subTest(wrong=wrong),self.assertRaises(ValueError):require_snapshot(wrong,CHAINS,golden)
 
     def test_writer_input_and_original_encrypted_fixture_pins_reject_post_prepare_drift(self):
         with tempfile.TemporaryDirectory() as d:
