@@ -1450,3 +1450,9 @@ belongs to the right network";
 
 "export.mnemonic.unavailable.title" = "Recovery phrase not shown";
 "export.mnemonic.partial.message" = "The stored phrase or derivation path could not be verified for these accounts:\n%@\nTheir keys are unchanged. Export a JSON backup for them. This phrase export does not mark the wallet as backed up.";
+
+/* Native TON exact-phrase address selection, before persistence. */
+"import.ton.choose_address" = "Choose your TON address";
+"import.ton.spacing_warning" = "Spaces and line breaks can change a legacy TON address. Compare both addresses with your previous wallet, then choose the one you want to restore. Nothing is imported until you choose.";
+"import.ton.as_typed" = "As typed";
+"import.ton.normalized" = "Standard spacing";

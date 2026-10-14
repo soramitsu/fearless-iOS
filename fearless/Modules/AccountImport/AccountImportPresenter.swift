@@ -124,6 +124,7 @@ final class AccountImportPresenter: NSObject {
 
     private lazy var jsonDeserializer = JSONSerialization()
     private var isImportInProgress = false
+    private let nativeTonImport: NativeTonImportCoordinator
     private var inputState: ErrorPresentableInputField.State = .normal {
         didSet {
             view?.didChangeState(inputState)
@@ -133,11 +134,13 @@ final class AccountImportPresenter: NSObject {
     init(
         wireframe: AccountImportWireframeProtocol,
         interactor: AccountImportInteractorInputProtocol,
-        flow: AccountImportFlow
+        flow: AccountImportFlow,
+        nativeTonImport: NativeTonImportCoordinator = NativeTonImportCoordinator()
     ) {
         self.wireframe = wireframe
         self.interactor = interactor
         self.flow = flow
+        self.nativeTonImport = nativeTonImport
     }
 }
 
@@ -723,8 +726,8 @@ private extension AccountImportPresenter {
 
         switch selectedSourceType {
         case .legacyTonMnemonic:
-            return (try? LegacyTonMnemonic.validatedForImport(value)) == nil
-                ? AccountCreateError.invalidMnemonicFormat : nil
+            // Native TON validation and candidate derivation run off the main thread.
+            return nil
         case .mnemonic:
             return validateMnemonic(value: value)
         case .seed:
@@ -928,7 +931,7 @@ extension AccountImportPresenter: AccountImportPresenterProtocol {
 
     func proceed() {
         guard
-            !isImportInProgress,
+            !isImportInProgress, !nativeTonImport.isPending,
             let selectedSourceType = selectedSourceType,
             let selectedCryptoType = selectedCryptoType,
             let usernameViewModel = usernameViewModel,
@@ -986,7 +989,34 @@ extension AccountImportPresenter: AccountImportPresenterProtocol {
             resolveEmptyDerivationPath(data: data)
             return
         }
-        createAccount(data: data)
+        if selectedSourceType == .legacyTonMnemonic {
+            guard let owner = view?.controller else { return }
+            nativeTonImport.start(
+                phrase: input, locale: selectedLocale, from: owner,
+                isCurrent: { [weak self] in
+                    self?.selectedSourceType == .legacyTonMnemonic &&
+                        self?.sourceViewModel?.inputHandler.value == data.source &&
+                        self?.usernameViewModel?.inputHandler.value == data.username
+                }, completion: { [weak self] result in
+                    guard let self, !self.isImportInProgress else { return }
+                    switch result {
+                    case let .failure(error):
+                        self.didReceiveAccountImport(error: error)
+                    case let .success(mnemonic):
+                        self.isImportInProgress = true
+                        let source = MetaAccountImportRequestSource.MnemonicImportRequestData(
+                            mnemonic: mnemonic, substrateDerivationPath: "", ethereumDerivationPath: ""
+                        )
+                        self.interactor.importMetaAccount(request: MetaAccountImportRequest(
+                            source: .mnemonic(data: source), username: data.username,
+                            cryptoType: data.selectedCryptoType, defaultChainId: nil
+                        ))
+                    }
+                }
+            )
+        } else {
+            createAccount(data: data)
+        }
     }
 
     func validateInput(value: String) {
@@ -1183,5 +1213,13 @@ extension AccountImportPresenter: UIDocumentPickerDelegate {
             viewModel: alertViewModel,
             from: view
         )
+    }
+}
+
+/// Cancellation owns only candidate discovery/presentation. Already-issued persistence
+/// retains its acknowledgement and rollback semantics in the import interactor.
+extension AccountImportPresenter: NativeTonImportLifecycleOwning {
+    func cancelPendingNativeTonImport() {
+        nativeTonImport.cancel()
     }
 }

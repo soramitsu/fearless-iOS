@@ -1437,3 +1437,9 @@
 
 "export.mnemonic.unavailable.title" = "リカバリーフレーズを表示できません";
 "export.mnemonic.partial.message" = "次のアカウントの保存済みフレーズまたは派生パスを検証できませんでした：\n%@\n鍵は変更されていません。これらのアカウントをJSONでバックアップしてください。このフレーズのエクスポートではウォレットはバックアップ済みになりません。";
+
+/* Native TON exact-phrase address selection, before persistence. */
+"import.ton.choose_address" = "TON アドレスを選択";
+"import.ton.spacing_warning" = "空白や改行によって旧 TON ウォレットのアドレスが変わる場合があります。両方のアドレスを以前のウォレットと照合し、復元するアドレスを選択してください。選択するまでインポートされません。";
+"import.ton.as_typed" = "入力したとおり";
+"import.ton.normalized" = "標準の空白";

@@ -1445,3 +1445,9 @@ Euro cash";
 
 "export.mnemonic.unavailable.title" = "Фраза восстановления не показана";
 "export.mnemonic.partial.message" = "Не удалось проверить сохранённую фразу или путь деривации для этих счетов:\n%@\nИх ключи не изменены. Экспортируйте для них резервную копию JSON. Этот экспорт фразы не помечает кошелёк как сохранённый.";
+
+/* Native TON exact-phrase address selection, before persistence. */
+"import.ton.choose_address" = "Выберите адрес TON";
+"import.ton.spacing_warning" = "Пробелы и переносы строк могут изменить адрес старого кошелька TON. Сравните оба адреса с прежним кошельком и выберите нужный для восстановления. До выбора импорт не выполняется.";
+"import.ton.as_typed" = "Как введено";
+"import.ton.normalized" = "Стандартные пробелы";
