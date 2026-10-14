@@ -1630,6 +1630,21 @@ class AccountImportTests: XCTestCase {
 
     @MainActor
     func testHeldPerChainImportDoesNotReselectWalletAfterNewerSelection() async throws {
+        try await heldPerChainImportNewerSelection(afterInspection: false)
+    }
+
+    @MainActor
+    func testHeldPerChainFollowupDoesNotReselectAfterInspectorCompletes() async throws {
+        try await heldPerChainImportNewerSelection(afterInspection: true)
+    }
+
+    @MainActor
+    func testHeldPerChainFollowupPreservesNewerMetadataEdit() async throws {
+        try await heldPerChainImportNewerSelection(afterInspection: true, rename: true)
+    }
+
+    @MainActor
+    private func heldPerChainImportNewerSelection(afterInspection: Bool, rename: Bool = false) async throws {
         // IK-11: a save never makes a stored alternative the account in use, but importing
         // that same account for its network is the user's explicit choice to use it.
         let keychain = InMemoryKeychain()
@@ -1690,12 +1705,14 @@ class AccountImportTests: XCTestCase {
         let protectedOriginalRoot = try keychain.fetchKey(for: KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId))
         let protectedSecondPhrase = try keychain.fetchKey(for: KeystoreTagV2.entropyTagForMetaId(second.metaId))
         let eventCenter = MockEventCenterProtocol()
-        var announcedSelections: [String] = []
+        var announcedSelections: [MetaAccountModel] = []
         stub(eventCenter) { stub in
             when(stub.notify(with: any())).then { event in
-                if let selected = event as? SelectedAccountChanged { announcedSelections.append(selected.account.metaId) }
+                if let selected = event as? SelectedAccountChanged { announcedSelections.append(selected.account) }
             }
         }
+        let inspector = HeldActualImportInspector(storageFacade: storageFacade, hold: afterInspection)
+        defer { inspector.release() }
         let interactor = AccountImportInteractor(
             accountOperationFactory: operationFactory,
             accountRepository: AnyDataProviderRepository(
@@ -1708,7 +1725,7 @@ class AccountImportTests: XCTestCase {
             keystoreImportService: KeystoreImportService(logger: Logger.shared),
             eventCenter: eventCenter,
             defaultSource: .seed,
-            walletRecordsInspector: StoredWalletRecordsInspector(storageFacade: storageFacade)
+            walletRecordsInspector: inspector
         )
         let presenter = MockAccountImportInteractorOutputProtocol()
         interactor.presenter = presenter
@@ -1730,21 +1747,36 @@ class AccountImportTests: XCTestCase {
             chain: polkadot
         ))
         await tonWait { settingsQueue.operationCount > 0 }
+        if afterInspection {
+            settingsQueue.isSuspended = false
+            await tonWait { inspector.hasReachedHold }
+            XCTAssertTrue(inspector.hasReachedHold)
+        }
+        let newerSelection = rename ? try XCTUnwrap(settings.value).replacingName("Newer preserved name") : second
         let selectedSecond = expectation(description: "Newer selected wallet acknowledged")
-        settings.save(value: second, runningCompletionIn: .main) { result in
+        settings.save(value: newerSelection, runningCompletionIn: .main) { result in
             if case .failure(let error) = result { XCTFail("Unexpected newer selection failure: \(error)") }
             selectedSecond.fulfill()
         }
-        XCTAssertEqual(settings.value?.metaId, second.metaId)
+        XCTAssertEqual(settings.value?.metaId, newerSelection.metaId)
         settingsQueue.isSuspended = false
-        await fulfillment(of: [completed, selectedSecond], timeout: 10)
+        if afterInspection {
+            await fulfillment(of: [selectedSecond], timeout: 10)
+            inspector.release()
+            await fulfillment(of: [completed], timeout: 10)
+        } else {
+            await fulfillment(of: [completed, selectedSecond], timeout: 10)
+        }
         var settled = false
         settings.performAfterPendingSaves { DispatchQueue.main.async { settled = true } }
         await tonWait { settled }
-        XCTAssertEqual(settings.value?.metaId, second.metaId, "Optional import follow-up must not reselect an older wallet")
+        XCTAssertEqual(settings.value?.metaId, newerSelection.metaId, "Optional import follow-up must not reselect an older wallet")
+        XCTAssertEqual(settings.value?.name, newerSelection.name)
         let projections = try ChainAccountRecordsFixture.projections(in: storageFacade)
-        XCTAssertEqual(projections.filter(\.isSelected).map(\.identifier), [second.metaId])
-        XCTAssertFalse(announcedSelections.contains(wallet.metaId), "Do not announce an imported wallet as current after a newer selection")
+        XCTAssertEqual(projections.filter(\.isSelected).map(\.identifier), [newerSelection.metaId])
+        XCTAssertEqual(projections.first { $0.identifier == newerSelection.metaId }?.wallet?.name, newerSelection.name)
+        XCTAssertFalse(announcedSelections.contains { $0.metaId == wallet.metaId && $0.name == wallet.name },
+                       "Do not publish the old import snapshot after newer selection or metadata")
         XCTAssertEqual(try keychain.fetchKey(for: KeystoreTagV2.entropyTagForMetaId(second.metaId)), protectedSecondPhrase)
         XCTAssertNotNil(projections.first { $0.identifier == wallet.metaId }?.wallet)
         XCTAssertEqual(try keychain.fetchKey(for: KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId)), protectedOriginalRoot)
@@ -1947,6 +1979,41 @@ private final class AlwaysFailingAccountImportStorageFacade: StorageFacadeProtoc
             filter: filter,
             sortDescriptors: sortDescriptors
         )
+    }
+}
+
+private final class HeldActualImportInspector: StoredWalletRecordsInspecting {
+    private let actual: StoredWalletRecordsInspector
+    private let condition = NSCondition()
+    private let hold: Bool
+    private var reached = false
+    private var released = false
+    var hasReachedHold: Bool { condition.lock(); defer { condition.unlock() }; return reached }
+    init(storageFacade: StorageFacadeProtocol, hold: Bool) {
+        actual = StoredWalletRecordsInspector(storageFacade: storageFacade)
+        self.hold = hold
+    }
+    func release() { condition.lock(); released = true; condition.broadcast(); condition.unlock() }
+    func fetchReportOperation() -> BaseOperation<StoredWalletRecordsReport> { actual.fetchReportOperation() }
+    func selectChainAccountOperation(_ update: ChainAccountSelectionUpdate, walletId: MetaAccountId)
+        -> BaseOperation<MetaAccountModel> {
+        ClosureOperation {
+            let operation = self.actual.selectChainAccountOperation(update, walletId: walletId)
+            operation.start()
+            let value = try operation.extractNoCancellableResultData()
+            if self.hold {
+                self.condition.lock()
+                defer { self.condition.unlock() }
+                self.reached = true
+                let deadline = Date().addingTimeInterval(15)
+                while !self.released {
+                    guard self.condition.wait(until: deadline) else {
+                        throw NSError(domain: "HeldInspectorTimedOut", code: 1)
+                    }
+                }
+            }
+            return value
+        }
     }
 }
 
@@ -2275,6 +2342,19 @@ extension AccountImportTests {
         try await heldImportSaveAfterDeparture(fails: false, departure: "covered", resume: true)
     }
 
+    func testActualImportReturnFromCoverBeforeAcknowledgementRequiresContinue() async throws {
+        try await heldImportSaveAfterDeparture(fails: false, departure: "covered", resume: true,
+                                              resumeBeforeAcknowledgement: true)
+    }
+
+    func testActualImportSupersededSelectionRequiresContinueWithoutReselecting() async throws {
+        try await heldImportSaveAfterDeparture(fails: false, departure: "selection", resume: true)
+    }
+
+    func testActualAddingWalletSupersededSelectionRequiresContinueWithoutReselecting() async throws {
+        try await heldImportSaveAfterDeparture(fails: false, departure: "selection", resume: true, adding: true)
+    }
+
     private func heldImportSaveAfterDeparture(
         fails: Bool, departure: String = "back", resume: Bool = false,
         resumeBeforeAcknowledgement: Bool = false, adding: Bool = false
@@ -2326,6 +2406,7 @@ extension AccountImportTests {
         controller.rootView.textView.text = nativeTonRecoveryFixture
         controller.textViewDidChange(controller.rootView.textView)
         XCTAssertTrue(controller.rootView.nextButton.isUserInteractionEnabled)
+        XCTAssertTrue(controller.rootView.nextButton.isEnabled)
         try await tonActivate(controller.rootView.nextButton, window: window)
         await tonWait { settings.value != nil && settingsQueue.operationCount > 0 }
         let pendingWallet = try XCTUnwrap(settings.value)
@@ -2335,7 +2416,7 @@ extension AccountImportTests {
         XCTAssertEqual(wireframe.alerts, 0)
         XCTAssertEqual(saveInvocations, 1)
         XCTAssertFalse(controller.rootView.textViewContainer.isUserInteractionEnabled)
-        XCTAssertFalse(controller.rootView.nextButton.isUserInteractionEnabled)
+        XCTAssertFalse(controller.rootView.nextButton.isEnabled)
         controller.rootView.nextButton.sendActions(for: .touchUpInside)
         XCTAssertEqual(saveInvocations, 1, "Queued duplicate action cannot issue another save")
         storage.service.failureEnabled = fails
@@ -2349,7 +2430,23 @@ extension AccountImportTests {
             }
         } else if departure == "covered" {
             navigation.pushViewController(UIViewController(), animated: false)
+            if resumeBeforeAcknowledgement {
+                navigation.popViewController(animated: false)
+                await tonWait { controller.view.window != nil && navigation.topViewController === controller }
+            }
+        } else if departure == "selection" {
+            let newer = factory.newMetaAccountOperation(request: MetaAccountImportMnemonicRequest(
+                mnemonic: try IRMnemonicCreator().mnemonic(fromList: "bottom drive obey lake curtain smoke basket hold race lonely fit walk"),
+                username: "Newer selected wallet", substrateDerivationPath: "",
+                ethereumDerivationPath: DerivationPathConstants.defaultEthereum, cryptoType: .sr25519,
+                defaultChainId: nil), isBackuped: true)
+            newer.start()
+            let newerWallet = try newer.extractNoCancellableResultData()
+            settings.save(value: newerWallet, runningCompletionIn: .main) { result in
+                if case let .failure(error) = result { XCTFail("Newer selection failed: \(error)") }
+            }
         }
+        let expectedSaveInvocations = departure == "selection" ? 2 : 1
         var settled = false
         settings.performAfterPendingSaves { DispatchQueue.main.async { settled = true } }
         settingsQueue.isSuspended = false
@@ -2378,7 +2475,7 @@ extension AccountImportTests {
         if resume {
             if departure == "background" {
                 NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
-            } else if departure == "covered" {
+            } else if departure == "covered", navigation.topViewController !== controller {
                 navigation.popViewController(animated: false)
                 await tonWait { controller.view.window != nil && navigation.topViewController === controller }
             }
@@ -2391,6 +2488,11 @@ extension AccountImportTests {
             }
             XCTAssertEqual(wireframe.navigations, 0)
             let keysBeforeContinue = keys.values
+            let selectionBeforeContinue = settings.value
+            if departure == "selection" {
+                XCTAssertEqual(selectionBeforeContinue?.name, "Newer selected wallet")
+                XCTAssertNotEqual(selectionBeforeContinue?.metaId, pendingWallet.metaId)
+            }
             if fails {
                 XCTAssertTrue(controller.rootView.textViewContainer.isUserInteractionEnabled)
                 storage.service.failureEnabled = false
@@ -2413,14 +2515,16 @@ extension AccountImportTests {
                 XCTAssertEqual(saveInvocations, 2)
             } else {
                 XCTAssertEqual(keys.values, keysBeforeContinue)
-                XCTAssertEqual(saveInvocations, 1, "Continue after acknowledgement never reimports")
+                XCTAssertEqual(saveInvocations, expectedSaveInvocations, "Continue after acknowledgement never reimports")
+                XCTAssertEqual(settings.value, selectionBeforeContinue)
                 XCTAssertEqual(wireframe.navigations, 1)
             }
-            XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: healthyStorage).count, 1)
+            XCTAssertEqual(try ChainAccountRecordsFixture.wallets(in: healthyStorage).count,
+                           departure == "selection" ? 2 : 1)
             controller.rootView.nextButton.sendActions(for: .touchUpInside)
             presenter.didCompleteAccountImport() // Duplicate completion cannot navigate twice.
             XCTAssertEqual(wireframe.navigations, 1)
-            XCTAssertEqual(saveInvocations, fails ? 2 : 1)
+            XCTAssertEqual(saveInvocations, fails ? 2 : expectedSaveInvocations)
         }
     }
 }

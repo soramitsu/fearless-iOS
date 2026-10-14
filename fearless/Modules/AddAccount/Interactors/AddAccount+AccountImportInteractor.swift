@@ -58,7 +58,9 @@ extension AddAccount {
                                 if self?.settings.value == savedAccount {
                                     self?.eventCenter.notify(with: SelectedAccountChanged(account: savedAccount))
                                 }
-                                self?.presenter?.didCompleteAccountImport()
+                                self?.presenter?.completeAccountImport(
+                                    selectionIsCurrent: self?.settings.value == savedAccount
+                                )
                             case let .failure(error):
                                 self?.finishImportFailure(error, importOperation: importOperation)
                             }
