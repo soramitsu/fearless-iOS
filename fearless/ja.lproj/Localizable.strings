@@ -1443,3 +1443,8 @@
 "import.ton.spacing_warning" = "空白や改行によって旧 TON ウォレットのアドレスが変わる場合があります。両方のアドレスを以前のウォレットと照合し、復元するアドレスを選択してください。選択するまでインポートされません。";
 "import.ton.as_typed" = "入力したとおり";
 "import.ton.normalized" = "標準の空白";
+
+// Exact legacy TON spacing recovery
+"export.ton.exact.title" = "正確なTONフレーズ";
+"export.ton.exact.warning" = "このTONバックアップでは空白や改行が重要です。「正確なフレーズをコピー」でそのまま保持してください。空白を変更すると別のアドレスが復元される場合があります。コピーしたフレーズはこの端末だけに保存され、1分後に期限切れになります。";
+"export.ton.exact.copy" = "正確なフレーズをコピー";

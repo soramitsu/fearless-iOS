@@ -1421,3 +1421,8 @@
 "import.ton.spacing_warning" = "空格和换行可能改变旧版 TON 地址。请将两个地址与原钱包对比，再选择要恢复的地址。选择前不会导入任何内容。";
 "import.ton.as_typed" = "按原样输入";
 "import.ton.normalized" = "标准空格";
+
+// Exact legacy TON spacing recovery
+"export.ton.exact.title" = "原始 TON 助记词";
+"export.ton.exact.warning" = "此 TON 备份中的空格或换行符会影响恢复结果。请使用“复制原始助记词”以保留它们。改变空格可能会恢复另一个地址。复制的助记词仅保留在此设备上，并在一分钟后过期。";
+"export.ton.exact.copy" = "复制原始助记词";

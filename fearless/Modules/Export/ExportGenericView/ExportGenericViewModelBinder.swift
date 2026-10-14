@@ -41,6 +41,9 @@ final class ExportGenericViewModelBinder: ExportGenericViewModelBinding {
     }
 
     func bind(mnemonicViewModel: ExportMnemonicViewModel, locale: Locale) -> UIView {
+        if let phrase = mnemonicViewModel.exactPhrase {
+            return ExactMnemonicExportView(phrase: phrase, locale: locale)
+        }
         let title = R.string.localizable.exportMnemonicHint(preferredLanguages: locale.rLanguages)
         let icon = R.image.iconAlert()
 

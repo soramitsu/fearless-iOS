@@ -1410,3 +1410,8 @@ akan muncul di sini";
 "import.ton.spacing_warning" = "Spasi dan baris baru dapat mengubah alamat TON lama. Bandingkan kedua alamat dengan dompet sebelumnya, lalu pilih alamat yang ingin dipulihkan. Tidak ada yang diimpor sebelum Anda memilih.";
 "import.ton.as_typed" = "Sesuai input";
 "import.ton.normalized" = "Spasi standar";
+
+// Exact legacy TON spacing recovery
+"export.ton.exact.title" = "Frasa TON persis";
+"export.ton.exact.warning" = "Spasi atau baris baru dalam cadangan TON ini memengaruhi pemulihan. Gunakan Salin frasa persis untuk mempertahankannya. Mengubah spasi dapat memulihkan alamat lain. Frasa yang disalin hanya ada di perangkat ini dan kedaluwarsa setelah satu menit.";
+"export.ton.exact.copy" = "Salin frasa persis";
