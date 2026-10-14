@@ -3,6 +3,7 @@ import copy
 
 BASE = 'mnemonic-roots-v1'
 CURVES = 'mnemonic-curves-paths-v1'
+SEEDS = 'raw-seeds-v1'
 ETHEREUM_ROOT = '//44//60//0/0/0'
 VARIANTS = {
     BASE: [
@@ -19,16 +20,24 @@ VARIANTS[CURVES] = VARIANTS[BASE] + [
     ('GW-M5-soft', 'GW-M5', 'sr25519', '/0', ETHEREUM_ROOT, 'GW-M5/sr25519/soft/publicKey', 'GW-M1/ethereum/m44h-60h-0h-0-0/address'),
 ]
 
+VARIANTS[SEEDS] = [
+    ('GW-S1-sr25519', 'GW-S1', 'sr25519', '', None, 'GW-S1/sr25519/seed/publicKey', None),
+    ('GW-S1-ed25519', 'GW-S1', 'ed25519', '', None, 'GW-S1/ed25519/seed/publicKey', None),
+    ('GW-S1-with-GW-S2', 'GW-S1', 'sr25519', '', '', 'GW-S1/sr25519/seed/publicKey', 'GW-S2/ethereum-private-key/address'),
+]
+
 def make_wallets(catalog, profile):
     by_id = {w['id']: w for w in catalog['wallets']}
     wallets = []
-    for variant, source, curve, path, ethereum_path, _, _ in VARIANTS[profile]:
+    for variant, source, curve, path, ethereum_path, _, address_check in VARIANTS[profile]:
         secret = copy.deepcopy(by_id[source]['secret'])
         if source == 'GW-M4' and (secret['substratePath'] != path or secret['ethereumPath'] != "m/44'/60'/0'/0/1"):
             raise ValueError('Custom-path public catalog drift')
         if source == 'GW-M5' and path not in secret['substratePaths']:
             raise ValueError('Soft-junction public catalog drift')
-        wallets.append(dict(id=variant, catalogId=source, secret=secret, cryptoType=curve,
+        if profile == SEEDS and address_check:
+            secret['ethereumPrivateKeyHex'] = by_id['GW-S2']['secret']['privateKeyHex']
+        wallets.append(dict(id=variant, catalogId=source, secret=secret, importKind='seed' if profile == SEEDS else 'mnemonic', cryptoType=curve,
                             substrateDerivationPath=path, ethereumDerivationPath=ethereum_path))
     return wallets
 
@@ -36,16 +45,21 @@ def require_snapshot(state, profile, golden):
     variants = VARIANTS[profile]
     if state.get('profile', BASE) != profile or [w['fixture'] for w in state['wallets']] != [v[0] for v in variants]:
         raise ValueError('Historical inventory does not match the required profile')
-    expected_keys = 1 + sum(6 + bool(v[3]) for v in variants)
+    expected_keys = 1 + sum((2 + (2 if v[4] is not None else 0)) if profile == SEEDS else 6 + bool(v[3]) for v in variants)
     if len(state['keychain']) != expected_keys or len({k['tag'] for k in state['keychain']}) != expected_keys:
         raise ValueError('Historical secret inventory missing or duplicated')
     clean = lambda value: value.lower().removeprefix('0x')
     for wallet, (_, _, curve, path, eth_path, key_check, address_check) in zip(state['wallets'], variants):
-        if wallet.get('cryptoType', 0) != {'sr25519':0,'ed25519':1,'ecdsa':2}[curve] or wallet.get('substrateDerivationPath', '') != path or wallet.get('ethereumDerivationPath', ETHEREUM_ROOT) != eth_path:
+        if wallet.get('cryptoType', 0) != {'sr25519':0,'ed25519':1,'ecdsa':2}[curve] or wallet.get('substrateDerivationPath', '') != path or wallet.get('ethereumDerivationPath', None if profile == SEEDS else ETHEREUM_ROOT) != eth_path:
             raise ValueError('Historical curve/path differs from the required inventory')
         if key_check and clean(wallet['substratePublicKey']) != clean(golden['values'][key_check]):
             raise ValueError('Historical public key differs from accepted old oracle')
-        if clean(wallet['ethereumAddress']) != clean(golden['values'][address_check]):
+        if profile == SEEDS and wallet.get('mnemonic') is not None:
+            raise ValueError('Seed-only historical fixture unexpectedly contains a mnemonic')
+        if address_check is None:
+            if wallet.get('ethereumAddress') is not None or wallet.get('ethereumPublicKey') is not None:
+                raise ValueError('Unexpected linked Ethereum identity')
+        elif clean(wallet['ethereumAddress']) != clean(golden['values'][address_check]):
             raise ValueError('Historical linked Ethereum identity differs from accepted old oracle')
     if profile == CURVES:
         # All four mandatory GW-M5 entries, including addresses, are independently checked.
@@ -54,3 +68,10 @@ def require_snapshot(state, profile, golden):
             wallet = next(w for w in state['wallets'] if w['fixture'] == variant)
             if wallet['substrateAddresses'][prefix] != golden['values'][check]:
                 raise ValueError('Historical soft-junction address differs from accepted old oracle')
+
+    if profile == SEEDS:
+        for wallet in state['wallets']:
+            if wallet['cryptoType'] == 0:
+                for prefix in ['0', '42']:
+                    if wallet['substrateAddresses'][prefix] != golden['values']['GW-S1/sr25519/seed/ss58-' + prefix]:
+                        raise ValueError('Historical raw-seed address differs from accepted old oracle')
