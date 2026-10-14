@@ -192,6 +192,7 @@ enum UniversalWalletRegistry {
 
     static let solanaMainnet = SolanaNetwork(
         id: "solana-mainnet",
+        genesisHash: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
         chainId: "solana:mainnet",
         name: "Solana",
         indexerBaseURL: solanaIndexerBaseURL,
@@ -257,6 +258,7 @@ enum UniversalWalletRegistry {
 
     static let solanaDevnet = SolanaNetwork(
         id: "solana-devnet",
+        genesisHash: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
         chainId: "solana:devnet",
         name: "Solana Devnet",
         indexerBaseURL: solanaIndexerBaseURL,
@@ -465,6 +467,8 @@ enum UniversalWalletRegistry {
 
     struct SolanaNetwork: Equatable {
         let id: String
+        /// App-owned cluster identity; custom RPC endpoints must report this same genesis.
+        let genesisHash: String
         let chainId: String
         let name: String
         let indexerBaseURL: URL

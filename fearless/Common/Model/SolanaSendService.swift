@@ -64,6 +64,7 @@ final class SolanaSendService {
             }
         }
 
+        try await rpcClient.verifyCluster(rpcURL: request.rpcURL)
         let signed = try SolanaTransactionSigner.signSerializedTransaction(
             mnemonic: request.mnemonic,
             transactionBase64: unsigned.transactionBase64,
@@ -204,6 +205,7 @@ final class SolanaSendService {
             )
         }
 
+        try await rpcClient.verifyCluster(rpcURL: request.rpcURL)
         let signed = try SolanaTransactionSigner.signSerializedTransaction(
             mnemonic: request.mnemonic,
             transactionBase64: unsigned.transactionBase64,
@@ -639,6 +641,20 @@ struct SolanaPendingBroadcast: Codable, Equatable {
     let createdAt: Date
     /// The user was told the transfer was sent (a node accepted it) before it was confirmed.
     var reportedAsSent: Bool
+    /// Missing on historical records. Never infer it from the currently selected endpoint.
+    let genesisHash: String?
+
+    init(walletId: String, chainId: String, signature: String, transactionBase64: String,
+         lastValidBlockHeight: Int64, createdAt: Date, reportedAsSent: Bool, genesisHash: String? = nil) {
+        self.walletId = walletId
+        self.chainId = chainId
+        self.signature = signature
+        self.transactionBase64 = transactionBase64
+        self.lastValidBlockHeight = lastValidBlockHeight
+        self.createdAt = createdAt
+        self.reportedAsSent = reportedAsSent
+        self.genesisHash = genesisHash
+    }
 }
 
 /// One wallet on one Solana network; chain aliases resolve to the same scope.
@@ -825,6 +841,9 @@ final class SolanaTransactionBroadcaster {
             return .clear
         }
 
+        guard isBound(record, to: scope) else {
+            return .unresolved(signature: record.signature)
+        }
         let resolution: SolanaSignatureResolution
         do {
             resolution = try await rpcClient.resolveSignature(
@@ -861,6 +880,7 @@ final class SolanaTransactionBroadcaster {
         options: SolanaBroadcastOptions,
         rpcURL: String?
     ) async throws -> SolanaTransferOutcome {
+        guard let genesisHash = rpcClient.expectedGenesisHash else { throw SolanaRpcClientError.unboundCluster }
         let record = SolanaPendingBroadcast(
             walletId: scope.walletId,
             chainId: scope.chainId,
@@ -868,7 +888,8 @@ final class SolanaTransactionBroadcaster {
             transactionBase64: signed.signedTransactionBase64,
             lastValidBlockHeight: lastValidBlockHeight,
             createdAt: now(),
-            reportedAsSent: false
+            reportedAsSent: false,
+            genesisHash: genesisHash
         )
         try store.save(record, for: scope)
 
@@ -886,7 +907,13 @@ final class SolanaTransactionBroadcaster {
             return nil
         }
 
+        guard isBound(record, to: scope) else { return .unknown(signature: record.signature) }
         return await send(record, scope: scope, options: options, rpcURL: rpcURL, isFirstAttempt: false)
+    }
+
+    private func isBound(_ record: SolanaPendingBroadcast, to scope: SolanaPendingBroadcastScope) -> Bool {
+        record.walletId == scope.walletId && record.chainId == scope.chainId &&
+            record.genesisHash != nil && record.genesisHash == rpcClient.expectedGenesisHash
     }
 
     private func send(

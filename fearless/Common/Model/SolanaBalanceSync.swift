@@ -262,6 +262,7 @@ final class SolanaRpcBalanceSync {
             throw SolanaBalanceSyncError.walletMismatch
         }
 
+        let rpcClient = try rpcClient.bound(toGenesisHash: network.genesisHash)
         let lamports = try await rpcClient.balance(address: wallet, commitment: .confirmed, rpcURL: rpcURL)
         var tokenAccounts: [SolanaParsedTokenAccount] = []
         for program in Self.tokenPrograms {

@@ -364,6 +364,14 @@ private final class BitcoinIndexerClientSpy: BitcoinIndexerClientProtocol {
 }
 
 private final class SolanaRpcClientSpy: SolanaRpcClientProtocol {
+    // Explicit protocol fixture binding; endpoint attestation is tested with actual clients separately.
+    var expectedGenesisHash: String? = UniversalWalletRegistry.solanaMainnet.genesisHash
+    func bound(toGenesisHash genesisHash: String) throws -> SolanaRpcClientProtocol {
+        expectedGenesisHash = genesisHash
+        return self
+    }
+    func verifyCluster(rpcURL _: String?) async throws { try Task.checkCancellation() }
+
     private(set) var callCount = 0
 
     func latestBlockhash(commitment _: SolanaRpcCommitment, rpcURL _: String?) async throws -> SolanaLatestBlockhashResponse {

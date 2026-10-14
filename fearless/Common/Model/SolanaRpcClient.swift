@@ -2,6 +2,12 @@ import Foundation
 import SSFModels
 
 protocol SolanaRpcClientProtocol {
+    var expectedGenesisHash: String? { get }
+    /// Returns an immutable client bound to the captured network, never a shared mutable setting.
+    func bound(toGenesisHash genesisHash: String) throws -> SolanaRpcClientProtocol
+    /// Fresh endpoint assertion before sensitive local work; normal RPC operations also recheck.
+    func verifyCluster(rpcURL: String?) async throws
+
     func latestBlockhash(commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> SolanaLatestBlockhashResponse
     func feeForMessage(_ messageBase64: String, commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> SolanaFeeForMessageResponse
     func minimumBalanceForRentExemption(dataLength: Int, commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> Int64
@@ -40,6 +46,7 @@ protocol SolanaRpcClientProtocol {
 final class SolanaRpcClient: SolanaRpcClientProtocol {
     private let transport: UniversalWalletHTTPTransport
     private let defaultRPCURL: String
+    let expectedGenesisHash: String?
     /// One client serves every screen's requests at once (the failover client and the app's
     /// mainnet balance reader are shared), so ids are handed out under a lock.
     private var nextId: Int64 = 1
@@ -47,11 +54,29 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
 
     init(
         transport: UniversalWalletHTTPTransport = URLSessionUniversalWalletHTTPTransport(),
-        defaultRPCURL: String = UniversalWalletRegistry.solanaMainnetRPCURL.absoluteString
+        defaultRPCURL: String = UniversalWalletRegistry.solanaMainnetRPCURL.absoluteString,
+        expectedGenesisHash: String = UniversalWalletRegistry.solanaMainnet.genesisHash
     ) throws {
         _ = try SolanaRpcRoutes.normalizeRPCURL(defaultRPCURL)
         self.transport = transport
         self.defaultRPCURL = defaultRPCURL
+        self.expectedGenesisHash = try SolanaRpcRoutes.normalizePublicKey(expectedGenesisHash)
+    }
+
+    func bound(toGenesisHash genesisHash: String) throws -> SolanaRpcClientProtocol {
+        if expectedGenesisHash == genesisHash { return self }
+        return try SolanaRpcClient(transport: transport, defaultRPCURL: defaultRPCURL, expectedGenesisHash: genesisHash)
+    }
+
+    func verifyCluster(rpcURL: String?) async throws {
+        let actual: String = try await uncheckedRequest(method: "getGenesisHash", params: [], rpcURL: rpcURL) { value in
+            guard let hash = value as? String, (try? SolanaRpcRoutes.normalizePublicKey(hash)) == hash else {
+                throw SolanaRpcClientError.invalidGenesisHash
+            }
+            return hash
+        }
+        guard actual == expectedGenesisHash else { throw SolanaRpcClientError.clusterMismatch }
+        try Task.checkCancellation()
     }
 
     func latestBlockhash(
@@ -307,6 +332,18 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         rpcURL: String?,
         normalize: (Any) throws -> T
     ) async throws -> T {
+        // No cached attestation: a provider can change its backing cluster between requests.
+        try await verifyCluster(rpcURL: rpcURL)
+        return try await uncheckedRequest(method: method, params: params, rpcURL: rpcURL, normalize: normalize)
+    }
+
+    private func uncheckedRequest<T>(
+        method: String,
+        params: [Any],
+        rpcURL: String?,
+        normalize: (Any) throws -> T
+    ) async throws -> T {
+        try Task.checkCancellation()
         let id = makeRequestId()
         let url = try URL(string: SolanaRpcRoutes.normalizeRPCURL(rpcURL ?? defaultRPCURL)).orThrow(.invalidRPCURL)
         let body: [String: Any] = [
@@ -842,6 +879,9 @@ struct SolanaSignatureStatus: Equatable {
 }
 
 enum SolanaRpcClientError: Error, Equatable {
+    case unboundCluster
+    case invalidGenesisHash
+    case clusterMismatch
     case invalidRPCURL
     case invalidAccountAddress
     case invalidTransaction
@@ -887,6 +927,16 @@ enum SolanaSignatureResolution: Equatable {
 }
 
 extension SolanaRpcClientProtocol {
+    var expectedGenesisHash: String? { nil }
+
+    func bound(toGenesisHash _: String) throws -> SolanaRpcClientProtocol {
+        throw SolanaRpcClientError.unboundCluster
+    }
+
+    func verifyCluster(rpcURL _: String?) async throws {
+        throw SolanaRpcClientError.unboundCluster
+    }
+
     /// The height is read before the status: a node that has finalized past the transaction's
     /// last valid block height and still has no trace of it afterwards will never see it land.
     func resolveSignature(
@@ -930,7 +980,10 @@ enum SolanaBroadcastAttemptOutcome: Equatable {
             self = [401, 403, 404, 405, 413, 429].contains(status) ? .notSent : .ambiguous
         case let SolanaRpcClientError.rpcError(payload):
             self = Self.isDefinitiveRefusal(payload) ? .refused(payload) : .ambiguous
-        case SolanaRpcClientError.invalidRPCURL,
+        case SolanaRpcClientError.unboundCluster,
+             SolanaRpcClientError.invalidGenesisHash,
+             SolanaRpcClientError.clusterMismatch,
+             SolanaRpcClientError.invalidRPCURL,
              SolanaRpcClientError.invalidTransaction,
              SolanaRpcClientError.invalidMaxRetries:
             self = .notSent
@@ -1005,6 +1058,8 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
     )
 
     let endpoints: [String]
+    var expectedGenesisHash: String? { client.expectedGenesisHash }
+    private let transport: UniversalWalletHTTPTransport
 
     private let client: SolanaRpcClientProtocol
     private let health: UniversalWalletEndpointHealth
@@ -1012,7 +1067,8 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
     init(
         endpoints: [String],
         transport: UniversalWalletHTTPTransport = URLSessionUniversalWalletHTTPTransport(),
-        health: UniversalWalletEndpointHealth = .solanaRpc
+        health: UniversalWalletEndpointHealth = .solanaRpc,
+        expectedGenesisHash: String = UniversalWalletRegistry.solanaMainnet.genesisHash
     ) throws {
         let normalized = try endpoints.map(SolanaRpcRoutes.normalizeRPCURL)
         guard let first = normalized.first else {
@@ -1023,8 +1079,19 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
                 result.append(endpoint)
             }
         }
-        client = try SolanaRpcClient(transport: transport, defaultRPCURL: first)
+        client = try SolanaRpcClient(transport: transport, defaultRPCURL: first, expectedGenesisHash: expectedGenesisHash)
         self.health = health
+        self.transport = transport
+    }
+
+    func bound(toGenesisHash genesisHash: String) throws -> SolanaRpcClientProtocol {
+        if expectedGenesisHash == genesisHash { return self }
+        return try SolanaFailoverRpcClient(endpoints: endpoints, transport: transport, health: health,
+                                          expectedGenesisHash: genesisHash)
+    }
+
+    func verifyCluster(rpcURL: String?) async throws {
+        try await read(rpcURL) { try await self.client.verifyCluster(rpcURL: $0) }
     }
 
     func latestBlockhash(commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> SolanaLatestBlockhashResponse {

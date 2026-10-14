@@ -597,6 +597,14 @@ final class SolanaSendServiceTests: XCTestCase {
     }
 
     private final class FakeSolanaRpcClient: SolanaRpcClientProtocol {
+    // Explicit protocol fixture binding; endpoint attestation is tested with actual clients separately.
+    var expectedGenesisHash: String? = UniversalWalletRegistry.solanaMainnet.genesisHash
+    func bound(toGenesisHash genesisHash: String) throws -> SolanaRpcClientProtocol {
+        expectedGenesisHash = genesisHash
+        return self
+    }
+    func verifyCluster(rpcURL _: String?) async throws { try Task.checkCancellation() }
+
         private let fee: Int64?
         private let simulationError: String?
         private let signatureOverride: String?
@@ -1281,6 +1289,107 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(fixture.defaults.data(forKey: key), original)
     }
 
+    func testClusterBoundQuoteDoesNotAuthorizeChangedEndpointKeyAccess() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        _ = try await fixture.service.estimateFee(for: Self.nativeTransfer(chain: fixture.chain))
+        fixture.transport.genesis = ClusterTransport.devnet
+        do {
+            _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("Changed cluster must reject before keys")
+        } catch {}
+        XCTAssertEqual(fixture.keys.reads, 0)
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+    }
+
+    func testClusterBoundEveryRequestRechecksSameEndpointAndNoCrossEndpointCache() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet, fallback: true)
+        let client = try fixture.client.bound(toGenesisHash: ClusterTransport.mainnet)
+        _ = try await client.balance(address: Self.sender, commitment: .confirmed, rpcURL: ClusterTransport.custom)
+        fixture.transport.genesis = ClusterTransport.devnet
+        fixture.transport.fallbackGenesis = ClusterTransport.devnet
+        let before = fixture.transport.methods.filter { $0 == "getBalance" }.count
+        do {
+            _ = try await client.balance(address: Self.sender, commitment: .confirmed, rpcURL: ClusterTransport.fallback)
+            XCTFail("Neither the old endpoint attestation nor the healthy quote authorizes new reads")
+        } catch {}
+        XCTAssertEqual(fixture.transport.methods.filter { $0 == "getBalance" }.count, before)
+        XCTAssertTrue(fixture.transport.requests.contains { $0.0 == ClusterTransport.fallback && $0.1 == "getGenesisHash" })
+    }
+
+    func testClusterBoundChangedEndpointAfterFeeCannotProduceSignedTransaction() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        fixture.transport.afterFee = { fixture.transport.genesis = ClusterTransport.devnet }
+        do {
+            _ = try await SolanaSendService(rpcClient: fixture.client).prepare(Self.request())
+            XCTFail("Final cluster assertion must fail before signing returns a transaction")
+        } catch let error as SolanaRpcClientError {
+            XCTAssertEqual(error, .clusterMismatch)
+        }
+        XCTAssertTrue(fixture.transport.methods.contains("getFeeForMessage"))
+        XCTAssertFalse(fixture.transport.methods.contains("simulateTransaction"))
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+    }
+
+    func testClusterBoundRecoveryPreservesOldUnboundBytesEvenOnMatchingEndpoint() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: "public-cluster-fixture", chainId: "solana:mainnet")
+        let record = legacyClusterRecord(scope: scope)
+        try fixture.store.save(record, for: scope)
+        let original = fixture.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: scope))
+        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, store: fixture.store,
+                                                       policy: .init(timeout: 0, pollInterval: 0))
+        let state = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
+        let outcome = await broadcaster.retry(signature: record.signature, scope: scope,
+                                              options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(state, .unresolved(signature: record.signature))
+        XCTAssertEqual(outcome, .unknown(signature: record.signature))
+        XCTAssertTrue(fixture.transport.requests.isEmpty)
+        XCTAssertEqual(fixture.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: scope)), original)
+    }
+
+    func testClusterBoundRecoveryCannotUseChangedClusterToClearOrReplayBoundBytes() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: "public-cluster-fixture", chainId: "solana:mainnet")
+        let old = legacyClusterRecord(scope: scope)
+        let record = SolanaPendingBroadcast(walletId: old.walletId, chainId: old.chainId, signature: old.signature,
+            transactionBase64: old.transactionBase64, lastValidBlockHeight: old.lastValidBlockHeight,
+            createdAt: old.createdAt, reportedAsSent: old.reportedAsSent, genesisHash: ClusterTransport.mainnet)
+        try fixture.store.save(record, for: scope)
+        _ = try await fixture.client.balance(address: Self.sender, commitment: .confirmed, rpcURL: ClusterTransport.custom)
+        fixture.transport.genesis = ClusterTransport.devnet
+        let original = fixture.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: scope))
+        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, store: fixture.store,
+                                                       policy: .init(timeout: 0, pollInterval: 0))
+        let state = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
+        let outcome = await broadcaster.retry(signature: record.signature, scope: scope,
+                                              options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(state, .unresolved(signature: record.signature))
+        XCTAssertEqual(outcome, .unknown(signature: record.signature))
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+        XCTAssertFalse(fixture.transport.methods.contains("getBlockHeight"))
+        XCTAssertEqual(fixture.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: scope)), original)
+        XCTAssertEqual(SolanaPendingBroadcastStore(userDefaults: fixture.defaults, logger: nil).pending(for: scope), record)
+    }
+
+    func testClusterBoundRecoveryHealthyBoundRecordCanResolveAndDoesNotPoisonAnotherNetworkClient() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: "public-cluster-fixture", chainId: "solana:mainnet")
+        let old = legacyClusterRecord(scope: scope)
+        let record = SolanaPendingBroadcast(walletId: old.walletId, chainId: old.chainId, signature: old.signature,
+            transactionBase64: old.transactionBase64, lastValidBlockHeight: old.lastValidBlockHeight,
+            createdAt: old.createdAt, reportedAsSent: false, genesisHash: ClusterTransport.mainnet)
+        try fixture.store.save(record, for: scope)
+        let devnetClient = try fixture.client.bound(toGenesisHash: ClusterTransport.devnet)
+        XCTAssertEqual(devnetClient.expectedGenesisHash, ClusterTransport.devnet)
+        XCTAssertEqual(fixture.client.expectedGenesisHash, ClusterTransport.mainnet)
+        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, store: fixture.store,
+                                                       policy: .init(timeout: 0, pollInterval: 0))
+        let state = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(state, .clear)
+        XCTAssertNil(fixture.store.pending(for: scope))
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+    }
+
     private func legacyClusterRecord(scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast {
         SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
             signature: "5NfHnqDyzT9qyfxZDq2sSskAMGuFZ3VRqW4EQxghKqrKYdKq6cZNW1J34w7qE6nGx1eDQe5s2eKxB2ZtE1xU9qgN",
@@ -1330,7 +1439,9 @@ extension SolanaSendServiceTests {
         static let devnet = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
         static let custom = "https://a-custom.invalid/rpc"
         static let fallback = "https://b-fallback.invalid/rpc"
-        let genesis: String
+        var genesis: String
+        var fallbackGenesis = ClusterTransport.mainnet
+        var afterFee: (() -> Void)?
         let wrongQuote: Bool
         private(set) var requests: [(String, String)] = []
         var methods: [String] { requests.map { $0.1 } }
@@ -1346,11 +1457,13 @@ extension SolanaSendServiceTests {
             requests.append((url, method))
             let result: Any
             switch method {
-            case "getGenesisHash": result = url == Self.fallback ? Self.mainnet : genesis
+            case "getGenesisHash": result = url == Self.fallback ? fallbackGenesis : genesis
             case "getAccountInfo": result = ["context": ["slot": 1], "value": NSNull()] as [String: Any]
             case "getRecentPrioritizationFees": result = [] as [Int]
             case "getLatestBlockhash": result = ["context": ["slot": 1], "value": ["blockhash": SolanaSendServiceTests.blockhash, "lastValidBlockHeight": 99]] as [String: Any]
-            case "getFeeForMessage": result = ["context": ["slot": 1], "value": wrongQuote && url == Self.custom ? 777 : 5_000] as [String: Any]
+            case "getFeeForMessage":
+                result = ["context": ["slot": 1], "value": wrongQuote && url == Self.custom ? 777 : 5_000] as [String: Any]
+                afterFee?()
             case "getBalance": result = ["context": ["slot": 1], "value": 2_000_000_000] as [String: Any]
             case "getTokenAccountsByOwner": result = ["context": ["slot": 1], "value": []] as [String: Any]
             case "getBlockHeight": result = 1000

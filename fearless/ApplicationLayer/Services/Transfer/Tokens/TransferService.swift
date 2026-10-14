@@ -1193,7 +1193,8 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw TransferServiceError.transferFailed(reason: "No Solana RPC node is configured for \(chain.chainId)")
         }
         rpcURL = primary
-        let client = try rpcClient ?? SolanaFailoverRpcClient(endpoints: endpoints)
+        let client = try (rpcClient ?? SolanaFailoverRpcClient(endpoints: endpoints))
+            .bound(toGenesisHash: network.genesisHash)
         self.rpcClient = client
         // Balances come from the same nodes as everything else; the SORA indexer serves
         // Solana testnet only.
@@ -1339,6 +1340,8 @@ final class SolanaTransferService: TransferServiceProtocol {
         try sendGate.requireTransfer(on: .solana)
         let context = try resolveContext(failure: TransferServiceError.transferFailed(reason:))
 
+        try await rpcClient.verifyCluster(rpcURL: rpcURL)
+        try Task.checkCancellation()
         guard let mnemonic = try mnemonicProvider.mnemonic(for: wallet, chain: chain) else {
             throw TransferServiceError.transferFailed(reason: "Solana mnemonic root material is unavailable")
         }

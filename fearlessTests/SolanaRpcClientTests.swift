@@ -4,7 +4,7 @@ import XCTest
 final class SolanaRpcClientTests: XCTestCase {
     func testPostsValidatedJSONRPCRequestsToConfiguredSolanaRPCEndpoints() async throws {
         let transport = FakeSolanaRpcTransport()
-        let client = try SolanaRpcClient(transport: transport, defaultRPCURL: Self.devnetRPC)
+        let client = try SolanaRpcClient(transport: transport, defaultRPCURL: Self.devnetRPC, expectedGenesisHash: UniversalWalletRegistry.solanaDevnet.genesisHash)
 
         let blockhash = try await client.latestBlockhash(commitment: .finalized)
         let fee = try await client.feeForMessage(Self.transaction, commitment: .confirmed)
@@ -165,7 +165,7 @@ final class SolanaRpcClientTests: XCTestCase {
                 return .success("null")
             }
         }
-        let client = try SolanaRpcClient(transport: transport, defaultRPCURL: Self.devnetRPC)
+        let client = try SolanaRpcClient(transport: transport, defaultRPCURL: Self.devnetRPC, expectedGenesisHash: UniversalWalletRegistry.solanaDevnet.genesisHash)
 
         let account = try await client.accountInfo(address: Self.accountAddress, commitment: .confirmed)
         let balance = try await client.balance(address: Self.accountAddress, commitment: .confirmed)
@@ -454,7 +454,7 @@ final class SolanaRpcClientTests: XCTestCase {
 
     func testConcurrentRequestsThroughOneClientGetDistinctIds() async throws {
         let transport = EchoingHeightTransport()
-        let client = try SolanaRpcClient(transport: transport, defaultRPCURL: Self.devnetRPC)
+        let client = try SolanaRpcClient(transport: transport, defaultRPCURL: Self.devnetRPC, expectedGenesisHash: UniversalWalletRegistry.solanaDevnet.genesisHash)
 
         let heights = try await withThrowingTaskGroup(of: Int64.self) { group in
             for _ in 0 ..< 64 {
@@ -464,7 +464,7 @@ final class SolanaRpcClientTests: XCTestCase {
         }
 
         XCTAssertEqual(heights.count, 64)
-        XCTAssertEqual(Set(transport.ids).count, 64, "Every request carries its own id, so every reply matches")
+        XCTAssertEqual(Set(transport.ids).count, 128, "The 64 fresh genesis assertions and 64 reads all carry distinct ids")
     }
 
     func testMainnetNodesAreTheProviderThenPublicJSONRPCNeverTheIndexer() {
@@ -562,6 +562,9 @@ final class SolanaRpcClientTests: XCTestCase {
             let body = try XCTUnwrap(request.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
             let id = try XCTUnwrap(body["id"] as? Int)
             record(id)
+            if body["method"] as? String == "getGenesisHash" {
+                return SolanaRpcClientTests.rpcResponse(id: id, result: "\"\(UniversalWalletRegistry.solanaDevnet.genesisHash)\"")
+            }
             return SolanaRpcClientTests.rpcResponse(id: id, result: "\(id)")
         }
 
@@ -590,9 +593,16 @@ final class SolanaRpcClientTests: XCTestCase {
         func perform(_ request: URLRequest) async throws -> Data {
             let url = request.url?.absoluteString ?? ""
             let body = try (request.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] }) ?? [:]
+            let id = body["id"] as? Int ?? 0
+            // Keep prior payload/failover assertions indexed by business RPC. Cluster adversarial
+            // tests use ClusterTransport and record the complete unfiltered handshake sequence.
+            if body["method"] as? String == "getGenesisHash" {
+                let hash = url == SolanaRpcClientTests.devnetRPC
+                    ? UniversalWalletRegistry.solanaDevnet.genesisHash : UniversalWalletRegistry.solanaMainnet.genesisHash
+                return SolanaRpcClientTests.rpcResponse(id: id, result: "\"\(hash)\"")
+            }
             urls.append(url)
             bodies.append(body)
-            let id = body["id"] as? Int ?? 0
 
             switch route(url, body["method"] as? String ?? "", id) {
             case let .success(result, error):
@@ -632,17 +642,23 @@ final class SolanaRpcClientTests: XCTestCase {
         }
 
         func perform(_ request: URLRequest) async throws -> Data {
-            requests.append(request)
-            if let body = request.httpBody,
-               let object = try JSONSerialization.jsonObject(with: body) as? [String: Any] {
-                requestBodies.append(object)
+            let body = try XCTUnwrap(request.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+            let id = body["id"] as? Int ?? 0
+            if body["method"] as? String == "getGenesisHash" {
+                let hash = request.url?.absoluteString == SolanaRpcClientTests.devnetRPC
+                    ? UniversalWalletRegistry.solanaDevnet.genesisHash : UniversalWalletRegistry.solanaMainnet.genesisHash
+                return SolanaRpcClientTests.rpcResponse(id: id, result: "\"\(hash)\"")
             }
+            requests.append(request)
+            requestBodies.append(body)
             if let fixedResponse {
-                return fixedResponse
+                // Fixtures historically used request id 1. Preserve intentional ID mismatch
+                // relative to the actual payload id, after the new independent handshake.
+                var response = try XCTUnwrap(JSONSerialization.jsonObject(with: fixedResponse) as? [String: Any])
+                if let fixtureId = response["id"] as? Int { response["id"] = id + fixtureId - 1 }
+                return try JSONSerialization.data(withJSONObject: response)
             }
 
-            let body = requestBodies.last ?? [:]
-            let id = body["id"] as? Int ?? 0
             switch body["method"] as? String {
             case "getLatestBlockhash":
                 return SolanaRpcClientTests.rpcResponse(
