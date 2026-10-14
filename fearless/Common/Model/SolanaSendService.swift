@@ -644,8 +644,16 @@ struct SolanaPendingBroadcast: Codable, Equatable {
     /// Missing on historical records. Never infer it from the currently selected endpoint.
     let genesisHash: String?
 
-    init(walletId: String, chainId: String, signature: String, transactionBase64: String,
-         lastValidBlockHeight: Int64, createdAt: Date, reportedAsSent: Bool, genesisHash: String? = nil) {
+    init(
+        walletId: String,
+        chainId: String,
+        signature: String,
+        transactionBase64: String,
+        lastValidBlockHeight: Int64,
+        createdAt: Date,
+        reportedAsSent: Bool,
+        genesisHash: String? = nil
+    ) {
         self.walletId = walletId
         self.chainId = chainId
         self.signature = signature

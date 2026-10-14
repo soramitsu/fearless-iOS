@@ -1086,8 +1086,12 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
 
     func bound(toGenesisHash genesisHash: String) throws -> SolanaRpcClientProtocol {
         if expectedGenesisHash == genesisHash { return self }
-        return try SolanaFailoverRpcClient(endpoints: endpoints, transport: transport, health: health,
-                                          expectedGenesisHash: genesisHash)
+        return try SolanaFailoverRpcClient(
+            endpoints: endpoints,
+            transport: transport,
+            health: health,
+            expectedGenesisHash: genesisHash
+        )
     }
 
     func verifyCluster(rpcURL: String?) async throws {
