@@ -1869,6 +1869,101 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(fixture.defaults.data(forKey: key), bytes, file: file, line: line)
     }
 
+    func testExpiryFalseWithoutOriginalBlockProvenancePreservesRecord() async throws {
+        try await assertExpiryRecordPreserved(hint: nil)
+    }
+
+    func testExpiryFalseAtWrongFinalizedBlockPreservesRecord() async throws {
+        try await assertExpiryRecordPreserved { $0.finalizedBlockhash = Self.recipient }
+    }
+
+    func testExpiryFalseWithPrunedFinalizedBlockPreservesRecord() async throws {
+        try await assertExpiryRecordPreserved { $0.finalizedBlockhash = nil }
+    }
+
+    func testExpiryFalseBeforeProvenBlockContextPreservesRecord() async throws {
+        try await assertExpiryRecordPreserved { $0.validitySlot = 99 }
+    }
+
+    func testExpiryFalseWithLaggingStatusObservationPreservesRecord() async throws {
+        try await assertExpiryRecordPreserved { $0.statusSlot = 999 }
+    }
+
+    func testExpiryStillValidFinalizedBlockPreservesRecordDespiteLowHeight() async throws {
+        try await assertExpiryRecordPreserved { $0.blockhashIsValid = true }
+    }
+
+    func testExpiryConflictingHealthyEndpointCannotBeOverruledByExpiredEndpoint() async throws {
+        try await assertExpiryRecordPreserved(fallback: true) { $0.fallbackBlockhashIsValid = true }
+    }
+
+    func testExpiryOfflineProvenancePreservesRecordAndIndependentWalletBalance() async throws {
+        try await assertExpiryRecordPreserved { $0.failExpiryRequests = true }
+    }
+
+    func testExpiryProvenFinalizedHashAllowsNewAttemptDespiteHighStoredHeight() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let record = try semanticPublicRecord(scope: scope, height: 9_999_999)
+        fixture.defaults.set(try semanticEncodedRecord(record, changes: ["blockhashContextSlot": 100]),
+                             forKey: SolanaPendingBroadcastStore.key(for: scope))
+        do { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)); XCTFail("Fixture has no mnemonic") }
+        catch {}
+        XCTAssertNil(fixture.defaults.object(forKey: SolanaPendingBroadcastStore.key(for: scope)))
+        XCTAssertEqual(fixture.keys.reads, 1, "Only independently proven expiry permits a fresh key read")
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+    }
+
+    func testExpiryProvenFinalizedHashHealthyLowHeightAllowsNewAttempt() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let record = try semanticPublicRecord(scope: scope)
+        fixture.defaults.set(try semanticEncodedRecord(record, changes: ["blockhashContextSlot": 100]),
+                             forKey: SolanaPendingBroadcastStore.key(for: scope))
+        do { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)); XCTFail("Fixture has no mnemonic") }
+        catch {}
+        XCTAssertNil(fixture.defaults.object(forKey: SolanaPendingBroadcastStore.key(for: scope)))
+        XCTAssertEqual(fixture.keys.reads, 1)
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+    }
+
+    func testExpiryHealthyLandedRecordResolvesWithoutExpiryProvenance() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        fixture.transport.signatureLanded = true
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let record = try semanticPublicRecord(scope: scope)
+        fixture.defaults.set(try semanticEncodedRecord(record), forKey: SolanaPendingBroadcastStore.key(for: scope))
+        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, expectedPayer: Self.sender, store: fixture.store)
+        let result = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(result, .sentAfterAll(signature: record.signature))
+        XCTAssertNil(fixture.defaults.object(forKey: SolanaPendingBroadcastStore.key(for: scope)))
+        XCTAssertEqual(fixture.keys.reads, 0)
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+    }
+
+    private func assertExpiryRecordPreserved(hint: Int64? = 100, fallback: Bool = false,
+        configure: (ClusterTransport) -> Void = { _ in }, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet, fallback: fallback)
+        configure(fixture.transport)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let record = try semanticPublicRecord(scope: scope)
+        let changes: [String: Any] = hint.map { ["blockhashContextSlot": $0] } ?? [:]
+        let original = try semanticEncodedRecord(record, changes: changes)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        fixture.defaults.set(original, forKey: key)
+        do { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)); XCTFail("Unproven expiry", file: file, line: line) }
+        catch {}
+        XCTAssertEqual(fixture.keys.reads, 0, "Unproven expiry must not authorize a new signature", file: file, line: line)
+        XCTAssertEqual(fixture.defaults.data(forKey: key), original, file: file, line: line)
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"), file: file, line: line)
+        let reopened = SolanaPendingBroadcastStore(userDefaults: fixture.defaults, logger: nil)
+        XCTAssertNotEqual(reopened.readState(for: scope), .absent, file: file, line: line)
+        let independent = SolanaPendingBroadcastScope(walletId: scope.walletId + "-healthy", chainId: scope.chainId)
+        XCTAssertEqual(reopened.readState(for: independent), .absent, file: file, line: line)
+        let balance = try await fixture.client.balance(address: Self.recipient, commitment: .confirmed, rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(balance, 2_000_000_000, file: file, line: line)
+    }
+
     private func semanticPublicRecord(scope: SolanaPendingBroadcastScope, amount: Int64 = 1, height: Int64 = 99) throws -> SolanaPendingBroadcast {
         let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: Self.sender,
             recipientAddress: Self.recipient, lamports: amount, recentBlockhash: Self.blockhash)
@@ -1955,6 +2050,12 @@ extension SolanaSendServiceTests {
         var genesis: String
         var fallbackGenesis = ClusterTransport.mainnet
         var blockhashIsValid = false
+        var fallbackBlockhashIsValid: Bool?
+        var finalizedBlockhash: String? = SolanaSendServiceTests.blockhash
+        var validitySlot: Int64 = 1_000
+        var statusSlot: Int64 = 1_000
+        var failExpiryRequests = false
+        var signatureLanded = false
         var afterFee: (() -> Void)?
         let wrongQuote: Bool
         private(set) var requests: [(String, String)] = []
@@ -1980,9 +2081,19 @@ extension SolanaSendServiceTests {
                 afterFee?()
             case "getBalance": result = ["context": ["slot": 1], "value": 2_000_000_000] as [String: Any]
             case "getTokenAccountsByOwner": result = ["context": ["slot": 1], "value": []] as [String: Any]
-            case "isBlockhashValid": result = ["context": ["slot": 1], "value": blockhashIsValid] as [String: Any]
+            case "isBlockhashValid":
+                if failExpiryRequests { throw URLError(.notConnectedToInternet) }
+                result = ["context": ["slot": validitySlot], "value": url == Self.fallback ? (fallbackBlockhashIsValid ?? blockhashIsValid) : blockhashIsValid] as [String: Any]
+            case "getBlock":
+                if failExpiryRequests { throw URLError(.notConnectedToInternet) }
+                if let hash = finalizedBlockhash {
+                    result = ["blockhash": hash, "blockHeight": 80, "parentSlot": 99, "previousBlockhash": SolanaSendServiceTests.recipient] as [String: Any]
+                } else { result = NSNull() }
+
             case "getBlockHeight": result = 1000
-            case "getSignatureStatuses": result = ["context": ["slot": 1], "value": [NSNull()]] as [String: Any]
+            case "getSignatureStatuses":
+                let status: Any = signatureLanded ? ["slot": 101, "confirmations": NSNull(), "err": NSNull(), "confirmationStatus": "finalized"] as [String: Any] : NSNull()
+                result = ["context": ["slot": statusSlot], "value": [status]] as [String: Any]
             case "sendTransaction": throw URLError(.networkConnectionLost) // Recorder only, never a network writer.
             default: throw URLError(.unsupportedURL)
             }
