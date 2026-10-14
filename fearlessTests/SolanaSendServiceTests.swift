@@ -66,7 +66,6 @@ final class SolanaSendServiceTests: XCTestCase {
             "getFeeForMessage",
             "simulateTransaction",
             "sendTransaction",
-            "getBlockHeight",
             "getSignatureStatuses"
         ])
         XCTAssertEqual(balanceSync.invocations, [
@@ -1785,7 +1784,7 @@ extension SolanaSendServiceTests {
         let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
         let record = try semanticPublicRecord(scope: scope)
         fixture.transport.blockhashIsValid = false
-        fixture.defaults.set(try semanticEncodedRecord(record), forKey: SolanaPendingBroadcastStore.key(for: scope))
+        fixture.defaults.set(try semanticEncodedRecord(record, changes: ["blockhashContextSlot": 100]), forKey: SolanaPendingBroadcastStore.key(for: scope))
         do {
             _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
             XCTFail("Healthy fixture intentionally has no stored mnemonic")
@@ -1941,6 +1940,60 @@ extension SolanaSendServiceTests {
         XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
     }
 
+    func testExpiryDurableNonceMarkerCannotUseRecentBlockhashExpiry() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: Self.sender,
+            recipientAddress: Self.recipient, lamports: 1, recentBlockhash: Self.blockhash)
+        var wire = try XCTUnwrap(Data(base64Encoded: unsigned.transactionBase64))
+        // Public signed first-instruction marker, not an on-chain nonce account fixture.
+        XCTAssertEqual(Array(wire.suffix(12).prefix(4)), [2, 0, 0, 0])
+        wire[wire.count - 12] = 4
+        let signed = try SolanaTransactionSigner.signSerializedTransaction(mnemonic: Self.mnemonic,
+            transactionBase64: wire.base64EncodedString(), expectedSigner: Self.sender)
+        let parsed = try SolanaTransactionSigner.verifySerializedTransaction(base64: signed.signedTransactionBase64,
+            expectedSignature: signed.signatureBase58)
+        XCTAssertFalse(parsed.allowsRecentBlockhashExpiry)
+        let record = SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
+            signature: signed.signatureBase58, transactionBase64: signed.signedTransactionBase64,
+            lastValidBlockHeight: 1, createdAt: Date(), reportedAsSent: false,
+            genesisHash: ClusterTransport.mainnet, blockhashContextSlot: 100)
+        let original = try semanticEncodedRecord(record)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        fixture.defaults.set(original, forKey: key)
+        do { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)); XCTFail("Nonce expiry is unproven") }
+        catch {}
+        XCTAssertEqual(fixture.keys.reads, 0)
+        XCTAssertEqual(fixture.defaults.data(forKey: key), original)
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+    }
+
+    func testExpiryProofRequestsUseFinalizedContextAndExactSignedHash() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let record = try semanticPublicRecord(scope: scope)
+        try fixture.store.save(SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
+            signature: record.signature, transactionBase64: record.transactionBase64, lastValidBlockHeight: 1,
+            createdAt: record.createdAt, reportedAsSent: false, genesisHash: ClusterTransport.mainnet,
+            blockhashContextSlot: 100), for: scope)
+        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, expectedPayer: Self.sender, store: fixture.store)
+        let result = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(result, .clear)
+        let block = try XCTUnwrap(fixture.transport.rpcBodies.first { $0["method"] as? String == "getBlock" })
+        let blockParams = try XCTUnwrap(block["params"] as? [Any])
+        XCTAssertEqual(blockParams[0] as? Int, 100)
+        XCTAssertEqual((blockParams[1] as? [String: Any])?["commitment"] as? String, "finalized")
+        let validity = try XCTUnwrap(fixture.transport.rpcBodies.first { $0["method"] as? String == "isBlockhashValid" })
+        let params = try XCTUnwrap(validity["params"] as? [Any])
+        XCTAssertEqual(params[0] as? String, Self.blockhash)
+        XCTAssertEqual((params[1] as? [String: Any])?["commitment"] as? String, "finalized")
+        XCTAssertEqual((params[1] as? [String: Any])?["minContextSlot"] as? Int, 100)
+        let methods = fixture.transport.methods
+        XCTAssertLessThan(try XCTUnwrap(methods.firstIndex(of: "isBlockhashValid")), try XCTUnwrap(methods.lastIndex(of: "getSignatureStatuses")))
+        XCTAssertFalse(methods.contains("getBlockHeight"), "Unsigned stored height is never an expiry authority")
+        XCTAssertEqual(fixture.keys.reads, 0)
+    }
+
     private func assertExpiryRecordPreserved(hint: Int64? = 100, fallback: Bool = false,
         configure: (ClusterTransport) -> Void = { _ in }, file: StaticString = #filePath, line: UInt = #line) async throws {
         let fixture = try clusterFixture(genesis: ClusterTransport.mainnet, fallback: fallback)
@@ -2059,6 +2112,7 @@ extension SolanaSendServiceTests {
         var afterFee: (() -> Void)?
         let wrongQuote: Bool
         private(set) var requests: [(String, String)] = []
+        private(set) var rpcBodies: [[String: Any]] = []
         var methods: [String] { requests.map { $0.1 } }
         var urls: [String] { requests.map { $0.0 } }
 
@@ -2070,6 +2124,7 @@ extension SolanaSendServiceTests {
             let method = try XCTUnwrap(json["method"] as? String)
             let url = try XCTUnwrap(request.url?.absoluteString)
             requests.append((url, method))
+            rpcBodies.append(json)
             let result: Any
             switch method {
             case "getGenesisHash": result = url == Self.fallback ? fallbackGenesis : genesis

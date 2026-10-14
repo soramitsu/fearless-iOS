@@ -31,6 +31,9 @@ protocol SolanaRpcClientProtocol {
         rpcURL: String?
     ) async throws -> [SolanaSignatureStatus?]
     func blockHeight(commitment: SolanaRpcCommitment, rpcURL: String?) async throws -> Int64
+    func signatureStatusObservation(_ signature: String, rpcURL: String?) async throws -> SolanaSignatureStatusObservation
+    func blockhashValidity(_ blockhash: String, minContextSlot: Int64?, rpcURL: String?) async throws -> SolanaBlockhashValidity
+    func finalizedBlockhash(slot: Int64, rpcURL: String?) async throws -> String?
     /// Recent compute-unit prices (micro-lamports) paid by transactions that wrote the given
     /// accounts.
     func recentPrioritizationFees(accounts: [String], rpcURL: String?) async throws -> [Int64]
@@ -38,7 +41,8 @@ protocol SolanaRpcClientProtocol {
     /// implementation asks one node; the failover client asks each node in turn.
     func resolveSignature(
         _ signature: String,
-        lastValidBlockHeight: Int64,
+        transaction: ParsedSolanaTransaction,
+        blockhashContextSlot: Int64?,
         rpcURL: String?
     ) async throws -> SolanaSignatureResolution
 }
@@ -263,10 +267,47 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
     }
 
     func signatureStatuses(
+        _ signatures: [String], searchTransactionHistory: Bool = true, rpcURL: String? = nil
+    ) async throws -> [SolanaSignatureStatus?] {
+        try await signatureObservations(signatures, searchTransactionHistory: searchTransactionHistory, rpcURL: rpcURL).statuses
+    }
+
+    func signatureStatusObservation(_ signature: String, rpcURL: String?) async throws -> SolanaSignatureStatusObservation {
+        let answer = try await signatureObservations([signature], searchTransactionHistory: true, rpcURL: rpcURL)
+        return SolanaSignatureStatusObservation(context: answer.context, status: answer.statuses.first ?? nil)
+    }
+
+    func blockhashValidity(_ blockhash: String, minContextSlot: Int64?, rpcURL: String?) async throws -> SolanaBlockhashValidity {
+        let normalized = try SolanaRpcRoutes.normalizePublicKey(blockhash)
+        var config: [String: Any] = ["commitment": SolanaRpcCommitment.finalized.rawValue]
+        if let minContextSlot {
+            guard minContextSlot >= 0 else { throw SolanaRpcClientError.invalidBlockhashResponse }
+            config["minContextSlot"] = minContextSlot
+        }
+        return try await request(method: "isBlockhashValid", params: [normalized, config], rpcURL: rpcURL) { value in
+            guard let object = value as? [String: Any],
+                  let number = object["value"] as? NSNumber,
+                  CFGetTypeID(number) == CFBooleanGetTypeID() else { throw SolanaRpcClientError.invalidBlockhashResponse }
+            return try SolanaBlockhashValidity(context: Self.normalizeContext(object["context"], error: .invalidBlockhashResponse), isValid: number.boolValue)
+        }
+    }
+
+    func finalizedBlockhash(slot: Int64, rpcURL: String?) async throws -> String? {
+        guard slot >= 0 else { throw SolanaRpcClientError.invalidBlockhashResponse }
+        return try await request(method: "getBlock", params: [slot, ["commitment": "finalized", "transactionDetails": "none", "rewards": false]], rpcURL: rpcURL) { value in
+            if value is NSNull { return nil }
+            guard let object = value as? [String: Any], let hash = object["blockhash"] as? String else {
+                throw SolanaRpcClientError.invalidBlockhashResponse
+            }
+            return try SolanaRpcRoutes.normalizePublicKey(hash)
+        }
+    }
+
+    private func signatureObservations(
         _ signatures: [String],
         searchTransactionHistory: Bool = true,
         rpcURL: String? = nil
-    ) async throws -> [SolanaSignatureStatus?] {
+    ) async throws -> (context: SolanaRpcContext, statuses: [SolanaSignatureStatus?]) {
         guard (1 ... SolanaRpcRoutes.maxSignatureStatuses).contains(signatures.count) else {
             throw SolanaRpcClientError.invalidSignature
         }
@@ -280,7 +321,9 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
             ],
             rpcURL: rpcURL
         ) { value in
-            try Self.normalizeSignatureStatuses(value, count: normalized.count)
+            guard let object = value as? [String: Any] else { throw SolanaRpcClientError.invalidSignatureStatusResponse }
+            return try (Self.normalizeContext(object["context"], error: .invalidSignatureStatusResponse),
+                        Self.normalizeSignatureStatuses(value, count: normalized.count))
         }
     }
 
@@ -467,7 +510,9 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
     }
 
     private static func normalizeContext(_ value: Any?, error: SolanaRpcClientError) throws -> SolanaRpcContext {
-        guard let object = value as? [String: Any] else {
+        guard let object = value as? [String: Any],
+              let slot = object["slot"] as? NSNumber,
+              CFGetTypeID(slot) != CFBooleanGetTypeID() else {
             throw error
         }
         if let apiVersion = object["apiVersion"], !isJSONNull(apiVersion), !(apiVersion is String) {
@@ -937,28 +982,7 @@ extension SolanaRpcClientProtocol {
         throw SolanaRpcClientError.unboundCluster
     }
 
-    /// The height is read before the status: a node that has finalized past the transaction's
-    /// last valid block height and still has no trace of it afterwards will never see it land.
-    func resolveSignature(
-        _ signature: String,
-        lastValidBlockHeight: Int64,
-        rpcURL: String?
-    ) async throws -> SolanaSignatureResolution {
-        let height = try await blockHeight(commitment: .finalized, rpcURL: rpcURL)
-        let status = try await signatureStatuses(
-            [signature],
-            searchTransactionHistory: true,
-            rpcURL: rpcURL
-        ).first ?? nil
-        if let status, status.isConfirmed {
-            return .landed(status)
-        }
-        if status == nil, height > lastValidBlockHeight {
-            return .expired
-        }
 
-        return .pending
-    }
 }
 
 /// How one node answered a broadcast. Only `ambiguous` can mean the transaction is with the
@@ -1226,12 +1250,12 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
         try await read(rpcURL) { try await self.client.recentPrioritizationFees(accounts: accounts, rpcURL: $0) }
     }
 
-    /// Each node is asked for its own finalized height and then for the signature, so the
-    /// "expired" verdict always comes from one node that has seen past the transaction's last
-    /// valid block and still has no trace of it. Any node that has it wins.
+    /// Keep each proof on one endpoint. A live or unproven answer vetoes expiry;
+    /// a positive transaction status wins. Missing responses never supply proof.
     func resolveSignature(
         _ signature: String,
-        lastValidBlockHeight: Int64,
+        transaction: ParsedSolanaTransaction,
+        blockhashContextSlot: Int64?,
         rpcURL: String?
     ) async throws -> SolanaSignatureResolution {
         var resolution: SolanaSignatureResolution?
@@ -1241,18 +1265,17 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
             do {
                 let answer = try await client.resolveSignature(
                     signature,
-                    lastValidBlockHeight: lastValidBlockHeight,
+                    transaction: transaction,
+                    blockhashContextSlot: blockhashContextSlot,
                     rpcURL: endpoint
                 )
                 switch answer {
                 case .landed:
                     return answer
                 case .expired:
-                    resolution = .expired
+                    if resolution == nil { resolution = .expired }
                 case .pending:
-                    if resolution == nil {
-                        resolution = .pending
-                    }
+                    resolution = .pending
                 }
             } catch is CancellationError {
                 throw CancellationError()

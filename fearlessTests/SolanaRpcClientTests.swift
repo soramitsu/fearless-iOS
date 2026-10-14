@@ -417,37 +417,35 @@ final class SolanaRpcClientTests: XCTestCase {
     }
 
     func testResolveSignatureNeedsANodeThatProvesExpiryAndAnySightingWins() async throws {
-        func client(_ answers: [String: (height: String, status: String)]) throws -> SolanaFailoverRpcClient {
-            try SolanaFailoverRpcClient(
-                endpoints: [Self.mainnetBeta, Self.publicNode],
+        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: Self.owner,
+            recipientAddress: Self.accountAddress, lamports: 1, recentBlockhash: Self.blockhash)
+        let transaction = try SolanaTransactionSigner.parseSerializedTransaction(base64: unsigned.transactionBase64)
+        func client(_ answers: [String: (valid: Bool, status: String)]) throws -> SolanaFailoverRpcClient {
+            try SolanaFailoverRpcClient(endpoints: [Self.mainnetBeta, Self.publicNode],
                 transport: RoutedSolanaTransport { url, method, _ in
-                    guard let answer = answers[url] else {
-                        return .failure(URLError(.cannotConnectToHost))
+                    guard let answer = answers[url] else { return .failure(URLError(.cannotConnectToHost)) }
+                    switch method {
+                    case "getBlock": return .success("{\"blockhash\":\"\(Self.blockhash)\"}")
+                    case "isBlockhashValid": return .success("{\"context\":{\"slot\":1001},\"value\":\(answer.valid)}")
+                    default: return .success("{\"context\":{\"slot\":1001},\"value\":[\(answer.status)]}")
                     }
-                    return .success(method == "getBlockHeight" ? answer.height : #"{"context":{"slot":1},"value":[\#(answer.status)]}"#)
-                },
-                health: UniversalWalletEndpointHealth()
-            )
+                }, health: UniversalWalletEndpointHealth())
         }
         let seen = #"{"slot":3,"err":null,"confirmationStatus":"confirmed"}"#
-
-        let expiredThenSeen = try await client([Self.mainnetBeta: ("1001", "null"), Self.publicNode: ("1001", seen)])
-            .resolveSignature(Self.signature, lastValidBlockHeight: 1000, rpcURL: nil)
-        let expiredAndBehind = try await client([Self.mainnetBeta: ("1001", "null"), Self.publicNode: ("990", "null")])
-            .resolveSignature(Self.signature, lastValidBlockHeight: 1000, rpcURL: nil)
-        let bothBehind = try await client([Self.mainnetBeta: ("990", "null"), Self.publicNode: ("1000", "null")])
-            .resolveSignature(Self.signature, lastValidBlockHeight: 1000, rpcURL: nil)
-        let oneUnreachable = try await client([Self.publicNode: ("990", "null")])
-            .resolveSignature(Self.signature, lastValidBlockHeight: 1000, rpcURL: nil)
-
-        if case .landed = expiredThenSeen {} else {
-            XCTFail("A node that has the transaction wins: \(expiredThenSeen)")
-        }
-        XCTAssertEqual(expiredAndBehind, .expired)
-        XCTAssertEqual(bothBehind, .pending, "Height equal to the last valid one can still include it")
+        let expiredThenSeen = try await client([Self.mainnetBeta: (false, "null"), Self.publicNode: (false, seen)])
+            .resolveSignature(Self.signature, transaction: transaction, blockhashContextSlot: 100, rpcURL: nil)
+        let expiredAndLive = try await client([Self.mainnetBeta: (false, "null"), Self.publicNode: (true, "null")])
+            .resolveSignature(Self.signature, transaction: transaction, blockhashContextSlot: 100, rpcURL: nil)
+        let bothExpired = try await client([Self.mainnetBeta: (false, "null"), Self.publicNode: (false, "null")])
+            .resolveSignature(Self.signature, transaction: transaction, blockhashContextSlot: 100, rpcURL: nil)
+        let oneUnreachable = try await client([Self.publicNode: (true, "null")])
+            .resolveSignature(Self.signature, transaction: transaction, blockhashContextSlot: 100, rpcURL: nil)
+        if case .landed = expiredThenSeen {} else { XCTFail("A positive status wins: \(expiredThenSeen)") }
+        XCTAssertEqual(expiredAndLive, .pending, "One live endpoint vetoes an expiry assertion")
+        XCTAssertEqual(bothExpired, .expired)
         XCTAssertEqual(oneUnreachable, .pending)
         do {
-            _ = try await client([:]).resolveSignature(Self.signature, lastValidBlockHeight: 1000, rpcURL: nil)
+            _ = try await client([:]).resolveSignature(Self.signature, transaction: transaction, blockhashContextSlot: 100, rpcURL: nil)
             XCTFail("No node answered; nothing may be concluded")
         } catch {}
     }

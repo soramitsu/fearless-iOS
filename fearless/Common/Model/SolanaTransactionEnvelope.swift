@@ -44,6 +44,8 @@ struct ParsedSolanaTransaction: Equatable {
     let accountKeyBytes: [Data]
     let addressTableLookupCount: Int
     let instructionCount: Int
+    let firstInstructionProgramIndex: Int?
+    let firstInstructionData: Data?
     let messageBytes: Data
     let messageOffset: Int
     let readonlySignedAccounts: Int

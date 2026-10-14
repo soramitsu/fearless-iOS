@@ -1376,7 +1376,7 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw TransferServiceError.transferFailed(reason: "Solana mnemonic does not match selected wallet")
         }
 
-        let prepared: (signed: SignedSolanaTransaction, lastValidBlockHeight: Int64)
+        let prepared: (signed: SignedSolanaTransaction, lastValidBlockHeight: Int64, blockhashContextSlot: Int64)
         do {
             if isNativeSolAsset(transfer.chainAsset.asset) {
                 prepared = try await prepareNative(transfer: transfer, context: context, mnemonic: mnemonic)
@@ -1390,6 +1390,7 @@ final class SolanaTransferService: TransferServiceProtocol {
         let outcome = try await broadcaster.broadcast(
             prepared.signed,
             lastValidBlockHeight: prepared.lastValidBlockHeight,
+            blockhashContextSlot: prepared.blockhashContextSlot,
             scope: scope,
             options: Self.broadcastOptions,
             rpcURL: rpcURL
@@ -1440,7 +1441,7 @@ final class SolanaTransferService: TransferServiceProtocol {
         transfer: Transfer,
         context: SolanaTransferContext,
         mnemonic: String
-    ) async throws -> (signed: SignedSolanaTransaction, lastValidBlockHeight: Int64) {
+    ) async throws -> (signed: SignedSolanaTransaction, lastValidBlockHeight: Int64, blockhashContextSlot: Int64) {
         let lamports = try resolveLamports(
             transfer.amount,
             failure: TransferServiceError.transferFailed(reason:)
@@ -1474,14 +1475,14 @@ final class SolanaTransferService: TransferServiceProtocol {
             )
         )
 
-        return (prepared.signed, prepared.blockhash.value.lastValidBlockHeight)
+        return (prepared.signed, prepared.blockhash.value.lastValidBlockHeight, prepared.blockhash.context.slot)
     }
 
     private func prepareToken(
         transfer: Transfer,
         context: SolanaTransferContext,
         mnemonic: String
-    ) async throws -> (signed: SignedSolanaTransaction, lastValidBlockHeight: Int64) {
+    ) async throws -> (signed: SignedSolanaTransaction, lastValidBlockHeight: Int64, blockhashContextSlot: Int64) {
         let token = try await resolveTokenTransferContext(
             for: transfer,
             context: context,
@@ -1525,7 +1526,7 @@ final class SolanaTransferService: TransferServiceProtocol {
             )
         )
 
-        return (prepared.signed, prepared.blockhash.value.lastValidBlockHeight)
+        return (prepared.signed, prepared.blockhash.value.lastValidBlockHeight, prepared.blockhash.context.slot)
     }
 
     /// The price is read from recent fees once per recipient and asset and reused for two

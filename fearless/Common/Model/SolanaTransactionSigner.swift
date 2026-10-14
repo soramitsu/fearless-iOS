@@ -36,6 +36,8 @@ enum SolanaTransactionSigner {
             accountKeyBytes: message.accountKeyBytes,
             addressTableLookupCount: message.addressTableLookupCount,
             instructionCount: message.instructionCount,
+            firstInstructionProgramIndex: message.firstInstructionProgramIndex,
+            firstInstructionData: message.firstInstructionData,
             messageBytes: messageBytes,
             messageOffset: messageOffset,
             readonlySignedAccounts: message.readonlySignedAccounts,
@@ -216,6 +218,8 @@ enum SolanaTransactionSigner {
             accountKeyBytes: accountKeyBytes,
             addressTableLookupCount: addressTableLookupCount,
             instructionCount: instructions.count,
+            firstInstructionProgramIndex: instructions.programIndex,
+            firstInstructionData: instructions.data,
             messageBytes: Data(),
             messageOffset: 0,
             readonlySignedAccounts: readonlySignedAccounts,
@@ -228,13 +232,16 @@ enum SolanaTransactionSigner {
         )
     }
 
-    private static func skipCompiledInstructions(_ message: Data, offset: Int) throws -> (count: Int, offset: Int) {
+    private static func skipCompiledInstructions(_ message: Data, offset: Int) throws -> (count: Int, offset: Int, programIndex: Int?, data: Data?) {
         var offset = offset
         let instructionCount = try readCompactU16(message, offset: offset, error: .invalidInstructionCount)
         offset = instructionCount.offset
 
-        for _ in 0 ..< instructionCount.value {
+        var firstProgramIndex: Int?
+        var firstData: Data?
+        for index in 0 ..< instructionCount.value {
             try ensureAvailable(message, offset: offset, length: 1, error: .truncatedInstructionProgram)
+            if index == 0 { firstProgramIndex = Int(message[offset]) }
             offset += 1
 
             let accountIndexCount = try readCompactU16(message, offset: offset, error: .invalidInstructionAccounts)
@@ -245,10 +252,11 @@ enum SolanaTransactionSigner {
             let dataLength = try readCompactU16(message, offset: offset, error: .invalidInstructionData)
             offset = dataLength.offset
             try ensureAvailable(message, offset: offset, length: dataLength.value, error: .truncatedInstructionData)
+            if index == 0 { firstData = message.subdata(in: offset ..< offset + dataLength.value) }
             offset += dataLength.value
         }
 
-        return (instructionCount.value, offset)
+        return (instructionCount.value, offset, firstProgramIndex, firstData)
     }
 
     private static func skipAddressTableLookups(_ message: Data, offset: Int) throws -> (count: Int, offset: Int) {
