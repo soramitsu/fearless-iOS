@@ -3602,3 +3602,87 @@ extension AccountImportTests {
         withExtendedLifetime((owner, output)) {}
     }
 }
+
+
+extension AccountImportTests {
+    /// Uses acknowledged current factories and production readers. This is a public-fixture
+    /// continuity check, not a reproduction of the separate released historical seed bug.
+    func testRawSeedChildImportPreservesAcknowledgedRootAndNativeSigning() throws {
+        let keys = GenericImportFaultKeychain()
+        let factory = MetaAccountOperationFactory(keystore: keys)
+        let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+        let rootSeed = Data(repeating: 0, count: 32)
+        let rootOperation = factory.newMetaAccountOperation(request: MetaAccountImportSeedRequest(
+            substrateSeed: rootSeed.toHex(includePrefix: false), ethereumSeed: nil,
+            username: "Public root continuity", substrateDerivationPath: "", ethereumDerivationPath: nil,
+            cryptoType: .sr25519
+        ), isBackuped: true)
+        rootOperation.start()
+        let original = try rootOperation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        try AccountCreationHelper.selectMetaAccount(
+            original,
+            settings: settings,
+            importOperation: rootOperation as? PersistenceBoundKeychainOperation
+        )
+        let priorKeys = keys.snapshot
+        let provider = KeychainUniversalWalletMnemonicProvider(keystore: keys)
+        let originalMnemonic = try provider.rootMnemonic(for: original)
+        let btcChain = UniversalWalletRegistry.bitcoinMainnetChainModel
+        let solChain = UniversalWalletRegistry.solanaMainnetChainModel
+        let originalBitcoin = try XCTUnwrap(original.fetch(for: btcChain.accountRequest()))
+        let originalSolana = try XCTUnwrap(original.fetch(for: solChain.accountRequest()))
+        let address = try XCTUnwrap(UniversalWalletAccountAddressResolver.address(for: btcChain, wallet: original))
+        func signedBitcoin(_ phrase: String) throws -> BitcoinBuiltTransaction {
+            // Synthetic outpoint, local signature only; never submitted to any node.
+            try BitcoinTransactionBuilder.buildP2wpkhTransaction(
+                mnemonic: phrase,
+                inputs: [BitcoinSpendableUtxo(
+                    address: address,
+                    txid: String(repeating: "11", count: 32),
+                    valueSats: 51000,
+                    vout: 0
+                )],
+                outputs: [BitcoinPaymentOutput(address: address, valueSats: 50000)],
+                feeSats: 1000
+            )
+        }
+        let beforeBitcoin = try signedBitcoin(originalMnemonic)
+        let childSeed = Data(repeating: 0x3C, count: 32)
+        let operation = try genericImportOperation(.seed, keys: keys, wallet: original)
+        operation.start()
+        let updated = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        try AccountCreationHelper.selectMetaAccount(
+            updated,
+            settings: settings,
+            importOperation: operation as? PersistenceBoundKeychainOperation
+        )
+        // A post-ack disposal/rollback cannot remove either committed root or child.
+        try (operation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+        XCTAssertEqual(settings.value?.metaId, original.metaId)
+        for (tag, value) in priorKeys {
+            XCTAssertEqual(keys.snapshot[tag], value, tag)
+        }
+        let child = try XCTUnwrap(updated.chainAccounts.first { $0.chainId == ChainAccountRecordsFixture.polkadotChainId })
+        XCTAssertEqual(try keys.fetchKey(for: KeystoreTagV2.substrateSeedTagForMetaId(
+            updated.metaId, accountId: child.accountId
+        )), childSeed)
+        XCTAssertEqual(try keys.fetchKey(for: KeystoreTagV2.substrateSeedTagForMetaId(updated.metaId)), rootSeed)
+        let reader = VerifiedMnemonicExportReader(keystore: keys)
+        for (chain, account) in [(btcChain, originalBitcoin), (solChain, originalSolana)] {
+            let exported = try reader.fetch(wallet: updated, info: ChainAccountInfo(chain: chain, account: account))
+            XCTAssertEqual(exported.mnemonic.toString(), originalMnemonic)
+            XCTAssertEqual(try provider.mnemonic(for: updated, chain: chain), originalMnemonic)
+        }
+        let afterBitcoin = try signedBitcoin(provider.mnemonic(for: updated, chain: btcChain))
+        XCTAssertEqual(afterBitcoin.txHex, beforeBitcoin.txHex)
+        XCTAssertEqual(afterBitcoin.txid, beforeBitcoin.txid)
+        let message = Data("Public local child import continuity".utf8)
+        let signed = try SolanaSigner.signMessage(mnemonic: provider.mnemonic(for: updated, chain: solChain), message: message)
+        XCTAssertEqual(signed.publicKey, originalSolana.publicKey)
+        XCTAssertTrue(try SolanaSigner.verifyMessage(
+            publicKey: originalSolana.publicKey,
+            message: message,
+            signature: signed.signature
+        ))
+    }
+}
