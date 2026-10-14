@@ -45,7 +45,7 @@ func writeHistoricalState(documents: URL) throws {
     var observations: [[String: Any]] = []
     var tags = [KeystoreTagV2.pincode.rawValue]
     for (index, fixture) in fixtures.enumerated() {
-        let mnemonicText = (fixture["secret"] as! [String: String])["mnemonic"]!
+        let mnemonicText = (fixture["secret"] as! [String: Any])["mnemonic"] as! String
         let mnemonic = try IRMnemonicCreator().mnemonic(fromList: mnemonicText)
         let substratePath = fixture["substrateDerivationPath"] as? String ?? ""
         let ethereumPath = fixture["ethereumDerivationPath"] as? String ?? DerivationPathConstants.defaultEthereum
