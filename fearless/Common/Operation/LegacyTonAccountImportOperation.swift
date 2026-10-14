@@ -68,11 +68,12 @@ final class LegacyTonAccountImportOperation: BaseOperation<MetaAccountModel>, Pe
     private let isBackuped: Bool
     private let selectedPublicKey: Data?
     private let stateLock = NSLock()
-    private var stagedTags: [String] = []
+    private let transaction: ImportKeychainTransaction
     private var committed = false
 
     init(keystore: KeystoreProtocol, phrase: String, username: String, isBackuped: Bool, selectedPublicKey: Data? = nil) {
         self.keystore = keystore
+        transaction = ImportKeychainTransaction(keystore: keystore)
         self.phrase = phrase
         self.username = username
         self.isBackuped = isBackuped
@@ -115,8 +116,7 @@ final class LegacyTonAccountImportOperation: BaseOperation<MetaAccountModel>, Pe
                 guard try !keystore.checkKey(for: tag) else { throw TonSendServiceError.invalidAccount }
             }
             for (tag, data) in writes {
-                stagedTags.append(tag)
-                try keystore.saveKey(data, with: tag)
+                try transaction.addKey(data, with: tag)
             }
             result = .success(wallet)
         } catch {
@@ -134,7 +134,7 @@ final class LegacyTonAccountImportOperation: BaseOperation<MetaAccountModel>, Pe
         defer { stateLock.unlock() }
         guard case .success? = result else { return }
         committed = true
-        stagedTags.removeAll()
+        transaction.commit()
     }
 
     func rollbackKeychainChanges() throws {
@@ -145,23 +145,6 @@ final class LegacyTonAccountImportOperation: BaseOperation<MetaAccountModel>, Pe
 
     private func rollbackWhileLocked() throws {
         guard !committed else { return }
-        var firstError: Error?
-        for tag in stagedTags.reversed() {
-            do {
-                try keystore.deleteKeyIfExists(for: tag)
-                stagedTags.removeAll { $0 == tag }
-            } catch {
-                if firstError == nil {
-                    firstError = error
-                }
-            }
-        }
-        if let firstError {
-            throw firstError
-        }
-    }
-
-    deinit {
-        try? rollbackKeychainChanges()
+        try transaction.rollback()
     }
 }
