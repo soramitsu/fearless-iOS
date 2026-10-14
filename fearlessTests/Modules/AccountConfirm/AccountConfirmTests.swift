@@ -974,6 +974,19 @@ final class AccountConfirmPresentationTests: XCTestCase {
                 diagnostic.name = "ordinary-word-font-environment-\(creating)-\(category.rawValue)-\(weight.rawValue)"
                 diagnostic.lifetime = .keepAlways
                 add(diagnostic)
+                if weight == .bold, let measured = choice as? AccountConfirmWordButton {
+                    measured.refresh(locale: Locale(identifier: "en"), traits: choice.traitCollection,
+                                     adaptiveFont: FWAppearance.accountConfirmRestyled)
+                    let immediate = descendants(choice).compactMap { $0 as? UILabel }.filter { isVisible($0) }
+                        .map { $0.font.fontName }.joined(separator: ",")
+                    await settle(window)
+                    let later = descendants(choice).compactMap { $0 as? UILabel }.filter { isVisible($0) }
+                        .map { $0.font.fontName }.joined(separator: ",")
+                    let replay = XCTAttachment(string: "settled explicit refresh: immediate=\(immediate); later=\(later)")
+                    replay.name = "ordinary-word-settled-refresh-\(creating)"
+                    replay.lifetime = .keepAlways
+                    add(replay)
+                }
                 // The separate normal-target test retains the 44pt accessibility requirement.
                 assertWordLayout(choices, minimumHeight: 1)
                 await reveal(choices[0], in: window, scroll: scroll)
