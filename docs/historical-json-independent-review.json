@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "verdict": "Accepted bounded IC-04 JSON-only historical-source/current-reader checkpoint with all earlier profiles requalified; overall readiness remains open",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-json-candidate-v1.json",
+    "sha256": "7155ff2c0bf49f69297db8812bc62c6aa50d85b603732ed1b1bc7ec1d2a7afca"
+  },
+  "sourceCommit": "51a81f6377d4a550f736545cf290cacea8ea51da",
+  "readerBuildCommit": "51a81f6377d4a550f736545cf290cacea8ea51da",
+  "reviewedFiles": [
+    "fearlessTests/Common/Crypto/KeychainContinuityTests.swift",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/README.md",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/build.py",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/main.swift",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/prepare.py",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/profiles.py",
+    "scripts/upgrade-fixtures/ios/HistoricalWriter/test_profiles.py"
+  ],
+  "reviewEvidence": [
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-json-independent-rehash-v3.json",
+      "sha256": "ff3df1ff398f6559b79e749d9241ff33175930bd63d6002e1c1c0c51db83df1d"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-json-independent-provenance-v1.json",
+      "sha256": "0961b1335a8d38e64afc3bb65866409dec0a1b98537629a9fe615664b62274a2"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-historical-json-independent-runner-tests-v1.log",
+      "sha256": "d5d4e124504d634c816411d0446add48ac289c38d1caba3b55b18acf5608221b"
+    }
+  ],
+  "checks": {
+    "gitSourcePins": 4379,
+    "readOnlyDependencies": 77,
+    "evidencePins": 1466,
+    "nestedRuntimePins": 1945,
+    "historicalGitPins": 28,
+    "exactHistoricalFactoryMembers": 17,
+    "originalEncryptedInputBytes": 4,
+    "runnerGuardTestsPass": 10,
+    "jsonRuns": 2,
+    "priorProfileRuns": 6,
+    "totalNativePass": 48,
+    "nativeSkips": 0,
+    "jsonWalletsPerRuntime": 3,
+    "jsonLocalSignaturesPerRuntime": 3,
+    "jsonKeychainRecordsPerRuntime": 4,
+    "preservedAllOriginalStoresAndSnapshots": true
+  },
+  "sourceReview": [
+    "Exact old MetaAccountImportKeystoreRequest operation imports the original three GW-J1 encrypted JSON byte payloads and retains no mnemonic or raw-seed tags. All three public identities match the accepted historical oracle.",
+    "Wrong/NFD passwords and actual Ethereum-V3 linked input are rejected by the original writer with whole application-accessible SecItem key bytes/inventory unchanged. Primary input is sr25519 only; this is not broad password/format coverage.",
+    "Current verified readers reject unavailable phrase export; sr25519 seed export returns missingSeed, while ed25519/ECDSA export the verified original stored secret with no derivation path or fabricated seed tag. Decrypted JSON and offline signatures verify exact old identities.",
+    "All eight retained runs use the same frozen51a81 reader and pass six named invariants, preserving original SQLite/snapshot and protected records. Original-PIN and preference checks retain their partial U6 scope.",
+    "Frozen source/input and negative-outcome guards pass; no production application source changes."
+  ],
+  "findings": [],
+  "limits": [
+    "T2 source-writer subset, not historical IPA/application UI or signed/store qualification.",
+    "Fresh UserData v12 historical model only; public98daa733/privateed735976 legacy SubstrateData variants remain open.",
+    "IC-04 bounded three exact GW-J1 encrypted sr25519/ed25519/ECDSA inputs, secret-only stores. Optional Ethereum encoded-envelope import, other JSON formats, per-chain records/names/releases remain open. Old Ethereum V3 failure is negative evidence only.",
+    "No mnemonic or seed was inserted by the historical JSON import. Missing phrase/seed API outcomes are tested, but U7 actual recovery UI is not qualified.",
+    "Wrong/NFD-password and Ethereum-V3 negative requests use GW-J1 sr25519 as the primary input; no claim of every format/password combination.",
+    "Original store preserved; production migration reads a copy. No arbitrary crash/rollback, main startup or T3/T4 claim.",
+    "U6 partial wrong/right PIN and enabled preference only; system biometry, lock-state, physical/distribution entitlements remain open.",
+    "Explicit simulator fixture entitlement is not App Store team/signing continuity.",
+    "Only three fixed offline message signatures; no transaction or public chain request."
+  ]
+}
