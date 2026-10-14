@@ -25,13 +25,21 @@ jobs:
       - name: Check out exact commit
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
       - name: Require clean exact checkout
         run: |
           set -euo pipefail
           test -z "$(git status --porcelain=v1 --untracked-files=all)"
           git rev-parse --verify HEAD
+
+      - name: Enforce raw-colour baseline shrink against actual Git base
+        env:
+          FW_COLOUR_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD^' }}
+        run: |
+          set -euo pipefail
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-raw-colours.py --ci
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-check-raw-colours.py
 
       - name: Run release gate contract suites
         run: |
