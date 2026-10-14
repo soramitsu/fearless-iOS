@@ -300,6 +300,16 @@ final class ChainAssetListTests: XCTestCase {
                                     "\(type(of: $0)): \($0.convert($0.bounds, to: window)); label=\($0.accessibilityLabel ?? "nil")"
                                 }.joined(separator: "\n")
                         )
+                    var accessibilityViews = [bar as UIView]
+                    var accessibilityRows: [String] = []
+                    while let child = accessibilityViews.popLast() {
+                        accessibilityViews += child.subviews
+                        accessibilityRows.append("\(type(of: child)): label=\(child.accessibilityLabel ?? "nil"); element=\(child.isAccessibilityElement); frame=\(child.convert(child.bounds, to: window)); elements=\(String(describing: child.accessibilityElements))")
+                    }
+                    let accessibility = XCTAttachment(string: accessibilityRows.joined(separator: "\n"))
+                    accessibility.name = "token-group-accessibility-\(action)-\(localeId)-\(category.rawValue)"
+                    accessibility.lifetime = .keepAlways
+                    add(accessibility)
                     geometry.name = "token-group-bar-\(action)-\(localeId)-\(category.rawValue)"
                     geometry.lifetime = .keepAlways
                     add(geometry)
