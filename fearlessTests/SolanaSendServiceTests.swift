@@ -1893,10 +1893,18 @@ extension SolanaSendServiceTests {
         return bytes
     }
 
+    // Reuse the exact public wire fixture: record equality must not depend on a fresh signature.
+    private static let legacyClusterSigned: SignedSolanaTransaction = {
+        let unsigned = try! SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: sender,
+            recipientAddress: recipient, lamports: 1, recentBlockhash: blockhash)
+        return try! SolanaTransactionSigner.signSerializedTransaction(mnemonic: mnemonic,
+            transactionBase64: unsigned.transactionBase64, expectedSigner: sender)
+    }()
+
     private func legacyClusterRecord(scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast {
-        let valid = try! semanticPublicRecord(scope: scope)
+        let valid = Self.legacyClusterSigned
         return SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
-            signature: valid.signature, transactionBase64: valid.transactionBase64,
+            signature: valid.signatureBase58, transactionBase64: valid.signedTransactionBase64,
             lastValidBlockHeight: 99, createdAt: Date(timeIntervalSince1970: 1_760_000_000), reportedAsSent: false)
     }
 
