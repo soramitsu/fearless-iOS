@@ -134,28 +134,6 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
         contentWidth = view.bounds.width - 2 * Constants.externalMargin
     }
 
-    private func refreshAdaptiveTypography() {
-        adaptiveLayout?.refresh(
-            title: title,
-            details: detailsLabel,
-            actions: [nextButton, skipButton].compactMap { $0 },
-            locale: selectedLocale,
-            traits: traitCollection
-        )
-        if adaptiveLayout == nil, showsExactMnemonicSpacing, skipButton == nil {
-            nextButton.configureWrappingTitle(locale: selectedLocale, compatibleWith: traitCollection)
-            nextButton.wrappingLabel?.font = .legacySora(
-                size: 16, weight: .bold, textStyle: .headline, compatibleWith: traitCollection
-            )
-            nextButton.wrappingLabel?.lineBreakMode = .byCharWrapping
-        }
-        orderedButtons.compactMap { $0 as? AccountConfirmWordButton }.forEach {
-            $0.refresh(locale: selectedLocale, traits: traitCollection, adaptiveFont: adaptiveLayout != nil)
-        }
-        needsAdaptiveReflow = true
-        view.setNeedsLayout()
-    }
-
     private func reflowWordButtons() {
         orderedButtons.compactMap { $0 as? AccountConfirmWordButton }.forEach {
             $0.maximumWidth = max(1, contentWidth - 2 * Constants.internalMargin)
@@ -323,6 +301,28 @@ final class AccountConfirmViewController: UIViewController, AdaptiveDesignable {
 }
 
 extension AccountConfirmViewController {
+    private func refreshAdaptiveTypography() {
+        adaptiveLayout?.refresh(
+            title: title,
+            details: detailsLabel,
+            actions: [nextButton, skipButton].compactMap { $0 },
+            locale: selectedLocale,
+            traits: traitCollection
+        )
+        if adaptiveLayout == nil, showsExactMnemonicSpacing, skipButton == nil {
+            nextButton.configureWrappingTitle(locale: selectedLocale, compatibleWith: traitCollection)
+            nextButton.wrappingLabel?.font = .legacySora(
+                size: 16, weight: .bold, textStyle: .headline, compatibleWith: traitCollection
+            )
+            nextButton.wrappingLabel?.lineBreakMode = .byCharWrapping
+        }
+        orderedButtons.compactMap { $0 as? AccountConfirmWordButton }.forEach {
+            $0.refresh(locale: selectedLocale, traits: traitCollection, adaptiveFont: adaptiveLayout != nil)
+        }
+        needsAdaptiveReflow = true
+        view.setNeedsLayout()
+    }
+
     private func displayTitle(for word: String) -> String {
         guard showsExactMnemonicSpacing else { return word }
         let languages = selectedLocale.rLanguages
