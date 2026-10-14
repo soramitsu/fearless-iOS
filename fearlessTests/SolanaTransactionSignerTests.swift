@@ -133,6 +133,82 @@ final class SolanaTransactionSignerTests: XCTestCase {
         }
     }
 
+    func testVerifiesRetainedIdentityForLegacyAndVersionZeroWithoutChangingBytes() throws {
+        let vector = try XCTUnwrap(try loadFixture().vectors.first)
+        for raw in [Self.legacyRawBase64, Self.v0RawBase64] {
+            let signed = try SolanaTransactionSigner.signSerializedTransaction(mnemonic: vector.mnemonic, transactionBase64: raw)
+            let verified = try SolanaTransactionSigner.verifySerializedTransaction(base64: signed.signedTransactionBase64,
+                expectedSignature: signed.signatureBase58)
+            XCTAssertEqual(verified, try SolanaTransactionSigner.parseSerializedTransaction(signed.signedTransaction))
+            XCTAssertEqual(verified.accountKeys.first, signed.signer)
+            XCTAssertEqual(verified.accountKeyBytes.first?.count, 32)
+        }
+    }
+
+    func testRejectsRetainedSignatureMismatchAndUnsignedOrChangedMessage() throws {
+        let vector = try XCTUnwrap(try loadFixture().vectors.first)
+        let signed = try SolanaTransactionSigner.signSerializedTransaction(mnemonic: vector.mnemonic,
+            transactionBase64: Self.legacyRawBase64)
+        assertTransactionError(.signatureMismatch) {
+            _ = try SolanaTransactionSigner.verifySerializedTransaction(base64: signed.signedTransactionBase64,
+                expectedSignature: "different")
+        }
+        assertTransactionError(.invalidSignature) {
+            _ = try SolanaTransactionSigner.verifySerializedTransaction(base64: Self.legacyRawBase64,
+                expectedSignature: String(repeating: "1", count: 64))
+        }
+        var changed = signed.signedTransaction
+        changed[changed.count - 2] ^= 1 // Preserve the envelope and mutate its signed instruction account.
+        assertTransactionError(.invalidSignature) {
+            _ = try SolanaTransactionSigner.verifySerializedTransaction(base64: changed.base64EncodedString(),
+                expectedSignature: signed.signatureBase58)
+        }
+    }
+
+    func testRequiresEveryDeclaredSignatureAndExactRetainedSlotCount() throws {
+        let vectors = try loadFixture().vectors
+        let first = try XCTUnwrap(vectors.first)
+        let second = try XCTUnwrap(vectors.dropFirst().first)
+        let firstKey = try SolanaKeyDerivation.deriveAccount(mnemonic: first.mnemonic).publicKey
+        let secondKey = try SolanaKeyDerivation.deriveAccount(mnemonic: second.mnemonic).publicKey
+        let unsigned = Data([2]) + Data(repeating: 0, count: 128) +
+            Self.legacyMessage(accountKeys: [firstKey, secondKey], requiredSignatures: 2)
+        let once = try SolanaTransactionSigner.signSerializedTransaction(mnemonic: first.mnemonic, transaction: unsigned)
+        assertTransactionError(.invalidSignature) {
+            _ = try SolanaTransactionSigner.verifySerializedTransaction(base64: once.signedTransactionBase64,
+                expectedSignature: once.signatureBase58)
+        }
+        let twice = try SolanaTransactionSigner.signSerializedTransaction(mnemonic: second.mnemonic, transaction: once.signedTransaction)
+        let verified = try SolanaTransactionSigner.verifySerializedTransaction(base64: twice.signedTransactionBase64,
+            expectedSignature: once.signatureBase58)
+        XCTAssertEqual(verified.requiredSignatures, 2)
+        XCTAssertNotEqual(once.signatureBase58, twice.signatureBase58)
+        let single = try SolanaTransactionSigner.signSerializedTransaction(mnemonic: first.mnemonic,
+            transactionBase64: Self.legacyRawBase64)
+        var extra = single.signedTransaction
+        extra[0] = 2
+        extra.insert(contentsOf: Data(repeating: 0, count: 64), at: 65)
+        assertTransactionError(.invalidRequiredSignatureCount) {
+            _ = try SolanaTransactionSigner.verifySerializedTransaction(base64: extra.base64EncodedString(),
+                expectedSignature: single.signatureBase58)
+        }
+    }
+
+    func testRejectsZeroRequiredSignaturesAndReadonlyRetainedFeePayer() throws {
+        let vector = try XCTUnwrap(try loadFixture().vectors.first)
+        let signed = try SolanaTransactionSigner.signSerializedTransaction(mnemonic: vector.mnemonic,
+            transactionBase64: Self.legacyRawBase64)
+        let parsed = try SolanaTransactionSigner.parseSerializedTransaction(signed.signedTransaction)
+        for header in [0, 1] {
+            var changed = signed.signedTransaction
+            changed[parsed.messageOffset + header] = UInt8(header)
+            assertTransactionError(.invalidRequiredSignatureCount) {
+                _ = try SolanaTransactionSigner.verifySerializedTransaction(base64: changed.base64EncodedString(),
+                    expectedSignature: signed.signatureBase58)
+            }
+        }
+    }
+
     private func loadFixture() throws -> UniversalWalletFixture {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

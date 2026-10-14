@@ -1266,7 +1266,7 @@ extension SolanaSendServiceTests {
         try fixture.store.save(record, for: scope)
         let key = SolanaPendingBroadcastStore.key(for: scope)
         let original = try XCTUnwrap(fixture.defaults.data(forKey: key))
-        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, store: fixture.store,
+        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, expectedPayer: Self.sender, store: fixture.store,
                                                        policy: .init(timeout: 0, pollInterval: 0))
         let state = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
         XCTAssertEqual(state, .unresolved(signature: record.signature))
@@ -1281,7 +1281,7 @@ extension SolanaSendServiceTests {
         try fixture.store.save(record, for: scope)
         let key = SolanaPendingBroadcastStore.key(for: scope)
         let original = try XCTUnwrap(fixture.defaults.data(forKey: key))
-        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, store: fixture.store,
+        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, expectedPayer: Self.sender, store: fixture.store,
                                                        policy: .init(timeout: 0, pollInterval: 0))
         _ = await broadcaster.retry(signature: record.signature, scope: scope,
                                     options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
@@ -1336,7 +1336,7 @@ extension SolanaSendServiceTests {
         let record = legacyClusterRecord(scope: scope)
         try fixture.store.save(record, for: scope)
         let original = fixture.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: scope))
-        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, store: fixture.store,
+        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, expectedPayer: Self.sender, store: fixture.store,
                                                        policy: .init(timeout: 0, pollInterval: 0))
         let state = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
         let outcome = await broadcaster.retry(signature: record.signature, scope: scope,
@@ -1358,7 +1358,7 @@ extension SolanaSendServiceTests {
         _ = try await fixture.client.balance(address: Self.sender, commitment: .confirmed, rpcURL: ClusterTransport.custom)
         fixture.transport.genesis = ClusterTransport.devnet
         let original = fixture.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: scope))
-        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, store: fixture.store,
+        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, expectedPayer: Self.sender, store: fixture.store,
                                                        policy: .init(timeout: 0, pollInterval: 0))
         let state = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
         let outcome = await broadcaster.retry(signature: record.signature, scope: scope,
@@ -1382,7 +1382,7 @@ extension SolanaSendServiceTests {
         let devnetClient = try fixture.client.bound(toGenesisHash: ClusterTransport.devnet)
         XCTAssertEqual(devnetClient.expectedGenesisHash, ClusterTransport.devnet)
         XCTAssertEqual(fixture.client.expectedGenesisHash, ClusterTransport.mainnet)
-        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, store: fixture.store,
+        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, expectedPayer: Self.sender, store: fixture.store,
                                                        policy: .init(timeout: 0, pollInterval: 0))
         let state = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
         XCTAssertEqual(state, .clear)
@@ -1602,7 +1602,7 @@ extension SolanaSendServiceTests {
         let bytes = Data("{preserved unreadable record".utf8)
         fixture.defaults.set(bytes, forKey: key)
         let broadcaster = SolanaTransactionBroadcaster(
-            rpcClient: try fixture.client.bound(toGenesisHash: ClusterTransport.mainnet), store: fixture.store)
+            rpcClient: try fixture.client.bound(toGenesisHash: ClusterTransport.mainnet), expectedPayer: Self.sender, store: fixture.store)
         let record = legacyClusterRecord(scope: scope)
         let signed = SignedSolanaTransaction(requiredSignatures: 1, signedTransaction: Data("impossible public bytes".utf8),
             signedTransactionBase64: record.transactionBase64, signatureBase58: record.signature,
@@ -1619,10 +1619,292 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(fixture.defaults.data(forKey: key), bytes)
     }
 
+
+    func testSemanticPendingInvalidBase64BlocksSubmitAndPreservesExactBytes() async throws {
+        try await assertSemanticSubmitBlocked(changes: ["transactionBase64": "not base64!"])
+    }
+
+    func testSemanticPendingSignatureMismatchBlocksSubmitAndPreservesExactBytes() async throws {
+        try await assertSemanticSubmitBlocked(changes: ["signature": String(repeating: "1", count: 64)])
+    }
+
+    func testSemanticPendingModifiedSignedMessageBlocksSubmitAndPreservesExactBytes() async throws {
+        let record = try semanticPublicRecord(scope: SolanaPendingBroadcastScope(walletId: "public", chainId: "solana:mainnet"))
+        var wire = try XCTUnwrap(Data(base64Encoded: record.transactionBase64))
+        wire[wire.count - 1] ^= 1 // Change a valid native-transfer message after it was signed.
+        let parsed = try SolanaTransactionSigner.parseSerializedTransaction(wire)
+        let account = try SolanaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic)
+        let signature = wire.subdata(in: parsed.signaturesOffset ..< parsed.signaturesOffset + 64)
+        XCTAssertFalse(try SolanaSigner.verifyMessage(publicKey: account.publicKey, message: parsed.messageBytes, signature: signature))
+        try await assertSemanticSubmitBlocked(changes: ["transactionBase64": wire.base64EncodedString()])
+    }
+
+    func testSemanticPendingNegativeHeightBlocksSubmitAndPreservesExactBytes() async throws {
+        try await assertSemanticSubmitBlocked(changes: ["lastValidBlockHeight": -1])
+    }
+
+    func testSemanticPendingWrongWalletCannotBeClearedOrOverwritten() throws {
+        try assertSemanticScopeProtected(changes: ["walletId": "different-public-wallet"])
+    }
+
+    func testSemanticPendingWrongChainCannotBeClearedOrOverwritten() throws {
+        try assertSemanticScopeProtected(changes: ["chainId": "solana:devnet"])
+    }
+
+    func testSemanticPendingRetryRejectsDifferentValidSignedBytes() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let first = try semanticPublicRecord(scope: scope)
+        let second = try semanticPublicRecord(scope: scope, amount: 2)
+        XCTAssertNotEqual(first.signature, second.signature)
+        let bytes = try semanticEncodedRecord(first, changes: ["transactionBase64": second.transactionBase64])
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        fixture.defaults.set(bytes, forKey: key)
+        do {
+            _ = try await fixture.service.retryUnresolvedTransfer(hash: first.signature)
+            XCTFail("A retained signature must not authorize a different signed transaction")
+        } catch {}
+        XCTAssertTrue(fixture.transport.requests.isEmpty, "No lookup or retry uses inconsistent identity")
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes)
+        XCTAssertEqual(fixture.keys.reads, 0)
+    }
+
+    func testSemanticPendingLowPositiveHeightCannotExpireLiveSignedBlockhash() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let record = try semanticPublicRecord(scope: scope) // Stored 99 conflicts with local height 1000 and still-valid wire blockhash.
+        fixture.transport.blockhashIsValid = true
+        let bytes = try semanticEncodedRecord(record)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        fixture.defaults.set(bytes, forKey: key)
+        do {
+            _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("Unsigned height metadata cannot establish that the signed blockhash expired")
+        } catch {}
+        XCTAssertEqual(fixture.keys.reads, 0)
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes)
+        XCTAssertTrue(fixture.transport.methods.contains("isBlockhashValid"), "Check the exact retained blockhash before clearing on expiry")
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+    }
+
+    func testSemanticPendingDifferentVerifiedPayerUnderCorrectScopeBlocksSubmit() async throws {
+        try await assertSemanticOtherPayerBlocked(retry: false)
+    }
+
+    func testSemanticPendingDifferentVerifiedPayerUnderCorrectScopeBlocksRetry() async throws {
+        try await assertSemanticOtherPayerBlocked(retry: true)
+    }
+
+    func testSemanticDirectBroadcastPreservesExistingDifferentVerifiedPayer() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let path = "m/44'/501'/1'/0'"
+        let account = try SolanaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic, derivationPath: path)
+        let otherUnsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: account.address,
+            recipientAddress: Self.recipient, lamports: 1, recentBlockhash: Self.blockhash)
+        let otherSigned = try SolanaTransactionSigner.signSerializedTransaction(mnemonic: Self.mnemonic,
+            transactionBase64: otherUnsigned.transactionBase64, expectedSigner: account.address, derivationPath: path)
+        let existing = SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
+            signature: otherSigned.signatureBase58, transactionBase64: otherSigned.signedTransactionBase64,
+            lastValidBlockHeight: 2_000, createdAt: Date(timeIntervalSince1970: 1_760_000_000),
+            reportedAsSent: false, genesisHash: ClusterTransport.mainnet)
+        let original = try semanticEncodedRecord(existing)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        fixture.defaults.set(original, forKey: key)
+        let incoming = try semanticPublicRecord(scope: scope)
+        let wire = try XCTUnwrap(Data(base64Encoded: incoming.transactionBase64))
+        let signed = SignedSolanaTransaction(requiredSignatures: 1, signedTransaction: wire,
+            signedTransactionBase64: incoming.transactionBase64, signatureBase58: incoming.signature,
+            signer: Self.sender, version: .legacy)
+        let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, expectedPayer: Self.sender,
+            store: fixture.store, policy: .init(timeout: 0, pollInterval: 0))
+        let outcome = try await broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(outcome, .recoveryRecordUnreadable)
+        XCTAssertEqual(fixture.defaults.data(forKey: key), original)
+        XCTAssertTrue(fixture.transport.requests.isEmpty)
+        XCTAssertEqual(fixture.keys.reads, 0)
+    }
+
+    private func assertSemanticOtherPayerBlocked(retry: Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let path = "m/44'/501'/1'/0'"
+        let account = try SolanaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic, derivationPath: path)
+        XCTAssertNotEqual(account.address, Self.sender, file: file, line: line)
+        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: account.address,
+            recipientAddress: Self.recipient, lamports: 1, recentBlockhash: Self.blockhash)
+        let signed = try SolanaTransactionSigner.signSerializedTransaction(mnemonic: Self.mnemonic,
+            transactionBase64: unsigned.transactionBase64, expectedSigner: account.address, derivationPath: path)
+        let parsed = try SolanaTransactionSigner.parseSerializedTransaction(signed.signedTransaction)
+        let signature = signed.signedTransaction.subdata(in: parsed.signaturesOffset ..< parsed.signaturesOffset + 64)
+        XCTAssertTrue(try SolanaSigner.verifyMessage(publicKey: account.publicKey, message: parsed.messageBytes,
+            signature: signature), file: file, line: line)
+        let record = SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
+            signature: signed.signatureBase58, transactionBase64: signed.signedTransactionBase64,
+            lastValidBlockHeight: 99, createdAt: Date(timeIntervalSince1970: 1_760_000_000),
+            reportedAsSent: false, genesisHash: ClusterTransport.mainnet)
+        let bytes = try semanticEncodedRecord(record)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        fixture.defaults.set(bytes, forKey: key)
+        do {
+            if retry {
+                _ = try await fixture.service.retryUnresolvedTransfer(hash: record.signature)
+            } else {
+                _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+            }
+            XCTFail("A different verified payer must not authorize this wallet's recovery", file: file, line: line)
+        } catch {}
+        XCTAssertEqual(fixture.keys.reads, 0, file: file, line: line)
+        XCTAssertTrue(fixture.transport.requests.isEmpty, "Payer identity must be checked locally before RPC", file: file, line: line)
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes, file: file, line: line)
+    }
+
+    func testSemanticHealthySignedPendingRecordBlocksReplacementWithoutKeyRead() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let record = try semanticPublicRecord(scope: scope, height: 2_000)
+        fixture.transport.blockhashIsValid = true
+        let bytes = try semanticEncodedRecord(record)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        fixture.defaults.set(bytes, forKey: key)
+        do {
+            _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("A healthy unresolved payment still blocks replacement")
+        } catch TransferServiceError.solanaPriorTransferUnresolved(let signature) {
+            XCTAssertEqual(signature, record.signature)
+        } catch { XCTFail("Unexpected healthy pending result: \(error)") }
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes)
+        XCTAssertEqual(fixture.keys.reads, 0)
+        XCTAssertTrue(fixture.transport.methods.contains("getSignatureStatuses"))
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+    }
+
+    func testSemanticHealthyExpiredSignedRecordAllowsIndependentMissingMnemonicFailure() async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let record = try semanticPublicRecord(scope: scope)
+        fixture.transport.blockhashIsValid = false
+        fixture.defaults.set(try semanticEncodedRecord(record), forKey: SolanaPendingBroadcastStore.key(for: scope))
+        do {
+            _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("Healthy fixture intentionally has no stored mnemonic")
+        } catch {}
+        XCTAssertNil(fixture.defaults.object(forKey: SolanaPendingBroadcastStore.key(for: scope)))
+        XCTAssertEqual(fixture.keys.reads, 1)
+        XCTAssertTrue(fixture.transport.methods.contains("getSignatureStatuses"))
+        XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
+    }
+
+    func testSemanticHealthySignedRecordRoundTripsAndClearsOnlyItsSignature() throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let record = try semanticPublicRecord(scope: scope)
+        try fixture.store.save(record, for: scope)
+        let reopened = SolanaPendingBroadcastStore(userDefaults: fixture.defaults, logger: nil)
+        XCTAssertEqual(reopened.readState(for: scope), .pending(record))
+        reopened.clear(signature: "different", for: scope)
+        XCTAssertEqual(reopened.readState(for: scope), .pending(record))
+        reopened.clear(signature: record.signature, for: scope)
+        XCTAssertEqual(reopened.readState(for: scope), .absent)
+        XCTAssertTrue(fixture.transport.requests.isEmpty)
+    }
+
+    func testSemanticStoreRejectsInvalidNewRecordWithoutOverwritingHealthyBytes() throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let invalid = try semanticPublicRecord(scope: scope, height: -1)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        XCTAssertThrowsError(try fixture.store.save(invalid, for: scope))
+        XCTAssertNil(fixture.defaults.object(forKey: key))
+        let valid = try semanticPublicRecord(scope: scope)
+        try fixture.store.save(valid, for: scope)
+        let original = fixture.defaults.data(forKey: key)
+        XCTAssertThrowsError(try fixture.store.save(invalid, for: scope))
+        XCTAssertEqual(fixture.defaults.data(forKey: key), original)
+        XCTAssertEqual(fixture.store.readState(for: scope), .pending(valid))
+    }
+
+    func testSemanticStoreStillAcceptsHealthyIndependentWalletAndLegacyUnboundRecord() throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let originalScope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        fixture.defaults.set(try semanticEncodedRecord(semanticPublicRecord(scope: originalScope),
+            changes: ["signature": "inconsistent"]), forKey: SolanaPendingBroadcastStore.key(for: originalScope))
+        let other = SolanaPendingBroadcastScope(walletId: originalScope.walletId + "-independent", chainId: originalScope.chainId)
+        let legacy = legacyClusterRecord(scope: other)
+        try fixture.store.save(legacy, for: other)
+        XCTAssertEqual(fixture.store.readState(for: originalScope), .unreadable)
+        XCTAssertEqual(fixture.store.readState(for: other), .pending(legacy))
+        XCTAssertNil(legacy.genesisHash)
+        XCTAssertTrue(fixture.transport.requests.isEmpty)
+    }
+
+    private func assertSemanticSubmitBlocked(changes: [String: Any], file: StaticString = #filePath, line: UInt = #line) async throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let record = try semanticPublicRecord(scope: scope)
+        let bytes = try semanticEncodedRecord(record, changes: changes)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        fixture.defaults.set(bytes, forKey: key)
+        do {
+            _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("An inconsistent decoded payment must not authorize a replacement", file: file, line: line)
+        } catch {}
+        XCTAssertEqual(fixture.keys.reads, 0, file: file, line: line)
+        XCTAssertTrue(fixture.transport.requests.isEmpty, "Invalid local data must be refused before RPC", file: file, line: line)
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes, file: file, line: line)
+    }
+
+    private func assertSemanticScopeProtected(changes: [String: Any], file: StaticString = #filePath, line: UInt = #line) throws {
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
+        let record = try semanticPublicRecord(scope: scope)
+        let bytes = try semanticEncodedRecord(record, changes: changes)
+        let key = SolanaPendingBroadcastStore.key(for: scope)
+        fixture.defaults.set(bytes, forKey: key)
+        XCTAssertEqual(fixture.store.readState(for: scope), .unreadable, file: file, line: line)
+        fixture.store.clear(signature: record.signature, for: scope)
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes, file: file, line: line)
+        XCTAssertThrowsError(try fixture.store.save(record, for: scope), file: file, line: line)
+        XCTAssertEqual(fixture.defaults.data(forKey: key), bytes, file: file, line: line)
+    }
+
+    private func semanticPublicRecord(scope: SolanaPendingBroadcastScope, amount: Int64 = 1, height: Int64 = 99) throws -> SolanaPendingBroadcast {
+        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: Self.sender,
+            recipientAddress: Self.recipient, lamports: amount, recentBlockhash: Self.blockhash)
+        let signed = try SolanaTransactionSigner.signSerializedTransaction(mnemonic: Self.mnemonic,
+            transactionBase64: unsigned.transactionBase64, expectedSigner: Self.sender)
+        let parsed = try SolanaTransactionSigner.parseSerializedTransaction(signed.signedTransaction)
+        let account = try SolanaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic)
+        let signature = signed.signedTransaction.subdata(in: parsed.signaturesOffset ..< parsed.signaturesOffset + 64)
+        XCTAssertTrue(try SolanaSigner.verifyMessage(publicKey: account.publicKey, message: parsed.messageBytes, signature: signature))
+        return SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId, signature: signed.signatureBase58,
+            transactionBase64: signed.signedTransactionBase64, lastValidBlockHeight: height,
+            createdAt: Date(timeIntervalSince1970: 1_760_000_000), reportedAsSent: false, genesisHash: ClusterTransport.mainnet)
+    }
+
+    private func semanticEncodedRecord(_ record: SolanaPendingBroadcast, changes: [String: Any] = [:]) throws -> Data {
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .millisecondsSince1970
+        var fields = try XCTUnwrap(JSONSerialization.jsonObject(with: encoder.encode(record)) as? [String: Any])
+        changes.forEach { fields[$0] = $1 }
+        let bytes = try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .millisecondsSince1970
+        _ = try decoder.decode(SolanaPendingBroadcast.self, from: bytes) // Every failing fixture genuinely decodes.
+        return bytes
+    }
+
+    // Reuse the exact public wire fixture: record equality must not depend on a fresh signature.
+    private static let legacyClusterSigned: SignedSolanaTransaction = {
+        let unsigned = try! SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: sender,
+            recipientAddress: recipient, lamports: 1, recentBlockhash: blockhash)
+        return try! SolanaTransactionSigner.signSerializedTransaction(mnemonic: mnemonic,
+            transactionBase64: unsigned.transactionBase64, expectedSigner: sender)
+    }()
+
     private func legacyClusterRecord(scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast {
-        SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
-            signature: "5NfHnqDyzT9qyfxZDq2sSskAMGuFZ3VRqW4EQxghKqrKYdKq6cZNW1J34w7qE6nGx1eDQe5s2eKxB2ZtE1xU9qgN",
-            transactionBase64: Data("local fake bytes; never broadcast".utf8).base64EncodedString(),
+        let valid = Self.legacyClusterSigned
+        return SolanaPendingBroadcast(walletId: scope.walletId, chainId: scope.chainId,
+            signature: valid.signatureBase58, transactionBase64: valid.signedTransactionBase64,
             lastValidBlockHeight: 99, createdAt: Date(timeIntervalSince1970: 1_760_000_000), reportedAsSent: false)
     }
 
@@ -1672,6 +1954,7 @@ extension SolanaSendServiceTests {
         static let fallback = "https://b-fallback.invalid/rpc"
         var genesis: String
         var fallbackGenesis = ClusterTransport.mainnet
+        var blockhashIsValid = false
         var afterFee: (() -> Void)?
         let wrongQuote: Bool
         private(set) var requests: [(String, String)] = []
@@ -1697,6 +1980,7 @@ extension SolanaSendServiceTests {
                 afterFee?()
             case "getBalance": result = ["context": ["slot": 1], "value": 2_000_000_000] as [String: Any]
             case "getTokenAccountsByOwner": result = ["context": ["slot": 1], "value": []] as [String: Any]
+            case "isBlockhashValid": result = ["context": ["slot": 1], "value": blockhashIsValid] as [String: Any]
             case "getBlockHeight": result = 1000
             case "getSignatureStatuses": result = ["context": ["slot": 1], "value": [NSNull()]] as [String: Any]
             case "sendTransaction": throw URLError(.networkConnectionLost) // Recorder only, never a network writer.

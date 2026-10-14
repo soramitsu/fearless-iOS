@@ -1220,6 +1220,7 @@ final class SolanaTransferService: TransferServiceProtocol {
         )
         broadcaster = SolanaTransactionBroadcaster(
             rpcClient: client,
+            expectedPayer: UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet) ?? "",
             store: pendingStore,
             policy: confirmationPolicy
         )

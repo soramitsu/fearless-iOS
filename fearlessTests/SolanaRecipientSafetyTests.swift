@@ -553,7 +553,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
     }
 
     private func makeBroadcaster(rpc: ScriptedSolanaRpc, store: SolanaPendingBroadcastStoring) -> SolanaTransactionBroadcaster {
-        SolanaTransactionBroadcaster(rpcClient: rpc, store: store, policy: Self.fastPolicy, sleep: { _ in })
+        SolanaTransactionBroadcaster(rpcClient: rpc, expectedPayer: Self.referenceWallet, store: store, policy: Self.fastPolicy, sleep: { _ in })
     }
 
     private func assertRefusal(
