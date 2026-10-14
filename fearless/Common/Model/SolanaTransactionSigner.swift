@@ -1,69 +1,5 @@
 import Foundation
 
-enum SolanaTransactionSignerError: Error, Equatable {
-    case emptyTransaction
-    case invalidTransactionBase64
-    case invalidSignatureCount
-    case missingSignatureSlot
-    case truncatedSignatures
-    case missingMessage
-    case unsupportedTransactionVersion
-    case malformedMessageHeader
-    case invalidAccountKeys
-    case invalidRequiredSignatureCount
-    case truncatedAccountKeys
-    case truncatedRecentBlockhash
-    case invalidInstructionCount
-    case truncatedInstructionProgram
-    case invalidInstructionAccounts
-    case truncatedInstructionAccounts
-    case invalidInstructionData
-    case truncatedInstructionData
-    case invalidAddressTableLookups
-    case truncatedAddressTableLookup
-    case invalidAddressTableWritableIndexes
-    case truncatedAddressTableWritableIndexes
-    case invalidAddressTableReadonlyIndexes
-    case truncatedAddressTableReadonlyIndexes
-    case trailingMessageBytes
-    case missingRequiredSignatureSlots
-    case signerMismatch
-    case invalidSignature
-    case signatureMismatch
-    case signerNotFound
-    case signerNotRequired
-}
-
-enum SolanaTransactionVersion: Equatable {
-    case legacy
-    case v0
-}
-
-struct ParsedSolanaTransaction: Equatable {
-    let accountKeys: [String]
-    let accountKeyBytes: [Data]
-    let addressTableLookupCount: Int
-    let instructionCount: Int
-    let messageBytes: Data
-    let messageOffset: Int
-    let readonlySignedAccounts: Int
-    let readonlyUnsignedAccounts: Int
-    let recentBlockhash: String
-    let requiredSignatures: Int
-    let signatureCount: Int
-    let signaturesOffset: Int
-    let version: SolanaTransactionVersion
-}
-
-struct SignedSolanaTransaction: Equatable {
-    let requiredSignatures: Int
-    let signedTransaction: Data
-    let signedTransactionBase64: String
-    let signatureBase58: String
-    let signer: String
-    let version: SolanaTransactionVersion
-}
-
 enum SolanaTransactionSigner {
     private static let signatureBytes = 64
     private static let publicKeyBytes = 32
@@ -118,7 +54,10 @@ enum SolanaTransactionSigner {
 
     /// Verifies the retained identity and every required signature without reading keys.
     /// Parsing alone is also used for unsigned transactions and cannot establish this.
-    static func verifySerializedTransaction(base64: String, expectedSignature: String) throws -> ParsedSolanaTransaction {
+    static func verifySerializedTransaction(
+        base64: String,
+        expectedSignature: String
+    ) throws -> ParsedSolanaTransaction {
         let wire = try decodeBase64Transaction(base64)
         let parsed = try parseSerializedTransaction(wire)
         guard parsed.requiredSignatures > 0,

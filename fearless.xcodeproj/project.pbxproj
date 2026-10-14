@@ -3042,6 +3042,7 @@
 		FAE601182ECA700100000001 /* BitcoinIndexerContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601192ECA700100000001 /* BitcoinIndexerContractTests.swift */; };
 		FAE601202ECA700100000001 /* SolanaSigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601212ECA700100000001 /* SolanaSigner.swift */; };
 		FAE601222ECA700100000001 /* SolanaTransactionSigner.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601232ECA700100000001 /* SolanaTransactionSigner.swift */; };
+		B75530E2F9724E51AF51C0B7 /* SolanaTransactionEnvelope.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1BA536597B34E2E87EF5FC2 /* SolanaTransactionEnvelope.swift */; };
 		FAE601242ECA700100000001 /* SolanaTransactionSignerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601252ECA700100000001 /* SolanaTransactionSignerTests.swift */; };
 		FAE601262ECA700100000001 /* IrohaKeyDerivation.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601272ECA700100000001 /* IrohaKeyDerivation.swift */; };
 		FAE601282ECA700100000001 /* TonAddressCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAE601292ECA700100000001 /* TonAddressCodec.swift */; };
@@ -6442,6 +6443,7 @@
 		FAE601192ECA700100000001 /* BitcoinIndexerContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BitcoinIndexerContractTests.swift; sourceTree = "<group>"; };
 		FAE601212ECA700100000001 /* SolanaSigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaSigner.swift; sourceTree = "<group>"; };
 		FAE601232ECA700100000001 /* SolanaTransactionSigner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTransactionSigner.swift; sourceTree = "<group>"; };
+		D1BA536597B34E2E87EF5FC2 /* SolanaTransactionEnvelope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTransactionEnvelope.swift; sourceTree = "<group>"; };
 		FAE601252ECA700100000001 /* SolanaTransactionSignerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaTransactionSignerTests.swift; sourceTree = "<group>"; };
 		FAE601272ECA700100000001 /* IrohaKeyDerivation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IrohaKeyDerivation.swift; sourceTree = "<group>"; };
 		FAE601292ECA700100000001 /* TonAddressCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TonAddressCodec.swift; sourceTree = "<group>"; };
@@ -10104,6 +10106,7 @@
 				FAE601172ECA700100000001 /* BitcoinIndexerContract.swift */,
 				FAE601212ECA700100000001 /* SolanaSigner.swift */,
 				FAE601232ECA700100000001 /* SolanaTransactionSigner.swift */,
+				D1BA536597B34E2E87EF5FC2 /* SolanaTransactionEnvelope.swift */,
 				FAE601272ECA700100000001 /* IrohaKeyDerivation.swift */,
 				FAE601292ECA700100000001 /* TonAddressCodec.swift */,
 				FAE6012B2ECA700100000001 /* TonKeyDerivation.swift */,
@@ -18278,6 +18281,7 @@
 				FAE601162ECA700100000001 /* BitcoinIndexerContract.swift in Sources */,
 				FAE601202ECA700100000001 /* SolanaSigner.swift in Sources */,
 				FAE601222ECA700100000001 /* SolanaTransactionSigner.swift in Sources */,
+				B75530E2F9724E51AF51C0B7 /* SolanaTransactionEnvelope.swift in Sources */,
 				FAE601262ECA700100000001 /* IrohaKeyDerivation.swift in Sources */,
 				FAE601282ECA700100000001 /* TonAddressCodec.swift in Sources */,
 				FAE6012A2ECA700100000001 /* TonKeyDerivation.swift in Sources */,
