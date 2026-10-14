@@ -125,7 +125,7 @@ final class NativeTonImportCoordinator {
     ) {
         let actions = candidates.map { candidate in
             let label = candidate.form == .asTyped
-                ? R.string.localizable.importTonAsTyped(preferredLanguages: locale.rLanguages)
+                ? R.string.localizable.importTonAs_typed(preferredLanguages: locale.rLanguages)
                 : R.string.localizable.importTonNormalized(preferredLanguages: locale.rLanguages)
             let button = UIFactory.default.createMainActionButton()
             button.accessibilityIdentifier = candidate.form == .asTyped
@@ -147,8 +147,8 @@ final class NativeTonImportCoordinator {
             )
         }
         let model = SheetAlertPresentableViewModel(
-            title: R.string.localizable.importTonChooseAddress(preferredLanguages: locale.rLanguages),
-            message: R.string.localizable.importTonSpacingWarning(preferredLanguages: locale.rLanguages),
+            title: R.string.localizable.importTonChoose_address(preferredLanguages: locale.rLanguages),
+            message: R.string.localizable.importTonSpacing_warning(preferredLanguages: locale.rLanguages),
             actions: actions,
             closeAction: R.string.localizable.commonCancel(preferredLanguages: locale.rLanguages),
             dismissCompletion: { [weak self] in
