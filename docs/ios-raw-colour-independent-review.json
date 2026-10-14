@@ -1,0 +1,42 @@
+{
+  "candidate": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-candidate-v2.json",
+  "candidateSha256": "82e77c5c8b201f6770db892b9176ea6452f7510a975d44ec3d0707c625340ff1",
+  "accepted": true,
+  "counts": {
+    "changedSource": 7,
+    "source": 4651,
+    "evidence": 31,
+    "gitSource": 4651
+  },
+  "runs": [
+    {
+      "command": [
+        "python3",
+        "scripts/test-check-raw-colours.py",
+        "-v"
+      ],
+      "exit": 0,
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-independent-unit-v2.log",
+      "sha256": "73fb403163991d01615205f32aac8328d2b5960e39f9dafbfee6a95c0bd1fe2a"
+    },
+    {
+      "command": [
+        "python3",
+        "scripts/check-raw-colours.py",
+        "--base-ref",
+        "049ef73e0"
+      ],
+      "exit": 0,
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-independent-integration-base-v2.log",
+      "sha256": "ea1e4ebc0f32ee34aa763b11aff3ab7aafd805335cc7a6965a9642a702cae88b"
+    }
+  ],
+  "sourceDrift": [],
+  "review": [
+    "Initial-adoption anchor must be ancestor of both current HEAD and resolved comparison base; historical9415 is shared by the integration branch.",
+    "Schema version rejects bool/float; exact source/count baselines only shrink.",
+    "Both retained genuine review failures are covered by 21 passing tests.",
+    "Live source scan, full balanced constructor contexts, nested comments and symlink failures inspected. GitHub actual base and Jenkins fail-closed base resolution inspected.",
+    "Bounded grep-like direct UIKit constructor rule; no runtime visual or broader colour-migration closure claim."
+  ]
+}

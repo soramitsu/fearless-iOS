@@ -1,0 +1,29 @@
+{
+  "candidateSha256": "82e77c5c8b201f6770db892b9176ea6452f7510a975d44ec3d0707c625340ff1",
+  "reviewSha256": "0ab3632fd5842f0c6a6e46841ccdc3da6968a1cd878cb87ae96d7d72f07a4d44",
+  "integrationCommit": "7f1c1b4fefeb71f34b7ceee2373fe33156880820",
+  "changedFilesExact": 7,
+  "nonDocumentSourceFilesExact": 4534,
+  "fullSourceDifferenceOutsideDocs": [],
+  "integratedActualBaseCheck": {
+    "exit": 0,
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-raw-colour-integrated-base-v2.log",
+    "sha256": "ea1e4ebc0f32ee34aa763b11aff3ab7aafd805335cc7a6965a9642a702cae88b"
+  },
+  "remainingDifferences": [
+    "docs/historical-chain-independent-review.json",
+    "docs/historical-curves-independent-review.json",
+    "docs/historical-json-independent-review.json",
+    "docs/historical-keychain-independent-review.json",
+    "docs/historical-seeds-independent-review.json",
+    "docs/historical-ton-independent-review.json",
+    "docs/ios-contrast-contract-independent-review.json",
+    "docs/ios-contrast-contract-integration-verification.json",
+    "docs/ios-generic-import-atomicity-independent-review.json",
+    "docs/ios-generic-import-atomicity-integration-verification.json",
+    "docs/ios-import-persistence-independent-review.json",
+    "docs/ios-raw-colour-validation.json",
+    "docs/ios-ton-exact-export-independent-review.json",
+    "docs/ios-ton-recovery-independent-review.json"
+  ]
+}
