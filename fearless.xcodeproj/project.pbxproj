@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		EA38051E7982471EBD54FEE2 /* NativeTonImportCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA38051E7982471EBD54FEE1 /* NativeTonImportCoordinator.swift */; };
 		D71F5D9E329802FA0BE8F28A /* PortfolioEmptyWalletView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F796EC777C6F04316EF8BE8 /* PortfolioEmptyWalletView.swift */; };
 		521261DCC0ACDBD5553F280F /* PortfolioFundingPickerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8032C7CDCCDBD727E18FE9D5 /* PortfolioFundingPickerViewController.swift */; };
 		BE037C39DA5740B7971493AB /* PortfolioGroupHideViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE037C39DA5740B7971493AA /* PortfolioGroupHideViewController.swift */; };
@@ -3373,6 +3374,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		EA38051E7982471EBD54FEE1 /* NativeTonImportCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTonImportCoordinator.swift; sourceTree = "<group>"; };
 		3F796EC777C6F04316EF8BE8 /* PortfolioEmptyWalletView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Modules/NewWallet/ChainAssetList/Views/PortfolioEmptyWalletView.swift; sourceTree = SOURCE_ROOT; };
 		8032C7CDCCDBD727E18FE9D5 /* PortfolioFundingPickerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Modules/NewWallet/ChainAssetList/PortfolioFundingPickerViewController.swift; sourceTree = SOURCE_ROOT; };
 		BE037C39DA5740B7971493AA /* PortfolioGroupHideViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Modules/NewWallet/ChainAssetList/PortfolioGroupHideViewController.swift; sourceTree = SOURCE_ROOT; };
@@ -12211,6 +12213,7 @@
 				B29514E516CEAAB159851D95 /* AccountImportProtocols.swift */,
 				85F45A5C6145F863760F4409 /* AccountImportWireframe.swift */,
 				EB8605FD90D8C3553A9897B4 /* AccountImportPresenter.swift */,
+				EA38051E7982471EBD54FEE1 /* NativeTonImportCoordinator.swift */,
 				E5CC1FB277A878E9C9B7EAEB /* AccountImportInteractor.swift */,
 				E1E60EF37AC0A7646ED8FE64 /* AccountImportViewFactory.swift */,
 				84EBC53B24F6401F00459D15 /* BaseAccountImportInteractor.swift */,
@@ -18849,6 +18852,7 @@
 				FA256A45274CE8BD00875A53 /* StoriesCollectionItem.swift in Sources */,
 				070B2C5F289CE49700F78F82 /* SelectableListViewController.swift in Sources */,
 				7D281FEA78E2E5F44990C184 /* AccountImportPresenter.swift in Sources */,
+				EA38051E7982471EBD54FEE2 /* NativeTonImportCoordinator.swift in Sources */,
 				6C56AB4AE63AB2DC73DE98E0 /* AccountImportInteractor.swift in Sources */,
 				FAFFAE8429AC84B10074AF1F /* SoraSubqueryTransfer.swift in Sources */,
 				F4EAC7972642E0D800FBDDC3 /* ControllerAccountViewModelFactory.swift in Sources */,

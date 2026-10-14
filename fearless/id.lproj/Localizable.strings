@@ -1404,3 +1404,9 @@ akan muncul di sini";
 
 "export.mnemonic.unavailable.title" = "Frasa pemulihan tidak ditampilkan";
 "export.mnemonic.partial.message" = "Frasa atau jalur derivasi yang tersimpan tidak dapat diverifikasi untuk akun berikut:\n%@\nKuncinya tidak berubah. Ekspor cadangan JSON untuk akun tersebut. Ekspor frasa ini tidak menandai dompet sebagai sudah dicadangkan.";
+
+/* Native TON exact-phrase address selection, before persistence. */
+"import.ton.choose_address" = "Pilih alamat TON Anda";
+"import.ton.spacing_warning" = "Spasi dan baris baru dapat mengubah alamat TON lama. Bandingkan kedua alamat dengan dompet sebelumnya, lalu pilih alamat yang ingin dipulihkan. Tidak ada yang diimpor sebelum Anda memilih.";
+"import.ton.as_typed" = "Sesuai input";
+"import.ton.normalized" = "Spasi standar";

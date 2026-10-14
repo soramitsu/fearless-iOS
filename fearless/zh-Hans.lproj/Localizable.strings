@@ -1415,3 +1415,9 @@
 
 "export.mnemonic.unavailable.title" = "未显示恢复助记词";
 "export.mnemonic.partial.message" = "无法验证以下账户保存的助记词或派生路径：\n%@\n密钥未被更改。请为这些账户导出JSON备份。此次助记词导出不会将钱包标记为已备份。";
+
+/* Native TON exact-phrase address selection, before persistence. */
+"import.ton.choose_address" = "选择 TON 地址";
+"import.ton.spacing_warning" = "空格和换行可能改变旧版 TON 地址。请将两个地址与原钱包对比，再选择要恢复的地址。选择前不会导入任何内容。";
+"import.ton.as_typed" = "按原样输入";
+"import.ton.normalized" = "标准空格";

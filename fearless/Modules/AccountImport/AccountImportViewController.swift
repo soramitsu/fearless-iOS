@@ -1,7 +1,7 @@
-import UIKit
-import SoraUI
-import SoraFoundation
 import SnapKit
+import SoraFoundation
+import SoraUI
+import UIKit
 
 final class AccountImportViewController: UIViewController, ViewHolder {
     enum Constants {
@@ -53,6 +53,13 @@ final class AccountImportViewController: UIViewController, ViewHolder {
         setupKeyboardHandler()
 
         navigationController?.isNavigationBarHidden = false
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        if isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true {
+            (presenter as? NativeTonImportLifecycleOwning)?.cancelPendingNativeTonImport()
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -111,7 +118,9 @@ private extension AccountImportViewController {
             title = R.string.localizable.onboardingRestoreAccount(preferredLanguages: locale.rLanguages)
         }
 
-        if !rootView.uploadViewContainer.isHidden { updateUploadView() }
+        if !rootView.uploadViewContainer.isHidden {
+            updateUploadView()
+        }
         refreshLocalizedInputCaptions()
     }
 
@@ -152,7 +161,7 @@ private extension AccountImportViewController {
     }
 
     func updateNextButton() {
-        var isEnabled: Bool = true
+        var isEnabled = true
 
         if let viewModel = sourceViewModel, viewModel.inputHandler.required {
             let uploadViewActive = !rootView.uploadViewContainer.isHidden
@@ -465,7 +474,7 @@ extension AccountImportViewController: UITextFieldDelegate {
         shouldChangeCharactersIn range: NSRange,
         replacementString string: String
     ) -> Bool {
-        guard let viewModel = self.viewModel(for: textField) else {
+        guard let viewModel = viewModel(for: textField) else {
             return true
         }
 
@@ -552,9 +561,13 @@ extension AccountImportViewController: UITextViewDelegate {
 }
 
 extension AccountImportViewController: KeyboardViewAdoptable {
-    var target: Constraint? { rootView.keyboardAdoptableConstraint }
+    var target: Constraint? {
+        rootView.keyboardAdoptableConstraint
+    }
 
-    var shouldApplyKeyboardFrame: Bool { isFirstLayoutCompleted }
+    var shouldApplyKeyboardFrame: Bool {
+        isFirstLayoutCompleted
+    }
 
     func offsetFromKeyboardWithInset(_: CGFloat) -> CGFloat {
         rootView.adaptiveEntry ? 0 : UIConstants.bigOffset

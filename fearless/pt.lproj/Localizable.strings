@@ -1421,3 +1421,9 @@ pertence à rede certa";
 
 "export.mnemonic.unavailable.title" = "Frase de recuperação não exibida";
 "export.mnemonic.partial.message" = "Não foi possível verificar a frase ou o caminho de derivação salvo para estas contas:\n%@\nAs chaves não foram alteradas. Exporte um backup JSON dessas contas. Esta exportação da frase não marca a carteira como tendo backup.";
+
+/* Native TON exact-phrase address selection, before persistence. */
+"import.ton.choose_address" = "Escolha seu endereço TON";
+"import.ton.spacing_warning" = "Espaços e quebras de linha podem alterar um endereço TON antigo. Compare os dois endereços com sua carteira anterior e escolha o que deseja restaurar. Nada será importado antes da escolha.";
+"import.ton.as_typed" = "Como digitado";
+"import.ton.normalized" = "Espaçamento padrão";

@@ -1418,3 +1418,9 @@ thuộc đúng mạng";
 
 "export.mnemonic.unavailable.title" = "Không hiển thị cụm từ khôi phục";
 "export.mnemonic.partial.message" = "Không thể xác minh cụm từ hoặc đường dẫn phái sinh đã lưu cho các tài khoản sau:\n%@\nKhóa của chúng không thay đổi. Hãy xuất bản sao lưu JSON cho chúng. Lần xuất cụm từ này không đánh dấu ví là đã sao lưu.";
+
+/* Native TON exact-phrase address selection, before persistence. */
+"import.ton.choose_address" = "Chọn địa chỉ TON";
+"import.ton.spacing_warning" = "Dấu cách và xuống dòng có thể làm thay đổi địa chỉ TON cũ. Hãy so sánh cả hai địa chỉ với ví trước đây, rồi chọn địa chỉ cần khôi phục. Chưa có dữ liệu nào được nhập cho đến khi bạn chọn.";
+"import.ton.as_typed" = "Như đã nhập";
+"import.ton.normalized" = "Khoảng cách chuẩn";

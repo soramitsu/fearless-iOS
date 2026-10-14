@@ -1416,3 +1416,9 @@ ait olduğundan emin olun.";
 
 "export.mnemonic.unavailable.title" = "Kurtarma ifadesi gösterilmiyor";
 "export.mnemonic.partial.message" = "Bu hesaplar için kayıtlı ifade veya türetme yolu doğrulanamadı:\n%@\nAnahtarları değişmedi. Bu hesaplar için JSON yedeği dışa aktarın. Bu ifade dışa aktarımı cüzdanı yedeklenmiş olarak işaretlemez.";
+
+/* Native TON exact-phrase address selection, before persistence. */
+"import.ton.choose_address" = "TON adresinizi seçin";
+"import.ton.spacing_warning" = "Boşluklar ve satır sonları eski TON adresini değiştirebilir. İki adresi de önceki cüzdanınızla karşılaştırın ve geri yüklemek istediğinizi seçin. Seçim yapana kadar hiçbir şey içe aktarılmaz.";
+"import.ton.as_typed" = "Yazıldığı gibi";
+"import.ton.normalized" = "Standart boşluklar";

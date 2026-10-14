@@ -190,16 +190,22 @@ class AccountImportTests: XCTestCase {
         XCTAssertEqual(keychain.values, ["legacy-existing": Data([42])])
     }
 
-    func testExplicitNativeTonImportRoutesToNativeFactoryWithoutSubstrateDerivation() {
+    @MainActor
+    func testExplicitNativeTonImportRoutesToNativeFactoryWithoutSubstrateDerivation() async throws {
         let interactor = MockAccountImportInteractorInputProtocol()
         var imported: MetaAccountImportRequest?
         stub(interactor) { stub in
             when(stub.importMetaAccount(request: any())).then { imported = $0 }
+            when(stub.setup()).thenDoNothing()
         }
         let presenter = AccountImportPresenter(
             wireframe: MockAccountImportWireframeProtocol(), interactor: interactor,
             flow: .wallet(step: .substrate)
         )
+        let controller = AccountImportViewController(presenter: presenter)
+        presenter.view = controller
+        let (window, _) = try tonHost(controller)
+        defer { window.isHidden = true; window.rootViewController = nil }
         presenter.didReceiveAccountImport(metadata: MetaAccountImportMetadata(
             availableSources: AccountImportSource.allCases, defaultSource: .legacyTonMnemonic,
             availableCryptoTypes: CryptoType.allCases, defaultCryptoType: .sr25519
@@ -209,6 +215,7 @@ class AccountImportTests: XCTestCase {
         XCTAssertNil(presenter.substrateDerivationPathViewModel)
         XCTAssertNil(presenter.ethereumDerivationPathViewModel)
         presenter.proceed()
+        await tonWait { imported != nil }
         guard case let .mnemonic(data)? = imported?.source else { return XCTFail("Native recovery was not routed") }
         XCTAssertTrue(data.mnemonic is LegacyTonMnemonic)
         XCTAssertEqual(data.mnemonic.toString(), nativeTonRecoveryFixture)
@@ -1834,4 +1841,205 @@ private final class NativeTonRecoveryTestKeychain: KeystoreProtocol {
     }
     func checkKey(for identifier: String) throws -> Bool { values[identifier] != nil }
     func deleteKey(for identifier: String) throws { values.removeValue(forKey: identifier) }
+}
+
+@MainActor
+extension AccountImportTests {
+    private func tonHost(_ controller: UIViewController, large: Bool = false) throws -> (UIWindow, UINavigationController) {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 640)
+        window.overrideUserInterfaceStyle = .dark
+        if #available(iOS 17.0, *) {
+            window.traitOverrides.preferredContentSizeCategory = large ? .accessibilityExtraExtraExtraLarge : .large
+        }
+        let navigation = FearlessNavigationController(rootViewController: UIViewController())
+        navigation.setViewControllers([navigation.viewControllers[0], controller], animated: false)
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        return (window, navigation)
+    }
+
+    private func tonWait(_ condition: () -> Bool) async {
+        for _ in 0..<200 {
+            if condition() { return }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertTrue(condition(), "TON import UI did not settle")
+    }
+
+    private func tonDescendants(_ view: UIView) -> [UIView] {
+        [view] + view.subviews.flatMap(tonDescendants)
+    }
+
+    private func tonCapture(_ window: UIWindow, _ name: String) throws {
+        guard let directory = ProcessInfo.processInfo.environment["TON_IMPORT_EVIDENCE_DIR"] else { return }
+        let url = URL(fileURLWithPath: directory, isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        try XCTUnwrap(image.pngData()).write(to: url.appendingPathComponent(name + ".png"))
+    }
+
+    private func tonActivate(_ control: UIControl, window: UIWindow, capture: String? = nil) async throws {
+        var parent = control.superview
+        while let current = parent {
+            if let scroll = current as? UIScrollView {
+                scroll.scrollRectToVisible(control.convert(control.bounds, to: scroll).insetBy(dx: 0, dy: -8), animated: false)
+            }
+            parent = current.superview
+        }
+        window.layoutIfNeeded()
+        await tonWait {
+            let point = control.convert(CGPoint(x: control.bounds.midX, y: control.bounds.midY), to: window)
+            let hit = window.hitTest(point, with: nil)
+            return hit === control || hit?.isDescendant(of: control) == true
+        }
+        if let button = control as? TriangularedButton, let label = button.wrappingLabel {
+            let needed = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
+            XCTAssertLessThanOrEqual(needed.height, label.bounds.height + 1, "Whole address/action text must fit")
+        }
+        if let capture { try tonCapture(window, capture) }
+        control.sendActions(for: .touchUpInside)
+    }
+
+    func testActualNativeTonAddressControlsPreserveChosenIdentityAndBytes() async throws {
+        let previousLocale = LocalizationManager.shared.selectedLocalization
+        defer { LocalizationManager.shared.selectedLocalization = previousLocale }
+        for language in ["en", "ru", "zh-Hans"] {
+            LocalizationManager.shared.selectedLocalization = language
+            for normalized in [false, true] {
+                let owner = UIViewController()
+                let (window, _) = try tonHost(owner, large: true)
+                let coordinator = NativeTonImportCoordinator()
+                defer { coordinator.cancel(); window.isHidden = true; window.rootViewController = nil }
+                let old = historicalTypedTonRecoveryCases[0]
+                var received: [LegacyTonMnemonic] = []
+                coordinator.start(phrase: old.phrase, locale: Locale(identifier: language), from: owner,
+                                  isCurrent: { true }) { result in
+                    do { received.append(try result.get()) } catch { XCTFail("\(error)") }
+                }
+                await tonWait { owner.presentedViewController?.viewIfLoaded?.window != nil && owner.presentedViewController?.transitionCoordinator == nil }
+                let sheet = try XCTUnwrap(owner.presentedViewController as? SheetAletViewController)
+                XCTAssertTrue(received.isEmpty, "No import before the user chooses")
+                XCTAssertTrue(coordinator.isPending)
+                let identifier = normalized ? "ton-import-normalized" : "ton-import-as-typed"
+                let button = try XCTUnwrap(tonDescendants(sheet.view).compactMap { $0 as? UIControl }.first { $0.accessibilityIdentifier == identifier })
+                try await tonActivate(button, window: window, capture: "choose-\(language)-AX5-\(identifier)")
+                button.sendActions(for: .touchUpInside)
+                await tonWait { received.count == 1 && owner.presentedViewController == nil }
+                XCTAssertFalse(coordinator.isPending)
+                XCTAssertEqual(received.count, 1)
+                let mnemonic = try XCTUnwrap(received.first)
+                let expectedPhrase = normalized ? nativeTonRecoveryFixture : old.phrase
+                let expectedPublicKey = normalized ? "34eb4b67d64f74d989ce2bc2e3dfddb7ed4cb0eec92f29fbecd05b1eabab0254" : old.publicKey
+                XCTAssertEqual(mnemonic.toString(), expectedPhrase)
+                XCTAssertEqual(mnemonic.importPublicKey, try Data(hexString: expectedPublicKey))
+                let keychain = NativeTonRecoveryTestKeychain()
+                keychain.values["previous-wallet"] = Data([7, 9])
+                let operation = MetaAccountOperationFactory(keystore: keychain).newMetaAccountOperation(request: MetaAccountImportMnemonicRequest(
+                    mnemonic: mnemonic, username: "Recovered", substrateDerivationPath: "", ethereumDerivationPath: "",
+                    cryptoType: .sr25519, defaultChainId: nil
+                ), isBackuped: true)
+                operation.start()
+                let wallet = try operation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+                XCTAssertEqual(wallet.legacyTonAccount?.publicKey, try Data(hexString: expectedPublicKey))
+                XCTAssertEqual(try keychain.fetchKey(for: KeystoreTagV2.entropyTagForMetaId(wallet.metaId)), Data(expectedPhrase.utf8))
+                try (operation as? PersistenceBoundKeychainOperation)?.rollbackKeychainChanges()
+                XCTAssertEqual(keychain.values, ["previous-wallet": Data([7, 9])])
+            }
+        }
+    }
+
+    func testNativeTonPendingDiscoveryRejectsDuplicateStaleAndBackgroundReplies() async throws {
+        let owner = UIViewController(); let (window, _) = try tonHost(owner)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        var replies: [(Result<[LegacyTonImportCandidate], Error>) -> Void] = []
+        var operations: [Operation] = []
+        let coordinator = NativeTonImportCoordinator { _, reply in
+            replies.append(reply); let operation = Operation(); operations.append(operation); return operation
+        }
+        let candidates = try LegacyTonMnemonic.importCandidates(historicalTypedTonRecoveryCases[0].phrase)
+        var current = true; var delivered = 0
+        func begin() {
+            coordinator.start(phrase: historicalTypedTonRecoveryCases[0].phrase, locale: Locale(identifier: "en"), from: owner,
+                              isCurrent: { current }) { _ in delivered += 1 }
+        }
+        begin(); begin()
+        XCTAssertEqual(replies.count, 1)
+        current = false; replies[0](.success(candidates))
+        await tonWait { !coordinator.isPending }
+        XCTAssertNil(owner.presentedViewController)
+        current = true; begin()
+        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+        XCTAssertTrue(operations[1].isCancelled)
+        replies[1](.success(candidates))
+        begin() // A new attempt must not inherit the cancelled result.
+        replies[1](.success(candidates))
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertNil(owner.presentedViewController)
+        XCTAssertTrue(coordinator.isPending)
+        coordinator.cancel(); replies[2](.success(candidates))
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertEqual(delivered, 0)
+        XCTAssertNil(owner.presentedViewController)
+    }
+
+    func testActualNativeTonCancelExternalDismissAndBackgroundPreventImport() async throws {
+        for mode in ["cancel", "external", "background"] {
+            let owner = UIViewController(); let (window, _) = try tonHost(owner)
+            let coordinator = NativeTonImportCoordinator()
+            defer { coordinator.cancel(); window.isHidden = true; window.rootViewController = nil }
+            var delivered = 0
+            coordinator.start(phrase: historicalTypedTonRecoveryCases[0].phrase, locale: Locale(identifier: "en"), from: owner,
+                              isCurrent: { true }) { _ in delivered += 1 }
+            await tonWait { owner.presentedViewController?.viewIfLoaded?.window != nil && owner.presentedViewController?.transitionCoordinator == nil }
+            let sheet = try XCTUnwrap(owner.presentedViewController as? SheetAletViewController)
+            let stale = try XCTUnwrap(tonDescendants(sheet.view).compactMap { $0 as? UIControl }.first { $0.accessibilityIdentifier == "ton-import-as-typed" })
+            if mode == "cancel" {
+                try await tonActivate(sheet.rootView.closeButton, window: window, capture: "cancel-native-ton-choice")
+            } else if mode == "external" {
+                owner.dismiss(animated: false)
+            } else {
+                NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+            }
+            await tonWait { owner.presentedViewController == nil && !coordinator.isPending }
+            stale.sendActions(for: .touchUpInside)
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            XCTAssertEqual(delivered, 0, mode)
+        }
+    }
+
+    func testActualImportBackCancelsHeldNativeDiscovery() async throws {
+        var reply: ((Result<[LegacyTonImportCandidate], Error>) -> Void)?
+        let operation = Operation()
+        let coordinator = NativeTonImportCoordinator { _, callback in reply = callback; return operation }
+        let interactor = MockAccountImportInteractorInputProtocol()
+        stub(interactor) { stub in
+            when(stub.setup()).thenDoNothing()
+            when(stub.importMetaAccount(request: any())).then { _ in XCTFail("Abandoned import persisted") }
+        }
+        let presenter = AccountImportPresenter(wireframe: MockAccountImportWireframeProtocol(), interactor: interactor,
+                                               flow: .wallet(step: .substrate), nativeTonImport: coordinator)
+        let controller = AccountImportViewController(presenter: presenter); presenter.view = controller
+        let (window, navigation) = try tonHost(controller)
+        defer { window.isHidden = true; window.rootViewController = nil }
+        presenter.didReceiveAccountImport(metadata: MetaAccountImportMetadata(
+            availableSources: AccountImportSource.allCases, defaultSource: .legacyTonMnemonic,
+            availableCryptoTypes: CryptoType.allCases, defaultCryptoType: .sr25519
+        ))
+        presenter.sourceViewModel?.inputHandler.changeValue(to: historicalTypedTonRecoveryCases[0].phrase)
+        presenter.usernameViewModel?.inputHandler.changeValue(to: "Abandoned")
+        presenter.proceed()
+        XCTAssertTrue(coordinator.isPending)
+        navigation.popViewController(animated: false)
+        XCTAssertFalse(coordinator.isPending)
+        XCTAssertTrue(operation.isCancelled)
+        try XCTUnwrap(reply)(.success(LegacyTonMnemonic.importCandidates(historicalTypedTonRecoveryCases[0].phrase)))
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        XCTAssertNil(navigation.presentedViewController)
+        verify(interactor, never()).importMetaAccount(request: any())
+    }
 }
