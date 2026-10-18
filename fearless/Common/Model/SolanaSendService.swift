@@ -870,7 +870,7 @@ final class SolanaTransactionBroadcaster {
         // something that may already be on its way, so a refusal ("already processed",
         // "blockhash not found") proves nothing and only the chain can answer.
         if isFirstAttempt, !failure.mayHaveReachedCluster {
-            _ = store.clear(snapshot, for: scope)
+            guard store.clear(snapshot, for: scope) else { return .unknown(signature: record.signature) }
             // A node that read the transaction and refused it says more than one that could
             // not be reached.
             return .notSent(failure.someNodeRefused ? .rejectedByNetwork : .noConnection)
@@ -897,12 +897,12 @@ final class SolanaTransactionBroadcaster {
             ) {
                 switch resolution {
                 case let .landed(status):
-                    _ = store.clear(snapshot, for: scope)
+                    guard store.clear(snapshot, for: scope) else { return .unknown(signature: record.signature) }
                     return status.errorJSON == nil
                         ? .sent(signature: record.signature, confirmed: true)
                         : .failedOnChain(signature: record.signature)
                 case .expired:
-                    _ = store.clear(snapshot, for: scope)
+                    guard store.clear(snapshot, for: scope) else { return .unknown(signature: record.signature) }
                     return .notSent(.expired(signature: record.signature))
                 case .pending:
                     break
@@ -925,7 +925,9 @@ final class SolanaTransactionBroadcaster {
 
         // A node accepted it after simulating it; it is on its way. The record stays so the
         // next transfer checks that it really landed.
-        _ = try? store.markReported(snapshot, for: scope)
+        guard (try? store.markReported(snapshot, for: scope)) == true else {
+            return .unknown(signature: record.signature)
+        }
         return .sent(signature: record.signature, confirmed: false)
     }
 }

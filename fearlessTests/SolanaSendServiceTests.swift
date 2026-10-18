@@ -1,4 +1,5 @@
 import XCTest
+import Darwin
 @testable import fearless
 import BigInt
 import SSFModels
@@ -2708,8 +2709,9 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(reopened.pending(for: f.scope)?.transactionBase64, Self.legacyClusterSigned.signedTransactionBase64)
     }
 
-    private func durabilityStore(defaults: UserDefaults, directory _: URL) -> SolanaPendingBroadcastStore {
-        SolanaPendingBroadcastStore(userDefaults: defaults, logger: nil)
+    private func durabilityStore(defaults: UserDefaults, directory: URL) -> SolanaPendingBroadcastStore {
+        SolanaPendingBroadcastStore(userDefaults: defaults, logger: nil,
+            journal: try! SolanaPendingBroadcastJournal(parentDirectoryURL: directory))
     }
 
     private func durabilityFixture(cacheOnly: Bool = false) throws -> DurabilityFixture {
@@ -2756,5 +2758,177 @@ extension SolanaSendServiceTests {
             cache.removeValue(forKey: key)
             super.removeObject(forKey: key)
         }
+    }
+}
+
+
+extension SolanaSendServiceTests {
+    func testDurabilityJournalParentAcknowledgementFailureIsUnavailable() throws {
+        let f = try durabilityFixture()
+        XCTAssertThrowsError(try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory, parentSync: { _ in -1 }))
+        XCTAssertEqual(f.store.readState(for: f.scope), .absent)
+    }
+
+    func testDurabilityJournalFileSyncFailureCannotReachOutput() async throws {
+        try await assertDurabilityBarrierFailure(fileFailure: true)
+    }
+
+    func testDurabilityJournalDirectorySyncFailureCannotReachOutput() async throws {
+        try await assertDurabilityBarrierFailure(fileFailure: false)
+    }
+
+    private func assertDurabilityBarrierFailure(fileFailure: Bool) async throws {
+        let f = try durabilityFixture()
+        let fault = DurabilityJournalFault()
+        let journal = try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory,
+            fileSync: { fd in fault.written && fileFailure ? -1 : Darwin.fsync(fd) },
+            directorySync: { fd in fault.written && !fileFailure ? -1 : Darwin.fsync(fd) },
+            boundaryHook: { boundary in if case .afterWrite = boundary { fault.written = true } })
+        let store = SolanaPendingBroadcastStore(userDefaults: f.defaults, logger: nil, journal: journal)
+        let broadcaster = try durabilityBroadcaster(f, store: store)
+        let signed = try admissionSigned(amount: 1)
+        do {
+            _ = try await broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
+                options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+            XCTFail("Unsynchronized retention cannot reach output")
+        } catch { XCTAssertEqual(error as? SolanaPendingBroadcastStoreError, .notPersisted) }
+        XCTAssertTrue(fault.written)
+        XCTAssertEqual(f.transport.sent, [])
+        XCTAssertEqual(store.readState(for: f.scope), .unreadable)
+        let recovered = durabilityStore(defaults: f.defaults, directory: f.directory)
+        XCTAssertEqual(recovered.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
+        XCTAssertThrowsError(try recovered.save(semanticPublicRecord(scope: f.scope, amount: 2), for: f.scope))
+    }
+
+    func testDurabilityCompleteUnacknowledgedWriteMustBeResynchronized() throws {
+        let f = try durabilityFixture()
+        let journal = try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory) { boundary in
+            if case .afterWrite = boundary { throw SolanaPendingBroadcastStoreError.notPersisted }
+        }
+        let store = SolanaPendingBroadcastStore(userDefaults: f.defaults, logger: nil, journal: journal)
+        let record = try semanticPublicRecord(scope: f.scope)
+        XCTAssertThrowsError(try store.admit(record, for: f.scope))
+        let failed = try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory, fileSync: { _ in -1 })
+        let reopened = SolanaPendingBroadcastStore(userDefaults: f.defaults, logger: nil, journal: failed)
+        XCTAssertEqual(reopened.readState(for: f.scope), .unreadable)
+        XCTAssertThrowsError(try reopened.admit(record, for: f.scope))
+        let acknowledged = durabilityStore(defaults: f.defaults, directory: f.directory)
+        XCTAssertEqual(acknowledged.pending(for: f.scope), record)
+    }
+
+    func testDurabilityInterruptedClearRetainsAuthorityUntilBarrierRecovers() throws {
+        let f = try durabilityFixture()
+        let record = try semanticPublicRecord(scope: f.scope)
+        let snapshot = try f.store.admit(record, for: f.scope)
+        let fault = DurabilityJournalFault()
+        let journal = try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory,
+            fileSync: { fd in fault.written ? -1 : Darwin.fsync(fd) },
+            boundaryHook: { boundary in if case .afterWrite = boundary { fault.written = true } })
+        let store = SolanaPendingBroadcastStore(userDefaults: f.defaults, logger: nil, journal: journal)
+        XCTAssertFalse(store.clear(snapshot, for: f.scope))
+        XCTAssertEqual(store.readState(for: f.scope), .unreadable)
+        XCTAssertThrowsError(try store.admit(semanticPublicRecord(scope: f.scope, amount: 2), for: f.scope))
+        let recovered = durabilityStore(defaults: f.defaults, directory: f.directory)
+        XCTAssertEqual(recovered.readState(for: f.scope), .absent, "Only successful replay synchronization acknowledges clear")
+    }
+
+    func testDurabilityInterruptedReportReturnsUnresolvedAndRecoversExactBytes() async throws {
+        let f = try durabilityFixture()
+        let fault = DurabilityJournalFault()
+        let journal = try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory,
+            fileSync: { fd in fault.failReport ? -1 : Darwin.fsync(fd) },
+            boundaryHook: { boundary in
+                if case .afterWrite = boundary { fault.writes += 1; fault.failReport = fault.writes == 2 }
+            })
+        let store = SolanaPendingBroadcastStore(userDefaults: f.defaults, logger: nil, journal: journal)
+        let broadcaster = try durabilityBroadcaster(f, store: store)
+        let signed = try admissionSigned(amount: 1)
+        f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+        let outcome = try await broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(outcome, .unknown(signature: signed.signatureBase58))
+        XCTAssertEqual(store.readState(for: f.scope), .unreadable)
+        let recovered = durabilityStore(defaults: f.defaults, directory: f.directory)
+        XCTAssertEqual(recovered.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
+        XCTAssertEqual(recovered.pending(for: f.scope)?.reportedAsSent, true)
+        XCTAssertEqual(f.transport.sent, [signed.signedTransactionBase64])
+    }
+
+    func testDurabilityJournalRevisionRejectsSameBytesAfterClearAndReadmission() throws {
+        let f = try durabilityFixture()
+        let record = try semanticPublicRecord(scope: f.scope)
+        let old = try f.store.admit(record, for: f.scope)
+        XCTAssertTrue(f.store.clear(old, for: f.scope))
+        let current = try f.store.admit(record, for: f.scope)
+        XCTAssertFalse(f.store.clear(old, for: f.scope))
+        XCTAssertFalse(try f.store.markReported(old, for: f.scope))
+        XCTAssertEqual(f.store.pending(for: f.scope), record)
+        XCTAssertTrue(f.store.clear(current, for: f.scope))
+    }
+
+    func testDurabilityTruncatedJournalPreservesBytesAndOtherWalletAccess() async throws {
+        let f = try durabilityFixture()
+        let record = try semanticPublicRecord(scope: f.scope)
+        try f.store.save(record, for: f.scope)
+        let file = try durabilityJournalFile(f)
+        var corrupt = try Data(contentsOf: file); corrupt.append(Data("partial".utf8))
+        try corrupt.write(to: file)
+        XCTAssertEqual(f.store.readState(for: f.scope), .unreadable)
+        _ = try? await f.broadcaster.broadcast(admissionSigned(amount: 2), lastValidBlockHeight: 99,
+            scope: f.scope, options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(f.transport.sent, [])
+        XCTAssertEqual(try Data(contentsOf: file), corrupt)
+        let other = SolanaPendingBroadcastScope(walletId: f.scope.walletId + "-other", chainId: f.scope.chainId)
+        let signed = try admissionSigned(amount: 3)
+        f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+        let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: other,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: false))
+        let client = try SolanaRpcClient(transport: f.transport, defaultRPCURL: ClusterTransport.custom)
+        let balance = try await client.balance(address: Self.sender, commitment: .confirmed, rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(balance, 2_000_000_000)
+    }
+
+    func testDurabilityPreferenceRemovalCannotEraseJournalHeldPayment() throws {
+        let f = try durabilityFixture()
+        let record = try semanticPublicRecord(scope: f.scope)
+        try f.store.save(record, for: f.scope)
+        f.defaults.removeObject(forKey: SolanaPendingBroadcastStore.key(for: f.scope))
+        let reopened = durabilityStore(defaults: f.defaults, directory: f.directory)
+        XCTAssertEqual(reopened.pending(for: f.scope), record)
+        XCTAssertThrowsError(try reopened.save(semanticPublicRecord(scope: f.scope, amount: 2), for: f.scope))
+    }
+
+    func testDurabilityLegacyUnknownFieldsSurviveCacheLossAfterMigration() throws {
+        let f = try durabilityFixture()
+        let record = legacyClusterRecord(scope: f.scope)
+        let bytes = try semanticEncodedRecord(record, changes: ["futureField": ["exact", "public"]])
+        let key = SolanaPendingBroadcastStore.key(for: f.scope)
+        f.defaults.set(bytes, forKey: key)
+        XCTAssertNotNil(try f.store.snapshot(for: f.scope))
+        f.defaults.removeObject(forKey: key)
+        let reopened = durabilityStore(defaults: f.defaults, directory: f.directory)
+        let snapshot = try XCTUnwrap(reopened.snapshot(for: f.scope))
+        XCTAssertTrue(try reopened.markReported(snapshot, for: f.scope))
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(f.defaults.data(forKey: key))) as? [String: Any])
+        XCTAssertEqual(object["futureField"] as? [String], ["exact", "public"])
+        XCTAssertNil(reopened.pending(for: f.scope)?.genesisHash)
+    }
+
+    private func durabilityJournalFile(_ f: DurabilityFixture) throws -> URL {
+        let files = try FileManager.default.contentsOfDirectory(at: f.directory.appendingPathComponent("solana-pending-v1"),
+            includingPropertiesForKeys: nil).filter { $0.pathExtension == "journal" }
+        return try XCTUnwrap(files.first)
+    }
+
+    private func durabilityBroadcaster(_ f: DurabilityFixture, store: SolanaPendingBroadcastStore) throws -> SolanaTransactionBroadcaster {
+        SolanaTransactionBroadcaster(rpcClient: try SolanaRpcClient(transport: f.transport, defaultRPCURL: ClusterTransport.custom),
+            expectedPayer: Self.sender, store: store, policy: .init(timeout: 0, pollInterval: 0))
+    }
+
+    private final class DurabilityJournalFault {
+        var written = false
+        var failReport = false
+        var writes = 0
     }
 }
