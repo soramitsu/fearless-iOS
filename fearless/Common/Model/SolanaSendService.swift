@@ -729,7 +729,8 @@ final class SolanaTransactionBroadcaster {
         do {
             resolution = try await rpcClient.resolveSignature(
                 record.signature,
-                lastValidBlockHeight: record.lastValidBlockHeight,
+                transaction: record.validatedTransaction(for: scope),
+                blockhashContextSlot: record.blockhashContextSlot,
                 rpcURL: rpcURL
             )
         } catch {
@@ -757,6 +758,7 @@ final class SolanaTransactionBroadcaster {
     func broadcast(
         _ signed: SignedSolanaTransaction,
         lastValidBlockHeight: Int64,
+        blockhashContextSlot: Int64? = nil,
         scope: SolanaPendingBroadcastScope,
         options: SolanaBroadcastOptions,
         rpcURL: String?
@@ -772,7 +774,8 @@ final class SolanaTransactionBroadcaster {
             lastValidBlockHeight: lastValidBlockHeight,
             createdAt: now(),
             reportedAsSent: false,
-            genesisHash: genesisHash
+            genesisHash: genesisHash,
+            blockhashContextSlot: blockhashContextSlot
         )
         guard try record.validatedTransaction(for: scope).accountKeys.first == expectedPayer else {
             throw SolanaPendingBroadcastStoreError.invalidRecord
@@ -861,7 +864,8 @@ final class SolanaTransactionBroadcaster {
         repeat {
             if let resolution = try? await rpcClient.resolveSignature(
                 record.signature,
-                lastValidBlockHeight: record.lastValidBlockHeight,
+                transaction: record.validatedTransaction(for: scope),
+                blockhashContextSlot: record.blockhashContextSlot,
                 rpcURL: rpcURL
             ) {
                 switch resolution {

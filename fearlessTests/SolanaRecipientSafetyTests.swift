@@ -271,13 +271,14 @@ final class SolanaRecipientSafetyTests: XCTestCase {
     func testExpiredBlockhashWithoutSignatureReportsNotSent() async throws {
         let rpc = ScriptedSolanaRpc()
         rpc.sendResults = [.failure(URLError(.networkConnectionLost))]
-        rpc.blockHeights = [900, 1001]
+        rpc.blockhashValid = false
         let store = Self.isolatedStore()
         let signed = try Self.signedTransfer()
 
         let outcome = try await makeBroadcaster(rpc: rpc, store: store).broadcast(
             signed,
             lastValidBlockHeight: 1000,
+            blockhashContextSlot: 1,
             scope: Self.scope,
             options: SolanaBroadcastOptions(),
             rpcURL: nil
@@ -312,7 +313,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
                 // Expected: the earlier one could still land.
             }
             let secondAttempt = rpc.methods.dropFirst(methodsBefore)
-            XCTAssertEqual(Set(secondAttempt), ["getBlockHeight", "getSignatureStatuses"], "Only the earlier transfer was looked up")
+            XCTAssertEqual(Set(secondAttempt), ["getBlock", "isBlockhashValid", "getSignatureStatuses"], "Only the earlier transfer was looked up")
             XCTAssertEqual(rpc.sentTransactions.count, 1)
         }
     }
@@ -424,14 +425,15 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         let broadcaster = makeBroadcaster(rpc: rpc, store: store)
         let signed = try Self.signedTransfer()
 
-        let outcome = try await broadcaster.broadcast(signed, lastValidBlockHeight: 1000, scope: Self.scope, options: SolanaBroadcastOptions(), rpcURL: nil)
+        let outcome = try await broadcaster.broadcast(signed, lastValidBlockHeight: 1000, blockhashContextSlot: 1,
+            scope: Self.scope, options: SolanaBroadcastOptions(), rpcURL: nil)
         XCTAssertEqual(outcome, .sent(signature: signed.signatureBase58, confirmed: false))
         XCTAssertEqual(store.pending(for: Self.scope)?.reportedAsSent, true)
 
         let stillPending = await broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
         XCTAssertEqual(stillPending, .unresolved(signature: signed.signatureBase58))
 
-        rpc.blockHeights = [1001]
+        rpc.blockhashValid = false
         let expired = await broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
         XCTAssertEqual(expired, .notSentAfterAll(signature: signed.signatureBase58), "The user is told it did not go through")
         let cleared = await broadcaster.priorTransferState(scope: Self.scope, rpcURL: nil)
@@ -706,6 +708,7 @@ final class ScriptedSolanaRpc: SolanaRpcClientProtocol {
     var lastValidBlockHeight: Int64 = 1000
     /// Consumed one per call; the last value repeats. Defaults to a height below expiry.
     var blockHeights: [Int64] = [900]
+    var blockhashValid = true
     /// Consumed one per lookup; the last value repeats. Defaults to "not seen".
     var statuses: [SolanaSignatureStatus?] = [nil]
     /// Consumed one per broadcast; success returns the transaction's own signature.
@@ -811,6 +814,25 @@ final class ScriptedSolanaRpc: SolanaRpcClientProtocol {
         }
         let status = statuses.count > 1 ? statuses.removeFirst() : statuses.first ?? nil
         return signatures.map { _ in status }
+    }
+
+    func signatureStatusObservation(_ signature: String, rpcURL: String?) async throws -> SolanaSignatureStatusObservation {
+        let status = try await signatureStatuses([signature], searchTransactionHistory: true, rpcURL: rpcURL).first ?? nil
+        return SolanaSignatureStatusObservation(context: SolanaRpcContext(apiVersion: nil, slot: 100), status: status)
+    }
+
+    func finalizedBlockhash(slot: Int64, rpcURL _: String?) async throws -> String? {
+        methods.append("getBlock")
+        if let lookupError { throw lookupError }
+        XCTAssertEqual(slot, 1)
+        return "7GjNiPun3AzEazTZoFEjZgcBMeuaXdpjHq2raZTmTrfs"
+    }
+
+    func blockhashValidity(_ blockhash: String, minContextSlot: Int64?, rpcURL _: String?) async throws -> SolanaBlockhashValidity {
+        methods.append("isBlockhashValid")
+        if let lookupError { throw lookupError }
+        XCTAssertEqual(blockhash, "7GjNiPun3AzEazTZoFEjZgcBMeuaXdpjHq2raZTmTrfs")
+        return SolanaBlockhashValidity(context: SolanaRpcContext(apiVersion: nil, slot: 100), isValid: blockhashValid)
     }
 
     func blockHeight(commitment _: SolanaRpcCommitment, rpcURL _: String?) async throws -> Int64 {

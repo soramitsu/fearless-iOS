@@ -17,6 +17,9 @@ struct SolanaPendingBroadcast: Codable, Equatable {
     var reportedAsSent: Bool
     /// Missing on historical records. Never infer it from the currently selected endpoint.
     let genesisHash: String?
+    /// Untrusted lookup hint from the original quote. A fresh finalized block must match
+    /// the blockhash covered by the transaction signature before it can prove expiry.
+    let blockhashContextSlot: Int64?
 
     init(
         walletId: String,
@@ -26,7 +29,8 @@ struct SolanaPendingBroadcast: Codable, Equatable {
         lastValidBlockHeight: Int64,
         createdAt: Date,
         reportedAsSent: Bool,
-        genesisHash: String? = nil
+        genesisHash: String? = nil,
+        blockhashContextSlot: Int64? = nil
     ) {
         self.walletId = walletId
         self.chainId = chainId
@@ -36,6 +40,7 @@ struct SolanaPendingBroadcast: Codable, Equatable {
         self.createdAt = createdAt
         self.reportedAsSent = reportedAsSent
         self.genesisHash = genesisHash
+        self.blockhashContextSlot = blockhashContextSlot
     }
 
     /// The height is not covered by the signature. This only rejects impossible values;
