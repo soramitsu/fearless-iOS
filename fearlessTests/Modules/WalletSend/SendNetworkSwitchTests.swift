@@ -1230,7 +1230,7 @@ final class AccountScoreBindingLifecycleTests: XCTestCase {
     private func request(_ name: String, cancellation: Bool = false, gate: AccountScoreSubscriptionGate? = nil) -> AccountScorePendingRequest {
         AccountScorePendingRequest(
             subscribed: expectation(description: name + " subscribed"),
-            returned: expectation(description: name + " subscription returned"),
+            returned: XCTestExpectation(description: name + " subscription returned"),
             cancelled: cancellation ? expectation(description: name + " cancelled") : nil,
             gate: gate
         )
