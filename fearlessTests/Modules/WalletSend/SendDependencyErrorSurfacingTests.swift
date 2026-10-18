@@ -2247,11 +2247,13 @@ extension SendDependencyErrorSurfacingTests {
         XCTAssertEqual(context.keys.reads, 1)
         XCTAssertEqual(context.transport.simulations, 1)
         XCTAssertTrue(context.transport.sent.isEmpty)
+        let pending = try XCTUnwrap(context.store.pending(for: context.scope))
+        XCTAssertFalse(pending.reportedAsSent)
         try await saveSolanaSelection(selection.other, settings: selection.settings)
         await context.transport.gate.open()
         try await XCTUnwrap(context.interactor.transferTask).value
         XCTAssertTrue(context.transport.sent.isEmpty)
-        XCTAssertEqual(context.store.readState(for: context.scope), .absent, "Proven unsent first attempt can be removed")
+        XCTAssertEqual(context.store.pending(for: context.scope), pending, "Cancellation remains conservatively ambiguous; exact unreported bytes survive")
         XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
         XCTAssertTrue(context.wireframe.presentedSheets.isEmpty)
     }

@@ -1363,6 +1363,8 @@ final class SolanaTransferService: TransferServiceProtocol {
         try await rpcClient.verifyCluster(rpcURL: rpcURL)
         try SolanaSendAuthorization.requireCurrent()
         try requireClear(broadcaster.retainedTransferState(scope: scope))
+        // The durable read can wait on storage; selection may change during that wait.
+        try SolanaSendAuthorization.requireCurrent()
         guard let mnemonic = try mnemonicProvider.mnemonic(for: wallet, chain: chain) else {
             throw TransferServiceError.transferFailed(reason: "Solana mnemonic root material is unavailable")
         }
