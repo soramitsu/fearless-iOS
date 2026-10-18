@@ -1466,7 +1466,7 @@ extension SendDependencyErrorSurfacingTests {
         let store = SolanaPendingBroadcastStore(userDefaults: UserDefaults(suiteName: "send-owner-\(UUID().uuidString)")!, logger: nil)
         let client = try SolanaRpcClient(transport: transport)
         let service = try SolanaTransferService(wallet: wallet, chain: Self.solanaChain,
-            rpcClient: client, mnemonicProvider: keys, pendingStore: retainedRead.map { HeldSolanaPipelineStore(store: store, hold: $0) } ?? store,
+            rpcClient: client, mnemonicProvider: keys, pendingStore: retainedRead.map { HeldSolanaPipelineStore(store: store, hold: $0) as SolanaPendingBroadcastStoring } ?? store,
             confirmationPolicy: .init(timeout: 0, pollInterval: 0), providerRPCURL: nil)
         let transfer = Transfer(chainAsset: chainAsset, amount: 1_000_000,
             receiver: "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk", tip: nil, appId: nil)
