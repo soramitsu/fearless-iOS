@@ -1097,7 +1097,7 @@ private final class SendRouterSpy: SendRouterInput {
         formWarningForwarder?(viewModel, view)
     }
 
-    private(set) var confirmations: [(wallet: MetaAccountModel, asset: ChainAsset, call: SendConfirmTransferCall)] = []
+    private(set) var confirmations: [(wallet: MetaAccountModel, asset: ChainAsset, call: SendConfirmTransferCall, selection: SelectedWalletAuthority.Lease?)] = []
     private(set) var networkPickers = 0
     private(set) var presentedSheets: [SheetAlertPresentableViewModel] = []
     private(set) var receiveChainAssets: [ChainAsset] = []
@@ -1132,8 +1132,8 @@ private final class SendRouterSpy: SendRouterInput {
         call: SendConfirmTransferCall,
         scamInfo _: ScamInfo?,
         feeViewModel _: BalanceViewModelProtocol?,
-        selection _: SelectedWalletAuthority.Lease?
-    ) { confirmations.append((wallet, chainAsset, call)) }
+        selection: SelectedWalletAuthority.Lease?
+    ) { confirmations.append((wallet, chainAsset, call, selection)) }
 
     func presentScan(from _: ControllerBackedProtocol?, moduleOutput _: ScanQRModuleOutput) {}
 
@@ -1467,7 +1467,7 @@ extension SendDependencyErrorSurfacingTests {
     }
 
     @MainActor
-    private func makeSolanaPipeline(hold: SolanaPipelineTransport.Hold, selectedWallet: MetaAccountModel? = nil, selectionSettings: SelectedWalletSettings? = nil, retainedRead: SolanaPipelineReadHold? = nil) throws -> SolanaPipelineContext {
+    private func makeSolanaPipeline(hold: SolanaPipelineTransport.Hold, selectedWallet: MetaAccountModel? = nil, selectionSettings: SelectedWalletSettings? = nil, retainedRead: SolanaPipelineReadHold? = nil, originatingSelection: SelectedWalletAuthority.Lease? = nil) throws -> SolanaPipelineContext {
         let chainAsset = ChainAsset(chain: Self.solanaChain, asset: Self.solAsset)
         let account = try SolanaKeyDerivation.deriveAccount(mnemonic: SolanaPipelineKeys.phrase)
         let chainAccount = ChainAccountModel(chainId: Self.solanaChain.chainId, accountId: account.publicKey,
@@ -1497,7 +1497,7 @@ extension SendDependencyErrorSurfacingTests {
                     await transport.gate.wait()
                 }
                 return service
-            }, selectedWalletSettings: settings)
+            }, selectedWalletSettings: settings, selection: originatingSelection)
         let wireframe = WalletSendConfirmWireframeSpy()
         let view = WalletSendConfirmViewStub()
         let presenter = WalletSendConfirmPresenter(interactor: interactor, wireframe: wireframe,
@@ -2879,5 +2879,109 @@ extension SendDependencyErrorSurfacingTests {
         let deadline = Date().addingTimeInterval(5)
         while !condition(), Date() < deadline { try await Task.sleep(nanoseconds: 20_000_000) }
         XCTAssertTrue(condition(), "Native form transition did not finish within five seconds")
+    }
+}
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaFormNativeCustomCoverReturnCannotReviveUntouchedWarning() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let native = try makeNativeSolanaForm(selection: selection)
+        defer { native.window.isHidden = true; native.window.rootViewController = nil }
+        let proceed = try retainedFormProceed(native.context)
+        let cover = UIViewController()
+        cover.modalPresentationStyle = .custom
+        await withCheckedContinuation { continuation in
+            native.controller.present(cover, animated: false) { continuation.resume() }
+        }
+        XCTAssertTrue(native.controller.presentedViewController === cover)
+        XCTAssertNotNil(cover.view.window)
+        await withCheckedContinuation { continuation in cover.dismiss(animated: false) { continuation.resume() } }
+        XCTAssertNil(native.controller.presentedViewController)
+        // No old callback or fresh action ran while covered: presentation itself must revoke it.
+        proceed()
+        let obsoleteRoutes = native.context.router.confirmations.count
+        native.context.interactor.validationOverride = .valid(Self.formRecipient)
+        native.context.presenter.didTapContinueButton()
+        XCTAssertEqual(native.context.router.confirmations.count, obsoleteRoutes + 1)
+        XCTAssertEqual(obsoleteRoutes, 0)
+    }
+
+    @MainActor
+    func testSolanaFormConfirmationCarriesOriginalSelectionLease() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        context.presenter.didTapContinueButton()
+        XCTAssertEqual(context.router.confirmations.count, 1)
+        let lease = try XCTUnwrap(context.router.confirmations.first?.selection)
+        XCTAssertTrue(lease.isCurrent)
+        try await saveSolanaSelection(selection.other, settings: selection.settings)
+        try await saveSolanaSelection(selection.original, settings: selection.settings)
+        XCTAssertFalse(lease.isCurrent, "Returning to the same wallet must not renew the originating form lease")
+    }
+
+    @MainActor
+    func testSolanaFormConfirmationFactoryRejectsOriginatingLeaseAfterAtoBtoA() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        context.presenter.didTapContinueButton()
+        let route = try XCTUnwrap(context.router.confirmations.first)
+        let lease = try XCTUnwrap(route.selection)
+        try await saveSolanaSelection(selection.other, settings: selection.settings)
+        try await saveSolanaSelection(selection.original, settings: selection.settings)
+        XCTAssertFalse(lease.isCurrent)
+        let view = WalletSendConfirmViewFactory.createView(wallet: route.wallet, chainAsset: route.asset,
+            call: route.call, scamInfo: nil, feeViewModel: nil, selection: lease)
+        XCTAssertNil(view)
+    }
+
+    @MainActor
+    func testSolanaFormConfirmationFactoryAcceptsCurrentOriginatingLease() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        context.presenter.didTapContinueButton()
+        let route = try XCTUnwrap(context.router.confirmations.first)
+        let lease = try XCTUnwrap(route.selection)
+        XCTAssertTrue(lease.isCurrent)
+        // Construct only: loading the production view would start public balance subscriptions.
+        let view = WalletSendConfirmViewFactory.createView(wallet: route.wallet, chainAsset: route.asset,
+            call: route.call, scamInfo: nil, feeViewModel: nil, selection: lease)
+        XCTAssertNotNil(view)
+        XCTAssertNil(view?.controller.viewIfLoaded)
+    }
+
+    @MainActor
+    func testSolanaFormOriginatingLeaseRejectsFreshPipelineAfterAtoBtoA() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let form = makeSolanaForm(selection: selection)
+        form.presenter.didTapContinueButton()
+        let lease = try XCTUnwrap(form.router.confirmations.first?.selection)
+        try await saveSolanaSelection(selection.other, settings: selection.settings)
+        try await saveSolanaSelection(selection.original, settings: selection.settings)
+        let pipeline = try makeSolanaPipeline(hold: .none, selectedWallet: selection.original,
+            selectionSettings: selection.settings, originatingSelection: lease)
+        pipeline.interactor.submitExtrinsic()
+        XCTAssertNil(pipeline.interactor.transferTask)
+        XCTAssertEqual(pipeline.keys.reads, 0)
+        XCTAssertTrue(pipeline.transport.sent.isEmpty)
+        XCTAssertNil(pipeline.store.pending(for: pipeline.scope))
+        XCTAssertTrue(pipeline.wireframe.completedHashes.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaFormCurrentOriginatingLeaseAllowsIsolatedPipeline() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let form = makeSolanaForm(selection: selection)
+        form.presenter.didTapContinueButton()
+        let lease = try XCTUnwrap(form.router.confirmations.first?.selection)
+        let pipeline = try makeSolanaPipeline(hold: .none, selectedWallet: selection.original,
+            selectionSettings: selection.settings, originatingSelection: lease)
+        pipeline.interactor.submitExtrinsic()
+        try await XCTUnwrap(pipeline.interactor.transferTask).value
+        let record = try XCTUnwrap(pipeline.store.pending(for: pipeline.scope))
+        XCTAssertEqual(pipeline.keys.reads, 1)
+        XCTAssertEqual(pipeline.transport.sent, [record.transactionBase64])
+        XCTAssertTrue(record.reportedAsSent)
+        XCTAssertEqual(pipeline.wireframe.completedHashes, [record.signature])
     }
 }
