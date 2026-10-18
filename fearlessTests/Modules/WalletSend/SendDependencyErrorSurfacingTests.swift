@@ -3571,18 +3571,21 @@ extension SendDependencyErrorSurfacingTests {
     }
 
     @MainActor
-    func testSolanaNativeRecipientKeyboardDeleteDisablesContinueAndCannotConfirm() async throws {
+    func testSolanaNativeRecipientDisplayRejectsKeyboardEditingAndKeepsCurrentRecipient() async throws {
         let native = try await makeNativeRecipientInput()
         defer { closeNativeAmountInput(native) }
         let field = native.controller.rootView.searchView.textField
         XCTAssertTrue(field.becomeFirstResponder())
+        // This display redirects editing to contacts/paste; didBeginEditing resigns immediately.
+        XCTAssertFalse(field.isFirstResponder)
         let end = field.endOfDocument
         field.selectedTextRange = field.textRange(from: end, to: end)
         field.deleteBackward()
-        XCTAssertTrue(field.text?.isEmpty != false)
-        XCTAssertFalse(native.controller.rootView.actionButton.isEnabled)
+        XCTAssertEqual(field.text, Self.formRecipient)
+        XCTAssertTrue(native.controller.rootView.actionButton.isEnabled)
         native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
-        XCTAssertTrue(native.context.router.confirmations.isEmpty)
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.receiverAddress, Self.formRecipient)
     }
 
     @MainActor
