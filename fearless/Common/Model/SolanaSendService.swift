@@ -65,6 +65,7 @@ final class SolanaSendService {
         }
 
         try await rpcClient.verifyCluster(rpcURL: request.rpcURL)
+        try SolanaSendAuthorization.requireCurrent()
         let signed = try SolanaTransactionSigner.signSerializedTransaction(
             mnemonic: request.mnemonic,
             transactionBase64: unsigned.transactionBase64,
@@ -206,6 +207,7 @@ final class SolanaSendService {
         }
 
         try await rpcClient.verifyCluster(rpcURL: request.rpcURL)
+        try SolanaSendAuthorization.requireCurrent()
         let signed = try SolanaTransactionSigner.signSerializedTransaction(
             mnemonic: request.mnemonic,
             transactionBase64: unsigned.transactionBase64,
@@ -797,6 +799,7 @@ final class SolanaTransactionBroadcaster {
             throw SolanaPendingBroadcastStoreError.invalidRecord
         }
         let snapshot: SolanaPendingBroadcastSnapshot
+        try SolanaSendAuthorization.requireCurrent()
         do { snapshot = try store.admit(record, for: scope) } catch SolanaPendingBroadcastStoreError.unreadableRecord {
             return .recoveryRecordUnreadable
         }

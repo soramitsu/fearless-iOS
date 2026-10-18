@@ -46,7 +46,8 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
         dependencyContainer: SendDepencyContainer,
         wallet: MetaAccountModel,
         accountInfoRemoteService: AccountInfoRemoteService,
-        prepareTransferService: ((ChainAsset) async throws -> TransferServiceProtocol)? = nil
+        prepareTransferService: ((ChainAsset) async throws -> TransferServiceProtocol)? = nil,
+        selectedWalletSettings: SelectedWalletSettings = .shared
     ) {
         self.selectedMetaAccount = selectedMetaAccount
         self.chainAsset = chainAsset
@@ -59,7 +60,10 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
             try await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService
         }
         self.prepareTransferService = prepare
-        solanaAttempt = SolanaSendAttempt(asset: chainAsset, call: call, prepare: prepare)
+        solanaAttempt = SolanaSendAttempt(
+            asset: chainAsset, call: call,
+            selection: selectedWalletSettings.sendAuthority.capture(for: wallet), prepare: prepare
+        )
     }
 
     private func subscribeToAccountInfo() {
@@ -373,6 +377,8 @@ extension WalletSendConfirmInteractor: TonTransferFeePresentationListener {
 }
 
 extension WalletSendConfirmInteractor: WalletSendConfirmAttemptManaging {
+    var isSendSelectionCurrent: Bool { !ownsSolanaTransfer || solanaAttempt.isSelectionCurrent }
+
     func cancelSendAttempt() {
         guard ownsSolanaTransfer else { return }
         solanaAttempt.cancel()

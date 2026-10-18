@@ -1,0 +1,89 @@
+{
+  "status": "Accepted within settings-owned Solana confirmation selection authority scope; overall production readiness remains open",
+  "sourceCommit": "27d90a24a01af000e7166326c842e5ce9fe9515f",
+  "candidateSha256": "2735342fb75156cb6f9b16d6ae68dc67769a347d0d89693088d6c262b991cbb0",
+  "mechanicalVerification": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-selection-authority-root-verification-v1.json",
+    "sha256": "9ce1b40b7f0fb52ea429a08d86d59c44ad7e5453d7772ce9ddd64224be72c303"
+  },
+  "manualSourceReview": [
+    "Re-read all13 non-document diffs: settings publication/rollback, normalized complete wallet identity and UUID lease, actual interactor authority, TaskLocal propagation, post-durable-read key boundary, signer/admission/final transport checks and selection-owned completion/receipts.",
+    "Publication occurs under visible-value mutex. Authority lock protects only revision/identity; no filesystem/RPC/key/sign work or external callback runs under that lock. Each boundary check admits its following synchronous effect; already-admitted output cannot be undone.",
+    "Exact settings instance is explicitly injected in baseline adaptation. Seven genuine failures now pass. The one overstrong new retention expectation was corrected to exact unreported pending-byte preservation and is not counted as a product fix.",
+    "Declaration extraction and project membership preserve behavior/access. Earlier independent source reviews are rebound byte-exact."
+  ],
+  "verified": {
+    "source": 4672,
+    "dependencies": 77,
+    "evidence": 32303,
+    "changedFiles": 13,
+    "reader": 950,
+    "regressionAndPrivatePasses": 964,
+    "skips": 0,
+    "captures": 192,
+    "scopedLintIssues": 55,
+    "inheritedScopedLintErrors": 9,
+    "noNewPathRuleSeverityMultiplicity": true
+  },
+  "visualSamples": [
+    {
+      "run": "final-27-v2",
+      "test": "SendDependencyErrorSurfacingTests/testSolanaUnboundRecoveryActualSheetAllLocalesNormalAndAX5Controls()",
+      "name": "cluster-unbound-en-UICTContentSizeCategoryL-control_0_152C442C-7386-4CC0-80EB-F2B2D495DC18.png",
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-selection-authority-v1/final-27-v2/attachments/B9FBCD71-3BB5-483C-B2C6-8ABC70626DF8.png",
+      "sha256": "8c72c872333470e3f8fdc2ad404eb782d1b6954eabc88b8da21ac829fe7a57ec",
+      "bytes": 229335
+    },
+    {
+      "run": "final-26-v1",
+      "test": "SendDependencyErrorSurfacingTests/testSolanaUnboundRecoveryActualSheetAllLocalesNormalAndAX5Controls()",
+      "name": "cluster-unbound-ru-UICTContentSizeCategoryAccessibilityXXXL-control_0_38608CEE-C8F4-4835-B262-D9180B555898.png",
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-selection-authority-v1/final-26-v1/attachments/9832EE8F-CCB1-4052-BE0F-059F41812B7F.png",
+      "sha256": "6fb063f16a4e211ecdd0431f226638f4cc5dd1a0d10fd49d1cd5859fb9e282c7",
+      "bytes": 168665
+    },
+    {
+      "run": "final-18-v1",
+      "test": "SendDependencyErrorSurfacingTests/testSolanaUnboundRecoveryActualSheetAllLocalesNormalAndAX5Controls()",
+      "name": "cluster-unbound-ja-UICTContentSizeCategoryAccessibilityXXXL-control_0_23C240EF-9F8E-4D33-898A-C3B46BAF5153.png",
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-selection-authority-v1/final-18-v1/attachments/17C2ED0C-1269-4CC1-9D71-71FC8C49CC46.png",
+      "sha256": "8bf1d571c4fe65590ebc996fce2bbdffda54b8e93da33e7145a2d323c2b2bc52",
+      "bytes": 131592
+    }
+  ],
+  "visualObservations": [
+    "English27 normal has full warning and Copy ID; Close partly below viewport.",
+    "Russian26.5 AX5 scrolled capture has both complete controls, with existing midword wrapping.",
+    "Japanese18.1 AX5 scrolled capture has both controls; body partly scrolled away.",
+    "Unchanged recovery fixtures are not all-screen design or actual wallet-picker selection qualification."
+  ],
+  "privateConfiguration": {
+    "ticksPerSlot": 8,
+    "binding": "127.0.0.1",
+    "validatorSha256": "aa8e061264e868f3ff7298697184c39ace3420b84693105c5b991e66f86bee86",
+    "testHarnessSha256": "d456d53ea9554f871b5a21ef2d7138fc96066dcef73103eeddf9d5d0950606f3",
+    "harnessExactPriorAcceptedCandidate": true,
+    "unchangedPrivateTestSources": true,
+    "result": "10 actual local-validator methods passed on same950-file reader; no public output"
+  },
+  "reviewerDiagnostic": "An initial ad-hoc extra harness assertion used a remembered hash for a different wrapper and stopped before mutations. Actual test-local-chain-sends.sh hash d456d53e\u2026 exactly matches prior accepted candidate and current candidate. No runtime failure or evidence change.",
+  "clipboardDisposition": "Original paste-prompt run110pass/one operator cancellation is excluded. Each final owned-simulator desktop bridge isolation/restoration verified; global settings and native clipboard policy unchanged.",
+  "limits": [
+    "No public transaction, physical-device/store or chain finality/dispatch claim.",
+    "Authority capture starts at confirmation-interactor construction. Upstream send-form ABA before construction, authoritative registry changes, destination/form/amount sessions and other service consumers remain separate.",
+    "Each boundary check admits its following synchronous effect; it does not hold locks across effects or undo already-admitted output. Full cross-thread atomicity between check and physical operation is not claimed.",
+    "Actual isolated Settings/CoreData registration/acknowledgement and held EventCenter delivery are exercised; no physical/native wallet-picker switch in this slice.",
+    "Baseline supplied settings.value only. Correction explicitly injects that same isolated settings authority into the actual interactor; this adaptation is disclosed and assertions preserved.",
+    "Private10 uses only local chains and supported8-ticks-per-slot validator wrapper; no public output. Physical power loss and process-kill qualification are prior accepted evidence, not newly counted.",
+    "Three normal/AX5 recovery matrices are unchanged regression captures with prior control reachability limits; no new screen-wide design acceptance.",
+    "Scoped lint remains55 inherited issues including9errors; no blanket lint pass.",
+    "Desktop clipboard bridge is isolated only within each owned simulator and restored; native clipboard daemon/permission policy and host global settings unchanged."
+  ],
+  "retainedDiagnostics": [
+    "Initial candidate/held-read build formatting failures execute0 tests; overbroad homebrew formatter commit reverted before any build.",
+    "Held-read baseline18 has16pass,1 genuine key-boundary failure and1 overstrong new retention expectation. Only that expectation explicitly corrected to exact pending/unreported preservation, never counted as product failure fixed.",
+    "Passing intermediate-reader-v1 with18focused at efbe is superseded by behavior-preserving declaration extraction. Final-build-v2 interrupted during preparation,0tests; final-build-v3 alone supplies final-reader-v1.",
+    "Final27-v1 blocked at actual OS paste from dtpasteboardd prompt; raw111=110pass+1operator-cancelled, excluded. Sample/screenshot retained. Unchanged UI method passed in separate diagnostic after per-device desktop bridge isolation; final27-v2 alone counted."
+  ],
+  "mismatches": []
+}

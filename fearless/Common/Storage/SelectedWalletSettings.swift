@@ -1,28 +1,6 @@
 import Foundation
 import RobinHood
 
-enum SelectedWalletStoreState: Equatable {
-    case unresolved
-    case empty
-    case ready
-    case unsupportedOnly
-    case unavailable
-}
-
-enum SelectedWalletSettingsError: LocalizedError {
-    case duplicateWalletIdentifier
-    case unsupportedWalletIdentifierConflict
-
-    var errorDescription: String? {
-        switch self {
-        case .duplicateWalletIdentifier:
-            return "The wallet store contains duplicate identifiers"
-        case .unsupportedWalletIdentifierConflict:
-            return "A supported wallet conflicts with an unsupported stored wallet"
-        }
-    }
-}
-
 final class SelectedWalletSettings: PersistentValueSettings<MetaAccountModel> {
     private typealias SetupOutcome = (
         selectedWallet: MetaAccountModel?,
@@ -35,6 +13,7 @@ final class SelectedWalletSettings: PersistentValueSettings<MetaAccountModel> {
         operationQueue: OperationManagerFacade.persistentQueue
     )
 
+    let sendAuthority = SelectedWalletAuthority()
     let operationQueue: OperationQueue
     private let storeStateLock = NSLock()
     private var internalStoreState = SelectedWalletStoreState.unresolved
@@ -64,6 +43,10 @@ final class SelectedWalletSettings: PersistentValueSettings<MetaAccountModel> {
         self.setupCommitHook = setupCommitHook
 
         super.init(storageFacade: storageFacade)
+    }
+
+    override func willPublishValue(_ value: MetaAccountModel?) {
+        sendAuthority.publish(value)
     }
 
     override func prepareForSaveInvocation() {

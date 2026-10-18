@@ -1345,6 +1345,7 @@ final class SolanaTransferService: TransferServiceProtocol {
     }
 
     func submit(transfer: Transfer) async throws -> String {
+        try SolanaSendAuthorization.requireCurrent()
         // A remote veto that arrived after the fee was quoted must stop the transfer before
         // any key access, signing or broadcast.
         try sendGate.requireTransfer(on: .solana)
@@ -1360,8 +1361,10 @@ final class SolanaTransferService: TransferServiceProtocol {
         try await requireNoTransferInFlight(scope: scope, attempt: attempt)
 
         try await rpcClient.verifyCluster(rpcURL: rpcURL)
-        try Task.checkCancellation()
+        try SolanaSendAuthorization.requireCurrent()
         try requireClear(broadcaster.retainedTransferState(scope: scope))
+        // The durable read can wait on storage; selection may change during that wait.
+        try SolanaSendAuthorization.requireCurrent()
         guard let mnemonic = try mnemonicProvider.mnemonic(for: wallet, chain: chain) else {
             throw TransferServiceError.transferFailed(reason: "Solana mnemonic root material is unavailable")
         }
@@ -1403,6 +1406,7 @@ final class SolanaTransferService: TransferServiceProtocol {
     /// Re-sends the stored bytes of the unresolved transfer `hash`: the same signature, so it
     /// can land at most once.
     func retryUnresolvedTransfer(hash: String) async throws -> String {
+        try SolanaSendAuthorization.requireCurrent()
         try sendGate.requireTransfer(on: .solana)
         let scope = pendingScope
         guard let attempt = SolanaSubmissionRegistry.shared.begin(scope) else {

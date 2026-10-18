@@ -84,5 +84,6 @@ protocol WalletSendConfirmScopeManaging: AnyObject {
 }
 
 protocol WalletSendConfirmAttemptManaging: AnyObject {
+    var isSendSelectionCurrent: Bool { get }
     func cancelSendAttempt()
 }

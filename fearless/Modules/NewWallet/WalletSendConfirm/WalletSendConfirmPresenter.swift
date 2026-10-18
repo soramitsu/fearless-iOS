@@ -87,7 +87,16 @@ final class WalletSendConfirmPresenter {
     private var isPresentingSendUnavailable = false
     private var isAwaitingBitcoinRequote = false
     private var bitcoinFeeRateSatPerVbyte: Double?
-    private var solanaReviewActive = true
+    private var solanaScreenActive = true
+    private var solanaReviewActive: Bool {
+        get {
+            solanaScreenActive &&
+                ((interactor as? WalletSendConfirmAttemptManaging)?.isSendSelectionCurrent ?? true)
+        }
+
+        set { solanaScreenActive = newValue }
+    }
+
     private var solanaReceiptsAllowed = true
     private var solanaAttemptInProgress = false
     private var solanaSuccessDelivered = false
