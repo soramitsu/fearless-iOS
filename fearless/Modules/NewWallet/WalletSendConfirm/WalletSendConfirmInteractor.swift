@@ -20,6 +20,8 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
     private let accountInfoRemoteService: AccountInfoRemoteService
     let dependencyContainer: SendDepencyContainer
     private var balanceProvider: AnyDataProvider<DecodedAccountInfo>?
+    private let prepareTransferService: (ChainAsset) async throws -> TransferServiceProtocol
+    private(set) var transferTask: Task<Void, Never>?
 
     init(
         selectedMetaAccount: MetaAccountModel,
@@ -28,7 +30,8 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
         accountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapterProtocol,
         dependencyContainer: SendDepencyContainer,
         wallet: MetaAccountModel,
-        accountInfoRemoteService: AccountInfoRemoteService
+        accountInfoRemoteService: AccountInfoRemoteService,
+        prepareTransferService: ((ChainAsset) async throws -> TransferServiceProtocol)? = nil
     ) {
         self.selectedMetaAccount = selectedMetaAccount
         self.chainAsset = chainAsset
@@ -37,6 +40,9 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
         self.dependencyContainer = dependencyContainer
         self.wallet = wallet
         self.accountInfoRemoteService = accountInfoRemoteService
+        self.prepareTransferService = prepareTransferService ?? { chainAsset in
+            try await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService
+        }
     }
 
     private func subscribeToAccountInfo() {
@@ -90,9 +96,9 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
     }
 
     func submitExtrinsic() {
-        Task {
+        transferTask = Task {
             do {
-                let transferService = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService
+                let transferService = try await prepareTransferService(chainAsset)
 
                 let txHash: String
                 switch call {
@@ -266,9 +272,9 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
     }
 
     func retryUnresolvedTransfer(hash: String) {
-        Task {
+        transferTask = Task {
             do {
-                let transferService = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService
+                let transferService = try await prepareTransferService(chainAsset)
                 let txHash = try await transferService.retryUnresolvedTransfer(hash: hash)
 
                 await MainActor.run {
