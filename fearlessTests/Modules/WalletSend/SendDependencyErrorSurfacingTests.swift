@@ -1067,8 +1067,9 @@ private final class SendInteractorStub: SendInteractorInput {
     func estimateFee(for amount: BigUInt, tip _: BigUInt?, for _: String?, chainAsset _: ChainAsset) { estimatedAmounts.append(amount) }
 
     var validationOverride: AddressValidationResult?
+    var validationForInput: ((String?) -> AddressValidationResult)?
     func validate(address: String?, for _: ChainModel) -> AddressValidationResult {
-        validationOverride ?? .invalid(address)
+        validationForInput?(address) ?? validationOverride ?? .invalid(address)
     }
 
     func fetchScamInfo(for _: String, chain _: ChainModel) {}
@@ -3540,5 +3541,134 @@ extension SendDependencyErrorSurfacingTests {
         native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
         XCTAssertEqual(native.context.router.confirmations.count, 1)
         XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(30_000_000))
+    }
+}
+
+// Actual native recipient controls with an input-sensitive lower validator for two public fixtures.
+// Queued contact/clear ordering is deliberately controlled; no physical event-timing claim.
+extension SendDependencyErrorSurfacingTests {
+    private static let otherFormRecipient = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
+
+    @MainActor
+    func testSolanaNativeRecipientCurrentContinueMatchesRenderedRecipient() async throws {
+        let native = try await makeNativeRecipientInput()
+        defer { closeNativeAmountInput(native) }
+        XCTAssertEqual(native.controller.rootView.searchView.textField.text, Self.formRecipient)
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.receiverAddress, Self.formRecipient)
+    }
+
+    @MainActor
+    func testSolanaNativeRecipientClearDisablesContinueAndCannotConfirm() async throws {
+        let native = try await makeNativeRecipientInput()
+        defer { closeNativeAmountInput(native) }
+        try nativeRecipientButton("clean", in: native.controller.rootView.searchView).sendActions(for: .touchUpInside)
+        XCTAssertTrue(native.controller.rootView.searchView.textField.text?.isEmpty != false)
+        XCTAssertFalse(native.controller.rootView.actionButton.isEnabled)
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertTrue(native.context.router.confirmations.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaNativeRecipientSettledContactShowsAndConfirmsSameAddress() async throws {
+        let native = try await makeNativeRecipientInput()
+        defer { closeNativeAmountInput(native) }
+        native.context.presenter.didSelect(address: Self.otherFormRecipient)
+        await drainNativeAmountQueue()
+        XCTAssertEqual(native.controller.rootView.searchView.textField.text, Self.otherFormRecipient)
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.receiverAddress, Self.otherFormRecipient)
+    }
+
+    @MainActor
+    func testSolanaNativeRecipientQueuedContactCannotRestoreClearedField() async throws {
+        let native = try await makeNativeRecipientInput()
+        defer { closeNativeAmountInput(native) }
+        let clear = try nativeRecipientButton("clean", in: native.controller.rootView.searchView)
+        XCTAssertFalse(clear.isHidden)
+        native.context.presenter.didSelect(address: Self.otherFormRecipient)
+        clear.sendActions(for: .touchUpInside)
+        XCTAssertTrue(native.controller.rootView.searchView.textField.text?.isEmpty != false)
+        await drainNativeAmountQueue()
+        XCTAssertTrue(native.controller.rootView.searchView.textField.text?.isEmpty != false)
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertTrue(native.context.router.confirmations.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaNativeRecipientFreshContactAfterClearRemainsUsable() async throws {
+        let native = try await makeNativeRecipientInput()
+        defer { closeNativeAmountInput(native) }
+        try nativeRecipientButton("clean", in: native.controller.rootView.searchView).sendActions(for: .touchUpInside)
+        await drainNativeAmountQueue()
+        native.context.presenter.didSelect(address: Self.otherFormRecipient)
+        await drainNativeAmountQueue()
+        XCTAssertEqual(native.controller.rootView.searchView.textField.text, Self.otherFormRecipient)
+        XCTAssertTrue(native.controller.rootView.actionButton.isEnabled)
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.receiverAddress, Self.otherFormRecipient)
+    }
+
+    @MainActor
+    func testSolanaNativeRecipientLaterContactWinsQueuedReplacement() async throws {
+        let native = try await makeNativeRecipientInput()
+        defer { closeNativeAmountInput(native) }
+        native.context.presenter.didSelect(address: Self.otherFormRecipient)
+        native.context.presenter.didSelect(address: Self.formRecipient)
+        await drainNativeAmountQueue()
+        XCTAssertEqual(native.controller.rootView.searchView.textField.text, Self.formRecipient)
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.receiverAddress, Self.formRecipient)
+    }
+
+    @MainActor
+    func testSolanaNativeRecipientFreshNativePasteAfterClearRemainsUsable() async throws {
+        let previousPasteboard = UIPasteboard.general.items
+        defer { UIPasteboard.general.items = previousPasteboard }
+        let native = try await makeNativeRecipientInput()
+        defer { closeNativeAmountInput(native) }
+        try nativeRecipientButton("clean", in: native.controller.rootView.searchView).sendActions(for: .touchUpInside)
+        await drainNativeAmountQueue()
+        UIPasteboard.general.string = Self.otherFormRecipient
+        let paste = try nativeRecipientButton("pasteTapped", in: native.controller.rootView.searchView)
+        XCTAssertFalse(paste.isHidden)
+        paste.sendActions(for: .touchUpInside)
+        await drainNativeAmountQueue()
+        XCTAssertEqual(native.controller.rootView.searchView.textField.text, Self.otherFormRecipient)
+        XCTAssertTrue(native.controller.rootView.actionButton.isEnabled)
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.receiverAddress, Self.otherFormRecipient)
+    }
+
+    @MainActor
+    private func makeNativeRecipientInput() async throws -> NativeSolanaForm {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        native.context.interactor.validationOverride = nil
+        native.context.interactor.validationForInput = { value in
+            guard let value, [Self.formRecipient, Self.otherFormRecipient].contains(value) else { return .invalid(value) }
+            return .valid(value)
+        }
+        XCTAssertTrue(native.controller.rootView.actionButton.isEnabled)
+        XCTAssertEqual(native.controller.rootView.searchView.textField.text, Self.formRecipient)
+        return native
+    }
+
+    @MainActor
+    private func nativeRecipientButton(_ action: String, in root: UIView) throws -> UIControl {
+        var views = [root]
+        while let view = views.popLast() {
+            if let control = view as? UIControl,
+               control.allTargets.contains(where: { control.actions(forTarget: $0.base, forControlEvent: .touchUpInside)?.contains(action) == true }) {
+                return control
+            }
+            views.append(contentsOf: view.subviews)
+        }
+        throw NSError(domain: "native-recipient-button-not-found", code: 1, userInfo: ["action": action])
     }
 }
