@@ -3,8 +3,9 @@ import Foundation
 /// A signed Solana transaction the wallet handed to the cluster. While it exists the wallet
 /// signs nothing new for this wallet and network: a retry after a lost reply would otherwise
 /// sign a second transaction with a fresh blockhash, and both could land. A Solana transaction
-/// can only land until its blockhash expires (`lastValidBlockHeight`), but an unreadable or
-/// unbound record cannot establish that outcome. It holds the signed transaction (public
+/// using a recent blockhash needs independent expiry evidence from that signed hash and
+/// fresh finalized observations; the stored height alone cannot establish that outcome.
+/// An unreadable or unbound record cannot establish it either. It holds the signed transaction (public
 /// once broadcast) and never key material.
 struct SolanaPendingBroadcast: Codable, Equatable {
     let walletId: String
@@ -73,16 +74,46 @@ enum SolanaPendingBroadcastReadState: Equatable {
     case unreadable
 }
 
+/// The exact bytes read or admitted by one operation. Comparing these bytes preserves
+/// metadata changes and unknown historical fields, even when the signature is unchanged.
+struct SolanaPendingBroadcastSnapshot {
+    let record: SolanaPendingBroadcast
+    fileprivate let bytes: Data
+}
+
 protocol SolanaPendingBroadcastStoring: AnyObject {
     /// Payment admission must distinguish an absent record from preserved unreadable data.
     func readState(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcastReadState
     func pending(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast?
     func save(_ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope) throws
-    /// Removes the record only if it is still the one for `signature`.
+    func snapshot(for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot?
+    func admit(
+        _ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope
+    ) throws -> SolanaPendingBroadcastSnapshot
+    func markReported(
+        _ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope
+    ) throws -> Bool
+    func clear(_ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope) -> Bool
+    /// Synchronous convenience only. Asynchronous owners must clear their exact snapshot.
     func clear(signature: String, for scope: SolanaPendingBroadcastScope)
 }
 
 extension SolanaPendingBroadcastStoring {
+    // Legacy/injected stores cannot silently claim atomic admission or update support.
+    func snapshot(for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot? {
+        guard readState(for: scope) == .absent else { throw SolanaPendingBroadcastStoreError.unreadableRecord }
+        return nil
+    }
+
+    func admit(
+        _: SolanaPendingBroadcast, for _: SolanaPendingBroadcastScope
+    ) throws -> SolanaPendingBroadcastSnapshot {
+        throw SolanaPendingBroadcastStoreError.notPersisted
+    }
+
+    func markReported(_: SolanaPendingBroadcastSnapshot, for _: SolanaPendingBroadcastScope) throws -> Bool { false }
+    func clear(_: SolanaPendingBroadcastSnapshot, for _: SolanaPendingBroadcastScope) -> Bool { false }
+
     func readState(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcastReadState {
         pending(for: scope).map(SolanaPendingBroadcastReadState.pending) ?? .absent
     }
@@ -92,6 +123,8 @@ enum SolanaPendingBroadcastStoreError: Error, Equatable {
     case notPersisted
     case unreadableRecord
     case invalidRecord
+    case existingRecord
+    case submissionInProgress
 }
 
 /// `UserDefaults` keeps the record across restarts, so a transfer interrupted between signing
@@ -123,52 +156,89 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
     }
 
     private func readStateLocked(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcastReadState {
-        // Older versions moved unreadable bytes here and removed the active key. Their
-        // original outcome is still unknown, including when a newer active record exists.
-        let archiveKey = [Self.unreadableKeyPrefix, scope.walletId, scope.chainId].joined(separator: ":")
-        guard userDefaults.object(forKey: archiveKey) == nil else { return .unreadable }
-        let key = Self.key(for: scope)
-        guard let value = userDefaults.object(forKey: key) else { return .absent }
-        guard let data = value as? Data else { return .unreadable }
+        do { return try snapshotLocked(for: scope).map { .pending($0.record) } ?? .absent } catch { return .unreadable }
+    }
+
+    func snapshot(for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot? {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        return try snapshotLocked(for: scope)
+    }
+
+    private func snapshotLocked(for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot? {
+        guard userDefaults.object(forKey: Self.archiveKey(for: scope)) == nil else {
+            throw SolanaPendingBroadcastStoreError.unreadableRecord
+        }
+        guard let value = userDefaults.object(forKey: Self.key(for: scope)) else { return nil }
+        guard let data = value as? Data else { throw SolanaPendingBroadcastStoreError.unreadableRecord }
         do {
             let record = try Self.decoder.decode(SolanaPendingBroadcast.self, from: data)
             _ = try record.validatedTransaction(for: scope)
-            return .pending(record)
+            return SolanaPendingBroadcastSnapshot(record: record, bytes: data)
         } catch {
             logger?.error("Unreadable Solana pending broadcast record was preserved: \(error)")
-            return .unreadable
+            throw SolanaPendingBroadcastStoreError.unreadableRecord
         }
     }
 
+    /// Insert only. An existing valid payment is just as authoritative as unreadable data.
     func save(_ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope) throws {
-        let data = try Self.encoder.encode(record)
+        _ = try admit(record, for: scope)
+    }
 
+    func admit(
+        _ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope
+    ) throws -> SolanaPendingBroadcastSnapshot {
+        let data = try Self.encoder.encode(record)
+        _ = try record.validatedTransaction(for: scope)
         Self.lock.lock()
         defer { Self.lock.unlock() }
-
-        guard readStateLocked(for: scope) != .unreadable else {
-            throw SolanaPendingBroadcastStoreError.unreadableRecord
-        }
-        _ = try record.validatedTransaction(for: scope)
+        guard try snapshotLocked(for: scope) == nil else { throw SolanaPendingBroadcastStoreError.existingRecord }
         let key = Self.key(for: scope)
         userDefaults.set(data, forKey: key)
-        guard userDefaults.data(forKey: key) == data else {
+        guard userDefaults.data(forKey: key) == data else { throw SolanaPendingBroadcastStoreError.notPersisted }
+        return SolanaPendingBroadcastSnapshot(record: record, bytes: data)
+    }
+
+    func markReported(
+        _ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope
+    ) throws -> Bool {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        guard matchesLocked(expected, scope: scope) else { return false }
+        guard var object = try JSONSerialization.jsonObject(with: expected.bytes) as? [String: Any] else {
+            throw SolanaPendingBroadcastStoreError.unreadableRecord
+        }
+        object["reportedAsSent"] = true
+        let data = try JSONSerialization.data(withJSONObject: object, options: .sortedKeys)
+        userDefaults.set(data, forKey: Self.key(for: scope))
+        guard userDefaults.data(forKey: Self.key(for: scope)) == data else {
             throw SolanaPendingBroadcastStoreError.notPersisted
         }
+        return true
+    }
+
+    func clear(_ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope) -> Bool {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
+        guard matchesLocked(expected, scope: scope) else { return false }
+        userDefaults.removeObject(forKey: Self.key(for: scope))
+        return userDefaults.object(forKey: Self.key(for: scope)) == nil
+    }
+
+    private func matchesLocked(_ expected: SolanaPendingBroadcastSnapshot, scope: SolanaPendingBroadcastScope) -> Bool {
+        SolanaPendingBroadcastScope(walletId: expected.record.walletId, chainId: expected.record.chainId) == scope &&
+            userDefaults.object(forKey: Self.archiveKey(for: scope)) == nil &&
+            userDefaults.data(forKey: Self.key(for: scope)) == expected.bytes
     }
 
     func clear(signature: String, for scope: SolanaPendingBroadcastScope) {
-        Self.lock.lock()
-        defer { Self.lock.unlock() }
+        guard let expected = try? snapshot(for: scope), expected.record.signature == signature else { return }
+        _ = clear(expected, for: scope)
+    }
 
-        let key = Self.key(for: scope)
-        guard
-            case let .pending(record) = readStateLocked(for: scope),
-            record.signature == signature
-        else {
-            return
-        }
-        userDefaults.removeObject(forKey: key)
+    private static func archiveKey(for scope: SolanaPendingBroadcastScope) -> String {
+        [unreadableKeyPrefix, scope.walletId, scope.chainId].joined(separator: ":")
     }
 
     static func key(for scope: SolanaPendingBroadcastScope) -> String {
@@ -187,4 +257,40 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
         decoder.dateDecodingStrategy = .millisecondsSince1970
         return decoder
     }()
+}
+
+/// One transferable attempt per wallet/network. The monitor is never held over RPC awaits.
+/// The exact token prevents an obsolete completion from releasing a newer attempt.
+final class SolanaSubmissionRegistry {
+    static let shared = SolanaSubmissionRegistry()
+
+    final class Attempt {
+        fileprivate let scope: SolanaPendingBroadcastScope
+        fileprivate init(scope: SolanaPendingBroadcastScope) { self.scope = scope }
+    }
+
+    private let lock = NSLock()
+    private var active: [SolanaPendingBroadcastScope: Attempt] = [:]
+
+    func begin(_ scope: SolanaPendingBroadcastScope) -> Attempt? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard active[scope] == nil else { return nil }
+        let attempt = Attempt(scope: scope)
+        active[scope] = attempt
+        return attempt
+    }
+
+    func owns(_ attempt: Attempt, scope: SolanaPendingBroadcastScope) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return attempt.scope == scope && active[scope] === attempt
+    }
+
+    func end(_ attempt: Attempt) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard active[attempt.scope] === attempt else { return }
+        active.removeValue(forKey: attempt.scope)
+    }
 }

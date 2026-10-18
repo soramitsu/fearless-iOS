@@ -1351,16 +1351,17 @@ final class SolanaTransferService: TransferServiceProtocol {
         let context = try resolveContext(failure: TransferServiceError.transferFailed(reason:))
 
         let scope = pendingScope
-        guard SolanaSubmissionRegistry.shared.begin(scope) else {
+        guard let attempt = SolanaSubmissionRegistry.shared.begin(scope) else {
             throw TransferServiceError.transferFailed(reason: "Another Solana transfer from this wallet is still being sent")
         }
-        defer { SolanaSubmissionRegistry.shared.end(scope) }
+        defer { SolanaSubmissionRegistry.shared.end(attempt) }
 
         // Double-pay guard: while an earlier transfer could still land, nothing new is signed.
-        try await requireNoTransferInFlight(scope: scope)
+        try await requireNoTransferInFlight(scope: scope, attempt: attempt)
 
         try await rpcClient.verifyCluster(rpcURL: rpcURL)
         try Task.checkCancellation()
+        try requireClear(broadcaster.retainedTransferState(scope: scope))
         guard let mnemonic = try mnemonicProvider.mnemonic(for: wallet, chain: chain) else {
             throw TransferServiceError.transferFailed(reason: "Solana mnemonic root material is unavailable")
         }
@@ -1393,7 +1394,8 @@ final class SolanaTransferService: TransferServiceProtocol {
             blockhashContextSlot: prepared.blockhashContextSlot,
             scope: scope,
             options: Self.broadcastOptions,
-            rpcURL: rpcURL
+            rpcURL: rpcURL,
+            attempt: attempt
         )
         return try Self.signature(from: outcome)
     }
@@ -1403,27 +1405,38 @@ final class SolanaTransferService: TransferServiceProtocol {
     func retryUnresolvedTransfer(hash: String) async throws -> String {
         try sendGate.requireTransfer(on: .solana)
         let scope = pendingScope
-        guard SolanaSubmissionRegistry.shared.begin(scope) else {
+        guard let attempt = SolanaSubmissionRegistry.shared.begin(scope) else {
             throw TransferServiceError.transferFailed(reason: "Another Solana transfer from this wallet is still being sent")
         }
-        defer { SolanaSubmissionRegistry.shared.end(scope) }
+        defer { SolanaSubmissionRegistry.shared.end(attempt) }
 
         guard let outcome = await broadcaster.retry(
             signature: hash,
             scope: scope,
             options: Self.broadcastOptions,
-            rpcURL: rpcURL
+            rpcURL: rpcURL,
+            attempt: attempt
         ) else {
             throw TransferServiceError.transferFailed(reason: "There is no unresolved Solana transfer to retry")
         }
         return try Self.signature(from: outcome)
     }
 
-    private func requireNoTransferInFlight(scope: SolanaPendingBroadcastScope) async throws {
+    private func requireNoTransferInFlight(
+        scope: SolanaPendingBroadcastScope, attempt: SolanaSubmissionRegistry.Attempt
+    ) async throws {
         if let signature = broadcaster.unavailableSignature(for: scope) {
             throw TransferServiceError.solanaRecoveryUnavailable(signature: signature)
         }
-        switch await broadcaster.priorTransferState(scope: scope, rpcURL: rpcURL) {
+        try requireClear(await broadcaster.priorTransferState(scope: scope, rpcURL: rpcURL, attempt: attempt))
+    }
+
+    private func requireClear(_ state: SolanaPriorTransferState) throws {
+        switch state {
+        case .inProgress:
+            throw TransferServiceError.transferFailed(
+                reason: "Another Solana transfer from this wallet is still being sent"
+            )
         case .clear:
             return
         case .unreadableRecord:
