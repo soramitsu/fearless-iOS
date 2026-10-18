@@ -100,12 +100,12 @@ extension SolanaPendingBroadcastStoring {
         return nil
     }
 
-    func admit(_ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot {
+    func admit(_: SolanaPendingBroadcast, for _: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot {
         throw SolanaPendingBroadcastStoreError.notPersisted
     }
 
-    func markReported(_ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope) throws -> Bool { false }
-    func clear(_ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope) -> Bool { false }
+    func markReported(_: SolanaPendingBroadcastSnapshot, for _: SolanaPendingBroadcastScope) throws -> Bool { false }
+    func clear(_: SolanaPendingBroadcastSnapshot, for _: SolanaPendingBroadcastScope) -> Bool { false }
 
     func readState(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcastReadState {
         pending(for: scope).map(SolanaPendingBroadcastReadState.pending) ?? .absent
