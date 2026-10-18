@@ -1,0 +1,27 @@
+{
+  "status": "Integrated independently accepted Send-all native row geometry with exact whole non-document equality; release gates remain open.",
+  "qualifiedSourceCommit": "e693e5e544f6fc7c6bedeb3f36790870261ef163",
+  "sourceDocumentationCommit": "c9a47e7d78f5a62d432af2742460526303fcbea7",
+  "integrationCommit": "c88d04d42d1d9f77ffa18eeea3f227f3ba576d88",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-all-geometry-candidate-v1.json",
+    "sha256": "e25210f134ad3b8ba62e1ec0ca0895476af7d671ca0ee2045c84ac51b79373f6"
+  },
+  "independentReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-all-geometry-independent-final-review-v1.json",
+    "sha256": "8a030d30d81fa0a7e02cd099710adee21e105d94ccf5029720d32a00e2fe6142"
+  },
+  "integrationPatch": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-all-geometry-integration-v1.patch",
+    "sha256": "95f4b4cd655c7842145319f0c7f0353f6f2c9c03b83e6903acbfaf6f2819bec4"
+  },
+  "changedNonDocumentFiles": 2,
+  "wholeNonDocumentFilesExact": 4521,
+  "wholeNonDocumentGitDiffEmpty": true,
+  "dependencyPinsExact": 77,
+  "evidencePinsExact": 11224,
+  "qualificationExecutions": 594,
+  "cleanupOnlyExecutions": 1,
+  "newBuildClaim": false,
+  "verifiedAt": 1792341617.141563
+}
