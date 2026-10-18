@@ -2195,3 +2195,255 @@ extension SolanaSendServiceTests {
         }
     }
 }
+
+// Actual production store/client/broadcaster/service with local public wire fixtures only.
+extension SolanaSendServiceTests {
+    func testAdmissionStoreRejectsReplacingReadableValidPendingRecord() throws {
+        let f = try admissionFixture()
+        let first = try semanticPublicRecord(scope: f.scope, amount: 1)
+        let second = try semanticPublicRecord(scope: f.scope, amount: 2)
+        try f.store.save(first, for: f.scope)
+        let original = f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope))
+        XCTAssertThrowsError(try f.store.save(second, for: f.scope))
+        XCTAssertEqual(f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope)), original)
+        XCTAssertEqual(f.store.pending(for: f.scope), first)
+    }
+
+    func testAdmissionRecreatedStoreCannotReplaceAnotherInstancePendingRecord() throws {
+        let f = try admissionFixture()
+        let first = try semanticPublicRecord(scope: f.scope, amount: 1)
+        let second = try semanticPublicRecord(scope: f.scope, amount: 2)
+        try f.store.save(first, for: f.scope)
+        let reopened = SolanaPendingBroadcastStore(userDefaults: UserDefaults(suiteName: f.suite)!, logger: nil)
+        XCTAssertEqual(reopened.pending(for: f.scope), first)
+        XCTAssertThrowsError(try reopened.save(second, for: f.scope))
+        XCTAssertEqual(f.store.pending(for: f.scope), first)
+    }
+
+    func testAdmissionDirectBroadcastPreservesExistingValidPaymentWithoutOutput() async throws {
+        let f = try admissionFixture()
+        let first = try semanticPublicRecord(scope: f.scope, amount: 1)
+        try f.store.save(first, for: f.scope)
+        let bytes = f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope))
+        let signed = try admissionSigned(amount: 2)
+        f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+        _ = try? await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(f.transport.sent, [])
+        XCTAssertEqual(f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope)), bytes)
+    }
+
+    func testAdmissionDirectBroadcastPreservesUnboundOriginalPaymentWithoutOutput() async throws {
+        let f = try admissionFixture()
+        try f.store.save(legacyClusterRecord(scope: f.scope), for: f.scope)
+        let bytes = f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope))
+        let signed = try admissionSigned(amount: 2)
+        f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+        _ = try? await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(f.transport.sent, [])
+        XCTAssertEqual(f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope)), bytes)
+    }
+
+    func testAdmissionTwoBroadcastersCannotOutputDifferentPaymentsForOneScope() async throws {
+        let f = try admissionFixture()
+        let first = try admissionSigned(amount: 1)
+        let second = try admissionSigned(amount: 2)
+        f.transport.signatures = [first.signedTransactionBase64: first.signatureBase58,
+                                  second.signedTransactionBase64: second.signatureBase58]
+        let entered = expectation(description: "first output held")
+        let gate = AdmissionGate()
+        f.transport.beforeSend = { wire in
+            if wire == first.signedTransactionBase64 { entered.fulfill(); await gate.wait() }
+        }
+        let task = Task { try await f.broadcaster.broadcast(first, lastValidBlockHeight: 99,
+            scope: f.scope, options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom) }
+        await fulfillment(of: [entered], timeout: 5)
+        let other = SolanaTransactionBroadcaster(rpcClient: f.client, expectedPayer: Self.sender,
+            store: SolanaPendingBroadcastStore(userDefaults: UserDefaults(suiteName: f.suite)!, logger: nil),
+            policy: .init(timeout: 0, pollInterval: 0))
+        _ = try? await other.broadcast(second, lastValidBlockHeight: 99, scope: f.scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        await gate.open()
+        _ = await task.result
+        XCTAssertEqual(f.transport.sent, [first.signedTransactionBase64])
+        XCTAssertEqual(f.store.pending(for: f.scope)?.signature, first.signatureBase58)
+    }
+
+    func testAdmissionLateAcknowledgementCannotOverwriteChangedDurableRecord() async throws {
+        let f = try admissionFixture()
+        let first = try admissionSigned(amount: 1)
+        f.transport.signatures[first.signedTransactionBase64] = first.signatureBase58
+        let entered = expectation(description: "output held")
+        let gate = AdmissionGate()
+        f.transport.beforeSend = { _ in entered.fulfill(); await gate.wait() }
+        let task = Task { try await f.broadcaster.broadcast(first, lastValidBlockHeight: 99,
+            scope: f.scope, options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom) }
+        await fulfillment(of: [entered], timeout: 5)
+        let replacement = try semanticPublicRecord(scope: f.scope, amount: 2)
+        let bytes = try semanticEncodedRecord(replacement)
+        // Explicit durable-state change during the await; not a claim that this is an approved writer.
+        f.defaults.set(bytes, forKey: SolanaPendingBroadcastStore.key(for: f.scope))
+        XCTAssertEqual(f.store.pending(for: f.scope), replacement)
+        await gate.open()
+        _ = await task.result
+        XCTAssertEqual(f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope)), bytes)
+        XCTAssertEqual(f.store.pending(for: f.scope), replacement)
+    }
+
+    func testAdmissionLateResolutionCannotGrantServiceKeyAccessOverNewPendingRecord() async throws {
+        let f = try admissionFixture()
+        let first = try admissionReportedRecord(scope: f.scope)
+        try f.store.save(first, for: f.scope)
+        f.transport.base.signatureLanded = true
+        let entered = expectation(description: "recovery status held")
+        let gate = AdmissionGate()
+        f.transport.beforeStatus = { entered.fulfill(); await gate.wait() }
+        let task = Task { try await f.service.submit(transfer: Self.nativeTransfer(chain: f.chain)) }
+        await fulfillment(of: [entered], timeout: 5)
+        let replacement = try semanticPublicRecord(scope: f.scope, amount: 2)
+        let bytes = try semanticEncodedRecord(replacement)
+        f.defaults.set(bytes, forKey: SolanaPendingBroadcastStore.key(for: f.scope))
+        XCTAssertEqual(f.store.pending(for: f.scope), replacement)
+        await gate.open()
+        _ = await task.result
+        XCTAssertEqual(f.keys.reads, 0, "Old resolution cannot authorize keys over a new unresolved payment")
+        XCTAssertEqual(f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope)), bytes)
+        XCTAssertEqual(f.transport.sent, [])
+    }
+
+    func testAdmissionLateResolutionCannotClearChangedRecordWithSameSignature() async throws {
+        let f = try admissionFixture()
+        let first = try admissionReportedRecord(scope: f.scope)
+        try f.store.save(first, for: f.scope)
+        f.transport.base.signatureLanded = true
+        let entered = expectation(description: "recovery status held")
+        let gate = AdmissionGate()
+        f.transport.beforeStatus = { entered.fulfill(); await gate.wait() }
+        let task = Task { await f.broadcaster.priorTransferState(scope: f.scope, rpcURL: ClusterTransport.custom) }
+        await fulfillment(of: [entered], timeout: 5)
+        let bytes = try semanticEncodedRecord(first, changes: ["createdAt": 1_760_000_005_000, "reportedAsSent": false])
+        f.defaults.set(bytes, forKey: SolanaPendingBroadcastStore.key(for: f.scope))
+        XCTAssertEqual(f.store.pending(for: f.scope)?.signature, first.signature)
+        await gate.open()
+        let result = await task.value
+        XCTAssertNotEqual(result, .clear)
+        XCTAssertEqual(f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope)), bytes)
+    }
+
+    func testAdmissionHealthyEmptyScopeRetainsAcceptedExactPayment() async throws {
+        let f = try admissionFixture()
+        let signed = try admissionSigned(amount: 1)
+        f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+        let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: false))
+        XCTAssertEqual(f.transport.sent, [signed.signedTransactionBase64])
+        XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
+        XCTAssertEqual(f.store.pending(for: f.scope)?.reportedAsSent, true)
+    }
+
+    func testAdmissionOtherWalletRemainsAvailableDuringHeldOutput() async throws {
+        let f = try admissionFixture()
+        let first = try admissionSigned(amount: 1)
+        let second = try admissionSigned(amount: 2)
+        f.transport.signatures = [first.signedTransactionBase64: first.signatureBase58,
+                                  second.signedTransactionBase64: second.signatureBase58]
+        let entered = expectation(description: "first wallet output held")
+        let gate = AdmissionGate()
+        f.transport.beforeSend = { wire in
+            if wire == first.signedTransactionBase64 { entered.fulfill(); await gate.wait() }
+        }
+        let task = Task { try await f.broadcaster.broadcast(first, lastValidBlockHeight: 99,
+            scope: f.scope, options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom) }
+        await fulfillment(of: [entered], timeout: 5)
+        let otherScope = SolanaPendingBroadcastScope(walletId: f.scope.walletId + "-other", chainId: f.scope.chainId)
+        let result = try await f.broadcaster.broadcast(second, lastValidBlockHeight: 99, scope: otherScope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(result, .sent(signature: second.signatureBase58, confirmed: false))
+        XCTAssertEqual(f.store.pending(for: otherScope)?.signature, second.signatureBase58)
+        let balance = try await f.client.balance(address: Self.sender, commitment: .confirmed, rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(balance, 2_000_000_000)
+        await gate.open()
+        _ = await task.result
+        XCTAssertEqual(f.transport.sent.count, 2)
+    }
+
+    private func admissionSigned(amount: Int64) throws -> SignedSolanaTransaction {
+        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: Self.sender,
+            recipientAddress: Self.recipient, lamports: amount, recentBlockhash: Self.blockhash)
+        return try SolanaTransactionSigner.signSerializedTransaction(mnemonic: Self.mnemonic,
+            transactionBase64: unsigned.transactionBase64, expectedSigner: Self.sender)
+    }
+
+    private func admissionReportedRecord(scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcast {
+        var record = try semanticPublicRecord(scope: scope, amount: 1)
+        record.reportedAsSent = true
+        return record
+    }
+
+    private func admissionFixture() throws -> AdmissionFixture {
+        let suite = "solana-pending-admission-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let store = SolanaPendingBroadcastStore(userDefaults: defaults, logger: nil)
+        let transport = AdmissionTransport()
+        let client = try SolanaRpcClient(transport: transport, defaultRPCURL: ClusterTransport.custom)
+        let chain = Self.solanaChain(nodes: [ChainNodeModel(url: URL(string: ClusterTransport.custom)!, name: "Local fixture", apikey: nil)])
+        let wallet = try Self.walletWithSolanaAccount(chainId: chain.chainId)
+        let keys = ClusterKeyReadRecorder()
+        let service = try SolanaTransferService(wallet: wallet, chain: chain, rpcClient: client,
+            balanceSync: FakeSolanaTransferBalanceSync(nativeLamports: "2000000000"), mnemonicProvider: keys,
+            pendingStore: store, confirmationPolicy: .init(timeout: 0, pollInterval: 0), providerRPCURL: nil)
+        return AdmissionFixture(suite: suite, defaults: defaults, store: store, transport: transport, client: client,
+            chain: chain, keys: keys, service: service,
+            scope: SolanaPendingBroadcastScope(walletId: wallet.metaId, chainId: chain.chainId),
+            broadcaster: SolanaTransactionBroadcaster(rpcClient: client, expectedPayer: Self.sender,
+                store: store, policy: .init(timeout: 0, pollInterval: 0)))
+    }
+
+    private struct AdmissionFixture {
+        let suite: String
+        let defaults: UserDefaults
+        let store: SolanaPendingBroadcastStore
+        let transport: AdmissionTransport
+        let client: SolanaRpcClient
+        let chain: ChainModel
+        let keys: ClusterKeyReadRecorder
+        let service: SolanaTransferService
+        let scope: SolanaPendingBroadcastScope
+        let broadcaster: SolanaTransactionBroadcaster
+    }
+
+    private actor AdmissionGate {
+        private var opened = false
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+        func wait() async {
+            if opened { return }
+            await withCheckedContinuation { waiting.append($0) }
+        }
+        func open() {
+            opened = true
+            waiting.forEach { $0.resume() }
+            waiting.removeAll()
+        }
+    }
+
+    private final class AdmissionTransport: UniversalWalletHTTPTransport {
+        let base = ClusterTransport(genesis: ClusterTransport.mainnet, wrongQuote: false)
+        var signatures: [String: String] = [:]
+        var beforeSend: ((String) async -> Void)?
+        var beforeStatus: (() async -> Void)?
+        private(set) var sent: [String] = []
+        func perform(_ request: URLRequest) async throws -> Data {
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+            let method = try XCTUnwrap(json["method"] as? String)
+            if method == "getSignatureStatuses" { await beforeStatus?() }
+            guard method == "sendTransaction" else { return try await base.perform(request) }
+            let wire = try XCTUnwrap((json["params"] as? [Any])?.first as? String)
+            sent.append(wire)
+            await beforeSend?(wire)
+            return try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": XCTUnwrap(json["id"]),
+                "result": XCTUnwrap(signatures[wire])])
+        }
+    }
+}
