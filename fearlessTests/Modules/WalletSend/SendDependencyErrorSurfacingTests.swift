@@ -1843,3 +1843,51 @@ extension SendDependencyErrorSurfacingTests {
         XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
     }
 }
+
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaOwnershipCallbackStartedAttemptRejectsEarlierFailureSheet() {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 2_000_000_000)), for: context.chainAsset)
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5000)))
+        context.presenter.didTapConfirmButton()
+        XCTAssertEqual(context.interactor.submittedCount, 1)
+        context.view.onStopLoading = { [weak presenter = context.presenter] in presenter?.didTapConfirmButton() }
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaTransferNotSent(.noConnection)))
+        XCTAssertEqual(context.interactor.submittedCount, 2, "A fresh current attempt remains usable")
+        XCTAssertTrue(context.wireframe.presentedSheets.isEmpty, "Old failure cannot cover the callback-started attempt")
+    }
+
+    @MainActor
+    func testSolanaOwnershipCallbackStartedRecoveryKeepsItsExactReceipt() throws {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 2_000_000_000)), for: context.chainAsset)
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5000)))
+        context.presenter.didTapConfirmButton()
+        context.view.onStopLoading = { [weak presenter = context.presenter, weak view = context.view] in
+            view?.onStopLoading = nil
+            presenter?.didTapConfirmButton()
+            presenter?.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        }
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaTransferNotSent(.noConnection)))
+        XCTAssertEqual(context.interactor.submittedCount, 2)
+        XCTAssertEqual(context.wireframe.presentedSheets.count, 1, "The earlier failure cannot replace the new recovery")
+        let recovery = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        recovery.actions[0].handler?()
+        recovery.dismissCompletion?()
+        XCTAssertEqual(context.interactor.retriedHashes, [Self.solanaSignature], "New receipt remains owned")
+    }
+
+    @MainActor
+    func testSolanaOwnershipSuccessCallbackCannotStartAnotherAttempt() {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 2_000_000_000)), for: context.chainAsset)
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5000)))
+        context.presenter.didTapConfirmButton()
+        context.view.onStopLoading = { [weak presenter = context.presenter] in presenter?.didTapConfirmButton() }
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertEqual(context.interactor.submittedCount, 1)
+        XCTAssertEqual(context.wireframe.completedHashes, [Self.solanaSignature])
+    }
+}
