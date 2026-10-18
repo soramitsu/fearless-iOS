@@ -30,54 +30,6 @@ final class SelectableAmountInputView: UIView {
         return label
     }()
 
-    /// Preserve the editor and its delegates while allowing the Send card to grow.
-    func configureSendPresentation(locale: Locale, traits: UITraitCollection) {
-        sendPresentation = true
-        self.locale = locale
-        titleLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traits)
-        priceLabel.font = .fw(.numberM, locale: locale, compatibleWith: traits)
-        balanceLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traits)
-        symbolLabel.font = .fw(.titleS, locale: locale, compatibleWith: traits)
-        textField.font = .fw(.displayL, locale: locale, compatibleWith: traits)
-        amountReadoutLabel.font = textField.font
-        textField.attributedPlaceholder = NSAttributedString(string: "0", attributes: [
-            .foregroundColor: R.color.colorWhite()!, .font: textField.font!
-        ])
-        [titleLabel, priceLabel, balanceLabel, symbolLabel].forEach {
-            $0.numberOfLines = 0
-            $0.lineBreakMode = .byCharWrapping
-            $0.setContentCompressionResistancePriority(.required, for: .vertical)
-        }
-        titleLabel.snp.remakeConstraints { $0.leading.trailing.top.equalToSuperview().inset(12) }
-        priceLabel.snp.remakeConstraints { make in
-            make.leading.trailing.equalToSuperview().inset(12)
-            make.top.equalTo(titleLabel.snp.bottom).offset(6)
-        }
-        symbolStackView.alignment = .center
-        symbolStackView.snp.remakeConstraints { make in
-            make.leading.trailing.equalToSuperview().inset(12)
-            make.top.equalTo(priceLabel.snp.bottom).offset(8)
-            make.height.greaterThanOrEqualTo(44)
-        }
-        iconSelect.snp.remakeConstraints { $0.size.equalTo(16) }
-        textField.snp.remakeConstraints { make in
-            make.leading.trailing.equalToSuperview().inset(12)
-            make.top.equalTo(symbolStackView.snp.bottom).offset(8)
-            make.height.greaterThanOrEqualTo(ceil(textField.font!.lineHeight) + 12)
-        }
-        amountReadoutLabel.snp.remakeConstraints { make in
-            make.leading.trailing.equalTo(textField)
-            make.top.equalTo(textField).offset(6)
-            make.bottom.equalTo(textField).offset(-6)
-        }
-        balanceLabel.snp.remakeConstraints { make in
-            make.leading.trailing.bottom.equalToSuperview().inset(12)
-            make.top.equalTo(textField.snp.bottom).offset(8)
-        }
-        updateAmountPresentation()
-        setNeedsLayout()
-    }
-
     private let triangularedBackgroundView: TriangularedView = {
         let view = TriangularedView()
         view.isUserInteractionEnabled = true
@@ -259,7 +211,11 @@ final class SelectableAmountInputView: UIView {
     }
 
     private func configure() {
-        textField.addTarget(self, action: #selector(updateAmountPresentation), for: [.editingDidBegin, .editingChanged, .editingDidEnd])
+        textField.addTarget(
+            self,
+            action: #selector(updateAmountPresentation),
+            for: [.editingDidBegin, .editingChanged, .editingDidEnd]
+        )
         let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapGesture))
         addGestureRecognizer(tapGesture)
 
@@ -333,6 +289,54 @@ final class SelectableAmountInputView: UIView {
 }
 
 extension SelectableAmountInputView {
+    /// Preserve the editor and its delegates while allowing the Send card to grow.
+    func configureSendPresentation(locale: Locale, traits: UITraitCollection) {
+        sendPresentation = true
+        self.locale = locale
+        titleLabel.font = .fw(.bodyS, locale: locale, compatibleWith: traits)
+        priceLabel.font = .fw(.numberM, locale: locale, compatibleWith: traits)
+        balanceLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traits)
+        symbolLabel.font = .fw(.titleS, locale: locale, compatibleWith: traits)
+        textField.font = .fw(.displayL, locale: locale, compatibleWith: traits)
+        amountReadoutLabel.font = textField.font
+        textField.attributedPlaceholder = NSAttributedString(string: "0", attributes: [
+            .foregroundColor: R.color.colorWhite()!, .font: textField.font!
+        ])
+        [titleLabel, priceLabel, balanceLabel, symbolLabel].forEach {
+            $0.numberOfLines = 0
+            $0.lineBreakMode = .byCharWrapping
+            $0.setContentCompressionResistancePriority(.required, for: .vertical)
+        }
+        titleLabel.snp.remakeConstraints { $0.leading.trailing.top.equalToSuperview().inset(12) }
+        priceLabel.snp.remakeConstraints { make in
+            make.leading.trailing.equalToSuperview().inset(12)
+            make.top.equalTo(titleLabel.snp.bottom).offset(6)
+        }
+        symbolStackView.alignment = .center
+        symbolStackView.snp.remakeConstraints { make in
+            make.leading.trailing.equalToSuperview().inset(12)
+            make.top.equalTo(priceLabel.snp.bottom).offset(8)
+            make.height.greaterThanOrEqualTo(44)
+        }
+        iconSelect.snp.remakeConstraints { $0.size.equalTo(16) }
+        textField.snp.remakeConstraints { make in
+            make.leading.trailing.equalToSuperview().inset(12)
+            make.top.equalTo(symbolStackView.snp.bottom).offset(8)
+            make.height.greaterThanOrEqualTo(ceil(textField.font!.lineHeight) + 12)
+        }
+        amountReadoutLabel.snp.remakeConstraints { make in
+            make.leading.trailing.equalTo(textField)
+            make.top.equalTo(textField).offset(6)
+            make.bottom.equalTo(textField).offset(-6)
+        }
+        balanceLabel.snp.remakeConstraints { make in
+            make.leading.trailing.bottom.equalToSuperview().inset(12)
+            make.top.equalTo(textField.snp.bottom).offset(8)
+        }
+        updateAmountPresentation()
+        setNeedsLayout()
+    }
+
     var title: String? {
         get {
             titleLabel.text

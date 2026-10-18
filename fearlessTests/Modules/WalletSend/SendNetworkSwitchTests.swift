@@ -669,15 +669,28 @@ final class SendPresentationTests: XCTestCase {
         XCTAssertFalse(field.isFirstResponder, file: file, line: line)
         let neededWidth = (expected as NSString).size(withAttributes: [.font: field.font!]).width
         let availableWidth = field.textRect(forBounds: field.bounds).width
-        let editorShowsFullValue = isEffectivelyVisible(field) && (field.textColor?.cgColor.alpha ?? 0) > 0 && neededWidth <= availableWidth + 1
+        let editorShowsFullValue = isEntirelyVisible(field) && (field.textColor?.cgColor.alpha ?? 0) > 0 && neededWidth <= availableWidth + 1
         let fullLabels = descendants(view).compactMap { $0 as? UILabel }.filter { label in
-            guard !label.isDescendant(of: field), isEffectivelyVisible(label),
+            guard !label.isDescendant(of: field), isEntirelyVisible(label),
                   (label.textColor?.cgColor.alpha ?? 0) > 0, label.text == expected,
                   view.bounds.insetBy(dx: -1, dy: -1).contains(label.convert(label.bounds, to: view)) else { return false }
             let needed = label.sizeThatFits(CGSize(width: label.numberOfLines == 1 ? .greatestFiniteMagnitude : label.bounds.width, height: .greatestFiniteMagnitude))
             return needed.height <= label.bounds.height + 1 && (label.numberOfLines != 1 || needed.width <= label.bounds.width + 1)
         }
         XCTAssertTrue(editorShowsFullValue || !fullLabels.isEmpty, "Unfocused amount must render every digit without ellipsis; native text needs \(neededWidth)pt but has \(availableWidth)pt, complete visible labels=\(fullLabels.count)", file: file, line: line)
+    }
+
+    private func isEntirelyVisible(_ view: UIView) -> Bool {
+        guard isEffectivelyVisible(view), let window = view.window,
+              window.bounds.insetBy(dx: -1, dy: -1).contains(view.convert(view.bounds, to: window)) else { return false }
+        var ancestor = view.superview
+        while let parent = ancestor {
+            if parent.clipsToBounds, !parent.bounds.insetBy(dx: -1, dy: -1).contains(view.convert(view.bounds, to: parent)) {
+                return false
+            }
+            ancestor = parent.superview
+        }
+        return true
     }
 
     private struct SendFixture {
