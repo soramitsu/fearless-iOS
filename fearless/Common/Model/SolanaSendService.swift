@@ -919,13 +919,9 @@ final class SolanaTransactionBroadcaster {
             }
         } while now() < deadline
 
-        guard acceptedByNode else {
-            return .unknown(signature: record.signature)
-        }
-
         // A node accepted it after simulating it; it is on its way. The record stays so the
-        // next transfer checks that it really landed.
-        guard (try? store.markReported(snapshot, for: scope)) == true else {
+        // next transfer checks that it really landed. Never mark an unaccepted payment.
+        guard acceptedByNode, (try? store.markReported(snapshot, for: scope)) == true else {
             return .unknown(signature: record.signature)
         }
         return .sent(signature: record.signature, confirmed: false)
