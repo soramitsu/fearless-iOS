@@ -10,6 +10,7 @@ final class SolanaPendingBroadcastJournal {
     private static let processLock = NSLock()
     private static let directoryName = "solana-pending-v1"
     private static let maximumBytes = 64 * 1024 * 1024
+    private let directoryURL: URL
     private let directoryFD: Int32
     private let lockFD: Int32
     private let fileSync: (Int32) -> Int32
@@ -62,18 +63,24 @@ final class SolanaPendingBroadcastJournal {
                     throw SolanaPendingBroadcastStoreError.notPersisted
                 }
             } catch { _ = Darwin.close(lock); throw error }
+            directoryURL = url
             directoryFD = directory; lockFD = lock
             self.fileSync = fileSync; self.directorySync = directorySync; self.boundaryHook = boundaryHook
         } catch { _ = Darwin.close(directory); throw error }
     }
 
-    deinit { _ = Darwin.close(lockFD); _ = Darwin.close(directoryFD) }
+    deinit {
+        Self.processLock.lock(); defer { Self.processLock.unlock() }
+        _ = Darwin.close(lockFD); _ = Darwin.close(directoryFD)
+    }
 
     /// All reads/CAS/migration remain under the same process and file lock. No RPC await is allowed here.
     func withState<T>(for scope: SolanaPendingBroadcastScope, _ action: (State) throws -> T) throws -> T {
         Self.processLock.lock(); defer { Self.processLock.unlock() }
-        guard Darwin.flock(lockFD, LOCK_EX) == 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
-        defer { _ = Darwin.flock(lockFD, LOCK_UN) }
+        try setFileLock(type: Int16(F_WRLCK), command: F_SETLKW)
+        defer { try? setFileLock(type: Int16(F_UNLCK), command: F_SETLK) }
+        try requireDirectoryIdentity()
+        try Self.requireFile(lockFD, maximum: 0)
         let scopeBytes = try JSONSerialization.data(withJSONObject: [scope.walletId, scope.chainId])
         let name = Self.digest(scopeBytes) + ".journal"
         let file = Darwin.openat(
@@ -86,10 +93,30 @@ final class SolanaPendingBroadcastJournal {
         defer { _ = Darwin.close(file) }
         try Self.requireFile(file, maximum: Self.maximumBytes)
         let state = try State(file: file, scope: scope, journal: self)
+        defer { state.isOpen = false }
         // Reopening a complete-looking write after an uncertain acknowledgement must not
         // bypass the barrier. This also acknowledges the name of a newly created empty file.
         try synchronize(file)
         return try action(state)
+    }
+
+    private func requireDirectoryIdentity() throws {
+        var path = stat(); var descriptor = stat()
+        guard Darwin.lstat(directoryURL.path, &path) == 0, Darwin.fstat(directoryFD, &descriptor) == 0,
+              path.st_mode & S_IFMT == S_IFDIR, path.st_dev == descriptor.st_dev, path.st_ino == descriptor.st_ino else {
+            throw SolanaPendingBroadcastStoreError.notPersisted
+        }
+        try Self.requireDirectory(directoryFD)
+    }
+
+    private func setFileLock(type: Int16, command: Int32) throws {
+        var request = flock()
+        request.l_type = type; request.l_whence = Int16(SEEK_SET)
+        while Darwin.fcntl(lockFD, command, &request) != 0 {
+            if errno != EINTR {
+                throw SolanaPendingBroadcastStoreError.notPersisted
+            }
+        }
     }
 
     private func synchronize(_ file: Int32) throws {
@@ -106,6 +133,7 @@ final class SolanaPendingBroadcastJournal {
         private(set) var revision = ""
         private var sequence = 0
         private var byteCount = 0
+        fileprivate var isOpen = true
 
         fileprivate init(
             file: Int32,
@@ -150,6 +178,7 @@ final class SolanaPendingBroadcastJournal {
         }
 
         func append(_ value: Data?) throws {
+            guard isOpen else { throw SolanaPendingBroadcastStoreError.notPersisted }
             let entry = Entry(
                 version: 1,
                 walletId: scope.walletId,
