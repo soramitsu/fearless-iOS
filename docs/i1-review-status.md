@@ -1,5 +1,13 @@
 # I1 review continuation — 2026-10-12
 
+## Solana amount warnings and form inactivity — independently accepted, 2026-10-18
+
+Qualified source `6748043fd` makes amount-warning actions consume a current form receipt before mutation. Changed inputs, departure or selection revoke retained actions. Existing warning content uses the exact owned presentation, so external dismissal revokes its actions while native Proceed, Max and Cancel remain usable. Application inactivity and owned-scene deactivation suspend the form; fresh continuation requires a live foreground scene and visible form. Shared sheet dismissal ordering and existing amount update ordering remain unchanged.
+
+The final matrix passes 1,123 cases without skips: 371 each on iOS 27/26.5/18.1 plus ten private-validator cases, using one 950-file reader and 192 recovery captures. Twelve genuine baseline failures now pass. All 111/125/129 earlier method bodies remain exact; the final three full-validation button controls are qualification only. Independent review `d97134fefe879427a438e96ecdff2d73108e3a53b08961b03e56ef7ec356214d` verifies seven changed files, 4,680 source blobs, 77 dependencies and 6,424 evidence pins; candidate `4a36a8a8b58ef7512a3f9ac43a57aa2bb7706fcc0c4a333b7a73d7497c58b444`.
+
+Scoped lint retains 16 inherited findings (three errors), with none introduced. The initial PBX identifier collision and missed first review are retained; unique replacement identifiers and successful final build were verified. Actual warning UIControl dispatch and injected scene/app events do not establish physical input or full OS/multi-scene qualification. Existing recovery clipping/scroll-placement and large-text wrapping limits remain. Other input/registry/destination/consumer authority, queued UI delivery, reentrancy, physical/historical migration, signing/store and full design gates remain open. This is a bounded checkpoint; production readiness and publication remain pending.
+
 ## Solana upstream form authority — independently accepted, 2026-10-18
 
 Source `3f731ac00` (production `021679ff9`) binds each form to its original selected-wallet lease and each Continue operation to a single-use receipt. Input/context changes, navigation, background and unowned presentation revoke retained callbacks. The exact owned warning remains usable; a fresh visible action can resume after return. The original lease reaches confirmation without recapture. Existing typography/switch declarations are moved unchanged and shared sheet dismissal ordering is preserved.
