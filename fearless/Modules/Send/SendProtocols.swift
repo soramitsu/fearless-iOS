@@ -84,7 +84,8 @@ protocol SendRouterInput: SheetAlertPresentable,
         chainAsset: ChainAsset,
         call: SendConfirmTransferCall,
         scamInfo: ScamInfo?,
-        feeViewModel: BalanceViewModelProtocol?
+        feeViewModel: BalanceViewModelProtocol?,
+        selection: SelectedWalletAuthority.Lease?
     )
     func presentScan(
         from view: ControllerBackedProtocol?,

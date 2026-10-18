@@ -40,14 +40,17 @@ final class SendRouter: SendRouterInput {
         chainAsset: ChainAsset,
         call: SendConfirmTransferCall,
         scamInfo: ScamInfo?,
-        feeViewModel: BalanceViewModelProtocol?
+        feeViewModel: BalanceViewModelProtocol?,
+        selection: SelectedWalletAuthority.Lease?
     ) {
+        guard selection?.isCurrent ?? true else { return }
         guard let controller = WalletSendConfirmViewFactory.createView(
             wallet: wallet,
             chainAsset: chainAsset,
             call: call,
             scamInfo: scamInfo,
-            feeViewModel: feeViewModel
+            feeViewModel: feeViewModel,
+            selection: selection
         )?.controller else {
             return
         }

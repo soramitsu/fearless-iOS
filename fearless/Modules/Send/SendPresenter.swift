@@ -30,13 +30,16 @@ final class SendPresenter {
     private let dataValidatingFactory: SendDataValidatingFactory
     private let logger: LoggerProtocol?
     private let wallet: MetaAccountModel
+    private let formScope: SolanaSendFormScope
     private let viewModelFactory: SendViewModelFactoryProtocol
     private let tokenCatalog: CanonicalTokenGroupCatalog
     private var initialData: SendFlowInitialData
 
     private weak var moduleOutput: SendModuleOutput?
 
-    private var recipientAddress: String?
+    private var recipientAddress: String? {
+        didSet { if oldValue != recipientAddress { formScope.invalidate() } }
+    }
     /// The Solana recipient refusal last shown, so it is explained once per address.
     private var presentedTransferRefusal: String?
     private var selectionGeneration = 0
@@ -44,6 +47,7 @@ final class SendPresenter {
     private var selectedChain: ChainModel?
     private var selectedChainAsset: ChainAsset? {
         didSet {
+            if oldValue != selectedChainAsset { formScope.invalidate() }
             if oldValue?.assetKey != selectedChainAsset?.assetKey {
                 selectionGeneration += 1
                 conversionScope.begin()
@@ -74,19 +78,43 @@ final class SendPresenter {
         }
     }
 
-    private var assetAccountInfo: NoneStateOptional<AssetAccountInfo?> = .none
-    private var frozenBalance: Decimal?
-    private var balance: Decimal?
-    private var utilityBalance: Decimal?
-    private var tip: Decimal?
-    private var tipValue: BigUInt?
-    private var fee: Decimal?
-    private var minimumBalance: BigUInt?
-    private var inputResult: AmountInputResult?
-    private var scamInfo: ScamInfo?
+    private var assetAccountInfo: NoneStateOptional<AssetAccountInfo?> = .none {
+        didSet { formScope.invalidate() }
+    }
+    private var frozenBalance: Decimal? {
+        didSet { if oldValue != frozenBalance { formScope.invalidate() } }
+    }
+    private var balance: Decimal? {
+        didSet { if oldValue != balance { formScope.invalidate() } }
+    }
+    private var utilityBalance: Decimal? {
+        didSet { if oldValue != utilityBalance { formScope.invalidate() } }
+    }
+    private var tip: Decimal? {
+        didSet { if oldValue != tip { formScope.invalidate() } }
+    }
+    private var tipValue: BigUInt? {
+        didSet { if oldValue != tipValue { formScope.invalidate() } }
+    }
+    private var fee: Decimal? {
+        didSet { if oldValue != fee { formScope.invalidate() } }
+    }
+    private var minimumBalance: BigUInt? {
+        didSet { if oldValue != minimumBalance { formScope.invalidate() } }
+    }
+    private var inputResult: AmountInputResult? {
+        didSet { formScope.invalidate() }
+    }
+    private var scamInfo: ScamInfo? {
+        didSet { if oldValue != scamInfo { formScope.invalidate() } }
+    }
     private var state: State = .normal
-    private var eqUilibriumTotalBalance: Decimal?
-    private var sendAllEnabled: Bool = false
+    private var eqUilibriumTotalBalance: Decimal? {
+        didSet { if oldValue != eqUilibriumTotalBalance { formScope.invalidate() } }
+    }
+    private var sendAllEnabled: Bool = false {
+        didSet { if oldValue != sendAllEnabled { formScope.invalidate() } }
+    }
     private var isPresentingUnavailableReason = false
     private var balanceMinusFeeAndTip: Decimal {
         let feePaymentChainAsset = interactor.getFeePaymentChainAsset(for: selectedChainAsset)
@@ -127,7 +155,8 @@ final class SendPresenter {
         logger: LoggerProtocol? = nil,
         wallet: MetaAccountModel,
         initialData: SendFlowInitialData,
-        tokenCatalog: CanonicalTokenGroupCatalog = .bundled
+        tokenCatalog: CanonicalTokenGroupCatalog = .bundled,
+        selectedWalletSettings: SelectedWalletSettings = .shared
     ) {
         self.interactor = interactor
         self.router = router
@@ -135,6 +164,7 @@ final class SendPresenter {
         self.dataValidatingFactory = dataValidatingFactory
         self.logger = logger
         self.wallet = wallet
+        formScope = SolanaSendFormScope(selection: selectedWalletSettings.sendAuthority.capture(for: wallet))
         self.initialData = initialData
         self.tokenCatalog = tokenCatalog
 
@@ -312,10 +342,8 @@ final class SendPresenter {
             }
         }
 
-        guard newAddress.isNotEmpty else {
-            return
-        }
-        recipientAddress = newAddress
+        recipientAddress = newAddress.isEmpty ? nil : newAddress
+        guard newAddress.isNotEmpty else { return }
         guard let chainAsset = selectedChainAsset else { return }
         let viewModel = viewModelFactory.buildRecipientViewModel(
             address: newAddress,
@@ -528,7 +556,7 @@ final class SendPresenter {
         router.present(viewModel: alertViewModel, from: view)
     }
 
-    private func validateAddress(with chainAsset: ChainAsset, successCompletion: @escaping (String) -> Void) {
+    private func validateAddress(with chainAsset: ChainAsset, formReceipt: UUID? = nil, successCompletion: @escaping (String) -> Void) {
         switch interactor.validate(address: recipientAddress, for: chainAsset.chain) {
         case let .valid(address):
             successCompletion(address)
@@ -540,6 +568,7 @@ final class SendPresenter {
             Task {
                 let possibleChains = await interactor.getPossibleChains(for: address)
                 await MainActor.run {
+                    guard formReceipt.map({ formScope.isCurrent($0) }) ?? true else { return }
                     guard let possibleChains = possibleChains, possibleChains.isNotEmpty else {
                         showInvalidAddressAlert()
                         return
@@ -556,8 +585,10 @@ final class SendPresenter {
     private func validateInputData(
         with address: String,
         chainAsset: ChainAsset,
-        validationCase: ValidationCase
+        validationCase: ValidationCase,
+        formReceipt: UUID? = nil
     ) {
+        guard formReceipt.map({ formScope.isCurrent($0) }) ?? true else { return }
         let sendAmountDecimal = inputResult?.absoluteValue(from: balanceMinusFeeAndTip)
         let spendingValue = (sendAmountDecimal ?? 0) + (fee ?? 0) + (tip ?? 0)
 
@@ -616,7 +647,8 @@ final class SendPresenter {
         case .validateAll:
             validators = [
                 dataValidatingFactory.has(fee: fee, locale: selectedLocale, onError: { [weak self] in
-                    self?.refreshFee(for: chainAsset, address: address)
+                    guard let self, formReceipt.map({ formScope.isCurrent($0) }) ?? true else { return }
+                    refreshFee(for: chainAsset, address: address)
                 }),
                 dataValidatingFactory.canPayFeeAndAmount(
                     balanceType: balanceType,
@@ -632,18 +664,21 @@ final class SendPresenter {
                     locale: selectedLocale,
                     sendAllEnabled: sendAllEnabled,
                     proceedAction: { [weak self] in
-                        self?.sendAllEnabled = true
-                        self?.view?.switchEnableSendAllState(enabled: true)
+                        guard let self, formReceipt.map({ formScope.isCurrent($0) }) ?? true else { return }
+                        self.sendAllEnabled = true
+                        self.view?.switchEnableSendAllState(enabled: true)
                     },
                     setMaxAction: { [weak self] in
-                        self?.sendAllEnabled = true
-                        self?.view?.switchEnableSendAllState(enabled: true)
-                        self?.selectAmountPercentage(1)
+                        guard let self, formReceipt.map({ formScope.isCurrent($0) }) ?? true else { return }
+                        self.sendAllEnabled = true
+                        self.view?.switchEnableSendAllState(enabled: true)
+                        self.selectAmountPercentage(1)
                     },
                     cancelAction: { [weak self] in
-                        self?.sendAllEnabled = false
-                        self?.view?.switchEnableSendAllState(enabled: false)
-                        self?.selectAmountPercentage(0)
+                        guard let self, formReceipt.map({ formScope.isCurrent($0) }) ?? true else { return }
+                        self.sendAllEnabled = false
+                        self.view?.switchEnableSendAllState(enabled: false)
+                        self.selectAmountPercentage(0)
                     }
                 )
             ]
@@ -655,6 +690,7 @@ final class SendPresenter {
             case .validateAll:
                 guard
                     let strongSelf = self,
+                    formReceipt.map({ strongSelf.formScope.consume($0) }) ?? true,
                     let amount = sendAmountDecimal?.toSubstrateAmount(precision: Int16(chainAsset.asset.precision))
                 else { return }
                 // SSF ChainOptions no longer includes .checkAppId; appId is not used
@@ -673,7 +709,8 @@ final class SendPresenter {
                     chainAsset: chainAsset,
                     call: .transfer(transfer),
                     scamInfo: strongSelf.scamInfo,
-                    feeViewModel: strongSelf.feeViewModel
+                    feeViewModel: strongSelf.feeViewModel,
+                    selection: formReceipt == nil ? nil : strongSelf.formScope.selection
                 )
             }
         }
@@ -728,7 +765,8 @@ final class SendPresenter {
                 chainAsset: bokoloChainAsset,
                 call: .xorlessTransfer(transfer),
                 scamInfo: nil,
-                feeViewModel: strongSelf.feeViewModel
+                feeViewModel: strongSelf.feeViewModel,
+                selection: nil
             )
         }
     }
@@ -1021,6 +1059,7 @@ extension SendPresenter: SendViewOutput {
     }
 
     func didTapBackButton() {
+        formScope.suspend()
         router.dismiss(view: view)
     }
 
@@ -1029,11 +1068,16 @@ extension SendPresenter: SendViewOutput {
         if chainAsset.isBokolo {
             validateXorlessTransfer()
         } else {
-            validateAddress(with: chainAsset) { [weak self] address in
-                self?.validateInputData(
+            let ownsSolana = UniversalWalletRegistry.solanaNetwork(for: chainAsset.chain.chainId) != nil
+            let receipt = ownsSolana ? formScope.begin() : nil
+            guard !ownsSolana || receipt != nil else { return }
+            validateAddress(with: chainAsset, formReceipt: receipt) { [weak self] address in
+                guard let self, receipt.map({ formScope.acceptAddress($0) }) ?? true else { return }
+                validateInputData(
                     with: address,
                     chainAsset: chainAsset,
-                    validationCase: .validateAll
+                    validationCase: .validateAll,
+                    formReceipt: receipt
                 )
             }
         }

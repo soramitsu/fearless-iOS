@@ -1124,7 +1124,8 @@ private final class SendRouterSpy: SendRouterInput {
         chainAsset: ChainAsset,
         call: SendConfirmTransferCall,
         scamInfo _: ScamInfo?,
-        feeViewModel _: BalanceViewModelProtocol?
+        feeViewModel _: BalanceViewModelProtocol?,
+        selection _: SelectedWalletAuthority.Lease?
     ) { confirmations.append((wallet, chainAsset, call)) }
 
     func presentScan(from _: ControllerBackedProtocol?, moduleOutput _: ScanQRModuleOutput) {}
@@ -2576,7 +2577,8 @@ extension SendDependencyErrorSurfacingTests {
         let validating = SendDataValidatingFactory(presentable: router)
         let presenter = SendPresenter(interactor: interactor, router: router,
             localizationManager: LocalizationManager.shared, viewModelFactory: SendViewModelFactoryStub(),
-            dataValidatingFactory: validating, wallet: selection.original, initialData: .chainAsset(asset))
+            dataValidatingFactory: validating, wallet: selection.original, initialData: .chainAsset(asset),
+            selectedWalletSettings: selection.settings)
         presenter.didLoad(view: view)
         let context = PresenterContext(presenter: presenter, interactor: interactor, router: router, view: view, chainAsset: asset)
         presenter.searchTextDidChanged(Self.formRecipient)
