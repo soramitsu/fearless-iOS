@@ -3253,15 +3253,21 @@ extension SendDependencyErrorSurfacingTests {
     }
 
     @MainActor
-    private func presentActualAmountWarning(_ native: NativeSolanaForm) async throws -> (SheetAletViewController, SheetAlertPresentableViewModel) {
+    private func presentActualAmountWarning(_ native: NativeSolanaForm, validationOnContinue: Bool = false) async throws -> (SheetAletViewController, SheetAlertPresentableViewModel) {
         native.context.router.sheetForwarder = { model, view in
             SendRouter().present(viewModel: model, from: view)
         }
         native.context.router.formWarningForwarder = { model, view in
             SendRouter().presentFormWarning(viewModel: model, from: view)
         }
-        native.context.presenter.didReceiveMinimumBalance(result: .success(BigUInt(1_000_000_000)))
-        native.context.presenter.updateAmount(9.5)
+        if validationOnContinue {
+            native.context.presenter.updateAmount(9.5)
+            native.context.presenter.didReceiveMinimumBalance(result: .success(BigUInt(1_000_000_000)))
+            native.context.presenter.didTapContinueButton()
+        } else {
+            native.context.presenter.didReceiveMinimumBalance(result: .success(BigUInt(1_000_000_000)))
+            native.context.presenter.updateAmount(9.5)
+        }
         try await waitForFormUI {
             guard let sheet = native.controller.presentedViewController else { return false }
             return sheet.viewIfLoaded?.window != nil && !sheet.isBeingPresented
@@ -3271,4 +3277,47 @@ extension SendDependencyErrorSurfacingTests {
         XCTAssertEqual(model.actions.count, 3)
         return (sheet, model)
     }
+}
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaFullValidationNativeActualMaxPreservesExactAmount() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let native = try makeNativeSolanaForm(selection: selection, bindValidationView: true)
+        defer { native.window.isHidden = true; native.window.rootViewController = nil }
+        let (_, model) = try await presentActualAmountWarning(native, validationOnContinue: true)
+        model.actions[1].button.sendActions(for: .touchUpInside)
+        try await waitForFormUI { native.controller.presentedViewController == nil }
+        native.context.presenter.didTapContinueButton()
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(9_999_995_000))
+    }
+
+    @MainActor
+    func testSolanaFullValidationNativeActualProceedPreservesEnteredAmount() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let native = try makeNativeSolanaForm(selection: selection, bindValidationView: true)
+        defer { native.window.isHidden = true; native.window.rootViewController = nil }
+        let (_, model) = try await presentActualAmountWarning(native, validationOnContinue: true)
+        model.actions[0].button.sendActions(for: .touchUpInside)
+        try await waitForFormUI { native.controller.presentedViewController == nil }
+        native.context.presenter.didTapContinueButton()
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(9_500_000_000))
+    }
+
+    @MainActor
+    func testSolanaFullValidationNativeActualCancelAllowsFreshAmount() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let native = try makeNativeSolanaForm(selection: selection, bindValidationView: true)
+        defer { native.window.isHidden = true; native.window.rootViewController = nil }
+        let (_, model) = try await presentActualAmountWarning(native, validationOnContinue: true)
+        model.actions[2].button.sendActions(for: .touchUpInside)
+        try await waitForFormUI { native.controller.presentedViewController == nil }
+        native.context.presenter.updateAmount(0.02)
+        native.context.presenter.didTapContinueButton()
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(20_000_000))
+    }
+
 }

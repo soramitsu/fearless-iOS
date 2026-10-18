@@ -23,7 +23,8 @@ final class SolanaSendFormLifecycle: NSObject {
             object: nil
         )
         let inactiveNotifications = [
-            UIScene.willDeactivateNotification, UIScene.didEnterBackgroundNotification, UIScene.didDisconnectNotification
+            UIScene.willDeactivateNotification, UIScene.didEnterBackgroundNotification,
+            UIScene.didDisconnectNotification
         ]
         for name in inactiveNotifications {
             NotificationCenter.default.addObserver(
