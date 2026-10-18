@@ -1450,12 +1450,12 @@ extension SendDependencyErrorSurfacingTests {
     }
 
     @MainActor
-    private func makeSolanaPipeline(hold: SolanaPipelineTransport.Hold) throws -> SolanaPipelineContext {
+    private func makeSolanaPipeline(hold: SolanaPipelineTransport.Hold, selectedWallet: MetaAccountModel? = nil) throws -> SolanaPipelineContext {
         let chainAsset = ChainAsset(chain: Self.solanaChain, asset: Self.solAsset)
         let account = try SolanaKeyDerivation.deriveAccount(mnemonic: SolanaPipelineKeys.phrase)
         let chainAccount = ChainAccountModel(chainId: Self.solanaChain.chainId, accountId: account.publicKey,
             publicKey: account.publicKey, cryptoType: CryptoType.ed25519.rawValue, ethereumBased: false)
-        let wallet = AccountGenerator.generateMetaAccount(with: [chainAccount])
+        let wallet = selectedWallet ?? AccountGenerator.generateMetaAccount(with: [chainAccount])
         let transport = SolanaPipelineTransport(hold: hold, entered: XCTestExpectation(description: "local held boundary"))
         let keys = SolanaPipelineKeys()
         let store = SolanaPendingBroadcastStore(userDefaults: UserDefaults(suiteName: "send-owner-\(UUID().uuidString)")!, logger: nil)
@@ -1889,5 +1889,236 @@ extension SendDependencyErrorSurfacingTests {
         context.presenter.didTransfer(result: .success(Self.solanaSignature))
         XCTAssertEqual(context.interactor.submittedCount, 1)
         XCTAssertEqual(context.wireframe.completedHashes, [Self.solanaSignature])
+    }
+}
+
+
+// Selection authority baseline: actual settings save registration/persistence, while the
+// asynchronous notification/UI replacement has not revoked the retained confirmation yet.
+// The settings/CoreData instance is isolated; no shared/user wallet state is changed. The
+// pipeline captures the actual settings.value at construction through a test-only helper.
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaSelectionRegisteredBeforeFreshTapRejectsOldWallet() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = try makeSolanaPipeline(hold: .none, selectedWallet: XCTUnwrap(selection.settings.value))
+        try await saveSolanaSelection(selection.other, settings: selection.settings)
+        XCTAssertEqual(selection.settings.value?.metaId, selection.other.metaId)
+        context.interactor.submitExtrinsic()
+        try await XCTUnwrap(context.interactor.transferTask).value
+        XCTAssertEqual(context.keys.reads, 0, "A retained old-wallet confirmation must not read keys after selection changes")
+        XCTAssertTrue(context.transport.sent.isEmpty)
+        XCTAssertEqual(context.store.readState(for: context.scope), .absent)
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaSelectionRegisteredDuringRpcRejectsOldKeysBeforeSaveAcknowledgement() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = try makeSolanaPipeline(hold: .firstGenesis, selectedWallet: XCTUnwrap(selection.settings.value))
+        context.interactor.submitExtrinsic()
+        await fulfillment(of: [context.transport.entered], timeout: 5)
+        let task = try XCTUnwrap(context.interactor.transferTask)
+        let saved = expectation(description: "actual selection persistence eventually acknowledges")
+        var acknowledged = false
+        selection.settings.operationQueue.isSuspended = true
+        defer { selection.settings.operationQueue.isSuspended = false }
+        selection.settings.save(value: selection.other, runningCompletionIn: .main) { result in
+            if case let .failure(error) = result { XCTFail("Unexpected selection save error: \(error)") }
+            acknowledged = true
+            saved.fulfill()
+        }
+        XCTAssertEqual(selection.settings.value?.metaId, selection.other.metaId)
+        XCTAssertFalse(acknowledged, "Save is registered but its real operation queue is held")
+        XCTAssertEqual(context.keys.reads, 0)
+        await context.transport.gate.open()
+        await task.value
+        XCTAssertEqual(context.keys.reads, 0, "Selection registration must revoke old work before deferred UIKit notification")
+        XCTAssertTrue(context.transport.sent.isEmpty)
+        XCTAssertEqual(context.store.readState(for: context.scope), .absent)
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+        selection.settings.operationQueue.isSuspended = false
+        await fulfillment(of: [saved], timeout: 5)
+        XCTAssertTrue(acknowledged)
+    }
+
+    @MainActor
+    func testSolanaSelectionAcknowledgedWithEventDeliveryHeldRejectsOldKeys() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = try makeSolanaPipeline(hold: .firstGenesis, selectedWallet: XCTUnwrap(selection.settings.value))
+        let notice = SelectionNoticeBlocker()
+        defer { notice.release() }
+        context.interactor.submitExtrinsic()
+        await fulfillment(of: [context.transport.entered], timeout: 5)
+        let task = try XCTUnwrap(context.interactor.transferTask)
+        try await saveSolanaSelection(selection.other, settings: selection.settings, eventCenter: notice.center)
+        XCTAssertEqual(selection.settings.value?.metaId, selection.other.metaId)
+        XCTAssertEqual(notice.recorder.count, 0, "The real EventCenter has not delivered the registered selection")
+        await context.transport.gate.open()
+        await task.value
+        XCTAssertEqual(context.keys.reads, 0)
+        XCTAssertTrue(context.transport.sent.isEmpty)
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+        notice.release()
+        await fulfillment(of: [notice.recorder.delivered], timeout: 5)
+        XCTAssertEqual(notice.recorder.count, 1)
+    }
+
+    @MainActor
+    func testSolanaSelectionAtoBtoAInvalidatesEarlierAReview() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = try makeSolanaPipeline(hold: .firstGenesis, selectedWallet: XCTUnwrap(selection.settings.value))
+        context.interactor.submitExtrinsic()
+        await fulfillment(of: [context.transport.entered], timeout: 5)
+        let task = try XCTUnwrap(context.interactor.transferTask)
+        try await saveSolanaSelection(selection.other, settings: selection.settings)
+        try await saveSolanaSelection(selection.original, settings: selection.settings)
+        XCTAssertEqual(selection.settings.value?.metaId, selection.original.metaId)
+        XCTAssertEqual(context.keys.reads, 0)
+        await context.transport.gate.open()
+        await task.value
+        XCTAssertEqual(context.keys.reads, 0, "Current wallet equality must not revive an obsolete review")
+        XCTAssertTrue(context.transport.sent.isEmpty)
+        XCTAssertEqual(context.store.readState(for: context.scope), .absent)
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaSelectionAfterAdmittedOutputKeepsJournalButRejectsOldUi() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = try makeSolanaPipeline(hold: .output, selectedWallet: XCTUnwrap(selection.settings.value))
+        context.interactor.submitExtrinsic()
+        await fulfillment(of: [context.transport.entered], timeout: 5)
+        let task = try XCTUnwrap(context.interactor.transferTask)
+        let pending = try XCTUnwrap(context.store.pending(for: context.scope))
+        XCTAssertEqual(context.transport.sent, [pending.transactionBase64])
+        try await saveSolanaSelection(selection.other, settings: selection.settings)
+        await context.transport.gate.open()
+        await task.value
+        let retained = try XCTUnwrap(context.store.pending(for: context.scope))
+        XCTAssertEqual(retained.transactionBase64, pending.transactionBase64)
+        XCTAssertEqual(retained.signature, pending.signature)
+        XCTAssertTrue(retained.reportedAsSent)
+        XCTAssertEqual(context.transport.sent, [pending.transactionBase64])
+        XCTAssertEqual(context.keys.reads, 1)
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty, "Selection suppresses obsolete UI, never erases already admitted output")
+        XCTAssertTrue(context.wireframe.presentedSheets.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaSelectionRejectsRetainedRecoveryRetryWithoutErasingPending() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = try makeSolanaPipeline(hold: .none, selectedWallet: XCTUnwrap(selection.settings.value))
+        context.transport.loseResponse = true
+        context.interactor.submitExtrinsic()
+        try await XCTUnwrap(context.interactor.transferTask).value
+        let pending = try XCTUnwrap(context.store.pending(for: context.scope))
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.last)
+        try await saveSolanaSelection(selection.other, settings: selection.settings)
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        try await XCTUnwrap(context.interactor.transferTask).value
+        XCTAssertEqual(context.transport.sent, [pending.transactionBase64], "Retained old-wallet retry must not authorize another output")
+        XCTAssertEqual(context.store.pending(for: context.scope), pending)
+        XCTAssertEqual(context.keys.reads, 1)
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaSelectionUnchangedCurrentWalletStillCompletesOnce() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = try makeSolanaPipeline(hold: .firstGenesis, selectedWallet: XCTUnwrap(selection.settings.value))
+        context.interactor.submitExtrinsic()
+        await fulfillment(of: [context.transport.entered], timeout: 5)
+        let task = try XCTUnwrap(context.interactor.transferTask)
+        XCTAssertEqual(selection.settings.value?.metaId, selection.original.metaId)
+        await context.transport.gate.open()
+        await task.value
+        let pending = try XCTUnwrap(context.store.pending(for: context.scope))
+        XCTAssertEqual(context.keys.reads, 1)
+        XCTAssertEqual(context.transport.sent, [pending.transactionBase64])
+        XCTAssertTrue(pending.reportedAsSent)
+        XCTAssertEqual(context.wireframe.completedHashes, [pending.signature])
+    }
+
+    @MainActor
+    func testSolanaSelectionFreshReviewAfterAtoBtoAStillCompletesOnce() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        try await saveSolanaSelection(selection.other, settings: selection.settings)
+        try await saveSolanaSelection(selection.original, settings: selection.settings)
+        let context = try makeSolanaPipeline(hold: .none, selectedWallet: XCTUnwrap(selection.settings.value))
+        context.interactor.submitExtrinsic()
+        try await XCTUnwrap(context.interactor.transferTask).value
+        let pending = try XCTUnwrap(context.store.pending(for: context.scope))
+        XCTAssertEqual(context.keys.reads, 1)
+        XCTAssertEqual(context.transport.sent, [pending.transactionBase64])
+        XCTAssertTrue(pending.reportedAsSent)
+        XCTAssertEqual(context.wireframe.completedHashes, [pending.signature])
+    }
+
+    private struct SolanaSelectionFixture {
+        let settings: SelectedWalletSettings
+        let original: MetaAccountModel
+        let other: MetaAccountModel
+    }
+
+    @MainActor
+    private func makeSolanaSelectionFixture() async throws -> SolanaSelectionFixture {
+        let account = try SolanaKeyDerivation.deriveAccount(mnemonic: SolanaPipelineKeys.phrase)
+        let chainAccount = ChainAccountModel(chainId: Self.solanaChain.chainId, accountId: account.publicKey,
+            publicKey: account.publicKey, cryptoType: CryptoType.ed25519.rawValue, ethereumBased: false)
+        let original = AccountGenerator.generateMetaAccount(with: [chainAccount])
+        // Identical public account in two distinct wallets is intentional: exact wallet identity,
+        // not just address equality, owns the review. Neither wallet uses the user keychain.
+        let other = AccountGenerator.generateMetaAccount(with: [chainAccount])
+        let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+        try await saveSolanaSelection(original, settings: settings)
+        XCTAssertEqual(settings.value?.metaId, original.metaId)
+        XCTAssertNotEqual(original.metaId, other.metaId)
+        return SolanaSelectionFixture(settings: settings, original: original, other: other)
+    }
+
+    @MainActor
+    private func saveSolanaSelection(_ wallet: MetaAccountModel, settings: SelectedWalletSettings,
+                                     eventCenter: EventCenter? = nil) async throws {
+        let saved: MetaAccountModel = try await withCheckedThrowingContinuation { continuation in
+            settings.save(value: wallet, runningCompletionIn: .main) { result in
+                if case let .success(account) = result { eventCenter?.notify(with: SelectedAccountChanged(account: account)) }
+                continuation.resume(with: result)
+            }
+        }
+        XCTAssertEqual(saved.metaId, wallet.metaId)
+    }
+
+    private final class SelectionNoticeRecorder: EventVisitorProtocol {
+        let delivered = XCTestExpectation(description: "real deferred selection notification")
+        private let lock = NSLock()
+        private var received = 0
+        var count: Int { lock.lock(); defer { lock.unlock() }; return received }
+        func processSelectedAccountChanged(event _: SelectedAccountChanged) {
+            lock.lock(); received += 1; lock.unlock()
+            delivered.fulfill()
+        }
+    }
+
+    private final class SelectionNoticeBlocker {
+        let queue: DispatchQueue
+        let center: EventCenter
+        let recorder = SelectionNoticeRecorder()
+        private var blocked = true
+        init() {
+            let eventQueue = DispatchQueue(label: "public-selection-event-held")
+            queue = eventQueue
+            center = EventCenter(syncQueue: eventQueue)
+            center.add(observer: recorder, dispatchIn: nil)
+            queue.sync {} // Register the actual observer before holding delivery, without sleeps.
+            queue.suspend()
+        }
+        func release() {
+            guard blocked else { return }
+            blocked = false
+            queue.resume()
+        }
+        deinit { release() }
     }
 }
