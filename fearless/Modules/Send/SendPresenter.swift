@@ -756,18 +756,18 @@ final class SendPresenter {
                 warningPresentable: warningPresentable,
                 proceedAction: formAction(formReceipt) { presenter in
                     presenter.sendAllEnabled = true
-                    handler()
                     presenter.view?.switchEnableSendAllState(enabled: true)
+                    handler()
                 },
                 setMaxAction: formAction(formReceipt) { presenter in
                     presenter.sendAllEnabled = true
-                    presenter.selectAmountPercentage(1, validate: false)
                     presenter.view?.switchEnableSendAllState(enabled: true)
+                    presenter.selectAmountPercentage(1, validate: false)
                 },
                 cancelAction: formAction(formReceipt) { presenter in
                     presenter.sendAllEnabled = false
-                    presenter.selectAmountPercentage(0, validate: false)
                     presenter.view?.switchEnableSendAllState(enabled: false)
+                    presenter.selectAmountPercentage(0, validate: false)
                 }
             ) : nil]
         case .validateAll:
