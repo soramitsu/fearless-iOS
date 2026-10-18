@@ -2932,3 +2932,105 @@ extension SolanaSendServiceTests {
         var writes = 0
     }
 }
+
+extension SolanaSendServiceTests {
+    func testDurabilityHistoricalPreferenceCannotReplaceNewerPayment() throws {
+        let f = try durabilityFixture()
+        let first = try semanticPublicRecord(scope: f.scope, amount: 1)
+        let key = SolanaPendingBroadcastStore.key(for: f.scope)
+        let original = try f.store.admit(first, for: f.scope)
+        let oldBytes = try XCTUnwrap(f.defaults.data(forKey: key))
+        XCTAssertTrue(f.store.clear(original, for: f.scope))
+        let second = try semanticPublicRecord(scope: f.scope, amount: 2)
+        try f.store.save(second, for: f.scope)
+        f.defaults.set(oldBytes, forKey: key)
+        let reopened = durabilityStore(defaults: f.defaults, directory: f.directory)
+        XCTAssertEqual(reopened.readState(for: f.scope), .pending(second))
+        XCTAssertEqual(f.defaults.data(forKey: key), oldBytes, "A stale external mirror is preserved, never adopted")
+    }
+
+    func testDurabilityHistoricalPreferenceCannotUndoAcknowledgement() throws {
+        let f = try durabilityFixture()
+        let snapshot = try f.store.admit(semanticPublicRecord(scope: f.scope), for: f.scope)
+        let key = SolanaPendingBroadcastStore.key(for: f.scope)
+        let oldBytes = try XCTUnwrap(f.defaults.data(forKey: key))
+        XCTAssertTrue(try f.store.markReported(snapshot, for: f.scope))
+        f.defaults.set(oldBytes, forKey: key)
+        let reopened = durabilityStore(defaults: f.defaults, directory: f.directory)
+        XCTAssertEqual(reopened.pending(for: f.scope)?.reportedAsSent, true)
+    }
+
+    func testDurabilityHistoricalPreferenceCannotResurrectClearedPayment() throws {
+        let f = try durabilityFixture()
+        let snapshot = try f.store.admit(semanticPublicRecord(scope: f.scope), for: f.scope)
+        let key = SolanaPendingBroadcastStore.key(for: f.scope)
+        let oldBytes = try XCTUnwrap(f.defaults.data(forKey: key))
+        XCTAssertTrue(f.store.clear(snapshot, for: f.scope))
+        f.defaults.set(oldBytes, forKey: key)
+        let reopened = durabilityStore(defaults: f.defaults, directory: f.directory)
+        XCTAssertEqual(reopened.readState(for: f.scope), .absent)
+        XCTAssertEqual(f.defaults.data(forKey: key), oldBytes)
+    }
+
+    func testDurabilityNovelConflictRemainsUnreadableAfterMirrorLoss() async throws {
+        let f = try durabilityFixture()
+        try f.store.save(semanticPublicRecord(scope: f.scope, amount: 1), for: f.scope)
+        let key = SolanaPendingBroadcastStore.key(for: f.scope)
+        let first = try XCTUnwrap(f.defaults.data(forKey: key))
+        let conflict = try semanticEncodedRecord(semanticPublicRecord(scope: f.scope, amount: 2),
+            changes: ["unknownConflictField": ["preserve", "exact"]])
+        f.defaults.set(conflict, forKey: key)
+        XCTAssertEqual(f.store.readState(for: f.scope), .unreadable)
+        XCTAssertEqual(f.defaults.data(forKey: key), conflict)
+        f.defaults.removeObject(forKey: key)
+        let reopened = durabilityStore(defaults: f.defaults, directory: f.directory)
+        XCTAssertEqual(reopened.readState(for: f.scope), .unreadable)
+        _ = try? await durabilityBroadcaster(f, store: reopened).broadcast(admissionSigned(amount: 3),
+            lastValidBlockHeight: 99, scope: f.scope, options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(f.transport.sent, [])
+        let history = try String(contentsOf: durabilityJournalFile(f), encoding: .utf8)
+        XCTAssertTrue(history.contains(first.base64EncodedString()))
+        XCTAssertTrue(history.contains(conflict.base64EncodedString()))
+    }
+
+    func testDurabilityMalformedLegacyBytesRemainUnreadableAfterMirrorLoss() throws {
+        let f = try durabilityFixture()
+        let key = SolanaPendingBroadcastStore.key(for: f.scope)
+        let raw = Data("{exact malformed legacy bytes".utf8)
+        f.defaults.set(raw, forKey: key)
+        XCTAssertEqual(f.store.readState(for: f.scope), .unreadable)
+        f.defaults.removeObject(forKey: key)
+        let reopened = durabilityStore(defaults: f.defaults, directory: f.directory)
+        XCTAssertEqual(reopened.readState(for: f.scope), .unreadable)
+        XCTAssertThrowsError(try reopened.save(semanticPublicRecord(scope: f.scope), for: f.scope))
+        XCTAssertTrue(try String(contentsOf: durabilityJournalFile(f), encoding: .utf8).contains(raw.base64EncodedString()))
+    }
+
+    func testDurabilityWrongTypeLegacyValueRemainsUnreadableAfterMirrorLoss() throws {
+        let f = try durabilityFixture()
+        let key = SolanaPendingBroadcastStore.key(for: f.scope)
+        f.defaults.set(["unknown": ["retained", "value"]], forKey: key)
+        XCTAssertEqual(f.store.readState(for: f.scope), .unreadable)
+        f.defaults.removeObject(forKey: key)
+        let reopened = durabilityStore(defaults: f.defaults, directory: f.directory)
+        XCTAssertEqual(reopened.readState(for: f.scope), .unreadable)
+        XCTAssertThrowsError(try reopened.save(semanticPublicRecord(scope: f.scope), for: f.scope))
+    }
+
+    func testDurabilityArchivedLegacyBytesRemainUnreadableAfterMirrorLoss() async throws {
+        let f = try durabilityFixture()
+        let key = ["solana.pending_broadcast.unreadable", f.scope.walletId, f.scope.chainId].joined(separator: ":")
+        let raw = Data("exact historical archived bytes".utf8)
+        f.defaults.set(raw, forKey: key)
+        XCTAssertEqual(f.store.readState(for: f.scope), .unreadable)
+        f.defaults.removeObject(forKey: key)
+        let reopened = durabilityStore(defaults: f.defaults, directory: f.directory)
+        XCTAssertEqual(reopened.readState(for: f.scope), .unreadable)
+        XCTAssertTrue(try String(contentsOf: durabilityJournalFile(f), encoding: .utf8).contains(raw.base64EncodedString()))
+        let other = SolanaPendingBroadcastScope(walletId: f.scope.walletId + "-healthy", chainId: f.scope.chainId)
+        XCTAssertEqual(reopened.readState(for: other), .absent)
+        let client = try SolanaRpcClient(transport: f.transport, defaultRPCURL: ClusterTransport.custom)
+        let balance = try await client.balance(address: Self.sender, commitment: .confirmed, rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(balance, 2_000_000_000)
+    }
+}
