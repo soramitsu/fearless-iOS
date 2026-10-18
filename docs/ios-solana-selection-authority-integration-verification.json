@@ -1,0 +1,29 @@
+{
+  "status": "Independently accepted settings-owned Solana confirmation selection authority integrated with exact complete non-document source equality",
+  "qualifiedSource": "27d90a24a01af000e7166326c842e5ce9fe9515f",
+  "sourceDocumentationHead": "4eb08a7070080c2a13822471de21cddb47329c74",
+  "integrationHead": "1ec78dc262839aea1eb825e7d5219a0ae65fa90f",
+  "candidateSha256": "2735342fb75156cb6f9b16d6ae68dc67769a347d0d89693088d6c262b991cbb0",
+  "independentReviewSha256": "8e918b6190765ccb3fc1815ebee3e6f106c76503e43c8104ac7c19f838ad14a8",
+  "sourceCounts": {
+    "qualifiedAllTracked": 4672,
+    "integratedNonDocument": 4542,
+    "qualifiedReadOnlyDependencies": 77
+  },
+  "changedNonDocumentFiles": 13,
+  "evidencePins": 32303,
+  "mismatches": [],
+  "nonDocumentTreeDiff": [],
+  "method": "Applied exact13-file Git source delta to previously identical accepted integration tree; preserved integration docs and copied bounded qualification/review. Current and Git source blobs match qualification. Rehashed77 qualification dependencies and32303 evidence pins; no test rerun on documentation-only integration needed.",
+  "limits": [
+    "No public transaction, physical-device/store or chain finality/dispatch claim.",
+    "Authority capture starts at confirmation-interactor construction. Upstream send-form ABA before construction, authoritative registry changes, destination/form/amount sessions and other service consumers remain separate.",
+    "Each boundary check admits its following synchronous effect; it does not hold locks across effects or undo already-admitted output. Full cross-thread atomicity between check and physical operation is not claimed.",
+    "Actual isolated Settings/CoreData registration/acknowledgement and held EventCenter delivery are exercised; no physical/native wallet-picker switch in this slice.",
+    "Baseline supplied settings.value only. Correction explicitly injects that same isolated settings authority into the actual interactor; this adaptation is disclosed and assertions preserved.",
+    "Private10 uses only local chains and supported8-ticks-per-slot validator wrapper; no public output. Physical power loss and process-kill qualification are prior accepted evidence, not newly counted.",
+    "Three normal/AX5 recovery matrices are unchanged regression captures with prior control reachability limits; no new screen-wide design acceptance.",
+    "Scoped lint remains55 inherited issues including9errors; no blanket lint pass.",
+    "Desktop clipboard bridge is isolated only within each owned simulator and restored; native clipboard daemon/permission policy and host global settings unchanged."
+  ]
+}
