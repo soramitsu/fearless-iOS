@@ -1064,8 +1064,9 @@ private final class SendInteractorStub: SendInteractorInput {
 
     func estimateFee(for _: BigUInt, tip _: BigUInt?, for _: String?, chainAsset _: ChainAsset) {}
 
+    var validationOverride: AddressValidationResult?
     func validate(address: String?, for _: ChainModel) -> AddressValidationResult {
-        .invalid(address)
+        validationOverride ?? .invalid(address)
     }
 
     func fetchScamInfo(for _: String, chain _: ChainModel) {}
@@ -1089,6 +1090,7 @@ private final class SendInteractorStub: SendInteractorInput {
 }
 
 private final class SendRouterSpy: SendRouterInput {
+    private(set) var confirmations: [(wallet: MetaAccountModel, asset: ChainAsset, call: SendConfirmTransferCall)] = []
     private(set) var networkPickers = 0
     private(set) var presentedSheets: [SheetAlertPresentableViewModel] = []
     private(set) var receiveChainAssets: [ChainAsset] = []
@@ -1112,12 +1114,12 @@ private final class SendRouterSpy: SendRouterInput {
 
     func presentConfirm(
         from _: ControllerBackedProtocol?,
-        wallet _: MetaAccountModel,
-        chainAsset _: ChainAsset,
-        call _: SendConfirmTransferCall,
+        wallet: MetaAccountModel,
+        chainAsset: ChainAsset,
+        call: SendConfirmTransferCall,
         scamInfo _: ScamInfo?,
         feeViewModel _: BalanceViewModelProtocol?
-    ) {}
+    ) { confirmations.append((wallet, chainAsset, call)) }
 
     func presentScan(from _: ControllerBackedProtocol?, moduleOutput _: ScanQRModuleOutput) {}
 
@@ -2406,5 +2408,192 @@ extension SendDependencyErrorSurfacingTests {
         }
         func clear(_ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope) -> Bool { store.clear(expected, for: scope) }
         func clear(signature: String, for scope: SolanaPendingBroadcastScope) { store.clear(signature: signature, for: scope) }
+    }
+}
+
+// Actual SendPresenter + DataValidationRunner with isolated real wallet settings and public inputs.
+// This baseline supplies the selected wallet value; no settings authority is wired into Send yet.
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaFormCurrentSelectionOpensExactConfirmation() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        context.presenter.didTapContinueButton()
+        XCTAssertEqual(context.router.confirmations.count, 1)
+        let confirmation = try XCTUnwrap(context.router.confirmations.first)
+        XCTAssertEqual(confirmation.wallet.metaId, selection.original.metaId)
+        XCTAssertEqual(confirmation.asset.assetKey, context.chainAsset.assetKey)
+        XCTAssertEqual(confirmation.call.amount, BigUInt(20_000_000))
+        XCTAssertEqual(confirmation.call.receiverAddress, Self.formRecipient)
+    }
+
+    @MainActor
+    func testSolanaFormOldWalletCannotOpenConfirmationAfterSelectionChange() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        try await saveSolanaSelection(selection.other, settings: selection.settings)
+        context.presenter.didTapContinueButton()
+        XCTAssertTrue(context.router.confirmations.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaFormAtoBtoACannotReviveOldForm() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        try await saveSolanaSelection(selection.other, settings: selection.settings)
+        try await saveSolanaSelection(selection.original, settings: selection.settings)
+        context.presenter.didTapContinueButton()
+        XCTAssertTrue(context.router.confirmations.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaFormFreshFormAfterAtoBtoARemainsUsable() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        try await saveSolanaSelection(selection.other, settings: selection.settings)
+        try await saveSolanaSelection(selection.original, settings: selection.settings)
+        let context = makeSolanaForm(selection: selection)
+        context.presenter.didTapContinueButton()
+        XCTAssertEqual(context.router.confirmations.count, 1)
+    }
+
+    @MainActor
+    func testSolanaFormCurrentSameAddressWarningCanProceed() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        let proceed = try retainedFormProceed(context)
+        proceed()
+        XCTAssertEqual(context.router.confirmations.count, 1)
+        XCTAssertEqual(context.router.confirmations.first?.call.receiverAddress, Self.formRecipient)
+    }
+
+    @MainActor
+    func testSolanaFormRetainedWarningCannotSurviveWalletSelection() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        let proceed = try retainedFormProceed(context)
+        try await saveSolanaSelection(selection.other, settings: selection.settings)
+        proceed()
+        XCTAssertTrue(context.router.confirmations.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaFormRetainedWarningCannotAdoptChangedAmount() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        let proceed = try retainedFormProceed(context)
+        context.presenter.updateAmount(0.03)
+        proceed()
+        XCTAssertTrue(context.router.confirmations.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaFormRetainedWarningCannotUsePreviousRecipient() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        let proceed = try retainedFormProceed(context)
+        context.presenter.searchTextDidChanged("11111111111111111111111111111111")
+        proceed()
+        XCTAssertTrue(context.router.confirmations.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaFormRetainedWarningCannotSurviveAssetAtoBtoA() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        let proceed = try retainedFormProceed(context)
+        context.presenter.assetSelection(didCompleteWith: ChainAsset(chain: Self.bitcoinChain, asset: Self.btcAsset), contextTag: nil)
+        context.presenter.assetSelection(didCompleteWith: context.chainAsset, contextTag: nil)
+        prepareSolanaFormValues(context)
+        proceed()
+        XCTAssertTrue(context.router.confirmations.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaFormRetainedWarningCannotOpenAfterBack() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        let proceed = try retainedFormProceed(context)
+        context.presenter.didTapBackButton()
+        XCTAssertEqual(context.router.dismissCount, 1)
+        proceed()
+        XCTAssertTrue(context.router.confirmations.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaFormRetainedProceedIsConsumedOnce() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        let proceed = try retainedFormProceed(context)
+        proceed(); proceed()
+        XCTAssertEqual(context.router.confirmations.count, 1)
+    }
+
+    @MainActor
+    func testSolanaFormRetainedWarningCannotAdoptNewFee() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        let proceed = try retainedFormProceed(context)
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 9_000)))
+        proceed()
+        XCTAssertTrue(context.router.confirmations.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaFormRetainedWarningCannotAdoptNewTip() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        let proceed = try retainedFormProceed(context)
+        context.presenter.didReceiveTip(result: .success(BigUInt(10_000)))
+        proceed()
+        XCTAssertTrue(context.router.confirmations.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaFormRetainedWarningCannotAdoptChangedBalance() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let context = makeSolanaForm(selection: selection)
+        let proceed = try retainedFormProceed(context)
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt(9_000_000_000))), for: context.chainAsset)
+        proceed()
+        XCTAssertTrue(context.router.confirmations.isEmpty)
+    }
+
+    private static let formRecipient = "7UX3yVP9p1hbB9vqw7F6hDc9S4HGf6rSHaN8Zb6HiVQ2"
+
+    @MainActor
+    private func makeSolanaForm(selection: SolanaSelectionFixture) -> PresenterContext {
+        let asset = ChainAsset(chain: Self.solanaChain, asset: Self.solAsset)
+        let interactor = SendInteractorStub(container: Self.productionContainer())
+        interactor.validationOverride = .valid(Self.formRecipient)
+        let router = SendRouterSpy()
+        let view = SendViewStub()
+        let validating = SendDataValidatingFactory(presentable: router)
+        let presenter = SendPresenter(interactor: interactor, router: router,
+            localizationManager: LocalizationManager.shared, viewModelFactory: SendViewModelFactoryStub(),
+            dataValidatingFactory: validating, wallet: selection.original, initialData: .chainAsset(asset))
+        presenter.didLoad(view: view)
+        let context = PresenterContext(presenter: presenter, interactor: interactor, router: router, view: view, chainAsset: asset)
+        presenter.searchTextDidChanged(Self.formRecipient)
+        prepareSolanaFormValues(context)
+        return context
+    }
+
+    @MainActor
+    private func prepareSolanaFormValues(_ context: PresenterContext) {
+        context.presenter.didReceiveAssetAccountInfo(assetAccountInfo: nil)
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt(10_000_000_000))), for: context.chainAsset)
+        context.presenter.didReceiveMinimumBalance(result: .success(.zero))
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5_000)))
+        context.presenter.updateAmount(0.02)
+    }
+
+    @MainActor
+    private func retainedFormProceed(_ context: PresenterContext) throws -> () -> Void {
+        context.interactor.validationOverride = .sameAddress(Self.formRecipient)
+        context.presenter.didTapContinueButton()
+        XCTAssertTrue(context.router.confirmations.isEmpty)
+        let sheet = try XCTUnwrap(context.router.presentedSheets.last)
+        XCTAssertEqual(sheet.actions.count, 1)
+        return try XCTUnwrap(sheet.actions.first?.handler)
     }
 }
