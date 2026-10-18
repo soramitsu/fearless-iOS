@@ -188,28 +188,52 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
         for scope: SolanaPendingBroadcastScope,
         state: SolanaPendingBroadcastJournal.State
     ) throws -> SolanaPendingBroadcastSnapshot? {
-        guard userDefaults.object(forKey: Self.archiveKey(for: scope)) == nil else {
-            throw SolanaPendingBroadcastStoreError.unreadableRecord
+        guard !state.blocked else { throw SolanaPendingBroadcastStoreError.unreadableRecord }
+        let key = Self.key(for: scope)
+        let archiveKey = Self.archiveKey(for: scope)
+        let preference = userDefaults.object(forKey: key)
+        let archive = userDefaults.object(forKey: archiveKey)
+        if archive != nil || (preference != nil && !(preference is Data)) {
+            try preserveConflict(preference: preference, archive: archive, scope: scope, state: state)
         }
-        let preference = userDefaults.object(forKey: Self.key(for: scope))
-        guard preference == nil || preference is Data else {
-            throw SolanaPendingBroadcastStoreError.unreadableRecord
+        let mirror = preference as? Data
+        // Once migrated, the journal is authoritative. A byte-exact historical mirror is
+        // stale cache, including after clear. A novel external value is ambiguous: retain
+        // both histories and block the scope instead of silently choosing a payment.
+        if !state.revision.isEmpty, let mirror, mirror != state.bytes,
+           !state.containsHistoricalRecord(mirror) {
+            try preserveConflict(preference: mirror, archive: nil, scope: scope, state: state)
         }
-        // An absent/lost preference cache cannot erase a journal-held payment. A changed,
-        // readable legacy value is retained as a new revision, never overwritten by an old owner.
-        guard let data = preference as? Data ?? state.bytes else { return nil }
+        let data = state.revision.isEmpty ? mirror : state.bytes
+        guard let data else { return nil }
         let record: SolanaPendingBroadcast
         do {
             record = try Self.decoder.decode(SolanaPendingBroadcast.self, from: data)
             _ = try record.validatedTransaction(for: scope)
         } catch {
             logger?.error("Unreadable Solana pending broadcast record was preserved: \(error)")
+            try preserveConflict(preference: data, archive: nil, scope: scope, state: state)
             throw SolanaPendingBroadcastStoreError.unreadableRecord
         }
-        if state.bytes != data {
+        if state.revision.isEmpty {
             try state.append(data)
         }
         return SolanaPendingBroadcastSnapshot(record: record, bytes: data, revision: state.revision)
+    }
+
+    private func preserveConflict(
+        preference: Any?, archive: Any?, scope: SolanaPendingBroadcastScope,
+        state: SolanaPendingBroadcastJournal.State
+    ) throws {
+        var conflicts: [SolanaPendingBroadcastJournal.Conflict] = []
+        if let preference {
+            try conflicts.append(.init(key: Self.key(for: scope), value: preference))
+        }
+        if let archive {
+            try conflicts.append(.init(key: Self.archiveKey(for: scope), value: archive))
+        }
+        try state.block(conflicts)
+        throw SolanaPendingBroadcastStoreError.unreadableRecord
     }
 
     /// Insert only. An existing valid payment is just as authoritative as unreadable data.

@@ -3065,3 +3065,93 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(result["acquired"] as? Bool, expectedAcquired, phase)
     }
 }
+
+extension SolanaSendServiceTests {
+    func testDurabilityNativePeerLifecycleAndNestedStateKeepOuterLock() throws {
+        guard ProcessInfo.processInfo.environment["SOLANA_LOCK_PROBE_ENABLED"] == "1" else {
+            throw XCTSkip("Requires the isolated simulator child-process lock probe")
+        }
+        let f = try durabilityFixture()
+        let journal = try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory)
+        try journal.withState(for: f.scope) { _ in
+            var peer: SolanaPendingBroadcastJournal? = try SolanaPendingBroadcastJournal(
+                parentDirectoryURL: f.directory.appendingPathComponent("."))
+            weak var released = peer
+            XCTAssertThrowsError(try peer?.withState(for: f.scope) { _ in XCTFail("Nested state cannot be admitted") })
+            try durabilityLockProbe(directory: f.directory, phase: "peer-after-nested-rejection", expectedAcquired: false)
+            peer = nil
+            XCTAssertNil(released, "A peer must actually deinitialize during the outer operation")
+            try durabilityLockProbe(directory: f.directory, phase: "peer-after-deinit", expectedAcquired: false)
+        }
+        try durabilityLockProbe(directory: f.directory, phase: "peer-after-outer-release", expectedAcquired: true)
+        XCTAssertEqual(f.store.readState(for: f.scope), .absent)
+    }
+
+    func testDurabilityNativeThrowingMutationReleasesLock() throws {
+        guard ProcessInfo.processInfo.environment["SOLANA_LOCK_PROBE_ENABLED"] == "1" else {
+            throw XCTSkip("Requires the isolated simulator child-process lock probe")
+        }
+        let f = try durabilityFixture()
+        let journal = try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory)
+        XCTAssertThrowsError(try journal.withState(for: f.scope) { _ in
+            throw SolanaPendingBroadcastStoreError.invalidRecord
+        })
+        try durabilityLockProbe(directory: f.directory, phase: "throw-after-outer-release", expectedAcquired: true)
+        try f.store.save(semanticPublicRecord(scope: f.scope), for: f.scope)
+        XCTAssertNotNil(f.store.pending(for: f.scope))
+    }
+
+    func testDurabilityNovelPreferenceAfterClearCannotAuthorizeNewOutput() async throws {
+        let f = try durabilityFixture()
+        let snapshot = try f.store.admit(semanticPublicRecord(scope: f.scope), for: f.scope)
+        XCTAssertTrue(f.store.clear(snapshot, for: f.scope))
+        let conflict = try semanticEncodedRecord(semanticPublicRecord(scope: f.scope, amount: 2), changes: ["future": "exact"])
+        let key = SolanaPendingBroadcastStore.key(for: f.scope)
+        f.defaults.set(conflict, forKey: key)
+        XCTAssertEqual(f.store.readState(for: f.scope), .unreadable)
+        f.defaults.removeObject(forKey: key)
+        let reopened = durabilityStore(defaults: f.defaults, directory: f.directory)
+        _ = try? await durabilityBroadcaster(f, store: reopened).broadcast(admissionSigned(amount: 3),
+            lastValidBlockHeight: 99, scope: f.scope, options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(reopened.readState(for: f.scope), .unreadable)
+        XCTAssertEqual(f.transport.sent, [])
+    }
+
+    func testDurabilityWrongTypeConflictPreservesTypedValueAndOriginalBytes() throws {
+        let f = try durabilityFixture()
+        try f.store.save(semanticPublicRecord(scope: f.scope), for: f.scope)
+        let key = SolanaPendingBroadcastStore.key(for: f.scope)
+        let original = try XCTUnwrap(f.defaults.data(forKey: key))
+        let value: [String: Any] = ["unknown": ["exact", "typed"], "number": 12, "data": Data([0, 255, 7])]
+        f.defaults.set(value, forKey: key)
+        XCTAssertEqual(f.store.readState(for: f.scope), .unreadable)
+        let lines = try String(contentsOf: durabilityJournalFile(f), encoding: .utf8).split(separator: "\n")
+        let entries = try lines.map { try XCTUnwrap(JSONSerialization.jsonObject(with: Data($0.dropFirst(65).utf8)) as? [String: Any]) }
+        XCTAssertEqual(entries.first?["record"] as? String, original.base64EncodedString())
+        let conflicts = try XCTUnwrap(entries.last?["conflicts"] as? [[String: Any]])
+        XCTAssertEqual(conflicts.count, 1)
+        XCTAssertEqual(conflicts[0]["key"] as? String, key)
+        XCTAssertEqual(conflicts[0]["encoding"] as? String, "binary-property-list")
+        let bytes = try XCTUnwrap(Data(base64Encoded: XCTUnwrap(conflicts[0]["bytes"] as? String)))
+        let restored = try XCTUnwrap(PropertyListSerialization.propertyList(from: bytes, options: [], format: nil) as? [String: Any])
+        XCTAssertEqual(restored["value"] as? NSDictionary, value as NSDictionary)
+    }
+
+    func testDurabilityInterruptedConflictRetainsExactEvidenceOnReopen() throws {
+        let f = try durabilityFixture()
+        try f.store.save(semanticPublicRecord(scope: f.scope), for: f.scope)
+        let key = SolanaPendingBroadcastStore.key(for: f.scope)
+        let conflict = Data("{unreadable external conflict".utf8)
+        f.defaults.set(conflict, forKey: key)
+        let journal = try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory) { boundary in
+            if case .afterWrite = boundary { throw SolanaPendingBroadcastStoreError.notPersisted }
+        }
+        let failed = SolanaPendingBroadcastStore(userDefaults: f.defaults, logger: nil, journal: journal)
+        XCTAssertEqual(failed.readState(for: f.scope), .unreadable)
+        f.defaults.removeObject(forKey: key)
+        let reopened = durabilityStore(defaults: f.defaults, directory: f.directory)
+        XCTAssertEqual(reopened.readState(for: f.scope), .unreadable)
+        XCTAssertThrowsError(try reopened.save(semanticPublicRecord(scope: f.scope, amount: 2), for: f.scope))
+        XCTAssertTrue(try String(contentsOf: durabilityJournalFile(f), encoding: .utf8).contains(conflict.base64EncodedString()))
+    }
+}

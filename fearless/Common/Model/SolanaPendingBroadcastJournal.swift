@@ -7,12 +7,13 @@ import Foundation
 /// Partial/corrupt histories are retained and block the affected scope; they are never truncated.
 final class SolanaPendingBroadcastJournal {
     enum Boundary { case afterWrite, afterFileSync }
-    private static let processLock = NSLock()
+    private static let processLock = NSRecursiveLock()
+    private static var leases: [DirectoryIdentity: WeakLease] = [:]
     private static let directoryName = "solana-pending-v1"
     private static let maximumBytes = 64 * 1024 * 1024
     private let directoryURL: URL
     private let directoryFD: Int32
-    private let lockFD: Int32
+    private let lockLease: LockLease
     private let fileSync: (Int32) -> Int32
     private let directorySync: (Int32) -> Int32
     private let boundaryHook: (Boundary) throws -> Void
@@ -40,6 +41,7 @@ final class SolanaPendingBroadcastJournal {
         directorySync: @escaping (Int32) -> Int32 = { Darwin.fsync($0) },
         boundaryHook: @escaping (Boundary) throws -> Void = { _ in }
     ) throws {
+        Self.processLock.lock(); defer { Self.processLock.unlock() }
         let parent = Darwin.open(parentDirectoryURL.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
         guard parent >= 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
         defer { _ = Darwin.close(parent) }
@@ -55,32 +57,36 @@ final class SolanaPendingBroadcastJournal {
             var values = URLResourceValues(); values.isExcludedFromBackup = true
             try url.setResourceValues(values)
             try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
-            let lock = Darwin.openat(directory, ".lock", O_RDWR | O_CREAT | O_NOFOLLOW, mode_t(S_IRUSR | S_IWUSR))
-            guard lock >= 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
-            do {
-                try Self.requireFile(lock, maximum: 0)
-                guard directorySync(directory) == 0, parentSync(parent) == 0 else {
-                    throw SolanaPendingBroadcastStoreError.notPersisted
-                }
-            } catch { _ = Darwin.close(lock); throw error }
+            let lease = try Self.lease(for: directory)
+            guard directorySync(directory) == 0, parentSync(parent) == 0 else {
+                throw SolanaPendingBroadcastStoreError.notPersisted
+            }
             directoryURL = url
-            directoryFD = directory; lockFD = lock
+            directoryFD = directory; lockLease = lease
             self.fileSync = fileSync; self.directorySync = directorySync; self.boundaryHook = boundaryHook
         } catch { _ = Darwin.close(directory); throw error }
     }
 
     deinit {
         Self.processLock.lock(); defer { Self.processLock.unlock() }
-        _ = Darwin.close(lockFD); _ = Darwin.close(directoryFD)
+        _ = Darwin.close(directoryFD)
     }
 
     /// All reads/CAS/migration remain under the same process and file lock. No RPC await is allowed here.
     func withState<T>(for scope: SolanaPendingBroadcastScope, _ action: (State) throws -> T) throws -> T {
         Self.processLock.lock(); defer { Self.processLock.unlock() }
-        try setFileLock(type: Int16(F_WRLCK), command: F_SETLKW)
-        defer { try? setFileLock(type: Int16(F_UNLCK), command: F_SETLK) }
+        // A recursive constructor or peer release is safe, but a nested state mutation
+        // must not unlock or overwrite the outer operation's state.
+        let lease = lockLease
+        guard !lease.active else { throw SolanaPendingBroadcastStoreError.notPersisted }
+        try lease.setFileLock(type: Int16(F_WRLCK), command: F_SETLKW)
+        lease.active = true
+        defer {
+            try? lease.setFileLock(type: Int16(F_UNLCK), command: F_SETLK)
+            lease.active = false
+        }
         try requireDirectoryIdentity()
-        try Self.requireFile(lockFD, maximum: 0)
+        try lease.requireIdentity(in: directoryFD)
         let scopeBytes = try JSONSerialization.data(withJSONObject: [scope.walletId, scope.chainId])
         let name = Self.digest(scopeBytes) + ".journal"
         let file = Darwin.openat(
@@ -109,14 +115,79 @@ final class SolanaPendingBroadcastJournal {
         try Self.requireDirectory(directoryFD)
     }
 
-    private func setFileLock(type: Int16, command: Int32) throws {
-        var request = flock()
-        request.l_type = type; request.l_whence = Int16(SEEK_SET)
-        while Darwin.fcntl(lockFD, command, &request) != 0 {
-            if errno != EINTR {
+    /// POSIX record locks are released by closing *any* descriptor for the same file.
+    /// Every instance for the actual directory shares one descriptor. An active operation
+    /// keeps its lease alive, including during reentrant peer construction or destruction.
+    private struct DirectoryIdentity: Hashable {
+        let device: dev_t
+        let inode: ino_t
+    }
+
+    private final class WeakLease {
+        weak var value: LockLease?
+        init(_ value: LockLease) {
+            self.value = value
+        }
+    }
+
+    private final class LockLease {
+        let file: Int32
+        var active = false
+        init(file: Int32) {
+            self.file = file
+        }
+
+        deinit {
+            SolanaPendingBroadcastJournal.processLock.lock()
+            defer { SolanaPendingBroadcastJournal.processLock.unlock() }
+            _ = Darwin.close(file)
+        }
+
+        func requireIdentity(in directory: Int32) throws {
+            var path = stat(); var descriptor = stat()
+            guard Darwin.fstatat(directory, ".lock", &path, AT_SYMLINK_NOFOLLOW) == 0,
+                  Darwin.fstat(file, &descriptor) == 0, path.st_dev == descriptor.st_dev,
+                  path.st_ino == descriptor.st_ino, path.st_mode & S_IFMT == S_IFREG else {
                 throw SolanaPendingBroadcastStoreError.notPersisted
             }
+            try SolanaPendingBroadcastJournal.requireFile(file, maximum: 0)
         }
+
+        func setFileLock(type: Int16, command: Int32) throws {
+            var request = flock()
+            request.l_type = type; request.l_whence = Int16(SEEK_SET)
+            while Darwin.fcntl(file, command, &request) != 0 {
+                if errno != EINTR {
+                    throw SolanaPendingBroadcastStoreError.notPersisted
+                }
+            }
+        }
+    }
+
+    private static func lease(for directory: Int32) throws -> LockLease {
+        var status = stat()
+        guard Darwin.fstat(directory, &status) == 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
+        let identity = DirectoryIdentity(device: status.st_dev, inode: status.st_ino)
+        if let existing = leases[identity]?.value {
+            try existing.requireIdentity(in: directory)
+            return existing
+        }
+        // Reject hard links before opening: even closing an invalid extra descriptor
+        // could release a different directory's active POSIX lock for the same inode.
+        var path = stat()
+        if Darwin.fstatat(directory, ".lock", &path, AT_SYMLINK_NOFOLLOW) == 0 {
+            guard path.st_mode & S_IFMT == S_IFREG, path.st_nlink == 1 else {
+                throw SolanaPendingBroadcastStoreError.notPersisted
+            }
+        } else if errno != ENOENT {
+            throw SolanaPendingBroadcastStoreError.notPersisted
+        }
+        let file = Darwin.openat(directory, ".lock", O_RDWR | O_CREAT | O_NOFOLLOW, mode_t(S_IRUSR | S_IWUSR))
+        guard file >= 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
+        let result = LockLease(file: file)
+        try result.requireIdentity(in: directory)
+        leases[identity] = WeakLease(result)
+        return result
     }
 
     private func synchronize(_ file: Int32) throws {
@@ -131,6 +202,8 @@ final class SolanaPendingBroadcastJournal {
         private unowned let journal: SolanaPendingBroadcastJournal
         private(set) var bytes: Data?
         private(set) var revision = ""
+        private(set) var blocked = false
+        private var recordDigests = Set<String>()
         private var sequence = 0
         private var byteCount = 0
         fileprivate var isOpen = true
@@ -170,28 +243,51 @@ final class SolanaPendingBroadcastJournal {
                 }
                 let entry = try JSONDecoder().decode(Entry.self, from: payload)
                 guard entry.version == 1, entry.walletId == scope.walletId, entry.chainId == scope.chainId,
-                      entry.sequence == sequence + 1, entry.previous == revision else {
-                    throw SolanaPendingBroadcastStoreError.unreadableRecord
+                      entry.sequence == sequence + 1, entry.previous == revision, !blocked else { throw SolanaPendingBroadcastStoreError.unreadableRecord }
+                if let conflicts = entry.conflicts {
+                    guard !conflicts.isEmpty, entry.record == nil else {
+                        throw SolanaPendingBroadcastStoreError.unreadableRecord
+                    }
+                    blocked = true
+                } else {
+                    bytes = entry.record
+                    if let record = entry.record {
+                        recordDigests.insert(SolanaPendingBroadcastJournal.digest(record))
+                    }
                 }
-                bytes = entry.record; sequence = entry.sequence; revision = hash
+                sequence = entry.sequence; revision = hash
             }
         }
 
+        func containsHistoricalRecord(_ value: Data) -> Bool {
+            recordDigests.contains(SolanaPendingBroadcastJournal.digest(value))
+        }
+
+        func block(_ conflicts: [Conflict]) throws {
+            guard !conflicts.isEmpty else { throw SolanaPendingBroadcastStoreError.notPersisted }
+            try write(record: nil, conflicts: conflicts)
+        }
+
         func append(_ value: Data?) throws {
-            guard isOpen else { throw SolanaPendingBroadcastStoreError.notPersisted }
+            try write(record: value, conflicts: nil)
+        }
+
+        private func write(record value: Data?, conflicts: [Conflict]?) throws {
+            guard isOpen, !blocked else { throw SolanaPendingBroadcastStoreError.notPersisted }
             let entry = Entry(
                 version: 1,
                 walletId: scope.walletId,
                 chainId: scope.chainId,
                 sequence: sequence + 1,
                 previous: revision,
-                record: value
+                record: value,
+                conflicts: conflicts
             )
             let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
             let payload = try encoder.encode(entry)
             let hash = SolanaPendingBroadcastJournal.digest(payload)
             var frame = Data((hash + " ").utf8); frame.append(payload); frame.append(0x0A)
-            guard frame.count <= 65536, byteCount + frame.count <= SolanaPendingBroadcastJournal.maximumBytes else {
+            guard byteCount + frame.count <= SolanaPendingBroadcastJournal.maximumBytes else {
                 throw SolanaPendingBroadcastStoreError.notPersisted
             }
             try frame.withUnsafeBytes { pointer in
@@ -211,7 +307,33 @@ final class SolanaPendingBroadcastJournal {
             guard journal.directorySync(journal.directoryFD) == 0 else {
                 throw SolanaPendingBroadcastStoreError.notPersisted
             }
-            bytes = value; sequence = entry.sequence; revision = hash; byteCount += frame.count
+            if conflicts != nil {
+                blocked = true
+            } else {
+                bytes = value
+                if let value {
+                    recordDigests.insert(SolanaPendingBroadcastJournal.digest(value))
+                }
+            }
+            sequence = entry.sequence; revision = hash; byteCount += frame.count
+        }
+    }
+
+    /// Data values are copied byte-for-byte. Other preference types have no exposed raw
+    /// byte representation; a binary property list preserves their complete typed value.
+    struct Conflict: Codable {
+        let key: String
+        let encoding: String
+        let bytes: Data
+
+        init(key: String, value: Any) throws {
+            self.key = key
+            if let data = value as? Data {
+                encoding = "data"; bytes = data
+            } else {
+                encoding = "binary-property-list"
+                bytes = try PropertyListSerialization.data(fromPropertyList: ["value": value], format: .binary, options: 0)
+            }
         }
     }
 
@@ -222,6 +344,7 @@ final class SolanaPendingBroadcastJournal {
         let sequence: Int
         let previous: String
         let record: Data?
+        let conflicts: [Conflict]?
     }
 
     private static func digest(_ data: Data) -> String {
