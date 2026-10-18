@@ -1,5 +1,11 @@
 import Foundation
 
+protocol SolanaSendFormScopeManaging: AnyObject {
+    func resumeSendForm()
+    func suspendSendForm()
+    func ownsSendFormPresentation(_ identifier: UUID) -> Bool
+}
+
 /// Owned by one Send form on the UI thread. A receipt belongs to one Continue tap;
 /// changing its inputs or leaving the form revokes every retained continuation.
 /// The original settings lease is passed into confirmation, never recaptured there.
@@ -8,6 +14,7 @@ final class SolanaSendFormScope {
     private var active = true
     private var receipt: UUID?
     private var awaitingAddress = false
+    private var presentation: UUID?
 
     init(selection: SelectedWalletAuthority.Lease) {
         self.selection = selection
@@ -38,7 +45,27 @@ final class SolanaSendFormScope {
         return true
     }
 
+    func bindPresentation(_ identifier: UUID, to candidate: UUID) {
+        guard isCurrent(candidate) else { return }
+        presentation = identifier
+    }
+
+    func ownsPresentation(_ identifier: UUID) -> Bool {
+        guard let receipt else { return false }
+        return isCurrent(receipt) && presentation == identifier
+    }
+
+    func endPresentation(_ identifier: UUID) {
+        guard presentation == identifier else { return }
+        invalidate()
+    }
+
+    func resume() {
+        active = true
+    }
+
     func invalidate() {
+        presentation = nil
         receipt = nil
         awaitingAddress = false
     }

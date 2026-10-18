@@ -1,6 +1,5 @@
 import UIKit
 import SoraFoundation
-
 import SnapKit
 
 final class SendViewController: UIViewController, ViewHolder {
@@ -42,11 +41,57 @@ final class SendViewController: UIViewController, ViewHolder {
         output.didLoad(view: self)
         setupLocalization()
         configure()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(applicationDidEnterBackground),
+            name: UIApplication.didEnterBackgroundNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(applicationDidBecomeActive),
+            name: UIApplication.didBecomeActiveNotification,
+            object: nil
+        )
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         setupKeyboardHandler()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        (output as? SolanaSendFormScopeManaging)?.resumeSendForm()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        let scope = output as? SolanaSendFormScopeManaging
+        let navigatedAway = isMovingFromParent || isBeingDismissed ||
+            navigationController?.isBeingDismissed == true ||
+            (navigationController != nil && navigationController?.topViewController !== self)
+        let ownedSheet = (presentedViewController as? SheetAletViewController).map {
+            scope?.ownsSendFormPresentation($0.presentationID) == true
+        } ?? false
+        if navigatedAway || !ownedSheet {
+            scope?.suspendSendForm()
+        }
+    }
+
+    @objc private func applicationDidEnterBackground() {
+        (output as? SolanaSendFormScopeManaging)?.suspendSendForm()
+    }
+
+    @objc private func applicationDidBecomeActive() {
+        guard viewIfLoaded?.window != nil,
+              navigationController == nil || navigationController?.topViewController === self else { return }
+        let scope = output as? SolanaSendFormScopeManaging
+        if let presentedViewController {
+            guard let sheet = presentedViewController as? SheetAletViewController,
+                  scope?.ownsSendFormPresentation(sheet.presentationID) == true else { return }
+        }
+        scope?.resumeSendForm()
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -69,6 +114,7 @@ final class SendViewController: UIViewController, ViewHolder {
         rootView.crossNetworkButton.isHidden = presentingTabBar == nil
         rootView.crossNetworkButton.addAction(UIAction { [weak self, weak presentingTabBar] _ in
             guard let self, let presentingTabBar else { return }
+            (self.output as? SolanaSendFormScopeManaging)?.suspendSendForm()
             self.view.endEditing(true)
             if self.navigationController?.presentingViewController != nil {
                 self.dismiss(animated: true) { presentingTabBar.select(destination: .crossChain) }
@@ -340,7 +386,9 @@ extension SendViewController: Localizable {
 }
 
 extension SendViewController: KeyboardViewAdoptable {
-    var target: Constraint? { rootView.keyboardAdoptableConstraint }
+    var target: Constraint? {
+        rootView.keyboardAdoptableConstraint
+    }
 
     func offsetFromKeyboardWithInset(_: CGFloat) -> CGFloat {
         UIConstants.bigOffset
@@ -378,8 +426,8 @@ extension SendViewLayout {
         searchView.configureSendPresentation(locale: locale, traits: traitCollection)
         selectNetworkView.configureWrapping(locale: locale, compatibleWith: traitCollection, reservesAction: true)
         [feeView, tipView].forEach { $0.configureSendPresentation(locale: locale, traits: traitCollection) }
-        [actionButton, scanButton, historyButton].forEach {
-            $0.configureWrappingTitle(locale: locale, compatibleWith: traitCollection)
+        for item in [actionButton, scanButton, historyButton] {
+            item.configureWrappingTitle(locale: locale, compatibleWith: traitCollection)
         }
         setNeedsLayout()
     }

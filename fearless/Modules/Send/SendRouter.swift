@@ -34,6 +34,14 @@ extension SendUnavailableReceivePresenting {
 }
 
 final class SendRouter: SendRouterInput {
+    func presentFormWarning(viewModel: SheetAlertPresentableViewModel, from view: ControllerBackedProtocol?) {
+        guard let controller = view?.controller else { return }
+        let sheet = SheetAletViewController(viewModel: viewModel, externalDismissalCompletion: viewModel.dismissCompletion)
+        sheet.modalPresentationStyle = .custom
+        sheet.modalTransitioningFactory = ModalSheetBlurPresentationFactory(configuration: .fearlessBlur)
+        controller.present(sheet, animated: true)
+    }
+
     func presentConfirm(
         from view: ControllerBackedProtocol?,
         wallet: MetaAccountModel,
@@ -43,8 +51,7 @@ final class SendRouter: SendRouterInput {
         feeViewModel: BalanceViewModelProtocol?,
         selection: SelectedWalletAuthority.Lease?
     ) {
-        guard selection?.isCurrent ?? true else { return }
-        guard let controller = WalletSendConfirmViewFactory.createView(
+        guard selection?.isCurrent ?? true, let controller = WalletSendConfirmViewFactory.createView(
             wallet: wallet,
             chainAsset: chainAsset,
             call: call,

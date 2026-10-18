@@ -1090,6 +1090,10 @@ private final class SendInteractorStub: SendInteractorInput {
 }
 
 private final class SendRouterSpy: SendRouterInput {
+    func presentFormWarning(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) {
+        presentedSheets.append(viewModel)
+    }
+
     private(set) var confirmations: [(wallet: MetaAccountModel, asset: ChainAsset, call: SendConfirmTransferCall)] = []
     private(set) var networkPickers = 0
     private(set) var presentedSheets: [SheetAlertPresentableViewModel] = []

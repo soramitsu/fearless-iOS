@@ -510,20 +510,27 @@ final class SendPresenter {
         )
     }
 
-    private func showSameAddressAlert(_ address: String, successCompletion: @escaping (String) -> Void) {
+    private func showSameAddressAlert(_ address: String, formReceipt: UUID?, successCompletion: @escaping (String) -> Void) {
         let action = SheetAlertPresentableAction(
             title: R.string.localizable.commonProceed(preferredLanguages: selectedLocale.rLanguages)
         ) {
             successCompletion(address)
         }
-        router.present(
-            message: R.string.localizable
-                .sameAddressTransferWarningMessage(preferredLanguages: selectedLocale.rLanguages),
-            title: R.string.localizable.commonWarning(preferredLanguages: selectedLocale.rLanguages),
-            closeAction: R.string.localizable.commonCancel(preferredLanguages: selectedLocale.rLanguages),
-            from: view,
-            actions: [action]
+        let message = R.string.localizable.sameAddressTransferWarningMessage(preferredLanguages: selectedLocale.rLanguages)
+        let title = R.string.localizable.commonWarning(preferredLanguages: selectedLocale.rLanguages)
+        let close = R.string.localizable.commonCancel(preferredLanguages: selectedLocale.rLanguages)
+        guard let formReceipt else {
+            router.present(message: message, title: title, closeAction: close, from: view, actions: [action])
+            return
+        }
+        let presentationID = UUID()
+        let model = SheetAlertPresentableViewModel(
+            title: title, message: message, actions: [action], closeAction: close,
+            dismissCompletion: { [weak self] in self?.formScope.endPresentation(presentationID) },
+            presentationID: presentationID
         )
+        formScope.bindPresentation(presentationID, to: formReceipt)
+        router.presentFormWarning(viewModel: model, from: view)
     }
 
     private func showIncorrectAddressAlert() {
@@ -636,7 +643,7 @@ final class SendPresenter {
                 }
             }
         case let .sameAddress(address):
-            showSameAddressAlert(address, successCompletion: successCompletion)
+            showSameAddressAlert(address, formReceipt: formReceipt, successCompletion: successCompletion)
         }
     }
 
@@ -1451,4 +1458,18 @@ extension SendPresenter: SelectNetworkDelegate {
 
 extension SendPresenter: Localizable {
     func applyLocalization() {}
+}
+
+extension SendPresenter: SolanaSendFormScopeManaging {
+    func resumeSendForm() {
+        formScope.resume()
+    }
+
+    func suspendSendForm() {
+        formScope.suspend()
+    }
+
+    func ownsSendFormPresentation(_ identifier: UUID) -> Bool {
+        formScope.ownsPresentation(identifier)
+    }
 }

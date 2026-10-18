@@ -78,6 +78,7 @@ protocol SendRouterInput: SheetAlertPresentable,
     BaseErrorPresentable,
     PresentDismissable,
     SendUnavailableReceivePresenting {
+    func presentFormWarning(viewModel: SheetAlertPresentableViewModel, from view: ControllerBackedProtocol?)
     func presentConfirm(
         from view: ControllerBackedProtocol?,
         wallet: MetaAccountModel,
