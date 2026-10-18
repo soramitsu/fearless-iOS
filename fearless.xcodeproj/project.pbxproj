@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		FA51EC710000000000000004 /* SelectedWalletSettingsState.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA51EC710000000000000003 /* SelectedWalletSettingsState.swift */; };
 		FA51EC710000000000000002 /* SelectedWalletAuthority.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA51EC710000000000000001 /* SelectedWalletAuthority.swift */; };
 		F92805C5BB86411E9CDD080B /* SolanaSendAttempt.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEC3B3EF0F274424AAD2A037 /* SolanaSendAttempt.swift */; };
 		EA38051E7982471EBD54FEE2 /* NativeTonImportCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA38051E7982471EBD54FEE1 /* NativeTonImportCoordinator.swift */; };
@@ -3386,6 +3387,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		FA51EC710000000000000003 /* SelectedWalletSettingsState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectedWalletSettingsState.swift; sourceTree = "<group>"; };
 		FA51EC710000000000000001 /* SelectedWalletAuthority.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectedWalletAuthority.swift; sourceTree = "<group>"; };
 		EEC3B3EF0F274424AAD2A037 /* SolanaSendAttempt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaSendAttempt.swift; sourceTree = "<group>"; };
 		EA38051E7982471EBD54FEE1 /* NativeTonImportCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTonImportCoordinator.swift; sourceTree = "<group>"; };
@@ -9440,6 +9442,7 @@
 				843910CD253F7E8000E3C217 /* SubstrateDataStorageFacade.swift */,
 				848DE76126D62AFE0045CD29 /* PersistentStoreCoordinator+Extensions.swift */,
 				845B821426EF657700D25C72 /* PersistentValueSettings.swift */,
+				FA51EC710000000000000003 /* SelectedWalletSettingsState.swift */,
 				FA51EC710000000000000001 /* SelectedWalletAuthority.swift */,
 				845B821626EF7FED00D25C72 /* SelectedWalletSettings.swift */,
 				BACC00132026101300000002 /* WalletBackupMarkerStore.swift */,
@@ -19213,6 +19216,7 @@
 				FA864445276851CF00956D8E /* ContainerViewController.swift in Sources */,
 				FA9A8F272A72579D008FA99F /* AlchemyTokenCategory.swift in Sources */,
 				C65C7F6B2AD82B8D0069D877 /* LogoutEvent.swift in Sources */,
+				FA51EC710000000000000004 /* SelectedWalletSettingsState.swift in Sources */,
 				FA51EC710000000000000002 /* SelectedWalletAuthority.swift in Sources */,
 				845B821726EF7FED00D25C72 /* SelectedWalletSettings.swift in Sources */,
 				BACC00132026101300000001 /* WalletBackupMarkerStore.swift in Sources */,
