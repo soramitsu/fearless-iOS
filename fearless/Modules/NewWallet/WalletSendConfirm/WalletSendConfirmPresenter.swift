@@ -93,6 +93,7 @@ final class WalletSendConfirmPresenter {
             solanaScreenActive &&
                 ((interactor as? WalletSendConfirmAttemptManaging)?.isSendSelectionCurrent ?? true)
         }
+
         set { solanaScreenActive = newValue }
     }
     private var solanaReceiptsAllowed = true

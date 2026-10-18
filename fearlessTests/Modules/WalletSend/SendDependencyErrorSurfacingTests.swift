@@ -1451,7 +1451,7 @@ extension SendDependencyErrorSurfacingTests {
     }
 
     @MainActor
-    private func makeSolanaPipeline(hold: SolanaPipelineTransport.Hold, selectedWallet: MetaAccountModel? = nil, selectionSettings: SelectedWalletSettings? = nil) throws -> SolanaPipelineContext {
+    private func makeSolanaPipeline(hold: SolanaPipelineTransport.Hold, selectedWallet: MetaAccountModel? = nil, selectionSettings: SelectedWalletSettings? = nil, retainedRead: SolanaPipelineReadHold? = nil) throws -> SolanaPipelineContext {
         let chainAsset = ChainAsset(chain: Self.solanaChain, asset: Self.solAsset)
         let account = try SolanaKeyDerivation.deriveAccount(mnemonic: SolanaPipelineKeys.phrase)
         let chainAccount = ChainAccountModel(chainId: Self.solanaChain.chainId, accountId: account.publicKey,
@@ -1466,7 +1466,7 @@ extension SendDependencyErrorSurfacingTests {
         let store = SolanaPendingBroadcastStore(userDefaults: UserDefaults(suiteName: "send-owner-\(UUID().uuidString)")!, logger: nil)
         let client = try SolanaRpcClient(transport: transport)
         let service = try SolanaTransferService(wallet: wallet, chain: Self.solanaChain,
-            rpcClient: client, mnemonicProvider: keys, pendingStore: store,
+            rpcClient: client, mnemonicProvider: keys, pendingStore: retainedRead.map { HeldSolanaPipelineStore(store: store, hold: $0) } ?? store,
             confirmationPolicy: .init(timeout: 0, pollInterval: 0), providerRPCURL: nil)
         let transfer = Transfer(chainAsset: chainAsset, amount: 1_000_000,
             receiver: "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk", tip: nil, appId: nil)
@@ -2316,5 +2316,93 @@ extension SendDependencyErrorSurfacingTests {
         }
         func close() throws {}
         func drop() throws {}
+    }
+}
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaSelectionDuringHeldRetainedReadRejectsOldKeys() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let read = SolanaPipelineReadHold()
+        defer { read.release() }
+        let context = try makeSolanaPipeline(hold: .none, selectedWallet: selection.original,
+                                             selectionSettings: selection.settings, retainedRead: read)
+        context.interactor.submitExtrinsic()
+        await fulfillment(of: [read.entered], timeout: 5)
+        XCTAssertEqual(read.calls, 3, "Actual retained-state read follows the two initial recovery reads")
+        XCTAssertEqual(context.keys.reads, 0)
+        try await saveSolanaSelection(selection.other, settings: selection.settings)
+        XCTAssertEqual(selection.settings.value?.metaId, selection.other.metaId)
+        read.release()
+        try await XCTUnwrap(context.interactor.transferTask).value
+        XCTAssertEqual(context.keys.reads, 0, "Selection changed while synchronous retained-state I/O was held")
+        XCTAssertTrue(context.transport.sent.isEmpty)
+        XCTAssertEqual(context.store.readState(for: context.scope), .absent)
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaSelectionHeldRetainedReadCurrentWalletCompletes() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let read = SolanaPipelineReadHold()
+        defer { read.release() }
+        let context = try makeSolanaPipeline(hold: .none, selectedWallet: selection.original,
+                                             selectionSettings: selection.settings, retainedRead: read)
+        context.interactor.submitExtrinsic()
+        await fulfillment(of: [read.entered], timeout: 5)
+        XCTAssertEqual(read.calls, 3)
+        XCTAssertEqual(context.keys.reads, 0)
+        read.release()
+        try await XCTUnwrap(context.interactor.transferTask).value
+        let pending = try XCTUnwrap(context.store.pending(for: context.scope))
+        XCTAssertEqual(context.keys.reads, 1)
+        XCTAssertEqual(context.transport.sent, [pending.transactionBase64])
+        XCTAssertEqual(context.wireframe.completedHashes, [pending.signature])
+    }
+
+    private final class SolanaPipelineReadHold {
+        let entered = XCTestExpectation(description: "actual post-attestation store read held")
+        private let condition = NSCondition()
+        private var count = 0
+        private var released = false
+        var calls: Int { condition.lock(); defer { condition.unlock() }; return count }
+        func didRead() throws {
+            condition.lock()
+            defer { condition.unlock() }
+            count += 1
+            guard count == 3 else { return }
+            entered.fulfill()
+            let deadline = Date().addingTimeInterval(15)
+            while !released {
+                guard condition.wait(until: deadline) else {
+                    throw NSError(domain: "held-retained-read-timeout", code: 1)
+                }
+            }
+        }
+        func release() { condition.lock(); released = true; condition.broadcast(); condition.unlock() }
+    }
+
+    /// The original store still performs every snapshot and durable mutation. Only the
+    /// synchronous return from its third actual snapshot is held; no fake absence/result.
+    private final class HeldSolanaPipelineStore: SolanaPendingBroadcastStoring {
+        let store: SolanaPendingBroadcastStore
+        let hold: SolanaPipelineReadHold
+        init(store: SolanaPendingBroadcastStore, hold: SolanaPipelineReadHold) { self.store = store; self.hold = hold }
+        func snapshot(for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot? {
+            let value = try store.snapshot(for: scope)
+            try hold.didRead()
+            return value
+        }
+        func pending(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast? { store.pending(for: scope) }
+        func readState(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcastReadState { store.readState(for: scope) }
+        func save(_ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope) throws { try store.save(record, for: scope) }
+        func admit(_ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot {
+            try store.admit(record, for: scope)
+        }
+        func markReported(_ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope) throws -> Bool {
+            try store.markReported(expected, for: scope)
+        }
+        func clear(_ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope) -> Bool { store.clear(expected, for: scope) }
+        func clear(signature: String, for scope: SolanaPendingBroadcastScope) { store.clear(signature: signature, for: scope) }
     }
 }
