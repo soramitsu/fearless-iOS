@@ -2771,6 +2771,58 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(f.store.readState(for: f.scope), .absent)
     }
 
+    func testDurabilityPartialWriteFailurePreservesExactPrefixAndBlocksOutput() async throws {
+        let f = try durabilityFixture(cacheOnly: true)
+        var calls = 0
+        var prefix = Data()
+        let journal = try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory,
+            writeBytes: { fd, bytes, count in
+                calls += 1
+                guard calls == 1 else { errno = EIO; return -1 }
+                let written = Darwin.write(fd, bytes, max(1, count / 2))
+                if written > 0, let bytes { prefix = Data(bytes: bytes, count: written) }
+                return written
+            })
+        let store = SolanaPendingBroadcastStore(userDefaults: f.defaults, logger: nil, journal: journal)
+        let broadcaster = try durabilityBroadcaster(f, store: store)
+        do {
+            _ = try await broadcaster.broadcast(admissionSigned(amount: 1), lastValidBlockHeight: 99,
+                scope: f.scope, options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+            XCTFail("An incomplete journal must never reach output")
+        } catch { XCTAssertEqual(error as? SolanaPendingBroadcastStoreError, .notPersisted) }
+        XCTAssertEqual(calls, 2)
+        XCTAssertFalse(prefix.isEmpty)
+        XCTAssertNotEqual(prefix.last, 0x0A)
+        let file = try durabilityJournalFile(f)
+        XCTAssertEqual(try Data(contentsOf: file), prefix)
+        let reopened = durabilityStore(defaults: try XCTUnwrap(UserDefaults(suiteName: f.suite)), directory: f.directory)
+        XCTAssertEqual(reopened.readState(for: f.scope), .unreadable)
+        XCTAssertThrowsError(try reopened.admit(semanticPublicRecord(scope: f.scope, amount: 2), for: f.scope))
+        XCTAssertEqual(try Data(contentsOf: file), prefix)
+        XCTAssertEqual(f.transport.sent, [])
+        let other = SolanaPendingBroadcastScope(walletId: f.scope.walletId + "-other", chainId: f.scope.chainId)
+        XCTAssertEqual(reopened.readState(for: other), .absent)
+        let record = try semanticPublicRecord(scope: other)
+        _ = try reopened.admit(record, for: other)
+        XCTAssertEqual(reopened.readState(for: other), .pending(record))
+    }
+
+    func testDurabilityShortWritesCompleteBeforeAcknowledgement() throws {
+        let f = try durabilityFixture(cacheOnly: true)
+        var calls = 0
+        let journal = try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory,
+            writeBytes: { fd, bytes, count in
+                calls += 1
+                return Darwin.write(fd, bytes, min(count, 17))
+            })
+        let store = SolanaPendingBroadcastStore(userDefaults: f.defaults, logger: nil, journal: journal)
+        let record = try semanticPublicRecord(scope: f.scope)
+        _ = try store.admit(record, for: f.scope)
+        XCTAssertGreaterThan(calls, 1)
+        let reopened = durabilityStore(defaults: try XCTUnwrap(UserDefaults(suiteName: f.suite)), directory: f.directory)
+        XCTAssertEqual(reopened.readState(for: f.scope), .pending(record))
+    }
+
     func testDurabilityJournalFileSyncFailureCannotReachOutput() async throws {
         try await assertDurabilityBarrierFailure(fileFailure: true)
     }
@@ -3172,8 +3224,18 @@ extension SolanaSendServiceTests {
         defaults.cacheOnly = true
         let scope = SolanaPendingBroadcastScope(walletId: config.identifier, chainId: "solana")
         var record = config.mode == "unbound" ? legacyClusterRecord(scope: scope) : try semanticPublicRecord(scope: scope)
-        let expectedState = config.mode == "clear" ? "absent" : config.mode == "conflict" ? "unreadable" : "pending"
-        let journal = try SolanaPendingBroadcastJournal(parentDirectoryURL: parent) { boundary in
+        let expectedState = config.mode == "clear" ? "absent" : ["conflict", "truncated"].contains(config.mode) ? "unreadable" : "pending"
+        let journal = try SolanaPendingBroadcastJournal(parentDirectoryURL: parent, writeBytes: { fd, bytes, count in
+            guard config.mode == "truncated" else { return Darwin.write(fd, bytes, count) }
+            let written = Darwin.write(fd, bytes, max(1, count / 2))
+            XCTAssertGreaterThan(written, 0)
+            do {
+                try self.durabilityRestartMarker(config, parent: parent, defaults: defaults,
+                    record: record, expectedState: expectedState)
+            } catch { XCTFail("Partial-write marker failed: \(error)"); return -1 }
+            _ = Darwin.kill(getpid(), SIGKILL)
+            return -1
+        }) { boundary in
             if config.mode == "partial", case .afterWrite = boundary {
                 try self.durabilityRestartMarker(config, parent: parent, defaults: defaults,
                     record: record, expectedState: expectedState)
@@ -3208,14 +3270,16 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(marker["identifier"] as? String, config.identifier)
         XCTAssertEqual(marker["mode"] as? String, config.mode)
         XCTAssertNotEqual((marker["writerPID"] as? NSNumber)?.int32Value, getpid())
-        let parent = URL(fileURLWithPath: try XCTUnwrap(marker["directory"] as? String))
-        let currentParent = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+        // Xcode may relocate the preserved data container when installing the same reader.
+        // Resolve the original UUID beneath the current app root; never copy/rebuild its journal.
+        let parent = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
             appropriateFor: nil, create: false).appendingPathComponent(config.identifier, isDirectory: true)
-        XCTAssertEqual(parent.standardizedFileURL, currentParent.standardizedFileURL)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: parent.path))
         let scope = SolanaPendingBroadcastScope(walletId: config.identifier, chainId: "solana")
         let defaults = try XCTUnwrap(UserDefaults(suiteName: config.identifier))
         XCTAssertNil(defaults.object(forKey: SolanaPendingBroadcastStore.key(for: scope)), "Writer used only an ephemeral preference cache")
-        let file = URL(fileURLWithPath: try XCTUnwrap(marker["journalFile"] as? String))
+        let originalFile = URL(fileURLWithPath: try XCTUnwrap(marker["journalFile"] as? String))
+        let file = parent.appendingPathComponent("solana-pending-v1").appendingPathComponent(originalFile.lastPathComponent)
         let expectedHistory = try XCTUnwrap(Data(base64Encoded: XCTUnwrap(marker["journalBytes"] as? String)))
         XCTAssertEqual(try Data(contentsOf: file), expectedHistory)
         let store = try SolanaPendingBroadcastStore(userDefaults: defaults, logger: nil,
@@ -3239,7 +3303,8 @@ extension SolanaSendServiceTests {
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         try JSONSerialization.data(withJSONObject: ["readerPID": getpid(), "writerPID": XCTUnwrap(marker["writerPID"]),
             "identifier": config.identifier, "mode": config.mode, "journalBytes": Data(contentsOf: file).base64EncodedString(),
-            "expectedState": expected]).write(to: output.appendingPathComponent("reader-proof.json"), options: .atomic)
+            "expectedState": expected, "journalFile": file.path, "directory": parent.path]).write(
+                to: output.appendingPathComponent("reader-proof.json"), options: .atomic)
     }
 
     private struct DurabilityRestartConfig {
@@ -3255,7 +3320,7 @@ extension SolanaSendServiceTests {
             throw XCTSkip("Requires the isolated writer-kill-reader process harness")
         }
         XCTAssertTrue(identifier.hasPrefix("solana-restart-"))
-        XCTAssertTrue(["pending", "ack", "clear", "conflict", "unbound", "partial"].contains(mode))
+        XCTAssertTrue(["pending", "ack", "clear", "conflict", "unbound", "partial", "truncated"].contains(mode))
         return DurabilityRestartConfig(identifier: identifier, mode: mode, marker: URL(fileURLWithPath: marker))
     }
 

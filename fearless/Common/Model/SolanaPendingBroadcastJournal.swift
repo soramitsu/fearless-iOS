@@ -16,6 +16,7 @@ final class SolanaPendingBroadcastJournal {
     private let lockLease: LockLease
     private let fileSync: (Int32) -> Int32
     private let directorySync: (Int32) -> Int32
+    private let writeBytes: (Int32, UnsafeRawPointer?, Int) -> Int
     private let boundaryHook: (Boundary) throws -> Void
 
     static func applicationSupport() throws -> SolanaPendingBroadcastJournal {
@@ -39,6 +40,7 @@ final class SolanaPendingBroadcastJournal {
         parentSync: (Int32) -> Int32 = { Darwin.fsync($0) },
         fileSync: @escaping (Int32) -> Int32 = { Darwin.fsync($0) },
         directorySync: @escaping (Int32) -> Int32 = { Darwin.fsync($0) },
+        writeBytes: @escaping (Int32, UnsafeRawPointer?, Int) -> Int = { Darwin.write($0, $1, $2) },
         boundaryHook: @escaping (Boundary) throws -> Void = { _ in }
     ) throws {
         Self.processLock.lock(); defer { Self.processLock.unlock() }
@@ -64,6 +66,7 @@ final class SolanaPendingBroadcastJournal {
             directoryURL = url
             directoryFD = directory; lockLease = lease
             self.fileSync = fileSync; self.directorySync = directorySync; self.boundaryHook = boundaryHook
+            self.writeBytes = writeBytes
         } catch { _ = Darwin.close(directory); throw error }
     }
 
@@ -173,7 +176,8 @@ final class SolanaPendingBroadcastJournal {
                 throw SolanaPendingBroadcastStoreError.unreadableRecord
             }
             let payload = Data(line.dropFirst(65))
-            guard let hash = String(bytes: line.prefix(64), encoding: .utf8), hash == SolanaPendingBroadcastJournal.digest(payload) else {
+            guard let hash = String(bytes: line.prefix(64), encoding: .utf8),
+                  hash == SolanaPendingBroadcastJournal.digest(payload) else {
                 throw SolanaPendingBroadcastStoreError.unreadableRecord
             }
             let entry = try JSONDecoder().decode(Entry.self, from: payload)
@@ -229,11 +233,13 @@ final class SolanaPendingBroadcastJournal {
             try frame.withUnsafeBytes { pointer in
                 var offset = 0
                 while offset < pointer.count {
-                    let count = Darwin.write(file, pointer.baseAddress!.advanced(by: offset), pointer.count - offset)
+                    let count = journal.writeBytes(file, pointer.baseAddress!.advanced(by: offset), pointer.count - offset)
                     if count < 0, errno == EINTR {
                         continue
                     }
-                    guard count > 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
+                    guard count > 0, count <= pointer.count - offset else {
+                        throw SolanaPendingBroadcastStoreError.notPersisted
+                    }
                     offset += count
                 }
             }
@@ -252,26 +258,6 @@ final class SolanaPendingBroadcastJournal {
                 }
             }
             sequence = entry.sequence; revision = hash; byteCount += frame.count
-        }
-    }
-
-    /// Data values are copied byte-for-byte. Other preference types have no exposed raw
-    /// byte representation; a binary property list preserves their complete typed value.
-    struct Conflict: Codable {
-        let key: String
-        let encoding: String
-        let bytes: Data
-
-        init(key: String, value: Any) throws {
-            self.key = key
-            if let data = value as? Data {
-                encoding = "data"; bytes = data
-            } else {
-                encoding = "binary-property-list"
-                bytes = try PropertyListSerialization.data(
-                    fromPropertyList: ["value": value], format: .binary, options: 0
-                )
-            }
         }
     }
 
@@ -381,5 +367,27 @@ private extension SolanaPendingBroadcastJournal {
         try result.requireIdentity(in: directory)
         leases[identity] = WeakLease(result)
         return result
+    }
+}
+
+extension SolanaPendingBroadcastJournal {
+    /// Data values are copied byte-for-byte. Other preference types have no exposed raw
+    /// byte representation; a binary property list preserves their complete typed value.
+    struct Conflict: Codable {
+        let key: String
+        let encoding: String
+        let bytes: Data
+
+        init(key: String, value: Any) throws {
+            self.key = key
+            if let data = value as? Data {
+                encoding = "data"; bytes = data
+            } else {
+                encoding = "binary-property-list"
+                bytes = try PropertyListSerialization.data(
+                    fromPropertyList: ["value": value], format: .binary, options: 0
+                )
+            }
+        }
     }
 }
