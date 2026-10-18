@@ -3571,6 +3571,21 @@ extension SendDependencyErrorSurfacingTests {
     }
 
     @MainActor
+    func testSolanaNativeRecipientKeyboardDeleteDisablesContinueAndCannotConfirm() async throws {
+        let native = try await makeNativeRecipientInput()
+        defer { closeNativeAmountInput(native) }
+        let field = native.controller.rootView.searchView.textField
+        XCTAssertTrue(field.becomeFirstResponder())
+        let end = field.endOfDocument
+        field.selectedTextRange = field.textRange(from: end, to: end)
+        field.deleteBackward()
+        XCTAssertTrue(field.text?.isEmpty != false)
+        XCTAssertFalse(native.controller.rootView.actionButton.isEnabled)
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertTrue(native.context.router.confirmations.isEmpty)
+    }
+
+    @MainActor
     func testSolanaNativeRecipientSettledContactShowsAndConfirmsSameAddress() async throws {
         let native = try await makeNativeRecipientInput()
         defer { closeNativeAmountInput(native) }
