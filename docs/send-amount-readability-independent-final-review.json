@@ -1,0 +1,385 @@
+{
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-candidate-v1.json",
+    "sha256": "cf55651be54fde1ef73206583daa4179709757a4505d7104bd9fcc0bca8fb1c2"
+  },
+  "reviewedAt": "2026-10-18T15:37:47.009307+00:00",
+  "sourceCommit": "b2fb9b0a2ff4f37bdcc6a85646596d6e4523821b",
+  "evidencePinsRehashed": 21567,
+  "sourceCurrentAndGitBlobPinsVerified": 4686,
+  "dependencyPinsRehashed": 77,
+  "readerFilesRehashed": {
+    "restyled": 950,
+    "legacy": 950
+  },
+  "rawResults": {
+    "final-27-v4": {
+      "named": 182,
+      "passed": 182,
+      "failed": 0,
+      "skipped": 0,
+      "expectedFailures": 0,
+      "priorOutcomesExact": 167,
+      "addedReceiveRegressions": [
+        "ReceivePresentationTests/testAccessibleSegmentsReuseAndExactReplacementIdentity()",
+        "ReceivePresentationTests/testActiveRequestEditorAndActionsStayAboveKeyboardNotificationFrame()",
+        "ReceivePresentationTests/testActualReceiveAndRequestAcrossLocalesAndTextSizes()",
+        "ReceivePresentationTests/testAmountModelReplacementDetachesOldObserverAndPreservesCallbacks()",
+        "ReceivePresentationTests/testLiveLocaleTextSizeWidthAndEditorContinuity()",
+        "ReceivePresentationTests/testLocalizationBeforeViewLoadPreservesLazyLifecycle()",
+        "ReceivePresentationTests/testRequestModelRemovalAndRebindKeepControlsConsistent()",
+        "ReceivePresentationTests/testSafeAreaHeaderAndLiveAccessoryLanguage()",
+        "ReceivePresentationTests/testSelectedRequestIndicatorSurvivesLayoutAndLocaleReflow()"
+      ],
+      "addedControls": [
+        "SendPresentationTests/testAmountReadoutTracksModelReplacementAndLiveTextSizeWithoutChangingValue()",
+        "SendPresentationTests/testFullAmountReadoutYieldsToNativeEditorAndKeepsEmptyPlaceholderSeparate()",
+        "SendPresentationTests/testNativeAmountEditingEndsWithCompleteCurrentValueAtLargestTextSize()",
+        "SendPresentationTests/testUnconfiguredLegacyAndSwapAmountViewsKeepNativeTextVisible()",
+        "SendPresentationTests/testUnfocusedSendAmountIsFullyReadableAtLargestTextSizeAcrossLocales()",
+        "SendPresentationTests/testUnfocusedSendAmountIsFullyReadableAtNormalSizeAcrossLocales()"
+      ],
+      "runtime": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-27-v4/summary.json",
+        "sha256": "338a729bff4d46a74dbe85567dfb8fc3b1b7a8f40bc05d5e10536d1ff7fbdf38"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-27-v4/tests.json",
+        "sha256": "49f86ef46322041e6f363585d32b6f7e5f2584c77f6645fee776764bfcb96b54"
+      },
+      "independentXcresultExportMatches": true,
+      "readerFreeze": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/corrected-reader-v3/freeze.json",
+        "sha256": "306c7a91cc37d34ed8b2feffd87a5cb61c2ced1da5f36b180ff6b97032686660"
+      },
+      "clipboardBridgeRestored": true
+    },
+    "final-18-v4": {
+      "named": 182,
+      "passed": 182,
+      "failed": 0,
+      "skipped": 0,
+      "expectedFailures": 0,
+      "priorOutcomesExact": 167,
+      "addedReceiveRegressions": [
+        "ReceivePresentationTests/testAccessibleSegmentsReuseAndExactReplacementIdentity()",
+        "ReceivePresentationTests/testActiveRequestEditorAndActionsStayAboveKeyboardNotificationFrame()",
+        "ReceivePresentationTests/testActualReceiveAndRequestAcrossLocalesAndTextSizes()",
+        "ReceivePresentationTests/testAmountModelReplacementDetachesOldObserverAndPreservesCallbacks()",
+        "ReceivePresentationTests/testLiveLocaleTextSizeWidthAndEditorContinuity()",
+        "ReceivePresentationTests/testLocalizationBeforeViewLoadPreservesLazyLifecycle()",
+        "ReceivePresentationTests/testRequestModelRemovalAndRebindKeepControlsConsistent()",
+        "ReceivePresentationTests/testSafeAreaHeaderAndLiveAccessoryLanguage()",
+        "ReceivePresentationTests/testSelectedRequestIndicatorSurvivesLayoutAndLocaleReflow()"
+      ],
+      "addedControls": [
+        "SendPresentationTests/testAmountReadoutTracksModelReplacementAndLiveTextSizeWithoutChangingValue()",
+        "SendPresentationTests/testFullAmountReadoutYieldsToNativeEditorAndKeepsEmptyPlaceholderSeparate()",
+        "SendPresentationTests/testNativeAmountEditingEndsWithCompleteCurrentValueAtLargestTextSize()",
+        "SendPresentationTests/testUnconfiguredLegacyAndSwapAmountViewsKeepNativeTextVisible()",
+        "SendPresentationTests/testUnfocusedSendAmountIsFullyReadableAtLargestTextSizeAcrossLocales()",
+        "SendPresentationTests/testUnfocusedSendAmountIsFullyReadableAtNormalSizeAcrossLocales()"
+      ],
+      "runtime": {
+        "architecture": "arm64",
+        "deviceId": "7FB26BB4-B6EF-43F4-BE2A-393887525FB2",
+        "deviceName": "TON-Recovery-18-1",
+        "modelName": "iPhone 16 Pro",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-18-v4/summary.json",
+        "sha256": "15572bc483ae3bc793d26fea27bd72df3985981fe989580d12f9dcd339adfaf7"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-18-v4/tests.json",
+        "sha256": "ed563510ffa04dd6b059780c88381ad074f0df251e37822e017cf7c4dcfe40d0"
+      },
+      "independentXcresultExportMatches": true,
+      "readerFreeze": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/corrected-reader-v3/freeze.json",
+        "sha256": "306c7a91cc37d34ed8b2feffd87a5cb61c2ced1da5f36b180ff6b97032686660"
+      },
+      "clipboardBridgeRestored": true
+    },
+    "legacy-final-27-v2": {
+      "named": 81,
+      "passed": 81,
+      "failed": 0,
+      "skipped": 0,
+      "expectedFailures": 0,
+      "priorOutcomesExact": 75,
+      "addedReceiveRegressions": [
+        "ReceivePresentationTests/testAmountModelReplacementDetachesOldObserverAndPreservesCallbacks()",
+        "ReceivePresentationTests/testCompiledRollbackKeepsExactIdentityAndRequestCallbacks()",
+        "ReceivePresentationTests/testLocalizationBeforeViewLoadPreservesLazyLifecycle()",
+        "ReceivePresentationTests/testRequestModelRemovalAndRebindKeepControlsConsistent()",
+        "ReceivePresentationTests/testSelectedRequestIndicatorSurvivesLayoutAndLocaleReflow()"
+      ],
+      "addedControls": [
+        "SendPresentationTests/testUnconfiguredLegacyAndSwapAmountViewsKeepNativeTextVisible()"
+      ],
+      "runtime": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-final-27-v2/summary.json",
+        "sha256": "8717511671f8a044a0a69e4397809688f5db66c60b69f82a252c29b854888182"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-final-27-v2/tests.json",
+        "sha256": "aa48a0f02e0c1154c53cc1fd64fbae10e44ea1d49e5b5455697f5a4419ba6578"
+      },
+      "independentXcresultExportMatches": true,
+      "readerFreeze": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-reader-v2/freeze.json",
+        "sha256": "d27c480201272bc5cc632b1ff0c86302738296a6e9a96c8d676a1728289b7152"
+      },
+      "clipboardBridgeRestored": true
+    },
+    "legacy-final-18-v2": {
+      "named": 81,
+      "passed": 81,
+      "failed": 0,
+      "skipped": 0,
+      "expectedFailures": 0,
+      "priorOutcomesExact": 75,
+      "addedReceiveRegressions": [
+        "ReceivePresentationTests/testAmountModelReplacementDetachesOldObserverAndPreservesCallbacks()",
+        "ReceivePresentationTests/testCompiledRollbackKeepsExactIdentityAndRequestCallbacks()",
+        "ReceivePresentationTests/testLocalizationBeforeViewLoadPreservesLazyLifecycle()",
+        "ReceivePresentationTests/testRequestModelRemovalAndRebindKeepControlsConsistent()",
+        "ReceivePresentationTests/testSelectedRequestIndicatorSurvivesLayoutAndLocaleReflow()"
+      ],
+      "addedControls": [
+        "SendPresentationTests/testUnconfiguredLegacyAndSwapAmountViewsKeepNativeTextVisible()"
+      ],
+      "runtime": {
+        "architecture": "arm64",
+        "deviceId": "7FB26BB4-B6EF-43F4-BE2A-393887525FB2",
+        "deviceName": "TON-Recovery-18-1",
+        "modelName": "iPhone 16 Pro",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-final-18-v2/summary.json",
+        "sha256": "21d5d9835f5d866349a507189fc1ce281c52608513f6cf2b18501dc0cc82eda4"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-final-18-v2/tests.json",
+        "sha256": "431baf9e921649187958dbbbe0ff44ecea81ebc056cf29cc8d450d85f65cfc48"
+      },
+      "independentXcresultExportMatches": true,
+      "readerFreeze": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-reader-v2/freeze.json",
+        "sha256": "d27c480201272bc5cc632b1ff0c86302738296a6e9a96c8d676a1728289b7152"
+      },
+      "clipboardBridgeRestored": true
+    }
+  },
+  "totalFinalPasses": 526,
+  "allExactInventoriesNoSkipsOrExpectedFailures": true,
+  "priorMethodBodiesExact": 16,
+  "validReadabilityBaselineBodiesExact": 4,
+  "qualificationOnlyNewControls": [
+    "testFullAmountReadoutYieldsToNativeEditorAndKeepsEmptyPlaceholderSeparate",
+    "testUnconfiguredLegacyAndSwapAmountViewsKeepNativeTextVisible"
+  ],
+  "currentMethodCount": 22,
+  "distinctGenuineBaselineFailingMethods": [
+    "SendPresentationTests/testAmountReadoutTracksModelReplacementAndLiveTextSizeWithoutChangingValue()",
+    "SendPresentationTests/testNativeAmountEditingEndsWithCompleteCurrentValueAtLargestTextSize()",
+    "SendPresentationTests/testUnfocusedSendAmountIsFullyReadableAtLargestTextSizeAcrossLocales()"
+  ],
+  "distinctProductDefects": 1,
+  "scopedStrictLint": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/production-strict-lint-v3-command.json",
+    "sha256": "5ef3738ae55d183268eab5d336c7a7f9107334c0d6984b5c5617758e63760869"
+  },
+  "pinnedSwiftFormat": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/pinned-format-final-v3-command.json",
+    "sha256": "d3dc40eaca1657eceeeaf88cb59352420b29d2d9469d892ad1cd24c5957ace1c"
+  },
+  "capturedPNGs": 1242,
+  "allCapturePinsAndSignaturesVerified": true,
+  "clipboardCleanupRecovery": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/clipboard-cleanup-recovery-disposition-v1.json",
+    "sha256": "fd6b1d3770faa41c862b3c877743d3747e201118f37cca9ff213029a8127a979"
+  },
+  "cleanupOnlyAdditionalPasses": 1,
+  "recoveryExcludedFromFinalQualification": true,
+  "limits": [
+    "Full-value visibility at AX5 uses character wrapping. Numeric group/decimal line breaks and other typography remain separate design work; this is not full design acceptance.",
+    "Focused delegate editing and UIControl events do not qualify physical keyboard/touch/VoiceOver journeys; the native editor retains its ordinary single-line scrolling during editing.",
+    "No new26.5 or physical-device, lower signer/RPC/private-validator, registry or downstream destination authority qualification.",
+    "Legacy Send/Receive flags are bothNO; AccountConfirm remainsYES. All prior167/75 outcomes are preserved, adding respective9/5Receive regressions and6/1new controls.",
+    "Historical migration, full authentication/design, signed/store and overall release gates remain open."
+  ],
+  "reviewScript": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/review-ios-send-amount-final-v1.py",
+    "sha256": "77b4debb3370ff0eca7b5bb7b83eb718209b0a5da0fa59d91195bbfd85a413c7"
+  },
+  "disposition": "Accepted within the bounded full-value unfocused amount display scope for integration. This is not full design, accessibility, production-readiness, or release approval.",
+  "productionCommit": "aabae3c308828a9de9835fc33ebba89ac0989e6d",
+  "artifactVerification": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-independent-artifact-verification-v1.json",
+    "sha256": "a3dd7536f40a38467860c8ee313037082db0999a0ae8509795088f75234d71a3"
+  },
+  "sourceAndFixtureReviews": [
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readout-independent-source-review-v1.json",
+      "sha256": "4ee1a81d653899324bcd1d0043447285509dacb8510886abf729b110e6d7ff95"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readout-independent-source-review-v2.json",
+      "sha256": "5f4d32cf4d7c99c7d87752f167afcd1f9426d544d1ddc81af325cf29bf55b7b9"
+    }
+  ],
+  "sourceAssessment": {
+    "productionFile": "fearless/Common/View/AmountInputView/SelectableAmountInputView.swift",
+    "productionBytesExactReviewed9066": true,
+    "nativeFieldDelegateModelAndAccessibilityRetained": true,
+    "readoutNonInteractiveAndNotAccessibilityElement": true,
+    "readoutLimitedToConfiguredPresentation": true,
+    "currentValuePlaceholderAndFocusTransitionsQualified": true,
+    "receiveAndRequestCallersIncluded": true,
+    "noAdditionalConfirmedBlockingFinding": true
+  },
+  "visualReview": {
+    "sampledDistinctPNGs": 12,
+    "sourceReviewRecord": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-visual-review-v1.json",
+      "sha256": "6cf83bbc2c0d0beb78b081da5da71a69ea2afa99cbfd1de59d1283105473a712"
+    },
+    "samples": [
+      {
+        "run": "final-27-v4",
+        "name": "send-full-amount-AX5-en_0_294F9E35-FE8C-4CFD-BB9B-8680D55B3D0A.png",
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-27-v4/attachments/12A18CB2-F61B-4939-9E65-33F59B8AF70A.png",
+        "sha256": "f4dfaa1a3515f710784d8c45888273e6016ef34c90f22a300b75d6447c328a26"
+      },
+      {
+        "run": "final-18-v4",
+        "name": "send-full-amount-AX5-ja_0_C47464B4-7A03-438D-9AFF-56793CB84707.png",
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-18-v4/attachments/86A2638A-BD7A-47DD-B23D-82292074DE1C.png",
+        "sha256": "282ea1c47646ca6fdb6b9c576090ae89b48deecdc122810360f4c8d4e5340dfb"
+      },
+      {
+        "run": "final-27-v4",
+        "name": "send-full-amount-normal-en_0_7A76E0B3-497F-47CE-9D0A-6A8E66836CD8.png",
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-27-v4/attachments/5227ACA4-9511-4305-9DC6-16F94F8B16CA.png",
+        "sha256": "7bf9a879a7df65120676534aeea41bdc17fcdedf99f5f43af217f9a59b3b378a"
+      },
+      {
+        "run": "final-18-v4",
+        "name": "send-full-amount-normal-ja_0_2C5D1F26-B8BB-431F-8706-7C4FED0A00E2.png",
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-18-v4/attachments/BCD3899F-2F5D-4815-A8D3-1A3382690907.png",
+        "sha256": "61b642ea851d5f6452b4f93a4aee2b777ffc7fada994f0075157387377ce9601"
+      },
+      {
+        "run": "final-27-v4",
+        "name": "send-full-amount-native-edit-ended-AX5_0_BEE4E183-EF91-4104-BB47-0F324EACA044.png",
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-27-v4/attachments/27BF86D1-702C-48D5-B988-61D36FDDE83A.png",
+        "sha256": "5198b96471010d5cda3843e7a289810b1007bbadfaae4003c1d91d9c71be9cec"
+      },
+      {
+        "run": "final-18-v4",
+        "name": "send-full-amount-replacement-live-ja-AX5_0_9BEEC9B1-0E6F-4618-BB0F-07DA191E5524.png",
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-18-v4/attachments/38B44332-7A6B-45D4-98DB-D6029210DD0A.png",
+        "sha256": "4e2015952a70361a81fa1d6f120e069686d735eb2dfa84cda88eae1aa7226895"
+      },
+      {
+        "run": "final-27-v4",
+        "name": "send-full-amount-replacement-zero-AX5_0_ECA62088-1C4E-4D27-9DF8-31975D26144D.png",
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-27-v4/attachments/3A01DCC1-91B3-43F0-B0C4-E7FC72C70A1E.png",
+        "sha256": "74e110c7e8d0eb811d877eea3fa946369c48dcd4ca45af7db38f1adf3946476a"
+      },
+      {
+        "run": "final-18-v4",
+        "name": "send-full-amount-visible-native-editor-AX5_0_5BAED03F-7A9C-4EDC-B16C-834C3C922FFC.png",
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-18-v4/attachments/E2CFBDF1-ED93-4A17-A5DF-475F6013899C.png",
+        "sha256": "5ea471728e6a3dcd3854895b3c5e7e09fab47a2bb65b35675f1842ecdd0a8aaf"
+      },
+      {
+        "run": "final-27-v4",
+        "name": "receive-presentation-request-en-UICTContentSizeCategoryAccessibilityXXXL-amount_0_5915A3AB-1170-4FE9-A706-C4AD4625092F.png",
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-27-v4/attachments/604C0725-6AAB-40DB-9983-0E6D559777C8.png",
+        "sha256": "e6ad16aa707931fb351c0b4e63b7cf590569f954b2029c209d912c2bca3bcb58"
+      },
+      {
+        "run": "final-18-v4",
+        "name": "receive-presentation-request-en-UICTContentSizeCategoryAccessibilityXXXL-amount_0_32EE268F-2CBE-4F84-BE63-C0E70586D997.png",
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-18-v4/attachments/67314C75-F6A7-437B-B607-DD23F8BDC636.png",
+        "sha256": "295daa77c0a881fdfc07b460d796225d66f37033d6cf498e41cd9d76cf80e697"
+      },
+      {
+        "run": "legacy-final-18-v2",
+        "name": "send-presentation-rollback-en-normal_0_5270643B-4D12-4EA1-8536-6D7247B7ED0B.png",
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-final-18-v2/attachments/91CEA309-010F-4F47-9783-510226A34AB6.png",
+        "sha256": "bd9c738d1f04e9eeff0b0549433107d5d5fa0597593153e5797997b5b22d47a4"
+      },
+      {
+        "run": "legacy-final-27-v2",
+        "name": "send-presentation-rollback-en-normal_0_1942C1BF-AF8E-4C05-AA48-F79F1334FA80.png",
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-final-27-v2/attachments/12FA84F4-0BFC-4880-A4A4-9C600149F275.png",
+        "sha256": "92bbe60555b92428ca9daed8f5b1abd1038a762d43a865f1ffd7c9728ce9b7eb"
+      }
+    ],
+    "observations": [
+      "Normal English27 and Japanese18 values show complete1234.5678 on one line.",
+      "Unfocused AX5 English27 and Japanese18 show all digits1234.56 then78 without ellipsis. Edited9234.5678 and replaced9876.54321 are complete; placeholder zero is visible.",
+      "Request AX5 screenshots on27 and18 show complete1234.5678. Exact original18 PNG was individually re-opened at original detail after a multi-image display anomaly; it has clean single glyphs. No underlying duplicate-glyph defect was established.",
+      "Focused18 native editor remains horizontally scrolling and does not show the full value simultaneously; this is outside the unfocused full-value claim.",
+      "Legacy27 and18 normal values remain complete, while Send-all switch overflow remains visible.",
+      "Numeric digit/group wrapping and awkward balance wrapping remain open; headers can lie above the intentionally scrolled viewport."
+    ],
+    "withdrawnReviewConcern": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-18-v4/attachments/67314C75-F6A7-437B-B607-DD23F8BDC636.png",
+      "sha256": "295daa77c0a881fdfc07b460d796225d66f37033d6cf498e41cd9d76cf80e697",
+      "disposition": "Suspected offset glyphs in a multi-image tool display were absent on independent original-detail inspection. Concern withdrawn; no source/image mutation or product defect claim."
+    }
+  },
+  "lintAndFormatAssessment": {
+    "strictProductionLintIssues": 0,
+    "pinnedSwiftFormat": "0/2 files require formatting",
+    "buildsSameSourceAndFlagsVerified": true
+  },
+  "clipboardAssessment": {
+    "finalRawQualificationPasses": 526,
+    "separateCleanupOnlyPasses": 1,
+    "originalLegacy27FailedCleanupRetained": true,
+    "exactPrior88ByteNativeReadbackRestored": true,
+    "desktopBridgeRestored": true,
+    "noHostClipboardOrPermissionPolicyChange": true,
+    "recovery": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/clipboard-cleanup-recovery-disposition-v1.json",
+      "sha256": "fd6b1d3770faa41c862b3c877743d3747e201118f37cca9ff213029a8127a979"
+    }
+  },
+  "retainedDiagnostics": [
+    "Legacy27 final81 tests passed but the post-test simctl clipboard restore failed its bounded readback. Plain/device-first verbose pbcopy returned success without changing the exact public Bitcoin fixture. Documented flag ordering and one script-path probe failed before copying. All raw diagnostics remain. One unchanged app Copy ID recovery-only test restores the prior88-byte Solana fixture with exact readback and desktop bridge restored; it is separate from526 finalqualification, no production/source or permission changes.",
+    "Initial direct insertText fixture did not invoke the production delegate/model and is retained separately; corrected baseline calls the real delegate and asserts false duplicate-native mutation return.",
+    "First corrected six-case run passes; two strictlint issues were then fixed by moving unchanged configuration into the same-file extension and wrapping one call. Stronger viewport helper additionally rejects clipping by window/ancestors.",
+    "Initial broad27 passed182 and18 passed181 with one new control failing the unsupported hardcoded focused accessibility flag; final control preserves native state/traits across edits. Production bytes unchanged, prior raw run retained. No VoiceOver claim.",
+    "Two preflight-only failures: outdated owned simulator name check and zero-byte clipboard initialization did not start XCTest. Final wrapper preserves known public fixture, relies on existing app Copy-ID control and restores it. No permission-policy/deadline/test-body change."
+  ]
+}

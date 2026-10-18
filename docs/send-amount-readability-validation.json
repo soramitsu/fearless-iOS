@@ -1,0 +1,212 @@
+{
+  "schemaVersion": 1,
+  "status": "Independently accepted bounded full-value amount visibility; release gates remain open.",
+  "sourceRoot": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio",
+  "sourceCommit": "b2fb9b0a2ff4f37bdcc6a85646596d6e4523821b",
+  "productionCommit": "aabae3c308828a9de9835fc33ebba89ac0989e6d",
+  "baseCommit": "85d58c823d8b1edeec80f3f914b8b1ae7aa2ea46",
+  "changedFiles": [
+    "fearless/Common/View/AmountInputView/SelectableAmountInputView.swift",
+    "fearlessTests/Modules/WalletSend/SendNetworkSwitchTests.swift"
+  ],
+  "sourcePins": {
+    "fearless/Common/View/AmountInputView/SelectableAmountInputView.swift": "bc499475d69d4f5a4fcaea8b03a29749754154b5b519138597dbdd7d4f2a846d",
+    "fearlessTests/Modules/WalletSend/SendNetworkSwitchTests.swift": "14d7b4f36078e9d57f5d5a0cbf2bf248c129ba500c2fd4f6ab3196c43eaed3b4"
+  },
+  "sourceSnapshot": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/source-snapshot-final-v3.json",
+    "sha256": "a3de232e08d74b7443997724daee48044ac24ac18cf8bac10d855c0a5fae80d1",
+    "sourceFiles": 4686,
+    "dependencies": 77
+  },
+  "readers": [
+    {
+      "name": "corrected-reader-v3",
+      "freeze": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/corrected-reader-v3/freeze.json",
+        "sha256": "306c7a91cc37d34ed8b2feffd87a5cb61c2ced1da5f36b180ff6b97032686660"
+      },
+      "files": 950,
+      "accountConfirm": "YES",
+      "sendPresentation": "YES",
+      "receivePresentation": "YES"
+    },
+    {
+      "name": "legacy-reader-v2",
+      "freeze": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-reader-v2/freeze.json",
+        "sha256": "d27c480201272bc5cc632b1ff0c86302738296a6e9a96c8d676a1728289b7152"
+      },
+      "files": 950,
+      "accountConfirm": "YES",
+      "sendPresentation": "NO",
+      "receivePresentation": "NO"
+    }
+  ],
+  "finalResults": [
+    {
+      "name": "final-27-v4",
+      "passed": 182,
+      "failed": 0,
+      "skipped": 0,
+      "priorOutcomesExact": 167,
+      "validation": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-27-v4/validation.json",
+        "sha256": "b6ce1497e6602a9fc0a1ce452c50732c295dec672ab1072d5c8b39e82f7f722c"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-27-v4/summary.json",
+        "sha256": "338a729bff4d46a74dbe85567dfb8fc3b1b7a8f40bc05d5e10536d1ff7fbdf38"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-27-v4/tests.json",
+        "sha256": "49f86ef46322041e6f363585d32b6f7e5f2584c77f6645fee776764bfcb96b54"
+      },
+      "captures": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-27-v4/capture-index-v1.json",
+        "sha256": "e19b1ee60c65dab90b3b2e21b37cc9df385bc563cd67b0fb11320cbdbee16f57"
+      }
+    },
+    {
+      "name": "final-18-v4",
+      "passed": 182,
+      "failed": 0,
+      "skipped": 0,
+      "priorOutcomesExact": 167,
+      "validation": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-18-v4/validation.json",
+        "sha256": "86b3a71ee1f2018f602732cc429317e64265ab01622617f8aeb9e3a993595cef"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-18-v4/summary.json",
+        "sha256": "15572bc483ae3bc793d26fea27bd72df3985981fe989580d12f9dcd339adfaf7"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-18-v4/tests.json",
+        "sha256": "ed563510ffa04dd6b059780c88381ad074f0df251e37822e017cf7c4dcfe40d0"
+      },
+      "captures": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-18-v4/capture-index-v1.json",
+        "sha256": "61e33249d99693439d5361d8a6a0413c8160ccaa65d4411fe4a37095704c880c"
+      }
+    },
+    {
+      "name": "legacy-final-27-v2",
+      "passed": 81,
+      "failed": 0,
+      "skipped": 0,
+      "priorOutcomesExact": 75,
+      "validation": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-final-27-v2/validation.json",
+        "sha256": "fca43527df402dfbed10f16a4d96475d06cfd5c7d199516082f0dd3b42592fd9"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-final-27-v2/summary.json",
+        "sha256": "8717511671f8a044a0a69e4397809688f5db66c60b69f82a252c29b854888182"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-final-27-v2/tests.json",
+        "sha256": "aa48a0f02e0c1154c53cc1fd64fbae10e44ea1d49e5b5455697f5a4419ba6578"
+      },
+      "captures": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-final-27-v2/capture-index-v1.json",
+        "sha256": "bfd31362c3698240e2430224478f19a6325d3a93dd3d8fea1dff9c0b4ef04450"
+      }
+    },
+    {
+      "name": "legacy-final-18-v2",
+      "passed": 81,
+      "failed": 0,
+      "skipped": 0,
+      "priorOutcomesExact": 75,
+      "validation": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-final-18-v2/validation.json",
+        "sha256": "c0037afa8675504d03b23da77611d46e96aaa1325a930ee8767ff50c07774e6c"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-final-18-v2/summary.json",
+        "sha256": "21d5d9835f5d866349a507189fc1ce281c52608513f6cf2b18501dc0cc82eda4"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-final-18-v2/tests.json",
+        "sha256": "431baf9e921649187958dbbbe0ff44ecea81ebc056cf29cc8d450d85f65cfc48"
+      },
+      "captures": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/legacy-final-18-v2/capture-index-v1.json",
+        "sha256": "ddb8ca63365bc255a965e566891413062e51bee024ae3de0c8a699f6e5d9c55e"
+      }
+    }
+  ],
+  "totalFinalPasses": 526,
+  "capturedPNGs": 1242,
+  "captureCounts": {
+    "final-27-v4": 597,
+    "final-18-v4": 597,
+    "legacy-final-27-v2": 24,
+    "legacy-final-18-v2": 24
+  },
+  "baseline": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/baseline-v2-disposition.json",
+    "sha256": "4838a3f17d75f7ab6ff846308ef459b8dd83f878d10b17a135d08807a8db5f69"
+  },
+  "distinctGenuineFailingMethodsResolved": 3,
+  "distinctProductDefects": 1,
+  "methodContinuity": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/source-continuity-v3.json",
+    "sha256": "7fc2d1767bc15a426d20f0dc36f2c95e1788c0b97a6b005da81c510632e449c4"
+  },
+  "scopedStrictLint": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/production-strict-lint-v3-command.json",
+    "sha256": "5ef3738ae55d183268eab5d336c7a7f9107334c0d6984b5c5617758e63760869"
+  },
+  "pinnedSwiftFormat": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/pinned-format-final-v3-command.json",
+    "sha256": "d3dc40eaca1657eceeeaf88cb59352420b29d2d9469d892ad1cd24c5957ace1c"
+  },
+  "independentSourceReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readout-independent-source-review-v2.json",
+    "sha256": "5f4d32cf4d7c99c7d87752f167afcd1f9426d544d1ddc81af325cf29bf55b7b9"
+  },
+  "originalIndependentSourceReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readout-independent-source-review-v1.json",
+    "sha256": "4ee1a81d653899324bcd1d0043447285509dacb8510886abf729b110e6d7ff95"
+  },
+  "visualReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/final-visual-review-v1.json",
+    "sha256": "6cf83bbc2c0d0beb78b081da5da71a69ea2afa99cbfd1de59d1283105473a712"
+  },
+  "clipboardCleanupRecovery": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-v1/clipboard-cleanup-recovery-disposition-v1.json",
+    "sha256": "fd6b1d3770faa41c862b3c877743d3747e201118f37cca9ff213029a8127a979"
+  },
+  "cleanupOnlyAdditionalPasses": 1,
+  "behavior": [
+    "The configured amount view shows the full exact value in a multiline full-size noninteractive label when not editing. It remains absent from accessibility, preserving the existing native field value and actions.",
+    "The same native field, delegate, cursor and model remain in place. Native editing events hide the readout and show the field; setter/model and live locale/type changes refresh the displayed value. Empty zero readout is a placeholder only.",
+    "Send and Receive/Request use the same configured view; their presentation/editor/observer/rebind/keyboard controls run on both runtimes. Unconfigured legacy/swap view keeps native rendering."
+  ],
+  "retainedDiagnostics": [
+    "Legacy27 final81 tests passed but the post-test simctl clipboard restore failed its bounded readback. Plain/device-first verbose pbcopy returned success without changing the exact public Bitcoin fixture. Documented flag ordering and one script-path probe failed before copying. All raw diagnostics remain. One unchanged app Copy ID recovery-only test restores the prior88-byte Solana fixture with exact readback and desktop bridge restored; it is separate from526 finalqualification, no production/source or permission changes.",
+    "Initial direct insertText fixture did not invoke the production delegate/model and is retained separately; corrected baseline calls the real delegate and asserts false duplicate-native mutation return.",
+    "First corrected six-case run passes; two strictlint issues were then fixed by moving unchanged configuration into the same-file extension and wrapping one call. Stronger viewport helper additionally rejects clipping by window/ancestors.",
+    "Initial broad27 passed182 and18 passed181 with one new control failing the unsupported hardcoded focused accessibility flag; final control preserves native state/traits across edits. Production bytes unchanged, prior raw run retained. No VoiceOver claim.",
+    "Two preflight-only failures: outdated owned simulator name check and zero-byte clipboard initialization did not start XCTest. Final wrapper preserves known public fixture, relies on existing app Copy-ID control and restores it. No permission-policy/deadline/test-body change."
+  ],
+  "limits": [
+    "Full-value visibility at AX5 uses character wrapping. Numeric group/decimal line breaks and other typography remain separate design work; this is not full design acceptance.",
+    "Focused delegate editing and UIControl events do not qualify physical keyboard/touch/VoiceOver journeys; the native editor retains its ordinary single-line scrolling during editing.",
+    "No new26.5 or physical-device, lower signer/RPC/private-validator, registry or downstream destination authority qualification.",
+    "Legacy Send/Receive flags are bothNO; AccountConfirm remainsYES. All prior167/75 outcomes are preserved, adding respective9/5Receive regressions and6/1new controls.",
+    "Historical migration, full authentication/design, signed/store and overall release gates remain open."
+  ],
+  "createdAt": 1792337347.32239,
+  "evidenceManifest": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-candidate-v1.json",
+    "sha256": "cf55651be54fde1ef73206583daa4179709757a4505d7104bd9fcc0bca8fb1c2"
+  },
+  "evidencePinCount": 21567,
+  "independentReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-independent-final-review-v1.json",
+    "sha256": "097b72bd7e2c8066922ba3b681295027c5456b366d1492004606635c2f9b6a59"
+  }
+}
