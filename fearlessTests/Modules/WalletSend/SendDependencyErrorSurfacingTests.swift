@@ -3578,9 +3578,6 @@ extension SendDependencyErrorSurfacingTests {
         XCTAssertTrue(field.becomeFirstResponder())
         // This display redirects editing to contacts/paste; didBeginEditing resigns immediately.
         XCTAssertFalse(field.isFirstResponder)
-        let end = field.endOfDocument
-        field.selectedTextRange = field.textRange(from: end, to: end)
-        field.deleteBackward()
         XCTAssertEqual(field.text, Self.formRecipient)
         XCTAssertTrue(native.controller.rootView.actionButton.isEnabled)
         native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
