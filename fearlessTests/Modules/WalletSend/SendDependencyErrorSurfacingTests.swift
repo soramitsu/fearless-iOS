@@ -2605,3 +2605,147 @@ extension SendDependencyErrorSurfacingTests {
         return try XCTUnwrap(sheet.actions.first?.handler)
     }
 }
+
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaFormNativePopRevokesRetainedWarning() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let native = try makeNativeSolanaForm(selection: selection)
+        defer { native.window.isHidden = true; native.window.rootViewController = nil }
+        let proceed = try retainedFormProceed(native.context)
+        native.navigation.popViewController(animated: false)
+        native.window.layoutIfNeeded()
+        XCTAssertTrue(native.navigation.topViewController === native.root)
+        XCTAssertNil(native.controller.view.window)
+        proceed()
+        XCTAssertTrue(native.context.router.confirmations.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaFormNativeCoverReturnRevokesOldWarningAndAllowsFreshContinue() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let native = try makeNativeSolanaForm(selection: selection)
+        defer { native.window.isHidden = true; native.window.rootViewController = nil }
+        let proceed = try retainedFormProceed(native.context)
+        let cover = UIViewController()
+        native.navigation.pushViewController(cover, animated: false)
+        native.window.layoutIfNeeded()
+        XCTAssertNil(native.controller.view.window)
+        native.navigation.popViewController(animated: false)
+        native.window.layoutIfNeeded()
+        XCTAssertTrue(native.navigation.topViewController === native.controller)
+        XCTAssertNotNil(native.controller.view.window)
+        proceed()
+        let obsoleteRoutes = native.context.router.confirmations.count
+        native.context.interactor.validationOverride = .valid(Self.formRecipient)
+        native.context.presenter.didTapContinueButton()
+        XCTAssertEqual(native.context.router.confirmations.count, obsoleteRoutes + 1)
+        XCTAssertEqual(obsoleteRoutes, 0)
+    }
+
+    @MainActor
+    func testSolanaFormNativeBackgroundReturnRevokesOldWarningAndAllowsFreshContinue() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let native = try makeNativeSolanaForm(selection: selection)
+        defer { native.window.isHidden = true; native.window.rootViewController = nil }
+        let proceed = try retainedFormProceed(native.context)
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        proceed()
+        let obsoleteRoutes = native.context.router.confirmations.count
+        native.context.interactor.validationOverride = .valid(Self.formRecipient)
+        native.context.presenter.didTapContinueButton()
+        XCTAssertEqual(native.context.router.confirmations.count, obsoleteRoutes + 1)
+        XCTAssertEqual(obsoleteRoutes, 0)
+    }
+
+    @MainActor
+    func testSolanaFormNativeBackgroundRejectsNewContinueUntilActive() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let native = try makeNativeSolanaForm(selection: selection)
+        defer { native.window.isHidden = true; native.window.rootViewController = nil }
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        native.context.presenter.didTapContinueButton()
+        let backgroundRoutes = native.context.router.confirmations.count
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        native.context.presenter.didTapContinueButton()
+        XCTAssertEqual(native.context.router.confirmations.count, backgroundRoutes + 1)
+        XCTAssertEqual(backgroundRoutes, 0)
+    }
+
+    @MainActor
+    func testSolanaFormNativeOwnedWarningKeepsProceedAvailable() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let native = try makeNativeSolanaForm(selection: selection)
+        defer { native.window.isHidden = true; native.window.rootViewController = nil }
+        let proceed = try retainedFormProceed(native.context)
+        let model = try XCTUnwrap(native.context.router.presentedSheets.last)
+        let sheet = SheetAletViewController(viewModel: model, externalDismissalCompletion: model.dismissCompletion)
+        sheet.modalPresentationStyle = .custom
+        sheet.modalTransitioningFactory = ModalSheetBlurPresentationFactory(configuration: .fearlessBlur)
+        await withCheckedContinuation { continuation in
+            native.controller.present(sheet, animated: false) { continuation.resume() }
+        }
+        XCTAssertTrue(native.controller.presentedViewController === sheet)
+        XCTAssertNotNil(sheet.view.window)
+        proceed()
+        await withCheckedContinuation { continuation in
+            sheet.dismiss(animated: false) { continuation.resume() }
+        }
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+    }
+
+    @MainActor
+    func testSolanaFormNativeDismissedWarningCannotProceedLater() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let native = try makeNativeSolanaForm(selection: selection)
+        defer { native.window.isHidden = true; native.window.rootViewController = nil }
+        let proceed = try retainedFormProceed(native.context)
+        let model = try XCTUnwrap(native.context.router.presentedSheets.last)
+        let sheet = SheetAletViewController(viewModel: model, externalDismissalCompletion: model.dismissCompletion)
+        sheet.modalPresentationStyle = .custom
+        sheet.modalTransitioningFactory = ModalSheetBlurPresentationFactory(configuration: .fearlessBlur)
+        await withCheckedContinuation { continuation in
+            native.controller.present(sheet, animated: false) { continuation.resume() }
+        }
+        XCTAssertNotNil(sheet.view.window)
+        await withCheckedContinuation { continuation in
+            sheet.dismiss(animated: false) { continuation.resume() }
+        }
+        XCTAssertNil(native.controller.presentedViewController)
+        proceed()
+        let obsoleteRoutes = native.context.router.confirmations.count
+        native.context.interactor.validationOverride = .valid(Self.formRecipient)
+        native.context.presenter.didTapContinueButton()
+        XCTAssertEqual(native.context.router.confirmations.count, obsoleteRoutes + 1)
+        XCTAssertEqual(obsoleteRoutes, 0)
+    }
+
+    @MainActor
+    private func makeNativeSolanaForm(selection: SolanaSelectionFixture) throws -> NativeSolanaForm {
+        let context = makeSolanaForm(selection: selection)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let root = UIViewController()
+        let navigation = UINavigationController(rootViewController: root)
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        let controller = SendViewController(initialData: .chainAsset(context.chainAsset), output: context.presenter,
+            localizationManager: LocalizationManager.shared)
+        navigation.pushViewController(controller, animated: false)
+        window.layoutIfNeeded()
+        XCTAssertTrue(navigation.topViewController === controller)
+        XCTAssertNotNil(controller.view.window)
+        prepareSolanaFormValues(context)
+        return NativeSolanaForm(context: context, window: window, root: root, navigation: navigation, controller: controller)
+    }
+
+    private struct NativeSolanaForm {
+        let context: PresenterContext
+        let window: UIWindow
+        let root: UIViewController
+        let navigation: UINavigationController
+        let controller: SendViewController
+    }
+}
