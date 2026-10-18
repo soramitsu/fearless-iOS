@@ -1,0 +1,230 @@
+{
+  "schemaVersion": 1,
+  "status": "Independently accepted bounded native amount-input checkpoint; release gates remain open.",
+  "sourceRoot": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio",
+  "sourceCommit": "40bc3f2e1ad6b4cf8cf9b7b8858703eb3f0fb43a",
+  "productionCommit": "40bc3f2e1ad6b4cf8cf9b7b8858703eb3f0fb43a",
+  "baseCommit": "07a05f0ad9eafe7377ea048f6c8c2b31095e698e",
+  "changedFiles": [
+    "fearless/Modules/Send/SendPresenter.swift",
+    "fearless/Modules/Send/SendProtocols.swift",
+    "fearless/Modules/Send/SendViewController.swift",
+    "fearless/Modules/Send/SolanaSendFormScope.swift",
+    "fearlessTests/Modules/WalletSend/SendDependencyErrorSurfacingTests.swift",
+    "fearlessTests/Modules/WalletSend/SendNetworkSwitchTests.swift"
+  ],
+  "sourcePins": {
+    "fearless/Modules/Send/SendPresenter.swift": "e830d82ed99f195754f9795a608632889a9d82cbb064507a0d03145beb50d9a3",
+    "fearless/Modules/Send/SendProtocols.swift": "8ac1e2ebec2cb05f7d8421ca2a34781d535326cf8f52f3ffd67b7a129259b1b6",
+    "fearless/Modules/Send/SendViewController.swift": "b949f8161d543d4ed49112af6c596563762b7fcd9bab1064325e8583f6f8ddeb",
+    "fearless/Modules/Send/SolanaSendFormScope.swift": "8cabcc29640b75cdd412a24fa427d96c2198a51aeebf03f17abf0c42332533d6",
+    "fearlessTests/Modules/WalletSend/SendDependencyErrorSurfacingTests.swift": "47f048283cbbc1eab0b897eaa530e6fc1b94aa5cc62b0033d246931e95526962",
+    "fearlessTests/Modules/WalletSend/SendNetworkSwitchTests.swift": "0f5a6ef2faa8ca64039e20e60b1119f8f181d14eac84ef47d150bdf8e601c9e1"
+  },
+  "sourceSnapshot": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-v1/source-snapshot-corrected-v2.json",
+    "sha256": "2c0f0689a9147231b475bff1cb2f9d9fb622f109ab73c803f83cddb117b17c1f",
+    "sourceFiles": 4682,
+    "dependencies": 77
+  },
+  "readers": {
+    "restyled": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-v1/corrected-reader-v2",
+      "files": 950,
+      "freezeSha256": "c5e6adafefdc070202d0487c8e78bbf287a8cfa118a5f2915d3d559c58fbb58f",
+      "sendPresentationFlag": "YES",
+      "accountConfirmFlag": "YES"
+    },
+    "legacy": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-v1/legacy-reader-v1",
+      "files": 950,
+      "freezeSha256": "5be410dc2d16ff3dbea9f6cafb8bad35e05db714e1be7015b1db4f69294dc106",
+      "sendPresentationFlag": "NO",
+      "accountConfirmFlag": "YES"
+    }
+  },
+  "finalResults": {
+    "final-27-v1": {
+      "passed": 398,
+      "skipped": 0,
+      "device": "5A372C37-2D6C-476F-9640-412E779037F9",
+      "runtime": "27.0",
+      "reader": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-v1/corrected-reader-v2",
+      "summarySha256": "fe24a1a45921ff3f67e5b5e6d8cdd659d41418ab8e07c05310556d637efb0ba5",
+      "prior371OutcomesExact": true
+    },
+    "final-26-v1": {
+      "passed": 398,
+      "skipped": 0,
+      "device": "6CC952C0-E079-42B1-A990-190F94A02DD0",
+      "runtime": "26.5",
+      "reader": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-v1/corrected-reader-v2",
+      "summarySha256": "6e84fbec68bb44e72d6ccd9e2218688289378f9a5146decda8506281af8edd9a",
+      "prior371OutcomesExact": true
+    },
+    "final-18-v1": {
+      "passed": 398,
+      "skipped": 0,
+      "device": "7FB26BB4-B6EF-43F4-BE2A-393887525FB2",
+      "runtime": "18.1",
+      "reader": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-v1/corrected-reader-v2",
+      "summarySha256": "cfbbcdeec359ba7aa68a45a6a8a75c81103f66d48da9b91a850d1ef49f2aff9c",
+      "prior371OutcomesExact": true
+    },
+    "private-final-27-v1": {
+      "passed": 10,
+      "skipped": 0,
+      "device": "BE501447-19A9-45B0-8B53-F15B1A67BF7A",
+      "runtime": "27.0",
+      "reader": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-v1/corrected-reader-v2",
+      "summarySha256": "41af21cfb55aa54a6f2f46c90e971ae01f76f42702078a29691cd6adf20e11b3"
+    },
+    "legacy-final-27-v1": {
+      "passed": 66,
+      "skipped": 0,
+      "device": "5A372C37-2D6C-476F-9640-412E779037F9",
+      "runtime": "27.0",
+      "reader": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-v1/legacy-reader-v1",
+      "summarySha256": "f9df84de0d05db6aae3bfae617a3cbd7db76145432dadf21c50ee8733a26f02d"
+    },
+    "legacy-final-18-v1": {
+      "passed": 66,
+      "skipped": 0,
+      "device": "7FB26BB4-B6EF-43F4-BE2A-393887525FB2",
+      "runtime": "18.1",
+      "reader": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-v1/legacy-reader-v1",
+      "summarySha256": "233ee5a5a68adf9b5d9fd7096ea0bb51b76eec8aeb8916497845572814907782"
+    }
+  },
+  "totalFinalPasses": 1336,
+  "focusedPasses": 65,
+  "capturedPNGs": 1205,
+  "captureCounts": {
+    "final-27-v1": {
+      "SendDependencyErrorSurfacingTests/testSolanaUnboundRecoveryActualSheetAllLocalesNormalAndAX5Controls()": 32,
+      "SendDependencyErrorSurfacingTests/testSolanaUnreadableRecoveryActualSheetAllLocalesNormalAndAX5Close()": 32,
+      "SendPresentationTests/testActualConfirmFullRecipientAmountsAndCallbacksAcrossLocalesAndTextSizes()": 128,
+      "SendPresentationTests/testActualKeyboardNotificationsRetainEditorAndReachContinue()": 2,
+      "SendPresentationTests/testActualSendControlsAndMoneyLabelsAcrossLocalesAndTextSizes()": 160,
+      "SendPresentationTests/testLiveLocaleAndTextSizeRetainNativeAmountEditorAndConfirmValues()": 3,
+      "SendPresentationTests/testLoadingTransitionsKeepButtonsAndReviewSkeletonContained()": 18,
+      "SendPresentationTests/testRecipientClearPasteAndExistingFocusPolicyRemainReachable()": 16
+    },
+    "final-26-v1": {
+      "SendDependencyErrorSurfacingTests/testSolanaUnboundRecoveryActualSheetAllLocalesNormalAndAX5Controls()": 32,
+      "SendDependencyErrorSurfacingTests/testSolanaUnreadableRecoveryActualSheetAllLocalesNormalAndAX5Close()": 32,
+      "SendPresentationTests/testActualConfirmFullRecipientAmountsAndCallbacksAcrossLocalesAndTextSizes()": 128,
+      "SendPresentationTests/testActualKeyboardNotificationsRetainEditorAndReachContinue()": 2,
+      "SendPresentationTests/testActualSendControlsAndMoneyLabelsAcrossLocalesAndTextSizes()": 160,
+      "SendPresentationTests/testLiveLocaleAndTextSizeRetainNativeAmountEditorAndConfirmValues()": 3,
+      "SendPresentationTests/testLoadingTransitionsKeepButtonsAndReviewSkeletonContained()": 18,
+      "SendPresentationTests/testRecipientClearPasteAndExistingFocusPolicyRemainReachable()": 16
+    },
+    "final-18-v1": {
+      "SendDependencyErrorSurfacingTests/testSolanaUnboundRecoveryActualSheetAllLocalesNormalAndAX5Controls()": 32,
+      "SendDependencyErrorSurfacingTests/testSolanaUnreadableRecoveryActualSheetAllLocalesNormalAndAX5Close()": 32,
+      "SendPresentationTests/testActualConfirmFullRecipientAmountsAndCallbacksAcrossLocalesAndTextSizes()": 128,
+      "SendPresentationTests/testActualKeyboardNotificationsRetainEditorAndReachContinue()": 2,
+      "SendPresentationTests/testActualSendControlsAndMoneyLabelsAcrossLocalesAndTextSizes()": 160,
+      "SendPresentationTests/testLiveLocaleAndTextSizeRetainNativeAmountEditorAndConfirmValues()": 3,
+      "SendPresentationTests/testLoadingTransitionsKeepButtonsAndReviewSkeletonContained()": 18,
+      "SendPresentationTests/testRecipientClearPasteAndExistingFocusPolicyRemainReachable()": 16
+    },
+    "legacy-final-27-v1": {
+      "SendPresentationTests/testCompiledLegacySendAndConfirmRoutes()": 16
+    },
+    "legacy-final-18-v1": {
+      "SendPresentationTests/testCompiledLegacySendAndConfirmRoutes()": 16
+    }
+  },
+  "baselineResults": {
+    "baseline-27-v1": {
+      "named": 61,
+      "passed": 56,
+      "genuineFailingMethods": [
+        "SendDependencyErrorSurfacingTests/testSolanaNativeInputImmediateContinueCannotUseClearedAmount()",
+        "SendDependencyErrorSurfacingTests/testSolanaNativeInputImmediateContinueUsesEditedAmount()",
+        "SendDependencyErrorSurfacingTests/testSolanaNativeInputPendingEditDoesNotRequestFeeAfterBack()",
+        "SendDependencyErrorSurfacingTests/testSolanaNativeInputQueuedPercentageCannotOverwriteLaterEdit()",
+        "SendDependencyErrorSurfacingTests/testSolanaNativeInputReplacedModelCannotTriggerCurrentAmountWork()"
+      ],
+      "disposition": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-v1/baseline-v1-disposition.json",
+        "sha256": "4eff143b30113f83a933d9343855c1f872d320fa2275f1c014d20f9193b25a85"
+      }
+    },
+    "baseline-27-v3": {
+      "named": 64,
+      "passed": 62,
+      "genuineFailingMethods": [
+        "SendDependencyErrorSurfacingTests/testSolanaNativeInputInactiveReturnCannotRevivePendingFeeWork()",
+        "SendDependencyErrorSurfacingTests/testSolanaNativeInputWalletRoundTripCannotRevivePendingFeeWork()"
+      ],
+      "disposition": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-v1/baseline-v3-disposition.json",
+        "sha256": "41d31b8d3fd5a78b404c11a2ea723f0cff6a76741d2d0c7e83a8d4247bb9853d"
+      }
+    }
+  },
+  "distinctReproducedFailingMethods": 7,
+  "baselineCountCaveat": "Five initial native input timing/observer failures and two delayed-work failures after inactivity or selected-wallet round trip. The initial navigation failure lacked actual departure; strengthened fixture verifies departure and passes without a navigation correction. One final fee/balance-update control is qualification only.",
+  "methodContinuity": {
+    "07a05f0ad9eafe7377ea048f6c8c2b31095e698e": 132,
+    "f3d8cb01ad3adc3cf3b588bae47cbc6e2f916e65": 140,
+    "43ae2e80a4e5e828585c9699c3014ae5d199b966": 143
+  },
+  "finalDependencySurfacingMethods": 144,
+  "newQualificationOnlyMethods": 1,
+  "scopedLint": {
+    "files": 4,
+    "issues": 19,
+    "errors": 3,
+    "warnings": 16,
+    "introduced": 0,
+    "scope": "Inherited findings, not a lint pass."
+  },
+  "privateValidator": {
+    "binarySha256": "aa8e061264e868f3ff7298697184c39ace3420b84693105c5b991e66f86bee86",
+    "ticksPerSlot": 8,
+    "bindAddress": "127.0.0.1",
+    "harnessPath": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-send-ownership-v1/expiry-diagnostic-harness-v1/scripts/test-local-chain-sends.sh",
+    "harnessSha256": "d456d53ea9554f871b5a21ef2d7138fc96066dcef73103eeddf9d5d0950606f3",
+    "unchangedAssertions": true
+  },
+  "behavior": [
+    "Immediate draft ownership and queued input revision rejection preserved.",
+    "didEditAmount returns a weak captured continuation tied to immutable amount, input revision, suspend-only form lifetime and original Solana wallet lease.",
+    "Controller clears the pending closure before invocation/replacement/departure, and still requires live visibility.",
+    "Ordinary fee/balance updates revoke validation receipts but do not revoke the independent input lifetime.",
+    "Previous observer is removed before replacement; native Continue requires positive valid input."
+  ],
+  "retainedDiagnostics": [
+    "The first correction fixed all five initial methods but still allowed delayed fee work after inactive-return or wallet ABA; retained64-case baseline and valid follow-up preserve those two genuine failures.",
+    "The unqualified navigation push/pop failure is retained and excluded; four added layout/departure/restoration proof lines establish a passing real transition. No original assertion was removed.",
+    "The first correction introduced one ViewController length lint warning; the final source removes it and retains19 inherited findings.",
+    "Baseline source snapshot initially omitted three quoted Unicode asset paths; the snapshot was corrected with NUL-delimited Git enumeration before execution."
+  ],
+  "limits": [
+    "No complete production readiness or publication.",
+    "Current cached fee identity, other queued UI delivery and reentrancy, automatic refresh after return, registry/destination and independent consumer authority remain open.",
+    "Actual UIKit delegate/model/control dispatch and injected app notifications are not physical typing or complete OS/multi-scene lifecycle qualification.",
+    "Shared non-Solana coverage comprises existing network-switch/presentation cases; it is not a full real-chain send qualification.",
+    "Desktop clipboard bridge isolated/restored only for owned simulator runs.",
+    "Sampled current screenshots retain unfocused AX5 amount truncation, long numeric line wrapping and midword button wrapping; full typography/amount readability, recovery Close clipping, scroll placement and native design gates remain open.",
+    "Historical migration, signed/store, physical biometric and other platform gates remain open."
+  ],
+  "visualReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-v1/visual-sample-27-v1-review.json",
+    "sha256": "f7e4926c5f5eb0538259a4ead5d53c29984a6f79bc66f68b74c3d05ee6e241f9"
+  },
+  "createdAt": 1792331286.6570098,
+  "evidenceManifest": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-candidate-v1.json",
+    "sha256": "5ebac5578cb402ed04950e10a7289b47d8dffa118c636acf153fdb9bf3e3e159"
+  },
+  "evidencePinCount": 15821,
+  "independentReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-independent-final-review-v1.json",
+    "sha256": "027731792c93f70ff3ca3aaf9b891ae336ded0b0dffdf6fbbdc24f1efadbfee8"
+  }
+}

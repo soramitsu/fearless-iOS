@@ -1,5 +1,15 @@
 # Roadmap — Fearless Wallet iOS
 
+## Native amount input ownership — independently accepted, 2026-10-18
+
+Qualified source `40bc3f2e1ad6b4cf8cf9b7b8858703eb3f0fb43a` synchronizes the visible amount draft before Continue, rejects obsolete queued amount models, removes replaced input observers and binds deferred fee work to the edit revision and original form lifetime. Back, actual departure, inactivity or Solana wallet reselection revoke delayed work; ordinary fee/balance updates preserve a current edit. The existing debounce remains in place.
+
+All 1,336 final executions pass without skips: 398 on each iOS 27/26.5/18.1, ten private-validator cases, and 66 legacy-send cases on each 27/18.1. Two 950-file readers share the same source, with sendPresentation YES/NO and accountConfirm YES. Final evidence includes 1,205 PNGs, 4,682 source, 77 dependency and 15,821 evidence pins. All 65 focused cases pass, including seven genuine reproduced failures; all 132/140/143 prior method bodies remain exact, with one additional healthy fee/balance-update qualification. Candidate `5ebac5578cb402ed04950e10a7289b47d8dffa118c636acf153fdb9bf3e3e159` and independent final review `027731792c93f70ff3ca3aaf9b891ae336ded0b0dffdf6fbbdc24f1efadbfee8` bind this checkpoint; see `docs/solana-form-input-authority-validation.json`.
+
+The first navigation push/pop probe lacked actual departure proof and is excluded from product findings; the strengthened fixture retains every assertion and passes without a navigation correction. Scoped lint retains 19 inherited findings (three errors), with none introduced. Actual native control/delegate dispatch and injected lifecycle notifications do not qualify physical typing or full OS/multi-scene behavior. The legacy flag test qualifies routes, not full geometry or readable recipient display.
+
+Sampled screenshots retain AX5 amount ellipsis, long numeric line wrapping and midword action labels; legacy normal-size captures also retain switch clipping and shortened confirmation recipients. Full typography/readability, recovery Close/scroll placement and native design gates remain open. Current cached fee identity, other queued UI work, registry/destination/independent consumer authority, historical migration, physical/biometric and signed/store gates remain open. No production readiness or publication claim.
+
 ## Solana amount warnings and form inactivity — independently accepted, 2026-10-18
 
 Qualified source `6748043fd` makes amount-warning actions consume a current form receipt before mutation. Changed inputs, departure or selection revoke retained actions. Existing warning content uses the exact owned presentation, so external dismissal revokes its actions while native Proceed, Max and Cancel remain usable. Application inactivity and owned-scene deactivation suspend the form; fresh continuation requires a live foreground scene and visible form. Shared sheet dismissal ordering and existing amount update ordering remain unchanged.
