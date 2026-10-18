@@ -96,6 +96,7 @@ final class WalletSendConfirmPresenter {
 
         set { solanaScreenActive = newValue }
     }
+
     private var solanaReceiptsAllowed = true
     private var solanaAttemptInProgress = false
     private var solanaSuccessDelivered = false
@@ -145,13 +146,13 @@ final class WalletSendConfirmPresenter {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let amount = Decimal.fromSubstrateAmount(call.amount, precision: Int16(chainAsset.asset.precision)) ?? .zero
-            let parameters = WalletSendConfirmViewModelFactoryParameters(
+            let parameters = try WalletSendConfirmViewModelFactoryParameters(
                 amount: amount,
                 senderAccountViewModel: provideSenderAccountViewModel(),
                 receiverAccountViewModel: provideReceiverAccountViewModel(),
-                assetBalanceViewModel: try await provideAssetVewModel(),
+                assetBalanceViewModel: await provideAssetVewModel(),
                 tipRequired: chainAsset.chain.isTipRequired,
-                tipViewModel: try await provideTipViewModel(),
+                tipViewModel: await provideTipViewModel(),
                 feeViewModel: feeViewModel,
                 wallet: wallet,
                 locale: selectedLocale,
@@ -322,11 +323,10 @@ final class WalletSendConfirmPresenter {
         }
         let assetInfo = chainAsset.asset
             .displayInfo(with: chainAsset.chain.icon)
-        let balanceViewModelFactory = BalanceViewModelFactory(
+        return BalanceViewModelFactory(
             targetAssetInfo: assetInfo,
             selectedMetaAccount: wallet
         )
-        return balanceViewModelFactory
     }
 
     private func validateAndSubmitTransfer() {
