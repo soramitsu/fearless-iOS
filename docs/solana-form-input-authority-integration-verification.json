@@ -1,0 +1,28 @@
+{
+  "status": "Integrated independently accepted native amount input correction with exact whole non-document equality; other production gates remain open.",
+  "qualifiedSourceCommit": "40bc3f2e1ad6b4cf8cf9b7b8858703eb3f0fb43a",
+  "sourceDocumentationCommit": "da56254af16f4d81d8d5699b77b2b04a505bc2a3",
+  "integrationCommit": "5a5e46f7fc2b476447c4b11fbbd499ee3cf16769",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-candidate-v1.json",
+    "sha256": "5ebac5578cb402ed04950e10a7289b47d8dffa118c636acf153fdb9bf3e3e159"
+  },
+  "independentReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-independent-final-review-v1.json",
+    "sha256": "027731792c93f70ff3ca3aaf9b891ae336ded0b0dffdf6fbbdc24f1efadbfee8"
+  },
+  "integrationPatch": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-input-authority-integration-v1.patch",
+    "sha256": "d4d2c6a083c2484331f4ed57373a8b466a4884d479869a2a7da67898ff30bc66"
+  },
+  "changedNonDocumentFiles": 6,
+  "wholeNonDocumentFilesExact": 4521,
+  "wholeNonDocumentGitDiffEmpty": true,
+  "dependencyPinsExact": 77,
+  "evidencePinsExact": 15821,
+  "qualificationExecutions": 1336,
+  "focusedPasses": 65,
+  "capturedPNGs": 1205,
+  "newBuildClaim": false,
+  "verifiedAt": 1792331533.4159732
+}
