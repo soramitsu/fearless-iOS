@@ -834,6 +834,7 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         let router: SendRouterSpy
         let view: SendViewStub
         let chainAsset: ChainAsset
+        var validating: SendDataValidatingFactory? = nil
     }
 
     private func makePresenter(chainAsset: ChainAsset) -> PresenterContext {
@@ -1090,6 +1091,7 @@ private final class SendInteractorStub: SendInteractorInput {
 }
 
 private final class SendRouterSpy: SendRouterInput {
+    var sheetForwarder: ((SheetAlertPresentableViewModel, ControllerBackedProtocol?) -> Void)?
     var formWarningForwarder: ((SheetAlertPresentableViewModel, ControllerBackedProtocol?) -> Void)?
 
     func presentFormWarning(viewModel: SheetAlertPresentableViewModel, from view: ControllerBackedProtocol?) {
@@ -1103,8 +1105,9 @@ private final class SendRouterSpy: SendRouterInput {
     private(set) var receiveChainAssets: [ChainAsset] = []
     private(set) var dismissCount = 0
 
-    func present(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) {
+    func present(viewModel: SheetAlertPresentableViewModel, from view: ControllerBackedProtocol?) {
         presentedSheets.append(viewModel)
+        sheetForwarder?(viewModel, view)
     }
 
     func present(message: String?, title: String, closeAction: String?,
@@ -2588,7 +2591,7 @@ extension SendDependencyErrorSurfacingTests {
             dataValidatingFactory: validating, wallet: selection.original, initialData: .chainAsset(asset),
             selectedWalletSettings: selection.settings)
         presenter.didLoad(view: view)
-        let context = PresenterContext(presenter: presenter, interactor: interactor, router: router, view: view, chainAsset: asset)
+        let context = PresenterContext(presenter: presenter, interactor: interactor, router: router, view: view, chainAsset: asset, validating: validating)
         presenter.searchTextDidChanged(Self.formRecipient)
         prepareSolanaFormValues(context)
         return context
@@ -2731,8 +2734,8 @@ extension SendDependencyErrorSurfacingTests {
     }
 
     @MainActor
-    private func makeNativeSolanaForm(selection: SolanaSelectionFixture) throws -> NativeSolanaForm {
-        let context = makeSolanaForm(selection: selection)
+    private func makeNativeSolanaForm(selection: SolanaSelectionFixture, bindValidationView: Bool = false) throws -> NativeSolanaForm {
+        let context = makeSolanaForm(selection: selection, bindValidationView: bindValidationView)
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         let root = UIViewController()
@@ -2745,6 +2748,7 @@ extension SendDependencyErrorSurfacingTests {
         window.layoutIfNeeded()
         XCTAssertTrue(navigation.topViewController === controller)
         XCTAssertNotNil(controller.view.window)
+        if bindValidationView { context.validating?.view = controller }
         prepareSolanaFormValues(context)
         return NativeSolanaForm(context: context, window: window, root: root, navigation: navigation, controller: controller)
     }
@@ -3188,5 +3192,83 @@ extension SendDependencyErrorSurfacingTests {
         NotificationCenter.default.post(name: UIScene.willDeactivateNotification, object: NSObject())
         proceed()
         XCTAssertEqual(native.context.router.confirmations.count, 1)
+    }
+}
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaAmountNativeActualMaxPreservesExactAmount() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let native = try makeNativeSolanaForm(selection: selection, bindValidationView: true)
+        defer { native.window.isHidden = true; native.window.rootViewController = nil }
+        let (_, model) = try await presentActualAmountWarning(native)
+        model.actions[1].button.sendActions(for: .touchUpInside)
+        try await waitForFormUI { native.controller.presentedViewController == nil }
+        native.context.presenter.didTapContinueButton()
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(9_999_995_000))
+    }
+
+    @MainActor
+    func testSolanaAmountNativeActualProceedPreservesEnteredAmount() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let native = try makeNativeSolanaForm(selection: selection, bindValidationView: true)
+        defer { native.window.isHidden = true; native.window.rootViewController = nil }
+        let (_, model) = try await presentActualAmountWarning(native)
+        model.actions[0].button.sendActions(for: .touchUpInside)
+        try await waitForFormUI { native.controller.presentedViewController == nil }
+        native.context.presenter.didTapContinueButton()
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(9_500_000_000))
+    }
+
+    @MainActor
+    func testSolanaAmountNativeActualCancelAllowsFreshAmount() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let native = try makeNativeSolanaForm(selection: selection, bindValidationView: true)
+        defer { native.window.isHidden = true; native.window.rootViewController = nil }
+        let (_, model) = try await presentActualAmountWarning(native)
+        model.actions[2].button.sendActions(for: .touchUpInside)
+        try await waitForFormUI { native.controller.presentedViewController == nil }
+        native.context.presenter.updateAmount(0.02)
+        native.context.presenter.didTapContinueButton()
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(20_000_000))
+    }
+
+    @MainActor
+    func testSolanaAmountNativeExternalDismissalCannotRetainMaxAction() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let native = try makeNativeSolanaForm(selection: selection, bindValidationView: true)
+        defer { native.window.isHidden = true; native.window.rootViewController = nil }
+        let (sheet, model) = try await presentActualAmountWarning(native)
+        let oldMax = try XCTUnwrap(model.actions[1].handler)
+        await withCheckedContinuation { continuation in sheet.dismiss(animated: false) { continuation.resume() } }
+        XCTAssertNil(native.controller.presentedViewController)
+        native.context.presenter.updateAmount(0.02)
+        oldMax()
+        native.context.presenter.didTapContinueButton()
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(20_000_000))
+    }
+
+    @MainActor
+    private func presentActualAmountWarning(_ native: NativeSolanaForm) async throws -> (SheetAletViewController, SheetAlertPresentableViewModel) {
+        native.context.router.sheetForwarder = { model, view in
+            SendRouter().present(viewModel: model, from: view)
+        }
+        native.context.router.formWarningForwarder = { model, view in
+            SendRouter().presentFormWarning(viewModel: model, from: view)
+        }
+        native.context.presenter.didReceiveMinimumBalance(result: .success(BigUInt(1_000_000_000)))
+        native.context.presenter.updateAmount(9.5)
+        try await waitForFormUI {
+            guard let sheet = native.controller.presentedViewController else { return false }
+            return sheet.viewIfLoaded?.window != nil && !sheet.isBeingPresented
+        }
+        let sheet = try XCTUnwrap(native.controller.presentedViewController as? SheetAletViewController)
+        let model = try XCTUnwrap(native.context.router.presentedSheets.last)
+        XCTAssertEqual(model.actions.count, 3)
+        return (sheet, model)
     }
 }
