@@ -34,7 +34,7 @@ protocol SendViewOutput: AnyObject {
     func didTapSelectNetwork()
     func searchTextDidChanged(_ text: String)
     func selectAmountPercentage(_ percentage: Float, validate: Bool)
-    func didEditAmount(_ newValue: Decimal)
+    func didEditAmount(_ newValue: Decimal) -> () -> Void
     func updateAmount(_ newValue: Decimal)
     func didSwitchSendAll(_ enabled: Bool)
 }

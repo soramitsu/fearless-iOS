@@ -3521,3 +3521,24 @@ extension SendDependencyErrorSurfacingTests {
         XCTAssertEqual(native.context.interactor.estimatedAmounts.count, estimates.count + 1)
     }
 }
+
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaNativeInputCurrentPendingEditSurvivesFeeAndBalanceUpdates() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        replaceNativeAmountInput(native, with: "0.03")
+        let estimates = native.context.interactor.estimatedAmounts
+        native.context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 6_000)))
+        native.context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt(9_000_000_000))),
+            for: native.context.chainAsset)
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts, estimates + [BigUInt(30_000_000)])
+        native.context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 6_000)))
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(30_000_000))
+    }
+}

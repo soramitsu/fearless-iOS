@@ -5,8 +5,6 @@ import SnapKit
 final class SendViewController: UIViewController, ViewHolder, SolanaSendFormViewState {
     typealias RootViewType = SendViewLayout
 
-    // MARK: Private properties
-
     private let output: SendViewOutput
     private let initialData: SendFlowInitialData
     private lazy var formLifecycle = SolanaSendFormLifecycle(
@@ -16,6 +14,7 @@ final class SendViewController: UIViewController, ViewHolder, SolanaSendFormView
     var allowsSendFormContinuation: Bool { formLifecycle.isAvailable }
 
     private var amountInputViewModel: IAmountInputViewModel?
+    private var pendingAmountUpdate: (() -> Void)?
 
     // MARK: - Constructor
 
@@ -141,8 +140,7 @@ final class SendViewController: UIViewController, ViewHolder, SolanaSendFormView
     }
 
     @objc private func continueButtonClicked() {
-        guard amountInputViewModel?.isValid == true,
-              let amount = amountInputViewModel?.decimalAmount, amount > 0 else { return }
+        guard amountInputViewModel?.isValid == true, (amountInputViewModel?.decimalAmount ?? 0) > 0 else { return }
         output.didTapContinueButton()
     }
 
@@ -342,25 +340,22 @@ extension SendViewController: AmountInputAccessoryViewDelegate {
 extension SendViewController: AmountInputViewModelObserver {
     func amountInputDidChange() {
         rootView.amountView.inputFieldText = amountInputViewModel?.displayAmount
-        output.didEditAmount(amountInputViewModel?.decimalAmount ?? 0)
-        updateActionButton()
-
         cancelPendingAmountUpdate()
+        pendingAmountUpdate = output.didEditAmount(amountInputViewModel?.decimalAmount ?? 0)
+        updateActionButton()
         perform(#selector(updateAmount), with: nil, afterDelay: 0.75)
     }
 
     private func cancelPendingAmountUpdate() {
-        NSObject.cancelPreviousPerformRequests(
-            withTarget: self,
-            selector: #selector(updateAmount),
-            object: nil
-        )
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(updateAmount), object: nil)
+        pendingAmountUpdate = nil
     }
 
     @objc private func updateAmount() {
+        let update = pendingAmountUpdate
+        pendingAmountUpdate = nil
         guard allowsSendFormContinuation else { return }
-        let amount = amountInputViewModel?.decimalAmount ?? 0.0
-        output.updateAmount(amount)
+        update?()
     }
 }
 

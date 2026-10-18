@@ -1167,9 +1167,20 @@ extension SendPresenter: SendViewOutput {
         refreshFee(for: chainAsset, address: recipientAddress)
     }
 
-    func didEditAmount(_ newValue: Decimal) {
-        // The visible draft owns Continue immediately; validation and fee work may be debounced.
+    func didEditAmount(_ newValue: Decimal) -> () -> Void {
+        // Commit the visible draft now and bind deferred work to its original input and form lifetime.
         inputResult = .absolute(newValue)
+        let revision = amountInputRevision
+        let lifetime = formScope.inputLifetime
+        let ownsSolana = selectedChainAsset.map {
+            UniversalWalletRegistry.solanaNetwork(for: $0.chain.chainId) != nil
+        } ?? false
+        return { [weak self] in
+            guard let self, let lifetime, self.formScope.inputLifetime == lifetime,
+                  self.amountInputRevision == revision else { return }
+            guard !ownsSolana || self.formScope.selection.isCurrent else { return }
+            self.updateAmount(newValue)
+        }
     }
 
     func updateAmount(_ newValue: Decimal) {
