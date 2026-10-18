@@ -1,0 +1,21 @@
+{
+  "status": "Verified identical integrated non-documentation tree; bounded durable journal and simulator process restart accepted",
+  "qualifiedSourceCommit": "c9552d27e135843f2e631d019bd956504464f2ed",
+  "integrationCommit": "62d173bd086c91a1e70d75c72e48b5bd5947dac0",
+  "candidateSha256": "f206e16fd48d2adfc42eff6abc8888ffc52b8d1127ea6fe17ca8f9aacdeb4391",
+  "reviewSha256": "310690bd7d97a919cd90da317057f6cc1359e4341fa1dc8e81c404ef380369fa",
+  "nonDocumentSourceFilesVerified": 4539,
+  "changedSourceFiles": [
+    "fearless.xcodeproj/project.pbxproj",
+    "fearless/Common/Model/SolanaPendingBroadcastJournal.swift",
+    "fearless/Common/Model/SolanaPendingBroadcastStore.swift",
+    "fearless/Common/Model/SolanaSendService.swift",
+    "fearlessTests/Helper/SolanaPendingStoreFixture.swift",
+    "fearlessTests/SolanaSendServiceTests.swift"
+  ],
+  "nonDocumentTreeDiff": [],
+  "evidencePinsVerified": 11577,
+  "mismatches": [],
+  "integrationMethod": "Applied exact final Git blobs for all6 changed non-document files to the previously identical base; intermediate diagnostic source commits remain in source history and raw evidence. Preserved existing integration documentation and added final manifest/review. All77 dependency entries verified, with35 recovered SPM files,49 clean pinned checkouts, exact submodule and binary-archive extraction.",
+  "limits": "No new native run or global production-readiness claim. Simulator journal barriers and process restart accepted; full lifecycle/migration/physical/store/design gates remain open. Eight packaged locales normal/AX5 cover inherited recovery presentation; three raw frames sampled."
+}
