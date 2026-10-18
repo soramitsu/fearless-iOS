@@ -1,0 +1,27 @@
+{
+  "status": "Integrated independently accepted warning context ownership with exact whole non-document source equality; release gates remain open.",
+  "qualifiedSourceCommit": "ce1994196d88ea50e132f0f2f61cd57c406b5389",
+  "sourceDocumentationCommit": "51ea7b1921e22db74c30b316274b6753e44d92a2",
+  "integrationCommit": "59dd81b13985ba200b6302532de65d1bcd4cdf4c",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-scam-warning-ownership-candidate-v1.json",
+    "sha256": "9b38a95040d4f7285da68c133cc5f737388de05ea7277d0669fd0248b8083a57"
+  },
+  "independentReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-scam-warning-ownership-independent-final-review-v1.json",
+    "sha256": "7fb56892fd1afd00b3633706128604b3552a6add317938f7464f5eb4c3837bdf"
+  },
+  "integrationPatch": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-scam-warning-ownership-integration-v1.patch",
+    "sha256": "2838865220b901aab91297c57bea302ea09afe652d97cbca36c89acc9f16afea"
+  },
+  "changedNonDocumentFiles": 4,
+  "wholeNonDocumentFilesExact": 4521,
+  "wholeNonDocumentGitDiffEmpty": true,
+  "dependencyPinsExact": 77,
+  "evidencePinsExact": 11149,
+  "qualificationExecutions": 634,
+  "cleanupOnlyExecutions": 2,
+  "newBuildClaim": false,
+  "verifiedAt": 1792366258.998781
+}
