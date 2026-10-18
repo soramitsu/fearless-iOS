@@ -344,16 +344,17 @@ final class WalletSendConfirmPresenter {
                 guard strongSelf.solanaReviewGeneration == generation,
                       strongSelf.beginSolanaAttempt() else { return }
             }
+            let admittedGeneration = strongSelf.solanaReviewGeneration
             strongSelf.view?.didStartLoading()
             guard !strongSelf.isSolanaTransfer ||
-                (strongSelf.solanaReviewActive && strongSelf.solanaReviewGeneration == generation) else { return }
+                (strongSelf.solanaReviewActive && strongSelf.solanaReviewGeneration == admittedGeneration) else { return }
             strongSelf.interactor.submitExtrinsic()
         }
     }
 
     private func submitXorlessTransfer() {
-        let generation = solanaReviewGeneration
         guard !isSolanaTransfer || beginSolanaAttempt() else { return }
+        let generation = solanaReviewGeneration
         view?.didStartLoading()
         guard !isSolanaTransfer || (solanaReviewActive && solanaReviewGeneration == generation) else { return }
         interactor.submitExtrinsic()
@@ -1285,6 +1286,8 @@ extension WalletSendConfirmPresenter: WalletSendConfirmScopeManaging {
 
     private func beginSolanaAttempt() -> Bool {
         guard solanaReviewActive, !solanaAttemptInProgress, !solanaSuccessDelivered else { return false }
+        // Synchronous UI callbacks may start another attempt while an earlier outcome is delivered.
+        solanaReviewGeneration = UUID()
         solanaAttemptInProgress = true
         solanaReceiptsAllowed = true
         solanaRecoveryReceipt = nil
