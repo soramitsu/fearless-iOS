@@ -74,8 +74,6 @@ final class SendViewController: UIViewController, ViewHolder, SolanaSendFormView
         clearKeyboardHandler()
     }
 
-    // MARK: - Private methods
-
     private func setupLocalization() {
         rootView.locale = selectedLocale
     }
@@ -135,7 +133,7 @@ final class SendViewController: UIViewController, ViewHolder, SolanaSendFormView
     }
 
     private func updateActionButton() {
-        let isEnabled = (amountInputViewModel?.isValid == true) && rootView.searchView.textField.text?.isNotEmpty == true
+        let isEnabled = amountInputViewModel?.isValid == true && rootView.searchView.textField.text?.isNotEmpty == true
         rootView.actionButton.set(enabled: isEnabled)
     }
 
@@ -238,10 +236,12 @@ extension SendViewController: SendViewInput {
 
     func didReceive(viewModel: RecipientViewModel) {
         rootView.bind(viewModel: viewModel)
+        updateActionButton()
     }
 
     func didReceive(accountScoreViewModel: AccountScoreViewModel?) {
         rootView.bind(accountScoreViewModel: accountScoreViewModel)
+        updateActionButton()
     }
 
     func didStartLoading() {
@@ -292,6 +292,7 @@ extension SendViewController: UITextFieldDelegate {
 
     func textFieldShouldClear(_ textField: UITextField) -> Bool {
         if textField == rootView.searchView.textField {
+            rootView.actionButton.set(enabled: false)
             output.searchTextDidChanged("")
         }
         return true
@@ -358,8 +359,6 @@ extension SendViewController: AmountInputViewModelObserver {
         update?()
     }
 }
-
-// MARK: - Localizable
 
 extension SendViewController: Localizable {
     func applyLocalization() {

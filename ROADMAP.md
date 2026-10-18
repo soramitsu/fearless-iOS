@@ -1,5 +1,15 @@
 # Roadmap — Fearless Wallet iOS
 
+## Recipient Continue state — independently accepted, 2026-10-18
+
+Qualified source `2b7dbbbf59be3d106eac516b057be3c8c54051ba` (production `8507fcddfe7cef3a10f03439bc51f108006b19b4`) disables Continue synchronously before native recipient Clear invokes its output callback. Both recipient and AccountScore bindings refresh the existing Continue predicate after changing the displayed address. The reproduced defect was an enabled button after Clear; empty-recipient validation already refused confirmation in the baseline.
+
+All 484 final executions pass without skips: 167 restyled cases on each iOS 27/18.1 and 75 legacy cases on each runtime. Two 950-file readers use the same source with sendPresentation YES/NO and accountConfirm YES. All 151 valid baseline method bodies and prior 159 restyled/66 legacy outcomes remain exact. One genuine failing method is resolved; seven other new recipient controls pass. The final legacy inventory adds the unchanged existing Copy-ID control before the prior 74 cases to establish a same-process public clipboard fixture. Candidate `8f31a10cc8f235c5e8cf8d99b63dedf7f8bb3355f4588e3c0b3cfee91021f6dd` and independent final review `e823d4731f28dacefb81feb37c765f7999c9a8875cf5f87559e66bc43c77a1ae` bind 4,684 source, 77 dependency, 12,842 evidence pins and 814 PNGs. See `docs/solana-form-recipient-authority-validation.json`.
+
+Retained diagnostics include an unsupported forced keyboard deletion after focus rejection, a formatting-only failed build, and incomplete legacy runs blocked by OS paste prompts during the previous-clipboard snapshot. None is counted as an additional product finding or a final pass. The accepted keyboard-display control preserves focus rejection, exact display and confirmation assertions; the final clipboard qualification preserves app code, assertions and OS permission policy. The owned public fixture clipboard and desktop bridge are restored exactly. Bundled SwiftFormat and scoped strict SwiftLint pass for the changed controller.
+
+Non-nil AccountScore binding is source-reviewed only; the fixture returns nil. Controlled native button dispatch and queued Contacts callbacks do not establish physical timing, every callback lifetime or registry/destination authority. This slice adds no 26.5, physical-device, RPC, signer or private-validator qualification. Sampled screenshots retain AX5 amount ellipsis, numeric/midword action-label wrapping and legacy geometry issues. Full design, historical migration, signed/store and release gates remain open. No production-readiness or publication claim.
+
 ## Native amount input ownership — independently accepted, 2026-10-18
 
 Qualified source `40bc3f2e1ad6b4cf8cf9b7b8858703eb3f0fb43a` synchronizes the visible amount draft before Continue, rejects obsolete queued amount models, removes replaced input observers and binds deferred fee work to the edit revision and original form lifetime. Back, actual departure, inactivity or Solana wallet reselection revoke delayed work; ordinary fee/balance updates preserve a current edit. The existing debounce remains in place.

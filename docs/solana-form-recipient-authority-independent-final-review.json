@@ -1,0 +1,201 @@
+{
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-candidate-v1.json",
+    "sha256": "8f31a10cc8f235c5e8cf8d99b63dedf7f8bb3355f4588e3c0b3cfee91021f6dd"
+  },
+  "reviewedAt": "2026-10-18T14:42:46.544501+00:00",
+  "sourceCommit": "2b7dbbbf59be3d106eac516b057be3c8c54051ba",
+  "productionCommit": "8507fcddfe7cef3a10f03439bc51f108006b19b4",
+  "disposition": "Accepted within the bounded native recipient Continue-state scope for integration. This is not complete production-readiness or release approval.",
+  "evidencePinsRehashed": 12842,
+  "sourceCurrentAndGitBlobPinsVerified": 4684,
+  "dependencyPinsRehashed": 77,
+  "readerFilesRehashed": {
+    "restyled": 950,
+    "legacy": 950
+  },
+  "sourceAndFixtureReviews": [
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-independent-source-review-v2.json",
+      "sha256": "767298a775a5b9754b19a96e1e4745e618e658720efc2a452dacfc22d363db9d"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-independent-fixture-review-v1.json",
+      "sha256": "ac83248997cc57297e8b97d188402067db38b832365a1fdd68b363909fb125c3"
+    }
+  ],
+  "rawResults": {
+    "final-27-v2": {
+      "named": 167,
+      "passed": 167,
+      "failed": 0,
+      "skipped": 0,
+      "priorOutcomesExact": 159,
+      "runtime": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-27-v2/summary.json",
+        "sha256": "fff6786803f737e1e506be83a7caefd2add485ead1fb97a85477653dd4981f66"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-27-v2/tests.json",
+        "sha256": "e3d35266482c61f89e66c2884fffb9923484e817886d9bb964b53003ce6eee28"
+      },
+      "independentXcresultExportMatches": true,
+      "readerFreeze": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/corrected-reader-v4/freeze.json",
+        "sha256": "2517975354f9f09ec2c6feee3b0f02f5bcca48e0d5e1385eb0466ceba66fe036"
+      },
+      "clipboardBridgeRestored": true
+    },
+    "final-18-v2": {
+      "named": 167,
+      "passed": 167,
+      "failed": 0,
+      "skipped": 0,
+      "priorOutcomesExact": 159,
+      "runtime": {
+        "architecture": "arm64",
+        "deviceId": "7FB26BB4-B6EF-43F4-BE2A-393887525FB2",
+        "deviceName": "TON-Recovery-18-1",
+        "modelName": "iPhone 16 Pro",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-18-v2/summary.json",
+        "sha256": "00935da4aa3bb482b849a212bbd3930ea05e080f7d39a0edf1d8820bb7081aca"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-18-v2/tests.json",
+        "sha256": "4f8c9da3c895660d0bf5c84ef9bb3f6f9ad86d4ab6a1bec410da024d7ccb436d"
+      },
+      "independentXcresultExportMatches": true,
+      "readerFreeze": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/corrected-reader-v4/freeze.json",
+        "sha256": "2517975354f9f09ec2c6feee3b0f02f5bcca48e0d5e1385eb0466ceba66fe036"
+      },
+      "clipboardBridgeRestored": true
+    },
+    "legacy-final-27-v4": {
+      "named": 75,
+      "passed": 75,
+      "failed": 0,
+      "skipped": 0,
+      "priorOutcomesExact": 66,
+      "runtime": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-final-27-v4/summary.json",
+        "sha256": "c7469b68675442a5b0c11b70e62f727644367c5454fcd6ce5a8ce2820d895047"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-final-27-v4/tests.json",
+        "sha256": "d5acfaf5792409cb4ddcbe91ae4b18a9a9405223b714d05acedf08ad2031c6cb"
+      },
+      "independentXcresultExportMatches": true,
+      "readerFreeze": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-reader-v2/freeze.json",
+        "sha256": "3374dd90a389e6782e017041b4e31236692eddf24c5eacc43ab50ad003876f21"
+      },
+      "clipboardBridgeRestored": true
+    },
+    "legacy-final-18-v4": {
+      "named": 75,
+      "passed": 75,
+      "failed": 0,
+      "skipped": 0,
+      "priorOutcomesExact": 66,
+      "runtime": {
+        "architecture": "arm64",
+        "deviceId": "7FB26BB4-B6EF-43F4-BE2A-393887525FB2",
+        "deviceName": "TON-Recovery-18-1",
+        "modelName": "iPhone 16 Pro",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-final-18-v4/summary.json",
+        "sha256": "e637b43ad054453b84a8800d9048da91b6f272986c3951aeac184daefa3528ec"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-final-18-v4/tests.json",
+        "sha256": "1ce868dd2b5df60ca1cff1a2f2256cbc57a1a62d83190daf17143a07803ee70e"
+      },
+      "independentXcresultExportMatches": true,
+      "readerFreeze": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-reader-v2/freeze.json",
+        "sha256": "3374dd90a389e6782e017041b4e31236692eddf24c5eacc43ab50ad003876f21"
+      },
+      "clipboardBridgeRestored": true
+    }
+  },
+  "totalFinalPasses": 484,
+  "allExactInventoriesNoSkipsOrExpectedFailures": true,
+  "priorDependencyMethodBodiesExact": {
+    "da56254af": 144,
+    "6a807f145": 151
+  },
+  "currentDependencyMethodCount": 152,
+  "distinctGenuineBaselineFailingMethods": [
+    "SendDependencyErrorSurfacingTests/testSolanaNativeRecipientClearDisablesContinueAndCannotConfirm()"
+  ],
+  "qualifiedRecipientMethods": 8,
+  "qualificationOnlyKeyboardDisplayControl": true,
+  "legacyClipboardSetup": {
+    "addedExistingMethod": "SendDependencyErrorSurfacingTests/testBitcoinUnknownOutcomeSheetOffersCopyAndSameHexRetry()",
+    "bodyUnchangedFromPriorAcceptedInputCheckpoint": true,
+    "prior74MethodsExact": true,
+    "sameProcessWriterBeforeNativePaste": true,
+    "noPermissionPolicyOrProductionChange": true,
+    "scope": "App-owned public fixture clipboard. Prior canceled external clipboard snapshot prompt diagnostics retained; no external-paste permission qualification."
+  },
+  "scopedLint": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-controller-format-lint-v1.json",
+    "sha256": "c41707c389da7e92ac908bcf4911d001530b4030d9734f405159b3d2467d9675"
+  },
+  "screenshots": {
+    "count": 814,
+    "indexedHashesBytesAndPngSignaturesVerified": true,
+    "visualReview": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-visual-review-v1.json",
+      "sha256": "1a9e511215628a77dc9e37beb5a11c887aee099a3ced1c9e9a5b58d04402af86"
+    },
+    "scope": "Existing AX5 amount ellipsis/numeric/action wrapping and legacy switch clipping remain open. No new visual acceptance."
+  },
+  "retainedDiagnostics": [
+    "Baseline73 includes invalid forced keyboard-delete assumption; no second product defect inferred.",
+    "First167 corrected runtime has166passes and one invalid new forced programmatic delete step; final test-only correction retains focus/display/confirmation assertions.",
+    "Formatting-only buildv2 failed bundled SwiftFormat blankLinesAroundMark; final markers removed and pinned formatter/scoped strictlint pass.",
+    "First correction/legacy builds built earlier source only; only final readers listed here are accepted candidates.",
+    "Legacy74 v2/v3 runs were operator-canceled at an observed OS paste prompt while snapshotting previous externally owned clipboard contents. Final75 adds unchanged existing Copy-ID control before the prior74cases to establish same-process public clipboard ownership; no production, test body or permission-policy change. Owned public fixture clipboard and desktop bridge are restored exactly."
+  ],
+  "limits": [
+    "One reproduced enabled-state issue; baseline empty-address validation already prevented confirmation.",
+    "Lower validator recognizes only two public fixture addresses; account-score stub is nil. Non-nil AccountScore callback has source coverage only in this slice.",
+    "Scene-hosted UIControl dispatch and controlled Contacts/queued ordering do not establish physical timing, every queued callback lifetime or registry/destination authority.",
+    "No new RPC/signer/private-validator runtime qualification; unchanged lower pipeline suites retain their earlier separate evidence.",
+    "Restyled167 and legacy75 cases run on27/18.1; this checkpoint makes no new26.5 or physical-device claim.",
+    "Visual AX5 amount ellipsis/numeric wrapping and legacy geometry remain open, as do historical migration, full design, signed/store and overall release gates."
+  ],
+  "reviewScript": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/review-ios-solana-form-recipient-final-v1.py",
+    "sha256": "6b647e38f4fe2b4b4a532d53ab0d3a59674f616cd4c61d09710a51f343cec587"
+  }
+}

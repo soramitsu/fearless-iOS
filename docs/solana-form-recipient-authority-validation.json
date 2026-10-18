@@ -1,0 +1,215 @@
+{
+  "schemaVersion": 1,
+  "status": "Independently accepted bounded recipient Continue-state checkpoint; release gates remain open.",
+  "sourceRoot": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-iOS-UX891011-portfolio",
+  "sourceCommit": "2b7dbbbf59be3d106eac516b057be3c8c54051ba",
+  "productionCommit": "8507fcddfe7cef3a10f03439bc51f108006b19b4",
+  "baseCommit": "da56254af16f4d81d8d5699b77b2b04a505bc2a3",
+  "changedFiles": [
+    "fearless/Modules/Send/SendViewController.swift",
+    "fearlessTests/Modules/WalletSend/SendDependencyErrorSurfacingTests.swift"
+  ],
+  "sourcePins": {
+    "fearless/Modules/Send/SendViewController.swift": "d2ba8b1fd4b4b34e3a9140c70a525dd275d9d635fe1e7350bd5ea09da832624e",
+    "fearlessTests/Modules/WalletSend/SendDependencyErrorSurfacingTests.swift": "addcb9a7099910a0fab3bd93197b79632aef9b5e2bbf3f4ce95bf5ccbcea83e9"
+  },
+  "sourceSnapshot": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/source-snapshot-final-v2.json",
+    "sha256": "214c055a97ab72f1ebac106a1097eedc31348468ad880495884dcfbeaebfdbe8",
+    "sourceFiles": 4684,
+    "dependencies": 77
+  },
+  "readers": [
+    {
+      "name": "corrected-reader-v4",
+      "freeze": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/corrected-reader-v4/freeze.json",
+        "sha256": "2517975354f9f09ec2c6feee3b0f02f5bcca48e0d5e1385eb0466ceba66fe036"
+      },
+      "files": 950,
+      "accountConfirm": "YES",
+      "sendPresentation": "YES"
+    },
+    {
+      "name": "legacy-reader-v2",
+      "freeze": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-reader-v2/freeze.json",
+        "sha256": "3374dd90a389e6782e017041b4e31236692eddf24c5eacc43ab50ad003876f21"
+      },
+      "files": 950,
+      "accountConfirm": "YES",
+      "sendPresentation": "NO"
+    }
+  ],
+  "finalResults": [
+    {
+      "name": "final-27-v2",
+      "passed": 167,
+      "failed": 0,
+      "skipped": 0,
+      "priorOutcomesExact": 159,
+      "validation": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-27-v2/validation.json",
+        "sha256": "deb2a88a68b83986ce12344290b4e654120144482a6fb9097f176c4d7a32c8dc"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-27-v2/summary.json",
+        "sha256": "fff6786803f737e1e506be83a7caefd2add485ead1fb97a85477653dd4981f66"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-27-v2/tests.json",
+        "sha256": "e3d35266482c61f89e66c2884fffb9923484e817886d9bb964b53003ce6eee28"
+      },
+      "captures": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-27-v2/capture-index-v2.json",
+        "sha256": "51dc1c806a2df79e1ee45e99be8c669b23095596dfd0b2ef859b78e6473dc0bc"
+      }
+    },
+    {
+      "name": "final-18-v2",
+      "passed": 167,
+      "failed": 0,
+      "skipped": 0,
+      "priorOutcomesExact": 159,
+      "validation": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-18-v2/validation.json",
+        "sha256": "ddf39a899a30880b35a69d1a189d49c706948441678919072ff9c960a4734774"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-18-v2/summary.json",
+        "sha256": "00935da4aa3bb482b849a212bbd3930ea05e080f7d39a0edf1d8820bb7081aca"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-18-v2/tests.json",
+        "sha256": "4f8c9da3c895660d0bf5c84ef9bb3f6f9ad86d4ab6a1bec410da024d7ccb436d"
+      },
+      "captures": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-18-v2/capture-index-v2.json",
+        "sha256": "d69b9f926f9c1488c8c6c0e96e43571d6c6576401162aea2b9f09e700233dc81"
+      }
+    },
+    {
+      "name": "legacy-final-27-v4",
+      "passed": 75,
+      "failed": 0,
+      "skipped": 0,
+      "priorOutcomesExact": 66,
+      "validation": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-final-27-v4/validation.json",
+        "sha256": "b953a7d00d5a27fec7b12425340dd34012f9210ecc416e027c7e4e5c7502d2b7"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-final-27-v4/summary.json",
+        "sha256": "c7469b68675442a5b0c11b70e62f727644367c5454fcd6ce5a8ce2820d895047"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-final-27-v4/tests.json",
+        "sha256": "d5acfaf5792409cb4ddcbe91ae4b18a9a9405223b714d05acedf08ad2031c6cb"
+      },
+      "captures": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-final-27-v4/capture-index-v2.json",
+        "sha256": "f87419953e0d8aa269a658a9f50170bede7b4e58ac9b61f50d0c84b31a4badf4"
+      }
+    },
+    {
+      "name": "legacy-final-18-v4",
+      "passed": 75,
+      "failed": 0,
+      "skipped": 0,
+      "priorOutcomesExact": 66,
+      "validation": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-final-18-v4/validation.json",
+        "sha256": "9a43156b8f846de2c9ddf41e6b9481e4d878ce420fff2eee5f499a02fc2c2e66"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-final-18-v4/summary.json",
+        "sha256": "e637b43ad054453b84a8800d9048da91b6f272986c3951aeac184daefa3528ec"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-final-18-v4/tests.json",
+        "sha256": "1ce868dd2b5df60ca1cff1a2f2256cbc57a1a62d83190daf17143a07803ee70e"
+      },
+      "captures": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-final-18-v4/capture-index-v2.json",
+        "sha256": "a16accb88e722ad3c5913897e2bb6ed0f092a1392b557d319709068fff81af62"
+      }
+    }
+  ],
+  "totalFinalPasses": 484,
+  "focusedRecipientMethods": 8,
+  "capturedPNGs": 814,
+  "captureCounts": {
+    "final-27-v2": 391,
+    "final-18-v2": 391,
+    "legacy-final-27-v4": 16,
+    "legacy-final-18-v4": 16
+  },
+  "baselineResults": [
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/baseline-v1-disposition.json",
+      "sha256": "35b90c5921c7e74276ddf6b31751de96d31b8db2f35ba07d7f40034c37f43025"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/baseline-v2-disposition.json",
+      "sha256": "8b0f395c4dfdbce7f45edc8f24608070de31513e93fff561c476e0320a6490b7"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-diagnostic-v1.json",
+      "sha256": "ca7b3dc32193eca4172d4df12fa8f67faa4a9aa2516bdc05b28fd10b1923491d"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-paste-diagnostic-v1-disposition.json",
+      "sha256": "51a3011af11bd6b3dfe8568c68a93203cf6ac2fbe42a691ca16ac006101dcc30"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/legacy-paste-diagnostic-v2-disposition.json",
+      "sha256": "18d031f4fb9873b38d40442ce7d7178b70c4aa921f80edea62b12da59a9bfdf4"
+    }
+  ],
+  "distinctGenuineFailingMethodsResolved": 1,
+  "methodContinuity": {
+    "prior151BodiesExact": true,
+    "finalDependencyMethods": 152,
+    "newQualificationOnly": [
+      "testSolanaNativeRecipientDisplayRejectsKeyboardEditingAndKeepsCurrentRecipient"
+    ]
+  },
+  "scopedLint": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-controller-format-lint-v1.json",
+    "sha256": "c41707c389da7e92ac908bcf4911d001530b4030d9734f405159b3d2467d9675"
+  },
+  "behavior": [
+    "Native recipient clear disables Continue synchronously before output callback.",
+    "Recipient and AccountScore view-model bindings both update the existing Continue predicate after changing displayed address.",
+    "Fresh native paste and Contacts callbacks remain usable; existing queued ordering is retained."
+  ],
+  "retainedDiagnostics": [
+    "Baseline73 includes invalid forced keyboard-delete assumption; no second product defect inferred.",
+    "First167 corrected runtime has166passes and one invalid new forced programmatic delete step; final test-only correction retains focus/display/confirmation assertions.",
+    "Formatting-only buildv2 failed bundled SwiftFormat blankLinesAroundMark; final markers removed and pinned formatter/scoped strictlint pass.",
+    "First correction/legacy builds built earlier source only; only final readers listed here are accepted candidates.",
+    "Legacy74 v2/v3 runs were operator-canceled at an observed OS paste prompt while snapshotting previous externally owned clipboard contents. Final75 adds unchanged existing Copy-ID control before the prior74cases to establish same-process public clipboard ownership; no production, test body or permission-policy change. Owned public fixture clipboard and desktop bridge are restored exactly."
+  ],
+  "limits": [
+    "One reproduced enabled-state issue; baseline empty-address validation already prevented confirmation.",
+    "Lower validator recognizes only two public fixture addresses; account-score stub is nil. Non-nil AccountScore callback has source coverage only in this slice.",
+    "Scene-hosted UIControl dispatch and controlled Contacts/queued ordering do not establish physical timing, every queued callback lifetime or registry/destination authority.",
+    "No new RPC/signer/private-validator runtime qualification; unchanged lower pipeline suites retain their earlier separate evidence.",
+    "Restyled167 and legacy75 cases run on27/18.1; this checkpoint makes no new26.5 or physical-device claim.",
+    "Visual AX5 amount ellipsis/numeric wrapping and legacy geometry remain open, as do historical migration, full design, signed/store and overall release gates."
+  ],
+  "visualReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-v1/final-visual-review-v1.json",
+    "sha256": "1a9e511215628a77dc9e37beb5a11c887aee099a3ced1c9e9a5b58d04402af86"
+  },
+  "createdAt": 1792334246.3964958,
+  "evidenceManifest": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-candidate-v1.json",
+    "sha256": "8f31a10cc8f235c5e8cf8d99b63dedf7f8bb3355f4588e3c0b3cfee91021f6dd"
+  },
+  "evidencePinCount": 12842,
+  "independentReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-independent-final-review-v1.json",
+    "sha256": "e823d4731f28dacefb81feb37c765f7999c9a8875cf5f87559e66bc43c77a1ae"
+  }
+}
