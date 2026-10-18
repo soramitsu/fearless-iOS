@@ -1,0 +1,184 @@
+{
+  "status": "Accepted bounded Solana confirmation task, outcome and recovery-receipt ownership; broader production audit remains active",
+  "sourceCommit": "da476bfc8f4f6957d75b8adf86fe18242008b481",
+  "candidateSha256": "9c80af55dba3a13ff7f2d3bd4a93e09eeca2016ecd2b3973afc462b37a690184",
+  "mechanicalVerification": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-send-ownership-root-verification-v1.json",
+    "sha256": "17a90012f2d75d2f949ac5d2ff84a4483ebc559d1f55b99e8dda2f1f46bf557b"
+  },
+  "manualSourceReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-send-ownership-source-root-review-v3.json",
+    "sha256": "41958e14c29f66e2aa4a74b8ff341e802794062ac79f0263dbafb513e422ee4d"
+  },
+  "reviewedBehavior": [
+    "One immutable original asset/call per weakly UI-owned Task; exact UUID cancellation and completion discard departed work without deleting admitted payment records.",
+    "Actual UIKit departure and injected background handler revoke future work and UI delivery; returning admits a fresh explicit action, never revives an earlier receipt.",
+    "Success and recovery receipts are consumed before callback navigation; admitted-attempt generation is checked after synchronous loading and completion callbacks so earlier outcomes cannot overwrite newly started work."
+  ],
+  "results": {
+    "source": 4667,
+    "dependencies": 77,
+    "namedPasses": 796,
+    "newOwnershipMethods": 30,
+    "ordinaryPerRuntime": 262,
+    "privateLocal": 10,
+    "pngs": 192,
+    "distinctReproducedFailures": 18,
+    "bodyComparisons": 114,
+    "bodyMethods": 61
+  },
+  "sourceAndEvidence": {
+    "sourcePins": 4667,
+    "dependencyPins": 77,
+    "evidencePins": 24004,
+    "readerFiles": 950,
+    "changedNonDocumentFiles": 7,
+    "priorJournalEvidenceUnchanged": 11577
+  },
+  "privateExpiryReview": {
+    "proof": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-send-ownership-v1/private-expiry-transition-proof-v1.json",
+      "sha256": "c6e7f42ccb70124e2c2b3f1345529f900df68f93e9eda83310e93735b538b6a5",
+      "bytes": 7100
+    },
+    "rawTrace": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-send-ownership-v1/private-final-27-v3/rpc-trace.jsonl",
+      "sha256": "35e23ff2577911aac9703c9167a107db54e92a5a20423476916eb64633bdcd7a"
+    },
+    "signedOriginalHash": "519rdg47H1n3BRHt8p2UNJPyM1UUaYVTnmM3rFuaECMQ",
+    "finalizedBlock": 200,
+    "lastTrueContext": 348,
+    "firstFalseContext": 388,
+    "subsequentAbsentContext": 419,
+    "originalDroppedAttempts": [
+      {
+        "time": 1792317040.668927,
+        "signature": "4FJWexr8w5zvDyDgvsixv1R14TuQzcvYRyNeyYSWFScomVCSQbJGqeGshc74ETTL4Tw7izUszdNUxP6rxpqCt8hK",
+        "blockhash": "519rdg47H1n3BRHt8p2UNJPyM1UUaYVTnmM3rFuaECMQ",
+        "requestSha256": "c8e2fc12aaf83d269d9c75037b21f22aa3c6b1b3d8b6f9adc560a09511a7edae",
+        "exception": "DropConnection",
+        "response": null
+      },
+      {
+        "time": 1792317040.677068,
+        "signature": "4FJWexr8w5zvDyDgvsixv1R14TuQzcvYRyNeyYSWFScomVCSQbJGqeGshc74ETTL4Tw7izUszdNUxP6rxpqCt8hK",
+        "blockhash": "519rdg47H1n3BRHt8p2UNJPyM1UUaYVTnmM3rFuaECMQ",
+        "requestSha256": "f1ad34f4ef47e007036109ffbf5d2cdb77fced282a1632706599b2cc7c25d8fd",
+        "exception": "DropConnection",
+        "response": null
+      }
+    ],
+    "newAcknowledgedTransaction": {
+      "time": 1792317085.561803,
+      "signature": "2zbcwD3Nf6H95xrS2uPEMqXvJiionW2oACDLsFixXkTxhxJuBo57fgzzN3KqEQNj2V7gy1hYajDmJVhSCy4xWNSN",
+      "blockhash": "FXcET4KYZBAAwVEeiKJUin96WvWza6XW4zmoV5gwKsZb",
+      "requestSha256": "1d1789a9c93d727f4adddc6f69606de93ffd9d38f5a544bc9e5e6a81c0fb6ce3",
+      "exception": null,
+      "response": "{\"jsonrpc\":\"2.0\",\"result\":\"2zbcwD3Nf6H95xrS2uPEMqXvJiionW2oACDLsFixXkTxhxJuBo57fgzzN3KqEQNj2V7gy1hYajDmJVhSCy4xWNSN\",\"id\":238}\n"
+    },
+    "wholePrivateTestFileUnchanged": true,
+    "unchangedDeadlineSeconds": 240,
+    "ticksPerSlot": 8
+  },
+  "baselineReview": {
+    "distinctGenuineFailuresNowPassing": 18,
+    "methodBodyComparisons": 114,
+    "distinctUnchangedMethods": 61,
+    "wholeFinalThirtyMethodFileExactTo": "721eeeafc430dc20bbd90c9325ced405dc367bee",
+    "documentedProductionBaselineSeam": "Injected preparation closure and retained Task before pipeline baseline are explicitly disclosed; not a byte-unchanged production baseline."
+  },
+  "visualSamplesActuallyViewed": [
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-send-ownership-v1/final-27-v2/attachments/A43DF178-2F9D-4210-8CEA-729E61D6242A.png",
+      "sha256": "8c72c872333470e3f8fdc2ad404eb782d1b6954eabc88b8da21ac829fe7a57ec",
+      "observation": "English normal: heading, body and Copy transaction ID visible; Close partly below initial viewport.",
+      "review": "Root viewed actual raw final capture; recorded before this acceptance"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-send-ownership-v1/final-26-v2/attachments/90CE8DD5-E680-4533-B652-FCAC083A06CD.png",
+      "sha256": "6fb063f16a4e211ecdd0431f226638f4cc5dd1a0d10fd49d1cd5859fb9e282c7",
+      "observation": "Russian AX5, scrolled: complete Copy transaction ID and Close controls; mid-word wrapping remains.",
+      "review": "Root viewed actual raw final capture; recorded before this acceptance"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-send-ownership-v1/final-18-v2/attachments/6F6D9872-6A94-4413-96EC-4FC2F77B1F31.png",
+      "sha256": "8bf1d571c4fe65590ebc996fce2bbdffda54b8e93da33e7145a2d323c2b2bc52",
+      "observation": "Japanese AX5, scrolled: complete Copy transaction ID and Close controls; body only partially in viewport.",
+      "review": "Root viewed actual raw final capture; recorded before this acceptance"
+    }
+  ],
+  "staticChecks": {
+    "sourceCommit": "da476bfc8f4f6957d75b8adf86fe18242008b481",
+    "scope": "Only five changed production Swift files; comparison to original four files at accepted durability base. No whole-repository lint claim.",
+    "lint": {
+      "exitCode": 2,
+      "baselineCount": 10,
+      "finalCount": 8,
+      "baselineCategories": {
+        "type_name|Warning": 1,
+        "cyclomatic_complexity|Warning": 1,
+        "file_length|Error": 1,
+        "function_body_length|Warning": 3,
+        "type_body_length|Error": 1,
+        "line_length|Warning": 3
+      },
+      "finalCategories": {
+        "type_name|Warning": 1,
+        "line_length|Warning": 1,
+        "cyclomatic_complexity|Warning": 1,
+        "file_length|Error": 1,
+        "function_body_length|Warning": 3,
+        "type_body_length|Error": 1
+      },
+      "inheritedErrors": [
+        "Presenter file_length",
+        "Presenter type_body_length"
+      ],
+      "newErrorCategories": [],
+      "introducedLineWarningRemoved": true
+    },
+    "format": {
+      "exitCode": 1,
+      "baselineAndFinalCount": 7,
+      "identicalRuleCounts": {
+        "preferForLoop": 2,
+        "hoistTry": 3,
+        "redundantVariable": 2
+      }
+    },
+    "rawColourGuard": {
+      "exitCode": 0
+    },
+    "runnerTests": {
+      "passed": 7,
+      "failed": 0
+    },
+    "toolVersions": {
+      "swiftlint": "0.65.1",
+      "swiftformat": "0.64.0"
+    }
+  },
+  "retainedDiagnostics": [
+    "pipeline-baseline-v1 regenerated-signature fixture error; corrected exact output signature baseline-v2 only accepted.",
+    "candidate-build-v1 ambiguous Swift Result compile failure, no tests.",
+    "candidate-run-v2 24pass/3 genuine callback-departure failures.",
+    "reentrant-baseline-run-v1 28pass/2 genuine callback-started-attempt failures.",
+    "final-build-v1 passed before whitespace-only correction; final-build-v2 reader passed27/26 but failed18.1 DYLD bootstrap missing compatibility library with zero selected tests. Final-build-v3 targets18.1 with unchanged source; only reader-v2 runs count as final.",
+    "Private-final-27-v2 passed9/failed1 expiry deadline; same-reader diagnostic failed unchanged deadline with66 true validity responses. Original signed-slot52/hash and final rooted166 preserved. Final private-v3 uses explicit eight-tick genesis wrapper; no app/test/deadline relaxation, no warp or synthetic RPC responses.",
+    "Earlier snapshot maps already held4667; stale textual4666 corrected in final snapshot without rewriting prior artifacts."
+  ],
+  "limits": [
+    "No public transaction, physical-device/store claim or chain finality/dispatch claim.",
+    "No full wallet/account selection epoch, destination/form/amount session, fee/balance callback or all-screen lifecycle closure.",
+    "Background notification is injected through production handler; actual OS process suspension not reproduced in this slice.",
+    "UIKit navigation/owned-sheet presentation is actual, recovery action invocation is callback-level, not physical tap.",
+    "Prior journal seven process-kill tests remain accepted previous evidence, not newly executed or counted here; current backend regression includes local child lock probes.",
+    "Normal/AX5 recovery captures keep existing limited control reachability scope; no new screen-wide design acceptance.",
+    "Two existing presenter size lint errors and seven existing formatting findings remain; no blanket lint pass.",
+    "Three raw final frames independently sampled; 192 PNG inventory does not mean all frames were visually reviewed.",
+    "Private eight-tick genesis is a disclosed test configuration. Earlier same-reader expiry deadline failure and diagnostic true-validity responses remain preserved; neither is relabeled as a pass.",
+    "Frozen README has --ticks-per-slot8 spacing typo; validator-command.json and actual wrapper prove --ticks-per-slot 8; source documentation corrects the typography."
+  ],
+  "integrationDecision": "Apply only the seven exact qualified non-document Git blobs onto the previously identical integration base, then verify the complete non-document tree and all retained pins.",
+  "mismatches": []
+}

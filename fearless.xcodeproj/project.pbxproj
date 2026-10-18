@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		F92805C5BB86411E9CDD080B /* SolanaSendAttempt.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEC3B3EF0F274424AAD2A037 /* SolanaSendAttempt.swift */; };
 		EA38051E7982471EBD54FEE2 /* NativeTonImportCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA38051E7982471EBD54FEE1 /* NativeTonImportCoordinator.swift */; };
 		D71F5D9E329802FA0BE8F28A /* PortfolioEmptyWalletView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F796EC777C6F04316EF8BE8 /* PortfolioEmptyWalletView.swift */; };
 		521261DCC0ACDBD5553F280F /* PortfolioFundingPickerViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8032C7CDCCDBD727E18FE9D5 /* PortfolioFundingPickerViewController.swift */; };
@@ -3384,6 +3385,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		EEC3B3EF0F274424AAD2A037 /* SolanaSendAttempt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaSendAttempt.swift; sourceTree = "<group>"; };
 		EA38051E7982471EBD54FEE1 /* NativeTonImportCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTonImportCoordinator.swift; sourceTree = "<group>"; };
 		3F796EC777C6F04316EF8BE8 /* PortfolioEmptyWalletView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Modules/NewWallet/ChainAssetList/Views/PortfolioEmptyWalletView.swift; sourceTree = SOURCE_ROOT; };
 		8032C7CDCCDBD727E18FE9D5 /* PortfolioFundingPickerViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Modules/NewWallet/ChainAssetList/PortfolioFundingPickerViewController.swift; sourceTree = SOURCE_ROOT; };
@@ -8224,6 +8226,7 @@
 				9A22A2EB487E282DCA93C676 /* WalletSendConfirmWireframe.swift */,
 				8A687FBDA0912F8727CE0D81 /* WalletSendConfirmPresenter.swift */,
 				FAE152D16E6C78D297BFFC3C /* WalletSendConfirmInteractor.swift */,
+				EEC3B3EF0F274424AAD2A037 /* SolanaSendAttempt.swift */,
 				CF4A813A6FB09F9FE5891578 /* WalletSendConfirmViewController.swift */,
 				5A4416B96A9DD5FB5EEA086E /* WalletSendConfirmViewLayout.swift */,
 				12441689D2AF47D508D16CCF /* WalletSendConfirmViewFactory.swift */,
@@ -19717,6 +19720,7 @@
 				FA6262442AC2E35A005D3D95 /* WalletConnectSessionViewLayout.swift in Sources */,
 				06197BBE4299DC971C42DB92 /* WalletSendConfirmPresenter.swift in Sources */,
 				BDE80F08EBEE3B0C95598EA8 /* WalletSendConfirmInteractor.swift in Sources */,
+				F92805C5BB86411E9CDD080B /* SolanaSendAttempt.swift in Sources */,
 				FAC6CDAD2BA81D680013A17E /* FeeViewProtocol.swift in Sources */,
 				FA72542E2AC2E48500EC47A6 /* WalletConnectSignDecision.swift in Sources */,
 				EA16E259F0B0C1D3A6A1902A /* WalletSendConfirmViewController.swift in Sources */,

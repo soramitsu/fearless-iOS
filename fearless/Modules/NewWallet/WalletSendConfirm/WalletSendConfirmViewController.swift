@@ -27,11 +27,47 @@ final class WalletSendConfirmViewController: UIViewController, ViewHolder, Hidda
         super.viewDidLoad()
 
         setupLocalization()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(applicationDidEnterBackground),
+            name: UIApplication.didEnterBackgroundNotification, object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(applicationDidBecomeActive),
+            name: UIApplication.didBecomeActiveNotification, object: nil
+        )
         presenter.setup()
 
         rootView.navigationBar.backButton.addTarget(self, action: #selector(backButtonClicked), for: .touchUpInside)
         rootView.receiverWarningButton.addTarget(self, action: #selector(handleScamWarningTapped), for: .touchUpInside)
         rootView.confirmButton.addTarget(self, action: #selector(continueButtonClicked), for: .touchUpInside)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        (presenter as? WalletSendConfirmScopeManaging)?.resumeSendReview()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        let scope = presenter as? WalletSendConfirmScopeManaging
+        let navigatedAway = isMovingFromParent || isBeingDismissed ||
+            navigationController?.isBeingDismissed == true ||
+            (navigationController != nil && navigationController?.topViewController !== self)
+        let ownedSheet = presentedViewController is SheetAletViewController &&
+            scope?.hasOwnedRecoveryPresentation == true
+        if navigatedAway || !ownedSheet {
+            scope?.suspendSendReview()
+        }
+    }
+
+    @objc private func applicationDidEnterBackground() {
+        (presenter as? WalletSendConfirmScopeManaging)?.suspendSendReview()
+    }
+
+    @objc private func applicationDidBecomeActive() {
+        guard viewIfLoaded?.window != nil,
+              navigationController == nil || navigationController?.topViewController === self else { return }
+        (presenter as? WalletSendConfirmScopeManaging)?.resumeSendReview()
     }
 
     private func setupLocalization() {

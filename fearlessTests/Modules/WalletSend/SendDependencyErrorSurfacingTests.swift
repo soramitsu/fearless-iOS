@@ -748,6 +748,83 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
     private static let solanaSignature =
         "5NfHnqDyzT9qyfxZDq2sSskAMGuFZ3VRqW4EQxghKqrKYdKq6cZNW1J34w7qE6nGx1eDQe5s2eKxB2ZtE1xU9qgN"
 
+    // MARK: - Actual Solana presenter ownership baseline
+
+    func testSolanaOwnershipBackRejectsLateSuccess() {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTapBackButton()
+        XCTAssertEqual(context.wireframe.closeCount, 1)
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty, "A departed review cannot navigate to success")
+    }
+
+    func testSolanaOwnershipBackRejectsLateUnknownOutcome() {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTapBackButton()
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        XCTAssertTrue(context.wireframe.presentedSheets.isEmpty, "Late output must remain durable without taking over a departed screen")
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
+    }
+
+    func testSolanaOwnershipRetainedRetryCannotActAfterBack() throws {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.last)
+        context.presenter.didTapBackButton()
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty, "Old sheet callbacks cannot authorize another output")
+    }
+
+    func testSolanaOwnershipRecoveryDismissalIsConsumedOnce() throws {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.last)
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        sheet.dismissCompletion?()
+        XCTAssertEqual(context.interactor.retriedHashes, [Self.solanaSignature])
+    }
+
+    func testSolanaOwnershipSupersededRecoveryCannotRetry() throws {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        let oldSheet = try XCTUnwrap(context.wireframe.presentedSheets.last)
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaRecoveryRecordUnreadable))
+        XCTAssertEqual(context.wireframe.presentedSheets.count, 2)
+        oldSheet.actions[0].handler?()
+        oldSheet.dismissCompletion?()
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty, "An unavailable current recovery supersedes an old retry action")
+    }
+
+    func testSolanaOwnershipSuccessfulReceiptIsConsumedOnce() {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertEqual(context.wireframe.completedHashes, [Self.solanaSignature])
+    }
+
+    func testSolanaOwnershipCurrentSuccessfulReceiptRemainsAvailable() {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertEqual(context.wireframe.completedHashes, [Self.solanaSignature])
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
+        XCTAssertTrue(context.wireframe.presentedSheets.isEmpty)
+    }
+
+    func testSolanaOwnershipCurrentRecoveryRetryAndCloseRemainDistinct() throws {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.last)
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        XCTAssertEqual(context.interactor.retriedHashes, [Self.solanaSignature])
+        let closed = makeSolanaConfirmPresenter()
+        closed.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        try XCTUnwrap(closed.wireframe.presentedSheets.last).dismissCompletion?()
+        XCTAssertTrue(closed.interactor.retriedHashes.isEmpty)
+    }
+
     // MARK: - Builders
 
     private struct PresenterContext {
@@ -1133,7 +1210,8 @@ private final class WalletSendConfirmInteractorStub: WalletSendConfirmInteractor
     }
 
     func setup() {}
-    func submitExtrinsic() {}
+    private(set) var submittedCount = 0
+    func submitExtrinsic() { submittedCount += 1 }
 
     func getFeePaymentChainAsset(for chainAsset: ChainAsset?) -> ChainAsset? {
         chainAsset
@@ -1195,13 +1273,16 @@ private final class WalletSendConfirmWireframeSpy: WalletSendConfirmWireframePro
         extrinsicFailedCount += 1
     }
 
-    func close(view _: ControllerBackedProtocol?) {}
+    private(set) var closeCount = 0
+    private(set) var completedHashes: [String] = []
+
+    func close(view _: ControllerBackedProtocol?) { closeCount += 1 }
 
     func finish(view _: ControllerBackedProtocol?) {
         finishCount += 1
     }
 
-    func complete(on _: ControllerBackedProtocol?, title _: String, chainAsset _: ChainAsset) {}
+    func complete(on _: ControllerBackedProtocol?, title: String, chainAsset _: ChainAsset) { completedHashes.append(title) }
 
     func presentSuccessNotification(
         _: String,
@@ -1229,8 +1310,10 @@ private final class WalletSendConfirmViewStub: UIViewController, WalletSendConfi
         false
     }
 
-    func didStartLoading() {}
-    func didStopLoading() {}
+    var onStartLoading: (() -> Void)?
+    var onStopLoading: (() -> Void)?
+    func didStartLoading() { onStartLoading?() }
+    func didStopLoading() { onStopLoading?() }
     func didReceive(state _: WalletSendConfirmViewState) {}
     func didReceive(isLoading _: Bool) {}
 }
@@ -1248,5 +1331,563 @@ private struct AccountInfoRemoteServiceStub: AccountInfoRemoteService {
 
     func fetchAccountInfo(for _: ChainAsset, wallet _: MetaAccountModel) async throws -> AccountInfo? {
         nil
+    }
+}
+
+// Actual presenter -> interactor -> Solana service/client/broadcaster/store. Public phrase;
+// deterministic in-memory HTTP transport, no URLSession, network or user keychain access.
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaPipelineBackBeforeKeyReadStopsNewWork() async throws {
+        let context = try makeSolanaPipeline(hold: .firstGenesis)
+        context.interactor.submitExtrinsic()
+        await fulfillment(of: [context.transport.entered], timeout: 5)
+        let task = try XCTUnwrap(context.interactor.transferTask)
+        XCTAssertEqual(context.keys.reads, 0)
+        context.presenter.didTapBackButton()
+        await context.transport.gate.open()
+        await task.value
+        XCTAssertEqual(context.keys.reads, 0, "Departure before key access must revoke the old request")
+        XCTAssertTrue(context.transport.sent.isEmpty)
+        XCTAssertEqual(context.store.readState(for: context.scope), .absent)
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+        XCTAssertTrue(context.wireframe.presentedSheets.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaPipelineBackBeforeOutputCannotSendRetainedBytes() async throws {
+        let context = try makeSolanaPipeline(hold: .sendGenesis)
+        context.interactor.submitExtrinsic()
+        await fulfillment(of: [context.transport.entered], timeout: 5)
+        let task = try XCTUnwrap(context.interactor.transferTask)
+        let original = try XCTUnwrap(context.store.pending(for: context.scope))
+        XCTAssertEqual(context.keys.reads, 1)
+        XCTAssertEqual(context.transport.simulations, 1)
+        XCTAssertTrue(context.transport.sent.isEmpty)
+        context.presenter.didTapBackButton()
+        await context.transport.gate.open()
+        await task.value
+        XCTAssertTrue(context.transport.sent.isEmpty, "Pre-output departure must not reach the local writer")
+        XCTAssertEqual(context.store.pending(for: context.scope)?.transactionBase64, original.transactionBase64)
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+        XCTAssertTrue(context.wireframe.presentedSheets.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaPipelineBackAfterOutputRetainsAckWithoutNavigation() async throws {
+        let context = try makeSolanaPipeline(hold: .output)
+        context.interactor.submitExtrinsic()
+        await fulfillment(of: [context.transport.entered], timeout: 5)
+        let task = try XCTUnwrap(context.interactor.transferTask)
+        let original = try XCTUnwrap(context.store.pending(for: context.scope))
+        XCTAssertEqual(context.transport.sent, [original.transactionBase64])
+        context.presenter.didTapBackButton()
+        await context.transport.gate.open()
+        await task.value
+        XCTAssertEqual(context.store.pending(for: context.scope)?.transactionBase64, original.transactionBase64)
+        XCTAssertEqual(context.transport.sent.count, 1)
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty, "Acknowledged output stays durable, without taking over the old screen")
+        XCTAssertTrue(context.wireframe.presentedSheets.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaPipelineBackAfterLostOutputRetainsRecordWithoutAlert() async throws {
+        let context = try makeSolanaPipeline(hold: .output)
+        context.transport.loseResponse = true
+        context.interactor.submitExtrinsic()
+        await fulfillment(of: [context.transport.entered], timeout: 5)
+        let task = try XCTUnwrap(context.interactor.transferTask)
+        let original = try XCTUnwrap(context.store.pending(for: context.scope))
+        context.presenter.didTapBackButton()
+        await context.transport.gate.open()
+        await task.value
+        XCTAssertEqual(context.store.pending(for: context.scope), original)
+        XCTAssertEqual(context.transport.sent.count, 1)
+        XCTAssertTrue(context.wireframe.presentedSheets.isEmpty, "Unknown output remains recoverable without a stale alert")
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaPipelineCurrentAckKeepsExactPendingAndReceipt() async throws {
+        let context = try makeSolanaPipeline(hold: .none)
+        context.interactor.submitExtrinsic()
+        try await XCTUnwrap(context.interactor.transferTask).value
+        let record = try XCTUnwrap(context.store.pending(for: context.scope))
+        XCTAssertEqual(context.keys.reads, 1)
+        XCTAssertEqual(context.transport.sent, [record.transactionBase64])
+        XCTAssertTrue(record.reportedAsSent)
+        XCTAssertEqual(context.wireframe.completedHashes, [record.signature])
+        XCTAssertTrue(context.wireframe.presentedSheets.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaPipelineCurrentRecoveryReusesExactBytesWithoutKeys() async throws {
+        let context = try makeSolanaPipeline(hold: .none)
+        context.transport.loseResponse = true
+        context.interactor.submitExtrinsic()
+        try await XCTUnwrap(context.interactor.transferTask).value
+        let record = try XCTUnwrap(context.store.pending(for: context.scope))
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.last)
+        context.transport.loseResponse = false
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        try await XCTUnwrap(context.interactor.transferTask).value
+        XCTAssertEqual(context.transport.sent, [record.transactionBase64, record.transactionBase64])
+        XCTAssertEqual(context.keys.reads, 1)
+        XCTAssertEqual(context.wireframe.completedHashes, [record.signature])
+        XCTAssertTrue(try XCTUnwrap(context.store.pending(for: context.scope)).reportedAsSent)
+    }
+
+    private struct SolanaPipelineContext {
+        let presenter: WalletSendConfirmPresenter
+        let interactor: WalletSendConfirmInteractor
+        let wireframe: WalletSendConfirmWireframeSpy
+        let view: WalletSendConfirmViewStub
+        let store: SolanaPendingBroadcastStore
+        let scope: SolanaPendingBroadcastScope
+        let transport: SolanaPipelineTransport
+        let keys: SolanaPipelineKeys
+    }
+
+    @MainActor
+    private func makeSolanaPipeline(hold: SolanaPipelineTransport.Hold) throws -> SolanaPipelineContext {
+        let chainAsset = ChainAsset(chain: Self.solanaChain, asset: Self.solAsset)
+        let account = try SolanaKeyDerivation.deriveAccount(mnemonic: SolanaPipelineKeys.phrase)
+        let chainAccount = ChainAccountModel(chainId: Self.solanaChain.chainId, accountId: account.publicKey,
+            publicKey: account.publicKey, cryptoType: CryptoType.ed25519.rawValue, ethereumBased: false)
+        let wallet = AccountGenerator.generateMetaAccount(with: [chainAccount])
+        let transport = SolanaPipelineTransport(hold: hold, entered: XCTestExpectation(description: "local held boundary"))
+        let keys = SolanaPipelineKeys()
+        let store = SolanaPendingBroadcastStore(userDefaults: UserDefaults(suiteName: "send-owner-\(UUID().uuidString)")!, logger: nil)
+        let client = try SolanaRpcClient(transport: transport)
+        let service = try SolanaTransferService(wallet: wallet, chain: Self.solanaChain,
+            rpcClient: client, mnemonicProvider: keys, pendingStore: store,
+            confirmationPolicy: .init(timeout: 0, pollInterval: 0), providerRPCURL: nil)
+        let transfer = Transfer(chainAsset: chainAsset, amount: 1_000_000,
+            receiver: "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk", tip: nil, appId: nil)
+        let container = SendDepencyContainer(wallet: wallet, operationManager: fearless.OperationManagerFacade.sharedManager)
+        let interactor = WalletSendConfirmInteractor(selectedMetaAccount: wallet, chainAsset: chainAsset,
+            call: .transfer(transfer), accountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapter(
+                walletLocalSubscriptionFactory: WalletLocalSubscriptionFactory.shared, selectedMetaAccount: wallet),
+            dependencyContainer: container, wallet: wallet, accountInfoRemoteService: AccountInfoRemoteServiceStub(),
+            prepareTransferService: { _ in
+                if hold == .preparation {
+                    transport.entered.fulfill()
+                    await transport.gate.wait()
+                }
+                return service
+            })
+        let wireframe = WalletSendConfirmWireframeSpy()
+        let view = WalletSendConfirmViewStub()
+        let presenter = WalletSendConfirmPresenter(interactor: interactor, wireframe: wireframe,
+            accountViewModelFactory: AccountViewModelFactory(iconGenerator: UniversalIconGenerator()),
+            dataValidatingFactory: SendDataValidatingFactory(presentable: wireframe),
+            walletSendConfirmViewModelFactory: WalletSendConfirmViewModelFactory(amountFormatterFactory: AssetBalanceFormatterFactory(),
+                assetInfo: chainAsset.asset.displayInfo(with: chainAsset.chain.icon)), logger: nil,
+            chainAsset: chainAsset, wallet: wallet, call: .transfer(transfer), scamInfo: nil, feeViewModel: nil,
+            localizationManager: LocalizationManager.shared)
+        presenter.view = view
+        interactor.presenter = presenter
+        return SolanaPipelineContext(presenter: presenter, interactor: interactor, wireframe: wireframe, view: view,
+            store: store, scope: SolanaPendingBroadcastScope(walletId: wallet.metaId, chainId: Self.solanaChain.chainId),
+            transport: transport, keys: keys)
+    }
+
+    private final class SolanaPipelineKeys: UniversalWalletMnemonicProviding {
+        static let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+        private(set) var reads = 0
+        func mnemonic(for _: MetaAccountModel, chain _: ChainModel) throws -> String? {
+            reads += 1
+            return Self.phrase
+        }
+    }
+
+    private actor SolanaPipelineGate {
+        private var opened = false
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+        func wait() async {
+            guard !opened else { return }
+            await withCheckedContinuation { waiters.append($0) }
+        }
+        func open() {
+            opened = true
+            waiters.forEach { $0.resume() }
+            waiters.removeAll()
+        }
+    }
+
+    private final class SolanaPipelineTransport: UniversalWalletHTTPTransport {
+        enum Hold { case none, preparation, firstGenesis, sendGenesis, output }
+        let hold: Hold
+        let entered: XCTestExpectation
+        let gate = SolanaPipelineGate()
+        private var didHold = false
+        private(set) var simulations = 0
+        private(set) var sent: [String] = []
+        var loseResponse = false
+        init(hold: Hold, entered: XCTestExpectation) { self.hold = hold; self.entered = entered }
+        private static func firstSignature(_ transactionBase64: String) throws -> String {
+            let transaction = try XCTUnwrap(Data(base64Encoded: transactionBase64))
+            let parsed = try SolanaTransactionSigner.parseSerializedTransaction(transaction)
+            return base58Encode(Array(transaction.subdata(in: parsed.signaturesOffset ..< parsed.signaturesOffset + 64)))
+        }
+
+        private static func base58Encode(_ bytes: [UInt8]) -> String {
+            let alphabet = Array("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz")
+            var digits: [Int] = []
+
+            for byte in bytes {
+                var carry = Int(byte)
+
+                for index in digits.indices {
+                    let value = digits[index] * 256 + carry
+                    digits[index] = value % alphabet.count
+                    carry = value / alphabet.count
+                }
+
+                while carry > 0 {
+                    digits.append(carry % alphabet.count)
+                    carry /= alphabet.count
+                }
+            }
+
+            var result = String(repeating: String(alphabet[0]), count: bytes.prefix { $0 == 0 }.count)
+            for digit in digits.reversed() {
+                result.append(alphabet[digit])
+            }
+
+            return result
+        }
+
+        func perform(_ request: URLRequest) async throws -> Data {
+            let object = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+            let method = try XCTUnwrap(object["method"] as? String)
+            let shouldHold = (hold == .firstGenesis && method == "getGenesisHash") ||
+                (hold == .sendGenesis && method == "getGenesisHash" && simulations > 0) ||
+                (hold == .output && method == "sendTransaction")
+            if method == "sendTransaction" {
+                sent.append(try XCTUnwrap((object["params"] as? [Any])?.first as? String))
+            }
+            if shouldHold && !didHold {
+                didHold = true
+                entered.fulfill()
+                await gate.wait() // Intentionally ignores cancellation; caller owns the boundary.
+            }
+            let result: Any
+            switch method {
+            case "getGenesisHash": result = UniversalWalletRegistry.solanaMainnet.genesisHash
+            case "getAccountInfo": result = ["context": ["slot": 1], "value": NSNull()] as [String: Any]
+            case "getRecentPrioritizationFees": result = [] as [Int]
+            case "getLatestBlockhash": result = ["context": ["slot": 1], "value": ["blockhash": "11111111111111111111111111111111", "lastValidBlockHeight": 9999]] as [String: Any]
+            case "getFeeForMessage": result = ["context": ["slot": 1], "value": 5000] as [String: Any]
+            case "getBalance": result = ["context": ["slot": 1], "value": 2_000_000_000] as [String: Any]
+            case "getMinimumBalanceForRentExemption": result = 0
+            case "getTokenAccountsByOwner": result = ["context": ["slot": 1], "value": []] as [String: Any]
+            case "simulateTransaction":
+                simulations += 1
+                result = ["context": ["slot": 1], "value": ["err": NSNull(), "logs": [], "unitsConsumed": 42]] as [String: Any]
+            case "sendTransaction":
+                if loseResponse { throw URLError(.networkConnectionLost) }
+                let wire = try XCTUnwrap(sent.last)
+                let sender = try SolanaKeyDerivation.deriveAccount(mnemonic: SolanaPipelineKeys.phrase).address
+                let regenerated = try SolanaTransactionSigner.signSerializedTransaction(mnemonic: SolanaPipelineKeys.phrase,
+                    transactionBase64: wire, expectedSigner: sender).signatureBase58
+                let original = try Self.firstSignature(wire)
+                print("PUBLIC_FIXTURE_ACK original=\(original) regenerated=\(regenerated)")
+                result = original
+            case "getSignatureStatuses": result = ["context": ["slot": 2], "value": [NSNull()]] as [String: Any]
+            case "isBlockhashValid": result = ["context": ["slot": 2], "value": true] as [String: Any]
+            default: throw URLError(.unsupportedURL)
+            }
+            return try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": XCTUnwrap(object["id"]), "result": result])
+        }
+    }
+}
+
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaNativePopRejectsRetainedLateOutcome() async throws {
+        let context = makeSolanaConfirmPresenter()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let root = UIViewController()
+        let navigation = UINavigationController(rootViewController: root)
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let controller = WalletSendConfirmViewController(presenter: context.presenter, localizationManager: LocalizationManager.shared)
+        context.presenter.view = controller
+        navigation.pushViewController(controller, animated: false)
+        window.layoutIfNeeded()
+        XCTAssertTrue(navigation.topViewController === controller)
+        XCTAssertNotNil(controller.view.window)
+        navigation.popViewController(animated: false)
+        window.layoutIfNeeded()
+        XCTAssertTrue(navigation.topViewController === root)
+        XCTAssertNil(controller.view.window)
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaNativeCoveredAndReturnedReviewDoesNotReviveOldOutcome() async throws {
+        let context = makeSolanaConfirmPresenter()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = WalletSendConfirmViewController(presenter: context.presenter, localizationManager: LocalizationManager.shared)
+        context.presenter.view = controller
+        let navigation = UINavigationController(rootViewController: controller)
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        window.layoutIfNeeded()
+        XCTAssertNotNil(controller.view.window)
+        let covering = UIViewController()
+        navigation.pushViewController(covering, animated: false)
+        window.layoutIfNeeded()
+        XCTAssertTrue(navigation.topViewController === covering)
+        XCTAssertNil(controller.view.window)
+        navigation.popViewController(animated: false)
+        window.layoutIfNeeded()
+        XCTAssertTrue(navigation.topViewController === controller)
+        XCTAssertNotNil(controller.view.window)
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaNativeBackgroundNotificationRevokesOldOutcome() async throws {
+        let context = makeSolanaConfirmPresenter()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = WalletSendConfirmViewController(presenter: context.presenter, localizationManager: LocalizationManager.shared)
+        context.presenter.view = controller
+        window.rootViewController = UINavigationController(rootViewController: controller)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        window.layoutIfNeeded()
+        XCTAssertNotNil(controller.view.window)
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaNativeOwnedRecoverySheetKeepsExplicitRetryAvailable() async throws {
+        let context = makeSolanaConfirmPresenter()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = WalletSendConfirmViewController(presenter: context.presenter, localizationManager: LocalizationManager.shared)
+        context.presenter.view = controller
+        window.rootViewController = UINavigationController(rootViewController: controller)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        window.layoutIfNeeded()
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        let model = try XCTUnwrap(context.wireframe.presentedSheets.last)
+        let sheet = SheetAletViewController(viewModel: model)
+        sheet.modalPresentationStyle = .custom
+        sheet.modalTransitioningFactory = ModalSheetBlurPresentationFactory(configuration: .fearlessBlur)
+        await withCheckedContinuation { continuation in controller.present(sheet, animated: false) { continuation.resume() } }
+        XCTAssertTrue(controller.presentedViewController === sheet)
+        XCTAssertNotNil(sheet.view.window)
+        model.actions[0].handler?()
+        await withCheckedContinuation { continuation in sheet.dismiss(animated: false) { continuation.resume() } }
+        model.dismissCompletion?()
+        XCTAssertEqual(context.interactor.retriedHashes, [Self.solanaSignature])
+    }
+}
+
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaOwnershipFreshExplicitConfirmAfterReturnIsAvailable() {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 2_000_000_000)), for: context.chainAsset)
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5000)))
+        context.presenter.suspendSendReview()
+        context.presenter.didTapConfirmButton()
+        XCTAssertEqual(context.interactor.submittedCount, 0)
+        context.presenter.resumeSendReview()
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+        context.presenter.didTapConfirmButton()
+        context.presenter.didTapConfirmButton()
+        XCTAssertEqual(context.interactor.submittedCount, 1)
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertEqual(context.wireframe.completedHashes, [Self.solanaSignature])
+        context.presenter.didTapConfirmButton()
+        XCTAssertEqual(context.interactor.submittedCount, 1)
+    }
+
+    @MainActor
+    func testSolanaOwnershipCurrentFailureAllowsExplicitNewAttempt() throws {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 2_000_000_000)), for: context.chainAsset)
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5000)))
+        context.presenter.didTapConfirmButton()
+        XCTAssertEqual(context.interactor.submittedCount, 1)
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaTransferNotSent(.noConnection)))
+        try XCTUnwrap(context.wireframe.presentedSheets.last).dismissCompletion?()
+        context.presenter.didTapConfirmButton()
+        XCTAssertEqual(context.interactor.submittedCount, 2)
+    }
+
+    @MainActor
+    func testSolanaPipelineRepeatedAdmissionRetainsOneOwnedTask() async throws {
+        let context = try makeSolanaPipeline(hold: .firstGenesis)
+        context.interactor.submitExtrinsic()
+        await fulfillment(of: [context.transport.entered], timeout: 5)
+        let task = try XCTUnwrap(context.interactor.transferTask)
+        context.interactor.submitExtrinsic()
+        await context.transport.gate.open()
+        await task.value
+        try await XCTUnwrap(context.interactor.transferTask).value
+        XCTAssertEqual(context.keys.reads, 1)
+        XCTAssertEqual(context.transport.sent.count, 1)
+        XCTAssertEqual(context.wireframe.completedHashes.count, 1)
+    }
+
+    @MainActor
+    func testSolanaPipelineDepartureDuringPreparationStopsServiceUse() async throws {
+        let context = try makeSolanaPipeline(hold: .preparation)
+        context.interactor.submitExtrinsic()
+        await fulfillment(of: [context.transport.entered], timeout: 5)
+        let task = try XCTUnwrap(context.interactor.transferTask)
+        context.presenter.didTapBackButton()
+        await context.transport.gate.open()
+        await task.value
+        XCTAssertEqual(context.keys.reads, 0)
+        XCTAssertTrue(context.transport.sent.isEmpty)
+        XCTAssertEqual(context.store.readState(for: context.scope), .absent)
+        XCTAssertTrue(context.wireframe.presentedSheets.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaPipelineReleasedOwnerCancelsBeforeKeyAccess() async throws {
+        var context: SolanaPipelineContext? = try makeSolanaPipeline(hold: .firstGenesis)
+        weak var interactor = context?.interactor
+        let transport = try XCTUnwrap(context?.transport)
+        let keys = try XCTUnwrap(context?.keys)
+        let store = try XCTUnwrap(context?.store)
+        let scope = try XCTUnwrap(context?.scope)
+        context?.interactor.submitExtrinsic()
+        await fulfillment(of: [transport.entered], timeout: 5)
+        let task = try XCTUnwrap(context?.interactor.transferTask)
+        context = nil
+        XCTAssertNil(interactor, "Awaited service work must not retain the released interactor")
+        await transport.gate.open()
+        await task.value
+        XCTAssertEqual(keys.reads, 0)
+        XCTAssertTrue(transport.sent.isEmpty)
+        XCTAssertEqual(store.readState(for: scope), .absent)
+    }
+
+    @MainActor
+    func testSolanaPipelineReleasedOwnerPreservesAdmittedAcknowledgement() async throws {
+        var context: SolanaPipelineContext? = try makeSolanaPipeline(hold: .output)
+        weak var interactor = context?.interactor
+        let transport = try XCTUnwrap(context?.transport)
+        let store = try XCTUnwrap(context?.store)
+        let scope = try XCTUnwrap(context?.scope)
+        let wireframe = try XCTUnwrap(context?.wireframe)
+        context?.interactor.submitExtrinsic()
+        await fulfillment(of: [transport.entered], timeout: 5)
+        let task = try XCTUnwrap(context?.interactor.transferTask)
+        let original = try XCTUnwrap(store.pending(for: scope))
+        context = nil
+        XCTAssertNil(interactor)
+        await transport.gate.open()
+        await task.value
+        let retained = try XCTUnwrap(store.pending(for: scope))
+        XCTAssertEqual(retained.transactionBase64, original.transactionBase64)
+        XCTAssertTrue(retained.reportedAsSent)
+        XCTAssertEqual(transport.sent, [original.transactionBase64])
+        XCTAssertTrue(wireframe.completedHashes.isEmpty)
+        XCTAssertTrue(wireframe.presentedSheets.isEmpty)
+    }
+}
+
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaOwnershipReentrantLoadingDepartureCannotSubmit() {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 2_000_000_000)), for: context.chainAsset)
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5000)))
+        context.view.onStartLoading = { [weak presenter = context.presenter] in presenter?.didTapBackButton() }
+        context.presenter.didTapConfirmButton()
+        XCTAssertEqual(context.wireframe.closeCount, 1)
+        XCTAssertEqual(context.interactor.submittedCount, 0)
+    }
+
+    @MainActor
+    func testSolanaOwnershipReentrantCompletionDepartureCannotNavigate() {
+        let context = makeSolanaConfirmPresenter()
+        context.view.onStopLoading = { [weak presenter = context.presenter] in presenter?.didTapBackButton() }
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertEqual(context.wireframe.closeCount, 1)
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaOwnershipReentrantRetryDepartureCannotSubmit() throws {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.last)
+        context.view.onStartLoading = { [weak presenter = context.presenter] in presenter?.didTapBackButton() }
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        XCTAssertEqual(context.wireframe.closeCount, 1)
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
+    }
+}
+
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaOwnershipCallbackStartedAttemptRejectsEarlierFailureSheet() {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 2_000_000_000)), for: context.chainAsset)
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5000)))
+        context.presenter.didTapConfirmButton()
+        XCTAssertEqual(context.interactor.submittedCount, 1)
+        context.view.onStopLoading = { [weak presenter = context.presenter] in presenter?.didTapConfirmButton() }
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaTransferNotSent(.noConnection)))
+        XCTAssertEqual(context.interactor.submittedCount, 2, "A fresh current attempt remains usable")
+        XCTAssertTrue(context.wireframe.presentedSheets.isEmpty, "Old failure cannot cover the callback-started attempt")
+    }
+
+    @MainActor
+    func testSolanaOwnershipCallbackStartedRecoveryKeepsItsExactReceipt() throws {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 2_000_000_000)), for: context.chainAsset)
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5000)))
+        context.presenter.didTapConfirmButton()
+        context.view.onStopLoading = { [weak presenter = context.presenter, weak view = context.view] in
+            view?.onStopLoading = nil
+            presenter?.didTapConfirmButton()
+            presenter?.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        }
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaTransferNotSent(.noConnection)))
+        XCTAssertEqual(context.interactor.submittedCount, 2)
+        XCTAssertEqual(context.wireframe.presentedSheets.count, 1, "The earlier failure cannot replace the new recovery")
+        let recovery = try XCTUnwrap(context.wireframe.presentedSheets.first)
+        recovery.actions[0].handler?()
+        recovery.dismissCompletion?()
+        XCTAssertEqual(context.interactor.retriedHashes, [Self.solanaSignature], "New receipt remains owned")
+    }
+
+    @MainActor
+    func testSolanaOwnershipSuccessCallbackCannotStartAnotherAttempt() {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 2_000_000_000)), for: context.chainAsset)
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5000)))
+        context.presenter.didTapConfirmButton()
+        context.view.onStopLoading = { [weak presenter = context.presenter] in presenter?.didTapConfirmButton() }
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertEqual(context.interactor.submittedCount, 1)
+        XCTAssertEqual(context.wireframe.completedHashes, [Self.solanaSignature])
     }
 }

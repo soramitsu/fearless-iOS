@@ -20,6 +20,23 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
     private let accountInfoRemoteService: AccountInfoRemoteService
     let dependencyContainer: SendDepencyContainer
     private var balanceProvider: AnyDataProvider<DecodedAccountInfo>?
+    private let prepareTransferService: (ChainAsset) async throws -> TransferServiceProtocol
+    private var unscopedTransferTask: Task<Void, Never>?
+    private let solanaAttempt: SolanaSendAttempt
+
+    var transferTask: Task<Void, Never>? {
+        ownsSolanaTransfer ? solanaAttempt.task : unscopedTransferTask
+    }
+
+    private var ownsSolanaTransfer: Bool {
+        UniversalWalletRegistry.solanaNetwork(for: chainAsset.chain.chainId) != nil
+    }
+
+    private func startSolanaTransfer(retryHash: String? = nil) {
+        solanaAttempt.start(retryHash: retryHash) { [weak self] result in
+            self?.presenter?.didTransfer(result: result)
+        }
+    }
 
     init(
         selectedMetaAccount: MetaAccountModel,
@@ -28,7 +45,8 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
         accountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapterProtocol,
         dependencyContainer: SendDepencyContainer,
         wallet: MetaAccountModel,
-        accountInfoRemoteService: AccountInfoRemoteService
+        accountInfoRemoteService: AccountInfoRemoteService,
+        prepareTransferService: ((ChainAsset) async throws -> TransferServiceProtocol)? = nil
     ) {
         self.selectedMetaAccount = selectedMetaAccount
         self.chainAsset = chainAsset
@@ -37,6 +55,11 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
         self.dependencyContainer = dependencyContainer
         self.wallet = wallet
         self.accountInfoRemoteService = accountInfoRemoteService
+        let prepare = prepareTransferService ?? { chainAsset in
+            try await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService
+        }
+        self.prepareTransferService = prepare
+        solanaAttempt = SolanaSendAttempt(asset: chainAsset, call: call, prepare: prepare)
     }
 
     private func subscribeToAccountInfo() {
@@ -90,9 +113,13 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
     }
 
     func submitExtrinsic() {
-        Task {
+        if ownsSolanaTransfer {
+            startSolanaTransfer()
+            return
+        }
+        unscopedTransferTask = Task {
             do {
-                let transferService = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService
+                let transferService = try await prepareTransferService(chainAsset)
 
                 let txHash: String
                 switch call {
@@ -266,9 +293,13 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
     }
 
     func retryUnresolvedTransfer(hash: String) {
-        Task {
+        if ownsSolanaTransfer {
+            startSolanaTransfer(retryHash: hash)
+            return
+        }
+        unscopedTransferTask = Task {
             do {
-                let transferService = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService
+                let transferService = try await prepareTransferService(chainAsset)
                 let txHash = try await transferService.retryUnresolvedTransfer(hash: hash)
 
                 await MainActor.run {
@@ -338,5 +369,12 @@ extension WalletSendConfirmInteractor: TonTransferFeePresentationListener {
             self?.tonFeePresentation = (fee, presentationID)
             self?.presenter?.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)))
         }
+    }
+}
+
+extension WalletSendConfirmInteractor: WalletSendConfirmAttemptManaging {
+    func cancelSendAttempt() {
+        guard ownsSolanaTransfer else { return }
+        solanaAttempt.cancel()
     }
 }

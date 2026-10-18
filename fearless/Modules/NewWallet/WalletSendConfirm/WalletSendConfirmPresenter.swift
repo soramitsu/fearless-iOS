@@ -87,6 +87,12 @@ final class WalletSendConfirmPresenter {
     private var isPresentingSendUnavailable = false
     private var isAwaitingBitcoinRequote = false
     private var bitcoinFeeRateSatPerVbyte: Double?
+    private var solanaReviewActive = true
+    private var solanaReceiptsAllowed = true
+    private var solanaAttemptInProgress = false
+    private var solanaSuccessDelivered = false
+    private var solanaReviewGeneration = UUID()
+    private var solanaRecoveryReceipt: UUID?
 
     private var loadingCollector = SendLoadingCollector()
     private var priceData: PriceData? {
@@ -324,6 +330,7 @@ final class WalletSendConfirmPresenter {
         let balanceType: BalanceType = !chainAsset.isUtility ?
             .orml(balance: balance, utilityBalance: utilityBalance) : .utility(balance: balance)
 
+        let generation = solanaReviewGeneration
         DataValidationRunner(validators: [
             dataValidatingFactory.canPayFeeAndAmount(
                 balanceType: balanceType,
@@ -333,13 +340,24 @@ final class WalletSendConfirmPresenter {
             )
         ]).runValidation { [weak self] in
             guard let strongSelf = self else { return }
+            if strongSelf.isSolanaTransfer {
+                guard strongSelf.solanaReviewGeneration == generation,
+                      strongSelf.beginSolanaAttempt() else { return }
+            }
+            let admittedGeneration = strongSelf.solanaReviewGeneration
             strongSelf.view?.didStartLoading()
+            guard !strongSelf.isSolanaTransfer ||
+                (strongSelf.solanaReviewActive &&
+                    strongSelf.solanaReviewGeneration == admittedGeneration) else { return }
             strongSelf.interactor.submitExtrinsic()
         }
     }
 
     private func submitXorlessTransfer() {
+        guard !isSolanaTransfer || beginSolanaAttempt() else { return }
+        let generation = solanaReviewGeneration
         view?.didStartLoading()
+        guard !isSolanaTransfer || (solanaReviewActive && solanaReviewGeneration == generation) else { return }
         interactor.submitExtrinsic()
     }
 
@@ -647,23 +665,28 @@ final class WalletSendConfirmPresenter {
     }
 
     private func solanaCopyAction(_ signature: String, localizedTitle: String? = nil) -> SheetAlertPresentableAction {
-        SheetAlertPresentableAction(
+        let receipt = solanaRecoveryReceipt
+        return SheetAlertPresentableAction(
             title: localizedTitle ?? recoveryLocalizedString(
                 key: "solana.transfer.copy_signature",
                 fallback: "Copy transaction ID"
             )
-        ) {
+        ) { [weak self] in
+            guard let self, self.solanaReviewActive, self.solanaRecoveryReceipt == receipt else { return }
             UIPasteboard.general.string = signature
         }
     }
 
     /// The cluster may have the transfer. Retrying sends the same signed bytes, which carry the
-    /// same signature and can land at most once; the blockhash bounds the wait to minutes.
+    /// same signature. Expiry requires independent finalized blockhash evidence; elapsed time
+    /// or an unverified stored height cannot establish that the payment is safe to replace.
     private func presentSolanaUnknownOutcome(signature: String) -> Bool {
         guard let signature = try? SolanaRpcRoutes.normalizeSignature(signature) else {
             return false
         }
 
+        let receipt = UUID()
+        solanaRecoveryReceipt = receipt
         var retries = false
         let retryAction = SheetAlertPresentableAction(
             title: recoveryLocalizedString(
@@ -671,7 +694,8 @@ final class WalletSendConfirmPresenter {
                 fallback: "Retry sending"
             ),
             style: .pinkBackgroundWhiteText
-        ) {
+        ) { [weak self] in
+            guard let self, self.solanaReviewActive, self.solanaRecoveryReceipt == receipt else { return }
             retries = true
         }
         let messageTemplate = recoveryLocalizedString(
@@ -689,9 +713,12 @@ final class WalletSendConfirmPresenter {
             actions: [retryAction, solanaCopyAction(signature)],
             closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
             dismissCompletion: { [weak self] in
-                if retries {
-                    self?.view?.didStartLoading()
-                    self?.interactor.retryUnresolvedTransfer(hash: signature)
+                guard let self, self.consumeSolanaRecovery(receipt) else { return }
+                if retries, self.beginSolanaAttempt() {
+                    let generation = self.solanaReviewGeneration
+                    self.view?.didStartLoading()
+                    guard self.solanaReviewActive, self.solanaReviewGeneration == generation else { return }
+                    self.interactor.retryUnresolvedTransfer(hash: signature)
                 }
             },
             icon: R.image.iconWarningBig()
@@ -756,6 +783,8 @@ final class WalletSendConfirmPresenter {
             return false
         }
 
+        let receipt = UUID()
+        solanaRecoveryReceipt = receipt
         let viewModel = SheetAlertPresentableViewModel(
             title: recoveryLocalizedString(key: titleKey, fallback: titleFallback),
             message: String(
@@ -771,7 +800,8 @@ final class WalletSendConfirmPresenter {
             )],
             closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
             dismissCompletion: { [weak self] in
-                self?.requoteBitcoinTransfer()
+                guard let self, self.consumeSolanaRecovery(receipt) else { return }
+                self.requoteBitcoinTransfer()
             },
             icon: R.image.iconWarningBig(),
             scrollableContent: unavailableIdentity
@@ -781,6 +811,8 @@ final class WalletSendConfirmPresenter {
     }
 
     private func presentUnreadableSolanaRecord() {
+        let receipt = UUID()
+        solanaRecoveryReceipt = receipt
         let viewModel = SheetAlertPresentableViewModel(
             title: recoveryLocalizedString(
                 key: "solana.transfer.recovery_unavailable.title",
@@ -795,7 +827,10 @@ final class WalletSendConfirmPresenter {
             ),
             actions: [],
             closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
-            dismissCompletion: { [weak self] in self?.requoteBitcoinTransfer() },
+            dismissCompletion: { [weak self] in
+                guard let self, self.consumeSolanaRecovery(receipt) else { return }
+                self.requoteBitcoinTransfer()
+            },
             icon: R.image.iconWarningBig(),
             scrollableContent: true
         )
@@ -825,6 +860,8 @@ final class WalletSendConfirmPresenter {
                     "wallet. You can send it again."
             )
         }
+        let receipt = UUID()
+        solanaRecoveryReceipt = receipt
         let viewModel = SheetAlertPresentableViewModel(
             title: recoveryLocalizedString(
                 key: "solana.transfer.not_sent.title",
@@ -834,7 +871,8 @@ final class WalletSendConfirmPresenter {
             actions: [],
             closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
             dismissCompletion: { [weak self] in
-                self?.requoteBitcoinTransfer()
+                guard let self, self.consumeSolanaRecovery(receipt) else { return }
+                self.requoteBitcoinTransfer()
             },
             icon: R.image.iconWarningBig()
         )
@@ -879,6 +917,21 @@ final class WalletSendConfirmPresenter {
         }
         isAwaitingBitcoinRequote = false
         view?.didStopLoading()
+    }
+
+    private func acceptSolanaOutcome(_ result: Swift.Result<String, Error>) -> Bool {
+        guard isSolanaTransfer else { return true }
+        guard solanaReviewActive, solanaReceiptsAllowed, !solanaSuccessDelivered else { return false }
+        solanaAttemptInProgress = false
+        solanaRecoveryReceipt = nil
+        if case .success = result {
+            solanaSuccessDelivered = true
+        }
+        if case let .failure(error) = result, error is CancellationError {
+            view?.didStopLoading()
+            return false
+        }
+        return true
     }
 
     private func completeTransferAfterVisibleReceipt(hash: String) {
@@ -1000,11 +1053,17 @@ extension WalletSendConfirmPresenter: WalletSendConfirmPresenterProtocol {
     }
 
     func didTapBackButton() {
+        if isSolanaTransfer {
+            guard solanaReviewActive else { return }
+            suspendSendReview()
+        }
         wireframe.close(view: view)
     }
 
     func didTapConfirmButton() {
-        guard !chainAsset.chain.isTonCompatibilityChain || loadingCollector.isReady else {
+        guard !isSolanaTransfer ||
+            (solanaReviewActive && !solanaAttemptInProgress && !solanaSuccessDelivered),
+            !chainAsset.chain.isTonCompatibilityChain || loadingCollector.isReady else {
             return
         }
         switch call {
@@ -1022,7 +1081,10 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
     }
 
     func didTransfer(result: Result<String, Error>) {
+        let generation = solanaReviewGeneration
+        guard acceptSolanaOutcome(result) else { return }
         view?.didStopLoading()
+        guard !isSolanaTransfer || (solanaReviewActive && solanaReviewGeneration == generation) else { return }
 
         switch result {
         case let .success(hash):
@@ -1199,4 +1261,43 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
 
 extension WalletSendConfirmPresenter: Localizable {
     func applyLocalization() {}
+}
+
+extension WalletSendConfirmPresenter: WalletSendConfirmScopeManaging {
+    var hasOwnedRecoveryPresentation: Bool {
+        isSolanaTransfer && solanaReviewActive && solanaRecoveryReceipt != nil
+    }
+
+    func resumeSendReview() {
+        guard isSolanaTransfer else { return }
+        solanaReviewActive = true
+        // Returning permits a fresh explicit Confirm, never delivery of the departed attempt.
+    }
+
+    func suspendSendReview() {
+        guard isSolanaTransfer else { return }
+        solanaReviewActive = false
+        solanaReceiptsAllowed = false
+        solanaReviewGeneration = UUID()
+        solanaRecoveryReceipt = nil
+        solanaAttemptInProgress = false
+        (interactor as? WalletSendConfirmAttemptManaging)?.cancelSendAttempt()
+        view?.didStopLoading()
+    }
+
+    private func beginSolanaAttempt() -> Bool {
+        guard solanaReviewActive, !solanaAttemptInProgress, !solanaSuccessDelivered else { return false }
+        // Synchronous UI callbacks may start another attempt while an earlier outcome is delivered.
+        solanaReviewGeneration = UUID()
+        solanaAttemptInProgress = true
+        solanaReceiptsAllowed = true
+        solanaRecoveryReceipt = nil
+        return true
+    }
+
+    private func consumeSolanaRecovery(_ receipt: UUID) -> Bool {
+        guard solanaReviewActive, solanaRecoveryReceipt == receipt else { return false }
+        solanaRecoveryReceipt = nil
+        return true
+    }
 }
