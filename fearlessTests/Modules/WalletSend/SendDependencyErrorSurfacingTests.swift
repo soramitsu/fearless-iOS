@@ -1408,7 +1408,7 @@ extension SendDependencyErrorSurfacingTests {
     func testSolanaPipelineCurrentAckKeepsExactPendingAndReceipt() async throws {
         let context = try makeSolanaPipeline(hold: .none)
         context.interactor.submitExtrinsic()
-        await try XCTUnwrap(context.interactor.transferTask).value
+        try await XCTUnwrap(context.interactor.transferTask).value
         let record = try XCTUnwrap(context.store.pending(for: context.scope))
         XCTAssertEqual(context.keys.reads, 1)
         XCTAssertEqual(context.transport.sent, [record.transactionBase64])
@@ -1422,13 +1422,13 @@ extension SendDependencyErrorSurfacingTests {
         let context = try makeSolanaPipeline(hold: .none)
         context.transport.loseResponse = true
         context.interactor.submitExtrinsic()
-        await try XCTUnwrap(context.interactor.transferTask).value
+        try await XCTUnwrap(context.interactor.transferTask).value
         let record = try XCTUnwrap(context.store.pending(for: context.scope))
         let sheet = try XCTUnwrap(context.wireframe.presentedSheets.last)
         context.transport.loseResponse = false
         sheet.actions[0].handler?()
         sheet.dismissCompletion?()
-        await try XCTUnwrap(context.interactor.transferTask).value
+        try await XCTUnwrap(context.interactor.transferTask).value
         XCTAssertEqual(context.transport.sent, [record.transactionBase64, record.transactionBase64])
         XCTAssertEqual(context.keys.reads, 1)
         XCTAssertEqual(context.wireframe.completedHashes, [record.signature])
