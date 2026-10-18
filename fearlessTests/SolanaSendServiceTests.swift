@@ -3406,3 +3406,50 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(try Data(contentsOf: file), corrupt)
     }
 }
+
+
+extension SolanaSendServiceTests {
+    func testDurabilityJournalFactorySuccessIsCachedAndReentryFailsClosed() throws {
+        let f = try durabilityFixture()
+        var store: SolanaPendingBroadcastStore?
+        var calls = 0
+        var reentrantState: SolanaPendingBroadcastReadState?
+        store = SolanaPendingBroadcastStore(userDefaults: f.defaults, logger: nil, journalFactory: {
+            calls += 1
+            reentrantState = store?.readState(for: f.scope)
+            return try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory)
+        })
+        let actual = try XCTUnwrap(store)
+        XCTAssertEqual(actual.readState(for: f.scope), .absent)
+        XCTAssertEqual(reentrantState, .unreadable)
+        let other = SolanaPendingBroadcastScope(walletId: f.scope.walletId + "-other", chainId: f.scope.chainId)
+        XCTAssertEqual(actual.readState(for: other), .absent)
+        XCTAssertEqual(calls, 1, "A successful immutable directory lease is reused")
+    }
+
+    func testDurabilityConcurrentAcquisitionCannotBypassHeldFactory() throws {
+        let f = try durabilityFixture()
+        let entered = expectation(description: "actual factory held")
+        let finished = expectation(description: "first reader completed")
+        let release = DispatchSemaphore(value: 0)
+        var calls = 0
+        let store = SolanaPendingBroadcastStore(userDefaults: f.defaults, logger: nil, journalFactory: {
+            calls += 1
+            entered.fulfill()
+            guard release.wait(timeout: .now() + 5) == .success else {
+                XCTFail("Factory release missing"); throw SolanaPendingBroadcastStoreError.notPersisted
+            }
+            return try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory)
+        })
+        DispatchQueue.global().async {
+            XCTAssertEqual(store.readState(for: f.scope), .absent)
+            finished.fulfill()
+        }
+        wait(for: [entered], timeout: 5)
+        XCTAssertEqual(store.readState(for: f.scope), .unreadable, "An in-flight open cannot claim absence")
+        release.signal()
+        wait(for: [finished], timeout: 5)
+        XCTAssertEqual(store.readState(for: f.scope), .absent)
+        XCTAssertEqual(calls, 1)
+    }
+}

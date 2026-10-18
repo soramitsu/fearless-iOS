@@ -146,7 +146,10 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
     private static let unreadableKeyPrefix = "solana.pending_broadcast.unreadable"
     private let userDefaults: UserDefaults
     private let logger: LoggerProtocol?
-    private let journal: Result<SolanaPendingBroadcastJournal, Error>
+    private let journalFactory: () throws -> SolanaPendingBroadcastJournal
+    private let journalLock = NSLock()
+    private var cachedJournal: SolanaPendingBroadcastJournal?
+    private var openingJournal = false
 
     init(
         userDefaults: UserDefaults,
@@ -155,17 +158,40 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
     ) {
         self.userDefaults = userDefaults
         self.logger = logger
-        self.journal = .success(journal)
+        journalFactory = { journal }
+        cachedJournal = journal
     }
 
     init(
         userDefaults: UserDefaults,
         logger: LoggerProtocol?,
-        journalFactory: () throws -> SolanaPendingBroadcastJournal
+        journalFactory: @escaping () throws -> SolanaPendingBroadcastJournal
     ) {
         self.userDefaults = userDefaults
         self.logger = logger
-        journal = Result { try journalFactory() }
+        self.journalFactory = journalFactory
+    }
+
+    /// Keep only successful acquisition. Protected-data or filesystem unavailability can
+    /// recover later without restarting the wallet. No store lock spans filesystem work.
+    private func acquireJournal() throws -> SolanaPendingBroadcastJournal {
+        journalLock.lock()
+        if let cachedJournal {
+            journalLock.unlock()
+            return cachedJournal
+        }
+        guard !openingJournal else {
+            journalLock.unlock()
+            throw SolanaPendingBroadcastStoreError.notPersisted
+        }
+        openingJournal = true
+        journalLock.unlock()
+        defer {
+            journalLock.lock(); openingJournal = false; journalLock.unlock()
+        }
+        let journal = try journalFactory()
+        journalLock.lock(); cachedJournal = journal; journalLock.unlock()
+        return journal
     }
 
     func pending(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast? {
@@ -180,7 +206,7 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
     }
 
     func snapshot(for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot? {
-        try journal.get().withState(for: scope) { state in
+        try acquireJournal().withState(for: scope) { state in
             try snapshotLocked(for: scope, state: state)
         }
     }
@@ -247,7 +273,7 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
     ) throws -> SolanaPendingBroadcastSnapshot {
         let data = try Self.encoder.encode(record)
         _ = try record.validatedTransaction(for: scope)
-        return try journal.get().withState(for: scope) { state in
+        return try acquireJournal().withState(for: scope) { state in
             guard try snapshotLocked(for: scope, state: state) == nil else {
                 throw SolanaPendingBroadcastStoreError.existingRecord
             }
@@ -263,7 +289,7 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
     func markReported(
         _ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope
     ) throws -> Bool {
-        try journal.get().withState(for: scope) { state in
+        try acquireJournal().withState(for: scope) { state in
             guard try matchesLocked(expected, scope: scope, state: state) else { return false }
             guard var object = try JSONSerialization.jsonObject(with: expected.bytes) as? [String: Any] else {
                 throw SolanaPendingBroadcastStoreError.unreadableRecord
@@ -281,7 +307,7 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
 
     func clear(_ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope) -> Bool {
         do {
-            return try journal.get().withState(for: scope) { state in
+            return try acquireJournal().withState(for: scope) { state in
                 guard try matchesLocked(expected, scope: scope, state: state) else { return false }
                 userDefaults.removeObject(forKey: Self.key(for: scope))
                 guard userDefaults.object(forKey: Self.key(for: scope)) == nil else { return false }

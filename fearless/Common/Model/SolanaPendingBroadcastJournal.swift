@@ -233,7 +233,9 @@ final class SolanaPendingBroadcastJournal {
             try frame.withUnsafeBytes { pointer in
                 var offset = 0
                 while offset < pointer.count {
-                    let count = journal.writeBytes(file, pointer.baseAddress!.advanced(by: offset), pointer.count - offset)
+                    let count = journal.writeBytes(
+                        file, pointer.baseAddress!.advanced(by: offset), pointer.count - offset
+                    )
                     if count < 0, errno == EINTR {
                         continue
                     }
@@ -270,12 +272,14 @@ final class SolanaPendingBroadcastJournal {
         let record: Data?
         let conflicts: [Conflict]?
     }
+}
 
-    private static func digest(_ data: Data) -> String {
+private extension SolanaPendingBroadcastJournal {
+    static func digest(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
-    private static func requireDirectory(_ file: Int32) throws {
+    static func requireDirectory(_ file: Int32) throws {
         var status = stat()
         guard Darwin.fstat(file, &status) == 0, status.st_mode & S_IFMT == S_IFDIR,
               status.st_mode & 0o077 == 0, status.st_uid == getuid() else {
@@ -283,7 +287,7 @@ final class SolanaPendingBroadcastJournal {
         }
     }
 
-    private static func requireFile(_ file: Int32, maximum: Int) throws {
+    static func requireFile(_ file: Int32, maximum: Int) throws {
         var status = stat()
         guard Darwin.fstat(file, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
               status.st_mode & 0o077 == 0, status.st_uid == getuid(), status.st_nlink == 1,
@@ -291,9 +295,7 @@ final class SolanaPendingBroadcastJournal {
             throw SolanaPendingBroadcastStoreError.unreadableRecord
         }
     }
-}
 
-private extension SolanaPendingBroadcastJournal {
     /// POSIX record locks are released by closing *any* descriptor for the same file.
     /// Every instance for the actual directory shares one descriptor. An active operation
     /// keeps its lease alive, including during reentrant peer construction or destruction.
