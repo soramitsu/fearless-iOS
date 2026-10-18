@@ -238,10 +238,12 @@ extension SendViewController: SendViewInput {
 
     func didReceive(viewModel: RecipientViewModel) {
         rootView.bind(viewModel: viewModel)
+        updateActionButton()
     }
 
     func didReceive(accountScoreViewModel: AccountScoreViewModel?) {
         rootView.bind(accountScoreViewModel: accountScoreViewModel)
+        updateActionButton()
     }
 
     func didStartLoading() {
@@ -292,6 +294,7 @@ extension SendViewController: UITextFieldDelegate {
 
     func textFieldShouldClear(_ textField: UITextField) -> Bool {
         if textField == rootView.searchView.textField {
+            rootView.actionButton.set(enabled: false)
             output.searchTextDidChanged("")
         }
         return true
