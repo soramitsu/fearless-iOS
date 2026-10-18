@@ -3892,14 +3892,14 @@ private final class SendScamWarningRequest {
 
 @MainActor
 private final class SendScamWarningFetcher: ScamInfoFetching {
-    private let requests: [SendScamWarningRequest]
+    var requests: [SendScamWarningRequest]
     private var closed = false
 
     init(requests: [SendScamWarningRequest]) { self.requests = requests }
 
     func fetch(address: String, chain: ChainModel) async throws -> ScamInfo? {
         guard !closed else { return nil }
-        guard let request = requests.first(where: { $0.address == address }) else {
+        guard let request = requests.first(where: { $0.address == address && $0.observedChainId == nil }) else {
             XCTFail("Unexpected warning request address: \(address)")
             return nil
         }
@@ -3948,4 +3948,167 @@ private struct SendScamWarningScoreFetcher: AccountStatisticsFetching {
     }
 
     func fetchStatistics(address _: String) async throws -> AccountStatisticsResponse? { nil }
+}
+
+private extension SendInteractorStub {
+    func invalidateScamInfo() {}
+}
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSendScamWarningDisplayedWarningRetiresOnActualClear() async throws {
+        let fixture = try makeScamWarningOwnershipFixture()
+        defer { fixture.close() }
+        fixture.presenter.didSelect(address: fixture.first.address)
+        await fulfillment(of: [fixture.first.started], timeout: 2)
+        try fixture.first.release(warning: fixture.first.warning)
+        await fulfillment(of: [fixture.first.returned], timeout: 2)
+        await drainNativeAmountQueue()
+        XCTAssertFalse(fixture.controller.rootView.scamWarningView.isHidden)
+        try nativeRecipientButton("clean", in: fixture.controller.rootView.searchView).sendActions(for: .touchUpInside)
+        await drainNativeAmountQueue()
+        XCTAssertTrue(fixture.controller.rootView.searchView.textField.text?.isEmpty != false)
+        XCTAssertTrue(fixture.controller.rootView.scamWarningView.isHidden)
+    }
+
+    @MainActor
+    func testSendScamWarningQueuedPresenterDeliveryCannotRepaintAfterClear() async throws {
+        let fixture = try makeScamWarningOwnershipFixture()
+        defer { fixture.close() }
+        fixture.presenter.didSelect(address: fixture.first.address)
+        await fulfillment(of: [fixture.first.started], timeout: 2)
+        await drainNativeAmountQueue()
+        // Directly isolates the already-accepted presenter-to-view queue boundary.
+        // There is no actor suspension between enqueueing the warning and actual Clear.
+        fixture.presenter.didReceive(scamInfo: fixture.first.warning)
+        let betweenDeliveries = XCTestExpectation(description: "Retired warning never repaints before queued clear")
+        DispatchQueue.main.async {
+            XCTAssertTrue(fixture.controller.rootView.scamWarningView.isHidden)
+            betweenDeliveries.fulfill()
+        }
+        try nativeRecipientButton("clean", in: fixture.controller.rootView.searchView).sendActions(for: .touchUpInside)
+        await fulfillment(of: [betweenDeliveries], timeout: 2)
+        await drainNativeAmountQueue()
+        XCTAssertTrue(fixture.controller.rootView.scamWarningView.isHidden)
+        try fixture.first.release(warning: fixture.first.warning)
+        await fulfillment(of: [fixture.first.returned], timeout: 2)
+        await drainNativeAmountQueue()
+        XCTAssertTrue(fixture.controller.rootView.scamWarningView.isHidden)
+    }
+
+    @MainActor
+    func testSendScamWarningRecipientRoundTripRejectsBothOlderRequests() async throws {
+        let fixture = try makeScamWarningOwnershipFixture()
+        defer { fixture.close() }
+        let latest = SendScamWarningRequest(address: fixture.first.address, name: "Public warning fresh A")
+        fixture.warnings.requests.append(latest)
+        fixture.presenter.didSelect(address: fixture.first.address)
+        await fulfillment(of: [fixture.first.started], timeout: 2)
+        fixture.presenter.didSelect(address: fixture.second.address)
+        await fulfillment(of: [fixture.second.started], timeout: 2)
+        fixture.presenter.didSelect(address: latest.address)
+        await fulfillment(of: [latest.started], timeout: 2)
+        try fixture.first.release(warning: fixture.first.warning)
+        try fixture.second.release(warning: fixture.second.warning)
+        await fulfillment(of: [fixture.first.returned, fixture.second.returned], timeout: 2)
+        await drainNativeAmountQueue()
+        XCTAssertEqual(fixture.controller.rootView.searchView.textField.text, latest.address)
+        XCTAssertTrue(latest.isHeld)
+        XCTAssertTrue(fixture.controller.rootView.scamWarningView.isHidden)
+        try latest.release(warning: latest.warning)
+        await fulfillment(of: [latest.returned], timeout: 2)
+        await drainNativeAmountQueue()
+        XCTAssertFalse(fixture.controller.rootView.scamWarningView.isHidden)
+        XCTAssertTrue(scamWarningLabels(in: fixture.controller.rootView.scamWarningView).contains(latest.warning.name))
+    }
+
+    @MainActor
+    func testSendScamWarningDisplayedWarningRetiresOnChainSelection() async throws {
+        let fixture = try makeScamWarningOwnershipFixture()
+        defer { fixture.close() }
+        let other = try XCTUnwrap(SendNetworkFixture.assets().first { $0.chain.chainId == "137" && $0.isUtility })
+        let latest = SendScamWarningRequest(address: fixture.first.address, name: "Public warning new chain")
+        fixture.warnings.requests.append(latest)
+        fixture.presenter.didSelect(address: fixture.first.address)
+        await fulfillment(of: [fixture.first.started], timeout: 2)
+        try fixture.first.release(warning: fixture.first.warning)
+        await fulfillment(of: [fixture.first.returned], timeout: 2)
+        await drainNativeAmountQueue()
+        XCTAssertFalse(fixture.controller.rootView.scamWarningView.isHidden)
+        fixture.presenter.assetSelection(didCompleteWith: other, contextTag: nil)
+        await fulfillment(of: [latest.started], timeout: 2)
+        await drainNativeAmountQueue()
+        XCTAssertEqual(latest.observedChainId, other.chain.chainId)
+        XCTAssertTrue(latest.isHeld)
+        XCTAssertTrue(fixture.controller.rootView.scamWarningView.isHidden)
+        try latest.release(warning: latest.warning)
+        await fulfillment(of: [latest.returned], timeout: 2)
+        await drainNativeAmountQueue()
+        XCTAssertFalse(fixture.controller.rootView.scamWarningView.isHidden)
+        XCTAssertTrue(scamWarningLabels(in: fixture.controller.rootView.scamWarningView).contains(latest.warning.name))
+    }
+
+    @MainActor
+    func testSendScamWarningHeldResponseCannotCrossChainSelection() async throws {
+        let fixture = try makeScamWarningOwnershipFixture()
+        defer { fixture.close() }
+        let other = try XCTUnwrap(SendNetworkFixture.assets().first { $0.chain.chainId == "137" && $0.isUtility })
+        let latest = SendScamWarningRequest(address: fixture.first.address, name: "Public warning new chain")
+        fixture.warnings.requests.append(latest)
+        fixture.presenter.didSelect(address: fixture.first.address)
+        await fulfillment(of: [fixture.first.started], timeout: 2)
+        fixture.presenter.assetSelection(didCompleteWith: other, contextTag: nil)
+        await fulfillment(of: [latest.started], timeout: 2)
+        try fixture.first.release(warning: fixture.first.warning)
+        await fulfillment(of: [fixture.first.returned], timeout: 2)
+        await drainNativeAmountQueue()
+        XCTAssertEqual(latest.observedChainId, other.chain.chainId)
+        XCTAssertTrue(latest.isHeld)
+        XCTAssertTrue(fixture.controller.rootView.scamWarningView.isHidden)
+        try latest.release(warning: latest.warning)
+        await fulfillment(of: [latest.returned], timeout: 2)
+        await drainNativeAmountQueue()
+        XCTAssertFalse(fixture.controller.rootView.scamWarningView.isHidden)
+        XCTAssertTrue(scamWarningLabels(in: fixture.controller.rootView.scamWarningView).contains(latest.warning.name))
+    }
+
+    @MainActor
+    func testSendScamWarningCurrentNilResponseClearsPreviousWarning() async throws {
+        let fixture = try makeScamWarningOwnershipFixture()
+        defer { fixture.close() }
+        let refreshed = SendScamWarningRequest(address: fixture.first.address, name: "Unused public warning")
+        fixture.warnings.requests.append(refreshed)
+        fixture.presenter.didSelect(address: fixture.first.address)
+        await fulfillment(of: [fixture.first.started], timeout: 2)
+        try fixture.first.release(warning: fixture.first.warning)
+        await fulfillment(of: [fixture.first.returned], timeout: 2)
+        await drainNativeAmountQueue()
+        XCTAssertFalse(fixture.controller.rootView.scamWarningView.isHidden)
+        fixture.presenter.didSelect(address: refreshed.address)
+        await fulfillment(of: [refreshed.started], timeout: 2)
+        try refreshed.release(warning: nil)
+        await fulfillment(of: [refreshed.returned], timeout: 2)
+        await drainNativeAmountQueue()
+        XCTAssertEqual(fixture.controller.rootView.searchView.textField.text, refreshed.address)
+        XCTAssertTrue(fixture.controller.rootView.scamWarningView.isHidden)
+    }
+
+    @MainActor
+    func testSendScamWarningInvalidationBeforeTaskStartAvoidsObsoleteLookup() async throws {
+        let fixture = try makeScamWarningOwnershipFixture()
+        defer { fixture.close() }
+        fixture.presenter.didSelect(address: fixture.first.address)
+        fixture.presenter.didSelect(address: fixture.second.address)
+        await fulfillment(of: [fixture.second.started], timeout: 2)
+        await drainNativeAmountQueue()
+        XCTAssertNil(fixture.first.observedChainId)
+        XCTAssertFalse(fixture.first.isHeld)
+        try fixture.second.release(warning: fixture.second.warning)
+        await fulfillment(of: [fixture.second.returned], timeout: 2)
+        await drainNativeAmountQueue()
+        XCTAssertFalse(fixture.controller.rootView.scamWarningView.isHidden)
+        XCTAssertTrue(
+            scamWarningLabels(in: fixture.controller.rootView.scamWarningView).contains(fixture.second.warning.name)
+        )
+    }
 }
