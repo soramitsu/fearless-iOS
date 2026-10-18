@@ -1063,7 +1063,8 @@ private final class SendInteractorStub: SendInteractorInput {
         else { completionBlock(nil) }
     }
 
-    func estimateFee(for _: BigUInt, tip _: BigUInt?, for _: String?, chainAsset _: ChainAsset) {}
+    private(set) var estimatedAmounts: [BigUInt] = []
+    func estimateFee(for amount: BigUInt, tip _: BigUInt?, for _: String?, chainAsset _: ChainAsset) { estimatedAmounts.append(amount) }
 
     var validationOverride: AddressValidationResult?
     func validate(address: String?, for _: ChainModel) -> AddressValidationResult {
@@ -3320,4 +3321,224 @@ extension SendDependencyErrorSurfacingTests {
         XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(20_000_000))
     }
 
+}
+
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaNativeInputCurrentContinueUsesVisibleAmount() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(20_000_000))
+    }
+
+    @MainActor
+    func testSolanaNativeInputImmediateContinueUsesEditedAmount() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        replaceNativeAmountInput(native, with: "0.03")
+        XCTAssertEqual(native.controller.rootView.amountView.textField.text, "0.03")
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(30_000_000))
+    }
+
+    @MainActor
+    func testSolanaNativeInputImmediateContinueCannotUseClearedAmount() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        replaceNativeAmountInput(native, with: "")
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertTrue(native.context.router.confirmations.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaNativeInputQueuedPercentageCannotOverwriteLaterEdit() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        native.context.presenter.selectAmountPercentage(0.5)
+        replaceNativeAmountInput(native, with: "0.03")
+        await drainNativeAmountQueue()
+        XCTAssertEqual(native.controller.rootView.amountView.textField.text, "0.03")
+        native.context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5_000)))
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(30_000_000))
+    }
+
+    @MainActor
+    func testSolanaNativeInputPendingEditDoesNotRequestFeeAfterBack() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        replaceNativeAmountInput(native, with: "0.03")
+        native.controller.rootView.navigationBar.backButton.sendActions(for: .touchUpInside)
+        let estimates = native.context.interactor.estimatedAmounts
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts, estimates)
+        XCTAssertEqual(native.context.router.dismissCount, 1)
+    }
+
+    @MainActor
+    func testSolanaNativeInputReplacedModelCannotTriggerCurrentAmountWork() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, oldModel) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        let current = nativeAmountModel(selection: selection, amount: 0.04)
+        native.controller.didReceive(amountInputViewModel: current)
+        native.context.presenter.updateAmount(0.04)
+        await drainNativeAmountQueue()
+        let estimates = native.context.interactor.estimatedAmounts
+        oldModel.didUpdateAmount(to: 0.07)
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts, estimates)
+        XCTAssertEqual(native.controller.rootView.amountView.textField.text, "0.04")
+    }
+
+    @MainActor
+    func testSolanaNativeInputSettledEditStillUsesCurrentAmount() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        replaceNativeAmountInput(native, with: "0.03")
+        try await Task.sleep(nanoseconds: 900_000_000)
+        native.context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5_000)))
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(30_000_000))
+    }
+
+    @MainActor
+    func testSolanaNativeInputCurrentPercentageStillUpdatesVisibleAmount() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        native.context.presenter.selectAmountPercentage(0.5)
+        await drainNativeAmountQueue()
+        native.context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5_000)))
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(4_999_997_500))
+        XCTAssertNotEqual(native.controller.rootView.amountView.textField.text, "0.02")
+    }
+
+    @MainActor
+    private func nativeAmountModel(selection: SolanaSelectionFixture, amount: Decimal) -> IAmountInputViewModel {
+        BalanceViewModelFactory(targetAssetInfo: Self.solAsset.displayInfo(with: Self.solanaChain.icon),
+            selectedMetaAccount: selection.original).createBalanceInputViewModel(amount).value(for: Locale(identifier: "en_US"))
+    }
+
+    @MainActor
+    private func makeNativeAmountInput(selection: SolanaSelectionFixture) async throws -> (NativeSolanaForm, IAmountInputViewModel) {
+        let native = try makeNativeSolanaForm(selection: selection, bindValidationView: true)
+        await drainNativeAmountQueue()
+        let model = nativeAmountModel(selection: selection, amount: 0.02)
+        native.controller.didReceive(amountInputViewModel: model)
+        native.controller.didStopFeeCalculation()
+        XCTAssertEqual(native.controller.rootView.amountView.textField.text, "0.02")
+        return (native, model)
+    }
+
+    @MainActor
+    private func replaceNativeAmountInput(_ native: NativeSolanaForm, with text: String) {
+        let field = native.controller.rootView.amountView.textField
+        _ = native.controller.textField(field, shouldChangeCharactersIn: NSRange(location: 0, length: (field.text ?? "").utf16.count), replacementString: text)
+    }
+
+    @MainActor
+    private func drainNativeAmountQueue() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+    }
+
+    @MainActor
+    private func closeNativeAmountInput(_ native: NativeSolanaForm) {
+        NSObject.cancelPreviousPerformRequests(withTarget: native.controller)
+        native.window.isHidden = true
+        native.window.rootViewController = nil
+    }
+}
+
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaNativeInputInactiveReturnCannotRevivePendingFeeWork() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        replaceNativeAmountInput(native, with: "0.03")
+        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        let estimates = native.context.interactor.estimatedAmounts
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts, estimates)
+        replaceNativeAmountInput(native, with: "0.04")
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts.last, BigUInt(40_000_000))
+        XCTAssertEqual(native.context.interactor.estimatedAmounts.count, estimates.count + 1)
+    }
+
+    @MainActor
+    func testSolanaNativeInputWalletRoundTripCannotRevivePendingFeeWork() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        replaceNativeAmountInput(native, with: "0.03")
+        let estimates = native.context.interactor.estimatedAmounts
+        try await saveSolanaSelection(selection.other, settings: selection.settings)
+        try await saveSolanaSelection(selection.original, settings: selection.settings)
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts, estimates)
+        let fresh = makeSolanaForm(selection: selection)
+        fresh.presenter.didTapContinueButton()
+        XCTAssertEqual(fresh.router.confirmations.count, 1)
+    }
+
+    @MainActor
+    func testSolanaNativeInputNavigationReturnKeepsPendingFeeRevokedAndFreshEditUsable() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        replaceNativeAmountInput(native, with: "0.03")
+        native.navigation.pushViewController(UIViewController(), animated: false)
+        native.window.layoutIfNeeded()
+        XCTAssertNil(native.controller.view.window)
+        native.navigation.popViewController(animated: false)
+        native.window.layoutIfNeeded()
+        XCTAssertNotNil(native.controller.view.window)
+        let estimates = native.context.interactor.estimatedAmounts
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts, estimates)
+        replaceNativeAmountInput(native, with: "0.04")
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts.last, BigUInt(40_000_000))
+        XCTAssertEqual(native.context.interactor.estimatedAmounts.count, estimates.count + 1)
+    }
+}
+
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaNativeInputCurrentPendingEditSurvivesFeeAndBalanceUpdates() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        replaceNativeAmountInput(native, with: "0.03")
+        let estimates = native.context.interactor.estimatedAmounts
+        native.context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 6_000)))
+        native.context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt(9_000_000_000))),
+            for: native.context.chainAsset)
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts, estimates + [BigUInt(30_000_000)])
+        native.context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 6_000)))
+        native.controller.rootView.actionButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(native.context.router.confirmations.count, 1)
+        XCTAssertEqual(native.context.router.confirmations.first?.call.amount, BigUInt(30_000_000))
+    }
 }

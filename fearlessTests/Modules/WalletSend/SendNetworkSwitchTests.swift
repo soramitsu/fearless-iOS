@@ -738,6 +738,7 @@ private final class SendPresentationOutput: SendViewOutput {
     func didTapSelectNetwork() {}
     func searchTextDidChanged(_ value: String) { search.append(value) }
     func selectAmountPercentage(_: Float, validate _: Bool) {}
+    func didEditAmount(_: Decimal) -> () -> Void { {} }
     func updateAmount(_: Decimal) {}
     func didSwitchSendAll(_ enabled: Bool) { all.append(enabled) }
 }

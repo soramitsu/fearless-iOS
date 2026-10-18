@@ -5,8 +5,6 @@ import SnapKit
 final class SendViewController: UIViewController, ViewHolder, SolanaSendFormViewState {
     typealias RootViewType = SendViewLayout
 
-    // MARK: Private properties
-
     private let output: SendViewOutput
     private let initialData: SendFlowInitialData
     private lazy var formLifecycle = SolanaSendFormLifecycle(
@@ -16,6 +14,7 @@ final class SendViewController: UIViewController, ViewHolder, SolanaSendFormView
     var allowsSendFormContinuation: Bool { formLifecycle.isAvailable }
 
     private var amountInputViewModel: IAmountInputViewModel?
+    private var pendingAmountUpdate: (() -> Void)?
 
     // MARK: - Constructor
 
@@ -61,6 +60,7 @@ final class SendViewController: UIViewController, ViewHolder, SolanaSendFormView
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        cancelPendingAmountUpdate()
         formLifecycle.willDisappear()
     }
 
@@ -140,10 +140,12 @@ final class SendViewController: UIViewController, ViewHolder, SolanaSendFormView
     }
 
     @objc private func continueButtonClicked() {
+        guard amountInputViewModel?.isValid == true, (amountInputViewModel?.decimalAmount ?? 0) > 0 else { return }
         output.didTapContinueButton()
     }
 
     @objc private func backButtonClicked() {
+        cancelPendingAmountUpdate()
         output.didTapBackButton()
     }
 
@@ -195,12 +197,14 @@ extension SendViewController: SendViewInput {
     }
 
     func didReceive(amountInputViewModel: IAmountInputViewModel?) {
+        cancelPendingAmountUpdate()
+        self.amountInputViewModel?.observable.remove(observer: self)
         self.amountInputViewModel = amountInputViewModel
         if let amountViewModel = amountInputViewModel {
-            amountViewModel.observable.remove(observer: self)
             amountViewModel.observable.add(observer: self)
             rootView.amountView.inputFieldText = amountViewModel.displayAmount
         }
+        updateActionButton()
     }
 
     func didReceive(selectNetworkViewModel: SelectNetworkViewModel) {
@@ -336,18 +340,22 @@ extension SendViewController: AmountInputAccessoryViewDelegate {
 extension SendViewController: AmountInputViewModelObserver {
     func amountInputDidChange() {
         rootView.amountView.inputFieldText = amountInputViewModel?.displayAmount
-
-        NSObject.cancelPreviousPerformRequests(
-            withTarget: self,
-            selector: #selector(updateAmount),
-            object: nil
-        )
+        cancelPendingAmountUpdate()
+        pendingAmountUpdate = output.didEditAmount(amountInputViewModel?.decimalAmount ?? 0)
+        updateActionButton()
         perform(#selector(updateAmount), with: nil, afterDelay: 0.75)
     }
 
+    private func cancelPendingAmountUpdate() {
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(updateAmount), object: nil)
+        pendingAmountUpdate = nil
+    }
+
     @objc private func updateAmount() {
-        let amount = amountInputViewModel?.decimalAmount ?? 0.0
-        output.updateAmount(amount)
+        let update = pendingAmountUpdate
+        pendingAmountUpdate = nil
+        guard allowsSendFormContinuation else { return }
+        update?()
     }
 }
 

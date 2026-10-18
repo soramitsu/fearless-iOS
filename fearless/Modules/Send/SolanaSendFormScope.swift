@@ -12,6 +12,9 @@ protocol SolanaSendFormScopeManaging: AnyObject {
 final class SolanaSendFormScope {
     let selection: SelectedWalletAuthority.Lease
     private var active = true
+    private var suspensionRevision = UUID()
+
+    var inputLifetime: UUID? { active ? suspensionRevision : nil }
     private var receipt: UUID?
     private var awaitingAddress = false
     private var presentation: UUID?
@@ -71,6 +74,7 @@ final class SolanaSendFormScope {
     }
 
     func suspend() {
+        suspensionRevision = UUID()
         active = false
         invalidate()
     }

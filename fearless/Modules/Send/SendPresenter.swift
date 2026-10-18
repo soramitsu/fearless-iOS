@@ -145,8 +145,12 @@ final class SendPresenter {
         }
     }
 
+    private var amountInputRevision = UUID()
     private var inputResult: AmountInputResult? {
-        didSet { formScope.invalidate() }
+        didSet {
+            amountInputRevision = UUID()
+            formScope.invalidate()
+        }
     }
 
     private var scamInfo: ScamInfo? {
@@ -345,8 +349,10 @@ final class SendPresenter {
 
         let inputViewModel = balanceViewModelFactory?.createBalanceInputViewModel(inputAmount)
             .value(for: selectedLocale)
+        let revision = amountInputRevision
 
         DispatchQueue.main.async {
+            guard self.amountInputRevision == revision else { return }
             self.view?.didReceive(amountInputViewModel: inputViewModel)
             let isVisible = chainAsset.chain.externalApi?.history != nil
             self.view?.setHistoryButton(isVisible: isVisible)
@@ -1159,6 +1165,22 @@ extension SendPresenter: SendViewOutput {
         provideInputViewModel()
         guard let chainAsset = selectedChainAsset else { return }
         refreshFee(for: chainAsset, address: recipientAddress)
+    }
+
+    func didEditAmount(_ newValue: Decimal) -> () -> Void {
+        // Commit the visible draft now and bind deferred work to its original input and form lifetime.
+        inputResult = .absolute(newValue)
+        let revision = amountInputRevision
+        let lifetime = formScope.inputLifetime
+        let ownsSolana = selectedChainAsset.map {
+            UniversalWalletRegistry.solanaNetwork(for: $0.chain.chainId) != nil
+        } ?? false
+        return { [weak self] in
+            guard let self, let lifetime, self.formScope.inputLifetime == lifetime,
+                  self.amountInputRevision == revision else { return }
+            guard !ownsSolana || self.formScope.selection.isCurrent else { return }
+            self.updateAmount(newValue)
+        }
     }
 
     func updateAmount(_ newValue: Decimal) {
