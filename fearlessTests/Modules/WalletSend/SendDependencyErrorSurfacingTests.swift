@@ -748,6 +748,83 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
     private static let solanaSignature =
         "5NfHnqDyzT9qyfxZDq2sSskAMGuFZ3VRqW4EQxghKqrKYdKq6cZNW1J34w7qE6nGx1eDQe5s2eKxB2ZtE1xU9qgN"
 
+    // MARK: - Actual Solana presenter ownership baseline
+
+    func testSolanaOwnershipBackRejectsLateSuccess() {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTapBackButton()
+        XCTAssertEqual(context.wireframe.closeCount, 1)
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty, "A departed review cannot navigate to success")
+    }
+
+    func testSolanaOwnershipBackRejectsLateUnknownOutcome() {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTapBackButton()
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        XCTAssertTrue(context.wireframe.presentedSheets.isEmpty, "Late output must remain durable without taking over a departed screen")
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
+    }
+
+    func testSolanaOwnershipRetainedRetryCannotActAfterBack() throws {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.last)
+        context.presenter.didTapBackButton()
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty, "Old sheet callbacks cannot authorize another output")
+    }
+
+    func testSolanaOwnershipRecoveryDismissalIsConsumedOnce() throws {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.last)
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        sheet.dismissCompletion?()
+        XCTAssertEqual(context.interactor.retriedHashes, [Self.solanaSignature])
+    }
+
+    func testSolanaOwnershipSupersededRecoveryCannotRetry() throws {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        let oldSheet = try XCTUnwrap(context.wireframe.presentedSheets.last)
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaRecoveryRecordUnreadable))
+        XCTAssertEqual(context.wireframe.presentedSheets.count, 2)
+        oldSheet.actions[0].handler?()
+        oldSheet.dismissCompletion?()
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty, "An unavailable current recovery supersedes an old retry action")
+    }
+
+    func testSolanaOwnershipSuccessfulReceiptIsConsumedOnce() {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertEqual(context.wireframe.completedHashes, [Self.solanaSignature])
+    }
+
+    func testSolanaOwnershipCurrentSuccessfulReceiptRemainsAvailable() {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertEqual(context.wireframe.completedHashes, [Self.solanaSignature])
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
+        XCTAssertTrue(context.wireframe.presentedSheets.isEmpty)
+    }
+
+    func testSolanaOwnershipCurrentRecoveryRetryAndCloseRemainDistinct() throws {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.last)
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        XCTAssertEqual(context.interactor.retriedHashes, [Self.solanaSignature])
+        let closed = makeSolanaConfirmPresenter()
+        closed.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        try XCTUnwrap(closed.wireframe.presentedSheets.last).dismissCompletion?()
+        XCTAssertTrue(closed.interactor.retriedHashes.isEmpty)
+    }
+
     // MARK: - Builders
 
     private struct PresenterContext {
@@ -1195,13 +1272,16 @@ private final class WalletSendConfirmWireframeSpy: WalletSendConfirmWireframePro
         extrinsicFailedCount += 1
     }
 
-    func close(view _: ControllerBackedProtocol?) {}
+    private(set) var closeCount = 0
+    private(set) var completedHashes: [String] = []
+
+    func close(view _: ControllerBackedProtocol?) { closeCount += 1 }
 
     func finish(view _: ControllerBackedProtocol?) {
         finishCount += 1
     }
 
-    func complete(on _: ControllerBackedProtocol?, title _: String, chainAsset _: ChainAsset) {}
+    func complete(on _: ControllerBackedProtocol?, title: String, chainAsset _: ChainAsset) { completedHashes.append(title) }
 
     func presentSuccessNotification(
         _: String,
