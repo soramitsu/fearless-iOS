@@ -1,5 +1,14 @@
 # I1 review continuation — 2026-10-12
 
+## Solana upstream form authority — independently accepted, 2026-10-18
+
+Source `3f731ac00` (production `021679ff9`) binds each form to its original selected-wallet lease and each Continue operation to a single-use receipt. Input/context changes, navigation, background and unowned presentation revoke retained callbacks. The exact owned warning remains usable; a fresh visible action can resume after return. The original lease reaches confirmation without recapture. Existing typography/switch declarations are moved unchanged and shared sheet dismissal ordering is preserved.
+
+Final qualification passes 1,060 cases without skips: 350 on each iOS 27/26.5/18.1 plus ten private-validator methods, all on one 950-file reader with 192 recovery captures. Independent review `a07570beab497483b9b9cfe653f1b775c2b5e016086ce5bd731306a5fe020255` rehashes 13 changed/4,677 source/77 dependency/11,336 evidence pins. The original79 and later93/99/105 test method bodies remain exact; six final additions qualify lease/factory/pipeline and untouched overlay return. Nineteen distinct failing methods across retained baseline stages include correction-stage availability regressions; the actual-button ordering hypothesis was withdrawn after source review and healthy button controls. Fixture/build failures remain retained.
+
+Scoped lint has 22 inherited findings (three errors), no introduced findings. Per-owned-simulator desktop-pasteboard isolation/restoration and supported eight-tick local validator genesis are explicit. Earlier amount-warning callbacks, inactive/scene events, registry/destination/amount and independent-consumer authority, full physical/native/design, historical migration and release gates remain open. Three sampled recovery captures retain normal Close clipping/scroll placement and largest-text wrapping limits. Candidate SHA `6c0dff40b0d942ca12f7dd44798e5e7b1735c3266439fb77eb6277f0b840991e`. This is a bounded checkpoint, not production-readiness or publication approval.
+
+
 The contained I1 review fixes are implemented through `96ec39cdd`; the IK-4
 continuation implements the remaining recovery exits. The 16 reported findings
 include duplicates and now have implementation dispositions below. This is not
