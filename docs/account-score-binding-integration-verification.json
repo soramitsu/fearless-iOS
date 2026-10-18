@@ -1,0 +1,27 @@
+{
+  "status": "Integrated independently accepted AccountScore response ownership with exact whole non-document equality; release gates remain open.",
+  "qualifiedSourceCommit": "8f2270f27b7e93010bd301e2bb8075265e315205",
+  "sourceDocumentationCommit": "54307f7a15a738532851e5805af8194b3c494e38",
+  "integrationCommit": "6042fb5600236c205672d27febc2128b7c072fb3",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-account-score-binding-ownership-candidate-v1.json",
+    "sha256": "a81de6e34301553697207475ce4326d6ea043354662cef4ee59e9dc5d89a2407"
+  },
+  "independentReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-account-score-binding-ownership-independent-final-review-v1.json",
+    "sha256": "e1f4d55b998727092d370a717a736403d3dd88a5d4819fd4363a2ff9dfa835dd"
+  },
+  "integrationPatch": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-account-score-binding-integration-v1.patch",
+    "sha256": "fdf322436615e21e685eb84195101a2a8a408d13033b980cf4abb9515f97923e"
+  },
+  "changedNonDocumentFiles": 3,
+  "wholeNonDocumentFilesExact": 4521,
+  "wholeNonDocumentGitDiffEmpty": true,
+  "dependencyPinsExact": 77,
+  "evidencePinsExact": 10437,
+  "qualificationExecutions": 578,
+  "cleanupOnlyExecutions": 1,
+  "newBuildClaim": false,
+  "verifiedAt": 1792339909.480588
+}
