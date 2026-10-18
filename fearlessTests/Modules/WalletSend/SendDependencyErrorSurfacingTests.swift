@@ -3507,7 +3507,11 @@ extension SendDependencyErrorSurfacingTests {
         defer { closeNativeAmountInput(native) }
         replaceNativeAmountInput(native, with: "0.03")
         native.navigation.pushViewController(UIViewController(), animated: false)
+        native.window.layoutIfNeeded()
+        XCTAssertNil(native.controller.view.window)
         native.navigation.popViewController(animated: false)
+        native.window.layoutIfNeeded()
+        XCTAssertNotNil(native.controller.view.window)
         let estimates = native.context.interactor.estimatedAmounts
         try await Task.sleep(nanoseconds: 900_000_000)
         XCTAssertEqual(native.context.interactor.estimatedAmounts, estimates)
