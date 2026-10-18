@@ -1,0 +1,17 @@
+{
+  "status": "Integrated bounded Solana amount-warning/form inactivity checkpoint with exact whole non-document equality; broader gates open.",
+  "integrationCommit": "6cefafc64d2b1e0fa648e3a3f0631f38c8cee3e3",
+  "qualifiedSourceCommit": "6748043fdfdfb40651980733bb30b89f7207943c",
+  "sourceDocumentationCommit": "07a05f0ad9eafe7377ea048f6c8c2b31095e698e",
+  "changedNonDocumentFiles": 7,
+  "wholeNonDocumentFilesVerified": 4521,
+  "wholeNonDocumentGitDiffEmpty": true,
+  "evidencePinsVerified": 6424,
+  "readOnlyDependenciesVerified": 77,
+  "candidateSha256": "4a36a8a8b58ef7512a3f9ac43a57aa2bb7706fcc0c4a333b7a73d7497c58b444",
+  "independentReviewSha256": "d97134fefe879427a438e96ecdff2d73108e3a53b08961b03e56ef7ec356214d",
+  "integrationPatchSha256": "a4a2c0ef942b46f008174aa26b52e52b5397da3fefbe133ca4ac01c16b44b7f4",
+  "qualificationExecutions": 1123,
+  "newBuildClaim": false,
+  "verifiedAt": 1792328822.5116868
+}
