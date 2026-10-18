@@ -145,8 +145,12 @@ final class SendPresenter {
         }
     }
 
+    private var amountInputRevision = UUID()
     private var inputResult: AmountInputResult? {
-        didSet { formScope.invalidate() }
+        didSet {
+            amountInputRevision = UUID()
+            formScope.invalidate()
+        }
     }
 
     private var scamInfo: ScamInfo? {
@@ -345,8 +349,10 @@ final class SendPresenter {
 
         let inputViewModel = balanceViewModelFactory?.createBalanceInputViewModel(inputAmount)
             .value(for: selectedLocale)
+        let revision = amountInputRevision
 
         DispatchQueue.main.async {
+            guard self.amountInputRevision == revision else { return }
             self.view?.didReceive(amountInputViewModel: inputViewModel)
             let isVisible = chainAsset.chain.externalApi?.history != nil
             self.view?.setHistoryButton(isVisible: isVisible)
@@ -1159,6 +1165,11 @@ extension SendPresenter: SendViewOutput {
         provideInputViewModel()
         guard let chainAsset = selectedChainAsset else { return }
         refreshFee(for: chainAsset, address: recipientAddress)
+    }
+
+    func didEditAmount(_ newValue: Decimal) {
+        // The visible draft owns Continue immediately; validation and fee work may be debounced.
+        inputResult = .absolute(newValue)
     }
 
     func updateAmount(_ newValue: Decimal) {
