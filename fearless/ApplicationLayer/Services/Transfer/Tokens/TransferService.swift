@@ -1422,7 +1422,9 @@ final class SolanaTransferService: TransferServiceProtocol {
         return try Self.signature(from: outcome)
     }
 
-    private func requireNoTransferInFlight(scope: SolanaPendingBroadcastScope, attempt: SolanaSubmissionRegistry.Attempt) async throws {
+    private func requireNoTransferInFlight(
+        scope: SolanaPendingBroadcastScope, attempt: SolanaSubmissionRegistry.Attempt
+    ) async throws {
         if let signature = broadcaster.unavailableSignature(for: scope) {
             throw TransferServiceError.solanaRecoveryUnavailable(signature: signature)
         }
@@ -1432,7 +1434,9 @@ final class SolanaTransferService: TransferServiceProtocol {
     private func requireClear(_ state: SolanaPriorTransferState) throws {
         switch state {
         case .inProgress:
-            throw TransferServiceError.transferFailed(reason: "Another Solana transfer from this wallet is still being sent")
+            throw TransferServiceError.transferFailed(
+                reason: "Another Solana transfer from this wallet is still being sent"
+            )
         case .clear:
             return
         case .unreadableRecord:

@@ -3,8 +3,9 @@ import Foundation
 /// A signed Solana transaction the wallet handed to the cluster. While it exists the wallet
 /// signs nothing new for this wallet and network: a retry after a lost reply would otherwise
 /// sign a second transaction with a fresh blockhash, and both could land. A Solana transaction
-/// can only land until its blockhash expires (`lastValidBlockHeight`), but an unreadable or
-/// unbound record cannot establish that outcome. It holds the signed transaction (public
+/// using a recent blockhash needs independent expiry evidence from that signed hash and
+/// fresh finalized observations; the stored height alone cannot establish that outcome.
+/// An unreadable or unbound record cannot establish it either. It holds the signed transaction (public
 /// once broadcast) and never key material.
 struct SolanaPendingBroadcast: Codable, Equatable {
     let walletId: String
@@ -86,8 +87,12 @@ protocol SolanaPendingBroadcastStoring: AnyObject {
     func pending(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast?
     func save(_ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope) throws
     func snapshot(for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot?
-    func admit(_ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot
-    func markReported(_ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope) throws -> Bool
+    func admit(
+        _ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope
+    ) throws -> SolanaPendingBroadcastSnapshot
+    func markReported(
+        _ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope
+    ) throws -> Bool
     func clear(_ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope) -> Bool
     /// Synchronous convenience only. Asynchronous owners must clear their exact snapshot.
     func clear(signature: String, for scope: SolanaPendingBroadcastScope)
@@ -100,7 +105,9 @@ extension SolanaPendingBroadcastStoring {
         return nil
     }
 
-    func admit(_: SolanaPendingBroadcast, for _: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot {
+    func admit(
+        _: SolanaPendingBroadcast, for _: SolanaPendingBroadcastScope
+    ) throws -> SolanaPendingBroadcastSnapshot {
         throw SolanaPendingBroadcastStoreError.notPersisted
     }
 
@@ -149,8 +156,7 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
     }
 
     private func readStateLocked(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcastReadState {
-        do { return try snapshotLocked(for: scope).map { .pending($0.record) } ?? .absent }
-        catch { return .unreadable }
+        do { return try snapshotLocked(for: scope).map { .pending($0.record) } ?? .absent } catch { return .unreadable }
     }
 
     func snapshot(for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot? {
@@ -180,7 +186,9 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
         _ = try admit(record, for: scope)
     }
 
-    func admit(_ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot {
+    func admit(
+        _ record: SolanaPendingBroadcast, for scope: SolanaPendingBroadcastScope
+    ) throws -> SolanaPendingBroadcastSnapshot {
         let data = try Self.encoder.encode(record)
         _ = try record.validatedTransaction(for: scope)
         Self.lock.lock()
@@ -192,7 +200,9 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
         return SolanaPendingBroadcastSnapshot(record: record, bytes: data)
     }
 
-    func markReported(_ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope) throws -> Bool {
+    func markReported(
+        _ expected: SolanaPendingBroadcastSnapshot, for scope: SolanaPendingBroadcastScope
+    ) throws -> Bool {
         Self.lock.lock()
         defer { Self.lock.unlock() }
         guard matchesLocked(expected, scope: scope) else { return false }
@@ -202,7 +212,9 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
         object["reportedAsSent"] = true
         let data = try JSONSerialization.data(withJSONObject: object, options: .sortedKeys)
         userDefaults.set(data, forKey: Self.key(for: scope))
-        guard userDefaults.data(forKey: Self.key(for: scope)) == data else { throw SolanaPendingBroadcastStoreError.notPersisted }
+        guard userDefaults.data(forKey: Self.key(for: scope)) == data else {
+            throw SolanaPendingBroadcastStoreError.notPersisted
+        }
         return true
     }
 

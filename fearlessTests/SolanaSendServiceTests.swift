@@ -2540,3 +2540,70 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope)), bytes)
     }
 }
+
+extension SolanaSendServiceTests {
+    func testAdmissionFailedRemovalReadbackRetainsAuthority() throws {
+        let f = try admissionFixture()
+        let suite = "solana-remove-readback-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(AdmissionFailingDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = SolanaPendingBroadcastStore(userDefaults: defaults, logger: nil)
+        let record = try semanticPublicRecord(scope: f.scope, amount: 1)
+        let snapshot = try store.admit(record, for: f.scope)
+        defaults.allowRemoval = false
+        XCTAssertFalse(store.clear(snapshot, for: f.scope))
+        XCTAssertEqual(store.readState(for: f.scope), .pending(record))
+    }
+
+    func testAdmissionFailedInsertReadbackCannotReachOutput() async throws {
+        let f = try admissionFixture()
+        let suite = "solana-insert-readback-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(AdmissionFailingDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.allowWrites = false
+        let store = SolanaPendingBroadcastStore(userDefaults: defaults, logger: nil)
+        let broadcaster = SolanaTransactionBroadcaster(rpcClient: f.client, expectedPayer: Self.sender,
+            store: store, policy: .init(timeout: 0, pollInterval: 0))
+        do {
+            _ = try await broadcaster.broadcast(admissionSigned(amount: 1), lastValidBlockHeight: 99,
+                scope: f.scope, options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+            XCTFail("Unacknowledged retention cannot authorize output")
+        } catch { XCTAssertEqual(error as? SolanaPendingBroadcastStoreError, .notPersisted) }
+        XCTAssertEqual(f.transport.sent, [])
+        XCTAssertEqual(store.readState(for: f.scope), .absent)
+    }
+
+    func testAdmissionLegacyStoreCannotClaimAtomicSnapshotSupport() throws {
+        let f = try admissionFixture()
+        let record = try semanticPublicRecord(scope: f.scope, amount: 1)
+        let snapshot = try f.store.admit(record, for: f.scope)
+        let legacy = AdmissionUnsupportedStore()
+        XCTAssertNil(try legacy.snapshot(for: f.scope))
+        XCTAssertThrowsError(try legacy.admit(record, for: f.scope))
+        XCTAssertFalse(try legacy.markReported(snapshot, for: f.scope))
+        XCTAssertFalse(legacy.clear(snapshot, for: f.scope))
+        legacy.record = record
+        XCTAssertThrowsError(try legacy.snapshot(for: f.scope))
+        XCTAssertEqual(legacy.pending(for: f.scope), record)
+    }
+
+    private final class AdmissionFailingDefaults: UserDefaults {
+        var allowWrites = true
+        var allowRemoval = true
+        override func set(_ value: Any?, forKey defaultName: String) {
+            if allowWrites { super.set(value, forKey: defaultName) }
+        }
+        override func removeObject(forKey defaultName: String) {
+            if allowRemoval { super.removeObject(forKey: defaultName) }
+        }
+    }
+
+    private final class AdmissionUnsupportedStore: SolanaPendingBroadcastStoring {
+        var record: SolanaPendingBroadcast?
+        func pending(for _: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast? { record }
+        func save(_: SolanaPendingBroadcast, for _: SolanaPendingBroadcastScope) throws {
+            throw SolanaPendingBroadcastStoreError.notPersisted
+        }
+        func clear(signature _: String, for _: SolanaPendingBroadcastScope) {}
+    }
+}
