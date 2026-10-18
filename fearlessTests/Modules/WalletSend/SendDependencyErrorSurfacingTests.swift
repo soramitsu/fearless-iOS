@@ -1100,6 +1100,12 @@ private final class SendRouterSpy: SendRouterInput {
         presentedSheets.append(viewModel)
     }
 
+    func present(message: String?, title: String, closeAction: String?,
+                 from _: ControllerBackedProtocol?, actions: [SheetAlertPresentableAction]) {
+        presentedSheets.append(SheetAlertPresentableViewModel(
+            title: title, message: message, actions: actions, isInfo: false, closeAction: closeAction))
+    }
+
     func presentReceive(
         leavingSendFlowFrom _: ControllerBackedProtocol?,
         chainAsset: ChainAsset,
