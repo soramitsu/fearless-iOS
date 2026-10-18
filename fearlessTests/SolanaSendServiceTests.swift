@@ -3341,3 +3341,68 @@ extension SolanaSendServiceTests {
         try JSONSerialization.data(withJSONObject: marker, options: .sortedKeys).write(to: config.marker, options: .atomic)
     }
 }
+
+
+// Actual factory acquisition failure followed by restored local storage. The baseline
+// keeps the production one-shot Result capture unchanged; only its factory is injectable.
+extension SolanaSendServiceTests {
+    func testDurabilityTransientJournalInitializationCanRecoverSameStore() async throws {
+        let f = try durabilityFixture(cacheOnly: true)
+        var unavailable = true
+        let store = SolanaPendingBroadcastStore(userDefaults: f.defaults, logger: nil, journalFactory: {
+            try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory,
+                parentSync: { fd in unavailable ? -1 : Darwin.fsync(fd) })
+        })
+        XCTAssertEqual(store.readState(for: f.scope), .unreadable)
+        let broadcaster = try durabilityBroadcaster(f, store: store)
+        _ = try? await broadcaster.broadcast(admissionSigned(amount: 1), lastValidBlockHeight: 99,
+            scope: f.scope, options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(f.transport.sent, [])
+        unavailable = false
+        XCTAssertEqual(store.readState(for: f.scope), .absent, "Restored storage must be usable without restarting the wallet")
+        let record = try semanticPublicRecord(scope: f.scope)
+        _ = try store.admit(record, for: f.scope)
+        XCTAssertEqual(store.readState(for: f.scope), .pending(record))
+    }
+
+    func testDurabilityTransientInitializationRecoversOriginalJournalWithoutPreferenceCache() throws {
+        let f = try durabilityFixture(cacheOnly: true)
+        let record = try semanticPublicRecord(scope: f.scope)
+        _ = try f.store.admit(record, for: f.scope)
+        let file = try durabilityJournalFile(f)
+        let original = try Data(contentsOf: file)
+        var unavailable = true
+        let store = SolanaPendingBroadcastStore(userDefaults: try XCTUnwrap(UserDefaults(suiteName: f.suite)),
+            logger: nil, journalFactory: {
+                try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory,
+                    parentSync: { fd in unavailable ? -1 : Darwin.fsync(fd) })
+            })
+        XCTAssertEqual(store.readState(for: f.scope), .unreadable)
+        unavailable = false
+        XCTAssertEqual(store.readState(for: f.scope), .pending(record))
+        XCTAssertThrowsError(try store.admit(semanticPublicRecord(scope: f.scope, amount: 2), for: f.scope))
+        XCTAssertEqual(try Data(contentsOf: file), original)
+    }
+
+    func testDurabilityFactoryRecoveryCannotAdoptCorruptHistory() async throws {
+        let f = try durabilityFixture(cacheOnly: true)
+        _ = try f.store.admit(semanticPublicRecord(scope: f.scope), for: f.scope)
+        let file = try durabilityJournalFile(f)
+        var corrupt = try Data(contentsOf: file); corrupt.append(Data("incomplete".utf8))
+        try corrupt.write(to: file)
+        var unavailable = true
+        let store = SolanaPendingBroadcastStore(userDefaults: try XCTUnwrap(UserDefaults(suiteName: f.suite)),
+            logger: nil, journalFactory: {
+                try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory,
+                    parentSync: { fd in unavailable ? -1 : Darwin.fsync(fd) })
+            })
+        XCTAssertEqual(store.readState(for: f.scope), .unreadable)
+        unavailable = false
+        XCTAssertEqual(store.readState(for: f.scope), .unreadable)
+        let broadcaster = try durabilityBroadcaster(f, store: store)
+        _ = try? await broadcaster.broadcast(admissionSigned(amount: 2), lastValidBlockHeight: 99,
+            scope: f.scope, options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(f.transport.sent, [])
+        XCTAssertEqual(try Data(contentsOf: file), corrupt)
+    }
+}

@@ -139,7 +139,7 @@ enum SolanaPendingBroadcastStoreError: Error, Equatable {
 final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
     static let shared = SolanaPendingBroadcastStore(
         userDefaults: .standard, logger: Logger.shared,
-        journalResult: Result { try SolanaPendingBroadcastJournal.applicationSupport() }
+        journalFactory: { try SolanaPendingBroadcastJournal.applicationSupport() }
     )
 
     private static let keyPrefix = "solana.pending_broadcast"
@@ -158,14 +158,14 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
         self.journal = .success(journal)
     }
 
-    private init(
+    init(
         userDefaults: UserDefaults,
         logger: LoggerProtocol?,
-        journalResult: Result<SolanaPendingBroadcastJournal, Error>
+        journalFactory: () throws -> SolanaPendingBroadcastJournal
     ) {
         self.userDefaults = userDefaults
         self.logger = logger
-        journal = journalResult
+        journal = Result { try journalFactory() }
     }
 
     func pending(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcast? {
