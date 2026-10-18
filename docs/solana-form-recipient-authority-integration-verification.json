@@ -1,0 +1,27 @@
+{
+  "status": "Integrated independently accepted recipient Continue-state correction with exact whole non-document equality; other release gates remain open.",
+  "qualifiedSourceCommit": "2b7dbbbf59be3d106eac516b057be3c8c54051ba",
+  "sourceDocumentationCommit": "85d58c823d8b1edeec80f3f914b8b1ae7aa2ea46",
+  "integrationCommit": "4b3ba8d3a91979e27c3da591bec32e8ab8da06ef",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-candidate-v1.json",
+    "sha256": "8f31a10cc8f235c5e8cf8d99b63dedf7f8bb3355f4588e3c0b3cfee91021f6dd"
+  },
+  "independentReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-independent-final-review-v1.json",
+    "sha256": "e823d4731f28dacefb81feb37c765f7999c9a8875cf5f87559e66bc43c77a1ae"
+  },
+  "integrationPatch": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-recipient-authority-integration-v1.patch",
+    "sha256": "49721caded69b3d60a6d9f2948de2ece6b41e59a3aa75e631a5a3a659e53bc8d"
+  },
+  "changedNonDocumentFiles": 2,
+  "wholeNonDocumentFilesExact": 4521,
+  "wholeNonDocumentGitDiffEmpty": true,
+  "dependencyPinsExact": 77,
+  "evidencePinsExact": 12842,
+  "qualificationExecutions": 484,
+  "capturedPNGs": 814,
+  "newBuildClaim": false,
+  "verifiedAt": 1792334616.899471
+}
