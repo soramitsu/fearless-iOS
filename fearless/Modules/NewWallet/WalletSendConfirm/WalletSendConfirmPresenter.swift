@@ -347,7 +347,8 @@ final class WalletSendConfirmPresenter {
             let admittedGeneration = strongSelf.solanaReviewGeneration
             strongSelf.view?.didStartLoading()
             guard !strongSelf.isSolanaTransfer ||
-                (strongSelf.solanaReviewActive && strongSelf.solanaReviewGeneration == admittedGeneration) else { return }
+                (strongSelf.solanaReviewActive &&
+                    strongSelf.solanaReviewGeneration == admittedGeneration) else { return }
             strongSelf.interactor.submitExtrinsic()
         }
     }
