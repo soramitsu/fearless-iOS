@@ -1,5 +1,17 @@
 # I1 review continuation — 2026-10-12
 
+## Send warning recipient/context ownership — independently accepted, 2026-10-19
+
+Qualified source `ce1994196d88ea50e132f0f2f61cd57c406b5389` clears pending and displayed scam-warning state when the recipient or selected chain changes. Interactor request identity rejects retired lookup results and obsolete work before lower fetch starts; presenter delivery identity prevents an already-queued warning from repainting after Clear/change. The underlying service work is not cancelled by this bounded fix.
+
+The unchanged original baseline has one healthy pass and two genuine visibility failures on each iOS27/18.1 across one ownership boundary. All634 final executions pass without skips:209 restyled and108 legacy perruntime. All prior199/98 outcomes and155 previous method bodies remain exact, including the original three baseline methods. Seven additional controls exercise visible Clear, queued delivery, recipient round trips, chain replacement with visible or held warnings, current nil refresh and invalidation before task start. Preliminary20 focused executions and2 cleanup-only executions are excluded from634.
+
+Candidate `9b38a95040d4f7285da68c133cc5f737388de05ea7277d0669fd0248b8083a57` and independent final review `7fb56892fd1afd00b3633706128604b3552a6add317938f7464f5eb4c3837bdf` bind4692 source files,77 dependencies,11149 evidence pins, two950-file readers and1306 final regression PNGs. Warning tests exercise actual Send presenter/interactor/factory/controller, real Clear target and rendered warning visibility/labels with controlled lower lookups. The queued-delivery control explicitly inspects the intermediate callback order. No physical tap, live-provider, hosted warning geometry or full confirmation/signing claim.
+
+Initial whole-file test formatting was rejected before build; the accepted prefix is exact. Initial two new lint identities were removed from appended code; final strict lint retains190 inherited identities and is not clean. Changed production and appended controls pass pinned SwiftFormat. First broad preflight stopped before tests because owned clipboards were empty; the bounded wrapper now preserves empty or exact public fixture state and restores each desktop bridge. Any native cleanup uses unchanged same-reader tests and remains separately counted. No permission policy changes.
+
+Provider privacy/eligibility/address matching, full native journeys, other visual/design work, historical upgrades, physical/biometric, signed/store and release gates remain open. See `docs/send-scam-warning-ownership-validation.json`.
+
 ## Send-all native row geometry — independently accepted, 2026-10-19
 
 Qualified source `e693e5e544f6fc7c6bedeb3f36790870261ef163` fixes the legacy Send-all row's outward label padding and compressed, partly offscreen native switch. The row now reserves intrinsic switch width, accounts for native alignment insets, uses inward label padding and has a minimum height. The existing restyled constraints and callbacks remain covered.
