@@ -80,6 +80,7 @@ class SendDataValidatingFactory: NSObject {
         locale: Locale,
         canProceedIfViolated: Bool = true,
         sendAllEnabled: Bool = false,
+        warningPresentable: BaseErrorPresentable? = nil,
         proceedAction: @escaping () -> Void,
         setMaxAction: @escaping () -> Void,
         cancelAction: @escaping () -> Void
@@ -89,17 +90,18 @@ class SendDataValidatingFactory: NSObject {
                 return
             }
 
+            guard let presentable = warningPresentable ?? self?.basePresentable else { return }
             let symbol = chainAsset.chain.utilityAssets().first?.symbolUppercased ?? chainAsset.asset.symbolUppercased
             let existentianDepositValue = "\(minimumBalance) \(symbol)"
 
             if !canProceedIfViolated {
-                self?.basePresentable.presentExistentialDepositError(
+                presentable.presentExistentialDepositError(
                     existentianDepositValue: existentianDepositValue,
                     from: view,
                     locale: locale
                 )
             }
-            self?.basePresentable.presentExistentialDepositWarning(
+            presentable.presentExistentialDepositWarning(
                 existentianDepositValue: existentianDepositValue,
                 from: view,
                 proceedHandler: proceedAction,

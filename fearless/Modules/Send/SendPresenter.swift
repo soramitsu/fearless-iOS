@@ -643,8 +643,28 @@ final class SendPresenter {
     private func formAction(_ receipt: UUID?, action: @escaping (SendPresenter) -> Void) -> () -> Void {
         { [weak self] in
             guard let self else { return }
-            guard isCurrentFormReceipt(receipt) else { return }
+            guard consumeFormReceipt(receipt) else { return }
             action(self)
+        }
+    }
+
+    private func warningPresenter(for receipt: UUID?) -> BaseErrorPresentable? {
+        guard let receipt else { return nil }
+        return SolanaSendFormWarningPresenter { [weak self] model, view in
+            guard let self, self.isCurrentFormReceipt(receipt) else { return }
+            let owned = SheetAlertPresentableViewModel(
+                title: model.title, titleStyle: model.titleStyle, message: model.message,
+                messageStyle: model.messageStyle, actions: model.actions, isInfo: model.isInfo,
+                closeAction: model.closeAction,
+                dismissCompletion: { [weak self] in
+                    self?.formScope.endPresentation(model.presentationID)
+                    model.dismissCompletion?()
+                },
+                icon: model.icon, actionAxis: model.actionAxis, scrollableContent: model.scrollableContent,
+                presentationID: model.presentationID
+            )
+            self.formScope.bindPresentation(model.presentationID, to: receipt)
+            self.router.presentFormWarning(viewModel: owned, from: view)
         }
     }
 
@@ -682,7 +702,18 @@ final class SendPresenter {
         validationCase: ValidationCase,
         formReceipt: UUID? = nil
     ) {
+        var formReceipt = formReceipt
+        if case .validateAmount = validationCase,
+           UniversalWalletRegistry.solanaNetwork(for: chainAsset.chain.chainId) != nil {
+            if let visibility = view as? SolanaSendFormViewState {
+                guard visibility.allowsSendFormContinuation else { formScope.suspend(); return }
+                formScope.resume()
+            }
+            guard let receipt = formScope.begin(awaitingAddress: false) else { return }
+            formReceipt = receipt
+        }
         guard isCurrentFormReceipt(formReceipt) else { return }
+        let warningPresentable = warningPresenter(for: formReceipt)
         let sendAmountDecimal = inputResult?.absoluteValue(from: balanceMinusFeeAndTip)
         let spendingValue = (sendAmountDecimal ?? 0) + (fee ?? 0) + (tip ?? 0)
 
@@ -718,24 +749,21 @@ final class SendPresenter {
                 chainAsset: chainAsset,
                 locale: selectedLocale,
                 sendAllEnabled: sendAllEnabled,
-                proceedAction: { [weak self] in
-                    guard let self else {
-                        return
-                    }
-
-                    self.sendAllEnabled = true
-                    self.view?.switchEnableSendAllState(enabled: self.sendAllEnabled)
+                warningPresentable: warningPresentable,
+                proceedAction: formAction(formReceipt) { presenter in
+                    presenter.sendAllEnabled = true
                     handler()
+                    presenter.view?.switchEnableSendAllState(enabled: true)
                 },
-                setMaxAction: { [weak self] in
-                    self?.sendAllEnabled = true
-                    self?.view?.switchEnableSendAllState(enabled: true)
-                    self?.selectAmountPercentage(1, validate: false)
+                setMaxAction: formAction(formReceipt) { presenter in
+                    presenter.sendAllEnabled = true
+                    presenter.selectAmountPercentage(1, validate: false)
+                    presenter.view?.switchEnableSendAllState(enabled: true)
                 },
-                cancelAction: { [weak self] in
-                    self?.sendAllEnabled = false
-                    self?.view?.switchEnableSendAllState(enabled: false)
-                    self?.selectAmountPercentage(0, validate: false)
+                cancelAction: formAction(formReceipt) { presenter in
+                    presenter.sendAllEnabled = false
+                    presenter.selectAmountPercentage(0, validate: false)
+                    presenter.view?.switchEnableSendAllState(enabled: false)
                 }
             ) : nil]
         case .validateAll:
@@ -759,6 +787,7 @@ final class SendPresenter {
                     chainAsset: chainAsset,
                     locale: selectedLocale,
                     sendAllEnabled: sendAllEnabled,
+                    warningPresentable: warningPresentable,
                     proceedAction: formAction(formReceipt) { presenter in
                         presenter.sendAllEnabled = true
                         presenter.view?.switchEnableSendAllState(enabled: true)
@@ -779,6 +808,7 @@ final class SendPresenter {
         DataValidationRunner(validators: validators.compactMap { $0 }).runValidation { [weak self] in
             switch validationCase {
             case let .validateAmount(handler):
+                guard self?.consumeFormReceipt(formReceipt) == true else { return }
                 handler()
             case .validateAll:
                 guard

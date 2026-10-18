@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		FAF04A710000000000000006 /* SendViewLayout+Typography.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAF04A710000000000000005 /* SendViewLayout+Typography.swift */; };
+		FAF04A710000000000000006 /* SolanaSendFormWarningPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAF04A710000000000000005 /* SolanaSendFormWarningPresenter.swift */; };
 		FAF04A710000000000000004 /* SolanaSendFormLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAF04A710000000000000003 /* SolanaSendFormLifecycle.swift */; };
 		FAF04A710000000000000002 /* SolanaSendFormScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAF04A710000000000000001 /* SolanaSendFormScope.swift */; };
 		FA51EC710000000000000004 /* SelectedWalletSettingsState.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA51EC710000000000000003 /* SelectedWalletSettingsState.swift */; };
@@ -3391,6 +3392,7 @@
 
 /* Begin PBXFileReference section */
 		FAF04A710000000000000005 /* SendViewLayout+Typography.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SendViewLayout+Typography.swift"; sourceTree = "<group>"; };
+		FAF04A710000000000000005 /* SolanaSendFormWarningPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaSendFormWarningPresenter.swift; sourceTree = "<group>"; };
 		FAF04A710000000000000003 /* SolanaSendFormLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SolanaSendFormLifecycle.swift"; sourceTree = "<group>"; };
 		FAF04A710000000000000001 /* SolanaSendFormScope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaSendFormScope.swift; sourceTree = "<group>"; };
 		FA51EC710000000000000003 /* SelectedWalletSettingsState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectedWalletSettingsState.swift; sourceTree = "<group>"; };
@@ -15619,6 +15621,7 @@
 				FAC0BBBA291D0EAF00E6F106 /* SendPresenter.swift */,
 				FAC0BBBB291D0EAF00E6F106 /* SendProtocols.swift */,
 				FAF04A710000000000000005 /* SendViewLayout+Typography.swift */,
+				FAF04A710000000000000005 /* SolanaSendFormWarningPresenter.swift */,
 				FAF04A710000000000000003 /* SolanaSendFormLifecycle.swift */,
 				FAF04A710000000000000001 /* SolanaSendFormScope.swift */,
 				FAC0BBBC291D0EAF00E6F106 /* SendFlow.swift */,
@@ -17880,6 +17883,7 @@
 				84754C9C2513B26000854599 /* AccountPickerTableViewCell.swift in Sources */,
 				FAC0BBD5291D0EB000E6F106 /* SendProtocols.swift in Sources */,
 				FAF04A710000000000000006 /* SendViewLayout+Typography.swift in Sources */,
+				FAF04A710000000000000006 /* SolanaSendFormWarningPresenter.swift in Sources */,
 				FAF04A710000000000000004 /* SolanaSendFormLifecycle.swift in Sources */,
 				FAF04A710000000000000002 /* SolanaSendFormScope.swift in Sources */,
 				8472C5B1265CF9C500E2481B /* StakingRewardDestConfirmViewFactory.swift in Sources */,

@@ -9,12 +9,25 @@ protocol SolanaSendFormViewState: AnyObject {
 final class SolanaSendFormLifecycle: NSObject {
     private weak var controller: UIViewController?
     private weak var scope: SolanaSendFormScopeManaging?
+    private weak var inactiveScene: UIScene?
     private var applicationIsActive = UIApplication.shared.applicationState == .active
 
     init(controller: UIViewController, scope: SolanaSendFormScopeManaging?) {
         self.controller = controller
         self.scope = scope
         super.init()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(didEnterBackground),
+            name: UIApplication.willResignActiveNotification,
+            object: nil
+        )
+        for name in [UIScene.willDeactivateNotification, UIScene.didEnterBackgroundNotification, UIScene.didDisconnectNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(sceneBecameInactive(_:)), name: name, object: nil)
+        }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(sceneBecameActive(_:)), name: UIScene.didActivateNotification, object: nil
+        )
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(didEnterBackground),
@@ -36,6 +49,8 @@ final class SolanaSendFormLifecycle: NSObject {
     var isAvailable: Bool {
         guard applicationIsActive, let controller, controller.viewIfLoaded?.window != nil,
               !controller.isBeingDismissed, !controller.isMovingFromParent else { return false }
+        guard let scene = controller.viewIfLoaded?.window?.windowScene,
+              scene !== inactiveScene, scene.activationState == .foregroundActive else { return false }
         let navigation = controller.navigationController
         guard navigation?.isBeingDismissed != true,
               navigation == nil || navigation?.topViewController === controller else { return false }
@@ -64,6 +79,20 @@ final class SolanaSendFormLifecycle: NSObject {
     private func owns(_ presented: UIViewController) -> Bool {
         guard let sheet = presented as? SheetAletViewController else { return false }
         return scope?.ownsSendFormPresentation(sheet.presentationID) == true
+    }
+
+    @objc private func sceneBecameInactive(_ notification: Notification) {
+        guard let scene = notification.object as? UIScene,
+              scene === controller?.viewIfLoaded?.window?.windowScene else { return }
+        inactiveScene = scene
+        scope?.suspendSendForm()
+    }
+
+    @objc private func sceneBecameActive(_ notification: Notification) {
+        guard let scene = notification.object as? UIScene,
+              scene === controller?.viewIfLoaded?.window?.windowScene else { return }
+        if inactiveScene === scene { inactiveScene = nil }
+        resumeIfAvailable()
     }
 
     @objc private func didEnterBackground() {
