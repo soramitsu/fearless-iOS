@@ -2433,11 +2433,13 @@ extension SolanaSendServiceTests {
         var signatures: [String: String] = [:]
         var beforeSend: ((String) async -> Void)?
         var beforeStatus: (() async -> Void)?
+        var beforeGenesis: (() async -> Void)?
         private(set) var sent: [String] = []
         func perform(_ request: URLRequest) async throws -> Data {
             let json = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
             let method = try XCTUnwrap(json["method"] as? String)
             if method == "getSignatureStatuses" { await beforeStatus?() }
+            if method == "getGenesisHash" { await beforeGenesis?() }
             guard method == "sendTransaction" else { return try await base.perform(request) }
             let wire = try XCTUnwrap((json["params"] as? [Any])?.first as? String)
             sent.append(wire)
@@ -2445,5 +2447,96 @@ extension SolanaSendServiceTests {
             return try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": XCTUnwrap(json["id"]),
                 "result": XCTUnwrap(signatures[wire])])
         }
+    }
+}
+
+extension SolanaSendServiceTests {
+    func testAdmissionSnapshotRejectsSameModelWithChangedUnknownBytes() throws {
+        let f = try admissionFixture()
+        let record = try semanticPublicRecord(scope: f.scope, amount: 1)
+        try f.store.save(record, for: f.scope)
+        let original = try XCTUnwrap(f.store.snapshot(for: f.scope))
+        let bytes = try semanticEncodedRecord(record, changes: ["futureOwner": "new-publication"])
+        f.defaults.set(bytes, forKey: SolanaPendingBroadcastStore.key(for: f.scope))
+        XCTAssertEqual(f.store.pending(for: f.scope), record)
+        XCTAssertFalse(f.store.clear(original, for: f.scope))
+        XCTAssertFalse(try f.store.markReported(original, for: f.scope))
+        XCTAssertEqual(f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope)), bytes)
+    }
+
+    func testAdmissionSnapshotAcknowledgementPreservesUnknownFields() throws {
+        let f = try admissionFixture()
+        let record = try semanticPublicRecord(scope: f.scope, amount: 1)
+        let bytes = try semanticEncodedRecord(record, changes: ["futureOwner": "preserved"])
+        f.defaults.set(bytes, forKey: SolanaPendingBroadcastStore.key(for: f.scope))
+        let snapshot = try XCTUnwrap(f.store.snapshot(for: f.scope))
+        XCTAssertTrue(try f.store.markReported(snapshot, for: f.scope))
+        let data = try XCTUnwrap(f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope)))
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(object["futureOwner"] as? String, "preserved")
+        XCTAssertEqual(object["reportedAsSent"] as? Bool, true)
+        XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, record.transactionBase64)
+    }
+
+    func testAdmissionLateSnapshotCannotResurrectRemovedPayment() throws {
+        let f = try admissionFixture()
+        let snapshot = try f.store.admit(semanticPublicRecord(scope: f.scope, amount: 1), for: f.scope)
+        XCTAssertTrue(f.store.clear(snapshot, for: f.scope))
+        XCTAssertFalse(try f.store.markReported(snapshot, for: f.scope))
+        XCTAssertFalse(f.store.clear(snapshot, for: f.scope))
+        XCTAssertEqual(f.store.readState(for: f.scope), .absent)
+    }
+
+    func testAdmissionRegistryTokenRejectsOverlappingAndStaleOwners() throws {
+        let registry = SolanaSubmissionRegistry()
+        let a = SolanaPendingBroadcastScope(walletId: "one", chainId: "solana")
+        let b = SolanaPendingBroadcastScope(walletId: "two", chainId: "solana")
+        let first = try XCTUnwrap(registry.begin(a))
+        XCTAssertNil(registry.begin(a))
+        let other = try XCTUnwrap(registry.begin(b))
+        XCTAssertFalse(registry.owns(first, scope: b))
+        registry.end(first)
+        let replacement = try XCTUnwrap(registry.begin(a))
+        registry.end(first)
+        XCTAssertTrue(registry.owns(replacement, scope: a))
+        XCTAssertNil(registry.begin(a))
+        registry.end(replacement); registry.end(other)
+        XCTAssertNotNil(registry.begin(a))
+    }
+
+    func testAdmissionHeldOutputBlocksDirectRetryAndRecovery() async throws {
+        let f = try admissionFixture()
+        let signed = try admissionSigned(amount: 1)
+        f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+        let entered = expectation(description: "output held")
+        let gate = AdmissionGate()
+        f.transport.beforeSend = { _ in entered.fulfill(); await gate.wait() }
+        let task = Task { try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99,
+            scope: f.scope, options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom) }
+        await fulfillment(of: [entered], timeout: 5)
+        let retry = await f.broadcaster.retry(signature: signed.signatureBase58, scope: f.scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertNil(retry)
+        let recovery = await f.broadcaster.priorTransferState(scope: f.scope, rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(recovery, .inProgress)
+        XCTAssertEqual(f.transport.sent, [signed.signedTransactionBase64])
+        await gate.open(); _ = await task.result
+        XCTAssertEqual(f.store.pending(for: f.scope)?.signature, signed.signatureBase58)
+    }
+
+    func testAdmissionServiceRechecksRetainedAuthorityAfterClusterAwait() async throws {
+        let f = try admissionFixture()
+        let entered = expectation(description: "cluster check held")
+        let gate = AdmissionGate()
+        f.transport.beforeGenesis = { entered.fulfill(); await gate.wait() }
+        let task = Task { try await f.service.submit(transfer: Self.nativeTransfer(chain: f.chain)) }
+        await fulfillment(of: [entered], timeout: 5)
+        let pending = try semanticPublicRecord(scope: f.scope, amount: 2)
+        try f.store.save(pending, for: f.scope)
+        let bytes = f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope))
+        await gate.open(); _ = await task.result
+        XCTAssertEqual(f.keys.reads, 0)
+        XCTAssertEqual(f.transport.sent, [])
+        XCTAssertEqual(f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope)), bytes)
     }
 }
