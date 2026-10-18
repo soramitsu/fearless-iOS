@@ -605,6 +605,64 @@ final class SendPresentationTests: XCTestCase {
         capture(f.controller, name: "send-full-amount-replacement-zero-AX5")
     }
 
+    func testFullAmountReadoutYieldsToNativeEditorAndKeepsEmptyPlaceholderSeparate() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        let f = try sendFixture(language: "en", category: .accessibilityExtraExtraExtraLarge)
+        defer { close(f.window) }
+        let amount = f.controller.rootView.amountView
+        let field = amount.textField
+        await reveal(amount, scroll: f.controller.rootView.contentView.scrollView, window: f.window)
+        assertFullAmountVisible(amount, expected: "1234.5678")
+        let font = field.font
+        XCTAssertTrue(field.becomeFirstResponder())
+        await settle(f.window)
+        XCTAssertGreaterThan(field.textColor?.cgColor.alpha ?? 0, 0)
+        XCTAssertTrue(field.isAccessibilityElement)
+        XCTAssertFalse(descendants(amount).compactMap { $0 as? UILabel }.contains {
+            !$0.isDescendant(of: field) && isEffectivelyVisible($0) && $0.text == "1234.5678"
+        })
+        XCTAssertFalse(f.controller.textField(field, shouldChangeCharactersIn: NSRange(location: 0, length: 1), replacementString: "9"))
+        XCTAssertEqual(field.text, "9234.5678")
+        XCTAssertEqual(f.input.displayAmount, "9234.5678")
+        XCTAssertTrue(field.isFirstResponder)
+        XCTAssertTrue(field.delegate === f.controller)
+        XCTAssertEqual(field.font, font)
+        capture(f.controller, name: "send-full-amount-visible-native-editor-AX5")
+        field.resignFirstResponder()
+        await reveal(amount, scroll: f.controller.rootView.contentView.scrollView, window: f.window)
+        assertFullAmountVisible(amount, expected: "9234.5678")
+        let visibleReadout = try XCTUnwrap(descendants(amount).compactMap { $0 as? UILabel }.first {
+            !$0.isDescendant(of: field) && isEffectivelyVisible($0) && $0.text == "9234.5678"
+        })
+        XCTAssertFalse(visibleReadout.isAccessibilityElement)
+        XCTAssertFalse(visibleReadout.isUserInteractionEnabled)
+        amount.inputFieldText = ""
+        await reveal(amount, scroll: f.controller.rootView.contentView.scrollView, window: f.window)
+        XCTAssertEqual(field.text, "", "A visible zero placeholder must not change the input value")
+        XCTAssertEqual(visibleReadout.text, "0")
+        XCTAssertTrue(isEffectivelyVisible(visibleReadout))
+        XCTAssertEqual(field.font, font)
+        capture(f.controller, name: "send-full-amount-empty-placeholder-AX5")
+    }
+
+    func testUnconfiguredLegacyAndSwapAmountViewsKeepNativeTextVisible() {
+        for type in [SelectableAmountInputViewType.send, .swapSend, .swapReceive] {
+            let view = SelectableAmountInputView(type: type)
+            let field = view.textField
+            let font = field.font
+            view.inputFieldText = "1234.5678"
+            for event in [UIControl.Event.editingDidBegin, .editingChanged, .editingDidEnd] {
+                field.sendActions(for: event)
+                XCTAssertEqual(field.text, "1234.5678")
+                XCTAssertEqual(field.font, font)
+                XCTAssertGreaterThan(field.textColor?.cgColor.alpha ?? 0, 0)
+                XCTAssertFalse(descendants(view).compactMap { $0 as? UILabel }.contains {
+                    !$0.isDescendant(of: field) && !$0.isHidden && $0.text == "1234.5678"
+                })
+            }
+        }
+    }
+
     private func assertFullAmountVisible(_ view: SelectableAmountInputView, expected: String, file: StaticString = #filePath, line: UInt = #line) {
         let field = view.textField
         XCTAssertEqual(field.text, expected, file: file, line: line)

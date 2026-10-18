@@ -17,6 +17,19 @@ final class SelectableAmountInputView: UIView {
     private var sendPresentation = false
     private var displayedBalance: String?
 
+    private let amountReadoutLabel: UILabel = {
+        let label = UILabel()
+        label.textColor = R.color.colorWhite()
+        label.numberOfLines = 0
+        label.lineBreakMode = .byCharWrapping
+        label.textAlignment = .right
+        label.isAccessibilityElement = false
+        label.isUserInteractionEnabled = false
+        label.isHidden = true
+        label.setContentCompressionResistancePriority(.required, for: .vertical)
+        return label
+    }()
+
     /// Preserve the editor and its delegates while allowing the Send card to grow.
     func configureSendPresentation(locale: Locale, traits: UITraitCollection) {
         sendPresentation = true
@@ -26,6 +39,7 @@ final class SelectableAmountInputView: UIView {
         balanceLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traits)
         symbolLabel.font = .fw(.titleS, locale: locale, compatibleWith: traits)
         textField.font = .fw(.displayL, locale: locale, compatibleWith: traits)
+        amountReadoutLabel.font = textField.font
         textField.attributedPlaceholder = NSAttributedString(string: "0", attributes: [
             .foregroundColor: R.color.colorWhite()!, .font: textField.font!
         ])
@@ -51,10 +65,16 @@ final class SelectableAmountInputView: UIView {
             make.top.equalTo(symbolStackView.snp.bottom).offset(8)
             make.height.greaterThanOrEqualTo(ceil(textField.font!.lineHeight) + 12)
         }
+        amountReadoutLabel.snp.remakeConstraints { make in
+            make.leading.trailing.equalTo(textField)
+            make.top.equalTo(textField).offset(6)
+            make.bottom.equalTo(textField).offset(-6)
+        }
         balanceLabel.snp.remakeConstraints { make in
             make.leading.trailing.bottom.equalToSuperview().inset(12)
             make.top.equalTo(textField.snp.bottom).offset(8)
         }
+        updateAmountPresentation()
         setNeedsLayout()
     }
 
@@ -224,7 +244,22 @@ final class SelectableAmountInputView: UIView {
         }
     }
 
+    @objc private func updateAmountPresentation() {
+        guard sendPresentation else { return }
+        let editing = textField.isFirstResponder
+        // Keep the same native editor, delegate, cursor and accessibility value. Outside editing,
+        // a full-size multiline readout supplies the space a single-line field cannot reserve.
+        amountReadoutLabel.text = editing ? nil : (textField.text?.isEmpty == false ? textField.text : "0")
+        amountReadoutLabel.isHidden = editing
+        textField.textColor = editing ? R.color.colorWhite() : .clear
+        textField.attributedPlaceholder = NSAttributedString(string: "0", attributes: [
+            .foregroundColor: editing ? R.color.colorWhite()! : UIColor.clear, .font: textField.font!
+        ])
+        setNeedsLayout()
+    }
+
     private func configure() {
+        textField.addTarget(self, action: #selector(updateAmountPresentation), for: [.editingDidBegin, .editingChanged, .editingDidEnd])
         let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTapGesture))
         addGestureRecognizer(tapGesture)
 
@@ -241,6 +276,7 @@ final class SelectableAmountInputView: UIView {
         symbolStackView.addArrangedSubview(symbolLabel)
         symbolStackView.addArrangedSubview(iconSelect)
         addSubview(textField)
+        addSubview(amountReadoutLabel)
         addSubview(balanceLabel)
 
         symbolLabel.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
@@ -348,6 +384,7 @@ extension SelectableAmountInputView {
 
         set {
             if textField.text != newValue { textField.text = newValue }
+            updateAmountPresentation()
             setNeedsLayout()
         }
     }
