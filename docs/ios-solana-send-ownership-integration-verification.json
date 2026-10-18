@@ -1,0 +1,22 @@
+{
+  "status": "Verified identical integrated non-documentation tree; bounded Solana confirmation task, outcome and recovery-receipt ownership accepted",
+  "qualifiedSourceCommit": "da476bfc8f4f6957d75b8adf86fe18242008b481",
+  "integrationCommit": "a41430709eefee773a6345b2b55953c179d98ee0",
+  "candidateSha256": "9c80af55dba3a13ff7f2d3bd4a93e09eeca2016ecd2b3973afc462b37a690184",
+  "reviewSha256": "d84e226cc3752907333496651045790169cca53d549d0b595041e8fb4a6cc619",
+  "nonDocumentSourceFilesVerified": 4540,
+  "changedSourceFiles": [
+    "fearless.xcodeproj/project.pbxproj",
+    "fearless/Modules/NewWallet/WalletSendConfirm/SolanaSendAttempt.swift",
+    "fearless/Modules/NewWallet/WalletSendConfirm/WalletSendConfirmInteractor.swift",
+    "fearless/Modules/NewWallet/WalletSendConfirm/WalletSendConfirmPresenter.swift",
+    "fearless/Modules/NewWallet/WalletSendConfirm/WalletSendConfirmProtocols.swift",
+    "fearless/Modules/NewWallet/WalletSendConfirm/WalletSendConfirmViewController.swift",
+    "fearlessTests/Modules/WalletSend/SendDependencyErrorSurfacingTests.swift"
+  ],
+  "nonDocumentTreeDiff": [],
+  "evidencePinsVerified": 24004,
+  "mismatches": [],
+  "integrationMethod": "Applied exact final Git blobs for all7 changed non-document files to the previously identical base; intermediate diagnostic source commits remain in source history and raw evidence. Preserved existing integration documentation and added final manifest/review. All77 read-only dependency entries verified.",
+  "limits": "No new native run or global production-readiness claim. Task/outcome/receipt ownership accepted within documented actual UIKit and injected-background scope; full wallet-selection, registry, form, lifecycle/migration/physical/store/design gates remain open. Eight packaged locales normal/AX5 retain inherited recovery reachability scope; three raw final frames independently sampled."
+}
