@@ -705,7 +705,10 @@ final class SendPresenter {
         case .validateAll:
             validators = [
                 dataValidatingFactory.has(fee: fee, locale: selectedLocale, onError: { [weak self] in
-                    guard let self, formReceipt.map({ formScope.isCurrent($0) }) ?? true else { return }
+                    guard let self else { return }
+                    if let formReceipt, !formScope.isCurrent(formReceipt) {
+                        return
+                    }
                     refreshFee(for: chainAsset, address: address)
                 }),
                 dataValidatingFactory.canPayFeeAndAmount(
@@ -722,18 +725,27 @@ final class SendPresenter {
                     locale: selectedLocale,
                     sendAllEnabled: sendAllEnabled,
                     proceedAction: { [weak self] in
-                        guard let self, formReceipt.map({ formScope.isCurrent($0) }) ?? true else { return }
+                        guard let self else { return }
+                        if let formReceipt, !formScope.isCurrent(formReceipt) {
+                            return
+                        }
                         self.sendAllEnabled = true
                         self.view?.switchEnableSendAllState(enabled: true)
                     },
                     setMaxAction: { [weak self] in
-                        guard let self, formReceipt.map({ formScope.isCurrent($0) }) ?? true else { return }
+                        guard let self else { return }
+                        if let formReceipt, !formScope.isCurrent(formReceipt) {
+                            return
+                        }
                         self.sendAllEnabled = true
                         self.view?.switchEnableSendAllState(enabled: true)
                         self.selectAmountPercentage(1)
                     },
                     cancelAction: { [weak self] in
-                        guard let self, formReceipt.map({ formScope.isCurrent($0) }) ?? true else { return }
+                        guard let self else { return }
+                        if let formReceipt, !formScope.isCurrent(formReceipt) {
+                            return
+                        }
                         self.sendAllEnabled = false
                         self.view?.switchEnableSendAllState(enabled: false)
                         self.selectAmountPercentage(0)
@@ -1128,7 +1140,10 @@ extension SendPresenter: SendViewOutput {
             let receipt = ownsSolana ? formScope.begin() : nil
             guard !ownsSolana || receipt != nil else { return }
             validateAddress(with: chainAsset, formReceipt: receipt) { [weak self] address in
-                guard let self, receipt.map({ formScope.acceptAddress($0) }) ?? true else { return }
+                guard let self else { return }
+                if let receipt, !formScope.acceptAddress(receipt) {
+                    return
+                }
                 validateInputData(
                     with: address,
                     chainAsset: chainAsset,
