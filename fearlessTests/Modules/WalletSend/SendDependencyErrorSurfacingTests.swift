@@ -1310,8 +1310,10 @@ private final class WalletSendConfirmViewStub: UIViewController, WalletSendConfi
         false
     }
 
-    func didStartLoading() {}
-    func didStopLoading() {}
+    var onStartLoading: (() -> Void)?
+    var onStopLoading: (() -> Void)?
+    func didStartLoading() { onStartLoading?() }
+    func didStopLoading() { onStopLoading?() }
     func didReceive(state _: WalletSendConfirmViewState) {}
     func didReceive(isLoading _: Bool) {}
 }
@@ -1804,5 +1806,40 @@ extension SendDependencyErrorSurfacingTests {
         XCTAssertEqual(transport.sent, [original.transactionBase64])
         XCTAssertTrue(wireframe.completedHashes.isEmpty)
         XCTAssertTrue(wireframe.presentedSheets.isEmpty)
+    }
+}
+
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaOwnershipReentrantLoadingDepartureCannotSubmit() {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 2_000_000_000)), for: context.chainAsset)
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 5000)))
+        context.view.onStartLoading = { [weak presenter = context.presenter] in presenter?.didTapBackButton() }
+        context.presenter.didTapConfirmButton()
+        XCTAssertEqual(context.wireframe.closeCount, 1)
+        XCTAssertEqual(context.interactor.submittedCount, 0)
+    }
+
+    @MainActor
+    func testSolanaOwnershipReentrantCompletionDepartureCannotNavigate() {
+        let context = makeSolanaConfirmPresenter()
+        context.view.onStopLoading = { [weak presenter = context.presenter] in presenter?.didTapBackButton() }
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertEqual(context.wireframe.closeCount, 1)
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaOwnershipReentrantRetryDepartureCannotSubmit() throws {
+        let context = makeSolanaConfirmPresenter()
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        let sheet = try XCTUnwrap(context.wireframe.presentedSheets.last)
+        context.view.onStartLoading = { [weak presenter = context.presenter] in presenter?.didTapBackButton() }
+        sheet.actions[0].handler?()
+        sheet.dismissCompletion?()
+        XCTAssertEqual(context.wireframe.closeCount, 1)
+        XCTAssertTrue(context.interactor.retriedHashes.isEmpty)
     }
 }

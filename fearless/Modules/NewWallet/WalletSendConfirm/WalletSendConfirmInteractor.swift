@@ -47,7 +47,7 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
         let asset = chainAsset
         let transferCall = call
         transferTask = Task { [weak self] in
-            let result: Result<String, Error>
+            let result: Swift.Result<String, Error>
             do {
                 try Task.checkCancellation()
                 let service = try await prepare(asset)
