@@ -8,6 +8,10 @@ final class SheetAletViewController: UIViewController, ViewHolder {
         viewModel.scrollableContent
     }
 
+    var presentationID: UUID {
+        viewModel.presentationID
+    }
+
     private var dismissalStarted = false
     private let viewModel: SheetAlertPresentableViewModel
     private let externalDismissalCompletion: (() -> Void)?

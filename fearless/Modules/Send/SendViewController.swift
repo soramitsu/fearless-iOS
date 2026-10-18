@@ -1,15 +1,19 @@
 import UIKit
 import SoraFoundation
-
 import SnapKit
 
-final class SendViewController: UIViewController, ViewHolder {
+final class SendViewController: UIViewController, ViewHolder, SolanaSendFormViewState {
     typealias RootViewType = SendViewLayout
 
     // MARK: Private properties
 
     private let output: SendViewOutput
     private let initialData: SendFlowInitialData
+    private lazy var formLifecycle = SolanaSendFormLifecycle(
+        controller: self, scope: output as? SolanaSendFormScopeManaging
+    )
+
+    var allowsSendFormContinuation: Bool { formLifecycle.isAvailable }
 
     private var amountInputViewModel: IAmountInputViewModel?
 
@@ -42,11 +46,27 @@ final class SendViewController: UIViewController, ViewHolder {
         output.didLoad(view: self)
         setupLocalization()
         configure()
+        _ = formLifecycle
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         setupKeyboardHandler()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        formLifecycle.resumeIfAvailable()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        formLifecycle.willDisappear()
+    }
+
+    override func present(_ controller: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
+        formLifecycle.willPresent(controller)
+        super.present(controller, animated: animated, completion: completion)
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -69,6 +89,7 @@ final class SendViewController: UIViewController, ViewHolder {
         rootView.crossNetworkButton.isHidden = presentingTabBar == nil
         rootView.crossNetworkButton.addAction(UIAction { [weak self, weak presentingTabBar] _ in
             guard let self, let presentingTabBar else { return }
+            (self.output as? SolanaSendFormScopeManaging)?.suspendSendForm()
             self.view.endEditing(true)
             if self.navigationController?.presentingViewController != nil {
                 self.dismiss(animated: true) { presentingTabBar.select(destination: .crossChain) }
@@ -340,7 +361,9 @@ extension SendViewController: Localizable {
 }
 
 extension SendViewController: KeyboardViewAdoptable {
-    var target: Constraint? { rootView.keyboardAdoptableConstraint }
+    var target: Constraint? {
+        rootView.keyboardAdoptableConstraint
+    }
 
     func offsetFromKeyboardWithInset(_: CGFloat) -> CGFloat {
         UIConstants.bigOffset
@@ -364,31 +387,5 @@ extension SendViewController: KeyboardViewAdoptable {
         guard FWAppearance.sendPresentationRestyled,
               let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue else { return }
         updateWhileKeyboardFrameChanging(frame.cgRectValue)
-    }
-}
-
-extension SendViewLayout {
-    func updateTypography() {
-        guard FWAppearance.sendPresentationRestyled else { return }
-        navigationTitleLabel.font = .fw(.titleM, locale: locale, compatibleWith: traitCollection)
-        navigationBar.configureSendTitle(navigationTitleLabel, in: contentView.stackView, traits: traitCollection)
-        sendAllLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
-        crossNetworkButton.titleLabel?.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
-        amountView.configureSendPresentation(locale: locale, traits: traitCollection)
-        searchView.configureSendPresentation(locale: locale, traits: traitCollection)
-        selectNetworkView.configureWrapping(locale: locale, compatibleWith: traitCollection, reservesAction: true)
-        [feeView, tipView].forEach { $0.configureSendPresentation(locale: locale, traits: traitCollection) }
-        [actionButton, scanButton, historyButton].forEach {
-            $0.configureWrappingTitle(locale: locale, compatibleWith: traitCollection)
-        }
-        setNeedsLayout()
-    }
-}
-
-/// Retain native switch drawing while providing the minimum touch target in Send's reserved row.
-final class SendAllSwitch: UISwitch {
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        guard FWAppearance.sendPresentationRestyled else { return super.point(inside: point, with: event) }
-        return bounds.insetBy(dx: 0, dy: -max(0, (44 - bounds.height) / 2)).contains(point)
     }
 }

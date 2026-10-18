@@ -1,0 +1,103 @@
+{
+  "reviewedAt": "2026-10-18T12:24:31.025862+00:00",
+  "candidate": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-authority-candidate-v1.json",
+  "candidateSha256": "6c0dff40b0d942ca12f7dd44798e5e7b1735c3266439fb77eb6277f0b840991e",
+  "sourceCommit": "3f731ac001f8ecc5910942b04bc83d6297a24d65",
+  "productionCommit": "021679ff9e48db2dd59d93f5e27ddbc4cf672974",
+  "disposition": "Accepted for the bounded upstream Solana form-authority checkpoint; no production-readiness or publication approval.",
+  "rehash": {
+    "evidence": {
+      "files": 11336,
+      "mismatches": []
+    },
+    "source": {
+      "files": 4677,
+      "mismatches": []
+    },
+    "dependencies": {
+      "files": 77,
+      "mismatches": []
+    },
+    "reader": {
+      "files": 950,
+      "mismatches": []
+    },
+    "changedFiles": {
+      "files": 13,
+      "mismatches": []
+    }
+  },
+  "finalResults": {
+    "final-27-v1": {
+      "passed": 350,
+      "failed": 0,
+      "skipped": 0,
+      "expectedNameSetExact": true,
+      "uniqueNames": true,
+      "device": "5A372C37-2D6C-476F-9640-412E779037F9",
+      "runtime": "27.0",
+      "summarySha256": "a5565c653f4f6bbdd192a366fa93345e9b62fce4a12aeb95be9de60417b72edb",
+      "testsSha256": "b06599f3c834f9b261d1e9e95c27f9bd70d565c35ef79159510b95278f7bca4c",
+      "sameReader": true
+    },
+    "final-26-v1": {
+      "passed": 350,
+      "failed": 0,
+      "skipped": 0,
+      "expectedNameSetExact": true,
+      "uniqueNames": true,
+      "device": "6CC952C0-E079-42B1-A990-190F94A02DD0",
+      "runtime": "26.5",
+      "summarySha256": "c80fdfff062ecd58cd44fb0066a347d2a1af6121989b8b5f862e77467eff7746",
+      "testsSha256": "eb383ee9d1f77d301884d9998c56ef2de96ae60377159b025d75c98b5d5bfe8f",
+      "sameReader": true
+    },
+    "final-18-v1": {
+      "passed": 350,
+      "failed": 0,
+      "skipped": 0,
+      "expectedNameSetExact": true,
+      "uniqueNames": true,
+      "device": "7FB26BB4-B6EF-43F4-BE2A-393887525FB2",
+      "runtime": "18.1",
+      "summarySha256": "a8f24b65f4781630673d37f0e104849238218a1f7ebd4cf6d92f71384338188f",
+      "testsSha256": "3cc78e0ce54d7c37b575a9b7a4342a910979183a1565d86ba9bb202d34221e57",
+      "sameReader": true
+    },
+    "private-final-27-v1": {
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0,
+      "expectedNameSetExact": true,
+      "uniqueNames": true,
+      "device": "BE501447-19A9-45B0-8B53-F15B1A67BF7A",
+      "runtime": "27.0",
+      "summarySha256": "5a1432151a7c8e21c79ad5e854c9fb49d58796653473adcb42ffec238f5539f1",
+      "testsSha256": "d60d7bf9de4738f5fc0a02a8fb0c2ddbaffebd8f8d043acf8d520182ca915764",
+      "sameReader": true
+    }
+  },
+  "totalFinalPasses": 1060,
+  "distinctReproducedFailingMethods": 19,
+  "baselineCountCaveat": "Includes correction-stage native availability regressions. Do not interpret all19 as defects in the original accepted production checkpoint; raw stages and failures remain explicit.",
+  "qualificationOnlyNewMethods": 6,
+  "sourceReviewV5Sha256": "df0a15e609c6c1afc33ba33ef84c8cdc8ab350dc19ec6956119f458f3fb5ef16",
+  "sourceReviewBasis": "Pinned independent v4 production review and v5 helper/test adaptation review remain applicable; changed file hashes and all source/dependency hashes were independently recomputed.",
+  "capturedPNGs": 192,
+  "scopedLint": {
+    "files": 11,
+    "issues": 22,
+    "errors": 3,
+    "warnings": 19,
+    "introduced": 0,
+    "scope": "Same installed SwiftLint/config; inherited findings do not constitute a lint pass."
+  },
+  "limits": [
+    "No complete production readiness or publication.",
+    "Earlier amount-validation warning callbacks, registry/destination/amount authority, independent consumers, interim inactive/scene events and physical OS lifecycle remain open.",
+    "Captured callbacks/injected background notifications/actual UIControl dispatch are not physical touch or complete OS lifecycle evidence.",
+    "Per-owned-simulator desktop clipboard bridge isolated and restored; native pasted and host-wide policy unchanged.",
+    "Three raw recovery captures inspected; normal Close clipping/scroll placement and largest-text wrapping/design gates remain open.",
+    "Historical migration, signing/store, physical biometric and other platform gates remain open."
+  ]
+}

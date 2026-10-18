@@ -47,7 +47,8 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
         wallet: MetaAccountModel,
         accountInfoRemoteService: AccountInfoRemoteService,
         prepareTransferService: ((ChainAsset) async throws -> TransferServiceProtocol)? = nil,
-        selectedWalletSettings: SelectedWalletSettings = .shared
+        selectedWalletSettings: SelectedWalletSettings = .shared,
+        selection: SelectedWalletAuthority.Lease? = nil
     ) {
         self.selectedMetaAccount = selectedMetaAccount
         self.chainAsset = chainAsset
@@ -62,7 +63,7 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
         self.prepareTransferService = prepare
         solanaAttempt = SolanaSendAttempt(
             asset: chainAsset, call: call,
-            selection: selectedWalletSettings.sendAuthority.capture(for: wallet), prepare: prepare
+            selection: selection ?? selectedWalletSettings.sendAuthority.capture(for: wallet), prepare: prepare
         )
     }
 

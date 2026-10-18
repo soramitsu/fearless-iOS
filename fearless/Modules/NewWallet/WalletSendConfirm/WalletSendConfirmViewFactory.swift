@@ -51,12 +51,15 @@ enum WalletSendConfirmViewFactory {
         chainAsset: ChainAsset,
         call: SendConfirmTransferCall,
         scamInfo: ScamInfo?,
-        feeViewModel: BalanceViewModelProtocol?
+        feeViewModel: BalanceViewModelProtocol?,
+        selection: SelectedWalletAuthority.Lease? = nil
     ) -> WalletSendConfirmViewProtocol? {
+        guard selection?.isCurrent ?? true else { return nil }
         let interactor = createInteractor(
             wallet: wallet,
             chainAsset: chainAsset,
-            call: call
+            call: call,
+            selection: selection
         )
 
         let wireframe = WalletSendConfirmWireframe()
@@ -101,7 +104,8 @@ enum WalletSendConfirmViewFactory {
     private static func createInteractor(
         wallet: MetaAccountModel,
         chainAsset: ChainAsset,
-        call: SendConfirmTransferCall
+        call: SendConfirmTransferCall,
+        selection: SelectedWalletAuthority.Lease?
     ) -> WalletSendConfirmInteractor {
         let operationManager = OperationManagerFacade.sharedManager
         let dependencyContainer = SendDepencyContainer(
@@ -128,7 +132,8 @@ enum WalletSendConfirmViewFactory {
             ),
             dependencyContainer: dependencyContainer,
             wallet: wallet,
-            accountInfoRemoteService: accountInfoRemoteService
+            accountInfoRemoteService: accountInfoRemoteService,
+            selection: selection
         )
     }
 }

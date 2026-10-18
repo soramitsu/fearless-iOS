@@ -78,13 +78,15 @@ protocol SendRouterInput: SheetAlertPresentable,
     BaseErrorPresentable,
     PresentDismissable,
     SendUnavailableReceivePresenting {
+    func presentFormWarning(viewModel: SheetAlertPresentableViewModel, from view: ControllerBackedProtocol?)
     func presentConfirm(
         from view: ControllerBackedProtocol?,
         wallet: MetaAccountModel,
         chainAsset: ChainAsset,
         call: SendConfirmTransferCall,
         scamInfo: ScamInfo?,
-        feeViewModel: BalanceViewModelProtocol?
+        feeViewModel: BalanceViewModelProtocol?,
+        selection: SelectedWalletAuthority.Lease?
     )
     func presentScan(
         from view: ControllerBackedProtocol?,
