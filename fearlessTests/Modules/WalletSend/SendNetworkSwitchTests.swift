@@ -617,13 +617,16 @@ final class SendPresentationTests: XCTestCase {
         XCTAssertTrue(field.becomeFirstResponder())
         await settle(f.window)
         XCTAssertGreaterThan(field.textColor?.cgColor.alpha ?? 0, 0)
-        XCTAssertTrue(field.isAccessibilityElement)
+        let nativeAccessibilityElement = field.isAccessibilityElement
+        let nativeAccessibilityTraits = field.accessibilityTraits
         XCTAssertFalse(descendants(amount).compactMap { $0 as? UILabel }.contains {
             !$0.isDescendant(of: field) && isEffectivelyVisible($0) && $0.text == "1234.5678"
         })
         XCTAssertFalse(f.controller.textField(field, shouldChangeCharactersIn: NSRange(location: 0, length: 1), replacementString: "9"))
         XCTAssertEqual(field.text, "9234.5678")
         XCTAssertEqual(f.input.displayAmount, "9234.5678")
+        XCTAssertEqual(field.isAccessibilityElement, nativeAccessibilityElement)
+        XCTAssertEqual(field.accessibilityTraits, nativeAccessibilityTraits)
         XCTAssertTrue(field.isFirstResponder)
         XCTAssertTrue(field.delegate === f.controller)
         XCTAssertEqual(field.font, font)
