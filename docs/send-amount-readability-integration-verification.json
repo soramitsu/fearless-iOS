@@ -1,0 +1,28 @@
+{
+  "status": "Integrated independently accepted full amount visibility correction with exact whole non-document equality; other release gates remain open.",
+  "qualifiedSourceCommit": "b2fb9b0a2ff4f37bdcc6a85646596d6e4523821b",
+  "sourceDocumentationCommit": "403030ab7d41bac44e9bd3a397181332c02bfdae",
+  "integrationCommit": "b11d01d3cfcfd38579117b2f64054b55539dd040",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-candidate-v1.json",
+    "sha256": "cf55651be54fde1ef73206583daa4179709757a4505d7104bd9fcc0bca8fb1c2"
+  },
+  "independentReview": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-independent-final-review-v1.json",
+    "sha256": "097b72bd7e2c8066922ba3b681295027c5456b366d1492004606635c2f9b6a59"
+  },
+  "integrationPatch": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-amount-readability-integration-v1.patch",
+    "sha256": "ac9263af001cddd495d0f3103be5b4267b3f942201d281352cc611522a95bea3"
+  },
+  "changedNonDocumentFiles": 2,
+  "wholeNonDocumentFilesExact": 4521,
+  "wholeNonDocumentGitDiffEmpty": true,
+  "dependencyPinsExact": 77,
+  "evidencePinsExact": 21567,
+  "qualificationExecutions": 526,
+  "capturedPNGs": 1242,
+  "cleanupOnlyExecutions": 1,
+  "newBuildClaim": false,
+  "verifiedAt": 1792337911.696594
+}
