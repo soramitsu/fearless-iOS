@@ -1,0 +1,26 @@
+{
+  "status": "Verified identical integrated non-documentation tree; bounded signed-blockhash expiry provenance accepted",
+  "qualifiedSourceCommit": "d32eb5df2188a7169abe49d7d61b13ce0d00b359",
+  "integrationCommit": "615aaeb2da6e011905c0d1ddeb8b4ba741c88355",
+  "candidateSha256": "1eacb4da1c4980a3c40a1aecde0e3e8270948660efc9429386a4bd52894fc350",
+  "reviewSha256": "7003e2d7f8feabb34362355e7003d84986b304b217d8c6d33366706e83b81e5c",
+  "nonDocumentSourceFilesVerified": 4537,
+  "changedSourceFiles": [
+    "fearless.xcodeproj/project.pbxproj",
+    "fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift",
+    "fearless/Common/Model/SolanaExpiryResolution.swift",
+    "fearless/Common/Model/SolanaPendingBroadcastStore.swift",
+    "fearless/Common/Model/SolanaRpcClient.swift",
+    "fearless/Common/Model/SolanaSendService.swift",
+    "fearless/Common/Model/SolanaTransactionEnvelope.swift",
+    "fearless/Common/Model/SolanaTransactionSigner.swift",
+    "fearlessTests/SolanaRecipientSafetyTests.swift",
+    "fearlessTests/SolanaRpcClientTests.swift",
+    "fearlessTests/SolanaSendServiceTests.swift"
+  ],
+  "nonDocumentTreeDiff": [],
+  "evidencePinsVerified": 8632,
+  "mismatches": [],
+  "integrationMethod": "Applied exact final Git blobs for all11 changed non-document files to the previously identical base; intermediate diagnostic source commits remain in source history and raw evidence. Preserved existing integration documentation and added final manifest/review. Dependency relocation preserved35 byte-exact source blobs from pinned Git; compiled reader unchanged.",
+  "limits": "No new native run or global production-readiness claim. Atomic admission, valid replacement, durable acknowledgement, full lifecycle/migration/physical/store/design gates remain open. Eight packaged locales normal/AX5 cover inherited Close-only UI; unbound UI tests normal Copy and AX5 Close."
+}
