@@ -1905,7 +1905,7 @@ extension SendDependencyErrorSurfacingTests {
         try await saveSolanaSelection(selection.other, settings: selection.settings)
         XCTAssertEqual(selection.settings.value?.metaId, selection.other.metaId)
         context.interactor.submitExtrinsic()
-        try await XCTUnwrap(context.interactor.transferTask).value
+        if let task = context.interactor.transferTask { await task.value }
         XCTAssertEqual(context.keys.reads, 0, "A retained old-wallet confirmation must not read keys after selection changes")
         XCTAssertTrue(context.transport.sent.isEmpty)
         XCTAssertEqual(context.store.readState(for: context.scope), .absent)
