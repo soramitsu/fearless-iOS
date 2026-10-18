@@ -1,6 +1,7 @@
 import XCTest
 import SSFModels
 import BigInt
+import SoraKeystore
 @testable import fearless
 
 final class SendNetworkSwitchTests: XCTestCase {
@@ -916,4 +917,126 @@ private final class ConfirmPresentationOutput: WalletSendConfirmPresenterProtoco
     func didTapConfirmButton() { confirm += 1 }
     func didTapBackButton() { back += 1 }
     func didTapScamWarningButton() { warning += 1 }
+}
+
+@MainActor
+final class AccountScoreBindingOwnershipTests: XCTestCase {
+    func testHealthyCurrentScoreResponseUpdatesActualView() async {
+        let fetcher = ControlledAccountScoreFetcher()
+        defer { fetcher.finishAll() }
+        let view = ObservedAccountScoreView()
+        let model = await bind(address: Self.addressA, fetcher: fetcher, view: view)
+        let rendered = expectation(description: "current score rendered")
+        view.onScore = { if $0 == 80 { rendered.fulfill() } }
+        fetcher.yield(score: Decimal(8) / 10, address: Self.addressA)
+        await fulfillment(of: [rendered], timeout: 2)
+        XCTAssertEqual(view.starView.text, "80")
+        XCTAssertFalse(view.isHidden)
+        XCTAssertEqual(model.address, Self.addressA)
+    }
+
+    func testLatePreviousRecipientScoreCannotReplaceCurrentRecipientScore() async {
+        let fetcher = ControlledAccountScoreFetcher()
+        defer { fetcher.finishAll() }
+        let view = ObservedAccountScoreView()
+        let previous = await bind(address: Self.addressA, fetcher: fetcher, view: view)
+        let current = await bind(address: Self.addressB, fetcher: fetcher, view: view)
+        let rendered = expectation(description: "replacement score rendered")
+        view.onScore = { if $0 == 80 { rendered.fulfill() } }
+        fetcher.yield(score: Decimal(8) / 10, address: Self.addressB)
+        await fulfillment(of: [rendered], timeout: 2)
+        XCTAssertEqual(view.starView.text, "80")
+        let obsolete = expectation(description: "obsolete score must not bind")
+        obsolete.isInverted = true
+        view.onScore = { if $0 == 20 { obsolete.fulfill() } }
+        fetcher.yield(score: Decimal(2) / 10, address: Self.addressA)
+        await fulfillment(of: [obsolete], timeout: 0.5)
+        XCTAssertEqual(view.starView.text, "80")
+        XCTAssertEqual(previous.address, Self.addressA)
+        XCTAssertEqual(current.address, Self.addressB)
+    }
+
+    func testLateResponseCannotRepopulateClearedScoreBinding() async {
+        let fetcher = ControlledAccountScoreFetcher()
+        defer { fetcher.finishAll() }
+        let view = ObservedAccountScoreView()
+        let previous = await bind(address: Self.addressA, fetcher: fetcher, view: view)
+        view.bind(viewModel: nil)
+        XCTAssertEqual(view.starView.text, "N/A")
+        let obsolete = expectation(description: "cleared model must not bind")
+        obsolete.isInverted = true
+        view.onScore = { if $0 == 20 { obsolete.fulfill() } }
+        fetcher.yield(score: Decimal(2) / 10, address: Self.addressA)
+        await fulfillment(of: [obsolete], timeout: 0.5)
+        XCTAssertEqual(view.starView.text, "N/A")
+        XCTAssertEqual(previous.address, Self.addressA)
+    }
+
+    private static let addressA = "0x1111111111111111111111111111111111111111"
+    private static let addressB = "0x2222222222222222222222222222222222222222"
+
+    private func bind(address: String, fetcher: ControlledAccountScoreFetcher, view: AccountScoreView) async -> AccountScoreViewModel {
+        let subscribed = expectation(description: "subscription starts for \(address)")
+        fetcher.expectSubscription(address: address, expectation: subscribed)
+        let model = AccountScoreViewModel(
+            fetcher: fetcher,
+            address: address,
+            chain: nil,
+            settings: InMemorySettingsManager(),
+            eventCenter: EventCenter(),
+            logger: nil
+        )
+        view.bind(viewModel: model)
+        await fulfillment(of: [subscribed], timeout: 2)
+        return model
+    }
+}
+
+private final class ObservedAccountScoreView: AccountScoreView {
+    var onScore: ((Int) -> Void)?
+
+    override func bind(score: Int, rate: AccountScoreRate) {
+        super.bind(score: score, rate: rate)
+        onScore?(score)
+    }
+}
+
+private final class ControlledAccountScoreFetcher: AccountStatisticsFetching {
+    private let lock = NSLock()
+    private var expectations: [String: XCTestExpectation] = [:]
+    private var continuations: [String: AsyncThrowingStream<AccountStatisticsResponse, Error>.Continuation] = [:]
+
+    func expectSubscription(address: String, expectation: XCTestExpectation) {
+        lock.lock()
+        expectations[address] = expectation
+        lock.unlock()
+    }
+
+    func subscribeForStatistics(address: String) async throws -> AsyncThrowingStream<AccountStatisticsResponse, Error> {
+        AsyncThrowingStream { continuation in
+            lock.lock()
+            continuations[address] = continuation
+            let expectation = expectations.removeValue(forKey: address)
+            lock.unlock()
+            expectation?.fulfill()
+        }
+    }
+
+    func fetchStatistics(address _: String) async throws -> AccountStatisticsResponse? { nil }
+
+    func yield(score: Decimal, address: String) {
+        lock.lock()
+        let continuation = continuations[address]
+        lock.unlock()
+        XCTAssertNotNil(continuation)
+        continuation?.yield(AccountStatisticsResponse(data: AccountStatistics(score: score, address: address, stats: nil)))
+    }
+
+    func finishAll() {
+        lock.lock()
+        let values = Array(continuations.values)
+        continuations.removeAll()
+        lock.unlock()
+        values.forEach { $0.finish() }
+    }
 }
