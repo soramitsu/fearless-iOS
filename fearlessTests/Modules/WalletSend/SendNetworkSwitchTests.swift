@@ -529,6 +529,98 @@ final class SendPresentationTests: XCTestCase {
         }
     }
 
+    func testUnfocusedSendAmountIsFullyReadableAtNormalSizeAcrossLocales() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        for language in languages {
+            let f = try sendFixture(language: language, category: .large)
+            defer { close(f.window) }
+            await reveal(f.controller.rootView.amountView, scroll: f.controller.rootView.contentView.scrollView, window: f.window)
+            XCTAssertFalse(f.controller.rootView.amountView.textField.isFirstResponder)
+            assertFullAmountVisible(f.controller.rootView.amountView, expected: "1234.5678")
+            capture(f.controller, name: "send-full-amount-normal-\(language)")
+        }
+    }
+
+    func testUnfocusedSendAmountIsFullyReadableAtLargestTextSizeAcrossLocales() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        for language in languages {
+            let f = try sendFixture(language: language, category: .accessibilityExtraExtraExtraLarge)
+            defer { close(f.window) }
+            await reveal(f.controller.rootView.amountView, scroll: f.controller.rootView.contentView.scrollView, window: f.window)
+            XCTAssertFalse(f.controller.rootView.amountView.textField.isFirstResponder)
+            assertFullAmountVisible(f.controller.rootView.amountView, expected: "1234.5678")
+            capture(f.controller, name: "send-full-amount-AX5-\(language)")
+        }
+    }
+
+    func testNativeAmountEditingEndsWithCompleteCurrentValueAtLargestTextSize() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        let f = try sendFixture(language: "en", category: .accessibilityExtraExtraExtraLarge)
+        defer { close(f.window) }
+        let amount = f.controller.rootView.amountView
+        let field = amount.textField
+        await reveal(amount, scroll: f.controller.rootView.contentView.scrollView, window: f.window)
+        XCTAssertTrue(field.becomeFirstResponder())
+        XCTAssertTrue(field.isFirstResponder)
+        let first = try XCTUnwrap(field.position(from: field.beginningOfDocument, offset: 1))
+        field.selectedTextRange = field.textRange(from: field.beginningOfDocument, to: first)
+        field.insertText("9")
+        XCTAssertEqual(field.text, "9234.5678")
+        XCTAssertEqual(f.input.displayAmount, "9234.5678")
+        XCTAssertTrue(field.isFirstResponder)
+        XCTAssertTrue(field.delegate === f.controller)
+        field.resignFirstResponder()
+        await reveal(amount, scroll: f.controller.rootView.contentView.scrollView, window: f.window)
+        XCTAssertTrue(field === amount.textField)
+        XCTAssertFalse(field.isFirstResponder)
+        assertFullAmountVisible(amount, expected: "9234.5678")
+        capture(f.controller, name: "send-full-amount-native-edit-ended-AX5")
+    }
+
+    func testAmountReadoutTracksModelReplacementAndLiveTextSizeWithoutChangingValue() async throws {
+        try XCTSkipUnless(FWAppearance.sendPresentationRestyled)
+        let f = try sendFixture(language: "en", category: .large)
+        defer { close(f.window) }
+        let amount = f.controller.rootView.amountView
+        let field = amount.textField
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.maximumFractionDigits = 8
+        formatter.usesGroupingSeparator = false
+        let input = AmountInputViewModel(symbol: "USDT", amount: Decimal(string: "9876.54321"), formatter: formatter, inputLocale: Locale(identifier: "en"), precision: 8)
+        f.controller.didReceive(amountInputViewModel: input)
+        f.localization.selectedLocalization = "ja"
+        if #available(iOS 17.0, *) { f.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge }
+        await reveal(amount, scroll: f.controller.rootView.contentView.scrollView, window: f.window)
+        XCTAssertTrue(field === amount.textField)
+        XCTAssertEqual(field.text, "9876.54321")
+        XCTAssertEqual(input.decimalAmount, Decimal(string: "9876.54321"))
+        assertFullAmountVisible(amount, expected: "9876.54321")
+        capture(f.controller, name: "send-full-amount-replacement-live-ja-AX5")
+        input.didUpdateAmount(to: 0)
+        await reveal(amount, scroll: f.controller.rootView.contentView.scrollView, window: f.window)
+        XCTAssertEqual(field.text, "0")
+        assertFullAmountVisible(amount, expected: "0")
+        capture(f.controller, name: "send-full-amount-replacement-zero-AX5")
+    }
+
+    private func assertFullAmountVisible(_ view: SelectableAmountInputView, expected: String, file: StaticString = #filePath, line: UInt = #line) {
+        let field = view.textField
+        XCTAssertEqual(field.text, expected, file: file, line: line)
+        XCTAssertFalse(field.isFirstResponder, file: file, line: line)
+        let neededWidth = (expected as NSString).size(withAttributes: [.font: field.font!]).width
+        let availableWidth = field.textRect(forBounds: field.bounds).width
+        let editorShowsFullValue = isEffectivelyVisible(field) && (field.textColor?.cgColor.alpha ?? 0) > 0 && neededWidth <= availableWidth + 1
+        let fullLabels = descendants(view).compactMap { $0 as? UILabel }.filter { label in
+            guard !label.isDescendant(of: field), isEffectivelyVisible(label),
+                  (label.textColor?.cgColor.alpha ?? 0) > 0, label.text == expected,
+                  view.bounds.insetBy(dx: -1, dy: -1).contains(label.convert(label.bounds, to: view)) else { return false }
+            let needed = label.sizeThatFits(CGSize(width: label.numberOfLines == 1 ? .greatestFiniteMagnitude : label.bounds.width, height: .greatestFiniteMagnitude))
+            return needed.height <= label.bounds.height + 1 && (label.numberOfLines != 1 || needed.width <= label.bounds.width + 1)
+        }
+        XCTAssertTrue(editorShowsFullValue || !fullLabels.isEmpty, "Unfocused amount must render every digit without ellipsis; native text needs \(neededWidth)pt but has \(availableWidth)pt, complete visible labels=\(fullLabels.count)", file: file, line: line)
+    }
+
     private struct SendFixture {
         let controller: SendViewController
         let output: SendPresentationOutput
