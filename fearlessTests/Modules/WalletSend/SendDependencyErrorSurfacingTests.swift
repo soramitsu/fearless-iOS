@@ -1517,6 +1517,39 @@ extension SendDependencyErrorSurfacingTests {
         private(set) var sent: [String] = []
         var loseResponse = false
         init(hold: Hold, entered: XCTestExpectation) { self.hold = hold; self.entered = entered }
+        private static func firstSignature(_ transactionBase64: String) throws -> String {
+            let transaction = try XCTUnwrap(Data(base64Encoded: transactionBase64))
+            let parsed = try SolanaTransactionSigner.parseSerializedTransaction(transaction)
+            return base58Encode(Array(transaction.subdata(in: parsed.signaturesOffset ..< parsed.signaturesOffset + 64)))
+        }
+
+        private static func base58Encode(_ bytes: [UInt8]) -> String {
+            let alphabet = Array("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz")
+            var digits: [Int] = []
+
+            for byte in bytes {
+                var carry = Int(byte)
+
+                for index in digits.indices {
+                    let value = digits[index] * 256 + carry
+                    digits[index] = value % alphabet.count
+                    carry = value / alphabet.count
+                }
+
+                while carry > 0 {
+                    digits.append(carry % alphabet.count)
+                    carry /= alphabet.count
+                }
+            }
+
+            var result = String(repeating: String(alphabet[0]), count: bytes.prefix { $0 == 0 }.count)
+            for digit in digits.reversed() {
+                result.append(alphabet[digit])
+            }
+
+            return result
+        }
+
         func perform(_ request: URLRequest) async throws -> Data {
             let object = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
             let method = try XCTUnwrap(object["method"] as? String)
@@ -1548,13 +1581,111 @@ extension SendDependencyErrorSurfacingTests {
                 if loseResponse { throw URLError(.networkConnectionLost) }
                 let wire = try XCTUnwrap(sent.last)
                 let sender = try SolanaKeyDerivation.deriveAccount(mnemonic: SolanaPipelineKeys.phrase).address
-                result = try SolanaTransactionSigner.signSerializedTransaction(mnemonic: SolanaPipelineKeys.phrase,
+                let regenerated = try SolanaTransactionSigner.signSerializedTransaction(mnemonic: SolanaPipelineKeys.phrase,
                     transactionBase64: wire, expectedSigner: sender).signatureBase58
+                let original = try Self.firstSignature(wire)
+                print("PUBLIC_FIXTURE_ACK original=\(original) regenerated=\(regenerated)")
+                result = original
             case "getSignatureStatuses": result = ["context": ["slot": 2], "value": [NSNull()]] as [String: Any]
             case "isBlockhashValid": result = ["context": ["slot": 2], "value": true] as [String: Any]
             default: throw URLError(.unsupportedURL)
             }
             return try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": XCTUnwrap(object["id"]), "result": result])
         }
+    }
+}
+
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaNativePopRejectsRetainedLateOutcome() async throws {
+        let context = makeSolanaConfirmPresenter()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let root = UIViewController()
+        let navigation = UINavigationController(rootViewController: root)
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        let controller = WalletSendConfirmViewController(presenter: context.presenter, localizationManager: LocalizationManager.shared)
+        context.presenter.view = controller
+        navigation.pushViewController(controller, animated: false)
+        window.layoutIfNeeded()
+        XCTAssertTrue(navigation.topViewController === controller)
+        XCTAssertNotNil(controller.view.window)
+        navigation.popViewController(animated: false)
+        window.layoutIfNeeded()
+        XCTAssertTrue(navigation.topViewController === root)
+        XCTAssertNil(controller.view.window)
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaNativeCoveredAndReturnedReviewDoesNotReviveOldOutcome() async throws {
+        let context = makeSolanaConfirmPresenter()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = WalletSendConfirmViewController(presenter: context.presenter, localizationManager: LocalizationManager.shared)
+        context.presenter.view = controller
+        let navigation = UINavigationController(rootViewController: controller)
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        window.layoutIfNeeded()
+        XCTAssertNotNil(controller.view.window)
+        let covering = UIViewController()
+        navigation.pushViewController(covering, animated: false)
+        window.layoutIfNeeded()
+        XCTAssertTrue(navigation.topViewController === covering)
+        XCTAssertNil(controller.view.window)
+        navigation.popViewController(animated: false)
+        window.layoutIfNeeded()
+        XCTAssertTrue(navigation.topViewController === controller)
+        XCTAssertNotNil(controller.view.window)
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaNativeBackgroundNotificationRevokesOldOutcome() async throws {
+        let context = makeSolanaConfirmPresenter()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = WalletSendConfirmViewController(presenter: context.presenter, localizationManager: LocalizationManager.shared)
+        context.presenter.view = controller
+        window.rootViewController = UINavigationController(rootViewController: controller)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        window.layoutIfNeeded()
+        XCTAssertNotNil(controller.view.window)
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        context.presenter.didTransfer(result: .success(Self.solanaSignature))
+        XCTAssertTrue(context.wireframe.completedHashes.isEmpty)
+    }
+
+    @MainActor
+    func testSolanaNativeOwnedRecoverySheetKeepsExplicitRetryAvailable() async throws {
+        let context = makeSolanaConfirmPresenter()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = WalletSendConfirmViewController(presenter: context.presenter, localizationManager: LocalizationManager.shared)
+        context.presenter.view = controller
+        window.rootViewController = UINavigationController(rootViewController: controller)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; window.rootViewController = nil }
+        window.layoutIfNeeded()
+        context.presenter.didTransfer(result: .failure(TransferServiceError.solanaBroadcastOutcomeUnknown(signature: Self.solanaSignature)))
+        let model = try XCTUnwrap(context.wireframe.presentedSheets.last)
+        let sheet = SheetAletViewController(viewModel: model)
+        sheet.modalPresentationStyle = .custom
+        sheet.modalTransitioningFactory = ModalSheetBlurPresentationFactory(configuration: .fearlessBlur)
+        await withCheckedContinuation { continuation in controller.present(sheet, animated: false) { continuation.resume() } }
+        XCTAssertTrue(controller.presentedViewController === sheet)
+        XCTAssertNotNil(sheet.view.window)
+        model.actions[0].handler?()
+        await withCheckedContinuation { continuation in sheet.dismiss(animated: false) { continuation.resume() } }
+        model.dismissCompletion?()
+        XCTAssertEqual(context.interactor.retriedHashes, [Self.solanaSignature])
     }
 }
