@@ -1,0 +1,229 @@
+{
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-amount-authority-candidate-v1.json",
+    "sha256": "4a36a8a8b58ef7512a3f9ac43a57aa2bb7706fcc0c4a333b7a73d7497c58b444"
+  },
+  "reviewedAt": "2026-10-18T13:04:05.457298+00:00",
+  "sourceCommit": "6748043fdfdfb40651980733bb30b89f7207943c",
+  "disposition": "Accepted within the bounded Solana amount-warning and form inactivity scope for integration. This is not a complete production-readiness or release approval.",
+  "evidencePinsRehashed": 6424,
+  "sourceCurrentAndGitBlobPinsVerified": 4680,
+  "dependencyPinsRehashed": 77,
+  "readerFilesRehashed": 950,
+  "changedSourcePinsVerified": 7,
+  "sourceAndFocusedReviews": [
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-amount-authority-independent-source-review-v3.json",
+      "sha256": "470c64525b108d6300f9ea8f6a6611d2da87066008343b343099229890f425cd"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-amount-authority-independent-focused-review-v1.json",
+      "sha256": "5080335305d4ac1e7c8b01b3af0f0233515a2eeb9063452601e6425d34ffa907"
+    }
+  ],
+  "rawResults": {
+    "final-27-v1": {
+      "named": 371,
+      "passed": 371,
+      "failed": 0,
+      "skipped": 0,
+      "expectedFailures": 0,
+      "runtime": {
+        "architecture": "arm64",
+        "deviceId": "5A372C37-2D6C-476F-9640-412E779037F9",
+        "deviceName": "Integrate-I1-27.0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-amount-authority-v1/final-27-v1/summary.json",
+        "sha256": "308e096df12b3a60e56d23ecbd3c146dcded6b541b965a6912c898e892a61b57"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-amount-authority-v1/final-27-v1/tests.json",
+        "sha256": "648163a82070a7e341036458d8636a511edab910e0cbded8313829b021089757"
+      },
+      "readerExact": true,
+      "independentXcresultExportMatches": true
+    },
+    "final-26-v1": {
+      "named": 371,
+      "passed": 371,
+      "failed": 0,
+      "skipped": 0,
+      "expectedFailures": 0,
+      "runtime": {
+        "architecture": "arm64",
+        "deviceId": "6CC952C0-E079-42B1-A990-190F94A02DD0",
+        "deviceName": "Integrate-I1-26.5",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "23F77",
+        "osVersion": "26.5",
+        "platform": "iOS Simulator"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-amount-authority-v1/final-26-v1/summary.json",
+        "sha256": "c3e99a7c33ddf76f67aedd52b03ace0d11e5f633e3a6d459753a03ab6b2a7dc0"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-amount-authority-v1/final-26-v1/tests.json",
+        "sha256": "77b41a1c16ecbe46d58ce99af36fd28444cc364774a9f0be3e8fc13eb8e97ae5"
+      },
+      "readerExact": true,
+      "independentXcresultExportMatches": true
+    },
+    "final-18-v1": {
+      "named": 371,
+      "passed": 371,
+      "failed": 0,
+      "skipped": 0,
+      "expectedFailures": 0,
+      "runtime": {
+        "architecture": "arm64",
+        "deviceId": "7FB26BB4-B6EF-43F4-BE2A-393887525FB2",
+        "deviceName": "TON-Recovery-18-1",
+        "modelName": "iPhone 16 Pro",
+        "osBuildNumber": "22B81",
+        "osVersion": "18.1",
+        "platform": "iOS Simulator"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-amount-authority-v1/final-18-v1/summary.json",
+        "sha256": "7e01cbe040ac370857f836467c76ef6f3335a368157e9a2cd6619aba0cb3bb17"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-amount-authority-v1/final-18-v1/tests.json",
+        "sha256": "1e89fef89cb89cf75bff03e60d8143934cd4072b824b994d62b4e426c5a7d970"
+      },
+      "readerExact": true,
+      "independentXcresultExportMatches": true
+    },
+    "private-final-27-v1": {
+      "named": 10,
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0,
+      "expectedFailures": 0,
+      "runtime": {
+        "architecture": "arm64",
+        "deviceId": "BE501447-19A9-45B0-8B53-F15B1A67BF7A",
+        "deviceName": "G5-TON-Recovery-27-0",
+        "modelName": "iPhone 17 Pro",
+        "osBuildNumber": "24A434",
+        "osVersion": "27.0",
+        "platform": "iOS Simulator"
+      },
+      "summary": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-amount-authority-v1/private-final-27-v1/summary.json",
+        "sha256": "dcb7d8c20285b0b04c21eac645eea6531d2b457e0661d089092d00be2e339d18"
+      },
+      "tests": {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-amount-authority-v1/private-final-27-v1/tests.json",
+        "sha256": "f91390dace43aa6f54dfc7f9bbfabd7d38e5390f7ad7a52145e4c7609a112328"
+      },
+      "readerExact": true,
+      "independentXcresultExportMatches": true
+    }
+  },
+  "totalFinalPasses": 1123,
+  "allExactInventoriesNoSkipsOrExpectedFailures": true,
+  "sameConfiguredFrozenReaderAcrossAllFinalRuns": true,
+  "earlier350NamedTestsPreservedEachRuntime": true,
+  "priorMethodBodiesExact": {
+    "f0838264b738cb1af370c3c7cf42f33dfb161382": 111,
+    "662ac0b4ae3d382f866f9c844d7baa30985a643e": 125,
+    "e5d53432baf03fc2f61dd4f2bdb7cdccb4bba91d": 129
+  },
+  "currentMethodCount": 132,
+  "distinctBaselineFailingMethods": 12,
+  "baselineFailures": {
+    "baseline-27-v1": [
+      "SendDependencyErrorSurfacingTests/testSolanaAmountWarningMaxActionIsConsumedOnce()",
+      "SendDependencyErrorSurfacingTests/testSolanaAmountWarningOldCancelCannotClearFreshAmount()",
+      "SendDependencyErrorSurfacingTests/testSolanaAmountWarningOldMaxCannotAdoptChangedBalance()",
+      "SendDependencyErrorSurfacingTests/testSolanaAmountWarningOldMaxCannotMutateAfterBack()",
+      "SendDependencyErrorSurfacingTests/testSolanaAmountWarningOldMaxCannotMutateReselectedForm()",
+      "SendDependencyErrorSurfacingTests/testSolanaAmountWarningOldMaxCannotReplaceFreshAmount()",
+      "SendDependencyErrorSurfacingTests/testSolanaAmountWarningOldProceedCannotEnableSendAllAfterEdit()",
+      "SendDependencyErrorSurfacingTests/testSolanaFormNativeInactiveRejectsNewContinueUntilActive()",
+      "SendDependencyErrorSurfacingTests/testSolanaFormNativeInactiveReturnRevokesUntouchedWarning()",
+      "SendDependencyErrorSurfacingTests/testSolanaFormNativeSceneInactiveRejectsNewContinueUntilActive()",
+      "SendDependencyErrorSurfacingTests/testSolanaFormNativeSceneInactiveReturnRevokesUntouchedWarning()"
+    ],
+    "baseline-27-v2": [
+      "SendDependencyErrorSurfacingTests/testSolanaAmountNativeExternalDismissalCannotRetainMaxAction()",
+      "SendDependencyErrorSurfacingTests/testSolanaAmountWarningMaxActionIsConsumedOnce()",
+      "SendDependencyErrorSurfacingTests/testSolanaAmountWarningOldCancelCannotClearFreshAmount()",
+      "SendDependencyErrorSurfacingTests/testSolanaAmountWarningOldMaxCannotAdoptChangedBalance()",
+      "SendDependencyErrorSurfacingTests/testSolanaAmountWarningOldMaxCannotMutateAfterBack()",
+      "SendDependencyErrorSurfacingTests/testSolanaAmountWarningOldMaxCannotMutateReselectedForm()",
+      "SendDependencyErrorSurfacingTests/testSolanaAmountWarningOldMaxCannotReplaceFreshAmount()",
+      "SendDependencyErrorSurfacingTests/testSolanaAmountWarningOldProceedCannotEnableSendAllAfterEdit()",
+      "SendDependencyErrorSurfacingTests/testSolanaFormNativeInactiveRejectsNewContinueUntilActive()",
+      "SendDependencyErrorSurfacingTests/testSolanaFormNativeInactiveReturnRevokesUntouchedWarning()",
+      "SendDependencyErrorSurfacingTests/testSolanaFormNativeSceneInactiveRejectsNewContinueUntilActive()",
+      "SendDependencyErrorSurfacingTests/testSolanaFormNativeSceneInactiveReturnRevokesUntouchedWarning()"
+    ]
+  },
+  "threeFinalFullValidationMethodsAreQualificationOnly": true,
+  "scopedLint": {
+    "files": 5,
+    "issues": 16,
+    "errors": 3,
+    "warnings": 13,
+    "introduced": 0,
+    "scope": "Same installed SwiftLint/config; inherited findings do not constitute a lint pass."
+  },
+  "screenshots": {
+    "count": 192,
+    "indexedFilesHashesAndPngSignaturesVerified": true,
+    "scope": "Existing recovery captures only; this does not resolve the preserved clipping/wrapping or complete native form design gates."
+  },
+  "privateValidator": {
+    "command": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-amount-authority-v1/private-final-27-v1/validator-command.json",
+      "sha256": "ea40149847053d695dacbca77070130a50749f04f2effe233153067e3150d285"
+    },
+    "binarySha256": "aa8e061264e868f3ff7298697184c39ace3420b84693105c5b991e66f86bee86",
+    "bind": "127.0.0.1",
+    "ticksPerSlot": 8,
+    "sameHarnessSha256": "d456d53ea9554f871b5a21ef2d7138fc96066dcef73103eeddf9d5d0950606f3",
+    "priorPrivateTestSourceBytesUnchanged": true,
+    "trace": {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-solana-form-amount-authority-v1/private-final-27-v1/rpc-trace.jsonl",
+      "sha256": "9c0b0721a7c988de5ee28cc8d8245fc305941dc8f804ce967168d4af3ede13d3"
+    },
+    "traceRows": 507,
+    "serviceSendAttempts": 9,
+    "distinctSignedWires": 5,
+    "blockhashValidityTrue": 6,
+    "blockhashValidityFalse": 2,
+    "scope": "Private local chain and fixture only; no public transfer or production signer claim."
+  },
+  "retainedDiagnostics": [
+    "First correction6e659 failed to compile because newly added PBX IDs collided with existing typography source membership; repaired IDs are unique. No tests from that build count as passes.",
+    "Initial source review missed the PBX collision; subsequent source review explicitly records the miss and validates all7660 object IDs and corrected build success.",
+    "Introduced formatting/complexity warnings were removed through a scoped amount-entry helper and line wrapping;16 inherited findings remain.",
+    "Optional validation view binding and native sheet forwarding are fixture adaptations matching actual assembly/router paths. All111/125/129 earlier test bodies remain exact."
+  ],
+  "limits": [
+    "No complete production readiness or publication.",
+    "Other amount/input authority, queued UI delivery, synchronous reentrancy, registry/destination and independent consumers remain outside this bounded correction.",
+    "Presenter-entry calls, retained callbacks, injected app/scene notifications and actual warning UIControl dispatch are not physical touch or complete OS/multi-scene lifecycle evidence.",
+    "Per-owned-simulator desktop clipboard bridge isolated and restored; native pasted and host-wide policy unchanged.",
+    "Recovery screenshots do not qualify complete native form design; existing normal Close clipping/scroll placement and largest-text wrapping gates remain open.",
+    "Historical migration, signing/store, physical biometric and other platform gates remain open.",
+    "Input/asset view update callbacks are synchronous calls into the view; this source review does not prove every possible reentrant callback lifetime beyond the single-use receipt entry.",
+    "Injected UIApplication/UIScene notifications and UIControl dispatch are not physical OS or multi-window lifecycle qualification. The unrelated-scene test posts an unrelated NSObject, so actual multi-scene transitions remain outside runtime coverage.",
+    "The existing canProceedIfViolated=false path presents an error then a warning without returning; this is pre-existing and not exercised by these default-true Solana callers.",
+    "Registry/destination identity, other consumers/alerts, full native/physical migration/signing/store/design gates remain open.",
+    "Three new methods are healthy qualification-only controls and must not be counted as additional baseline defects.",
+    "Actual warning button UIControl dispatch and scene-bound UIKit window are covered by fixture source; physical input, real OS multi-window transitions and rendered visual readability require separate evidence."
+  ],
+  "reviewScript": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/review-ios-solana-form-amount-final-v1.py",
+    "sha256": "f0df8363d2abf7c682c1d4f10a2ae28307f8e19f81033f614747c1871c075a87"
+  }
+}

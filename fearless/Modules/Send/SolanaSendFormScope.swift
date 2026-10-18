@@ -6,7 +6,7 @@ protocol SolanaSendFormScopeManaging: AnyObject {
     func ownsSendFormPresentation(_ identifier: UUID) -> Bool
 }
 
-/// Owned by one Send form on the UI thread. A receipt belongs to one Continue tap;
+/// Owned by one Send form on the UI thread. A receipt belongs to one Continue tap or amount validation;
 /// changing its inputs or leaving the form revokes every retained continuation.
 /// The original settings lease is passed into confirmation, never recaptured there.
 final class SolanaSendFormScope {
@@ -20,12 +20,12 @@ final class SolanaSendFormScope {
         self.selection = selection
     }
 
-    func begin() -> UUID? {
+    func begin(awaitingAddress: Bool = true) -> UUID? {
         invalidate()
         guard active, selection.isCurrent else { return nil }
         let next = UUID()
         receipt = next
-        awaitingAddress = true
+        self.awaitingAddress = awaitingAddress
         return next
     }
 
