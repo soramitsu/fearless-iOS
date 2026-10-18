@@ -36,6 +36,10 @@ class AccountScoreView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    deinit {
+        viewModel?.detach(from: self)
+    }
+
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
         updateTypography()
@@ -52,6 +56,7 @@ class AccountScoreView: UIView {
     }
 
     func bind(viewModel: AccountScoreViewModel?) {
+        self.viewModel?.detach(from: self)
         rate = nil
         self.viewModel = viewModel
         viewModel?.setup(with: self)
@@ -117,7 +122,9 @@ class AccountScoreView: UIView {
     }
 
     private func setupConstraints() {
-        contentHeightConstraint = heightAnchor.constraint(equalToConstant: max(44, ceil(starView.intrinsicContentSize.height)))
+        contentHeightConstraint = heightAnchor.constraint(
+            equalToConstant: max(44, ceil(starView.intrinsicContentSize.height))
+        )
         contentHeightConstraint?.isActive = true
         starView.setContentCompressionResistancePriority(.required, for: .vertical)
         starView.snp.makeConstraints { make in

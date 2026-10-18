@@ -39,7 +39,10 @@ class AccountScoreViewModel {
     let address: String?
     var scoringEnabled: Bool
 
-    weak var view: AccountScoreView?
+    private weak var view: AccountScoreView?
+    private var viewIdentifier: ObjectIdentifier?
+    private var bindingIdentifier: UUID?
+    private var subscriptionTask: Task<Void, Never>?
 
     init(
         fetcher: AccountStatisticsFetching,
@@ -56,58 +59,83 @@ class AccountScoreViewModel {
         self.eventCenter = eventCenter
         self.logger = logger
 
-        scoringEnabled = (chain?.isNomisSupported == true || chain == nil) && settings.accountScoreEnabled == true && address?.isNotEmpty == true
+        scoringEnabled = (chain?.isNomisSupported == true || chain == nil)
+            && settings.accountScoreEnabled == true && address?.isNotEmpty == true
     }
 
     func setup(with view: AccountScoreView?) {
+        subscriptionTask?.cancel()
+        let bindingIdentifier = UUID()
+        self.bindingIdentifier = bindingIdentifier
+        viewIdentifier = view.map(ObjectIdentifier.init)
         eventCenter.add(observer: self)
         self.view = view
 
-        guard let address else {
+        guard view != nil, let address else {
             return
         }
 
-        Task {
+        subscriptionTask = Task { [weak self, fetcher, logger] in
             do {
                 let stream = try await fetcher.subscribeForStatistics(address: address)
 
                 do {
                     for try await statistics in stream {
-                        handle(response: statistics)
+                        guard !Task.isCancelled else { return }
+                        await MainActor.run { [weak self] in
+                            self?.handle(response: statistics, bindingIdentifier: bindingIdentifier)
+                        }
                     }
                 } catch {
+                    guard !Task.isCancelled else { return }
                     logger?.debug("Account statistics fetching error: \(error)")
-                    handle(response: nil)
+                    await MainActor.run { [weak self] in
+                        self?.handle(response: nil, bindingIdentifier: bindingIdentifier)
+                    }
                 }
             } catch {
+                guard !Task.isCancelled else { return }
                 logger?.debug("Account statistics fetching error: \(error)")
             }
         }
     }
 
-    private func handle(response: AccountStatisticsResponse?) {
+    func detach(from view: AccountScoreView) {
+        guard viewIdentifier == ObjectIdentifier(view) else { return }
+        bindingIdentifier = nil
+        viewIdentifier = nil
+        self.view = nil
+        subscriptionTask?.cancel()
+        subscriptionTask = nil
+        eventCenter.remove(observer: self)
+    }
+
+    deinit {
+        subscriptionTask?.cancel()
+        eventCenter.remove(observer: self)
+    }
+
+    private func handle(response: AccountStatisticsResponse?, bindingIdentifier: UUID) {
+        guard self.bindingIdentifier == bindingIdentifier, let view else { return }
         guard let score = response?.data?.score else {
-            DispatchQueue.main.async { [weak self] in
-                self?.view?.bindEmptyViewModel()
-            }
+            view.bindEmptyViewModel()
             return
         }
 
         let rate = AccountScoreRate(from: score)
         let intScore = ((score * 100.0) as NSDecimalNumber).intValue
 
-        DispatchQueue.main.async { [weak self] in
-            self?.view?.bind(score: intScore, rate: rate)
-        }
+        view.bind(score: intScore, rate: rate)
     }
 }
 
 extension AccountScoreViewModel: EventVisitorProtocol {
     func processAccountScoreSettingsChanged() {
-        scoringEnabled = (chain?.isNomisSupported == true || chain == nil) && settings.accountScoreEnabled == true && address?.isNotEmpty == true
-
         DispatchQueue.main.async { [weak self] in
-            self?.view?.bind(viewModel: self)
+            guard let self, let view = self.view else { return }
+            self.scoringEnabled = (self.chain?.isNomisSupported == true || self.chain == nil)
+                && self.settings.accountScoreEnabled == true && self.address?.isNotEmpty == true
+            view.bind(viewModel: self)
         }
     }
 }

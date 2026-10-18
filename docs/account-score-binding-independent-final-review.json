@@ -1,0 +1,55 @@
+{
+  "reviewedAt": "2026-10-18T16:11:10.408575+00:00",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-account-score-binding-ownership-candidate-v1.json",
+    "sha256": "a81de6e34301553697207475ce4326d6ea043354662cef4ee59e9dc5d89a2407"
+  },
+  "candidateSha256": "a81de6e34301553697207475ce4326d6ea043354662cef4ee59e9dc5d89a2407",
+  "sourceCommit": "8f2270f27b7e93010bd301e2bb8075265e315205",
+  "productionCommit": "201f2430e2bc2842e9e8aa6b33809b7d5ad54dbb",
+  "disposition": "Accepted within the bounded AccountScore binding and consumer-task ownership scope; safe to integrate exact reviewed source. Overall production readiness remains open.",
+  "independentArtifactVerification": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-account-score-binding-ownership-independent-artifact-verification-v1.json",
+    "sha256": "f150c71f4faf99328a0aeb3c79023dfeba230333f57538fea322d4ca130f8c92"
+  },
+  "priorIndependentReviews": [
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-account-score-binding-ownership-independent-baseline-review-v1.json",
+      "sha256": "c402e77f30e2749d9c7f85692553f6d3ab1e9a1a21d3d651d0d79194d4c47f6f"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-account-score-binding-ownership-independent-source-review-v1.json",
+      "sha256": "6c1a5736d9d2f7a2c433b8e0f96f680c9991740fa74cdb2c2f42e3d0208f291f"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-account-score-binding-ownership-independent-focused-review-v1.json",
+      "sha256": "946d8f9b3a70a70c6f888e0381ccee58157ad849c2087fc33ba4a194c4214ce3"
+    }
+  ],
+  "confirmedBoundaryCount": 1,
+  "genuineBaselineFailingMethods": 2,
+  "finalExecutions": 578,
+  "cleanupOnlyExecutionsExcluded": 1,
+  "sourceAssessment": [
+    "Old view binding is detached before replacement, current-binding UUID is checked on main delivery, and moved-view cleanup cannot cancel the newer owner.",
+    "Owned consumer task cancellation and weak self capture avoid retaining the retired model across a noncooperative wait; view/model teardown and queued settings retirement have executed controls.",
+    "Production remains byte-exact201f after the single new-helper expectation construction change. All original baseline test-file bytes, and the13 methods/deadlines/assertions since201f, remain exact."
+  ],
+  "retainedDiagnostics": [
+    "Initial iOS18 baseline loader-only failure: SwiftSpan omitted by27-target packaging; same source rebuilt for18.",
+    "First corrected focused13 runs:3 baseline methods pass,8 new methods fail only unwaited helper expectations; one helper-line correction preserves all13 bodies and production.",
+    "Initial scoped lint invocation unsupported; valid lint found3 long lines, now wrapped with no behavioral change.",
+    "Legacy27 final94 passes but command-line clipboard cleanup fails. One unchanged in-app Copy ID test restores exact public88-byte fixture and bridge; excluded from578. Initial recovery preflight did not execute XCTest and is preserved."
+  ],
+  "limits": [
+    "Actual AccountScore component and inherited Send/Request regressions; no factory/account/chain provenance or complete native journey acceptance.",
+    "Consumer/stream cancellation does not establish cancellation of the unchanged Nomis fetcher HTTP Task.",
+    "Existing disabled-scoring request admission, network eligibility and response-address validation are unchanged and unqualified.",
+    "Queued settings retirement is tested; post-dispatch score UUID protection is source-reviewed without deterministic queue instrumentation.",
+    "No layout, screenshot, VoiceOver, physical-device, historical-upgrade or signed release claim from the new component cases."
+  ],
+  "reviewScript": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/review-ios-account-score-final-v1.py",
+    "sha256": "90cb3c1eebebd40a1d2c0fee85f4383be79cce0f7bed4a63e62f786ff2f077ca"
+  }
+}
