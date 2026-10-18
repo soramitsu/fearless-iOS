@@ -21,64 +21,21 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
     let dependencyContainer: SendDepencyContainer
     private var balanceProvider: AnyDataProvider<DecodedAccountInfo>?
     private let prepareTransferService: (ChainAsset) async throws -> TransferServiceProtocol
-    private(set) var transferTask: Task<Void, Never>?
-    private let transferLock = NSLock()
-    private var transferAttempt: UUID?
+    private var unscopedTransferTask: Task<Void, Never>?
+    private let solanaAttempt: SolanaSendAttempt
 
-    deinit {
-        transferTask?.cancel()
+    var transferTask: Task<Void, Never>? {
+        ownsSolanaTransfer ? solanaAttempt.task : unscopedTransferTask
     }
 
     private var ownsSolanaTransfer: Bool {
         UniversalWalletRegistry.solanaNetwork(for: chainAsset.chain.chainId) != nil
     }
 
-    /// Keep only immutable inputs across suspension. The task must not retain the interactor,
-    /// so releasing the screen can cancel unadmitted work. Admitted output remains journaled.
     private func startSolanaTransfer(retryHash: String? = nil) {
-        transferLock.lock()
-        guard transferAttempt == nil else {
-            transferLock.unlock()
-            return
+        solanaAttempt.start(retryHash: retryHash) { [weak self] result in
+            self?.presenter?.didTransfer(result: result)
         }
-        let attempt = UUID()
-        transferAttempt = attempt
-        let prepare = prepareTransferService
-        let asset = chainAsset
-        let transferCall = call
-        transferTask = Task { [weak self] in
-            let result: Swift.Result<String, Error>
-            do {
-                try Task.checkCancellation()
-                let service = try await prepare(asset)
-                try Task.checkCancellation()
-                let hash: String
-                if let retryHash {
-                    hash = try await service.retryUnresolvedTransfer(hash: retryHash)
-                } else {
-                    switch transferCall {
-                    case let .transfer(transfer): hash = try await service.submit(transfer: transfer)
-                    case let .xorlessTransfer(transfer): hash = try await service.submit(transfer: transfer)
-                    }
-                }
-                result = .success(hash)
-            } catch {
-                result = .failure(error)
-            }
-            await MainActor.run { [weak self] in
-                guard let self, self.finishSolanaAttempt(attempt) else { return }
-                self.presenter?.didTransfer(result: result)
-            }
-        }
-        transferLock.unlock()
-    }
-
-    private func finishSolanaAttempt(_ attempt: UUID) -> Bool {
-        transferLock.lock()
-        defer { transferLock.unlock() }
-        guard transferAttempt == attempt else { return false }
-        transferAttempt = nil
-        return true
     }
 
     init(
@@ -98,9 +55,11 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
         self.dependencyContainer = dependencyContainer
         self.wallet = wallet
         self.accountInfoRemoteService = accountInfoRemoteService
-        self.prepareTransferService = prepareTransferService ?? { chainAsset in
+        let prepare = prepareTransferService ?? { chainAsset in
             try await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService
         }
+        self.prepareTransferService = prepare
+        solanaAttempt = SolanaSendAttempt(asset: chainAsset, call: call, prepare: prepare)
     }
 
     private func subscribeToAccountInfo() {
@@ -158,7 +117,7 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
             startSolanaTransfer()
             return
         }
-        transferTask = Task {
+        unscopedTransferTask = Task {
             do {
                 let transferService = try await prepareTransferService(chainAsset)
 
@@ -338,7 +297,7 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
             startSolanaTransfer(retryHash: hash)
             return
         }
-        transferTask = Task {
+        unscopedTransferTask = Task {
             do {
                 let transferService = try await prepareTransferService(chainAsset)
                 let txHash = try await transferService.retryUnresolvedTransfer(hash: hash)
@@ -416,10 +375,6 @@ extension WalletSendConfirmInteractor: TonTransferFeePresentationListener {
 extension WalletSendConfirmInteractor: WalletSendConfirmAttemptManaging {
     func cancelSendAttempt() {
         guard ownsSolanaTransfer else { return }
-        transferLock.lock()
-        transferAttempt = nil
-        let task = transferTask
-        transferLock.unlock()
-        task?.cancel()
+        solanaAttempt.cancel()
     }
 }

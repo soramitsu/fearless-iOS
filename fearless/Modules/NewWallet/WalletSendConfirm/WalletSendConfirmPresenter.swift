@@ -345,13 +345,17 @@ final class WalletSendConfirmPresenter {
                       strongSelf.beginSolanaAttempt() else { return }
             }
             strongSelf.view?.didStartLoading()
+            guard !strongSelf.isSolanaTransfer ||
+                (strongSelf.solanaReviewActive && strongSelf.solanaReviewGeneration == generation) else { return }
             strongSelf.interactor.submitExtrinsic()
         }
     }
 
     private func submitXorlessTransfer() {
+        let generation = solanaReviewGeneration
         guard !isSolanaTransfer || beginSolanaAttempt() else { return }
         view?.didStartLoading()
+        guard !isSolanaTransfer || (solanaReviewActive && solanaReviewGeneration == generation) else { return }
         interactor.submitExtrinsic()
     }
 
@@ -709,7 +713,9 @@ final class WalletSendConfirmPresenter {
             dismissCompletion: { [weak self] in
                 guard let self, self.consumeSolanaRecovery(receipt) else { return }
                 if retries, self.beginSolanaAttempt() {
+                    let generation = self.solanaReviewGeneration
                     self.view?.didStartLoading()
+                    guard self.solanaReviewActive, self.solanaReviewGeneration == generation else { return }
                     self.interactor.retryUnresolvedTransfer(hash: signature)
                 }
             },
@@ -911,6 +917,21 @@ final class WalletSendConfirmPresenter {
         view?.didStopLoading()
     }
 
+    private func acceptSolanaOutcome(_ result: Swift.Result<String, Error>) -> Bool {
+        guard isSolanaTransfer else { return true }
+        guard solanaReviewActive, solanaReceiptsAllowed, !solanaSuccessDelivered else { return false }
+        solanaAttemptInProgress = false
+        solanaRecoveryReceipt = nil
+        if case .success = result {
+            solanaSuccessDelivered = true
+        }
+        if case let .failure(error) = result, error is CancellationError {
+            view?.didStopLoading()
+            return false
+        }
+        return true
+    }
+
     private func completeTransferAfterVisibleReceipt(hash: String) {
         guard chainAsset.chain.isTonCompatibilityChain else {
             wireframe.complete(on: view, title: hash, chainAsset: chainAsset)
@@ -1038,8 +1059,9 @@ extension WalletSendConfirmPresenter: WalletSendConfirmPresenterProtocol {
     }
 
     func didTapConfirmButton() {
-        guard !isSolanaTransfer || (solanaReviewActive && !solanaAttemptInProgress && !solanaSuccessDelivered) else { return }
-        guard !chainAsset.chain.isTonCompatibilityChain || loadingCollector.isReady else {
+        guard !isSolanaTransfer ||
+            (solanaReviewActive && !solanaAttemptInProgress && !solanaSuccessDelivered),
+            !chainAsset.chain.isTonCompatibilityChain || loadingCollector.isReady else {
             return
         }
         switch call {
@@ -1057,17 +1079,10 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
     }
 
     func didTransfer(result: Result<String, Error>) {
-        if isSolanaTransfer {
-            guard solanaReviewActive, solanaReceiptsAllowed, !solanaSuccessDelivered else { return }
-            solanaAttemptInProgress = false
-            solanaRecoveryReceipt = nil
-            if case .success = result { solanaSuccessDelivered = true }
-            if case let .failure(error) = result, error is CancellationError {
-                view?.didStopLoading()
-                return
-            }
-        }
+        let generation = solanaReviewGeneration
+        guard acceptSolanaOutcome(result) else { return }
         view?.didStopLoading()
+        guard !isSolanaTransfer || (solanaReviewActive && solanaReviewGeneration == generation) else { return }
 
         switch result {
         case let .success(hash):

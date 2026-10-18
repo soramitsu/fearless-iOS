@@ -27,8 +27,14 @@ final class WalletSendConfirmViewController: UIViewController, ViewHolder, Hidda
         super.viewDidLoad()
 
         setupLocalization()
-        NotificationCenter.default.addObserver(self, selector: #selector(applicationDidEnterBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(applicationDidBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(applicationDidEnterBackground),
+            name: UIApplication.didEnterBackgroundNotification, object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(applicationDidBecomeActive),
+            name: UIApplication.didBecomeActiveNotification, object: nil
+        )
         presenter.setup()
 
         rootView.navigationBar.backButton.addTarget(self, action: #selector(backButtonClicked), for: .touchUpInside)
@@ -47,7 +53,8 @@ final class WalletSendConfirmViewController: UIViewController, ViewHolder, Hidda
         let navigatedAway = isMovingFromParent || isBeingDismissed ||
             navigationController?.isBeingDismissed == true ||
             (navigationController != nil && navigationController?.topViewController !== self)
-        let ownedSheet = presentedViewController is SheetAletViewController && scope?.hasOwnedRecoveryPresentation == true
+        let ownedSheet = presentedViewController is SheetAletViewController &&
+            scope?.hasOwnedRecoveryPresentation == true
         if navigatedAway || !ownedSheet {
             scope?.suspendSendReview()
         }
