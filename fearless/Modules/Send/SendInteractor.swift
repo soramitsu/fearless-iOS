@@ -264,9 +264,14 @@ extension SendInteractor: SendInteractorInput {
         dependencies.transferService.subscribeForFee(transfer: transfer, listener: listener)
     }
 
+    func invalidateScamInfo() {
+        scamScope.begin()
+    }
+
     func fetchScamInfo(for address: String, chain: ChainModel) {
         let request = scamScope.begin()
         Task { @MainActor in
+            guard scamScope.isCurrent(request) else { return }
             let scamInfo = try? await scamInfoFetching.fetch(address: address, chain: chain)
             guard scamScope.isCurrent(request) else { return }
             output?.didReceive(scamInfo: scamInfo)

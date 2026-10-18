@@ -41,6 +41,7 @@ final class SendPresenter {
         didSet {
             if oldValue != recipientAddress {
                 formScope.invalidate()
+                invalidateScamWarning()
             }
         }
     }
@@ -49,11 +50,13 @@ final class SendPresenter {
     private var presentedTransferRefusal: String?
     private var selectionGeneration = 0
     private let conversionScope = SendRequestScope()
+    private let scamPresentationScope = SendRequestScope()
     private var selectedChain: ChainModel?
     private var selectedChainAsset: ChainAsset? {
         didSet {
             if oldValue != selectedChainAsset {
                 formScope.invalidate()
+                invalidateScamWarning()
             }
             if oldValue?.assetKey != selectedChainAsset?.assetKey {
                 selectionGeneration += 1
@@ -71,7 +74,6 @@ final class SendPresenter {
                 tipValue = nil
                 minimumBalance = nil
                 assetAccountInfo = .none
-                scamInfo = nil
                 eqUilibriumTotalBalance = nil
                 bokoloSwapValues = nil
                 view?.switchEnableSendAllState(enabled: false)
@@ -397,6 +399,11 @@ final class SendPresenter {
             let tip = self.tip?.toSubstrateAmount(precision: Int16(chainAsset.asset.precision))
             interactor.estimateFee(for: amount, tip: tip, for: address, chainAsset: chainAsset)
         }
+    }
+
+    private func invalidateScamWarning() {
+        interactor.invalidateScamInfo()
+        didReceive(scamInfo: nil)
     }
 
     private func handle(newAddress: String) {
@@ -1295,10 +1302,12 @@ extension SendPresenter: SendInteractorOutput {
     }
 
     func didReceive(scamInfo: ScamInfo?) {
+        let request = scamPresentationScope.begin()
         self.scamInfo = scamInfo
 
         DispatchQueue.main.async { [weak self] in
-            self?.view?.didReceive(scamInfo: scamInfo)
+            guard let self, self.scamPresentationScope.isCurrent(request) else { return }
+            self.view?.didReceive(scamInfo: scamInfo)
         }
     }
 

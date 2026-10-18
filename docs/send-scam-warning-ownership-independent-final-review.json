@@ -1,0 +1,105 @@
+{
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-scam-warning-ownership-candidate-v1.json",
+    "sha256": "9b38a95040d4f7285da68c133cc5f737388de05ea7277d0669fd0248b8083a57"
+  },
+  "sourceCommit": "ce1994196d88ea50e132f0f2f61cd57c406b5389",
+  "disposition": "Accepted within the bounded Send scam-warning recipient/chain ownership scope; safe to integrate the exact reviewed source. Overall production readiness remains open.",
+  "blockingFindings": [],
+  "artifactVerification": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-scam-warning-ownership-independent-artifact-verification-v1.json",
+    "sha256": "abe65e1bd46d771d12a87dd8fdf62a1a60bdbe8f554b9c6844ce6219035468d6"
+  },
+  "verified": {
+    "evidenceFiles": 11149,
+    "sourceCurrentAndGitBlobs": 4692,
+    "readOnlyDependencies": 77,
+    "twoReaderFileCounts": [
+      950,
+      950
+    ],
+    "finalPassed": 634,
+    "finalFailed": 0,
+    "finalSkipped": 0,
+    "runCounts": [
+      209,
+      209,
+      108,
+      108
+    ],
+    "exactPriorOutcomesPerRuntime": {
+      "restyled": 199,
+      "legacy": 98
+    },
+    "originalBaselineMethodBodiesExact": 155,
+    "acceptedPriorWholeTestFilePrefixExact": true,
+    "sevenNewQualificationControls": true,
+    "newHelperChangeExactlyTwoReviewedLines": true,
+    "finalPngs": 1306,
+    "preliminaryFocusedPassesExcluded": 20,
+    "cleanupOnlyPassesExcluded": 2
+  },
+  "baselineAndFixAssessment": [
+    "Two distinct baseline visibility failures on each runtime establish one warning-attribution ownership boundary. Existing A warning remains beside B while lookup is held; held A response repaints after actual Clear. Fresh B/current response controls pass.",
+    "Correction advances interactor warning authority on recipient/selected-chain changes and clears stored/rendered warning state. A separate presenter queue generation refuses already-enqueued retired view callbacks. Guards before and after the lower fetch cover invalidation-before-start and delayed returns.",
+    "All155 earlier test bodies remain exact. The two-line lower helper change supports explicitly queued repeated-address requests. Seven new controls remain qualification-only and do not inflate the original defect count.",
+    "No new blocking finding identified in the reviewed three-file production correction; shared Send regression inventories pass on both restyled/legacy readers and both runtimes."
+  ],
+  "buildAndStaticChecks": {
+    "sourceCommitAndFlagsExact": true,
+    "accountConfirm": "YES",
+    "restyledSendReceive": "YES",
+    "legacySendReceive": "NO",
+    "format": "Pinned SwiftFormat passes three changed production files and appended controls/stub; the inherited test prefix is preserved.",
+    "lint": "190 inherited identities remain exact: JSON reports190 Error severities,26 in production files and164 in tests. File/type length reason values increase. Strict lint is not clean; no introduced identity is claimed."
+  },
+  "cleanupAssessment": [
+    "Both initial broad-v1 wrappers stopped before XCTest launch on empty clipboard; raw failed preflights and successful bridge restoration remain preserved.",
+    "Final wrapper admits only empty or exact known public88-byte fixture and changes no permission policy. Final four runs started with empty clipboard and restored exact empty state.",
+    "Broad27 and legacy27 retain cliRestoredExact=false. Separate one-case unchanged WalletHeader live-locale copy/defer-nil execution on each same frozen reader restored empty state; both pass and are excluded from634.",
+    "WalletHeaderPresentationTests is declared within ReceiveAndRequestAssetTests.swift; its listed inventory pin, whole current/Git source and unchanged cleanup method were verified.",
+    "Final post-bridge record verifies both empty clipboard hashes, loaded bridges and unchanged plist hashes. Current plist file bytes match. Review did not mutate simulators or clipboard."
+  ],
+  "sampledVisualReview": {
+    "images": [
+      {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-scam-warning-ownership-v1/broad-27-v2/attachments/234D4393-B3ED-4B54-84BD-4790573B0F3E.png",
+        "sha256": "77539f9606d4e3f3b2bc685b9da2275e7c3f7789ef11cfada3bc6cb526770a48"
+      },
+      {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-scam-warning-ownership-v1/broad-18-v2/attachments/13E1BDE5-C6AB-41FC-868D-6802CB1D175E.png",
+        "sha256": "ea1b1f4fe1e46adf39d12a6add1b0c51eb2900510e07f8c26cf30b72d2522712"
+      }
+    ],
+    "detail": "original",
+    "observations": [
+      "Japanese AX5 recipient capture shows native Clear and existing shortened address display; this capture does not prove warning attribution or full address disclosure.",
+      "Japanese AX5 Send-all capture retains multiline explanation and switch within visible width; substantial long-text composition remains."
+    ],
+    "limits": "Only two existing-layout regression captures inspected. Warning ownership is supported by actual-controller visibility/label tests, not by these captures. No new layout/font source or general visual acceptance."
+  },
+  "retainedReviewDiagnostics": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-scam-warning-ownership-independent-review-parser-diagnostic-v1.json",
+    "sha256": "cba1db337ced1878559d49a0a94d0a594b15cff1aed5465d225158dae85228d2"
+  },
+  "metadataClarification": "run.json records AccountConfirm and Send flags, while Receive is checked by the exact invoked runner, frozen Info.plist files and build flags. Initial independent parser assumption is corrected outside frozen evidence, with raw exports retained.",
+  "limits": [
+    "Underlying provider tasks/network requests are not cancelled; this change retires lower entry and UI result authority.",
+    "Lower warning fetch/dependency preparation are controlled; no live provider address correctness, scoring/privacy opt-out semantics, physical tap or hosted warning geometry claim.",
+    "No full native confirmation/signing/transaction journey, universal design/accessibility, historical migration, biometric, physical-device or production-release acceptance."
+  ],
+  "priorIndependentReviews": [
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-scam-warning-ownership-independent-baseline-review-v1.json",
+      "sha256": "4538a8c71dea27376664439d2de9f0486b818f3e39c18cfc086b86a7bb5beb21"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-scam-warning-ownership-independent-source-review-v1.json",
+      "sha256": "45d24482245b82cc5071bfa622bb925871af326ffde151d8fbee1fe447a631b0"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-scam-warning-ownership-independent-focused-review-v1.json",
+      "sha256": "4be2e62ede8c3c0b33ad90ae0566fa840a53c0408a379ddfcfc40ac89cdb66be"
+    }
+  ]
+}

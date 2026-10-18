@@ -51,6 +51,7 @@ protocol SendInteractorInput: AnyObject {
     )
     func estimateFee(for amount: BigUInt, tip: BigUInt?, for address: String?, chainAsset: ChainAsset)
     func validate(address: String?, for chain: ChainModel) -> AddressValidationResult
+    func invalidateScamInfo()
     func fetchScamInfo(for address: String, chain: ChainModel)
     func getFeePaymentChainAsset(for chainAsset: ChainAsset?) -> ChainAsset?
     func getPossibleChains(for address: String) async -> [ChainModel]?
