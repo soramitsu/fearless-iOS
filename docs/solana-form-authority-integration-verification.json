@@ -1,0 +1,15 @@
+{
+  "status": "Integrated bounded Solana form-authority checkpoint with exact whole non-document equality; broader gates open.",
+  "integrationCommit": "cbfb69798a7fec034efb8e1319cfed9a9031dcc3",
+  "qualifiedSourceCommit": "3f731ac001f8ecc5910942b04bc83d6297a24d65",
+  "sourceDocumentationCommit": "f0838264b738cb1af370c3c7cf42f33dfb161382",
+  "changedNonDocumentFiles": 13,
+  "wholeNonDocumentFilesVerified": 4520,
+  "wholeNonDocumentGitDiffEmpty": true,
+  "evidencePinsVerified": 11336,
+  "candidateSha256": "6c0dff40b0d942ca12f7dd44798e5e7b1735c3266439fb77eb6277f0b840991e",
+  "independentReviewSha256": "a07570beab497483b9b9cfe653f1b775c2b5e016086ce5bd731306a5fe020255",
+  "qualificationExecutions": 1060,
+  "newBuildClaim": false,
+  "verifiedAt": 1792326361.68701
+}
