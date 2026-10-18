@@ -75,7 +75,6 @@ final class SendViewController: UIViewController, ViewHolder, SolanaSendFormView
     }
 
     // MARK: - Private methods
-
     private func setupLocalization() {
         rootView.locale = selectedLocale
     }
@@ -135,7 +134,7 @@ final class SendViewController: UIViewController, ViewHolder, SolanaSendFormView
     }
 
     private func updateActionButton() {
-        let isEnabled = (amountInputViewModel?.isValid == true) && rootView.searchView.textField.text?.isNotEmpty == true
+        let isEnabled = amountInputViewModel?.isValid == true && rootView.searchView.textField.text?.isNotEmpty == true
         rootView.actionButton.set(enabled: isEnabled)
     }
 
@@ -363,7 +362,6 @@ extension SendViewController: AmountInputViewModelObserver {
 }
 
 // MARK: - Localizable
-
 extension SendViewController: Localizable {
     func applyLocalization() {
         guard isViewLoaded, FWAppearance.sendPresentationRestyled else { return }
