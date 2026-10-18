@@ -74,3 +74,15 @@ protocol WalletSendConfirmWireframeProtocol:
         chainAsset: ChainAsset
     )
 }
+
+/// Solana screen ownership is separate from durable payment authority. Departure can revoke
+/// future work and UI delivery, but never removes a retained signed transaction.
+protocol WalletSendConfirmScopeManaging: AnyObject {
+    var hasOwnedRecoveryPresentation: Bool { get }
+    func resumeSendReview()
+    func suspendSendReview()
+}
+
+protocol WalletSendConfirmAttemptManaging: AnyObject {
+    func cancelSendAttempt()
+}
