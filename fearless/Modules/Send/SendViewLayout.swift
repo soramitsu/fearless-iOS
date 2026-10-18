@@ -338,19 +338,19 @@ private extension SendViewLayout {
         sendAllContainerView.addSubview(sendAllLabel)
         sendAllLabel.snp.makeConstraints { make in
             make.leading.equalToSuperview()
-            make.top.bottom.equalToSuperview().offset(4)
+            make.top.bottom.equalToSuperview().inset(4)
         }
-
         sendAllContainerView.addSubview(sendAllSwitch)
         sendAllSwitch.snp.makeConstraints { make in
             make.leading.greaterThanOrEqualTo(sendAllLabel.snp.trailing).offset(4)
-            make.trailing.equalToSuperview()
+            make.trailing.equalToSuperview().offset(-max(0, sendAllSwitch.alignmentRectInsets.right))
+            make.width.equalTo(sendAllSwitch.intrinsicContentSize.width)
             make.centerY.equalToSuperview()
         }
-
         bottomContainer.addSubview(sendAllContainerView)
         sendAllContainerView.snp.makeConstraints { make in
             make.leading.trailing.equalToSuperview()
+            make.height.greaterThanOrEqualTo(46)
             make.bottom.equalTo(optionsStackView.snp.top).offset(-UIConstants.bigOffset)
             make.top.equalToSuperview()
         }

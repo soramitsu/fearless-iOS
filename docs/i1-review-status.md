@@ -1,5 +1,17 @@
 # I1 review continuation — 2026-10-12
 
+## Send-all native row geometry — independently accepted, 2026-10-19
+
+Qualified source `e693e5e544f6fc7c6bedeb3f36790870261ef163` fixes the legacy Send-all row's outward label padding and compressed, partly offscreen native switch. The row now reserves intrinsic switch width, accounts for native alignment insets, uses inward label padding and has a minimum height. The existing restyled constraints and callbacks remain covered.
+
+The original three-case baseline executes one healthy and two failing methods on each iOS27/18.1, with24 geometry assertions perruntime across one row boundary. All594 final executions now pass without skips:199 restyled and98 legacy perruntime, preserving all prior195/94 outcomes. The entire previous accepted test-file prefix remains exact. The three new baseline methods retain their assertions, ordering and deadlines with only a local identifier rename and whitespace; a fourth control checks intrinsic width after live locale/text-size changes. Preliminary8 focused and one separate unchanged Copy-ID cleanup execution are excluded from594.
+
+Candidate `e25210f134ad3b8ba62e1ec0ca0895476af7d671ca0ee2045c84ac51b79373f6` and independent final review `8a030d30d81fa0a7e02cd099710adee21e105d94ccf5029720d32a00e2fe6142` bind4,690 tracked source files,77 dependencies, two950-file final readers,11,224 evidence pins and1,306 final native PNGs. Direct raw-image review corroborates the row correction without accepting full-screen design. Pinned SwiftFormat passes; strict lint retains101 prior finding identities (2production/99test), including changed body/file-length counts. This is not a clean strict-lint claim.
+
+The first corrected legacy build used uncommitted source, was withdrawn/interrupted and contributes no accepted artifact. Original baseline metadata labels are clarified against the exact selected source and actual compiled flags. Legacy27 command-line clipboard restoration failed; the existing same-reader in-app Copy-ID control restored the original public88-byte fixture. Both desktop bridges/plists and post-bridge fixture readbacks are verified exact. No permission policy or host clipboard changes.
+
+Legacy native center hit testing and drawing containment are qualified; no newly expanded44-point legacy touch target or physical-touch claim. Other legacy geometry, numeric/action typography, actual VoiceOver/native journeys, historical upgrades, physical/biometric, signing/store and release gates remain open. See `docs/send-all-geometry-validation.json`.
+
 ## Account score response ownership — independently accepted, 2026-10-19
 
 Qualified source `8f2270f27b7e93010bd301e2bb8075265e315205` preserves production correction `201f2430e2bc2842e9e8aa6b33809b7d5ad54dbb`. A reused or cleared AccountScoreView now detaches the previous model, revokes its binding and cancels its consumer task. Every asynchronous response checks the binding UUID on main-thread delivery. Cleanup from a previous view cannot cancel a model moved to another view; weak task captures permit model deallocation, and settings callbacks cannot revive a detached binding.

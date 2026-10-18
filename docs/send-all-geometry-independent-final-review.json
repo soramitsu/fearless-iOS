@@ -1,0 +1,101 @@
+{
+  "reviewedAt": "2026-10-18T16:39:47.284081+00:00",
+  "candidate": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-all-geometry-candidate-v1.json",
+    "sha256": "e25210f134ad3b8ba62e1ec0ca0895476af7d671ca0ee2045c84ac51b79373f6"
+  },
+  "candidateSha256": "e25210f134ad3b8ba62e1ec0ca0895476af7d671ca0ee2045c84ac51b79373f6",
+  "sourceCommit": "e693e5e544f6fc7c6bedeb3f36790870261ef163",
+  "productionCommit": "e693e5e544f6fc7c6bedeb3f36790870261ef163",
+  "baseCommit": "54307f7a15a738532851e5805af8194b3c494e38",
+  "disposition": "Accepted within the bounded native Send-all row geometry scope; safe to integrate the exact reviewed source. Overall production readiness remains open.",
+  "independentArtifactVerification": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-all-geometry-independent-artifact-verification-v1.json",
+    "sha256": "815f3af17d8c467f08b6220d3dcd50e979eb28b8e34bbfa985ccaddfac951842"
+  },
+  "priorIndependentReviews": [
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-all-geometry-independent-baseline-source-review-v1.json",
+      "sha256": "02a22defa6e0f055611d20e0e643b7971380e4f5e282320e05c594d870c2beaf"
+    },
+    {
+      "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-all-geometry-independent-focused-review-v1.json",
+      "sha256": "3ae3461151fda61937590020ca97bbce4c65464b120f69260cf3c4977e67fa98"
+    }
+  ],
+  "confirmedBoundaryCount": 1,
+  "genuineBaselineFailingMethods": 2,
+  "finalExecutions": 594,
+  "preliminaryFocusedExecutionsExcluded": 8,
+  "cleanupOnlyExecutionsExcluded": 1,
+  "verification": {
+    "evidenceFilesRehashed": 11224,
+    "currentAndGitSourceFiles": 4690,
+    "dependencies": 77,
+    "finalReaders": {
+      "restyled": 950,
+      "legacy": 950
+    },
+    "finalRuns": "199 restyled +98 legacy, each on iOS27.0 and18.1; zero failures/skips. All prior195/94 names and outcomes preserved exactly.",
+    "finalPngs": 1306,
+    "sourceContinuity": "Prior accepted test file is an exact prefix. Three baseline methods retain every assertion/order/deadline after only whitespace and local f\u2192fixture renaming; fourth method is qualification-only."
+  },
+  "sourceAssessment": [
+    "Symmetric label inset corrects the outward bottom constraint; native intrinsic switch width and right alignment inset keep its drawing within the row; minimum46pt row height reserves vertical room.",
+    "Existing adaptive layout remakes the same row/label/switch constraints; restyled regression coverage remains exact and all four new controls pass there as well.",
+    "No additional blocking issue identified in the one production-file correction. Native drawing and center hit testing do not establish an expanded44pt legacy hit target."
+  ],
+  "visualReview": {
+    "viewedUnmodifiedOriginalPixels": true,
+    "sampledFinalImages": [
+      {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-all-geometry-v1/legacy-27-v1/attachments/B6F5A754-26A8-4423-9164-B73D27DBF42E.png",
+        "sha256": "d2912f0566d16a8990458310cf7daad1c322c26fd022958ea106a8010c1e42f5",
+        "observation": "English normal legacy: the complete switch is contained to the right of the wrapped explanation. Scroll-position clipping of other content does not become a whole-screen acceptance."
+      },
+      {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-all-geometry-v1/legacy-18-v1/attachments/1094CAC8-2F87-407C-854A-199B19CDCD5C.png",
+        "sha256": "3e7a59738bdce8ee558657158bdb198502f661c3323b4d38b20cc3a8f5fcf1b1",
+        "observation": "Japanese legacy with AX5 environment: the native switch remains wholly within the row and separate from the three-line explanation. No new claim that every legacy text style scales dynamically."
+      },
+      {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-all-geometry-v1/broad-27-v1/attachments/2A166CA1-C102-4080-8E15-11E87AC255D7.png",
+        "sha256": "62e214b0413128c9ec643f2398430f00417a05bd73e56f7da909de1fef877557",
+        "observation": "English normal restyled: complete switch and explanation remain contained and separated near the scroll viewport bottom."
+      },
+      {
+        "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/ios-send-all-geometry-v1/broad-18-v1/attachments/5EDB74DB-96A9-47CC-A546-C9B6D7EF282B.png",
+        "sha256": "68fd545a185f4c16eabc1b734d356b18d81ed0e58e0ccc92d3588a60eae21acb",
+        "observation": "Russian restyled AX5: complete switch remains separate from large wrapped text; the row is taller than the viewport. Full-screen typography and accessibility usability remain open."
+      }
+    ],
+    "earlierBaselineAndFocusedImages": "Reviewed in the pinned prior independent records; baseline shows the switch offscreen, focused correction shows it fully contained."
+  },
+  "diagnosticDisposition": [
+    "Original baseline failures and dirty-source withdrawn build remain retained and excluded from corrected qualification.",
+    "Baseline helper testSha256 and AccountConfirm-vs-Send metadata labels are explained by pinned clarifications; actual reader Info.plists and build commands verify AccountConfirmYES, Send/ReceiveYES orNO as appropriate.",
+    "101 inherited lint identities remain:2 production and99 test findings. Function/file length reason counts increased; strict lint is not clean. Pinned SwiftFormat reports0/2 requiring formatting.",
+    "The original legacy27 CLI clipboard restoration failure remains cliRestoredExact=false. One unchanged Copy-ID method on the same frozen reader ran only for cleanup and is excluded from594. Current read-only checks confirm exact88-byte public fixture, loaded desktop bridge and unchanged bridge plist on both devices.",
+    "Cleanup inventory scope text inherited578; the independently parsed final count is594 and cleanup1 is excluded. This text typo does not change source, execution inventory, result or provenance."
+  ],
+  "retainedDiagnostics": [
+    "Baseline three methods execute one healthy/two genuine failures on each runtime,24 assertions each; not48 distinct defects.",
+    "Baseline testSha256 inherited build-helper label and AccountConfirm-vs-Send runner label are clarified against the pinned selected source and actual compiled Info.plist; original records retained.",
+    "Corrected legacy build-v1 started with uncommitted source and was explicitly withdrawn/interrupted; no artifact or outcome accepted.",
+    "Initial new file-length lint finding removed with whitespace-only change; final same101 inherited finding identities include2production/99test. Strict lint is not clean.",
+    "CLI fixture clipboard restoration failure triggers one unchanged in-app Copy-ID cleanup on the same frozen reader, recorded separately from product tests."
+  ],
+  "limits": [
+    "Actual scene-hosted320x568 row geometry, native center hit testing and control callbacks; no physical-touch or full legacy screen design acceptance.",
+    "Restyled inherited44-point switch checks remain covered; the new legacy tests assert native drawing and center hit, not a newly expanded legacy touch target.",
+    "Other numeric/action typography, screen geometry, actual VoiceOver/native journeys, historical upgrades, physical/biometric, signing/store and release gates remain open."
+  ],
+  "noNewClaims": [
+    "No physical touch, VoiceOver journey, whole legacy screen design, current warning ownership, historical upgrade, signing/store or release acceptance.",
+    "All source/integration lanes and frozen D4 evidence remained unmodified during review."
+  ],
+  "reviewScript": {
+    "path": "/Users/takemiyamakoto/dev/fearless/build/safe-upgrade/evidence/codex-20261012/review-ios-send-all-geometry-final-v1.py",
+    "sha256": "f93a602b89bcbee4926ed66077faad6e48d3618feaf82fbe114d7139a763534c"
+  }
+}
