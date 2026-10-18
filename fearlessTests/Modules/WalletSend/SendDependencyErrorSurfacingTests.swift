@@ -3464,3 +3464,56 @@ extension SendDependencyErrorSurfacingTests {
         native.window.rootViewController = nil
     }
 }
+
+
+extension SendDependencyErrorSurfacingTests {
+    @MainActor
+    func testSolanaNativeInputInactiveReturnCannotRevivePendingFeeWork() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        replaceNativeAmountInput(native, with: "0.03")
+        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        let estimates = native.context.interactor.estimatedAmounts
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts, estimates)
+        replaceNativeAmountInput(native, with: "0.04")
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts.last, BigUInt(40_000_000))
+        XCTAssertEqual(native.context.interactor.estimatedAmounts.count, estimates.count + 1)
+    }
+
+    @MainActor
+    func testSolanaNativeInputWalletRoundTripCannotRevivePendingFeeWork() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        replaceNativeAmountInput(native, with: "0.03")
+        let estimates = native.context.interactor.estimatedAmounts
+        try await saveSolanaSelection(selection.other, settings: selection.settings)
+        try await saveSolanaSelection(selection.original, settings: selection.settings)
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts, estimates)
+        let fresh = makeSolanaForm(selection: selection)
+        fresh.presenter.didTapContinueButton()
+        XCTAssertEqual(fresh.router.confirmations.count, 1)
+    }
+
+    @MainActor
+    func testSolanaNativeInputNavigationReturnKeepsPendingFeeRevokedAndFreshEditUsable() async throws {
+        let selection = try await makeSolanaSelectionFixture()
+        let (native, _) = try await makeNativeAmountInput(selection: selection)
+        defer { closeNativeAmountInput(native) }
+        replaceNativeAmountInput(native, with: "0.03")
+        native.navigation.pushViewController(UIViewController(), animated: false)
+        native.navigation.popViewController(animated: false)
+        let estimates = native.context.interactor.estimatedAmounts
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts, estimates)
+        replaceNativeAmountInput(native, with: "0.04")
+        try await Task.sleep(nanoseconds: 900_000_000)
+        XCTAssertEqual(native.context.interactor.estimatedAmounts.last, BigUInt(40_000_000))
+        XCTAssertEqual(native.context.interactor.estimatedAmounts.count, estimates.count + 1)
+    }
+}
