@@ -2607,3 +2607,154 @@ extension SolanaSendServiceTests {
         func clear(signature _: String, for _: SolanaPendingBroadcastScope) {}
     }
 }
+
+
+// Durability baseline: actual store/broadcaster with deterministic preference-cache or
+// mutation failure seams. Cache discard is not a simulator process/power-loss test.
+extension SolanaSendServiceTests {
+    func testDurabilityCacheReadbackCannotLoseAdmittedPaymentOnReopen() throws {
+        let f = try durabilityFixture(cacheOnly: true)
+        let record = try semanticPublicRecord(scope: f.scope)
+        try f.store.save(record, for: f.scope)
+        XCTAssertEqual(f.store.pending(for: f.scope), record, "The actual store sees its cached readback")
+        let reopened = durabilityStore(defaults: try XCTUnwrap(UserDefaults(suiteName: f.suite)), directory: f.directory)
+        XCTAssertEqual(reopened.pending(for: f.scope), record, "Admission must survive loss of the preference cache")
+    }
+
+    func testDurabilityAcknowledgedPaymentSurvivesPreferenceCacheLoss() async throws {
+        let f = try durabilityFixture(cacheOnly: true)
+        let signed = try admissionSigned(amount: 1)
+        f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+        let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: false))
+        XCTAssertEqual(f.transport.sent, [signed.signedTransactionBase64])
+        let reopened = durabilityStore(defaults: try XCTUnwrap(UserDefaults(suiteName: f.suite)), directory: f.directory)
+        XCTAssertEqual(reopened.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
+        XCTAssertEqual(reopened.pending(for: f.scope)?.reportedAsSent, true)
+    }
+
+    func testDurabilityFailedAcknowledgementUpdateDoesNotReturnNormalSent() async throws {
+        let f = try durabilityFixture()
+        let signed = try admissionSigned(amount: 1)
+        f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+        f.transport.beforeSend = { _ in f.defaults.allowWrites = false }
+        let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(result, .unknown(signature: signed.signatureBase58))
+        XCTAssertEqual(f.store.pending(for: f.scope)?.reportedAsSent, false)
+        XCTAssertEqual(f.transport.sent, [signed.signedTransactionBase64])
+    }
+
+    func testDurabilityFailedConfirmedRemovalDoesNotReturnNormalCompletion() async throws {
+        let f = try durabilityFixture()
+        let signed = try admissionSigned(amount: 1)
+        f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+        f.transport.base.signatureLanded = true
+        f.defaults.allowRemoval = false
+        let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(result, .unknown(signature: signed.signatureBase58))
+        XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
+        XCTAssertEqual(f.transport.sent, [signed.signedTransactionBase64])
+    }
+
+    func testDurabilityFailedExpiryRemovalDoesNotReturnNormalCompletion() async throws {
+        let f = try durabilityFixture()
+        let signed = try admissionSigned(amount: 1)
+        f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+        f.defaults.allowRemoval = false
+        let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, blockhashContextSlot: 100, scope: f.scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(result, .unknown(signature: signed.signatureBase58))
+        XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
+        XCTAssertTrue(f.transport.base.methods.contains("getBlock"), "Actual independently contextual expiry path executed")
+    }
+
+    func testDurabilityHealthyAcknowledgementRetainsExactPayment() async throws {
+        let f = try durabilityFixture()
+        let signed = try admissionSigned(amount: 1)
+        f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+        let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: false))
+        XCTAssertEqual(f.store.pending(for: f.scope)?.transactionBase64, signed.signedTransactionBase64)
+        XCTAssertEqual(f.store.pending(for: f.scope)?.reportedAsSent, true)
+    }
+
+    func testDurabilityHealthyConfirmedPaymentClearsExactRecord() async throws {
+        let f = try durabilityFixture()
+        let signed = try admissionSigned(amount: 1)
+        f.transport.signatures[signed.signedTransactionBase64] = signed.signatureBase58
+        f.transport.base.signatureLanded = true
+        let result = try await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(result, .sent(signature: signed.signatureBase58, confirmed: true))
+        XCTAssertEqual(f.store.readState(for: f.scope), .absent)
+        XCTAssertEqual(f.transport.sent.count, 1)
+    }
+
+    func testDurabilityUnboundLegacyBytesRemainAuthoritative() async throws {
+        let f = try durabilityFixture()
+        let bytes = try semanticEncodedRecord(legacyClusterRecord(scope: f.scope), changes: ["futureField": "retained"])
+        let key = SolanaPendingBroadcastStore.key(for: f.scope)
+        f.defaults.set(bytes, forKey: key)
+        let signed = try admissionSigned(amount: 2)
+        _ = try? await f.broadcaster.broadcast(signed, lastValidBlockHeight: 99, scope: f.scope,
+            options: SolanaBroadcastOptions(), rpcURL: ClusterTransport.custom)
+        XCTAssertEqual(f.defaults.data(forKey: key), bytes)
+        XCTAssertEqual(f.transport.sent, [])
+        let reopened = durabilityStore(defaults: try XCTUnwrap(UserDefaults(suiteName: f.suite)), directory: f.directory)
+        XCTAssertEqual(reopened.pending(for: f.scope)?.transactionBase64, Self.legacyClusterSigned.signedTransactionBase64)
+    }
+
+    private func durabilityStore(defaults: UserDefaults, directory _: URL) -> SolanaPendingBroadcastStore {
+        SolanaPendingBroadcastStore(userDefaults: defaults, logger: nil)
+    }
+
+    private func durabilityFixture(cacheOnly: Bool = false) throws -> DurabilityFixture {
+        let suite = "solana-durability-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(DurabilityDefaults(suiteName: suite))
+        defaults.cacheOnly = cacheOnly
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o700])
+        let store = durabilityStore(defaults: defaults, directory: directory)
+        let transport = AdmissionTransport()
+        let client = try SolanaRpcClient(transport: transport, defaultRPCURL: ClusterTransport.custom)
+        let scope = SolanaPendingBroadcastScope(walletId: suite, chainId: "solana")
+        return DurabilityFixture(suite: suite, directory: directory, defaults: defaults, store: store,
+            transport: transport, scope: scope, broadcaster: SolanaTransactionBroadcaster(rpcClient: client,
+                expectedPayer: Self.sender, store: store, policy: .init(timeout: 0, pollInterval: 0)))
+    }
+
+    private struct DurabilityFixture {
+        let suite: String
+        let directory: URL
+        let defaults: DurabilityDefaults
+        let store: SolanaPendingBroadcastStore
+        let transport: AdmissionTransport
+        let scope: SolanaPendingBroadcastScope
+        let broadcaster: SolanaTransactionBroadcaster
+    }
+
+    // A deterministic cache-only preference writer: same-process reads succeed while a
+    // separate wrapper sees the unchanged backing domain. No disk failure is inferred.
+    private final class DurabilityDefaults: UserDefaults {
+        var cacheOnly = false
+        var allowWrites = true
+        var allowRemoval = true
+        private var cache: [String: Any] = [:]
+        override func object(forKey key: String) -> Any? { cache[key] ?? super.object(forKey: key) }
+        override func data(forKey key: String) -> Data? { object(forKey: key) as? Data }
+        override func set(_ value: Any?, forKey key: String) {
+            guard allowWrites else { return }
+            if cacheOnly { cache[key] = value } else { super.set(value, forKey: key) }
+        }
+        override func removeObject(forKey key: String) {
+            guard allowRemoval else { return }
+            cache.removeValue(forKey: key)
+            super.removeObject(forKey: key)
+        }
+    }
+}
