@@ -146,13 +146,13 @@ final class WalletSendConfirmPresenter {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let amount = Decimal.fromSubstrateAmount(call.amount, precision: Int16(chainAsset.asset.precision)) ?? .zero
-            let parameters = try WalletSendConfirmViewModelFactoryParameters(
+            let parameters = WalletSendConfirmViewModelFactoryParameters(
                 amount: amount,
                 senderAccountViewModel: provideSenderAccountViewModel(),
                 receiverAccountViewModel: provideReceiverAccountViewModel(),
-                assetBalanceViewModel: await provideAssetVewModel(),
+                assetBalanceViewModel: try await provideAssetVewModel(),
                 tipRequired: chainAsset.chain.isTipRequired,
-                tipViewModel: await provideTipViewModel(),
+                tipViewModel: try await provideTipViewModel(),
                 feeViewModel: feeViewModel,
                 wallet: wallet,
                 locale: selectedLocale,
@@ -323,10 +323,11 @@ final class WalletSendConfirmPresenter {
         }
         let assetInfo = chainAsset.asset
             .displayInfo(with: chainAsset.chain.icon)
-        return BalanceViewModelFactory(
+        let balanceViewModelFactory = BalanceViewModelFactory(
             targetAssetInfo: assetInfo,
             selectedMetaAccount: wallet
         )
+        return balanceViewModelFactory
     }
 
     private func validateAndSubmitTransfer() {
