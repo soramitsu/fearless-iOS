@@ -696,22 +696,26 @@ final class SendPresenter {
         }
     }
 
+    private func validateAmountInput(with chainAsset: ChainAsset, completion: @escaping () -> Void) {
+        let ownsSolana = UniversalWalletRegistry.solanaNetwork(for: chainAsset.chain.chainId) != nil
+        if ownsSolana, let visibility = view as? SolanaSendFormViewState {
+            guard visibility.allowsSendFormContinuation else { formScope.suspend(); return }
+            formScope.resume()
+        }
+        let receipt = ownsSolana ? formScope.begin(awaitingAddress: false) : nil
+        guard !ownsSolana || receipt != nil else { return }
+        validateInputData(
+            with: "", chainAsset: chainAsset,
+            validationCase: .validateAmount(completionHandler: completion), formReceipt: receipt
+        )
+    }
+
     private func validateInputData(
         with address: String,
         chainAsset: ChainAsset,
         validationCase: ValidationCase,
         formReceipt: UUID? = nil
     ) {
-        var formReceipt = formReceipt
-        if case .validateAmount = validationCase,
-           UniversalWalletRegistry.solanaNetwork(for: chainAsset.chain.chainId) != nil {
-            if let visibility = view as? SolanaSendFormViewState {
-                guard visibility.allowsSendFormContinuation else { formScope.suspend(); return }
-                formScope.resume()
-            }
-            guard let receipt = formScope.begin(awaitingAddress: false) else { return }
-            formReceipt = receipt
-        }
         guard isCurrentFormReceipt(formReceipt) else { return }
         let warningPresentable = warningPresenter(for: formReceipt)
         let sendAmountDecimal = inputResult?.absoluteValue(from: balanceMinusFeeAndTip)
@@ -808,8 +812,7 @@ final class SendPresenter {
         DataValidationRunner(validators: validators.compactMap { $0 }).runValidation { [weak self] in
             switch validationCase {
             case let .validateAmount(handler):
-                guard self?.consumeFormReceipt(formReceipt) == true else { return }
-                handler()
+                self?.formAction(formReceipt, action: { _ in handler() })()
             case .validateAll:
                 guard
                     let strongSelf = self,
@@ -1145,15 +1148,11 @@ extension SendPresenter: SendViewOutput {
     func selectAmountPercentage(_ percentage: Float, validate: Bool = true) {
         inputResult = .rate(Decimal(Double(percentage)))
         if let chainAsset = selectedChainAsset, validate {
-            validateInputData(
-                with: "",
-                chainAsset: chainAsset,
-                validationCase: .validateAmount(completionHandler: { [weak self] in
-                    self?.inputResult = .rate(Decimal(Double(percentage)))
-                    self?.provideAssetVewModel()
-                    self?.provideInputViewModel()
-                })
-            )
+            validateAmountInput(with: chainAsset) { [weak self] in
+                self?.inputResult = .rate(Decimal(Double(percentage)))
+                self?.provideAssetVewModel()
+                self?.provideInputViewModel()
+            }
         }
 
         provideAssetVewModel()
@@ -1165,13 +1164,9 @@ extension SendPresenter: SendViewOutput {
     func updateAmount(_ newValue: Decimal) {
         inputResult = .absolute(newValue)
         if let chainAsset = selectedChainAsset {
-            validateInputData(
-                with: "",
-                chainAsset: chainAsset,
-                validationCase: .validateAmount(completionHandler: { [weak self] in
-                    self?.provideAssetVewModel()
-                })
-            )
+            validateAmountInput(with: chainAsset) { [weak self] in
+                self?.provideAssetVewModel()
+            }
         }
 
         provideAssetVewModel()
