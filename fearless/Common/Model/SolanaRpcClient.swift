@@ -426,6 +426,7 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
 
         let data: Data
         do {
+            if method == "sendTransaction" { try SolanaSendAuthorization.requireCurrent() }
             data = try await transport.perform(request)
         } catch let UniversalWalletHTTPTransportError.httpStatusCode(status, _) {
             throw SolanaRpcClientError.httpStatusCode(status)

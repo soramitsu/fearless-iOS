@@ -35,6 +35,7 @@ final class SelectedWalletSettings: PersistentValueSettings<MetaAccountModel> {
         operationQueue: OperationManagerFacade.persistentQueue
     )
 
+    let sendAuthority = SelectedWalletAuthority()
     let operationQueue: OperationQueue
     private let storeStateLock = NSLock()
     private var internalStoreState = SelectedWalletStoreState.unresolved
@@ -64,6 +65,10 @@ final class SelectedWalletSettings: PersistentValueSettings<MetaAccountModel> {
         self.setupCommitHook = setupCommitHook
 
         super.init(storageFacade: storageFacade)
+    }
+
+    override func willPublishValue(_ value: MetaAccountModel?) {
+        sendAuthority.publish(value)
     }
 
     override func prepareForSaveInvocation() {

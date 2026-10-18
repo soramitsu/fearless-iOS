@@ -6,6 +6,8 @@ import SSFModels
 final class SolanaSendAttempt {
     private let lock = NSLock()
     private let asset: ChainAsset
+    private let selection: SelectedWalletAuthority.Lease
+    var isSelectionCurrent: Bool { selection.isCurrent }
     private let call: SendConfirmTransferCall
     private let prepare: (ChainAsset) async throws -> TransferServiceProtocol
     private var identity: UUID?
@@ -20,10 +22,12 @@ final class SolanaSendAttempt {
     init(
         asset: ChainAsset,
         call: SendConfirmTransferCall,
+        selection: SelectedWalletAuthority.Lease,
         prepare: @escaping (ChainAsset) async throws -> TransferServiceProtocol
     ) {
         self.asset = asset
         self.call = call
+        self.selection = selection
         self.prepare = prepare
     }
 
@@ -34,34 +38,37 @@ final class SolanaSendAttempt {
     func start(retryHash: String?, completion: @escaping (Swift.Result<String, Error>) -> Void) {
         lock.lock()
         defer { lock.unlock() }
-        guard identity == nil else { return }
+        guard identity == nil, selection.isCurrent else { return }
         let attempt = UUID()
         identity = attempt
         let prepare = prepare
         let asset = asset
         let call = call
+        let selection = selection
         ownedTask = Task { [weak self] in
-            let result: Swift.Result<String, Error>
-            do {
-                try Task.checkCancellation()
-                let service = try await prepare(asset)
-                try Task.checkCancellation()
-                let hash: String
-                if let retryHash {
-                    hash = try await service.retryUnresolvedTransfer(hash: retryHash)
-                } else {
-                    switch call {
-                    case let .transfer(transfer): hash = try await service.submit(transfer: transfer)
-                    case let .xorlessTransfer(transfer): hash = try await service.submit(transfer: transfer)
+            await SolanaSendAuthorization.$selection.withValue(selection) {
+                let result: Swift.Result<String, Error>
+                do {
+                    try SolanaSendAuthorization.requireCurrent()
+                    let service = try await prepare(asset)
+                    try SolanaSendAuthorization.requireCurrent()
+                    let hash: String
+                    if let retryHash {
+                        hash = try await service.retryUnresolvedTransfer(hash: retryHash)
+                    } else {
+                        switch call {
+                        case let .transfer(transfer): hash = try await service.submit(transfer: transfer)
+                        case let .xorlessTransfer(transfer): hash = try await service.submit(transfer: transfer)
+                        }
                     }
+                    result = .success(hash)
+                } catch {
+                    result = .failure(error)
                 }
-                result = .success(hash)
-            } catch {
-                result = .failure(error)
-            }
-            await MainActor.run { [weak self] in
-                guard let self, self.finish(attempt) else { return }
-                completion(result)
+                await MainActor.run { [weak self] in
+                    guard let self, self.finish(attempt), selection.isCurrent else { return }
+                    completion(result)
+                }
             }
         }
     }

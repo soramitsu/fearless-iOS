@@ -73,6 +73,7 @@ class PersistentValueSettings<T> {
 
         let applyValue = {
             if case let .success(newValue) = result {
+                self.willPublishValue(newValue)
                 self.internalValue = newValue
                 self.committedValue = newValue
             }
@@ -91,6 +92,10 @@ class PersistentValueSettings<T> {
     /// Called with `mutex` held immediately before the save is registered.
     /// Implementations must not re-enter `PersistentValueSettings`.
     func prepareForSaveInvocation() {}
+
+    /// Called under the value mutex before every visible publication, including rollback.
+    /// Implementations may update in-memory authority only; no I/O or callbacks are allowed.
+    func willPublishValue(_: T?) {}
 
     func performAfterPendingSaves(_ action: @escaping () -> Void) {
         mutex.lock()
@@ -153,6 +158,7 @@ class PersistentValueSettings<T> {
             }
         }
         prepareForSaveInvocation()
+        willPublishValue(value)
         internalValue = value
         pendingSaves.append(
             PendingSave(value: value) { result in
@@ -202,7 +208,9 @@ class PersistentValueSettings<T> {
             committedValue = newValue
         }
 
-        internalValue = pendingSaves.last?.value ?? committedValue
+        let visibleValue = pendingSaves.last?.value ?? committedValue
+        willPublishValue(visibleValue)
+        internalValue = visibleValue
         let hasNextSave = !pendingSaves.isEmpty
         let waitingActions = hasNextSave ? [] : actionsWaitingForSaves
         if !hasNextSave {
