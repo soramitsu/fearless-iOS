@@ -36,7 +36,9 @@ extension SendUnavailableReceivePresenting {
 final class SendRouter: SendRouterInput {
     func presentFormWarning(viewModel: SheetAlertPresentableViewModel, from view: ControllerBackedProtocol?) {
         guard let controller = view?.controller else { return }
-        let sheet = SheetAletViewController(viewModel: viewModel, externalDismissalCompletion: viewModel.dismissCompletion)
+        let sheet = SheetAletViewController(
+            viewModel: viewModel, externalDismissalCompletion: viewModel.dismissCompletion
+        )
         sheet.modalPresentationStyle = .custom
         sheet.modalTransitioningFactory = ModalSheetBlurPresentationFactory(configuration: .fearlessBlur)
         controller.present(sheet, animated: true)

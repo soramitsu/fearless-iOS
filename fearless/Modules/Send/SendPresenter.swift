@@ -510,13 +510,17 @@ final class SendPresenter {
         )
     }
 
-    private func showSameAddressAlert(_ address: String, formReceipt: UUID?, successCompletion: @escaping (String) -> Void) {
+    private func showSameAddressAlert(
+        _ address: String, formReceipt: UUID?, successCompletion: @escaping (String) -> Void
+    ) {
         let action = SheetAlertPresentableAction(
             title: R.string.localizable.commonProceed(preferredLanguages: selectedLocale.rLanguages)
         ) {
             successCompletion(address)
         }
-        let message = R.string.localizable.sameAddressTransferWarningMessage(preferredLanguages: selectedLocale.rLanguages)
+        let message = R.string.localizable.sameAddressTransferWarningMessage(
+            preferredLanguages: selectedLocale.rLanguages
+        )
         let title = R.string.localizable.commonWarning(preferredLanguages: selectedLocale.rLanguages)
         let close = R.string.localizable.commonCancel(preferredLanguages: selectedLocale.rLanguages)
         guard let formReceipt else {
@@ -621,7 +625,32 @@ final class SendPresenter {
         router.present(viewModel: alertViewModel, from: view)
     }
 
-    private func validateAddress(with chainAsset: ChainAsset, formReceipt: UUID? = nil, successCompletion: @escaping (String) -> Void) {
+    private func isCurrentFormReceipt(_ receipt: UUID?) -> Bool {
+        guard let receipt else { return true }
+        if let visibility = view as? SolanaSendFormViewState, !visibility.allowsSendFormContinuation {
+            formScope.suspend()
+            return false
+        }
+        return formScope.isCurrent(receipt)
+    }
+
+    private func consumeFormReceipt(_ receipt: UUID?) -> Bool {
+        guard isCurrentFormReceipt(receipt) else { return false }
+        guard let receipt else { return true }
+        return formScope.consume(receipt)
+    }
+
+    private func formAction(_ receipt: UUID?, action: @escaping (SendPresenter) -> Void) -> () -> Void {
+        { [weak self] in
+            guard let self else { return }
+            guard isCurrentFormReceipt(receipt) else { return }
+            action(self)
+        }
+    }
+
+    private func validateAddress(
+        with chainAsset: ChainAsset, formReceipt: UUID? = nil, successCompletion: @escaping (String) -> Void
+    ) {
         switch interactor.validate(address: recipientAddress, for: chainAsset.chain) {
         case let .valid(address):
             successCompletion(address)
@@ -633,7 +662,7 @@ final class SendPresenter {
             Task {
                 let possibleChains = await interactor.getPossibleChains(for: address)
                 await MainActor.run {
-                    guard formReceipt.map({ formScope.isCurrent($0) }) ?? true else { return }
+                    guard isCurrentFormReceipt(formReceipt) else { return }
                     guard let possibleChains = possibleChains, possibleChains.isNotEmpty else {
                         showInvalidAddressAlert()
                         return
@@ -653,7 +682,7 @@ final class SendPresenter {
         validationCase: ValidationCase,
         formReceipt: UUID? = nil
     ) {
-        guard formReceipt.map({ formScope.isCurrent($0) }) ?? true else { return }
+        guard isCurrentFormReceipt(formReceipt) else { return }
         let sendAmountDecimal = inputResult?.absoluteValue(from: balanceMinusFeeAndTip)
         let spendingValue = (sendAmountDecimal ?? 0) + (fee ?? 0) + (tip ?? 0)
 
@@ -711,13 +740,12 @@ final class SendPresenter {
             ) : nil]
         case .validateAll:
             validators = [
-                dataValidatingFactory.has(fee: fee, locale: selectedLocale, onError: { [weak self] in
-                    guard let self else { return }
-                    if let formReceipt, !formScope.isCurrent(formReceipt) {
-                        return
+                dataValidatingFactory.has(
+                    fee: fee, locale: selectedLocale,
+                    onError: formAction(formReceipt) { presenter in
+                        presenter.refreshFee(for: chainAsset, address: address)
                     }
-                    refreshFee(for: chainAsset, address: address)
-                }),
+                ),
                 dataValidatingFactory.canPayFeeAndAmount(
                     balanceType: balanceType,
                     feeAndTip: (fee ?? 0) + (tip ?? 0),
@@ -731,31 +759,19 @@ final class SendPresenter {
                     chainAsset: chainAsset,
                     locale: selectedLocale,
                     sendAllEnabled: sendAllEnabled,
-                    proceedAction: { [weak self] in
-                        guard let self else { return }
-                        if let formReceipt, !formScope.isCurrent(formReceipt) {
-                            return
-                        }
-                        self.sendAllEnabled = true
-                        self.view?.switchEnableSendAllState(enabled: true)
+                    proceedAction: formAction(formReceipt) { presenter in
+                        presenter.sendAllEnabled = true
+                        presenter.view?.switchEnableSendAllState(enabled: true)
                     },
-                    setMaxAction: { [weak self] in
-                        guard let self else { return }
-                        if let formReceipt, !formScope.isCurrent(formReceipt) {
-                            return
-                        }
-                        self.sendAllEnabled = true
-                        self.view?.switchEnableSendAllState(enabled: true)
-                        self.selectAmountPercentage(1)
+                    setMaxAction: formAction(formReceipt) { presenter in
+                        presenter.sendAllEnabled = true
+                        presenter.view?.switchEnableSendAllState(enabled: true)
+                        presenter.selectAmountPercentage(1)
                     },
-                    cancelAction: { [weak self] in
-                        guard let self else { return }
-                        if let formReceipt, !formScope.isCurrent(formReceipt) {
-                            return
-                        }
-                        self.sendAllEnabled = false
-                        self.view?.switchEnableSendAllState(enabled: false)
-                        self.selectAmountPercentage(0)
+                    cancelAction: formAction(formReceipt) { presenter in
+                        presenter.sendAllEnabled = false
+                        presenter.view?.switchEnableSendAllState(enabled: false)
+                        presenter.selectAmountPercentage(0)
                     }
                 )
             ]
@@ -767,7 +783,7 @@ final class SendPresenter {
             case .validateAll:
                 guard
                     let strongSelf = self,
-                    formReceipt.map({ strongSelf.formScope.consume($0) }) ?? true,
+                    strongSelf.consumeFormReceipt(formReceipt),
                     let amount = sendAmountDecimal?.toSubstrateAmount(precision: Int16(chainAsset.asset.precision))
                 else { return }
                 // SSF ChainOptions no longer includes .checkAppId; appId is not used
@@ -1144,13 +1160,16 @@ extension SendPresenter: SendViewOutput {
             validateXorlessTransfer()
         } else {
             let ownsSolana = UniversalWalletRegistry.solanaNetwork(for: chainAsset.chain.chainId) != nil
+            if ownsSolana, let visibility = view as? SolanaSendFormViewState {
+                guard visibility.allowsSendFormContinuation else { formScope.suspend(); return }
+                formScope.resume()
+            }
             let receipt = ownsSolana ? formScope.begin() : nil
             guard !ownsSolana || receipt != nil else { return }
             validateAddress(with: chainAsset, formReceipt: receipt) { [weak self] address in
                 guard let self else { return }
-                if let receipt, !formScope.acceptAddress(receipt) {
-                    return
-                }
+                guard isCurrentFormReceipt(receipt) else { return }
+                if let receipt, !formScope.acceptAddress(receipt) { return }
                 validateInputData(
                     with: address,
                     chainAsset: chainAsset,

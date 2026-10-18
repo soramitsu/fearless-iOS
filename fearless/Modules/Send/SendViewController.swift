@@ -2,13 +2,18 @@ import UIKit
 import SoraFoundation
 import SnapKit
 
-final class SendViewController: UIViewController, ViewHolder {
+final class SendViewController: UIViewController, ViewHolder, SolanaSendFormViewState {
     typealias RootViewType = SendViewLayout
 
     // MARK: Private properties
 
     private let output: SendViewOutput
     private let initialData: SendFlowInitialData
+    private lazy var formLifecycle = SolanaSendFormLifecycle(
+        controller: self, scope: output as? SolanaSendFormScopeManaging
+    )
+
+    var allowsSendFormContinuation: Bool { formLifecycle.isAvailable }
 
     private var amountInputViewModel: IAmountInputViewModel?
 
@@ -41,18 +46,7 @@ final class SendViewController: UIViewController, ViewHolder {
         output.didLoad(view: self)
         setupLocalization()
         configure()
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(applicationDidEnterBackground),
-            name: UIApplication.didEnterBackgroundNotification,
-            object: nil
-        )
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(applicationDidBecomeActive),
-            name: UIApplication.didBecomeActiveNotification,
-            object: nil
-        )
+        _ = formLifecycle
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -62,36 +56,17 @@ final class SendViewController: UIViewController, ViewHolder {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        (output as? SolanaSendFormScopeManaging)?.resumeSendForm()
+        formLifecycle.resumeIfAvailable()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        let scope = output as? SolanaSendFormScopeManaging
-        let navigatedAway = isMovingFromParent || isBeingDismissed ||
-            navigationController?.isBeingDismissed == true ||
-            (navigationController != nil && navigationController?.topViewController !== self)
-        let ownedSheet = (presentedViewController as? SheetAletViewController).map {
-            scope?.ownsSendFormPresentation($0.presentationID) == true
-        } ?? false
-        if navigatedAway || !ownedSheet {
-            scope?.suspendSendForm()
-        }
+        formLifecycle.willDisappear()
     }
 
-    @objc private func applicationDidEnterBackground() {
-        (output as? SolanaSendFormScopeManaging)?.suspendSendForm()
-    }
-
-    @objc private func applicationDidBecomeActive() {
-        guard viewIfLoaded?.window != nil,
-              navigationController == nil || navigationController?.topViewController === self else { return }
-        let scope = output as? SolanaSendFormScopeManaging
-        if let presentedViewController {
-            guard let sheet = presentedViewController as? SheetAletViewController,
-                  scope?.ownsSendFormPresentation(sheet.presentationID) == true else { return }
-        }
-        scope?.resumeSendForm()
+    override func present(_ controller: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
+        formLifecycle.willPresent(controller)
+        super.present(controller, animated: animated, completion: completion)
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -412,31 +387,5 @@ extension SendViewController: KeyboardViewAdoptable {
         guard FWAppearance.sendPresentationRestyled,
               let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue else { return }
         updateWhileKeyboardFrameChanging(frame.cgRectValue)
-    }
-}
-
-extension SendViewLayout {
-    func updateTypography() {
-        guard FWAppearance.sendPresentationRestyled else { return }
-        navigationTitleLabel.font = .fw(.titleM, locale: locale, compatibleWith: traitCollection)
-        navigationBar.configureSendTitle(navigationTitleLabel, in: contentView.stackView, traits: traitCollection)
-        sendAllLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
-        crossNetworkButton.titleLabel?.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
-        amountView.configureSendPresentation(locale: locale, traits: traitCollection)
-        searchView.configureSendPresentation(locale: locale, traits: traitCollection)
-        selectNetworkView.configureWrapping(locale: locale, compatibleWith: traitCollection, reservesAction: true)
-        [feeView, tipView].forEach { $0.configureSendPresentation(locale: locale, traits: traitCollection) }
-        for item in [actionButton, scanButton, historyButton] {
-            item.configureWrappingTitle(locale: locale, compatibleWith: traitCollection)
-        }
-        setNeedsLayout()
-    }
-}
-
-/// Retain native switch drawing while providing the minimum touch target in Send's reserved row.
-final class SendAllSwitch: UISwitch {
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        guard FWAppearance.sendPresentationRestyled else { return super.point(inside: point, with: event) }
-        return bounds.insetBy(dx: 0, dy: -max(0, (44 - bounds.height) / 2)).contains(point)
     }
 }
