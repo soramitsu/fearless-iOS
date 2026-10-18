@@ -109,85 +109,11 @@ final class SolanaPendingBroadcastJournal {
     private func requireDirectoryIdentity() throws {
         var path = stat(); var descriptor = stat()
         guard Darwin.lstat(directoryURL.path, &path) == 0, Darwin.fstat(directoryFD, &descriptor) == 0,
-              path.st_mode & S_IFMT == S_IFDIR, path.st_dev == descriptor.st_dev, path.st_ino == descriptor.st_ino else {
+              path.st_mode & S_IFMT == S_IFDIR, path.st_dev == descriptor.st_dev,
+              path.st_ino == descriptor.st_ino else {
             throw SolanaPendingBroadcastStoreError.notPersisted
         }
         try Self.requireDirectory(directoryFD)
-    }
-
-    /// POSIX record locks are released by closing *any* descriptor for the same file.
-    /// Every instance for the actual directory shares one descriptor. An active operation
-    /// keeps its lease alive, including during reentrant peer construction or destruction.
-    private struct DirectoryIdentity: Hashable {
-        let device: dev_t
-        let inode: ino_t
-    }
-
-    private final class WeakLease {
-        weak var value: LockLease?
-        init(_ value: LockLease) {
-            self.value = value
-        }
-    }
-
-    private final class LockLease {
-        let file: Int32
-        var active = false
-        init(file: Int32) {
-            self.file = file
-        }
-
-        deinit {
-            SolanaPendingBroadcastJournal.processLock.lock()
-            defer { SolanaPendingBroadcastJournal.processLock.unlock() }
-            _ = Darwin.close(file)
-        }
-
-        func requireIdentity(in directory: Int32) throws {
-            var path = stat(); var descriptor = stat()
-            guard Darwin.fstatat(directory, ".lock", &path, AT_SYMLINK_NOFOLLOW) == 0,
-                  Darwin.fstat(file, &descriptor) == 0, path.st_dev == descriptor.st_dev,
-                  path.st_ino == descriptor.st_ino, path.st_mode & S_IFMT == S_IFREG else {
-                throw SolanaPendingBroadcastStoreError.notPersisted
-            }
-            try SolanaPendingBroadcastJournal.requireFile(file, maximum: 0)
-        }
-
-        func setFileLock(type: Int16, command: Int32) throws {
-            var request = flock()
-            request.l_type = type; request.l_whence = Int16(SEEK_SET)
-            while Darwin.fcntl(file, command, &request) != 0 {
-                if errno != EINTR {
-                    throw SolanaPendingBroadcastStoreError.notPersisted
-                }
-            }
-        }
-    }
-
-    private static func lease(for directory: Int32) throws -> LockLease {
-        var status = stat()
-        guard Darwin.fstat(directory, &status) == 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
-        let identity = DirectoryIdentity(device: status.st_dev, inode: status.st_ino)
-        if let existing = leases[identity]?.value {
-            try existing.requireIdentity(in: directory)
-            return existing
-        }
-        // Reject hard links before opening: even closing an invalid extra descriptor
-        // could release a different directory's active POSIX lock for the same inode.
-        var path = stat()
-        if Darwin.fstatat(directory, ".lock", &path, AT_SYMLINK_NOFOLLOW) == 0 {
-            guard path.st_mode & S_IFMT == S_IFREG, path.st_nlink == 1 else {
-                throw SolanaPendingBroadcastStoreError.notPersisted
-            }
-        } else if errno != ENOENT {
-            throw SolanaPendingBroadcastStoreError.notPersisted
-        }
-        let file = Darwin.openat(directory, ".lock", O_RDWR | O_CREAT | O_NOFOLLOW, mode_t(S_IRUSR | S_IWUSR))
-        guard file >= 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
-        let result = LockLease(file: file)
-        try result.requireIdentity(in: directory)
-        leases[identity] = WeakLease(result)
-        return result
     }
 
     private func synchronize(_ file: Int32) throws {
@@ -214,6 +140,15 @@ final class SolanaPendingBroadcastJournal {
             journal: SolanaPendingBroadcastJournal
         ) throws {
             self.file = file; self.scope = scope; self.journal = journal
+            let data = try readHistory()
+            byteCount = data.count
+            guard data.isEmpty || data.last == 0x0A else { throw SolanaPendingBroadcastStoreError.unreadableRecord }
+            for line in data.split(separator: 0x0A, omittingEmptySubsequences: false).dropLast() {
+                try consume(line)
+            }
+        }
+
+        private func readHistory() throws -> Data {
             guard Darwin.lseek(file, 0, SEEK_SET) == 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
             var data = Data(); var buffer = [UInt8](repeating: 0, count: 16384)
             while true {
@@ -230,33 +165,34 @@ final class SolanaPendingBroadcastJournal {
                     throw SolanaPendingBroadcastStoreError.unreadableRecord
                 }
             }
-            byteCount = data.count
-            guard data.isEmpty || data.last == 0x0A else { throw SolanaPendingBroadcastStoreError.unreadableRecord }
-            for line in data.split(separator: 0x0A, omittingEmptySubsequences: false).dropLast() {
-                guard line.count > 65, line[line.startIndex + 64] == 0x20 else {
-                    throw SolanaPendingBroadcastStoreError.unreadableRecord
-                }
-                let payload = Data(line.dropFirst(65))
-                let hash = String(decoding: line.prefix(64), as: UTF8.self)
-                guard hash == SolanaPendingBroadcastJournal.digest(payload) else {
-                    throw SolanaPendingBroadcastStoreError.unreadableRecord
-                }
-                let entry = try JSONDecoder().decode(Entry.self, from: payload)
-                guard entry.version == 1, entry.walletId == scope.walletId, entry.chainId == scope.chainId,
-                      entry.sequence == sequence + 1, entry.previous == revision, !blocked else { throw SolanaPendingBroadcastStoreError.unreadableRecord }
-                if let conflicts = entry.conflicts {
-                    guard !conflicts.isEmpty, entry.record == nil else {
-                        throw SolanaPendingBroadcastStoreError.unreadableRecord
-                    }
-                    blocked = true
-                } else {
-                    bytes = entry.record
-                    if let record = entry.record {
-                        recordDigests.insert(SolanaPendingBroadcastJournal.digest(record))
-                    }
-                }
-                sequence = entry.sequence; revision = hash
+            return data
+        }
+
+        private func consume(_ line: Data.SubSequence) throws {
+            guard line.count > 65, line[line.startIndex + 64] == 0x20 else {
+                throw SolanaPendingBroadcastStoreError.unreadableRecord
             }
+            let payload = Data(line.dropFirst(65))
+            guard let hash = String(bytes: line.prefix(64), encoding: .utf8), hash == SolanaPendingBroadcastJournal.digest(payload) else {
+                throw SolanaPendingBroadcastStoreError.unreadableRecord
+            }
+            let entry = try JSONDecoder().decode(Entry.self, from: payload)
+            guard entry.version == 1, entry.walletId == scope.walletId, entry.chainId == scope.chainId,
+                  entry.sequence == sequence + 1, entry.previous == revision, !blocked else {
+                throw SolanaPendingBroadcastStoreError.unreadableRecord
+            }
+            if let conflicts = entry.conflicts {
+                guard !conflicts.isEmpty, entry.record == nil else {
+                    throw SolanaPendingBroadcastStoreError.unreadableRecord
+                }
+                blocked = true
+            } else {
+                bytes = entry.record
+                if let record = entry.record {
+                    recordDigests.insert(SolanaPendingBroadcastJournal.digest(record))
+                }
+            }
+            sequence = entry.sequence; revision = hash
         }
 
         func containsHistoricalRecord(_ value: Data) -> Bool {
@@ -332,7 +268,9 @@ final class SolanaPendingBroadcastJournal {
                 encoding = "data"; bytes = data
             } else {
                 encoding = "binary-property-list"
-                bytes = try PropertyListSerialization.data(fromPropertyList: ["value": value], format: .binary, options: 0)
+                bytes = try PropertyListSerialization.data(
+                    fromPropertyList: ["value": value], format: .binary, options: 0
+                )
             }
         }
     }
@@ -366,5 +304,82 @@ final class SolanaPendingBroadcastJournal {
               status.st_size >= 0, status.st_size <= off_t(maximum) else {
             throw SolanaPendingBroadcastStoreError.unreadableRecord
         }
+    }
+}
+
+private extension SolanaPendingBroadcastJournal {
+    /// POSIX record locks are released by closing *any* descriptor for the same file.
+    /// Every instance for the actual directory shares one descriptor. An active operation
+    /// keeps its lease alive, including during reentrant peer construction or destruction.
+    struct DirectoryIdentity: Hashable {
+        let device: dev_t
+        let inode: ino_t
+    }
+
+    final class WeakLease {
+        weak var value: LockLease?
+        init(_ value: LockLease) {
+            self.value = value
+        }
+    }
+
+    final class LockLease {
+        let file: Int32
+        var active = false
+        init(file: Int32) {
+            self.file = file
+        }
+
+        deinit {
+            SolanaPendingBroadcastJournal.processLock.lock()
+            defer { SolanaPendingBroadcastJournal.processLock.unlock() }
+            _ = Darwin.close(file)
+        }
+
+        func requireIdentity(in directory: Int32) throws {
+            var path = stat(); var descriptor = stat()
+            guard Darwin.fstatat(directory, ".lock", &path, AT_SYMLINK_NOFOLLOW) == 0,
+                  Darwin.fstat(file, &descriptor) == 0, path.st_dev == descriptor.st_dev,
+                  path.st_ino == descriptor.st_ino, path.st_mode & S_IFMT == S_IFREG else {
+                throw SolanaPendingBroadcastStoreError.notPersisted
+            }
+            try SolanaPendingBroadcastJournal.requireFile(file, maximum: 0)
+        }
+
+        func setFileLock(type: Int16, command: Int32) throws {
+            var request = flock()
+            request.l_type = type; request.l_whence = Int16(SEEK_SET)
+            while Darwin.fcntl(file, command, &request) != 0 {
+                if errno != EINTR {
+                    throw SolanaPendingBroadcastStoreError.notPersisted
+                }
+            }
+        }
+    }
+
+    static func lease(for directory: Int32) throws -> LockLease {
+        var status = stat()
+        guard Darwin.fstat(directory, &status) == 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
+        let identity = DirectoryIdentity(device: status.st_dev, inode: status.st_ino)
+        if let existing = leases[identity]?.value {
+            try existing.requireIdentity(in: directory)
+            return existing
+        }
+        // Reject hard links before opening: even closing an invalid extra descriptor
+        // could release a different directory's active POSIX lock for the same inode.
+        var path = stat()
+        if Darwin.fstatat(directory, ".lock", &path, AT_SYMLINK_NOFOLLOW) == 0 {
+            guard path.st_mode & S_IFMT == S_IFREG, path.st_nlink == 1 else {
+                throw SolanaPendingBroadcastStoreError.notPersisted
+            }
+        } else if errno != ENOENT {
+            throw SolanaPendingBroadcastStoreError.notPersisted
+        }
+        let file = Darwin.openat(directory, ".lock", O_RDWR | O_CREAT | O_NOFOLLOW, mode_t(S_IRUSR | S_IWUSR))
+        guard file >= 0 else { throw SolanaPendingBroadcastStoreError.notPersisted }
+        let result = LockLease(file: file)
+        try result.requireIdentity(in: directory)
+        leases[identity] = WeakLease(result)
+        return result
     }
 }

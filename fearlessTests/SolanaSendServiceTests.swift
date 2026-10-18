@@ -2283,13 +2283,13 @@ extension SolanaSendServiceTests {
         await fulfillment(of: [entered], timeout: 5)
         let replacement = try semanticPublicRecord(scope: f.scope, amount: 2)
         let bytes = try semanticEncodedRecord(replacement)
-        // Explicit durable-state change during the await; not a claim that this is an approved writer.
+        // Novel external preference mutation is retained as unreadable conflict with journal authority.
         f.defaults.set(bytes, forKey: SolanaPendingBroadcastStore.key(for: f.scope))
-        XCTAssertEqual(f.store.pending(for: f.scope), replacement)
+        XCTAssertEqual(f.store.readState(for: f.scope), .unreadable)
         await gate.open()
         _ = await task.result
         XCTAssertEqual(f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope)), bytes)
-        XCTAssertEqual(f.store.pending(for: f.scope), replacement)
+        XCTAssertEqual(f.store.readState(for: f.scope), .unreadable)
     }
 
     func testAdmissionLateResolutionCannotGrantServiceKeyAccessOverNewPendingRecord() async throws {
@@ -2305,7 +2305,7 @@ extension SolanaSendServiceTests {
         let replacement = try semanticPublicRecord(scope: f.scope, amount: 2)
         let bytes = try semanticEncodedRecord(replacement)
         f.defaults.set(bytes, forKey: SolanaPendingBroadcastStore.key(for: f.scope))
-        XCTAssertEqual(f.store.pending(for: f.scope), replacement)
+        XCTAssertEqual(f.store.readState(for: f.scope), .unreadable)
         await gate.open()
         _ = await task.result
         XCTAssertEqual(f.keys.reads, 0, "Old resolution cannot authorize keys over a new unresolved payment")
@@ -2325,7 +2325,7 @@ extension SolanaSendServiceTests {
         await fulfillment(of: [entered], timeout: 5)
         let bytes = try semanticEncodedRecord(first, changes: ["createdAt": 1_760_000_005_000, "reportedAsSent": false])
         f.defaults.set(bytes, forKey: SolanaPendingBroadcastStore.key(for: f.scope))
-        XCTAssertEqual(f.store.pending(for: f.scope)?.signature, first.signature)
+        XCTAssertEqual(f.store.readState(for: f.scope), .unreadable)
         await gate.open()
         let result = await task.value
         XCTAssertNotEqual(result, .clear)
@@ -2459,9 +2459,11 @@ extension SolanaSendServiceTests {
         let original = try XCTUnwrap(f.store.snapshot(for: f.scope))
         let bytes = try semanticEncodedRecord(record, changes: ["futureOwner": "new-publication"])
         f.defaults.set(bytes, forKey: SolanaPendingBroadcastStore.key(for: f.scope))
-        XCTAssertEqual(f.store.pending(for: f.scope), record)
+        XCTAssertEqual(f.store.readState(for: f.scope), .unreadable)
         XCTAssertFalse(f.store.clear(original, for: f.scope))
-        XCTAssertFalse(try f.store.markReported(original, for: f.scope))
+        XCTAssertThrowsError(try f.store.markReported(original, for: f.scope)) {
+            XCTAssertEqual($0 as? SolanaPendingBroadcastStoreError, .unreadableRecord)
+        }
         XCTAssertEqual(f.defaults.data(forKey: SolanaPendingBroadcastStore.key(for: f.scope)), bytes)
     }
 
@@ -3153,5 +3155,124 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(reopened.readState(for: f.scope), .unreadable)
         XCTAssertThrowsError(try reopened.save(semanticPublicRecord(scope: f.scope, amount: 2), for: f.scope))
         XCTAssertTrue(try String(contentsOf: durabilityJournalFile(f), encoding: .utf8).contains(conflict.base64EncodedString()))
+    }
+}
+
+// Dedicated host-orchestrated process tests: writer termination is intentional and must
+// never be counted as a passing XCTest. The reader is selected in a separate app process.
+extension SolanaSendServiceTests {
+    func testDurabilityProcessWriterRetainsPublicFixtureBeforeIntentionalTermination() throws {
+        let config = try durabilityRestartConfig()
+        let parent = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: true).appendingPathComponent(config.identifier, isDirectory: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: parent.path), "Every process experiment owns a fresh UUID")
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o700])
+        let defaults = try XCTUnwrap(DurabilityDefaults(suiteName: config.identifier))
+        defaults.cacheOnly = true
+        let scope = SolanaPendingBroadcastScope(walletId: config.identifier, chainId: "solana")
+        var record = config.mode == "unbound" ? legacyClusterRecord(scope: scope) : try semanticPublicRecord(scope: scope)
+        let expectedState = config.mode == "clear" ? "absent" : config.mode == "conflict" ? "unreadable" : "pending"
+        let journal = try SolanaPendingBroadcastJournal(parentDirectoryURL: parent) { boundary in
+            if config.mode == "partial", case .afterWrite = boundary {
+                try self.durabilityRestartMarker(config, parent: parent, defaults: defaults,
+                    record: record, expectedState: expectedState)
+                _ = Darwin.kill(getpid(), SIGKILL)
+                throw SolanaPendingBroadcastStoreError.notPersisted
+            }
+        }
+        let store = SolanaPendingBroadcastStore(userDefaults: defaults, logger: nil, journal: journal)
+        let snapshot: SolanaPendingBroadcastSnapshot
+        if config.mode == "unbound" {
+            let original = try semanticEncodedRecord(record, changes: ["unknownLegacy": ["exact", "preserved"]])
+            defaults.set(original, forKey: SolanaPendingBroadcastStore.key(for: scope))
+            snapshot = try XCTUnwrap(store.snapshot(for: scope))
+        } else { snapshot = try store.admit(record, for: scope) }
+        switch config.mode {
+        case "ack":
+            XCTAssertTrue(try store.markReported(snapshot, for: scope)); record.reportedAsSent = true
+        case "clear": XCTAssertTrue(store.clear(snapshot, for: scope))
+        case "conflict":
+            defaults.set(Data("{exact process conflict".utf8), forKey: SolanaPendingBroadcastStore.key(for: scope))
+            XCTAssertEqual(store.readState(for: scope), .unreadable)
+        default: XCTAssertEqual(store.readState(for: scope), .pending(record))
+        }
+        try durabilityRestartMarker(config, parent: parent, defaults: defaults, record: record, expectedState: expectedState)
+        _ = Darwin.kill(getpid(), SIGKILL)
+        XCTFail("The isolated writer must terminate before any XCTest success can be recorded")
+    }
+
+    func testDurabilityProcessReaderReopensExactRetainedAuthority() throws {
+        let config = try durabilityRestartConfig()
+        let marker = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: config.marker)) as? [String: Any])
+        XCTAssertEqual(marker["identifier"] as? String, config.identifier)
+        XCTAssertEqual(marker["mode"] as? String, config.mode)
+        XCTAssertNotEqual((marker["writerPID"] as? NSNumber)?.int32Value, getpid())
+        let parent = URL(fileURLWithPath: try XCTUnwrap(marker["directory"] as? String))
+        let currentParent = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: false).appendingPathComponent(config.identifier, isDirectory: true)
+        XCTAssertEqual(parent.standardizedFileURL, currentParent.standardizedFileURL)
+        let scope = SolanaPendingBroadcastScope(walletId: config.identifier, chainId: "solana")
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: config.identifier))
+        XCTAssertNil(defaults.object(forKey: SolanaPendingBroadcastStore.key(for: scope)), "Writer used only an ephemeral preference cache")
+        let file = URL(fileURLWithPath: try XCTUnwrap(marker["journalFile"] as? String))
+        let expectedHistory = try XCTUnwrap(Data(base64Encoded: XCTUnwrap(marker["journalBytes"] as? String)))
+        XCTAssertEqual(try Data(contentsOf: file), expectedHistory)
+        let store = try SolanaPendingBroadcastStore(userDefaults: defaults, logger: nil,
+            journal: SolanaPendingBroadcastJournal(parentDirectoryURL: parent))
+        let expected = try XCTUnwrap(marker["expectedState"] as? String)
+        switch expected {
+        case "absent": XCTAssertEqual(store.readState(for: scope), .absent)
+        case "unreadable":
+            XCTAssertEqual(store.readState(for: scope), .unreadable)
+            XCTAssertThrowsError(try store.admit(semanticPublicRecord(scope: scope, amount: 2), for: scope))
+        case "pending":
+            let bytes = try XCTUnwrap(Data(base64Encoded: XCTUnwrap(marker["expectedRecord"] as? String)))
+            let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .millisecondsSince1970
+            let record = try decoder.decode(SolanaPendingBroadcast.self, from: bytes)
+            XCTAssertEqual(store.readState(for: scope), .pending(record))
+            XCTAssertThrowsError(try store.admit(semanticPublicRecord(scope: scope, amount: 2), for: scope))
+        default: XCTFail("Unrecognized experiment state")
+        }
+        XCTAssertEqual(try Data(contentsOf: file), expectedHistory, "Reopen synchronizes, never rewrites the retained history")
+        let output = URL(fileURLWithPath: try XCTUnwrap(ProcessInfo.processInfo.environment["TON_IMPORT_EVIDENCE_DIR"]))
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: ["readerPID": getpid(), "writerPID": XCTUnwrap(marker["writerPID"]),
+            "identifier": config.identifier, "mode": config.mode, "journalBytes": Data(contentsOf: file).base64EncodedString(),
+            "expectedState": expected]).write(to: output.appendingPathComponent("reader-proof.json"), options: .atomic)
+    }
+
+    private struct DurabilityRestartConfig {
+        let identifier: String
+        let mode: String
+        let marker: URL
+    }
+
+    private func durabilityRestartConfig() throws -> DurabilityRestartConfig {
+        let environment = ProcessInfo.processInfo.environment
+        guard let identifier = environment["SOLANA_RESTART_ID"], let mode = environment["SOLANA_RESTART_MODE"],
+              let marker = environment["SOLANA_RESTART_MARKER"] else {
+            throw XCTSkip("Requires the isolated writer-kill-reader process harness")
+        }
+        XCTAssertTrue(identifier.hasPrefix("solana-restart-"))
+        XCTAssertTrue(["pending", "ack", "clear", "conflict", "unbound", "partial"].contains(mode))
+        return DurabilityRestartConfig(identifier: identifier, mode: mode, marker: URL(fileURLWithPath: marker))
+    }
+
+    private func durabilityRestartMarker(
+        _ config: DurabilityRestartConfig, parent: URL, defaults: UserDefaults,
+        record: SolanaPendingBroadcast, expectedState: String
+    ) throws {
+        let files = try FileManager.default.contentsOfDirectory(at: parent.appendingPathComponent("solana-pending-v1"),
+            includingPropertiesForKeys: nil).filter { $0.pathExtension == "journal" }
+        XCTAssertEqual(files.count, 1)
+        let file = try XCTUnwrap(files.first)
+        let scope = SolanaPendingBroadcastScope(walletId: config.identifier, chainId: "solana")
+        let marker: [String: Any] = ["identifier": config.identifier, "mode": config.mode, "writerPID": getpid(),
+            "directory": parent.path, "journalFile": file.path, "journalBytes": try Data(contentsOf: file).base64EncodedString(),
+            "expectedState": expectedState, "expectedRecord": try semanticEncodedRecord(record).base64EncodedString(),
+            "preferenceCache": defaults.data(forKey: SolanaPendingBroadcastStore.key(for: scope))?.base64EncodedString() ?? ""]
+        try FileManager.default.createDirectory(at: config.marker.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: marker, options: .sortedKeys).write(to: config.marker, options: .atomic)
     }
 }

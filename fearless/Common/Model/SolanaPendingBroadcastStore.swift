@@ -174,8 +174,9 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
     }
 
     func readState(for scope: SolanaPendingBroadcastScope) -> SolanaPendingBroadcastReadState {
-        do { return try snapshot(for: scope).map { .pending($0.record) } ?? .absent }
-        catch { return .unreadable }
+        do {
+            return try snapshot(for: scope).map { .pending($0.record) } ?? .absent
+        } catch { return .unreadable }
     }
 
     func snapshot(for scope: SolanaPendingBroadcastScope) throws -> SolanaPendingBroadcastSnapshot? {
@@ -295,7 +296,10 @@ final class SolanaPendingBroadcastStore: SolanaPendingBroadcastStoring {
         scope: SolanaPendingBroadcastScope,
         state: SolanaPendingBroadcastJournal.State
     ) throws -> Bool {
-        guard SolanaPendingBroadcastScope(walletId: expected.record.walletId, chainId: expected.record.chainId) == scope,
+        let expectedScope = SolanaPendingBroadcastScope(
+            walletId: expected.record.walletId, chainId: expected.record.chainId
+        )
+        guard expectedScope == scope,
               let current = try snapshotLocked(for: scope, state: state) else { return false }
         return current.bytes == expected.bytes && current.revision == expected.revision
     }
