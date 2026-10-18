@@ -1361,49 +1361,78 @@ extension SendPresentationTests {
     func testSendAllExplanationFitsItsActualRowAcrossLocalesAndTextSizes() async throws {
         for language in languages {
             for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
-                let f = try sendFixture(language: language, category: category)
-                defer { close(f.window) }
-                let root = f.controller.rootView
-                await reveal(root.sendAllContainerView, scroll: root.contentView.scrollView, window: f.window)
+                let fixture = try sendFixture(language: language, category: category)
+                defer { close(fixture.window) }
+                let root = fixture.controller.rootView
+                await reveal(root.sendAllContainerView, scroll: root.contentView.scrollView, window: fixture.window)
                 XCTAssertFalse(root.sendAllContainerView.isHidden)
                 XCTAssertEqual(root.sendAllLabel.text, expectedSendAll[language])
                 assertLabelsFit(root.sendAllContainerView)
-                capture(f.controller, name: "send-all-row-\(language)-\(category.rawValue)")
+                capture(fixture.controller, name: "send-all-row-\(language)-\(category.rawValue)")
             }
         }
     }
 
     func testSendAllNativeSwitchDrawingStaysInsideItsActualRow() async throws {
         for language in languages {
-            let f = try sendFixture(language: language, category: .large)
-            defer { close(f.window) }
-            let root = f.controller.rootView
-            await reveal(root.sendAllContainerView, scroll: root.contentView.scrollView, window: f.window)
+            let fixture = try sendFixture(language: language, category: .large)
+            defer { close(fixture.window) }
+            let root = fixture.controller.rootView
+            await reveal(root.sendAllContainerView, scroll: root.contentView.scrollView, window: fixture.window)
             let drawing = root.sendAllSwitch.convert(root.sendAllSwitch.bounds, to: root.sendAllContainerView)
-            XCTAssertTrue(root.sendAllContainerView.bounds.contains(drawing), "\(language): native drawing \(drawing) in row \(root.sendAllContainerView.bounds)")
-            let center = root.sendAllSwitch.convert(CGPoint(x: root.sendAllSwitch.bounds.midX, y: root.sendAllSwitch.bounds.midY), to: f.window)
-            let hit = f.window.hitTest(center, with: nil)
+            XCTAssertTrue(
+                root.sendAllContainerView.bounds.contains(drawing),
+                "\(language): native drawing \(drawing) in row \(root.sendAllContainerView.bounds)"
+            )
+            let center = root.sendAllSwitch.convert(
+                CGPoint(x: root.sendAllSwitch.bounds.midX, y: root.sendAllSwitch.bounds.midY), to: fixture.window
+            )
+            let hit = fixture.window.hitTest(center, with: nil)
             XCTAssertTrue(hit === root.sendAllSwitch || hit?.isDescendant(of: root.sendAllSwitch) == true)
         }
     }
 
     func testSendAllVisibilityRoundTripPreservesNativeControlAndCallbacks() async throws {
-        let f = try sendFixture(language: "en", category: .large)
-        defer { close(f.window) }
-        let root = f.controller.rootView
+        let fixture = try sendFixture(language: "en", category: .large)
+        defer { close(fixture.window) }
+        let root = fixture.controller.rootView
         let original = root.sendAllSwitch
         for enabled in [true, false, true] {
-            f.controller.switchEnableSendAllVisibility(isVisible: false)
-            await settle(f.window)
+            fixture.controller.switchEnableSendAllVisibility(isVisible: false)
+            await settle(fixture.window)
             XCTAssertTrue(root.sendAllContainerView.isHidden)
-            f.controller.switchEnableSendAllVisibility(isVisible: true)
-            await reveal(root.sendAllContainerView, scroll: root.contentView.scrollView, window: f.window)
+            fixture.controller.switchEnableSendAllVisibility(isVisible: true)
+            await reveal(root.sendAllContainerView, scroll: root.contentView.scrollView, window: fixture.window)
             XCTAssertTrue(root.sendAllSwitch === original)
             root.sendAllSwitch.isOn = enabled
             root.sendAllSwitch.sendActions(for: .valueChanged)
         }
-        XCTAssertEqual(f.output.all, [true, false, true])
+        XCTAssertEqual(fixture.output.all, [true, false, true])
         XCTAssertEqual(root.searchView.textField.text, recipient)
-        XCTAssertEqual(root.amountView.inputFieldText, f.input.displayAmount)
+        XCTAssertEqual(root.amountView.inputFieldText, fixture.input.displayAmount)
+    }
+
+    func testSendAllSwitchRetainsNativeWidthAfterLocaleAndTextSizeChanges() async throws {
+        let fixture = try sendFixture(language: "en", category: .large)
+        defer { close(fixture.window) }
+        let root = fixture.controller.rootView
+        for language in languages {
+            root.locale = Locale(identifier: language)
+            if #available(iOS 17.0, *) {
+                fixture.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+            }
+            await reveal(root.sendAllContainerView, scroll: root.contentView.scrollView, window: fixture.window)
+            XCTAssertEqual(root.sendAllLabel.text, expectedSendAll[language])
+            XCTAssertGreaterThanOrEqual(
+                root.sendAllSwitch.bounds.width + 1, root.sendAllSwitch.intrinsicContentSize.width
+            )
+            XCTAssertTrue(root.sendAllContainerView.bounds.contains(
+                root.sendAllSwitch.convert(root.sendAllSwitch.bounds, to: root.sendAllContainerView)
+            ))
+            assertLabelsFit(root.sendAllContainerView)
+            let label = root.sendAllLabel.convert(root.sendAllLabel.bounds, to: root.sendAllContainerView)
+            let control = root.sendAllSwitch.convert(root.sendAllSwitch.bounds, to: root.sendAllContainerView)
+            XCTAssertLessThanOrEqual(label.maxX, control.minX)
+        }
     }
 }
