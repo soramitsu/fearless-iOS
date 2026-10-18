@@ -3034,3 +3034,34 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(balance, 2_000_000_000)
     }
 }
+
+extension SolanaSendServiceTests {
+    func testDurabilityNativeLockConstructorFailureDoesNotReleaseHeldLock() throws {
+        guard ProcessInfo.processInfo.environment["SOLANA_LOCK_PROBE_ENABLED"] == "1" else {
+            throw XCTSkip("Requires the isolated simulator child-process lock probe")
+        }
+        let f = try durabilityFixture()
+        let journal = try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory)
+        try journal.withState(for: f.scope) { _ in
+            try durabilityLockProbe(directory: f.directory, phase: "before-failed-constructor", expectedAcquired: false)
+            XCTAssertThrowsError(try SolanaPendingBroadcastJournal(parentDirectoryURL: f.directory, parentSync: { _ in -1 }))
+            try durabilityLockProbe(directory: f.directory, phase: "after-failed-constructor", expectedAcquired: false)
+        }
+        try durabilityLockProbe(directory: f.directory, phase: "after-release", expectedAcquired: true)
+    }
+
+    private func durabilityLockProbe(directory: URL, phase: String, expectedAcquired: Bool) throws {
+        let output = URL(fileURLWithPath: try XCTUnwrap(ProcessInfo.processInfo.environment["TON_IMPORT_EVIDENCE_DIR"]))
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        let request = output.appendingPathComponent("request-\(phase).json")
+        let response = output.appendingPathComponent("response-\(phase).json")
+        let lock = directory.appendingPathComponent("solana-pending-v1/.lock")
+        let data = try JSONSerialization.data(withJSONObject: ["path": lock.path, "parentPID": getpid(), "phase": phase])
+        try data.write(to: request, options: .atomic)
+        let deadline = Date().addingTimeInterval(15)
+        while !FileManager.default.fileExists(atPath: response.path), Date() < deadline { Thread.sleep(forTimeInterval: 0.02) }
+        let result = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: response)) as? [String: Any])
+        XCTAssertNotEqual((result["pid"] as? NSNumber)?.int32Value, getpid(), "Probe must run in a separate simulator process")
+        XCTAssertEqual(result["acquired"] as? Bool, expectedAcquired, phase)
+    }
+}
