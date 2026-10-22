@@ -90,6 +90,9 @@ jobs:
       - name: Private overlay audit self-test
         run: bash ./scripts/test-private-overlay-boundary.sh
 
+      - name: GitHub token handling self-test
+        run: bash ./scripts/test-github-token-handling.sh
+
       - name: Bootstrap Dependencies
         run: |
           bash scripts/ci/bootstrap.sh

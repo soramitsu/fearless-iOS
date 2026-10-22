@@ -5,6 +5,9 @@ set -euo pipefail
 
 echo "[bootstrap] Starting CI bootstrap"
 
+# shellcheck source=scope-github-read-token.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/scope-github-read-token.sh"
+
 # Ensure UTF-8 locale for Ruby/CocoaPods
 export LANG=${LANG:-en_US.UTF-8}
 export LC_ALL=${LC_ALL:-en_US.UTF-8}
@@ -71,10 +74,12 @@ if [[ -f Podfile ]]; then
       fi
     fi
   else
-    # Trusted branch or token provided: enable tokens for private repos
+    # Trusted branch or token provided: let git use the token for private repos
+    # in this bootstrap only. It is never written to a git config file, which
+    # on a persistent agent would hand it to every later job.
     if [[ -n "$GH_TOKEN_SRC" ]]; then
-      git config --global url."https://${GH_TOKEN_SRC}@github.com/".insteadOf "https://github.com/" || true
-      echo "[bootstrap] Configured GitHub token for private pods"
+      scope_github_read_token "$GH_TOKEN_SRC"
+      echo "[bootstrap] Scoped the GitHub read token to this bootstrap for private pods"
     fi
     export INCLUDE_FEARLESS_KEYS=1
   fi

@@ -128,7 +128,7 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
 6) Private pods (FearlessKeys)
 - The pod `FearlessKeys` is private. To allow `pod install` on CI/local without prompting:
   - Provide a GitHub Personal Access Token with repo read access (recommended env var: `GH_PAT_READ`).
-  - Preconfigure git on the agent: `git config --global url."https://${GH_PAT_READ}@github.com/".insteadOf "https://github.com/"` (or run `scripts/secrets/setup-private-pods.sh` which does this for you and writes `.env.private` with `INCLUDE_FEARLESS_KEYS=1`).
+  - Never write the token into git config or a URL. Locally, run `scripts/secrets/setup-private-pods.sh`, which stores it with your git credential helper (the login keychain on macOS) and writes `.env.private` with `INCLUDE_FEARLESS_KEYS=1`. In CI, `scripts/ci/bootstrap.sh` hands `GH_PAT_READ` to git for its own process only.
   - Alternatively, write a `~/.netrc` with GitHub credentials (read-only).
 
 7) IrohaCrypto + SPM stability (Xcode 16/18)
@@ -154,7 +154,7 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
   - `MOONPAY_PUBLIC_KEY`: Moonpay partner public key generated into CI keys for trusted builds.
 - Private keys in PRs:
   - PR builds do NOT require private keys. The Jenkinsfile detects PR context (`CHANGE_ID`) and temporarily comments out the `pod 'FearlessKeys'` line before `pod install`, then restores the file. This prevents private repo access and allows PRs to build without secrets.
-  - Trusted branches (develop/master/release): Jenkins sets `INCLUDE_FEARLESS_KEYS=1` and, if `GH_PAT_READ` is present, rewrites GitHub URLs to use the token so `pod install` can fetch `FearlessKeys`.
+  - Trusted branches (develop/master/release): Jenkins sets `INCLUDE_FEARLESS_KEYS=1` and, if `GH_PAT_READ` is present, lets git use the token for the bootstrap's own `pod install` so it can fetch `FearlessKeys` (a credential helper set through `GIT_CONFIG_*` variables; nothing is written to the agent's git config).
 - Steps performed before archive:
   - Clean SPM caches; resolve packages if the workspace exists.
   - Configure GitHub token (if provided) and run `pod install --repo-update` when `pod` is available.

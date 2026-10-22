@@ -81,6 +81,11 @@ if [[ -f "$WORKSPACE_DIR/scripts/test-private-overlay-boundary.sh" ]]; then
   bash "$WORKSPACE_DIR/scripts/test-private-overlay-boundary.sh"
 fi
 
+if [[ -f "$WORKSPACE_DIR/scripts/test-github-token-handling.sh" ]]; then
+  echo "[run-pr] Testing GitHub token handling"
+  bash "$WORKSPACE_DIR/scripts/test-github-token-handling.sh"
+fi
+
 if [[ -f "$WORKSPACE_DIR/fearless.xcworkspace/contents.xcworkspacedata" ]]; then
   if [[ -x "$WORKSPACE_DIR/scripts/deps/restore-swiftpm-contract-files.sh" ]]; then
     "$WORKSPACE_DIR/scripts/deps/restore-swiftpm-contract-files.sh" "$WORKSPACE_DIR" "[run-pr]"
