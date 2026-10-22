@@ -236,6 +236,10 @@ for required in " -configuration Release " " -destination generic/platform=iOS "
   [[ "$seen" == *"$required"* ]] || { echo "missing xcodebuild argument:$required" >&2; exit 70; }
 done
 [[ "$SOURCE_PACKAGES_DIR" == */SourcePackages && "$STRICT_REQUIRED_PATCHES" == 1 && "$ALLOW_DERIVEDDATA_FALLBACK" == 0 ]] || exit 71
+# A Release archive's Inject Google Keys phase needs the sign-in settings
+# unchanged from the workflow step.
+[[ "${GOOGLE_CLIENT_ID:-}" == "123456789-fixture.apps.googleusercontent.com" &&
+  "${GOOGLE_URL_SCHEME:-}" == "com.googleusercontent.apps.123456789-fixture" ]] || exit 72
 if [[ "${FAKE_XCODEBUILD_FAIL:-0}" == "1" ]]; then
   echo "error: fixture compile failure" >&2
   echo "** ARCHIVE FAILED **" >&2
@@ -577,6 +581,8 @@ run_archive_build() {
   FAKE_COMMIT="$FIXTURE_COMMIT" \
   FAKE_XCODEBUILD_FAIL="${FAKE_XCODEBUILD_FAIL:-0}" \
   FAKE_XCODEBUILD_SIGNED="${FAKE_XCODEBUILD_SIGNED:-0}" \
+  GOOGLE_CLIENT_ID="123456789-fixture.apps.googleusercontent.com" \
+  GOOGLE_URL_SCHEME="com.googleusercontent.apps.123456789-fixture" \
   IOS_RELEASE_ROOT_DIR="$FIXTURE" \
   IOS_RELEASE_XCODEBUILD_BIN="$BIN_DIR/xcodebuild" \
   GITHUB_ACTIONS="${TEST_GITHUB_ACTIONS:-false}" \
