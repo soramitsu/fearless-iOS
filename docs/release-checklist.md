@@ -71,6 +71,13 @@ Use this checklist for every release PR from `develop` to `master`.
   MPQRCoreSDK vendor binary; this removes App Store Connect's missing-dSYM
   warnings but does not claim unavailable MPQR source-line DWARF.
 - Validate build `4.2.0 (2026.10.1)` through a true internal TestFlight group.
+  IrohaConnect (`IrohaConnectReleasePolicy`) and WalletConnect signing
+  (`WalletConnectSigningPolicy`) are compiled off in this build: confirm that an
+  `irohaconnect://` link and a request from an existing WalletConnect session
+  each show the "nothing was signed" notice, that the dApp receives a rejection,
+  and that existing WalletConnect sessions can still be listed and disconnected.
+  The IrohaConnect pairing checks below apply only to a build that enables it
+  after its security review.
   Pair from Uranai through both a custom-scheme handoff and QR scan, require the
   canonical Taira network and `https://taira.sora.org`, and confirm the Sakura
   connection prompt identifies the dApp, account, origin, and scoped
