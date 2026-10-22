@@ -217,7 +217,7 @@ class SourceVerificationTests(unittest.TestCase):
         with self.assertRaises(ValueError): VERIFIER.verify_checkout(nested, self.identity)
 
     def test_mutated_source_contract_rejected(self):
-        for key, value in [("schema", True), ("revision", "main"), ("repository", "https://example.invalid/replacement"), ("reviewUrl", "https://example.invalid/pull/83"), ("carriedDeltas", ["fake"] * 11), ("unexpected", 1)]:
+        for key, value in [("schema", True), ("revision", "main"), ("repository", "https://example.invalid/replacement"), ("reviewUrl", "https://example.invalid/pull/83"), ("carriedDeltas", ["fake"] * 12), ("unexpected", 1)]:
             with self.subTest(key=key):
                 wrong = copy.deepcopy(self.identity)
                 wrong[key] = value
@@ -273,7 +273,7 @@ class SourceVerificationTests(unittest.TestCase):
         self.assertEqual(report["removalReadiness"]["status"], "ready")
         self.assertFalse(report["mutatesResolvedCheckout"])
         self.assertFalse(report["releaseQualified"])
-        self.assertEqual(len(report["carriedDeltas"]), 11)
+        self.assertEqual(len(report["carriedDeltas"]), 12)
 
     def test_dirty_source_blocks_ready_report(self):
         self.prepare_audit()

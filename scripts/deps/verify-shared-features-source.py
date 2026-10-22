@@ -17,7 +17,7 @@ DELTA_IDS = {
     "ethereum-private-key-data-array", "addressfactory-compatibility-cleanup",
     "scrypt-simulator-arch-guard", "native-crypto-sidecar-pruning",
     "ssfpools-public-initializers", "native-crypto-contract-reapply",
-    "strict-required-patch-accounting",
+    "strict-required-patch-accounting", "ed25519-blake2-source-targets",
 }
 RESOLVED_PATHS = [
     "fearless.xcworkspace/xcshareddata/swiftpm/Package.resolved",
@@ -57,8 +57,8 @@ def contract(root):
     if not isinstance(value["reviewUrl"], str) or not re.fullmatch(r"https://github\.com/soramitsu/shared-features-spm/pull/[1-9][0-9]*", value["reviewUrl"]):
         raise ValueError("Invalid shared-features review URL")
     deltas = value["carriedDeltas"]
-    if not isinstance(deltas, list) or len(deltas) != 11 or set(deltas) != DELTA_IDS:
-        raise ValueError("Expected all eleven unique carried deltas")
+    if not isinstance(deltas, list) or len(deltas) != 12 or set(deltas) != DELTA_IDS:
+        raise ValueError("Expected all twelve unique carried deltas")
     return value
 
 

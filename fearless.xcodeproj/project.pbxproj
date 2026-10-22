@@ -20974,7 +20974,7 @@
 			repositoryURL = "https://github.com/soramitsu/shared-features-spm.git";
 			requirement = {
 				kind = revision;
-				revision = eebd107feb8a8899fbd09f1ff41d313a20d895cd;
+				revision = b11e20a4d27c619c3312cb322e790289f665f66d;
 			};
 		};
 		FA8FD1862AF4BEDD00354482 /* XCRemoteSwiftPackageReference "Swime" */ = {

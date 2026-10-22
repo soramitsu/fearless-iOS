@@ -5,15 +5,15 @@ set -euo pipefail
 # stubs when it embeds SwiftPM binary targets. It does not generate dSYMs for
 # those stubs. Derive UUID-bound symbol bundles from the exact archived
 # executables and require exact UUID parity before allowing the archive to
-# continue to the release audit.
+# continue to the release audit. libed25519 and blake2lib are compiled from
+# source into the app since shared-features-spm b11e20a, so sr25519lib is the
+# only remaining stub.
 
 umask 077
 
 readonly LOG_PREFIX="[embedded-framework-dsyms]"
 readonly TEST_HARNESS="${FEARLESS_DSYM_TEST_HARNESS:-0}"
 readonly REQUIRED_FRAMEWORKS=(
-  blake2lib
-  libed25519
   sr25519lib
 )
 
@@ -164,4 +164,4 @@ pending_paths=()
 trap - EXIT INT TERM
 
 printf '%s\n' \
-  "$LOG_PREFIX PASS: exact-UUID upload dSYMs exist for all three Xcode-generated crypto stubs"
+  "$LOG_PREFIX PASS: exact-UUID upload dSYMs exist for the Xcode-generated crypto stub"

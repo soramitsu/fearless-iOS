@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "repository": "https://github.com/soramitsu/shared-features-spm.git",
-  "revision": "eebd107feb8a8899fbd09f1ff41d313a20d895cd",
-  "tree": "99a2b02da4de01f48fa04045dfcb64246eefd6fa",
+  "revision": "b11e20a4d27c619c3312cb322e790289f665f66d",
+  "tree": "5a07c26b3ff970e08178fcfa96b7eea452066262",
   "baseRevision": "3ad0fe928333c9ac28972e3669ca733c6972f060",
   "reviewUrl": "https://github.com/soramitsu/shared-features-spm/pull/85",
   "carriedDeltas": [
@@ -16,6 +16,7 @@
     "native-crypto-sidecar-pruning",
     "ssfpools-public-initializers",
     "native-crypto-contract-reapply",
-    "strict-required-patch-accounting"
+    "strict-required-patch-accounting",
+    "ed25519-blake2-source-targets"
   ]
 }
