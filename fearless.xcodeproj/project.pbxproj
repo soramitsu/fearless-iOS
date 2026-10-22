@@ -17179,7 +17179,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\nset +x\nset -a\nKEYS_FILE=\"$PODS_ROOT/FearlessKeys/FearlessKeys/Classes/google-keys.txt\"\nif [ -f \"$KEYS_FILE\" ]; then\n  . \"$KEYS_FILE\"\nfi\nif [ -f \"$PROJECT_DIR/$PROJECT_NAME/env-vars.sh\" ]; then\n  . \"$PROJECT_DIR/$PROJECT_NAME/env-vars.sh\"\nfi\nset +a\npython3 \"$PROJECT_DIR/scripts/ci/inject-ios-google-service-configuration.py\"\n";
+			shellScript = "set -e\nset +x\nset -a\nif [ -f \"$PROJECT_DIR/$PROJECT_NAME/env-vars.sh\" ]; then\n  . \"$PROJECT_DIR/$PROJECT_NAME/env-vars.sh\"\nfi\nset +a\n# The FearlessKeys pod's google-keys.txt is read as data, never sourced.\npython3 \"$PROJECT_DIR/scripts/ci/inject-ios-google-service-configuration.py\" --keys-file \"$PODS_ROOT/FearlessKeys/FearlessKeys/Classes/google-keys.txt\"\n";
 			showEnvVarsInLog = 0;
 		};
 		FAE4F6D12D0BA4A5006D4A3B /* Patch Cuckoo Mocks */ = {
