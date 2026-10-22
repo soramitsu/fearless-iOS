@@ -6,9 +6,6 @@ import Web3
 import SSFChainRegistry
 import SSFRuntimeCodingService
 import SSFChainConnection
-#if canImport(FearlessKeys)
-    import FearlessKeys
-#endif
 import TonAPI
 import OpenAPIRuntime
 import HTTPTypes

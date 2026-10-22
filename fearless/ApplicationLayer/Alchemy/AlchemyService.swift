@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(FearlessKeys)
-    import FearlessKeys
-#endif
 
 protocol AlchemyHistoryFetching {
     func fetchTransactionHistory(request: AlchemyHistoryRequest, chainId: String) async throws -> AlchemyHistory

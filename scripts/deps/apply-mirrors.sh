@@ -4,7 +4,7 @@ set -euo pipefail
 # Configure SwiftPM mirrors for reliable dependency access.
 # Reads mirrors from scripts/deps/mirrors.json and applies them via
 #   - swift package config set-mirror (SPM)
-# Generic GitHub token rewrites remain owned by the CI/private-pods scripts.
+# It never configures GitHub tokens or URL rewrites.
 
 BASE_DIR="${1:-$(pwd)}"
 MIRRORS_JSON="${2:-$BASE_DIR/scripts/deps/mirrors.json}"

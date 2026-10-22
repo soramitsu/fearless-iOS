@@ -88,6 +88,80 @@ if grep -Fq 'vars.IOS_RELEASE_SIGNING_REQUIRED' <<<"$signed_gate_step"; then
   fail 'Trusted release CI must not make signed archive validation optional through a repository variable.'
 fi
 
+# Dependency code runs in the build job, so signing happens in a separate job
+# behind the protected environment, and only a job without dependency code may
+# request an OIDC token.
+python3 - "$WORKFLOW_FILE" <<'PYTHON'
+from pathlib import Path
+import re
+import sys
+
+text = Path(sys.argv[1]).read_text()
+
+
+def fail(message):
+    raise SystemExit("[release-signing-gate-audit][error] " + message)
+
+
+def active(block):
+    return "\n".join(line for line in block.splitlines() if not line.lstrip().startswith("#"))
+
+
+def has_oidc(block):
+    return re.search(r"^\s+id-token:\s*write\s*$", active(block), re.MULTILINE) is not None
+
+
+jobs_header = re.search(r"^jobs:\n", text, re.MULTILINE)
+if jobs_header is None:
+    fail("The release workflow must define jobs.")
+if re.search(r"id-token:", active(text[:jobs_header.start()])):
+    fail("The workflow-wide permissions must not grant an OIDC token.")
+body = text[jobs_header.end():]
+starts = list(re.finditer(r"^  ([A-Za-z0-9_-]+):[ \t]*$", body, re.MULTILINE))
+jobs = {}
+for index, start in enumerate(starts):
+    end = starts[index + 1].start() if index + 1 < len(starts) else len(body)
+    jobs[start.group(1)] = body[start.end():end]
+
+signing = [name for name, block in jobs.items() if "      - name: Signed Release archive gate\n" in block]
+if len(signing) != 1:
+    fail("Exactly one job must run the signed Release archive gate.")
+signing_job = jobs[signing[0]]
+settings = {match.group(1): match.group(2).strip()
+            for match in re.finditer(r"^    ([A-Za-z_-]+):(.*)$", active(signing_job), re.MULTILINE)}
+required_settings = {
+    "environment": "ios-release-signing",
+    "needs": "build",
+    "if": "${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master') }}",
+}
+for key, value in required_settings.items():
+    if settings.get(key) != value:
+        fail("The signing job must run after the build, for release-branch pushes only, behind the ios-release-signing environment.")
+if has_oidc(signing_job):
+    fail("The signing job runs dependency code and must not request an OIDC token.")
+if "persist-credentials: false" not in active(signing_job):
+    fail("The signing job must not keep the checkout token on disk.")
+
+if [name for name, block in jobs.items() if "      - name: Build & Test (Simulator)\n" in block] != ["build"]:
+    fail("The dependency build and tests must stay in the build job.")
+if has_oidc(jobs["build"]):
+    fail("The build job runs dependency code and must not request an OIDC token.")
+for name, block in jobs.items():
+    if has_oidc(block):
+        for marker in ("bootstrap.sh", "xcodebuild", "pod install", "swift build", "swift package"):
+            if marker in active(block):
+                fail("The " + name + " job holds an OIDC token and must not run dependency code.")
+
+step_start = signing_job.index("      - name: Signed Release archive gate\n")
+next_step = re.search(r"^      - name:", signing_job[step_start + 1:], re.MULTILINE)
+signed_step = signing_job[step_start:step_start + 1 + next_step.start()] if next_step else signing_job[step_start:]
+references = len(re.findall(r"secrets\.IOS_RELEASE_", active(text)))
+if references != 3 or len(re.findall(r"secrets\.IOS_RELEASE_", active(signed_step))) != 3:
+    fail("Release-signing secrets may be referenced only by the signed Release archive gate step.")
+if re.search(r"secrets\s*\[|toJSON\(\s*secrets\s*\)", active(text)):
+    fail("The release workflow must not expand secrets dynamically.")
+PYTHON
+
 require_active_literal "$RUN_PR_FILE" 'bash "$WORKSPACE_DIR/scripts/test-release-signing-gate-audit.sh"' \
   'PR CI must run the release-signing gate mutation self-test.'
 require_active_literal "$RUN_PR_FILE" 'bash "$WORKSPACE_DIR/scripts/test-release-signing-gate.sh"' \
@@ -202,6 +276,39 @@ require_literal "$BOOTSTRAP_FILE" 'unset certificate_password' \
 if grep -Eq '(^|[[:space:]])set[[:space:]]+-x|(^|[[:space:]])(printenv|env)([[:space:]]|$)' "$BOOTSTRAP_FILE"; then
   fail 'The signing bootstrap must not dump commands or environment variables.'
 fi
+require_literal "$BOOTSTRAP_FILE" '-x -T /usr/bin/codesign' \
+  'The signing bootstrap must import the private key non-extractable and trust only codesign with it.'
+if grep -Fq -- '-T /usr/bin/security' "$BOOTSTRAP_FILE"; then
+  fail 'The signing bootstrap must not let the security tool use the imported private key.'
+fi
+require_literal "$BOOTSTRAP_FILE" 'rm -f -- "$certificate_file"' \
+  'The signing bootstrap must delete the decoded certificate as soon as it is imported.'
+github_actions_tools="$(awk '
+  !seen && $0 == "if [[ \"${GITHUB_ACTIONS:-false}\" == \"true\" ]]; then" { capture = 1; seen = 1; next }
+  capture && /^(elif|else|fi)([[:space:]]|$)/ { exit }
+  capture { print }
+' "$BOOTSTRAP_FILE")"
+for pinned_line in \
+  'ROOT_DIR="$SCRIPT_ROOT_DIR"' \
+  'GATE="$ROOT_DIR/scripts/ci/run-release-signing-gate.sh"' \
+  'SECURITY_BIN="/usr/bin/security"' \
+  'PLUTIL_BIN="/usr/bin/plutil"' \
+  'BASE64_BIN="/usr/bin/base64"' \
+  'OPENSSL_BIN="/usr/bin/openssl"' \
+  'unset "$override_name"' \
+  'IOS_RELEASE_XCODEBUILD_BIN IOS_RELEASE_CODESIGN_BIN'; do
+  grep -Fq -- "$pinned_line" <<<"$github_actions_tools" || fail \
+    'Inside GitHub Actions the signing bootstrap must use only the system tools and its own gate, and clear the gate overrides.'
+done
+if grep -Fq '${IOS_RELEASE_' <<<"$github_actions_tools"; then
+  fail 'Inside GitHub Actions the signing bootstrap must not read IOS_RELEASE_* tool overrides.'
+fi
+fixture_check_line="$(grep -nF '[[ "$certificate_base64" == "$SELF_TEST_MATERIAL_PREFIX"* && "$profile_base64" == "$SELF_TEST_MATERIAL_PREFIX"* ]]' \
+  "$BOOTSTRAP_FILE" | head -n 1 | cut -d: -f1 || true)"
+first_tool_line="$(grep -nE '\$(SECURITY_BIN|BASE64_BIN|OPENSSL_BIN|PLUTIL_BIN|GATE)([^A-Za-z0-9_]|$)' \
+  "$BOOTSTRAP_FILE" | head -n 1 | cut -d: -f1 || true)"
+[[ -n "$fixture_check_line" && -n "$first_tool_line" && "$fixture_check_line" -lt "$first_tool_line" ]] || fail \
+  'The self-test switch must accept only the synthetic fixture, checked before any signing tool runs.'
 require_literal "$BOOTSTRAP_TEST_FILE" 'missing signing secrets' \
   'The signing-bootstrap self-test must reject missing secret configuration.'
 require_literal "$BOOTSTRAP_TEST_FILE" 'partially configured signing secrets' \
@@ -210,5 +317,13 @@ require_literal "$BOOTSTRAP_TEST_FILE" 'ephemeral keychain cleanup failure' \
   'The signing-bootstrap self-test must reject cleanup failures.'
 require_literal "$BOOTSTRAP_TEST_FILE" 'assert_no_secret_leak' \
   'The signing-bootstrap self-test must enforce output redaction.'
+require_literal "$BOOTSTRAP_TEST_FILE" 'certificate was not imported non-extractable for codesign only' \
+  'The signing-bootstrap self-test must check the non-extractable import.'
+require_literal "$BOOTSTRAP_TEST_FILE" 'the security tool was allowed to use the imported key' \
+  'The signing-bootstrap self-test must reject a key the security tool may use.'
+require_literal "$BOOTSTRAP_TEST_FILE" 'GitHub Actions run resolved a signing tool through an override' \
+  'The signing-bootstrap self-test must prove tool overrides are ignored inside GitHub Actions.'
+require_literal "$BOOTSTRAP_TEST_FILE" 'self-test switch with real-looking signing material' \
+  'The signing-bootstrap self-test must prove the self-test switch refuses real signing material.'
 
 echo "[release-signing-gate-audit] passed"

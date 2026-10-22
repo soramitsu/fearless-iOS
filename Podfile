@@ -23,11 +23,6 @@ abstract_target 'fearlessAll' do
   pod 'SVGKit'
   pod 'Charts', '~> 4.1.0'
   pod 'MediaView', :git => 'https://github.com/bnsports/MediaView.git', :commit => 'c7b4538a06d4177df1f27419575812e3673a8fee'
-  # Guard private pod behind env flag so PR/local builds without credentials succeed.
-  # CI/CD can opt-in by exporting INCLUDE_FEARLESS_KEYS=1 so Release builds pull keys.
-  if ENV['INCLUDE_FEARLESS_KEYS'] == '1'
-    pod 'FearlessKeys', '0.1.4', :configurations => ['Release']
-  end
 
   target 'fearlessTests' do
     inherit! :search_paths
@@ -66,20 +61,6 @@ post_install do |installer|
             xcconfig_mod = xcconfig.gsub(/DT_TOOLCHAIN_DIR/, "TOOLCHAIN_DIR")
             File.open(xcconfig_path, "w") { |file| file << xcconfig_mod }
           end
-        # Ensure text payloads in FearlessKeys are not in Compile Sources
-        if target.name == 'FearlessKeys'
-            target.build_phases.each do |phase|
-                if phase.is_a?(Xcodeproj::Project::Object::PBXSourcesBuildPhase)
-                    # iterate over a dup to avoid concurrent modification issues
-                    phase.files.dup.each do |build_file|
-                        ref = build_file.file_ref
-                        if ref && ref.path && ref.path.to_s.end_with?('google-keys.txt')
-                            phase.remove_file_reference(ref)
-                        end
-                    end
-                end
-            end
-        end
         if target.name == 'SSFXCM'
             target.build_configurations.each do |config|
                 if config.name == 'Dev'

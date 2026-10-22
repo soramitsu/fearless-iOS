@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Inject Google identity into the built product only; never edit app sources."""
+import argparse
 import importlib.util
 import os
 from pathlib import Path
@@ -14,12 +15,16 @@ spec = importlib.util.spec_from_file_location('service_audit', Path(__file__).wi
 audit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audit)
 
+# Environment names in priority order: the explicit names first, then the
+# older names, which env-vars.sh may still export.
+CLIENT_KEYS = ('GOOGLE_CLIENT_ID', 'FEARLESS_GOOGLE_TOKEN', 'google_client_id')
+SCHEME_KEYS = ('GOOGLE_URL_SCHEME', 'FEARLESS_GOOGLE_URL_SCHEME', 'google_url_scheme')
+
 
 def inject(environment):
-    client = (environment.get('GOOGLE_CLIENT_ID') or environment.get('FEARLESS_GOOGLE_TOKEN')
-              or environment.get('google_client_id') or '')
-    scheme = (environment.get('GOOGLE_URL_SCHEME') or environment.get('FEARLESS_GOOGLE_URL_SCHEME')
-              or environment.get('google_url_scheme') or '')
+    # The settings come from the environment, including the ones env-vars.sh exports.
+    client = next((environment[key] for key in CLIENT_KEYS if environment.get(key)), '')
+    scheme = next((environment[key] for key in SCHEME_KEYS if environment.get(key)), '')
     is_release_archive = environment.get('CONFIGURATION') == 'Release' and environment.get('ACTION') == 'install'
     if not client and not scheme and not is_release_archive:
         return False
@@ -60,6 +65,7 @@ def inject(environment):
 
 
 def main():
+    argparse.ArgumentParser(description=__doc__).parse_args()
     try:
         changed = inject(os.environ)
         print('[ios-google-configuration] ' + ('Injected validated Google identity into the built app' if changed else 'No Google settings supplied for this non-Release build'))

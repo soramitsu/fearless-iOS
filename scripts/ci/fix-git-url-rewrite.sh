@@ -1,41 +1,64 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Fix broken Git URL rewrite entries that were added with unexpanded bash expressions
-# e.g., url."${GH_PAT_READ:+https://${GH_PAT_READ}@github.com/}".insteadOf "https://github.com/"
-# These cause: fatal: protocol '${GH_PAT_READ:+https' is not supported
+# Fix global Git URL rewrites that break fetches or leak credentials:
+# - keys added with unexpanded bash expressions, e.g.
+#   url."${GH_PAT_READ:+https://${GH_PAT_READ}@github.com/}".insteadOf "https://github.com/"
+#   which cause: fatal: protocol '${GH_PAT_READ:+https' is not supported
+# - keys that embed a token, e.g. url."https://<token>@github.com/".insteadOf,
+#   which older CI bootstrap and private-pod scripts wrote in plain text
+# Everything shown passes through redact, so no credential is printed.
 
-echo "==> Inspecting global Git URL rewrites (url.*.insteadOf)"
-/usr/bin/git config --global --get-regexp '^url\..*\.insteadOf$' || true
+redact() {
+  sed -E 's#([A-Za-z][A-Za-z0-9+.-]*://)[^/@[:space:]]+@#\1[REDACTED]@#g'
+}
+
+list_rewrites() {
+  /usr/bin/git config --global --get-regexp '^url\..*\.insteadOf$' 2>/dev/null || true
+}
+
+echo "==> Inspecting global Git URL rewrites (url.*.insteadOf, credentials redacted)"
+list_rewrites | redact
 
 echo "==> Removing any rewrite keys that contain unexpanded \${...} patterns"
 while read -r key val; do
   if [[ "$key" =~ \$\{ ]]; then
-    echo "Removing broken rewrite: $key -> $val"
+    echo "Removing broken rewrite: $(printf '%s -> %s' "$key" "$val" | redact)"
     /usr/bin/git config --global --unset-all "$key" || true
   fi
-done < <(/usr/bin/git config --global --get-regexp '^url\..*\.insteadOf$' 2>/dev/null || true)
+done < <(list_rewrites)
+
+echo "==> Removing rewrites that embed credentials"
+while read -r key val; do
+  if [[ "$key" =~ ^url\.[A-Za-z][A-Za-z0-9+.-]*://[^/]*@ ]]; then
+    echo "Removing credential-bearing rewrite: $(printf '%s -> %s' "$key" "$val" | redact)"
+    /usr/bin/git config --global --unset-all "$key" || true
+  fi
+done < <(list_rewrites)
 
 echo "==> Removing rewrites that blindly map https://github.com/ when not needed"
 while read -r key val; do
   if [[ "$val" == "https://github.com/" ]]; then
-    echo "Removing rewrite: $key -> $val"
+    echo "Removing rewrite: $(printf '%s -> %s' "$key" "$val" | redact)"
     /usr/bin/git config --global --unset-all "$key" || true
   fi
-done < <(/usr/bin/git config --global --get-regexp '^url\..*\.insteadOf$' 2>/dev/null || true)
+done < <(list_rewrites)
 
-echo "==> Final global URL rewrites:"
-/usr/bin/git config --global --get-regexp '^url\..*\.insteadOf$' || echo "(none)"
+echo "==> Final global URL rewrites (credentials redacted):"
+remaining="$(list_rewrites | redact)"
+if [[ -n "$remaining" ]]; then
+  printf '%s\n' "$remaining"
+else
+  echo "(none)"
+fi
 
 cat <<'NOTE'
 
-If you need to add a GitHub PAT rewrite for private pods on trusted branches, do it safely:
+Keep GitHub tokens out of git config. The build fetches no private dependency
+and needs no GitHub token; store any token you do use with your git credential
+helper.
 
-  if [ -n "$GH_PAT_READ" ]; then
-    /usr/bin/git config --global url."https://${GH_PAT_READ}@github.com/".insteadOf "https://github.com/"
-  fi
-
-Avoid using Bash parameter expansion in the key (e.g., ${VAR:+...}) — Git will treat it as a literal protocol.
+Avoid using Bash parameter expansion in a rewrite key (e.g., ${VAR:+...}); Git
+treats it as a literal protocol.
 
 NOTE
-

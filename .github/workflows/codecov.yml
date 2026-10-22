@@ -14,11 +14,12 @@ permissions:
   contents: read
 
 jobs:
+  # Runs dependency code (CocoaPods, SwiftPM, the build and the tests), so it
+  # gets neither an OIDC token nor any signing material.
   build:
     runs-on: macOS-latest
     permissions:
       contents: read
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -59,6 +60,7 @@ jobs:
         run: |
           bash ./scripts/test-codecov-coverage-contract.sh
           bash ./scripts/audit-codecov-coverage-contract.sh
+          PYTHONDONTWRITEBYTECODE=1 python3 ./scripts/test-export-xcode-coverage-reports.py
 
       - name: Transaction builder coverage audit
         run: |
@@ -88,16 +90,8 @@ jobs:
       - name: Private overlay audit self-test
         run: bash ./scripts/test-private-overlay-boundary.sh
 
-      - name: Configure GitHub auth for private pods (optional)
-        env:
-          GH_READ_TOKEN: ${{ secrets.GH_READ_TOKEN }}
-        run: |
-          if [ -n "$GH_READ_TOKEN" ]; then
-            echo "Using GH_READ_TOKEN for authenticated access to soramitsu/*"
-            git config --global url."https://${GH_READ_TOKEN}:x-oauth-basic@github.com/soramitsu/".insteadOf "https://github.com/soramitsu/"
-          else
-            echo "GH_READ_TOKEN not set; proceeding without GitHub auth"
-          fi
+      - name: GitHub token handling self-test
+        run: bash ./scripts/test-github-token-handling.sh
 
       - name: Bootstrap Dependencies
         run: |
@@ -220,6 +214,42 @@ jobs:
             exit 1
           }
 
+      # Codecov's xcode plugin conversion, run here because the upload job has
+      # no DerivedData; the upload job sends these reports.
+      - name: Export Xcode coverage reports
+        run: |
+          PYTHONDONTWRITEBYTECODE=1 python3 scripts/ci/export-xcode-coverage-reports.py --project fearless --output build/coverage-reports
+
+      - name: Upload Xcode coverage reports
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: xcode-coverage-reports
+          path: build/coverage-reports/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 3
+
+  # Signs on a fresh runner, after the build passed, for pushes to develop and
+  # master only. The signing secrets live in the protected ios-release-signing
+  # environment, so no other job can read them.
+  release-signing:
+    name: Signed Release archive
+    needs: build
+    if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master') }}
+    runs-on: macOS-latest
+    environment: ios-release-signing
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Bootstrap release dependencies
+        run: |
+          bash scripts/ci/bootstrap.sh
+
       - name: Signed Release archive gate
         if: github.event_name == 'push'
         env:
@@ -229,19 +259,16 @@ jobs:
           IOS_RELEASE_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_RELEASE_PROVISIONING_PROFILE_BASE64 }}
         run: bash ./scripts/ci/run-release-signing-ci.sh
 
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
-        with:
-          fail_ci_if_error: true
-          plugins: xcode
-          swift_project: fearless
-          use_oidc: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-
   jenkins-pr-merge:
     name: continuous-integration/jenkins/pr-merge
     runs-on: ubuntu-latest
     needs: build
     if: always()
+    # The only job allowed an OIDC token, for the Codecov upload. It runs no
+    # dependency code: it uploads the reports the build job exported.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Require iOS build job success
         run: |
@@ -250,3 +277,25 @@ jobs:
             exit 1
           fi
           echo "Jenkins compatibility context is backed by the GitHub Actions build job."
+
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Download Xcode coverage reports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: xcode-coverage-reports
+          path: build/coverage-reports
+
+      # plugins and swift_project keep the audited upload contract; this runner
+      # has no Xcode, so the plugin adds nothing to the exported reports.
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
+        with:
+          directory: build/coverage-reports
+          fail_ci_if_error: true
+          plugins: xcode
+          swift_project: fearless
+          use_oidc: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}

@@ -4,9 +4,6 @@ import Combine
 import WalletConnectSign
 import WalletConnectRelay
 import ReownWalletKit
-#if canImport(FearlessKeys)
-    import FearlessKeys
-#endif
 
 /// WalletConnect signing stays off until its confirmation meets the wallet's signing
 /// rules: it shows what is actually signed (network, recipient, amount and fee), the
@@ -124,15 +121,7 @@ final class WalletConnectServiceImpl: WalletConnectService {
         legacyStorageMigrator.recordLegacySessionsIfNeeded()
         self.legacyStorageMigrator = legacyStorageMigrator
 
-        #if canImport(FearlessKeys)
-            #if F_DEV
-                let projectId = WalletConnectDebug.projectId
-            #else
-                let projectId = WalletConnect.projectId
-            #endif
-        #else
-            let projectId = WalletConnect.projectId
-        #endif
+        let projectId = WalletConnect.projectId
         Networking.configure(
             groupIdentifier: groupIdentifier,
             projectId: projectId,

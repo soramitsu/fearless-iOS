@@ -177,4 +177,79 @@ reset_fixture
 printf '\nset -x\nprintenv\n' >> "$TMP_DIR/fixture/scripts/ci/run-release-signing-gate.sh"
 expect_failure "signing environment dump"
 
+reset_fixture
+perl -0pi -e 's{-x -T /usr/bin/codesign}{-T /usr/bin/codesign}' \
+  "$TMP_DIR/fixture/scripts/ci/run-release-signing-ci.sh"
+expect_failure "extractable signing key import"
+
+reset_fixture
+perl -0pi -e 's{-x -T /usr/bin/codesign}{-x -T /usr/bin/codesign -T /usr/bin/security}' \
+  "$TMP_DIR/fixture/scripts/ci/run-release-signing-ci.sh"
+expect_failure "security tool trusted with the signing key"
+
+reset_fixture
+perl -0pi -e 's{rm -f -- "\$certificate_file"\n}{}' \
+  "$TMP_DIR/fixture/scripts/ci/run-release-signing-ci.sh"
+expect_failure "decoded certificate kept during the archive"
+
+reset_fixture
+perl -0pi -e 's{SECURITY_BIN="/usr/bin/security"}{SECURITY_BIN="\${IOS_RELEASE_SECURITY_BIN:-/usr/bin/security}"}' \
+  "$TMP_DIR/fixture/scripts/ci/run-release-signing-ci.sh"
+expect_failure "tool override honoured inside GitHub Actions"
+
+reset_fixture
+perl -0pi -e 's{      unset "\$override_name"\n}{}' \
+  "$TMP_DIR/fixture/scripts/ci/run-release-signing-ci.sh"
+expect_failure "gate overrides kept inside GitHub Actions"
+
+reset_fixture
+perl -0pi -e 's{\[\[ "\$certificate_base64" == "\$SELF_TEST_MATERIAL_PREFIX"\* && "\$profile_base64" == "\$SELF_TEST_MATERIAL_PREFIX"\* \]\]}{true}' \
+  "$TMP_DIR/fixture/scripts/ci/run-release-signing-ci.sh"
+expect_failure "self-test switch accepting real signing material"
+
+reset_fixture
+perl -0pi -e 'my $check; s{(if \[\[ "\$\{GITHUB_ACTIONS:-false\}" != "true" \]\]; then\n.*?\nfi\n)}{}s and $check = $1; s{(\necho "\$PREFIX PASSED)}{\n$check$1}' \
+  "$TMP_DIR/fixture/scripts/ci/run-release-signing-ci.sh"
+expect_failure "synthetic-fixture check after the signing tools ran"
+
+reset_fixture
+perl -0pi -e 's{    environment: ios-release-signing\n}{}' \
+  "$TMP_DIR/fixture/.github/workflows/codecov.yml"
+expect_failure "signing job outside the protected environment"
+
+reset_fixture
+perl -0pi -e "s{    if: \\\$\\{\\{ github\\.event_name == 'push' && [^\\n]*\\n}{    if: always()\\n}" \
+  "$TMP_DIR/fixture/.github/workflows/codecov.yml"
+expect_failure "signing job open to pull requests"
+
+reset_fixture
+perl -0pi -e 's{(  release-signing:\n(?:    .*\n)*?)    needs: build\n}{$1}' \
+  "$TMP_DIR/fixture/.github/workflows/codecov.yml"
+expect_failure "signing before the build passed"
+
+reset_fixture
+perl -0pi -e 's{(    environment: ios-release-signing\n    permissions:\n      contents: read\n)}{$1      id-token: write\n}' \
+  "$TMP_DIR/fixture/.github/workflows/codecov.yml"
+expect_failure "OIDC token in the signing job"
+
+reset_fixture
+perl -0pi -e 's{(  build:\n    runs-on: macOS-latest\n    permissions:\n      contents: read\n)}{$1      id-token: write\n}' \
+  "$TMP_DIR/fixture/.github/workflows/codecov.yml"
+expect_failure "OIDC token in the dependency build job"
+
+reset_fixture
+perl -0pi -e 's{(      - name: Bootstrap Dependencies\n)}{$1        env:\n          LEAKED: \$\{\{ secrets.IOS_RELEASE_CERTIFICATE_PASSWORD \}\}\n}' \
+  "$TMP_DIR/fixture/.github/workflows/codecov.yml"
+expect_failure "signing secret exposed to the dependency build"
+
+reset_fixture
+perl -0pi -e 's{(      - name: Upload coverage to Codecov\n)}{      - name: Bootstrap beside the OIDC token\n        run: bash scripts/ci/bootstrap.sh\n\n$1}' \
+  "$TMP_DIR/fixture/.github/workflows/codecov.yml"
+expect_failure "dependency code in the OIDC job"
+
+reset_fixture
+perl -0pi -e 's{(      - name: Signed Release archive gate\n)}{$1        env:\n          ALL_SECRETS: \$\{\{ toJSON(secrets) \}\}\n}' \
+  "$TMP_DIR/fixture/.github/workflows/codecov.yml"
+expect_failure "dynamic secret expansion"
+
 echo "[release-signing-gate-audit-test] all adversarial fixtures passed"

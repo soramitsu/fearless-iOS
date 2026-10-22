@@ -78,7 +78,7 @@ class AuditTests(unittest.TestCase):
 
     def test_valid_preflight_allows_empty_source_plist_and_optional_settings(self):
         result = A.audit(self.root)
-        self.assertEqual(33, len(result['fields']))
+        self.assertEqual(35, len(result['fields']))
         self.assertEqual(len(A.REQUIRED), sum(f['required'] for f in result['fields'].values()))
         self.assertTrue(all(not row['present'] and row['sha256'] is None for name, row in result['fields'].items() if name not in A.REQUIRED))
         encoded = json.dumps(result)
@@ -114,6 +114,15 @@ class AuditTests(unittest.TestCase):
         self.assertEqual([], [name for name in SCHEMA if name.startswith(retired)])
         self.assertFalse(any(name.startswith(retired) for name in A.REQUIRED))
         self.assertTrue({'MoonPayCIKeys.secretKey', 'MoonPayCIKeys.testSecretKey', 'MoonPayCIKeys.publicKey'} <= set(SCHEMA))
+
+    def test_nomis_account_scoring_credentials_are_required(self):
+        fields = {'NomisApiKeys.nomisClientId', 'NomisApiKeys.nomisApiKey'}
+        self.assertLessEqual(fields, set(SCHEMA))
+        self.assertLessEqual(fields, A.REQUIRED)
+        for field in sorted(fields):
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(A.AuditFailure, '^' + re.escape(field) + ': missing required setting$'):
+                    A.validate_values(self.fields | {field: ''}, SCHEMA)
 
     def test_dwellir_is_optional_with_catalog_connection_fallback(self):
         field = 'DwellirNodeApiKey.dwellirApiKey'
@@ -412,9 +421,11 @@ class BuildWiringTests(unittest.TestCase):
             self.assertIn('. "$PROJECT_DIR/$PROJECT_NAME/env-vars.sh"', script)
             self.assertEqual('0', str(phase['showEnvVarsInLog']))
             self.assertEqual('1', str(phase['alwaysOutOfDate']))
-            for forbidden in ('PlistBuddy', '/fearless/Info.plist', '/Configs/', '--args', 'sourcery'):
+            for forbidden in ('PlistBuddy', '/fearless/Info.plist', '/Configs/', '--args', 'sourcery', '--keys-file', 'PODS_ROOT'):
                 self.assertNotIn(forbidden, script)
             subprocess.run(['/bin/sh', '-n'], input=script, text=True, check=True)
+            sourced = [line.strip() for line in script.splitlines() if re.match(r'\s*(\.|source)\s', line)]
+            self.assertEqual(['. "$PROJECT_DIR/$PROJECT_NAME/env-vars.sh"'], sourced)
 
     def test_actual_project_phases_generate_and_inject_without_source_mutations_or_secret_logs(self):
         generator = load('generator', 'generate-ios-service-configuration.py')

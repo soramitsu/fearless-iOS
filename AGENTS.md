@@ -3,7 +3,7 @@
 <!-- wallet-context:start -->
 > About this codebase  
 > This repository contains the codebase for a cryptocurrency wallet compatible with the Polkadot ecosystem (and related networks).  
-> It uses dependencies available in the iOS ecosystem (e.g., SoraFoundation, SoraKeystore, FearlessKeys) and has an Android counterpart in soramitsu/fearless-Android.
+> It uses dependencies available in the iOS ecosystem (e.g., SoraFoundation, SoraKeystore) and has an Android counterpart in soramitsu/fearless-Android.
 <!-- wallet-context:end -->
 
 ## Project Structure & Modules
@@ -125,11 +125,12 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
   - Requirements on the machine: Apple Distribution certificate for team `YLWWUD25VZ` + ad‑hoc profile `fearlesswallet-dev-adhoc` installed.
   - Project Dev config must be Manual + Apple Distribution + `jp.co.soramitsu.fearlesswallet.dev` + `PROVISIONING_PROFILE_SPECIFIER=fearlesswallet-dev-adhoc`.
 
-6) Private pods (FearlessKeys)
-- The pod `FearlessKeys` is private. To allow `pod install` on CI/local without prompting:
-  - Provide a GitHub Personal Access Token with repo read access (recommended env var: `GH_PAT_READ`).
-  - Preconfigure git on the agent: `git config --global url."https://${GH_PAT_READ}@github.com/".insteadOf "https://github.com/"` (or run `scripts/secrets/setup-private-pods.sh` which does this for you and writes `.env.private` with `INCLUDE_FEARLESS_KEYS=1`).
-  - Alternatively, write a `~/.netrc` with GitHub credentials (read-only).
+6) Service keys (no private pods)
+- Every dependency is public; `pod install` and package resolution need no GitHub token.
+- Service keys come only from the generated, ignored `CIKeys.generated.swift`. The "Inject keys" build phase renders it from `fearless/CIKeys.stencil` with `scripts/ci/generate-ios-service-configuration.py`, which maps each template argument to one reviewed environment variable (`ARGUMENT_ENVIRONMENT`). Unset variables become empty strings, so local and PR builds need no secrets; the affected services are then unavailable.
+- The build phases read the ignored `fearless/env-vars.sh` when it exists; CI can export the same variables instead. Release CI and the owner's `fearless/env-vars.sh` must provide `FL_NOMIS_CLIENT_ID` and `FL_NOMIS_API_KEY` (Nomis account scoring) in addition to the existing variables. `scripts/ci/audit-ios-release-service-configuration.py` fails the Release archive when a required setting is missing.
+- The "Inject Google Keys" phase takes the Google sign-in client ID and URL scheme from `GOOGLE_CLIENT_ID` and `GOOGLE_URL_SCHEME` (older names: `FEARLESS_GOOGLE_TOKEN`, `FEARLESS_GOOGLE_URL_SCHEME`, `google_client_id`, `google_url_scheme`) in the same environment.
+- A machine set up with the retired private-pod helper can delete its `.env.private` and remove the token the helper stored: `printf 'protocol=https\nhost=github.com\nusername=x-access-token\n\n' | git credential reject`. `scripts/ci/fix-git-url-rewrite.sh` removes token-bearing git URL rewrites that older scripts wrote.
 
 7) IrohaCrypto + SPM stability (Xcode 16/18)
 - The reviewed `shared-features-spm` source is pinned by `config/shared-features-source.json`. `scripts/deps/enforce-ssf-pin.sh` verifies that revision in CI, local setup, and tests; it never rewrites resolved packages.
@@ -149,15 +150,14 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
 
 - CocoaPods available on agents (or handled in a shared pipeline step). If Pods are installed elsewhere, our Jenkinsfile guards will skip `pod install` gracefully.
 - Environment variables:
-  - `GH_PAT_READ` (optional): GitHub PAT for private pods (`FearlessKeys`).
   - `DEVELOPER_DIR` (optional): Jenkinsfile auto‑pins to Xcode 15.x if present for SPM stability; otherwise default Xcode is used.
   - `MOONPAY_PUBLIC_KEY`: Moonpay partner public key generated into CI keys for trusted builds.
-- Private keys in PRs:
-  - PR builds do NOT require private keys. The Jenkinsfile detects PR context (`CHANGE_ID`) and temporarily comments out the `pod 'FearlessKeys'` line before `pod install`, then restores the file. This prevents private repo access and allows PRs to build without secrets.
-  - Trusted branches (develop/master/release): Jenkins sets `INCLUDE_FEARLESS_KEYS=1` and, if `GH_PAT_READ` is present, rewrites GitHub URLs to use the token so `pod install` can fetch `FearlessKeys`.
+  - Service keys: the variables named in `ARGUMENT_ENVIRONMENT` in `scripts/ci/generate-ios-service-configuration.py`. Release builds must provide `FL_NOMIS_CLIENT_ID` and `FL_NOMIS_API_KEY` in addition to the existing variables.
+- Secrets in PRs:
+  - PR builds need no secrets and no GitHub token: there are no private pods, and unset service variables generate empty settings.
 - Steps performed before archive:
   - Clean SPM caches; resolve packages if the workspace exists.
-  - Configure GitHub token (if provided) and run `pod install --repo-update` when `pod` is available.
+  - Run `pod install --repo-update` when `pod` is available.
   - Prepare the native crypto checkout against the repo-owned contract when required by the resolved package state.
 - Fastlane lane archives Dev as Ad‑hoc with mapping:
   - `jp.co.soramitsu.fearlesswallet.dev` → `fearlesswallet-dev-adhoc`
@@ -168,7 +168,7 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
 - “No profile … matching ‘fearlesswallet-dev-adhoc’”: install the ad‑hoc profile (and Distribution certificate) on the machine, or switch PR builds to Development signing.
 - “umbrella header … IrohaCrypto-umbrella.h not found”: use the pinned `shared-features-spm` revision and run the dedicated native crypto contract scripts / verifier.
 - “multiple similar targets ‘Web3’ …”: dedupe to `soramitsu/web3-swift@7.7.7` only.
-- “pod install” fails cloning FearlessKeys: supply `GH_PAT_READ` or gate that pod in CI.
+- “[ios-release-service-configuration] FAIL: <field>: missing required setting”: provide the variable that `ARGUMENT_ENVIRONMENT` in `scripts/ci/generate-ios-service-configuration.py` maps to that field (for example `FL_NOMIS_API_KEY` for `NomisApiKeys.nomisApiKey`) in CI or `fearless/env-vars.sh`.
 - “Ambiguous type ‘MetaAccountModel’ / ‘ChainAccountResponse’ in tests”: tests include `fearlessTests/Helper/TestTypeAliases.swift` to resolve ambiguity to app models. If you add conflicting SDK types, keep this shim or qualify uses (`fearless.MetaAccountModel`).
 - “JSONRPCEngine conformance missing in tests”: `fearlessTests/Common/Services/ChainRegistry/MockConnection.swift` provides a test engine conforming to the current `JSONRPCEngine` protocol. If the protocol changes upstream, adjust this file accordingly.
 

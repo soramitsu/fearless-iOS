@@ -15,7 +15,8 @@ import sys
 
 PREFIX = '[ios-release-service-configuration]'
 # Active Release credential consumers: ChainRegistry,
-# WalletConnectService, Google backup, Alchemy and Etherscan V2 history.
+# WalletConnectService, Google backup, Alchemy and Etherscan V2 history,
+# and Nomis account scoring.
 REQUIRED = frozenset({
     'TonNodeApiKey.tonApiKey',
     'WalletConnect.projectId',
@@ -24,6 +25,8 @@ REQUIRED = frozenset({
     'ThirdPartyServicesApiKeys.alchemyApiKey',
     'BlockExplorerApiKeys.etherscanApiKey',
     'BlockExplorerApiKeys.kaiaScanApiKey',
+    'NomisApiKeys.nomisClientId',
+    'NomisApiKeys.nomisApiKey',
 })
 # Retired Blast/Goerli fields are no longer consumed by EVM node selection.
 # Dwellir is optional with catalog failover. Retired chain-specific explorer

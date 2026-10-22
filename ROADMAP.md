@@ -186,7 +186,7 @@ Verification matrix (execute manually):
  - CI hygiene for iOS 18 SDK:
    - Deduplicate SwiftPM packages (e.g., Web3) to a single source to avoid resolver conflicts.
    - Patch or bump modules with brittle module.modulemap (e.g., IrohaCrypto via shared‑features‑spm) and upstream fixes.
-   - Make private keys/pods optional in PR builds (e.g., gate FearlessKeys by env and limit to Release).
+   - Keep PR builds free of secrets: there are no private pods, and every service key comes from the CI-generated configuration (empty when unset).
 
 ## Sources of Truth
 - Product roadmap (Aha!): https://soramitsucoltd.aha.io/shared/97bc3006ee3c1baa0598863615cf8d14

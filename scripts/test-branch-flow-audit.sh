@@ -10,6 +10,7 @@ write_valid_repo() {
   local repo="$1"
   mkdir -p "$repo/.github/workflows"
   cat > "$repo/Jenkinsfile" <<'EOF'
+@Library('jenkins-library@0123456789abcdef0123456789abcdef01234567') _
 def appPipeline = new org.ios.AppPipeline(
   uploadToNexusFor: ['master','develop']
 )
@@ -70,6 +71,7 @@ expect_pass "$VALID_REPO"
 JENKINS_STAGING_REPO="$TMP_DIR/jenkins-staging"
 write_valid_repo "$JENKINS_STAGING_REPO"
 cat > "$JENKINS_STAGING_REPO/Jenkinsfile" <<'EOF'
+@Library('jenkins-library@0123456789abcdef0123456789abcdef01234567') _
 def appPipeline = new org.ios.AppPipeline(
   uploadToNexusFor: ['master','develop','staging']
 )
@@ -92,6 +94,7 @@ expect_fail "$WORKFLOW_STAGING_REPO" "workflow-staging"
 MISSING_UPLOAD_REPO="$TMP_DIR/missing-upload"
 write_valid_repo "$MISSING_UPLOAD_REPO"
 cat > "$MISSING_UPLOAD_REPO/Jenkinsfile" <<'EOF'
+@Library('jenkins-library@0123456789abcdef0123456789abcdef01234567') _
 def appPipeline = new org.ios.AppPipeline(
   appTests: false
 )
@@ -112,5 +115,20 @@ UNGUARDED_JENKINS_CONTEXT_REPO="$TMP_DIR/unguarded-jenkins-context"
 write_valid_repo "$UNGUARDED_JENKINS_CONTEXT_REPO"
 perl -0pi -e 's/needs\.build\.result/build.result.removed/' "$UNGUARDED_JENKINS_CONTEXT_REPO/.github/workflows/codecov.yml"
 expect_fail "$UNGUARDED_JENKINS_CONTEXT_REPO" "unguarded-jenkins-context"
+
+for library_reference in "jenkins-library" "jenkins-library@master" "jenkins-library@65079bb"; do
+  UNPINNED_LIBRARY_REPO="$TMP_DIR/unpinned-library-${library_reference//[^A-Za-z0-9]/-}"
+  write_valid_repo "$UNPINNED_LIBRARY_REPO"
+  { printf "@Library('%s') _\n" "$library_reference"; tail -n +2 "$UNPINNED_LIBRARY_REPO/Jenkinsfile"; } \
+    > "$UNPINNED_LIBRARY_REPO/Jenkinsfile.next"
+  mv "$UNPINNED_LIBRARY_REPO/Jenkinsfile.next" "$UNPINNED_LIBRARY_REPO/Jenkinsfile"
+  grep -Fxq "@Library('$library_reference') _" "$UNPINNED_LIBRARY_REPO/Jenkinsfile"
+  expect_fail "$UNPINNED_LIBRARY_REPO" "unpinned-library-${library_reference//[^A-Za-z0-9]/-}"
+done
+
+MISSING_LIBRARY_REPO="$TMP_DIR/missing-library"
+write_valid_repo "$MISSING_LIBRARY_REPO"
+perl -0pi -e 's/^\@Library.*\n//m' "$MISSING_LIBRARY_REPO/Jenkinsfile"
+expect_fail "$MISSING_LIBRARY_REPO" "missing-library"
 
 echo "[branch-flow-audit-test] Branch flow audit self-test passed."
