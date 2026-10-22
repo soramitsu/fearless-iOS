@@ -140,6 +140,7 @@
 "backup.create.password.not.matched" = "Kata sandi tidak cocok";
 "backup.create.password.password.field.title" = "Atur kata sandi";
 "backup.create.password.screen.title" = "Buat kata sandi cadangan";
+"backup.create.password.too.short" = "Gunakan minimal %@ karakter";
 "backup.create.password.warning" = "Saya memahami bahwa jika saya lupa kata sandi, tidak ada cara untuk memulihkannya";
 "backup.mnemonic.description" = "Ingatlah untuk mencatat kata-kata Anda dalam urutan yang sama seperti yang muncul di bawah. Gunakan cara non-digital untuk membuat cadangan.";
 "backup.mnemonic.title" = "Tuliskan mnemonik Anda";

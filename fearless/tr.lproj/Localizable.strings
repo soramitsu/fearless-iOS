@@ -146,6 +146,7 @@ Girmeniz gerekecek.";
 "backup.create.password.not.matched" = "Şifre eşleşmiyor";
 "backup.create.password.password.field.title" = "Şifreyi belirle";
 "backup.create.password.screen.title" = "Yedek şifre oluştur";
+"backup.create.password.too.short" = "En az %@ karakter kullanın";
 "backup.create.password.warning" = "Şifremi unutursam geri almanın hiç bir\
 Yolu olmadığını biliyorum";
 "backup.mnemonic.description" = "Kelimelerinizi aşağıda göründükleri sırayla kaydetmeyi unutmayın. Yedekleme için dijital olmayan bir yol kullanın.";

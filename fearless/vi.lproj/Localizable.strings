@@ -142,6 +142,7 @@
 "backup.create.password.not.matched" = "Mật khẩu phù hợp";
 "backup.create.password.password.field.title" = "Đặt mật khẩu";
 "backup.create.password.screen.title" = "Tạo mật khẩu dự phòng";
+"backup.create.password.too.short" = "Sử dụng ít nhất %@ ký tự";
 "backup.create.password.warning" = "Tôi hiểu rằng nếu tôi quên mật khẩu thì không có cách nào lấy lại được";
 "backup.mnemonic.description" = "Hãy nhớ ghi lại các từ của bạn theo thứ tự như chúng xuất hiện bên dưới. Sử dụng một cách phi kỹ thuật số để sao lưu.";
 "backup.mnemonic.title" = "Viết ra cụm từ ghi nhớ của bạn";

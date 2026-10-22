@@ -140,6 +140,7 @@
 "backup.create.password.not.matched" = "パスワードが一致しません";
 "backup.create.password.password.field.title" = "パスワードを設定";
 "backup.create.password.screen.title" = "バックアップ・パスワードの作成";
+"backup.create.password.too.short" = "%@文字以上で入力してください";
 "backup.create.password.warning" = "パスワードを忘れた場合、取り戻す方法がないことを理解しています";
 "backup.mnemonic.description" = "以下に表示されるのと同じ順序で単語を記録してください。バックアップはデジタルではない方法でしてください";
 "backup.mnemonic.title" = "あなたのニーモニックを書き留めてください";

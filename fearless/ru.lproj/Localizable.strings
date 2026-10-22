@@ -142,6 +142,7 @@
 "backup.create.password.not.matched" = "Password doesn’t matched";
 "backup.create.password.password.field.title" = "Set password";
 "backup.create.password.screen.title" = "Создать резервный пароль";
+"backup.create.password.too.short" = "Используйте не менее %@ символов";
 "backup.create.password.warning" = "I understand that if I forget my password there is no way to retrieve it";
 "backup.mnemonic.description" = "Не забудьте записать слова в том порядке, в котором они указаны ниже. Используйте нецифровой способ резервного копирования.";
 "backup.mnemonic.title" = "Запишите мнемоническую фразу";

@@ -9,6 +9,15 @@ extension NSPredicate {
         NSPredicate(format: "SELF == ''")
     }
 
+    /// A new Google Drive backup holds the recovery phrase encrypted with this
+    /// password, so it needs enough length to resist offline guessing. Restoring
+    /// keeps accepting any password an earlier backup was made with.
+    static var backupPassword: NSPredicate {
+        NSPredicate(format: "SELF MATCHES %@", "(?s).{\(backupPasswordMinimumLength),}")
+    }
+
+    static let backupPasswordMinimumLength = 8
+
     // TODO: Add deriviationPathHardSoftNumericPassword?
     // TODO: Add deriviationPathHardSoftNumeric?
 

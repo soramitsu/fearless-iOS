@@ -140,6 +140,7 @@
 "backup.create.password.not.matched" = "Password doesn’t matched";
 "backup.create.password.password.field.title" = "Set password";
 "backup.create.password.screen.title" = "Create backup password";
+"backup.create.password.too.short" = "Use at least %@ characters";
 "backup.create.password.warning" = "I understand that if I forget my password there is no way to retrieve it";
 "backup.mnemonic.description" = "Remember to record your words in the same order as they appear below. Use a non-digital way to backup.";
 "backup.mnemonic.title" = "Write down your mnemonic";

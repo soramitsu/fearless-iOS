@@ -125,6 +125,7 @@
 "backup.create.password.not.matched" = "A palavra-passe não corresponde";
 "backup.create.password.password.field.title" = "Definir senha";
 "backup.create.password.screen.title" = "Criar senha de backup";
+"backup.create.password.too.short" = "Utilize pelo menos %@ caracteres";
 "backup.create.password.warning" = "Entendo que se eu esquecer minha senha não há como recuperá-la";
 "backup.mnemonic.description" = "Lembre-se de registrar suas palavras na mesma ordem em que aparecem abaixo. Use uma forma não digital de backup.";
 "backup.mnemonic.title" = "Escreva a sua mnemónica";

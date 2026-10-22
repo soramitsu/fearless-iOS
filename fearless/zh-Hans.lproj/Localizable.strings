@@ -142,6 +142,7 @@
 "backup.create.password.not.matched" = "密码不匹配";
 "backup.create.password.password.field.title" = "设置密码";
 "backup.create.password.screen.title" = "创建备份密码";
+"backup.create.password.too.short" = "请至少使用 %@ 个字符";
 "backup.create.password.warning" = "我知道如果我忘记了密码，就没有办法找回它。";
 "backup.mnemonic.description" = "记得按照下面的顺序记录你的文字。使用非数字化的方式进行备份。";
 "backup.mnemonic.title" = "请记下你的助记词。";

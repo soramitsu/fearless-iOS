@@ -27,7 +27,7 @@ final class BackupCreatePasswordPresenter {
     private weak var moduleOutput: BackupCreatePasswordModuleOutput?
 
     private let passwordInputViewModel = {
-        InputViewModel(inputHandler: InputHandler(predicate: NSPredicate.notEmpty))
+        InputViewModel(inputHandler: InputHandler(predicate: NSPredicate.backupPassword))
     }()
 
     private let confirmationViewModel = {

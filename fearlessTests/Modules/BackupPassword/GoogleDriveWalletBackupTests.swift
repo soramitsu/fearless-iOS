@@ -1160,3 +1160,49 @@ private struct AndroidBackupFixture {
         json: #"{"name":"Seed ethereum","address":"5DyFsM2F6kLfdKM5XuGS5r8784cziF5w9nhdPPHks1JYWu2N","encryptedMnemonicPhrase":null,"encryptedEthDerivationPath":null,"encryptedSubstrateDerivationPath":null,"cryptoType":"ECDSA","backupAccountType":["seed"],"encryptedSeed":{"substrateSeed":null,"ethSeed":"cf6d15f22f98d64f62a73457311c9ba86739f5895b4bc8e66dc5481e30da31dd0080000001000000080000002f3381dc2e545e389f5e08f6dc5baedad76fae3c661edd2e1aeb5e4b27b98c9fd3f779c89f35285f186a469638388479b090483ec7a36068a6409fd0d65b74f2b953bfd492a5809119eef6d56b938f6c39a3b51119d63a9126d46af58b8b67824880e5a21ab4a698f8da"},"json":null}"#
     )
 }
+
+/// Backing a stored wallet up to Google Drive reads and uploads its recovery phrase, so the
+/// password screen only opens after the PIN or biometrics, like the other exports.
+final class BackupWalletRouterAuthorizationTests: XCTestCase {
+    func testGoogleBackup_asksForAuthorizationBeforeOpeningThePasswordScreen() throws {
+        let scene = try XCTUnwrap(
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        )
+        let root = HostController()
+        let navigation = UINavigationController(rootViewController: root)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+
+        let router = BackupWalletRouter()
+        router.showCreatePassword(
+            wallet: AccountGenerator.generateMetaAccount(),
+            accounts: [],
+            options: [],
+            from: root,
+            moduleOutput: nil
+        )
+
+        XCTAssertEqual(navigation.viewControllers.count, 1, "The password screen must wait for authorization")
+        XCTAssertTrue(navigation.presentedViewController is PinSetupViewProtocol)
+        navigation.dismiss(animated: false)
+    }
+
+    func testBackupPasswordPredicate_requiresEightCharacters() {
+        XCTAssertFalse(NSPredicate.backupPassword.evaluate(with: ""))
+        XCTAssertFalse(NSPredicate.backupPassword.evaluate(with: "1234567"))
+        XCTAssertFalse(NSPredicate.backupPassword.evaluate(with: "パスワード12"))
+        XCTAssertTrue(NSPredicate.backupPassword.evaluate(with: "12345678"))
+        XCTAssertTrue(NSPredicate.backupPassword.evaluate(with: "backup password ✓"))
+        XCTAssertTrue(NSPredicate.backupPassword.evaluate(with: "パスワード1234"))
+        XCTAssertTrue(NSPredicate.backupPassword.evaluate(with: "line\nbreak"))
+    }
+}
+
+private final class HostController: UIViewController, ControllerBackedProtocol {}
