@@ -179,16 +179,19 @@ extension ApplicationConfig: ApplicationConfigProtocol, XcmConfigProtocol {
         #endif
     }
 
+    // Pinned to the commit the unprotected `v4` branch held on 2026-10-22, so a push to
+    // that branch cannot change swap settings in shipped builds. Update the SHA deliberately.
     var polkaswapSettingsURL: URL? {
-        GitHubUrl.url(suffix: "polkaswapSettings.json", url: .fearlessUtils, branch: .v4)
+        URL(string: "https://raw.githubusercontent.com/soramitsu/fearless-utils/1f56bdc4c9b31d05054e04f4966e548c158dbf2e/polkaswapSettings.json")
     }
 
     var polkaswapIndexerURL: URL {
         URL(string: "https://pi.soramitsu.io/graphql")!
     }
 
+    // Pinned to the commit the unprotected `android/v2` branch held on 2026-10-22.
     var fiatsURL: URL? {
-        URL(string: "https://raw.githubusercontent.com/soramitsu/fearless-utils/android/v2/fiat/fiats.json")
+        URL(string: "https://raw.githubusercontent.com/soramitsu/fearless-utils/7ae3084a60684e490047f2c6194014e30bb7437c/fiat/fiats.json")
     }
 
     var poolStakingAboutURL: URL? {
@@ -233,7 +236,6 @@ private enum GitHubUrl {
     enum DefaultBranch: String {
         case master
         case develop
-        case v4
         case developFree = "develop-free"
         case xcmLocationDevelop = "updated-xcm-locations"
         case rococo = "feature/rococo"

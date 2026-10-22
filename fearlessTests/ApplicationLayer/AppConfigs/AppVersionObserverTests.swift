@@ -93,3 +93,14 @@ class AppVersionObserverTests: XCTestCase {
         }
     }
 }
+
+final class ApplicationConfigPinnedSourceTests: XCTestCase {
+    /// These configs live on branches nobody protects; shipped builds must read an exact commit.
+    func testUnprotectedBranchConfigsArePinnedToCommits() throws {
+        let pattern = "^https://raw\\.githubusercontent\\.com/soramitsu/fearless-utils/[0-9a-f]{40}/"
+        for url in [ApplicationConfig.shared.polkaswapSettingsURL, ApplicationConfig.shared.fiatsURL] {
+            let absolute = try XCTUnwrap(url?.absoluteString)
+            XCTAssertNotNil(absolute.range(of: pattern, options: .regularExpression), absolute)
+        }
+    }
+}
