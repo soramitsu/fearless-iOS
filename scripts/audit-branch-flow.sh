@@ -28,6 +28,14 @@ if [[ ! -f "$JENKINSFILE" ]]; then
   record_failure "Jenkinsfile is missing"
 else
   scan_for_staging "$JENKINSFILE"
+  # A branch name or no version would let the library's moving head decide
+  # what runs on the release agents.
+  LIBRARY_LINES="$(grep -E '^[[:space:]]*@Library' "$JENKINSFILE" || true)"
+  LIBRARY_PIN_PATTERN="^@Library\('jenkins-library@[0-9a-f]{40}'\) _$"
+  if [[ ! "$LIBRARY_LINES" =~ $LIBRARY_PIN_PATTERN ]]; then
+    record_failure "Jenkinsfile must load jenkins-library pinned to a full commit SHA"
+    printf '%s\n' "${LIBRARY_LINES:-(no @Library line)}" >&2
+  fi
   UPLOAD_LINE="$(grep -nE 'uploadToNexusFor[[:space:]]*:' "$JENKINSFILE" || true)"
   if [[ -z "$UPLOAD_LINE" ]]; then
     record_failure "Jenkinsfile must declare uploadToNexusFor for release upload branches"

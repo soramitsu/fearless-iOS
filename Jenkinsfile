@@ -1,4 +1,6 @@
-@Library('jenkins-library') _
+// The shared library runs with the agents' credentials, so it is pinned to a
+// reviewed commit; move the pin only after reviewing the library's changes.
+@Library('jenkins-library@65079bbe356bca4a3d5a1964e360498735afa1f0') _
 
 // Job properties
 def jobParams = [
