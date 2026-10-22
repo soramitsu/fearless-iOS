@@ -84,6 +84,7 @@ final class WalletConnectServiceImpl: WalletConnectService {
     private let socketFactory: WebSocketFactory
     private let signingPolicy: WalletConnectSigningPolicy
     private let respond: (Request, RPCResult) async throws -> Void
+    private let pair: (WalletConnectURI) async throws -> Void
     private var listeners: [WeakWrapper] = []
     private var cancellablesBag = Set<AnyCancellable>()
     private var legacyStorageMigrator: WalletConnectLegacyStorageMigrator?
@@ -97,11 +98,15 @@ final class WalletConnectServiceImpl: WalletConnectService {
                 requestId: request.id,
                 response: response
             )
+        },
+        pair: @escaping (WalletConnectURI) async throws -> Void = { uri in
+            try await WalletKit.instance.pair(uri: uri)
         }
     ) {
         self.socketFactory = socketFactory
         self.signingPolicy = signingPolicy
         self.respond = respond
+        self.pair = pair
     }
 
     // MARK: - ApplicationServiceProtocol
@@ -165,18 +170,30 @@ final class WalletConnectServiceImpl: WalletConnectService {
     }
 
     func connect(uri: String) async throws {
+        let preferredLanguages = LocalizationManager.shared.selectedLocale.rLanguages
+
+        // A new connection is only useful for signing, so it opens together with signing.
+        guard signingPolicy.isEnabled else {
+            let title = R.string.localizable.walletConnectConnectionUnavailableTitle(
+                preferredLanguages: preferredLanguages
+            )
+            let message = R.string.localizable.walletConnectConnectionUnavailableMessage(
+                preferredLanguages: preferredLanguages
+            )
+            throw ConvenienceContentError(title: title, message: message)
+        }
+
         let walletConnectUri: WalletConnectURI
 
         do {
             walletConnectUri = try WalletConnectURI(uriString: uri)
         } catch {
-            let preferredLanguages = LocalizationManager.shared.selectedLocale.rLanguages
             let title = R.string.localizable.walletConnectInvalidUrlTitle(preferredLanguages: preferredLanguages)
             let message = R.string.localizable.walletConnectInvalidUrlMessage(preferredLanguages: preferredLanguages)
             throw ConvenienceContentError(title: title, message: message)
         }
 
-        try await WalletKit.instance.pair(uri: walletConnectUri)
+        try await pair(walletConnectUri)
     }
 
     func getSessions() -> [Session] {
