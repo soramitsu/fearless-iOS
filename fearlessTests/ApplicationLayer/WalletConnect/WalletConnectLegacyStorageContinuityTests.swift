@@ -1,5 +1,7 @@
+import Commons
 import CryptoKit
 import Security
+import UIKit
 import WalletConnectKMS
 import WalletConnectRelay
 import WalletConnectSign
@@ -53,6 +55,15 @@ final class WalletConnectLegacyStorageContinuityTests: XCTestCase {
         XCTAssertEqual(
             Set(session.namespaces.keys),
             ["eip155", "polkadot"]
+        )
+    }
+
+    func testSetupSwitchesReownTelemetryOff() throws {
+        _ = try Self.liveUpgrade()
+
+        XCTAssertEqual(
+            UserDefaults.standard.object(forKey: "com.walletconnect.sdk.telemetryEnabled") as? Bool,
+            false
         )
     }
 
@@ -757,5 +768,233 @@ private final class OfflineWebSocket: WebSocketConnecting {
 
     func write(string _: String, completion: (() -> Void)?) {
         completion?()
+    }
+}
+
+/// WalletConnect signing is unavailable in this release (`WalletConnectSigningPolicy`): a
+/// dApp request is declined before any confirmation opens or any key is read, no signature
+/// can reach a dApp, and the user is told once that nothing was signed.
+final class WalletConnectSigningPolicyTests: XCTestCase {
+    func testProductionPolicy_isDisabled() {
+        XCTAssertFalse(WalletConnectSigningPolicy.production.isEnabled)
+    }
+
+    func testRequest_whenSigningUnavailable_thenDeclinesWithoutOpeningConfirmation() throws {
+        let declined = expectation(description: "dApp told the user rejected the request")
+        let responses = ResponseRecorder { declined.fulfill() }
+        let service = WalletConnectServiceImpl(signingPolicy: .production, respond: responses.record)
+        let listener = DelegateRecorder()
+        service.set(listener: listener)
+        let request = try Self.makeRequest()
+
+        service.handle(request: request, session: nil)
+
+        wait(for: [declined], timeout: 3)
+        XCTAssertEqual(responses.recorded.map(\.request), [request])
+        XCTAssertEqual(responses.recorded.map(\.response), [.error(.userRejected)])
+        XCTAssertEqual(listener.unavailableRequests, [request])
+        XCTAssertTrue(listener.signRequests.isEmpty)
+    }
+
+    #if DEBUG
+        func testRequest_whenSigningEnabled_thenOpensConfirmationWithoutResponding() throws {
+            // Negative control: the request reaches the confirmation and is only
+            // declined by the policy.
+            let responses = ResponseRecorder()
+            let service = WalletConnectServiceImpl(signingPolicy: .enabledForTests, respond: responses.record)
+            let listener = DelegateRecorder()
+            service.set(listener: listener)
+            let request = try Self.makeRequest()
+
+            service.handle(request: request, session: nil)
+
+            XCTAssertEqual(listener.signRequests, [request])
+            XCTAssertTrue(listener.unavailableRequests.isEmpty)
+            XCTAssertTrue(responses.recorded.isEmpty)
+        }
+    #endif
+
+    func testSignedDecision_whenSigningUnavailable_thenNoSignatureReachesTheDApp() async throws {
+        let responses = ResponseRecorder()
+        let service = WalletConnectServiceImpl(signingPolicy: .production, respond: responses.record)
+        let request = try Self.makeRequest()
+
+        do {
+            try await service.submit(signDecision: .signed(request: request, signature: AnyCodable("0x01")))
+            XCTFail("A signature must not be sent while signing is unavailable")
+        } catch WalletConnectSigningError.unavailable {}
+
+        XCTAssertTrue(responses.recorded.isEmpty)
+    }
+
+    func testRejectedDecision_whenSigningUnavailable_thenIsStillSent() async throws {
+        let responses = ResponseRecorder()
+        let service = WalletConnectServiceImpl(signingPolicy: .production, respond: responses.record)
+        let request = try Self.makeRequest()
+
+        try await service.submit(signDecision: .rejected(request: request, error: .userRejected))
+
+        XCTAssertEqual(responses.recorded.map(\.response), [.error(.userRejected)])
+    }
+
+    func testSigner_whenSigningUnavailable_thenFailsBeforeReadingKeys() async {
+        let signer = WalletConnectSignerImpl(wallet: AccountGenerator.generateMetaAccount(), policy: .production)
+        let chain = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 0)
+        let methods: [WalletConnectMethod] = [
+            .polkadotSignMessage,
+            .polkadotSignTransaction,
+            .ethereumPersonalSign,
+            .ethereumSignTypeDataV4,
+            .ethereumSignTransaction,
+            .ethereumSendTransaction
+        ]
+
+        for method in methods {
+            do {
+                _ = try await signer.sign(params: AnyCodable("0x00"), chain: chain, method: method)
+                XCTFail("\(method) must not sign while signing is unavailable")
+            } catch WalletConnectSigningError.unavailable {
+                // A missing account or key would throw a different error, so this also
+                // shows the policy is checked before the wallet's keys are looked up.
+            } catch {
+                XCTFail("\(method) failed with \(error) instead of the signing policy")
+            }
+        }
+    }
+
+    func testUnavailableNotice_saysNothingWasSignedAndOffersOnlyClose() {
+        let locale = Locale(identifier: "en")
+        let viewModel = WalletConnectSigningUnavailableNoticePresenter.makeViewModel(locale: locale)
+
+        XCTAssertEqual(viewModel.title, "WalletConnect signing isn't available in this version")
+        XCTAssertEqual(
+            viewModel.message,
+            "A connected app asked Fearless to sign. The request was declined and nothing was signed. " +
+                "You can keep using your wallet as usual and disconnect apps from WalletConnect in your profile."
+        )
+        XCTAssertTrue(viewModel.actions.isEmpty)
+        XCTAssertEqual(
+            viewModel.closeAction,
+            R.string.localizable.commonClose(preferredLanguages: locale.rLanguages)
+        )
+        XCTAssertFalse(viewModel.isInfo)
+    }
+
+    func testUnavailableNotice_isTranslatedInEveryShippedLocale() {
+        let english = WalletConnectSigningUnavailableNoticePresenter.makeViewModel(locale: Locale(identifier: "en"))
+        let shipped = Bundle.main.localizations.filter { $0 != "en" && $0 != "Base" }
+        XCTAssertFalse(shipped.isEmpty)
+        for identifier in shipped {
+            let viewModel = WalletConnectSigningUnavailableNoticePresenter.makeViewModel(
+                locale: Locale(identifier: identifier)
+            )
+
+            XCTAssertNotEqual(viewModel.title, english.title, identifier)
+            XCTAssertNotEqual(viewModel.message, english.message, identifier)
+            XCTAssertTrue(viewModel.message?.contains("WalletConnect") == true, identifier)
+        }
+    }
+
+    func testUnavailableNotice_whenRequestsArriveInBackground_thenShowsOneNoticeOnActivation() throws {
+        let (window, root) = try hostInAppScene()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        var isActive = false
+        let notice = WalletConnectSigningUnavailableNoticePresenter(
+            topViewController: { root },
+            isApplicationActive: { isActive }
+        )
+
+        notice.requestNotice()
+        notice.requestNotice()
+        XCTAssertTrue(notice.isNoticePending)
+        XCTAssertNil(root.presentedViewController)
+
+        isActive = true
+        notice.presentPendingNoticeIfPossible()
+        XCTAssertFalse(notice.isNoticePending)
+        let sheet = try XCTUnwrap(root.presentedViewController as? SheetAletViewController)
+        waitUntil { !sheet.isBeingPresented }
+
+        // A request that arrives while the notice is on screen shares it.
+        notice.requestNotice()
+        XCTAssertFalse(notice.isNoticePending)
+        XCTAssertTrue(root.presentedViewController === sheet)
+        root.dismiss(animated: false)
+    }
+
+    // MARK: - Helpers
+
+    private static func makeRequest() throws -> Request {
+        try Request(
+            topic: "walletconnect-signing-policy",
+            method: WalletConnectMethod.polkadotSignMessage.rawValue,
+            params: AnyCodable("0x00"),
+            chainId: XCTUnwrap(Blockchain("polkadot:91b171bb158e2d3848fa23a9f1c25182"))
+        )
+    }
+
+    private func waitUntil(timeout: TimeInterval = 3, _ condition: () -> Bool) {
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        while !condition(), Date() < deadline {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
+        }
+    }
+
+    private func hostInAppScene() throws -> (UIWindow, UIViewController) {
+        // Presentations only complete in a window of the host app's scene.
+        let scene = try XCTUnwrap(
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        )
+        let root = UIViewController()
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        return (window, root)
+    }
+}
+
+private final class ResponseRecorder {
+    struct Response {
+        let request: Request
+        let response: RPCResult
+    }
+
+    private let lock = NSLock()
+    private var responses: [Response] = []
+    private let onRecord: () -> Void
+
+    init(onRecord: @escaping () -> Void = {}) {
+        self.onRecord = onRecord
+    }
+
+    var recorded: [Response] {
+        lock.lock()
+        defer { lock.unlock() }
+        return responses
+    }
+
+    func record(_ request: Request, _ response: RPCResult) async throws {
+        lock.lock()
+        responses.append(Response(request: request, response: response))
+        lock.unlock()
+        onRecord()
+    }
+}
+
+private final class DelegateRecorder: WalletConnectServiceDelegate {
+    private(set) var signRequests: [Request] = []
+    private(set) var unavailableRequests: [Request] = []
+
+    func sign(request: Request, session _: Session?) {
+        signRequests.append(request)
+    }
+
+    func signingUnavailable(request: Request, session _: Session?) {
+        unavailableRequests.append(request)
     }
 }

@@ -8,6 +8,30 @@ import ReownWalletKit
     import FearlessKeys
 #endif
 
+/// WalletConnect signing stays off until its confirmation meets the wallet's signing
+/// rules: it shows what is actually signed (network, recipient, amount and fee), the
+/// request is bound to an account the session approved, signing asks for the PIN or
+/// biometrics, and messages use the standard `<Bytes>` envelope. Until then every
+/// dApp request is declined before any key is read and the user is told that nothing
+/// was signed; sessions stay listed and can be disconnected. Like IrohaConnect, there
+/// is intentionally no environment-variable, remote-config, or runtime-toggle override.
+struct WalletConnectSigningPolicy: Equatable {
+    let isEnabled: Bool
+
+    private init(isEnabled: Bool) {
+        self.isEnabled = isEnabled
+    }
+
+    static let production = WalletConnectSigningPolicy(isEnabled: false)
+    #if DEBUG
+        static let enabledForTests = WalletConnectSigningPolicy(isEnabled: true)
+    #endif
+}
+
+enum WalletConnectSigningError: Error {
+    case unavailable
+}
+
 protocol WalletConnectService: ApplicationServiceProtocol {
     func set(listener: WalletConnectServiceDelegate)
     func connect(uri: String) async throws
@@ -22,12 +46,16 @@ protocol WalletConnectService: ApplicationServiceProtocol {
 protocol WalletConnectServiceDelegate: AnyObject {
     func session(proposal: Session.Proposal)
     func sign(request: Request, session: Session?)
+    /// A dApp asked for a signature while signing is unavailable. The request was
+    /// already declined; nothing was signed.
+    func signingUnavailable(request: Request, session: Session?)
     func didChange(sessions: [Session])
 }
 
 extension WalletConnectServiceDelegate {
     func session(proposal _: Session.Proposal) {}
     func sign(request _: Request, session _: Session?) {}
+    func signingUnavailable(request _: Request, session _: Session?) {}
     func didChange(sessions _: [Session]) {}
 }
 
@@ -54,12 +82,26 @@ final class WalletConnectServiceImpl: WalletConnectService {
     static let shared = WalletConnectServiceImpl()
 
     private let socketFactory: WebSocketFactory
+    private let signingPolicy: WalletConnectSigningPolicy
+    private let respond: (Request, RPCResult) async throws -> Void
     private var listeners: [WeakWrapper] = []
     private var cancellablesBag = Set<AnyCancellable>()
     private var legacyStorageMigrator: WalletConnectLegacyStorageMigrator?
 
-    init(socketFactory: WebSocketFactory = WalletConnectSocketFactory()) {
+    init(
+        socketFactory: WebSocketFactory = WalletConnectSocketFactory(),
+        signingPolicy: WalletConnectSigningPolicy = .production,
+        respond: @escaping (Request, RPCResult) async throws -> Void = { request, response in
+            try await WalletKit.instance.respond(
+                topic: request.topic,
+                requestId: request.id,
+                response: response
+            )
+        }
+    ) {
         self.socketFactory = socketFactory
+        self.signingPolicy = signingPolicy
+        self.respond = respond
     }
 
     // MARK: - ApplicationServiceProtocol
@@ -96,6 +138,9 @@ final class WalletConnectServiceImpl: WalletConnectService {
             projectId: projectId,
             socketFactory: socketFactory
         )
+        // Reown reports SDK traces and errors to its own telemetry service by
+        // default. The wallet sends no analytics, so it is switched off.
+        Events.instance.setTelemetryEnabled(false)
         WalletKit.configure(
             metadata: AppMetadata.createFearlessMetadata(),
             crypto: DefaultCryptoProvider()
@@ -160,17 +205,35 @@ final class WalletConnectServiceImpl: WalletConnectService {
     func submit(signDecision: WalletConnectSignDecision) async throws {
         switch signDecision {
         case let .signed(request, signature):
-            try await WalletKit.instance.respond(
-                topic: request.topic,
-                requestId: request.id,
-                response: .response(signature)
-            )
+            // A signature never reaches a dApp while signing is unavailable.
+            guard signingPolicy.isEnabled else {
+                throw WalletConnectSigningError.unavailable
+            }
+            try await respond(request, .response(signature))
         case let .rejected(request, error):
-            try await WalletKit.instance.respond(
-                topic: request.topic,
-                requestId: request.id,
-                response: .error(error)
-            )
+            try await respond(request, .error(error))
+        }
+    }
+
+    /// Routes a dApp request. While signing is unavailable the dApp is told the user
+    /// rejected it, no confirmation opens and no key is read.
+    func handle(request: Request, session: Session?) {
+        guard signingPolicy.isEnabled else {
+            Task { [respond] in
+                do {
+                    try await respond(request, .error(.userRejected))
+                } catch {
+                    Logger.shared.error("WalletConnect could not decline a request while signing is unavailable")
+                }
+            }
+            listeners.forEach {
+                ($0.target as? WalletConnectServiceDelegate)?.signingUnavailable(request: request, session: session)
+            }
+            return
+        }
+
+        listeners.forEach {
+            ($0.target as? WalletConnectServiceDelegate)?.sign(request: request, session: session)
         }
     }
 
@@ -212,9 +275,7 @@ final class WalletConnectServiceImpl: WalletConnectService {
                     return
                 }
                 let session = WalletKit.instance.getSessions().first { $0.topic == request.topic }
-                self.listeners.forEach {
-                    ($0.target as? WalletConnectServiceDelegate)?.sign(request: request, session: session)
-                }
+                self.handle(request: request, session: session)
             }
             .store(in: &cancellablesBag)
     }
