@@ -2,21 +2,51 @@
 set -euo pipefail
 
 PREFIX="[release-signing-bootstrap]"
-ROOT_DIR="${IOS_RELEASE_ROOT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
-GATE="${IOS_RELEASE_GATE_BIN:-$ROOT_DIR/scripts/ci/run-release-signing-gate.sh}"
-SECURITY_BIN="${IOS_RELEASE_SECURITY_BIN:-/usr/bin/security}"
-PLUTIL_BIN="${IOS_RELEASE_PLUTIL_BIN:-/usr/bin/plutil}"
-BASE64_BIN="${IOS_RELEASE_BASE64_BIN:-/usr/bin/base64}"
-OPENSSL_BIN="${IOS_RELEASE_OPENSSL_BIN:-/usr/bin/openssl}"
-PROFILE_INSTALL_DIR="${IOS_RELEASE_PROFILE_INSTALL_DIR:-$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles}"
+SCRIPT_ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# Base64 of "fearless-self-test-fixture:", the prefix of the synthetic signing
+# material the self-test uses.
+SELF_TEST_MATERIAL_PREFIX="ZmVhcmxlc3Mtc2VsZi10ZXN0LWZpeHR1cmU6"
 
 fail() {
   echo "$PREFIX ERROR: $*" >&2
   exit 1
 }
 
-[[ "${GITHUB_ACTIONS:-false}" == "true" ]] || fail \
-  "The signing bootstrap is reserved for trusted GitHub Actions pushes."
+if [[ "${GITHUB_ACTIONS:-false}" == "true" ]]; then
+  # Earlier steps of the signing job run dependency code, and any step can set
+  # variables for later steps through GITHUB_ENV. Inside GitHub Actions the
+  # signing material therefore reaches only the system tools and the gate next
+  # to this script, and the gate starts without its own overrides.
+  for override_name in IOS_RELEASE_ROOT_DIR IOS_RELEASE_GATE_BIN IOS_RELEASE_SECURITY_BIN \
+    IOS_RELEASE_PLUTIL_BIN IOS_RELEASE_BASE64_BIN IOS_RELEASE_OPENSSL_BIN \
+    IOS_RELEASE_PROFILE_INSTALL_DIR IOS_RELEASE_XCODEBUILD_BIN IOS_RELEASE_CODESIGN_BIN \
+    IOS_RELEASE_WORKSPACE IOS_RELEASE_SCHEME IOS_RELEASE_SOURCE_PACKAGES_DIR; do
+    if [[ -n "${!override_name+x}" ]]; then
+      echo "$PREFIX WARNING: ignoring $override_name inside GitHub Actions." >&2
+      unset "$override_name"
+    fi
+  done
+  ROOT_DIR="$SCRIPT_ROOT_DIR"
+  GATE="$ROOT_DIR/scripts/ci/run-release-signing-gate.sh"
+  SECURITY_BIN="/usr/bin/security"
+  PLUTIL_BIN="/usr/bin/plutil"
+  BASE64_BIN="/usr/bin/base64"
+  OPENSSL_BIN="/usr/bin/openssl"
+  PROFILE_INSTALL_DIR="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+elif [[ "${IOS_RELEASE_BOOTSTRAP_SELF_TEST:-}" == "1" ]]; then
+  # The self-test replaces the tools with fakes, so it may only ever handle the
+  # synthetic fixture; that is checked below before any tool runs.
+  ROOT_DIR="${IOS_RELEASE_ROOT_DIR:-$SCRIPT_ROOT_DIR}"
+  GATE="${IOS_RELEASE_GATE_BIN:-$ROOT_DIR/scripts/ci/run-release-signing-gate.sh}"
+  SECURITY_BIN="${IOS_RELEASE_SECURITY_BIN:-/usr/bin/security}"
+  PLUTIL_BIN="${IOS_RELEASE_PLUTIL_BIN:-/usr/bin/plutil}"
+  BASE64_BIN="${IOS_RELEASE_BASE64_BIN:-/usr/bin/base64}"
+  OPENSSL_BIN="${IOS_RELEASE_OPENSSL_BIN:-/usr/bin/openssl}"
+  PROFILE_INSTALL_DIR="${IOS_RELEASE_PROFILE_INSTALL_DIR:-$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles}"
+else
+  fail "The signing bootstrap is reserved for trusted GitHub Actions pushes."
+fi
+
 [[ "${GITHUB_EVENT_NAME:-}" == "push" ]] || fail \
   "The signing bootstrap refuses non-push events before reading signing material."
 case "${GITHUB_REF:-}" in
@@ -55,6 +85,10 @@ validate_base64_secret "$certificate_base64" $((24 * 1024 * 1024)) "The release 
 validate_base64_secret "$profile_base64" $((4 * 1024 * 1024)) "The provisioning profile"
 [[ ${#certificate_password} -le 1024 && "$certificate_password" != *$'\n'* && "$certificate_password" != *$'\r'* ]] || fail \
   "The release-certificate password is malformed or oversized."
+if [[ "${GITHUB_ACTIONS:-false}" != "true" ]]; then
+  [[ "$certificate_base64" == "$SELF_TEST_MATERIAL_PREFIX"* && "$profile_base64" == "$SELF_TEST_MATERIAL_PREFIX"* ]] || fail \
+    "The self-test accepts only its synthetic signing fixture."
+fi
 
 for command_path in "$GATE" "$SECURITY_BIN" "$PLUTIL_BIN" "$BASE64_BIN" "$OPENSSL_BIN"; do
   [[ -x "$command_path" ]] || fail "A required signing-bootstrap command is unavailable."
@@ -97,6 +131,27 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+keychain_password="$($OPENSSL_BIN rand -hex 32 2>/dev/null)"
+[[ "$keychain_password" =~ ^[0-9a-f]{64}$ ]] || fail \
+  "A private ephemeral-keychain password could not be generated."
+
+while IFS= read -r keychain_line; do
+  keychain_line="${keychain_line#"${keychain_line%%[![:space:]]*}"}"
+  keychain_line="${keychain_line#\"}"
+  keychain_line="${keychain_line%\"}"
+  [[ -n "$keychain_line" ]] && original_keychains+=("$keychain_line")
+done < <("$SECURITY_BIN" list-keychains -d user 2>/dev/null)
+
+# The keychain is ready before the certificate is decoded, so the decoded
+# certificate exists on disk only until it is imported.
+"$SECURITY_BIN" create-keychain -p "$keychain_password" "$keychain_path" >/dev/null 2>&1 || fail \
+  "The ephemeral signing keychain could not be created."
+keychain_created=true
+"$SECURITY_BIN" set-keychain-settings -lut 21600 "$keychain_path" >/dev/null 2>&1 || fail \
+  "The ephemeral signing keychain could not be constrained."
+"$SECURITY_BIN" unlock-keychain -p "$keychain_password" "$keychain_path" >/dev/null 2>&1 || fail \
+  "The ephemeral signing keychain could not be unlocked."
+
 printf '%s' "$certificate_base64" | "$BASE64_BIN" -D >"$certificate_file" || fail \
   "The release certificate could not be decoded."
 printf '%s' "$profile_base64" | "$BASE64_BIN" -D >"$profile_file" || fail \
@@ -111,28 +166,13 @@ profile_bytes="$(wc -c <"$profile_file" | tr -d '[:space:]')"
   "The decoded provisioning profile is empty or oversized."
 chmod 600 "$certificate_file" "$profile_file"
 
-keychain_password="$($OPENSSL_BIN rand -hex 32 2>/dev/null)"
-[[ "$keychain_password" =~ ^[0-9a-f]{64}$ ]] || fail \
-  "A private ephemeral-keychain password could not be generated."
-
-while IFS= read -r keychain_line; do
-  keychain_line="${keychain_line#"${keychain_line%%[![:space:]]*}"}"
-  keychain_line="${keychain_line#\"}"
-  keychain_line="${keychain_line%\"}"
-  [[ -n "$keychain_line" ]] && original_keychains+=("$keychain_line")
-done < <("$SECURITY_BIN" list-keychains -d user 2>/dev/null)
-
-"$SECURITY_BIN" create-keychain -p "$keychain_password" "$keychain_path" >/dev/null 2>&1 || fail \
-  "The ephemeral signing keychain could not be created."
-keychain_created=true
-"$SECURITY_BIN" set-keychain-settings -lut 21600 "$keychain_path" >/dev/null 2>&1 || fail \
-  "The ephemeral signing keychain could not be constrained."
-"$SECURITY_BIN" unlock-keychain -p "$keychain_password" "$keychain_path" >/dev/null 2>&1 || fail \
-  "The ephemeral signing keychain could not be unlocked."
+# The private key is imported non-extractable and only codesign may use it, so
+# the archive can be signed but the key cannot be exported from the keychain.
 "$SECURITY_BIN" import "$certificate_file" -k "$keychain_path" -P "$certificate_password" \
-  -T /usr/bin/codesign -T /usr/bin/security >/dev/null 2>&1 || fail \
+  -x -T /usr/bin/codesign >/dev/null 2>&1 || fail \
   "The distribution certificate could not be imported."
 unset certificate_password IOS_RELEASE_CERTIFICATE_PASSWORD
+rm -f -- "$certificate_file"
 "$SECURITY_BIN" set-key-partition-list -S apple-tool:,apple:,codesign: -s \
   -k "$keychain_password" "$keychain_path" >/dev/null 2>&1 || fail \
   "The ephemeral signing keychain could not authorize codesign."
