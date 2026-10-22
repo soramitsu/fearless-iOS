@@ -13,14 +13,15 @@ fail() {
 }
 
 if [[ "${GITHUB_ACTIONS:-false}" == "true" ]]; then
-  # Earlier steps of the signing job run dependency code, and any step can set
-  # variables for later steps through GITHUB_ENV. Inside GitHub Actions the
-  # signing material therefore reaches only the system tools and the gate next
-  # to this script, and the gate starts without its own overrides.
+  # The signing job runs no dependency code, but any step can set variables
+  # for later steps through GITHUB_ENV. Inside GitHub Actions the signing
+  # material therefore reaches only the system tools and the gate next to this
+  # script, the gate starts without its own overrides, and the archive is the
+  # one the download step placed in the runner's temporary directory.
   for override_name in IOS_RELEASE_ROOT_DIR IOS_RELEASE_GATE_BIN IOS_RELEASE_SECURITY_BIN \
-    IOS_RELEASE_PLUTIL_BIN IOS_RELEASE_BASE64_BIN IOS_RELEASE_OPENSSL_BIN \
-    IOS_RELEASE_PROFILE_INSTALL_DIR IOS_RELEASE_XCODEBUILD_BIN IOS_RELEASE_CODESIGN_BIN \
-    IOS_RELEASE_WORKSPACE IOS_RELEASE_SCHEME IOS_RELEASE_SOURCE_PACKAGES_DIR; do
+    IOS_RELEASE_PLUTIL_BIN IOS_RELEASE_BASE64_BIN IOS_RELEASE_OPENSSL_BIN IOS_RELEASE_CODESIGN_BIN \
+    IOS_RELEASE_SIGNING_KEYCHAIN IOS_RELEASE_PROVISIONING_PROFILE IOS_RELEASE_UNSIGNED_ARCHIVE \
+    IOS_RELEASE_EXPECTED_GIT_COMMIT; do
     if [[ -n "${!override_name+x}" ]]; then
       echo "$PREFIX WARNING: ignoring $override_name inside GitHub Actions." >&2
       unset "$override_name"
@@ -32,7 +33,7 @@ if [[ "${GITHUB_ACTIONS:-false}" == "true" ]]; then
   PLUTIL_BIN="/usr/bin/plutil"
   BASE64_BIN="/usr/bin/base64"
   OPENSSL_BIN="/usr/bin/openssl"
-  PROFILE_INSTALL_DIR="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+  UNSIGNED_ARCHIVE="${RUNNER_TEMP:-}/unsigned-release-archive/unsigned-release-archive.tar.gz"
 elif [[ "${IOS_RELEASE_BOOTSTRAP_SELF_TEST:-}" == "1" ]]; then
   # The self-test replaces the tools with fakes, so it may only ever handle the
   # synthetic fixture; that is checked below before any tool runs.
@@ -42,7 +43,7 @@ elif [[ "${IOS_RELEASE_BOOTSTRAP_SELF_TEST:-}" == "1" ]]; then
   PLUTIL_BIN="${IOS_RELEASE_PLUTIL_BIN:-/usr/bin/plutil}"
   BASE64_BIN="${IOS_RELEASE_BASE64_BIN:-/usr/bin/base64}"
   OPENSSL_BIN="${IOS_RELEASE_OPENSSL_BIN:-/usr/bin/openssl}"
-  PROFILE_INSTALL_DIR="${IOS_RELEASE_PROFILE_INSTALL_DIR:-$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles}"
+  UNSIGNED_ARCHIVE="${IOS_RELEASE_UNSIGNED_ARCHIVE:-}"
 else
   fail "The signing bootstrap is reserved for trusted GitHub Actions pushes."
 fi
@@ -94,14 +95,18 @@ for command_path in "$GATE" "$SECURITY_BIN" "$PLUTIL_BIN" "$BASE64_BIN" "$OPENSS
   [[ -x "$command_path" ]] || fail "A required signing-bootstrap command is unavailable."
 done
 
+# The archive comes from the release-archive job; the gate checks its digest.
+[[ "$UNSIGNED_ARCHIVE" == /* && -f "$UNSIGNED_ARCHIVE" && ! -L "$UNSIGNED_ARCHIVE" ]] || fail \
+  "The unsigned Release archive was not downloaded."
+[[ "${IOS_RELEASE_UNSIGNED_ARCHIVE_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] || fail \
+  "The unsigned Release archive digest from its build is missing or malformed."
+
 umask 077
 temporary_root="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/fearless-signing-bootstrap.XXXXXX")"
 chmod 700 "$temporary_root"
 certificate_file="$temporary_root/release-certificate.p12"
 profile_file="$temporary_root/release.mobileprovision"
-profile_plist="$temporary_root/profile.plist"
 keychain_path="$temporary_root/release-signing.keychain-db"
-installed_profile=""
 keychain_created=false
 search_list_changed=false
 original_keychains=()
@@ -112,13 +117,10 @@ cleanup() {
   trap - EXIT INT TERM
   set +e
   if [[ "$search_list_changed" == "true" ]]; then
-    "$SECURITY_BIN" list-keychains -d user -s "${original_keychains[@]}" >/dev/null 2>&1 || cleanup_failed=true
+    "$SECURITY_BIN" list-keychains -d user -s ${original_keychains[@]+"${original_keychains[@]}"} >/dev/null 2>&1 || cleanup_failed=true
   fi
   if [[ "$keychain_created" == "true" ]]; then
     "$SECURITY_BIN" delete-keychain "$keychain_path" >/dev/null 2>&1 || cleanup_failed=true
-  fi
-  if [[ -n "$installed_profile" ]]; then
-    rm -f -- "$installed_profile" || cleanup_failed=true
   fi
   rm -rf -- "$temporary_root" || cleanup_failed=true
   if [[ "$cleanup_failed" == "true" && "$original_status" -eq 0 ]]; then
@@ -177,31 +179,18 @@ rm -f -- "$certificate_file"
   -k "$keychain_password" "$keychain_path" >/dev/null 2>&1 || fail \
   "The ephemeral signing keychain could not authorize codesign."
 unset keychain_password
-"$SECURITY_BIN" list-keychains -d user -s "$keychain_path" "${original_keychains[@]}" >/dev/null 2>&1 || fail \
+# codesign builds the certificate chain from the search list.
+"$SECURITY_BIN" list-keychains -d user -s "$keychain_path" ${original_keychains[@]+"${original_keychains[@]}"} >/dev/null 2>&1 || fail \
   "The ephemeral signing keychain could not be added to the user search list."
 search_list_changed=true
 
-"$SECURITY_BIN" cms -D -i "$profile_file" >"$profile_plist" 2>/dev/null || fail \
-  "The provisioning profile could not be decoded."
-chmod 600 "$profile_plist"
-profile_uuid="$($PLUTIL_BIN -extract UUID raw -o - "$profile_plist" 2>/dev/null || true)"
-profile_name="$($PLUTIL_BIN -extract Name raw -o - "$profile_plist" 2>/dev/null || true)"
-[[ "$profile_uuid" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]] || fail \
-  "The provisioning profile UUID is missing or malformed."
-[[ -n "$profile_name" && ${#profile_name} -le 256 && "$profile_name" != *$'\n'* && "$profile_name" != *$'\r'* ]] || fail \
-  "The provisioning profile name is missing or malformed."
-
-mkdir -p "$PROFILE_INSTALL_DIR"
-installed_profile="$PROFILE_INSTALL_DIR/$profile_uuid.mobileprovision"
-[[ ! -e "$installed_profile" && ! -L "$installed_profile" ]] || fail \
-  "The ephemeral provisioning-profile destination already exists."
-/usr/bin/install -m 600 "$profile_file" "$installed_profile" || fail \
-  "The ephemeral provisioning profile could not be installed."
-
+# The profile stays in the private temporary directory: the gate embeds it in
+# the application, and nothing installs it for Xcode.
 IOS_RELEASE_SIGNING_REQUIRED=1 \
-IOS_RELEASE_PROFILE_DIRS="$PROFILE_INSTALL_DIR" \
-IOS_RELEASE_EXPECTED_PROFILE_UUID="$profile_uuid" \
-IOS_RELEASE_PROVISIONING_PROFILE_SPECIFIER="$profile_name" \
+IOS_RELEASE_SIGNING_KEYCHAIN="$keychain_path" \
+IOS_RELEASE_PROVISIONING_PROFILE="$profile_file" \
+IOS_RELEASE_UNSIGNED_ARCHIVE="$UNSIGNED_ARCHIVE" \
+IOS_RELEASE_UNSIGNED_ARCHIVE_SHA256="$IOS_RELEASE_UNSIGNED_ARCHIVE_SHA256" \
 IOS_RELEASE_SECURITY_BIN="$SECURITY_BIN" \
 IOS_RELEASE_PLUTIL_BIN="$PLUTIL_BIN" \
   "$GATE"

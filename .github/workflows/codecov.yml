@@ -229,12 +229,57 @@ jobs:
           overwrite: true
           retention-days: 3
 
-  # Signs on a fresh runner, after the build passed, for pushes to develop and
-  # master only. The signing secrets live in the protected ios-release-signing
-  # environment, so no other job can read them.
+  # Archives the app unsigned, after the build passed, for pushes to develop
+  # and master only. It runs the dependency code (CocoaPods, SwiftPM and their
+  # build phases), so it gets no secrets, no OIDC token and no environment; its
+  # own runner keeps a failing archive from failing the tested build.
+  release-archive:
+    name: Unsigned Release archive
+    needs: build
+    if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master') }}
+    runs-on: macOS-latest
+    permissions:
+      contents: read
+    outputs:
+      archive-sha256: ${{ steps.archive.outputs.sha256 }}
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Bootstrap release archive dependencies
+        run: |
+          bash scripts/ci/bootstrap.sh
+
+      - name: Archive Release unsigned
+        id: archive
+        env:
+          # The Release archive's Inject Google Keys phase requires the iOS
+          # sign-in client; these are public values, kept as repository
+          # variables.
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_URL_SCHEME: ${{ vars.GOOGLE_URL_SCHEME }}
+        run: bash ./scripts/ci/build-unsigned-release-archive.sh --output-dir "$RUNNER_TEMP/unsigned-release-archive"
+
+      - name: Upload unsigned Release archive
+        id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unsigned-release-archive
+          path: ${{ runner.temp }}/unsigned-release-archive/unsigned-release-archive.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # Signs the unsigned archive on a fresh runner. It runs no dependency code:
+  # only the checkout, the artifact download, Apple's signing tools and this
+  # repository's scripts. The signing secrets live in the protected
+  # ios-release-signing environment, so no other job can read them.
   release-signing:
     name: Signed Release archive
-    needs: build
+    needs: [build, release-archive]
     if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master') }}
     runs-on: macOS-latest
     environment: ios-release-signing
@@ -246,22 +291,23 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Bootstrap release dependencies
-        run: |
-          bash scripts/ci/bootstrap.sh
+      # By ID, so only the artifact the release-archive job uploaded can
+      # arrive; the gate also checks the digest that job recorded.
+      - name: Download unsigned Release archive
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.release-archive.outputs.artifact-id }}
+          path: ${{ runner.temp }}/unsigned-release-archive
+          merge-multiple: true
 
       - name: Signed Release archive gate
         if: github.event_name == 'push'
         env:
           IOS_RELEASE_SIGNING_REQUIRED: '1'
+          IOS_RELEASE_UNSIGNED_ARCHIVE_SHA256: ${{ needs.release-archive.outputs.archive-sha256 }}
           IOS_RELEASE_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_RELEASE_CERTIFICATE_P12_BASE64 }}
           IOS_RELEASE_CERTIFICATE_PASSWORD: ${{ secrets.IOS_RELEASE_CERTIFICATE_PASSWORD }}
           IOS_RELEASE_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_RELEASE_PROVISIONING_PROFILE_BASE64 }}
-          # The Release archive's Inject Google Keys phase requires the iOS
-          # sign-in client; these are public values, kept as environment
-          # variables of ios-release-signing.
-          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
-          GOOGLE_URL_SCHEME: ${{ vars.GOOGLE_URL_SCHEME }}
         run: bash ./scripts/ci/run-release-signing-ci.sh
 
   jenkins-pr-merge:
