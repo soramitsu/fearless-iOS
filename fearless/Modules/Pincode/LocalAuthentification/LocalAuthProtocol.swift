@@ -11,6 +11,8 @@ protocol LocalAuthInteractorInputProtocol: AnyObject {
 
 protocol LocalAuthInteractorOutputProtocol: AnyObject {
     func didEnterWrongPincode()
+    /// PIN entry is paused for `remaining` seconds after repeated wrong PINs. Biometrics stay available.
+    func didReceiveRetryDelay(_ remaining: TimeInterval)
     func didChangeState(to state: LocalAuthInteractor.LocalAuthState)
     func didCompleteAuth()
     func didUnexpectedFail()

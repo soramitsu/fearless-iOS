@@ -91,6 +91,15 @@ extension ScreenAuthorizationPresenter: LocalAuthInteractorOutputProtocol {
         }
     }
 
+    func didReceiveRetryDelay(_ remaining: TimeInterval) {
+        let generation = deliveryGeneration
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, self.deliveryGeneration == generation,
+                  !self.finished, !self.departurePending else { return }
+            self.view?.didReceiveRetryDelay(remaining)
+        }
+    }
+
     func didChangeState(to _: LocalAuthInteractor.LocalAuthState) {}
 
     func didCompleteAuth() {

@@ -1402,6 +1402,7 @@ akan muncul di sini";
 "export.json.partial.action" = "Ekspor berkas yang tersedia";
 
 "pincode.save.failed" = "PIN Anda tidak dapat disimpan. Masukkan dan konfirmasi lagi untuk mencoba kembali.";
+"pincode.retry.delay" = "Untuk melindungi dompet Anda, pengisian PIN dijeda sementara. Anda dapat mencoba lagi dalam %@.";
 
 "backup.status.save.failed" = "Tidak dapat menyimpan status cadangan. Coba lagi.";
 

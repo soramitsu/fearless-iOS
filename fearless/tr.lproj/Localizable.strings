@@ -1414,6 +1414,7 @@ ait olduğundan emin olun.";
 "export.json.partial.action" = "Kullanılabilir dosyaları dışa aktar";
 
 "pincode.save.failed" = "PIN kaydedilemedi. Tekrar denemek için PIN’i yeniden girip onaylayın.";
+"pincode.retry.delay" = "Cüzdanınızı korumak için PIN girişi geçici olarak durduruldu. %@ sonra yeniden deneyebilirsiniz.";
 
 "backup.status.save.failed" = "Yedekleme durumu kaydedilemedi. Tekrar deneyin.";
 

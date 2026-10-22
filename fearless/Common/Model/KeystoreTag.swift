@@ -2,6 +2,8 @@ import Foundation
 
 enum KeystoreTag: String, CaseIterable {
     case pincode
+    /// Wrong-PIN count for `PinAttemptLimiter`; kept apart from the PIN item.
+    case pincodeAttempts = "pincode-attempts"
 
     static func secretKeyTagForAddress(_ address: String) -> String { address + "-" + "secretKey" }
     static func entropyTagForAddress(_ address: String) -> String { address + "-" + "entropy" }

@@ -9,7 +9,8 @@ final class CheckPincodeViewFactory {
             secretManager: KeychainManager.shared(with: .userInteractive),
             settingsManager: SettingsManager.shared,
             biometryAuth: BiometryAuth(),
-            locale: LocalizationManager.shared.selectedLocale
+            locale: LocalizationManager.shared.selectedLocale,
+            attemptLimiter: PinAttemptLimiter.shared
         )
         let presenter = CheckPincodePresenter(
             interactor: interactor,

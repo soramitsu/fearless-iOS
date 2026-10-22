@@ -1375,6 +1375,7 @@ pertence à rede certa";
 "export.json.partial.action" = "Exportar ficheiros disponíveis";
 
 "pincode.save.failed" = "Não foi possível guardar o PIN. Introduza-o e confirme-o novamente para tentar de novo.";
+"pincode.retry.delay" = "Para proteger a sua carteira, a introdução do PIN está em pausa. Pode tentar novamente dentro de %@.";
 
 "backup.status.save.failed" = "Não foi possível guardar o estado da cópia de segurança. Tente novamente.";
 

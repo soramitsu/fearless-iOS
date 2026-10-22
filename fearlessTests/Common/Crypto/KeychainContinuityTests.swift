@@ -244,11 +244,15 @@ final class KeychainContinuityTests: XCTestCase {
         XCTAssertTrue(snapshot.biometryEnabled)
         XCTAssertEqual(SettingsManager.shared.biometryEnabled, snapshot.biometryEnabled)
         let output = AuthOutput()
+        // A real Keychain counter under a tag of its own, so the replay never touches the app's counter.
+        let attemptsTag = "public-u6-pin-attempts-" + UUID().uuidString
+        defer { try? keychain.deleteKeyIfExists(for: attemptsTag) }
         let auth = LocalAuthInteractor(
             secretManager: KeychainManager.shared,
             settingsManager: SettingsManager.shared,
             biometryAuth: NoDeviceBiometry(),
-            locale: Locale(identifier: "en")
+            locale: Locale(identifier: "en"),
+            attemptLimiter: PinAttemptLimiter(keystore: keychain, tag: attemptsTag)
         )
         auth.startAuth(with: output)
         let rejected = expectation(description: "wrong PIN rejected")
@@ -599,6 +603,10 @@ private extension KeychainContinuityTests {
         var completed: (() -> Void)?
         func didEnterWrongPincode() {
             wrong?()
+        }
+
+        func didReceiveRetryDelay(_: TimeInterval) {
+            XCTFail("One wrong PIN must not delay the next attempt")
         }
 
         func didCompleteAuth() {

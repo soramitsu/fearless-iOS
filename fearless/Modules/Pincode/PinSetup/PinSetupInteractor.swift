@@ -60,6 +60,7 @@ class PinSetupInteractor {
     private(set) var settingsManager: SettingsManagerProtocol
     private let biometryAuth: BiometryAuthProtocol
     private let locale: Locale
+    private let attemptLimiter: PinAttemptLimiter?
     private var generation: UInt64 = 0
     private(set) var pincode: String?
     private(set) var state: PinSetupState = .waitingPincode
@@ -68,12 +69,14 @@ class PinSetupInteractor {
         secretManager: SecretStoreManagerProtocol,
         settingsManager: SettingsManagerProtocol,
         biometryAuth: BiometryAuthProtocol,
-        locale: Locale
+        locale: Locale,
+        attemptLimiter: PinAttemptLimiter? = nil
     ) {
         self.secretManager = secretManager
         self.settingsManager = settingsManager
         self.biometryAuth = biometryAuth
         self.locale = locale
+        self.attemptLimiter = attemptLimiter
     }
 
     private func onMain(_ action: @escaping () -> Void) {
@@ -113,6 +116,8 @@ class PinSetupInteractor {
                         self.changeState(to: .saveFailed)
                         return
                     }
+                    // Wrong attempts against an earlier PIN do not carry over to a new one.
+                    self.attemptLimiter?.registerSuccess()
                     // The preference must never claim a usable biometric PIN before storage acknowledges it.
                     if let biometryEnabled = biometryEnabled {
                         self.settingsManager.biometryEnabled = biometryEnabled

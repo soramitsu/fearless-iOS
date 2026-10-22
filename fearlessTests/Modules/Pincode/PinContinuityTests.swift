@@ -232,7 +232,9 @@ final class PinContinuityTests: XCTestCase {
         let allLabels = try XCTUnwrap(fixture.controller.topLabel.superview).subviews.compactMap { $0 as? UILabel }
         let error = try XCTUnwrap(allLabels.first { $0.accessibilityIdentifier == "PinSaveFailure" })
         XCTAssertTrue(error.isHidden, "Untouched PIN screens must not show a persistence error", file: file, line: line)
-        let labels = allLabels.filter { $0 !== error }
+        let delay = try XCTUnwrap(allLabels.first { $0.accessibilityIdentifier == "PinRetryDelay" })
+        XCTAssertTrue(delay.isHidden, "Untouched PIN screens must not show a retry delay", file: file, line: line)
+        let labels = allLabels.filter { $0 !== error && $0 !== delay }
         XCTAssertEqual(labels.count, 2, file: file, line: line)
         for label in labels {
             let fitting = label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude))
@@ -360,10 +362,12 @@ final class LocalAuthOwnershipTests: XCTestCase {
         func didFailSavingPin() {}
         var wrongPins = 0
         var resets = 0
+        var retryDelays: [TimeInterval] = []
         func resetAuthenticationInput() { resets += 1 }
         func didRequestBiometryUsage(biometryType _: AvailableBiometryType, completionBlock _: @escaping (Bool) -> Void) {}
         func didChangeAccessoryState(enabled _: Bool, availableBiometryType _: AvailableBiometryType) {}
         func didReceiveWrongPincode() { wrongPins += 1 }
+        func didReceiveRetryDelay(_ remaining: TimeInterval) { retryDelays.append(remaining) }
     }
 
     private final class Wireframe: ScreenAuthorizationWireframeProtocol {
@@ -382,7 +386,9 @@ final class LocalAuthOwnershipTests: XCTestCase {
         var completions = 0
         var wrongPins = 0
         var states: [LocalAuthInteractor.LocalAuthState] = []
+        var retryDelays: [TimeInterval] = []
         func didEnterWrongPincode() { wrongPins += 1 }
+        func didReceiveRetryDelay(_ remaining: TimeInterval) { XCTAssertTrue(Thread.isMainThread); retryDelays.append(remaining) }
         func didChangeState(to state: LocalAuthInteractor.LocalAuthState) { XCTAssertTrue(Thread.isMainThread); states.append(state) }
         func didCompleteAuth() { XCTAssertTrue(Thread.isMainThread); completions += 1 }
         func didUnexpectedFail() { XCTFail("Unexpected authentication failure") }
@@ -402,7 +408,7 @@ final class LocalAuthOwnershipTests: XCTestCase {
         let interactor: LocalAuthInteractor
         init(biometric: Bool = false) {
             settings.biometryEnabled = biometric
-            interactor = LocalAuthInteractor(secretManager: secrets, settingsManager: settings, biometryAuth: biometry, locale: Locale(identifier: "en"))
+            interactor = LocalAuthInteractor(secretManager: secrets, settingsManager: settings, biometryAuth: biometry, locale: Locale(identifier: "en"), attemptLimiter: PinAttemptLimiter(keystore: InMemoryKeychain()))
         }
     }
 
@@ -774,6 +780,7 @@ final class PinPersistenceTests: XCTestCase {
         func didRequestBiometryUsage(biometryType _: AvailableBiometryType, completionBlock _: @escaping (Bool) -> Void) {}
         func didChangeAccessoryState(enabled _: Bool, availableBiometryType _: AvailableBiometryType) {}
         func didReceiveWrongPincode() {}
+        func didReceiveRetryDelay(_: TimeInterval) {}
     }
     private final class Wireframe: PinSetupWireframeProtocol {
         var main = 0
@@ -1089,11 +1096,12 @@ final class PinPersistenceTests: XCTestCase {
     func testAcknowledgedChangedPinAuthenticatesAndOldPinDoesNot() async throws {
         let secrets = Secrets(); let interactor = PinChangeInteractor(secretManager: secrets); let output = Output()
         interactor.presenter = output; interactor.process(pin: "123456"); secrets.answer(0, true); try await settle()
-        let auth = LocalAuthInteractor(secretManager: secrets, settingsManager: Settings(), biometryAuth: Biometry(), locale: Locale(identifier: "en"))
+        let auth = LocalAuthInteractor(secretManager: secrets, settingsManager: Settings(), biometryAuth: Biometry(), locale: Locale(identifier: "en"), attemptLimiter: PinAttemptLimiter(keystore: InMemoryKeychain()))
         final class AuthOutput: LocalAuthInteractorOutputProtocol {
             var complete = 0; var wrong = 0
             func didCompleteAuth() { complete += 1 }
             func didEnterWrongPincode() { wrong += 1 }
+            func didReceiveRetryDelay(_: TimeInterval) {}
             func didChangeState(to _: LocalAuthInteractor.LocalAuthState) {}
             func didUnexpectedFail() { XCTFail("Unexpected authentication failure") }
         }
@@ -1186,7 +1194,7 @@ final class ProfileAuthorizationLifecycleTests: XCTestCase {
         }
         func make(wireframe: ScreenAuthorizationWireframeProtocol, cancellable: Bool) -> PinSetupViewProtocol? {
             let attempt = Attempt()
-            let interactor = LocalAuthInteractor(secretManager: attempt.secrets, settingsManager: settings, biometryAuth: attempt.biometry, locale: localization.selectedLocale)
+            let interactor = LocalAuthInteractor(secretManager: attempt.secrets, settingsManager: settings, biometryAuth: attempt.biometry, locale: localization.selectedLocale, attemptLimiter: PinAttemptLimiter(keystore: InMemoryKeychain()))
             let result = PinViewFactory.createScreenAuthorizationView(with: wireframe, cancellable: cancellable, interactor: interactor, localizationManager: localization)
             attempt.controller = result as? PinSetupViewController
             attempts.append(attempt)

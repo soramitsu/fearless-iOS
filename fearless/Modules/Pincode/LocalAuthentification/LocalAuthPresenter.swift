@@ -43,6 +43,12 @@ extension LocalAuthPresenter: LocalAuthInteractorOutputProtocol {
         }
     }
 
+    func didReceiveRetryDelay(_ remaining: TimeInterval) {
+        DispatchQueue.main.async { [weak self] in
+            self?.view?.didReceiveRetryDelay(remaining)
+        }
+    }
+
     func didChangeState(to state: LocalAuthInteractor.LocalAuthState) {
         guard case .completed = state else {
             return

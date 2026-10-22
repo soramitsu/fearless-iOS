@@ -25,7 +25,8 @@ class PinViewFactory: PinViewFactoryProtocol {
             secretManager: KeychainManager.shared(with: .userInteractive),
             settingsManager: SettingsManager.shared,
             biometryAuth: BiometryAuth(),
-            locale: LocalizationManager.shared.selectedLocale
+            locale: LocalizationManager.shared.selectedLocale,
+            attemptLimiter: PinAttemptLimiter.shared
         )
         let wireframe = PinSetupWireframe()
 
@@ -78,7 +79,8 @@ class PinViewFactory: PinViewFactoryProtocol {
             secretManager: KeychainManager.shared(with: .userInteractive),
             settingsManager: SettingsManager.shared,
             biometryAuth: BiometryAuth(),
-            locale: LocalizationManager.shared.selectedLocale
+            locale: LocalizationManager.shared.selectedLocale,
+            attemptLimiter: PinAttemptLimiter.shared
         )
         let presenter = LocalAuthPresenter(
             wireframe: wireframe,
@@ -99,7 +101,8 @@ class PinViewFactory: PinViewFactoryProtocol {
             secretManager: KeychainManager.shared(with: .userInteractive),
             settingsManager: SettingsManager.shared,
             biometryAuth: BiometryAuth(),
-            locale: LocalizationManager.shared.selectedLocale
+            locale: LocalizationManager.shared.selectedLocale,
+            attemptLimiter: PinAttemptLimiter.shared
         )
         return createScreenAuthorizationView(
             with: wireframe,
@@ -135,7 +138,8 @@ class PinViewFactory: PinViewFactoryProtocol {
             secretManager: KeychainManager.shared(with: .userInteractive),
             settingsManager: SettingsManager.shared,
             biometryAuth: BiometryAuth(),
-            locale: LocalizationManager.shared.selectedLocale
+            locale: LocalizationManager.shared.selectedLocale,
+            attemptLimiter: PinAttemptLimiter.shared
         )
         let presenter = LocalAuthPresenter(
             wireframe: wireframe,

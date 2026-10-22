@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		9490856B9240F9C6FF26670A /* PinRetryDelayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68DCE5F89A96B35AFAEEECF3 /* PinRetryDelayTests.swift */; };
+		CC914007A6A9991A5BE155DC /* PinAttemptLimiterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AF7DCB8C68DBA2D2AD78E7B /* PinAttemptLimiterTests.swift */; };
+		D110DAFC565ABAD09D22DF3F /* PinRetryCountdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD4B92914FC476F5DEDA8D85 /* PinRetryCountdown.swift */; };
+		6C81C204A0F30E536C49BB94 /* PinAttemptLimiter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6E2FA21DDDF6ABAC307BBE3 /* PinAttemptLimiter.swift */; };
 		FAF04A710000000000000006 /* SendViewLayout+Typography.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAF04A710000000000000005 /* SendViewLayout+Typography.swift */; };
 		B07B0EBBBD37418D837830F1 /* SolanaSendFormWarningPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47CCD62882FC4AB3865C6CAF /* SolanaSendFormWarningPresenter.swift */; };
 		FAF04A710000000000000004 /* SolanaSendFormLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAF04A710000000000000003 /* SolanaSendFormLifecycle.swift */; };
@@ -3391,6 +3395,10 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		68DCE5F89A96B35AFAEEECF3 /* PinRetryDelayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinRetryDelayTests.swift; sourceTree = "<group>"; };
+		2AF7DCB8C68DBA2D2AD78E7B /* PinAttemptLimiterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinAttemptLimiterTests.swift; sourceTree = "<group>"; };
+		DD4B92914FC476F5DEDA8D85 /* PinRetryCountdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinRetryCountdown.swift; sourceTree = "<group>"; };
+		C6E2FA21DDDF6ABAC307BBE3 /* PinAttemptLimiter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinAttemptLimiter.swift; sourceTree = "<group>"; };
 		FAF04A710000000000000005 /* SendViewLayout+Typography.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SendViewLayout+Typography.swift"; sourceTree = "<group>"; };
 		47CCD62882FC4AB3865C6CAF /* SolanaSendFormWarningPresenter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SolanaSendFormWarningPresenter.swift; sourceTree = "<group>"; };
 		FAF04A710000000000000003 /* SolanaSendFormLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SolanaSendFormLifecycle.swift"; sourceTree = "<group>"; };
@@ -9534,6 +9542,8 @@
 			children = (
 				846CA43224E3C6C3004F1B14 /* PincodeSetupTests.swift */,
 				0828B11446978DCE46B69767 /* PinContinuityTests.swift */,
+				2AF7DCB8C68DBA2D2AD78E7B /* PinAttemptLimiterTests.swift */,
+				68DCE5F89A96B35AFAEEECF3 /* PinRetryDelayTests.swift */,
 			);
 			path = Pincode;
 			sourceTree = "<group>";
@@ -10670,6 +10680,8 @@
 				849014B524AA87E3008F705E /* LocalAuthProtocol.swift */,
 				849014B624AA87E3008F705E /* LocalAuthPresenter.swift */,
 				849014B724AA87E3008F705E /* LocalAuthInteractor.swift */,
+				C6E2FA21DDDF6ABAC307BBE3 /* PinAttemptLimiter.swift */,
+				DD4B92914FC476F5DEDA8D85 /* PinRetryCountdown.swift */,
 			);
 			path = LocalAuthentification;
 			sourceTree = "<group>";
@@ -20167,6 +20179,8 @@
 				5FA842F158E934BF010C362F /* FWNeuView.swift in Sources */,
 				4F4874C35612CFE970D14CBB /* UIFont+FW.swift in Sources */,
 				62AC3C6E4FC6E9C772757D9A /* RetiredSoraCardDataCleanup.swift in Sources */,
+				6C81C204A0F30E536C49BB94 /* PinAttemptLimiter.swift in Sources */,
+				D110DAFC565ABAD09D22DF3F /* PinRetryCountdown.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -20488,6 +20502,8 @@
 				CD58C269EF909D96E1D20823 /* SendGateContinuityTests.swift in Sources */,
 				02BFDF245724236F801AC98B /* RetiredSoraCardDataCleanupTests.swift in Sources */,
 				46BCF969912A279E6D20B6FD /* RetiredSoraCardResourcesTests.swift in Sources */,
+				CC914007A6A9991A5BE155DC /* PinAttemptLimiterTests.swift in Sources */,
+				9490856B9240F9C6FF26670A /* PinRetryDelayTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -16248,6 +16248,16 @@ class MockPinSetupViewProtocol: PinSetupViewProtocol, Cuckoo.ProtocolMock, @unch
         )
     }
 
+    func didReceiveRetryDelay(_ p0: TimeInterval) {
+        return cuckoo_manager.call(
+            "didReceiveRetryDelay(_ p0: TimeInterval)",
+            parameters: (p0),
+            escapingParameters: (p0),
+            superclassCall: Cuckoo.MockManager.crashOnProtocolSuperclassCall(),
+            defaultCall: __defaultImplStub!.didReceiveRetryDelay(p0)
+        )
+    }
+
     func didFailSavingPin() {
         return cuckoo_manager.call(
             "didFailSavingPin()",
@@ -16321,6 +16331,14 @@ class MockPinSetupViewProtocol: PinSetupViewProtocol, Cuckoo.ProtocolMock, @unch
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return .init(stub: cuckoo_manager.createStub(for: MockPinSetupViewProtocol.self,
                 method: "didReceiveWrongPincode()",
+                parameterMatchers: matchers
+            ))
+        }
+
+        func didReceiveRetryDelay<M1: Cuckoo.Matchable>(_ p0: M1) -> Cuckoo.ProtocolStubNoReturnFunction<(TimeInterval)> where M1.MatchedType == TimeInterval {
+            let matchers: [Cuckoo.ParameterMatcher<(TimeInterval)>] = [wrap(matchable: p0) { $0 }]
+            return .init(stub: cuckoo_manager.createStub(for: MockPinSetupViewProtocol.self,
+                method: "didReceiveRetryDelay(_ p0: TimeInterval)",
                 parameterMatchers: matchers
             ))
         }
@@ -16414,6 +16432,17 @@ class MockPinSetupViewProtocol: PinSetupViewProtocol, Cuckoo.ProtocolMock, @unch
         }
 
         @discardableResult
+        func didReceiveRetryDelay<M1: Cuckoo.Matchable>(_ p0: M1) -> Cuckoo.__DoNotUse<(TimeInterval), Void> where M1.MatchedType == TimeInterval {
+            let matchers: [Cuckoo.ParameterMatcher<(TimeInterval)>] = [wrap(matchable: p0) { $0 }]
+            return cuckoo_manager.verify(
+                "didReceiveRetryDelay(_ p0: TimeInterval)",
+                callMatcher: callMatcher,
+                parameterMatchers: matchers,
+                sourceLocation: sourceLocation
+            )
+        }
+
+        @discardableResult
         func didFailSavingPin() -> Cuckoo.__DoNotUse<(), Void> {
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return cuckoo_manager.verify(
@@ -16488,6 +16517,10 @@ class PinSetupViewProtocolStub:PinSetupViewProtocol, @unchecked Sendable {
     }
     
     func didReceiveWrongPincode() {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+
+    func didReceiveRetryDelay(_ p0: TimeInterval) {
         return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
 

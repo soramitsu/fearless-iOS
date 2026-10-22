@@ -6,6 +6,28 @@ import UIKit
 final class RetainedDataRestoreRouter: AuthorizationPresentable {
     static let shared = RetainedDataRestoreRouter()
     private var isAuthenticating = false
+    private let keystore: KeystoreProtocol
+    private let authorizationViewFactory: (ScreenAuthorizationWireframeProtocol, Bool) -> PinSetupViewProtocol?
+    private let materialReader: () -> EmergencyWalletMaterialReading
+
+    init(
+        keystore: KeystoreProtocol = Keychain(),
+        authorizationViewFactory: @escaping (ScreenAuthorizationWireframeProtocol, Bool) -> PinSetupViewProtocol? = {
+            PinViewFactory.createScreenAuthorizationView(with: $0, cancellable: $1)
+        },
+        materialReader: @escaping () -> EmergencyWalletMaterialReading = { EmergencyWalletMaterialReader() }
+    ) {
+        self.keystore = keystore
+        self.authorizationViewFactory = authorizationViewFactory
+        self.materialReader = materialReader
+    }
+
+    func createAuthorizationView(
+        with wireframe: ScreenAuthorizationWireframeProtocol,
+        cancellable: Bool
+    ) -> PinSetupViewProtocol? {
+        authorizationViewFactory(wireframe, cancellable)
+    }
 
     func authorizeRecovery(from view: ControllerBackedProtocol, completion: @escaping (Bool) -> Void) {
         guard !isAuthenticating else { completion(false); return }
@@ -15,7 +37,7 @@ final class RetainedDataRestoreRouter: AuthorizationPresentable {
             completion(granted)
         }
         do {
-            if try Keychain().checkKey(for: KeystoreTag.pincode.rawValue) {
+            if try keystore.checkKey(for: KeystoreTag.pincode.rawValue) {
                 authorize(animated: true, cancellable: true, from: view, with: finish)
             } else {
                 // Historical installations may predate an app PIN. Require the
@@ -35,7 +57,7 @@ final class RetainedDataRestoreRouter: AuthorizationPresentable {
 
     func showEmergencyMaterial(from view: ControllerBackedProtocol?) {
         guard let view else { return }
-        let access = EmergencyWalletMaterialAccess(reader: EmergencyWalletMaterialReader())
+        let access = EmergencyWalletMaterialAccess(reader: materialReader())
         access.read(authorize: { completion in
             self.authorizeRecovery(from: view, completion: completion)
         }, completion: { [weak view] result in

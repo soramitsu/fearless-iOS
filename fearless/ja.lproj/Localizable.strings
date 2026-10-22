@@ -1435,6 +1435,7 @@
 "export.json.partial.action" = "利用可能なファイルをエクスポート";
 
 "pincode.save.failed" = "PINを保存できませんでした。もう一度入力し、確認してください。";
+"pincode.retry.delay" = "ウォレットを保護するため、PINの入力を一時停止しています。%@後にもう一度お試しください。";
 
 "backup.status.save.failed" = "バックアップの状態を保存できませんでした。もう一度お試しください。";
 

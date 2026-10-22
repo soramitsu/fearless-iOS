@@ -31,6 +31,12 @@ class PinSetupViewController: UIViewController, AdaptiveDesignable, NavigationDe
     private var authorizationDeparturePending = false
     private let contentScrollView = UIScrollView()
     private let saveErrorLabel = UILabel()
+    private let retryDelayLabel = UILabel()
+    private lazy var retryCountdown: PinRetryCountdown = {
+        let countdown = PinRetryCountdown(label: retryDelayLabel, numpad: pinView.numpadView)
+        countdown.onChange = { [weak self] in self?.view.setNeedsLayout() }
+        return countdown
+    }()
 
     @IBOutlet var topLabel: UILabel!
 
@@ -147,6 +153,7 @@ class PinSetupViewController: UIViewController, AdaptiveDesignable, NavigationDe
         )
 
         saveErrorLabel.text = R.string.localizable.pincodeSaveFailed(preferredLanguages: locale.rLanguages)
+        retryCountdown.locale = locale
         topLabel.text = localizableTopTitle.value(for: locale)
 
         updateTitleLabelState()
@@ -176,7 +183,12 @@ class PinSetupViewController: UIViewController, AdaptiveDesignable, NavigationDe
         saveErrorLabel.textColor = R.color.colorWhite()
         saveErrorLabel.accessibilityIdentifier = "PinSaveFailure"
         saveErrorLabel.isHidden = true
-        for element in [topLabel, titleLabel, saveErrorLabel, pinView].compactMap({ $0 }) {
+        retryDelayLabel.numberOfLines = 0
+        retryDelayLabel.textAlignment = .center
+        retryDelayLabel.textColor = R.color.colorWhite()
+        retryDelayLabel.accessibilityIdentifier = "PinRetryDelay"
+        retryDelayLabel.isHidden = true
+        for element in [topLabel, titleLabel, saveErrorLabel, retryDelayLabel, pinView].compactMap({ $0 }) {
             element.removeFromSuperview()
             element.setContentCompressionResistancePriority(.required, for: .vertical)
             content.addArrangedSubview(element)
@@ -214,6 +226,7 @@ class PinSetupViewController: UIViewController, AdaptiveDesignable, NavigationDe
         topLabel.font = .fw(.titleM, locale: locale, compatibleWith: traitCollection)
         titleLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
         saveErrorLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
+        retryDelayLabel.font = .fw(.bodyM, locale: locale, compatibleWith: traitCollection)
         cancelButton?.titleLabel?.font = .fw(.labelL, locale: locale, compatibleWith: traitCollection)
         let weight: UIFont.Weight = traitCollection.legibilityWeight == .bold ? .semibold : .regular
         let digits = UIFontMetrics(forTextStyle: .title2).scaledFont(
@@ -304,6 +317,18 @@ extension PinSetupViewController: PinSetupViewProtocol {
         if mode != .create {
             pinView?.reset(shouldAnimateError: true)
         }
+    }
+
+    func didReceiveRetryDelay(_ remaining: TimeInterval) {
+        guard mode != .create else { return }
+        pinView.reset(shouldAnimateError: false)
+        let wasActive = retryCountdown.isActive
+        retryCountdown.start(remaining: remaining)
+        guard !wasActive, retryCountdown.isActive else { return }
+        view.layoutIfNeeded()
+        contentScrollView.scrollRectToVisible(
+            retryDelayLabel.convert(retryDelayLabel.bounds, to: contentScrollView), animated: false
+        )
     }
 
     func didChangeAccessoryState(enabled: Bool, availableBiometryType: AvailableBiometryType) {

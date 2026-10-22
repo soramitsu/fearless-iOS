@@ -5,6 +5,7 @@ final class CheckPincodeViewLayout: UIView {
     enum Layout {
         static let titleLabelOffset: CGFloat = 20
         static let pinViewCenterVerticalOffset: CGFloat = 48
+        static let retryDelayHorizontalInset: CGFloat = 16
     }
 
     private let mainViewAccessibilityId: String? = "MainViewAccessibilityId"
@@ -30,6 +31,17 @@ final class CheckPincodeViewLayout: UIView {
         let label = UILabel()
         label.font = .p2Paragraph
         label.textColor = R.color.colorWhite()
+        return label
+    }()
+
+    let retryDelayLabel: UILabel = {
+        let label = UILabel()
+        label.font = .p2Paragraph
+        label.textColor = R.color.colorWhite()
+        label.textAlignment = .center
+        label.numberOfLines = 0
+        label.accessibilityIdentifier = "PinRetryDelay"
+        label.isHidden = true
         return label
     }()
 
@@ -75,6 +87,7 @@ private extension CheckPincodeViewLayout {
         addSubview(navigationBar)
         addSubview(titleLabel)
         addSubview(pinView)
+        addSubview(retryDelayLabel)
 
         navigationBar.setCenterViews([navigationTitleLabel])
 
@@ -90,6 +103,14 @@ private extension CheckPincodeViewLayout {
 
         titleLabel.snp.makeConstraints { make in
             make.centerX.equalToSuperview()
+        }
+
+        // The retry delay message uses the free space between the PIN dots and the keypad,
+        // so showing it moves nothing, even on the smallest screens.
+        let dotsHeight = pinView.securedCharacterFieldsView?.intrinsicContentSize.height ?? 0
+        retryDelayLabel.snp.makeConstraints { make in
+            make.leading.trailing.equalToSuperview().inset(Layout.retryDelayHorizontalInset)
+            make.centerY.equalTo(pinView.snp.top).offset(dotsHeight + pinView.verticalSpacing / 2)
         }
     }
 

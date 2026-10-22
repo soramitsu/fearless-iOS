@@ -6,6 +6,12 @@ final class CheckPincodeViewController: UIViewController, ViewHolder, Localizabl
     typealias RootViewType = CheckPincodeViewLayout
     let presenter: PinSetupPresenterProtocol
 
+    private lazy var retryCountdown: PinRetryCountdown = {
+        let countdown = PinRetryCountdown(label: rootView.retryDelayLabel, numpad: rootView.pinView.numpadView)
+        countdown.onChange = { [weak self] in self?.rootView.setNeedsLayout() }
+        return countdown
+    }()
+
     init(
         presenter: PinSetupPresenterProtocol,
         localizationManager: LocalizationManagerProtocol
@@ -40,6 +46,7 @@ final class CheckPincodeViewController: UIViewController, ViewHolder, Localizabl
     func applyLocalization() {
         if let locale = localizationManager?.selectedLocale {
             rootView.locale = locale
+            retryCountdown.locale = locale
         }
     }
 
@@ -105,6 +112,11 @@ extension CheckPincodeViewController: PinSetupViewProtocol {
 
     func didReceiveWrongPincode() {
         rootView.pinView.reset(shouldAnimateError: true)
+    }
+
+    func didReceiveRetryDelay(_ remaining: TimeInterval) {
+        rootView.pinView.reset(shouldAnimateError: false)
+        retryCountdown.start(remaining: remaining)
     }
 
     func didChangeAccessoryState(enabled: Bool, availableBiometryType: AvailableBiometryType) {

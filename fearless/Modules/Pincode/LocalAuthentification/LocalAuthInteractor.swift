@@ -17,18 +17,21 @@ class LocalAuthInteractor {
     private(set) var locale: Locale
     private(set) var state = LocalAuthState.waitingPincode
     private(set) var pincode: String?
+    private let attemptLimiter: PinAttemptLimiter
     private var generation: UInt64 = 0
 
     init(
         secretManager: SecretStoreManagerProtocol,
         settingsManager: SettingsManagerProtocol,
         biometryAuth: BiometryAuthProtocol,
-        locale: Locale
+        locale: Locale,
+        attemptLimiter: PinAttemptLimiter
     ) {
         self.secretManager = secretManager
         self.settingsManager = settingsManager
         self.biometryAuth = biometryAuth
         self.locale = locale
+        self.attemptLimiter = attemptLimiter
     }
 
     // State and ownership live on the main queue, including replies from secret/biometric providers.
@@ -68,6 +71,7 @@ class LocalAuthInteractor {
 
     private func processBiometryAuth(result: Bool, attempt: UInt64) {
         guard generation == attempt, state == .checkingBiometry else { return }
+        if result { attemptLimiter.registerSuccess() }
         changeState(to: result ? .completed : .waitingPincode)
         if result { deliver(attempt) { $0.didCompleteAuth() } }
     }
@@ -76,10 +80,28 @@ class LocalAuthInteractor {
         guard generation == attempt, state == .checkingPincode else { return }
         let matches = pin != nil && pincode == pin
         pincode = nil
+        // Only a stored PIN that was read and differs counts. An unreadable item is not the user's mistake.
+        var retryDelay: TimeInterval = 0
+        if matches {
+            attemptLimiter.registerSuccess()
+        } else if pin != nil {
+            retryDelay = attemptLimiter.registerFailure()
+        }
         changeState(to: matches ? .completed : .waitingPincode)
         deliver(attempt) { output in
-            if matches { output.didCompleteAuth() } else { output.didEnterWrongPincode() }
+            if matches {
+                output.didCompleteAuth()
+            } else {
+                output.didEnterWrongPincode()
+                if retryDelay > 0 { output.didReceiveRetryDelay(retryDelay) }
+            }
         }
+    }
+
+    private func reportRetryDelay(attempt: UInt64) {
+        let retryDelay = attemptLimiter.remainingDelay()
+        guard retryDelay > 0 else { return }
+        deliver(attempt) { $0.didReceiveRetryDelay(retryDelay) }
     }
 }
 
@@ -106,6 +128,7 @@ extension LocalAuthInteractor: LocalAuthInteractorInputProtocol {
             guard self.state == .waitingPincode else { return }
             self.generation &+= 1
             let attempt = self.generation
+            self.reportRetryDelay(attempt: attempt)
             self.changeState(to: .checkingBiometry)
             self.performBiometryAuth(attempt: attempt)
         }
@@ -115,6 +138,12 @@ extension LocalAuthInteractor: LocalAuthInteractorInputProtocol {
         onMain { [weak self] in
             guard let self = self, self.presenter != nil,
                   self.state == .waitingPincode || self.state == .checkingBiometry else { return }
+            // No PIN is checked during a delay; a biometric prompt already showing stays usable.
+            let retryDelay = self.attemptLimiter.remainingDelay()
+            guard retryDelay <= 0 else {
+                self.deliver(self.generation) { $0.didReceiveRetryDelay(retryDelay) }
+                return
+            }
             self.generation &+= 1
             self.biometryAuth.cancelAuthentication()
             let attempt = self.generation

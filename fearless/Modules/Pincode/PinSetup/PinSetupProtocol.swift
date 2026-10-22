@@ -11,6 +11,8 @@ protocol PinSetupViewProtocol: ControllerBackedProtocol, LoadableViewProtocol {
     func didFailSavingPin()
 
     func didReceiveWrongPincode()
+    /// Pauses digit entry for `remaining` seconds and shows the time left. The biometric key stays usable.
+    func didReceiveRetryDelay(_ remaining: TimeInterval)
     func resetAuthenticationInput()
 }
 
