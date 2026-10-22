@@ -30,6 +30,8 @@ struct WalletConnectSigningPolicy: Equatable {
 
 enum WalletConnectSigningError: Error {
     case unavailable
+    /// The user did not confirm with the PIN or biometrics.
+    case notAuthorized
 }
 
 protocol WalletConnectService: ApplicationServiceProtocol {
