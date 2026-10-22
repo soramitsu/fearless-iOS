@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		8EF2A9C7044575ECF0EF1019 /* ProfileBiometryAuthorizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82A6C379971C5F8B9160FB0A /* ProfileBiometryAuthorizationTests.swift */; };
 		9490856B9240F9C6FF26670A /* PinRetryDelayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68DCE5F89A96B35AFAEEECF3 /* PinRetryDelayTests.swift */; };
 		CC914007A6A9991A5BE155DC /* PinAttemptLimiterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AF7DCB8C68DBA2D2AD78E7B /* PinAttemptLimiterTests.swift */; };
 		D110DAFC565ABAD09D22DF3F /* PinRetryCountdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD4B92914FC476F5DEDA8D85 /* PinRetryCountdown.swift */; };
@@ -3395,6 +3396,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		82A6C379971C5F8B9160FB0A /* ProfileBiometryAuthorizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileBiometryAuthorizationTests.swift; sourceTree = "<group>"; };
 		68DCE5F89A96B35AFAEEECF3 /* PinRetryDelayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinRetryDelayTests.swift; sourceTree = "<group>"; };
 		2AF7DCB8C68DBA2D2AD78E7B /* PinAttemptLimiterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinAttemptLimiterTests.swift; sourceTree = "<group>"; };
 		DD4B92914FC476F5DEDA8D85 /* PinRetryCountdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinRetryCountdown.swift; sourceTree = "<group>"; };
@@ -9440,6 +9442,7 @@
 			isa = PBXGroup;
 			children = (
 				8467FD4B24EEA081005D486C /* ProfileTests.swift */,
+				82A6C379971C5F8B9160FB0A /* ProfileBiometryAuthorizationTests.swift */,
 			);
 			path = Profile;
 			sourceTree = "<group>";
@@ -20504,6 +20507,7 @@
 				46BCF969912A279E6D20B6FD /* RetiredSoraCardResourcesTests.swift in Sources */,
 				CC914007A6A9991A5BE155DC /* PinAttemptLimiterTests.swift in Sources */,
 				9490856B9240F9C6FF26670A /* PinRetryDelayTests.swift in Sources */,
+				8EF2A9C7044575ECF0EF1019 /* ProfileBiometryAuthorizationTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
