@@ -4471,3 +4471,48 @@ private extension RootTests {
         return try! JSONDecoder().decode(OnboardingConfigPlatform.self, from: data)
     }
 }
+
+/// The app switcher snapshot is taken after the scene enters the background, so the cover
+/// must be up by then and gone again before the app is used.
+final class AppSwitcherSnapshotCoverTests: XCTestCase {
+    func testCover_coversEveryWindowOnlyWhileInBackground() throws {
+        let scene = try XCTUnwrap(
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        )
+        let delegate = SceneDelegate()
+
+        delegate.sceneDidEnterBackground(scene)
+
+        let cover = try XCTUnwrap(scene.windows.first {
+            $0.windowLevel == AppSwitcherSnapshotCover.windowLevel && !$0.isHidden
+        })
+        XCTAssertFalse(cover.isHidden)
+        XCTAssertFalse(cover.isKeyWindow)
+        XCTAssertFalse(cover.isUserInteractionEnabled)
+        XCTAssertNotNil(cover.rootViewController)
+        XCTAssertGreaterThan(cover.windowLevel, UIWindow.Level.alert + 1)
+
+        delegate.sceneWillEnterForeground(scene)
+
+        XCTAssertTrue(cover.isHidden)
+    }
+
+    func testCover_reusesOneWindowAcrossBackgroundTrips() throws {
+        let scene = try XCTUnwrap(
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        )
+        let cover = AppSwitcherSnapshotCover()
+
+        cover.show(in: scene)
+        cover.hide()
+        cover.show(in: scene)
+
+        XCTAssertTrue(cover.isShown)
+        let covers = scene.windows.filter {
+            $0.windowLevel == AppSwitcherSnapshotCover.windowLevel && !$0.isHidden
+        }
+        XCTAssertEqual(covers.count, 1)
+        cover.hide()
+        XCTAssertFalse(cover.isShown)
+    }
+}

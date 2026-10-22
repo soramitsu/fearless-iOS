@@ -376,3 +376,17 @@ private final class RecordingEmergencyReader: EmergencyWalletMaterialReading {
         return EmergencyWalletMaterial(records: [], unreadableTags: [])
     }
 }
+
+final class EmergencyWalletMaterialShareTests: XCTestCase {
+    func testShareSheet_keepsPlainTextSecretsOffThePasteboardAndPostingTargets() {
+        let excluded = Set(EmergencyWalletMaterialViewController.excludedShareActivities)
+
+        XCTAssertTrue(excluded.contains(.copyToPasteboard))
+        XCTAssertTrue(excluded.contains(.print))
+        XCTAssertTrue(excluded.contains(.postToTwitter))
+        XCTAssertTrue(excluded.contains(.postToFacebook))
+        // The user must still be able to take the material to a recovery tool.
+        XCTAssertFalse(excluded.contains(.airDrop))
+        XCTAssertFalse(excluded.contains(.mail))
+    }
+}

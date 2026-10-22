@@ -3,6 +3,25 @@ import UIKit
 /// Emergency material stays in memory only. The preview is discarded as soon as
 /// the app becomes inactive, so the app switcher never receives a secret snapshot.
 final class EmergencyWalletMaterialViewController: UIViewController {
+    /// The material is every stored secret in plain text. The share sheet keeps it off
+    /// the general pasteboard, which syncs to the user's other devices, and away from
+    /// posting, printing and contact targets. Files, AirDrop and mail stay available so
+    /// the user can still take it to a recovery tool.
+    static let excludedShareActivities: [UIActivity.ActivityType] = [
+        .copyToPasteboard,
+        .print,
+        .assignToContact,
+        .addToReadingList,
+        .saveToCameraRoll,
+        .markupAsPDF,
+        .postToFacebook,
+        .postToTwitter,
+        .postToWeibo,
+        .postToTencentWeibo,
+        .postToFlickr,
+        .postToVimeo
+    ]
+
     private var material: EmergencyWalletMaterial?
     private let textView = UITextView()
 
@@ -75,6 +94,7 @@ final class EmergencyWalletMaterialViewController: UIViewController {
     @objc private func share() {
         guard material != nil else { return }
         let sheet = UIActivityViewController(activityItems: [encodedMaterial()], applicationActivities: nil)
+        sheet.excludedActivityTypes = Self.excludedShareActivities
         sheet.popoverPresentationController?.barButtonItem = navigationItem.rightBarButtonItem
         present(sheet, animated: true)
     }

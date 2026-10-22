@@ -3,6 +3,7 @@ import UIKit
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     private var rootPresenter: RootPresenterProtocol?
+    private let snapshotCover = AppSwitcherSnapshotCover()
 
     func scene(
         _ scene: UIScene,
@@ -38,8 +39,68 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        guard let windowScene = scene as? UIWindowScene else {
+            return
+        }
+
+        snapshotCover.show(in: windowScene)
+    }
+
+    func sceneWillEnterForeground(_: UIScene) {
+        snapshotCover.hide()
+    }
+
     func sceneDidDisconnect(_: UIScene) {
+        snapshotCover.hide()
         rootPresenter = nil
         window = nil
+    }
+}
+
+/// iOS shows, and saves to disk, a snapshot of the screen taken after the scene
+/// enters the background. A recovery phrase, seed or key on screen at that moment
+/// would end up in the app switcher. This window covers every other window of the
+/// scene with the launch screen while the app is in the background only, so it
+/// never sits over Face ID, permission or sign-in prompts while the app is in use.
+final class AppSwitcherSnapshotCover {
+    /// Above the WalletConnect and IrohaConnect windows (`.alert + 1`).
+    static let windowLevel = UIWindow.Level.alert + 100
+
+    private var window: UIWindow?
+
+    var isShown: Bool {
+        window.map { !$0.isHidden } ?? false
+    }
+
+    func show(in scene: UIWindowScene) {
+        let coverWindow: UIWindow
+        if let window, window.windowScene === scene {
+            coverWindow = window
+        } else {
+            coverWindow = makeWindow(in: scene)
+            window = coverWindow
+        }
+
+        coverWindow.isHidden = false
+    }
+
+    func hide() {
+        window?.isHidden = true
+    }
+
+    private func makeWindow(in scene: UIWindowScene) -> UIWindow {
+        let window = UIWindow(windowScene: scene)
+        window.windowLevel = Self.windowLevel
+        window.isUserInteractionEnabled = false
+        let launchScreen = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()
+        window.rootViewController = launchScreen ?? Self.makeFallbackCover()
+        return window
+    }
+
+    private static func makeFallbackCover() -> UIViewController {
+        let controller = UIViewController()
+        controller.view.backgroundColor = R.color.colorBlack()
+        return controller
     }
 }
