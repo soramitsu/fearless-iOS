@@ -1,9 +1,6 @@
 import Foundation
 import RobinHood
 import SSFModels
-#if canImport(FearlessKeys)
-    import FearlessKeys
-#endif
 
 final class KaiaHistoryOperationFactory {
     struct Route {

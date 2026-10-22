@@ -30,10 +30,21 @@ Partner and release identifiers are supplied by environment variables or CI key
 generation, not committed source. For public local builds, unset values resolve
 to empty strings and the affected buy-provider flows are unavailable.
 
+There are no private pods. Every service key comes from the generated
+configuration that `scripts/ci/generate-ios-service-configuration.py` renders
+from `fearless/CIKeys.stencil`; its `ARGUMENT_ENVIRONMENT` mapping names the
+variables, read from CI or the ignored `fearless/env-vars.sh`.
+
 Moonpay:
 - `MOONPAY_PRODUCTION_SECRET`
 - `MOONPAY_TEST_SECRET`
 - `MOONPAY_PUBLIC_KEY`
+
+Nomis account scoring (release CI and the owner's `fearless/env-vars.sh` must
+provide both, in addition to the existing variables; the Release archive audit
+fails without them):
+- `FL_NOMIS_CLIENT_ID`
+- `FL_NOMIS_API_KEY`
 
 ## License
 

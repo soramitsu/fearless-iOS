@@ -54,10 +54,9 @@ fi
 
 cat <<'NOTE'
 
-Keep GitHub tokens out of git config. For private pods on a developer machine,
-run scripts/secrets/setup-private-pods.sh, which stores the token with your git
-credential helper. In CI, scripts/ci/bootstrap.sh hands GH_PAT_READ to git for
-its own process only.
+Keep GitHub tokens out of git config. The build fetches no private dependency
+and needs no GitHub token; store any token you do use with your git credential
+helper.
 
 Avoid using Bash parameter expansion in a rewrite key (e.g., ${VAR:+...}); Git
 treats it as a literal protocol.

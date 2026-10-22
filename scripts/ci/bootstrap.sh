@@ -5,9 +5,6 @@ set -euo pipefail
 
 echo "[bootstrap] Starting CI bootstrap"
 
-# shellcheck source=scope-github-read-token.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/scope-github-read-token.sh"
-
 # Ensure UTF-8 locale for Ruby/CocoaPods
 export LANG=${LANG:-en_US.UTF-8}
 export LC_ALL=${LC_ALL:-en_US.UTF-8}
@@ -17,73 +14,9 @@ fi
 
 WORKSPACE_DIR=${WORKSPACE:-$(pwd)}
 pushd "$WORKSPACE_DIR" >/dev/null
-RESTORE_CI_PODFILE_ON_EXIT_WAS_SET="${RESTORE_CI_PODFILE_ON_EXIT+x}"
-RESTORE_CI_PODFILE_ON_EXIT="${RESTORE_CI_PODFILE_ON_EXIT:-1}"
-
-restore_ci_podfile() {
-  if [[ "$RESTORE_CI_PODFILE_ON_EXIT" == "1" ]]; then
-    if [[ -f "$WORKSPACE_DIR/Podfile.ci.bak" ]]; then
-      mv -f "$WORKSPACE_DIR/Podfile.ci.bak" "$WORKSPACE_DIR/Podfile"
-    fi
-    if [[ -f "$WORKSPACE_DIR/Podfile.lock.ci.bak" ]]; then
-      mv -f "$WORKSPACE_DIR/Podfile.lock.ci.bak" "$WORKSPACE_DIR/Podfile.lock"
-    fi
-    if [[ -f "$WORKSPACE_DIR/Pods/Manifest.lock.ci.bak" ]]; then
-      mv -f "$WORKSPACE_DIR/Pods/Manifest.lock.ci.bak" "$WORKSPACE_DIR/Pods/Manifest.lock"
-    fi
-  else
-    rm -f "$WORKSPACE_DIR/Podfile.ci.bak"
-    rm -f "$WORKSPACE_DIR/Podfile.lock.ci.bak"
-    rm -f "$WORKSPACE_DIR/Pods/Manifest.lock.ci.bak"
-  fi
-  rm -f "$WORKSPACE_DIR/Podfile.ci.tmp"
-  rm -f "$WORKSPACE_DIR/Podfile.lock.ci.tmp"
-  rm -f "$WORKSPACE_DIR/Pods/Manifest.lock.ci.tmp"
-}
-trap restore_ci_podfile EXIT
 
 # 1) CocoaPods install (with fallbacks)
 if [[ -f Podfile ]]; then
-  IS_JENKINS_PR=0
-  if [[ -n "${CHANGE_ID:-}" ]]; then IS_JENKINS_PR=1; fi
-
-  # Determine token availability from either Jenkins or GitHub Actions
-  GH_TOKEN_SRC=""
-  if [[ -n "${GH_PAT_READ:-}" ]]; then GH_TOKEN_SRC="$GH_PAT_READ"; fi
-  if [[ -z "$GH_TOKEN_SRC" && -n "${GH_READ_TOKEN:-}" ]]; then GH_TOKEN_SRC="$GH_READ_TOKEN"; fi
-
-  # Handle private pods (FearlessKeys) across CI providers
-  SHOULD_DISABLE_KEYS=0
-  if [[ -z "${INCLUDE_FEARLESS_KEYS:-}" ]]; then
-    # Jenkins PRs without explicit opt-in
-    if [[ "$IS_JENKINS_PR" == "1" && -z "$GH_TOKEN_SRC" ]]; then SHOULD_DISABLE_KEYS=1; fi
-    # GitHub Actions PRs (secrets absent on forks)
-    if [[ -n "${GITHUB_ACTIONS:-}" && -z "$GH_TOKEN_SRC" ]]; then SHOULD_DISABLE_KEYS=1; fi
-  fi
-
-  if [[ "$SHOULD_DISABLE_KEYS" == "1" ]]; then
-    if /usr/bin/grep -q "^[[:space:]]*pod 'FearlessKeys'" Podfile; then
-      cp Podfile Podfile.ci.bak
-      if [[ -f Podfile.lock ]]; then cp Podfile.lock Podfile.lock.ci.bak; fi
-      if [[ -f Pods/Manifest.lock ]]; then cp Pods/Manifest.lock Pods/Manifest.lock.ci.bak; fi
-      awk 'BEGIN{done=0} { if(done==0 && $0 ~ /^[[:space:]]*pod '\''FearlessKeys'\''/){ print "# CI: disabled private pod for PR build -> "$0; done=1 } else { print } }' Podfile > Podfile.ci.tmp && mv Podfile.ci.tmp Podfile
-      echo "[bootstrap] Disabled FearlessKeys pod (no token available in CI)"
-      if [[ -z "$RESTORE_CI_PODFILE_ON_EXIT_WAS_SET" && ( -n "${GITHUB_ACTIONS:-}" || "$IS_JENKINS_PR" == "1" ) ]]; then
-        RESTORE_CI_PODFILE_ON_EXIT=0
-        echo "[bootstrap] Keeping generated CI Podfile.lock/Pods Manifest.lock for this CI job"
-      fi
-    fi
-  else
-    # Trusted branch or token provided: let git use the token for private repos
-    # in this bootstrap only. It is never written to a git config file, which
-    # on a persistent agent would hand it to every later job.
-    if [[ -n "$GH_TOKEN_SRC" ]]; then
-      scope_github_read_token "$GH_TOKEN_SRC"
-      echo "[bootstrap] Scoped the GitHub read token to this bootstrap for private pods"
-    fi
-    export INCLUDE_FEARLESS_KEYS=1
-  fi
-
   if command -v pod >/dev/null 2>&1; then
     pod install --repo-update
   elif command -v bundle >/dev/null 2>&1 && [[ -f Gemfile ]]; then
@@ -105,9 +38,6 @@ if [[ -f Podfile ]]; then
     echo "[bootstrap] ERROR: CocoaPods not available on this agent" >&2
     exit 1
   fi
-
-  # Restore original Podfile if modified
-  restore_ci_podfile
 
   # Verify Pods installed
   if [[ ! -f "Pods/Target Support Files/Pods-fearlessAll-fearless/Pods-fearlessAll-fearless.debug.xcconfig" ]]; then
