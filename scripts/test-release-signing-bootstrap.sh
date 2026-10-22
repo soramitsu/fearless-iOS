@@ -87,6 +87,9 @@ set -euo pipefail
 [[ "$IOS_RELEASE_EXPECTED_PROFILE_UUID" == "12345678-1234-1234-1234-123456789ABC" ]]
 [[ "$IOS_RELEASE_PROVISIONING_PROFILE_SPECIFIER" == "Fearless App Store" ]]
 [[ -f "$IOS_RELEASE_PROFILE_DIRS/$IOS_RELEASE_EXPECTED_PROFILE_UUID.mobileprovision" ]]
+# The Release archive's Google sign-in settings must reach the gate unchanged.
+[[ "${GOOGLE_CLIENT_ID:-}" == "123456789-fixture.apps.googleusercontent.com" ]] || exit 74
+[[ "${GOOGLE_URL_SCHEME:-}" == "com.googleusercontent.apps.123456789-fixture" ]] || exit 74
 # The archive must never run while the decoded certificate is still on disk.
 imported_certificate="$(awk '{ print $2 }' "$FAKE_IMPORT_ARGS")"
 [[ -n "$imported_certificate" && ! -e "$imported_certificate" ]] || exit 73
@@ -118,6 +121,8 @@ run_bootstrap() {
   IOS_RELEASE_CERTIFICATE_P12_BASE64="${TEST_CERTIFICATE_BASE64-$certificate_base64}" \
   IOS_RELEASE_CERTIFICATE_PASSWORD="${TEST_CERTIFICATE_PASSWORD-$SECRET_SENTINEL}" \
   IOS_RELEASE_PROVISIONING_PROFILE_BASE64="${TEST_PROFILE_BASE64-$profile_base64}" \
+  GOOGLE_CLIENT_ID="123456789-fixture.apps.googleusercontent.com" \
+  GOOGLE_URL_SCHEME="com.googleusercontent.apps.123456789-fixture" \
   IOS_RELEASE_ROOT_DIR="$TMP_DIR" \
   IOS_RELEASE_GATE_BIN="$BIN_DIR/gate" \
   IOS_RELEASE_SECURITY_BIN="$BIN_DIR/security" \

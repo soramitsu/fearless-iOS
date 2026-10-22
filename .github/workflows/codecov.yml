@@ -257,6 +257,11 @@ jobs:
           IOS_RELEASE_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_RELEASE_CERTIFICATE_P12_BASE64 }}
           IOS_RELEASE_CERTIFICATE_PASSWORD: ${{ secrets.IOS_RELEASE_CERTIFICATE_PASSWORD }}
           IOS_RELEASE_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_RELEASE_PROVISIONING_PROFILE_BASE64 }}
+          # The Release archive's Inject Google Keys phase requires the iOS
+          # sign-in client; these are public values, kept as environment
+          # variables of ios-release-signing.
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_URL_SCHEME: ${{ vars.GOOGLE_URL_SCHEME }}
         run: bash ./scripts/ci/run-release-signing-ci.sh
 
   jenkins-pr-merge:
