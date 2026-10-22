@@ -46,18 +46,22 @@ protocol WalletConnectService: ApplicationServiceProtocol {
 }
 
 protocol WalletConnectServiceDelegate: AnyObject {
-    func session(proposal: Session.Proposal)
-    func sign(request: Request, session: Session?)
+    func session(proposal: Session.Proposal, verification: WalletConnectVerification)
+    func sign(request: Request, session: Session?, verification: WalletConnectVerification)
     /// A dApp asked for a signature while signing is unavailable. The request was
     /// already declined; nothing was signed.
     func signingUnavailable(request: Request, session: Session?)
+    /// WalletConnect Verify flags the app as a known scam. Its proposal or request was
+    /// already declined; nothing was connected or signed.
+    func blockedScam(origin: String)
     func didChange(sessions: [Session])
 }
 
 extension WalletConnectServiceDelegate {
-    func session(proposal _: Session.Proposal) {}
-    func sign(request _: Request, session _: Session?) {}
+    func session(proposal _: Session.Proposal, verification _: WalletConnectVerification) {}
+    func sign(request _: Request, session _: Session?, verification _: WalletConnectVerification) {}
     func signingUnavailable(request _: Request, session _: Session?) {}
+    func blockedScam(origin _: String) {}
     func didChange(sessions _: [Session]) {}
 }
 
@@ -87,6 +91,7 @@ final class WalletConnectServiceImpl: WalletConnectService {
     private let signingPolicy: WalletConnectSigningPolicy
     private let respond: (Request, RPCResult) async throws -> Void
     private let pair: (WalletConnectURI) async throws -> Void
+    private let rejectProposal: (Session.Proposal) async throws -> Void
     private var listeners: [WeakWrapper] = []
     private var cancellablesBag = Set<AnyCancellable>()
     private var legacyStorageMigrator: WalletConnectLegacyStorageMigrator?
@@ -103,12 +108,16 @@ final class WalletConnectServiceImpl: WalletConnectService {
         },
         pair: @escaping (WalletConnectURI) async throws -> Void = { uri in
             try await WalletKit.instance.pair(uri: uri)
+        },
+        rejectProposal: @escaping (Session.Proposal) async throws -> Void = { proposal in
+            try await WalletKit.instance.rejectSession(proposalId: proposal.id, reason: .userRejected)
         }
     ) {
         self.socketFactory = socketFactory
         self.signingPolicy = signingPolicy
         self.respond = respond
         self.pair = pair
+        self.rejectProposal = rejectProposal
     }
 
     // MARK: - ApplicationServiceProtocol
@@ -234,25 +243,57 @@ final class WalletConnectServiceImpl: WalletConnectService {
         }
     }
 
-    /// Routes a dApp request. While signing is unavailable the dApp is told the user
-    /// rejected it, no confirmation opens and no key is read.
-    func handle(request: Request, session: Session?) {
-        guard signingPolicy.isEnabled else {
+    /// Routes a session proposal with what WalletConnect Verify reports about the app.
+    /// A proposal from an app Verify flags as a scam is declined and never shown.
+    func handle(proposal: Session.Proposal, context: VerifyContext?) {
+        let verification = WalletConnectVerification(context: context)
+        guard verification != .scam else {
+            Task { [rejectProposal] in
+                do {
+                    try await rejectProposal(proposal)
+                } catch {
+                    Logger.shared.error("WalletConnect could not decline a proposal from a flagged app")
+                }
+            }
+            notifyBlockedScam(origin: context?.origin ?? proposal.proposer.url)
+            return
+        }
+
+        listeners.forEach {
+            ($0.target as? WalletConnectServiceDelegate)?.session(proposal: proposal, verification: verification)
+        }
+    }
+
+    /// Routes a dApp request. While signing is unavailable, or when WalletConnect Verify
+    /// flags the app as a scam, the dApp is told the user rejected it, no confirmation
+    /// opens and no key is read.
+    func handle(request: Request, session: Session?, context: VerifyContext? = nil) {
+        let verification = WalletConnectVerification(context: context)
+        guard verification != .scam, signingPolicy.isEnabled else {
             Task { [respond] in
                 do {
                     try await respond(request, .error(.userRejected))
                 } catch {
-                    Logger.shared.error("WalletConnect could not decline a request while signing is unavailable")
+                    Logger.shared.error("WalletConnect could not decline a request")
                 }
             }
-            listeners.forEach {
-                ($0.target as? WalletConnectServiceDelegate)?.signingUnavailable(request: request, session: session)
+
+            if verification == .scam {
+                notifyBlockedScam(origin: context?.origin ?? session?.peer.url ?? "")
+            } else {
+                listeners.forEach {
+                    ($0.target as? WalletConnectServiceDelegate)?.signingUnavailable(request: request, session: session)
+                }
             }
             return
         }
 
         listeners.forEach {
-            ($0.target as? WalletConnectServiceDelegate)?.sign(request: request, session: session)
+            ($0.target as? WalletConnectServiceDelegate)?.sign(
+                request: request,
+                session: session,
+                verification: verification
+            )
         }
     }
 
@@ -262,16 +303,18 @@ final class WalletConnectServiceImpl: WalletConnectService {
 
     // MARK: - Private methods
 
+    private func notifyBlockedScam(origin: String) {
+        let host = WalletConnectVerification.host(of: origin)
+        listeners.forEach {
+            ($0.target as? WalletConnectServiceDelegate)?.blockedScam(origin: host)
+        }
+    }
+
     private func setupSubscription() {
         WalletKit.instance.sessionProposalPublisher
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] proposal, _ in
-                guard let self = self else {
-                    return
-                }
-                self.listeners.forEach {
-                    ($0.target as? WalletConnectServiceDelegate)?.session(proposal: proposal)
-                }
+            .sink { [weak self] proposal, context in
+                self?.handle(proposal: proposal, context: context)
             }
             .store(in: &cancellablesBag)
 
@@ -289,12 +332,12 @@ final class WalletConnectServiceImpl: WalletConnectService {
 
         WalletKit.instance.sessionRequestPublisher
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] request, _ in
+            .sink { [weak self] request, context in
                 guard let self = self else {
                     return
                 }
                 let session = WalletKit.instance.getSessions().first { $0.topic == request.topic }
-                self.handle(request: request, session: session)
+                self.handle(request: request, session: session, context: context)
             }
             .store(in: &cancellablesBag)
     }
