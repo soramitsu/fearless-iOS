@@ -132,7 +132,7 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
   - Alternatively, write a `~/.netrc` with GitHub credentials (read-only).
 
 7) IrohaCrypto + SPM stability (Xcode 16/18)
-- The reviewed `shared-features-spm` source is pinned by `config/shared-features-source.json` at `4323032511ee788b178aa3f9ed05e2518ee21c74`. `scripts/deps/enforce-ssf-pin.sh` verifies that revision in CI, local setup, and tests; it never rewrites resolved packages.
+- The reviewed `shared-features-spm` source is pinned by `config/shared-features-source.json`. `scripts/deps/enforce-ssf-pin.sh` verifies that revision in CI, local setup, and tests; it never rewrites resolved packages.
 - Dependency-contract validation is centralized in:
   - `scripts/deps/check-dependency-contracts.sh`
 - Native crypto stability uses these verify-only compatibility entry points and the package-state audit:
@@ -166,7 +166,6 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
 ## Common Build Failures & Fixes
 
 - “No profile … matching ‘fearlesswallet-dev-adhoc’”: install the ad‑hoc profile (and Distribution certificate) on the machine, or switch PR builds to Development signing.
-- “Missing package product ‘MPQRCoreSDK’”: resolve SPM; reset SPM caches; ensure network access for binary targets.
 - “umbrella header … IrohaCrypto-umbrella.h not found”: use the pinned `shared-features-spm` revision and run the dedicated native crypto contract scripts / verifier.
 - “multiple similar targets ‘Web3’ …”: dedupe to `soramitsu/web3-swift@7.7.7` only.
 - “pod install” fails cloning FearlessKeys: supply `GH_PAT_READ` or gate that pod in CI.

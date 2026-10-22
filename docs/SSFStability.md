@@ -43,9 +43,6 @@ Key fixes in this repo
   - What: records the exact `shared-features-spm` source changes still being carried locally for `IrohaCrypto`, reports `removalReadiness.status`, lists the blockers and mutation markers that must disappear before checkout mutation can be removed, and provides an export script for upstream handoff.
   - Why: makes the remaining Milestone 3 work explicit and upstreamable instead of leaving it distributed across repair scripts.
 
-- Git LFS for binary targets
-  - CI/bootstrap ensures git-lfs is installed and LFS assets are fetched for shared-features-spm (e.g., MPQRCoreSDK.xcframework). Fails with a clear message when missing.
-
 Test target resilience
 - Ambiguous models: tests include fearlessTests/Helper/TestTypeAliases.swift to alias MetaAccountModel and ChainAccountResponse to the app’s types and avoid collisions with SSF types.
 - JSONRPCEngine: tests include a complete conformance in fearlessTests/Common/Services/ChainRegistry/MockConnection.swift.

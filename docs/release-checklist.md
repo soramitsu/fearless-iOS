@@ -67,9 +67,8 @@ Use this checklist for every release PR from `develop` to `master`.
   `scripts/ci/materialize-embedded-framework-dsyms.sh` on the signed archive,
   then require the signed-archive audit to prove exact UUID parity between every
   embedded code object and its dSYM. The materializer supplies UUID-exact upload
-  bundles for Xcode's three generated crypto stubs and the stripped
-  MPQRCoreSDK vendor binary; this removes App Store Connect's missing-dSYM
-  warnings but does not claim unavailable MPQR source-line DWARF.
+  bundles for Xcode's three generated crypto stubs; this removes App Store
+  Connect's missing-dSYM warnings.
 - Validate build `4.2.0 (2026.10.1)` through a true internal TestFlight group.
   IrohaConnect (`IrohaConnectReleasePolicy`) and WalletConnect signing
   (`WalletConnectSigningPolicy`) are compiled off in this build: confirm that an

@@ -3,21 +3,15 @@ set -euo pipefail
 
 # Xcode replaces static-library framework executables with generated codeless
 # stubs when it embeds SwiftPM binary targets. It does not generate dSYMs for
-# those stubs. MPQRCoreSDK is a stripped vendor framework without a bundled
-# dSYM. Derive UUID-bound symbol bundles from the exact archived executables
-# and require exact UUID parity before allowing the archive to continue to the
-# release audit.
-#
-# The generated MPQRCoreSDK bundle satisfies App Store Connect's UUID lookup,
-# but cannot recreate source-line DWARF that the upstream binary never shipped.
-# Do not describe this operation as complete source-level symbolication.
+# those stubs. Derive UUID-bound symbol bundles from the exact archived
+# executables and require exact UUID parity before allowing the archive to
+# continue to the release audit.
 
 umask 077
 
 readonly LOG_PREFIX="[embedded-framework-dsyms]"
 readonly TEST_HARNESS="${FEARLESS_DSYM_TEST_HARNESS:-0}"
 readonly REQUIRED_FRAMEWORKS=(
-  MPQRCoreSDK
   blake2lib
   libed25519
   sr25519lib
@@ -170,5 +164,4 @@ pending_paths=()
 trap - EXIT INT TERM
 
 printf '%s\n' \
-  "$LOG_PREFIX PASS: exact-UUID upload dSYMs exist for MPQRCoreSDK and all three Xcode-generated crypto stubs" \
-  "$LOG_PREFIX NOTE: MPQRCoreSDK source-line DWARF remains unavailable in the upstream vendor binary"
+  "$LOG_PREFIX PASS: exact-UUID upload dSYMs exist for all three Xcode-generated crypto stubs"

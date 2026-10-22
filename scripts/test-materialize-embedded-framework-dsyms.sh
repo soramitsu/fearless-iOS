@@ -30,7 +30,7 @@ make_archive() {
   local framework_name
 
   mkdir -p "$app/Frameworks" "$archive/dSYMs"
-  for framework_name in MPQRCoreSDK blake2lib libed25519 sr25519lib; do
+  for framework_name in blake2lib libed25519 sr25519lib; do
     mkdir -p "$app/Frameworks/$framework_name.framework"
     printf 'int %s_test_symbol(void) { return 1; }\n' "$framework_name" \
       >"$TEMPORARY_DIR/$framework_name.c"
@@ -46,7 +46,7 @@ make_archive() {
 
 canonical="$(make_archive canonical)"
 bash "$MATERIALIZER" "$canonical"
-for framework_name in MPQRCoreSDK blake2lib libed25519 sr25519lib; do
+for framework_name in blake2lib libed25519 sr25519lib; do
   assert_uuid_match \
     "$canonical/Products/Applications/fearless.app/Frameworks/$framework_name.framework/$framework_name" \
     "$canonical/dSYMs/$framework_name.framework.dSYM"

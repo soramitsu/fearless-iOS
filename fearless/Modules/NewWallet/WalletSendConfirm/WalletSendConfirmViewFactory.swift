@@ -25,13 +25,7 @@ enum SendConfirmTransferCall {
         case let .transfer(transfer):
             return transfer.receiver
         case let .xorlessTransfer(xorlessTransfer):
-            let bokoloId = String(data: xorlessTransfer.additionalData, encoding: .utf8)
-            if let bokoloAddress = bokoloId, bokoloAddress.isNotEmpty {
-                return bokoloAddress
-            } else if let receiver = try? AddressFactory.address(for: xorlessTransfer.receiver, chainFormat: .substrate(69)) {
-                return receiver
-            }
-            return ""
+            return (try? AddressFactory.address(for: xorlessTransfer.receiver, chainFormat: .substrate(69))) ?? ""
         }
     }
 

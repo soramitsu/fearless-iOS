@@ -1,10 +1,10 @@
 {
   "schema": 1,
   "repository": "https://github.com/soramitsu/shared-features-spm.git",
-  "revision": "4323032511ee788b178aa3f9ed05e2518ee21c74",
-  "tree": "bda39df7a41621190c3c34be9a60aa87c73141c2",
+  "revision": "eebd107feb8a8899fbd09f1ff41d313a20d895cd",
+  "tree": "99a2b02da4de01f48fa04045dfcb64246eefd6fa",
   "baseRevision": "3ad0fe928333c9ac28972e3669ca733c6972f060",
-  "reviewUrl": "https://github.com/soramitsu/shared-features-spm/pull/84",
+  "reviewUrl": "https://github.com/soramitsu/shared-features-spm/pull/85",
   "carriedDeltas": [
     "web3-mirror-normalization",
     "ssfmodels-explicit-dependencies",
