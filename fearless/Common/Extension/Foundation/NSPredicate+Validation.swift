@@ -46,11 +46,13 @@ extension NSPredicate {
         return NSPredicate(format: "SELF MATCHES %@", format)
     }
 
+    /// Node addresses a user enters. Only TLS (`wss://`) is accepted: a cleartext
+    /// node could forge balances, nonces, fees and the runtime metadata that decides
+    /// what the user signs.
     static var websocket: NSPredicate {
         let format = "^" +
-            // protocol identifier (optional)
-            // short syntax // still required
-            "(?:(?:(?:wss?):)?\\/\\/)" +
+            // protocol identifier (TLS only)
+            "(?:wss:\\/\\/)" +
             // user:pass BasicAuth (optional)
             "(?:\\S+(?::\\S*)?@)?" +
             "(?:" +
