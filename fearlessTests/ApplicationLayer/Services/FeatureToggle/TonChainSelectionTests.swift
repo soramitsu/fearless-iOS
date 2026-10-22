@@ -35,6 +35,22 @@ final class TonChainSelectionTests: XCTestCase {
         XCTAssertEqual(chainId, "-239")
     }
 
+    func testReleaseEnvironment_whenAnOldDebugMenuStoredTestnet_thenStaysOnMainnet() {
+        let storedTestnet = LocalListToggle.tonEnv.toggle()
+        XCTAssertTrue(storedTestnet.storageValue)
+
+        let release = LocalToggleService.tonEnvironment(stored: storedTestnet, honorsStoredValue: false)
+        let development = LocalToggleService.tonEnvironment(stored: storedTestnet, honorsStoredValue: true)
+
+        XCTAssertFalse(release.storageValue)
+        XCTAssertEqual(
+            TonChainSelection.selectedChainId(isTestnetEnabled: release.storageValue),
+            TonChainSelection.mainnetChainId
+        )
+        XCTAssertTrue(development.storageValue)
+        XCTAssertFalse(LocalToggleService.tonEnvironment(stored: nil, honorsStoredValue: true).storageValue)
+    }
+
     func testMatchesSelectedEnvironmentReturnsTrueForTestnetChainWhenEnabled() {
         let chain = makeChain(options: [.testnet])
 

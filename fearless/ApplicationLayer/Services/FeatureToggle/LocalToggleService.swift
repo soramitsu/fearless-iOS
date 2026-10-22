@@ -83,10 +83,30 @@ final class LocalToggleService: ApplicationServiceProtocol {
 
     var tonEnvListToggle: LocalListToggle {
         get {
-            getToggle(for: "1") ?? LocalListToggle.tonEnv
+            Self.tonEnvironment(
+                stored: getToggle(for: "1"),
+                honorsStoredValue: Self.honorsStoredTonEnvironment
+            )
         }
         set {
             set(toggle: newValue)
         }
+    }
+
+    // Releases 4.0.2 to 4.1.0 had a hidden debug menu that could switch TON to
+    // testnet and store that choice here. Release builds have no way to switch back,
+    // so they always use TON mainnet; the stored value is left untouched.
+    #if F_DEV
+        static let honorsStoredTonEnvironment = true
+    #else
+        static let honorsStoredTonEnvironment = false
+    #endif
+
+    static func tonEnvironment(stored: LocalListToggle?, honorsStoredValue: Bool) -> LocalListToggle {
+        guard honorsStoredValue, let stored else {
+            return LocalListToggle.tonEnv
+        }
+
+        return stored
     }
 }

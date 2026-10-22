@@ -220,7 +220,8 @@ final class FeatureToggleProviderTests: XCTestCase {
         line: UInt = #line
     ) {
         XCTAssertEqual(config.pendulumCaseEnabled, false, file: file, line: line)
-        XCTAssertEqual(config.nftEnabled, true, file: file, line: line)
+        // The live payload vetoes NFTs; a failed fetch must not bring NFT send back.
+        XCTAssertEqual(config.nftEnabled, false, file: file, line: line)
         XCTAssertTrue(config.polkaswapMutationsEnabled, file: file, line: line)
         XCTAssertFalse(config.demeterMutationsEnabled, file: file, line: line)
         XCTAssertFalse(config.polkamarktMutationsEnabled, file: file, line: line)

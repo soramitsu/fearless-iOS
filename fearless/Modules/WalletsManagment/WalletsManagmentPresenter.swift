@@ -138,7 +138,7 @@ final class WalletsManagmentPresenter {
         )
 
         var actions = [mnemonicAction, rawAction, jsonAction, googleAction]
-        if featureToggleConfig.pendulumCaseEnabled == true {
+        if PreinstalledWalletImportPolicy.isAvailable(remote: featureToggleConfig) {
             actions.append(preinstalledAction)
         }
         actions.append(cancelAction)

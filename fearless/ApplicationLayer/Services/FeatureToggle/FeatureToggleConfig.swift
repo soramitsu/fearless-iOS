@@ -134,8 +134,23 @@ struct FeatureToggleConfig: Decodable, Equatable {
         signedMutationAuthorization = rawAuthorization ?? normalizedAuthorization
     }
 
+    /// Used before the first fetch and whenever a fetch fails or cannot be decoded.
+    /// The live payload switches NFTs off, so the fallback keeps NFT send off too;
+    /// otherwise every offline launch would bring back a feature the remote vetoed.
     static var defaultConfig: FeatureToggleConfig {
-        FeatureToggleConfig(pendulumCaseEnabled: false, nftEnabled: true)
+        FeatureToggleConfig(pendulumCaseEnabled: false, nftEnabled: false)
+    }
+}
+
+/// Importing a wallet from a recovery phrase encoded in a QR code ("preinstalled
+/// wallet") was an event flow that only a remote `pendulum_case_enabled: true` could
+/// switch on. Remote config may only veto features (release invariant 7), so this
+/// build compiles the flow off and ignores the remote value.
+enum PreinstalledWalletImportPolicy {
+    static let isCompiledIn = false
+
+    static func isAvailable(remote config: FeatureToggleConfig, isCompiledIn: Bool = isCompiledIn) -> Bool {
+        isCompiledIn && config.pendulumCaseEnabled == true
     }
 }
 

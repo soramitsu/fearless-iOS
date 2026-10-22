@@ -114,6 +114,27 @@ final class FeatureToggleKillSwitchDecodingTests: XCTestCase {
         XCTAssertTrue(config.explicitKillSwitches.isEmpty)
     }
 
+    func testDefaultConfig_whenUsedAfterFailedFetch_thenKeepsVetoedNftSendOff() {
+        XCTAssertEqual(FeatureToggleConfig.defaultConfig.nftEnabled, false)
+    }
+
+    func testPreinstalledWalletImport_whenRemoteSaysTrue_thenStaysOff() throws {
+        let payloads: [(String, JSONDecoder)] = [
+            (#"{"pendulumCaseEnabled":true}"#, JSONDecoder()),
+            (#"{"pendulum_case_enabled":true}"#, GithubJSONDecoder())
+        ]
+        for (payload, decoder) in payloads {
+            let config = try decode(payload, with: decoder)
+
+            XCTAssertEqual(config.pendulumCaseEnabled, true)
+            XCTAssertFalse(PreinstalledWalletImportPolicy.isAvailable(remote: config))
+        }
+        XCTAssertFalse(PreinstalledWalletImportPolicy.isCompiledIn)
+        // The compiled flag is the only gate the remote value is combined with.
+        let remoteOn = FeatureToggleConfig(pendulumCaseEnabled: true, nftEnabled: nil)
+        XCTAssertTrue(PreinstalledWalletImportPolicy.isAvailable(remote: remoteOn, isCompiledIn: true))
+    }
+
     private static var decoders: [JSONDecoder] {
         [JSONDecoder(), GithubJSONDecoder()]
     }
