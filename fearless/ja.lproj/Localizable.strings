@@ -1464,3 +1464,50 @@
 "solana.transfer.recovery_unavailable.message" = "保存された送金の元のネットワークを確認できません。Fearless は送金記録を保持しています。状態の確認と再送信は利用できません。元の送金結果が判明するまで、代わりの送金を行わないでください。\n%@";
 
 "solana.transfer.recovery_unreadable.message" = "このウォレットとSolanaネットワークの保存済み送金記録をFearlessで読み取れません。元のデータは保持されています。以前の送金結果が不明なため、新しい送金、状況確認、再送は利用できません。元の送金結果が確認できるまで、代わりの送金を行わないでください。ウォレットのその他の機能は利用できます。";
+
+/* Solana send, recovery and history */
+"solana.transfer.recipient_invalid.title" = "Solana のアドレスではありません";
+"solana.transfer.recipient_invalid.message" = "アドレスを確認して、もう一度お試しください。何も送信されていません。";
+"solana.transfer.recipient_token_account.title" = "これはウォレットではなくトークンアカウントです";
+"solana.transfer.recipient_token_account.message" = "これはウォレットアドレスではなく、トークンアカウントのようです。ここに送った資金は失われる可能性があります。受取人に Solana ウォレットのアドレスを確認してください。何も送信されていません。";
+"solana.transfer.recipient_program.title" = "これはウォレットではなくプログラムです";
+"solana.transfer.recipient_program.message" = "このアドレスは Solana のプログラムのものです。ここに送った資金はロックされます。受取人に Solana ウォレットのアドレスを確認してください。何も送信されていません。";
+"solana.transfer.below_new_account_minimum.title" = "新しいアカウントには金額が少なすぎます";
+"solana.transfer.below_new_account_minimum.message" = "このアドレスにはまだ SOL がありません。Solana でこのアカウントを開くには %@ SOL 以上が必要です。その金額以上を送ってください。何も送信されていません。";
+"solana.transfer.remainder_below_minimum.title" = "SOL をもっと残すか、全額を送ってください";
+"solana.transfer.remainder_below_minimum.message" = "Solana では、ウォレットの残高を 0 にするか、%@ SOL 以上残す必要があります。全額（最大）を送るか、その金額以上を残してください。何も送信されていません。";
+"solana.transfer.insufficient_sol.title" = "SOL が不足しています";
+"solana.transfer.insufficient_sol.message" = "このウォレットの SOL では、送金額とネットワーク手数料に加え、初めてこのトークンを受け取る相手の場合は Solana が開設するアカウントの費用をまかなえません。SOL を追加するか、金額を減らしてください。何も送信されていません。";
+"solana.transfer.insufficient_token.title" = "トークンが不足しています";
+"solana.transfer.insufficient_token.message" = "このウォレットには、1 つのアカウントにそれだけのこのトークンがありません。金額を減らして、もう一度お試しください。何も送信されていません。";
+"solana.transfer.token_program_unsupported.title" = "このトークンはまだ送金できません";
+"solana.transfer.token_program_unsupported.message" = "このバージョンで送金できるのは SOL と標準の SPL トークンです。このトークンはまだ対応していない Token-2022 を使用しています。トークンはウォレットに残り、引き続き受け取ることもできます。";
+"solana.transfer.copy_signature" = "トランザクション ID をコピー";
+"solana.transfer.unknown.title" = "送金ステータスを確認できません";
+"solana.transfer.unknown.message" = "Solana ネットワークがこの送金を受け付けた可能性があります。別のウォレットやアプリから再送しないでください。Fearless は署名済みのトランザクションを保持しています。再試行すると同じトランザクションが送信されるため、二重に支払われることはありません。Solana の送金は約 2 分以内に完了するか期限切れになります。\n%@";
+"solana.transfer.unknown.retry" = "送信を再試行";
+"solana.transfer.prior_unresolved.title" = "以前の送金がまだ処理中です";
+"solana.transfer.prior_unresolved.message" = "Fearless は以前の Solana 送金が送信されたかどうかをまだ確認中のため、この送金は送信されていません。Solana の送金は約 2 分以内に完了するか期限切れになります。その後でもう一度お試しください。\n%@";
+"solana.transfer.prior_sent.title" = "以前の送金は送信されました";
+"solana.transfer.prior_sent.message" = "以前の Solana 送金はネットワークに届いたため、この送金は送信されていません。もう一度送る前に残高と手数料を確認してください。\n%@";
+"solana.transfer.prior_not_sent.title" = "以前の送金は完了しませんでした";
+"solana.transfer.prior_not_sent.message" = "以前の Solana 送金はネットワークで確認されなかったため、その分の資金はウォレットから出ていません。この送金も送信されていません。内容を確認して、もう一度送ってください。\n%@";
+"solana.transfer.failed.title" = "送金に失敗しました";
+"solana.transfer.failed.message" = "Solana ネットワークはこの送金を処理しましたが失敗したため、送金額はウォレットから出ていません。ネットワーク手数料は請求されました。\n%@";
+"solana.transfer.not_sent.title" = "この送金は送信されませんでした";
+"solana.transfer.not_sent.no_connection" = "Fearless が Solana ネットワークに接続できなかったため、ウォレットからは何も出ていません。接続を確認して、もう一度お試しください。";
+"solana.transfer.not_sent.rejected" = "Solana ネットワークがこの送金を受け付けなかったため、ウォレットからは何も出ていません。金額と手数料を確認してから、もう一度お試しください。";
+"solana.transfer.not_sent.expired" = "この送金は Solana ネットワークで確認される前に期限切れになったため、ウォレットからは何も出ていません。もう一度送ることができます。";
+"send.unavailable.solana_paused.title" = "Solana の送金は現在一時停止しています";
+"send.unavailable.solana_paused.message" = "このバージョンの Solana 送金を確認しています。SOL、トークン、残高に影響はなく、Solana での受け取りは引き続き可能です。";
+"send.unavailable.network.title" = "%@ では送金できません";
+"send.unavailable.asset.message" = "このバージョンでは、このネットワークでこの資産を送金できません。残高に影響はなく、受け取りは引き続き可能です。";
+"send.unavailable.account.title" = "このウォレットには %@ のアカウントがありません";
+"send.unavailable.account.message" = "このウォレットにはこのネットワークのアカウントがないため、送金できるものがありません。別のネットワークまたはウォレットを選択してください。";
+"send.unavailable.not_prepared.title" = "この送金を準備できませんでした";
+"send.unavailable.not_prepared.message" = "Fearless はこの送金を準備するために %@ に接続できませんでした。何も送信されていません。接続を確認して、もう一度お試しください。";
+"wallet.transaction.history.solana.explorer.message" = "Solana の全履歴は Solscan で確認できます";
+
+/* Solana confirm: recipient token account deposit */
+"solana.transfer.account_creation.title" = "受取人アカウントの開設";
+"solana.transfer.account_creation.included" = "ネットワーク手数料に含まれます";

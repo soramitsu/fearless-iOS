@@ -1472,3 +1472,50 @@ Euro cash";
 "solana.transfer.recovery_unavailable.message" = "Не удалось подтвердить исходную сеть сохранённого перевода. Fearless сохранил запись о переводе. Проверка статуса и повторная отправка недоступны. Не отправляйте новый перевод взамен этого, пока его результат не будет выяснен.\n%@";
 
 "solana.transfer.recovery_unreadable.message" = "Fearless не может прочитать сохранённую запись перевода для этого кошелька и сети Solana. Исходные данные сохранены. Новый перевод, проверка статуса и повторная отправка недоступны, поскольку результат предыдущего перевода неизвестен. Не отправляйте замену, пока исходный перевод не будет выяснен. Остальные функции кошелька доступны.";
+
+/* Solana send, recovery and history */
+"solana.transfer.recipient_invalid.title" = "Это не адрес Solana";
+"solana.transfer.recipient_invalid.message" = "Проверьте адрес и повторите попытку. Ничего не отправлено.";
+"solana.transfer.recipient_token_account.title" = "Это токен-счёт, а не кошелёк";
+"solana.transfer.recipient_token_account.message" = "Похоже, это токен-счёт, а не адрес кошелька. Средства, отправленные сюда, могут быть потеряны. Попросите у получателя адрес его кошелька Solana. Ничего не отправлено.";
+"solana.transfer.recipient_program.title" = "Это программа, а не кошелёк";
+"solana.transfer.recipient_program.message" = "Этот адрес принадлежит программе Solana. Средства, отправленные сюда, будут заблокированы. Попросите у получателя адрес его кошелька Solana. Ничего не отправлено.";
+"solana.transfer.below_new_account_minimum.title" = "Сумма слишком мала для нового счёта";
+"solana.transfer.below_new_account_minimum.message" = "На этом адресе ещё нет SOL. Чтобы открыть его, Solana требует не менее %@ SOL. Отправьте как минимум эту сумму. Ничего не отправлено.";
+"solana.transfer.remainder_below_minimum.title" = "Оставьте больше SOL или отправьте всё";
+"solana.transfer.remainder_below_minimum.message" = "Solana требует, чтобы на кошельке не оставалось ничего или оставалось не менее %@ SOL. Отправьте всё (кнопка «Все») или оставьте как минимум эту сумму. Ничего не отправлено.";
+"solana.transfer.insufficient_sol.title" = "Недостаточно SOL";
+"solana.transfer.insufficient_sol.message" = "На этом кошельке недостаточно SOL для суммы и комиссии сети, а если получатель впервые получает этот токен, то и для счёта, который Solana для него откроет. Пополните SOL или уменьшите сумму. Ничего не отправлено.";
+"solana.transfer.insufficient_token.title" = "Недостаточно токенов";
+"solana.transfer.insufficient_token.message" = "Ни на одном счёте этого кошелька нет такого количества этого токена. Уменьшите сумму и повторите попытку. Ничего не отправлено.";
+"solana.transfer.token_program_unsupported.title" = "Этот токен пока нельзя отправить";
+"solana.transfer.token_program_unsupported.message" = "Эта версия может отправлять SOL и стандартные токены SPL. Этот токен использует Token-2022, который пока не поддерживается. Он остаётся в вашем кошельке, и вы по-прежнему можете его получать.";
+"solana.transfer.copy_signature" = "Скопировать ID транзакции";
+"solana.transfer.unknown.title" = "Статус перевода неизвестен";
+"solana.transfer.unknown.message" = "Сеть Solana могла принять этот перевод. Не отправляйте его повторно из другого кошелька или приложения. Fearless сохранил подписанную транзакцию: повторная отправка передаёт ту же транзакцию, поэтому двойной оплаты не будет. Перевод в Solana завершается или истекает примерно за две минуты.\n%@";
+"solana.transfer.unknown.retry" = "Повторить отправку";
+"solana.transfer.prior_unresolved.title" = "Предыдущий перевод ещё обрабатывается";
+"solana.transfer.prior_unresolved.message" = "Fearless ещё проверяет, был ли отправлен ваш предыдущий перевод в Solana, поэтому этот перевод не отправлен. Перевод в Solana завершается или истекает примерно за две минуты. Повторите попытку после этого.\n%@";
+"solana.transfer.prior_sent.title" = "Ваш предыдущий перевод отправлен";
+"solana.transfer.prior_sent.message" = "Ваш предыдущий перевод в Solana дошёл до сети, поэтому этот перевод не отправлен. Проверьте баланс и комиссию, прежде чем отправлять снова.\n%@";
+"solana.transfer.prior_not_sent.title" = "Ваш предыдущий перевод не прошёл";
+"solana.transfer.prior_not_sent.message" = "Ваш предыдущий перевод в Solana не был подтверждён сетью, поэтому средства с кошелька за него не списаны. Этот перевод тоже не отправлен. Проверьте его и отправьте снова.\n%@";
+"solana.transfer.failed.title" = "Перевод не выполнен";
+"solana.transfer.failed.message" = "Сеть Solana обработала этот перевод, но он завершился ошибкой, поэтому сумма не списана с кошелька. Комиссия сети была удержана.\n%@";
+"solana.transfer.not_sent.title" = "Этот перевод не отправлен";
+"solana.transfer.not_sent.no_connection" = "Fearless не удалось связаться с сетью Solana, поэтому средства не списаны с кошелька. Проверьте подключение и повторите попытку.";
+"solana.transfer.not_sent.rejected" = "Сеть Solana не приняла этот перевод, поэтому средства не списаны с кошелька. Проверьте сумму и комиссию и повторите попытку.";
+"solana.transfer.not_sent.expired" = "Срок действия этого перевода истёк до подтверждения сетью Solana, поэтому средства не списаны с кошелька. Вы можете отправить его снова.";
+"send.unavailable.solana_paused.title" = "Отправка Solana сейчас приостановлена";
+"send.unavailable.solana_paused.message" = "Мы проверяем отправку Solana в этой версии. Ваши SOL, токены и балансы не затронуты, и вы по-прежнему можете получать средства в Solana.";
+"send.unavailable.network.title" = "Отправка недоступна в сети %@";
+"send.unavailable.asset.message" = "Эта версия не может отправить этот актив в этой сети. Ваш баланс не затронут, и вы по-прежнему можете его получать.";
+"send.unavailable.account.title" = "В этом кошельке нет счёта в сети %@";
+"send.unavailable.account.message" = "В этом кошельке нет счёта в этой сети, поэтому отправлять с него нечего. Выберите другую сеть или кошелёк.";
+"send.unavailable.not_prepared.title" = "Не удалось подготовить этот перевод";
+"send.unavailable.not_prepared.message" = "Fearless не удалось связаться с сетью %@, чтобы подготовить этот перевод. Ничего не отправлено. Проверьте подключение и повторите попытку.";
+"wallet.transaction.history.solana.explorer.message" = "Полная история Solana в Solscan";
+
+/* Solana confirm: recipient token account deposit */
+"solana.transfer.account_creation.title" = "Открытие счёта получателя";
+"solana.transfer.account_creation.included" = "Входит в комиссию сети";

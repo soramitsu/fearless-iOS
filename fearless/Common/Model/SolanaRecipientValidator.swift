@@ -255,12 +255,6 @@ extension SolanaTransferRefusal: ErrorContentConvertible {
     }
 
     private static func bundle(for locale: Locale) -> Bundle {
-        for language in locale.rLanguages ?? [] {
-            if let path = Bundle.main.path(forResource: language, ofType: "lproj"),
-               let bundle = Bundle(path: path) {
-                return bundle
-            }
-        }
-        return .main
+        Bundle.localizationBundle(for: locale)
     }
 }

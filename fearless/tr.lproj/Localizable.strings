@@ -1443,3 +1443,50 @@ ait olduğundan emin olun.";
 "solana.transfer.recovery_unavailable.message" = "Bu kaydedilmiş transferin ilk ağı doğrulanamıyor. Fearless transfer kaydını sakladı. Durum kontrolü ve yeniden gönderim kullanılamıyor. İlk transferin sonucu belirlenene kadar yerine yeni bir transfer göndermeyin.\n%@";
 
 "solana.transfer.recovery_unreadable.message" = "Fearless, bu cüzdan ve Solana ağı için kaydedilmiş transfer kaydını okuyamıyor. Özgün veriler korunmuştur. Önceki transferin sonucu bilinmediğinden yeni transfer gönderme, durum kontrolü ve yeniden deneme kullanılamaz. Özgün transferin sonucu netleşene kadar yerine başka bir transfer göndermeyin. Diğer cüzdan işlevleri kullanılabilir.";
+
+/* Solana send, recovery and history */
+"solana.transfer.recipient_invalid.title" = "Bu bir Solana adresi değil";
+"solana.transfer.recipient_invalid.message" = "Adresi kontrol edip tekrar deneyin. Hiçbir şey gönderilmedi.";
+"solana.transfer.recipient_token_account.title" = "Bu bir cüzdan değil, token hesabı";
+"solana.transfer.recipient_token_account.message" = "Bu bir cüzdan adresi değil, token hesabı gibi görünüyor. Buraya gönderilen fonlar kaybolabilir. Alıcıdan Solana cüzdan adresini isteyin. Hiçbir şey gönderilmedi.";
+"solana.transfer.recipient_program.title" = "Bu bir cüzdan değil, program";
+"solana.transfer.recipient_program.message" = "Bu adres bir Solana programına ait. Buraya gönderilen fonlar kilitlenir. Alıcıdan Solana cüzdan adresini isteyin. Hiçbir şey gönderilmedi.";
+"solana.transfer.below_new_account_minimum.title" = "Tutar yeni bir hesap için çok düşük";
+"solana.transfer.below_new_account_minimum.message" = "Bu adreste henüz SOL yok. Solana, bu adresi açmak için en az %@ SOL gerektirir. En az bu kadar gönderin. Hiçbir şey gönderilmedi.";
+"solana.transfer.remainder_below_minimum.title" = "Daha fazla SOL bırakın veya tamamını gönderin";
+"solana.transfer.remainder_below_minimum.message" = "Solana, bir cüzdanda ya hiç bakiye kalmamasını ya da en az %@ SOL kalmasını gerektirir. Tamamını gönderin (maks) veya en az bu kadar bırakın. Hiçbir şey gönderilmedi.";
+"solana.transfer.insufficient_sol.title" = "Yeterli SOL yok";
+"solana.transfer.insufficient_sol.message" = "Bu cüzdanda tutar ve ağ ücreti için, alıcı bu tokeni ilk kez alıyorsa Solana'nın onun için açacağı hesap için de yeterli SOL yok. SOL ekleyin veya tutarı düşürün. Hiçbir şey gönderilmedi.";
+"solana.transfer.insufficient_token.title" = "Yeterli token yok";
+"solana.transfer.insufficient_token.message" = "Bu cüzdanın tek bir hesabında bu tokenden o kadar yok. Tutarı düşürüp tekrar deneyin. Hiçbir şey gönderilmedi.";
+"solana.transfer.token_program_unsupported.title" = "Bu token henüz gönderilemiyor";
+"solana.transfer.token_program_unsupported.message" = "Bu sürüm SOL ve standart SPL tokenlerini gönderebilir. Bu token henüz desteklenmeyen Token-2022'yi kullanıyor. Token cüzdanınızda kalır ve almaya devam edebilirsiniz.";
+"solana.transfer.copy_signature" = "İşlem kimliğini kopyala";
+"solana.transfer.unknown.title" = "Transfer durumu bilinmiyor";
+"solana.transfer.unknown.message" = "Solana ağı bu transferi kabul etmiş olabilir. Başka bir cüzdandan veya uygulamadan tekrar göndermeyin. Fearless imzalı işlemi sakladı: yeniden denemek aynı işlemi gönderir, bu yüzden iki kez ödeme yapılamaz. Bir Solana transferi yaklaşık iki dakika içinde tamamlanır veya süresi dolar.\n%@";
+"solana.transfer.unknown.retry" = "Göndermeyi yeniden dene";
+"solana.transfer.prior_unresolved.title" = "Önceki bir transfer hâlâ sürüyor";
+"solana.transfer.prior_unresolved.message" = "Fearless önceki Solana transferinizin gönderilip gönderilmediğini hâlâ kontrol ediyor, bu yüzden bu transfer gönderilmedi. Bir Solana transferi yaklaşık iki dakika içinde tamamlanır veya süresi dolar. O zaman tekrar deneyin.\n%@";
+"solana.transfer.prior_sent.title" = "Önceki transferiniz gönderildi";
+"solana.transfer.prior_sent.message" = "Önceki Solana transferiniz ağa ulaştı, bu yüzden bu transfer gönderilmedi. Tekrar göndermeden önce bakiyeyi ve ücreti kontrol edin.\n%@";
+"solana.transfer.prior_not_sent.title" = "Önceki transferiniz gerçekleşmedi";
+"solana.transfer.prior_not_sent.message" = "Önceki Solana transferiniz ağ tarafından onaylanmadı, bu yüzden onun için cüzdanınızdan hiçbir şey çıkmadı. Bu transfer de gönderilmedi. Gözden geçirip tekrar gönderin.\n%@";
+"solana.transfer.failed.title" = "Transfer başarısız oldu";
+"solana.transfer.failed.message" = "Solana ağı bu transferi işledi ancak transfer başarısız oldu, bu yüzden tutar cüzdanınızdan çıkmadı. Ağ ücreti alındı.\n%@";
+"solana.transfer.not_sent.title" = "Bu transfer gönderilmedi";
+"solana.transfer.not_sent.no_connection" = "Fearless Solana ağına ulaşamadı, bu yüzden cüzdanınızdan hiçbir şey çıkmadı. Bağlantınızı kontrol edip tekrar deneyin.";
+"solana.transfer.not_sent.rejected" = "Solana ağı bu transferi kabul etmedi, bu yüzden cüzdanınızdan hiçbir şey çıkmadı. Tutarı ve ücreti gözden geçirip tekrar deneyin.";
+"solana.transfer.not_sent.expired" = "Bu transferin süresi Solana ağı onaylamadan doldu, bu yüzden cüzdanınızdan hiçbir şey çıkmadı. Tekrar gönderebilirsiniz.";
+"send.unavailable.solana_paused.title" = "Solana gönderimi şu anda duraklatıldı";
+"send.unavailable.solana_paused.message" = "Bu sürüm için Solana gönderimini kontrol ediyoruz. SOL'unuz, tokenleriniz ve bakiyeleriniz etkilenmez; Solana'da almaya devam edebilirsiniz.";
+"send.unavailable.network.title" = "%@ ağında gönderim kullanılamıyor";
+"send.unavailable.asset.message" = "Bu sürüm bu varlığı bu ağda gönderemiyor. Bakiyeniz etkilenmez ve almaya devam edebilirsiniz.";
+"send.unavailable.account.title" = "Bu cüzdanda %@ hesabı yok";
+"send.unavailable.account.message" = "Bu cüzdanın bu ağda hesabı yok, bu yüzden gönderilecek bir şey yok. Başka bir ağ veya cüzdan seçin.";
+"send.unavailable.not_prepared.title" = "Bu transfer hazırlanamadı";
+"send.unavailable.not_prepared.message" = "Fearless bu transferi hazırlamak için %@ ağına ulaşamadı. Hiçbir şey gönderilmedi. Bağlantınızı kontrol edip tekrar deneyin.";
+"wallet.transaction.history.solana.explorer.message" = "Solana geçmişinizin tamamını Solscan'de görün";
+
+/* Solana confirm: recipient token account deposit */
+"solana.transfer.account_creation.title" = "Alıcı hesabı kurulumu";
+"solana.transfer.account_creation.included" = "Ağ ücretine dahildir";

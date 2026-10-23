@@ -15,6 +15,24 @@ import SSFUtils
 /// TON, Iroha and any paused network on a screen that never loads a fee. Routing errors now
 /// reach the presenter, which explains them and always offers a next step.
 final class SendDependencyErrorSurfacingTests: XCTestCase {
+    /// The copy assertions are written in English, and the Solana and Send messages are
+    /// translated. Pin the app language so they hold on a simulator set to another language;
+    /// a test that needs another language sets it and restores this one.
+    private var languageBeforeTest: String?
+
+    override func setUp() {
+        super.setUp()
+        languageBeforeTest = LocalizationManager.shared.selectedLocalization
+        LocalizationManager.shared.selectedLocalization = "en"
+    }
+
+    override func tearDown() {
+        if let languageBeforeTest {
+            LocalizationManager.shared.selectedLocalization = languageBeforeTest
+        }
+        super.tearDown()
+    }
+
     // MARK: - Interactor
 
     func testUpdateDependencies_whenRoutingThrows_thenOutputReceivesErrorOnMainThread() throws {
@@ -234,7 +252,12 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         sheet.actions.first?.handler?()
         sheet.dismissCompletion?()
 
-        XCTAssertEqual(sheet.title, "Couldn't prepare this transfer")
+        // The message is shown in the app's language, not left in English.
+        XCTAssertEqual(sheet.title, "无法准备此转账")
+        XCTAssertEqual(
+            sheet.title,
+            SendUnavailableReason.notPrepared(networkName: Self.bitcoinChain.name).title(for: Locale(identifier: "zh-Hans"))
+        )
         XCTAssertEqual(sheet.actions.map(\.title), [R.string.localizable.commonRetry(preferredLanguages: ["zh-Hans"])])
         XCTAssertEqual(context.interactor.updatedChainAssets.count, routedBeforeError + 1)
         XCTAssertEqual(context.router.dismissCount, 0)

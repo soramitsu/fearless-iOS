@@ -1477,3 +1477,50 @@ belongs to the right network";
 "solana.transfer.recovery_unavailable.message" = "The original network for this saved transfer cannot be verified. Fearless has kept the transfer record. Status checks and retry are unavailable. Do not send a replacement until the original transfer is resolved.\n%@";
 
 "solana.transfer.recovery_unreadable.message" = "Fearless cannot read a saved transfer record for this wallet and Solana network. The original data has been kept. Sending a new transfer, status checks and retry are unavailable because the earlier outcome is unknown. Do not send a replacement until the original transfer is resolved. Other wallet functions remain available.";
+
+/* Solana send, recovery and history */
+"solana.transfer.recipient_invalid.title" = "This isn't a Solana address";
+"solana.transfer.recipient_invalid.message" = "Check the address and try again. Nothing was sent.";
+"solana.transfer.recipient_token_account.title" = "This is a token account, not a wallet";
+"solana.transfer.recipient_token_account.message" = "This looks like a token account, not a wallet address. Funds sent here could be lost. Ask the recipient for their Solana wallet address. Nothing was sent.";
+"solana.transfer.recipient_program.title" = "This is a program, not a wallet";
+"solana.transfer.recipient_program.message" = "This address belongs to a Solana program. Funds sent here would be locked. Ask the recipient for their Solana wallet address. Nothing was sent.";
+"solana.transfer.below_new_account_minimum.title" = "Amount too small for a new account";
+"solana.transfer.below_new_account_minimum.message" = "This address has no SOL yet. Solana requires at least %@ SOL to open it. Send at least that much. Nothing was sent.";
+"solana.transfer.remainder_below_minimum.title" = "Leave more SOL or send it all";
+"solana.transfer.remainder_below_minimum.message" = "Solana requires a wallet to keep either nothing or at least %@ SOL. Send everything (Max) or leave at least that much. Nothing was sent.";
+"solana.transfer.insufficient_sol.title" = "Not enough SOL";
+"solana.transfer.insufficient_sol.message" = "This wallet doesn't hold enough SOL for the amount and the network fee, plus, for a first-time token holder, the account Solana opens for them. Add SOL or lower the amount. Nothing was sent.";
+"solana.transfer.insufficient_token.title" = "Not enough tokens";
+"solana.transfer.insufficient_token.message" = "This wallet doesn't hold that many of this token in one account. Lower the amount and try again. Nothing was sent.";
+"solana.transfer.token_program_unsupported.title" = "This token can't be sent yet";
+"solana.transfer.token_program_unsupported.message" = "This version can send SOL and standard SPL tokens. This token uses Token-2022, which isn't supported yet. It stays in your wallet, and you can still receive it.";
+"solana.transfer.copy_signature" = "Copy transaction ID";
+"solana.transfer.unknown.title" = "Transfer status is unknown";
+"solana.transfer.unknown.message" = "The Solana network may have accepted this transfer. Don't send it again from another wallet or app. Fearless kept the signed transaction: retrying sends that same transaction, so it can't pay twice. A Solana transfer completes or expires within about two minutes.\n%@";
+"solana.transfer.unknown.retry" = "Retry sending";
+"solana.transfer.prior_unresolved.title" = "An earlier transfer is still in progress";
+"solana.transfer.prior_unresolved.message" = "Fearless is still checking whether your earlier Solana transfer was sent, so this one was not sent. A Solana transfer completes or expires within about two minutes. Try again then.\n%@";
+"solana.transfer.prior_sent.title" = "Your earlier transfer was sent";
+"solana.transfer.prior_sent.message" = "Your earlier Solana transfer reached the network, so this one was not sent. Check the balance and fee before you send again.\n%@";
+"solana.transfer.prior_not_sent.title" = "Your earlier transfer didn't go through";
+"solana.transfer.prior_not_sent.message" = "Your earlier Solana transfer was not confirmed by the network, so nothing left your wallet for it. This transfer was not sent either. Review it and send again.\n%@";
+"solana.transfer.failed.title" = "The transfer failed";
+"solana.transfer.failed.message" = "The Solana network processed this transfer but it failed, so the amount did not leave your wallet. The network fee was charged.\n%@";
+"solana.transfer.not_sent.title" = "This transfer wasn't sent";
+"solana.transfer.not_sent.no_connection" = "Fearless couldn't reach the Solana network, so nothing left your wallet. Check your connection and try again.";
+"solana.transfer.not_sent.rejected" = "The Solana network didn't accept this transfer, so nothing left your wallet. Review the amount and fee, then try again.";
+"solana.transfer.not_sent.expired" = "This transfer expired before the Solana network confirmed it, so nothing left your wallet. You can send it again.";
+"send.unavailable.solana_paused.title" = "Solana sending is paused right now";
+"send.unavailable.solana_paused.message" = "We're checking Solana sending for this version. Your SOL, tokens and balances are unaffected, and you can still receive on Solana.";
+"send.unavailable.network.title" = "Sending isn't available on %@";
+"send.unavailable.asset.message" = "This version can't send this asset on this network. Your balance is unaffected, and you can still receive it.";
+"send.unavailable.account.title" = "No %@ account in this wallet";
+"send.unavailable.account.message" = "This wallet has no account on this network, so there is nothing to send from it. Choose another network or wallet.";
+"send.unavailable.not_prepared.title" = "Couldn't prepare this transfer";
+"send.unavailable.not_prepared.message" = "Fearless couldn't reach %@ to prepare this transfer. Nothing was sent. Check your connection and try again.";
+"wallet.transaction.history.solana.explorer.message" = "See your full Solana history on Solscan";
+
+/* Solana confirm: recipient token account deposit */
+"solana.transfer.account_creation.title" = "Recipient account setup";
+"solana.transfer.account_creation.included" = "Included in the network fee";

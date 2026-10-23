@@ -181,7 +181,7 @@ final class SolanaRecipientSafetyTests: XCTestCase {
             XCTAssertTrue(content.message.contains("Nothing was sent"), "\(refusal)")
         }
         XCTAssertTrue(
-            SolanaTransferRefusal.recipientIsTokenAccount.toErrorContent(for: nil).message
+            SolanaTransferRefusal.recipientIsTokenAccount.toErrorContent(for: Locale(identifier: "en")).message
                 .contains("Ask the recipient for their Solana wallet address")
         )
         XCTAssertTrue(
@@ -906,4 +906,101 @@ private final class UnwritableSolanaPendingStore: SolanaPendingBroadcastStoring 
     }
 
     func clear(signature _: String, for _: SolanaPendingBroadcastScope) {}
+}
+
+/// Every Solana message a user can see is in each of the eight languages the app ships,
+/// keeps the English placeholders, and is what the code shows in that language.
+final class SolanaLocalizationCoverageTests: XCTestCase {
+    static let shippedLanguages = ["en", "id", "ja", "pt-PT", "ru", "tr", "vi", "zh-Hans"]
+
+    static let solanaKeys = [
+        "solana.transfer.recipient_invalid.title", "solana.transfer.recipient_invalid.message",
+        "solana.transfer.recipient_token_account.title", "solana.transfer.recipient_token_account.message",
+        "solana.transfer.recipient_program.title", "solana.transfer.recipient_program.message",
+        "solana.transfer.below_new_account_minimum.title", "solana.transfer.below_new_account_minimum.message",
+        "solana.transfer.remainder_below_minimum.title", "solana.transfer.remainder_below_minimum.message",
+        "solana.transfer.insufficient_sol.title", "solana.transfer.insufficient_sol.message",
+        "solana.transfer.insufficient_token.title", "solana.transfer.insufficient_token.message",
+        "solana.transfer.token_balance_split.title", "solana.transfer.token_balance_split.message",
+        "solana.transfer.token_program_unsupported.title", "solana.transfer.token_program_unsupported.message",
+        "solana.transfer.copy_signature",
+        "solana.transfer.unknown.title", "solana.transfer.unknown.message", "solana.transfer.unknown.retry",
+        "solana.transfer.prior_unresolved.title", "solana.transfer.prior_unresolved.message",
+        "solana.transfer.prior_sent.title", "solana.transfer.prior_sent.message",
+        "solana.transfer.prior_not_sent.title", "solana.transfer.prior_not_sent.message",
+        "solana.transfer.failed.title", "solana.transfer.failed.message",
+        "solana.transfer.not_sent.title", "solana.transfer.not_sent.no_connection",
+        "solana.transfer.not_sent.rejected", "solana.transfer.not_sent.expired",
+        "solana.transfer.recovery_unavailable.title", "solana.transfer.recovery_unavailable.message",
+        "solana.transfer.recovery_unreadable.message",
+        "solana.transfer.account_creation.title", "solana.transfer.account_creation.included",
+        "send.unavailable.solana_paused.title", "send.unavailable.solana_paused.message",
+        "send.unavailable.network.title", "send.unavailable.asset.message",
+        "send.unavailable.account.title", "send.unavailable.account.message",
+        "send.unavailable.not_prepared.title", "send.unavailable.not_prepared.message",
+        "wallet.transaction.history.solana.explorer.message", "wallet.transaction.history.view.explorer"
+    ]
+
+    func testEverySolanaMessageIsTranslatedInEveryShippedLanguage() throws {
+        let english = try Self.bundle("en")
+        for language in Self.shippedLanguages {
+            let bundle = try Self.bundle(language)
+            for key in Self.solanaKeys {
+                let missing = "\u{1}missing"
+                let value = bundle.localizedString(forKey: key, value: missing, table: "Localizable")
+                let englishValue = english.localizedString(forKey: key, value: missing, table: "Localizable")
+                XCTAssertNotEqual(value, missing, "\(language) has no \(key)")
+                XCTAssertFalse(value.isEmpty, "\(language): \(key)")
+                XCTAssertEqual(Self.placeholders(value), Self.placeholders(englishValue), "\(language): \(key)")
+                if language != "en" {
+                    XCTAssertNotEqual(value, englishValue, "\(language) still shows English for \(key)")
+                }
+            }
+        }
+    }
+
+    func testRefusalsAndPausedSendReadTheSelectedLanguage() throws {
+        let refusals: [SolanaTransferRefusal] = [
+            .invalidRecipient, .recipientNotWallet, .recipientIsTokenAccount, .recipientIsProgram,
+            .amountBelowNewAccountMinimum(minimumLamports: 890_880), .remainderBelowAccountMinimum(minimumLamports: 890_880),
+            .insufficientSol, .insufficientTokenBalance, .tokenBalanceSplit, .unsupportedTokenProgram
+        ]
+        let english = refusals.map { $0.toErrorContent(for: Locale(identifier: "en")).title }
+        for language in Self.shippedLanguages {
+            let locale = Locale(identifier: language)
+            let titles = refusals.map { $0.toErrorContent(for: locale).title }
+            XCTAssertEqual(Set(titles).count, titles.count - 1, "\(language): only the two token-account refusals share a title")
+            XCTAssertFalse(titles.contains { $0.hasPrefix("solana.") }, language)
+            if language != "en" {
+                XCTAssertTrue(zip(titles, english).allSatisfy { $0 != $1 }, "\(language): \(titles)")
+            }
+            XCTAssertTrue(
+                SolanaTransferRefusal.unsupportedTokenProgram.toErrorContent(for: locale).message.contains("Token-2022"),
+                language
+            )
+            let paused = SendUnavailableReason.solanaSendPaused
+            XCTAssertEqual(
+                paused.title(for: locale),
+                try Self.bundle(language).localizedString(forKey: "send.unavailable.solana_paused.title", value: nil, table: nil)
+            )
+        }
+        // A region or an unshipped language reads the right table, never the device language.
+        XCTAssertEqual(SolanaTransferRefusal.insufficientSol.toErrorContent(for: Locale(identifier: "en_US")).title, "Not enough SOL")
+        XCTAssertEqual(
+            SolanaTransferRefusal.insufficientSol.toErrorContent(for: Locale(identifier: "pt_PT")).title,
+            SolanaTransferRefusal.insufficientSol.toErrorContent(for: Locale(identifier: "pt-PT")).title
+        )
+        XCTAssertEqual(SolanaTransferRefusal.insufficientSol.toErrorContent(for: Locale(identifier: "ja_JP")).title, "SOL が不足しています")
+        XCTAssertEqual(SolanaTransferRefusal.insufficientSol.toErrorContent(for: Locale(identifier: "xx")).title, "Not enough SOL")
+    }
+
+    private static func bundle(_ language: String) throws -> Bundle {
+        try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)), language)
+    }
+
+    private static func placeholders(_ text: String) -> [String] {
+        let pattern = try? NSRegularExpression(pattern: "%(?:\\d+\\$)?[@dfsu]")
+        let range = NSRange(text.startIndex ..< text.endIndex, in: text)
+        return (pattern?.matches(in: text, range: range) ?? []).compactMap { Range($0.range, in: text).map { String(text[$0]) } }
+    }
 }

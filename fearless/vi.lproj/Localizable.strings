@@ -1445,3 +1445,50 @@ thuộc đúng mạng";
 "solana.transfer.recovery_unavailable.message" = "Không thể xác minh mạng ban đầu của giao dịch đã lưu này. Fearless vẫn giữ bản ghi giao dịch. Hiện không thể kiểm tra trạng thái hoặc gửi lại. Không gửi giao dịch thay thế cho đến khi xác định được kết quả của giao dịch ban đầu.\n%@";
 
 "solana.transfer.recovery_unreadable.message" = "Fearless không thể đọc bản ghi giao dịch đã lưu cho ví và mạng Solana này. Dữ liệu gốc vẫn được giữ lại. Không thể gửi giao dịch mới, kiểm tra trạng thái hoặc thử lại vì chưa biết kết quả giao dịch trước. Không gửi giao dịch thay thế cho đến khi xác định được kết quả giao dịch gốc. Các chức năng khác của ví vẫn khả dụng.";
+
+/* Solana send, recovery and history */
+"solana.transfer.recipient_invalid.title" = "Đây không phải là địa chỉ Solana";
+"solana.transfer.recipient_invalid.message" = "Hãy kiểm tra địa chỉ và thử lại. Chưa có gì được gửi.";
+"solana.transfer.recipient_token_account.title" = "Đây là tài khoản token, không phải ví";
+"solana.transfer.recipient_token_account.message" = "Đây có vẻ là tài khoản token, không phải địa chỉ ví. Tiền gửi đến đây có thể bị mất. Hãy hỏi người nhận địa chỉ ví Solana của họ. Chưa có gì được gửi.";
+"solana.transfer.recipient_program.title" = "Đây là chương trình, không phải ví";
+"solana.transfer.recipient_program.message" = "Địa chỉ này thuộc về một chương trình Solana. Tiền gửi đến đây sẽ bị khóa. Hãy hỏi người nhận địa chỉ ví Solana của họ. Chưa có gì được gửi.";
+"solana.transfer.below_new_account_minimum.title" = "Số tiền quá nhỏ cho tài khoản mới";
+"solana.transfer.below_new_account_minimum.message" = "Địa chỉ này chưa có SOL. Solana yêu cầu ít nhất %@ SOL để mở địa chỉ này. Hãy gửi ít nhất số đó. Chưa có gì được gửi.";
+"solana.transfer.remainder_below_minimum.title" = "Hãy để lại nhiều SOL hơn hoặc gửi toàn bộ";
+"solana.transfer.remainder_below_minimum.message" = "Solana yêu cầu ví không giữ lại gì hoặc giữ lại ít nhất %@ SOL. Hãy gửi toàn bộ (tối đa) hoặc để lại ít nhất số đó. Chưa có gì được gửi.";
+"solana.transfer.insufficient_sol.title" = "Không đủ SOL";
+"solana.transfer.insufficient_sol.message" = "Ví này không đủ SOL cho số tiền và phí mạng, cộng thêm tài khoản Solana mở cho người nhận nếu đây là lần đầu họ nhận token này. Hãy nạp thêm SOL hoặc giảm số tiền. Chưa có gì được gửi.";
+"solana.transfer.insufficient_token.title" = "Không đủ token";
+"solana.transfer.insufficient_token.message" = "Ví này không có đủ token này trong một tài khoản. Hãy giảm số tiền và thử lại. Chưa có gì được gửi.";
+"solana.transfer.token_program_unsupported.title" = "Chưa thể gửi token này";
+"solana.transfer.token_program_unsupported.message" = "Phiên bản này có thể gửi SOL và token SPL tiêu chuẩn. Token này dùng Token-2022, hiện chưa được hỗ trợ. Token vẫn nằm trong ví của bạn và bạn vẫn có thể nhận token này.";
+"solana.transfer.copy_signature" = "Sao chép ID giao dịch";
+"solana.transfer.unknown.title" = "Không xác định được trạng thái chuyển tiền";
+"solana.transfer.unknown.message" = "Mạng Solana có thể đã chấp nhận giao dịch này. Đừng gửi lại từ ví hoặc ứng dụng khác. Fearless đã giữ giao dịch đã ký: thử lại sẽ gửi đúng giao dịch đó, nên không thể thanh toán hai lần. Một giao dịch Solana sẽ hoàn tất hoặc hết hạn trong khoảng hai phút.\n%@";
+"solana.transfer.unknown.retry" = "Thử gửi lại";
+"solana.transfer.prior_unresolved.title" = "Một giao dịch trước vẫn đang xử lý";
+"solana.transfer.prior_unresolved.message" = "Fearless vẫn đang kiểm tra xem giao dịch Solana trước của bạn đã được gửi chưa, nên giao dịch này chưa được gửi. Một giao dịch Solana sẽ hoàn tất hoặc hết hạn trong khoảng hai phút. Hãy thử lại sau đó.\n%@";
+"solana.transfer.prior_sent.title" = "Giao dịch trước của bạn đã được gửi";
+"solana.transfer.prior_sent.message" = "Giao dịch Solana trước của bạn đã đến mạng, nên giao dịch này chưa được gửi. Hãy kiểm tra số dư và phí trước khi gửi lại.\n%@";
+"solana.transfer.prior_not_sent.title" = "Giao dịch trước của bạn không thành công";
+"solana.transfer.prior_not_sent.message" = "Giao dịch Solana trước của bạn không được mạng xác nhận, nên không có khoản nào rời khỏi ví cho giao dịch đó. Giao dịch này cũng chưa được gửi. Hãy xem lại và gửi lại.\n%@";
+"solana.transfer.failed.title" = "Giao dịch thất bại";
+"solana.transfer.failed.message" = "Mạng Solana đã xử lý giao dịch này nhưng giao dịch thất bại, nên số tiền không rời khỏi ví của bạn. Phí mạng vẫn bị tính.\n%@";
+"solana.transfer.not_sent.title" = "Giao dịch này chưa được gửi";
+"solana.transfer.not_sent.no_connection" = "Fearless không thể kết nối mạng Solana, nên không có gì rời khỏi ví của bạn. Hãy kiểm tra kết nối và thử lại.";
+"solana.transfer.not_sent.rejected" = "Mạng Solana không chấp nhận giao dịch này, nên không có gì rời khỏi ví của bạn. Hãy xem lại số tiền và phí, rồi thử lại.";
+"solana.transfer.not_sent.expired" = "Giao dịch này đã hết hạn trước khi mạng Solana xác nhận, nên không có gì rời khỏi ví của bạn. Bạn có thể gửi lại.";
+"send.unavailable.solana_paused.title" = "Tính năng gửi Solana đang tạm dừng";
+"send.unavailable.solana_paused.message" = "Chúng tôi đang kiểm tra tính năng gửi Solana cho phiên bản này. SOL, token và số dư của bạn không bị ảnh hưởng, và bạn vẫn có thể nhận trên Solana.";
+"send.unavailable.network.title" = "Không thể gửi trên %@";
+"send.unavailable.asset.message" = "Phiên bản này không thể gửi tài sản này trên mạng này. Số dư của bạn không bị ảnh hưởng, và bạn vẫn có thể nhận tài sản này.";
+"send.unavailable.account.title" = "Ví này không có tài khoản %@";
+"send.unavailable.account.message" = "Ví này không có tài khoản trên mạng này, nên không có gì để gửi. Hãy chọn mạng hoặc ví khác.";
+"send.unavailable.not_prepared.title" = "Không thể chuẩn bị giao dịch này";
+"send.unavailable.not_prepared.message" = "Fearless không thể kết nối %@ để chuẩn bị giao dịch này. Chưa có gì được gửi. Hãy kiểm tra kết nối và thử lại.";
+"wallet.transaction.history.solana.explorer.message" = "Xem toàn bộ lịch sử Solana của bạn trên Solscan";
+
+/* Solana confirm: recipient token account deposit */
+"solana.transfer.account_creation.title" = "Thiết lập tài khoản người nhận";
+"solana.transfer.account_creation.included" = "Đã gồm trong phí mạng";

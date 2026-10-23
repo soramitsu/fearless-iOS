@@ -1442,3 +1442,50 @@
 "solana.transfer.recovery_unavailable.message" = "无法验证此已保存转账的原始网络。Fearless 已保留转账记录。目前无法查询状态或重试。在确认原始转账结果之前，请勿另行发送替代转账。\n%@";
 
 "solana.transfer.recovery_unreadable.message" = "Fearless 无法读取此钱包和 Solana 网络的已保存转账记录。原始数据已保留。由于先前转账的结果未知，无法发起新转账、查询状态或重试。在确认原转账结果之前，请勿发送替代转账。钱包的其他功能仍可使用。";
+
+/* Solana send, recovery and history */
+"solana.transfer.recipient_invalid.title" = "这不是 Solana 地址";
+"solana.transfer.recipient_invalid.message" = "请检查地址后重试。未发送任何内容。";
+"solana.transfer.recipient_token_account.title" = "这是代币账户，不是钱包";
+"solana.transfer.recipient_token_account.message" = "这看起来是代币账户，而不是钱包地址。发送到这里的资金可能会丢失。请向收款人索取其 Solana 钱包地址。未发送任何内容。";
+"solana.transfer.recipient_program.title" = "这是程序，不是钱包";
+"solana.transfer.recipient_program.message" = "此地址属于 Solana 程序。发送到这里的资金将被锁定。请向收款人索取其 Solana 钱包地址。未发送任何内容。";
+"solana.transfer.below_new_account_minimum.title" = "金额过小，无法开设新账户";
+"solana.transfer.below_new_account_minimum.message" = "此地址还没有 SOL。Solana 要求至少 %@ SOL 才能开设该账户。请至少发送这个金额。未发送任何内容。";
+"solana.transfer.remainder_below_minimum.title" = "请保留更多 SOL 或全部发送";
+"solana.transfer.remainder_below_minimum.message" = "Solana 要求钱包余额要么为零，要么至少保留 %@ SOL。请全部发送（最大）或至少保留这个金额。未发送任何内容。";
+"solana.transfer.insufficient_sol.title" = "SOL 不足";
+"solana.transfer.insufficient_sol.message" = "此钱包的 SOL 不足以支付转账金额和网络手续费；如果收款人首次持有此代币，还需支付 Solana 为其开设账户的费用。请充值 SOL 或减少金额。未发送任何内容。";
+"solana.transfer.insufficient_token.title" = "代币不足";
+"solana.transfer.insufficient_token.message" = "此钱包的单个账户中没有这么多此代币。请减少金额后重试。未发送任何内容。";
+"solana.transfer.token_program_unsupported.title" = "暂时无法发送此代币";
+"solana.transfer.token_program_unsupported.message" = "此版本可以发送 SOL 和标准 SPL 代币。此代币使用尚不支持的 Token-2022。它仍保留在您的钱包中，您也仍然可以接收它。";
+"solana.transfer.copy_signature" = "复制交易 ID";
+"solana.transfer.unknown.title" = "转账状态未知";
+"solana.transfer.unknown.message" = "Solana 网络可能已经接受了此转账。请勿从其他钱包或应用再次发送。Fearless 已保存已签名的交易：重试会发送同一笔交易，因此不会重复付款。Solana 转账会在约两分钟内完成或过期。\n%@";
+"solana.transfer.unknown.retry" = "重试发送";
+"solana.transfer.prior_unresolved.title" = "之前的转账仍在处理中";
+"solana.transfer.prior_unresolved.message" = "Fearless 仍在确认您之前的 Solana 转账是否已发送，因此本次转账未发送。Solana 转账会在约两分钟内完成或过期，请届时再试。\n%@";
+"solana.transfer.prior_sent.title" = "您之前的转账已发送";
+"solana.transfer.prior_sent.message" = "您之前的 Solana 转账已到达网络，因此本次转账未发送。再次发送前，请检查余额和手续费。\n%@";
+"solana.transfer.prior_not_sent.title" = "您之前的转账未能完成";
+"solana.transfer.prior_not_sent.message" = "您之前的 Solana 转账未获网络确认，因此没有资金为此离开您的钱包。本次转账也未发送。请检查后重新发送。\n%@";
+"solana.transfer.failed.title" = "转账失败";
+"solana.transfer.failed.message" = "Solana 网络已处理此转账，但转账失败，因此金额未离开您的钱包。网络手续费已被收取。\n%@";
+"solana.transfer.not_sent.title" = "此转账未发送";
+"solana.transfer.not_sent.no_connection" = "Fearless 无法连接 Solana 网络，因此没有任何资金离开您的钱包。请检查网络连接后重试。";
+"solana.transfer.not_sent.rejected" = "Solana 网络未接受此转账，因此没有任何资金离开您的钱包。请检查金额和手续费后重试。";
+"solana.transfer.not_sent.expired" = "此转账在 Solana 网络确认前已过期，因此没有任何资金离开您的钱包。您可以重新发送。";
+"send.unavailable.solana_paused.title" = "Solana 发送功能暂时已暂停";
+"send.unavailable.solana_paused.message" = "我们正在检查此版本的 Solana 发送功能。您的 SOL、代币和余额不受影响，您仍可以在 Solana 上接收。";
+"send.unavailable.network.title" = "%@ 暂不支持发送";
+"send.unavailable.asset.message" = "此版本无法在此网络上发送该资产。您的余额不受影响，您仍可以接收它。";
+"send.unavailable.account.title" = "此钱包中没有 %@ 账户";
+"send.unavailable.account.message" = "此钱包在该网络上没有账户，因此无法从中发送。请选择其他网络或钱包。";
+"send.unavailable.not_prepared.title" = "无法准备此转账";
+"send.unavailable.not_prepared.message" = "Fearless 无法连接 %@ 来准备此转账。未发送任何内容。请检查网络连接后重试。";
+"wallet.transaction.history.solana.explorer.message" = "在 Solscan 上查看您的完整 Solana 历史记录";
+
+/* Solana confirm: recipient token account deposit */
+"solana.transfer.account_creation.title" = "收款人账户开设";
+"solana.transfer.account_creation.included" = "已包含在网络手续费中";

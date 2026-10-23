@@ -1404,3 +1404,50 @@ pertence à rede certa";
 "solana.transfer.recovery_unavailable.message" = "Não é possível verificar a rede original desta transferência guardada. A Fearless manteve o registo da transferência. A consulta do estado e o reenvio estão indisponíveis. Não envie uma transferência de substituição até que o resultado da transferência original seja esclarecido.\n%@";
 
 "solana.transfer.recovery_unreadable.message" = "A Fearless não consegue ler o registo de transferência guardado para esta carteira e rede Solana. Os dados originais foram preservados. Não é possível enviar uma nova transferência, consultar o estado ou tentar novamente porque o resultado anterior é desconhecido. Não envie uma transferência de substituição até esclarecer o resultado da original. As outras funções da carteira continuam disponíveis.";
+
+/* Solana send, recovery and history */
+"solana.transfer.recipient_invalid.title" = "Este não é um endereço Solana";
+"solana.transfer.recipient_invalid.message" = "Verifique o endereço e tente novamente. Nada foi enviado.";
+"solana.transfer.recipient_token_account.title" = "Esta é uma conta de token, não uma carteira";
+"solana.transfer.recipient_token_account.message" = "Isto parece ser uma conta de token, não um endereço de carteira. Os fundos enviados para aqui podem perder-se. Peça ao destinatário o endereço da carteira Solana. Nada foi enviado.";
+"solana.transfer.recipient_program.title" = "Isto é um programa, não uma carteira";
+"solana.transfer.recipient_program.message" = "Este endereço pertence a um programa Solana. Os fundos enviados para aqui ficariam bloqueados. Peça ao destinatário o endereço da carteira Solana. Nada foi enviado.";
+"solana.transfer.below_new_account_minimum.title" = "Montante demasiado baixo para uma conta nova";
+"solana.transfer.below_new_account_minimum.message" = "Este endereço ainda não tem SOL. A Solana exige pelo menos %@ SOL para o abrir. Envie pelo menos esse montante. Nada foi enviado.";
+"solana.transfer.remainder_below_minimum.title" = "Deixe mais SOL ou envie tudo";
+"solana.transfer.remainder_below_minimum.message" = "A Solana exige que uma carteira fique sem saldo ou com pelo menos %@ SOL. Envie tudo (max) ou deixe pelo menos esse montante. Nada foi enviado.";
+"solana.transfer.insufficient_sol.title" = "SOL insuficiente";
+"solana.transfer.insufficient_sol.message" = "Esta carteira não tem SOL suficiente para o montante e a taxa de rede e, se o destinatário receber este token pela primeira vez, para a conta que a Solana abre para ele. Adicione SOL ou reduza o montante. Nada foi enviado.";
+"solana.transfer.insufficient_token.title" = "Tokens insuficientes";
+"solana.transfer.insufficient_token.message" = "Esta carteira não tem tantos tokens deste tipo numa só conta. Reduza o montante e tente novamente. Nada foi enviado.";
+"solana.transfer.token_program_unsupported.title" = "Este token ainda não pode ser enviado";
+"solana.transfer.token_program_unsupported.message" = "Esta versão pode enviar SOL e tokens SPL padrão. Este token usa Token-2022, que ainda não é suportado. O token continua na sua carteira e pode continuar a recebê-lo.";
+"solana.transfer.copy_signature" = "Copiar ID da transação";
+"solana.transfer.unknown.title" = "O estado da transferência é desconhecido";
+"solana.transfer.unknown.message" = "A rede Solana pode ter aceite esta transferência. Não a envie novamente a partir de outra carteira ou aplicação. A Fearless guardou a transação assinada: tentar novamente envia essa mesma transação, por isso não pode pagar duas vezes. Uma transferência Solana conclui-se ou expira em cerca de dois minutos.\n%@";
+"solana.transfer.unknown.retry" = "Tentar enviar novamente";
+"solana.transfer.prior_unresolved.title" = "Uma transferência anterior ainda está em curso";
+"solana.transfer.prior_unresolved.message" = "A Fearless ainda está a verificar se a sua transferência Solana anterior foi enviada, por isso esta não foi enviada. Uma transferência Solana conclui-se ou expira em cerca de dois minutos. Tente novamente depois disso.\n%@";
+"solana.transfer.prior_sent.title" = "A sua transferência anterior foi enviada";
+"solana.transfer.prior_sent.message" = "A sua transferência Solana anterior chegou à rede, por isso esta não foi enviada. Verifique o saldo e a taxa antes de enviar novamente.\n%@";
+"solana.transfer.prior_not_sent.title" = "A sua transferência anterior não foi concluída";
+"solana.transfer.prior_not_sent.message" = "A sua transferência Solana anterior não foi confirmada pela rede, por isso nada saiu da sua carteira por causa dela. Esta transferência também não foi enviada. Reveja-a e envie novamente.\n%@";
+"solana.transfer.failed.title" = "A transferência falhou";
+"solana.transfer.failed.message" = "A rede Solana processou esta transferência, mas ela falhou, por isso o montante não saiu da sua carteira. A taxa de rede foi cobrada.\n%@";
+"solana.transfer.not_sent.title" = "Esta transferência não foi enviada";
+"solana.transfer.not_sent.no_connection" = "A Fearless não conseguiu contactar a rede Solana, por isso nada saiu da sua carteira. Verifique a ligação e tente novamente.";
+"solana.transfer.not_sent.rejected" = "A rede Solana não aceitou esta transferência, por isso nada saiu da sua carteira. Reveja o montante e a taxa e tente novamente.";
+"solana.transfer.not_sent.expired" = "Esta transferência expirou antes de a rede Solana a confirmar, por isso nada saiu da sua carteira. Pode enviá-la novamente.";
+"send.unavailable.solana_paused.title" = "O envio de Solana está pausado de momento";
+"send.unavailable.solana_paused.message" = "Estamos a verificar o envio de Solana nesta versão. O seu SOL, os tokens e os saldos não são afetados, e pode continuar a receber na Solana.";
+"send.unavailable.network.title" = "O envio não está disponível na rede %@";
+"send.unavailable.asset.message" = "Esta versão não consegue enviar este ativo nesta rede. O seu saldo não é afetado, e pode continuar a recebê-lo.";
+"send.unavailable.account.title" = "Esta carteira não tem conta na rede %@";
+"send.unavailable.account.message" = "Esta carteira não tem conta nesta rede, por isso não há nada para enviar a partir dela. Escolha outra rede ou carteira.";
+"send.unavailable.not_prepared.title" = "Não foi possível preparar esta transferência";
+"send.unavailable.not_prepared.message" = "A Fearless não conseguiu contactar a rede %@ para preparar esta transferência. Nada foi enviado. Verifique a ligação e tente novamente.";
+"wallet.transaction.history.solana.explorer.message" = "Veja o seu histórico completo de Solana no Solscan";
+
+/* Solana confirm: recipient token account deposit */
+"solana.transfer.account_creation.title" = "Abertura da conta do destinatário";
+"solana.transfer.account_creation.included" = "Incluído na taxa de rede";

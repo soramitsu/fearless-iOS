@@ -1431,3 +1431,50 @@ akan muncul di sini";
 "solana.transfer.recovery_unavailable.message" = "Jaringan asal transfer tersimpan ini tidak dapat diverifikasi. Fearless telah menyimpan catatan transfer. Pemeriksaan status dan pengiriman ulang tidak tersedia. Jangan kirim transfer pengganti sebelum hasil transfer awal dipastikan.\n%@";
 
 "solana.transfer.recovery_unreadable.message" = "Fearless tidak dapat membaca catatan transfer tersimpan untuk dompet dan jaringan Solana ini. Data asli tetap disimpan. Transfer baru, pemeriksaan status, dan percobaan ulang tidak tersedia karena hasil transfer sebelumnya belum diketahui. Jangan kirim transfer pengganti sampai hasil transfer asli dipastikan. Fungsi dompet lainnya tetap tersedia.";
+
+/* Solana send, recovery and history */
+"solana.transfer.recipient_invalid.title" = "Ini bukan alamat Solana";
+"solana.transfer.recipient_invalid.message" = "Periksa alamatnya lalu coba lagi. Tidak ada yang dikirim.";
+"solana.transfer.recipient_token_account.title" = "Ini akun token, bukan dompet";
+"solana.transfer.recipient_token_account.message" = "Ini tampaknya akun token, bukan alamat dompet. Dana yang dikirim ke sini bisa hilang. Mintalah alamat dompet Solana kepada penerima. Tidak ada yang dikirim.";
+"solana.transfer.recipient_program.title" = "Ini program, bukan dompet";
+"solana.transfer.recipient_program.message" = "Alamat ini milik sebuah program Solana. Dana yang dikirim ke sini akan terkunci. Mintalah alamat dompet Solana kepada penerima. Tidak ada yang dikirim.";
+"solana.transfer.below_new_account_minimum.title" = "Jumlah terlalu kecil untuk akun baru";
+"solana.transfer.below_new_account_minimum.message" = "Alamat ini belum memiliki SOL. Solana memerlukan minimal %@ SOL untuk membukanya. Kirim setidaknya sejumlah itu. Tidak ada yang dikirim.";
+"solana.transfer.remainder_below_minimum.title" = "Sisakan lebih banyak SOL atau kirim semuanya";
+"solana.transfer.remainder_below_minimum.message" = "Solana mengharuskan dompet tidak menyisakan apa pun atau menyisakan minimal %@ SOL. Kirim semuanya (Maksimal) atau sisakan setidaknya sejumlah itu. Tidak ada yang dikirim.";
+"solana.transfer.insufficient_sol.title" = "SOL tidak cukup";
+"solana.transfer.insufficient_sol.message" = "Dompet ini tidak memiliki cukup SOL untuk jumlah dan biaya jaringan, serta, jika penerima baru pertama kali memegang token ini, untuk akun yang dibuka Solana baginya. Tambahkan SOL atau kurangi jumlahnya. Tidak ada yang dikirim.";
+"solana.transfer.insufficient_token.title" = "Token tidak cukup";
+"solana.transfer.insufficient_token.message" = "Dompet ini tidak menyimpan token ini sebanyak itu dalam satu akun. Kurangi jumlahnya lalu coba lagi. Tidak ada yang dikirim.";
+"solana.transfer.token_program_unsupported.title" = "Token ini belum bisa dikirim";
+"solana.transfer.token_program_unsupported.message" = "Versi ini dapat mengirim SOL dan token SPL standar. Token ini menggunakan Token-2022, yang belum didukung. Token tetap ada di dompet Anda, dan Anda masih bisa menerimanya.";
+"solana.transfer.copy_signature" = "Salin ID transaksi";
+"solana.transfer.unknown.title" = "Status transfer tidak diketahui";
+"solana.transfer.unknown.message" = "Jaringan Solana mungkin telah menerima transfer ini. Jangan kirim ulang dari dompet atau aplikasi lain. Fearless menyimpan transaksi yang sudah ditandatangani: mencoba lagi akan mengirim transaksi yang sama, sehingga tidak bisa membayar dua kali. Transfer Solana selesai atau kedaluwarsa dalam sekitar dua menit.\n%@";
+"solana.transfer.unknown.retry" = "Coba kirim lagi";
+"solana.transfer.prior_unresolved.title" = "Transfer sebelumnya masih diproses";
+"solana.transfer.prior_unresolved.message" = "Fearless masih memeriksa apakah transfer Solana Anda sebelumnya telah terkirim, jadi transfer ini tidak dikirim. Transfer Solana selesai atau kedaluwarsa dalam sekitar dua menit. Coba lagi setelah itu.\n%@";
+"solana.transfer.prior_sent.title" = "Transfer Anda sebelumnya telah terkirim";
+"solana.transfer.prior_sent.message" = "Transfer Solana Anda sebelumnya telah sampai ke jaringan, jadi transfer ini tidak dikirim. Periksa saldo dan biaya sebelum mengirim lagi.\n%@";
+"solana.transfer.prior_not_sent.title" = "Transfer Anda sebelumnya tidak berhasil";
+"solana.transfer.prior_not_sent.message" = "Transfer Solana Anda sebelumnya tidak dikonfirmasi oleh jaringan, jadi tidak ada dana yang keluar dari dompet Anda untuk transfer itu. Transfer ini juga tidak dikirim. Tinjau lalu kirim lagi.\n%@";
+"solana.transfer.failed.title" = "Transfer gagal";
+"solana.transfer.failed.message" = "Jaringan Solana memproses transfer ini, tetapi gagal, sehingga jumlahnya tidak keluar dari dompet Anda. Biaya jaringan tetap dikenakan.\n%@";
+"solana.transfer.not_sent.title" = "Transfer ini tidak dikirim";
+"solana.transfer.not_sent.no_connection" = "Fearless tidak dapat menjangkau jaringan Solana, jadi tidak ada yang keluar dari dompet Anda. Periksa koneksi Anda lalu coba lagi.";
+"solana.transfer.not_sent.rejected" = "Jaringan Solana tidak menerima transfer ini, jadi tidak ada yang keluar dari dompet Anda. Tinjau jumlah dan biayanya, lalu coba lagi.";
+"solana.transfer.not_sent.expired" = "Transfer ini kedaluwarsa sebelum dikonfirmasi oleh jaringan Solana, jadi tidak ada yang keluar dari dompet Anda. Anda dapat mengirimnya lagi.";
+"send.unavailable.solana_paused.title" = "Pengiriman Solana sedang dijeda";
+"send.unavailable.solana_paused.message" = "Kami sedang memeriksa pengiriman Solana untuk versi ini. SOL, token, dan saldo Anda tidak terpengaruh, dan Anda tetap bisa menerima di Solana.";
+"send.unavailable.network.title" = "Pengiriman tidak tersedia di %@";
+"send.unavailable.asset.message" = "Versi ini tidak dapat mengirim aset ini di jaringan ini. Saldo Anda tidak terpengaruh, dan Anda tetap bisa menerimanya.";
+"send.unavailable.account.title" = "Tidak ada akun %@ di dompet ini";
+"send.unavailable.account.message" = "Dompet ini tidak memiliki akun di jaringan ini, jadi tidak ada yang bisa dikirim darinya. Pilih jaringan atau dompet lain.";
+"send.unavailable.not_prepared.title" = "Transfer ini tidak dapat disiapkan";
+"send.unavailable.not_prepared.message" = "Fearless tidak dapat menjangkau %@ untuk menyiapkan transfer ini. Tidak ada yang dikirim. Periksa koneksi Anda lalu coba lagi.";
+"wallet.transaction.history.solana.explorer.message" = "Lihat riwayat Solana lengkap Anda di Solscan";
+
+/* Solana confirm: recipient token account deposit */
+"solana.transfer.account_creation.title" = "Penyiapan akun penerima";
+"solana.transfer.account_creation.included" = "Termasuk dalam biaya jaringan";

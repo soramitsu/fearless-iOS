@@ -1010,17 +1010,7 @@ final class WalletSendConfirmPresenter {
     }
 
     private func tonRecoveryLocalizedString(key: String, fallback: String) -> String {
-        for language in selectedLocale.rLanguages ?? [] {
-            if let path = Bundle.main.path(forResource: language, ofType: "lproj"),
-               let bundle = Bundle(path: path) {
-                return bundle.localizedString(
-                    forKey: key,
-                    value: fallback,
-                    table: "Localizable"
-                )
-            }
-        }
-        return Bundle.main.localizedString(
+        Bundle.localizationBundle(for: selectedLocale).localizedString(
             forKey: key,
             value: fallback,
             table: "Localizable"
