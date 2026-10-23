@@ -257,6 +257,46 @@ final class SolanaRpcClientTests: XCTestCase {
         XCTAssertEqual(transport.urls, [Self.publicNode, Self.mainnetBeta])
     }
 
+    /// mainnet-beta is rate limiting and publicnode refuses getTokenAccountsByOwner: the
+    /// portfolio still shows SOL, and says the token accounts were not read rather than that
+    /// there are none. A send's read, which needs the token accounts, still fails.
+    func testPortfolioBalances_whenNoNodeServesTokenAccounts_thenSolStillLoads() async throws {
+        let transport = RoutedSolanaTransport { url, method, id in
+            if url == Self.mainnetBeta {
+                return .failure(UniversalWalletHTTPTransportError.rateLimited(statusCode: 429, retryAfter: nil))
+            }
+            if method == "getTokenAccountsByOwner" {
+                return .failure(UniversalWalletHTTPTransportError.httpStatusCode(
+                    403,
+                    Data(#"{"jsonrpc":"2.0","error":{"code":-32602,"message":"Request blocked"},"id":\#(id)}"#.utf8)
+                ))
+            }
+            return .success(#"{"context":{"slot":9},"value":2500000000}"#)
+        }
+        let client = try SolanaFailoverRpcClient(
+            endpoints: [Self.mainnetBeta, Self.publicNode],
+            transport: transport,
+            health: UniversalWalletEndpointHealth()
+        )
+        let sync = SolanaRpcBalanceSync(rpcClient: client)
+
+        let shown = try await (sync as SolanaBalanceSyncing).portfolioBalances(
+            wallet: Self.owner,
+            network: UniversalWalletRegistry.solanaMainnet
+        )
+
+        XCTAssertEqual(shown.nativeBalance.amount, "2500000000")
+        XCTAssertTrue(shown.tokenBalancesUnavailable)
+        XCTAssertEqual(shown.tokenBalances, [])
+        XCTAssertEqual(shown.balances, [shown.nativeBalance])
+        do {
+            _ = try await sync.balances(wallet: Self.owner, network: UniversalWalletRegistry.solanaMainnet)
+            XCTFail("A send must not mistake unread token accounts for none")
+        } catch {
+            XCTAssertNotNil(error as? SolanaRpcClientError)
+        }
+    }
+
     func testFailoverStillAsksEveryNodeWhenAllAreBackingOff() async throws {
         var failing = true
         let transport = RoutedSolanaTransport { _, _, _ in

@@ -252,10 +252,32 @@ final class SolanaRpcBalanceSync {
     }
 
     /// `rpcURL` names the node to start with; nil starts at the top of the client's list.
+    /// Every read must succeed: a send needs the token accounts it spends from.
     func balances(
         wallet: String,
         network: UniversalWalletRegistry.SolanaNetwork,
         rpcURL: String? = nil
+    ) async throws -> SolanaBalanceSyncResult {
+        try await read(wallet: wallet, network: network, rpcURL: rpcURL, tokensRequired: true)
+    }
+
+    /// The portfolio's read. SOL does not wait on the token accounts: some public nodes serve
+    /// `getBalance` but refuse `getTokenAccountsByOwner`. When the token accounts cannot be
+    /// read, the result carries SOL only and says so (`tokenBalancesUnavailable`); it never
+    /// reports "no tokens", so the caller keeps the token balances it last knew.
+    func portfolioBalances(
+        wallet: String,
+        network: UniversalWalletRegistry.SolanaNetwork,
+        rpcURL: String?
+    ) async throws -> SolanaBalanceSyncResult {
+        try await read(wallet: wallet, network: network, rpcURL: rpcURL, tokensRequired: false)
+    }
+
+    private func read(
+        wallet: String,
+        network: UniversalWalletRegistry.SolanaNetwork,
+        rpcURL: String?,
+        tokensRequired: Bool
     ) async throws -> SolanaBalanceSyncResult {
         let normalizedWallet = try SolanaRpcRoutes.normalizePublicKey(wallet)
         guard normalizedWallet == wallet else {
@@ -265,13 +287,23 @@ final class SolanaRpcBalanceSync {
         let rpcClient = try rpcClient.bound(toGenesisHash: network.genesisHash)
         let lamports = try await rpcClient.balance(address: wallet, commitment: .confirmed, rpcURL: rpcURL)
         var tokenAccounts: [SolanaParsedTokenAccount] = []
-        for program in Self.tokenPrograms {
-            tokenAccounts += try await rpcClient.tokenAccountsByOwner(
-                owner: wallet,
-                programId: program.programAddress,
-                commitment: .confirmed,
-                rpcURL: rpcURL
-            )
+        var tokenBalancesUnavailable = false
+        do {
+            for program in Self.tokenPrograms {
+                tokenAccounts += try await rpcClient.tokenAccountsByOwner(
+                    owner: wallet,
+                    programId: program.programAddress,
+                    commitment: .confirmed,
+                    rpcURL: rpcURL
+                )
+            }
+        } catch {
+            // A partial list would read as zero for the program that failed: all or nothing.
+            if tokensRequired || error is CancellationError {
+                throw error
+            }
+            tokenAccounts = []
+            tokenBalancesUnavailable = true
         }
 
         let syncedAtMillis = Int64(now().timeIntervalSince1970 * 1000)
@@ -325,7 +357,8 @@ final class SolanaRpcBalanceSync {
             syncedAtMillis: syncedAtMillis,
             nativeBalance: native,
             tokenBalances: tokens,
-            balances: [native] + tokens
+            balances: [native] + tokens,
+            tokenBalancesUnavailable: tokenBalancesUnavailable
         )
     }
 
@@ -360,6 +393,9 @@ struct SolanaBalanceSyncResult: Equatable {
     let nativeBalance: UniversalWalletIndexedAssetBalance
     let tokenBalances: [UniversalWalletIndexedAssetBalance]
     let balances: [UniversalWalletIndexedAssetBalance]
+    /// The token accounts could not be read: `tokenBalances` is empty because nothing is
+    /// known, not because the wallet holds no tokens.
+    var tokenBalancesUnavailable = false
 }
 
 enum SolanaBalanceSyncError: Error, Equatable {

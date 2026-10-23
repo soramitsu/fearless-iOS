@@ -717,6 +717,9 @@ final class ScriptedSolanaRpc: SolanaRpcClientProtocol {
     /// Token accounts by program id, as `getTokenAccountsByOwner` reports them.
     var tokenAccounts: [String: [SolanaParsedTokenAccount]] = [:]
     var readError: Error?
+    /// Fails only `getTokenAccountsByOwner`, for every program or for the one named.
+    var tokenReadError: Error?
+    var tokenReadErrorProgramId: String?
 
     private(set) var methods: [String] = []
     private(set) var sentTransactions: [String] = []
@@ -803,6 +806,9 @@ final class ScriptedSolanaRpc: SolanaRpcClientProtocol {
         methods.append("getTokenAccountsByOwner(\(programId.prefix(5)))")
         if let readError {
             throw readError
+        }
+        if let tokenReadError, tokenReadErrorProgramId == nil || tokenReadErrorProgramId == programId {
+            throw tokenReadError
         }
         return tokenAccounts[programId] ?? []
     }

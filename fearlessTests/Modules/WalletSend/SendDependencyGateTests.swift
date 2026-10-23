@@ -1020,6 +1020,46 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         XCTAssertEqual(requests["b-secondary"]?.filter { $0 == "getTokenAccountsByOwner" }.count, 2)
     }
 
+    /// Every node refuses getTokenAccountsByOwner, as publicnode does: the portfolio still shows
+    /// the validator's SOL balance and says the token accounts were not read; a send's strict
+    /// read fails instead of seeing no tokens. Once a node answers, the token is back.
+    func testEveryNodeBlocksTokenLookups_thenThePortfolioStillShowsSolAndKeepsTokensUnread() async throws {
+        let validator = try LocalSolanaValidator(rpcURL: localEndpoint("FEARLESS_E2E_SOLANA_RPC_URL"))
+        let proxy = try LocalSolanaProxy(baseURL: localEndpoint("FEARLESS_E2E_SOLANA_PROXY_URL"))
+        let context = try await makeContext(
+            mnemonic: Self.splHolderMnemonic,
+            nodes: proxy.nodes,
+            funding: 10_000_000,
+            validator: validator
+        )
+        let source = try localValue("FEARLESS_E2E_SOLANA_SPL_SOURCE")
+        for service in ["a-primary", "b-secondary"] {
+            try await proxy.fault(service: service, method: "getTokenAccountsByOwner", mode: "rpc_blocked", count: 100)
+        }
+        let network = try validator.capturedNetwork()
+        let sync = SolanaRpcBalanceSync(rpcClient: context.client)
+
+        let shown = try await sync.portfolioBalances(wallet: context.address, network: network, rpcURL: nil)
+        let onChain = try await validator.balance(of: context.address)
+
+        XCTAssertEqual(shown.nativeBalance.amount, String(onChain))
+        XCTAssertTrue(shown.tokenBalancesUnavailable)
+        XCTAssertTrue(shown.tokenBalances.isEmpty)
+        do {
+            _ = try await sync.balances(wallet: context.address, network: network)
+            XCTFail("A send must not mistake unread token accounts for none")
+        } catch {}
+
+        try await proxy.reset()
+        let recovered = try await SolanaRpcBalanceSync(rpcClient: context.client).portfolioBalances(
+            wallet: context.address,
+            network: network,
+            rpcURL: nil
+        )
+        XCTAssertFalse(recovered.tokenBalancesUnavailable)
+        XCTAssertTrue(recovered.tokenBalances.contains { $0.tokenAccountId == source })
+    }
+
     /// The first node rate limits everything: one request finds out, then reads and the
     /// broadcast go to the second node while the first backs off.
     func testRateLimitingFirstNode_thenReadsAndTheBroadcastUseTheSecond() async throws {

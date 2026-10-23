@@ -410,6 +410,56 @@ final class SolanaRpcBalanceSyncTests: XCTestCase {
         }
     }
 
+    func testPortfolioRead_whenOneTokenProgramCannotBeRead_thenSolLoadsAndNoPartialTokenListIsReported() async throws {
+        let rpc = ScriptedSolanaRpc()
+        rpc.accounts[Self.wallet] = SolanaAccountInfo(owner: "11111111111111111111111111111111", lamports: 2_500_000_000, executable: false)
+        rpc.tokenAccounts = [
+            SolanaTransferTransactionBuilder.splTokenProgramAddress: [
+                Self.tokenAccount(address: Self.splAccount, mint: Self.usdcMint, amount: "12500000", decimals: 6, program: .splToken)
+            ]
+        ]
+        rpc.tokenReadError = SolanaRpcClientError.httpStatusCode(403)
+        rpc.tokenReadErrorProgramId = SolanaTransferTransactionBuilder.token2022ProgramAddress
+
+        let result = try await SolanaRpcBalanceSync(rpcClient: rpc).portfolioBalances(
+            wallet: Self.wallet,
+            network: UniversalWalletRegistry.solanaMainnet,
+            rpcURL: nil
+        )
+
+        XCTAssertEqual(result.nativeBalance.amount, "2500000000")
+        XCTAssertTrue(result.tokenBalancesUnavailable)
+        // The SPL list alone would read as "no Token-2022 tokens": nothing partial is reported.
+        XCTAssertTrue(result.tokenBalances.isEmpty)
+        XCTAssertEqual(result.balances.map(\.assetId), ["SOL"])
+
+        // When every read succeeds the result is complete.
+        rpc.tokenReadError = nil
+        let complete = try await SolanaRpcBalanceSync(rpcClient: rpc).portfolioBalances(
+            wallet: Self.wallet,
+            network: UniversalWalletRegistry.solanaMainnet,
+            rpcURL: nil
+        )
+        XCTAssertFalse(complete.tokenBalancesUnavailable)
+        XCTAssertEqual(complete.tokenBalances.map(\.tokenAccountId), [Self.splAccount])
+    }
+
+    func testPortfolioRead_whenSolCannotBeRead_thenItFailsSoTheLastKnownBalanceIsKept() async {
+        let rpc = ScriptedSolanaRpc()
+        rpc.readError = SolanaRpcClientError.httpStatusCode(429)
+
+        do {
+            _ = try await SolanaRpcBalanceSync(rpcClient: rpc).portfolioBalances(
+                wallet: Self.wallet,
+                network: UniversalWalletRegistry.solanaMainnet,
+                rpcURL: nil
+            )
+            XCTFail("A failed SOL read must not become a zero balance")
+        } catch {
+            XCTAssertEqual(error as? SolanaRpcClientError, .httpStatusCode(429))
+        }
+    }
+
     func testRejectsAWalletThatIsNotACanonicalAddress() async {
         let rpc = ScriptedSolanaRpc()
 

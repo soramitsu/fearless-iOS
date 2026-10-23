@@ -619,6 +619,55 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         XCTAssertEqual(tokenInfo.data.free, BigUInt(42_000_000))
     }
 
+    /// publicnode refuses getTokenAccountsByOwner: SOL still refreshes, and the token balance
+    /// the wallet last knew stays (never zero) until the token accounts can be read again.
+    func testFetchAccountInfos_whenSolanaTokenAccountsCannotBeRead_thenSolRefreshesAndTokensKeepTheirLastKnownBalance() async throws {
+        let chain = makeSolanaChain()
+        let wallet = try walletWithSolanaAccount(chainId: chain.chainId)
+        let solId = Self.solAsset.chainAssetId(chainId: chain.chainId)
+        let usdcId = Self.usdcAsset.chainAssetId(chainId: chain.chainId)
+
+        _ = try await makeAccountInfoRemoteService(
+            solanaBalanceSync: SolanaBalanceSyncStub(result: solanaBalanceResult())
+        ).fetchAccountInfos(for: chain, wallet: wallet)
+
+        var tokensUnread = solanaBalanceResult(nativeAmount: "2000000000")
+        tokensUnread = SolanaBalanceSyncResult(
+            wallet: tokensUnread.wallet,
+            networkId: tokensUnread.networkId,
+            chainId: tokensUnread.chainId,
+            syncedAtMillis: tokensUnread.syncedAtMillis,
+            nativeBalance: tokensUnread.nativeBalance,
+            tokenBalances: [],
+            balances: [tokensUnread.nativeBalance],
+            tokenBalancesUnavailable: true
+        )
+        let result = try await makeAccountInfoRemoteService(
+            solanaBalanceSync: SolanaBalanceSyncStub(result: tokensUnread)
+        ).fetchAccountInfos(for: chain, wallet: wallet)
+
+        XCTAssertEqual(try XCTUnwrap(result[solId] ?? nil).data.free, BigUInt(2_000_000_000), "SOL is fresh")
+        XCTAssertEqual(try XCTUnwrap(result[usdcId] ?? nil).data.free, BigUInt(42_000_000), "The token is never zeroed")
+        XCTAssertEqual(RemoteLastKnownBalanceStore.load(chain: chain, walletId: wallet.metaId)[usdcId]??.data.free, BigUInt(42_000_000))
+        XCTAssertEqual(RemoteLastKnownBalanceStore.load(chain: chain, walletId: wallet.metaId)[solId]??.data.free, BigUInt(2_000_000_000))
+        XCTAssertEqual(NetworkScanStateStore.state(for: chain, walletId: wallet.metaId).coverage, .limited)
+
+        // A wallet whose token balance was never read reports it as unknown, not as zero.
+        let freshWallet = try walletWithSolanaAccount(chainId: chain.chainId)
+        let fresh = try await makeAccountInfoRemoteService(
+            solanaBalanceSync: SolanaBalanceSyncStub(result: tokensUnread)
+        ).fetchAccountInfos(for: chain, wallet: freshWallet)
+        XCTAssertEqual(try XCTUnwrap(fresh[solId] ?? nil).data.free, BigUInt(2_000_000_000))
+        XCTAssertNil(fresh[usdcId] ?? nil)
+
+        // Once the token accounts are read again, the scan is complete and the token updates.
+        let recovered = try await makeAccountInfoRemoteService(
+            solanaBalanceSync: SolanaBalanceSyncStub(result: solanaBalanceResult(tokenAmount: "7000000"))
+        ).fetchAccountInfos(for: chain, wallet: wallet)
+        XCTAssertEqual(try XCTUnwrap(recovered[usdcId] ?? nil).data.free, BigUInt(7_000_000))
+        XCTAssertEqual(NetworkScanStateStore.state(for: chain, walletId: wallet.metaId).coverage, .complete)
+    }
+
     func testFetchAccountInfoReturnsSingleSolanaTokenBalance() async throws {
         let chain = makeSolanaChain()
         let tokenChainAsset = ChainAsset(chain: chain, asset: Self.usdcAsset)

@@ -108,6 +108,22 @@ protocol SolanaBalanceSyncing {
         baseURL: String?,
         includeTokenMetadata: Bool
     ) async throws -> SolanaBalanceSyncResult
+
+    /// The portfolio's read: SOL even when the token accounts cannot be read, in which case
+    /// the result says so (`tokenBalancesUnavailable`) instead of reporting no tokens.
+    func portfolioBalances(
+        wallet: String,
+        network: UniversalWalletRegistry.SolanaNetwork
+    ) async throws -> SolanaBalanceSyncResult
+}
+
+extension SolanaBalanceSyncing {
+    func portfolioBalances(
+        wallet: String,
+        network: UniversalWalletRegistry.SolanaNetwork
+    ) async throws -> SolanaBalanceSyncResult {
+        try await balances(wallet: wallet, network: network, baseURL: nil, includeTokenMetadata: true)
+    }
 }
 
 extension SolanaBalanceSync: SolanaBalanceSyncing {}
@@ -122,6 +138,13 @@ extension SolanaRpcBalanceSync: SolanaBalanceSyncing {
         includeTokenMetadata _: Bool
     ) async throws -> SolanaBalanceSyncResult {
         try await balances(wallet: wallet, network: network)
+    }
+
+    func portfolioBalances(
+        wallet: String,
+        network: UniversalWalletRegistry.SolanaNetwork
+    ) async throws -> SolanaBalanceSyncResult {
+        try await portfolioBalances(wallet: wallet, network: network, rpcURL: nil)
     }
 }
 
@@ -824,12 +847,37 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
 
         do {
             // Balances come from Solana JSON-RPC; the SORA indexer serves testnet only.
-            let result = try await solanaBalanceSync.balances(
+            let result = try await solanaBalanceSync.portfolioBalances(
                 wallet: address,
-                network: network,
-                baseURL: nil,
-                includeTokenMetadata: true
+                network: network
             )
+            if result.tokenBalancesUnavailable {
+                // SOL is fresh; the token accounts were not read. The token balances shown
+                // last stay as they were (never zero), and the scan is not a complete one.
+                NetworkScanStateStore.markSuccess(
+                    for: chain,
+                    coverage: .limited,
+                    walletId: wallet.metaId
+                )
+                let lastKnown = RemoteLastKnownBalanceStore.load(chain: chain, walletId: wallet.metaId)
+                chain.chainAssets.forEach { chainAsset in
+                    if isSupportedNativeSolanaAsset(chainAsset.asset, network: network) {
+                        accountInfos[chainAsset.chainAssetId] = solanaAccountInfo(
+                            for: chainAsset,
+                            network: network,
+                            balanceResult: result
+                        )
+                    } else {
+                        accountInfos[chainAsset.chainAssetId] = lastKnown[chainAsset.chainAssetId] ?? nil
+                    }
+                }
+                RemoteLastKnownBalanceStore.save(
+                    accountInfos,
+                    chain: chain,
+                    walletId: wallet.metaId
+                )
+                return accountInfos
+            }
             NetworkScanStateStore.markSuccess(
                 for: chain,
                 coverage: .complete,
