@@ -865,6 +865,12 @@ struct SolanaBroadcastOptions: Equatable {
         self.preflightCommitment = preflightCommitment
         self.skipPreflight = skipPreflight
     }
+
+    /// The same options without the node's simulation, for bytes an earlier node may already
+    /// have relayed: a simulation would only see that copy ("already processed") and refuse.
+    var skippingPreflight: SolanaBroadcastOptions {
+        SolanaBroadcastOptions(maxRetries: maxRetries, preflightCommitment: preflightCommitment, skipPreflight: true)
+    }
 }
 
 struct SolanaSimulationOptions: Equatable {
@@ -1016,14 +1022,16 @@ extension SolanaRpcClientProtocol {
 /// How one node answered a broadcast. Only `ambiguous` can mean the transaction is with the
 /// cluster without the wallet knowing.
 enum SolanaBroadcastAttemptOutcome: Equatable {
-    /// The request never reached a node that could forward it (no connection, DNS, TLS) or
-    /// the node turned the app away before reading it (HTTP 401/403/429).
+    /// The request never reached a node that could forward it (no connection, DNS, TLS), the
+    /// node turned the app away before reading it (HTTP 401/403/429), or it could not take a
+    /// transaction at all (`cannotTakeTransactionCodes`). The next node is asked.
     case notSent
-    /// The node read the transaction and refused it (preflight simulation, signature check,
-    /// expired blockhash).
+    /// The node judged the transaction before relaying it (`judgedTransactionCodes`): a
+    /// failed simulation, a bad signature, bytes it could not decode. Every node would judge
+    /// the same bytes the same way.
     case refused(SolanaJsonRpcErrorPayload?)
-    /// A timeout, a dropped connection, a 5xx or an unreadable reply: the node may have
-    /// forwarded it.
+    /// A timeout, a dropped connection, a 5xx, an unreadable reply or any other JSON-RPC error:
+    /// the node may have forwarded it.
     case ambiguous
 
     init(error: Error) {
@@ -1031,7 +1039,15 @@ enum SolanaBroadcastAttemptOutcome: Equatable {
         case let SolanaRpcClientError.httpStatusCode(status):
             self = [401, 403, 404, 405, 413, 429].contains(status) ? .notSent : .ambiguous
         case let SolanaRpcClientError.rpcError(payload):
-            self = Self.isDefinitiveRefusal(payload) ? .refused(payload) : .ambiguous
+            if Self.judgedTransactionCodes.contains(payload.code) {
+                self = .refused(payload)
+            } else if Self.cannotTakeTransactionCodes.contains(payload.code) {
+                self = .notSent
+            } else {
+                // -32603 internal error, the -32000...-32099 server range, gateway quota and
+                // auth codes, anything unexpected: the post may already have been relayed.
+                self = .ambiguous
+            }
         case SolanaRpcClientError.unboundCluster,
              SolanaRpcClientError.invalidGenesisHash,
              SolanaRpcClientError.clusterMismatch,
@@ -1046,12 +1062,14 @@ enum SolanaBroadcastAttemptOutcome: Equatable {
         }
     }
 
-    /// Preflight simulation failed (-32002), the signature check failed (-32003), the request
-    /// was malformed (-32602, -32600) or the node was too far behind to accept it (-32005): the
-    /// node did not forward the transaction.
-    private static func isDefinitiveRefusal(_ payload: SolanaJsonRpcErrorPayload) -> Bool {
-        [-32002, -32003, -32005, -32600, -32602].contains(payload.code)
-    }
+    /// The node judged the transaction and did not forward it: preflight simulation failed
+    /// (-32002), the signature check failed (-32003), the request or its bytes were invalid
+    /// (-32600, -32602) or could not be decoded (-32700).
+    static let judgedTransactionCodes: Set<Int> = [-32002, -32003, -32600, -32602, -32700]
+
+    /// The node could not take a transaction and forwarded nothing: no such method (-32601),
+    /// or it is behind or missing the state it needs (-32004, -32005, -32014, -32016).
+    static let cannotTakeTransactionCodes: Set<Int> = [-32601, -32004, -32005, -32014, -32016]
 
     private static let neverConnected: Set<URLError.Code> = [
         .notConnectedToInternet,
@@ -1187,28 +1205,42 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
     /// Offers the same signed transaction to each node until one accepts it. The bytes, and so
     /// the signature, are identical every time: a second node can only accept or refuse the
     /// same payment, never make a second one.
+    ///
+    /// A node that judged the transaction (a refusal) ends the broadcast while no node may
+    /// have relayed it: every node would judge the same bytes the same way. After a node that
+    /// may have relayed it, the rest get the same bytes without a simulation, which would only
+    /// see that copy.
     func sendRawTransaction(
         _ transactionBase64: String,
         options: SolanaBroadcastOptions,
         rpcURL: String?
     ) async throws -> String {
         var attempts: [SolanaBroadcastAttemptOutcome] = []
+        var attemptOptions = options
 
         for endpoint in healthOrdered(candidates(rpcURL)) {
             do {
-                let signature = try await client.sendRawTransaction(transactionBase64, options: options, rpcURL: endpoint)
+                let signature = try await client.sendRawTransaction(transactionBase64, options: attemptOptions, rpcURL: endpoint)
                 health.markSuccess(endpoint)
                 return signature
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
                 let outcome = SolanaBroadcastAttemptOutcome(error: error)
-                // A node that turned the app away is backed off; one that read the transaction
-                // and refused it (a failed simulation, an expired blockhash) did its job.
+                // A node that turned the app away or could not take it is backed off; one that
+                // read the transaction and refused it (a failed simulation) did its job.
                 if outcome == .notSent, Self.isServiceProblem(error) {
                     health.markFailure(endpoint)
                 }
                 attempts.append(outcome)
+                switch outcome {
+                case .refused where !attempts.contains(.ambiguous):
+                    throw SolanaBroadcastFailure(attempts: attempts)
+                case .ambiguous:
+                    attemptOptions = options.skippingPreflight
+                case .notSent, .refused:
+                    break
+                }
             }
         }
 

@@ -401,6 +401,55 @@ final class SolanaRecipientSafetyTests: XCTestCase {
         }
     }
 
+    /// A first submission that every node answered with a code that may follow a relay
+    /// (internal error, the server range, a gateway quota) is not "not sent": its outcome is
+    /// unknown and its record stays, so no second payment is signed until the chain answers.
+    func testFirstSubmission_whenEveryNodeMayHaveRelayedIt_thenTheOutcomeIsUnknownAndTheRecordStays() async throws {
+        let signed = try Self.signedTransfer()
+        let transport = BroadcastCodeTransport(
+            codes: [Self.providerNode: -32603, Self.mainnetBetaNode: -32000, Self.publicNode: -32429],
+            signature: signed.signatureBase58
+        )
+        let store = Self.isolatedStore()
+
+        let outcome = try await makeBroadcaster(transport: transport, store: store).broadcast(
+            signed,
+            lastValidBlockHeight: 1000,
+            scope: Self.scope,
+            options: SolanaBroadcastOptions(),
+            rpcURL: nil
+        )
+
+        XCTAssertEqual(outcome, .unknown(signature: signed.signatureBase58))
+        XCTAssertEqual(store.pending(for: Self.scope)?.signature, signed.signatureBase58, "The record stays")
+        XCTAssertEqual(transport.sent.map(\.url), [Self.providerNode, Self.mainnetBetaNode, Self.publicNode])
+        XCTAssertEqual(Set(transport.sent.map(\.transaction)), [signed.signedTransactionBase64], "The same bytes every time")
+        XCTAssertEqual(transport.sent.map(\.skipPreflight), [false, true, true])
+    }
+
+    /// A node that judged the first submission before relaying it (a failed simulation, a bad
+    /// signature, invalid bytes) has answered for every node: the payment is reported not
+    /// sent, its record goes, and no other node is asked.
+    func testFirstSubmission_whenTheFirstNodeJudgesIt_thenRejectedAndNoOtherNodeIsAsked() async throws {
+        for code in [-32002, -32003, -32602] {
+            let signed = try Self.signedTransfer()
+            let transport = BroadcastCodeTransport(codes: [Self.providerNode: code], signature: signed.signatureBase58)
+            let store = Self.isolatedStore()
+
+            let outcome = try await makeBroadcaster(transport: transport, store: store).broadcast(
+                signed,
+                lastValidBlockHeight: 1000,
+                scope: Self.scope,
+                options: SolanaBroadcastOptions(),
+                rpcURL: nil
+            )
+
+            XCTAssertEqual(outcome, .notSent(.rejectedByNetwork), "\(code)")
+            XCTAssertNil(store.pending(for: Self.scope), "\(code)")
+            XCTAssertEqual(transport.sent.map(\.url), [Self.providerNode], "\(code)")
+        }
+    }
+
     func testRecordThatCannotBeWritten_thenNothingIsBroadcast() async throws {
         let rpc = ScriptedSolanaRpc()
 
@@ -557,6 +606,20 @@ final class SolanaRecipientSafetyTests: XCTestCase {
     private func makeBroadcaster(rpc: ScriptedSolanaRpc, store: SolanaPendingBroadcastStoring) -> SolanaTransactionBroadcaster {
         SolanaTransactionBroadcaster(rpcClient: rpc, expectedPayer: Self.referenceWallet, store: store, policy: Self.fastPolicy, sleep: { _ in })
     }
+
+    /// The app's own failover client over three nodes whose answers `transport` scripts.
+    private func makeBroadcaster(transport: BroadcastCodeTransport, store: SolanaPendingBroadcastStoring) throws -> SolanaTransactionBroadcaster {
+        let rpc = try SolanaFailoverRpcClient(
+            endpoints: [Self.providerNode, Self.mainnetBetaNode, Self.publicNode],
+            transport: transport,
+            health: UniversalWalletEndpointHealth()
+        )
+        return SolanaTransactionBroadcaster(rpcClient: rpc, expectedPayer: Self.referenceWallet, store: store, policy: Self.fastPolicy, sleep: { _ in })
+    }
+
+    private static let providerNode = "https://solana-mainnet.example-provider.com/v2/fixture"
+    private static let mainnetBetaNode = "https://api.mainnet-beta.solana.com"
+    private static let publicNode = "https://solana-rpc.publicnode.com"
 
     private func assertRefusal(
         _ expected: SolanaTransferRefusal,
@@ -899,6 +962,58 @@ struct StaticSolanaMnemonicProvider: UniversalWalletMnemonicProviding {
 
     func mnemonic(for _: MetaAccountModel, chain _: ChainModel) throws -> String? {
         mnemonic
+    }
+}
+
+/// Answers `sendTransaction` per node with a JSON-RPC error code, or accepts it with
+/// `signature`; every other method fails, so nothing resolves the signature afterwards.
+private final class BroadcastCodeTransport: UniversalWalletHTTPTransport {
+    struct Sent: Equatable {
+        let url: String
+        let transaction: String
+        let skipPreflight: Bool
+    }
+
+    private let codes: [String: Int]
+    private let signature: String
+    private let lock = NSLock()
+    private var recorded: [Sent] = []
+
+    init(codes: [String: Int], signature: String) {
+        self.codes = codes
+        self.signature = signature
+    }
+
+    var sent: [Sent] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+
+    func perform(_ request: URLRequest) async throws -> Data {
+        let url = request.url?.absoluteString ?? ""
+        let body = try (request.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] }) ?? [:]
+        let id = (body["id"] as? NSNumber)?.int64Value ?? 0
+        switch body["method"] as? String {
+        case "getGenesisHash":
+            return Data(#"{"jsonrpc":"2.0","id":\#(id),"result":"\#(UniversalWalletRegistry.solanaMainnet.genesisHash)"}"#.utf8)
+        case "sendTransaction":
+            let params = body["params"] as? [Any] ?? []
+            let options = params.last as? [String: Any] ?? [:]
+            lock.lock()
+            recorded.append(Sent(
+                url: url,
+                transaction: params.first as? String ?? "",
+                skipPreflight: options["skipPreflight"] as? Bool ?? false
+            ))
+            lock.unlock()
+            if let code = codes[url] {
+                return Data(#"{"jsonrpc":"2.0","id":\#(id),"error":{"code":\#(code),"message":"fixture"}}"#.utf8)
+            }
+            return Data(#"{"jsonrpc":"2.0","id":\#(id),"result":"\#(signature)"}"#.utf8)
+        default:
+            throw URLError(.cannotConnectToHost)
+        }
     }
 }
 

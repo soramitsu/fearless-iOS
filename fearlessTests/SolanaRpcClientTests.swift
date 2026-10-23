@@ -433,6 +433,150 @@ final class SolanaRpcClientTests: XCTestCase {
         XCTAssertFalse(SolanaBroadcastFailure(attempts: [.notSent, .refused(nil)]).mayHaveReachedCluster)
     }
 
+    /// Only a short list of JSON-RPC codes says what a node did with the transaction before
+    /// relaying anything. Every other code may follow a relay.
+    func testBroadcastAttemptOutcomes_forEveryJSONRPCCode() {
+        func outcome(_ code: Int) -> SolanaBroadcastAttemptOutcome {
+            SolanaBroadcastAttemptOutcome(error: SolanaRpcClientError.rpcError(
+                SolanaJsonRpcErrorPayload(code: code, message: "fixture", dataJSON: nil)
+            ))
+        }
+        for code in [-32002, -32003, -32600, -32602, -32700] {
+            XCTAssertEqual(outcome(code), .refused(SolanaJsonRpcErrorPayload(code: code, message: "fixture", dataJSON: nil)), "\(code)")
+        }
+        for code in [-32601, -32004, -32005, -32014, -32016] {
+            XCTAssertEqual(outcome(code), .notSent, "\(code) cannot take it: the next node is asked")
+        }
+        for code in [-32603, -32000, -32001, -32007, -32099, -32403, -32429, -32604, -1, 0, 1, 429, 32002] {
+            XCTAssertEqual(outcome(code), .ambiguous, "\(code) may follow a relay")
+        }
+    }
+
+    /// A node that answers with a code that may follow a relay may have forwarded the payment.
+    /// The next node gets the same bytes, without a simulation that would only see that copy.
+    func testBroadcast_whenANodeMayHaveRelayedIt_thenTheNextGetsTheSameBytesWithoutASimulation() async throws {
+        for code in [-32603, -32000, -32001, -32429] {
+            let transport = RoutedSolanaTransport { url, _, _ in
+                url == Self.provider
+                    ? .success("null", error: #"{"code":\#(code),"message":"fixture"}"#)
+                    : .success(#""\#(Self.signature)""#)
+            }
+            let client = try SolanaFailoverRpcClient(
+                endpoints: [Self.provider, Self.mainnetBeta, Self.publicNode],
+                transport: transport,
+                health: UniversalWalletEndpointHealth()
+            )
+
+            let signature = try await client.sendRawTransaction(Self.transaction, options: SolanaBroadcastOptions(), rpcURL: nil)
+
+            XCTAssertEqual(signature, Self.signature, "\(code)")
+            XCTAssertEqual(transport.urls, [Self.provider, Self.mainnetBeta], "\(code)")
+            XCTAssertEqual(Self.sentTransactions(transport), [Self.transaction, Self.transaction], "\(code)")
+            XCTAssertEqual(Self.skippedPreflight(transport), [false, true], "\(code)")
+        }
+    }
+
+    /// When no node accepts bytes that one of them may have relayed, the failure says so and
+    /// claims no refusal: only the chain can tell whether the payment went out.
+    func testBroadcast_whenEveryNodeMayHaveRelayedIt_thenTheFailureSaysSoAndNoNodeRefused() async throws {
+        let codes = [Self.provider: -32603, Self.mainnetBeta: -32000, Self.publicNode: -32429]
+        let transport = RoutedSolanaTransport { url, _, _ in
+            .success("null", error: #"{"code":\#(codes[url] ?? -32001),"message":"fixture"}"#)
+        }
+        let client = try SolanaFailoverRpcClient(
+            endpoints: [Self.provider, Self.mainnetBeta, Self.publicNode],
+            transport: transport,
+            health: UniversalWalletEndpointHealth()
+        )
+
+        do {
+            _ = try await client.sendRawTransaction(Self.transaction, options: SolanaBroadcastOptions(), rpcURL: nil)
+            XCTFail("Expected no node to accept it")
+        } catch let failure as SolanaBroadcastFailure {
+            XCTAssertEqual(failure.attempts, [.ambiguous, .ambiguous, .ambiguous])
+            XCTAssertTrue(failure.mayHaveReachedCluster)
+            XCTAssertFalse(failure.someNodeRefused)
+        }
+        XCTAssertEqual(transport.urls, [Self.provider, Self.mainnetBeta, Self.publicNode])
+        XCTAssertEqual(Self.sentTransactions(transport), Array(repeating: Self.transaction, count: 3))
+        XCTAssertEqual(Self.skippedPreflight(transport), [false, true, true])
+    }
+
+    /// A node that judged the transaction before relaying it (a failed simulation, a bad
+    /// signature, bytes it could not decode) has answered for every node: none is asked again.
+    func testBroadcast_whenTheFirstNodeJudgesTheTransaction_thenNoOtherNodeIsAsked() async throws {
+        for code in [-32002, -32003, -32600, -32602, -32700] {
+            let transport = RoutedSolanaTransport { url, _, _ in
+                url == Self.provider
+                    ? .success("null", error: #"{"code":\#(code),"message":"fixture"}"#)
+                    : .success(#""\#(Self.signature)""#)
+            }
+            let client = try SolanaFailoverRpcClient(
+                endpoints: [Self.provider, Self.mainnetBeta, Self.publicNode],
+                transport: transport,
+                health: UniversalWalletEndpointHealth()
+            )
+
+            do {
+                _ = try await client.sendRawTransaction(Self.transaction, options: SolanaBroadcastOptions(), rpcURL: nil)
+                XCTFail("Expected the refusal to stand: \(code)")
+            } catch let failure as SolanaBroadcastFailure {
+                XCTAssertEqual(failure.attempts, [.refused(SolanaJsonRpcErrorPayload(code: code, message: "fixture", dataJSON: nil))])
+                XCTAssertFalse(failure.mayHaveReachedCluster, "\(code)")
+                XCTAssertTrue(failure.someNodeRefused, "\(code)")
+            }
+            XCTAssertEqual(transport.urls, [Self.provider], "\(code)")
+        }
+    }
+
+    /// A node that cannot take a transaction (no such method, behind) relayed nothing: the next
+    /// node is asked, with its simulation, and if none can, nothing went out.
+    func testBroadcast_whenANodeCannotTakeIt_thenTheNextIsAskedAndNothingWentOut() async throws {
+        for code in [-32601, -32004, -32005, -32014, -32016] {
+            let transport = RoutedSolanaTransport { url, _, _ in
+                url == Self.publicNode
+                    ? .success(#""\#(Self.signature)""#)
+                    : .success("null", error: #"{"code":\#(code),"message":"fixture"}"#)
+            }
+            let client = try SolanaFailoverRpcClient(
+                endpoints: [Self.provider, Self.mainnetBeta, Self.publicNode],
+                transport: transport,
+                health: UniversalWalletEndpointHealth()
+            )
+
+            let signature = try await client.sendRawTransaction(Self.transaction, options: SolanaBroadcastOptions(), rpcURL: nil)
+
+            XCTAssertEqual(signature, Self.signature, "\(code)")
+            XCTAssertEqual(transport.urls, [Self.provider, Self.mainnetBeta, Self.publicNode], "\(code)")
+            XCTAssertEqual(Self.skippedPreflight(transport), [false, false, false], "\(code)")
+        }
+
+        let transport = RoutedSolanaTransport { _, _, _ in .success("null", error: #"{"code":-32005,"message":"Node is behind"}"#) }
+        let client = try SolanaFailoverRpcClient(
+            endpoints: [Self.provider, Self.mainnetBeta],
+            transport: transport,
+            health: UniversalWalletEndpointHealth()
+        )
+        do {
+            _ = try await client.sendRawTransaction(Self.transaction, options: SolanaBroadcastOptions(), rpcURL: nil)
+            XCTFail("Expected no node to take it")
+        } catch let failure as SolanaBroadcastFailure {
+            XCTAssertEqual(failure.attempts, [.notSent, .notSent])
+            XCTAssertFalse(failure.mayHaveReachedCluster)
+            XCTAssertFalse(failure.someNodeRefused)
+        }
+    }
+
+    private static func sentTransactions(_ transport: RoutedSolanaTransport) -> [String] {
+        transport.bodies.filter { $0["method"] as? String == "sendTransaction" }.compactMap { ($0["params"] as? [Any])?.first as? String }
+    }
+
+    private static func skippedPreflight(_ transport: RoutedSolanaTransport) -> [Bool] {
+        transport.bodies.filter { $0["method"] as? String == "sendTransaction" }.map {
+            (($0["params"] as? [Any])?.last as? [String: Any])?["skipPreflight"] as? Bool ?? false
+        }
+    }
+
     func testSignatureStatusesTakeTheMostConfirmedAnswerOfAnyNode() async throws {
         let transport = RoutedSolanaTransport { url, _, _ in
             switch url {

@@ -71,7 +71,9 @@ The failover client:
   count against a node. A request the wallet itself rejected (malformed address) is not
   repeated. When every node is backing off they are all asked anyway;
 - offers a signed transaction to each node in turn until one accepts it, always the same
-  bytes, so a second node can only accept or refuse the same payment;
+  bytes, so a second node can only accept or refuse the same payment. A node that judged the
+  transaction (below) ends the broadcast while no node may have relayed it; after a node that
+  may have relayed it, the rest get the same bytes with preflight skipped;
 - asks every node for signature statuses: a signature counts as seen as soon as one node has
   it and as unseen only when at least one node answered;
 - treats a transaction as expired only when one node has finalized past its last valid block
@@ -237,11 +239,16 @@ material. If the record cannot be written, nothing is broadcast.
 
 Each node's answer to the broadcast is classified (`SolanaBroadcastAttemptOutcome`):
 
-- **not sent**: no connection, DNS or TLS failure, or HTTP 401/403/404/405/413/429 before the
-  node read it;
-- **refused**: the node read it and refused it (-32002 preflight failure, -32003 signature
-  failure, -32005 node behind, malformed request);
-- **ambiguous**: a timeout, a dropped connection, a 5xx, an unreadable reply.
+- **not sent**: no connection, DNS or TLS failure, HTTP 401/403/404/405/413/429 before the
+  node read it, or a node that cannot take a transaction (-32601 no such method; -32004,
+  -32005, -32014, -32016 behind or missing state). The next node is asked;
+- **refused**: the node judged the transaction before relaying it (-32002 preflight failure,
+  -32003 signature failure, -32600 or -32602 invalid request or bytes, -32700 undecodable).
+  No other node is asked: every node would judge the same bytes the same way;
+- **ambiguous**: a timeout, a dropped connection, a 5xx, an unreadable reply, or any other
+  JSON-RPC error (-32603 internal error, the -32000 to -32099 server range, gateway quota and
+  auth codes, anything unexpected). The node may have relayed it, so the next nodes get the
+  same bytes with preflight skipped: a simulation would only see the copy on its way.
 
 If no node may have forwarded a first attempt, the record is removed and the user is told the
 transfer was not sent and why. Otherwise the wallet polls signature statuses for up to 30
@@ -271,6 +278,8 @@ Tests: `SolanaRecipientSafetyTests` (`testAmbiguousBroadcastResolvedBySignatureS
 `testUnknownOutcome_thenNextTransferIsRefusedBeforeSigning`,
 `testRetryResendsTheSameBytesAndLandsOnce`, `testRetryRefusal_thenTheChainDecides`,
 `testFirstAttemptRefusedOrUnreachable_thenNotSentAndRecordCleared`,
+`testFirstSubmission_whenEveryNodeMayHaveRelayedIt_thenTheOutcomeIsUnknownAndTheRecordStays`,
+`testFirstSubmission_whenTheFirstNodeJudgesIt_thenRejectedAndNoOtherNodeIsAsked`,
 `testRecordThatCannotBeWritten_thenNothingIsBroadcast`,
 `testAcceptedButUnconfirmed_thenReportedSentAndCheckedBeforeTheNextTransfer`,
 `testUnknownOutcomeThatLandedLater_thenUserIsTold`,
