@@ -599,6 +599,36 @@ final class SolanaRpcClientTests: XCTestCase {
         }
     }
 
+    /// A provider URL carries its key in the path, and URLError keeps the URL it failed on in its
+    /// user info. Nothing written to the log may carry either.
+    func testLogSafeDescription_neverCarriesANodeURLOrItsKey() throws {
+        let keyed = "https://solana-mainnet.example-provider.com/v2/secret-key-123"
+        let url = try XCTUnwrap(URL(string: keyed))
+        let urlError = URLError(.timedOut, userInfo: [
+            NSURLErrorFailingURLStringErrorKey: keyed,
+            NSURLErrorFailingURLErrorKey: url
+        ])
+        XCTAssertTrue("\(urlError)".contains("secret-key-123"), "The plain description does carry the key")
+
+        let errors: [Error] = [
+            urlError,
+            NSError(domain: "fixture", code: 7, userInfo: [NSUnderlyingErrorKey: urlError]),
+            NSError(domain: NSURLErrorDomain, code: URLError.cannotConnectToHost.rawValue, userInfo: [
+                NSURLErrorFailingURLStringErrorKey: keyed
+            ]),
+            TransferServiceError.transferFailed(reason: "node \(keyed) refused"),
+            UniversalWalletHTTPTransportError.httpStatusCode(403, Data(keyed.utf8))
+        ]
+        for error in errors {
+            let text = error.logSafeDescription
+            XCTAssertFalse(text.contains("secret-key-123"), text)
+            XCTAssertFalse(text.contains("example-provider.com/v2"), text)
+        }
+        XCTAssertEqual(urlError.logSafeDescription, "URLError(\(URLError.timedOut.rawValue))")
+        XCTAssertEqual(SolanaRpcClientError.httpStatusCode(429).logSafeDescription, "httpStatusCode(429)")
+        XCTAssertEqual(LogRedaction.redactingURLs(in: "failed at \(keyed), retrying"), "failed at <url> retrying")
+    }
+
     func testUserSelectedNodeIsAskedFirst() throws {
         let selected = try ChainNodeModel(url: XCTUnwrap(URL(string: Self.publicNode)), name: "publicnode", apikey: nil)
         let mainnet = UniversalWalletRegistry.solanaMainnetChainModel.replacingSelectedNode(selected)

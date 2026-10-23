@@ -1216,7 +1216,7 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
                 } ?? 0
             }
         case let .failure(error):
-            logger?.error("Did receive account info error: \(error)")
+            logger?.error("Did receive account info error: \(error.logSafeDescription)")
         }
     }
 
@@ -1231,7 +1231,7 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
         case let .failure(error):
             loadingCollector.edReady = true
             checkLoadingState()
-            logger?.error("Did receive minimum balance error: \(error)")
+            logger?.error("Did receive minimum balance error: \(error.logSafeDescription)")
         }
     }
 
@@ -1271,7 +1271,7 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
                 loadingCollector.feeReady = false
                 view?.didReceive(isLoading: true)
             }
-            logger?.error("Did receive fee error: \(error)")
+            logger?.error("Did receive fee error: \(error.logSafeDescription)")
             if let reason = SendUnavailableReason(transferError: error) {
                 presentSendUnavailable(reason)
             }

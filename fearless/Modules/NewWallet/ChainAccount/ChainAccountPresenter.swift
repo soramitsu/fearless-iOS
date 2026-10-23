@@ -406,7 +406,7 @@ extension ChainAccountPresenter: ChainAccountInteractorOutputProtocol {
     func didReceiveBalanceLocksError(_ error: Error) {
         balanceLocks = .value(nil)
         provideBalanceViewModel()
-        logger.error("Did receive balance locks error: \(error)")
+        logger.error("Did receive balance locks error: \(error.logSafeDescription)")
     }
 
     func didReceiveWalletBalancesResult(_ result: WalletBalancesResult) {
@@ -427,7 +427,7 @@ extension ChainAccountPresenter: ChainAccountInteractorOutputProtocol {
             self.minimumBalance = .value(minimumBalance)
         case let .failure(error):
             minimumBalance = .value(nil)
-            logger.error("Did receive minimum balance error: \(error)")
+            logger.error("Did receive minimum balance error: \(error.logSafeDescription)")
         }
     }
 

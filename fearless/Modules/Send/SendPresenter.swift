@@ -1354,7 +1354,7 @@ extension SendPresenter: SendInteractorOutput {
             logger?.info("Did receive minimum balance \(minimumBalance)")
         case let .failure(error):
             checkSendAllVisibility()
-            logger?.error("Did receive minimum balance error: \(error)")
+            logger?.error("Did receive minimum balance error: \(error.logSafeDescription)")
         }
     }
 
@@ -1378,7 +1378,7 @@ extension SendPresenter: SendInteractorOutput {
                 break
             }
         case let .failure(error):
-            logger?.error("Did receive fee error: \(error)")
+            logger?.error("Did receive fee error: \(error.logSafeDescription)")
             presentTransferRefusalIfNeeded(error)
         }
     }
@@ -1410,7 +1410,7 @@ extension SendPresenter: SendInteractorOutput {
             provideTipViewModel()
             refreshFee(for: chainAsset, address: address)
         case let .failure(error):
-            logger?.error("Did receive tip error: \(error)")
+            logger?.error("Did receive tip error: \(error.logSafeDescription)")
             // Even though no tip received, let's refresh fee, because we didn't load it at start
             guard let chainAsset = selectedChainAsset, let address = recipientAddress else { return }
             refreshFee(for: chainAsset, address: address)
@@ -1451,7 +1451,7 @@ extension SendPresenter: SendInteractorOutput {
     }
 
     func didReceiveDependenciesError(_ error: Error, for chainAsset: ChainAsset) {
-        logger?.error("Did receive send dependencies error: \(error)")
+        logger?.error("Did receive send dependencies error: \(error.logSafeDescription)")
         // A late result for a network the user already left, or a repeat while the sheet is
         // up (each recipient edit re-routes), must not stack another sheet.
         guard
