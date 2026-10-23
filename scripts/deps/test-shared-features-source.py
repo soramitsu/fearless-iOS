@@ -273,7 +273,7 @@ class SourceVerificationTests(unittest.TestCase):
         self.assertEqual(report["removalReadiness"]["status"], "ready")
         self.assertFalse(report["mutatesResolvedCheckout"])
         self.assertFalse(report["releaseQualified"])
-        self.assertEqual(len(report["carriedDeltas"]), 12)
+        self.assertEqual(len(report["carriedDeltas"]), 13)
 
     def test_dirty_source_blocks_ready_report(self):
         self.prepare_audit()
