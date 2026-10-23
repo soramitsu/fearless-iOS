@@ -790,7 +790,8 @@ enum SolanaRpcRoutes {
         let trimmed = rpcURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard var components = URLComponents(string: trimmed),
               let scheme = components.scheme,
-              let host = components.host else {
+              let host = components.host,
+              !host.isEmpty else {
             throw SolanaRpcClientError.invalidRPCURL
         }
         let isLocal = host == "localhost" || host == "127.0.0.1"
@@ -1417,9 +1418,20 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
 enum SolanaRpcEndpoints {
     /// The build's own RPC provider (`FL_SOLANA_RPC_URL` in CI), asked before the public
     /// nodes on mainnet. It must be an `https` URL that carries any key in its path, because
-    /// the client drops query strings. Empty or malformed means no provider.
+    /// the client drops query strings. It is optional: empty, missing or malformed means no
+    /// provider, and the public nodes alone serve the wallet.
     static var configuredProviderURL: String? {
-        normalized(SolanaRpcCIKeys.providerURL)
+        providerURL(SolanaRpcCIKeys.providerURL)
+    }
+
+    /// A provider value the wallet may use, or nil. Only `https` with a host qualifies; the
+    /// loopback `http` the local test nodes use is not a release provider.
+    static func providerURL(_ value: String?) -> String? {
+        guard let value, let normalized = normalized(value),
+              URLComponents(string: normalized)?.scheme?.lowercased() == "https" else {
+            return nil
+        }
+        return normalized
     }
 
     static func endpoints(
@@ -1438,7 +1450,7 @@ enum SolanaRpcEndpoints {
                 return lhsRank == rhsRank ? lhs < rhs : lhsRank < rhsRank
             }
 
-        let ordered = [isMainnet ? providerURL.flatMap(normalized) : nil]
+        let ordered = [isMainnet ? Self.providerURL(providerURL) : nil]
             + [chain.selectedNode.flatMap { normalized($0.url.absoluteString) }]
             + chainNodes
             + (chainNodes.isEmpty ? registryOrder : [])

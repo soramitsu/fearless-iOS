@@ -559,6 +559,46 @@ final class SolanaRpcClientTests: XCTestCase {
         XCTAssertEqual(Set(mainnet.nodes.map(\.url.absoluteString)), [Self.mainnetBeta, Self.publicNode])
     }
 
+    /// FL_SOLANA_RPC_URL is optional. A build without it, or with a value the wallet cannot
+    /// use, reads and broadcasts through the public nodes alone and never fails to start.
+    func testOptionalProvider_whenAbsentOrUnusable_thenThePublicNodesServeAlone() throws {
+        let mainnet = UniversalWalletRegistry.solanaMainnetChainModel
+        let unusable: [String?] = [
+            nil, "", "   ", "not a url", "https://", "https:///v2/key", "https://:443",
+            "ftp://rpc.example.com", "http://rpc.example.com/v2/key", "http://127.0.0.1:8899",
+            "http://localhost:8899", "javascript:alert(1)", "https://rpc.example.com/?api-key=secret",
+            "https://rpc.example.com:port/v2/key"
+        ]
+
+        for value in unusable {
+            XCTAssertNil(SolanaRpcEndpoints.providerURL(value), String(describing: value))
+            let endpoints = SolanaRpcEndpoints.endpoints(
+                for: mainnet,
+                network: UniversalWalletRegistry.solanaMainnet,
+                providerURL: value
+            )
+            XCTAssertEqual(endpoints, [Self.mainnetBeta, Self.publicNode], String(describing: value))
+            XCTAssertEqual(try SolanaFailoverRpcClient(endpoints: endpoints).endpoints, endpoints)
+        }
+
+        XCTAssertEqual(
+            SolanaRpcEndpoints.providerURL("  https://solana-mainnet.example-provider.com/v2/key123/ \n"),
+            "https://solana-mainnet.example-provider.com/v2/key123"
+        )
+        // Whatever the build was given, the app's shared clients exist and end with the public nodes.
+        XCTAssertEqual(
+            SolanaFailoverRpcClient.mainnet.map { Array($0.endpoints.suffix(2)) },
+            [Self.mainnetBeta, Self.publicNode]
+        )
+        XCTAssertNotNil(SolanaRpcBalanceSync.mainnet)
+        // A node address without a host is refused before any request is made.
+        for value in ["https://", "https:///v2/key", "https://:443"] {
+            XCTAssertThrowsError(try SolanaRpcRoutes.normalizeRPCURL(value), value) { error in
+                XCTAssertEqual(error as? SolanaRpcClientError, .invalidRPCURL)
+            }
+        }
+    }
+
     func testUserSelectedNodeIsAskedFirst() throws {
         let selected = try ChainNodeModel(url: XCTUnwrap(URL(string: Self.publicNode)), name: "publicnode", apikey: nil)
         let mainnet = UniversalWalletRegistry.solanaMainnetChainModel.replacingSelectedNode(selected)
