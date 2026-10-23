@@ -40,12 +40,19 @@ order (`SolanaRpcEndpoints`):
 
 1. the build's own provider, if CI sets `FL_SOLANA_RPC_URL` (generated into
    `SolanaRpcCIKeys.providerURL`). It is optional. It must be an `https` URL with a host
-   that carries any key in its path, because the client drops query strings; anything else
-   (empty, `http`, a query string, no host, not a URL) is ignored and the public nodes serve
-   alone. It is used for mainnet only;
+   that carries any key in its path, because the client drops query strings; scheme and host
+   are case-insensitive and a fragment is dropped. Unset or empty means no provider, and the
+   public nodes serve alone. A value the app would ignore (`http`, quotes, a query string,
+   credentials, no host, not a URL) stops `scripts/ci/generate-ios-service-configuration.py`,
+   and with it the build, with a message naming the variable but not its value, so a typo
+   cannot silently leave a build on the public nodes. It is used for mainnet only;
 2. a node the user selected for the network, if any;
 3. the public nodes `https://api.mainnet-beta.solana.com` and
    `https://solana-rpc.publicnode.com`.
+
+A provider URL carries its key, and `URLError` keeps the URL it failed on, so Send, Confirm,
+the asset screen and `Logger.customError` log errors through `Error.logSafeDescription`, which
+reduces a `URLError` to its code and replaces every other URL.
 
 Checked on 2026-10-11 with read-only calls: both public nodes answer `getHealth`, balances,
 rent, priority fees, account info and block height; publicnode refuses
@@ -88,16 +95,31 @@ not this wallet's balance. A failed SOL read throws, so the portfolio keeps the 
 balance (`RemoteLastKnownBalanceStore`) and never shows zero for an outage. SOL does not wait
 on the token accounts: when no node serves `getTokenAccountsByOwner` (publicnode refuses it),
 the portfolio read (`portfolioBalances`) still returns the new SOL balance and says the token
-accounts were not read (`tokenBalancesUnavailable`); the portfolio then keeps every token
-balance it last knew, never zero, and records the scan as limited. A partial list (one token
-program read, the other not) is not used. A send reads the token accounts strictly and stops
-if it cannot. SPL tokens are detected assets: unverified, so hidden until reviewed, as on the
-other platforms.
+accounts were not read (`tokenBalancesUnavailable`). A partial list (one token program read,
+the other not) is not used. What each screen does with that:
+
+- The wallet overview writes only the new SOL balance to the balances last known and fails
+  the network's scan. It then shows the fresh SOL and every token balance it last knew (never
+  zero, never written over), the network shows "Balance update failed", and its staleness
+  keeps counting from the last complete scan.
+- Send and Confirm read the one balance they may spend. For SOL only the SOL read must
+  succeed. For a token the token accounts must be read now; if no node returns them the read
+  fails: Send shows no amount for the token, neither an older one nor zero, and Max offers
+  nothing; Confirm keeps its button loading. Transfers read the token accounts strictly as
+  well and stop if they cannot. The asset screen reads the same way and shows the overview's
+  balance when it has one.
+
+SPL tokens are detected assets: unverified, so hidden until reviewed, as on the other
+platforms.
 
 Tests: `SolanaRpcBalanceSyncTests`
 (`testPortfolioRead_whenOneTokenProgramCannotBeRead_thenSolLoadsAndNoPartialTokenListIsReported`),
 `SolanaRpcClientTests.testPortfolioBalances_whenNoNodeServesTokenAccounts_thenSolStillLoads`,
-`AccountInfoRemoteServiceTests.testFetchAccountInfos_whenSolanaTokenAccountsCannotBeRead_thenSolRefreshesAndTokensKeepTheirLastKnownBalance`,
+`AccountInfoRemoteServiceTests`
+(`testFetchAccountInfos_whenSolanaTokenAccountsCannotBeRead_thenTheScanFailsWithFreshSolAndTheTokensLastKnown`,
+`testDiscoveryScan_whenSolanaTokenAccountsCannotBeRead_thenTheNetworkSaysItsBalancesWereNotUpdated`,
+`testRefusedSolanaTokenLookups_thenTheOverviewKeepsTokensAndSendNeverSeesAnOlderTokenAmount`),
+`SendDependencyErrorSurfacingTests.testSendScreen_whenTheBalanceCannotBeRead_thenNoAmountIsShown`,
 and on the local validator
 `testEveryNodeBlocksTokenLookups_thenThePortfolioStillShowsSolAndKeepsTokensUnread`.
 
@@ -261,15 +283,23 @@ sheet tests in `SendDependencyErrorSurfacingTests`, and on the local validator
 
 ## User-facing strings
 
-Every Solana message (`solana.transfer.*`, the Solana and shared `send.unavailable.*` keys and
-`wallet.transaction.history.solana.explorer.message`) is in the eight localizations the app
-ships: en, id, ja, pt-PT, ru, tr, vi and zh-Hans. The code keeps the English text as the
-fallback (`NSLocalizedString(value:)`, decision D14). The table is chosen the way R.swift
-chooses one (`Bundle.localizationBundle(for:)`): the exact localization, then the language,
-then English, so a region locale such as `en_US` never falls through to the device language.
+These Solana messages are in the eight localizations the app ships (en, id, ja, pt-PT, ru,
+tr, vi, zh-Hans): every `solana.transfer.*` key, `send.unavailable.solana_paused.*`, the
+`send.unavailable.*` keys a Solana transfer can reach (`network.title`, `asset.message`,
+`account.*`, `not_prepared.*`) and `wallet.transaction.history.solana.explorer.message`. The
+code keeps the English text as the fallback (`NSLocalizedString(value:)`, decision D14). The
+other `send.unavailable.*` keys (`bitcoin_paused.*`, `ton_wallet.*`, `iroha.message`) are not
+Solana copy and are still English-only fallbacks, and the shipped tables are not otherwise
+complete (pt-PT has fewer keys than en).
 
-Tests: `SolanaLocalizationCoverageTests` (every key in every shipped language with the English
-placeholders, and the refusals and the paused-send sheet in the selected language).
+The table follows the locale the way iOS matches a preferred language to the app's
+localizations (`Bundle.localizationBundle(for:)`, `Bundle.preferredLocalizations`): `en_US`
+reads en, `zh_CN`, `zh-CN`, `zh-SG` and `zh-Hans-CN` read zh-Hans, `pt-BR` reads pt-PT, `in`
+reads id, and a language the app does not ship reads English, never the device language.
+
+Tests: `SolanaLocalizationCoverageTests` (every listed key in every shipped language with the
+English placeholders, the refusals and the paused-send sheet in the selected language, and
+`testLocalesReadTheShippedTableIOSWouldPick`).
 
 ## Before the staged rollout
 
