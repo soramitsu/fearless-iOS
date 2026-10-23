@@ -5,20 +5,35 @@ import SSFNetwork
 struct ReefStakingPageReponse {
     let result: [RewardOrSlashData]
     let isLastPage: Bool
+    let endCursor: String?
+}
+
+enum ReefStakingPaginationError: Error {
+    case invalidPage
+    case limitExceeded
 }
 
 final class ReefStakingRewardsFetcher {
     static let pageSize: Int = 50
+    static let maxPages: Int = 1000
+    static let maxDuration: TimeInterval = 60
     private let chain: ChainModel
 
     init(chain: ChainModel) {
         self.chain = chain
     }
 
-    func queryString(address: String, offset: Int) -> String {
-        """
+    /// The indexer numbers edges from 1 and `endCursor` is the number of the last edge of the page,
+    /// so the first page is requested without a cursor and every later page continues from the
+    /// cursor the indexer returned. Counting the rewards received so far instead would skip the
+    /// newest reward on the first page and repeat one reward on each following page.
+    func queryString(address: String, cursor: String?) throws -> String {
+        let addressLiteral = try GraphQLQueryLiteral.string(address)
+        let cursorLiteral = try GraphQLQueryLiteral.string(cursor)
+
+        return """
         query MyQuery {
-                stakingsConnection(orderBy: timestamp_DESC, where: {signer: {id_eq: "\(address)"}}, first: \(Self.pageSize), after: "\(offset)") {
+                stakingsConnection(orderBy: timestamp_DESC, where: {signer: {id_eq: \(addressLiteral)}}, first: \(Self.pageSize), after: \(cursorLiteral)) {
                     edges {
                       node {
                         id
@@ -31,14 +46,18 @@ final class ReefStakingRewardsFetcher {
                       }
                     }
                     totalCount
+                    pageInfo {
+                      endCursor
+                      hasNextPage
+                    }
                   }
         }
         """
     }
 
-    private func loadNewRewards(
+    private func loadPage(
         address: String,
-        rewards: [RewardOrSlashData]
+        cursor: String?
     ) async throws -> ReefStakingPageReponse {
         guard let blockExplorer = chain.externalApi?.staking else {
             throw StakingRewardsFetcherError.missingBlockExplorer(chain: chain.name)
@@ -46,23 +65,67 @@ final class ReefStakingRewardsFetcher {
 
         let request = try StakingRewardsRequest(
             baseURL: blockExplorer.url,
-            query: queryString(address: address, offset: max(1, rewards.count))
+            query: queryString(address: address, cursor: cursor)
         )
         let worker = NetworkWorkerDefault()
         let response: GraphQLResponse<ReefResponseData> = try await worker.performRequest(with: request)
 
         switch response {
         case let .data(data):
-            let updatedRewards = rewards + data.data
-            let isLastPage = (data.stakingsConnection?.totalCount).or(rewards.count) <= updatedRewards.count
+            guard let pageInfo = data.stakingsConnection?.pageInfo,
+                  let hasNextPage = pageInfo.hasNextPage else {
+                throw ReefStakingPaginationError.invalidPage
+            }
 
             return ReefStakingPageReponse(
                 result: data.data,
-                isLastPage: isLastPage
+                isLastPage: !hasNextPage,
+                endCursor: pageInfo.endCursor
             )
         case let .errors(error):
             throw error
         }
+    }
+
+    /// Collects every page or fails; a partial list is never returned. The indexer is a third
+    /// party, so the walk is bounded in pages and time, must advance on every page, and rejects
+    /// pages that are oversized, repeat a reward, or repeat a cursor.
+    static func collectPages(
+        now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        fetchPage: (String?) async throws -> ReefStakingPageReponse
+    ) async throws -> [RewardOrSlashData] {
+        let start = now()
+        var rewards: [RewardOrSlashData] = []
+        var seenIdentifiers = Set<String>()
+        var seenCursors = Set<String>()
+        var cursor: String?
+
+        for _ in 0 ..< maxPages {
+            try Task.checkCancellation()
+            guard now() - start < maxDuration else { throw ReefStakingPaginationError.limitExceeded }
+
+            let page = try await fetchPage(cursor)
+            guard page.result.count <= pageSize else { throw ReefStakingPaginationError.invalidPage }
+
+            for reward in page.result {
+                guard !reward.identifier.isEmpty, seenIdentifiers.insert(reward.identifier).inserted else {
+                    throw ReefStakingPaginationError.invalidPage
+                }
+            }
+            rewards.append(contentsOf: page.result)
+
+            if page.isLastPage { return rewards }
+
+            guard !page.result.isEmpty,
+                  let nextCursor = page.endCursor,
+                  !nextCursor.isEmpty,
+                  seenCursors.insert(nextCursor).inserted else {
+                throw ReefStakingPaginationError.invalidPage
+            }
+            cursor = nextCursor
+        }
+
+        throw ReefStakingPaginationError.limitExceeded
     }
 }
 
@@ -72,20 +135,8 @@ extension ReefStakingRewardsFetcher: StakingRewardsFetcher {
         startTimestamp _: Int64?,
         endTimestamp _: Int64?
     ) async throws -> [RewardOrSlashData] {
-        var rewards: [RewardOrSlashData] = []
-        var allRewardsFetched: Bool = false
-
-        while !allRewardsFetched {
-            let response = try await loadNewRewards(
-                address: address,
-                rewards: rewards
-            )
-
-            rewards.append(contentsOf: response.result)
-
-            allRewardsFetched = response.isLastPage
+        try await Self.collectPages { cursor in
+            try await self.loadPage(address: address, cursor: cursor)
         }
-
-        return rewards
     }
 }

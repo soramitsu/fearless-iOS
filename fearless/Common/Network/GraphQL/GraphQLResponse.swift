@@ -1,5 +1,20 @@
 import Foundation
 
+/// Encodes a value as a GraphQL string literal so that it can be placed into a query string
+/// without being able to close the literal or add fields. Cursors come back from the indexer
+/// and are sent to it again, so they must be treated as untrusted text.
+enum GraphQLQueryLiteral {
+    static let maxUtf8Length = 4096
+
+    enum LiteralError: Error { case oversizedValue }
+
+    static func string(_ value: String?) throws -> String {
+        guard let value else { return "null" }
+        guard value.utf8.count <= maxUtf8Length else { throw LiteralError.oversizedValue }
+        return String(decoding: try JSONEncoder().encode(value), as: UTF8.self)
+    }
+}
+
 public struct GraphQLError: Decodable, Error {
     public let message: String?
 }

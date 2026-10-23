@@ -691,6 +691,13 @@ class SubstrateCallFactoryDefault: SubstrateCallFactoryProtocol {
         to receiver: AccountId,
         amount: BigUInt
     ) -> any RuntimeCallable {
+        // The hand-built destination below belongs to Reef's pre-V14 runtime. When the chain
+        // reports V14 or newer metadata it is on the standard layout, so the standard transfer
+        // (with its transfer_allow_death detection) is used instead of guessing.
+        if let metadata = runtimeService.snapshot?.metadata, metadata.version >= 14 {
+            return defaultTransfer(to: receiver, amount: amount)
+        }
+
         let args = TransferCall(dest: .indexedString(receiver), value: amount, currencyId: nil)
         let path: SubstrateCallPath = .defaultTransfer
         return RuntimeCall(

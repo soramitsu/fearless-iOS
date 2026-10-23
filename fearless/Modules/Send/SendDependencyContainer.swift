@@ -272,6 +272,30 @@ final class SendDepencyContainer {
         return substrateAccountInfoFetching
     }
 
+    /// Reef is being moved to a new runtime and its public node has been unreachable, so a node that
+    /// answers for the Reef catalog entry is checked against it before any Reef transfer.
+    static func chainIdentityVerification(
+        for chainAsset: ChainAsset,
+        connection: JSONRPCEngine
+    ) -> (() async throws -> Void)? {
+        guard chainAsset.chain.isReef else { return nil }
+
+        let chainId = chainAsset.chain.chainId
+        let addressPrefix = chainAsset.chain.addressPrefix
+        let decimals = UInt32(chainAsset.asset.precision)
+        let fetcher = ChainNodeIdentityFetcher(engine: connection)
+
+        return {
+            let identity = try await fetcher.fetchIdentity()
+            try ChainNodeIdentityCheck.verify(
+                identity,
+                expectedGenesisHash: chainId,
+                expectedAddressPrefix: addressPrefix,
+                expectedDecimals: decimals
+            )
+        }
+    }
+
     private func createTransferService(for chainAsset: ChainAsset) throws -> TransferServiceProtocol {
         guard
             let accountResponse = wallet.fetch(for: chainAsset.chain.accountRequest())
@@ -368,7 +392,12 @@ final class SendDepencyContainer {
             )
 
             let callFactory = SubstrateCallFactoryDefault(runtimeService: nativeRuntimeService)
-            return SubstrateTransferService(extrinsicService: extrinsicService, callFactory: callFactory, signer: signer)
+            return SubstrateTransferService(
+                extrinsicService: extrinsicService,
+                callFactory: callFactory,
+                signer: signer,
+                chainIdentityVerification: Self.chainIdentityVerification(for: chainAsset, connection: connection)
+            )
         }
 
         if chainAsset.chain.chainBaseType == .ethereum {

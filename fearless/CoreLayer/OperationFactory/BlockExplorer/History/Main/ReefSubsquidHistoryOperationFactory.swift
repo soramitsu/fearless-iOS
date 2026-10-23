@@ -24,14 +24,19 @@ final class ReefSubsquidHistoryOperationFactory {
         stakingsCursor: String?,
         extrinsicCursor: String?
     ) -> BaseOperation<ReefResponseData> {
-        let queryString = prepareQueryForAddress(
-            address,
-            filters: filters,
-            count: count,
-            transfersCursor: transfersCursor,
-            stakingsCursor: stakingsCursor,
-            extrinsicCursor: extrinsicCursor
-        )
+        let queryString: String
+        do {
+            queryString = try prepareQueryForAddress(
+                address,
+                filters: filters,
+                count: count,
+                transfersCursor: transfersCursor,
+                stakingsCursor: stakingsCursor,
+                extrinsicCursor: extrinsicCursor
+            )
+        } catch {
+            return BaseOperation.createWithError(error)
+        }
 
         let requestFactory = BlockNetworkRequestFactory {
             var request = URLRequest(url: url)
@@ -106,17 +111,20 @@ final class ReefSubsquidHistoryOperationFactory {
         transfersCursor: String?,
         stakingsCursor: String?,
         extrinsicCursor: String?
-    ) -> String {
+    ) throws -> String {
         var filterStrings: [String] = []
-        let transfersAfter = transfersCursor.map { "after: \"\($0)\"" } ?? ""
-        let stakingsAfter = stakingsCursor.map { "after: \"\($0)\"" } ?? ""
-        let extrinsicAfter = extrinsicCursor.map { "after: \"\($0)\"" } ?? ""
+        // The address and the cursors are placed into the query as escaped literals. The cursors
+        // were returned by the indexer on an earlier page, so they are not trusted text.
+        let addressLiteral = try GraphQLQueryLiteral.string(address)
+        let transfersAfter = "after: \(try GraphQLQueryLiteral.string(transfersCursor))"
+        let stakingsAfter = "after: \(try GraphQLQueryLiteral.string(stakingsCursor))"
+        let extrinsicAfter = "after: \(try GraphQLQueryLiteral.string(extrinsicCursor))"
 
         if filters.contains(where: { $0.type == .transfer && $0.selected }) {
             filterStrings.append(
                 """
                 transfersConnection(\(transfersAfter),
-                 first: \(count), where: {AND: [{type_eq: Native}, {OR: [{from: {id_eq: "\(address)"}}, {to: {id_eq: "\(address)"}}]}]}, orderBy: timestamp_DESC) {
+                 first: \(count), where: {AND: [{type_eq: Native}, {OR: [{from: {id_eq: \(addressLiteral)}}, {to: {id_eq: \(addressLiteral)}}]}]}, orderBy: timestamp_DESC) {
                     edges {
                           node {
                             amount
@@ -145,7 +153,7 @@ final class ReefSubsquidHistoryOperationFactory {
         if filters.contains(where: { $0.type == .reward && $0.selected }) {
             filterStrings.append("""
                         stakingsConnection(\(stakingsAfter),
-                 first: \(count), orderBy: timestamp_DESC, where: {AND: {signer: {id_eq: "\(address)"}, amount_gt: "0", type_eq: Reward}}) {
+                 first: \(count), orderBy: timestamp_DESC, where: {AND: {signer: {id_eq: \(addressLiteral)}, amount_gt: "0", type_eq: Reward}}) {
                                 edges {
                                                                   node {
             id
@@ -164,7 +172,7 @@ final class ReefSubsquidHistoryOperationFactory {
         if filters.contains(where: { $0.type == .other && $0.selected }) {
             filterStrings.append("""
                                   extrinsicsConnection(\(extrinsicAfter),
-                 first: \(count), orderBy: timestamp_DESC, where: {AND: {signer_eq: "\(address)", section_not_eq: "Balances"}}) {
+                 first: \(count), orderBy: timestamp_DESC, where: {AND: {signer_eq: \(addressLiteral), section_not_eq: "Balances"}}) {
                                 edges {
                                                                   node {
                                                                     timestamp
@@ -189,15 +197,15 @@ final class ReefSubsquidHistoryOperationFactory {
         return filterStrings.joined(separator: "\n")
     }
 
-    private func prepareQueryForAddress(
+    func prepareQueryForAddress(
         _ address: String,
         filters: [WalletTransactionHistoryFilter],
         count: Int,
         transfersCursor: String?,
         stakingsCursor: String?,
         extrinsicCursor: String?
-    ) -> String {
-        let filterString = prepareFilter(
+    ) throws -> String {
+        let filterString = try prepareFilter(
             filters: filters,
             address: address,
             count: count,
@@ -311,7 +319,9 @@ final class ReefSubsquidHistoryOperationFactory {
                 context["extrinsicCursor"] = extrinsicCursor
             }
 
-            let hasNextPage = (response.transfersConnection?.pageInfo?.hasNextPage).or(false) || (response.stakingsConnection?.pageInfo?.hasNextPage).or(false)
+            let hasNextPage = (response.transfersConnection?.pageInfo?.hasNextPage).or(false)
+                || (response.stakingsConnection?.pageInfo?.hasNextPage).or(false)
+                || (response.extrinsicsConnection?.pageInfo?.hasNextPage).or(false)
 
             return AssetTransactionPageData(
                 transactions: mergeResult.historyItems,

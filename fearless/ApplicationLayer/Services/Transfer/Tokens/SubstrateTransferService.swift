@@ -9,15 +9,19 @@ final class SubstrateTransferService: TransferServiceProtocol {
     private let extrinsicService: SSFExtrinsicKit.ExtrinsicServiceProtocol
     private let callFactory: SubstrateCallFactoryProtocol
     private let signer: TransactionSignerProtocol
+    /// Runs before a fee is estimated or a transfer is signed; throwing stops the transfer.
+    private let chainIdentityVerification: (() async throws -> Void)?
 
     init(
         extrinsicService: SSFExtrinsicKit.ExtrinsicServiceProtocol,
         callFactory: SubstrateCallFactoryProtocol,
-        signer: TransactionSignerProtocol
+        signer: TransactionSignerProtocol,
+        chainIdentityVerification: (() async throws -> Void)? = nil
     ) {
         self.extrinsicService = extrinsicService
         self.callFactory = callFactory
         self.signer = signer
+        self.chainIdentityVerification = chainIdentityVerification
     }
 
     func subscribeForFee(transfer: Transfer, listener: TransferFeeEstimationListener) {
@@ -62,6 +66,8 @@ final class SubstrateTransferService: TransferServiceProtocol {
     }
 
     func estimateFee(for transfer: Transfer) async throws -> BigUInt {
+        try await chainIdentityVerification?()
+
         func accountId(from address: String?, chain: ChainModel) -> AccountId {
             guard let address = address,
                   let accountId = try? AddressFactory.accountId(from: address, chain: chain)
@@ -110,6 +116,8 @@ final class SubstrateTransferService: TransferServiceProtocol {
     }
 
     func submit(transfer: Transfer) async throws -> String {
+        try await chainIdentityVerification?()
+
         let accountId = try AddressFactory.accountId(from: transfer.receiver, chain: transfer.chainAsset.chain)
         let call = callFactory.transfer(
             to: accountId,

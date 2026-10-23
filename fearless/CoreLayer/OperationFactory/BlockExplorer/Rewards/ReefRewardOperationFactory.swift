@@ -27,23 +27,28 @@ final class ReefRewardOperationFactory {
         ""
     }
 
-    private func prepareHistoryRequestForAddress(
+    /// The Reef indexer identifies accounts by their SS58 address and the response is decoded
+    /// as a connection, so the query has to ask for `stakingsConnection` with that address.
+    func prepareHistoryRequestForAddress(
         _ address: String,
         startTimestamp _: Int64?,
         endTimestamp _: Int64?
-    ) -> String {
-        """
+    ) throws -> String {
+        let addressLiteral = try GraphQLQueryLiteral.string(address)
+
+        return """
         query MyQuery {
-                stakings(limit: 20, where: {signer: {id_eq: "\(address)"}}, orderBy: timestamp_DESC) {
-                    type
-                    amount
-                    timestamp
-                    id
-                    signer {
-                      id
-                    }
-                    event {
-                      data
+                stakingsConnection(first: 20, orderBy: timestamp_DESC, where: {signer: {id_eq: \(addressLiteral)}}) {
+                    edges {
+                      node {
+                        type
+                        amount
+                        timestamp
+                        id
+                        signer {
+                          id
+                        }
+                      }
                     }
                   }
         }
@@ -81,9 +86,10 @@ extension ReefRewardOperationFactory: RewardOperationFactoryProtocol {
                 throw CommonError.internal
             }
 
-            let accountId = try AddressFactory.accountId(from: address, chain: strongSelf.chain).toHex(includePrefix: true)
-            let queryString = strongSelf.prepareHistoryRequestForAddress(
-                accountId,
+            let accountId = try AddressFactory.accountId(from: address, chain: strongSelf.chain)
+            let indexerAddress = try AddressFactory.address(for: accountId, chain: strongSelf.chain)
+            let queryString = try strongSelf.prepareHistoryRequestForAddress(
+                indexerAddress,
                 startTimestamp: startTimestamp,
                 endTimestamp: endTimestamp
             )
