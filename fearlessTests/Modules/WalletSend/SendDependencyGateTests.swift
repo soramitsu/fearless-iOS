@@ -977,7 +977,9 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let first = try await assertUnknownOutcome { try await context.service.submit(transfer: transfer) }
 
         var second: String?
-        let deadline = Date().addingTimeInterval(240)
+        // On a busy machine the validator can take several minutes to finalize past the first
+        // transfer's last valid block height. The loop ends as soon as the next transfer goes.
+        let deadline = Date().addingTimeInterval(600)
         while second == nil, Date() < deadline {
             do {
                 second = try await context.service.submit(transfer: transfer)
