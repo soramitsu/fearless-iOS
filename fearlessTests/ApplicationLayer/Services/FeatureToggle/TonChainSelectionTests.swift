@@ -3963,7 +3963,7 @@ final class CrossChainConfirmationViewModelFactoryTests: XCTestCase {
             recipientAddress: "recipient-address",
             reviewedRoute: ReviewedCrossChainRouteContext(
                 definition: ReviewedXcmRouteRegistry.routes[0],
-                providerId: "polkaswap-sora-substrate"
+                providerId: "sora-liberland-xcm"
             )
         )
     }

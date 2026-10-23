@@ -1510,7 +1510,9 @@ final class MainTabBarTests: XCTestCase {
 
     func testReviewedXcmRegistryAcceptsExactRuntimeRouteAndRejectsDestinationDrift() throws {
         let definition = try XCTUnwrap(
-            ReviewedXcmRouteRegistry.routes.first { $0.originSymbol == "DOT" }
+            ReviewedXcmRouteRegistry.routes.first {
+                $0.originChainId == ReviewedXcmRouteRegistry.liberlandChainId && $0.originSymbol == "LLM"
+            }
         )
         let destinationId = try XCTUnwrap(definition.destinationChainIds.first)
         let runtimeAsset = XcmAvailableAsset(
@@ -1522,10 +1524,10 @@ final class MainTabBarTests: XCTestCase {
             bridgeParachainId: nil,
             assets: [runtimeAsset]
         )
-        let destination = makeChain(id: destinationId, name: "Polkadot")
+        let destination = makeChain(id: destinationId, name: "SORA")
         let exactOrigin = makeChain(
             id: definition.originChainId,
-            name: "SORA",
+            name: "Liberland",
             xcm: XcmChain(
                 xcmVersion: .V3,
                 destWeightIsPrimitive: nil,
@@ -1550,7 +1552,7 @@ final class MainTabBarTests: XCTestCase {
         let unknownDestinationId = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
         let driftedOrigin = makeChain(
             id: definition.originChainId,
-            name: "SORA",
+            name: "Liberland",
             xcm: XcmChain(
                 xcmVersion: .V3,
                 destWeightIsPrimitive: nil,
@@ -1633,12 +1635,11 @@ final class MainTabBarTests: XCTestCase {
         XCTAssertTrue(soraSubstrateRoutes.isEmpty)
         XCTAssertTrue(liberlandRoutes.isEmpty)
         XCTAssertTrue(ReviewedXcmExecutionAuthority.isAvailable)
-        XCTAssertTrue(ReviewedXcmRouteRegistry.soraSubstrateRoutes.allSatisfy {
-            $0.execution.runtimeCall == .soraBridgeProxyBurn
-        })
+        // Every SORA bridgeProxy.burn direction is retired; only the Liberland burns can be executed.
+        XCTAssertTrue(ReviewedXcmRouteRegistry.soraSubstrateRoutes.isEmpty)
+        XCTAssertEqual(ReviewedXcmRouteRegistry.liberlandRoutes.count, 3)
         XCTAssertTrue(ReviewedXcmRouteRegistry.liberlandRoutes.allSatisfy {
-            $0.execution.runtimeCall == .soraBridgeProxyBurn ||
-                $0.execution.runtimeCall == .liberlandSoraBridgeAppBurn
+            $0.execution.runtimeCall == .liberlandSoraBridgeAppBurn
         })
         XCTAssertEqual(
             Set(ReviewedXcmRouteRegistry.routes.map { $0.execution.fingerprint }).count,
@@ -1650,21 +1651,30 @@ final class MainTabBarTests: XCTestCase {
         )
         XCTAssertTrue(
             SoraSubstrateBridgeRouteProvider().capability(for: soraSubstrateRoutes).reason?
-                .contains("bridgeProxy.burn") == true
+                .contains("SORA parachains") == true
         )
     }
 
     func testUnavailableCrossChainInventoryIsExactVisibleAndCannotExecute() {
         let walletRoutes = ReviewedWalletXcmRouteCatalog.routes
-        XCTAssertEqual(walletRoutes.count, 15)
+        XCTAssertEqual(walletRoutes.count, 9)
         XCTAssertTrue(walletRoutes.allSatisfy { $0.providerId == "wallet-xcm" })
         XCTAssertTrue(walletRoutes.allSatisfy { $0.protocolName == "Polkadot XCM v3" })
         XCTAssertTrue(walletRoutes.allSatisfy { $0.minimumAmount == nil })
         XCTAssertTrue(walletRoutes.allSatisfy { !$0.isExecutable })
         XCTAssertTrue(walletRoutes.allSatisfy { !$0.warnings.isEmpty })
-        XCTAssertTrue(walletRoutes.allSatisfy {
-            $0.unavailableReason.contains("adjacent final submission guard")
-        })
+        // Only the two relay chain to Asset Hub teleports still execute on chain; the other seven rows are the reserve
+        // transfers that the Asset Hub Migration made impossible.
+        XCTAssertEqual(
+            walletRoutes.filter { $0.unavailableReason.contains("adjacent final submission guard") }.count,
+            2
+        )
+        XCTAssertEqual(
+            walletRoutes.filter {
+                $0.unavailableReason == ReviewedWalletXcmRouteCatalog.staleAfterAssetHubMigrationReason
+            }.count,
+            7
+        )
         XCTAssertEqual(Set(walletRoutes.map(\.id)).count, walletRoutes.count)
         XCTAssertEqual(
             Set(walletRoutes.map(\.symbol)),
@@ -1677,22 +1687,38 @@ final class MainTabBarTests: XCTestCase {
                 "0ceffe96-8090-404e-815c-91118ee5dd65"
             ])
         )
-        XCTAssertTrue(walletRoutes.contains {
-            $0.originNetworkName == "Moonbeam" &&
-                $0.destinationNetworkName == "Polkadot" &&
-                $0.originCatalogAssetId == "7e4e064e-2b23-4eb5-96db-e6491c4031e5" &&
-                $0.assetKey == AssetKey(
-                    ecosystem: "evm",
-                    chainId: "fe58ea77779b7abda7da4ec526d14db9b1e9cd40a217c34892af80a9b332b76d",
-                    assetId: "42259045809535163221576417993425387648"
-                )
+        // Moonbeam, Moonriver and Parallel are no longer registered on their relay chains, so no row may name them.
+        let retiredChainIds: Set<String> = [
+            "fe58ea77779b7abda7da4ec526d14db9b1e9cd40a217c34892af80a9b332b76d",
+            "401a1f9dca3da46f5c4091016c8a2f26dcea05865116b286f60f668207d1474b",
+            "e61a41c53f5dcd0beb09df93b34402aada44cb05117b71059cce40a2723a4e97"
+        ]
+        XCTAssertTrue(walletRoutes.allSatisfy {
+            !retiredChainIds.contains($0.originChainId) && !retiredChainIds.contains($0.destinationChainId)
         })
-        XCTAssertTrue(walletRoutes.contains {
-            $0.originNetworkName == "Parallel" &&
-                $0.destinationNetworkName == "Polkadot" &&
-                $0.originCatalogAssetId == "769ffb89-fd2f-4add-94a1-d2f9f716c143" &&
-                $0.originCanonicalAssetId == "101"
-        })
+
+        let retiredBridgeRoutes = ReviewedRetiredBridgeRouteCatalog.routes
+        XCTAssertEqual(retiredBridgeRoutes.count, 7)
+        XCTAssertTrue(retiredBridgeRoutes.allSatisfy { !$0.isExecutable })
+        XCTAssertTrue(retiredBridgeRoutes.allSatisfy { $0.originChainId == ReviewedXcmRouteRegistry.soraChainId })
+        XCTAssertEqual(
+            Set(retiredBridgeRoutes.map(\.symbol)),
+            Set(["KSM", "DOT", "ACA", "ASTR", "XOR", "LLM", "LLD"])
+        )
+        XCTAssertEqual(
+            retiredBridgeRoutes.filter { $0.destinationChainId == ReviewedXcmRouteRegistry.liberlandChainId }
+                .map(\.unavailableReason),
+            Array(repeating: ReviewedRetiredBridgeRouteCatalog.soraToLiberlandStalledReason, count: 3)
+        )
+        XCTAssertEqual(
+            retiredBridgeRoutes.filter { $0.destinationChainId != ReviewedXcmRouteRegistry.liberlandChainId }
+                .map(\.unavailableReason),
+            Array(repeating: ReviewedRetiredBridgeRouteCatalog.soraParachainsHaltedReason, count: 4)
+        )
+        XCTAssertEqual(
+            Set(retiredBridgeRoutes.map(\.providerId)),
+            Set(["polkaswap-sora-substrate", "sora-liberland-xcm"])
+        )
 
         let evmRoutes = ReviewedSoraEvmRouteCatalog.routes
         XCTAssertEqual(evmRoutes.count, 2)
@@ -1722,7 +1748,7 @@ final class MainTabBarTests: XCTestCase {
         XCTAssertEqual(ethereumToSora?.destinationCatalogAssetId, "82f45df3-b6d8-43e7-a440-c0e73ab59785")
 
         let inventory = ReviewedUnavailableCrossChainRouteCatalog.routes
-        XCTAssertEqual(inventory.count, 17)
+        XCTAssertEqual(inventory.count, 9 + 7 + 2)
         XCTAssertEqual(Set(inventory.map(\.id)).count, inventory.count)
         XCTAssertTrue(inventory.allSatisfy { !$0.isExecutable })
 
@@ -1731,6 +1757,14 @@ final class MainTabBarTests: XCTestCase {
         let evmProvider = PolkaswapEvmBridgeRouteProvider()
         XCTAssertEqual(walletProvider.reviewedUnavailableRoutes, walletRoutes)
         XCTAssertEqual(evmProvider.reviewedUnavailableRoutes, evmRoutes)
+        XCTAssertEqual(
+            SoraSubstrateBridgeRouteProvider().reviewedUnavailableRoutes,
+            retiredBridgeRoutes.filter { $0.providerId == "polkaswap-sora-substrate" }
+        )
+        XCTAssertEqual(
+            LiberlandXcmRouteProvider().reviewedUnavailableRoutes,
+            retiredBridgeRoutes.filter { $0.providerId == "sora-liberland-xcm" }
+        )
         XCTAssertTrue(walletProvider.origins(wallet: wallet, chains: []).isEmpty)
         XCTAssertTrue(evmProvider.origins(wallet: wallet, chains: []).isEmpty)
 
@@ -1748,7 +1782,7 @@ final class MainTabBarTests: XCTestCase {
 
     func testLiberlandLldRoutesKeepCatalogAndXcmIdentitiesSeparate() throws {
         let soraLld = try XCTUnwrap(
-            ReviewedXcmRouteRegistry.routes.first {
+            ReviewedXcmRouteRegistry.retiredRoutes.first {
                 $0.originChainId == ReviewedXcmRouteRegistry.soraChainId &&
                     $0.originSymbol == "LLD"
             }
@@ -1796,7 +1830,8 @@ final class MainTabBarTests: XCTestCase {
         )
         XCTAssertEqual(liberlandLlm.originPrecision, 12)
         XCTAssertEqual(liberlandLlm.execution.asset, .liberlandAsset(currencyId: "1"))
-        XCTAssertEqual(liberlandXor.originPrecision, 12)
+        // Liberland's XOR (asset 774441749) has 18 decimals on chain, unlike its LLD and LLM (12).
+        XCTAssertEqual(liberlandXor.originPrecision, 18)
         XCTAssertEqual(liberlandXor.execution.asset, .liberlandAsset(currencyId: "774441749"))
 
         for definition in [soraLld, liberlandLld] {
@@ -1836,9 +1871,9 @@ final class MainTabBarTests: XCTestCase {
         }
     }
 
-    func testSoraToAcalaUsesReviewedOnePointOneAcaMinimum() throws {
+    func testRetiredSoraToAcalaKeepsReviewedOnePointOneAcaMinimum() throws {
         let aca = try XCTUnwrap(
-            ReviewedXcmRouteRegistry.routes.first {
+            ReviewedXcmRouteRegistry.retiredRoutes.first {
                 $0.originChainId == ReviewedXcmRouteRegistry.soraChainId &&
                     $0.originSymbol == "ACA"
             }
@@ -1846,6 +1881,119 @@ final class MainTabBarTests: XCTestCase {
 
         XCTAssertEqual(aca.minimumDisplay, "1.1 ACA")
         XCTAssertEqual(aca.execution.minimumAmount, "1100000000000000000")
+    }
+
+    func testRetiredSoraRoutesAreNotExecutableAndCannotReachSubmission() throws {
+        let retired = ReviewedXcmRouteRegistry.retiredRoutes
+        XCTAssertEqual(retired.count, 7)
+        XCTAssertTrue(retired.allSatisfy { $0.originChainId == ReviewedXcmRouteRegistry.soraChainId })
+        XCTAssertTrue(retired.allSatisfy { !ReviewedXcmRouteRegistry.routes.contains($0) })
+        XCTAssertEqual(ReviewedXcmRouteRegistry.routes.count, 3)
+        XCTAssertTrue(ReviewedXcmRouteRegistry.routes.allSatisfy {
+            $0.originChainId == ReviewedXcmRouteRegistry.liberlandChainId &&
+                $0.destinationChainIds == [ReviewedXcmRouteRegistry.soraChainId]
+        })
+        for definition in retired {
+            let context = ReviewedCrossChainRouteContext(
+                definition: definition,
+                providerId: ReviewedXcmRouteRegistry.providerId(for: definition)
+            )
+            XCTAssertNil(ReviewedXcmRouteRegistry.definition(for: context), definition.originSymbol)
+        }
+
+        // The DOT burn toward the Polkadot relay chain has every reviewed identity exact, and is still refused.
+        let dot = try XCTUnwrap(retired.first { $0.originSymbol == "DOT" })
+        let destinationId = try XCTUnwrap(dot.destinationChainIds.first)
+        let runtimeAsset = XcmAvailableAsset(id: dot.xcmAssetId, symbol: dot.originSymbol)
+        let originAsset = makeAsset(
+            id: dot.originAssetId,
+            symbol: dot.originSymbol,
+            precision: dot.originPrecision,
+            currencyId: reviewedRuntimeCurrencyId(dot)
+        )
+        let origin = makeChain(
+            id: dot.originChainId,
+            name: "SORA",
+            xcm: XcmChain(
+                xcmVersion: .V3,
+                destWeightIsPrimitive: nil,
+                availableAssets: [runtimeAsset],
+                availableDestinations: [
+                    XcmAvailableDestination(
+                        chainId: destinationId,
+                        bridgeParachainId: nil,
+                        assets: [runtimeAsset]
+                    )
+                ]
+            ),
+            asset: originAsset
+        )
+        let destination = makeChain(id: destinationId, name: "Polkadot")
+        let context = ReviewedCrossChainRouteContext(definition: dot, providerId: "polkaswap-sora-substrate")
+        let exactOrigin = ChainAsset(chain: origin, asset: originAsset)
+
+        XCTAssertNil(
+            CrossChainAssembly.configureModule(
+                with: exactOrigin,
+                wallet: AccountGenerator.generateMetaAccount(),
+                reviewedRoute: context
+            )
+        )
+        XCTAssertThrowsError(
+            try ReviewedCrossChainSubmissionValidator.validateReviewedRoute(
+                origin: exactOrigin,
+                destination: destination,
+                reviewedRoute: context
+            )
+        ) { error in
+            XCTAssertEqual(error as? ReviewedCrossChainSubmissionError, .unreviewedRoute)
+        }
+        XCTAssertThrowsError(
+            try ReviewedCrossChainSubmissionValidator.validate(
+                origin: exactOrigin,
+                destination: destination,
+                reviewedRoute: context,
+                mutationsEnabled: true,
+                executionAdapterAvailable: true
+            )
+        ) { error in
+            XCTAssertEqual(error as? ReviewedCrossChainSubmissionError, .unreviewedRoute)
+        }
+    }
+
+    func testSoraRecipientLocationsAreRelativeToTheSoraParachain() throws {
+        let accountId = Data(repeating: 7, count: 32)
+        let builder = ReviewedCrossChainCallBuilder()
+
+        func parents<Recipient: Encodable>(of recipient: Recipient) throws -> [String] {
+            let data = try JSONEncoder().encode(recipient)
+            let tree = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+            var found: [String] = []
+            func walk(_ node: Any) {
+                if let dictionary = node as? [String: Any] {
+                    for (key, value) in dictionary {
+                        if key == "parents" { found.append("\(value)") }
+                        walk(value)
+                    }
+                } else if let array = node as? [Any] {
+                    array.forEach(walk)
+                }
+            }
+            walk(tree)
+            return found
+        }
+
+        // The SORA parachain rejects a recipient with `parents: 0` (InvalidDestinationParams): every historical
+        // transfer to a relay chain or a parachain used 1.
+        let parachain = try builder.makeSoraRecipient(
+            .parachain(paraId: 2000, accountNetwork: .polkadot),
+            accountId: accountId
+        )
+        let relay = try builder.makeSoraRecipient(.relay(accountNetwork: .kusama), accountId: accountId)
+
+        XCTAssertEqual(try parents(of: parachain), ["1"])
+        XCTAssertEqual(try parents(of: relay), ["1"])
+        XCTAssertThrowsError(try builder.makeSoraRecipient(.sora, accountId: accountId))
     }
 
     func testLiberlandNativeLldRequiresOneCatalogAndOneReviewedXcmIdentityMatch() throws {
@@ -1929,7 +2077,9 @@ final class MainTabBarTests: XCTestCase {
 
     func testCrossChainSubmissionAcceptsExactDescriptorAndRejectsIdentityDrift() throws {
         let definition = try XCTUnwrap(
-            ReviewedXcmRouteRegistry.routes.first { $0.originSymbol == "DOT" }
+            ReviewedXcmRouteRegistry.routes.first {
+                $0.originChainId == ReviewedXcmRouteRegistry.liberlandChainId && $0.originSymbol == "LLM"
+            }
         )
         let destinationId = try XCTUnwrap(definition.destinationChainIds.first)
         let runtimeAsset = XcmAvailableAsset(
@@ -1944,7 +2094,7 @@ final class MainTabBarTests: XCTestCase {
         )
         let origin = makeChain(
             id: definition.originChainId,
-            name: "SORA",
+            name: "Liberland",
             xcm: XcmChain(
                 xcmVersion: .V3,
                 destWeightIsPrimitive: nil,
@@ -1959,10 +2109,10 @@ final class MainTabBarTests: XCTestCase {
             ),
             asset: originAsset
         )
-        let destination = makeChain(id: destinationId, name: "Polkadot")
+        let destination = makeChain(id: destinationId, name: "SORA")
         let context = ReviewedCrossChainRouteContext(
             definition: definition,
-            providerId: "polkaswap-sora-substrate"
+            providerId: "sora-liberland-xcm"
         )
         let exactOrigin = ChainAsset(chain: origin, asset: originAsset)
 
@@ -2052,7 +2202,7 @@ final class MainTabBarTests: XCTestCase {
 
         let originWithoutRuntimeRoute = makeChain(
             id: definition.originChainId,
-            name: "SORA",
+            name: "Liberland",
             asset: originAsset
         )
         XCTAssertThrowsError(
@@ -2069,7 +2219,7 @@ final class MainTabBarTests: XCTestCase {
 
         let ambiguousSymbolOrigin = makeChain(
             id: definition.originChainId,
-            name: "SORA",
+            name: "Liberland",
             xcm: XcmChain(
                 xcmVersion: .V3,
                 destWeightIsPrimitive: nil,
@@ -2100,7 +2250,9 @@ final class MainTabBarTests: XCTestCase {
 
     func testCrossChainBoundaryUsesExactAssetIdentityMinimumAndFreshFees() throws {
         let definition = try XCTUnwrap(
-            ReviewedXcmRouteRegistry.routes.first { $0.originSymbol == "DOT" }
+            ReviewedXcmRouteRegistry.routes.first {
+                $0.originChainId == ReviewedXcmRouteRegistry.liberlandChainId && $0.originSymbol == "LLD"
+            }
         )
         let minimum = try XCTUnwrap(
             definition.execution.minimumAmount.flatMap { BigUInt($0, radix: 10) }
@@ -2165,6 +2317,39 @@ final class MainTabBarTests: XCTestCase {
         ) { error in
             XCTAssertEqual(error as? ReviewedCrossChainSubmissionError, .balanceUnavailable)
         }
+    }
+
+    func testOnlyTheDestinationFeeTheUserReviewedCanBeAddedToTheBurn() throws {
+        // 0.0364 DOT at 10 decimals.
+        let reviewed = try XCTUnwrap(Decimal(string: "0.0364"))
+        let reviewedPlanks = BigUInt(364_000_000)
+
+        XCTAssertNoThrow(
+            try ReviewedCrossChainSubmissionBoundaryValidator.requireConfirmedDestinationFee(
+                fresh: reviewedPlanks,
+                confirmed: reviewed,
+                originPrecision: 10
+            )
+        )
+        for changed in [reviewedPlanks + 1, reviewedPlanks - 1, reviewedPlanks * 1000, .zero] {
+            XCTAssertThrowsError(
+                try ReviewedCrossChainSubmissionBoundaryValidator.requireConfirmedDestinationFee(
+                    fresh: changed,
+                    confirmed: reviewed,
+                    originPrecision: 10
+                )
+            ) { error in
+                XCTAssertEqual(error as? ReviewedCrossChainSubmissionError, .destinationFeeChanged)
+            }
+        }
+        // A fee the origin precision cannot represent exactly is not the reviewed fee either.
+        XCTAssertThrowsError(
+            try ReviewedCrossChainSubmissionBoundaryValidator.requireConfirmedDestinationFee(
+                fresh: reviewedPlanks,
+                confirmed: reviewed,
+                originPrecision: 3
+            )
+        )
     }
 
     func testCrossChainFinalGuardIsAdjacentAndPreventsSubmission() {
@@ -4025,7 +4210,7 @@ private final class ReviewedCrossChainConfirmationOutputSpy: CrossChainConfirmat
 
 private func makeCrossChainConfirmationDataForBoundaryTest() -> CrossChainConfirmationData {
     let definition = ReviewedXcmRouteRegistry.routes.first {
-        $0.originSymbol == "DOT"
+        $0.originChainId == ReviewedXcmRouteRegistry.liberlandChainId && $0.originSymbol == "LLD"
     } ?? ReviewedXcmRouteRegistry.routes[0]
     let originAsset = AssetModel(
         id: definition.originAssetId,
@@ -4042,7 +4227,7 @@ private func makeCrossChainConfirmationDataForBoundaryTest() -> CrossChainConfir
         chainId: definition.originChainId,
         parentId: nil,
         paraId: nil,
-        name: "SORA",
+        name: "Liberland",
         assets: [originAsset],
         xcm: nil,
         nodes: [],
@@ -4088,7 +4273,7 @@ private func makeCrossChainConfirmationDataForBoundaryTest() -> CrossChainConfir
         recipientAddress: "recipient",
         reviewedRoute: ReviewedCrossChainRouteContext(
             definition: definition,
-            providerId: "polkaswap-sora-substrate"
+            providerId: "sora-liberland-xcm"
         )
     )
 }

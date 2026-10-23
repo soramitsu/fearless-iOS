@@ -34,6 +34,7 @@ enum ReviewedCrossChainSubmissionError: LocalizedError, Equatable {
     case invalidAmount
     case belowMinimum
     case destinationFeeUnavailable
+    case destinationFeeChanged
     case balanceUnavailable
     case insufficientAssetBalance
     case insufficientFeeBalance
@@ -62,6 +63,8 @@ enum ReviewedCrossChainSubmissionError: LocalizedError, Equatable {
             return "The amount is below the reviewed minimum for this exact route."
         case .destinationFeeUnavailable:
             return "A current destination fee is unavailable for this exact route."
+        case .destinationFeeChanged:
+            return "The destination fee changed after you reviewed it. Review the route again before submitting."
         case .balanceUnavailable:
             return "Current authoritative asset and network-fee balances are unavailable."
         case .insufficientAssetBalance:
@@ -268,6 +271,19 @@ final class ReviewedCrossChainBalanceProvider: ReviewedCrossChainBalanceProvidin
 }
 
 enum ReviewedCrossChainSubmissionBoundaryValidator {
+    /// The destination fee comes from an unsigned remote file and is fetched again at submission. Only the fee the
+    /// user reviewed may be added to the burn: a different value, higher or lower, is a stale or tampered quote.
+    static func requireConfirmedDestinationFee(
+        fresh: BigUInt,
+        confirmed: Decimal,
+        originPrecision: UInt16
+    ) throws {
+        guard let confirmedPlanks = confirmed.toSubstrateAmount(precision: Int16(originPrecision)),
+              fresh == confirmedPlanks else {
+            throw ReviewedCrossChainSubmissionError.destinationFeeChanged
+        }
+    }
+
     static func validate(
         definition: ReviewedXcmRouteDefinition,
         requestedAmount: BigUInt,
@@ -373,7 +389,7 @@ private enum ReviewedBridgeGenericNetworkId: Codable {
     }
 }
 
-private enum ReviewedBridgeJunctionNetworkId: Codable {
+enum ReviewedBridgeJunctionNetworkId: Codable {
     case any
     case kusama
     case polkadot
@@ -401,12 +417,12 @@ private enum ReviewedBridgeJunctionNetworkId: Codable {
     }
 }
 
-private struct ReviewedBridgeAccountId32: Codable {
+struct ReviewedBridgeAccountId32: Codable {
     let network: ReviewedBridgeJunctionNetworkId
     @BytesCodable var id: AccountId
 }
 
-private enum ReviewedBridgeJunction: Codable {
+enum ReviewedBridgeJunction: Codable {
     case parachain(UInt32)
     case accountId32(ReviewedBridgeAccountId32)
 
@@ -427,7 +443,7 @@ private enum ReviewedBridgeJunction: Codable {
     }
 }
 
-private struct ReviewedBridgeJunctions: Codable {
+struct ReviewedBridgeJunctions: Codable {
     let items: [ReviewedBridgeJunction]
 
     init(items: [ReviewedBridgeJunction]) {
@@ -454,12 +470,12 @@ private struct ReviewedBridgeJunctions: Codable {
     }
 }
 
-private struct ReviewedBridgeMultiLocation: Codable {
+struct ReviewedBridgeMultiLocation: Codable {
     @StringCodable var parents: UInt8
     let interior: ReviewedBridgeJunctions
 }
 
-private enum ReviewedBridgeVersionedMultiLocation: Codable {
+enum ReviewedBridgeVersionedMultiLocation: Codable {
     case v3(ReviewedBridgeMultiLocation)
 
     init(from decoder: Decoder) throws {
@@ -476,7 +492,7 @@ private enum ReviewedBridgeVersionedMultiLocation: Codable {
     }
 }
 
-private enum ReviewedBridgeGenericAccount: Codable {
+enum ReviewedBridgeGenericAccount: Codable {
     case sora(AccountId)
     case liberland(AccountId)
     case parachain(ReviewedBridgeVersionedMultiLocation)
@@ -606,7 +622,8 @@ struct ReviewedCrossChainCallBuilder: ReviewedCrossChainCallBuilding {
         }
     }
 
-    private func makeSoraRecipient(
+    /// Internal so a test can encode the recipient and pin its multilocation shape.
+    func makeSoraRecipient(
         _ descriptor: ReviewedCrossChainRecipientDescriptor,
         accountId: AccountId
     ) throws -> ReviewedBridgeGenericAccount {
@@ -630,10 +647,13 @@ struct ReviewedCrossChainCallBuilder: ReviewedCrossChainCallBuilding {
                 )
             )
         case let .parachain(paraId, network):
+            // The SORA parachain reads the recipient relative to itself: one level up to the relay chain, then down
+            // to the destination parachain. It rejects `parents: 0` (InvalidDestinationParams), and every historical
+            // SORA transfer to a parachain used 1.
             return .parachain(
                 .v3(
                     ReviewedBridgeMultiLocation(
-                        parents: 0,
+                        parents: 1,
                         interior: ReviewedBridgeJunctions(items: [
                             .parachain(paraId),
                             .accountId32(
@@ -793,6 +813,11 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
             throw ReviewedCrossChainSubmissionError.runtimeUnavailable
         }
         let destinationFee = try await destinationFeeInOriginUnits(context)
+        try ReviewedCrossChainSubmissionBoundaryValidator.requireConfirmedDestinationFee(
+            fresh: destinationFee,
+            confirmed: data.destChainFeeDecimal,
+            originPrecision: context.definition.originPrecision
+        )
         let burnAmount = data.amount + destinationFee
         let builder = try callBuilder.builder(
             definition: context.definition,

@@ -69,12 +69,13 @@ struct CrossChainProviderCapability: Equatable {
     let reason: String?
 }
 
-/// Only the exact SORA `bridgeProxy.burn` and Liberland
-/// `soraBridgeApp.burn` descriptors below are executable. Other bridge/XCM
-/// directions remain explicit unavailable provider states.
+/// Only the exact Liberland `soraBridgeApp.burn` descriptors in
+/// `ReviewedXcmRouteRegistry.routes` are executable. The SORA `bridgeProxy.burn`
+/// directions are retired (`retiredRoutes`), and every other bridge/XCM
+/// direction remains an explicit unavailable provider state.
 enum ReviewedXcmExecutionAuthority {
     static let isAvailable = true
-    static let unavailableReason = "No exact reviewed SORA or Liberland bridge call is available for this wallet and current production registry."
+    static let unavailableReason = "No exact reviewed Liberland bridge call is available for this wallet and current production registry."
 }
 
 extension CrossChainRouteProvider {
@@ -229,7 +230,19 @@ enum ReviewedXcmRouteRegistry {
     static let soraChainId = "7e4e32d0feafd4f9c9414b0be86373f9a1efa904809b683453a9af6856d38ad5"
     static let liberlandChainId = "6bd89e052d67a45bb60a9a23e8581053d5e0d619f15cb9865946937e690c42d6"
 
-    static let routes: [ReviewedXcmRouteDefinition] = [
+    /// SORA burns that the wallet no longer offers because delivery was measured as broken on 2026-10-24. They stay
+    /// as data so the call builder and the identity checks remain covered by tests and a requalified route can move
+    /// back into `routes`; `definition(for:)`, the origin resolvers and the final submission validator only ever
+    /// consult `routes`, so nothing here can reach signing.
+    ///
+    /// - Every route to the Polkadot or Kusama network goes through a SORA parachain (para 2025 and 2011), and both
+    ///   stopped producing blocks: the relay chains' `paras.heads` show parachain block 4,850,969 unchanged since
+    ///   2025-12-13 and 6,535,527 since 2025-11-11, while Acala, Astar and Asset Hub advance. SORA's bridge records show
+    ///   no inbound transfer completing after those dates, and every later burn toward a relay account (5 DOT, 9 KSM)
+    ///   is still `Committed`. SORA and Astar also have no HRMP channel.
+    /// - SORA to Liberland: the latest three transfers (2081 LLD, 1 LLD, 4 LLD) are still pending after 502 earlier
+    ///   ones completed. Liberland to SORA still completes (the latest on 2026-10-21) and stays executable.
+    static let retiredRoutes: [ReviewedXcmRouteDefinition] = [
         ReviewedXcmRouteDefinition(
             originChainId: soraChainId,
             originAssetId: "5416b261-a759-4ba6-bc83-ea79a83c5101",
@@ -306,7 +319,7 @@ enum ReviewedXcmRouteRegistry {
             minimumDisplay: "Runtime minimum",
             feeDisplay: "Quoted before confirmation",
             estimatedTimeDisplay: "About 2–10 minutes",
-            warnings: ["Liberland uses 12 decimal places for its representation of XOR."],
+            warnings: ["Liberland and SORA both use 18 decimal places for XOR."],
             execution: ReviewedCrossChainExecutionDescriptor(
                 runtimeCall: .soraBridgeProxyBurn,
                 asset: .soraAsset(
@@ -386,7 +399,11 @@ enum ReviewedXcmRouteRegistry {
                 recipient: .parachain(paraId: 2006, accountNetwork: .polkadot),
                 minimumAmount: nil
             )
-        ),
+        )
+    ]
+
+    /// The only executable routes: Liberland to SORA.
+    static let routes: [ReviewedXcmRouteDefinition] = [
         ReviewedXcmRouteDefinition(
             originChainId: liberlandChainId,
             originAssetId: "30b43eb9-36b4-4b40-bf72-330d2e20ee86",
@@ -412,12 +429,12 @@ enum ReviewedXcmRouteRegistry {
             originAssetId: "2e7179c9-4308-420e-a654-43c92d119717",
             xcmAssetId: "2e7179c9-4308-420e-a654-43c92d119717",
             originSymbol: "XOR",
-            originPrecision: 12,
+            originPrecision: 18,
             destinationChainIds: [soraChainId],
             minimumDisplay: "Runtime minimum",
             feeDisplay: "Quoted before confirmation",
             estimatedTimeDisplay: "About 2–10 minutes",
-            warnings: ["SORA uses 18 decimal places for its representation of XOR."],
+            warnings: ["Liberland and SORA both use 18 decimal places for XOR."],
             execution: ReviewedCrossChainExecutionDescriptor(
                 runtimeCall: .liberlandSoraBridgeAppBurn,
                 asset: .liberlandAsset(currencyId: "774441749"),
@@ -452,15 +469,18 @@ enum ReviewedXcmRouteRegistry {
         )
     ]
 
+    /// The provider that owns a route, by the same rule the submission validator applies.
+    static func providerId(for definition: ReviewedXcmRouteDefinition) -> String {
+        definition.originChainId == liberlandChainId || definition.destinationChainIds.contains(liberlandChainId)
+            ? "sora-liberland-xcm"
+            : "polkaswap-sora-substrate"
+    }
+
     static func definition(for context: ReviewedCrossChainRouteContext) -> ReviewedXcmRouteDefinition? {
         let matches = routes.filter { definition in
-            let providerId = definition.originChainId == liberlandChainId ||
-                definition.destinationChainIds.contains(liberlandChainId)
-                ? "sora-liberland-xcm"
-                : "polkaswap-sora-substrate"
-            return ReviewedCrossChainRouteContext(
+            ReviewedCrossChainRouteContext(
                 definition: definition,
-                providerId: providerId
+                providerId: providerId(for: definition)
             ) == context
         }
         return matches.count == 1 ? matches[0] : nil
@@ -635,16 +655,17 @@ struct ReviewedUnavailableCrossChainRouteDefinition: Equatable {
 enum ReviewedWalletXcmRouteCatalog {
     static let unavailableReason = "Unavailable on iOS: SSFXCM discovers routes, assets and fees by symbol. It cannot bind this exact AssetKey, pallet call, live balances, fees, minimum and remote kill switch into one adjacent final submission guard."
 
+    /// Verified with the runtimes' dry-run API on 2026-10-23. Moonbeam, Moonriver and Parallel are no longer registered
+    /// on their relay chains, so no row mentions them.
+    static let staleAfterAssetHubMigrationReason = "Retired: since the Asset Hub Migration DOT and KSM are held on Asset Hub, and relay-chain reserve transfers are rejected on chain. Only the relay chain to Asset Hub teleport still executes, and a replacement route needs a new reserve decision, a live dry run and funded evidence."
+
     private enum Chain {
         static let polkadot = "91b171bb158e2d3848fa23a9f1c25182fb8e20313b2c1eb49219da7a70ce90c3"
         static let kusama = "b0a8d493285c2df73290dfb7e61f870f17b41801197a149ca93654499ea3dafe"
         static let polkadotAssetHub = "68d56f15f85d3136970ec16946040bc1752654e906147f7e43e9d539d7c3de2f"
         static let kusamaAssetHub = "48239ef607d7928874027a43a67689209727dfb3d3dc5e5b03a39bdc2eda771a"
-        static let moonbeam = "fe58ea77779b7abda7da4ec526d14db9b1e9cd40a217c34892af80a9b332b76d"
-        static let moonriver = "401a1f9dca3da46f5c4091016c8a2f26dcea05865116b286f60f668207d1474b"
         static let acala = "fc41b9bd8ef8fe53d58c7ea67c794c7ec9a73daf05e6d54b14ff6342c99ba64c"
         static let karura = "baf5aabe40646d11f0ee8abbdc64f4a4b7674925cba08e4a05ff9ebed6e2126b"
-        static let parallel = "e61a41c53f5dcd0beb09df93b34402aada44cb05117b71059cce40a2723a4e97"
         static let bifrost = "9f28c6a68e0fc9646eff64935684f6eeeece527e37bbe1f213d22caa1d9d6bed"
     }
 
@@ -662,27 +683,12 @@ enum ReviewedWalletXcmRouteCatalog {
         ),
         walletRoute(
             origin: ("Polkadot", Chain.polkadot, "substrate"),
-            destination: ("Moonbeam", Chain.moonbeam, "evm"),
-            catalogAssetId: "887a17c7-1370-4de0-97dd-5422e294fa75",
-            canonicalAssetId: "887a17c7-1370-4de0-97dd-5422e294fa75",
-            symbol: "DOT",
-            precision: 10
-        ),
-        walletRoute(
-            origin: ("Polkadot", Chain.polkadot, "substrate"),
             destination: ("Acala", Chain.acala, "substrate"),
             catalogAssetId: "887a17c7-1370-4de0-97dd-5422e294fa75",
             canonicalAssetId: "887a17c7-1370-4de0-97dd-5422e294fa75",
             symbol: "DOT",
-            precision: 10
-        ),
-        walletRoute(
-            origin: ("Polkadot", Chain.polkadot, "substrate"),
-            destination: ("Parallel", Chain.parallel, "substrate"),
-            catalogAssetId: "887a17c7-1370-4de0-97dd-5422e294fa75",
-            canonicalAssetId: "887a17c7-1370-4de0-97dd-5422e294fa75",
-            symbol: "DOT",
-            precision: 10
+            precision: 10,
+            unavailableReason: staleAfterAssetHubMigrationReason
         ),
         walletRoute(
             origin: ("Kusama", Chain.kusama, "substrate"),
@@ -694,19 +700,12 @@ enum ReviewedWalletXcmRouteCatalog {
         ),
         walletRoute(
             origin: ("Kusama", Chain.kusama, "substrate"),
-            destination: ("Moonriver", Chain.moonriver, "evm"),
-            catalogAssetId: "1e0c2ec6-935f-49bd-a854-5e12ee6c9f1b",
-            canonicalAssetId: "1e0c2ec6-935f-49bd-a854-5e12ee6c9f1b",
-            symbol: "KSM",
-            precision: 12
-        ),
-        walletRoute(
-            origin: ("Kusama", Chain.kusama, "substrate"),
             destination: ("Karura", Chain.karura, "substrate"),
             catalogAssetId: "1e0c2ec6-935f-49bd-a854-5e12ee6c9f1b",
             canonicalAssetId: "1e0c2ec6-935f-49bd-a854-5e12ee6c9f1b",
             symbol: "KSM",
-            precision: 12
+            precision: 12,
+            unavailableReason: staleAfterAssetHubMigrationReason
         ),
         walletRoute(
             origin: ("Polkadot Asset Hub", Chain.polkadotAssetHub, "substrate"),
@@ -714,7 +713,8 @@ enum ReviewedWalletXcmRouteCatalog {
             catalogAssetId: "887a17c7-1370-4de0-97dd-5422e294fa75",
             canonicalAssetId: "887a17c7-1370-4de0-97dd-5422e294fa75",
             symbol: "DOT",
-            precision: 10
+            precision: 10,
+            unavailableReason: staleAfterAssetHubMigrationReason
         ),
         walletRoute(
             origin: ("Acala", Chain.acala, "substrate"),
@@ -722,23 +722,8 @@ enum ReviewedWalletXcmRouteCatalog {
             catalogAssetId: "ed98bee1-34ce-4aa2-896e-508380dea1c2",
             canonicalAssetId: "ed98bee1-34ce-4aa2-896e-508380dea1c2",
             symbol: "DOT",
-            precision: 10
-        ),
-        walletRoute(
-            origin: ("Parallel", Chain.parallel, "substrate"),
-            destination: ("Polkadot", Chain.polkadot, "substrate"),
-            catalogAssetId: "769ffb89-fd2f-4add-94a1-d2f9f716c143",
-            canonicalAssetId: "101",
-            symbol: "DOT",
-            precision: 10
-        ),
-        walletRoute(
-            origin: ("Moonbeam", Chain.moonbeam, "evm"),
-            destination: ("Polkadot", Chain.polkadot, "substrate"),
-            catalogAssetId: "7e4e064e-2b23-4eb5-96db-e6491c4031e5",
-            canonicalAssetId: "42259045809535163221576417993425387648",
-            symbol: "DOT",
-            precision: 10
+            precision: 10,
+            unavailableReason: staleAfterAssetHubMigrationReason
         ),
         walletRoute(
             origin: ("Kusama Asset Hub", Chain.kusamaAssetHub, "substrate"),
@@ -746,7 +731,8 @@ enum ReviewedWalletXcmRouteCatalog {
             catalogAssetId: "1e0c2ec6-935f-49bd-a854-5e12ee6c9f1b",
             canonicalAssetId: "1e0c2ec6-935f-49bd-a854-5e12ee6c9f1b",
             symbol: "KSM",
-            precision: 12
+            precision: 12,
+            unavailableReason: staleAfterAssetHubMigrationReason
         ),
         walletRoute(
             origin: ("Karura", Chain.karura, "substrate"),
@@ -754,15 +740,8 @@ enum ReviewedWalletXcmRouteCatalog {
             catalogAssetId: "223b0282-b5c9-48ed-87e3-5e9ef6714ac8",
             canonicalAssetId: "223b0282-b5c9-48ed-87e3-5e9ef6714ac8",
             symbol: "KSM",
-            precision: 12
-        ),
-        walletRoute(
-            origin: ("Moonriver", Chain.moonriver, "evm"),
-            destination: ("Kusama", Chain.kusama, "substrate"),
-            catalogAssetId: "980af72c-d1b8-46c7-9793-fa87912652ec",
-            canonicalAssetId: "42259045809535163221576417993425387648",
-            symbol: "KSM",
-            precision: 12
+            precision: 12,
+            unavailableReason: staleAfterAssetHubMigrationReason
         ),
         walletRoute(
             origin: ("Bifrost Kusama", Chain.bifrost, "substrate"),
@@ -770,7 +749,8 @@ enum ReviewedWalletXcmRouteCatalog {
             catalogAssetId: "922c191c-4cb8-407e-8b81-2cfc52170c3b",
             canonicalAssetId: "922c191c-4cb8-407e-8b81-2cfc52170c3b",
             symbol: "KSM",
-            precision: 12
+            precision: 12,
+            unavailableReason: staleAfterAssetHubMigrationReason
         )
     ]
 
@@ -780,7 +760,8 @@ enum ReviewedWalletXcmRouteCatalog {
         catalogAssetId: AssetModel.Id,
         canonicalAssetId: AssetModel.Id,
         symbol: String,
-        precision: UInt16
+        precision: UInt16,
+        unavailableReason: String = ReviewedWalletXcmRouteCatalog.unavailableReason
     ) -> ReviewedUnavailableCrossChainRouteDefinition {
         let routeAssetId = symbol == "DOT" ? dotXcmAssetId : ksmXcmAssetId
         return ReviewedUnavailableCrossChainRouteDefinition(
@@ -814,6 +795,64 @@ enum ReviewedWalletXcmRouteCatalog {
                 "No funds are submitted while this route remains unavailable."
             ],
             unavailableReason: unavailableReason
+        )
+    }
+}
+
+/// Read-only rows for the SORA burns that `ReviewedXcmRouteRegistry.retiredRoutes` no longer offers. They explain why a
+/// direction is missing and can never produce a submission context.
+enum ReviewedRetiredBridgeRouteCatalog {
+    static let soraParachainsHaltedReason = "Paused: the SORA parachains for Polkadot and Kusama have stopped producing blocks, so transfers between SORA and those networks cannot be delivered. This route returns once SORA confirms that delivery works again."
+    static let soraToLiberlandStalledReason = "Paused: SORA to Liberland transfers are not being delivered, and the latest ones are still pending after several months. Transfers from Liberland to SORA are not affected."
+
+    private static let destinationNames: [ChainModel.Id: String] = [
+        "b0a8d493285c2df73290dfb7e61f870f17b41801197a149ca93654499ea3dafe": "Kusama",
+        "91b171bb158e2d3848fa23a9f1c25182fb8e20313b2c1eb49219da7a70ce90c3": "Polkadot",
+        "fc41b9bd8ef8fe53d58c7ea67c794c7ec9a73daf05e6d54b14ff6342c99ba64c": "Acala",
+        "9eb76c5184c4ab8679d2d5d819fdf90b9c001403e9e17da2e14b6d8aec4029c6": "Astar",
+        ReviewedXcmRouteRegistry.liberlandChainId: "Liberland"
+    ]
+
+    static let routes: [ReviewedUnavailableCrossChainRouteDefinition] =
+        ReviewedXcmRouteRegistry.retiredRoutes.map { unavailableRoute(for: $0) }
+
+    private static func unavailableRoute(
+        for definition: ReviewedXcmRouteDefinition
+    ) -> ReviewedUnavailableCrossChainRouteDefinition {
+        let destinationChainId = definition.execution.destinationChainId
+        let providerId = ReviewedXcmRouteRegistry.providerId(for: definition)
+        return ReviewedUnavailableCrossChainRouteDefinition(
+            id: [
+                "unavailable-v1",
+                providerId,
+                definition.originChainId,
+                destinationChainId,
+                definition.originAssetId
+            ].joined(separator: ":"),
+            providerId: providerId,
+            originNetworkName: "SORA Mainnet",
+            originChainId: definition.originChainId,
+            originEcosystem: "substrate",
+            destinationNetworkName: destinationNames[destinationChainId] ?? destinationChainId,
+            destinationChainId: destinationChainId,
+            destinationEcosystem: "substrate",
+            originCatalogAssetId: definition.originAssetId,
+            originCanonicalAssetId: definition.execution.asset.canonicalAssetId(
+                originCatalogId: definition.originAssetId
+            ),
+            originRouteAssetId: definition.xcmAssetId,
+            destinationCatalogAssetId: nil,
+            destinationRouteAssetId: definition.xcmAssetId,
+            symbol: definition.originSymbol,
+            precision: definition.originPrecision,
+            minimumAmount: nil,
+            protocolName: "SORA bridge · XCM v3",
+            feeDisplay: "Not quoted while this route is paused",
+            estimatedTimeDisplay: definition.estimatedTimeDisplay,
+            warnings: ["No funds are submitted while this route remains unavailable."],
+            unavailableReason: destinationChainId == ReviewedXcmRouteRegistry.liberlandChainId
+                ? soraToLiberlandStalledReason
+                : soraParachainsHaltedReason
         )
     }
 }
@@ -870,7 +909,8 @@ enum ReviewedSoraEvmRouteCatalog {
 }
 
 enum ReviewedUnavailableCrossChainRouteCatalog {
-    static let routes = ReviewedWalletXcmRouteCatalog.routes + ReviewedSoraEvmRouteCatalog.routes
+    static let routes = ReviewedWalletXcmRouteCatalog.routes + ReviewedRetiredBridgeRouteCatalog.routes +
+        ReviewedSoraEvmRouteCatalog.routes
 }
 
 struct WalletXcmRouteProvider: CrossChainRouteProvider {
@@ -890,7 +930,10 @@ struct WalletXcmRouteProvider: CrossChainRouteProvider {
 struct SoraSubstrateBridgeRouteProvider: CrossChainRouteProvider {
     let identifier = "polkaswap-sora-substrate"
     let displayName = "Polkaswap SORA ↔ Substrate"
-    let unavailableReason = "No reviewed SORA bridgeProxy.burn route is available for this wallet and current production registry. Add a local SORA account or refresh network metadata."
+    let unavailableReason = ReviewedRetiredBridgeRouteCatalog.soraParachainsHaltedReason
+    let reviewedUnavailableRoutes = ReviewedRetiredBridgeRouteCatalog.routes.filter {
+        $0.providerId == "polkaswap-sora-substrate"
+    }
 
     func origins(wallet: MetaAccountModel, chains: [ChainModel]) -> [CrossChainOriginRoute] {
         ReviewedXcmRouteResolver.origins(
@@ -906,7 +949,10 @@ struct SoraSubstrateBridgeRouteProvider: CrossChainRouteProvider {
 struct LiberlandXcmRouteProvider: CrossChainRouteProvider {
     let identifier = "sora-liberland-xcm"
     let displayName = "SORA ↔ Liberland"
-    let unavailableReason = "No reviewed SORA ↔ Liberland burn route is available for this wallet and current production registry. Add a local account or refresh network metadata."
+    let unavailableReason = "No reviewed Liberland → SORA burn route is available for this wallet and current production registry. Add a local account or refresh network metadata."
+    let reviewedUnavailableRoutes = ReviewedRetiredBridgeRouteCatalog.routes.filter {
+        $0.providerId == "sora-liberland-xcm"
+    }
 
     func origins(wallet: MetaAccountModel, chains: [ChainModel]) -> [CrossChainOriginRoute] {
         ReviewedXcmRouteResolver.origins(
