@@ -21,6 +21,14 @@ SPM/SSF stability notes and scripts: see `docs/SSFStability.md`.
 ## Dev Status
 Track features development: [board link](https://soramitsucoltd.aha.io/shared/343e5db57d53398e3f26d0048158c4a2)
 
+## Build dependencies
+
+Use the maintained Ruby version in `.ruby-version` and install Bundler 4.0.23.
+`scripts/dev-setup.sh` installs the frozen CocoaPods graph and resolves the
+reviewed Swift packages. Global CocoaPods and macOS system Ruby are not used.
+See [the Ruby toolchain contract](docs/ruby-toolchain.md) for setup, validation
+and the narrowly patched CocoaPods Core source.
+
 ## Testing
 - Run tests locally for both configurations:
   - `bash scripts/test-matrix.sh` (uses iPhone 15 simulator by default)

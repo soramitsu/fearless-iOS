@@ -15,7 +15,7 @@
 - Config files: `.swiftlint.yml`, `.swiftformat`, `.periphery.yml`.
 
 ## Build, Test, and Dev Commands
-- Install dependencies: `pod install`
+- Install dependencies: `scripts/ruby-bundle.sh install` then `scripts/ruby-bundle.sh exec pod install --deployment`
 - Build (Debug, simulator):
   - `xcodebuild -workspace fearless.xcworkspace -scheme fearless -configuration Debug -destination 'platform=iOS Simulator,OS=latest,name=iPhone 15' build`
 - Run unit tests (on simulator):
@@ -102,11 +102,11 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
 
 1) Prerequisites (local dev)
 - Xcode 15.4+ (Xcode 18 SDK supported; CI pins 15.x when available for SPM/IrohaCrypto stability)
-- CocoaPods: `brew install cocoapods` (or `gem install cocoapods`)
+- Ruby: the maintained version in `.ruby-version`; Bundler 4.0.23. See `docs/ruby-toolchain.md`.
 - SwiftFormat, SwiftLint (optional for local): `brew install swiftformat swiftlint`
 
 2) Install Pods (always open the workspace)
-- From repo root: `pod install`
+- From repo root: `scripts/ruby-bundle.sh install` then `scripts/ruby-bundle.sh exec pod install --deployment`
 - Open: `open fearless.xcworkspace`
 
 3) Resolve SPM packages
@@ -148,7 +148,7 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
 
 ## CI Build Requirements (Jenkins)
 
-- CocoaPods available on agents (or handled in a shared pipeline step). If Pods are installed elsewhere, our Jenkinsfile guards will skip `pod install` gracefully.
+- Agents must provide Ruby 4.0.7 (or maintained Ruby 3.4) and Bundler 4.0.23. Bootstrap installs the frozen bundle and fails if the reviewed tooling is unavailable; it never falls back to global CocoaPods.
 - Environment variables:
   - `DEVELOPER_DIR` (optional): Jenkinsfile auto‑pins to Xcode 15.x if present for SPM stability; otherwise default Xcode is used.
   - `MOONPAY_PUBLIC_KEY`: Moonpay partner public key generated into CI keys for trusted builds.
@@ -157,7 +157,7 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
   - PR builds need no secrets and no GitHub token: there are no private pods, and unset service variables generate empty settings.
 - Steps performed before archive:
   - Clean SPM caches; resolve packages if the workspace exists.
-  - Run `pod install --repo-update` when `pod` is available.
+  - Run the verified frozen Ruby bundle and `pod install --deployment`.
   - Prepare the native crypto checkout against the repo-owned contract when required by the resolved package state.
 - Fastlane lane archives Dev as Ad‑hoc with mapping:
   - `jp.co.soramitsu.fearlesswallet.dev` → `fearlesswallet-dev-adhoc`

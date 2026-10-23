@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Local developer setup script to get a clean build running on simulator.
-# - Installs CocoaPods (if needed), runs pod install
+# - Installs the frozen CocoaPods bundle, runs deployment-mode pod install
 # - Resolves SPM packages with a stable checkout location
 # - Prepares the native crypto checkout against the repo-owned contract
 # - Prints next-step build/test commands
@@ -14,29 +14,10 @@ WORKSPACE="fearless.xcworkspace"
 echo "==> Using scheme: ${SCHEME}"
 echo "==> Destination: ${DEST}"
 
-# 1) CocoaPods
-if [ -f Podfile ]; then
-  if command -v pod >/dev/null 2>&1; then
-    echo "==> Running pod install"
-    pod install --repo-update
-  else
-    echo "==> CocoaPods not found. Installing to user gems..."
-    if command -v gem >/dev/null 2>&1; then
-      gem install --user-install cocoapods -N
-      GEM_BIN_DIR="$(ruby -e 'require "rubygems"; print Gem.user_dir + "/bin"')"
-      export PATH="$GEM_BIN_DIR:$PATH"
-      hash -r || true
-      if command -v pod >/dev/null 2>&1; then
-        pod install --repo-update
-      else
-        echo "ERROR: pod still not available in PATH after install" >&2
-        exit 1
-      fi
-    else
-      echo "ERROR: RubyGems not available; install CocoaPods manually (brew install cocoapods)" >&2
-      exit 1
-    fi
-  fi
+# 1) CocoaPods, using the same reviewed graph as CI.
+if [[ -f Podfile ]]; then
+  bash scripts/ruby-bundle.sh install
+  bash scripts/ruby-bundle.sh exec pod install --deployment
 else
   echo "==> Podfile not found; skipping CocoaPods"
 fi

@@ -6,7 +6,7 @@ readonly SCRIPT_DIR
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 readonly REPO_ROOT
 
-ruby "$REPO_ROOT/fastlane/spec/fearless_testflight_test.rb"
+"$REPO_ROOT/scripts/ruby-bundle.sh" exec ruby "$REPO_ROOT/fastlane/spec/fearless_testflight_test.rb"
 bash "$REPO_ROOT/scripts/test-fastlane-version-contract.sh"
 bash -n "$REPO_ROOT/scripts/fastlane.sh"
 plutil -lint "$REPO_ROOT/fastlane/ExportOptions.plist" >/dev/null

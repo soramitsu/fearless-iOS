@@ -1,0 +1,2 @@
+# Preserve the reviewed upstream byte identity, including its existing whitespace.
+vendor/cocoapods-core/lib/cocoapods-core/specification/json.rb whitespace=-blank-at-eol

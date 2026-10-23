@@ -93,6 +93,11 @@ jobs:
       - name: GitHub token handling self-test
         run: bash ./scripts/test-github-token-handling.sh
 
+      - name: Set up reviewed Ruby and Bundler
+        uses: ruby/setup-ruby@26e5b7d197ebf60545ee9667bcbace0be11ccaec # v1
+        with:
+          bundler: '4.0.23'
+
       - name: Bootstrap Dependencies
         run: |
           bash scripts/ci/bootstrap.sh
@@ -245,6 +250,11 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           persist-credentials: false
+
+      - name: Set up reviewed Ruby and Bundler
+        uses: ruby/setup-ruby@26e5b7d197ebf60545ee9667bcbace0be11ccaec # v1
+        with:
+          bundler: '4.0.23'
 
       - name: Bootstrap release dependencies
         run: |

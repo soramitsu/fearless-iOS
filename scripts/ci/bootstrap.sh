@@ -8,36 +8,14 @@ echo "[bootstrap] Starting CI bootstrap"
 # Ensure UTF-8 locale for Ruby/CocoaPods
 export LANG=${LANG:-en_US.UTF-8}
 export LC_ALL=${LC_ALL:-en_US.UTF-8}
-if [[ " ${RUBYOPT:-} " != *" -rlogger "* ]]; then
-  export RUBYOPT="${RUBYOPT:+$RUBYOPT }-rlogger"
-fi
-
 WORKSPACE_DIR=${WORKSPACE:-$(pwd)}
 pushd "$WORKSPACE_DIR" >/dev/null
 
-# 1) CocoaPods install (with fallbacks)
+# 1) Install only the reviewed, frozen Ruby and CocoaPods graph.
 if [[ -f Podfile ]]; then
-  if command -v pod >/dev/null 2>&1; then
-    pod install --repo-update
-  elif command -v bundle >/dev/null 2>&1 && [[ -f Gemfile ]]; then
-    bundle install --path vendor/bundle
-    bundle exec pod install --repo-update
-  elif command -v gem >/dev/null 2>&1; then
-    echo "[bootstrap] CocoaPods missing; installing user-local via RubyGems"
-    gem install --user-install cocoapods -N
-    GEM_BIN_DIR=$(ruby -e 'require "rubygems"; print Gem.user_dir + "/bin"')
-    export PATH="$GEM_BIN_DIR:$PATH"
-    hash -r || true
-    if [[ -x "$GEM_BIN_DIR/pod" ]]; then
-      "$GEM_BIN_DIR/pod" install --repo-update
-    else
-      echo "[bootstrap] ERROR: CocoaPods still unavailable after gem install" >&2
-      exit 1
-    fi
-  else
-    echo "[bootstrap] ERROR: CocoaPods not available on this agent" >&2
-    exit 1
-  fi
+  bash scripts/ruby-bundle.sh install
+  bash scripts/ruby-bundle.sh exec ruby scripts/test-ruby-toolchain.rb
+  bash scripts/ruby-bundle.sh exec pod install --deployment
 
   # Verify Pods installed
   if [[ ! -f "Pods/Target Support Files/Pods-fearlessAll-fearless/Pods-fearlessAll-fearless.debug.xcconfig" ]]; then

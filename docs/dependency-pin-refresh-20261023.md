@@ -42,3 +42,11 @@ be needed before CocoaPods. The separate Ruby build-tool advisory findings
 require a supported toolchain migration; this Swift pin patch does not resolve
 them. CocoaPods versions also lack OSV ecosystem coverage, so a clean Swift
 advisory scan is not a whole-toolchain or release certification.
+
+## Subsequent integration
+
+The follow-up library integration updates shared-features to the reviewed
+sr25519 dependency fix. Ruby tooling is now qualified under the maintained
+bundle documented in [ruby-toolchain.md](ruby-toolchain.md); the legacy Ruby
+paragraph above records the initial pin-only change and no longer describes
+the current setup. Use `scripts/ruby-bundle.sh exec pod install --deployment`.
