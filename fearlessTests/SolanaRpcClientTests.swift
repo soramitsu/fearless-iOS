@@ -567,7 +567,9 @@ final class SolanaRpcClientTests: XCTestCase {
             nil, "", "   ", "not a url", "https://", "https:///v2/key", "https://:443",
             "ftp://rpc.example.com", "http://rpc.example.com/v2/key", "http://127.0.0.1:8899",
             "http://localhost:8899", "javascript:alert(1)", "https://rpc.example.com/?api-key=secret",
-            "https://rpc.example.com:port/v2/key"
+            "https://rpc.example.com/v2/key?", "https://rpc.example.com:port/v2/key",
+            "\"https://rpc.example.com/v2/key\"", "https://user:password@rpc.example.com/v2/key",
+            "https://user@rpc.example.com/v2/key"
         ]
 
         for value in unusable {
@@ -581,10 +583,22 @@ final class SolanaRpcClientTests: XCTestCase {
             XCTAssertEqual(try SolanaFailoverRpcClient(endpoints: endpoints).endpoints, endpoints)
         }
 
-        XCTAssertEqual(
-            SolanaRpcEndpoints.providerURL("  https://solana-mainnet.example-provider.com/v2/key123/ \n"),
-            "https://solana-mainnet.example-provider.com/v2/key123"
-        )
+        // Usable forms: surrounding whitespace and a trailing slash are trimmed, scheme and host
+        // are case-insensitive (the key in the path keeps its case), a fragment is dropped.
+        let usable: [(String, String)] = [
+            ("  https://solana-mainnet.example-provider.com/v2/key123/ \n", "https://solana-mainnet.example-provider.com/v2/key123"),
+            ("HTTPS://Solana-Mainnet.Example-Provider.com/v2/KeyABC", "https://solana-mainnet.example-provider.com/v2/KeyABC"),
+            ("https://solana-mainnet.example-provider.com/v2/key123#section", "https://solana-mainnet.example-provider.com/v2/key123"),
+            ("https://solana-mainnet.example-provider.com:8443/v2/key123", "https://solana-mainnet.example-provider.com:8443/v2/key123")
+        ]
+        for (value, expected) in usable {
+            XCTAssertEqual(SolanaRpcEndpoints.providerURL(value), expected, value)
+            XCTAssertEqual(
+                SolanaRpcEndpoints.endpoints(for: mainnet, network: UniversalWalletRegistry.solanaMainnet, providerURL: value),
+                [expected, Self.mainnetBeta, Self.publicNode],
+                value
+            )
+        }
         // Whatever the build was given, the app's shared clients exist and end with the public nodes.
         XCTAssertEqual(
             SolanaFailoverRpcClient.mainnet.map { Array($0.endpoints.suffix(2)) },

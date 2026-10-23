@@ -789,8 +789,8 @@ enum SolanaRpcRoutes {
     static func normalizeRPCURL(_ rpcURL: String) throws -> String {
         let trimmed = rpcURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard var components = URLComponents(string: trimmed),
-              let scheme = components.scheme,
-              let host = components.host,
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host?.lowercased(),
               !host.isEmpty else {
             throw SolanaRpcClientError.invalidRPCURL
         }
@@ -799,6 +799,11 @@ enum SolanaRpcRoutes {
             throw SolanaRpcClientError.invalidRPCURL
         }
 
+        // Scheme and host are case-insensitive; the path, which may carry a key, is kept.
+        components.scheme = scheme
+        if components.host != host {
+            components.host = host
+        }
         components.query = nil
         components.fragment = nil
         guard let url = components.url else {
@@ -1424,11 +1429,16 @@ enum SolanaRpcEndpoints {
         providerURL(SolanaRpcCIKeys.providerURL)
     }
 
-    /// A provider value the wallet may use, or nil. Only `https` with a host qualifies; the
-    /// loopback `http` the local test nodes use is not a release provider.
+    /// A provider value the wallet may use, or nil. Only `https` with a host, the key in the
+    /// path and no credentials qualifies; the loopback `http` the local test nodes use is not a
+    /// release provider. A fragment is dropped. `scripts/ci/generate-ios-service-configuration.py`
+    /// applies the same rules and refuses to generate a build with an unusable value.
     static func providerURL(_ value: String?) -> String? {
         guard let value, let normalized = normalized(value),
-              URLComponents(string: normalized)?.scheme?.lowercased() == "https" else {
+              let components = URLComponents(string: normalized),
+              components.scheme == "https",
+              components.user == nil,
+              components.password == nil else {
             return nil
         }
         return normalized

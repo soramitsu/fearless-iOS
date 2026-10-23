@@ -32,19 +32,75 @@ class ServiceConfigurationGenerationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "^conflicting service environment aliases$"):
             GENERATOR.render(TEMPLATE, {"FL_TON_API_KEY": "synthetic-one", "FL_IOS_TON_API_KEY": "synthetic-two"})
 
-    def test_every_template_argument_uses_its_existing_environment_name(self):
+    @staticmethod
+    def fixture_environment():
         environment = {name: "fixture-" + name for name in GENERATOR.ARGUMENT_ENVIRONMENT.values()}
+        # The Solana provider must be a usable URL; the fixture keeps its marker in the path.
+        environment["FL_SOLANA_RPC_URL"] = "https://rpc.fixture.example/fixture-FL_SOLANA_RPC_URL"
+        return environment
+
+    def test_every_template_argument_uses_its_existing_environment_name(self):
+        environment = self.fixture_environment()
         rendered = GENERATOR.render(TEMPLATE, environment)
         for argument, variable in GENERATOR.ARGUMENT_ENVIRONMENT.items():
             with self.subTest(argument=argument):
-                self.assertIn('"fixture-' + variable + '"', rendered)
+                self.assertIn('"' + environment[variable] + '"', rendered)
+                self.assertIn("fixture-" + variable, environment[variable])
         self.assertNotIn("{{", rendered)
+
+    def test_optional_solana_provider_is_used_only_when_the_app_would_use_it(self):
+        for usable in [
+            "",
+            "   ",
+            "https://solana-mainnet.example-provider.com/v2/synthetic-key",
+            "  https://rpc.example/synthetic-key  ",
+            "HTTPS://RPC.EXAMPLE/Synthetic-Key",
+            "https://rpc.example:8443/synthetic-key#section",
+        ]:
+            with self.subTest(usable=usable):
+                rendered = GENERATOR.render(TEMPLATE, {"FL_SOLANA_RPC_URL": usable})
+                self.assertIn("providerURL: String = " + GENERATOR.swift_literal(usable), rendered)
+        for unusable in [
+            '"https://rpc.example/synthetic-key"',
+            "'https://rpc.example/synthetic-key'",
+            "http://rpc.example/synthetic-key",
+            "https://rpc.example/?api-key=synthetic-key",
+            "https://rpc.example/synthetic-key?",
+            "https://",
+            "https:///synthetic-key",
+            "https://:443/synthetic-key",
+            "https://user:synthetic-key@rpc.example/v2",
+            "https://rpc.example:port/synthetic-key",
+            "rpc.example/synthetic-key",
+            "https://rpc.example/synthetic key",
+            "ftp://rpc.example/synthetic-key",
+            "https://rpc.ex\u00e4mple/synthetic-key",
+        ]:
+            with self.subTest(unusable=unusable):
+                with self.assertRaises(GENERATOR.UnusableSolanaProviderURL) as raised:
+                    GENERATOR.render(TEMPLATE, {"FL_SOLANA_RPC_URL": unusable})
+                self.assertNotIn("synthetic", str(raised.exception))
+
+    def test_cli_refuses_an_unusable_solana_provider_without_logging_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "fearless").mkdir()
+            (root / "fearless/CIKeys.stencil").write_text(TEMPLATE)
+            environment = {"PATH": os.environ["PATH"], "PROJECT_DIR": str(root)}
+            success = subprocess.run([sys.executable, str(SCRIPT)], env=environment, capture_output=True, text=True)
+            self.assertEqual(success.returncode, 0)
+            prior = (root / "CIKeys.generated.swift").read_bytes()
+            environment["FL_SOLANA_RPC_URL"] = '"https://rpc.example/synthetic-do-not-log"'
+            failure = subprocess.run([sys.executable, str(SCRIPT)], env=environment, capture_output=True, text=True)
+            self.assertEqual(failure.returncode, 1)
+            self.assertIn("FL_SOLANA_RPC_URL must be an https URL", failure.stderr)
+            self.assertNotIn("synthetic", failure.stdout + failure.stderr)
+            self.assertEqual((root / "CIKeys.generated.swift").read_bytes(), prior)
 
     def test_retired_sora_card_paywings_and_x1_settings_are_not_generated(self):
         # SORA Card (with its PayWings sign-in and X1 top-up widget) was removed;
         # its credentials must not come back into signed builds. MoonPay stays.
-        environment = {name: "fixture-" + name for name in GENERATOR.ARGUMENT_ENVIRONMENT.values()}
-        rendered = GENERATOR.render(TEMPLATE, environment)
+        rendered = GENERATOR.render(TEMPLATE, self.fixture_environment())
         for retired in ["SoraCardCIKeys", "PayWingsCIKeys", "XOneCIKeys", "soraCard", "paywings", "x1"]:
             with self.subTest(retired=retired):
                 self.assertNotIn(retired, TEMPLATE)

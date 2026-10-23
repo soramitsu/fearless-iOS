@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import urllib.parse
 
 
 # These are the existing CI environment names used by CIKeys.stencil. Keep the
@@ -44,6 +45,39 @@ PLACEHOLDER = re.compile(r'"\{\{\s*argument\.(\w+)\s*\}\}"')
 ENVIRONMENT_ALIASES = {"FL_TON_API_KEY": ("FL_IOS_TON_API_KEY",)}
 
 
+class UnusableSolanaProviderURL(ValueError):
+    """FL_SOLANA_RPC_URL is set to something the app would ignore."""
+
+
+SOLANA_PROVIDER_GUIDANCE = (
+    "FL_SOLANA_RPC_URL must be an https URL with a host, its key in the path, and no query "
+    "string or credentials; leave it unset to use the public Solana nodes"
+)
+
+
+def validate_solana_provider_url(value):
+    """Mirror SolanaRpcEndpoints.providerURL: an unusable value would silently fall back to
+    the public nodes at runtime, so refuse to generate such a build. Never echo the value."""
+    text = value.strip()
+    if not text:
+        return
+    if not text.isascii() or any(c.isspace() or c in "\"'<>\\{}|^`" or ord(c) < 32 or ord(c) == 127 for c in text):
+        raise UnusableSolanaProviderURL()
+    parts = urllib.parse.urlsplit(text)
+    try:
+        parts.port
+    except ValueError:
+        raise UnusableSolanaProviderURL() from None
+    if (
+        parts.scheme.lower() != "https"
+        or not parts.hostname
+        or "?" in text
+        or parts.username is not None
+        or parts.password is not None
+    ):
+        raise UnusableSolanaProviderURL()
+
+
 def environment_value(name, environment):
     """Accept the deployed Jenkins name without silently choosing conflicting keys."""
     values = {environment[key] for key in (name, *ENVIRONMENT_ALIASES.get(name, ())) if environment.get(key)}
@@ -65,6 +99,7 @@ def render(template, environment):
     arguments = set(PLACEHOLDER.findall(template))
     if arguments != set(ARGUMENT_ENVIRONMENT):
         raise ValueError("service template arguments differ from the reviewed environment mapping")
+    validate_solana_provider_url(environment_value("FL_SOLANA_RPC_URL", environment))
     # Inspect the template before replacing values, which may themselves contain
     # braces or comma/equal characters that are valid credentials.
     skeleton = PLACEHOLDER.sub('""', template)
@@ -107,6 +142,9 @@ def main():
     root = Path(os.environ.get("PROJECT_DIR", Path(__file__).resolve().parents[2]))
     try:
         generate(root, os.environ)
+    except UnusableSolanaProviderURL:
+        print("[ios-service-configuration] ERROR: " + SOLANA_PROVIDER_GUIDANCE, file=sys.stderr)
+        return 1
     except (OSError, UnicodeError, ValueError):
         # Never include exception text: a template or environment value could
         # otherwise leak through diagnostics during a failed release build.
