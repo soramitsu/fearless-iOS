@@ -539,6 +539,7 @@
 "network.issue.main" = "Connection Error: Unable to connect to the network. Please try again.";
 "network.issue.network.unavailible" = "ネットワークは利用できません";
 "network.issue.node.unavailable" = "ノードは利用できません";
+"network.issue.node.wrong.network" = "このノードは選択したネットワークとは別のネットワークに接続されているため、署名も送信も行われませんでした。しばらくしてからもう一度お試しいただくか、別のノードを選択してください。";
 "network.issue.notofication" = "お知らせ";
 "network.issue.stub" = "ネットワークの問題";
 "network.issue.unavailable" = "ネットワークは利用できません。待つか、コミュニティ・サポートを依頼できます";

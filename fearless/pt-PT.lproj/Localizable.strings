@@ -496,6 +496,7 @@ Este é o hash da sua transação:";
 "network.info.title" = "Informação do node";
 "network.issue.network.unavailible" = "A rede não está disponível";
 "network.issue.node.unavailable" = "O node está indisponível";
+"network.issue.node.wrong.network" = "Este nó serve uma rede diferente da selecionada, por isso nada foi assinado ou enviado. Tente novamente mais tarde ou escolha outro nó.";
 "network.issue.notofication" = "Notificação";
 "network.issue.stub" = "Problemas de rede";
 "network.issue.unavailable" = "A rede não está disponível, você pode aguardar ou solicitar suporte da comunidade";

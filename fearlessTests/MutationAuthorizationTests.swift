@@ -812,7 +812,8 @@ extension MutationAuthorizationTests {
 
     private func mutationFactory() -> ExtrinsicOperationFactory {
         ExtrinsicOperationFactory(accountId: Data(repeating: 1, count: 32), chainFormat: .substrate(42),
-                                  cryptoType: .sr25519, runtimeRegistry: MutationFactoryRuntime(), engine: MockConnection())
+                                  cryptoType: .sr25519, runtimeRegistry: MutationFactoryRuntime(), engine: MockConnection(),
+                                  expectedGenesisHash: String(repeating: "ab", count: 32))
     }
 }
 

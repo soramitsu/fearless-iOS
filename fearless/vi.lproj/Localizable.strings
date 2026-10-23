@@ -542,6 +542,7 @@ Xin lưu ý rằng việc ký giao dịch này sẽ phải chịu phí giao dị
 "network.issue.main" = "Lỗi kết nối: Không thể kết nối mạng. Vui lòng thử lại.";
 "network.issue.network.unavailible" = "Mạng không khả dụng";
 "network.issue.node.unavailable" = "Node không khả dụng";
+"network.issue.node.wrong.network" = "Nút này phục vụ một mạng khác với mạng đã chọn nên không có gì được ký hoặc gửi đi. Hãy thử lại sau hoặc chọn nút khác.";
 "network.issue.notofication" = "Thông báo";
 "network.issue.stub" = "Sự cố mạng";
 "network.issue.unavailable" = "Mạng không khả dụng, bạn có thể đợi hoặc đặt câu hỏi cho cộng đồng";
