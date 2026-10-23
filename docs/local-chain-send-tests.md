@@ -17,8 +17,13 @@ scripts/test-local-chain-sends.sh <work-dir> \
   test-without-building
 ```
 
-Build first (`build-for-testing`). The runner starts, on free loopback ports under
-`<work-dir>`:
+Build first (`build-for-testing`). `FEARLESS_LOCAL_CHAINS` names the chains to start
+(`bitcoin solana` by default); `FEARLESS_LOCAL_CHAINS=solana` starts only the Solana validator
+and its proxy and runs `SolanaLocalChainE2ETests` (set `FEARLESS_LOCAL_CHAIN_SUITES` to add the
+two Solana tests of `SendLocalChainE2ETests`). With `test-without-building`, passing
+`-xctestrun <DerivedData>/Build/Products/fearless.tests_iphonesimulator<version>-arm64.xctestrun`
+instead of `-workspace`/`-scheme` skips package resolution. The runner starts, on free
+loopback ports under `<work-dir>`:
 
 - `bitcoind -regtest` (`/opt/homebrew/bin/bitcoind`, Bitcoin Core 31.1) with a mature miner
   wallet, behind `scripts/local-chains/esplora_regtest_shim.py`, a small Esplora-compatible
@@ -95,6 +100,9 @@ maps `tb1...` addresses onto regtest `bcrt1...` scripts. The signed bytes are id
 - Failover: with the first node rate limiting everything, one request finds out and reads and
   the broadcast go to the second node; with the first node blocking token lookups, token
   balances come from the second.
+- Token lookups refused by every node (as publicnode refuses them): the portfolio read still
+  returns the validator's SOL balance and reports the token accounts as unread, a send's
+  strict read fails, and the token comes back once a node answers.
 
 Every Solana transfer in these tests uses the app's own RPC client and failover, balance
 reader, recipient checks, builder, signer, simulation, pending-broadcast record and broadcast.

@@ -21,10 +21,12 @@ set -euo pipefail
 # suites skip, so the regular test run never needs local chains.
 #
 # Overrides: FEARLESS_BITCOIND, FEARLESS_BITCOIN_CLI, FEARLESS_SOLANA_TEST_VALIDATOR,
-# FEARLESS_LOCAL_CHAIN_SUITES (space separated -only-testing identifiers).
+# FEARLESS_LOCAL_CHAIN_SUITES (space separated -only-testing identifiers),
+# FEARLESS_LOCAL_CHAINS (the chains to start: "bitcoin solana" by default; "solana" runs the
+# Solana suites without starting bitcoind).
 
 if [[ $# -lt 2 ]]; then
-  sed -n '3,24p' "$0" >&2
+  sed -n '3,26p' "$0" >&2
   exit 64
 fi
 
@@ -35,7 +37,20 @@ shift
 BITCOIND="${FEARLESS_BITCOIND:-$(command -v bitcoind || echo /opt/homebrew/bin/bitcoind)}"
 BITCOIN_CLI="${FEARLESS_BITCOIN_CLI:-$(command -v bitcoin-cli || echo /opt/homebrew/bin/bitcoin-cli)}"
 SOLANA_TEST_VALIDATOR="${FEARLESS_SOLANA_TEST_VALIDATOR:-$(command -v solana-test-validator || echo /opt/homebrew/bin/solana-test-validator)}"
-SUITES="${FEARLESS_LOCAL_CHAIN_SUITES:-fearlessTests/SendLocalChainE2ETests fearlessTests/BitcoinLocalChainE2ETests fearlessTests/SolanaLocalChainE2ETests}"
+CHAINS=" ${FEARLESS_LOCAL_CHAINS:-bitcoin solana} "
+START_BITCOIN=0
+START_SOLANA=0
+[[ "$CHAINS" == *" bitcoin "* ]] && START_BITCOIN=1
+[[ "$CHAINS" == *" solana "* ]] && START_SOLANA=1
+if [[ "$START_BITCOIN$START_SOLANA" == "00" ]]; then
+  echo "[local-chains] FEARLESS_LOCAL_CHAINS names no known chain (bitcoin, solana)" >&2
+  exit 64
+fi
+DEFAULT_SUITES=""
+[[ "$START_BITCOIN$START_SOLANA" == "11" ]] && DEFAULT_SUITES="fearlessTests/SendLocalChainE2ETests"
+[[ "$START_BITCOIN" == 1 ]] && DEFAULT_SUITES="$DEFAULT_SUITES fearlessTests/BitcoinLocalChainE2ETests"
+[[ "$START_SOLANA" == 1 ]] && DEFAULT_SUITES="$DEFAULT_SUITES fearlessTests/SolanaLocalChainE2ETests"
+SUITES="${FEARLESS_LOCAL_CHAIN_SUITES:-$DEFAULT_SUITES}"
 # The SPL fixture's token holder: the Solana address (m/44'/501'/0'/0') of the BIP39 test phrase
 # "abandon ... about", which SolanaLocalChainE2ETests signs with. Public test vector, no value.
 SPL_HOLDER="HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
@@ -104,48 +119,52 @@ btc_cli() {
     -rpcuser="$BTC_RPC_USER" -rpcpassword="$BTC_RPC_PASSWORD" "$@"
 }
 
-echo "[local-chains] starting bitcoind -regtest (rpc 127.0.0.1:$BTC_RPC_PORT)"
-"$BITCOIND" -regtest -datadir="$WORK_DIR/bitcoind" -rpcport="$BTC_RPC_PORT" -port="$BTC_P2P_PORT" \
-  -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 -rpcuser="$BTC_RPC_USER" -rpcpassword="$BTC_RPC_PASSWORD" \
-  -listen=0 -dnsseed=0 -fixedseeds=0 -txindex=1 -fallbackfee=0.0002 -printtoconsole=0 \
-  2>"$WORK_DIR/bitcoind.stderr" &
-PIDS+=("$!")
+if [[ "$START_BITCOIN" == 1 ]]; then
+  echo "[local-chains] starting bitcoind -regtest (rpc 127.0.0.1:$BTC_RPC_PORT)"
+  "$BITCOIND" -regtest -datadir="$WORK_DIR/bitcoind" -rpcport="$BTC_RPC_PORT" -port="$BTC_P2P_PORT" \
+    -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 -rpcuser="$BTC_RPC_USER" -rpcpassword="$BTC_RPC_PASSWORD" \
+    -listen=0 -dnsseed=0 -fixedseeds=0 -txindex=1 -fallbackfee=0.0002 -printtoconsole=0 \
+    2>"$WORK_DIR/bitcoind.stderr" &
+  PIDS+=("$!")
 
-for _ in $(seq 1 120); do
-  btc_cli getblockchaininfo >/dev/null 2>&1 && break
-  sleep 0.5
-done
-btc_cli getblockchaininfo >/dev/null
-btc_cli createwallet miner >/dev/null
-MINER_ADDRESS="$(btc_cli -rpcwallet=miner getnewaddress)"
-btc_cli generatetoaddress 101 "$MINER_ADDRESS" >/dev/null
+  for _ in $(seq 1 120); do
+    btc_cli getblockchaininfo >/dev/null 2>&1 && break
+    sleep 0.5
+  done
+  btc_cli getblockchaininfo >/dev/null
+  btc_cli createwallet miner >/dev/null
+  MINER_ADDRESS="$(btc_cli -rpcwallet=miner getnewaddress)"
+  btc_cli generatetoaddress 101 "$MINER_ADDRESS" >/dev/null
 
-echo "[local-chains] starting the Esplora shim (http://127.0.0.1:$SHIM_PORT)"
-python3 -I "$ROOT_DIR/scripts/local-chains/esplora_regtest_shim.py" \
-  --rpc-url "http://127.0.0.1:$BTC_RPC_PORT" --rpc-user "$BTC_RPC_USER" --rpc-password "$BTC_RPC_PASSWORD" \
-  --port "$SHIM_PORT" --miner-wallet miner 2>"$WORK_DIR/esplora-shim.stderr" &
-PIDS+=("$!")
+  echo "[local-chains] starting the Esplora shim (http://127.0.0.1:$SHIM_PORT)"
+  python3 -I "$ROOT_DIR/scripts/local-chains/esplora_regtest_shim.py" \
+    --rpc-url "http://127.0.0.1:$BTC_RPC_PORT" --rpc-user "$BTC_RPC_USER" --rpc-password "$BTC_RPC_PASSWORD" \
+    --port "$SHIM_PORT" --miner-wallet miner 2>"$WORK_DIR/esplora-shim.stderr" &
+  PIDS+=("$!")
+fi
 
-echo "[local-chains] writing the SPL token fixture"
-SPL_FIXTURE="$(python3 -I "$ROOT_DIR/scripts/local-chains/solana_spl_fixture.py" "$WORK_DIR/solana/spl" --owner "$SPL_HOLDER")"
-SPL_MINT="$(sed -n 's/^MINT=//p' <<<"$SPL_FIXTURE")"
-SPL_SOURCE="$(sed -n 's/^TOKEN_ACCOUNT_0=//p' <<<"$SPL_FIXTURE")"
-SPL_ACCOUNTS=()
-for file in "$WORK_DIR"/solana/spl/*.json; do
-  SPL_ACCOUNTS+=(--account "$(basename "$file" .json)" "$file")
-done
+if [[ "$START_SOLANA" == 1 ]]; then
+  echo "[local-chains] writing the SPL token fixture"
+  SPL_FIXTURE="$(python3 -I "$ROOT_DIR/scripts/local-chains/solana_spl_fixture.py" "$WORK_DIR/solana/spl" --owner "$SPL_HOLDER")"
+  SPL_MINT="$(sed -n 's/^MINT=//p' <<<"$SPL_FIXTURE")"
+  SPL_SOURCE="$(sed -n 's/^TOKEN_ACCOUNT_0=//p' <<<"$SPL_FIXTURE")"
+  SPL_ACCOUNTS=()
+  for file in "$WORK_DIR"/solana/spl/*.json; do
+    SPL_ACCOUNTS+=(--account "$(basename "$file" .json)" "$file")
+  done
 
-echo "[local-chains] starting solana-test-validator (rpc 127.0.0.1:$SOL_RPC_PORT)"
-"$SOLANA_TEST_VALIDATOR" --ledger "$WORK_DIR/solana/ledger" --reset --quiet --bind-address 127.0.0.1 \
-  --rpc-port "$SOL_RPC_PORT" --faucet-port "$SOL_FAUCET_PORT" --gossip-port "$SOL_GOSSIP_PORT" \
-  --dynamic-port-range "$SOL_DYNAMIC_START-$((SOL_DYNAMIC_START + 29))" "${SPL_ACCOUNTS[@]}" \
-  >"$WORK_DIR/solana-test-validator.stdout" 2>"$WORK_DIR/solana-test-validator.stderr" &
-PIDS+=("$!")
+  echo "[local-chains] starting solana-test-validator (rpc 127.0.0.1:$SOL_RPC_PORT)"
+  "$SOLANA_TEST_VALIDATOR" --ledger "$WORK_DIR/solana/ledger" --reset --quiet --bind-address 127.0.0.1 \
+    --rpc-port "$SOL_RPC_PORT" --faucet-port "$SOL_FAUCET_PORT" --gossip-port "$SOL_GOSSIP_PORT" \
+    --dynamic-port-range "$SOL_DYNAMIC_START-$((SOL_DYNAMIC_START + 29))" "${SPL_ACCOUNTS[@]}" \
+    >"$WORK_DIR/solana-test-validator.stdout" 2>"$WORK_DIR/solana-test-validator.stderr" &
+  PIDS+=("$!")
 
-echo "[local-chains] starting the Solana RPC proxy (http://127.0.0.1:$SOL_PROXY_PORT)"
-python3 -I "$ROOT_DIR/scripts/local-chains/solana_rpc_proxy.py" \
-  --validator-url "http://127.0.0.1:$SOL_RPC_PORT" --port "$SOL_PROXY_PORT" 2>"$WORK_DIR/solana-rpc-proxy.stderr" &
-PIDS+=("$!")
+  echo "[local-chains] starting the Solana RPC proxy (http://127.0.0.1:$SOL_PROXY_PORT)"
+  python3 -I "$ROOT_DIR/scripts/local-chains/solana_rpc_proxy.py" \
+    --validator-url "http://127.0.0.1:$SOL_RPC_PORT" --port "$SOL_PROXY_PORT" 2>"$WORK_DIR/solana-rpc-proxy.stderr" &
+  PIDS+=("$!")
+fi
 
 wait_http() {
   local url="$1" body="$2"
@@ -159,16 +178,29 @@ wait_http() {
   return 1
 }
 
-wait_http "http://127.0.0.1:$SHIM_PORT/fee-estimates" ""
-wait_http "http://127.0.0.1:$SOL_RPC_PORT" '{"jsonrpc":"2.0","id":1,"method":"getHealth"}'
-wait_http "http://127.0.0.1:$SOL_PROXY_PORT/svc/a-primary" '{"jsonrpc":"2.0","id":1,"method":"getHealth"}'
-wait_http "http://127.0.0.1:$SOL_RPC_PORT" '{"jsonrpc":"2.0","id":1,"method":"getAccountInfo","params":["'"$SPL_SOURCE"'"]}'
+RUNNER_ENV=()
+if [[ "$START_BITCOIN" == 1 ]]; then
+  wait_http "http://127.0.0.1:$SHIM_PORT/fee-estimates" ""
+  RUNNER_ENV+=("TEST_RUNNER_FEARLESS_E2E_ESPLORA_URL=http://127.0.0.1:$SHIM_PORT")
+fi
+if [[ "$START_SOLANA" == 1 ]]; then
+  wait_http "http://127.0.0.1:$SOL_RPC_PORT" '{"jsonrpc":"2.0","id":1,"method":"getHealth"}'
+  wait_http "http://127.0.0.1:$SOL_PROXY_PORT/svc/a-primary" '{"jsonrpc":"2.0","id":1,"method":"getHealth"}'
+  wait_http "http://127.0.0.1:$SOL_RPC_PORT" '{"jsonrpc":"2.0","id":1,"method":"getAccountInfo","params":["'"$SPL_SOURCE"'"]}'
 
-# Capture the owned validator identity once before the test process. The private fixture
-# explicitly binds to these bytes; production never infers old payment identity this way.
-curl -sf -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getGenesisHash","params":[]}' \
-  "http://127.0.0.1:$SOL_RPC_PORT" > "$WORK_DIR/solana/genesis-response.json"
-SOL_GENESIS_HASH="$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); h=d["result"]; assert d["id"]==1 and isinstance(h,str) and h; print(h)' "$WORK_DIR/solana/genesis-response.json")"
+  # Capture the owned validator identity once before the test process. The private fixture
+  # explicitly binds to these bytes; production never infers old payment identity this way.
+  curl -sf -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getGenesisHash","params":[]}' \
+    "http://127.0.0.1:$SOL_RPC_PORT" > "$WORK_DIR/solana/genesis-response.json"
+  SOL_GENESIS_HASH="$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); h=d["result"]; assert d["id"]==1 and isinstance(h,str) and h; print(h)' "$WORK_DIR/solana/genesis-response.json")"
+  RUNNER_ENV+=(
+    "TEST_RUNNER_FEARLESS_E2E_SOLANA_GENESIS_HASH=$SOL_GENESIS_HASH"
+    "TEST_RUNNER_FEARLESS_E2E_SOLANA_RPC_URL=http://127.0.0.1:$SOL_RPC_PORT"
+    "TEST_RUNNER_FEARLESS_E2E_SOLANA_PROXY_URL=http://127.0.0.1:$SOL_PROXY_PORT"
+    "TEST_RUNNER_FEARLESS_E2E_SOLANA_SPL_MINT=$SPL_MINT"
+    "TEST_RUNNER_FEARLESS_E2E_SOLANA_SPL_SOURCE=$SPL_SOURCE"
+  )
+fi
 
 ONLY_TESTING=()
 for suite in $SUITES; do
@@ -177,15 +209,11 @@ done
 
 echo "[local-chains] running ${SUITES}"
 set +e
-TEST_RUNNER_FEARLESS_E2E_ESPLORA_URL="http://127.0.0.1:$SHIM_PORT" \
-TEST_RUNNER_FEARLESS_E2E_SOLANA_GENESIS_HASH="$SOL_GENESIS_HASH" \
-TEST_RUNNER_FEARLESS_E2E_SOLANA_RPC_URL="http://127.0.0.1:$SOL_RPC_PORT" \
-TEST_RUNNER_FEARLESS_E2E_SOLANA_PROXY_URL="http://127.0.0.1:$SOL_PROXY_PORT" \
-TEST_RUNNER_FEARLESS_E2E_SOLANA_SPL_MINT="$SPL_MINT" \
-TEST_RUNNER_FEARLESS_E2E_SOLANA_SPL_SOURCE="$SPL_SOURCE" \
-  xcodebuild "${ONLY_TESTING[@]}" "$@"
+env "${RUNNER_ENV[@]}" xcodebuild "${ONLY_TESTING[@]}" "$@"
 STATUS=$?
 set -e
 
-echo "[local-chains] bitcoind height $(btc_cli getblockcount), mempool $(btc_cli getmempoolinfo | tr -d '\n ' )"
+if [[ "$START_BITCOIN" == 1 ]]; then
+  echo "[local-chains] bitcoind height $(btc_cli getblockcount), mempool $(btc_cli getmempoolinfo | tr -d '\n ' )"
+fi
 exit "$STATUS"
