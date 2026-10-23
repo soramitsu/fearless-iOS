@@ -133,7 +133,7 @@ extension WalletSendConfirmViewLayout {
         amountLabel.numberOfLines = 0
         amountLabel.lineBreakMode = .byCharWrapping
         amountLabel.snp.makeConstraints { $0.width.equalTo(self).offset(-2 * UIConstants.bigOffset) }
-        [senderView, receiverView, amountView, feeView, tipView].forEach { $0.snp.removeConstraints() }
+        [senderView, receiverView, amountView, feeView, tipView, accountCreationView].forEach { $0.snp.removeConstraints() }
         receiverStack.alignment = .top
         receiverWarningButton.snp.makeConstraints { $0.size.equalTo(44) }
         navigationBar.titleLabel.numberOfLines = 0
@@ -148,7 +148,7 @@ extension WalletSendConfirmViewLayout {
         updateNavigationTitleLayout()
         senderView.configureSendReview(locale: locale, traits: traitCollection, topStyle: .bodyL, bottomStyle: .monoM)
         receiverView.configureSendReview(locale: locale, traits: traitCollection, topStyle: .monoM, bottomStyle: .monoM)
-        [amountView, feeView, tipView].forEach {
+        [amountView, feeView, tipView, accountCreationView].forEach {
             $0.configureSendReview(locale: locale, traits: traitCollection, topStyle: .numberL, bottomStyle: .numberM)
         }
         networkView.refreshPresentation(locale: locale)
@@ -192,6 +192,10 @@ extension WalletSendConfirmViewLayout {
         tipView.titleLabel.text = R.string.localizable.walletSendTipTitle(
             preferredLanguages: locale.rLanguages
         )
+        accountCreationView.titleLabel.text = R.string.localizable.solanaTransferAccount_creationTitle(
+            preferredLanguages: locale.rLanguages
+        )
+        applyAccountCreationNote()
         confirmButton.imageWithTitleView?.title = R.string.localizable.commonConfirm(
             preferredLanguages: locale.rLanguages
         )

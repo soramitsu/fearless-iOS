@@ -54,10 +54,14 @@ protocol WalletSendConfirmInteractorOutputProtocol: AnyObject {
     func didTransfer(result: Result<String, Error>)
     /// The rate of the fee that follows, for networks that price by size (Bitcoin, sat/vB).
     func didReceiveFeeRate(satPerVbyte: Double)
+    /// The part of the fee that follows which opens the recipient's Solana token account
+    /// (zero when no account is opened).
+    func didReceiveAccountCreationDeposit(_ deposit: BigUInt)
 }
 
 extension WalletSendConfirmInteractorOutputProtocol {
     func didReceiveFeeRate(satPerVbyte _: Double) {}
+    func didReceiveAccountCreationDeposit(_: BigUInt) {}
 }
 
 protocol WalletSendConfirmWireframeProtocol:

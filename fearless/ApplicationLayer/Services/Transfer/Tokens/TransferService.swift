@@ -20,6 +20,13 @@ protocol BitcoinTransferFeeRateListener: TransferFeeEstimationListener {
     func didReceiveBitcoinFee(fee: BigUInt, feeRateSatPerVbyte: Double)
 }
 
+/// A Solana token transfer to a holder without a token account also pays the rent-exempt
+/// deposit that opens it. `fee` includes it (the sender's SOL pays both); the confirm screen
+/// names it on its own row.
+protocol SolanaTransferFeeBreakdownListener: TransferFeeEstimationListener {
+    func didReceiveSolanaFee(fee: BigUInt, accountCreationDeposit: BigUInt)
+}
+
 enum TransferServiceError: Error {
     case cannotEstimateFee(reason: String)
     case transferFailed(reason: String)
@@ -1230,9 +1237,15 @@ final class SolanaTransferService: TransferServiceProtocol {
     /// holder without a token account it also includes the rent Solana takes to open that
     /// account, because the sender's SOL pays both.
     func estimateFee(for transfer: Transfer) async throws -> BigUInt {
+        try await estimateFeeQuote(for: transfer).fee
+    }
+
+    /// The fee and, within it, the deposit that opens the recipient's token account (zero
+    /// when no account is opened).
+    func estimateFeeQuote(for transfer: Transfer) async throws -> (fee: BigUInt, accountCreationDeposit: BigUInt) {
         let context = try resolveContext(failure: TransferServiceError.cannotEstimateFee(reason:))
         if isNativeSolAsset(transfer.chainAsset.asset) {
-            return try await estimateNativeFee(for: transfer, context: context)
+            return (try await estimateNativeFee(for: transfer, context: context), .zero)
         }
 
         return try await estimateTokenFee(for: transfer, context: context)
@@ -1280,7 +1293,7 @@ final class SolanaTransferService: TransferServiceProtocol {
     private func estimateTokenFee(
         for transfer: Transfer,
         context: SolanaTransferContext
-    ) async throws -> BigUInt {
+    ) async throws -> (fee: BigUInt, accountCreationDeposit: BigUInt) {
         let token = try await resolveTokenTransferContext(
             for: transfer,
             context: context,
@@ -1333,15 +1346,15 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw TransferServiceError.cannotEstimateFee(reason: "Solana token transfer fee is unavailable")
         }
         guard !destinationTokenAccountExists else {
-            return BigUInt(UInt64(fee))
+            return (BigUInt(UInt64(fee)), .zero)
         }
 
-        let rent = try await rpcClient.minimumBalanceForRentExemption(
+        let rent = BigUInt(UInt64(try await rpcClient.minimumBalanceForRentExemption(
             dataLength: SolanaRecipientValidator.tokenAccountDataLength,
             commitment: .confirmed,
             rpcURL: rpcURL
-        )
-        return BigUInt(UInt64(fee)) + BigUInt(UInt64(rent))
+        )))
+        return (BigUInt(UInt64(fee)) + rent, rent)
     }
 
     func submit(transfer: Transfer) async throws -> String {
@@ -1626,12 +1639,19 @@ final class SolanaTransferService: TransferServiceProtocol {
             }
 
             do {
-                let fee = try await self.estimateFee(for: transfer)
+                let quote = try await self.estimateFeeQuote(for: transfer)
                 guard !Task.isCancelled else {
                     return
                 }
 
-                listener?.didReceiveFee(fee: fee)
+                if let breakdownListener = listener as? SolanaTransferFeeBreakdownListener {
+                    breakdownListener.didReceiveSolanaFee(
+                        fee: quote.fee,
+                        accountCreationDeposit: quote.accountCreationDeposit
+                    )
+                } else {
+                    listener?.didReceiveFee(fee: quote.fee)
+                }
             } catch {
                 guard !Task.isCancelled else {
                     return

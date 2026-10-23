@@ -17,4 +17,8 @@ struct WalletSendConfirmViewModel {
     let tipPriceString: String
     let showWarning: Bool
     let symbolViewModel: SymbolViewModel
+    /// The deposit that opens the recipient's Solana token account, included in the fee; empty
+    /// when the transfer opens no account.
+    var accountCreationAmountString: String = ""
+    var accountCreationPriceString: String = ""
 }

@@ -147,6 +147,105 @@ final class SolanaSendServiceTests: XCTestCase {
         ))
     }
 
+    /// The confirm screen names the deposit that opens the recipient's token account: the fee
+    /// quote reports it on its own, and the fee figure still includes it.
+    func testFeeQuoteNamesTheRecipientTokenAccountDepositSeparately() async throws {
+        let chain = Self.solanaChain(assets: [Self.solAsset, Self.usdcAsset])
+        let wallet = try Self.walletWithSolanaAccount(chainId: chain.chainId)
+        let destination = try SolanaTransferTransactionBuilder.deriveAssociatedTokenAccountAddress(
+            walletAddress: Self.recipient,
+            mintAddress: Self.mint,
+            tokenProgram: .splToken
+        )
+        func service(_ rpc: FakeSolanaRpcClient) throws -> SolanaTransferService {
+            try SolanaTransferService(
+                wallet: wallet,
+                chain: chain,
+                rpcClient: rpc,
+                balanceSync: FakeSolanaTransferBalanceSync(
+                    nativeLamports: "2000000000",
+                    tokenBalances: [Self.tokenIndexedBalance(amount: "5000000")]
+                ),
+                mnemonicProvider: FakeUniversalWalletMnemonicProvider(mnemonic: Self.mnemonic),
+                pendingStore: Self.isolatedPendingStore()
+            )
+        }
+        let tokenTransfer = Transfer(
+            chainAsset: ChainAsset(chain: chain, asset: Self.usdcAsset),
+            amount: BigUInt(1_250_000),
+            receiver: Self.recipient,
+            tip: nil,
+            appId: nil
+        )
+
+        let opening = try await service(FakeSolanaRpcClient()).estimateFeeQuote(for: tokenTransfer)
+        XCTAssertEqual(opening.fee, BigUInt(5_000 + 2_039_280))
+        XCTAssertEqual(opening.accountCreationDeposit, BigUInt(2_039_280))
+        let existing = try await service(FakeSolanaRpcClient(existingAccounts: [destination])).estimateFeeQuote(for: tokenTransfer)
+        XCTAssertEqual(existing.fee, BigUInt(5_000))
+        XCTAssertEqual(existing.accountCreationDeposit, .zero)
+        let native = try await service(FakeSolanaRpcClient()).estimateFeeQuote(for: Self.nativeTransfer(chain: chain))
+        XCTAssertEqual(native.accountCreationDeposit, .zero)
+
+        // The confirm screen hears both numbers; any other listener hears the total, as before.
+        let breakdownHeard = expectation(description: "breakdown")
+        let breakdown = RecordingFeeListener(expectation: breakdownHeard)
+        let quoting = try service(FakeSolanaRpcClient())
+        quoting.subscribeForFee(transfer: tokenTransfer, listener: breakdown)
+        let totalHeard = expectation(description: "total")
+        let total = RecordingTotalFeeListener(expectation: totalHeard)
+        let totalQuoting = try service(FakeSolanaRpcClient())
+        totalQuoting.subscribeForFee(transfer: tokenTransfer, listener: total)
+        await fulfillment(of: [breakdownHeard, totalHeard], timeout: 5)
+
+        XCTAssertEqual(breakdown.breakdowns.map(\.fee), [BigUInt(5_000 + 2_039_280)])
+        XCTAssertEqual(breakdown.breakdowns.map(\.deposit), [BigUInt(2_039_280)])
+        XCTAssertTrue(breakdown.totals.isEmpty)
+        XCTAssertEqual(total.totals, [BigUInt(5_000 + 2_039_280)])
+    }
+
+    private final class RecordingFeeListener: SolanaTransferFeeBreakdownListener {
+        private let heard: XCTestExpectation
+        private(set) var breakdowns: [(fee: BigUInt, deposit: BigUInt)] = []
+        private(set) var totals: [BigUInt] = []
+
+        init(expectation: XCTestExpectation) {
+            heard = expectation
+        }
+
+        func didReceiveSolanaFee(fee: BigUInt, accountCreationDeposit: BigUInt) {
+            breakdowns.append((fee, accountCreationDeposit))
+            heard.fulfill()
+        }
+
+        func didReceiveFee(fee: BigUInt) {
+            totals.append(fee)
+            heard.fulfill()
+        }
+
+        func didReceiveFeeError(feeError _: Error) {
+            heard.fulfill()
+        }
+    }
+
+    private final class RecordingTotalFeeListener: TransferFeeEstimationListener {
+        private let heard: XCTestExpectation
+        private(set) var totals: [BigUInt] = []
+
+        init(expectation: XCTestExpectation) {
+            heard = expectation
+        }
+
+        func didReceiveFee(fee: BigUInt) {
+            totals.append(fee)
+            heard.fulfill()
+        }
+
+        func didReceiveFeeError(feeError _: Error) {
+            heard.fulfill()
+        }
+    }
+
     /// The balance shown sums every token account of the mint; the send picks one account that
     /// holds the amount. An empty associated token account next to a funded one must not make
     /// every send fail as "not enough tokens".

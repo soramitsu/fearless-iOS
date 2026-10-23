@@ -105,6 +105,23 @@ final class WalletSendConfirmViewLayout: UIView {
         return view
     }()
 
+    /// The deposit that opens the recipient's Solana token account. The fee above includes
+    /// it; this row names it so the larger fee is explained.
+    let accountCreationView: TitleMultiValueView = {
+        let view = TitleMultiValueView()
+        view.titleLabel.font = .h5Title
+        view.titleLabel.textColor = R.color.colorStrokeGray()
+        view.titleLabel.numberOfLines = 0
+        view.valueTop.font = .h5Title
+        view.valueTop.textColor = R.color.colorWhite()
+        view.valueBottom.font = .p1Paragraph
+        view.valueBottom.textColor = R.color.colorStrokeGray()
+        view.valueBottom.numberOfLines = 0
+        view.isHidden = true
+        view.accessibilityIdentifier = "send.confirm.account-creation"
+        return view
+    }()
+
     let confirmButton: TriangularedButton = {
         let button = TriangularedButton()
         button.applyEnabledStyle()
@@ -172,6 +189,7 @@ final class WalletSendConfirmViewLayout: UIView {
         infoViewsStackView.addArrangedSubview(receiverStack)
         infoViewsStackView.addArrangedSubview(amountView)
         infoViewsStackView.addArrangedSubview(feeView)
+        infoViewsStackView.addArrangedSubview(accountCreationView)
         infoViewsStackView.addArrangedSubview(tipView)
 
         navigationBar.snp.makeConstraints { make in
@@ -226,6 +244,11 @@ final class WalletSendConfirmViewLayout: UIView {
             make.height.equalTo(UIConstants.cellHeight)
         }
 
+        accountCreationView.snp.makeConstraints { make in
+            make.leading.trailing.equalToSuperview()
+            make.height.greaterThanOrEqualTo(UIConstants.cellHeight)
+        }
+
         senderView.valueBottom.snp.makeConstraints { make in
             make.width.equalTo(senderView.titleLabel.snp.width)
         }
@@ -260,6 +283,13 @@ final class WalletSendConfirmViewLayout: UIView {
         tipView.valueTop.snp.makeConstraints { make in
             make.width.equalTo(tipView.titleLabel.snp.width)
         }
+
+        accountCreationView.valueBottom.snp.makeConstraints { make in
+            make.width.equalTo(accountCreationView.titleLabel.snp.width)
+        }
+        accountCreationView.valueTop.snp.makeConstraints { make in
+            make.width.equalTo(accountCreationView.titleLabel.snp.width)
+        }
     }
 }
 
@@ -283,9 +313,12 @@ extension WalletSendConfirmViewLayout {
         feeView.valueBottom.text = confirmViewModel.feePriceString
         tipView.valueTop.text = confirmViewModel.tipAmountString
         tipView.valueBottom.text = confirmViewModel.tipPriceString
+        accountCreationView.valueTop.text = confirmViewModel.accountCreationAmountString
+        accountCreationView.isHidden = confirmViewModel.accountCreationAmountString.isEmpty
+        applyAccountCreationNote()
         if FWAppearance.sendPresentationRestyled {
             receiverView.valueBottom.isHidden = true
-            [senderView, amountView, feeView, tipView].forEach {
+            [senderView, amountView, feeView, tipView, accountCreationView].forEach {
                 $0.valueBottom.isHidden = $0.valueBottom.text?.isEmpty != false
             }
         }
@@ -325,6 +358,18 @@ private extension WalletSendConfirmViewLayout {
         amountView.borderView.isHidden = true
         feeView.borderView.isHidden = true
         tipView.borderView.isHidden = true
+        accountCreationView.valueBottom.textAlignment = .right
+        accountCreationView.valueTop.textAlignment = .right
+        accountCreationView.borderView.isHidden = true
+    }
+}
+
+extension WalletSendConfirmViewLayout {
+    /// "Included in the network fee", with the deposit's fiat value when there is a price.
+    func applyAccountCreationNote() {
+        let note = R.string.localizable.solanaTransferAccount_creationIncluded(preferredLanguages: locale.rLanguages)
+        let price = currentModel?.accountCreationPriceString ?? ""
+        accountCreationView.valueBottom.text = price.isEmpty ? note : "\(price) · \(note)"
     }
 }
 

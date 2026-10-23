@@ -87,6 +87,8 @@ final class WalletSendConfirmPresenter {
     private var isPresentingSendUnavailable = false
     private var isAwaitingBitcoinRequote = false
     private var bitcoinFeeRateSatPerVbyte: Double?
+    /// The part of the Solana fee that opens the recipient's token account, shown on its own row.
+    private var accountCreationDeposit: Decimal?
     private var solanaScreenActive = true
     private var solanaReviewActive: Bool {
         get {
@@ -158,7 +160,8 @@ final class WalletSendConfirmPresenter {
                 locale: selectedLocale,
                 scamInfo: scamInfo,
                 assetModel: chainAsset.asset,
-                chain: chainAsset.chain
+                chain: chainAsset.chain,
+                accountCreationDepositViewModel: provideAccountCreationDepositViewModel()
             )
             let viewModel = walletSendConfirmViewModelFactory.buildViewModel(
                 parameters: parameters
@@ -290,6 +293,21 @@ final class WalletSendConfirmPresenter {
             }?
             .value(for: selectedLocale)
         feeViewModel = viewModel.map { withBitcoinFeeRate($0) }
+    }
+
+    private func provideAccountCreationDepositViewModel() -> BalanceViewModelProtocol? {
+        guard
+            let deposit = accountCreationDeposit,
+            let utilityAsset = interactor.getFeePaymentChainAsset(for: chainAsset),
+            let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, for: utilityAsset)
+        else {
+            return nil
+        }
+        return balanceViewModelFactory.balanceFromPrice(
+            deposit,
+            priceData: utilityAsset.asset.getPrice(for: wallet.selectedCurrency),
+            usageCase: .detailsCrypto
+        ).value(for: selectedLocale)
     }
 
     /// "0.00000282 BTC · 2 sat/vB": a Bitcoin fee is shown with the rate of the exact quote,
@@ -1077,6 +1095,15 @@ extension WalletSendConfirmPresenter: WalletSendConfirmPresenterProtocol {
 extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol {
     func didReceiveFeeRate(satPerVbyte: Double) {
         bitcoinFeeRateSatPerVbyte = satPerVbyte
+    }
+
+    func didReceiveAccountCreationDeposit(_ deposit: BigUInt) {
+        guard isSolanaTransfer, deposit > .zero,
+              let utilityAsset = interactor.getFeePaymentChainAsset(for: chainAsset) else {
+            accountCreationDeposit = nil
+            return
+        }
+        accountCreationDeposit = Decimal.fromSubstrateAmount(deposit, precision: Int16(utilityAsset.asset.precision))
     }
 
     func didTransfer(result: Result<String, Error>) {

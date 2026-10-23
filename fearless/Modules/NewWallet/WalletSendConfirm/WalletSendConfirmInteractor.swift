@@ -366,6 +366,16 @@ extension WalletSendConfirmInteractor: BitcoinTransferFeeRateListener {
     }
 }
 
+extension WalletSendConfirmInteractor: SolanaTransferFeeBreakdownListener {
+    func didReceiveSolanaFee(fee: BigUInt, accountCreationDeposit: BigUInt) {
+        tonFeePresentation = nil
+        DispatchQueue.main.async { [weak self] in
+            self?.presenter?.didReceiveAccountCreationDeposit(accountCreationDeposit)
+            self?.presenter?.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: fee)))
+        }
+    }
+}
+
 extension WalletSendConfirmInteractor: TonTransferFeePresentationListener {
     func didReceiveTonFee(fee: BigUInt, presentationID: String) {
         DispatchQueue.main.async { [weak self] in

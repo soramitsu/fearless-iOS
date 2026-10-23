@@ -21,6 +21,48 @@ final class WalletSendConfirmNetworkRowTests: XCTestCase {
         }
     }
 
+    /// A Solana token transfer that opens the recipient's token account shows that deposit on
+    /// its own row under the fee that includes it; other transfers show no such row.
+    @MainActor
+    func testRecipientAccountDepositHasItsOwnRowOnlyWhenTheTransferOpensAnAccount() throws {
+        let assets = try SendNetworkFixture.assets()
+        let solana = try XCTUnwrap(assets.first { $0.chain.chainId == UniversalWalletRegistry.solanaMainnet.chainId })
+        let factory = WalletSendConfirmViewModelFactory(
+            amountFormatterFactory: AssetBalanceFormatterFactory(),
+            assetInfo: solana.asset.displayInfo(with: solana.chain.icon)
+        )
+        func model(deposit: BalanceViewModelProtocol?) -> WalletSendConfirmViewModel {
+            factory.buildViewModel(parameters: WalletSendConfirmViewModelFactoryParameters(
+                amount: 1, senderAccountViewModel: nil, receiverAccountViewModel: nil, assetBalanceViewModel: nil,
+                tipRequired: false, tipViewModel: nil,
+                feeViewModel: BalanceViewModel(amount: "0.00204428 SOL", price: "$0.39"),
+                wallet: AccountGenerator.generateMetaAccount(), locale: Locale(identifier: "en"), scamInfo: nil,
+                assetModel: solana.asset, chain: solana.chain, accountCreationDepositViewModel: deposit
+            ))
+        }
+
+        for language in ["en", "ja", "pt-PT", "zh-Hans"] {
+            let layout = WalletSendConfirmViewLayout()
+            layout.locale = Locale(identifier: language)
+            let bundle = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
+            let title = bundle.localizedString(forKey: "solana.transfer.account_creation.title", value: nil, table: nil)
+            let note = bundle.localizedString(forKey: "solana.transfer.account_creation.included", value: nil, table: nil)
+            XCTAssertFalse(title.hasPrefix("solana."), language)
+
+            layout.bind(confirmViewModel: model(deposit: BalanceViewModel(amount: "0.00203928 SOL", price: "$0.38")))
+            XCTAssertFalse(layout.accountCreationView.isHidden, language)
+            XCTAssertEqual(layout.accountCreationView.titleLabel.text, title)
+            XCTAssertEqual(layout.accountCreationView.valueTop.text, "0.00203928 SOL")
+            XCTAssertEqual(layout.accountCreationView.valueBottom.text, "$0.38 · \(note)")
+            XCTAssertEqual(layout.feeView.valueTop.text, "0.00204428 SOL", "The fee still includes the deposit")
+            let rows = layout.infoViewsStackView.arrangedSubviews
+            XCTAssertEqual(rows.firstIndex(of: layout.accountCreationView), rows.firstIndex(of: layout.feeView).map { $0 + 1 })
+
+            layout.bind(confirmViewModel: model(deposit: nil))
+            XCTAssertTrue(layout.accountCreationView.isHidden, language)
+        }
+    }
+
     @MainActor
     func testNetworkIsFirstDetailAndTestnetWarningIsAlwaysReadable() throws {
         let layout = WalletSendConfirmViewLayout()
