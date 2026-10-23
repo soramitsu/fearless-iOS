@@ -441,7 +441,12 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
             let map = try await fetchBitcoin(for: chainAsset.chain, wallet: wallet, network: network)
             return map[chainAsset.chainAssetId] ?? nil
         case let .solana(network):
-            let map = try await fetchSolana(for: chainAsset.chain, wallet: wallet, network: network)
+            // Send, Confirm and the asset screen show one balance and may spend it: SOL needs
+            // only its own read, a token needs its token accounts read now.
+            let purpose: SolanaBalancePurpose = isSupportedNativeSolanaAsset(chainAsset.asset, network: network)
+                ? .nativeBalance
+                : .tokenBalance
+            let map = try await fetchSolana(for: chainAsset.chain, wallet: wallet, network: network, purpose: purpose)
             return map[chainAsset.chainAssetId] ?? nil
         case let .iroha(network):
             let map = try await fetchIroha(for: chainAsset.chain, wallet: wallet, network: network)
@@ -830,10 +835,24 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
 
     // MARK: - Private solana methods
 
+    /// What a Solana read is for, which decides what may stand in for token accounts that no
+    /// node returned.
+    private enum SolanaBalancePurpose {
+        /// The wallet overview. SOL is refreshed; the scan then fails, so the network says its
+        /// balances were not updated, and the overview keeps the token balances it last knew.
+        case portfolio
+        /// One SOL balance (Send, Confirm, the asset screen): only the SOL read must succeed.
+        case nativeBalance
+        /// One token balance that may be spent: its token accounts must be read now; nothing
+        /// older or zero is reported instead.
+        case tokenBalance
+    }
+
     private func fetchSolana(
         for chain: ChainModel,
         wallet: MetaAccountModel,
-        network: UniversalWalletRegistry.SolanaNetwork
+        network: UniversalWalletRegistry.SolanaNetwork,
+        purpose: SolanaBalancePurpose = .portfolio
     ) async throws -> [ChainAssetId: AccountInfo?] {
         var accountInfos = emptyAccountInfos(for: chain)
 
@@ -847,36 +866,38 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
 
         do {
             // Balances come from Solana JSON-RPC; the SORA indexer serves testnet only.
-            let result = try await solanaBalanceSync.portfolioBalances(
-                wallet: address,
-                network: network
-            )
+            let result: SolanaBalanceSyncResult
+            switch purpose {
+            case .tokenBalance:
+                result = try await solanaBalanceSync.balances(
+                    wallet: address,
+                    network: network,
+                    baseURL: nil,
+                    includeTokenMetadata: true
+                )
+            case .portfolio, .nativeBalance:
+                result = try await solanaBalanceSync.portfolioBalances(wallet: address, network: network)
+            }
+
             if result.tokenBalancesUnavailable {
-                // SOL is fresh; the token accounts were not read. The token balances shown
-                // last stay as they were (never zero), and the scan is not a complete one.
-                NetworkScanStateStore.markSuccess(
-                    for: chain,
-                    coverage: .limited,
-                    walletId: wallet.metaId
-                )
-                let lastKnown = RemoteLastKnownBalanceStore.load(chain: chain, walletId: wallet.metaId)
-                chain.chainAssets.forEach { chainAsset in
-                    if isSupportedNativeSolanaAsset(chainAsset.asset, network: network) {
-                        accountInfos[chainAsset.chainAssetId] = solanaAccountInfo(
-                            for: chainAsset,
-                            network: network,
-                            balanceResult: result
-                        )
-                    } else {
-                        accountInfos[chainAsset.chainAssetId] = lastKnown[chainAsset.chainAssetId] ?? nil
-                    }
+                // SOL is fresh; no node returned the token accounts.
+                var nativeInfos: [ChainAssetId: AccountInfo?] = [:]
+                chain.chainAssets.filter { isSupportedNativeSolanaAsset($0.asset, network: network) }.forEach {
+                    nativeInfos[$0.chainAssetId] = solanaAccountInfo(for: $0, network: network, balanceResult: result)
                 }
-                RemoteLastKnownBalanceStore.save(
-                    accountInfos,
-                    chain: chain,
-                    walletId: wallet.metaId
-                )
-                return accountInfos
+                switch purpose {
+                case .nativeBalance:
+                    nativeInfos.forEach { accountInfos[$0.key] = $0.value }
+                    return accountInfos
+                case .portfolio:
+                    // Only SOL joins the balances last known, so a newer complete scan's token
+                    // amounts are never written over. Failing the scan keeps its staleness and
+                    // "update failed" attention in force for the tokens that were not read.
+                    RemoteLastKnownBalanceStore.save(nativeInfos, chain: chain, walletId: wallet.metaId)
+                    throw SolanaBalanceSyncError.tokenBalancesUnavailable
+                case .tokenBalance:
+                    throw SolanaBalanceSyncError.tokenBalancesUnavailable
+                }
             }
             NetworkScanStateStore.markSuccess(
                 for: chain,

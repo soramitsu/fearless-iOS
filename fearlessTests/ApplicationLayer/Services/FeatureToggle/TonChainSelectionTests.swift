@@ -619,9 +619,11 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         XCTAssertEqual(tokenInfo.data.free, BigUInt(42_000_000))
     }
 
-    /// publicnode refuses getTokenAccountsByOwner: SOL still refreshes, and the token balance
-    /// the wallet last knew stays (never zero) until the token accounts can be read again.
-    func testFetchAccountInfos_whenSolanaTokenAccountsCannotBeRead_thenSolRefreshesAndTokensKeepTheirLastKnownBalance() async throws {
+    /// publicnode refuses getTokenAccountsByOwner. A scan that read SOL but no token accounts is
+    /// not a complete scan: it fails, so the network keeps showing that its balances were not
+    /// updated. SOL joins the balances last known; each token keeps the amount it last had and is
+    /// never written over or zeroed.
+    func testFetchAccountInfos_whenSolanaTokenAccountsCannotBeRead_thenTheScanFailsWithFreshSolAndTheTokensLastKnown() async throws {
         let chain = makeSolanaChain()
         let wallet = try walletWithSolanaAccount(chainId: chain.chainId)
         let solId = Self.solAsset.chainAssetId(chainId: chain.chainId)
@@ -631,41 +633,124 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
             solanaBalanceSync: SolanaBalanceSyncStub(result: solanaBalanceResult())
         ).fetchAccountInfos(for: chain, wallet: wallet)
 
-        var tokensUnread = solanaBalanceResult(nativeAmount: "2000000000")
-        tokensUnread = SolanaBalanceSyncResult(
-            wallet: tokensUnread.wallet,
-            networkId: tokensUnread.networkId,
-            chainId: tokensUnread.chainId,
-            syncedAtMillis: tokensUnread.syncedAtMillis,
-            nativeBalance: tokensUnread.nativeBalance,
-            tokenBalances: [],
-            balances: [tokensUnread.nativeBalance],
-            tokenBalancesUnavailable: true
-        )
-        let result = try await makeAccountInfoRemoteService(
-            solanaBalanceSync: SolanaBalanceSyncStub(result: tokensUnread)
-        ).fetchAccountInfos(for: chain, wallet: wallet)
+        let limited = makeAccountInfoRemoteService(solanaBalanceSync: SolanaBalanceSyncStub(result: tokensUnreadResult()))
+        do {
+            _ = try await limited.fetchAccountInfos(for: chain, wallet: wallet)
+            XCTFail("A scan without token accounts is not a complete scan")
+        } catch {
+            XCTAssertEqual(error as? SolanaBalanceSyncError, .tokenBalancesUnavailable)
+        }
+        let kept = limited.lastKnownAccountInfos(for: chain, wallet: wallet)
+        XCTAssertEqual(kept[solId]??.data.free, BigUInt(2_000_000_000), "SOL is fresh")
+        XCTAssertEqual(kept[usdcId]??.data.free, BigUInt(42_000_000), "The token keeps its last amount")
 
-        XCTAssertEqual(try XCTUnwrap(result[solId] ?? nil).data.free, BigUInt(2_000_000_000), "SOL is fresh")
-        XCTAssertEqual(try XCTUnwrap(result[usdcId] ?? nil).data.free, BigUInt(42_000_000), "The token is never zeroed")
-        XCTAssertEqual(RemoteLastKnownBalanceStore.load(chain: chain, walletId: wallet.metaId)[usdcId]??.data.free, BigUInt(42_000_000))
-        XCTAssertEqual(RemoteLastKnownBalanceStore.load(chain: chain, walletId: wallet.metaId)[solId]??.data.free, BigUInt(2_000_000_000))
-        XCTAssertEqual(NetworkScanStateStore.state(for: chain, walletId: wallet.metaId).coverage, .limited)
-
-        // A wallet whose token balance was never read reports it as unknown, not as zero.
+        // A wallet whose tokens were never read has no token amount rather than zero.
         let freshWallet = try walletWithSolanaAccount(chainId: chain.chainId)
-        let fresh = try await makeAccountInfoRemoteService(
-            solanaBalanceSync: SolanaBalanceSyncStub(result: tokensUnread)
-        ).fetchAccountInfos(for: chain, wallet: freshWallet)
-        XCTAssertEqual(try XCTUnwrap(fresh[solId] ?? nil).data.free, BigUInt(2_000_000_000))
-        XCTAssertNil(fresh[usdcId] ?? nil)
+        do {
+            _ = try await limited.fetchAccountInfos(for: chain, wallet: freshWallet)
+            XCTFail("A scan without token accounts is not a complete scan")
+        } catch {}
+        let freshKept = limited.lastKnownAccountInfos(for: chain, wallet: freshWallet)
+        XCTAssertEqual(freshKept[solId]??.data.free, BigUInt(2_000_000_000))
+        XCTAssertNil(freshKept[usdcId] ?? nil)
 
-        // Once the token accounts are read again, the scan is complete and the token updates.
+        // Once the token accounts are read again, the token updates.
         let recovered = try await makeAccountInfoRemoteService(
             solanaBalanceSync: SolanaBalanceSyncStub(result: solanaBalanceResult(tokenAmount: "7000000"))
         ).fetchAccountInfos(for: chain, wallet: wallet)
         XCTAssertEqual(try XCTUnwrap(recovered[usdcId] ?? nil).data.free, BigUInt(7_000_000))
-        XCTAssertEqual(NetworkScanStateStore.state(for: chain, walletId: wallet.metaId).coverage, .complete)
+    }
+
+    /// The overview's scan of that network reports a failure, keeps showing the balances last
+    /// known (fresh SOL, the token's last amount) and does not restart the staleness clock, so
+    /// "Balance update failed" and later "Balances may be outdated" still apply to the tokens.
+    func testDiscoveryScan_whenSolanaTokenAccountsCannotBeRead_thenTheNetworkSaysItsBalancesWereNotUpdated() async throws {
+        let suiteName = "solana-token-scan-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let chain = makeSolanaChain()
+        let wallet = try walletWithSolanaAccount(chainId: chain.chainId)
+        let solId = Self.solAsset.chainAssetId(chainId: chain.chainId)
+        let usdcId = Self.usdcAsset.chainAssetId(chainId: chain.chainId)
+
+        let complete = await AssetDiscoveryServiceAdapter(
+            accountInfoRemote: makeAccountInfoRemoteService(solanaBalanceSync: SolanaBalanceSyncStub(result: solanaBalanceResult())),
+            userDefaults: defaults
+        ).scan(wallet: wallet, chains: [chain], includeTestnets: false, trigger: .pullToRefresh)
+        XCTAssertTrue(complete.failedChainIds.isEmpty)
+        let completeState = NetworkScanStateStore.state(for: chain, walletId: wallet.metaId, userDefaults: defaults)
+        let lastComplete = try XCTUnwrap(completeState.lastSuccess)
+        XCTAssertNil(completeState.attentionText(now: lastComplete))
+
+        let limited = await AssetDiscoveryServiceAdapter(
+            accountInfoRemote: makeAccountInfoRemoteService(solanaBalanceSync: SolanaBalanceSyncStub(result: tokensUnreadResult())),
+            userDefaults: defaults
+        ).scan(wallet: wallet, chains: [chain], includeTestnets: false, trigger: .pullToRefresh)
+
+        XCTAssertEqual(limited.failedChainIds, [chain.chainId])
+        let shown = try XCTUnwrap(limited.accountInfosByChain[chain])
+        XCTAssertEqual(shown[solId]??.data.free, BigUInt(2_000_000_000))
+        XCTAssertEqual(shown[usdcId]??.data.free, BigUInt(42_000_000))
+        let state = NetworkScanStateStore.state(for: chain, walletId: wallet.metaId, userDefaults: defaults)
+        XCTAssertTrue(state.hasError)
+        XCTAssertEqual(state.lastSuccess, lastComplete, "Staleness still counts from the last complete scan")
+        XCTAssertNotNil(state.attentionText(now: lastComplete))
+    }
+
+    /// The real JSON-RPC reader against a node that refuses token lookups: the overview keeps
+    /// the token's last amount, while Send and Confirm get SOL alone and a failed token read,
+    /// never an older or zero token amount.
+    func testRefusedSolanaTokenLookups_thenTheOverviewKeepsTokensAndSendNeverSeesAnOlderTokenAmount() async throws {
+        let chain = makeSolanaChain()
+        let wallet = try walletWithSolanaAccount(chainId: chain.chainId)
+        let address = try XCTUnwrap(UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet))
+        let rpc = ScriptedSolanaRpc()
+        rpc.accounts[address] = SolanaAccountInfo(owner: "11111111111111111111111111111111", lamports: 1_000_000_000, executable: false)
+        rpc.tokenAccounts = [
+            SolanaTransferTransactionBuilder.splTokenProgramAddress: [
+                SolanaParsedTokenAccount(
+                    address: "5N3f1tj9v1vc5TUZ8S7mCAnVmjVKrfnzXWhxLaxyZAgt",
+                    mint: Self.usdcMint,
+                    owner: address,
+                    amount: "42000000",
+                    decimals: 6,
+                    uiAmountString: "42",
+                    programId: SolanaTransferTransactionBuilder.splTokenProgramAddress,
+                    program: "spl-token",
+                    state: "initialized",
+                    isNative: false
+                )
+            ]
+        ]
+        let service = makeAccountInfoRemoteService(solanaBalanceSync: SolanaRpcBalanceSync(rpcClient: rpc))
+        let sol = ChainAsset(chain: chain, asset: Self.solAsset)
+        let usdc = ChainAsset(chain: chain, asset: Self.usdcAsset)
+
+        let complete = try await service.fetchAccountInfos(for: chain, wallet: wallet)
+        XCTAssertEqual(complete[usdc.chainAssetId]??.data.free, BigUInt(42_000_000))
+
+        rpc.accounts[address] = SolanaAccountInfo(owner: "11111111111111111111111111111111", lamports: 2_000_000_000, executable: false)
+        let blocked = SolanaRpcClientError.rpcError(SolanaJsonRpcErrorPayload(code: -32602, message: "Request blocked", dataJSON: nil))
+        rpc.tokenReadError = blocked
+
+        do {
+            _ = try await service.fetchAccountInfos(for: chain, wallet: wallet)
+            XCTFail("The overview's scan reports that the token accounts were not read")
+        } catch {
+            XCTAssertEqual(error as? SolanaBalanceSyncError, .tokenBalancesUnavailable)
+        }
+        let kept = service.lastKnownAccountInfos(for: chain, wallet: wallet)
+        XCTAssertEqual(kept[sol.chainAssetId]??.data.free, BigUInt(2_000_000_000))
+        XCTAssertEqual(kept[usdc.chainAssetId]??.data.free, BigUInt(42_000_000))
+
+        let solForSend = try await service.fetchAccountInfo(for: sol, wallet: wallet)
+        XCTAssertEqual(solForSend?.data.free, BigUInt(2_000_000_000))
+        do {
+            let token = try await service.fetchAccountInfo(for: usdc, wallet: wallet)
+            XCTFail("Send must not see an older token amount: \(String(describing: token))")
+        } catch {
+            XCTAssertEqual(error as? SolanaRpcClientError, blocked)
+        }
     }
 
     func testFetchAccountInfoReturnsSingleSolanaTokenBalance() async throws {
@@ -1494,6 +1579,21 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
             totalSats: totalSats,
             usedAddresses: discovery.usedAddresses,
             discovery: discovery
+        )
+    }
+
+    /// SOL was read (2 SOL); no node returned the token accounts.
+    private func tokensUnreadResult() -> SolanaBalanceSyncResult {
+        let read = solanaBalanceResult(nativeAmount: "2000000000")
+        return SolanaBalanceSyncResult(
+            wallet: read.wallet,
+            networkId: read.networkId,
+            chainId: read.chainId,
+            syncedAtMillis: read.syncedAtMillis,
+            nativeBalance: read.nativeBalance,
+            tokenBalances: [],
+            balances: [read.nativeBalance],
+            tokenBalancesUnavailable: true
         )
     }
 

@@ -402,6 +402,8 @@ enum SolanaBalanceSyncError: Error, Equatable {
     case walletMismatch
     case invalidSyncTimestamp
     case invalidNativeBalance
+    /// SOL was read but no node returned the token accounts.
+    case tokenBalancesUnavailable
 }
 
 private extension Array {
