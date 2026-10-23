@@ -39,9 +39,10 @@ and signature lookups all use Solana JSON-RPC through `SolanaFailoverRpcClient`,
 order (`SolanaRpcEndpoints`):
 
 1. the build's own provider, if CI sets `FL_SOLANA_RPC_URL` (generated into
-   `SolanaRpcCIKeys.providerURL`). It must be an `https` URL that carries any key in its
-   path, because the client drops query strings; anything else is ignored. It is used for
-   mainnet only;
+   `SolanaRpcCIKeys.providerURL`). It is optional. It must be an `https` URL with a host
+   that carries any key in its path, because the client drops query strings; anything else
+   (empty, `http`, a query string, no host, not a URL) is ignored and the public nodes serve
+   alone. It is used for mainnet only;
 2. a node the user selected for the network, if any;
 3. the public nodes `https://api.mainnet-beta.solana.com` and
    `https://solana-rpc.publicnode.com`.
@@ -69,14 +70,11 @@ The failover client:
 - treats a transaction as expired only when one node has finalized past its last valid block
   height and still has no trace of it.
 
-History has no mainnet indexer: the transaction history screen says "Transaction history for
-this network is not supported yet" instead of an error, and the receipt after a send shows the
-signature, which the unknown-outcome sheets also let the user copy.
-
 Tests: `SolanaRpcClientTests` (`testFailover*`, `testBroadcast*`,
 `testSignatureStatusesTakeTheMostConfirmedAnswerOfAnyNode`,
 `testResolveSignatureNeedsANodeThatProvesExpiryAndAnySightingWins`,
 `testMainnetNodesAreTheProviderThenPublicJSONRPCNeverTheIndexer`,
+`testOptionalProvider_whenAbsentOrUnusable_thenThePublicNodesServeAlone`,
 `testUserSelectedNodeIsAskedFirst`), `SolanaRpcBalanceSyncTests`,
 `AccountInfoRemoteServiceTests.testFetchAccountInfosMapsSolanaNativeAndTokenBalancesWithoutSubstrateStorage`,
 and on the local validator `testRateLimitingFirstNode_thenReadsAndTheBroadcastUseTheSecond`,
@@ -86,9 +84,42 @@ and on the local validator `testRateLimitingFirstNode_thenReadsAndTheBroadcastUs
 
 `SolanaRpcBalanceSync` reads `getBalance` and `getTokenAccountsByOwner` for the SPL Token and
 Token-2022 programs. Wrapped SOL is not counted twice and an account another owner holds is
-not this wallet's balance. A failed read throws, so the portfolio keeps the last known
-balance (`RemoteLastKnownBalanceStore`) and never shows zero for an outage. SPL tokens are
-detected assets: unverified, so hidden until reviewed, as on the other platforms.
+not this wallet's balance. A failed SOL read throws, so the portfolio keeps the last known
+balance (`RemoteLastKnownBalanceStore`) and never shows zero for an outage. SOL does not wait
+on the token accounts: when no node serves `getTokenAccountsByOwner` (publicnode refuses it),
+the portfolio read (`portfolioBalances`) still returns the new SOL balance and says the token
+accounts were not read (`tokenBalancesUnavailable`); the portfolio then keeps every token
+balance it last knew, never zero, and records the scan as limited. A partial list (one token
+program read, the other not) is not used. A send reads the token accounts strictly and stops
+if it cannot. SPL tokens are detected assets: unverified, so hidden until reviewed, as on the
+other platforms.
+
+Tests: `SolanaRpcBalanceSyncTests`
+(`testPortfolioRead_whenOneTokenProgramCannotBeRead_thenSolLoadsAndNoPartialTokenListIsReported`),
+`SolanaRpcClientTests.testPortfolioBalances_whenNoNodeServesTokenAccounts_thenSolStillLoads`,
+`AccountInfoRemoteServiceTests.testFetchAccountInfos_whenSolanaTokenAccountsCannotBeRead_thenSolRefreshesAndTokensKeepTheirLastKnownBalance`,
+and on the local validator
+`testEveryNodeBlocksTokenLookups_thenThePortfolioStillShowsSolAndKeepsTokensUnread`.
+
+## History
+
+The SORA Solana indexer (`si.soramitsu.io`) is used for history only when it proves, through
+its service-info, that it serves the wallet's cluster; it serves Solana testnet, and its
+service-info and account routes answer 404. Rows from it are therefore never shown on mainnet
+today, and rows from an indexer for another cluster are never shown at all. Whenever the app
+has no rows for the wallet (404, another cluster, an outage, or no transfers yet), the history
+screen says "See your full Solana history on Solscan" and offers "View on explorer", which opens
+`https://solscan.io/account/<address>` (`?cluster=devnet` on devnet), the address page the
+browser extension links to. It never ends in an empty list or a "not supported" notice. The
+receipt after a send shows the signature, which the unknown-outcome sheets also let the user
+copy.
+
+Tests: `WalletTransactionHistoryTests`
+(`testSolanaHistoryWithoutRows_offersSolscanInsteadOfAnEmptyListOrNotSupported`,
+`testSolanaHistoryWithVerifiedRows_showsThemWithoutTheExplorerNotice`,
+`testSolanaHistory_whenTheIndexerHasNothing_thenTheInteractorAndPresenterOfferSolscan`,
+`testSolanaAndBitcoinHistoryOfferTheExplorerOfTheWalletsAddress`),
+`SolanaHistoryOperationFactoryTests.testIndexerThatIsMissingOrOnAnotherCluster_neverSuppliesMainnetRows`.
 
 Send and Confirm read the SOL balance as well when sending a token, because the fee (and any
 token account the transfer opens) is paid in SOL.
@@ -128,7 +159,12 @@ validator, 650,240 on mainnet on 2026-10-11) and refuses both before signing, wi
 in the message ("Amount too small for a new account", "Leave more SOL or send it all").
 "Max" leaves nothing and is accepted. A token transfer to a holder without a token account
 also pays that account's rent (165 bytes); the quoted fee includes it, because it leaves the
-wallet's SOL.
+wallet's SOL, and the confirm screen shows it on its own row, "Recipient account setup", marked
+"Included in the network fee" (`SolanaTransferService.estimateFeeQuote`,
+`SolanaTransferFeeBreakdownListener`). The row is absent when no account is opened.
+
+Tests (deposit row): `SolanaSendServiceTests.testFeeQuoteNamesTheRecipientTokenAccountDepositSeparately`,
+`WalletSendConfirmNetworkRowTests.testRecipientAccountDepositHasItsOwnRowOnlyWhenTheTransferOpensAnAccount`.
 
 Tests: `SolanaRecipientSafetyTests.testNativeSendBelowRentToNewAccountRejectedWithSpecificError`,
 `testSenderRemainderBelowRentRejected`, `testRentRulesAtTheirBoundaries`,
@@ -223,11 +259,17 @@ sheet tests in `SendDependencyErrorSurfacingTests`, and on the local validator
 `testUnreachableBroadcast_thenUnknownOutcome_nothingNewIsSigned_andRetryLandsOnce`,
 `testUnreachableBroadcast_whenTheBlockhashExpires_thenTheNextTransferIsTheOnlyPayment`.
 
-## New user-facing strings
+## User-facing strings
 
-All new copy uses `NSLocalizedString(value:)` English fallbacks (decision D14); the keys are
-`solana.transfer.*` in `SolanaRecipientValidator.swift` and `WalletSendConfirmPresenter.swift`.
-They belong in the translation sweep for every shipped locale, including `akk` and `egy`.
+Every Solana message (`solana.transfer.*`, the Solana and shared `send.unavailable.*` keys and
+`wallet.transaction.history.solana.explorer.message`) is in the eight localizations the app
+ships: en, id, ja, pt-PT, ru, tr, vi and zh-Hans. The code keeps the English text as the
+fallback (`NSLocalizedString(value:)`, decision D14). The table is chosen the way R.swift
+chooses one (`Bundle.localizationBundle(for:)`): the exact localization, then the language,
+then English, so a region locale such as `en_US` never falls through to the device language.
+
+Tests: `SolanaLocalizationCoverageTests` (every key in every shipped language with the English
+placeholders, and the refusals and the paused-send sheet in the selected language).
 
 ## Before the staged rollout
 
