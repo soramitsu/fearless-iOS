@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly REQUIRED_FASTLANE_VERSION="2.238.0"
+readonly REQUIRED_FASTLANE_VERSION="2.241.1"
 readonly LOG_PREFIX="[fearless-fastlane]"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly SCRIPT_DIR

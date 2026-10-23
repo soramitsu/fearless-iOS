@@ -20,7 +20,7 @@ Xcode's signed-in session is not reusable by Fastlane.
 Set `FASTLANE_ITC_TEAM_ID` as well when the Apple account belongs to multiple
 App Store Connect teams, so unattended runs cannot stop at a team prompt.
 
-The wrapper requires the reviewed Homebrew Fastlane version and bypasses the
+The wrapper requires reviewed Fastlane **2.241.1** and bypasses the
 repository-root CocoaPods Gemfile, which intentionally supports Ruby 2.6:
 
 ```sh
@@ -28,8 +28,30 @@ brew install fastlane
 scripts/fastlane.sh --version
 ```
 
-`fastlane/Gemfile` and its lockfile are provided for environments that install
-a separate Ruby 3.2+ bundle. Do not add Fastlane to the root Gemfile.
+The installed Homebrew version must match the wrapper's pin. `FASTLANE_BIN` can
+select another reviewed executable. `fastlane/Gemfile` and its lockfile provide
+a separate bundle; use a maintained Ruby 3.4 or 4.0 installation (the upstream
+minimum is Ruby 3.2, which is no longer maintained). Do not add Fastlane to the
+root Gemfile.
+
+With that Ruby and Bundler 2.5.23 on `PATH`, install the separate locked bundle:
+
+```sh
+export BUNDLE_GEMFILE="$PWD/fastlane/Gemfile"
+export BUNDLE_PATH="$PWD/build/fastlane-bundle"
+BUNDLE_FROZEN=true bundle _2.5.23_ install
+FASTLANE_SKIP_UPDATE_CHECK=1 bundle _2.5.23_ exec fastlane --version
+```
+
+To use this bundle through `scripts/fastlane.sh`, set `FASTLANE_BIN` to an
+executable that sets the same absolute `BUNDLE_GEMFILE` and `BUNDLE_PATH`, selects
+that Ruby, and runs `bundle _2.5.23_ exec fastlane "$@"`. The wrapper still checks
+the exact version before forwarding any lane.
+
+Fastlane 2.241.1 supports rubyzip 3.4 or newer; the lock resolves **3.7.0**, fixing
+[GHSA-47m2-wp7j-p9vc](https://github.com/rubyzip/rubyzip/security/advisories/GHSA-47m2-wp7j-p9vc).
+Downgrading Fastlane to 2.238.0 restores its rubyzip `< 3` constraint and reopens
+the archive traversal finding. See the [upstream Fastlane release](https://github.com/fastlane/fastlane/releases/tag/2.241.1).
 
 ## Finish the already uploaded build
 
@@ -73,3 +95,15 @@ separate receipt containing their SHA-256 digests.
 ```sh
 bash scripts/test-fastlane-testflight-contract.sh
 ```
+
+The contract script requires Minitest in its test Ruby and the reviewed Fastlane
+executable (or `FASTLANE_BIN` adapter). It checks the version guard and lists lanes
+without invoking them. Run the archive regression in the separate locked bundle:
+
+```sh
+BUNDLE_GEMFILE="$PWD/fastlane/Gemfile" bundle _2.5.23_ exec ruby fastlane/spec/archive_dependency_test.rb
+```
+
+On 2026-10-23, the bundle installed frozen under Ruby 4.0.7; Fastlane/Spaceship/IPA
+analyser loading, wrapper version checks, lane listing, and the local archive
+regression passed. These checks do not qualify a signed archive or an upload.

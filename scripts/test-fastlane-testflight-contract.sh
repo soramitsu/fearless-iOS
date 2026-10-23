@@ -7,6 +7,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 readonly REPO_ROOT
 
 ruby "$REPO_ROOT/fastlane/spec/fearless_testflight_test.rb"
+bash "$REPO_ROOT/scripts/test-fastlane-version-contract.sh"
 bash -n "$REPO_ROOT/scripts/fastlane.sh"
 plutil -lint "$REPO_ROOT/fastlane/ExportOptions.plist" >/dev/null
 rg -F 'auth.fetch(:session_password)' "$REPO_ROOT/fastlane/Fastfile" >/dev/null
