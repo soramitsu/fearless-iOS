@@ -765,6 +765,62 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         XCTAssertEqual(context.view.assetBalances.last??.balance?.hasPrefix("3"), true)
     }
 
+    /// The confirm screen's deposit row is fed by the fee quote: a quote that opens the
+    /// recipient's token account shows the deposit, a later one that does not hides it.
+    @MainActor
+    func testSolanaConfirm_depositFromTheFeeQuoteReachesItsOwnRow() async throws {
+        let context = makeConfirmPresenter(
+            chainAsset: ChainAsset(chain: Self.solanaChain, asset: Self.solAsset),
+            receiver: "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
+        )
+        var models: [WalletSendConfirmViewModel] = []
+        var expected = expectation(description: "deposit row")
+        expected.assertForOverFulfill = false
+        context.view.onState = { state in
+            guard case let .loaded(model) = state else { return }
+            models.append(model)
+            if !model.feeAmountString.isEmpty { expected.fulfill() }
+        }
+        context.presenter.didReceiveAccountCreationDeposit(BigUInt(2_039_280))
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: BigUInt(2_044_280))))
+        await fulfillment(of: [expected], timeout: 2)
+        XCTAssertTrue(models.last?.accountCreationAmountString.contains("0.00203928") == true, "\(String(describing: models.last))")
+        XCTAssertTrue(models.last?.feeAmountString.contains("0.00204428") == true)
+
+        expected = expectation(description: "no deposit row")
+        expected.assertForOverFulfill = false
+        models.removeAll()
+        context.presenter.didReceiveAccountCreationDeposit(.zero)
+        context.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: BigUInt(5_000))))
+        await fulfillment(of: [expected], timeout: 2)
+        XCTAssertEqual(models.last?.accountCreationAmountString, "")
+    }
+
+    /// The interactor hands the presenter the deposit before the fee that includes it, on the
+    /// main queue, so the row and the fee always describe the same quote.
+    @MainActor
+    func testSolanaConfirmInteractor_passesTheDepositBeforeTheFee() async throws {
+        let chainAsset = ChainAsset(chain: Self.solanaChain, asset: Self.solAsset)
+        let wallet = AccountGenerator.generateMetaAccount()
+        let transfer = Transfer(chainAsset: chainAsset, amount: 1_000_000,
+            receiver: "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk", tip: nil, appId: nil)
+        let interactor = WalletSendConfirmInteractor(selectedMetaAccount: wallet, chainAsset: chainAsset,
+            call: .transfer(transfer), accountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapter(
+                walletLocalSubscriptionFactory: WalletLocalSubscriptionFactory.shared, selectedMetaAccount: wallet),
+            dependencyContainer: Self.productionContainer(), wallet: wallet,
+            accountInfoRemoteService: AccountInfoRemoteServiceStub())
+        let output = ConfirmOutputRecorder()
+        interactor.presenter = output
+        let delivered = expectation(description: "fee delivered")
+        output.onFee = { delivered.fulfill() }
+
+        interactor.didReceiveSolanaFee(fee: BigUInt(2_044_280), accountCreationDeposit: BigUInt(2_039_280))
+        await fulfillment(of: [delivered], timeout: 2)
+
+        XCTAssertEqual(output.events, ["deposit:2039280", "fee:2044280"])
+        XCTAssertTrue(output.mainThreadOnly)
+    }
+
     func testSolanaRefusalAtConfirmExplainsItAndRequotes() {
         let context = makeSolanaConfirmPresenter()
 
@@ -1387,8 +1443,32 @@ private final class WalletSendConfirmViewStub: UIViewController, WalletSendConfi
     var onStopLoading: (() -> Void)?
     func didStartLoading() { onStartLoading?() }
     func didStopLoading() { onStopLoading?() }
-    func didReceive(state _: WalletSendConfirmViewState) {}
+    var onState: ((WalletSendConfirmViewState) -> Void)?
+    func didReceive(state: WalletSendConfirmViewState) { onState?(state) }
     func didReceive(isLoading _: Bool) {}
+}
+
+/// Records what the confirm interactor tells its presenter, and on which thread.
+private final class ConfirmOutputRecorder: WalletSendConfirmInteractorOutputProtocol {
+    private(set) var events: [String] = []
+    private(set) var mainThreadOnly = true
+    var onFee: (() -> Void)?
+
+    private func record(_ event: String) {
+        if !Thread.isMainThread { mainThreadOnly = false }
+        events.append(event)
+    }
+
+    func didReceiveAccountInfo(result _: Result<AccountInfo?, Error>, for _: ChainAsset) {}
+    func didReceiveMinimumBalance(result _: Result<BigUInt, Error>) {}
+    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>) {
+        if case let .success(info) = result { record("fee:\(info.fee)") }
+        onFee?()
+    }
+
+    func didReceive(eqTotalBalance _: Decimal) {}
+    func didTransfer(result _: Result<String, Error>) {}
+    func didReceiveAccountCreationDeposit(_ deposit: BigUInt) { record("deposit:\(deposit)") }
 }
 
 private struct ScamInfoFetchingStub: ScamInfoFetching {
