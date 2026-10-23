@@ -243,6 +243,7 @@ extension ControllerAccountInteractor: ControllerAccountInteractorInputProtocol 
             cryptoType: account.cryptoType,
             runtimeRegistry: runtimeService,
             engine: engine,
+            expectedGenesisHash: chainAsset.chain.chainId,
             operationManager: operationManager
         )
 

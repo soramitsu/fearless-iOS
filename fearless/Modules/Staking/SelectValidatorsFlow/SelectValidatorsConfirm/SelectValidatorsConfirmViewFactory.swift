@@ -45,6 +45,7 @@ final class SelectValidatorsConfirmViewFactory: SelectValidatorsConfirmViewFacto
                 cryptoType: bonding.controllerAccount.cryptoType,
                 runtimeRegistry: runtimeService,
                 engine: connection,
+                expectedGenesisHash: chainAsset.chain.chainId,
                 operationManager: operationManager
             )
         default:
@@ -54,6 +55,7 @@ final class SelectValidatorsConfirmViewFactory: SelectValidatorsConfirmViewFacto
                 cryptoType: account.cryptoType,
                 runtimeRegistry: runtimeService,
                 engine: connection,
+                expectedGenesisHash: chainAsset.chain.chainId,
                 operationManager: operationManager
             )
         }

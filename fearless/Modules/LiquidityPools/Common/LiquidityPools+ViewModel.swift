@@ -541,6 +541,7 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
             cryptoType: account.cryptoType,
             runtimeRegistry: runtime,
             engine: connection,
+            expectedGenesisHash: chain.chainId,
             operationManager: OperationManagerFacade.sharedManager
         )
         let performer = SSFStorageQueryKit.StorageRequestPerformerDefault(

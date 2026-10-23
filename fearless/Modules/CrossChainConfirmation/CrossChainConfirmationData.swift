@@ -880,6 +880,7 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
             cryptoType: account.cryptoType,
             runtimeRegistry: runtime,
             engine: connection,
+            expectedGenesisHash: originChain.chainId,
             operationManager: OperationManagerFacade.sharedManager
         )
         return Context(

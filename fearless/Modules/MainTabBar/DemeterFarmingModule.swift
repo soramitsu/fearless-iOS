@@ -919,6 +919,7 @@ final class DemeterMutationSubmissionAuthorizer: DemeterMutationSubmissionAuthor
             cryptoType: account.cryptoType,
             runtimeRegistry: runtime,
             engine: connection,
+            expectedGenesisHash: chain.chainId,
             operationManager: OperationManagerFacade.sharedManager
         )
         return Context(
@@ -1013,6 +1014,7 @@ final class DemeterMutationService {
             cryptoType: account.cryptoType,
             runtimeRegistry: runtimeService,
             engine: connection,
+            expectedGenesisHash: chain.chainId,
             operationManager: OperationManagerFacade.sharedManager
         )
         let callBuilder = DemeterMutationCallBuilder()

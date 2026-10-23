@@ -77,6 +77,7 @@ final class StakingUnbondConfirmRelaychainStrategy: AccountFetching, RuntimeCons
             cryptoType: accountItem.cryptoType,
             runtimeRegistry: runtimeService,
             engine: connection,
+            expectedGenesisHash: chainAsset.chain.chainId,
             operationManager: operationManager
         )
 

@@ -31,7 +31,8 @@ final class AccountExportPasswordViewFactory: AccountExportPasswordViewFactoryPr
                 chainFormat: chain.chainFormat,
                 cryptoType: accountResponse.cryptoType,
                 runtimeRegistry: runtimeService,
-                engine: connection
+                engine: connection,
+                expectedGenesisHash: chain.chainId
             )
         }
 

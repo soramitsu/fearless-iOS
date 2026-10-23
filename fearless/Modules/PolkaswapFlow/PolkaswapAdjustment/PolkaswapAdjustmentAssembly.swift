@@ -57,6 +57,7 @@ final class PolkaswapAdjustmentAssembly {
             cryptoType: accountResponse.cryptoType,
             runtimeRegistry: runtimeService,
             engine: connection,
+            expectedGenesisHash: xorChainAsset.chain.chainId,
             operationManager: operationManager
         )
 
