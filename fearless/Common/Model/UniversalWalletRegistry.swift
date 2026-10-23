@@ -152,7 +152,7 @@ enum UniversalWalletRegistry {
     /// The public explorer page of `address` on an app-owned network, for history to fall back
     /// to when its indexer has nothing (Solana) or fails (Bitcoin). These networks have no
     /// registry explorers, and decisions.md lets history degrade to an explorer link, never to
-    /// an error dead end.
+    /// an error dead end. Solana opens Solscan, the explorer the browser extension links to.
     static func addressExplorerURL(for chainId: String, address: String) -> URL? {
         guard !address.isEmpty,
               address.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.contains($0) && $0.isASCII }) else {
@@ -165,9 +165,9 @@ enum UniversalWalletRegistry {
         case bitcoinTestnet.chainId, bitcoinTestnet.id:
             return URL(string: "https://mempool.space/testnet/address/\(address)")
         case solanaMainnet.chainId, solanaMainnet.id:
-            return URL(string: "https://explorer.solana.com/address/\(address)")
+            return URL(string: "https://solscan.io/account/\(address)")
         case solanaDevnet.chainId, solanaDevnet.id:
-            return URL(string: "https://explorer.solana.com/address/\(address)?cluster=devnet")
+            return URL(string: "https://solscan.io/account/\(address)?cluster=devnet")
         default:
             return nil
         }

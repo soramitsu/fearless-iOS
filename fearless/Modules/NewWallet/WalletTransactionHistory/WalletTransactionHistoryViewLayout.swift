@@ -100,11 +100,27 @@ final class WalletTransactionHistoryViewLayout: UIView {
         }
     }
 
-    /// The recovery notice explains why history is missing: an unsupported network or a provider failure.
-    var isHistoryUnsupported = false {
+    /// Why the recovery notice is shown instead of rows.
+    enum RecoveryNotice: Equatable {
+        /// The history provider failed; Retry may help.
+        case unavailable
+        /// The app has no history provider for this network.
+        case unsupported
+        /// The network's full history is on its public explorer (Solana).
+        case explorerOnly
+    }
+
+    /// The recovery notice explains why history is missing.
+    var recoveryNotice: RecoveryNotice = .unavailable {
         didSet {
             applyRecoveryLocalization()
         }
+    }
+
+    static func explorerOnlyMessage(locale: Locale) -> String {
+        R.string.localizable.walletTransactionHistorySolanaExplorerMessage(
+            preferredLanguages: locale.rLanguages
+        )
     }
 
     let separatorView: UIView = {
@@ -256,9 +272,17 @@ final class WalletTransactionHistoryViewLayout: UIView {
     }
 
     private func applyRecoveryLocalization() {
-        recoveryLabel.text = isHistoryUnsupported
-            ? R.string.localizable.walletTransactionHistoryUnsupportedMessage(preferredLanguages: locale.rLanguages)
-            : R.string.localizable.walletTransactionHistoryErrorMessage(preferredLanguages: locale.rLanguages)
+        let languages = locale.rLanguages
+        switch recoveryNotice {
+        case .unavailable:
+            recoveryLabel.text = R.string.localizable.walletTransactionHistoryErrorMessage(preferredLanguages: languages)
+        case .unsupported:
+            recoveryLabel.text = R.string.localizable.walletTransactionHistoryUnsupportedMessage(
+                preferredLanguages: languages
+            )
+        case .explorerOnly:
+            recoveryLabel.text = Self.explorerOnlyMessage(locale: locale)
+        }
         retryButton.setTitle(R.string.localizable.commonRetry(preferredLanguages: locale.rLanguages), for: .normal)
         explorerButton.setTitle(
             R.string.localizable.walletTransactionHistoryViewExplorer(preferredLanguages: locale.rLanguages),

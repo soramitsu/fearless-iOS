@@ -123,7 +123,7 @@ final class WalletTransactionHistoryViewController: UIViewController, ViewHolder
             rootView.separatorView.isHidden = viewModel.filtering != .multiple
 
             handleNextPageOnScroll(scrollView: rootView.tableView)
-        case .unsupported, .unavailable:
+        case .unsupported, .unavailable, .explorerOnly:
             rootView.tableView.isHidden = false
             rootView.filterButton.isHidden = true
             reloadContent()
@@ -186,16 +186,19 @@ final class WalletTransactionHistoryViewController: UIViewController, ViewHolder
 extension WalletTransactionHistoryViewController: WalletTransactionHistoryViewProtocol {
     func didReceiveHistoryFailure(canViewExplorer: Bool) {
         isShowingHistoryRecovery = true
-        if case .unsupported = state {
-            rootView.isHistoryUnsupported = true
-        } else {
-            rootView.isHistoryUnsupported = false
+        switch state {
+        case .unsupported:
+            rootView.recoveryNotice = .unsupported
+        case .explorerOnly:
+            rootView.recoveryNotice = .explorerOnly
+        default:
+            rootView.recoveryNotice = .unavailable
         }
         rootView.recoveryView.isHidden = false
         rootView.explorerButton.isHidden = !canViewExplorer
         // Retrying a network this app has no history for gives the same answer; the explorer
         // shows the transfers instead.
-        rootView.retryButton.isHidden = rootView.isHistoryUnsupported && canViewExplorer
+        rootView.retryButton.isHidden = rootView.recoveryNotice != .unavailable && canViewExplorer
         updateLoadingAndEmptyState(animated: true)
     }
 
@@ -585,7 +588,7 @@ extension WalletTransactionHistoryViewController: EmptyStateDelegate {
         switch state {
         case let .loaded(viewModel):
             return viewModel.sections.isEmpty
-        case .unsupported, .unavailable:
+        case .unsupported, .unavailable, .explorerOnly:
             return true
         default:
             return false
@@ -617,6 +620,10 @@ extension WalletTransactionHistoryViewController: EmptyStateDataSource {
             return R.string.localizable.walletTransactionHistoryErrorMessage(
                 preferredLanguages: selectedLocale.rLanguages
             )
+        }
+
+        if case WalletTransactionHistoryViewState.explorerOnly = state {
+            return WalletTransactionHistoryViewLayout.explorerOnlyMessage(locale: selectedLocale)
         }
 
         return R.string.localizable.walletTransactionHistoryEmptyMessage(preferredLanguages: selectedLocale.rLanguages)

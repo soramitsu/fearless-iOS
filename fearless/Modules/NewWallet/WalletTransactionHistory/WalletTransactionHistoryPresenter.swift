@@ -100,6 +100,10 @@ extension WalletTransactionHistoryPresenter: WalletTransactionHistoryInteractorO
     func didReceiveUnsupported() {
         historyRecoveryNeeded = true
         view?.didStopLoading()
+        if offersExplorerInsteadOfEmptyHistory {
+            presentExplorerOnlyHistory()
+            return
+        }
         view?.didReceive(state: .unsupported)
         view?.didReceiveHistoryFailure(canViewExplorer: interactor.historyExplorerURL() != nil)
     }
@@ -108,6 +112,10 @@ extension WalletTransactionHistoryPresenter: WalletTransactionHistoryInteractorO
         historyRecoveryNeeded = true
         view?.didStopLoading()
         // A provider failure must never look like an empty history. Loaded rows stay visible.
+        if !hasCachedHistory, offersExplorerInsteadOfEmptyHistory {
+            presentExplorerOnlyHistory()
+            return
+        }
         if !hasCachedHistory {
             view?.didReceive(state: .unavailable)
         }
@@ -130,7 +138,7 @@ extension WalletTransactionHistoryPresenter: WalletTransactionHistoryInteractorO
     ) {
         historyRecoveryNeeded = false
         view?.didStopLoading()
-        guard chainAsset.chain.externalApi?.history != nil else {
+        guard chainAsset.chain.externalApi?.history != nil || offersExplorerInsteadOfEmptyHistory else {
             didReceiveUnsupported()
             return
         }
@@ -146,6 +154,10 @@ extension WalletTransactionHistoryPresenter: WalletTransactionHistoryInteractorO
             )
 
             self.viewModels = viewModels
+            if offersExplorerInsteadOfEmptyHistory, viewModels.allSatisfy(\.items.isEmpty) {
+                presentExplorerOnlyHistory()
+                return
+            }
             let viewModel = WalletTransactionHistoryViewModel(
                 sections: viewModels,
                 lastChanges: viewChanges,
@@ -160,6 +172,19 @@ extension WalletTransactionHistoryPresenter: WalletTransactionHistoryInteractorO
             logger.error("History could not be displayed")
             didReceiveHistoryFailure(hasCachedHistory: !self.viewModels.isEmpty)
         }
+    }
+
+    /// Solana history comes from an optional indexer that may be missing, serve another cluster
+    /// (its rows are then refused before they reach this screen) or have nothing for the wallet.
+    /// The public explorer always has the full record, so the screen never ends in an empty
+    /// list or a "not supported" notice: it offers the explorer link instead.
+    private var offersExplorerInsteadOfEmptyHistory: Bool {
+        UniversalWalletRegistry.solanaNetwork(for: chainAsset.chain.chainId) != nil
+    }
+
+    private func presentExplorerOnlyHistory() {
+        view?.didReceive(state: .explorerOnly)
+        view?.didReceiveHistoryFailure(canViewExplorer: interactor.historyExplorerURL() != nil)
     }
 
     private func buildFiltering(for chain: ChainModel) -> WalletTransactionHistoryViewFilterMode {

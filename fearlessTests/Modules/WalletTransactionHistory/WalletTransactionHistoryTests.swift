@@ -128,7 +128,8 @@ final class WalletTransactionHistoryTests: XCTestCase {
 
         XCTAssertEqual(
             solanaHistory.historyExplorerURL()?.absoluteString,
-            "https://explorer.solana.com/address/\(solana.address)"
+            "https://solscan.io/account/\(solana.address)",
+            "Solscan, as the browser extension links to"
         )
         XCTAssertEqual(bitcoinHistory.historyExplorerURL()?.absoluteString, "https://mempool.space/address/\(bitcoinAddress)")
         XCTAssertNil(
@@ -266,7 +267,7 @@ final class WalletTransactionHistoryTests: XCTestCase {
 
     func testUnsupportedHistoryOpensExplorerAndAnotherNetworksFailureStillOffersRetry() throws {
         let input = HistoryInputSpy()
-        input.url = URL(string: "https://explorer.solana.com/address/test-wallet")
+        input.url = URL(string: "https://explorer.example/address/test-wallet")
         let wireframe = HistoryWireframeSpy()
         let presenter = makePresenter(input: input, wireframe: wireframe)
         let controller = WalletTransactionHistoryViewController(presenter: presenter, localizationManager: LocalizationManager.shared)
@@ -298,6 +299,98 @@ final class WalletTransactionHistoryTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(controller.rootView.retryButton.bounds.height, 44)
         controller.rootView.retryButton.sendActions(for: .touchUpInside)
         XCTAssertEqual(input.reloads, 1)
+    }
+
+    /// Solana's indexer may be missing (404), serve another cluster or have nothing for the
+    /// wallet. The screen never ends in an empty list or "not supported": it offers Solscan.
+    func testSolanaHistoryWithoutRows_offersSolscanInsteadOfAnEmptyListOrNotSupported() throws {
+        let input = HistoryInputSpy()
+        input.url = URL(string: "https://solscan.io/account/HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk")
+        let wireframe = HistoryWireframeSpy()
+        let presenter = makeSolanaPresenter(input: input, wireframe: wireframe)
+        let controller = WalletTransactionHistoryViewController(presenter: presenter, localizationManager: LocalizationManager.shared)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 320, height: 568)
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let locale = LocalizationManager.shared.selectedLocale
+        let explorerMessage = WalletTransactionHistoryViewLayout.explorerOnlyMessage(locale: locale)
+        let unsupported = R.string.localizable.walletTransactionHistoryUnsupportedMessage(preferredLanguages: locale.rLanguages)
+
+        for deliver in [
+            { presenter.didReceive(pageData: AssetTransactionPageData(transactions: []), reload: true) },
+            { presenter.didReceiveUnsupported() },
+            { presenter.didReceiveHistoryFailure(hasCachedHistory: false) }
+        ] {
+            controller.didReceive(state: .loading)
+            deliver()
+            controller.view.layoutIfNeeded()
+            XCTAssertFalse(controller.rootView.recoveryView.isHidden)
+            XCTAssertEqual(controller.rootView.recoveryLabel.text, explorerMessage)
+            XCTAssertNotEqual(controller.rootView.recoveryLabel.text, unsupported)
+            XCTAssertTrue(controller.rootView.recoveryLabel.text?.contains("Solscan") == true)
+            XCTAssertFalse(controller.rootView.explorerButton.isHidden)
+            XCTAssertTrue(controller.rootView.retryButton.isHidden, "Retrying the indexer gives the same answer")
+            XCTAssertGreaterThanOrEqual(controller.rootView.explorerButton.bounds.height, 44)
+        }
+
+        controller.rootView.explorerButton.sendActions(for: .touchUpInside)
+        XCTAssertEqual(wireframe.opened, [try XCTUnwrap(input.url)])
+        XCTAssertEqual(input.reloads, 0)
+
+        // Without an address page the notice still says where the history is, and Retry stays.
+        input.url = nil
+        presenter.didReceive(pageData: AssetTransactionPageData(transactions: []), reload: true)
+        XCTAssertTrue(controller.rootView.explorerButton.isHidden)
+        XCTAssertFalse(controller.rootView.retryButton.isHidden)
+    }
+
+    func testSolanaHistoryWithVerifiedRows_showsThemWithoutTheExplorerNotice() throws {
+        let view = HistoryViewSpy()
+        let presenter = makeSolanaPresenter(input: HistoryInputSpy(), wireframe: HistoryWireframeSpy())
+        presenter.setup(with: view)
+
+        presenter.didReceive(pageData: page("solana-transfer"), reload: true)
+
+        guard case .reloaded = view.states.last else { return XCTFail("Indexer rows for this cluster are shown") }
+        XCTAssertTrue(view.failures.isEmpty)
+        XCTAssertEqual(presenter.viewModels.first?.items.first?.transaction.transactionId, "solana-transfer")
+
+        // A later empty page that only appends keeps the rows.
+        presenter.didReceive(pageData: AssetTransactionPageData(transactions: []), reload: false)
+        guard case .loaded = view.states.last else { return XCTFail("Loaded rows stay") }
+        XCTAssertTrue(view.failures.isEmpty)
+    }
+
+    func testSolanaHistory_whenTheIndexerHasNothing_thenTheInteractorAndPresenterOfferSolscan() throws {
+        let phrase = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+        let wallet = try UniversalWalletAccountProvisioning.addingSolanaMainnetAccount(to: wallet(byte: 0x11), mnemonic: phrase)
+        let solana = try SolanaKeyDerivation.deriveAccount(mnemonic: phrase)
+        let remote = HistoryRecoveryRemote()
+        let view = HistoryViewSpy()
+        let wireframe = HistoryWireframeSpy()
+        let chain = UniversalWalletRegistry.solanaMainnetChainModel
+        let interactor = makeInteractor(chain: chain, wallet: wallet, dependencies: HistoryDependencies(remote: remote))
+        let presenter = WalletTransactionHistoryPresenter(
+            interactor: interactor,
+            wireframe: wireframe,
+            viewModelFactory: HistoryViewModelFactory(),
+            chainAsset: ChainAsset(chain: chain, asset: try XCTUnwrap(chain.assets.first)),
+            logger: Logger.shared,
+            localizationManager: LocalizationManager.shared
+        )
+        presenter.setup(with: view)
+        XCTAssertEqual(remote.calls.first?.address, solana.address)
+
+        // SolanaHistoryOperationFactory answers an empty page for a 404, another cluster or an outage.
+        remote.complete(0, .success(AssetTransactionPageData(transactions: [])))
+
+        guard case .explorerOnly = view.states.last else { return XCTFail("No rows: the explorer is offered") }
+        XCTAssertEqual(view.failures, [true])
+        presenter.viewHistoryOnExplorer()
+        XCTAssertEqual(wireframe.opened.map(\.absoluteString), ["https://solscan.io/account/\(solana.address)"])
     }
 
     func testFailureWithoutCachedHistoryShowsUnavailableBeforeRecoveryActions() throws {
@@ -480,6 +573,18 @@ final class WalletTransactionHistoryTests: XCTestCase {
             reason: "",
             context: nil
         )], context: context)
+    }
+
+    private func makeSolanaPresenter(input: HistoryInputSpy, wireframe: HistoryWireframeSpy) -> WalletTransactionHistoryPresenter {
+        let chain = UniversalWalletRegistry.solanaMainnetChainModel
+        return WalletTransactionHistoryPresenter(
+            interactor: input,
+            wireframe: wireframe,
+            viewModelFactory: HistoryViewModelFactory(),
+            chainAsset: ChainAsset(chain: chain, asset: chain.assets.first!),
+            logger: Logger.shared,
+            localizationManager: LocalizationManager.shared
+        )
     }
 
     private func makePresenter(input: HistoryInputSpy, wireframe: HistoryWireframeSpy) -> WalletTransactionHistoryPresenter {

@@ -257,6 +257,55 @@ final class SolanaHistoryOperationFactoryTests: XCTestCase {
         XCTAssertNil(result?.context)
     }
 
+    /// The live si.soramitsu.io answers 404 for /service-info and every account route; an
+    /// indexer for another cluster names that cluster. Neither may put rows on the mainnet
+    /// history screen, which then offers the explorer instead.
+    func testIndexerThatIsMissingOrOnAnotherCluster_neverSuppliesMainnetRows() throws {
+        let rows = #"{"wallet":"\#(Self.wallet)","before":null,"nextBefore":null,"limit":25,"total":1,"syncedAt":1710000000000,"transactions":[{"signature":"\#(Self.signature1)","slot":100,"timestamp":1710000000,"status":"success","feeLamports":"5000","nativeBalanceChangeLamports":"-1000","tokenBalanceChanges":[],"programIds":[],"solswapRoute":null}]}"#
+        func serviceInfo(chainId: String) -> String {
+            #"{"schemaVersion":1,"serviceId":"si.soramitsu.io","serviceName":"Solswap Indexer","ecosystem":"solana","chainId":"\#(chainId)","network":"x","publicBaseUrl":"https://si.soramitsu.io","readOnly":true,"capabilities":[],"endpoints":{}}"#
+        }
+        let cases: [(String, IndexerTransport.Reply)] = [
+            ("404", .status(404)),
+            ("testnet", .serviceInfo(serviceInfo(chainId: "solana:testnet"))),
+            ("devnet", .serviceInfo(serviceInfo(chainId: UniversalWalletRegistry.solanaDevnet.chainId))),
+            ("outage", .status(503))
+        ]
+
+        for (name, reply) in cases {
+            let transport = IndexerTransport(serviceInfo: reply, transactions: rows)
+            let result = try execute(
+                SolanaHistoryOperationFactory(client: SolanaIndexerClient(transport: transport)).fetchTransactionHistoryOperation(
+                    asset: Self.solAsset,
+                    chain: Self.solanaChain(),
+                    address: Self.wallet,
+                    filters: [WalletTransactionHistoryFilter(type: .transfer, selected: true)],
+                    pagination: Pagination(count: 10)
+                )
+            )
+
+            XCTAssertEqual(result?.transactions, [], name)
+            XCTAssertNil(result?.context, name)
+            XCTAssertEqual(transport.paths, ["/api/indexer/v1/service-info"], "\(name): account history is never asked for")
+        }
+
+        // The same rows from an indexer that proves it serves mainnet are shown.
+        let mainnet = IndexerTransport(
+            serviceInfo: .serviceInfo(serviceInfo(chainId: UniversalWalletRegistry.solanaMainnet.chainId)),
+            transactions: rows
+        )
+        let shown = try execute(
+            SolanaHistoryOperationFactory(client: SolanaIndexerClient(transport: mainnet)).fetchTransactionHistoryOperation(
+                asset: Self.solAsset,
+                chain: Self.solanaChain(),
+                address: Self.wallet,
+                filters: [WalletTransactionHistoryFilter(type: .transfer, selected: true)],
+                pagination: Pagination(count: 10)
+            )
+        )
+        XCTAssertEqual(shown?.transactions.map(\.transactionId), [Self.signature1])
+    }
+
     func testDropsSwapSelfAndUnknownDirectionRowsUntilWalletShapesExist() throws {
         let client = FakeSolanaIndexerClient(
             response: Self.transactionsResponse([
@@ -362,6 +411,38 @@ final class SolanaHistoryOperationFactoryTests: XCTestCase {
 
         func tokenMetadataBatch(mints _: [String], baseURL _: String?) async throws -> SolanaTokenMetadataBatchResponse {
             throw TestError.unexpectedEndpoint
+        }
+    }
+
+    /// The indexer's HTTP side: /service-info answers as scripted, the account history route
+    /// answers `transactions`. Records the paths it was asked for.
+    private final class IndexerTransport: UniversalWalletHTTPTransport {
+        enum Reply {
+            case status(Int)
+            case serviceInfo(String)
+        }
+
+        private let serviceInfo: Reply
+        private let transactions: String
+        private(set) var paths: [String] = []
+
+        init(serviceInfo: Reply, transactions: String) {
+            self.serviceInfo = serviceInfo
+            self.transactions = transactions
+        }
+
+        func perform(_ request: URLRequest) async throws -> Data {
+            let path = request.url?.path ?? ""
+            paths.append(path)
+            guard path.hasSuffix("/service-info") else {
+                return Data(transactions.utf8)
+            }
+            switch serviceInfo {
+            case let .status(code):
+                throw UniversalWalletHTTPTransportError.httpStatusCode(code, Data(#"{"error":"not found"}"#.utf8))
+            case let .serviceInfo(body):
+                return Data(body.utf8)
+            }
         }
     }
 
