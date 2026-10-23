@@ -66,6 +66,7 @@ final class SendPresenter {
                 inputResult = nil
                 sendAllEnabled = false
                 balance = nil
+                balanceUnavailable = false
                 utilityBalance = nil
                 frozenBalance = nil
                 fee = nil
@@ -106,6 +107,10 @@ final class SendPresenter {
             }
         }
     }
+
+    /// The selected asset's remote balance read failed. No amount is shown for it: neither an
+    /// older one nor zero.
+    private var balanceUnavailable = false
 
     private var utilityBalance: Decimal? {
         didSet {
@@ -274,7 +279,7 @@ final class SendPresenter {
 
         let viewModel = balanceViewModelFactory?.createAssetBalanceViewModel(
             inputAmount,
-            balance: freeBalance,
+            balance: balanceUnavailable ? nil : freeBalance,
             priceData: priceData,
             selectable: initialData.selectableAsset
         ).value(for: selectedLocale)
@@ -1315,6 +1320,7 @@ extension SendPresenter: SendInteractorOutput {
         switch result {
         case let .success(accountInfo):
             if chainAsset == selectedChainAsset {
+                balanceUnavailable = false
                 balance = accountInfo.map {
                     Decimal.fromSubstrateAmount(
                         $0.data.sendAvailable,
@@ -1342,7 +1348,20 @@ extension SendPresenter: SendInteractorOutput {
                 provideAssetVewModel()
             }
         case let .failure(error):
-            logger?.error("Did receive account info error: \(error)")
+            logger?.error("Did receive account info error: \(error.logSafeDescription)")
+            // A one-shot remote read that failed leaves no current balance, so no amount is
+            // shown: neither one read earlier nor zero reads as available or as Max. Subscribed
+            // balances keep their last update until the next one, as before.
+            if chainAsset == selectedChainAsset,
+               UniversalWalletRegistry.readsBalanceRemotely(chainAsset.chain.chainId) {
+                balanceUnavailable = true
+                balance = nil
+                if chainAsset.isUtility {
+                    utilityBalance = nil
+                }
+                checkSendAllVisibility()
+                provideAssetVewModel()
+            }
         }
     }
 

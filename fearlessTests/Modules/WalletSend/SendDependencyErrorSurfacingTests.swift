@@ -738,6 +738,33 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
         }
     }
 
+    /// A remote balance read that failed (here: no node returned the token accounts) leaves no
+    /// amount: neither one read earlier nor zero is offered as available or as Max.
+    @MainActor
+    func testSendScreen_whenTheBalanceCannotBeRead_thenNoAmountIsShown() async throws {
+        let context = makePresenter(chainAsset: ChainAsset(chain: Self.solanaChain, asset: Self.solAsset))
+        func drain() async {
+            let drained = expectation(description: "main queue drained")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { drained.fulfill() }
+            await fulfillment(of: [drained], timeout: 2)
+        }
+        context.presenter.didReceiveAssetAccountInfo(assetAccountInfo: nil)
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt(5_000_000_000))), for: context.chainAsset)
+        await drain()
+        XCTAssertEqual(context.view.assetBalances.last??.balance?.hasPrefix("5"), true)
+
+        context.presenter.didReceiveAccountInfo(result: .failure(SolanaBalanceSyncError.tokenBalancesUnavailable), for: context.chainAsset)
+        context.presenter.selectAmountPercentage(1, validate: false)
+        await drain()
+        XCTAssertNotNil(context.view.assetBalances.last ?? nil)
+        XCTAssertNil(context.view.assetBalances.last??.balance, "No amount, not the one read earlier and not zero")
+        XCTAssertEqual(context.view.amountInputs.last?.decimalAmount ?? 0, 0, "Max offers nothing")
+
+        context.presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: BigUInt(3_000_000_000))), for: context.chainAsset)
+        await drain()
+        XCTAssertEqual(context.view.assetBalances.last??.balance?.hasPrefix("3"), true)
+    }
+
     func testSolanaRefusalAtConfirmExplainsItAndRequotes() {
         let context = makeSolanaConfirmPresenter()
 
@@ -1229,7 +1256,8 @@ private final class SendViewStub: UIViewController, SendViewInput {
 
     func didStartLoading() {}
     func didStopLoading() {}
-    func didReceive(assetBalanceViewModel _: AssetBalanceViewModelProtocol?) {}
+    private(set) var assetBalances: [AssetBalanceViewModelProtocol?] = []
+    func didReceive(assetBalanceViewModel: AssetBalanceViewModelProtocol?) { assetBalances.append(assetBalanceViewModel) }
     func didReceive(amountInputViewModel: IAmountInputViewModel?) { if let amountInputViewModel { amountInputs.append(amountInputViewModel) } }
     func didReceive(selectNetworkViewModel _: SelectNetworkViewModel) {}
     func didReceive(feeViewModel: BalanceViewModelProtocol?) { feeModels.append(feeViewModel) }
