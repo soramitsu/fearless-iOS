@@ -12,30 +12,25 @@ extension Localizable {
 }
 
 extension Bundle {
-    /// The string table for `locale`, chosen the way R.swift chooses one: the exact
-    /// localization ("pt-PT", "zh-Hans"), then the language ("en" for "en_US"), then the
-    /// development language. A locale the app has no table for therefore reads English, not
-    /// whatever language the device happens to use.
+    /// The string table for `locale`, matched the way iOS matches a preferred language to the
+    /// app's localizations: "en_US" reads en, "zh_CN" or "zh-SG" reads zh-Hans, "pt-BR" reads
+    /// pt-PT, "in" reads id. A language the app has no table for reads the development
+    /// language (English), never whatever language the device happens to use.
     static func localizationBundle(for locale: Locale, in bundle: Bundle = .main) -> Bundle {
-        var candidates = [locale.identifier, locale.identifier.replacingOccurrences(of: "_", with: "-")]
-        if let language = locale.languageCode {
-            if let script = locale.scriptCode {
-                candidates.append("\(language)-\(script)")
-            }
-            if let region = locale.regionCode {
-                candidates.append("\(language)-\(region)")
-            }
-            candidates.append(language)
+        let development = bundle.developmentLocalization ?? "en"
+        let available = bundle.localizations.filter { $0 != "Base" }
+        let match = Bundle.preferredLocalizations(from: available, forPreferences: [locale.identifier]).first
+        let name: String
+        if let match, Locale(identifier: match).languageCode == locale.languageCode {
+            name = match
+        } else {
+            name = development
         }
-        candidates.append(bundle.developmentLocalization ?? "en")
 
-        let available = Set(bundle.localizations)
-        for name in candidates where available.contains(name) {
-            if let path = bundle.path(forResource: name, ofType: "lproj"),
-               let localized = Bundle(path: path) {
-                return localized
-            }
+        guard let path = bundle.path(forResource: name, ofType: "lproj"),
+              let localized = Bundle(path: path) else {
+            return bundle
         }
-        return bundle
+        return localized
     }
 }

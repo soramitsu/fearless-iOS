@@ -1000,6 +1000,39 @@ final class SolanaLocalizationCoverageTests: XCTestCase {
         XCTAssertEqual(SolanaTransferRefusal.insufficientSol.toErrorContent(for: Locale(identifier: "xx")).title, "Not enough SOL")
     }
 
+    /// Region and script variants read the table iOS would pick for them, and a language the
+    /// app does not ship reads English, whatever language the device uses.
+    func testLocalesReadTheShippedTableIOSWouldPick() throws {
+        let cases: [(String, String)] = [
+            ("en", "en"), ("en_US", "en"), ("en-GB", "en"),
+            ("ja", "ja"), ("ja_JP", "ja"),
+            ("id_ID", "id"), ("in", "id"),
+            ("pt_PT", "pt-PT"), ("pt-PT", "pt-PT"), ("pt-BR", "pt-PT"), ("pt_BR", "pt-PT"),
+            ("zh-Hans", "zh-Hans"), ("zh-Hans-CN", "zh-Hans"), ("zh_Hans_CN", "zh-Hans"),
+            ("zh_CN", "zh-Hans"), ("zh-CN", "zh-Hans"), ("zh-SG", "zh-Hans"),
+            ("ru_RU", "ru"), ("tr_TR", "tr"), ("vi_VN", "vi"),
+            ("xx", "en"), ("fr_FR", "en")
+        ]
+        for (identifier, expected) in cases {
+            let locale = Locale(identifier: identifier)
+            XCTAssertEqual(
+                Bundle.localizationBundle(for: locale).bundleURL.deletingPathExtension().lastPathComponent,
+                expected,
+                identifier
+            )
+            XCTAssertEqual(
+                SolanaTransferRefusal.insufficientSol.toErrorContent(for: locale).title,
+                try Self.bundle(expected).localizedString(forKey: "solana.transfer.insufficient_sol.title", value: nil, table: nil),
+                identifier
+            )
+            XCTAssertEqual(
+                SendUnavailableReason.solanaSendPaused.title(for: locale),
+                try Self.bundle(expected).localizedString(forKey: "send.unavailable.solana_paused.title", value: nil, table: nil),
+                identifier
+            )
+        }
+    }
+
     private static func bundle(_ language: String) throws -> Bundle {
         try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)), language)
     }
