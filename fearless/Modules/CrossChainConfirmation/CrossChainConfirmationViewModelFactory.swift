@@ -44,7 +44,8 @@ final class CrossChainConfirmationViewModelFactory: CrossChainConfirmationViewMo
             amount: [data.displayAmount, data.originChainAsset.asset.symbolUppercased].joined(separator: " "),
             originalChainFee: data.originChainFee,
             destChainFee: data.destChainFee,
-            originPreservationNote: originNote
+            originPreservationNote: originNote,
+            totalBurned: Self.totalBurned(for: data)
         )
     }
 }
@@ -52,5 +53,20 @@ final class CrossChainConfirmationViewModelFactory: CrossChainConfirmationViewMo
 private extension CrossChainConfirmationViewModelFactory {
     static func isTrustedAliaser(chain: ChainModel) -> Bool {
         chain.paraId == "1000"
+    }
+
+    /// The destination fee is added to the burn, so the user confirms the total that leaves the origin account
+    /// whenever the fee is not zero.
+    static func totalBurned(for data: CrossChainConfirmationData) -> String? {
+        let precision = Int16(data.originChainAsset.asset.precision)
+        guard data.destChainFeeDecimal > .zero,
+              let feeInPlanks = data.destChainFeeDecimal.toSubstrateAmount(precision: precision),
+              let total = Decimal.fromSubstrateAmount(data.amount + feeInPlanks, precision: precision) else {
+            return nil
+        }
+        return [
+            NSDecimalNumber(decimal: total).stringValue,
+            data.originChainAsset.asset.symbolUppercased
+        ].joined(separator: " ")
     }
 }

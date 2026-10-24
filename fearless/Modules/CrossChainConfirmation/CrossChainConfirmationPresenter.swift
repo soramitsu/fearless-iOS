@@ -131,9 +131,11 @@ extension CrossChainConfirmationPresenter: CrossChainConfirmationInteractorOutpu
                 return
             }
 
-            if let dispatchError = error as? ReviewedCrossChainDispatchError {
+            // These carry the exact reason, such as a changed destination fee or the wrong network; the generic
+            // presenter knows neither type and would only say that the transaction failed.
+            if error is ReviewedCrossChainDispatchError || error is ReviewedCrossChainSubmissionError {
                 router.present(
-                    message: dispatchError.localizedDescription,
+                    message: error.localizedDescription,
                     title: localized("cross_chain.transfer_not_completed", "Transfer not completed"),
                     closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
                     from: view,

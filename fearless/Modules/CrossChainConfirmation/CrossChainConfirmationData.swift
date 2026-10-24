@@ -36,6 +36,7 @@ enum ReviewedCrossChainSubmissionError: LocalizedError, Equatable {
     case belowMinimum
     case destinationFeeUnavailable
     case destinationFeeChanged
+    case destinationFeeTooHigh
     case balanceUnavailable
     case insufficientAssetBalance
     case insufficientFeeBalance
@@ -68,6 +69,8 @@ enum ReviewedCrossChainSubmissionError: LocalizedError, Equatable {
             return "A current destination fee is unavailable for this exact route."
         case .destinationFeeChanged:
             return "The destination fee changed after you reviewed it. Review the route again before submitting."
+        case .destinationFeeTooHigh:
+            return "The destination fee is larger than the amount itself, which no reviewed bridge charges. The transfer was not sent."
         case .balanceUnavailable:
             return "Current authoritative asset and network-fee balances are unavailable."
         case .insufficientAssetBalance:
@@ -428,6 +431,11 @@ enum ReviewedCrossChainSubmissionBoundaryValidator {
     ) throws {
         guard requestedAmount > .zero, burnAmount >= requestedAmount, originFee > .zero else {
             throw ReviewedCrossChainSubmissionError.invalidAmount
+        }
+        // The destination fee is added to the burn and comes from an unsigned remote file. A fee above the amount
+        // itself is far outside what the reviewed bridges charge.
+        guard burnAmount - requestedAmount <= requestedAmount else {
+            throw ReviewedCrossChainSubmissionError.destinationFeeTooHigh
         }
         if let minimum = definition.execution.minimumAmount {
             guard let minimumValue = BigUInt(minimum, radix: 10),
@@ -1128,12 +1136,9 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
               let fee = response.feeInPlanks else {
             throw ReviewedCrossChainSubmissionError.destinationFeeUnavailable
         }
-        let destinationPrecision: UInt16
-        if let rawPrecision = response.precision,
-           let parsedPrecision = UInt16(rawPrecision) {
-            destinationPrecision = parsedPrecision
-        } else {
-            destinationPrecision = context.definition.originPrecision
+        // Without its precision the fee cannot be scaled to origin units; guessing the origin's could be off by 10^n.
+        guard let destinationPrecision = response.precision.flatMap({ UInt16($0) }) else {
+            throw ReviewedCrossChainSubmissionError.destinationFeeUnavailable
         }
         let originPrecision = context.definition.originPrecision
         if destinationPrecision == originPrecision { return fee }
