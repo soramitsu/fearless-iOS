@@ -17,19 +17,7 @@ final class StakingPoolManagementAssembly {
 
         let chainRegistry = ChainRegistryFacade.sharedRegistry
 
-        let stakingSettings = StakingAssetSettings(
-            storageFacade: substrateStorageFacade,
-            settings: SettingsManager.shared,
-            operationQueue: OperationManagerFacade.sharedDefaultQueue,
-            wallet: wallet
-        )
-
-        stakingSettings.setup()
-
-        guard
-            let runtimeService = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId),
-            let settings = stakingSettings.value
-        else {
+        guard let runtimeService = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId) else {
             return nil
         }
 
@@ -117,7 +105,7 @@ final class StakingPoolManagementAssembly {
 
         guard let rewardService = try? serviceFactory.createRewardCalculatorService(
             for: chainAsset,
-            assetPrecision: settings.assetDisplayInfo.assetPrecision,
+            assetPrecision: chainAsset.assetDisplayInfo.assetPrecision,
             validatorService: eraValidatorService,
             collatorOperationFactory: collatorOperationFactory
         ) else {

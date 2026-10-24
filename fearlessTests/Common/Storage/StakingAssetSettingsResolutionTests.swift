@@ -1,14 +1,20 @@
 import Foundation
+import RobinHood
+import SoraKeystore
 import SSFModels
 import XCTest
 @testable import fearless
 
-/// A staking choice saved for a network the chain catalog later disabled must never be used again.
+/// A staking choice saved for a network that is now disabled is never used, and is never overwritten by
+/// setup either: it returns when its network does. Only an explicit save replaces it.
 final class StakingAssetSettingsResolutionTests: XCTestCase {
     private static let disabledGenesis = "7834781d38e4798d548e34ec947d19deea29df148a7bf32484b7b24dacf8d4b7"
     private static let enabledGenesis = "91b171bb158e2d3848fa23a9f1c25182fb8e20313b2c1eb49219da7a70ce90c3"
+    private static let otherGenesis = "b0a8d493285c2df73290dfb7e61f870f17b41801197a149ca93654499ea3dafe"
 
-    func testSavedAssetOnADisabledNetworkFallsBackToAnEnabledStakingNetwork() throws {
+    // MARK: - Resolution
+
+    func testSavedAssetOnADisabledNetworkFallsBackWithoutReplacingTheStoredChoice() throws {
         let disabled = try Self.chain(id: Self.disabledGenesis, name: "Withdrawn", disabled: true)
         let enabled = try Self.chain(id: Self.enabledGenesis, name: "Healthy", disabled: false)
 
@@ -21,11 +27,11 @@ final class StakingAssetSettingsResolutionTests: XCTestCase {
         )
 
         XCTAssertEqual(resolution.chainAsset.chain.chainId, Self.enabledGenesis)
-        XCTAssertFalse(resolution.isSaved, "The fallback must replace the saved choice")
+        XCTAssertNil(resolution.replacement, "The saved choice must survive its network being disabled")
     }
 
     func testSavedAssetOnAnEnabledNetworkIsKept() throws {
-        let first = try Self.chain(id: Self.disabledGenesis, name: "Also healthy", disabled: false)
+        let first = try Self.chain(id: Self.otherGenesis, name: "Also healthy", disabled: false)
         let saved = try Self.chain(id: Self.enabledGenesis, name: "Healthy", disabled: false)
 
         let resolution = try XCTUnwrap(
@@ -37,10 +43,10 @@ final class StakingAssetSettingsResolutionTests: XCTestCase {
         )
 
         XCTAssertEqual(resolution.chainAsset.chain.chainId, Self.enabledGenesis)
-        XCTAssertTrue(resolution.isSaved)
+        XCTAssertNil(resolution.replacement)
     }
 
-    func testDisabledNetworkIsNeverChosenWithoutASavedChoice() throws {
+    func testWithoutASavedChoiceTheFirstEnabledStakingNetworkIsStored() throws {
         let disabled = try Self.chain(id: Self.disabledGenesis, name: "Withdrawn", disabled: true)
         let enabled = try Self.chain(id: Self.enabledGenesis, name: "Healthy", disabled: false)
 
@@ -49,7 +55,7 @@ final class StakingAssetSettingsResolutionTests: XCTestCase {
         )
 
         XCTAssertEqual(resolution.chainAsset.chain.chainId, Self.enabledGenesis)
-        XCTAssertFalse(resolution.isSaved)
+        XCTAssertEqual(resolution.replacement, try Self.savedId(of: enabled))
     }
 
     func testOnlyDisabledStakingNetworksResolveToNothing() throws {
@@ -64,20 +70,128 @@ final class StakingAssetSettingsResolutionTests: XCTestCase {
         )
     }
 
-    func testSavedAssetWithoutAnAccountStillFallsBack() throws {
-        let saved = try Self.chain(id: Self.disabledGenesis, name: "No account", disabled: false)
+    func testSavedAssetWithoutAnAccountOrMissingFromStorageIsReplaced() throws {
+        let noAccount = try Self.chain(id: Self.otherGenesis, name: "No account", disabled: false)
         let enabled = try Self.chain(id: Self.enabledGenesis, name: "Healthy", disabled: false)
+        let gone = try Self.chain(id: Self.disabledGenesis, name: "Gone", disabled: false)
 
-        let resolution = try XCTUnwrap(
-            StakingAssetSettings.resolve(
-                saved: try Self.savedId(of: saved),
-                chains: [saved, enabled],
-                hasAccount: { $0.chainId == Self.enabledGenesis }
+        for saved in [try Self.savedId(of: noAccount), try Self.savedId(of: gone)] {
+            let resolution = try XCTUnwrap(
+                StakingAssetSettings.resolve(
+                    saved: saved,
+                    chains: [noAccount, enabled],
+                    hasAccount: { $0.chainId == Self.enabledGenesis }
+                )
             )
-        )
 
-        XCTAssertEqual(resolution.chainAsset.chain.chainId, Self.enabledGenesis)
-        XCTAssertFalse(resolution.isSaved)
+            XCTAssertEqual(resolution.chainAsset.chain.chainId, Self.enabledGenesis)
+            XCTAssertEqual(resolution.replacement, try Self.savedId(of: enabled))
+        }
+    }
+
+    // MARK: - Setup against storage
+
+    func testSetupStoresTheFallbackWhenNothingIsSaved() throws {
+        let enabled = try Self.chain(id: Self.enabledGenesis, name: "Healthy", disabled: false)
+        let fixture = try Fixture(chains: [enabled])
+
+        let value = try fixture.setUp(fixture.makeSettings())
+
+        XCTAssertEqual(value?.chain.chainId, Self.enabledGenesis)
+        XCTAssertEqual(fixture.preferences.stakingAsset, try Self.savedId(of: enabled))
+    }
+
+    func testDisabledSavedNetworkKeepsTheStoredChoiceAndComesBackWhenEnabled() throws {
+        let withdrawn = try Self.chain(id: Self.disabledGenesis, name: "Withdrawn", disabled: true)
+        let enabled = try Self.chain(id: Self.enabledGenesis, name: "Healthy", disabled: false)
+        let fixture = try Fixture(chains: [withdrawn, enabled])
+        let savedId = try Self.savedId(of: withdrawn)
+        fixture.preferences.stakingAsset = savedId
+
+        let fallback = try fixture.setUp(fixture.makeSettings())
+
+        XCTAssertEqual(fallback?.chain.chainId, Self.enabledGenesis)
+        XCTAssertEqual(fixture.preferences.stakingAsset, savedId)
+
+        try fixture.store([withdrawn.replacingDisabled(false)])
+        let restored = try fixture.setUp(fixture.makeSettings())
+
+        XCTAssertEqual(restored?.chain.chainId, Self.disabledGenesis)
+        XCTAssertEqual(fixture.preferences.stakingAsset, savedId)
+    }
+
+    func testExplicitSaveWinsOverASetupStillResolving() throws {
+        let first = try Self.chain(id: Self.enabledGenesis, name: "Healthy", disabled: false)
+        let chosen = try Self.chain(id: Self.otherGenesis, name: "Chosen", disabled: false)
+        let fixture = try Fixture(chains: [first, chosen])
+        let settings = fixture.makeSettings()
+        let chosenAsset = ChainAsset(chain: chosen, asset: try XCTUnwrap(chosen.assets.first))
+
+        fixture.queue.isSuspended = true
+        let resolved = expectation(description: "setup resolved")
+        settings.setup(runningCompletionIn: .main) { _ in resolved.fulfill() }
+        settings.save(value: chosenAsset)
+        fixture.queue.isSuspended = false
+        wait(for: [resolved], timeout: 10)
+
+        XCTAssertEqual(settings.value?.chain.chainId, Self.otherGenesis)
+        XCTAssertEqual(fixture.preferences.stakingAsset, try Self.savedId(of: chosen))
+    }
+
+    func testSetupNeverOverwritesAChoiceAnotherInstanceSavedMeanwhile() throws {
+        let first = try Self.chain(id: Self.enabledGenesis, name: "Healthy", disabled: false)
+        let chosen = try Self.chain(id: Self.otherGenesis, name: "Chosen", disabled: false)
+        let fixture = try Fixture(chains: [first, chosen])
+        let resolving = fixture.makeSettings()
+        let elsewhere = fixture.makeSettings()
+
+        fixture.queue.isSuspended = true
+        let resolved = expectation(description: "setup resolved")
+        resolving.setup(runningCompletionIn: .main) { _ in resolved.fulfill() }
+        elsewhere.save(value: ChainAsset(chain: chosen, asset: try XCTUnwrap(chosen.assets.first)))
+        fixture.queue.isSuspended = false
+        wait(for: [resolved], timeout: 10)
+
+        XCTAssertEqual(fixture.preferences.stakingAsset, try Self.savedId(of: chosen))
+    }
+
+    // MARK: - Helpers
+
+    private final class Fixture {
+        let facade = SubstrateStorageTestFacade()
+        let preferences = InMemorySettingsManager()
+        let queue = OperationQueue()
+        let wallet = AccountGenerator.generateMetaAccount()
+
+        init(chains: [ChainModel]) throws {
+            try store(chains)
+        }
+
+        func store(_ chains: [ChainModel]) throws {
+            let repository: CoreDataRepository<ChainModel, CDChain> = facade.createRepository(
+                filter: nil,
+                sortDescriptors: [],
+                mapper: AnyCoreDataMapper(ChainModelMapper())
+            )
+            let saveOperation = repository.saveOperation({ chains }, { [] })
+            OperationQueue().addOperations([saveOperation], waitUntilFinished: true)
+            _ = try saveOperation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        }
+
+        func makeSettings() -> StakingAssetSettings {
+            StakingAssetSettings(storageFacade: facade, settings: preferences, operationQueue: queue, wallet: wallet)
+        }
+
+        func setUp(_ settings: StakingAssetSettings) throws -> ChainAsset? {
+            let done = XCTestExpectation(description: "setup")
+            var outcome: Result<ChainAsset?, Error>?
+            settings.setup(runningCompletionIn: .main) { result in
+                outcome = result
+                done.fulfill()
+            }
+            XCTWaiter().wait(for: [done], timeout: 10)
+            return try XCTUnwrap(outcome).get()
+        }
     }
 
     private static func savedId(of chain: ChainModel) throws -> ChainAssetId {

@@ -60,15 +60,6 @@ final class SelectValidatorsStartViewFactory: SelectValidatorsStartViewFactoryPr
             return nil
         }
 
-        let stakingSettings = StakingAssetSettings(
-            storageFacade: substrateStorageFacade,
-            settings: SettingsManager.shared,
-            operationQueue: OperationManagerFacade.sharedDefaultQueue,
-            wallet: wallet
-        )
-
-        stakingSettings.setup()
-
         let serviceFactory = StakingServiceFactory(
             chainRegisty: ChainRegistryFacade.sharedRegistry,
             storageFacade: substrateStorageFacade,
@@ -76,11 +67,11 @@ final class SelectValidatorsStartViewFactory: SelectValidatorsStartViewFactoryPr
             operationManager: OperationManagerFacade.sharedManager
         )
 
-        guard
-            let settings = stakingSettings.value,
-            let eraValidatorService = try? serviceFactory.createEraValidatorService(
-                for: settings.chain
-            ) else {
+        // Every dependency comes from the chain asset this flow was opened for, never from a separately
+        // resolved staking choice that may name another network.
+        guard let eraValidatorService = try? serviceFactory.createEraValidatorService(
+            for: chainAsset.chain
+        ) else {
             return nil
         }
 
@@ -102,7 +93,7 @@ final class SelectValidatorsStartViewFactory: SelectValidatorsStartViewFactoryPr
 
         guard let rewardService = try? serviceFactory.createRewardCalculatorService(
             for: chainAsset,
-            assetPrecision: settings.assetDisplayInfo.assetPrecision,
+            assetPrecision: chainAsset.assetDisplayInfo.assetPrecision,
             validatorService: eraValidatorService,
             collatorOperationFactory: collatorOperationFactory
         ) else {

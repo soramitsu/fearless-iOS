@@ -212,7 +212,11 @@ protocol StakingMainWireframeProtocol: SheetAlertPresentable, ErrorPresentable, 
 }
 
 protocol StakingMainViewFactoryProtocol: AnyObject {
-    static func createView(moduleOutput: StakingMainModuleOutput?) -> StakingMainViewProtocol?
+    /// `stakingSettings` must have completed setup: the module is built from the asset it resolved.
+    static func createView(
+        moduleOutput: StakingMainModuleOutput?,
+        stakingSettings: StakingAssetSettings
+    ) -> StakingMainViewProtocol?
 }
 
 protocol StakingMainModuleOutput: AnyObject {

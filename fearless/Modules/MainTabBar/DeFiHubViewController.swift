@@ -485,6 +485,7 @@ final class DeFiHubViewController: UIViewController {
     private lazy var positionsAggregator = injectedPositionsAggregator ?? makePositionsAggregator()
     private var positionRows: [DeFiHubPositionRow] = [.loadingPositions]
     private var positionsTask: Task<Void, Never>?
+    private var isResolvingStakingModule = false
 
     init(
         wallet: MetaAccountModel,
@@ -811,9 +812,18 @@ final class DeFiHubViewController: UIViewController {
         let controller: UIViewController?
         switch capability.feature {
         case .staking:
-            controller = StakingMainViewFactory.createView(moduleOutput: nil)?.controller
+            openStakingModule(for: capability) { stakingSettings in
+                StakingMainViewFactory.createView(moduleOutput: nil, stakingSettings: stakingSettings)?.controller
+            }
+            return
         case .nominationPools:
-            controller = StakingPoolMainAssembly.configureModule(moduleOutput: nil)?.view.controller
+            openStakingModule(for: capability) { stakingSettings in
+                StakingPoolMainAssembly.configureModule(
+                    moduleOutput: nil,
+                    stakingSettings: stakingSettings
+                )?.view.controller
+            }
+            return
         case .liquidityPools:
             guard let soraChain = ChainRegistryFacade.sharedRegistry.availableChains.first(where: { $0.isSora }) else {
                 presentUnavailable(capability)
@@ -836,6 +846,45 @@ final class DeFiHubViewController: UIViewController {
             return
         }
 
+        push(controller, for: capability)
+    }
+
+    /// Staking modules are built from the staking asset their settings resolve from storage, which happens
+    /// asynchronously. Building one right after starting that resolution found no asset, so it is built
+    /// once the resolution completes.
+    private func openStakingModule(
+        for capability: DeFiCapability,
+        build: @escaping (StakingAssetSettings) -> UIViewController?
+    ) {
+        guard !isResolvingStakingModule else {
+            return
+        }
+
+        guard let selectedWallet = SelectedWalletSettings.shared.value else {
+            push(nil, for: capability)
+            return
+        }
+
+        isResolvingStakingModule = true
+
+        let stakingSettings = StakingAssetSettings(
+            storageFacade: SubstrateDataStorageFacade.shared,
+            settings: SettingsManager.shared,
+            operationQueue: OperationManagerFacade.sharedDefaultQueue,
+            wallet: selectedWallet
+        )
+
+        stakingSettings.setup(runningCompletionIn: .main) { [weak self] _ in
+            guard let self else {
+                return
+            }
+
+            self.isResolvingStakingModule = false
+            self.push(build(stakingSettings), for: capability)
+        }
+    }
+
+    private func push(_ controller: UIViewController?, for capability: DeFiCapability) {
         guard let controller else {
             presentUnavailable(
                 DeFiCapability(

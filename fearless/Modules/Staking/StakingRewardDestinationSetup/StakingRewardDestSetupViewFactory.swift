@@ -107,15 +107,6 @@ struct StakingRewardDestSetupViewFactory {
 
         let accountRepository = AccountRepositoryFactory.createRepository()
 
-        let stakingSettings = StakingAssetSettings(
-            storageFacade: substrateStorageFacade,
-            settings: SettingsManager.shared,
-            operationQueue: OperationManagerFacade.sharedDefaultQueue,
-            wallet: selectedAccount
-        )
-
-        stakingSettings.setup()
-
         let serviceFactory = StakingServiceFactory(
             chainRegisty: ChainRegistryFacade.sharedRegistry,
             storageFacade: substrateStorageFacade,
@@ -123,12 +114,10 @@ struct StakingRewardDestSetupViewFactory {
             operationManager: OperationManagerFacade.sharedManager
         )
 
-        guard let settings = stakingSettings.value else {
-            return nil
-        }
-
+        // Every dependency comes from the chain asset this flow was opened for, never from a separately
+        // resolved staking choice that may name another network.
         let eraValidatorService = try serviceFactory.createEraValidatorService(
-            for: settings.chain
+            for: chain
         )
 
         let storageRequestFactory = StorageRequestFactory(
@@ -147,8 +136,8 @@ struct StakingRewardDestSetupViewFactory {
         )
 
         let rewardCalculatorService = try serviceFactory.createRewardCalculatorService(
-            for: ChainAsset(chain: settings.chain, asset: settings.asset),
-            assetPrecision: settings.assetDisplayInfo.assetPrecision,
+            for: chainAsset,
+            assetPrecision: chainAsset.assetDisplayInfo.assetPrecision,
             validatorService: eraValidatorService, collatorOperationFactory: collatorOperationFactory
         )
 

@@ -497,8 +497,12 @@ extension StakingPoolMainInteractor: StakingPoolMainInteractorInput {
         }
 
         settings.save(value: chainAsset, runningCompletionIn: .main) { [weak self] _ in
-            self?.updateAfterChainAssetSave()
-            self?.updateAfterSelectedAccountChange()
+            // The picker lists networks as they were when it opened. Resolving again from storage keeps
+            // one that chain sync disabled since then from becoming the active network.
+            self?.settings.setup(runningCompletionIn: .main) { _ in
+                self?.updateAfterChainAssetSave()
+                self?.updateAfterSelectedAccountChange()
+            }
         }
     }
 
@@ -564,6 +568,25 @@ extension StakingPoolMainInteractor: AccountInfoSubscriptionAdapterHandler {
 extension StakingPoolMainInteractor: EventVisitorProtocol {
     func processSelectedAccountChanged(event _: SelectedAccountChanged) {
         updateAfterSelectedAccountChange()
+    }
+
+    /// Chain sync can disable the active network, or bring the stored choice back, while this screen
+    /// is open. Resolve the staking asset again and move to it only if it changed.
+    func processChainSyncDidComplete(event: ChainSyncDidComplete) {
+        let affected = Set([chainAsset.chain.chainId, settings.settings.stakingAsset?.chainId].compactMap { $0 })
+        let changed = event.newOrUpdatedChains + event.removedChains
+        guard changed.contains(where: { affected.contains($0.chainId) }) else {
+            return
+        }
+
+        settings.setup(runningCompletionIn: .main) { [weak self] _ in
+            guard let self, self.settings.value?.chainAssetId != self.chainAsset.chainAssetId else {
+                return
+            }
+
+            self.updateAfterChainAssetSave()
+            self.updateAfterSelectedAccountChange()
+        }
     }
 }
 

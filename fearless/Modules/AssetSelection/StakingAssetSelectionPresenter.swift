@@ -145,7 +145,9 @@ extension StakingAssetSelectionPresenter: ChainSelectionPresenterProtocol {
 extension StakingAssetSelectionPresenter: ChainSelectionInteractorOutputProtocol {
     func didReceiveChains(result: Result<[ChainModel], Error>) {
         switch result {
-        case let .success(chains):
+        case let .success(fetchedChains):
+            // The repository filters the stored flag only; the mapper also disables a chain it cannot use.
+            let chains = fetchedChains.filter { !$0.disabled }
             self.chains = chains.reduce(into: [:]) { result, item in
                 result[item.chainId] = item
             }

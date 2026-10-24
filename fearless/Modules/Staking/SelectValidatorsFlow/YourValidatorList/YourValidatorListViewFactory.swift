@@ -76,15 +76,6 @@ struct YourValidatorListViewFactory {
 
         let storageFacade = SubstrateDataStorageFacade.shared
 
-        let stakingSettings = StakingAssetSettings(
-            storageFacade: storageFacade,
-            settings: SettingsManager.shared,
-            operationQueue: OperationManagerFacade.sharedDefaultQueue,
-            wallet: wallet
-        )
-
-        stakingSettings.setup()
-
         let serviceFactory = StakingServiceFactory(
             chainRegisty: ChainRegistryFacade.sharedRegistry,
             storageFacade: storageFacade,

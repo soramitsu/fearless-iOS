@@ -5,21 +5,14 @@ import SSFUtils
 
 final class StakingPoolMainAssembly {
     // swiftlint:disable function_body_length
-    static func configureModule(moduleOutput: StakingMainModuleOutput?) -> StakingPoolMainModuleCreationResult? {
-        guard let wallet = SelectedWalletSettings.shared.value else {
-            return nil
-        }
+    /// `stakingSettings` must have completed setup: the module is built from the asset it resolved.
+    static func configureModule(
+        moduleOutput: StakingMainModuleOutput?,
+        stakingSettings: StakingAssetSettings
+    ) -> StakingPoolMainModuleCreationResult? {
+        let wallet = stakingSettings.wallet
 
         let storageFacade = SubstrateDataStorageFacade.shared
-
-        let stakingSettings = StakingAssetSettings(
-            storageFacade: storageFacade,
-            settings: SettingsManager.shared,
-            operationQueue: OperationManagerFacade.sharedDefaultQueue,
-            wallet: wallet
-        )
-
-        stakingSettings.setup()
 
         let chainRegistry = ChainRegistryFacade.sharedRegistry
 

@@ -7,23 +7,13 @@ import RobinHood
 
 // swiftlint:disable function_body_length
 final class StakingMainViewFactory: StakingMainViewFactoryProtocol {
-    static func createView(moduleOutput: StakingMainModuleOutput?) -> StakingMainViewProtocol? {
-        guard let selectedAccount = SelectedWalletSettings.shared.value else {
-            return nil
-        }
+    static func createView(
+        moduleOutput: StakingMainModuleOutput?,
+        stakingSettings: StakingAssetSettings
+    ) -> StakingMainViewProtocol? {
+        let selectedAccount = stakingSettings.wallet
 
         let settings = SettingsManager.shared
-
-        let storageFacade = SubstrateDataStorageFacade.shared
-
-        let stakingSettings = StakingAssetSettings(
-            storageFacade: storageFacade,
-            settings: SettingsManager.shared,
-            operationQueue: OperationManagerFacade.sharedDefaultQueue,
-            wallet: selectedAccount
-        )
-
-        stakingSettings.setup()
 
         guard
             let chainAsset = stakingSettings.value,
