@@ -30,3 +30,10 @@ and that extrinsic's event names as polkadot.js decodes them. The dispatch watch
 the app's runtime.
 
 - sha256: `ef135ea71901c71efc1a70627508857830bd6f5e0d2ea296a428b76eaa9bf53a`
+
+`liberland-block-18541863-failed.json` keeps that block's events for its timestamp extrinsic and replaces the signed
+extrinsic's events with one `System.ExtrinsicFailed` record carrying `DispatchError::Module { index: 81, error: 4 }`
+(SoraBridgeApp's `WrongAmount`). No failed extrinsic appeared in the 44 blocks with signed extrinsics among the 20,000
+blocks before 18,543,928, so the record was encoded with the spec 34 types and checked by decoding it with polkadot.js.
+
+- sha256: `bd685fce9a5463ace10e6110e66026abea17a3f57335abbc3898c3da55524a26`

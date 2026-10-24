@@ -589,6 +589,30 @@ final class CrossChainReviewedRouteTests: XCTestCase {
         )
     }
 
+    func testDispatchWatcherReadsAFailedBurnWithTheAppRuntime() throws {
+        // The same block's records for its timestamp extrinsic, plus a System.ExtrinsicFailed record for extrinsic 1
+        // with DispatchError::Module { index: 81, error: 4 } (SoraBridgeApp's WrongAmount), encoded with the spec 34
+        // types; see the Registry README.
+        let url = try XCTUnwrap(Bundle(for: CrossChainReviewedRouteTests.self).url(
+            forResource: "liberland-block-18541863-failed", withExtension: "json", subdirectory: "Registry"
+        ))
+        let block = try JSONDecoder().decode(LiberlandBlockFixture.self, from: Data(contentsOf: url))
+
+        let records = try ReviewedCrossChainDispatchWatcher.decodeEvents(
+            try Data(hexStringSSF: block.events),
+            factory: try Self.liberlandCoderFactory()
+        )
+
+        XCTAssertEqual(
+            ReviewedCrossChainDispatchWatcher.outcome(of: records, extrinsicIndex: 1, blockHash: block.blockHash),
+            .failed(blockHash: block.blockHash)
+        )
+        XCTAssertEqual(
+            ReviewedCrossChainDispatchWatcher.outcome(of: records, extrinsicIndex: 0, blockHash: block.blockHash),
+            .succeeded(blockHash: block.blockHash)
+        )
+    }
+
     // MARK: - Helpers
 
     private static var cachedChains: [ChainModel]?
