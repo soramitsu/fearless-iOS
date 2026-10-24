@@ -23,3 +23,10 @@ day. Together they let the reviewed bridge-call tests encode `SoraBridgeApp.burn
 
 - `liberland-metadata-spec34.hex` sha256: `aafb8c9316a86815c4a43ca0b9db793701b73b34971ed4237c8fafe712b39c70`
 - `liberland-chain-types-20261024.json` sha256: `ad6b2b9c0799548949a577920ca65ff9d65c519e87fcd6313435fdce3a8d930d`
+
+`liberland-block-18541863.json` holds Liberland block 18,541,863 (runtime spec 34) as read on 2026-10-25: its
+`chain_getBlock` extrinsics, its raw `System.Events` storage from `state_getStorage`, the index of its signed extrinsic
+and that extrinsic's event names as polkadot.js decodes them. The dispatch watcher test decodes the same events with
+the app's runtime.
+
+- sha256: `ef135ea71901c71efc1a70627508857830bd6f5e0d2ea296a428b76eaa9bf53a`

@@ -81,18 +81,15 @@ protocol ReviewedCrossChainDispatchWatching {
 final class ReviewedCrossChainDispatchWatcher: ReviewedCrossChainDispatchWatching {
     private let connection: JSONRPCEngine
     private let runtime: RuntimeCodingServiceProtocol
-    private let operationManager: OperationManagerProtocol
     private let timeout: TimeInterval
 
     init(
         connection: JSONRPCEngine,
         runtime: RuntimeCodingServiceProtocol,
-        operationManager: OperationManagerProtocol = OperationManagerFacade.sharedManager,
         timeout: TimeInterval = 45
     ) {
         self.connection = connection
         self.runtime = runtime
-        self.operationManager = operationManager
         self.timeout = timeout
     }
 
@@ -132,6 +129,13 @@ final class ReviewedCrossChainDispatchWatcher: ReviewedCrossChainDispatchWatchin
             return .succeeded(blockHash: blockHash)
         }
         return .unknown
+    }
+
+    /// Decodes a block's raw `System.Events` with the origin runtime, as the storage queries do.
+    static func decodeEvents(_ data: Data, factory: RuntimeCoderFactoryProtocol) throws -> [EventRecord] {
+        try ReviewedSystemEventsDecoder()
+            .decode(data: data, path: .events, codingFactory: factory)
+            .map(to: [EventRecord].self)
     }
 
     private func inclusionBlockHash(subscriptionId: String) async -> String? {
@@ -179,44 +183,20 @@ final class ReviewedCrossChainDispatchWatcher: ReviewedCrossChainDispatchWatchin
     }
 
     private func events(at blockHash: String) async throws -> [EventRecord] {
-        let requestFactory = StorageRequestFactory(
-            remoteFactory: StorageKeyFactory(),
-            operationManager: operationManager
+        let key = try StorageKeyFactory().createStorageKey(
+            moduleName: StorageCodingPath.events.moduleName,
+            storageName: StorageCodingPath.events.itemName
         )
-        let blockHashData = try Data(hexStringSSF: blockHash)
-        let codingFactoryOperation = runtime.fetchCoderFactoryOperation()
-        let wrapper: CompoundOperationWrapper<[StorageResponse<[EventRecord]>]> = requestFactory.queryItems(
-            engine: connection,
-            keys: {
-                [try StorageKeyFactory().createStorageKey(
-                    moduleName: StorageCodingPath.events.moduleName,
-                    storageName: StorageCodingPath.events.itemName
-                )]
-            },
-            factory: { try codingFactoryOperation.extractNoCancellableResultData() },
-            storagePath: .events,
-            at: blockHashData
-        )
-        wrapper.addDependency(operations: [codingFactoryOperation])
-
-        return try await withCheckedThrowingContinuation { continuation in
-            wrapper.targetOperation.completionBlock = {
-                do {
-                    guard let records = try wrapper.targetOperation.extractNoCancellableResultData().first?.value else {
-                        throw BaseOperationError.unexpectedDependentResult
-                    }
-                    continuation.resume(returning: records)
-                } catch {
-                    continuation.resume(throwing: error)
-                }
-            }
-            operationManager.enqueue(
-                operations: [codingFactoryOperation] + wrapper.allOperations,
-                in: .transient
-            )
+        let raw: String? = try await request(RPCMethod.getStorage, params: [key.toHex(includePrefix: true), blockHash])
+        guard let raw else {
+            throw BaseOperationError.unexpectedDependentResult
         }
+        let factory = try await runtime.fetchCoderFactory()
+        return try Self.decodeEvents(try Data(hexStringSSF: raw), factory: factory)
     }
 }
+
+private struct ReviewedSystemEventsDecoder: StorageDecodable {}
 
 /// Resumes a continuation exactly once, whichever of the subscription, its failure or the timeout comes first. The lock
 /// makes it safe to share across those threads.

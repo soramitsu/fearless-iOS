@@ -564,6 +564,31 @@ final class CrossChainReviewedRouteTests: XCTestCase {
         )
     }
 
+    func testDispatchWatcherReadsALiberlandBlockWithTheAppRuntime() throws {
+        let url = try XCTUnwrap(Bundle(for: CrossChainReviewedRouteTests.self).url(
+            forResource: "liberland-block-18541863", withExtension: "json", subdirectory: "Registry"
+        ))
+        let block = try JSONDecoder().decode(LiberlandBlockFixture.self, from: Data(contentsOf: url))
+        XCTAssertEqual(block.specVersion, 34)
+
+        // The block's raw System.Events, decoded as the watcher does with Liberland's runtime and production types.
+        let records = try ReviewedCrossChainDispatchWatcher.decodeEvents(
+            try Data(hexStringSSF: block.events),
+            factory: try Self.liberlandCoderFactory()
+        )
+        let hash = try Data(hexStringSSF: block.extrinsics[block.extrinsicIndex]).blake2b32().toHex(includePrefix: true)
+        let index = try XCTUnwrap(ReviewedCrossChainDispatchWatcher.index(of: hash, in: block.extrinsics))
+        XCTAssertEqual(index, block.extrinsicIndex)
+
+        let own = records.filter { $0.extrinsicIndex == UInt32(index) }
+        XCTAssertEqual(own.count, block.methods.count)
+        XCTAssertEqual(own.last.map { "\($0.event.section).\($0.event.method)" }, "System.ExtrinsicSuccess")
+        XCTAssertEqual(
+            ReviewedCrossChainDispatchWatcher.outcome(of: records, extrinsicIndex: UInt32(index), blockHash: block.blockHash),
+            .succeeded(blockHash: block.blockHash)
+        )
+    }
+
     // MARK: - Helpers
 
     private static var cachedChains: [ChainModel]?
@@ -694,6 +719,18 @@ final class CrossChainReviewedRouteTests: XCTestCase {
     }
 }
 
+/// A Liberland block read on 2026-10-25 with `chain_getBlock` and `state_getStorage(System.Events)`, see the Registry README.
+private struct LiberlandBlockFixture: Decodable {
+    let blockNumber: Int
+    let blockHash: String
+    let extrinsicIndex: Int
+    let extrinsics: [String]
+    let events: String
+    let methods: [String]
+    let specVersion: Int
+}
+
+// MARK: - Presenter harness
 // MARK: - Presenter harness
 
 private final class PresenterHarness {
