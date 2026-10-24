@@ -287,6 +287,8 @@
 "common.not.enough.balance.message" = "Maaf, Anda tidak memiliki cukup dana untuk mempertaruhkan jumlah yang ditentukan";
 "common.not.enough.fee.message" = "Maaf, Anda tidak memiliki cukup dana untuk membayar biaya jaringan.";
 "common.ok" = "OK";
+"update.security.notice.title" = "Dompet seluler Anda aman";
+"update.security.notice.message" = "Fearless untuk iOS dan Android tidak terdampak masalah keamanan pada ekstensi Chrome Fearless versi lama.\n\nJika Anda menggunakan ekstensi Chrome tersebut sebelum 23 Oktober 2026, buat dompet baru dan pindahkan dana Anda ke dompet itu.";
 "common.paste" = "Tempel";
 "common.payout" = "Pembayaran";
 "common.preview" = "Tinjau";

@@ -211,7 +211,7 @@ final class SheetAlertViewLayout: UIView {
             make.centerX.equalToSuperview()
         }
 
-        if !viewModel.isInfo {
+        if !viewModel.isInfo, viewModel.showsCloseButton {
             addSubview(closeButton)
             closeButton.snp.makeConstraints { make in
                 make.top.trailing.equalToSuperview().inset(20)
@@ -312,10 +312,12 @@ private extension SheetAlertViewLayout {
             $0.size.equalTo(UIConstants.indicatorSize)
             $0.top.centerX.equalToSuperview()
         }
-        addSubview(closeButton)
-        closeButton.snp.makeConstraints {
-            $0.top.trailing.equalToSuperview().inset(20)
-            $0.size.equalTo(Constants.closeButton)
+        if viewModel.showsCloseButton {
+            addSubview(closeButton)
+            closeButton.snp.makeConstraints {
+                $0.top.trailing.equalToSuperview().inset(20)
+                $0.size.equalTo(Constants.closeButton)
+            }
         }
         addSubview(contentScrollView)
         contentScrollView.snp.makeConstraints {

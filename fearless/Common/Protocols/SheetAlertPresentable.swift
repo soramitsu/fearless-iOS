@@ -93,6 +93,8 @@ struct SheetAlertPresentableViewModel {
     let icon: UIImage?
     let actionAxis: NSLayoutConstraint.Axis
     let scrollableContent: Bool
+    /// False leaves the actions as the only way to close the sheet.
+    let showsCloseButton: Bool
 
     init(
         title: String,
@@ -106,6 +108,7 @@ struct SheetAlertPresentableViewModel {
         icon: UIImage? = R.image.iconWarning(),
         actionAxis: NSLayoutConstraint.Axis = .vertical,
         scrollableContent: Bool = false,
+        showsCloseButton: Bool = true,
         presentationID: UUID = UUID()
     ) {
         self.title = title
@@ -119,6 +122,7 @@ struct SheetAlertPresentableViewModel {
         self.icon = icon
         self.actionAxis = actionAxis
         self.scrollableContent = scrollableContent
+        self.showsCloseButton = showsCloseButton
         self.presentationID = presentationID
     }
 }

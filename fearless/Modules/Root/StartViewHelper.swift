@@ -39,30 +39,35 @@ final class StartViewHelper: StartViewHelperProtocol {
     private let userDefaultsStorage: SettingsManagerProtocol
     private let startupRouteValidationStore:
         RootStartupRouteValidationStore?
+    private let updateSecurityNotice: UpdateSecurityNoticeTracking?
 
     init(
         keystore: KeystoreProtocol,
         selectedWalletSettingsProvider: @escaping () -> SelectedWalletSettings,
         userDefaultsStorage: SettingsManagerProtocol,
-        startupRouteValidationStore: RootStartupRouteValidationStore? = nil
+        startupRouteValidationStore: RootStartupRouteValidationStore? = nil,
+        updateSecurityNotice: UpdateSecurityNoticeTracking? = nil
     ) {
         self.keystore = keystore
         self.selectedWalletSettingsProvider = selectedWalletSettingsProvider
         self.userDefaultsStorage = userDefaultsStorage
         self.startupRouteValidationStore = startupRouteValidationStore
+        self.updateSecurityNotice = updateSecurityNotice
     }
 
     convenience init(
         keystore: KeystoreProtocol,
         selectedWalletSettings: SelectedWalletSettings,
         userDefaultsStorage: SettingsManagerProtocol,
-        startupRouteValidationStore: RootStartupRouteValidationStore? = nil
+        startupRouteValidationStore: RootStartupRouteValidationStore? = nil,
+        updateSecurityNotice: UpdateSecurityNoticeTracking? = nil
     ) {
         self.init(
             keystore: keystore,
             selectedWalletSettingsProvider: { selectedWalletSettings },
             userDefaultsStorage: userDefaultsStorage,
-            startupRouteValidationStore: startupRouteValidationStore
+            startupRouteValidationStore: startupRouteValidationStore,
+            updateSecurityNotice: updateSecurityNotice
         )
     }
 
@@ -70,6 +75,10 @@ final class StartViewHelper: StartViewHelperProtocol {
         if let startupRouteValidationStore {
             guard let validation = startupRouteValidationStore.take() else {
                 throw StartViewError.startupRouteValidationUnavailable
+            }
+
+            if let hadStoredWallets = validation.hadStoredWallets {
+                updateSecurityNotice?.recordStartup(hadStoredWallets: hadStoredWallets)
             }
 
             return startView(
@@ -133,6 +142,20 @@ final class StartViewHelper: StartViewHelperProtocol {
             return pincodeAvailable ? .pin : .pinSetup
         case .empty, .unsupportedOnlyWithoutPincode, .unavailableWithoutPincode:
             return .login
+        }
+    }
+}
+
+private extension RootStartupRouteValidation {
+    /// Whether wallets were stored before this startup; nil while the wallet store cannot be read.
+    var hadStoredWallets: Bool? {
+        switch self {
+        case .ready, .unsupportedOnlyWithoutPincode:
+            return true
+        case .empty:
+            return false
+        case .unavailableWithoutPincode:
+            return nil
         }
     }
 }

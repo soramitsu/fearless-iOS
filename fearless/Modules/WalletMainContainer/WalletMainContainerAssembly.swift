@@ -82,6 +82,7 @@ final class WalletMainContainerAssembly {
             viewModelFactory: viewModelFactory,
             interactor: interactor,
             router: router,
+            updateSecurityNotice: UpdateSecurityNoticeTracker(settings: SettingsManager.shared),
             localizationManager: localizationManager
         )
 

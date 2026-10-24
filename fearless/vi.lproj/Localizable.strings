@@ -291,6 +291,8 @@ tiền Euro";
 "common.not.enough.balance.message" = "Xin lỗi, bạn không có đủ số dư để chi tiêu số tiền đã chỉ định";
 "common.not.enough.fee.message" = "Xin lỗi, bạn không có đủ số dư để trả phí mạng.";
 "common.ok" = "Đồng ý";
+"update.security.notice.title" = "Ví di động của bạn an toàn";
+"update.security.notice.message" = "Fearless trên iOS và Android không bị ảnh hưởng bởi sự cố bảo mật trong tiện ích Fearless cũ dành cho Chrome.\n\nNếu bạn đã dùng tiện ích Chrome này trước ngày 23 tháng 10 năm 2026, hãy tạo ví mới và chuyển tiền của bạn sang ví đó.";
 "common.paste" = "Dán";
 "common.payout" = "Thanh toán";
 "common.preview" = "Xem trước";

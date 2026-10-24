@@ -22,6 +22,8 @@ final class WalletMainContainerPresenter {
     private var selectedChains: [ChainModel]?
     private var selectedNetworkManagmentFilter: NetworkManagmentFilter?
     private var pendingStoredRecordsNotices: [StoredWalletRecordsNotice] = []
+    private let updateSecurityNotice: UpdateSecurityNoticeTracking
+    private var isUpdateSecurityNoticeActive = false
 
     // MARK: - Constructors
 
@@ -33,6 +35,7 @@ final class WalletMainContainerPresenter {
         viewModelFactory: WalletMainContainerViewModelFactoryProtocol,
         interactor: WalletMainContainerInteractorInput,
         router: WalletMainContainerRouterInput,
+        updateSecurityNotice: UpdateSecurityNoticeTracking,
         localizationManager: LocalizationManagerProtocol
     ) {
         self.balanceInfoModuleInput = balanceInfoModuleInput
@@ -42,6 +45,7 @@ final class WalletMainContainerPresenter {
         self.viewModelFactory = viewModelFactory
         self.interactor = interactor
         self.router = router
+        self.updateSecurityNotice = updateSecurityNotice
 
         self.localizationManager = localizationManager
     }
@@ -87,6 +91,11 @@ extension WalletMainContainerPresenter: WalletMainContainerViewOutput {
         self.view = view
         interactor.setup(with: self)
         provideViewModel()
+
+        if updateSecurityNotice.isPending {
+            isUpdateSecurityNoticeActive = true
+            presentUpdateSecurityNotice(retriesLeft: StoredRecordsNoticeConstants.presentationRetries)
+        }
     }
 
     func didTapOnSwitchWallet() {
@@ -252,7 +261,8 @@ private extension WalletMainContainerPresenter {
     /// Shows the pending notices one after another. A notice counts as shown only once the
     /// user has closed it; one that could not be presented stays pending for the next launch.
     func presentNextStoredRecordsNotice(retriesLeft: Int) {
-        guard let notice = pendingStoredRecordsNotices.first else {
+        // The update notice goes first; these follow once it is closed.
+        guard !isUpdateSecurityNoticeActive, let notice = pendingStoredRecordsNotices.first else {
             return
         }
 
@@ -294,6 +304,39 @@ private extension WalletMainContainerPresenter {
         )
 
         router.present(viewModel: viewModel, from: view)
+    }
+
+    /// Like the stored-record notices, it counts as shown only once the user has closed it;
+    /// one that could not be presented stays pending for the next launch.
+    func presentUpdateSecurityNotice(retriesLeft: Int) {
+        guard
+            let controller = view?.controller,
+            controller.viewIfLoaded?.window != nil,
+            controller.presentedViewController == nil
+        else {
+            guard retriesLeft > 0 else {
+                finishUpdateSecurityNotice(acknowledged: false)
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + StoredRecordsNoticeConstants.retryDelay) { [weak self] in
+                self?.presentUpdateSecurityNotice(retriesLeft: retriesLeft - 1)
+            }
+            return
+        }
+
+        let viewModel = SheetAlertPresentableViewModel.updateSecurityNotice(locale: selectedLocale) { [weak self] in
+            self?.finishUpdateSecurityNotice(acknowledged: true)
+        }
+
+        router.present(viewModel: viewModel, from: view)
+    }
+
+    func finishUpdateSecurityNotice(acknowledged: Bool) {
+        if acknowledged {
+            updateSecurityNotice.acknowledge()
+        }
+        isUpdateSecurityNoticeActive = false
+        presentNextStoredRecordsNotice(retriesLeft: StoredRecordsNoticeConstants.presentationRetries)
     }
 
     func storedRecordsNoticeContent(

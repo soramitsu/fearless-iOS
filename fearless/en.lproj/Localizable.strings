@@ -289,6 +289,8 @@ Euro cash";
 "common.not.enough.balance.message" = "Sorry, you don't have enough funds to spend the specified amount";
 "common.not.enough.fee.message" = "Sorry, you don't have enough funds to pay the network fee.";
 "common.ok" = "OK";
+"update.security.notice.title" = "Your mobile wallet is safe";
+"update.security.notice.message" = "Fearless for iOS and Android was not affected by the security issue in the old Fearless Chrome extension.\n\nIf you used the Chrome extension before October 23, 2026, create a new wallet and move your funds to it.";
 "common.paste" = "Paste";
 "common.payout" = "Payout";
 "common.preview" = "Preview";

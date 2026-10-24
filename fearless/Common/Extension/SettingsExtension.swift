@@ -17,6 +17,7 @@ enum SettingsKey: String {
     case accountScoreEnabled
     case acknowledgedRecordsNotShown
     case acknowledgedStoredChainAccounts
+    case updateSecurityNotice
 }
 
 extension SettingsManagerProtocol {

@@ -814,6 +814,7 @@
 		845B822526EFE03E00D25C72 /* AccountGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845B822426EFE03E00D25C72 /* AccountGenerator.swift */; };
 		845B822726EFFE0200D25C72 /* MetaAccountMapperTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845B822626EFFE0200D25C72 /* MetaAccountMapperTests.swift */; };
 		472EA31653097A5B0DDFEBB7 /* StoredWalletRecordsInspectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 245A286112099689F7F41D80 /* StoredWalletRecordsInspectorTests.swift */; };
+		624472BA8AA96CD94EAEB1BF /* UpdateSecurityNoticeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4FB97A524366224BB9F9123 /* UpdateSecurityNoticeTests.swift */; };
 		A554BB8F54414E1659045350 /* StoredChainAccountRecordsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E96949F6AC23B93C97CD0691 /* StoredChainAccountRecordsTests.swift */; };
 		845B822926F0BB6700D25C72 /* CrowdloanChainSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845B822826F0BB6700D25C72 /* CrowdloanChainSettings.swift */; };
 		845BB8B825E4465F00E5FCDC /* ExtrinsicService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845BB8B725E4465F00E5FCDC /* ExtrinsicService.swift */; };
@@ -900,6 +901,7 @@
 		846A2C4525271F0100731018 /* DateFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 846A2C4425271F0100731018 /* DateFormatter.swift */; };
 		846A2C4B2529F99400731018 /* AccountRepositoryFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 846A2C4A2529F99400731018 /* AccountRepositoryFactory.swift */; };
 		60FB0D37515F6B2D789F7692 /* StoredWalletRecordsInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DA62B2E4BDDFAEDE246C5EF /* StoredWalletRecordsInspector.swift */; };
+		5913AB35A7BF644D88A3B18C /* UpdateSecurityNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 892B188AD168C14D1ABD8E24 /* UpdateSecurityNotice.swift */; };
 		846A2C4D2529FBB700731018 /* NSPredicate+Filter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 846A2C4C2529FBB700731018 /* NSPredicate+Filter.swift */; };
 		846A2C54252A0FDF00731018 /* FilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 846A2C53252A0FDF00731018 /* FilterTests.swift */; };
 		846AC7EF2638D9200075F7DA /* YourValidatorTableCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 846AC7EE2638D9200075F7DA /* YourValidatorTableCell.swift */; };
@@ -4205,6 +4207,7 @@
 		845B822426EFE03E00D25C72 /* AccountGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountGenerator.swift; sourceTree = "<group>"; };
 		845B822626EFFE0200D25C72 /* MetaAccountMapperTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetaAccountMapperTests.swift; sourceTree = "<group>"; };
 		245A286112099689F7F41D80 /* StoredWalletRecordsInspectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoredWalletRecordsInspectorTests.swift; sourceTree = "<group>"; };
+		A4FB97A524366224BB9F9123 /* UpdateSecurityNoticeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateSecurityNoticeTests.swift; sourceTree = "<group>"; };
 		E96949F6AC23B93C97CD0691 /* StoredChainAccountRecordsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoredChainAccountRecordsTests.swift; sourceTree = "<group>"; };
 		845B822826F0BB6700D25C72 /* CrowdloanChainSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrowdloanChainSettings.swift; sourceTree = "<group>"; };
 		845BB8B725E4465F00E5FCDC /* ExtrinsicService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtrinsicService.swift; sourceTree = "<group>"; };
@@ -4291,6 +4294,7 @@
 		846A2C4425271F0100731018 /* DateFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DateFormatter.swift; sourceTree = "<group>"; };
 		846A2C4A2529F99400731018 /* AccountRepositoryFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountRepositoryFactory.swift; sourceTree = "<group>"; };
 		9DA62B2E4BDDFAEDE246C5EF /* StoredWalletRecordsInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoredWalletRecordsInspector.swift; sourceTree = "<group>"; };
+		892B188AD168C14D1ABD8E24 /* UpdateSecurityNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateSecurityNotice.swift; sourceTree = "<group>"; };
 		846A2C4C2529FBB700731018 /* NSPredicate+Filter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NSPredicate+Filter.swift"; sourceTree = "<group>"; };
 		846A2C53252A0FDF00731018 /* FilterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterTests.swift; sourceTree = "<group>"; };
 		846AC7EE2638D9200075F7DA /* YourValidatorTableCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YourValidatorTableCell.swift; sourceTree = "<group>"; };
@@ -8869,6 +8873,7 @@
 				845B822226EFDF3F00D25C72 /* SelectedAccountSettingsTests.swift */,
 				845B822626EFFE0200D25C72 /* MetaAccountMapperTests.swift */,
 				245A286112099689F7F41D80 /* StoredWalletRecordsInspectorTests.swift */,
+				A4FB97A524366224BB9F9123 /* UpdateSecurityNoticeTests.swift */,
 				E96949F6AC23B93C97CD0691 /* StoredChainAccountRecordsTests.swift */,
 				A7B8C9D0E1F23456789ABCDE /* AssetModelMapperTests.swift */,
 				F0A1B2C3D4E5F60718293A4B /* AssetRepositoryFactoryTests.swift */,
@@ -10412,6 +10417,7 @@
 				84A2C90B24E192F50020D3B7 /* ShakeAnimator.swift */,
 				846A2C4A2529F99400731018 /* AccountRepositoryFactory.swift */,
 				9DA62B2E4BDDFAEDE246C5EF /* StoredWalletRecordsInspector.swift */,
+				892B188AD168C14D1ABD8E24 /* UpdateSecurityNotice.swift */,
 				844CB57326FA01DD00396E13 /* SubstrateRepositoryFactory.swift */,
 				8493D0DE26FE7D7400A28008 /* ChainRepositoryFactory.swift */,
 				8410DBCA26EA31DE00FE1738 /* AccountProviderFactory.swift */,
@@ -19199,6 +19205,7 @@
 				FA4B75AF2C6F325F001B954F /* MultichainAssetFetching.swift in Sources */,
 				846A2C4B2529F99400731018 /* AccountRepositoryFactory.swift in Sources */,
 				60FB0D37515F6B2D789F7692 /* StoredWalletRecordsInspector.swift in Sources */,
+				5913AB35A7BF644D88A3B18C /* UpdateSecurityNotice.swift in Sources */,
 				AE528E4D26852C380058935A /* ValidatorSearchViewModel.swift in Sources */,
 				F408E9B626B807200043CFE0 /* AnalyticsRewardsHeaderView.swift in Sources */,
 				F4D6FF3926B3E33E002313AF /* AnalyticsContainerViewFactory.swift in Sources */,
@@ -20271,6 +20278,7 @@
 				84563D0924F46B7F0055591D /* ManagedAccountItemMapperTests.swift in Sources */,
 				845B822726EFFE0200D25C72 /* MetaAccountMapperTests.swift in Sources */,
 				472EA31653097A5B0DDFEBB7 /* StoredWalletRecordsInspectorTests.swift in Sources */,
+				624472BA8AA96CD94EAEB1BF /* UpdateSecurityNoticeTests.swift in Sources */,
 				A554BB8F54414E1659045350 /* StoredChainAccountRecordsTests.swift in Sources */,
 				A7B8C9D0E1F23456789ABCDF /* AssetModelMapperTests.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5E /* TonChainSelectionTests.swift in Sources */,

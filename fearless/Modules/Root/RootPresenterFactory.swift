@@ -62,7 +62,8 @@ final class RootPresenterFactory: RootPresenterFactoryProtocol {
             selectedWalletSettingsProvider:
             dependencies.selectedWalletSettingsProvider,
             userDefaultsStorage: dependencies.settings,
-            startupRouteValidationStore: startupRouteValidationStore
+            startupRouteValidationStore: startupRouteValidationStore,
+            updateSecurityNotice: UpdateSecurityNoticeTracker(settings: dependencies.settings)
         )
 
         let languageMigrator = SelectedLanguageMigrator(

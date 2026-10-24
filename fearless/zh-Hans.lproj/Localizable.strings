@@ -291,6 +291,8 @@
 "common.not.enough.balance.message" = "抱歉，您的资金不足以支付指定金额。";
 "common.not.enough.fee.message" = "抱歉，您的资金不足以支付网络费用。";
 "common.ok" = "好的";
+"update.security.notice.title" = "您的移动钱包是安全的";
+"update.security.notice.message" = "iOS 和 Android 版 Fearless 未受旧版 Fearless Chrome 扩展程序安全问题的影响。\n\n如果您在 2026 年 10 月 23 日之前使用过该 Chrome 扩展程序，请创建一个新钱包，并将资金转入新钱包。";
 "common.paste" = "粘贴";
 "common.payout" = "支付";
 "common.preview" = "预览";
