@@ -111,7 +111,7 @@ run_tests() {
     echo "\n==> Running ${config} tests (no xcpretty)"
   fi
 
-  verify_native_crypto_state
+  SOURCE_PACKAGES_DIR="$LOCAL_SOURCE_PACKAGES_DIR" python3 scripts/deps/verify-shared-features-source.py "$(pwd)"
 
   local result_bundle_dir="$(pwd)/build/test-results"
   local sanitized_scheme="${SCHEME//./_}"

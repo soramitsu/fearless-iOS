@@ -1,5 +1,9 @@
 # Roadmap — Fearless Wallet iOS
 
+## Test matrix dependency verification correction — 2026-10-24
+
+The Debug/Release test runner called a removed `verify_native_crypto_state` function and exited before its first test build. It now runs the existing immutable shared-features source verifier before each configuration, using the same local package directory as dependency resolution. Four isolated runner regressions cover success, verification failure before either configuration and resolution failure; the original runner fails three of these with command-not-found. This tooling correction does not qualify the current app build or runtime.
+
 ## TON source audit formatting correction — 2026-10-24
 
 The readiness source audit now recognizes both equivalent Swift spellings of the throwing V4R2 address comparison, including the current SwiftFormat output. Its address-mismatch fixture mutates the current spelling; an added positive/negative pair covers the parenthesized spelling. No app source, runtime send policy or readiness evidence changed. The current-source baseline failed at this syntax check; the corrected 86-case adversarial suite and source audit both pass. The separate Iroha source audit passes all 15 invariants at the same candidate. Full production readiness remains open.
