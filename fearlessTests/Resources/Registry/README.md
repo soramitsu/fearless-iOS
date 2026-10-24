@@ -15,3 +15,11 @@ This folder is an Xcode folder reference: files added here are bundled into `fea
 (sha256 `aab5746a3bf2aa75d661266c75ebea37138cde8aacd426e08508c06d2e5daa81`), the golden cases each app
 reproduces (critique T-5). `CanonicalTokenGroupCatalogTests` pins its sha256; copy the root file again
 and update the pin when the root cases change.
+
+`liberland-metadata-spec34.hex` is the `state_getMetadata` result of `wss://mainnet.liberland.org` (runtime spec 34,
+transaction version 2) read on 2026-10-24, and `liberland-chain-types-20261024.json` is Liberland's entry in
+`https://raw.githubusercontent.com/soramitsu/shared-features-utils/master/chains/all_chains_types.json` from the same
+day. Together they let the reviewed bridge-call tests encode `SoraBridgeApp.burn` exactly as the app's runtime does.
+
+- `liberland-metadata-spec34.hex` sha256: `aafb8c9316a86815c4a43ca0b9db793701b73b34971ed4237c8fafe712b39c70`
+- `liberland-chain-types-20261024.json` sha256: `ad6b2b9c0799548949a577920ca65ff9d65c519e87fcd6313435fdce3a8d930d`
