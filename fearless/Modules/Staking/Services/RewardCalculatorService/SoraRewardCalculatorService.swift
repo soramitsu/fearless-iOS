@@ -9,7 +9,7 @@ final class SoraRewardCalculatorService {
     static let queueLabelPrefix = "jp.co.fearless.rewcalculator"
 
     private struct PendingRequest {
-        let resultClosure: (RewardCalculatorEngineProtocol) -> Void
+        let resultClosure: (Result<RewardCalculatorEngineProtocol, Error>) -> Void
         let queue: DispatchQueue?
     }
 
@@ -19,6 +19,8 @@ final class SoraRewardCalculatorService {
     )
 
     private var isActive: Bool = false
+    /// Set by `throttle()` until the next `setup()`: nothing will answer a request then.
+    private var hasStopped = false
     private var snapshot: BigUInt?
     private var rewardChainAsset: ChainAsset?
     private var polkaswapRemoteSettings: PolkaswapRemoteSettings?
@@ -208,14 +210,36 @@ final class SoraRewardCalculatorService {
 
     // MARK: - Private
 
+    deinit {
+        pendingRequests.forEach { fail($0, with: StakingServiceError.stopped) }
+    }
+
+    private func fail(_ request: PendingRequest, with error: Error) {
+        dispatchInQueueWhenPossible(request.queue) {
+            request.resultClosure(.failure(error))
+        }
+    }
+
+    /// Runs on `syncQueue`. Every request still waiting for what the calculator is built from is answered
+    /// with `error`.
+    private func failPendingRequests(with error: Error) {
+        let requests = pendingRequests
+        pendingRequests = []
+
+        requests.forEach { fail($0, with: error) }
+    }
+
+    /// Runs on `syncQueue`, as everything that reads or changes the pending requests.
     private func fetchInfoFactory(
         runCompletionIn queue: DispatchQueue?,
-        executing closure: @escaping (RewardCalculatorEngineProtocol) -> Void
+        executing closure: @escaping (Result<RewardCalculatorEngineProtocol, Error>) -> Void
     ) {
         let request = PendingRequest(resultClosure: closure, queue: queue)
 
         if let totalStake = totalStakeByEra, let rewardPoints = rewardPointsByEra, let validatorRewards = validatorRewardsByEra {
             deliver(totalStake: totalStake, rewardPoints: rewardPoints, validatorRewards: validatorRewards, to: request)
+        } else if hasStopped {
+            fail(request, with: StakingServiceError.stopped)
         } else {
             pendingRequests.append(request)
         }
@@ -229,6 +253,7 @@ final class SoraRewardCalculatorService {
     ) {
         guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId) else {
             logger?.error(ChainRegistryError.runtimeMetadaUnavailable.localizedDescription)
+            fail(request, with: ChainRegistryError.runtimeMetadaUnavailable)
             return
         }
 
@@ -264,11 +289,13 @@ final class SoraRewardCalculatorService {
             dispatchInQueueWhenPossible(request.queue) {
                 switch mapOperation.result {
                 case let .success(calculator):
-                    request.resultClosure(calculator)
+                    request.resultClosure(.success(calculator))
                 case let .failure(error):
                     self?.logger?.error("Era stakers info fetch error: \(error)")
+                    request.resultClosure(.failure(error))
                 case .none:
                     self?.logger?.warning("Era stakers info fetch cancelled")
+                    request.resultClosure(.failure(BaseOperationError.parentOperationCancelled))
                 }
             }
         }
@@ -351,13 +378,23 @@ final class SoraRewardCalculatorService {
                     return map
                 }
 
-                notifyPendingClosures(
-                    with: totalStakeByEra.or([:]),
-                    rewardPoints: rewardPointsByEra.or([:]),
-                    validatorRewards: validatorRewardsByEra.or([:])
-                )
+                syncQueue.async {
+                    // Stored, so that a later request is answered at once instead of waiting for good.
+                    self.totalStakeByEra = totalStakeByEra.or([:])
+                    self.rewardPointsByEra = rewardPointsByEra.or([:])
+                    self.validatorRewardsByEra = validatorRewardsByEra.or([:])
+
+                    self.notifyPendingClosures(
+                        with: totalStakeByEra.or([:]),
+                        rewardPoints: rewardPointsByEra.or([:]),
+                        validatorRewards: validatorRewardsByEra.or([:])
+                    )
+                }
             } catch {
                 logger?.error(error.localizedDescription)
+                syncQueue.async {
+                    self.failPendingRequests(with: error)
+                }
             }
         }
     }
@@ -374,6 +411,7 @@ extension SoraRewardCalculatorService: RewardCalculatorServiceProtocol {
             }
 
             self.isActive = true
+            self.hasStopped = false
         }
     }
 
@@ -385,6 +423,9 @@ extension SoraRewardCalculatorService: RewardCalculatorServiceProtocol {
             }
 
             self.isActive = false
+            self.hasStopped = true
+            // Stopped, it no longer answers them.
+            self.failPendingRequests(with: StakingServiceError.stopped)
         }
 
         // setup() starts the era validators service; stopping this one stops it too.
@@ -393,9 +434,16 @@ extension SoraRewardCalculatorService: RewardCalculatorServiceProtocol {
 
     func fetchCalculatorOperation() -> BaseOperation<RewardCalculatorEngineProtocol> {
         AwaitOperation { [weak self] in
-            await withCheckedContinuation { continuation in
-                self?.fetchInfoFactory(runCompletionIn: nil) { info in
-                    continuation.resume(with: .success(info))
+            try await withCheckedThrowingContinuation { continuation in
+                guard let self else {
+                    continuation.resume(throwing: StakingServiceError.stopped)
+                    return
+                }
+
+                self.syncQueue.async {
+                    self.fetchInfoFactory(runCompletionIn: nil) { result in
+                        continuation.resume(with: result)
+                    }
                 }
             }
         }

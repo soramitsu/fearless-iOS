@@ -22,7 +22,7 @@ final class StakingMainWireframe: StakingMainWireframeProtocol {
 
         let navigationController = ImportantFlowViewFactory.createNavigation(from: amountView.controller)
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showManageStaking(
@@ -38,7 +38,7 @@ final class StakingMainWireframe: StakingMainWireframeProtocol {
         )
         guard let manageView = maybeManageView else { return }
 
-        view?.controller.present(manageView, animated: true, completion: nil)
+        StakingModalFlows.present(manageView, from: view?.controller)
     }
 
     func proceedToSelectValidatorsStart(
@@ -62,7 +62,7 @@ final class StakingMainWireframe: StakingMainWireframeProtocol {
             from: recommendedView.controller
         )
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showStories(from view: ControllerBackedProtocol?, startingFrom index: Int, chainAsset: ChainAsset) {
@@ -71,7 +71,7 @@ final class StakingMainWireframe: StakingMainWireframeProtocol {
         }
 
         storiesView.controller.modalPresentationStyle = .overFullScreen
-        view?.controller.present(storiesView.controller, animated: true, completion: nil)
+        StakingModalFlows.present(storiesView.controller, from: view?.controller)
     }
 
     func showRewardDetails(
@@ -81,7 +81,7 @@ final class StakingMainWireframe: StakingMainWireframeProtocol {
     ) {
         let infoVew = ModalInfoFactory.createRewardDetails(for: maxReward, avgReward: avgReward)
 
-        view?.controller.present(infoVew, animated: true, completion: nil)
+        StakingModalFlows.present(infoVew, from: view?.controller)
     }
 
     func showRewardPayoutsForNominator(
@@ -101,7 +101,7 @@ final class StakingMainWireframe: StakingMainWireframeProtocol {
             from: rewardPayoutsView.controller
         )
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showRewardPayoutsForValidator(
@@ -121,7 +121,7 @@ final class StakingMainWireframe: StakingMainWireframeProtocol {
             from: rewardPayoutsView.controller
         )
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showStakingBalance(
@@ -160,7 +160,7 @@ final class StakingMainWireframe: StakingMainWireframeProtocol {
             from: validatorsView.controller
         )
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showControllerAccount(
@@ -180,7 +180,7 @@ final class StakingMainWireframe: StakingMainWireframeProtocol {
             from: controllerAccount.controller
         )
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showAccountsSelection(
@@ -196,7 +196,7 @@ final class StakingMainWireframe: StakingMainWireframeProtocol {
             return
         }
 
-        view?.controller.present(module.view.controller, animated: true)
+        StakingModalFlows.present(module.view.controller, from: view?.controller)
     }
 
     func showRewardDestination(
@@ -219,7 +219,7 @@ final class StakingMainWireframe: StakingMainWireframeProtocol {
             from: displayView.controller
         )
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showBondMore(
@@ -237,7 +237,7 @@ final class StakingMainWireframe: StakingMainWireframeProtocol {
             from: bondMoreView.controller
         )
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showRedeem(
@@ -259,7 +259,7 @@ final class StakingMainWireframe: StakingMainWireframeProtocol {
             from: redeemView.controller
         )
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showAnalytics(
@@ -293,7 +293,7 @@ final class StakingMainWireframe: StakingMainWireframeProtocol {
             return
         }
         let navigationController = FearlessNavigationController(rootViewController: validatorInfoView.controller)
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showChainAssetSelection(
@@ -318,6 +318,6 @@ final class StakingMainWireframe: StakingMainWireframeProtocol {
             rootViewController: selectionView.controller
         )
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 }

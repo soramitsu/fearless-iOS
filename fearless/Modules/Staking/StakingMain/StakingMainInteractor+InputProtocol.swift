@@ -90,12 +90,20 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
     }
 
     func save(chainAsset: ChainAsset) {
+        // Read now, from the settings the screen was built from: they publish what the asset shown stands in
+        // for together with that asset, from the first setup on.
+        let stored = stakingSettings.settings.stakingAsset
+        let standIn = stakingSettings.standIn
+
         guard StakingAssetSettings.isNewChoice(
             chainAsset.chainAssetId,
             displayed: selectedChainAsset?.chainAssetId,
-            stored: stakingSettings.settings.stakingAsset,
-            displayedStandsInForStoredChoice: displayedStandsInForStoredChoice
+            stored: stored,
+            standIn: standIn
         ) else {
+            if StakingAssetSettings.isStandInOutdated(standIn, stored: stored) {
+                resolveStakingAssetAgain()
+            }
             return
         }
 
@@ -120,10 +128,9 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
             }
 
             switch outcome {
-            case let .committed(chainAsset?, standsInForStoredChoice):
+            case let .committed(chainAsset?):
                 self.lastResolutionFailed = false
                 self.hasRetriedFailedResolution = false
-                self.displayedStandsInForStoredChoice = standsInForStoredChoice
 
                 let isShown = chainAsset.chainAssetId == self.selectedChainAsset?.chainAssetId &&
                     chainAsset.chain == self.selectedChainAsset?.chain
@@ -134,7 +141,7 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
                 self.isRebuildPending = false
                 self.switchTo(chainAsset)
                 self.updateAfterSelectedAccountChange()
-            case .committed(nil, _):
+            case .committed(nil):
                 self.stopForMissingStakingNetwork()
             case .superseded:
                 break

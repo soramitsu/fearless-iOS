@@ -282,9 +282,41 @@ extension StakingErrorPresentable where Self: SheetAlertPresentable & ErrorPrese
 }
 
 /// A staking screen left without any enabled network that offers staking to the wallet closes, with the
-/// screens it opened, and says why from whatever is on top then.
+/// screens and flows it opened, and says why from whatever is on top then.
 protocol MissingStakingNetworkPresentable {
     func presentMissingStakingNetwork(from view: ControllerBackedProtocol?, locale: Locale?)
+}
+
+/// Which staking screen presented which modal flow, so that a screen closed for a missing network takes the
+/// flows it opened with it, and nothing else. Main thread only.
+enum StakingModalFlows {
+    private static let owners = NSMapTable<UIViewController, UIViewController>.weakToWeakObjects()
+
+    /// Presents `flow` from `owner`, the staking screen that opens it.
+    static func present(_ flow: UIViewController, from owner: UIViewController?, animated: Bool = true) {
+        guard let owner else {
+            return
+        }
+
+        owners.setObject(owner, forKey: flow)
+        owner.present(flow, animated: animated)
+    }
+
+    /// The lowest flow presented above `base` that one of `screens` opened. What is presented above it was
+    /// opened from within it.
+    static func lowestFlow(openedByAnyOf screens: [UIViewController], above base: UIViewController) -> UIViewController? {
+        var presented = base.presentedViewController
+
+        while let flow = presented {
+            if let owner = owners.object(forKey: flow), screens.contains(where: { $0 === owner }) {
+                return flow
+            }
+
+            presented = flow.presentedViewController
+        }
+
+        return nil
+    }
 }
 
 extension MissingStakingNetworkPresentable {
@@ -303,16 +335,15 @@ extension MissingStakingNetworkPresentable {
         let stack = navigationController.viewControllers
         let end = stack[(index + 1)...].firstIndex { $0 is StakingMainViewProtocol || $0 is StakingPoolMainViewInput }
             ?? stack.endIndex
-        let isVisible = navigationController.viewIfLoaded?.window != nil
+        // So do the flows the closed screens presented (a bonding flow, say), with what was opened from within
+        // them. Flows they did not open stay.
+        let flow = StakingModalFlows.lowestFlow(openedByAnyOf: Array(stack[index ..< end]), above: navigationController)
+        // Animated only where it is seen: on screen, with nothing presented over it.
+        let isSeen = navigationController.viewIfLoaded?.window != nil && navigationController.presentedViewController == nil
         navigationController.setViewControllers(
             Array(stack[..<index] + stack[end...]),
-            animated: isVisible && end == stack.endIndex
+            animated: isSeen && end == stack.endIndex
         )
-
-        // In a tab out of sight there is nobody to tell; the hub explains when staking is opened again.
-        guard isVisible else {
-            return
-        }
 
         let viewModel = SheetAlertPresentableViewModel(
             title: R.string.localizable.networkIssueNetworkUnavailible(preferredLanguages: locale?.rLanguages),
@@ -325,12 +356,25 @@ extension MissingStakingNetworkPresentable {
         sheetController.modalPresentationStyle = .custom
         sheetController.modalTransitioningFactory = ModalSheetBlurPresentationFactory(configuration: .fearlessBlur)
 
-        presentWhenSettled(sheetController, over: navigationController)
+        guard let flow else {
+            presentWhenSettled(sheetController, over: navigationController)
+            return
+        }
+
+        dismissWhenSettled(flow) {
+            self.presentWhenSettled(sheetController, over: navigationController)
+        }
     }
 
-    /// Presents over the topmost presented controller (a staking flow, say), after any transition that is
-    /// still running: the pop above, or a picker that is being dismissed.
+    /// Presents over the topmost presented controller (a flow another screen opened, say), after any
+    /// transition still running: the pop above, or a picker that is being dismissed. Every try first checks
+    /// that the navigation stack is on screen: in a tab out of sight there is nobody to tell, and the hub
+    /// explains when staking is opened again.
     private func presentWhenSettled(_ sheetController: UIViewController, over base: UIViewController) {
+        guard base.viewIfLoaded?.window != nil else {
+            return
+        }
+
         var top = base
         while let presented = top.presentedViewController, !presented.isBeingDismissed {
             top = presented
@@ -342,7 +386,31 @@ extension MissingStakingNetworkPresentable {
         }
 
         coordinator.animate(alongsideTransition: nil) { _ in
-            self.presentWhenSettled(sheetController, over: base)
+            // On the next turn of the main queue, once the transition has finished for good.
+            DispatchQueue.main.async {
+                self.presentWhenSettled(sheetController, over: base)
+            }
         }
+    }
+
+    /// Dismisses `flow` and what was presented from it, after any transition still running; `completion`
+    /// runs once it is gone. Only `flow` is ever asked to go: dismissing from a controller that presents
+    /// nothing would dismiss that controller itself.
+    private func dismissWhenSettled(_ flow: UIViewController, completion: @escaping () -> Void) {
+        guard let presenting = flow.presentingViewController, presenting.presentedViewController === flow else {
+            completion()
+            return
+        }
+
+        if let coordinator = presenting.transitionCoordinator ?? flow.transitionCoordinator {
+            coordinator.animate(alongsideTransition: nil) { _ in
+                DispatchQueue.main.async {
+                    self.dismissWhenSettled(flow, completion: completion)
+                }
+            }
+            return
+        }
+
+        presenting.dismiss(animated: flow.viewIfLoaded?.window != nil, completion: completion)
     }
 }

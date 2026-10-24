@@ -38,8 +38,6 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
     private var chainSubscriptionId: UUID?
     /// Set once no enabled network offers nomination pools to the wallet: the screen is closing.
     private var hasNoStakingNetwork = false
-    /// The asset shown stands in for a stored choice the screen cannot use now.
-    private var displayedStandsInForStoredChoice = false
     /// A rebuild of the network shown, asked for by a resolution a later one superseded.
     private var isRebuildPending = false
     private var lastResolutionFailed = false
@@ -472,10 +470,9 @@ private extension StakingPoolMainInteractor {
             }
 
             switch outcome {
-            case let .committed(chainAsset?, standsInForStoredChoice):
+            case let .committed(chainAsset?):
                 self.lastResolutionFailed = false
                 self.hasRetriedFailedResolution = false
-                self.displayedStandsInForStoredChoice = standsInForStoredChoice
 
                 let isShown = chainAsset.chainAssetId == self.chainAsset.chainAssetId &&
                     chainAsset.chain == self.chainAsset.chain
@@ -486,7 +483,7 @@ private extension StakingPoolMainInteractor {
                 self.isRebuildPending = false
                 self.switchTo(chainAsset)
                 self.updateAfterSelectedAccountChange()
-            case .committed(nil, _):
+            case .committed(nil):
                 self.stopForMissingStakingNetwork()
             case .superseded:
                 break
@@ -625,12 +622,20 @@ extension StakingPoolMainInteractor: StakingPoolMainInteractorInput {
     }
 
     func save(chainAsset: ChainAsset) {
+        // Read now, from the settings the screen was built from: they publish what the asset shown stands in
+        // for together with that asset, from the first setup on.
+        let stored = settings.settings.stakingAsset
+        let standIn = settings.standIn
+
         guard StakingAssetSettings.isNewChoice(
             chainAsset.chainAssetId,
             displayed: self.chainAsset.chainAssetId,
-            stored: settings.settings.stakingAsset,
-            displayedStandsInForStoredChoice: displayedStandsInForStoredChoice
+            stored: stored,
+            standIn: standIn
         ) else {
+            if StakingAssetSettings.isStandInOutdated(standIn, stored: stored) {
+                resolveStakingAssetAgain()
+            }
             return
         }
 
@@ -682,7 +687,7 @@ extension StakingPoolMainInteractor: AccountInfoSubscriptionAdapterHandler {
         accountId: AccountId,
         chainAsset: ChainAsset
     ) {
-        guard self.chainAsset.chainAssetId == chainAsset.chainAssetId else {
+        guard isSelected(chainAsset.chainAssetId) else {
             return
         }
 
@@ -745,9 +750,22 @@ extension StakingPoolMainInteractor: RelaychainStakingLocalStorageSubscriber, Re
         accountId: AccountId,
         chainId: ChainModel.Id
     ) {
-        guard chainAsset.chain.chainId == chainId,
+        guard !hasNoStakingNetwork, chainAsset.chain.chainId == chainId,
               wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId == accountId else {
             return
+        }
+
+        // Delivered on a later turn of the main queue, which a network switch can come before: only to the
+        // screen that still shows this network and account.
+        let chainAssetId = chainAsset.chainAssetId
+        let deliver: (@escaping (StakingPoolMainInteractor) -> Void) -> Void = { body in
+            self.onMainIfSelected(chainAssetId) { interactor in
+                guard interactor.wallet.fetch(for: interactor.chainAsset.chain.accountRequest())?.accountId == accountId else {
+                    return
+                }
+
+                body(interactor)
+            }
         }
 
         switch result {
@@ -759,13 +777,9 @@ extension StakingPoolMainInteractor: RelaychainStakingLocalStorageSubscriber, Re
 
             fetchPendingRewards()
 
-            DispatchQueue.main.async { [weak self] in
-                self?.output?.didReceive(stakeInfo: poolMember)
-            }
+            deliver { $0.output?.didReceive(stakeInfo: poolMember) }
         case let .failure(error):
-            DispatchQueue.main.async { [weak self] in
-                self?.output?.didReceiveError(.stakeInfoError(error: error))
-            }
+            deliver { $0.output?.didReceiveError(.stakeInfoError(error: error)) }
         }
     }
 

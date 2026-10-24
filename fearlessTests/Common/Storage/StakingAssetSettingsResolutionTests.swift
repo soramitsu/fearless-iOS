@@ -8,10 +8,10 @@ import XCTest
 /// A staking choice saved for a network that is now disabled is never used, and is never overwritten by
 /// setup either: it returns when its network does. Only an explicit save replaces it.
 final class StakingAssetSettingsResolutionTests: XCTestCase {
-    private static let disabledGenesis = "7834781d38e4798d548e34ec947d19deea29df148a7bf32484b7b24dacf8d4b7"
-    private static let enabledGenesis = "91b171bb158e2d3848fa23a9f1c25182fb8e20313b2c1eb49219da7a70ce90c3"
-    private static let otherGenesis = "b0a8d493285c2df73290dfb7e61f870f17b41801197a149ca93654499ea3dafe"
-    private static let parachainGenesis = "fe58ea77779b7abda7da4ec526d14db9b1e9cd40a217c34892af80a9b332b76d"
+    static let disabledGenesis = "7834781d38e4798d548e34ec947d19deea29df148a7bf32484b7b24dacf8d4b7"
+    static let enabledGenesis = "91b171bb158e2d3848fa23a9f1c25182fb8e20313b2c1eb49219da7a70ce90c3"
+    static let otherGenesis = "b0a8d493285c2df73290dfb7e61f870f17b41801197a149ca93654499ea3dafe"
+    static let parachainGenesis = "fe58ea77779b7abda7da4ec526d14db9b1e9cd40a217c34892af80a9b332b76d"
 
     // MARK: - Resolution
 
@@ -167,24 +167,6 @@ final class StakingAssetSettingsResolutionTests: XCTestCase {
         )
     }
 
-    func testPickingTheAssetOnScreenIsANewChoiceOnlyWhereItStandsInForTheStoredOne() throws {
-        let shown = try savedId(of: makeChain(id: Self.enabledGenesis, name: "Shown", disabled: false))
-        let withdrawn = try savedId(of: makeChain(id: Self.disabledGenesis, name: "Withdrawn", disabled: true))
-        let otherKind = try savedId(of: makeChain(id: Self.otherGenesis, name: "Staking only", disabled: false))
-
-        let isNew = { (choice: ChainAssetId, stored: ChainAssetId, standsIn: Bool) in
-            StakingAssetSettings.isNewChoice(
-                choice, displayed: shown, stored: stored, displayedStandsInForStoredChoice: standsIn
-            )
-        }
-
-        XCTAssertTrue(isNew(shown, withdrawn, true))
-        // The pool screen shows a pool network while the staking screen's choice stays: tapping it changes nothing.
-        XCTAssertFalse(isNew(shown, otherKind, false))
-        XCTAssertTrue(isNew(withdrawn, shown, false))
-        XCTAssertFalse(isNew(shown, shown, true))
-    }
-
     // MARK: - Setup against storage
 
     func testSetupStoresAndPublishesTheFallbackWhenNothingIsSaved() throws {
@@ -195,6 +177,7 @@ final class StakingAssetSettingsResolutionTests: XCTestCase {
         XCTAssertEqual(try fixture.setUp(settings), .committed(Self.enabledGenesis))
         XCTAssertEqual(settings.value?.chain.chainId, Self.enabledGenesis)
         XCTAssertEqual(fixture.preferences.stakingAsset, try savedId(of: enabled))
+        XCTAssertNil(settings.standIn, "The stored fallback stands in for nothing")
     }
 
     func testDisabledSavedNetworkKeepsTheStoredChoiceAndComesBackWhenEnabled() throws {
@@ -208,12 +191,16 @@ final class StakingAssetSettingsResolutionTests: XCTestCase {
         XCTAssertEqual(try fixture.setUp(settings), .committed(Self.enabledGenesis))
         XCTAssertEqual(settings.value?.chain.chainId, Self.enabledGenesis)
         XCTAssertEqual(fixture.preferences.stakingAsset, savedId)
+        // Published with the asset, so a screen built from these settings knows from the start.
+        let shownId = ChainAssetId(chainId: enabled.chainId, assetId: try XCTUnwrap(enabled.assets.first).id)
+        XCTAssertEqual(settings.standIn, StakingAssetSettings.StandIn(shown: shownId, storedChoice: savedId))
 
         try fixture.store([withdrawn.replacingDisabled(false)])
 
         XCTAssertEqual(try fixture.setUp(settings), .committed(Self.disabledGenesis))
         XCTAssertEqual(settings.value?.chain.chainId, Self.disabledGenesis)
         XCTAssertEqual(fixture.preferences.stakingAsset, savedId)
+        XCTAssertNil(settings.standIn)
     }
 
     func testNoUsableNetworkPublishesNothingAndTheChoiceReturnsWithItsNetwork() throws {
@@ -279,7 +266,19 @@ final class StakingAssetSettingsResolutionTests: XCTestCase {
 
         XCTAssertEqual(try fixture.setUp(settings), .committed(Self.enabledGenesis))
 
+        // What a screen built from these settings decides when the row shown is picked: it reads the stand-in
+        // the setup published, not one of its own.
+        let shown = try savedId(of: enabled)
+        XCTAssertTrue(
+            StakingAssetSettings.isNewChoice(
+                shown,
+                displayed: settings.value?.chainAssetId,
+                stored: fixture.preferences.stakingAsset,
+                standIn: settings.standIn
+            )
+        )
         try fixture.save(ChainAsset(chain: enabled, asset: try XCTUnwrap(enabled.assets.first)), in: settings)
+        XCTAssertNil(settings.standIn, "The saved asset is the stored choice")
         try fixture.store([withdrawn.replacingDisabled(false)])
 
         XCTAssertEqual(fixture.preferences.stakingAsset, try savedId(of: enabled))
@@ -297,6 +296,15 @@ final class StakingAssetSettingsResolutionTests: XCTestCase {
         XCTAssertEqual(try fixture.setUp(settings), .committed(Self.enabledGenesis))
         XCTAssertEqual(settings.value?.chain.chainId, Self.enabledGenesis)
         XCTAssertEqual(fixture.preferences.stakingAsset, stakingChoice)
+        XCTAssertNil(settings.standIn, "The staking choice is usable, by the staking screen")
+        XCTAssertFalse(
+            StakingAssetSettings.isNewChoice(
+                try savedId(of: pools),
+                displayed: settings.value?.chainAssetId,
+                stored: fixture.preferences.stakingAsset,
+                standIn: settings.standIn
+            )
+        )
     }
 
     func testSetupFallsBackToAParachainWhenNoRelayChainIsUsable() throws {
@@ -425,6 +433,70 @@ final class StakingAssetSettingsResolutionTests: XCTestCase {
     }
 }
 
+/// What the asset a screen shows stands in for: published with the asset, and bound to the stored choice the
+/// setup read, so a choice stored since is never overwritten.
+final class StakingAssetSettingsStandInTests: XCTestCase {
+    private typealias Genesis = StakingAssetSettingsResolutionTests
+
+    func testPickingTheAssetOnScreenIsANewChoiceOnlyWhereItStandsInForTheStoredOne() throws {
+        let shown = try savedId(of: makeChain(id: Genesis.enabledGenesis, name: "Shown", disabled: false))
+        let withdrawn = try savedId(of: makeChain(id: Genesis.disabledGenesis, name: "Withdrawn", disabled: true))
+        let otherKind = try savedId(of: makeChain(id: Genesis.otherGenesis, name: "Staking only", disabled: false))
+
+        let isNew = { (choice: ChainAssetId, stored: ChainAssetId, standIn: StakingAssetSettings.StandIn?) in
+            StakingAssetSettings.isNewChoice(choice, displayed: shown, stored: stored, standIn: standIn)
+        }
+        let standingIn = StakingAssetSettings.StandIn(shown: shown, storedChoice: withdrawn)
+
+        XCTAssertTrue(isNew(shown, withdrawn, standingIn))
+        // The pool screen shows a pool network while the staking screen's choice stays: tapping it changes nothing.
+        XCTAssertFalse(isNew(shown, otherKind, nil))
+        XCTAssertTrue(isNew(withdrawn, shown, nil))
+        XCTAssertFalse(isNew(shown, shown, StakingAssetSettings.StandIn(shown: shown, storedChoice: shown)))
+        // Another screen stored a choice since: the asset shown no longer stands in for what is stored.
+        XCTAssertFalse(isNew(shown, otherKind, standingIn))
+        XCTAssertTrue(StakingAssetSettings.isStandInOutdated(standingIn, stored: otherKind))
+        XCTAssertFalse(StakingAssetSettings.isStandInOutdated(standingIn, stored: withdrawn))
+        XCTAssertFalse(StakingAssetSettings.isStandInOutdated(nil, stored: otherKind))
+    }
+
+    func testAPoolScreenStandingInDoesNotOverwriteAChoiceAnotherScreenStoredSince() throws {
+        let withdrawnPools = try makeChain(
+            id: Genesis.disabledGenesis, name: "Withdrawn pools", disabled: true, addressPrefix: 0, options: ["poolStaking"]
+        )
+        let pools = try makeChain(
+            id: Genesis.enabledGenesis, name: "Pools", disabled: false, addressPrefix: 2, options: ["poolStaking"]
+        )
+        let stakingOnly = try makeChain(id: Genesis.otherGenesis, name: "Staking only", disabled: false, addressPrefix: 7)
+        let fixture = try Fixture(chains: [withdrawnPools, pools, stakingOnly])
+        fixture.preferences.stakingAsset = try savedId(of: withdrawnPools)
+        let poolSettings = fixture.makeSettings(module: .nominationPools)
+
+        XCTAssertEqual(try fixture.setUp(poolSettings), .committed(Genesis.enabledGenesis))
+        let shown = try savedId(of: pools)
+        XCTAssertEqual(
+            poolSettings.standIn,
+            StakingAssetSettings.StandIn(shown: shown, storedChoice: try savedId(of: withdrawnPools))
+        )
+
+        // The staking screen stores another choice; the pool screen, still open, shows the pool network.
+        let stakingChoice = ChainAsset(chain: stakingOnly, asset: try XCTUnwrap(stakingOnly.assets.first))
+        try fixture.save(stakingChoice, in: fixture.makeSettings())
+        let stored = fixture.preferences.stakingAsset
+
+        XCTAssertFalse(
+            StakingAssetSettings.isNewChoice(shown, displayed: shown, stored: stored, standIn: poolSettings.standIn),
+            "Picking the pool network shown must not overwrite the choice stored since"
+        )
+        XCTAssertTrue(StakingAssetSettings.isStandInOutdated(poolSettings.standIn, stored: stored))
+
+        // Resolved again, the pool network stands in for nothing: the stored choice is usable, by staking.
+        XCTAssertEqual(try fixture.setUp(poolSettings), .committed(Genesis.enabledGenesis))
+        XCTAssertNil(poolSettings.standIn)
+        XCTAssertEqual(fixture.preferences.stakingAsset, try savedId(of: stakingOnly))
+    }
+}
+
 // MARK: - Helpers
 
 /// What a setup came to, by chain, so it can be compared.
@@ -435,7 +507,7 @@ private enum Outcome: Equatable {
 
     init(_ outcome: StakingAssetSettings.SetupOutcome) {
         switch outcome {
-        case let .committed(chainAsset, _):
+        case let .committed(chainAsset):
             self = .committed(chainAsset?.chain.chainId)
         case .superseded:
             self = .superseded

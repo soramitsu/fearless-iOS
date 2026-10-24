@@ -91,8 +91,10 @@
 //    }
 //}
 
+import RobinHood
 import SoraFoundation
 import SSFModels
+import WalletConnectSign
 import XCTest
 @testable import fearless
 
@@ -155,5 +157,174 @@ final class NetworkManagmentAvailabilityTests: XCTestCase {
 
     private final class InertRouter: NetworkManagmentRouterInput {
         func dismiss(view _: ControllerBackedProtocol?) {}
+    }
+}
+
+/// The wallet applies its network filter to the chains as they are now: a filtered network that chain sync
+/// disables shows every network, and the filter applies again once the network is repaired.
+final class WalletMainContainerFilterRefreshTests: XCTestCase {
+    func testAFilteredNetworkDisabledAndRepairedReachesTheWalletAgain() {
+        let filtered = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 0)
+        let other = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 2)
+        let chains = ScriptedRepository<ChainModel>([filtered, other])
+        let eventCenter = EventCenter()
+        let output = RecordingOutput()
+        let interactor = WalletMainContainerInteractor(
+            accountRepository: AnyDataProviderRepository(ScriptedRepository<MetaAccountModel>([])),
+            chainRepository: AnyDataProviderRepository(chains),
+            wallet: AccountGenerator.generateMetaAccount().replacingNetworkManagmentFilter(filtered.chainId),
+            operationQueue: OperationQueue(),
+            eventCenter: eventCenter,
+            deprecatedAccountsCheckService: NoDeprecations(),
+            applicationHandler: ApplicationHandler(),
+            walletConnectService: InertWalletConnect(),
+            featureToggleService: NoFeatureToggles(),
+            walletRecordsInspector: NoWalletRecords(),
+            walletRecordsNoticeTracker: NoNotices()
+        )
+
+        interactor.setup(with: output)
+        XCTAssertTrue(output.wait(forSelections: 1))
+        XCTAssertEqual(output.applied.last, filtered.chainId)
+
+        chains.models = [filtered.replacingDisabled(true), other]
+        eventCenter.notify(with: ChainSyncDidComplete(newOrUpdatedChains: [filtered.replacingDisabled(true)], removedChains: []))
+        XCTAssertTrue(output.wait(forSelections: 2), "Sync disabled the filtered network and nothing read the chains again")
+        XCTAssertEqual(output.applied.last, "all")
+
+        chains.models = [filtered, other]
+        eventCenter.notify(with: ChainsUpdatedEvent(updatedChains: [filtered]))
+        XCTAssertTrue(output.wait(forSelections: 3), "A repaired network was never read again")
+        XCTAssertEqual(output.applied.last, filtered.chainId)
+        XCTAssertTrue(output.allOnMain)
+    }
+
+    /// Records the filter the presenter applies to each delivery.
+    private final class RecordingOutput: WalletMainContainerInteractorOutput {
+        private(set) var applied: [String] = []
+        private(set) var allOnMain = true
+
+        func wait(forSelections count: Int) -> Bool {
+            let deadline = Date(timeIntervalSinceNow: 5)
+            while applied.count < count {
+                guard Date() < deadline else { return false }
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+            }
+            return true
+        }
+
+        func didReceiveSelected(tuple: (select: NetworkManagmentFilter, chains: [ChainModel])) {
+            allOnMain = allOnMain && Thread.isMainThread
+            applied.append(NetworkManagmentFilter.offered(tuple.select, chains: tuple.chains).identifier)
+        }
+
+        func didReceiveAccount(_: MetaAccountModel) {}
+        func didReceiveError(_: Error) {}
+        func didReceiveControllerAccountIssue(issue _: ControllerAccountIssue, hasStashItem _: Bool) {}
+        func didReceiveStashAccountIssue(address _: String) {}
+        func didReceiveNftAvailability(isNftAvailable _: Bool) {}
+        func didReceiveStoredWalletRecordsNotices(_: [StoredWalletRecordsNotice]) {}
+    }
+
+    /// Hands out `models` as they are when each fetch runs.
+    private final class ScriptedRepository<T: RobinHood.Identifiable>: DataProviderRepositoryProtocol {
+        typealias Model = T
+
+        private let lock = NSLock()
+        private var stored: [T]
+
+        var models: [T] {
+            get { lock.lock(); defer { lock.unlock() }; return stored }
+            set { lock.lock(); stored = newValue; lock.unlock() }
+        }
+
+        init(_ models: [T]) {
+            stored = models
+        }
+
+        func fetchOperation(by _: @escaping () throws -> [String], options _: RepositoryFetchOptions) -> BaseOperation<[T]> {
+            ClosureOperation { [] }
+        }
+
+        func fetchOperation(by _: @escaping () throws -> String, options _: RepositoryFetchOptions) -> BaseOperation<T?> {
+            ClosureOperation { nil }
+        }
+
+        func fetchAllOperation(with _: RepositoryFetchOptions) -> BaseOperation<[T]> {
+            ClosureOperation { [weak self] in self?.models ?? [] }
+        }
+
+        func fetchOperation(by _: RepositorySliceRequest, options _: RepositoryFetchOptions) -> BaseOperation<[T]> {
+            ClosureOperation { [] }
+        }
+
+        func saveOperation(
+            _: @escaping () throws -> [T],
+            _: @escaping () throws -> [String]
+        ) -> BaseOperation<Void> {
+            ClosureOperation { () }
+        }
+
+        func saveBatchOperation(
+            _: @escaping () throws -> [T],
+            _: @escaping () throws -> [String]
+        ) -> BaseOperation<Void> {
+            ClosureOperation { () }
+        }
+
+        func replaceOperation(_: @escaping () throws -> [T]) -> BaseOperation<Void> {
+            ClosureOperation { () }
+        }
+
+        func fetchCountOperation() -> BaseOperation<Int> {
+            ClosureOperation { 0 }
+        }
+
+        func deleteAllOperation() -> BaseOperation<Void> {
+            ClosureOperation { () }
+        }
+    }
+
+    private final class NoDeprecations: DeprecatedControllerStashAccountCheckServiceProtocol {
+        func checkAccountDeprecations(wallet _: MetaAccountModel) async throws -> DeprecatedAccountIssue? { nil }
+        func checkStashItems() async throws -> [StashItem] { [] }
+    }
+
+    private final class NoFeatureToggles: FeatureToggleProviderProtocol {
+        func fetchConfigOperation() -> BaseOperation<FeatureToggleConfig> {
+            ClosureOperation { throw BaseOperationError.unexpectedDependentResult }
+        }
+    }
+
+    private final class NoWalletRecords: StoredWalletRecordsInspecting {
+        func fetchReportOperation() -> BaseOperation<StoredWalletRecordsReport> {
+            ClosureOperation { throw BaseOperationError.unexpectedDependentResult }
+        }
+
+        func selectChainAccountOperation(
+            _: ChainAccountSelectionUpdate,
+            walletId _: MetaAccountId
+        ) -> BaseOperation<MetaAccountModel> {
+            ClosureOperation { throw BaseOperationError.unexpectedDependentResult }
+        }
+    }
+
+    private final class NoNotices: StoredWalletRecordsNoticeTracking {
+        func pendingNotices(for _: StoredWalletRecordsReport) -> [StoredWalletRecordsNotice] { [] }
+        func acknowledgeRecordsNotShown(in _: StoredWalletRecordsReport) {}
+        func acknowledgeStoredChainAccounts(in _: StoredWalletRecordsReport) {}
+        func acknowledgeStoredChainAccounts(of _: MetaAccountId, in _: StoredWalletRecordsReport) {}
+    }
+
+    private final class InertWalletConnect: WalletConnectService {
+        func setup() {}
+        func throttle() {}
+        func set(listener _: WalletConnectServiceDelegate) {}
+        func connect(uri _: String) async throws {}
+        func disconnect(topic _: String) async throws {}
+        func getSessions() -> [Session] { [] }
+        func legacySessionsNeedingReconnect() -> [WalletConnectLegacySession] { [] }
+        func submit(proposalDecision _: WalletConnectProposalDecision) async throws {}
+        func submit(signDecision _: WalletConnectSignDecision) async throws {}
     }
 }

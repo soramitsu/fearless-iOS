@@ -905,9 +905,9 @@ final class DeFiHubViewController: UIViewController {
             }
 
             switch outcome {
-            case .committed(.some, _):
+            case .committed(.some):
                 self.push(build(stakingSettings), for: capability)
-            case .committed(.none, _), .failed:
+            case .committed(.none), .failed:
                 self.push(nil, for: capability)
             case .superseded:
                 break

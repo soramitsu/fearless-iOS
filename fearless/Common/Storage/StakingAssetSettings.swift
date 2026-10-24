@@ -29,12 +29,18 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         var standsInForStoredChoice = false
     }
 
+    /// The asset shown while it stands in for a stored choice of this module's kind that cannot be used now,
+    /// and that stored choice, as the setup that published the asset found them.
+    struct StandIn: Equatable {
+        let shown: ChainAssetId
+        let storedChoice: ChainAssetId
+    }
+
     /// What one setup came to. Only `committed` is something to act on: it carries the value these
-    /// settings now publish.
+    /// settings now publish, and `standIn` says what it stands in for.
     enum SetupOutcome {
-        /// Nil when no enabled network offers this module's staking to the wallet. For the flag, see
-        /// `Resolution.standsInForStoredChoice`.
-        case committed(ChainAsset?, standsInForStoredChoice: Bool)
+        /// Nil when no enabled network offers this module's staking to the wallet.
+        case committed(ChainAsset?)
         /// A save or a later setup on this instance came after this setup began, and reports instead.
         case superseded
         case failed(Error)
@@ -63,6 +69,19 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
     private let setupGenerationLock = NSLock()
     private var setupGeneration = UUID()
 
+    private let standInLock = NSLock()
+    private var publishedStandIn: StandIn?
+
+    /// Set together with the value a setup publishes, nil when that value is the stored choice itself or
+    /// stands in for nothing, and cleared by a save. The screen built from these settings reads it when a
+    /// network is picked, so it knows what its asset stands in for from the first setup on.
+    var standIn: StandIn? {
+        standInLock.lock()
+        defer { standInLock.unlock() }
+
+        return publishedStandIn
+    }
+
     init(
         storageFacade: StorageFacadeProtocol,
         settings: SettingsManagerProtocol,
@@ -78,23 +97,39 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         super.init(storageFacade: storageFacade)
     }
 
-    /// An explicit save outdates any setup still resolving on this instance.
+    /// An explicit save outdates any setup still resolving on this instance, and what the shown asset stood
+    /// in for: the saved asset is the stored choice.
     override func prepareForSaveInvocation() {
         _ = replaceSetupGeneration()
+        setStandIn(nil)
     }
 
     /// Whether picking `choice` changes anything. Another asset than the one shown always does. Picking the
-    /// one shown stores it only where it stands in for a stored choice this screen cannot use now (one on a
-    /// disabled network): the user chose it, so that choice must not come back with its network. Any other
-    /// stored choice, one the staking screen uses while the pool screen shows another network for example,
-    /// stays.
+    /// one shown stores it only while it stands in for the choice still stored, one this screen cannot use
+    /// now (on a disabled network): the user chose it, so that choice must not come back with its network.
+    /// Any other stored choice stays: one the staking screen uses while the pool screen shows another
+    /// network, for example, or one another screen stored since this one resolved.
     static func isNewChoice(
         _ choice: ChainAssetId,
         displayed: ChainAssetId?,
         stored: ChainAssetId?,
-        displayedStandsInForStoredChoice: Bool
+        standIn: StandIn?
     ) -> Bool {
-        choice != displayed || (displayedStandsInForStoredChoice && choice != stored)
+        guard choice == displayed else {
+            return true
+        }
+
+        guard let standIn, standIn.shown == choice, standIn.storedChoice == stored else {
+            return false
+        }
+
+        return choice != stored
+    }
+
+    /// Whether the stored choice changed since the shown asset was resolved to stand in for it: the screen
+    /// then shows what an earlier choice resolved to, and should resolve again.
+    static func isStandInOutdated(_ standIn: StandIn?, stored: ChainAssetId?) -> Bool {
+        standIn.map { $0.storedChoice != stored } ?? false
     }
 
     override func setup(
@@ -103,7 +138,7 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
     ) {
         resolveAndCommit(runningCompletionIn: queue) { outcome in
             switch outcome {
-            case let .committed(chainAsset, _):
+            case let .committed(chainAsset):
                 completionClosure?(.success(chainAsset))
             case .superseded:
                 completionClosure?(.failure(SetupError.superseded))
@@ -273,6 +308,12 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         return setupGeneration == generation
     }
 
+    private func setStandIn(_ standIn: StandIn?) {
+        standInLock.lock()
+        publishedStandIn = standIn
+        standInLock.unlock()
+    }
+
     /// Runs on `storedChoiceQueue`. Stores the replacement only while the stored choice is the one this
     /// setup read, and publishes only if no save or later setup on this instance came after it began.
     private func commit(
@@ -301,6 +342,15 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
             settings.stakingAsset = replacement
         }
 
+        // Bound to the stored choice this setup read: a choice stored later is not what the asset stands in for.
+        let standIn = resolution.flatMap { resolution -> StandIn? in
+            guard resolution.standsInForStoredChoice, let stored else {
+                return nil
+            }
+
+            return StandIn(shown: resolution.chainAsset.chainAssetId, storedChoice: stored)
+        }
+
         // A save on this instance from here on is written after the replacement, so it stays stored.
         let didPublish = applySetupResultAtomically(.success(resolution?.chainAsset)) { applyValue in
             guard self.isCurrent(generation) else {
@@ -308,6 +358,7 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
             }
 
             applyValue()
+            self.setStandIn(standIn)
 
             return true
         }
@@ -316,8 +367,6 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
             return .finished(.superseded)
         }
 
-        return .finished(
-            .committed(resolution?.chainAsset, standsInForStoredChoice: resolution?.standsInForStoredChoice ?? false)
-        )
+        return .finished(.committed(resolution?.chainAsset))
     }
 }

@@ -13,7 +13,7 @@ final class EraValidatorService {
     static let queueLabelPrefix = "jp.co.fearless.recvalidators"
 
     private struct PendingRequest {
-        let resultClosure: (EraStakersInfo) -> Void
+        let resultClosure: (Result<EraStakersInfo, Error>) -> Void
         let queue: DispatchQueue?
     }
 
@@ -24,6 +24,8 @@ final class EraValidatorService {
 
     private(set) var activeEra: UInt32?
     private var isActive: Bool = false
+    /// Set by `throttle()` until the next `setup()`: nothing will answer a request then.
+    private var hasStopped = false
 
     private var snapshot: EraStakersInfo?
     private var eraDataProvider: StreamableProvider<ChainStorageItem>?
@@ -59,6 +61,10 @@ final class EraValidatorService {
         self.logger = logger
     }
 
+    deinit {
+        pendingRequests.forEach { fail($0, with: StakingServiceError.stopped) }
+    }
+
     func didReceiveSnapshot(_ snapshot: EraStakersInfo) {
         logger?.debug("Attempt fulfill pendings \(pendingRequests.count)")
 
@@ -83,14 +89,17 @@ final class EraValidatorService {
         activeEra = era
     }
 
+    /// Runs on `syncQueue`, as everything that reads or changes the pending requests.
     private func fetchInfoFactory(
         runCompletionIn queue: DispatchQueue?,
-        executing closure: @escaping (EraStakersInfo) -> Void
+        executing closure: @escaping (Result<EraStakersInfo, Error>) -> Void
     ) {
         let request = PendingRequest(resultClosure: closure, queue: queue)
 
         if let snapshot = snapshot {
             deliver(snapshot: snapshot, to: request)
+        } else if hasStopped {
+            fail(request, with: StakingServiceError.stopped)
         } else {
             pendingRequests.append(request)
         }
@@ -98,8 +107,22 @@ final class EraValidatorService {
 
     private func deliver(snapshot: EraStakersInfo, to request: PendingRequest) {
         dispatchInQueueWhenPossible(request.queue) {
-            request.resultClosure(snapshot)
+            request.resultClosure(.success(snapshot))
         }
+    }
+
+    private func fail(_ request: PendingRequest, with error: Error) {
+        dispatchInQueueWhenPossible(request.queue) {
+            request.resultClosure(.failure(error))
+        }
+    }
+
+    /// Runs on `syncQueue`. Every request still waiting for a first snapshot is answered with `error`.
+    private func failPendingRequests(with error: Error) {
+        let requests = pendingRequests
+        pendingRequests = []
+
+        requests.forEach { fail($0, with: error) }
     }
 
     private func subscribe() {
@@ -122,6 +145,7 @@ final class EraValidatorService {
 
             let failureClosure: (Error) -> Void = { [weak self] error in
                 self?.logger?.error("Did receive error: \(error)")
+                self?.failPendingRequests(with: error)
             }
 
             eraDataProvider.addObserver(
@@ -152,6 +176,7 @@ extension EraValidatorService: EraValidatorServiceProtocol {
             }
 
             self.isActive = true
+            self.hasStopped = false
 
             self.subscribe()
         }
@@ -165,16 +190,26 @@ extension EraValidatorService: EraValidatorServiceProtocol {
             }
 
             self.isActive = false
+            self.hasStopped = true
 
             self.unsubscribe()
+            // Stopped, it never receives the snapshot these requests wait for.
+            self.failPendingRequests(with: StakingServiceError.stopped)
         }
     }
 
     func fetchInfoOperation() -> BaseOperation<EraStakersInfo> {
         AwaitOperation { [weak self] in
-            await withCheckedContinuation { continuation in
-                self?.fetchInfoFactory(runCompletionIn: nil) { info in
-                    continuation.resume(with: .success(info))
+            try await withCheckedThrowingContinuation { continuation in
+                guard let self else {
+                    continuation.resume(throwing: StakingServiceError.stopped)
+                    return
+                }
+
+                self.syncQueue.async {
+                    self.fetchInfoFactory(runCompletionIn: nil) { result in
+                        continuation.resume(with: result)
+                    }
                 }
             }
         }

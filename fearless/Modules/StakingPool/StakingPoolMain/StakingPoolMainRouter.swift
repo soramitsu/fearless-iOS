@@ -19,7 +19,7 @@ final class StakingPoolMainRouter: StakingPoolMainRouterInput {
 
         let navigationController = ImportantFlowViewFactory.createNavigation(from: poolStartModule.view.controller)
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showChainAssetSelection(
@@ -44,7 +44,7 @@ final class StakingPoolMainRouter: StakingPoolMainRouterInput {
             rootViewController: selectionView.controller
         )
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showRewardDetails(
@@ -54,7 +54,7 @@ final class StakingPoolMainRouter: StakingPoolMainRouterInput {
     ) {
         let infoVew = ModalInfoFactory.createRewardDetails(for: maxReward, avgReward: avgReward)
 
-        view?.controller.present(infoVew, animated: true, completion: nil)
+        StakingModalFlows.present(infoVew, from: view?.controller)
     }
 
     func showAccountsSelection(
@@ -70,7 +70,7 @@ final class StakingPoolMainRouter: StakingPoolMainRouterInput {
             return
         }
 
-        view?.controller.present(module.view.controller, animated: true)
+        StakingModalFlows.present(module.view.controller, from: view?.controller)
     }
 
     func showStakingManagement(
@@ -89,7 +89,7 @@ final class StakingPoolMainRouter: StakingPoolMainRouterInput {
 
         let navigationController = ImportantFlowViewFactory.createNavigation(from: module.view.controller)
 
-        view?.controller.present(navigationController, animated: true)
+        StakingModalFlows.present(navigationController, from: view?.controller)
 
         return module.input
     }
@@ -111,6 +111,6 @@ final class StakingPoolMainRouter: StakingPoolMainRouterInput {
             from: validatorsView.controller
         )
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 }

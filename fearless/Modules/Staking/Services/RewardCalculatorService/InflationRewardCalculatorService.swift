@@ -8,7 +8,7 @@ final class InflationRewardCalculatorService {
     static let queueLabelPrefix = "jp.co.fearless.rewcalculator"
 
     private struct PendingRequest {
-        let resultClosure: (RewardCalculatorEngineProtocol) -> Void
+        let resultClosure: (Result<RewardCalculatorEngineProtocol, Error>) -> Void
         let queue: DispatchQueue?
     }
 
@@ -18,6 +18,8 @@ final class InflationRewardCalculatorService {
     )
 
     private var isActive: Bool = false
+    /// Set by `throttle()` until the next `setup()`: nothing will answer a request then.
+    private var hasStopped = false
     private var snapshot: BigUInt?
 
     private var totalIssuanceDataProvider: StreamableProvider<ChainStorageItem>?
@@ -57,14 +59,36 @@ final class InflationRewardCalculatorService {
 
     // MARK: - Private
 
+    deinit {
+        pendingRequests.forEach { fail($0, with: StakingServiceError.stopped) }
+    }
+
+    private func fail(_ request: PendingRequest, with error: Error) {
+        dispatchInQueueWhenPossible(request.queue) {
+            request.resultClosure(.failure(error))
+        }
+    }
+
+    /// Runs on `syncQueue`. Every request still waiting for what the calculator is built from is answered
+    /// with `error`.
+    private func failPendingRequests(with error: Error) {
+        let requests = pendingRequests
+        pendingRequests = []
+
+        requests.forEach { fail($0, with: error) }
+    }
+
+    /// Runs on `syncQueue`, as everything that reads or changes the pending requests.
     private func fetchInfoFactory(
         runCompletionIn queue: DispatchQueue?,
-        executing closure: @escaping (RewardCalculatorEngineProtocol) -> Void
+        executing closure: @escaping (Result<RewardCalculatorEngineProtocol, Error>) -> Void
     ) {
         let request = PendingRequest(resultClosure: closure, queue: queue)
 
         if let snapshot = snapshot {
             deliver(snapshot: snapshot, to: request, chainId: chainAsset.chain.chainId, assetPrecision: assetPrecision)
+        } else if hasStopped {
+            fail(request, with: StakingServiceError.stopped)
         } else {
             pendingRequests.append(request)
         }
@@ -78,6 +102,7 @@ final class InflationRewardCalculatorService {
     ) {
         guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainId) else {
             logger?.error(ChainRegistryError.runtimeMetadaUnavailable.localizedDescription)
+            fail(request, with: ChainRegistryError.runtimeMetadaUnavailable)
             return
         }
 
@@ -107,11 +132,13 @@ final class InflationRewardCalculatorService {
             dispatchInQueueWhenPossible(request.queue) {
                 switch mapOperation.result {
                 case let .success(calculator):
-                    request.resultClosure(calculator)
+                    request.resultClosure(.success(calculator))
                 case let .failure(error):
                     self?.logger?.error("Era stakers info fetch error: \(error)")
+                    request.resultClosure(.failure(error))
                 case .none:
                     self?.logger?.warning("Era stakers info fetch cancelled")
+                    request.resultClosure(.failure(BaseOperationError.parentOperationCancelled))
                 }
             }
         }
@@ -153,6 +180,7 @@ final class InflationRewardCalculatorService {
             notifyPendingClosures(with: totalIssuance.value)
         case let .failure(error):
             logger?.error("Did receive total issuance decoding error: \(error)")
+            failPendingRequests(with: error)
         case .none:
             logger?.warning("Error decoding operation canceled")
         }
@@ -221,6 +249,7 @@ final class InflationRewardCalculatorService {
 
             let failureClosure: (Error) -> Void = { [weak self] error in
                 self?.logger?.error("Did receive error: \(error)")
+                self?.failPendingRequests(with: error)
             }
 
             totalIssuanceDataProvider.addObserver(
@@ -253,6 +282,7 @@ extension InflationRewardCalculatorService: RewardCalculatorServiceProtocol {
             }
 
             self.isActive = true
+            self.hasStopped = false
 
             self.subscribe()
         }
@@ -266,16 +296,26 @@ extension InflationRewardCalculatorService: RewardCalculatorServiceProtocol {
             }
 
             self.isActive = false
+            self.hasStopped = true
 
             self.unsubscribe()
+            // Stopped, it never receives the total issuance these requests wait for.
+            self.failPendingRequests(with: StakingServiceError.stopped)
         }
     }
 
     func fetchCalculatorOperation() -> BaseOperation<RewardCalculatorEngineProtocol> {
         AwaitOperation { [weak self] in
-            await withCheckedContinuation { continuation in
-                self?.fetchInfoFactory(runCompletionIn: nil) { info in
-                    continuation.resume(with: .success(info))
+            try await withCheckedThrowingContinuation { continuation in
+                guard let self else {
+                    continuation.resume(throwing: StakingServiceError.stopped)
+                    return
+                }
+
+                self.syncQueue.async {
+                    self.fetchInfoFactory(runCompletionIn: nil) { result in
+                        continuation.resume(with: result)
+                    }
                 }
             }
         }

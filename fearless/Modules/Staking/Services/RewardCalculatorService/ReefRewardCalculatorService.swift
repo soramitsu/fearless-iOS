@@ -7,11 +7,18 @@ import SSFStorageQueryKit
 
 final class ReefRewardCalculatorService {
     private struct PendingRequest {
-        let resultClosure: (RewardCalculatorEngineProtocol) -> Void
+        let resultClosure: (Result<RewardCalculatorEngineProtocol, Error>) -> Void
         let queue: DispatchQueue?
     }
 
+    private let syncQueue = DispatchQueue(
+        label: "jp.co.fearless.rewcalculator.reef.\(UUID().uuidString)",
+        qos: .userInitiated
+    )
+
     private var isActive: Bool = false
+    /// Set by `throttle()` until the next `setup()`: nothing will answer a request then.
+    private var hasStopped = false
     private var pendingRequests: [PendingRequest] = []
     private var totalStakeByEra: [EraIndex: BigUInt]?
     private var rewardPointsByEra: [EraIndex: EraRewardPoints]?
@@ -42,9 +49,29 @@ final class ReefRewardCalculatorService {
 
     // MARK: - Private
 
+    deinit {
+        pendingRequests.forEach { fail($0, with: StakingServiceError.stopped) }
+    }
+
+    private func fail(_ request: PendingRequest, with error: Error) {
+        dispatchInQueueWhenPossible(request.queue) {
+            request.resultClosure(.failure(error))
+        }
+    }
+
+    /// Runs on `syncQueue`. Every request still waiting for what the calculator is built from is answered
+    /// with `error`.
+    private func failPendingRequests(with error: Error) {
+        let requests = pendingRequests
+        pendingRequests = []
+
+        requests.forEach { fail($0, with: error) }
+    }
+
+    /// Runs on `syncQueue`, as everything that reads or changes the pending requests.
     private func fetchInfoFactory(
         runCompletionIn queue: DispatchQueue?,
-        executing closure: @escaping (RewardCalculatorEngineProtocol) -> Void
+        executing closure: @escaping (Result<RewardCalculatorEngineProtocol, Error>) -> Void
     ) {
         let request = PendingRequest(resultClosure: closure, queue: queue)
 
@@ -58,6 +85,8 @@ final class ReefRewardCalculatorService {
                 validatorRewards: validatorRewardsByEra,
                 to: request
             )
+        } else if hasStopped {
+            fail(request, with: StakingServiceError.stopped)
         } else {
             pendingRequests.append(request)
         }
@@ -93,11 +122,13 @@ final class ReefRewardCalculatorService {
             dispatchInQueueWhenPossible(request.queue) {
                 switch mapOperation.result {
                 case let .success(calculator):
-                    request.resultClosure(calculator)
+                    request.resultClosure(.success(calculator))
                 case let .failure(error):
                     self?.logger?.error("Era stakers info fetch error: \(error)")
+                    request.resultClosure(.failure(error))
                 case .none:
                     self?.logger?.warning("Era stakers info fetch cancelled")
+                    request.resultClosure(.failure(BaseOperationError.parentOperationCancelled))
                 }
             }
         }
@@ -180,13 +211,23 @@ final class ReefRewardCalculatorService {
                     return map
                 }
 
-                notifyPendingClosures(
-                    with: totalStakeByEra.or([:]),
-                    rewardPoints: rewardPointsByEra.or([:]),
-                    validatorRewards: validatorRewardsByEra.or([:])
-                )
+                syncQueue.async {
+                    // Stored, so that a later request is answered at once instead of waiting for good.
+                    self.totalStakeByEra = totalStakeByEra.or([:])
+                    self.rewardPointsByEra = rewardPointsByEra.or([:])
+                    self.validatorRewardsByEra = validatorRewardsByEra.or([:])
+
+                    self.notifyPendingClosures(
+                        with: totalStakeByEra.or([:]),
+                        rewardPoints: rewardPointsByEra.or([:]),
+                        validatorRewards: validatorRewardsByEra.or([:])
+                    )
+                }
             } catch {
                 logger?.error(error.localizedDescription)
+                syncQueue.async {
+                    self.failPendingRequests(with: error)
+                }
             }
         }
     }
@@ -197,27 +238,42 @@ extension ReefRewardCalculatorService: RewardCalculatorServiceProtocol {
         eraValidatorsService.setup()
         fetchTotalValidatorRewards()
 
-        guard !isActive else {
-            return
-        }
+        syncQueue.async {
+            guard !self.isActive else {
+                return
+            }
 
-        isActive = true
+            self.isActive = true
+            self.hasStopped = false
+        }
     }
 
     func throttle() {
-        // Only an active service has anything to stop: the guard was inverted, so nothing ever stopped.
-        guard isActive else {
-            return
-        }
+        syncQueue.async {
+            // Only an active service has anything to stop: the guard was inverted, so nothing ever stopped.
+            guard self.isActive else {
+                return
+            }
 
-        isActive = false
+            self.isActive = false
+            self.hasStopped = true
+            // Stopped, it no longer answers them.
+            self.failPendingRequests(with: StakingServiceError.stopped)
+        }
     }
 
     func fetchCalculatorOperation() -> BaseOperation<RewardCalculatorEngineProtocol> {
         AwaitOperation { [weak self] in
-            await withCheckedContinuation { continuation in
-                self?.fetchInfoFactory(runCompletionIn: nil) { info in
-                    continuation.resume(with: .success(info))
+            try await withCheckedThrowingContinuation { continuation in
+                guard let self else {
+                    continuation.resume(throwing: StakingServiceError.stopped)
+                    return
+                }
+
+                self.syncQueue.async {
+                    self.fetchInfoFactory(runCompletionIn: nil) { result in
+                        continuation.resume(with: result)
+                    }
                 }
             }
         }

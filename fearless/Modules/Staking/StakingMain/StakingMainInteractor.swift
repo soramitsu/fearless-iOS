@@ -53,12 +53,12 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     var isActive: Bool = false
     /// Set once no enabled network offers staking to the wallet: the screen is closing.
     var hasNoStakingNetwork = false
-    /// The asset shown stands in for a stored choice the screen cannot use now.
-    var displayedStandsInForStoredChoice = false
     /// A rebuild of the network shown, asked for by a resolution a later one superseded.
     var isRebuildPending = false
     var lastResolutionFailed = false
     var hasRetriedFailedResolution = false
+    /// The accounts the stash item's subscriptions are for.
+    var stashSubscription: StashSubscription?
 
     private var chainSubscriptionId: UUID?
     private var accountSubscriptionId: UUID?

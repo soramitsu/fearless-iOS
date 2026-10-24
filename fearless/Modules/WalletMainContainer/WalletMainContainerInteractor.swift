@@ -20,6 +20,8 @@ final class WalletMainContainerInteractor {
     private let walletRecordsInspector: StoredWalletRecordsInspecting
     private let walletRecordsNoticeTracker: StoredWalletRecordsNoticeTracking
     private var walletRecordsReport: StoredWalletRecordsReport?
+    /// The latest filter fetch: an earlier one, or one for another wallet, delivers nothing.
+    private var filterRequest = UUID()
 
     // MARK: - Constructor
 
@@ -52,7 +54,13 @@ final class WalletMainContainerInteractor {
 
     // MARK: - Private method
 
+    /// Runs on main. The presenter applies the filter to the chains as they are now: a filtered network the
+    /// catalog disables shows every network until it is enabled again, so each fetch reads them again.
     private func fetchNetworkManagmentFilter() {
+        let request = UUID()
+        filterRequest = request
+        let walletId = wallet.metaId
+
         guard let identifier = wallet.networkManagmentFilter else {
             output?.didReceiveSelected(tuple: (select: .all, chains: []))
             return
@@ -61,16 +69,22 @@ final class WalletMainContainerInteractor {
         let operation = chainRepository.fetchAllOperation(with: RepositoryFetchOptions())
 
         operation.completionBlock = { [weak self] in
-            guard let result = operation.result else {
-                self?.output?.didReceiveError(BaseOperationError.unexpectedDependentResult)
-                return
-            }
+            DispatchQueue.main.async {
+                guard let self, self.filterRequest == request, self.wallet.metaId == walletId else {
+                    return
+                }
 
-            switch result {
-            case let .success(chains):
-                self?.output?.didReceiveSelected(tuple: (select: NetworkManagmentFilter(identifier: identifier), chains))
-            case let .failure(error):
-                self?.output?.didReceiveError(error)
+                guard let result = operation.result else {
+                    self.output?.didReceiveError(BaseOperationError.unexpectedDependentResult)
+                    return
+                }
+
+                switch result {
+                case let .success(chains):
+                    self.output?.didReceiveSelected(tuple: (select: NetworkManagmentFilter(identifier: identifier), chains))
+                case let .failure(error):
+                    self.output?.didReceiveError(error)
+                }
             }
         }
 
@@ -196,6 +210,12 @@ extension WalletMainContainerInteractor: EventVisitorProtocol {
 
     func processChainSyncDidComplete(event _: ChainSyncDidComplete) {
         checkDeprecatedAccountIssues()
+        // Sync can disable the filtered network, or enable it again.
+        fetchNetworkManagmentFilter()
+    }
+
+    func processChainsUpdated(event _: ChainsUpdatedEvent) {
+        fetchNetworkManagmentFilter()
     }
 }
 
