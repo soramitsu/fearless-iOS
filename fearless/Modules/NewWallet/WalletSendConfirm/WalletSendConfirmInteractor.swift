@@ -96,7 +96,8 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
         case let .transfer(transfer):
             Task {
                 do {
-                    let transferService = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService
+                    // The service that quotes the fee is the one that sends.
+                    let transferService = try await prepareTransferService(chainAsset)
                     transferService.subscribeForFee(transfer: transfer, listener: self)
                 } catch {
                     await MainActor.run {
@@ -238,9 +239,7 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
         Task {
             let accepted: Bool
             do {
-                let service = try await dependencyContainer
-                    .prepareDepencies(chainAsset: chainAsset)
-                    .transferService
+                let service = try await prepareTransferService(chainAsset)
                 accepted = await service.confirmFeePresentation(
                     id: presentation.id,
                     fee: presentation.fee
@@ -264,10 +263,7 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
             return
         }
         Task {
-            guard let service = try? await dependencyContainer
-                .prepareDepencies(chainAsset: chainAsset)
-                .transferService
-            else {
+            guard let service = try? await prepareTransferService(chainAsset) else {
                 await MainActor.run { completion(false) }
                 return
             }
@@ -321,7 +317,7 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
     func allowReplacingUnresolvedTransfer(hash: String, completion: @escaping (Bool) -> Void) {
         Task {
             let allowed: Bool
-            if let service = try? await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService {
+            if let service = try? await prepareTransferService(chainAsset) {
                 allowed = await service.allowReplacingUnresolvedTransfer(hash: hash)
             } else {
                 allowed = false
