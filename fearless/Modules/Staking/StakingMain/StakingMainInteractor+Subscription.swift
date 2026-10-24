@@ -44,9 +44,11 @@ extension StakingMainInteractor {
     }
 
     func performAccountInfoSubscription() {
+        // The screen's network, not the settings' value: a picker choice is published there before it is
+        // resolved again.
         guard
             let selectedAccount = selectedWalletSettings.value,
-            let chainAsset = stakingSettings.value else {
+            let chainAsset = selectedChainAsset else {
             presenter?.didReceive(balanceError: PersistentValueSettingsError.missingValue)
             return
         }

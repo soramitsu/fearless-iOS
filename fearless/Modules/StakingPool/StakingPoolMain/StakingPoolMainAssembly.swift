@@ -1,11 +1,13 @@
 import UIKit
 import SoraFoundation
 import SoraKeystore
+import SSFModels
 import SSFUtils
 
 final class StakingPoolMainAssembly {
     // swiftlint:disable function_body_length
-    /// `stakingSettings` must have completed setup: the module is built from the asset it resolved.
+    /// `stakingSettings` must have completed setup: the module is built from the asset it resolved, which
+    /// must be on a network with nomination pools.
     static func configureModule(
         moduleOutput: StakingMainModuleOutput?,
         stakingSettings: StakingAssetSettings
@@ -17,7 +19,8 @@ final class StakingPoolMainAssembly {
         let chainRegistry = ChainRegistryFacade.sharedRegistry
 
         guard
-            let chainAsset = stakingSettings.value
+            let chainAsset = stakingSettings.value,
+            chainAsset.chain.options?.contains(.poolStaking) == true
         else {
             return nil
         }

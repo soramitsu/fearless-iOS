@@ -745,6 +745,11 @@ extension StakingMainPresenter: StakingMainInteractorOutputProtocol {
     func didReceive(rewardChainAsset: ChainAsset?) {
         stateMachine.state.process(rewardChainAsset: rewardChainAsset)
     }
+
+    func didReceiveMissingStakingNetwork() {
+        let locale = view?.localizationManager?.selectedLocale ?? Locale.current
+        wireframe.presentMissingStakingNetwork(from: view, locale: locale)
+    }
 }
 
 // MARK: - ModalPickerViewControllerDelegate

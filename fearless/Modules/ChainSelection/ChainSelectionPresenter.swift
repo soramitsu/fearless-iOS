@@ -131,7 +131,8 @@ extension ChainSelectionPresenter: ChainSelectionInteractorOutputProtocol {
     func didReceiveChains(result: Result<[ChainModel], Error>) {
         switch result {
         case let .success(chains):
-            chainModels = chains
+            // Neither the stored flag nor a chain the mapper disabled is offered, from storage or a snapshot.
+            chainModels = chains.filter { !$0.disabled }
             updateView()
         case let .failure(error):
             _ = wireframe.present(error: error, from: view, locale: selectedLocale)

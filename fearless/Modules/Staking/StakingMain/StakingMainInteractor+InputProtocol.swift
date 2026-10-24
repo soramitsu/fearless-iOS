@@ -16,7 +16,11 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
     }
 
     func updatePrices() {
-        updateAfterChainAssetSave()
+        guard let selectedChainAsset else {
+            return
+        }
+
+        switchTo(selectedChainAsset)
         updateAfterSelectedAccountChange()
     }
 
@@ -86,25 +90,67 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
     }
 
     func save(chainAsset: ChainAsset) {
-        guard selectedChainAsset?.chainAssetId != chainAsset.chainAssetId else {
+        guard StakingAssetSettings.isNewChoice(
+            chainAsset.chainAssetId,
+            displayed: selectedChainAsset?.chainAssetId,
+            stored: stakingSettings.settings.stakingAsset
+        ) else {
             return
         }
 
         stakingSettings.save(value: chainAsset, runningCompletionIn: .main) { [weak self] _ in
             // The picker lists networks as they were when it opened. Resolving again from storage keeps
             // one that chain sync disabled since then from becoming the active network.
-            self?.stakingSettings.setup(runningCompletionIn: .main) { _ in
-                self?.updateAfterChainAssetSave()
-                self?.updateAfterSelectedAccountChange()
+            self?.resolveStakingAssetAgain()
+        }
+    }
+
+    /// Resolves the staking asset again and moves the screen to the asset that resolution commits. A
+    /// superseded resolution is ignored: the save or setup that superseded it reports in its place.
+    func resolveStakingAssetAgain(rebuildingUnchanged: Bool = false) {
+        stakingSettings.resolveAndCommit(runningCompletionIn: .main) { [weak self] outcome in
+            guard let self, !self.hasNoStakingNetwork else {
+                return
+            }
+
+            switch outcome {
+            case let .committed(chainAsset?):
+                guard rebuildingUnchanged || chainAsset.chainAssetId != self.selectedChainAsset?.chainAssetId else {
+                    return
+                }
+
+                self.switchTo(chainAsset)
+                self.updateAfterSelectedAccountChange()
+            case .committed(nil):
+                self.stopForMissingStakingNetwork()
+            case .superseded:
+                break
+            case let .failed(error):
+                self.logger?.error("Staking asset resolution failed: \(error)")
             }
         }
     }
 
-    private func updateAfterChainAssetSave() {
-        guard let newSelectedChainAsset = stakingSettings.value else {
-            return
-        }
+    /// No enabled network offers staking to the wallet any more. Everything the screen ran for its last
+    /// network stops, and the presenter closes the screen.
+    private func stopForMissingStakingNetwork() {
+        hasNoStakingNetwork = true
 
+        selectedChainAsset.map { clearChainRemoteSubscription(for: $0.chain.chainId) }
+        clearAccountRemoteSubscription()
+        accountInfoSubscriptionAdapter.reset()
+        clearStashControllerSubscription()
+        clearNominatorsLimitProviders()
+        clear(dataProvider: &delegatorStateProvider)
+        collatorIds = nil
+        sharedState.eraValidatorService.throttle()
+        sharedState.rewardCalculationService.throttle()
+        selectedChainAsset = nil
+
+        presenter?.didReceiveMissingStakingNetwork()
+    }
+
+    private func switchTo(_ newSelectedChainAsset: ChainAsset) {
         switch newSelectedChainAsset.stakingType {
         case .relaychain, .sora, .ternoa:
             eraInfoOperationFactory = RelaychainStakingInfoOperationFactory()
@@ -251,15 +297,10 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
         guard let selectedChain = selectedChainAsset?.chain,
               let selectedMetaAccount = selectedWalletSettings.value,
               let newSelectedAccount = selectedMetaAccount.fetch(for: selectedChain.accountRequest()) else {
-            sharedState.settings.performSetup { [weak self] result in
-                switch result {
-                case let .success(chainAsset):
-                    if let chainAsset = chainAsset {
-                        self?.save(chainAsset: chainAsset)
-                    }
-                case let .failure(error):
-                    self?.logger?.error("updateAfterSelectedAccountChange: \(error)")
-                }
+            // Resolving again moves to a network with an account. It stores a fallback only where the
+            // stored choice is unusable for good, never over one on a disabled network.
+            if selectedChainAsset != nil {
+                resolveStakingAssetAgain()
             }
 
             return
@@ -303,17 +344,30 @@ extension StakingMainInteractor: EventVisitorProtocol {
         provideRewardCalculator(from: sharedState.rewardCalculationService)
     }
 
+    /// A node change can leave a network without a usable node, which the mapper then disables, or make
+    /// the stored choice usable again. The screen is rebuilt for a change to its own network.
     func processChainsUpdated(event: ChainsUpdatedEvent) {
-        guard event.updatedChains.contains(where: {
-            $0.identifier == selectedChainAsset?.chain.identifier
-        }) else { return }
-        updateAfterChainAssetSave()
-        updateAfterSelectedAccountChange()
+        guard let selectedChainId = selectedChainAsset?.chain.chainId else {
+            return
+        }
+
+        let updatedChainIds = Set(event.updatedChains.map(\.chainId))
+        let storedChainId = stakingSettings.settings.stakingAsset?.chainId
+
+        guard updatedChainIds.contains(selectedChainId) || storedChainId.map(updatedChainIds.contains) == true else {
+            return
+        }
+
+        resolveStakingAssetAgain(rebuildingUnchanged: updatedChainIds.contains(selectedChainId))
     }
 
     /// Chain sync can disable the active network, or bring the stored choice back, while this screen
     /// is open. Resolve the staking asset again and move to it only if it changed.
     func processChainSyncDidComplete(event: ChainSyncDidComplete) {
+        guard selectedChainAsset != nil else {
+            return
+        }
+
         let affected = Set(
             [selectedChainAsset?.chain.chainId, stakingSettings.settings.stakingAsset?.chainId].compactMap { $0 }
         )
@@ -322,14 +376,7 @@ extension StakingMainInteractor: EventVisitorProtocol {
             return
         }
 
-        stakingSettings.setup(runningCompletionIn: .main) { [weak self] _ in
-            guard let self, self.stakingSettings.value?.chainAssetId != self.selectedChainAsset?.chainAssetId else {
-                return
-            }
-
-            self.updateAfterChainAssetSave()
-            self.updateAfterSelectedAccountChange()
-        }
+        resolveStakingAssetAgain()
     }
 }
 

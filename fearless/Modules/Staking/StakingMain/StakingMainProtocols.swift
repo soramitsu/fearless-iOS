@@ -75,6 +75,8 @@ protocol StakingMainInteractorOutputProtocol: AnyObject {
     func didReceiveMaxNominatorsCount(result: Result<UInt32?, Error>)
     func didReceive(eraCountdownResult: Result<EraCountdown, Error>)
     func didReceive(rewardChainAsset: ChainAsset?)
+    /// No enabled network offers staking to the wallet any more.
+    func didReceiveMissingStakingNetwork()
 
     func didReceiveMaxNominatorsPerValidator(_ maxNominatorsPerValidator: UInt32?)
 
@@ -91,7 +93,8 @@ protocol StakingMainInteractorOutputProtocol: AnyObject {
     func didReceiveBottomDelegations(delegations: [AccountAddress: ParachainStakingDelegations]?)
 }
 
-protocol StakingMainWireframeProtocol: SheetAlertPresentable, ErrorPresentable, StakingErrorPresentable, AccountManagementPresentable {
+protocol StakingMainWireframeProtocol: SheetAlertPresentable, ErrorPresentable, StakingErrorPresentable, AccountManagementPresentable,
+    MissingStakingNetworkPresentable {
     func showSetupAmount(
         from view: StakingMainViewProtocol?,
         amount: Decimal?,

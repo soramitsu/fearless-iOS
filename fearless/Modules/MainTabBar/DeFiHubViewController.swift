@@ -485,7 +485,8 @@ final class DeFiHubViewController: UIViewController {
     private lazy var positionsAggregator = injectedPositionsAggregator ?? makePositionsAggregator()
     private var positionRows: [DeFiHubPositionRow] = [.loadingPositions]
     private var positionsTask: Task<Void, Never>?
-    private var isResolvingStakingModule = false
+    /// The staking module being resolved. The hub disappearing cancels it.
+    private var stakingModuleRequest: UUID?
 
     init(
         wallet: MetaAccountModel,
@@ -521,6 +522,11 @@ final class DeFiHubViewController: UIViewController {
         capabilities = buildCapabilities()
         tableView.reloadData()
         reloadPositions()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        stakingModuleRequest = nil
     }
 
     deinit {
@@ -812,12 +818,12 @@ final class DeFiHubViewController: UIViewController {
         let controller: UIViewController?
         switch capability.feature {
         case .staking:
-            openStakingModule(for: capability) { stakingSettings in
+            openStakingModule(for: capability, module: .staking) { stakingSettings in
                 StakingMainViewFactory.createView(moduleOutput: nil, stakingSettings: stakingSettings)?.controller
             }
             return
         case .nominationPools:
-            openStakingModule(for: capability) { stakingSettings in
+            openStakingModule(for: capability, module: .nominationPools) { stakingSettings in
                 StakingPoolMainAssembly.configureModule(
                     moduleOutput: nil,
                     stakingSettings: stakingSettings
@@ -851,12 +857,13 @@ final class DeFiHubViewController: UIViewController {
 
     /// Staking modules are built from the staking asset their settings resolve from storage, which happens
     /// asynchronously. Building one right after starting that resolution found no asset, so it is built
-    /// once the resolution completes.
+    /// once the resolution commits, from the committed asset.
     private func openStakingModule(
         for capability: DeFiCapability,
+        module: StakingAssetSettings.Module,
         build: @escaping (StakingAssetSettings) -> UIViewController?
     ) {
-        guard !isResolvingStakingModule else {
+        guard stakingModuleRequest == nil else {
             return
         }
 
@@ -865,22 +872,46 @@ final class DeFiHubViewController: UIViewController {
             return
         }
 
-        isResolvingStakingModule = true
+        let request = UUID()
+        stakingModuleRequest = request
+        weak var topController = navigationController?.topViewController
 
         let stakingSettings = StakingAssetSettings(
             storageFacade: SubstrateDataStorageFacade.shared,
             settings: SettingsManager.shared,
             operationQueue: OperationManagerFacade.sharedDefaultQueue,
-            wallet: selectedWallet
+            wallet: selectedWallet,
+            module: module
         )
 
-        stakingSettings.setup(runningCompletionIn: .main) { [weak self] _ in
-            guard let self else {
+        stakingSettings.resolveAndCommit(runningCompletionIn: .main) { [weak self] outcome in
+            guard let self, self.stakingModuleRequest == request else {
                 return
             }
 
-            self.isResolvingStakingModule = false
-            self.push(build(stakingSettings), for: capability)
+            self.stakingModuleRequest = nil
+
+            // The user may have moved on meanwhile: open nothing for another wallet, in a tab out of sight,
+            // over a modal or over a screen opened since the request.
+            guard
+                SelectedWalletSettings.shared.value?.metaId == selectedWallet.metaId,
+                let navigationController = self.navigationController,
+                navigationController.viewIfLoaded?.window != nil,
+                navigationController.presentedViewController == nil,
+                let topController,
+                navigationController.topViewController === topController
+            else {
+                return
+            }
+
+            switch outcome {
+            case .committed(.some):
+                self.push(build(stakingSettings), for: capability)
+            case .committed(.none), .failed:
+                self.push(nil, for: capability)
+            case .superseded:
+                break
+            }
         }
     }
 

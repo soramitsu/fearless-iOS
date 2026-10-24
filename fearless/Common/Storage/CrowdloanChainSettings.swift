@@ -41,16 +41,20 @@ final class CrowdloanChainSettings: PersistentValueSettings<ChainModel> {
         let mappingOperation = ClosureOperation<ChainModel?> {
             let chains = try fetchOperation.extractNoCancellableResultData()
 
-            if let selectedChain = chains.first(where: { $0.chainId == maybeChainId }) {
+            if let selectedChain = chains.first(where: { $0.chainId == maybeChainId && !$0.disabled }) {
                 return selectedChain
             }
 
-            if let firstRelayChain = chains.first(where: { $0.hasCrowdloans }) {
-                self.settings.crowdloanChainId = firstRelayChain.chainId
-                return firstRelayChain
+            // A disabled network is never returned. A saved one stays saved, so it returns with its network.
+            guard let firstRelayChain = chains.first(where: { $0.hasCrowdloans && !$0.disabled }) else {
+                return nil
             }
 
-            return nil
+            if !chains.contains(where: { $0.chainId == maybeChainId && $0.disabled }) {
+                self.settings.crowdloanChainId = firstRelayChain.chainId
+            }
+
+            return firstRelayChain
         }
 
         mappingOperation.addDependency(fetchOperation)

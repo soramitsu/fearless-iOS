@@ -414,6 +414,10 @@ extension StakingPoolMainPresenter: StakingPoolMainInteractorOutput {
     func didReceive(pendingRewardsError: Error) {
         logger?.error("\(pendingRewardsError)")
     }
+
+    func didReceiveMissingStakingNetwork() {
+        router.presentMissingStakingNetwork(from: view, locale: selectedLocale)
+    }
 }
 
 // MARK: - Localizable

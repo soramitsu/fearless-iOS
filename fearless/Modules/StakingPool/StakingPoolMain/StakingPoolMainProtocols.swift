@@ -54,9 +54,11 @@ protocol StakingPoolMainInteractorOutput: AnyObject {
     func didReceiveError(_ error: StakingPoolMainError)
     func didReceive(pendingRewards: BigUInt?)
     func didReceive(pendingRewardsError: Error)
+    /// No enabled network offers nomination pools to the wallet any more.
+    func didReceiveMissingStakingNetwork()
 }
 
-protocol StakingPoolMainRouterInput: AnyObject, AccountManagementPresentable {
+protocol StakingPoolMainRouterInput: AnyObject, AccountManagementPresentable, MissingStakingNetworkPresentable {
     func showChainAssetSelection(
         from view: StakingPoolMainViewInput?,
         type: AssetSelectionStakingType,

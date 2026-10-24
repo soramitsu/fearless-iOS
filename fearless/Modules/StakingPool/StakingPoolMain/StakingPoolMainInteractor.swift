@@ -26,8 +26,8 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
     private(set) var stakingLocalSubscriptionFactory: RelaychainStakingLocalSubscriptionFactoryProtocol
     private let poolStakingAccountUpdatingService: PoolStakingAccountUpdatingServiceProtocol
     private let stakingAccountUpdatingService: StakingAccountUpdatingServiceProtocol
-    private let accountOperationFactory: AccountOperationFactoryProtocol
-    private let existentialDepositService: ExistentialDepositServiceProtocol
+    private var accountOperationFactory: AccountOperationFactoryProtocol
+    private var existentialDepositService: ExistentialDepositServiceProtocol
     private var validatorOperationFactory: ValidatorOperationFactoryProtocol
     private let stakingRemoteSubscriptionService: StakingRemoteSubscriptionServiceProtocol
 
@@ -36,9 +36,11 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
     private var activeEraProvider: AnyDataProvider<DecodedActiveEra>?
 
     private var chainSubscriptionId: UUID?
+    /// Set once no enabled network offers nomination pools to the wallet: the screen is closing.
+    private var hasNoStakingNetwork = false
 
     deinit {
-        clearChainRemoteSubscription(for: chainAsset.chain.chainId)
+        clearChainRemoteSubscription(for: chainAsset)
     }
 
     init(
@@ -89,14 +91,16 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
         self.stakingRemoteSubscriptionService = stakingRemoteSubscriptionService
     }
 
-    func clearChainRemoteSubscription(for chainId: ChainModel.Id) {
+    /// `subscribedChainAsset` is the asset the subscription was attached for: detaching it with another
+    /// chain's id or staking type leaves it attached.
+    func clearChainRemoteSubscription(for subscribedChainAsset: ChainAsset) {
         if let chainSubscriptionId = chainSubscriptionId {
             stakingRemoteSubscriptionService.detachFromGlobalData(
                 for: chainSubscriptionId,
-                chainId: chainId,
+                chainId: subscribedChainAsset.chain.chainId,
                 queue: nil,
                 closure: nil,
-                stakingType: chainAsset.stakingType
+                stakingType: subscribedChainAsset.stakingType
             )
 
             self.chainSubscriptionId = nil
@@ -112,85 +116,8 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
         )
     }
 
-    private func updateDependencies() {
-        let chainRegistry = ChainRegistryFacade.sharedRegistry
-
-        let storageOperationFactory = StorageRequestFactory(
-            remoteFactory: StorageKeyFactory(),
-            operationManager: operationManager
-        )
-
-        let identityOperationFactory = IdentityOperationFactory(requestFactory: storageOperationFactory)
-
-        let rewardOperationFactory = RewardOperationFactory.factory(chain: chainAsset.chain)
-
-        let collatorOperationFactory = ParachainCollatorOperationFactory(
-            asset: chainAsset.asset,
-            chain: chainAsset.chain,
-            storageRequestFactory: storageOperationFactory,
-            identityOperationFactory: identityOperationFactory,
-            subqueryOperationFactory: rewardOperationFactory,
-            chainRegistry: chainRegistry
-        )
-
-        do {
-            let eraValidatorService = try stakingServiceFactory.createEraValidatorService(
-                for: chainAsset.chain
-            )
-
-            let rewardCalculatorService = try stakingServiceFactory.createRewardCalculatorService(
-                for: chainAsset,
-                assetPrecision: Int16(chainAsset.asset.precision),
-                validatorService: eraValidatorService,
-                collatorOperationFactory: collatorOperationFactory
-            )
-
-            rewardCalculationService = rewardCalculatorService
-
-            eraValidatorService.setup()
-            rewardCalculatorService.setup()
-        } catch {
-            logger?.error("Couldn't create shared state")
-        }
-
-        let requestFactory = StorageRequestFactory(
-            remoteFactory: StorageKeyFactory(),
-            operationManager: operationManager
-        )
-
-        let stakingPoolOperationFactory = StakingPoolOperationFactory(
-            chainAsset: chainAsset,
-            storageRequestFactory: requestFactory,
-            chainRegistry: chainRegistry
-        )
-
-        self.stakingPoolOperationFactory = stakingPoolOperationFactory
-
-        validatorOperationFactory = RelaychainValidatorOperationFactory(
-            asset: chainAsset.asset,
-            chain: chainAsset.chain,
-            eraValidatorService: eraValidatorService,
-            rewardService: rewardCalculationService,
-            storageRequestFactory: storageOperationFactory,
-            identityOperationFactory: identityOperationFactory,
-            chainRegistry: chainRegistry
-        )
-    }
-
-    private func updateAfterChainAssetSave() {
-        guard let newSelectedChainAsset = settings.value else {
-            return
-        }
-
-        chainAsset = newSelectedChainAsset
-
-        updateDependencies()
-
-        updateWithChainAsset(chainAsset)
-    }
-
     private func updateAfterSelectedAccountChange() {
-        guard let newSelectedWallet = SelectedWalletSettings.shared.value else {
+        guard !hasNoStakingNetwork, let newSelectedWallet = SelectedWalletSettings.shared.value else {
             return
         }
 
@@ -199,7 +126,7 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
         clear(dataProvider: &poolMemberProvider)
         clear(dataProvider: &nominationProvider)
         clear(dataProvider: &activeEraProvider)
-        clearChainRemoteSubscription(for: chainAsset.chain.chainId)
+        clearChainRemoteSubscription(for: chainAsset)
 
         wallet = newSelectedWallet
 
@@ -225,11 +152,15 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
     }
 
     private func fetchRewardCalculator() {
+        let chainAssetId = chainAsset.chainAssetId
         let fetchRewardCalculatorOperation = rewardCalculationService.fetchCalculatorOperation()
 
         fetchRewardCalculatorOperation.completionBlock = { [weak self] in
             let rewardCalculatorEngine = try? fetchRewardCalculatorOperation.extractNoCancellableResultData()
-            self?.output?.didReceive(rewardCalculatorEngine: rewardCalculatorEngine)
+
+            self?.onMainIfSelected(chainAssetId) { interactor in
+                interactor.output?.didReceive(rewardCalculatorEngine: rewardCalculatorEngine)
+            }
         }
 
         operationManager.enqueue(operations: [fetchRewardCalculatorOperation], in: .transient)
@@ -240,15 +171,17 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
             return
         }
 
+        let chainAssetId = chainAsset.chainAssetId
+
         let stakeInfoOperation = stakingPoolOperationFactory.fetchStakingPoolMembers(accountId: accountId)
 
         stakeInfoOperation.targetOperation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
+            self?.onMainIfSelected(chainAssetId) { interactor in
                 do {
                     let stakeInfo = try stakeInfoOperation.targetOperation.extractNoCancellableResultData()
-                    self?.output?.didReceive(stakeInfo: stakeInfo)
+                    interactor.output?.didReceive(stakeInfo: stakeInfo)
                 } catch {
-                    self?.output?.didReceiveError(.stakeInfoError(error: error))
+                    interactor.output?.didReceiveError(.stakeInfoError(error: error))
                 }
             }
         }
@@ -257,15 +190,16 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
     }
 
     private func fetchPoolRewards(poolId: String) {
+        let chainAssetId = chainAsset.chainAssetId
         let stakeInfoOperation = stakingPoolOperationFactory.fetchPoolRewardsOperation(poolId: poolId)
 
         stakeInfoOperation.targetOperation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
+            self?.onMainIfSelected(chainAssetId) { interactor in
                 do {
                     let poolRewards = try stakeInfoOperation.targetOperation.extractNoCancellableResultData()
-                    self?.output?.didReceive(poolRewards: poolRewards)
+                    interactor.output?.didReceive(poolRewards: poolRewards)
                 } catch {
-                    self?.output?.didReceiveError(.poolRewardsError(error: error))
+                    interactor.output?.didReceiveError(.poolRewardsError(error: error))
                 }
             }
         }
@@ -274,14 +208,13 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
     }
 
     private func fetchPoolInfo(poolId: String) {
+        let chainAssetId = chainAsset.chainAssetId
         let fetchPoolInfoOperation = stakingPoolOperationFactory.fetchBondedPoolOperation(poolId: poolId)
         fetchPoolInfoOperation.targetOperation.completionBlock = { [weak self] in
             do {
                 let stakingPool = try fetchPoolInfoOperation.targetOperation.extractNoCancellableResultData()
 
-                DispatchQueue.main.async {
-                    self?.output?.didReceive(stakingPool: stakingPool)
-                }
+                self?.onMainIfSelected(chainAssetId) { $0.output?.didReceive(stakingPool: stakingPool) }
             } catch {}
         }
 
@@ -289,16 +222,17 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
     }
 
     func provideEraStakersInfo() {
+        let chainAssetId = chainAsset.chainAssetId
         let operation = eraValidatorService.fetchInfoOperation()
 
-        operation.completionBlock = {
-            DispatchQueue.main.async { [weak self] in
+        operation.completionBlock = { [weak self] in
+            self?.onMainIfSelected(chainAssetId) { interactor in
                 do {
                     let info = try operation.extractNoCancellableResultData()
-                    self?.output?.didReceive(eraStakersInfo: info)
-                    self?.fetchEraCompletionTime()
+                    interactor.output?.didReceive(eraStakersInfo: info)
+                    interactor.fetchEraCompletionTime()
                 } catch {
-                    self?.output?.didReceiveError(.eraStakersInfoError(error: error))
+                    interactor.output?.didReceiveError(.eraStakersInfoError(error: error))
                 }
             }
         }
@@ -308,6 +242,7 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
 
     func fetchEraCompletionTime() {
         let chainId = chainAsset.chain.chainId
+        let chainAssetId = chainAsset.chainAssetId
 
         guard let runtimeService = chainRegistry.getRuntimeProvider(for: chainId) else {
             output?.didReceive(eraCountdownResult: .failure(ChainRegistryError.runtimeMetadaUnavailable))
@@ -325,12 +260,12 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
         )
 
         operationWrapper.targetOperation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
+            self?.onMainIfSelected(chainAssetId) { interactor in
                 do {
                     let result = try operationWrapper.targetOperation.extractNoCancellableResultData()
-                    self?.output?.didReceive(eraCountdownResult: .success(result))
+                    interactor.output?.didReceive(eraCountdownResult: .success(result))
                 } catch {
-                    self?.output?.didReceive(eraCountdownResult: .failure(error))
+                    interactor.output?.didReceive(eraCountdownResult: .failure(error))
                 }
             }
         }
@@ -338,6 +273,7 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
     }
 
     private func fetchNetworkInfo() {
+        let chainAssetId = chainAsset.chainAssetId
         let fetchMinJoinBondOperation = stakingPoolOperationFactory.fetchMinJoinBondOperation()
         let fetchMinCreateBondOperation = stakingPoolOperationFactory.fetchMinCreateBondOperation()
         let maxStakingPoolsCountOperation = stakingPoolOperationFactory.fetchMaxStakingPoolsCount()
@@ -364,12 +300,12 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
         }
 
         mapOperation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
+            self?.onMainIfSelected(chainAssetId) { interactor in
                 do {
                     let networkInfo = try mapOperation.extractNoCancellableResultData()
-                    self?.output?.didReceive(networkInfo: networkInfo)
+                    interactor.output?.didReceive(networkInfo: networkInfo)
                 } catch {
-                    self?.output?.didReceiveError(.networkInfoError(error: error))
+                    interactor.output?.didReceiveError(.networkInfoError(error: error))
                 }
             }
         }
@@ -404,18 +340,177 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
             return
         }
 
+        let chainAssetId = chainAsset.chainAssetId
+
         let pendingRewardsOperation = stakingPoolOperationFactory.fetchPendingRewards(accountId: accountId)
         pendingRewardsOperation.targetOperation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
+            self?.onMainIfSelected(chainAssetId) { interactor in
                 do {
                     let result = try pendingRewardsOperation.targetOperation.extractNoCancellableResultData()
-                    self?.output?.didReceive(pendingRewards: result)
+                    interactor.output?.didReceive(pendingRewards: result)
                 } catch {
-                    self?.output?.didReceive(pendingRewardsError: error)
+                    interactor.output?.didReceive(pendingRewardsError: error)
                 }
             }
         }
         operationManager.enqueue(operations: pendingRewardsOperation.allOperations, in: .transient)
+    }
+}
+
+// MARK: - Network switch
+
+private extension StakingPoolMainInteractor {
+    func updateDependencies() {
+        let chainRegistry = ChainRegistryFacade.sharedRegistry
+
+        let storageOperationFactory = StorageRequestFactory(
+            remoteFactory: StorageKeyFactory(),
+            operationManager: operationManager
+        )
+
+        let identityOperationFactory = IdentityOperationFactory(requestFactory: storageOperationFactory)
+
+        let rewardOperationFactory = RewardOperationFactory.factory(chain: chainAsset.chain)
+
+        let collatorOperationFactory = ParachainCollatorOperationFactory(
+            asset: chainAsset.asset,
+            chain: chainAsset.chain,
+            storageRequestFactory: storageOperationFactory,
+            identityOperationFactory: identityOperationFactory,
+            subqueryOperationFactory: rewardOperationFactory,
+            chainRegistry: chainRegistry
+        )
+
+        // Every service bound to a chain is replaced together; the outgoing ones stop.
+        do {
+            let eraValidatorService = try stakingServiceFactory.createEraValidatorService(
+                for: chainAsset.chain
+            )
+
+            let rewardCalculatorService = try stakingServiceFactory.createRewardCalculatorService(
+                for: chainAsset,
+                assetPrecision: Int16(chainAsset.asset.precision),
+                validatorService: eraValidatorService,
+                collatorOperationFactory: collatorOperationFactory
+            )
+
+            self.eraValidatorService.throttle()
+            rewardCalculationService.throttle()
+
+            self.eraValidatorService = eraValidatorService
+            rewardCalculationService = rewardCalculatorService
+
+            eraValidatorService.setup()
+            rewardCalculatorService.setup()
+        } catch {
+            logger?.error("Couldn't create shared state")
+        }
+
+        let requestFactory = StorageRequestFactory(
+            remoteFactory: StorageKeyFactory(),
+            operationManager: operationManager
+        )
+
+        let stakingPoolOperationFactory = StakingPoolOperationFactory(
+            chainAsset: chainAsset,
+            storageRequestFactory: requestFactory,
+            chainRegistry: chainRegistry
+        )
+
+        self.stakingPoolOperationFactory = stakingPoolOperationFactory
+
+        validatorOperationFactory = RelaychainValidatorOperationFactory(
+            asset: chainAsset.asset,
+            chain: chainAsset.chain,
+            eraValidatorService: eraValidatorService,
+            rewardService: rewardCalculationService,
+            storageRequestFactory: storageOperationFactory,
+            identityOperationFactory: identityOperationFactory,
+            chainRegistry: chainRegistry
+        )
+
+        accountOperationFactory = AccountOperationFactory(
+            requestFactory: requestFactory,
+            chainRegistry: chainRegistry,
+            chainId: chainAsset.chain.chainId
+        )
+
+        existentialDepositService = ExistentialDepositService(
+            operationManager: operationManager,
+            chainRegistry: chainRegistry,
+            chainId: chainAsset.chain.chainId
+        )
+    }
+
+    func switchTo(_ newChainAsset: ChainAsset) {
+        clearChainRemoteSubscription(for: chainAsset)
+
+        chainAsset = newChainAsset
+
+        updateDependencies()
+
+        updateWithChainAsset(newChainAsset)
+    }
+
+    /// Resolves the asset again and moves the screen to the asset that resolution commits. A superseded
+    /// resolution is ignored: the save or setup that superseded it reports in its place.
+    func resolveStakingAssetAgain(rebuildingUnchanged: Bool = false) {
+        settings.resolveAndCommit(runningCompletionIn: .main) { [weak self] outcome in
+            guard let self, !self.hasNoStakingNetwork else {
+                return
+            }
+
+            switch outcome {
+            case let .committed(chainAsset?):
+                guard rebuildingUnchanged || chainAsset.chainAssetId != self.chainAsset.chainAssetId else {
+                    return
+                }
+
+                self.switchTo(chainAsset)
+                self.updateAfterSelectedAccountChange()
+            case .committed(nil):
+                self.stopForMissingStakingNetwork()
+            case .superseded:
+                break
+            case let .failed(error):
+                self.logger?.error("Staking asset resolution failed: \(error)")
+            }
+        }
+    }
+
+    /// No enabled network offers nomination pools to the wallet any more. Everything the screen ran for
+    /// its last network stops, and the presenter closes the screen.
+    func stopForMissingStakingNetwork() {
+        hasNoStakingNetwork = true
+
+        stakingAccountUpdatingService.clearSubscription()
+        poolStakingAccountUpdatingService.clearSubscription()
+        accountInfoSubscriptionAdapter.reset()
+        clear(dataProvider: &poolMemberProvider)
+        clear(dataProvider: &nominationProvider)
+        clear(dataProvider: &activeEraProvider)
+        clearChainRemoteSubscription(for: chainAsset)
+        eraValidatorService.throttle()
+        rewardCalculationService.throttle()
+
+        output?.didReceiveMissingStakingNetwork()
+    }
+
+    /// Whether a result requested for `chainAssetId` is still for the screen's network. Results for a
+    /// network the screen has since left are dropped. Main queue only.
+    func isSelected(_ chainAssetId: ChainAssetId) -> Bool {
+        !hasNoStakingNetwork && chainAsset.chainAssetId == chainAssetId
+    }
+
+    /// Runs `body` on main if the screen still shows the network `chainAssetId` was requested for.
+    func onMainIfSelected(_ chainAssetId: ChainAssetId, _ body: @escaping (StakingPoolMainInteractor) -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isSelected(chainAssetId) else {
+                return
+            }
+
+            body(self)
+        }
     }
 }
 
@@ -432,7 +527,8 @@ extension StakingPoolMainInteractor: StakingPoolMainInteractorInput {
         fetchRewardCalculator()
         fetchStakeInfo()
 
-        eventCenter.add(observer: self)
+        // Selection changes happen on main: handling events anywhere else raced them.
+        eventCenter.add(observer: self, dispatchIn: .main)
     }
 
     func updateWithChainAsset(_ chainAsset: ChainAsset) {
@@ -440,13 +536,14 @@ extension StakingPoolMainInteractor: StakingPoolMainInteractorInput {
         output?.didReceive(stakeInfo: nil)
         output?.didReceive(stakingPool: nil)
         output?.didReceive(poolAccountInfo: nil)
+        output?.didReceive(accountInfo: nil)
         clear(dataProvider: &poolMemberProvider)
         clear(dataProvider: &nominationProvider)
         clear(dataProvider: &activeEraProvider)
 
         poolStakingAccountUpdatingService.clearSubscription()
         stakingAccountUpdatingService.clearSubscription()
-        clearChainRemoteSubscription(for: chainAsset.chain.chainId)
+        clearChainRemoteSubscription(for: self.chainAsset)
 
         self.chainAsset = chainAsset
 
@@ -474,35 +571,38 @@ extension StakingPoolMainInteractor: StakingPoolMainInteractorInput {
 
         activeEraProvider = subscribeActiveEra(for: chainAsset.chain.chainId)
 
+        let chainAssetId = chainAsset.chainAssetId
+
         if let runtimeService = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId) {
             fetchCompoundConstant(
                 for: .nominationPoolsPalletId,
                 runtimeCodingService: runtimeService,
                 operationManager: operationManager
             ) { [weak self] (result: Result<Data, Error>) in
-                self?.output?.didReceive(palletIdResult: result)
+                self?.onMainIfSelected(chainAssetId) { $0.output?.didReceive(palletIdResult: result) }
             }
         } else {
             output?.didReceive(palletIdResult: .failure(ChainRegistryError.runtimeMetadaUnavailable))
         }
 
         existentialDepositService.fetchExistentialDeposit(chainAsset: chainAsset) { [weak self] result in
-            self?.output?.didReceive(existentialDepositResult: result)
+            self?.onMainIfSelected(chainAssetId) { $0.output?.didReceive(existentialDepositResult: result) }
         }
     }
 
     func save(chainAsset: ChainAsset) {
-        guard self.chainAsset.chainAssetId != chainAsset.chainAssetId else {
+        guard StakingAssetSettings.isNewChoice(
+            chainAsset.chainAssetId,
+            displayed: self.chainAsset.chainAssetId,
+            stored: settings.settings.stakingAsset
+        ) else {
             return
         }
 
         settings.save(value: chainAsset, runningCompletionIn: .main) { [weak self] _ in
             // The picker lists networks as they were when it opened. Resolving again from storage keeps
             // one that chain sync disabled since then from becoming the active network.
-            self?.settings.setup(runningCompletionIn: .main) { _ in
-                self?.updateAfterChainAssetSave()
-                self?.updateAfterSelectedAccountChange()
-            }
+            self?.resolveStakingAssetAgain()
         }
     }
 
@@ -579,14 +679,21 @@ extension StakingPoolMainInteractor: EventVisitorProtocol {
             return
         }
 
-        settings.setup(runningCompletionIn: .main) { [weak self] _ in
-            guard let self, self.settings.value?.chainAssetId != self.chainAsset.chainAssetId else {
-                return
-            }
+        resolveStakingAssetAgain()
+    }
 
-            self.updateAfterChainAssetSave()
-            self.updateAfterSelectedAccountChange()
+    /// A node change can leave a network without a usable node, which the mapper then disables, or make
+    /// the stored choice usable again. The screen is rebuilt for a change to its own network.
+    func processChainsUpdated(event: ChainsUpdatedEvent) {
+        let updatedChainIds = Set(event.updatedChains.map(\.chainId))
+        let isOwnNetwork = updatedChainIds.contains(chainAsset.chain.chainId)
+        let isStoredNetwork = settings.settings.stakingAsset.map { updatedChainIds.contains($0.chainId) } ?? false
+
+        guard isOwnNetwork || isStoredNetwork else {
+            return
         }
+
+        resolveStakingAssetAgain(rebuildingUnchanged: isOwnNetwork)
     }
 }
 

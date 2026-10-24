@@ -4,6 +4,21 @@ import RobinHood
 import SSFModels
 
 final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
+    /// The staking screen the settings resolve an asset for. Both share one stored choice.
+    enum Module {
+        case staking
+        case nominationPools
+
+        func offers(_ chain: ChainModel) -> Bool {
+            switch self {
+            case .staking:
+                return true
+            case .nominationPools:
+                return chain.options?.contains(.poolStaking) == true
+            }
+        }
+    }
+
     /// What setup resolves: the asset to use now and, when the stored choice should change, its replacement.
     struct Resolution {
         let chainAsset: ChainAsset
@@ -11,13 +26,35 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         let replacement: ChainAssetId?
     }
 
-    /// Every instance stores the same preference. Writes are serialized so a setup can replace the stored
-    /// choice only while it is still the one that setup started from.
-    private static let storedChoiceLock = NSLock()
+    /// What one setup came to. Only `committed` is something to act on: it carries the value these
+    /// settings now publish.
+    enum SetupOutcome {
+        /// Nil when no enabled network offers this module's staking to the wallet.
+        case committed(ChainAsset?)
+        /// A save or a later setup on this instance came after this setup began, and reports instead.
+        case superseded
+        case failed(Error)
+    }
+
+    enum SetupError: Error {
+        case superseded
+    }
+
+    private enum Commit {
+        case finished(SetupOutcome)
+        case storedChoiceChanged
+    }
+
+    /// Every instance stores the same preference. Its writes, and each setup's compare-and-replace, run in
+    /// order on this queue and never under a lock: a defaults write posts UserDefaults.didChangeNotification
+    /// synchronously, and an observer on the main queue then waits for a main thread that may itself be
+    /// waiting for one of these settings.
+    private static let storedChoiceQueue = DispatchQueue(label: "jp.co.soramitsu.fearless.staking.stored-choice")
 
     let settings: SettingsManagerProtocol
     let operationQueue: OperationQueue
     let wallet: MetaAccountModel
+    let module: Module
 
     private let setupGenerationLock = NSLock()
     private var setupGeneration = UUID()
@@ -26,11 +63,13 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         storageFacade: StorageFacadeProtocol,
         settings: SettingsManagerProtocol,
         operationQueue: OperationQueue,
-        wallet: MetaAccountModel
+        wallet: MetaAccountModel,
+        module: Module = .staking
     ) {
         self.settings = settings
         self.operationQueue = operationQueue
         self.wallet = wallet
+        self.module = module
 
         super.init(storageFacade: storageFacade)
     }
@@ -40,71 +79,97 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         _ = replaceSetupGeneration()
     }
 
+    /// Whether picking `choice` changes anything. Picking the asset on screen still stores it when it
+    /// stands in for another stored choice, one on a disabled network for example: the user chose it, so
+    /// the old choice must not come back with its network.
+    static func isNewChoice(_ choice: ChainAssetId, displayed: ChainAssetId?, stored: ChainAssetId?) -> Bool {
+        choice != displayed || choice != stored
+    }
+
     override func setup(
         runningCompletionIn queue: DispatchQueue?,
         completionClosure: ((Result<ChainAsset?, Error>) -> Void)?
     ) {
+        resolveAndCommit(runningCompletionIn: queue) { outcome in
+            switch outcome {
+            case let .committed(chainAsset):
+                completionClosure?(.success(chainAsset))
+            case .superseded:
+                completionClosure?(.failure(SetupError.superseded))
+            case let .failed(error):
+                completionClosure?(.failure(error))
+            }
+        }
+    }
+
+    /// Resolves the asset from storage and publishes it, storing a replacement when the stored choice is
+    /// unusable for good. `completion` runs once, in `queue`.
+    func resolveAndCommit(
+        runningCompletionIn queue: DispatchQueue?,
+        completion: @escaping (SetupOutcome) -> Void
+    ) {
         let generation = replaceSetupGeneration()
 
         performAfterPendingSaves {
-            let stored = self.settings.stakingAsset
-
-            self.resolve(stored: stored) { result in
-                self.commitIfCurrent(result, stored: stored, generation: generation)
-
-                if let completionClosure {
-                    dispatchInQueueWhenPossible(queue) {
-                        completionClosure(result.map { $0?.chainAsset })
-                    }
+            self.resolveAndCommit(generation: generation) { outcome in
+                dispatchInQueueWhenPossible(queue) {
+                    completion(outcome)
                 }
             }
         }
     }
 
     override func performSetup(completionClosure: @escaping (Result<ChainAsset?, Error>) -> Void) {
-        resolve(stored: settings.stakingAsset) { result in
-            completionClosure(result.map { $0?.chainAsset })
+        Self.storedChoiceQueue.async {
+            self.resolve(stored: self.settings.stakingAsset) { result in
+                completionClosure(result.map { $0?.chainAsset })
+            }
         }
     }
 
-    /// The saved asset while its network is enabled and the wallet has an account there; otherwise the
-    /// first enabled network with a staking asset and an account. A disabled network is never returned.
-    /// A fallback is stored only when the saved choice is missing or unusable for good. One on a disabled
-    /// network (withdrawn by the catalog, or without a usable node right now) stays stored, so the user's
-    /// choice returns with its network.
+    /// The saved asset while its network is enabled, offers the module and has an account of the wallet;
+    /// otherwise the first such network with a staking asset, relay chains before parachains. A disabled
+    /// network is never returned. A fallback is stored only when the saved choice is missing or unusable
+    /// for good: one on a disabled network (withdrawn by the catalog, or without a usable node right now)
+    /// stays stored, so the user's choice returns with its network, and the pool screen never replaces a
+    /// choice the staking screen may still use.
     static func resolve(
         saved: ChainAssetId?,
         chains: [ChainModel],
+        module: Module = .staking,
         hasAccount: (ChainModel) -> Bool
     ) -> Resolution? {
-        let enabledChains = chains.filter { !$0.disabled }
+        let usableChains = chains.filter { !$0.disabled && module.offers($0) && hasAccount($0) }
 
         if
             let saved,
-            let selectedChain = enabledChains.first(where: { $0.chainId == saved.chainId }),
-            let selectedAsset = selectedChain.assets.first(where: { $0.id == saved.assetId }),
-            hasAccount(selectedChain) {
+            let selectedChain = usableChains.first(where: { $0.chainId == saved.chainId }),
+            let selectedAsset = selectedChain.assets.first(where: { $0.id == saved.assetId && $0.staking != nil }) {
             return Resolution(chainAsset: ChainAsset(chain: selectedChain, asset: selectedAsset), replacement: nil)
         }
 
-        let maybeChain = enabledChains.first { chain in
-            chain.assets.contains(where: { $0.staking != nil }) && hasAccount(chain)
-        }
+        let candidates = usableChains.filter(\.isRelaychain) + usableChains.filter { !$0.isRelaychain }
 
         guard
-            let chain = maybeChain,
+            let chain = candidates.first(where: { chain in chain.assets.contains { $0.staking != nil } }),
             let asset = chain.assets.first(where: { $0.staking != nil })
         else {
             return nil
         }
 
-        let savedNetworkIsDisabled = saved.map { saved in
-            chains.contains { $0.chainId == saved.chainId && $0.disabled }
-        } ?? false
+        let keepsStoredChoice: Bool
+        switch module {
+        case .staking:
+            keepsStoredChoice = saved.map { saved in
+                chains.contains { $0.chainId == saved.chainId && $0.disabled }
+            } ?? false
+        case .nominationPools:
+            keepsStoredChoice = saved != nil
+        }
 
         return Resolution(
             chainAsset: ChainAsset(chain: chain, asset: asset),
-            replacement: savedNetworkIsDisabled ? nil : ChainAssetId(chainId: chain.chainId, assetId: asset.id)
+            replacement: keepsStoredChoice ? nil : ChainAssetId(chainId: chain.chainId, assetId: asset.id)
         )
     }
 
@@ -112,43 +177,53 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         value: ChainAsset,
         completionClosure: @escaping (Result<ChainAsset, Error>) -> Void
     ) {
-        Self.storedChoiceLock.lock()
-        settings.stakingAsset = ChainAssetId(
-            chainId: value.chain.chainId,
-            assetId: value.asset.id
-        )
-        Self.storedChoiceLock.unlock()
+        let choice = ChainAssetId(chainId: value.chain.chainId, assetId: value.asset.id)
 
-        completionClosure(.success(value))
+        Self.storedChoiceQueue.async {
+            self.settings.stakingAsset = choice
+
+            completionClosure(.success(value))
+        }
+    }
+
+    private func resolveAndCommit(generation: UUID, completion: @escaping (SetupOutcome) -> Void) {
+        Self.storedChoiceQueue.async {
+            let stored = self.settings.stakingAsset
+
+            self.resolve(stored: stored) { result in
+                Self.storedChoiceQueue.async {
+                    switch self.commit(result, stored: stored, generation: generation) {
+                    case let .finished(outcome):
+                        completion(outcome)
+                    case .storedChoiceChanged:
+                        self.resolveAndCommit(generation: generation, completion: completion)
+                    }
+                }
+            }
+        }
     }
 
     private func resolve(
         stored: ChainAssetId?,
         completion: @escaping (Result<Resolution?, Error>) -> Void
     ) {
-        let filter: NSPredicate
-
-        if let chainAssetId = stored {
-            filter = NSCompoundPredicate(orPredicateWithSubpredicates: [
-                NSPredicate.chainBy(identifier: chainAssetId.chainId),
-                NSPredicate.relayChains()
-            ])
-        } else {
-            filter = NSPredicate.relayChains()
-        }
-
+        // Every chain: a parachain is the fallback when no relay chain is usable. The order is the picker's.
         let factory = ChainRepositoryFactory(storageFacade: storageFacade)
-        let repository = AnyDataProviderRepository(factory.createRepository(for: filter))
+        let repository = AnyDataProviderRepository(
+            factory.createRepository(sortDescriptors: [NSSortDescriptor.chainsByAddressPrefix])
+        )
 
         let fetchOperation = repository.fetchAllOperation(with: RepositoryFetchOptions())
 
         let wallet = self.wallet
+        let module = self.module
         let mappingOperation = ClosureOperation<Resolution?> {
             let chains = try fetchOperation.extractNoCancellableResultData()
 
             return Self.resolve(
                 saved: stored,
                 chains: chains,
+                module: module,
                 hasAccount: { wallet.fetch(for: $0.accountRequest()) != nil }
             )
         }
@@ -177,32 +252,52 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         return generation
     }
 
-    /// Publishes a setup result only if no save on this instance came after the setup began, and stores
-    /// its replacement only if no instance changed the stored choice meanwhile.
-    private func commitIfCurrent(
+    private func isCurrent(_ generation: UUID) -> Bool {
+        setupGenerationLock.lock()
+        defer { setupGenerationLock.unlock() }
+
+        return setupGeneration == generation
+    }
+
+    /// Runs on `storedChoiceQueue`. Stores the replacement only while the stored choice is the one this
+    /// setup read, and publishes only if no save or later setup on this instance came after it began.
+    private func commit(
         _ result: Result<Resolution?, Error>,
         stored: ChainAssetId?,
         generation: UUID
-    ) {
-        applySetupResultAtomically(result.map { $0?.chainAsset }) { applyValue in
-            self.setupGenerationLock.lock()
-            defer { self.setupGenerationLock.unlock() }
+    ) -> Commit {
+        guard isCurrent(generation) else {
+            return .finished(.superseded)
+        }
 
-            guard self.setupGeneration == generation else {
+        let resolution: Resolution?
+        switch result {
+        case let .success(value):
+            resolution = value
+        case let .failure(error):
+            return .finished(.failed(error))
+        }
+
+        // Another instance stored a choice after this setup read it: resolve that one.
+        guard settings.stakingAsset == stored else {
+            return .storedChoiceChanged
+        }
+
+        if let replacement = resolution?.replacement {
+            settings.stakingAsset = replacement
+        }
+
+        // A save on this instance from here on is written after the replacement, so it stays stored.
+        let didPublish = applySetupResultAtomically(.success(resolution?.chainAsset)) { applyValue in
+            guard self.isCurrent(generation) else {
                 return false
-            }
-
-            if case let .success(resolution) = result, let replacement = resolution?.replacement {
-                Self.storedChoiceLock.lock()
-                if self.settings.stakingAsset == stored {
-                    self.settings.stakingAsset = replacement
-                }
-                Self.storedChoiceLock.unlock()
             }
 
             applyValue()
 
             return true
         }
+
+        return .finished(didPublish ? .committed(resolution?.chainAsset) : .superseded)
     }
 }

@@ -70,49 +70,38 @@ final class StakingAssetSelectionPresenter {
     }
 
     private func updateView() {
+        // Each staking screen lists only its own kind of staking: neither screen can switch to the other,
+        // so a row of the other kind only stored its asset under the wrong screen.
         viewModels = assets.compactMap { assetPair in
             guard let chain = chains[assetPair.0] else {
                 return nil
             }
 
             let asset = assetPair.1
-            let icon = (asset.icon ?? chain.icon).map { RemoteImageViewModel(url: $0) }
-            let title = chain.name
+            let chainAsset = ChainAsset(chain: chain, asset: asset)
+            let stakingType: AssetSelectionStakingType
 
-            let isSelected = AssetSelectionStakingType.normal(chainAsset: ChainAsset(chain: chain, asset: asset)) == type
-            let balance = extractBalance(for: ChainAsset(chain: chain, asset: asset)) ?? ""
+            switch type {
+            case .normal:
+                stakingType = .normal(chainAsset: chainAsset)
+            case .pool:
+                guard chain.options?.contains(.poolStaking) == true else {
+                    return nil
+                }
 
-            return AssetSelectionTableViewCellModel(
-                title: title,
-                subtitle: balance,
-                icon: icon,
-                isSelected: isSelected,
-                stakingType: .normal(chainAsset: ChainAsset(chain: chain, asset: asset))
-            )
-        }
-
-        let poolViewModels: [AssetSelectionTableViewCellModel] = assets.compactMap { assetPair in
-            guard let chain = chains[assetPair.0], chain.options?.contains(.poolStaking) == true else {
-                return nil
+                stakingType = .pool(chainAsset: chainAsset)
             }
 
-            let asset = assetPair.1
-
             let icon = (asset.icon ?? chain.icon).map { RemoteImageViewModel(url: $0) }
-            let title = chain.name
-            let isSelected = AssetSelectionStakingType.pool(chainAsset: ChainAsset(chain: chain, asset: asset)) == type
-            let balance = extractBalance(for: ChainAsset(chain: chain, asset: asset)) ?? ""
 
             return AssetSelectionTableViewCellModel(
-                title: title,
-                subtitle: balance,
+                title: chain.name,
+                subtitle: extractBalance(for: chainAsset) ?? "",
                 icon: icon,
-                isSelected: isSelected,
-                stakingType: .pool(chainAsset: ChainAsset(chain: chain, asset: asset))
+                isSelected: stakingType == type,
+                stakingType: stakingType
             )
         }
-
-        viewModels.append(contentsOf: poolViewModels)
 
         view?.didReload()
     }

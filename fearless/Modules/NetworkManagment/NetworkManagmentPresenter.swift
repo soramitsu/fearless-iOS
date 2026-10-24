@@ -141,7 +141,8 @@ extension NetworkManagmentPresenter: NetworkManagmentInteractorOutput {
     func didReceiveChains(result: Result<[SSFModels.ChainModel], Error>) {
         switch result {
         case let .success(chains):
-            self.chains = chains
+            // The repository filters the stored flag only; the mapper also disables a chain it cannot use.
+            self.chains = chains.filter { !$0.disabled }
             provideViewModel()
         case let .failure(error):
             logger.customError(error)

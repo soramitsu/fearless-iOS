@@ -51,6 +51,8 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     }
 
     var isActive: Bool = false
+    /// Set once no enabled network offers staking to the wallet: the screen is closing.
+    var hasNoStakingNetwork = false
 
     private var chainSubscriptionId: UUID?
     private var accountSubscriptionId: UUID?
@@ -276,15 +278,16 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     }
 
     func provideRewardCalculator(from calculatorService: RewardCalculatorServiceProtocol) {
+        let chainAssetId = selectedChainAsset?.chainAssetId
         let operation = calculatorService.fetchCalculatorOperation()
 
         operation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
+            self?.onMainIfSelected(chainAssetId) { interactor in
                 do {
                     let engine = try operation.extractNoCancellableResultData()
-                    self?.presenter?.didReceive(calculator: engine)
+                    interactor.presenter?.didReceive(calculator: engine)
                 } catch {
-                    self?.presenter?.didReceive(calculatorError: error)
+                    interactor.presenter?.didReceive(calculatorError: error)
                 }
             }
         }
@@ -293,16 +296,17 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     }
 
     func provideEraStakersInfo(from eraValidatorService: EraValidatorServiceProtocol) {
+        let chainAssetId = selectedChainAsset?.chainAssetId
         let operation = eraValidatorService.fetchInfoOperation()
 
         operation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
+            self?.onMainIfSelected(chainAssetId) { interactor in
                 do {
                     let info = try operation.extractNoCancellableResultData()
-                    self?.presenter?.didReceive(eraStakersInfo: info)
-                    self?.fetchEraCompletionTime()
+                    interactor.presenter?.didReceive(eraStakersInfo: info)
+                    interactor.fetchEraCompletionTime()
                 } catch {
-                    self?.presenter?.didReceive(calculatorError: error)
+                    interactor.presenter?.didReceive(calculatorError: error)
                 }
             }
         }
@@ -320,18 +324,19 @@ final class StakingMainInteractor: RuntimeConstantFetching {
             return
         }
 
+        let chainAssetId = selectedChainAsset?.chainAssetId
         let wrapper = eraInfoOperationFactory.networkStakingOperation(
             for: sharedState.eraValidatorService,
             runtimeService: runtimeService
         )
 
         wrapper.targetOperation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
+            self?.onMainIfSelected(chainAssetId) { interactor in
                 do {
                     let info = try wrapper.targetOperation.extractNoCancellableResultData()
-                    self?.presenter?.didReceive(networkStakingInfo: info)
+                    interactor.presenter?.didReceive(networkStakingInfo: info)
                 } catch {
-                    self?.presenter?.didReceive(networkStakingInfoError: error)
+                    interactor.presenter?.didReceive(networkStakingInfoError: error)
                 }
             }
         }
@@ -354,18 +359,19 @@ final class StakingMainInteractor: RuntimeConstantFetching {
             return
         }
 
+        let chainAssetId = selectedChainAsset?.chainAssetId
         let operationWrapper = eraCountdownOperationFactory.fetchCountdownOperationWrapper(
             for: connection,
             runtimeService: runtimeService
         )
 
         operationWrapper.targetOperation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
+            self?.onMainIfSelected(chainAssetId) { interactor in
                 do {
                     let result = try operationWrapper.targetOperation.extractNoCancellableResultData()
-                    self?.presenter?.didReceive(eraCountdownResult: .success(result))
+                    interactor.presenter?.didReceive(eraCountdownResult: .success(result))
                 } catch {
-                    self?.presenter?.didReceive(eraCountdownResult: .failure(error))
+                    interactor.presenter?.didReceive(eraCountdownResult: .failure(error))
                 }
             }
         }
@@ -388,14 +394,16 @@ final class StakingMainInteractor: RuntimeConstantFetching {
             filters: [.assetName(assetName), .chainId(chainAsset.chain.chainId)],
             sortDescriptors: []
         ) { [weak self] result in
-            switch result {
-            case let .success(chainAssets):
-                let rewardChainAsset = chainAssets.first ?? chainAsset
-                self?.rewardChainAsset = rewardChainAsset
-            case let .failure(error):
-                self?.logger?.error(error.localizedDescription)
-            case .none:
-                break
+            self?.onMainIfSelected(chainAsset.chainAssetId) { interactor in
+                switch result {
+                case let .success(chainAssets):
+                    let rewardChainAsset = chainAssets.first ?? chainAsset
+                    interactor.rewardChainAsset = rewardChainAsset
+                case let .failure(error):
+                    interactor.logger?.error(error.localizedDescription)
+                case .none:
+                    break
+                }
             }
         }
     }
@@ -439,6 +447,20 @@ final class StakingMainInteractor: RuntimeConstantFetching {
             operationManager.enqueue(operations: collatorInfosOperation.allOperations, in: .transient)
         } else {
             presenter?.didReceive(delegationInfos: nil)
+        }
+    }
+}
+
+extension StakingMainInteractor {
+    /// Runs `body` on main if the screen still shows the network `chainAssetId` was requested for:
+    /// results for a network the screen has since left are dropped.
+    func onMainIfSelected(_ chainAssetId: ChainAssetId?, _ body: @escaping (StakingMainInteractor) -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.selectedChainAsset?.chainAssetId == chainAssetId else {
+                return
+            }
+
+            body(self)
         }
     }
 }

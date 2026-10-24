@@ -1,4 +1,6 @@
 import Foundation
+import SoraUI
+import UIKit
 
 protocol StakingErrorPresentable: BaseErrorPresentable, WarningPresentable, AnyDismissable {
     func presentAmountTooLow(value: String, from view: ControllerBackedProtocol, locale: Locale?)
@@ -276,5 +278,58 @@ extension StakingErrorPresentable where Self: SheetAlertPresentable & ErrorPrese
         let closeAction = R.string.localizable.commonClose(preferredLanguages: locale?.rLanguages)
 
         present(message: message, title: title, closeAction: closeAction, from: view)
+    }
+}
+
+/// A staking screen left without any enabled network that offers staking to the wallet says so, then
+/// closes, together with anything opened above it.
+protocol MissingStakingNetworkPresentable {
+    func presentMissingStakingNetwork(from view: ControllerBackedProtocol?, locale: Locale?)
+}
+
+extension MissingStakingNetworkPresentable {
+    func presentMissingStakingNetwork(from view: ControllerBackedProtocol?, locale: Locale?) {
+        guard let controller = view?.controller else {
+            return
+        }
+
+        let close = { [weak controller] in
+            guard
+                let controller,
+                let navigationController = controller.navigationController,
+                let index = navigationController.viewControllers.firstIndex(of: controller),
+                index > 0
+            else {
+                return
+            }
+
+            navigationController.setViewControllers(
+                Array(navigationController.viewControllers.prefix(upTo: index)),
+                animated: navigationController.viewIfLoaded?.window != nil
+            )
+        }
+
+        // A screen out of sight, or one with something presented over it, closes without the sheet.
+        guard controller.viewIfLoaded?.window != nil, controller.presentedViewController == nil else {
+            close()
+            return
+        }
+
+        let viewModel = SheetAlertPresentableViewModel(
+            title: R.string.localizable.networkIssueNetworkUnavailible(preferredLanguages: locale?.rLanguages),
+            message: R.string.localizable.networkIssueUnavailable(preferredLanguages: locale?.rLanguages),
+            actions: [],
+            closeAction: R.string.localizable.commonClose(preferredLanguages: locale?.rLanguages),
+            dismissCompletion: close
+        )
+
+        let sheetController = SheetAletViewController(viewModel: viewModel)
+        sheetController.modalPresentationStyle = .custom
+        sheetController.modalTransitioningFactory = ModalSheetBlurPresentationFactory(
+            configuration: .fearlessBlur,
+            shouldDissmissWhenTapOnBlurArea: false
+        )
+
+        controller.present(sheetController, animated: true)
     }
 }

@@ -34245,6 +34245,16 @@ class MockStakingMainInteractorOutputProtocol: StakingMainInteractorOutputProtoc
         )
     }
 
+    func didReceiveMissingStakingNetwork() {
+        return cuckoo_manager.call(
+            "didReceiveMissingStakingNetwork()",
+            parameters: (),
+            escapingParameters: (),
+            superclassCall: Cuckoo.MockManager.crashOnProtocolSuperclassCall(),
+            defaultCall: __defaultImplStub!.didReceiveMissingStakingNetwork()
+        )
+    }
+
     func didReceiveMaxNominatorsPerValidator(_ p0: UInt32?) {
         return cuckoo_manager.call(
             "didReceiveMaxNominatorsPerValidator(_ p0: UInt32?)",
@@ -34570,6 +34580,14 @@ class MockStakingMainInteractorOutputProtocol: StakingMainInteractorOutputProtoc
             let matchers: [Cuckoo.ParameterMatcher<(SSFModels.ChainAsset?)>] = [wrap(matchable: p0) { $0 }]
             return .init(stub: cuckoo_manager.createStub(for: MockStakingMainInteractorOutputProtocol.self,
                 method: "didReceive(rewardChainAsset p0: SSFModels.ChainAsset?)",
+                parameterMatchers: matchers
+            ))
+        }
+        
+        func didReceiveMissingStakingNetwork() -> Cuckoo.ProtocolStubNoReturnFunction<()> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockStakingMainInteractorOutputProtocol.self,
+                method: "didReceiveMissingStakingNetwork()",
                 parameterMatchers: matchers
             ))
         }
@@ -35008,6 +35026,18 @@ class MockStakingMainInteractorOutputProtocol: StakingMainInteractorOutputProtoc
         
         
         @discardableResult
+        func didReceiveMissingStakingNetwork() -> Cuckoo.__DoNotUse<(), Void> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify(
+                "didReceiveMissingStakingNetwork()",
+                callMatcher: callMatcher,
+                parameterMatchers: matchers,
+                sourceLocation: sourceLocation
+            )
+        }
+        
+        
+        @discardableResult
         func didReceiveMaxNominatorsPerValidator<M1: Cuckoo.OptionalMatchable>(_ p0: M1) -> Cuckoo.__DoNotUse<(UInt32?), Void> where M1.OptionalMatchedType == UInt32 {
             let matchers: [Cuckoo.ParameterMatcher<(UInt32?)>] = [wrap(matchable: p0) { $0 }]
             return cuckoo_manager.verify(
@@ -35233,6 +35263,10 @@ class StakingMainInteractorOutputProtocolStub:StakingMainInteractorOutputProtoco
     }
     
     func didReceive(rewardChainAsset p0: SSFModels.ChainAsset?) {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    func didReceiveMissingStakingNetwork() {
         return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
     
