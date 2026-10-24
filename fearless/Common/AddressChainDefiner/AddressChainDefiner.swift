@@ -91,6 +91,10 @@ final class AddressChainDefiner {
         for chain: ChainModel,
         wallet: MetaAccountModel
     ) -> AddressValidationResult? {
+        if UniversalWalletRegistry.solanaNetwork(for: chain.chainId) != nil {
+            return validateSolanaAddress(address, for: chain, wallet: wallet)
+        }
+
         let network: BitcoinKeyDerivation.Network
         switch chain.chainId.lowercased() {
         case UniversalWalletRegistry.bitcoinMainnet.chainId,
@@ -117,6 +121,23 @@ final class AddressChainDefiner {
         }
 
         return .valid(normalizedAddress)
+    }
+
+    /// A Solana recipient is a base58 key of 32 bytes. Whether that key may receive this
+    /// transfer (a wallet, not a token account or a program) is checked on the chain before
+    /// anything is signed.
+    private static func validateSolanaAddress(
+        _ address: String,
+        for chain: ChainModel,
+        wallet: MetaAccountModel
+    ) -> AddressValidationResult {
+        guard let key = try? SolanaTransferTransactionBuilder.normalizeRecipientAddress(address) else {
+            return .invalid(address)
+        }
+        if UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet) == key {
+            return .sameAddress(key)
+        }
+        return .valid(key)
     }
 
     private func chainIsEnabled(chain: ChainModel) -> Bool {

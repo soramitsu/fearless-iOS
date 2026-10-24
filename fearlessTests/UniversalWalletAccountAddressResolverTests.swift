@@ -912,6 +912,53 @@ final class UniversalWalletAccountAddressResolverTests: XCTestCase {
         XCTAssertTrue(accountActions.isEmpty)
     }
 
+    /// The Send screen checks a Solana recipient as a Solana key, never as a Substrate address:
+    /// a 32-byte base58 key is accepted (the chain is asked later whether it may receive),
+    /// the wallet's own address is recognised, and anything else is refused.
+    func testSolanaRecipientValidationAcceptsSolanaKeysAndDetectsOwnAddress() throws {
+        let chain = UniversalWalletRegistry.solanaMainnetChainModel
+        let own = try SolanaKeyDerivation.deriveAccount(mnemonic: Self.mnemonic)
+        let wallet = AccountGenerator.generateMetaAccount(with: [
+            ChainAccountModel(
+                chainId: UniversalWalletRegistry.solanaMainnet.chainId,
+                accountId: own.publicKey,
+                publicKey: own.publicKey,
+                cryptoType: CryptoType.ed25519.rawValue,
+                ethereumBased: false
+            )
+        ])
+        let recipient = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
+        XCTAssertNotEqual(own.address, recipient)
+
+        XCTAssertEqual(AddressChainDefiner.validateUniversalAddress(recipient, for: chain, wallet: wallet), .valid(recipient))
+        XCTAssertEqual(
+            AddressChainDefiner.validateUniversalAddress(" \n\(recipient)\t ", for: chain, wallet: wallet),
+            .valid(recipient),
+            "A pasted address loses its surrounding whitespace"
+        )
+        XCTAssertEqual(AddressChainDefiner.validateUniversalAddress(own.address, for: chain, wallet: wallet), .sameAddress(own.address))
+        let refused = [
+            "", "bc1qslk39wvggqa0vl8nd6jckaz54dw3vk45c5w60m", "0x52908400098527886E0F7030069857D2E4169EE7",
+            "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY", String(recipient.dropLast(4)),
+            "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpq0", "11111111111111111111111111111111111111111111111"
+        ]
+        for address in refused {
+            XCTAssertEqual(AddressChainDefiner.validateUniversalAddress(address, for: chain, wallet: wallet), .invalid(address), address)
+        }
+
+        // The full check the Send screen runs before Continue opens Confirm.
+        let definer = AddressChainDefiner(
+            operationManager: OperationManagerFacade.sharedManager,
+            chainModelRepository: AnyDataProviderRepository(ChainRepositoryFactory().createRepository(
+                for: NSPredicate.enabledCHain(),
+                sortDescriptors: [NSSortDescriptor.chainsByAddressPrefix]
+            )),
+            wallet: wallet
+        )
+        XCTAssertEqual(definer.validate(address: recipient, for: chain), .valid(recipient))
+        XCTAssertEqual(definer.validate(address: own.address, for: chain), .sameAddress(own.address))
+    }
+
     func testBitcoinRecipientValidationUsesNativeNetworkAndDetectsOwnAddress() throws {
         let mainnetChain = UniversalWalletRegistry.bitcoinMainnetChainModel
         let ownKey = try BitcoinKeyDerivation.deriveKey(

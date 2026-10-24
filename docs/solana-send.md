@@ -170,6 +170,11 @@ token account the transfer opens) is paid in SOL.
 
 ## Recipients
 
+On the Send screen a Solana recipient must be a base58 key of 32 bytes
+(`AddressChainDefiner.validateUniversalAddress`); the wallet's own address is recognised as
+such. Anything else is "Invalid address for the selected network" before Continue opens
+Confirm.
+
 Before anything is signed, `SolanaRecipientValidator` checks the recipient against the chain:
 
 | Recipient | SOL | SPL token |
