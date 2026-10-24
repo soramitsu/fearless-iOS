@@ -6,8 +6,7 @@ import SSFNetwork
 
 final class CrossChainConfirmationAssembly {
     static func configureModule(
-        with data: CrossChainConfirmationData,
-        xcmServices _: XcmReadOnlyServices
+        with data: CrossChainConfirmationData
     ) -> CrossChainConfirmationModuleCreationResult? {
         let localizationManager = LocalizationManager.shared
 

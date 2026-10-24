@@ -17,6 +17,7 @@ final class CrossChainDepsContainer {
         let destinationStorageRequestPerformer: StorageRequestPerformer?
     }
 
+    private let cacheLock = NSLock()
     private var cachedDependencies: [String: CrossChainConfirmationDeps] = [:]
     private let wallet: MetaAccountModel
     private let chainRegistry: ChainRegistryProtocol & SSFChainRegistry.ChainRegistryProtocol
@@ -34,11 +35,26 @@ final class CrossChainDepsContainer {
 
     // MARK: - Public methods
 
+    /// Building the read-only XCM services starts remote configuration fetches, so the form builds them once per origin
+    /// chain, runtime version and destination and reuses them for every amount it quotes.
     func prepareDepsFor(
         originalChainAsset: ChainAsset,
         originalRuntimeMetadataItem: RuntimeMetadataItemProtocol?,
         destChainModel: ChainModel?
     ) throws -> CrossChainConfirmationDeps {
+        let cacheKey = [
+            originalChainAsset.chain.chainId,
+            originalRuntimeMetadataItem.map { "\($0.version).\($0.txVersion)" } ?? "no-runtime",
+            destChainModel?.chainId ?? "no-destination"
+        ].joined(separator: "|")
+
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+
+        if let cached = cachedDependencies[cacheKey] {
+            return cached
+        }
+
         let xcmServices = try createXcmService(
             wallet: wallet,
             originalChainAsset: originalChainAsset,
@@ -68,6 +84,8 @@ final class CrossChainDepsContainer {
             destinationStorageRequestPerformer: storageRequestPerformer
         )
 
+        // One form serves one route, so only the latest graph is worth keeping.
+        cachedDependencies = [cacheKey: deps]
         return deps
     }
 

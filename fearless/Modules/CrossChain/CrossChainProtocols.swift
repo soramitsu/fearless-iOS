@@ -27,8 +27,7 @@ protocol CrossChainRouterInput: PresentDismissable, SheetAlertPresentable, Error
 
     func showConfirmation(
         from view: ControllerBackedProtocol?,
-        data: CrossChainConfirmationData,
-        xcmServices: XcmReadOnlyServices
+        data: CrossChainConfirmationData
     )
 
     func presentScan(

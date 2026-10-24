@@ -1283,3 +1283,69 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
         return account
     }
 }
+
+protocol ReviewedCrossChainOriginFeeEstimating {
+    func estimateOriginFee(
+        definition: ReviewedXcmRouteDefinition,
+        wallet: MetaAccountModel,
+        amount: BigUInt
+    ) async throws -> BigUInt
+}
+
+/// Quotes the origin network fee for the form with the call the confirmation signs: the same runtime negotiation,
+/// layout check and builder, instead of SSFXCM's symbol-based call. Neither the recipient nor the amount changes the
+/// fee, because both are fixed-width fields, so a probe recipient is used until the user enters one.
+final class ReviewedCrossChainOriginFeeEstimator: ReviewedCrossChainOriginFeeEstimating {
+    private let chainRegistry: ChainRegistryProtocol
+    private let callBuilder: ReviewedCrossChainCallBuilding
+    private let runtimeNegotiator: ReviewedCrossChainRuntimeNegotiating
+    private let operationManager: OperationManagerProtocol
+
+    init(
+        chainRegistry: ChainRegistryProtocol = ChainRegistryFacade.sharedRegistry,
+        callBuilder: ReviewedCrossChainCallBuilding = ReviewedCrossChainCallBuilder(),
+        runtimeNegotiator: ReviewedCrossChainRuntimeNegotiating = ReviewedCrossChainRuntimeNegotiator(),
+        operationManager: OperationManagerProtocol = OperationManagerFacade.sharedManager
+    ) {
+        self.chainRegistry = chainRegistry
+        self.callBuilder = callBuilder
+        self.runtimeNegotiator = runtimeNegotiator
+        self.operationManager = operationManager
+    }
+
+    func estimateOriginFee(
+        definition: ReviewedXcmRouteDefinition,
+        wallet: MetaAccountModel,
+        amount: BigUInt
+    ) async throws -> BigUInt {
+        guard let chain = chainRegistry.getChain(for: definition.originChainId),
+              let account = wallet.fetch(for: chain.accountRequest()),
+              let runtime = chainRegistry.getRuntimeProvider(for: chain.chainId),
+              let connection = chainRegistry.getConnection(for: chain.chainId) else {
+            throw ReviewedCrossChainSubmissionError.runtimeUnavailable
+        }
+        let capability = try await runtimeNegotiator.negotiate(
+            runtime: runtime,
+            descriptor: definition.execution
+        )
+        let builder = try callBuilder.builder(
+            definition: definition,
+            capability: capability,
+            destinationAccountId: Data(repeating: 1, count: SubstrateConstants.accountIdLength),
+            amount: max(amount, 1)
+        )
+        let service = ExtrinsicService(
+            accountId: account.accountId,
+            chainFormat: chain.chainFormat,
+            cryptoType: account.cryptoType,
+            runtimeRegistry: runtime,
+            engine: connection,
+            operationManager: operationManager
+        )
+        let dispatchInfo = try await ReviewedCrossChainExtrinsicExecutor(service: service).estimateFee(builder)
+        guard let fee = BigUInt(dispatchInfo.fee, radix: 10), fee > .zero else {
+            throw ReviewedCrossChainSubmissionError.runtimeUnavailable
+        }
+        return fee
+    }
+}

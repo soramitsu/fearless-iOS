@@ -19,7 +19,6 @@ protocol CrossChainViewInput: ControllerBackedProtocol, LoadableViewProtocol {
 }
 
 protocol CrossChainInteractorInput: AnyObject {
-    var deps: CrossChainDepsContainer.CrossChainConfirmationDeps? { get }
     func setup(with output: CrossChainInteractorOutput)
     func didReceive(originChainAsset: ChainAsset?)
     func didReceive(destinationChain: ChainModel)
@@ -49,8 +48,10 @@ final class CrossChainPresenter {
     private var originNetworkBalanceValue: BigUInt = .zero
     private var originNetworkSelectedAssetBalance: Decimal = .zero
     private var originNetworkUtilityTokenBalance: BigUInt = .zero
+    private var originBalanceAvailable = false
     private var existentialDeposit: BigUInt?
     private var destExistentialDeposit: BigUInt?
+    private var destinationProblem: Error?
     private var destAccountInfo: AccountInfo?
     private var assetAccountInfo: AssetAccountInfo?
 
@@ -191,9 +192,6 @@ final class CrossChainPresenter {
 
         originNetworkFeeViewModel = viewModel.value(for: selectedLocale)
         view?.didReceive(originFeeViewModel: viewModel)
-
-        loadingCollector.originFeeReady = true
-        checkLoadingState()
     }
 
     private func provideDestNetworkFeeViewModel() {
@@ -217,9 +215,6 @@ final class CrossChainPresenter {
 
         destNetworkFeeViewModel = viewModel.value(for: selectedLocale)
         view?.didReceive(destinationFeeViewModel: viewModel)
-
-        loadingCollector.destinationFeeReady = true
-        checkLoadingState()
     }
 
     private func buildBalanceViewModelFactory(
@@ -243,12 +238,23 @@ final class CrossChainPresenter {
         checkLoadingState()
         interactor.fetchDestinationAccountInfo(address: newAddress)
         recipientAddress = newAddress
-        let isValid = selectedDestChainModel.map { interactor.validate(address: recipientAddress, for: $0).isValidOrSame }.or(true)
+        let isValid = selectedDestChainModel.map {
+            interactor.validate(address: recipientAddress, for: $0).isValidOrSame &&
+                !recipientIsSystemAccount(newAddress, on: $0)
+        }.or(true)
         if selectedDestChainModel != nil, !isValid, newAddress.isNotEmpty {
             showInvalidAddressAlert()
         }
         let viewModel = viewModelFactory.buildRecipientViewModel(address: newAddress, isValid: isValid)
         view?.didReceive(recipientViewModel: viewModel)
+    }
+
+    /// The all-zero, pallet and sovereign accounts parse as valid addresses, but no person can spend from them.
+    private func recipientIsSystemAccount(_ address: String, on chain: ChainModel) -> Bool {
+        guard address.isNotEmpty, let accountId = try? AddressFactory.accountId(from: address, chain: chain) else {
+            return false
+        }
+        return ReviewedCrossChainRecipientPolicy.rejects(accountId)
     }
 
     private func provideAddress() {
@@ -267,9 +273,86 @@ final class CrossChainPresenter {
         }
     }
 
+    /// The amount field shows at most this many decimals.
+    private static let displayedFractionDigits: Int16 = 6
+
+    /// The amount that is validated, shown on the confirmation screen and signed. A percentage resolves against a balance
+    /// and fees that keep arriving after the tap, so it is truncated to the decimals the amount field shows: the
+    /// confirmation then displays exactly the amount that is signed.
     private func calculateAbsoluteValue() -> Decimal? {
-        amountInputResult?
-            .absoluteValue(from: originNetworkSelectedAssetBalance - (destNetworkFee ?? .zero) - originNetworkFeeIfRequired())
+        guard let amountInputResult else {
+            return nil
+        }
+        let available = originNetworkSelectedAssetBalance - (destNetworkFee ?? .zero) - originNetworkFeeIfRequired()
+        let value = amountInputResult.absoluteValue(from: available)
+        guard case .rate = amountInputResult else {
+            return value
+        }
+        var exact = value
+        var truncated = Decimal()
+        let scale = Int(min(Self.displayedFractionDigits, Int16(selectedAmountChainAsset.asset.precision)))
+        NSDecimalRound(&truncated, &exact, scale, .down)
+        return truncated
+    }
+
+    /// Facts the reviewed route needs before any amount check can be trusted. Each one that is unknown stops the
+    /// transfer with an explanation instead of being treated as zero.
+    private func reviewedRouteProblem(amount: BigUInt?) -> String? {
+        guard ReviewedXcmRouteRegistry.definition(for: reviewedRoute) != nil else {
+            return ReviewedCrossChainSubmissionError.unreviewedRoute.localizedDescription
+        }
+        if let destinationProblem {
+            return destinationProblem.localizedDescription
+        }
+        guard originBalanceAvailable else {
+            return ReviewedCrossChainSubmissionError.balanceUnavailable.localizedDescription
+        }
+        guard existentialDeposit != nil else {
+            return NSLocalizedString(
+                "cross_chain.origin_minimum_unavailable",
+                value: "The origin network's minimum balance is unavailable. Try again in a moment.",
+                comment: ""
+            )
+        }
+        guard destExistentialDeposit != nil else {
+            return CrossChainFormError.destinationExistentialDepositUnavailable.localizedDescription
+        }
+        guard let amount, amount > .zero else {
+            return ReviewedCrossChainSubmissionError.invalidAmount.localizedDescription
+        }
+        if let selectedDestChainModel, let recipientAddress,
+           recipientIsSystemAccount(recipientAddress, on: selectedDestChainModel) {
+            return ReviewedCrossChainSubmissionError.invalidRecipient.localizedDescription
+        }
+        return nil
+    }
+
+    private func presentRouteProblem(_ message: String) {
+        router.present(
+            message: message,
+            title: NSLocalizedString("cross_chain.route_unavailable", value: "Route unavailable", comment: ""),
+            closeAction: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages),
+            from: view,
+            actions: []
+        )
+    }
+
+    /// What the recipient holds afterwards, in the destination asset: their current balance plus the amount, which the
+    /// bridge credits in full because the destination fee is added to the burn.
+    private func destinationBalanceAfterTransfer(amount: Decimal) -> Decimal {
+        guard
+            let selectedDestChainModel,
+            let definition = ReviewedXcmRouteRegistry.definition(for: reviewedRoute),
+            let destinationAsset = ReviewedXcmRouteRegistry.destinationChainAsset(for: definition, in: selectedDestChainModel),
+            let accountInfo = destAccountInfo,
+            let current = Decimal.fromSubstrateAmount(
+                accountInfo.data.total,
+                precision: Int16(destinationAsset.asset.precision)
+            )
+        else {
+            return amount
+        }
+        return current + amount
     }
 
     private func continueWithValidation() {
@@ -278,8 +361,13 @@ final class CrossChainPresenter {
         }
         let utilityBalance = Decimal.fromSubstrateAmount(originNetworkUtilityTokenBalance, precision: Int16(utilityChainAsset.asset.precision))
         let minimumBalance = Decimal.fromSubstrateAmount(existentialDeposit ?? .zero, precision: Int16(utilityChainAsset.asset.precision)) ?? .zero
-        let inputAmountDecimal = amountInputResult?
-            .absoluteValue(from: originNetworkSelectedAssetBalance - (destNetworkFee ?? .zero) - originNetworkFeeIfRequired()) ?? .zero
+        let inputAmountDecimal = calculateAbsoluteValue() ?? .zero
+        let substrateAmount = inputAmountDecimal.toSubstrateAmount(precision: Int16(selectedAmountChainAsset.asset.precision))
+        let reviewedRouteChecks = ErrorThrowingViolation(onError: { [weak self] message in
+            self?.presentRouteProblem(message)
+        }, preservesCondition: { [weak self] in
+            self?.reviewedRouteProblem(amount: substrateAmount)
+        })
         let originFeeValidating = dataValidatingFactory.has(
             fee: originNetworkFee,
             locale: selectedLocale
@@ -330,29 +418,39 @@ final class CrossChainPresenter {
             cancelAction: {}
         )
 
-        let soraBridgeViolated = dataValidatingFactory.soraBridgeViolated(
-            originCHain: selectedOriginChainModel,
-            destChain: selectedDestChainModel,
-            amount: inputAmountDecimal,
-            locale: selectedLocale,
-            asset: selectedAmountChainAsset.asset
-        )
-
-        let soraBridgeAmountLessFeeViolated = dataValidatingFactory.soraBridgeAmountLessFeeViolated(
-            originCHainId: selectedOriginChainModel.chainId,
-            destChainId: selectedDestChainModel?.chainId,
-            amount: inputAmountDecimal,
-            fee: destNetworkFee,
+        let reviewedMinimumIsNotViolated = dataValidatingFactory.reviewedBridgeMinimumIsNotViolated(
+            amount: substrateAmount,
+            origin: selectedAmountChainAsset,
+            destination: selectedDestChainModel,
             locale: selectedLocale
         )
 
+        let destinationMinimumBalance = selectedDestChainModel
+            .flatMap { chain in
+                ReviewedXcmRouteRegistry.definition(for: reviewedRoute).flatMap {
+                    ReviewedXcmRouteRegistry.destinationChainAsset(for: $0, in: chain)
+                }
+            }
+            .flatMap { destinationAsset in
+                destExistentialDeposit.flatMap {
+                    Decimal.fromSubstrateAmount($0, precision: Int16(destinationAsset.asset.precision))
+                }
+            }
+        let destinationExistentialDepositIsNotViolated = dataValidatingFactory.destinationExistentialDepositIsNotViolated(
+            willReceived: destinationBalanceAfterTransfer(amount: inputAmountDecimal),
+            minimumBalance: destinationMinimumBalance ?? .zero,
+            locale: selectedLocale,
+            chainAsset: selectedAmountChainAsset
+        )
+
         let validators: [DataValidating] = [
+            reviewedRouteChecks,
             originFeeValidating,
             canPayOriginalFeeAndAmount,
             exsitentialDepositIsNotViolated,
             destFeeValidating,
-            soraBridgeViolated,
-            soraBridgeAmountLessFeeViolated
+            reviewedMinimumIsNotViolated,
+            destinationExistentialDepositIsNotViolated
         ]
         DataValidationRunner(validators: validators)
             .runValidation { [weak self] in
@@ -362,23 +460,37 @@ final class CrossChainPresenter {
 
     private func prepareAndShowConfirmation() {
         guard let selectedDestChainModel = selectedDestChainModel,
-              let inputViewModel = inputViewModel,
               let originChainFee = originNetworkFeeViewModel,
               let destChainFee = destNetworkFeeViewModel,
               let inputAmount = calculateAbsoluteValue(),
               let substrateAmout = inputAmount.toSubstrateAmount(precision: Int16(selectedAmountChainAsset.asset.precision)),
-              let xcmServices = interactor.deps?.xcmServices,
               let recipientAddress = recipientAddress,
               let destChainFeeDecimal = destNetworkFee
         else {
+            presentRouteProblem(
+                NSLocalizedString(
+                    "cross_chain.quote_incomplete",
+                    value: "The transfer could not be prepared because a fee, the amount or the recipient is missing. Check them and try again.",
+                    comment: ""
+                )
+            )
             return
         }
+        // Formatted from the same value that is signed, at the time it is signed. The field's view model can still hold
+        // the amount from when a percentage was tapped, before the fees arrived.
+        let displayAmount = buildBalanceViewModelFactory(wallet: wallet, for: selectedAmountChainAsset)?
+            .createBalanceInputViewModel(Decimal.fromSubstrateAmount(
+                substrateAmout,
+                precision: Int16(selectedAmountChainAsset.asset.precision)
+            ))
+            .value(for: selectedLocale)
+            .displayAmount ?? inputAmount.description
         let data = CrossChainConfirmationData(
             wallet: wallet,
             originChainAsset: selectedAmountChainAsset,
             destChainModel: selectedDestChainModel,
             amount: substrateAmout,
-            displayAmount: inputViewModel.displayAmount,
+            displayAmount: displayAmount,
             originChainFee: originChainFee,
             destChainFee: destChainFee,
             destChainFeeDecimal: destChainFeeDecimal,
@@ -390,8 +502,7 @@ final class CrossChainPresenter {
         }
         router.showConfirmation(
             from: view,
-            data: data,
-            xcmServices: xcmServices
+            data: data
         )
     }
 
@@ -451,13 +562,25 @@ final class CrossChainPresenter {
             originNetworkBalanceValue,
             precision: Int16(selectedAmountChainAsset.asset.precision)
         ) ?? .zero
+        // The origin chain's existential deposit is denominated in, and only binds, its utility asset. Subtracting it
+        // from another asset's balance would mix units; that asset's fee is checked against the utility balance.
         var minimumBalance: Decimal = .zero
-        if let utilityChainAsset = selectedAmountChainAsset.chain.utilityChainAssets().first {
+        if let utilityChainAsset = selectedAmountChainAsset.chain.utilityChainAssets().first,
+           utilityChainAsset.chainAssetId == selectedAmountChainAsset.chainAssetId {
             minimumBalance = Decimal.fromSubstrateAmount(existentialDeposit ?? .zero, precision: Int16(utilityChainAsset.asset.precision)) ?? .zero
         }
 
         originNetworkSelectedAssetBalance = totalBalance - (destNetworkFee ?? .zero) - originNetworkFeeIfRequired() - (minimumBalance * 1.1)
         provideAssetViewModel()
+        refreshPercentageAmount()
+    }
+
+    /// A percentage is a share of a balance and of fees that change after the tap; keep the field on what is signed.
+    private func refreshPercentageAmount() {
+        guard case .rate = amountInputResult else {
+            return
+        }
+        provideInputViewModel()
     }
 
     private func processDestinationWallet() -> String? {
@@ -567,42 +690,41 @@ extension CrossChainPresenter: CrossChainInteractorOutput {
     func didReceiveDestinationFee(result: Result<DestXcmFee, Error>) {
         switch result {
         case let .success(response):
-            guard let feeInPlanks = response.feeInPlanks else {
-                return
+            // A fee without its precision cannot be scaled; reading it in the origin's precision could be off by a
+            // factor of 10^n, so it counts as no fee.
+            if let feeInPlanks = response.feeInPlanks,
+               let destinationPrecision = response.precision.flatMap({ Int16($0) }) {
+                destNetworkFee = Decimal.fromSubstrateAmount(feeInPlanks, precision: destinationPrecision)
+            } else {
+                destNetworkFee = nil
             }
-            var precision = Int16(selectedAmountChainAsset.asset.precision)
-            if let destinationPrecision = response.precision,
-               let intDestPrecision = Int16(destinationPrecision) {
-                precision = intDestPrecision
-            }
-            destNetworkFee = Decimal.fromSubstrateAmount(
-                feeInPlanks,
-                precision: precision
-            )
-
         case let .failure(error):
             destNetworkFee = nil
             logger.customError(error)
         }
         provideDestNetworkFeeViewModel()
+        deriveTransferableBalance()
+
+        // Ready either way: a missing fee stops the transfer with an explanation when the user continues.
+        loadingCollector.destinationFeeReady = true
+        checkLoadingState()
     }
 
-    func didReceiveOriginFee(result: SSFExtrinsicKit.FeeExtrinsicResult) {
+    func didReceiveOriginFee(result: Result<BigUInt, Error>) {
         switch result {
-        case let .success(response):
-            guard
-                let utilityOriginChainAsset = selectedAmountChainAsset.chain.utilityChainAssets().first,
-                let fee = BigUInt(string: response.fee),
-                let feeDecimal = Decimal.fromSubstrateAmount(fee, precision: Int16(utilityOriginChainAsset.asset.precision))
-            else {
-                return
+        case let .success(fee):
+            originNetworkFee = selectedAmountChainAsset.chain.utilityChainAssets().first.flatMap {
+                Decimal.fromSubstrateAmount(fee, precision: Int16($0.asset.precision))
             }
-            originNetworkFee = feeDecimal
         case let .failure(error):
             originNetworkFee = nil
             logger.customError(error)
         }
         provideOriginNetworkFeeViewModel()
+        deriveTransferableBalance()
+
+        loadingCollector.originFeeReady = true
+        checkLoadingState()
     }
 
     func didReceiveAccountInfo(
@@ -611,22 +733,32 @@ extension CrossChainPresenter: CrossChainInteractorOutput {
         chainAsset: ChainAsset
     ) {
         let receiveUniqueKey = chainAsset.uniqueKey(accountId: accountId)
+        let isSelectedAsset = receiveUniqueKey == selectedAmountChainAsset.uniqueKey(accountId: accountId)
+        let isUtilityAsset = selectedAmountChainAsset.chain.utilityChainAssets().first.map {
+            receiveUniqueKey == $0.uniqueKey(accountId: accountId)
+        } ?? false
 
         switch result {
         case let .success(success):
-            originNetworkBalanceValue = success?.data.sendAvailable ?? .zero
-            loadingCollector.balanceReady = true
-            checkLoadingState()
-
-            if receiveUniqueKey == selectedAmountChainAsset.uniqueKey(accountId: accountId) {
+            // The utility asset's account info arrives through the same callback; it must not overwrite the balance of
+            // the asset being sent.
+            if isSelectedAsset {
+                originNetworkBalanceValue = success?.data.sendAvailable ?? .zero
+                originBalanceAvailable = true
                 deriveTransferableBalance()
             }
-            if let originUtilityChainAsset = selectedAmountChainAsset.chain.utilityChainAssets().first,
-               receiveUniqueKey == originUtilityChainAsset.uniqueKey(accountId: accountId) {
+            if isUtilityAsset {
                 originNetworkUtilityTokenBalance = success?.data.sendAvailable ?? .zero
             }
         case let .failure(failure):
             logger.customError(failure)
+            if isSelectedAsset {
+                originBalanceAvailable = false
+            }
+        }
+        if isSelectedAsset {
+            loadingCollector.balanceReady = true
+            checkLoadingState()
         }
     }
 
@@ -639,6 +771,11 @@ extension CrossChainPresenter: CrossChainInteractorOutput {
         availableDestChainModels = filtredChainAssets
             .map { $0.chain }
             .withoutDuplicates()
+
+        // Every reviewed route has exactly one destination; there is nothing for the user to choose.
+        if selectedDestChainModel == nil, availableDestChainModels.count == 1, let destination = availableDestChainModels.first {
+            selectDestination(destination)
+        }
     }
 
     func didSetup() {
@@ -656,24 +793,28 @@ extension CrossChainPresenter: CrossChainInteractorOutput {
         case let .success(existentialDeposit):
             self.existentialDeposit = existentialDeposit
             deriveTransferableBalance()
-            loadingCollector.existentialDepositReady = true
-            checkLoadingState()
         case let .failure(error):
+            existentialDeposit = nil
             logger.customError(error)
         }
+        loadingCollector.existentialDepositReady = true
+        checkLoadingState()
     }
 
     func didReceiveDestinationExistentialDeposit(result: Result<BigUInt, Error>) {
         switch result {
         case let .success(value):
             destExistentialDeposit = value
-            loadingCollector.destinationExistentialDepositReady = true
-            checkLoadingState()
+            destinationProblem = nil
         case let .failure(error):
+            destExistentialDeposit = nil
+            if case CrossChainFormError.destinationAssetUnavailable = error {
+                destinationProblem = error
+            }
             logger.customError(error)
-            loadingCollector.destinationExistentialDepositReady = true
-            checkLoadingState()
         }
+        loadingCollector.destinationExistentialDepositReady = true
+        checkLoadingState()
     }
 
     func didReceiveDestinationAccountInfo(accountInfo: AccountInfo?) {
@@ -750,6 +891,10 @@ extension CrossChainPresenter: SelectNetworkDelegate {
         guard let chain = chain else {
             return
         }
+        selectDestination(chain)
+    }
+
+    private func selectDestination(_ chain: ChainModel) {
         guard reviewedRoute.destinationChainIds.contains(chain.chainId) else {
             return
         }
@@ -757,6 +902,9 @@ extension CrossChainPresenter: SelectNetworkDelegate {
 
         destNetworkFee = nil
         originNetworkFee = nil
+        destExistentialDeposit = nil
+        destinationProblem = nil
+        destAccountInfo = nil
         provideOriginNetworkFeeViewModel()
         provideDestNetworkFeeViewModel()
 
