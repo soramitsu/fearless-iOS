@@ -1,5 +1,9 @@
 # Roadmap — Fearless Wallet iOS
 
+## TON source audit formatting correction — 2026-10-24
+
+The readiness source audit now recognizes both equivalent Swift spellings of the throwing V4R2 address comparison, including the current SwiftFormat output. Its address-mismatch fixture mutates the current spelling; an added positive/negative pair covers the parenthesized spelling. No app source, runtime send policy or readiness evidence changed. The current-source baseline failed at this syntax check; the corrected 86-case adversarial suite and source audit both pass. The separate Iroha source audit passes all 15 invariants at the same candidate. Full production readiness remains open.
+
 ## Send warning recipient/context ownership — independently accepted, 2026-10-19
 
 Qualified source `ce1994196d88ea50e132f0f2f61cd57c406b5389` clears pending and displayed scam-warning state when the recipient or selected chain changes. Interactor request identity rejects retired lookup results and obsolete work before lower fetch starts; presenter delivery identity prevents an already-queued warning from repainting after Clear/change. The underlying service work is not cancelled by this bounded fix.

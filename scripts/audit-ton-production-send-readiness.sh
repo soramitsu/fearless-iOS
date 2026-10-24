@@ -521,7 +521,7 @@ if (!/if\s+let\s+legacyAccount\s*\{\s*guard\s+let\s+key\s*=\s*credentials\.legac
 }
 const legacyContract = releaseKeys.match(/guard\s+contractVersion\s*==\s*__TON_SWIFT_STRING_LITERAL_(\d+)__\s*,\s*publicKey\.count\s*==\s*32/);
 if (!legacyContract || keyLexed.strings[Number(legacyContract[1])]?.value !== 'v4R2' ||
-    !/address\.workchain\s*==\s*0\s*,\s*address\.hash\.count\s*==\s*32\s*,\s*address\.hash\s*==\s*\(try\s+TonAddressCodec\.v4R2AccountHash\(publicKey:\s*publicKey\)\)/.test(releaseKeys)) {
+    !/address\.workchain\s*==\s*0\s*,\s*address\.hash\.count\s*==\s*32\s*,\s*(?:try\s+address\.hash\s*==\s*TonAddressCodec\.v4R2AccountHash\(publicKey:\s*publicKey\)|address\.hash\s*==\s*\(try\s+TonAddressCodec\.v4R2AccountHash\(publicKey:\s*publicKey\)\))/.test(releaseKeys)) {
   fail('legacy TON identity must bind the released V4R2 contract and address');
 }
 if (!/guard\s+secret\.count\s*==\s*64\s+else\s*\{\s*throw\s+TonSendServiceError\.invalidAccount\s*\}\s*let\s+key\s*=\s*try\s+Curve25519\.Signing\.PrivateKey\(rawRepresentation:\s*secret\.prefix\(32\)\)\s*guard\s+key\.publicKey\.rawRepresentation\s*==\s*publicKey\s*,\s*secret\.suffix\(32\)\s*==\s*publicKey\s+else\s*\{\s*throw\s+TonSendServiceError\.invalidAccount/.test(releaseKeys)) {

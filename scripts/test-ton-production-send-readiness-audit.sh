@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AUDIT="$ROOT_DIR/scripts/audit-ton-production-send-readiness.sh"
 TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ton-send-readiness-test.XXXXXX")"
 CASES=0
-EXPECTED_CASES=84
+EXPECTED_CASES=86
 
 cleanup() {
   rm -rf "$TMP_DIR"
@@ -522,8 +522,19 @@ perl -0pi -e 's/contractVersion == "v4R2"/contractVersion == "v5R1"/' "$fixture/
 expect_failure "unqualified legacy contract" "$fixture" "legacy TON identity must bind the released V4R2 contract and address"
 
 fixture="$(new_fixture legacy-address-mismatch)"
-perl -0pi -e 's/address\.hash == \(try TonAddressCodec/address.hash != (try TonAddressCodec/' "$fixture/fearless/Common/Model/TonKeyDerivation.swift"
+perl -0pi -e 's/try address\.hash == TonAddressCodec/try address.hash != TonAddressCodec/' "$fixture/fearless/Common/Model/TonKeyDerivation.swift"
 expect_failure "legacy address mismatch" "$fixture" "legacy TON identity must bind the released V4R2 contract and address"
+
+fixture="$(new_fixture parenthesized-legacy-address)"
+perl -0pi -e 's/try address\.hash == TonAddressCodec\.v4R2AccountHash\(publicKey: publicKey\)/address.hash == (try TonAddressCodec.v4R2AccountHash(publicKey: publicKey))/' "$fixture/fearless/Common/Model/TonKeyDerivation.swift"
+grep -Fq 'address.hash == (try TonAddressCodec.v4R2AccountHash(publicKey: publicKey))' "$fixture/fearless/Common/Model/TonKeyDerivation.swift" ||
+  fail "parenthesized legacy address fixture was not applied"
+TON_SEND_AUDIT_ROOT="$fixture" bash "$AUDIT" >/dev/null ||
+  fail "equivalent parenthesized legacy address comparison was rejected"
+CASES=$((CASES + 1))
+echo "[ton-send-readiness-test] accepted parenthesized legacy address comparison"
+perl -0pi -e 's/address\.hash == \(try TonAddressCodec/address.hash != (try TonAddressCodec/' "$fixture/fearless/Common/Model/TonKeyDerivation.swift"
+expect_failure "parenthesized legacy address mismatch" "$fixture" "legacy TON identity must bind the released V4R2 contract and address"
 
 fixture="$(new_fixture legacy-public-suffix-mismatch)"
 perl -0pi -e 's/secret\.suffix\(32\) == publicKey/secret.suffix(32) != publicKey/g' "$fixture/fearless/Common/Model/TonKeyDerivation.swift"
