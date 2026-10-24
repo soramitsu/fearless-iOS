@@ -2096,6 +2096,7 @@
 		FA286B0B2A3043DB008BD527 /* CrossChainConfirmationViewLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA286AF72A3043DB008BD527 /* CrossChainConfirmationViewLayout.swift */; };
 		FA286B0C2A3043DB008BD527 /* CrossChainConfirmationRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA286AF82A3043DB008BD527 /* CrossChainConfirmationRouter.swift */; };
 		FA286B0D2A3043DB008BD527 /* CrossChainDepsContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA286AF92A3043DB008BD527 /* CrossChainDepsContainer.swift */; };
+		858CAE2A2C603DD9BBEC2FD8 /* CrossChainSubmissionTracking.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBDC9F289D43BA8FF66358CB /* CrossChainSubmissionTracking.swift */; };
 		FA286B0E2A3043DB008BD527 /* CrossChainConfirmationViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA286AFA2A3043DB008BD527 /* CrossChainConfirmationViewModel.swift */; };
 		FA286B0F2A3043DB008BD527 /* CrossChainConfirmationData.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA286AFB2A3043DB008BD527 /* CrossChainConfirmationData.swift */; };
 		FA286B102A3043DB008BD527 /* CrossChainConfirmationPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA286AFC2A3043DB008BD527 /* CrossChainConfirmationPresenter.swift */; };
@@ -5501,6 +5502,7 @@
 		FA286AF72A3043DB008BD527 /* CrossChainConfirmationViewLayout.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CrossChainConfirmationViewLayout.swift; sourceTree = "<group>"; };
 		FA286AF82A3043DB008BD527 /* CrossChainConfirmationRouter.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CrossChainConfirmationRouter.swift; sourceTree = "<group>"; };
 		FA286AF92A3043DB008BD527 /* CrossChainDepsContainer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CrossChainDepsContainer.swift; sourceTree = "<group>"; };
+		CBDC9F289D43BA8FF66358CB /* CrossChainSubmissionTracking.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CrossChainSubmissionTracking.swift; sourceTree = "<group>"; };
 		FA286AFA2A3043DB008BD527 /* CrossChainConfirmationViewModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CrossChainConfirmationViewModel.swift; sourceTree = "<group>"; };
 		FA286AFB2A3043DB008BD527 /* CrossChainConfirmationData.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CrossChainConfirmationData.swift; sourceTree = "<group>"; };
 		FA286AFC2A3043DB008BD527 /* CrossChainConfirmationPresenter.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CrossChainConfirmationPresenter.swift; sourceTree = "<group>"; };
@@ -13528,6 +13530,7 @@
 				FA286AF72A3043DB008BD527 /* CrossChainConfirmationViewLayout.swift */,
 				FA286AF82A3043DB008BD527 /* CrossChainConfirmationRouter.swift */,
 				FA286AF92A3043DB008BD527 /* CrossChainDepsContainer.swift */,
+				CBDC9F289D43BA8FF66358CB /* CrossChainSubmissionTracking.swift */,
 				FA286AFA2A3043DB008BD527 /* CrossChainConfirmationViewModel.swift */,
 				FA286AFB2A3043DB008BD527 /* CrossChainConfirmationData.swift */,
 				FA286AFC2A3043DB008BD527 /* CrossChainConfirmationPresenter.swift */,
@@ -18889,6 +18892,7 @@
 				F4433D7526C16BFB0002A91E /* AnalyticsValidatorItemViewModel.swift in Sources */,
 				C63CB3252851C5C90071AF26 /* StakingMainFlow.swift in Sources */,
 				FA286B0D2A3043DB008BD527 /* CrossChainDepsContainer.swift in Sources */,
+				858CAE2A2C603DD9BBEC2FD8 /* CrossChainSubmissionTracking.swift in Sources */,
 				FA34EEE62B98723C0042E73E /* BalanceLocksDetailViewModelFactory.swift in Sources */,
 				847C96492553614F002D288F /* ExportRestoreJsonPresenter.swift in Sources */,
 				FA7741DF2B6A350200358315 /* SubqueryStakingRewardsFetcher.swift in Sources */,

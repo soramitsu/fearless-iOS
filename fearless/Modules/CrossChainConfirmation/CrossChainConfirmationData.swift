@@ -844,18 +844,34 @@ struct ReviewedCrossChainCallBuilder: ReviewedCrossChainCallBuilding {
     }
 }
 
+/// What the node returned for an accepted submission.
+struct ReviewedCrossChainSubmissionReceipt: Equatable {
+    /// The `author_submitAndWatchExtrinsic` subscription that reports the extrinsic's status.
+    let subscriptionId: String
+    /// blake2b-256 of the submitted extrinsic, the hash block explorers show.
+    let extrinsicHash: String?
+}
+
 protocol ReviewedCrossChainExtrinsicExecuting: AnyObject {
     func estimateFee(_ builder: @escaping ExtrinsicBuilderClosure) async throws -> RuntimeDispatchInfo
-    func submit(_ builder: @escaping ExtrinsicBuilderClosure) async throws -> String
+    func submit(_ builder: @escaping ExtrinsicBuilderClosure) async throws -> ReviewedCrossChainSubmissionReceipt
+    /// Waits for the block that includes the submission and reads whether it dispatched.
+    func dispatchOutcome(for receipt: ReviewedCrossChainSubmissionReceipt) async -> ReviewedCrossChainDispatchOutcome
 }
 
 final class ReviewedCrossChainExtrinsicExecutor: ReviewedCrossChainExtrinsicExecuting {
     private let service: ExtrinsicServiceProtocol
     private let signer: SigningWrapperProtocol?
+    private let dispatchWatcher: ReviewedCrossChainDispatchWatching?
 
-    init(service: ExtrinsicServiceProtocol, signer: SigningWrapperProtocol? = nil) {
+    init(
+        service: ExtrinsicServiceProtocol,
+        signer: SigningWrapperProtocol? = nil,
+        dispatchWatcher: ReviewedCrossChainDispatchWatching? = nil
+    ) {
         self.service = service
         self.signer = signer
+        self.dispatchWatcher = dispatchWatcher
     }
 
     func estimateFee(_ builder: @escaping ExtrinsicBuilderClosure) async throws -> RuntimeDispatchInfo {
@@ -864,11 +880,36 @@ final class ReviewedCrossChainExtrinsicExecutor: ReviewedCrossChainExtrinsicExec
         }
     }
 
-    func submit(_ builder: @escaping ExtrinsicBuilderClosure) async throws -> String {
+    func submit(_ builder: @escaping ExtrinsicBuilderClosure) async throws -> ReviewedCrossChainSubmissionReceipt {
         guard let signer, signer.mutationAuthorization != nil else { throw MutationAuthorizationError.denied }
         return try await withCheckedThrowingContinuation { continuation in
-            service.submit(builder, signer: signer, runningIn: .main) { continuation.resume(with: $0) }
+            service.submitAndWatch(builder, signer: signer, runningIn: .main) { result, extrinsicHex in
+                switch result {
+                case let .success(subscriptionId):
+                    let extrinsicHash = extrinsicHex
+                        .flatMap { try? Data(hexStringSSF: $0).blake2b32() }
+                        .map { $0.toHex(includePrefix: true) }
+                    continuation.resume(
+                        returning: ReviewedCrossChainSubmissionReceipt(
+                            subscriptionId: subscriptionId,
+                            extrinsicHash: extrinsicHash
+                        )
+                    )
+                case let .failure(error):
+                    continuation.resume(throwing: error)
+                }
+            }
         }
+    }
+
+    func dispatchOutcome(for receipt: ReviewedCrossChainSubmissionReceipt) async -> ReviewedCrossChainDispatchOutcome {
+        guard let dispatchWatcher, let extrinsicHash = receipt.extrinsicHash else {
+            return .unknown
+        }
+        return await dispatchWatcher.outcome(
+            subscriptionId: receipt.subscriptionId,
+            extrinsicHash: extrinsicHash
+        )
     }
 }
 
@@ -876,6 +917,10 @@ struct ReviewedCrossChainAuthorizedSubmission {
     let builder: ExtrinsicBuilderClosure
     let executor: ReviewedCrossChainExtrinsicExecuting
     let finalGuard: () throws -> Void
+    /// The stable identity of this transfer (wallet, origin account, route, recipient and amount): the part of the
+    /// authorization digest that does not change when only the fee or the runtime does.
+    let transferKey: String
+    let intentSha256: String
 }
 
 protocol ReviewedCrossChainSubmissionAuthorizing {
@@ -896,6 +941,7 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
         let balanceProvider: ReviewedCrossChainBalanceProviding
         let service: ExtrinsicServiceProtocol
         let executor: ReviewedCrossChainExtrinsicExecuting
+        let dispatchWatcher: ReviewedCrossChainDispatchWatching
     }
 
     private struct Round {
@@ -963,6 +1009,15 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
         try validateCurrentContext(context)
         let final = try await authorizeRound(context)
         try validateCurrentContext(context)
+        let transferKey = try ReviewedCrossChainTransferKey.make(
+            walletId: context.wallet.metaId,
+            originChainId: context.origin.chain.chainId,
+            originAccountId: context.account.accountId,
+            routeId: expectedRouteFingerprint,
+            destinationChainId: context.destination.chainId,
+            destinationAccountId: context.destinationAccountId,
+            amount: data.amount
+        )
         let intent = try MutationIntentDigest.make([
             MutationCapability.xcm.rawValue, context.wallet.metaId,
             context.origin.chain.chainId, context.account.accountId.toHex(),
@@ -973,7 +1028,7 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
             data.amount.description, final.burnAmount.description, final.originFee.description,
             genesisHash.lowercased(), final.capability.moduleName, final.capability.callName,
             String(final.capability.callIndex.palletIndex), String(final.capability.callIndex.callIndex),
-            final.encodedCall.toHex()
+            final.encodedCall.toHex(), transferKey
         ])
         let authorization = try MultiChainFeaturePolicy.authorization(for: .xcm, intentSha256: intent) {
             try self.validateCurrentContext(context, checkPolicy: false)
@@ -986,13 +1041,19 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
         )
         return ReviewedCrossChainAuthorizedSubmission(
             builder: final.builder,
-            executor: ReviewedCrossChainExtrinsicExecutor(service: context.service, signer: signer),
+            executor: ReviewedCrossChainExtrinsicExecutor(
+                service: context.service,
+                signer: signer,
+                dispatchWatcher: context.dispatchWatcher
+            ),
             finalGuard: { [weak self] in
                 guard let self else {
                     throw ReviewedCrossChainSubmissionError.runtimeUnavailable
                 }
                 try self.validateCurrentContext(context)
-            }
+            },
+            transferKey: transferKey,
+            intentSha256: intent
         )
     }
 
@@ -1140,7 +1201,8 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
                 definition: definition
             ),
             service: extrinsic,
-            executor: ReviewedCrossChainExtrinsicExecutor(service: extrinsic)
+            executor: ReviewedCrossChainExtrinsicExecutor(service: extrinsic),
+            dispatchWatcher: ReviewedCrossChainDispatchWatcher(connection: connection, runtime: runtime)
         )
     }
 

@@ -2358,26 +2358,35 @@ final class MainTabBarTests: XCTestCase {
             submission: ReviewedCrossChainAuthorizedSubmission(
                 builder: { $0 },
                 executor: executor,
-                finalGuard: { throw ReviewedCrossChainSubmissionError.selectedWalletChanged }
+                finalGuard: { throw ReviewedCrossChainSubmissionError.selectedWalletChanged },
+                transferKey: "final-guard-transfer",
+                intentSha256: String(repeating: "a", count: 64)
             )
         )
         let output = ReviewedCrossChainConfirmationOutputSpy(
             expectation: expectation(description: "Final guard rejected")
         )
+        let suiteName = "MainTabBarTests.final-guard.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suiteName) }
+        let journal = ReviewedCrossChainSubmissionJournal(userDefaults: defaults, logger: nil)
         let interactor = CrossChainConfirmationInteractor(
             teleportData: makeCrossChainConfirmationDataForBoundaryTest(),
             submissionAuthorizer: authorizer,
+            journal: journal,
             operationQueue: OperationQueue(),
             logger: Logger.shared,
             mutationsEnabled: { true }
         )
         interactor.setup(with: output)
 
-        interactor.submit()
+        interactor.submit(confirmingRepeat: false)
         wait(for: [output.expectation], timeout: 1)
 
         XCTAssertEqual(output.error as? ReviewedCrossChainSubmissionError, .selectedWalletChanged)
         XCTAssertEqual(executor.submitCount, 0)
+        // Nothing left the app, so no record may ask the user about a transfer that never happened.
+        XCTAssertNil(journal.unresolved(for: "final-guard-transfer", now: Date()))
     }
 
     func testHeldIrohaAssetInjectionPreservesMissingMetadataTrust() async throws {
@@ -4208,9 +4217,13 @@ private final class ReviewedCrossChainExecutorSpy: ReviewedCrossChainExtrinsicEx
         RuntimeDispatchInfo(feeValue: BigUInt(1))
     }
 
-    func submit(_: @escaping ExtrinsicBuilderClosure) async throws -> String {
+    func submit(_: @escaping ExtrinsicBuilderClosure) async throws -> ReviewedCrossChainSubmissionReceipt {
         submitCount += 1
-        return "unexpected"
+        return ReviewedCrossChainSubmissionReceipt(subscriptionId: "unexpected", extrinsicHash: nil)
+    }
+
+    func dispatchOutcome(for _: ReviewedCrossChainSubmissionReceipt) async -> ReviewedCrossChainDispatchOutcome {
+        .unknown
     }
 }
 
@@ -4222,10 +4235,14 @@ private final class ReviewedCrossChainConfirmationOutputSpy: CrossChainConfirmat
         self.expectation = expectation
     }
 
-    func didTransfer(result: Result<String, Error>) {
+    func didTransfer(result: Result<ReviewedCrossChainSubmissionResult, Error>) {
         if case let .failure(error) = result {
             self.error = error
         }
+        expectation.fulfill()
+    }
+
+    func didFindUnresolvedSubmission(_: ReviewedCrossChainSubmissionRecord) {
         expectation.fulfill()
     }
 }
