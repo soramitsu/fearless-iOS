@@ -29,6 +29,7 @@ enum ReviewedCrossChainSubmissionError: LocalizedError, Equatable {
     case selectedWalletChanged
     case signerUnavailable
     case runtimeUnavailable
+    case wrongNetwork
     case runtimeCallUnavailable
     case invalidRecipient
     case invalidAmount
@@ -53,10 +54,12 @@ enum ReviewedCrossChainSubmissionError: LocalizedError, Equatable {
             return "A local signing key for the selected origin account is unavailable."
         case .runtimeUnavailable:
             return "The current origin runtime or connection is unavailable."
+        case .wrongNetwork:
+            return "The connected node does not belong to the reviewed origin network. Reconnect and review the route again."
         case .runtimeCallUnavailable:
-            return "The current runtime does not expose the reviewed bridge call and argument shape."
+            return "The current runtime does not expose the reviewed bridge call at its reviewed pallet and call index, or encodes it differently."
         case .invalidRecipient:
-            return "The destination address is invalid for the reviewed destination network."
+            return "The destination address is invalid for the reviewed destination network, or belongs to a runtime system account that no one can spend from."
         case .invalidAmount:
             return "Enter a positive cross-chain amount."
         case .belowMinimum:
@@ -152,6 +155,7 @@ struct ReviewedCrossChainRuntimeCapability: Equatable {
     let moduleName: String
     let callName: String
     let specVersion: UInt32
+    let callIndex: ReviewedCrossChainCallIndex
 }
 
 protocol ReviewedCrossChainRuntimeNegotiating {
@@ -161,7 +165,16 @@ protocol ReviewedCrossChainRuntimeNegotiating {
     ) async throws -> ReviewedCrossChainRuntimeCapability
 }
 
+/// Node-supplied metadata decides which bytes encode a call, so names alone do not identify the reviewed call. The
+/// negotiator also requires the reviewed pallet and call index, and encodes a probe of the call to compare with the
+/// reviewed layout byte for byte.
 struct ReviewedCrossChainRuntimeNegotiator: ReviewedCrossChainRuntimeNegotiating {
+    private let callBuilder: ReviewedCrossChainCallBuilding
+
+    init(callBuilder: ReviewedCrossChainCallBuilding = ReviewedCrossChainCallBuilder()) {
+        self.callBuilder = callBuilder
+    }
+
     func negotiate(
         runtime: RuntimeProviderProtocol,
         descriptor: ReviewedCrossChainExecutionDescriptor
@@ -170,11 +183,24 @@ struct ReviewedCrossChainRuntimeNegotiator: ReviewedCrossChainRuntimeNegotiating
             throw ReviewedCrossChainSubmissionError.runtimeUnavailable
         }
         let factory = try await runtime.fetchCoderFactory()
-        let modules = factory.metadata.modules.filter {
+        return try negotiate(factory: factory, specVersion: snapshot.specVersion, descriptor: descriptor)
+    }
+
+    func negotiate(
+        factory: RuntimeCoderFactoryProtocol,
+        specVersion: UInt32,
+        descriptor: ReviewedCrossChainExecutionDescriptor
+    ) throws -> ReviewedCrossChainRuntimeCapability {
+        guard let expectedIndex = descriptor.callIndex else {
+            throw ReviewedCrossChainSubmissionError.runtimeCallUnavailable
+        }
+        let metadata = factory.metadata
+        let modules = metadata.modules.filter {
             normalize($0.name) == normalize(descriptor.runtimeCall.requestedModuleName)
         }
         guard modules.count == 1, let module = modules.first,
-              let calls = try module.calls(using: factory.metadata.schemaResolver) else {
+              module.index == expectedIndex.palletIndex,
+              let calls = try module.calls(using: metadata.schemaResolver) else {
             throw ReviewedCrossChainSubmissionError.runtimeCallUnavailable
         }
         let matchingCalls = calls.filter {
@@ -184,18 +210,127 @@ struct ReviewedCrossChainRuntimeNegotiator: ReviewedCrossChainRuntimeNegotiating
             throw ReviewedCrossChainSubmissionError.runtimeCallUnavailable
         }
         let arguments = call.arguments.map { normalize($0.name) }
-        guard arguments == ["networkid", "assetid", "recipient", "amount"] else {
+        // The index the encoder writes is the call's position in this listing, which equals the variant index only
+        // while the pallet's calls have no gaps.
+        guard arguments == ["networkid", "assetid", "recipient", "amount"],
+              try metadata.getCallIndex(in: module.name, callName: call.name) == expectedIndex.callIndex else {
             throw ReviewedCrossChainSubmissionError.runtimeCallUnavailable
         }
-        return ReviewedCrossChainRuntimeCapability(
+        let capability = ReviewedCrossChainRuntimeCapability(
             moduleName: module.name,
             callName: call.name,
-            specVersion: snapshot.specVersion
+            specVersion: specVersion,
+            callIndex: expectedIndex
         )
+
+        let probeRecipient = Data(repeating: 1, count: SubstrateConstants.accountIdLength)
+        let probeAmount = BigUInt(1)
+        let encoded = try callBuilder.encodedCall(
+            execution: descriptor,
+            capability: capability,
+            destinationAccountId: probeRecipient,
+            amount: probeAmount,
+            factory: factory
+        )
+        let expected = try ReviewedCrossChainCallLayout.expected(
+            execution: descriptor,
+            destinationAccountId: probeRecipient,
+            amount: probeAmount
+        )
+        guard encoded == expected else {
+            throw ReviewedCrossChainSubmissionError.runtimeCallUnavailable
+        }
+        return capability
     }
 
     private func normalize(_ value: String) -> String {
         value.lowercased().replacingOccurrences(of: "_", with: "")
+    }
+}
+
+/// The bytes the origin runtime decodes as the reviewed call, written without the runtime's metadata. Liberland
+/// (spec 34): `SoraBridgeApp.burn(network_id: SubNetworkId, asset_id: LiberlandAssetId, recipient: GenericAccount,
+/// amount: u128)` with `SubNetworkId::Mainnet` = 0, `LiberlandAssetId::LLD` = 0, `LiberlandAssetId::Asset(u32)` = 1 and
+/// `GenericAccount::Sora(AccountId32)` = 1. A call without a reviewed layout cannot be submitted.
+enum ReviewedCrossChainCallLayout {
+    static let maximumAmount = (BigUInt(1) << 128) - 1
+
+    static func expected(
+        execution: ReviewedCrossChainExecutionDescriptor,
+        destinationAccountId: AccountId,
+        amount: BigUInt
+    ) throws -> Data {
+        guard execution.runtimeCall == .liberlandSoraBridgeAppBurn,
+              execution.network == .soraMainnet,
+              execution.recipient == .sora,
+              let index = execution.callIndex else {
+            throw ReviewedCrossChainSubmissionError.runtimeCallUnavailable
+        }
+        guard destinationAccountId.count == SubstrateConstants.accountIdLength else {
+            throw ReviewedCrossChainSubmissionError.invalidRecipient
+        }
+        guard amount > .zero, amount <= maximumAmount else {
+            throw ReviewedCrossChainSubmissionError.invalidAmount
+        }
+
+        var bytes = Data([index.palletIndex, index.callIndex, 0x00])
+        switch execution.asset {
+        case .liberlandNativeLLD:
+            bytes.append(0x00)
+        case let .liberlandAsset(currencyId):
+            guard let assetId = UInt32(currencyId, radix: 10) else {
+                throw ReviewedCrossChainSubmissionError.runtimeCallUnavailable
+            }
+            bytes.append(0x01)
+            bytes.append(contentsOf: (0 ..< 4).map { UInt8(truncatingIfNeeded: assetId >> (8 * $0)) })
+        case .soraAsset:
+            throw ReviewedCrossChainSubmissionError.runtimeCallUnavailable
+        }
+        bytes.append(0x01)
+        bytes.append(destinationAccountId)
+        let amountBytes = Array(amount.serialize().reversed())
+        bytes.append(contentsOf: amountBytes + Array(repeating: 0, count: 16 - amountBytes.count))
+        return bytes
+    }
+}
+
+/// Recipients that no person controls: the all-zero account, pallet (`modl`) accounts, and parachain (`para`) and
+/// sibling (`sibl`) sovereign accounts. Funds sent to them cannot be spent by the person who typed the address.
+enum ReviewedCrossChainRecipientPolicy {
+    private static let systemPrefixes = ["modl", "para", "sibl"].map { Data($0.utf8) }
+
+    static func rejects(_ accountId: AccountId) -> Bool {
+        guard accountId.count == SubstrateConstants.accountIdLength else { return true }
+        return accountId.allSatisfy { $0 == 0 } || systemPrefixes.contains { accountId.starts(with: $0) }
+    }
+}
+
+protocol ReviewedCrossChainGenesisReading {
+    func genesisHash(connection: JSONRPCEngine) async throws -> String
+}
+
+/// Reads block 0's hash from the node the extrinsic would be sent to. The signature commits to that hash, so a node of
+/// another network would get an extrinsic only that network accepts while the user believes it went to the origin.
+struct ReviewedCrossChainGenesisReader: ReviewedCrossChainGenesisReading {
+    func genesisHash(connection: JSONRPCEngine) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            do {
+                _ = try connection.callMethod(
+                    RPCMethod.getBlockHash,
+                    params: [BlockNumber(0).toHex()]
+                ) { (result: Result<String, Error>) in
+                    continuation.resume(with: result)
+                }
+            } catch {
+                continuation.resume(throwing: error)
+            }
+        }
+    }
+
+    static func matches(genesisHash: String, chainId: ChainModel.Id) -> Bool {
+        let normalized = genesisHash.lowercased()
+        let hash = normalized.hasPrefix("0x") ? String(normalized.dropFirst(2)) : normalized
+        return hash.count == 64 && hash == chainId.lowercased()
     }
 }
 
@@ -559,6 +694,15 @@ protocol ReviewedCrossChainCallBuilding {
         destinationAccountId: AccountId,
         amount: BigUInt
     ) throws -> ExtrinsicBuilderClosure
+
+    /// The call bytes the runtime's encoder produces for the same arguments as `builder`.
+    func encodedCall(
+        execution: ReviewedCrossChainExecutionDescriptor,
+        capability: ReviewedCrossChainRuntimeCapability,
+        destinationAccountId: AccountId,
+        amount: BigUInt,
+        factory: RuntimeCoderFactoryProtocol
+    ) throws -> Data
 }
 
 struct ReviewedCrossChainCallBuilder: ReviewedCrossChainCallBuilding {
@@ -568,39 +712,71 @@ struct ReviewedCrossChainCallBuilder: ReviewedCrossChainCallBuilding {
         destinationAccountId: AccountId,
         amount: BigUInt
     ) throws -> ExtrinsicBuilderClosure {
-        guard destinationAccountId.count == SubstrateConstants.accountIdLength,
-              amount > .zero else {
+        let call = try makeCall(
+            execution: definition.execution,
+            capability: capability,
+            destinationAccountId: destinationAccountId,
+            amount: amount
+        )
+        return { try $0.adding(call: call) }
+    }
+
+    func encodedCall(
+        execution: ReviewedCrossChainExecutionDescriptor,
+        capability: ReviewedCrossChainRuntimeCapability,
+        destinationAccountId: AccountId,
+        amount: BigUInt,
+        factory: RuntimeCoderFactoryProtocol
+    ) throws -> Data {
+        let call = try makeCall(
+            execution: execution,
+            capability: capability,
+            destinationAccountId: destinationAccountId,
+            amount: amount
+        )
+        let encoder = factory.createEncoder()
+        try encoder.append(json: call.toScaleCompatibleJSON(), type: GenericType.call.name)
+        return try encoder.encode()
+    }
+
+    private func makeCall(
+        execution: ReviewedCrossChainExecutionDescriptor,
+        capability: ReviewedCrossChainRuntimeCapability,
+        destinationAccountId: AccountId,
+        amount: BigUInt
+    ) throws -> RuntimeCall<JSON> {
+        guard destinationAccountId.count == SubstrateConstants.accountIdLength else {
             throw ReviewedCrossChainSubmissionError.invalidRecipient
         }
+        // The dynamic encoder pads an integer to its width but never rejects one that is wider.
+        guard amount > .zero, amount <= ReviewedCrossChainCallLayout.maximumAmount else {
+            throw ReviewedCrossChainSubmissionError.invalidAmount
+        }
 
-        switch definition.execution.runtimeCall {
+        let args: JSON
+        switch execution.runtimeCall {
         case .soraBridgeProxyBurn:
-            guard case let .soraAsset(currencyId) = definition.execution.asset else {
+            guard case let .soraAsset(currencyId) = execution.asset else {
                 throw ReviewedCrossChainSubmissionError.unreviewedRoute
             }
-            let networkId = try ReviewedBridgeSubNetworkId(definition.execution.network)
+            let networkId = try ReviewedBridgeSubNetworkId(execution.network)
             let recipient = try makeSoraRecipient(
-                definition.execution.recipient,
+                execution.recipient,
                 accountId: destinationAccountId
             )
-            let call = RuntimeCall(
-                moduleName: capability.moduleName,
-                callName: capability.callName,
-                args: ReviewedSoraBridgeProxyBurnCall(
-                    networkId: .sub(networkId),
-                    assetId: SoraAssetId(wrappedValue: currencyId),
-                    recipient: recipient,
-                    amount: amount
-                )
-            )
-            return { try $0.adding(call: call) }
+            args = try ReviewedSoraBridgeProxyBurnCall(
+                networkId: .sub(networkId),
+                assetId: SoraAssetId(wrappedValue: currencyId),
+                recipient: recipient,
+                amount: amount
+            ).toScaleCompatibleJSON()
         case .liberlandSoraBridgeAppBurn:
-            guard definition.execution.network == .soraMainnet,
-                  definition.execution.recipient == .sora else {
+            guard execution.network == .soraMainnet,
+                  execution.recipient == .sora else {
                 throw ReviewedCrossChainSubmissionError.unreviewedRoute
             }
             let assetId: ReviewedLiberlandAssetId
-            switch definition.execution.asset {
+            switch execution.asset {
             case let .liberlandAsset(currencyId):
                 assetId = .asset(currencyId)
             case .liberlandNativeLLD:
@@ -608,18 +784,14 @@ struct ReviewedCrossChainCallBuilder: ReviewedCrossChainCallBuilding {
             case .soraAsset:
                 throw ReviewedCrossChainSubmissionError.unreviewedRoute
             }
-            let call = RuntimeCall(
-                moduleName: capability.moduleName,
-                callName: capability.callName,
-                args: ReviewedLiberlandSoraBridgeAppBurnCall(
-                    networkId: .mainnet,
-                    assetId: assetId,
-                    recipient: .sora(destinationAccountId),
-                    amount: amount
-                )
-            )
-            return { try $0.adding(call: call) }
+            args = try ReviewedLiberlandSoraBridgeAppBurnCall(
+                networkId: .mainnet,
+                assetId: assetId,
+                recipient: .sora(destinationAccountId),
+                amount: amount
+            ).toScaleCompatibleJSON()
         }
+        return RuntimeCall(moduleName: capability.moduleName, callName: capability.callName, args: args)
     }
 
     /// Internal so a test can encode the recipient and pin its multilocation shape.
@@ -726,12 +898,21 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
         let executor: ReviewedCrossChainExtrinsicExecuting
     }
 
+    private struct Round {
+        let builder: ExtrinsicBuilderClosure
+        let capability: ReviewedCrossChainRuntimeCapability
+        let encodedCall: Data
+        let burnAmount: BigUInt
+        let originFee: BigUInt
+    }
+
     private let data: CrossChainConfirmationData
     private let expectedWalletId: MetaAccountId
     private let expectedRouteFingerprint: String
     private let destinationFeeProvider: XcmDestinationFeeFetching
     private let callBuilder: ReviewedCrossChainCallBuilding
     private let runtimeNegotiator: ReviewedCrossChainRuntimeNegotiating
+    private let genesisReader: ReviewedCrossChainGenesisReading
     private let chainRegistry: ChainRegistryProtocol
     private let keystore: KeystoreProtocol
     private let selectedWallet: () -> MetaAccountModel?
@@ -742,6 +923,7 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
         destinationFeeProvider: XcmDestinationFeeFetching,
         callBuilder: ReviewedCrossChainCallBuilding = ReviewedCrossChainCallBuilder(),
         runtimeNegotiator: ReviewedCrossChainRuntimeNegotiating = ReviewedCrossChainRuntimeNegotiator(),
+        genesisReader: ReviewedCrossChainGenesisReading = ReviewedCrossChainGenesisReader(),
         chainRegistry: ChainRegistryProtocol = ChainRegistryFacade.sharedRegistry,
         keystore: KeystoreProtocol = Keychain(),
         selectedWallet: @escaping () -> MetaAccountModel? = { SelectedWalletSettings.shared.value },
@@ -755,6 +937,7 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
         self.destinationFeeProvider = destinationFeeProvider
         self.callBuilder = callBuilder
         self.runtimeNegotiator = runtimeNegotiator
+        self.genesisReader = genesisReader
         self.chainRegistry = chainRegistry
         self.keystore = keystore
         self.selectedWallet = selectedWallet
@@ -764,6 +947,14 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
     func authorize() async throws -> ReviewedCrossChainAuthorizedSubmission {
         try validatePolicyAndWallet()
         let context = try makeFreshContext()
+
+        let genesisHash = try await genesisReader.genesisHash(connection: context.connection)
+        guard ReviewedCrossChainGenesisReader.matches(
+            genesisHash: genesisHash,
+            chainId: context.origin.chain.chainId
+        ) else {
+            throw ReviewedCrossChainSubmissionError.wrongNetwork
+        }
 
         // Two independent passes deliberately repeat current runtime-call
         // negotiation, destination fee, exact balance, minimum and origin-fee
@@ -779,7 +970,10 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
             String(context.runtimeSpecVersion), expectedRouteFingerprint,
             context.origin.asset.id, String(context.origin.asset.precision),
             context.destination.chainId, context.destinationAccountId.toHex(),
-            data.amount.description, final.burnAmount.description, final.originFee.description
+            data.amount.description, final.burnAmount.description, final.originFee.description,
+            genesisHash.lowercased(), final.capability.moduleName, final.capability.callName,
+            String(final.capability.callIndex.palletIndex), String(final.capability.callIndex.callIndex),
+            final.encodedCall.toHex()
         ])
         let authorization = try MultiChainFeaturePolicy.authorization(for: .xcm, intentSha256: intent) {
             try self.validateCurrentContext(context, checkPolicy: false)
@@ -802,8 +996,7 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
         )
     }
 
-    private func authorizeRound(_ context: Context) async throws
-        -> (builder: ExtrinsicBuilderClosure, burnAmount: BigUInt, originFee: BigUInt) {
+    private func authorizeRound(_ context: Context) async throws -> Round {
         try validateCurrentContext(context)
         let capability = try await runtimeNegotiator.negotiate(
             runtime: context.runtime,
@@ -825,6 +1018,23 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
             destinationAccountId: context.destinationAccountId,
             amount: burnAmount
         )
+        // The exact call that will be signed, encoded by the same runtime, must match the reviewed layout.
+        let factory = try await context.runtime.fetchCoderFactory()
+        let encodedCall = try callBuilder.encodedCall(
+            execution: context.definition.execution,
+            capability: capability,
+            destinationAccountId: context.destinationAccountId,
+            amount: burnAmount,
+            factory: factory
+        )
+        let expectedCall = try ReviewedCrossChainCallLayout.expected(
+            execution: context.definition.execution,
+            destinationAccountId: context.destinationAccountId,
+            amount: burnAmount
+        )
+        guard encodedCall == expectedCall else {
+            throw ReviewedCrossChainSubmissionError.runtimeCallUnavailable
+        }
         let dispatchInfo = try await context.executor.estimateFee(builder)
         guard let originFee = BigUInt(dispatchInfo.fee, radix: 10), originFee > .zero else {
             throw ReviewedCrossChainSubmissionError.runtimeUnavailable
@@ -838,7 +1048,13 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
             originFee: originFee
         )
         try validateCurrentContext(context)
-        return (builder, burnAmount, originFee)
+        return Round(
+            builder: builder,
+            capability: capability,
+            encodedCall: encodedCall,
+            burnAmount: burnAmount,
+            originFee: originFee
+        )
     }
 
     private func destinationFeeInOriginUnits(_ context: Context) async throws -> BigUInt {
@@ -891,7 +1107,8 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
         guard let destinationAccountId = try? AddressFactory.accountId(
             from: data.recipientAddress,
             chain: destination
-        ), destinationAccountId.count == SubstrateConstants.accountIdLength else {
+        ), destinationAccountId.count == SubstrateConstants.accountIdLength,
+        !ReviewedCrossChainRecipientPolicy.rejects(destinationAccountId) else {
             throw ReviewedCrossChainSubmissionError.invalidRecipient
         }
         guard let runtime = chainRegistry.getRuntimeProvider(for: originChain.chainId),
@@ -955,7 +1172,8 @@ final class ReviewedCrossChainSubmissionAuthorizer: ReviewedCrossChainSubmission
                   from: data.recipientAddress,
                   chain: destination
               ),
-              destinationAccountId == context.destinationAccountId else {
+              destinationAccountId == context.destinationAccountId,
+              !ReviewedCrossChainRecipientPolicy.rejects(destinationAccountId) else {
             throw ReviewedCrossChainSubmissionError.runtimeUnavailable
         }
         try ReviewedCrossChainSubmissionValidator.validateReviewedRoute(
