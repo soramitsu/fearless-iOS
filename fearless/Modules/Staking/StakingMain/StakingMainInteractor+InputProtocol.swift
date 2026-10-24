@@ -93,7 +93,8 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
         guard StakingAssetSettings.isNewChoice(
             chainAsset.chainAssetId,
             displayed: selectedChainAsset?.chainAssetId,
-            stored: stakingSettings.settings.stakingAsset
+            stored: stakingSettings.settings.stakingAsset,
+            displayedStandsInForStoredChoice: displayedStandsInForStoredChoice
         ) else {
             return
         }
@@ -105,29 +106,57 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
         }
     }
 
-    /// Resolves the staking asset again and moves the screen to the asset that resolution commits. A
-    /// superseded resolution is ignored: the save or setup that superseded it reports in its place.
+    /// Resolves the staking asset again and moves the screen to the asset that resolution commits, or to a
+    /// changed model of the network shown (its nodes, say). A superseded resolution is ignored: the save or
+    /// setup that superseded it reports in its place, and a rebuild asked for here waits for that one.
     func resolveStakingAssetAgain(rebuildingUnchanged: Bool = false) {
+        if rebuildingUnchanged {
+            isRebuildPending = true
+        }
+
         stakingSettings.resolveAndCommit(runningCompletionIn: .main) { [weak self] outcome in
             guard let self, !self.hasNoStakingNetwork else {
                 return
             }
 
             switch outcome {
-            case let .committed(chainAsset?):
-                guard rebuildingUnchanged || chainAsset.chainAssetId != self.selectedChainAsset?.chainAssetId else {
+            case let .committed(chainAsset?, standsInForStoredChoice):
+                self.lastResolutionFailed = false
+                self.hasRetriedFailedResolution = false
+                self.displayedStandsInForStoredChoice = standsInForStoredChoice
+
+                let isShown = chainAsset.chainAssetId == self.selectedChainAsset?.chainAssetId &&
+                    chainAsset.chain == self.selectedChainAsset?.chain
+                guard self.isRebuildPending || !isShown else {
                     return
                 }
 
+                self.isRebuildPending = false
                 self.switchTo(chainAsset)
                 self.updateAfterSelectedAccountChange()
-            case .committed(nil):
+            case .committed(nil, _):
                 self.stopForMissingStakingNetwork()
             case .superseded:
                 break
             case let .failed(error):
                 self.logger?.error("Staking asset resolution failed: \(error)")
+                self.retryFailedResolution()
             }
+        }
+    }
+
+    /// A failed resolution (a storage read) leaves the screen on what it showed, which may now be disabled:
+    /// try once more shortly, and until a resolution commits, any chain event resolves again.
+    private func retryFailedResolution() {
+        lastResolutionFailed = true
+
+        guard !hasRetriedFailedResolution else {
+            return
+        }
+
+        hasRetriedFailedResolution = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            self?.resolveStakingAssetAgain()
         }
     }
 
@@ -213,14 +242,15 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
         let accountIdsClosure = { [accountIds] in
             accountIds
         }
+        let chainAssetId = selectedChainAsset?.chainAssetId
 
         let delegationScheduledRequests = collatorOperationFactory
             .delegationScheduledRequests(accountIdsClosure: accountIdsClosure)
 
         delegationScheduledRequests.targetOperation.completionBlock = { [weak self] in
             let requests = try? delegationScheduledRequests.targetOperation.extractNoCancellableResultData()
-            DispatchQueue.main.async {
-                self?.presenter?.didReceiveScheduledRequests(requests: requests)
+            self?.onMainIfSelected(chainAssetId) { interactor in
+                interactor.presenter?.didReceiveScheduledRequests(requests: requests)
             }
         }
 
@@ -228,9 +258,9 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
             .collatorBottomDelegations(accountIdsClosure: accountIdsClosure)
 
         bottomDelegationsOperation.targetOperation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
-                let bottomDelegations = try? bottomDelegationsOperation.targetOperation.extractNoCancellableResultData()
-                self?.presenter?.didReceiveBottomDelegations(delegations: bottomDelegations)
+            let bottomDelegations = try? bottomDelegationsOperation.targetOperation.extractNoCancellableResultData()
+            self?.onMainIfSelected(chainAssetId) { interactor in
+                interactor.presenter?.didReceiveBottomDelegations(delegations: bottomDelegations)
             }
         }
 
@@ -238,9 +268,9 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
             .collatorTopDelegations(accountIdsClosure: accountIdsClosure)
 
         topDelegationsOperation.targetOperation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
-                let topDelegations = try? topDelegationsOperation.targetOperation.extractNoCancellableResultData()
-                self?.presenter?.didReceiveTopDelegations(delegations: topDelegations)
+            let topDelegations = try? topDelegationsOperation.targetOperation.extractNoCancellableResultData()
+            self?.onMainIfSelected(chainAssetId) { interactor in
+                interactor.presenter?.didReceiveTopDelegations(delegations: topDelegations)
             }
         }
 
@@ -254,6 +284,7 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
     }
 
     private func fetchParachainInfo() {
+        let chainAssetId = selectedChainAsset?.chainAssetId
         let roundOperation = collatorOperationFactory.round()
         let currentBlockOperation = collatorOperationFactory.currentBlock()
 
@@ -261,16 +292,16 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
             let currentBlock = try? currentBlockOperation.targetOperation.extractNoCancellableResultData()
 
             if let block = currentBlock, let currentBlockValue = UInt32(block) {
-                DispatchQueue.main.async {
-                    self?.presenter?.didReceiveCurrentBlock(currentBlock: currentBlockValue)
+                self?.onMainIfSelected(chainAssetId) { interactor in
+                    interactor.presenter?.didReceiveCurrentBlock(currentBlock: currentBlockValue)
                 }
             }
         }
 
         roundOperation.targetOperation.completionBlock = { [weak self] in
             let roundInfo = try? roundOperation.targetOperation.extractNoCancellableResultData()
-            DispatchQueue.main.async {
-                self?.presenter?.didReceiveRound(round: roundInfo)
+            self?.onMainIfSelected(chainAssetId) { interactor in
+                interactor.presenter?.didReceiveRound(round: roundInfo)
             }
         }
 
@@ -339,6 +370,11 @@ extension StakingMainInteractor: EventVisitorProtocol {
     }
 
     func processEraStakersInfoChanged(event _: EraStakersInfoChanged) {
+        // Every era validators service posts this, another staking screen's among them.
+        guard !hasNoStakingNetwork else {
+            return
+        }
+
         provideNetworkStakingInfo()
         provideEraStakersInfo(from: sharedState.eraValidatorService)
         provideRewardCalculator(from: sharedState.rewardCalculationService)
@@ -347,24 +383,27 @@ extension StakingMainInteractor: EventVisitorProtocol {
     /// A node change can leave a network without a usable node, which the mapper then disables, or make
     /// the stored choice usable again. The screen is rebuilt for a change to its own network.
     func processChainsUpdated(event: ChainsUpdatedEvent) {
-        guard let selectedChainId = selectedChainAsset?.chain.chainId else {
+        guard !hasNoStakingNetwork else {
             return
         }
 
         let updatedChainIds = Set(event.updatedChains.map(\.chainId))
+        let isOwnNetwork = selectedChainAsset.map { updatedChainIds.contains($0.chain.chainId) } ?? false
         let storedChainId = stakingSettings.settings.stakingAsset?.chainId
+        let isStoredNetwork = storedChainId.map { updatedChainIds.contains($0) } ?? false
 
-        guard updatedChainIds.contains(selectedChainId) || storedChainId.map(updatedChainIds.contains) == true else {
+        // With nothing shown yet, or after a failed resolution, any change may make a network usable.
+        guard isOwnNetwork || isStoredNetwork || selectedChainAsset == nil || lastResolutionFailed else {
             return
         }
 
-        resolveStakingAssetAgain(rebuildingUnchanged: updatedChainIds.contains(selectedChainId))
+        resolveStakingAssetAgain(rebuildingUnchanged: isOwnNetwork)
     }
 
     /// Chain sync can disable the active network, or bring the stored choice back, while this screen
     /// is open. Resolve the staking asset again and move to it only if it changed.
     func processChainSyncDidComplete(event: ChainSyncDidComplete) {
-        guard selectedChainAsset != nil else {
+        guard !hasNoStakingNetwork else {
             return
         }
 
@@ -372,7 +411,10 @@ extension StakingMainInteractor: EventVisitorProtocol {
             [selectedChainAsset?.chain.chainId, stakingSettings.settings.stakingAsset?.chainId].compactMap { $0 }
         )
         let changed = event.newOrUpdatedChains + event.removedChains
-        guard changed.contains(where: { affected.contains($0.chainId) }) else {
+        guard
+            selectedChainAsset == nil || lastResolutionFailed ||
+            changed.contains(where: { affected.contains($0.chainId) })
+        else {
             return
         }
 

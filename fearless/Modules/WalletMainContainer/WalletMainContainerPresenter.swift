@@ -126,13 +126,14 @@ extension WalletMainContainerPresenter: WalletMainContainerViewOutput {
 
 extension WalletMainContainerPresenter: WalletMainContainerInteractorOutput {
     func didReceiveSelected(tuple: (select: NetworkManagmentFilter, chains: [SSFModels.ChainModel])) {
-        selectedNetworkManagmentFilter = tuple.select
-
         let chains = tuple.chains
+        let select = NetworkManagmentFilter.offered(tuple.select, chains: chains)
+        selectedNetworkManagmentFilter = select
+
         var selectedChains: [ChainModel] = []
         var filters: [ChainAssetsFetching.Filter] = []
 
-        switch tuple.select {
+        switch select {
         case let .chain(id):
             guard let chain = chains.first(where: { $0.chainId == id }) else {
                 return
@@ -155,7 +156,7 @@ extension WalletMainContainerPresenter: WalletMainContainerInteractorOutput {
         assetListModuleInput?.updateChainAssets(
             using: filters,
             sorts: [],
-            networkFilter: tuple.select
+            networkFilter: select
         )
         nftModuleInput?.didSelect(chains: selectedChains)
     }

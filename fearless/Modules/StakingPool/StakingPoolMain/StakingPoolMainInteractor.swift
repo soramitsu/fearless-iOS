@@ -38,6 +38,12 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
     private var chainSubscriptionId: UUID?
     /// Set once no enabled network offers nomination pools to the wallet: the screen is closing.
     private var hasNoStakingNetwork = false
+    /// The asset shown stands in for a stored choice the screen cannot use now.
+    private var displayedStandsInForStoredChoice = false
+    /// A rebuild of the network shown, asked for by a resolution a later one superseded.
+    private var isRebuildPending = false
+    private var lastResolutionFailed = false
+    private var hasRetriedFailedResolution = false
 
     deinit {
         clearChainRemoteSubscription(for: chainAsset)
@@ -452,29 +458,57 @@ private extension StakingPoolMainInteractor {
         updateWithChainAsset(newChainAsset)
     }
 
-    /// Resolves the asset again and moves the screen to the asset that resolution commits. A superseded
-    /// resolution is ignored: the save or setup that superseded it reports in its place.
+    /// Resolves the asset again and moves the screen to the asset that resolution commits, or to a changed
+    /// model of the network shown (its nodes, say). A superseded resolution is ignored: the save or setup
+    /// that superseded it reports in its place, and a rebuild asked for here waits for that one.
     func resolveStakingAssetAgain(rebuildingUnchanged: Bool = false) {
+        if rebuildingUnchanged {
+            isRebuildPending = true
+        }
+
         settings.resolveAndCommit(runningCompletionIn: .main) { [weak self] outcome in
             guard let self, !self.hasNoStakingNetwork else {
                 return
             }
 
             switch outcome {
-            case let .committed(chainAsset?):
-                guard rebuildingUnchanged || chainAsset.chainAssetId != self.chainAsset.chainAssetId else {
+            case let .committed(chainAsset?, standsInForStoredChoice):
+                self.lastResolutionFailed = false
+                self.hasRetriedFailedResolution = false
+                self.displayedStandsInForStoredChoice = standsInForStoredChoice
+
+                let isShown = chainAsset.chainAssetId == self.chainAsset.chainAssetId &&
+                    chainAsset.chain == self.chainAsset.chain
+                guard self.isRebuildPending || !isShown else {
                     return
                 }
 
+                self.isRebuildPending = false
                 self.switchTo(chainAsset)
                 self.updateAfterSelectedAccountChange()
-            case .committed(nil):
+            case .committed(nil, _):
                 self.stopForMissingStakingNetwork()
             case .superseded:
                 break
             case let .failed(error):
                 self.logger?.error("Staking asset resolution failed: \(error)")
+                self.retryFailedResolution()
             }
+        }
+    }
+
+    /// A failed resolution (a storage read) leaves the screen on what it showed, which may now be disabled:
+    /// try once more shortly, and until a resolution commits, any chain event resolves again.
+    func retryFailedResolution() {
+        lastResolutionFailed = true
+
+        guard !hasRetriedFailedResolution else {
+            return
+        }
+
+        hasRetriedFailedResolution = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            self?.resolveStakingAssetAgain()
         }
     }
 
@@ -594,7 +628,8 @@ extension StakingPoolMainInteractor: StakingPoolMainInteractorInput {
         guard StakingAssetSettings.isNewChoice(
             chainAsset.chainAssetId,
             displayed: self.chainAsset.chainAssetId,
-            stored: settings.settings.stakingAsset
+            stored: settings.settings.stakingAsset,
+            displayedStandsInForStoredChoice: displayedStandsInForStoredChoice
         ) else {
             return
         }
@@ -611,14 +646,13 @@ extension StakingPoolMainInteractor: StakingPoolMainInteractorInput {
     }
 
     func fetchPoolBalance(poolRewardAccountId: AccountId) {
+        let chainAssetId = chainAsset.chainAssetId
         let fetchAccountInfoOperation = accountOperationFactory.createAccountInfoFetchOperation(poolRewardAccountId)
 
         fetchAccountInfoOperation.targetOperation.completionBlock = { [weak self] in
             let poolAccountInfo = try? fetchAccountInfoOperation.targetOperation.extractNoCancellableResultData()
 
-            DispatchQueue.main.async { [weak self] in
-                self?.output?.didReceive(poolAccountInfo: poolAccountInfo)
-            }
+            self?.onMainIfSelected(chainAssetId) { $0.output?.didReceive(poolAccountInfo: poolAccountInfo) }
         }
 
         operationManager.enqueue(operations: fetchAccountInfoOperation.allOperations, in: .transient)
@@ -673,9 +707,13 @@ extension StakingPoolMainInteractor: EventVisitorProtocol {
     /// Chain sync can disable the active network, or bring the stored choice back, while this screen
     /// is open. Resolve the staking asset again and move to it only if it changed.
     func processChainSyncDidComplete(event: ChainSyncDidComplete) {
+        guard !hasNoStakingNetwork else {
+            return
+        }
+
         let affected = Set([chainAsset.chain.chainId, settings.settings.stakingAsset?.chainId].compactMap { $0 })
         let changed = event.newOrUpdatedChains + event.removedChains
-        guard changed.contains(where: { affected.contains($0.chainId) }) else {
+        guard lastResolutionFailed || changed.contains(where: { affected.contains($0.chainId) }) else {
             return
         }
 
@@ -685,11 +723,15 @@ extension StakingPoolMainInteractor: EventVisitorProtocol {
     /// A node change can leave a network without a usable node, which the mapper then disables, or make
     /// the stored choice usable again. The screen is rebuilt for a change to its own network.
     func processChainsUpdated(event: ChainsUpdatedEvent) {
+        guard !hasNoStakingNetwork else {
+            return
+        }
+
         let updatedChainIds = Set(event.updatedChains.map(\.chainId))
         let isOwnNetwork = updatedChainIds.contains(chainAsset.chain.chainId)
         let isStoredNetwork = settings.settings.stakingAsset.map { updatedChainIds.contains($0.chainId) } ?? false
 
-        guard isOwnNetwork || isStoredNetwork else {
+        guard isOwnNetwork || isStoredNetwork || lastResolutionFailed else {
             return
         }
 
@@ -727,7 +769,12 @@ extension StakingPoolMainInteractor: RelaychainStakingLocalStorageSubscriber, Re
         }
     }
 
-    func handleNomination(result: Result<Nomination?, Error>, accountId _: AccountId, chainId _: ChainModel.Id) {
+    func handleNomination(result: Result<Nomination?, Error>, accountId _: AccountId, chainId: ChainModel.Id) {
+        // A subscription of a network the screen has left can still deliver.
+        guard !hasNoStakingNetwork, chainId == chainAsset.chain.chainId else {
+            return
+        }
+
         switch result {
         case let .success(nomination):
             output?.didReceive(nomination: nomination)
@@ -736,7 +783,11 @@ extension StakingPoolMainInteractor: RelaychainStakingLocalStorageSubscriber, Re
         }
     }
 
-    func handleActiveEra(result: Result<ActiveEraInfo?, Error>, chainId _: ChainModel.Id) {
+    func handleActiveEra(result: Result<ActiveEraInfo?, Error>, chainId: ChainModel.Id) {
+        guard !hasNoStakingNetwork, chainId == chainAsset.chain.chainId else {
+            return
+        }
+
         switch result {
         case let .success(eraInfo):
             output?.didReceive(era: eraInfo?.index)

@@ -90,3 +90,70 @@
 //
 //    }
 //}
+
+import SoraFoundation
+import SSFModels
+import XCTest
+@testable import fearless
+
+/// A network filter on a network the catalog withdrew shows every network instead of an empty list, and the
+/// network management list never offers a chain the mapper disabled.
+final class NetworkManagmentAvailabilityTests: XCTestCase {
+    func testAFilterOnAMissingOrDisabledNetworkShowsEveryNetwork() {
+        let enabled = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 0)
+        let disabled = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 2).replacingDisabled(true)
+        let chains = [enabled, disabled]
+
+        let kept = NetworkManagmentFilter.offered(.chain(enabled.chainId), chains: chains)
+        XCTAssertEqual(kept.identifier, enabled.chainId)
+        XCTAssertEqual(NetworkManagmentFilter.offered(.chain(disabled.chainId), chains: chains).identifier, "all")
+        XCTAssertEqual(NetworkManagmentFilter.offered(.chain("gone"), chains: chains).identifier, "all")
+        XCTAssertEqual(NetworkManagmentFilter.offered(.popular, chains: chains).identifier, "popular")
+    }
+
+    func testNetworkManagementLeavesOutChainsTheMapperDisabled() {
+        let enabled = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 0)
+        let disabled = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 2).replacingDisabled(true)
+        let factory = RecordingViewModelFactory()
+        let presenter = NetworkManagmentPresenter(
+            wallet: AccountGenerator.generateMetaAccount(),
+            interactor: InertInteractor(),
+            router: InertRouter(),
+            moduleOutput: nil,
+            logger: Logger.shared,
+            viewModelFactory: factory,
+            contextTag: nil,
+            localizationManager: LocalizationManager.shared
+        )
+
+        presenter.didReceiveChains(result: .success([enabled, disabled]))
+
+        XCTAssertEqual(factory.chains.map(\.chainId), [enabled.chainId])
+    }
+
+    private final class RecordingViewModelFactory: NetworkManagmentViewModelFactory {
+        private(set) var chains: [ChainModel] = []
+
+        func createViewModel(
+            wallet _: MetaAccountModel,
+            chains: [ChainModel],
+            selectedFilter _: NetworkManagmentFilter?,
+            initialFilter: NetworkManagmentFilter,
+            searchText _: String?,
+            locale _: Locale
+        ) -> NetworkManagmentViewModel {
+            self.chains = chains
+            return NetworkManagmentViewModel(activeFilter: initialFilter, cells: [])
+        }
+    }
+
+    private final class InertInteractor: NetworkManagmentInteractorInput {
+        func setup(with _: NetworkManagmentInteractorOutput) {}
+        func didTapFavoutite(with _: String) {}
+        func didSelect(_: String) {}
+    }
+
+    private final class InertRouter: NetworkManagmentRouterInput {
+        func dismiss(view _: ControllerBackedProtocol?) {}
+    }
+}

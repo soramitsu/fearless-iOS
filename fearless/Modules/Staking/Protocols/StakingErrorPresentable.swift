@@ -281,37 +281,36 @@ extension StakingErrorPresentable where Self: SheetAlertPresentable & ErrorPrese
     }
 }
 
-/// A staking screen left without any enabled network that offers staking to the wallet says so, then
-/// closes, together with anything opened above it.
+/// A staking screen left without any enabled network that offers staking to the wallet closes, with the
+/// screens it opened, and says why from whatever is on top then.
 protocol MissingStakingNetworkPresentable {
     func presentMissingStakingNetwork(from view: ControllerBackedProtocol?, locale: Locale?)
 }
 
 extension MissingStakingNetworkPresentable {
     func presentMissingStakingNetwork(from view: ControllerBackedProtocol?, locale: Locale?) {
-        guard let controller = view?.controller else {
+        guard
+            let controller = view?.controller,
+            let navigationController = controller.navigationController,
+            let index = navigationController.viewControllers.firstIndex(of: controller),
+            index > 0
+        else {
             return
         }
 
-        let close = { [weak controller] in
-            guard
-                let controller,
-                let navigationController = controller.navigationController,
-                let index = navigationController.viewControllers.firstIndex(of: controller),
-                index > 0
-            else {
-                return
-            }
+        // Closed first, so the screen goes however the message is dismissed. The screens it opened go with it;
+        // another staking screen above it, and what that one opened, stay.
+        let stack = navigationController.viewControllers
+        let end = stack[(index + 1)...].firstIndex { $0 is StakingMainViewProtocol || $0 is StakingPoolMainViewInput }
+            ?? stack.endIndex
+        let isVisible = navigationController.viewIfLoaded?.window != nil
+        navigationController.setViewControllers(
+            Array(stack[..<index] + stack[end...]),
+            animated: isVisible && end == stack.endIndex
+        )
 
-            navigationController.setViewControllers(
-                Array(navigationController.viewControllers.prefix(upTo: index)),
-                animated: navigationController.viewIfLoaded?.window != nil
-            )
-        }
-
-        // A screen out of sight, or one with something presented over it, closes without the sheet.
-        guard controller.viewIfLoaded?.window != nil, controller.presentedViewController == nil else {
-            close()
+        // In a tab out of sight there is nobody to tell; the hub explains when staking is opened again.
+        guard isVisible else {
             return
         }
 
@@ -319,17 +318,31 @@ extension MissingStakingNetworkPresentable {
             title: R.string.localizable.networkIssueNetworkUnavailible(preferredLanguages: locale?.rLanguages),
             message: R.string.localizable.networkIssueUnavailable(preferredLanguages: locale?.rLanguages),
             actions: [],
-            closeAction: R.string.localizable.commonClose(preferredLanguages: locale?.rLanguages),
-            dismissCompletion: close
+            closeAction: R.string.localizable.commonClose(preferredLanguages: locale?.rLanguages)
         )
 
         let sheetController = SheetAletViewController(viewModel: viewModel)
         sheetController.modalPresentationStyle = .custom
-        sheetController.modalTransitioningFactory = ModalSheetBlurPresentationFactory(
-            configuration: .fearlessBlur,
-            shouldDissmissWhenTapOnBlurArea: false
-        )
+        sheetController.modalTransitioningFactory = ModalSheetBlurPresentationFactory(configuration: .fearlessBlur)
 
-        controller.present(sheetController, animated: true)
+        presentWhenSettled(sheetController, over: navigationController)
+    }
+
+    /// Presents over the topmost presented controller (a staking flow, say), after any transition that is
+    /// still running: the pop above, or a picker that is being dismissed.
+    private func presentWhenSettled(_ sheetController: UIViewController, over base: UIViewController) {
+        var top = base
+        while let presented = top.presentedViewController, !presented.isBeingDismissed {
+            top = presented
+        }
+
+        guard let coordinator = top.transitionCoordinator else {
+            top.present(sheetController, animated: true)
+            return
+        }
+
+        coordinator.animate(alongsideTransition: nil) { _ in
+            self.presentWhenSettled(sheetController, over: base)
+        }
     }
 }

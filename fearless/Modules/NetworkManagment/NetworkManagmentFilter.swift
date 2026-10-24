@@ -25,6 +25,17 @@ enum NetworkManagmentFilter: Identifiable {
         }
     }
 
+    /// `filter`, unless it names a network that is gone from `chains` or disabled (one the catalog withdrew,
+    /// say): its assets are not listed, so the wallet would show an empty list under its name. Every network
+    /// is shown then; the stored filter itself is left as it is.
+    static func offered(_ filter: NetworkManagmentFilter, chains: [ChainModel]) -> NetworkManagmentFilter {
+        guard case let .chain(id) = filter else {
+            return filter
+        }
+
+        return chains.contains { $0.chainId == id && !$0.disabled } ? filter : .all
+    }
+
     var identifier: String {
         switch self {
         case let .chain(id):

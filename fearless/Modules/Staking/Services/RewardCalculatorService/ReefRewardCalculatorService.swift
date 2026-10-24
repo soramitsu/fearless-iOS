@@ -205,7 +205,8 @@ extension ReefRewardCalculatorService: RewardCalculatorServiceProtocol {
     }
 
     func throttle() {
-        guard !isActive else {
+        // Only an active service has anything to stop: the guard was inverted, so nothing ever stopped.
+        guard isActive else {
             return
         }
 

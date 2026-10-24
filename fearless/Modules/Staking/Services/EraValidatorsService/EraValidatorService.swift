@@ -159,7 +159,8 @@ extension EraValidatorService: EraValidatorServiceProtocol {
 
     func throttle() {
         syncQueue.async {
-            guard !self.isActive else {
+            // Only an active service has anything to stop: the guard was inverted, so nothing ever stopped.
+            guard self.isActive else {
                 return
             }
 

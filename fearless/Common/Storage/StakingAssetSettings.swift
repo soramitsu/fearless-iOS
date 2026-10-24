@@ -24,13 +24,17 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         let chainAsset: ChainAsset
         /// Nil keeps the stored choice as it is.
         let replacement: ChainAssetId?
+        /// The asset stands in for a stored choice of this module's kind that cannot be used now, one on a
+        /// disabled network. Choosing the asset on screen then replaces that choice.
+        var standsInForStoredChoice = false
     }
 
     /// What one setup came to. Only `committed` is something to act on: it carries the value these
     /// settings now publish.
     enum SetupOutcome {
-        /// Nil when no enabled network offers this module's staking to the wallet.
-        case committed(ChainAsset?)
+        /// Nil when no enabled network offers this module's staking to the wallet. For the flag, see
+        /// `Resolution.standsInForStoredChoice`.
+        case committed(ChainAsset?, standsInForStoredChoice: Bool)
         /// A save or a later setup on this instance came after this setup began, and reports instead.
         case superseded
         case failed(Error)
@@ -79,11 +83,18 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         _ = replaceSetupGeneration()
     }
 
-    /// Whether picking `choice` changes anything. Picking the asset on screen still stores it when it
-    /// stands in for another stored choice, one on a disabled network for example: the user chose it, so
-    /// the old choice must not come back with its network.
-    static func isNewChoice(_ choice: ChainAssetId, displayed: ChainAssetId?, stored: ChainAssetId?) -> Bool {
-        choice != displayed || choice != stored
+    /// Whether picking `choice` changes anything. Another asset than the one shown always does. Picking the
+    /// one shown stores it only where it stands in for a stored choice this screen cannot use now (one on a
+    /// disabled network): the user chose it, so that choice must not come back with its network. Any other
+    /// stored choice, one the staking screen uses while the pool screen shows another network for example,
+    /// stays.
+    static func isNewChoice(
+        _ choice: ChainAssetId,
+        displayed: ChainAssetId?,
+        stored: ChainAssetId?,
+        displayedStandsInForStoredChoice: Bool
+    ) -> Bool {
+        choice != displayed || (displayedStandsInForStoredChoice && choice != stored)
     }
 
     override func setup(
@@ -92,7 +103,7 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
     ) {
         resolveAndCommit(runningCompletionIn: queue) { outcome in
             switch outcome {
-            case let .committed(chainAsset):
+            case let .committed(chainAsset, _):
                 completionClosure?(.success(chainAsset))
             case .superseded:
                 completionClosure?(.failure(SetupError.superseded))
@@ -127,12 +138,12 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         }
     }
 
-    /// The saved asset while its network is enabled, offers the module and has an account of the wallet;
-    /// otherwise the first such network with a staking asset, relay chains before parachains. A disabled
-    /// network is never returned. A fallback is stored only when the saved choice is missing or unusable
-    /// for good: one on a disabled network (withdrawn by the catalog, or without a usable node right now)
-    /// stays stored, so the user's choice returns with its network, and the pool screen never replaces a
-    /// choice the staking screen may still use.
+    /// The saved asset while its network is enabled, offers the module and has an account of the wallet,
+    /// and the asset still stakes; otherwise the first such network with a staking asset, relay chains
+    /// before parachains. A disabled network is never returned. A fallback is stored only when the saved
+    /// choice is missing or unusable for good: one on a disabled network (withdrawn by the catalog, or
+    /// without a usable node right now) stays stored, so the user's choice returns with its network, and
+    /// the pool screen never replaces a choice the staking screen may still use.
     static func resolve(
         saved: ChainAssetId?,
         chains: [ChainModel],
@@ -157,19 +168,22 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
             return nil
         }
 
+        // A stored choice of this module's kind that is only unusable for now: its network is disabled.
+        let savedChain = saved.flatMap { saved in chains.first { $0.chainId == saved.chainId } }
+        let isStoredChoiceUnusableForNow = savedChain.map { $0.disabled && module.offers($0) } ?? false
+
         let keepsStoredChoice: Bool
         switch module {
         case .staking:
-            keepsStoredChoice = saved.map { saved in
-                chains.contains { $0.chainId == saved.chainId && $0.disabled }
-            } ?? false
+            keepsStoredChoice = isStoredChoiceUnusableForNow
         case .nominationPools:
             keepsStoredChoice = saved != nil
         }
 
         return Resolution(
             chainAsset: ChainAsset(chain: chain, asset: asset),
-            replacement: keepsStoredChoice ? nil : ChainAssetId(chainId: chain.chainId, assetId: asset.id)
+            replacement: keepsStoredChoice ? nil : ChainAssetId(chainId: chain.chainId, assetId: asset.id),
+            standsInForStoredChoice: isStoredChoiceUnusableForNow
         )
     }
 
@@ -298,6 +312,12 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
             return true
         }
 
-        return .finished(didPublish ? .committed(resolution?.chainAsset) : .superseded)
+        guard didPublish else {
+            return .finished(.superseded)
+        }
+
+        return .finished(
+            .committed(resolution?.chainAsset, standsInForStoredChoice: resolution?.standsInForStoredChoice ?? false)
+        )
     }
 }

@@ -67,12 +67,12 @@ final class DeprecatedControllerStashAccountCheckService: DeprecatedControllerSt
         let chains = Array(Set(possibleChainAssets.compactMap { $0.chain }))
         var chainsRuntimesDict: [ChainModel: RuntimeCoderFactoryProtocol] = [:]
         for chain in chains {
-            do {
-                let runtime = try await getRuntime(for: chain)
-                chainsRuntimesDict[chain] = runtime
-            } catch {
-                throw RuntimeProviderError.providerUnavailable
+            // A chain without a runtime is skipped: giving up on all of them meant no warning at all.
+            guard let runtime = try? await getRuntime(for: chain) else {
+                continue
             }
+
+            chainsRuntimesDict[chain] = runtime
         }
 
         let deprecatedChainAssets: [ChainAsset] = possibleChainAssets.filter { chainAsset in
@@ -157,7 +157,8 @@ final class DeprecatedControllerStashAccountCheckService: DeprecatedControllerSt
             let chainsOperation = strongSelf.chainRepository.fetchAllOperation(with: RepositoryFetchOptions())
             chainsOperation.completionBlock = {
                 do {
-                    let chains = try chainsOperation.extractNoCancellableResultData()
+                    // A disabled chain gets no runtime provider.
+                    let chains = try chainsOperation.extractNoCancellableResultData().filter { !$0.disabled }
                     let chainAssets = chains.map { $0.chainAssets.filter { $0.stakingType?.isRelaychain == true } }.reduce([], +)
                     continuation.resume(with: .success(chainAssets))
                 } catch {

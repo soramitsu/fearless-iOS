@@ -53,6 +53,12 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     var isActive: Bool = false
     /// Set once no enabled network offers staking to the wallet: the screen is closing.
     var hasNoStakingNetwork = false
+    /// The asset shown stands in for a stored choice the screen cannot use now.
+    var displayedStandsInForStoredChoice = false
+    /// A rebuild of the network shown, asked for by a resolution a later one superseded.
+    var isRebuildPending = false
+    var lastResolutionFailed = false
+    var hasRetriedFailedResolution = false
 
     private var chainSubscriptionId: UUID?
     private var accountSubscriptionId: UUID?
@@ -260,9 +266,12 @@ final class StakingMainInteractor: RuntimeConstantFetching {
 
         constOperation.addDependency(codingFactoryOperation)
 
+        let chainAssetId = selectedChainAsset?.chainAssetId
         constOperation.completionBlock = { [weak self] in
             let maxNominators = try? constOperation.extractNoCancellableResultData()
-            self?.presenter?.didReceiveMaxNominatorsPerValidator(maxNominators)
+            self?.onMainIfSelected(chainAssetId) { interactor in
+                interactor.presenter?.didReceiveMaxNominatorsPerValidator(maxNominators)
+            }
         }
 
         operationManager.enqueue(operations: [constOperation, codingFactoryOperation], in: .transient)
@@ -420,14 +429,15 @@ final class StakingMainInteractor: RuntimeConstantFetching {
             let idsOperation: BaseOperation<[AccountId]> = ClosureOperation { state.delegations.map(\.owner) }
             let idsWrapper = CompoundOperationWrapper(targetOperation: idsOperation)
 
+            let chainAssetId = selectedChainAsset?.chainAssetId
             let collatorInfosOperation = collatorOperationFactory.candidateInfos(for: idsWrapper)
             collatorInfosOperation.targetOperation.completionBlock = { [weak self] in
-
-                DispatchQueue.main.async {
+                // Collator ids of a network the screen has left must not seed the next one's requests.
+                self?.onMainIfSelected(chainAssetId) { interactor in
                     do {
                         let collators = try collatorInfosOperation.targetOperation.extractNoCancellableResultData() ?? []
 
-                        self?.collatorIds = collators.map(\.owner)
+                        interactor.collatorIds = collators.map(\.owner)
 
                         let delegationInfos: [ParachainStakingDelegationInfo] = state.delegations.compactMap { delegation in
                             guard let collator = collators.first(where: { $0.owner == delegation.owner }) else {
@@ -438,9 +448,9 @@ final class StakingMainInteractor: RuntimeConstantFetching {
                                 collator: collator
                             )
                         }
-                        self?.presenter?.didReceive(delegationInfos: delegationInfos)
+                        interactor.presenter?.didReceive(delegationInfos: delegationInfos)
                     } catch {
-                        self?.logger?.error("handleDelegatorState.error: \(error)")
+                        interactor.logger?.error("handleDelegatorState.error: \(error)")
                     }
                 }
             }
@@ -456,7 +466,13 @@ extension StakingMainInteractor {
     /// results for a network the screen has since left are dropped.
     func onMainIfSelected(_ chainAssetId: ChainAssetId?, _ body: @escaping (StakingMainInteractor) -> Void) {
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.selectedChainAsset?.chainAssetId == chainAssetId else {
+            // A stopped screen shows no network, and nil would match a request made with none selected.
+            guard
+                let self,
+                !self.hasNoStakingNetwork,
+                let chainAssetId,
+                self.selectedChainAsset?.chainAssetId == chainAssetId
+            else {
                 return
             }
 

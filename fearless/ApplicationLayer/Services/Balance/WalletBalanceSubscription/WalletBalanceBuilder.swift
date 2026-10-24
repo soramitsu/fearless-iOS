@@ -83,7 +83,10 @@ final class WalletBalanceBuilder: WalletBalanceBuilderProtocol, ChainAssetListBu
             return nil
         }
 
-        let filter = NetworkManagmentFilter(identifier: wallet.networkManagmentFilter)
+        let filter = NetworkManagmentFilter.offered(
+            NetworkManagmentFilter(identifier: wallet.networkManagmentFilter),
+            chains: chainAssets.map(\.chain)
+        )
         if case .all = filter {
             return balances
         }

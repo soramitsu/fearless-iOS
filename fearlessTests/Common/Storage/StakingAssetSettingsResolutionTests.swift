@@ -29,6 +29,7 @@ final class StakingAssetSettingsResolutionTests: XCTestCase {
 
         XCTAssertEqual(resolution.chainAsset.chain.chainId, Self.enabledGenesis)
         XCTAssertNil(resolution.replacement, "The saved choice must survive its network being disabled")
+        XCTAssertTrue(resolution.standsInForStoredChoice)
     }
 
     func testSavedAssetOnAnEnabledNetworkIsKept() throws {
@@ -131,6 +132,20 @@ final class StakingAssetSettingsResolutionTests: XCTestCase {
         )
         XCTAssertEqual(fromStakingChoice.chainAsset.chain.chainId, Self.enabledGenesis)
         XCTAssertNil(fromStakingChoice.replacement, "The staking screen's choice stays stored")
+        XCTAssertFalse(fromStakingChoice.standsInForStoredChoice, "Picking the shown network must not replace it")
+
+        let withdrawnPools = try makeChain(
+            id: Self.disabledGenesis, name: "Withdrawn pools", disabled: true, options: ["poolStaking"]
+        )
+        let fromWithdrawnPools = try XCTUnwrap(
+            StakingAssetSettings.resolve(
+                saved: try savedId(of: withdrawnPools),
+                chains: [withdrawnPools, pools],
+                module: .nominationPools,
+                hasAccount: { _ in true }
+            )
+        )
+        XCTAssertTrue(fromWithdrawnPools.standsInForStoredChoice)
 
         let fromNothing = try XCTUnwrap(
             StakingAssetSettings.resolve(
@@ -152,14 +167,22 @@ final class StakingAssetSettingsResolutionTests: XCTestCase {
         )
     }
 
-    func testPickingTheAssetOnScreenIsANewChoiceOnlyWhileAnotherIsStored() throws {
+    func testPickingTheAssetOnScreenIsANewChoiceOnlyWhereItStandsInForTheStoredOne() throws {
         let shown = try savedId(of: makeChain(id: Self.enabledGenesis, name: "Shown", disabled: false))
         let withdrawn = try savedId(of: makeChain(id: Self.disabledGenesis, name: "Withdrawn", disabled: true))
+        let otherKind = try savedId(of: makeChain(id: Self.otherGenesis, name: "Staking only", disabled: false))
 
-        XCTAssertTrue(StakingAssetSettings.isNewChoice(shown, displayed: shown, stored: withdrawn))
-        XCTAssertTrue(StakingAssetSettings.isNewChoice(shown, displayed: shown, stored: nil))
-        XCTAssertTrue(StakingAssetSettings.isNewChoice(withdrawn, displayed: shown, stored: shown))
-        XCTAssertFalse(StakingAssetSettings.isNewChoice(shown, displayed: shown, stored: shown))
+        let isNew = { (choice: ChainAssetId, stored: ChainAssetId, standsIn: Bool) in
+            StakingAssetSettings.isNewChoice(
+                choice, displayed: shown, stored: stored, displayedStandsInForStoredChoice: standsIn
+            )
+        }
+
+        XCTAssertTrue(isNew(shown, withdrawn, true))
+        // The pool screen shows a pool network while the staking screen's choice stays: tapping it changes nothing.
+        XCTAssertFalse(isNew(shown, otherKind, false))
+        XCTAssertTrue(isNew(withdrawn, shown, false))
+        XCTAssertFalse(isNew(shown, shown, true))
     }
 
     // MARK: - Setup against storage
@@ -276,6 +299,112 @@ final class StakingAssetSettingsResolutionTests: XCTestCase {
         XCTAssertEqual(fixture.preferences.stakingAsset, stakingChoice)
     }
 
+    func testSetupFallsBackToAParachainWhenNoRelayChainIsUsable() throws {
+        let relay = try makeChain(id: Self.enabledGenesis, name: "Relay", disabled: true, addressPrefix: 0)
+        let parachain = try makeChain(
+            id: Self.parachainGenesis,
+            name: "Parachain",
+            disabled: false,
+            addressPrefix: 1284,
+            parentId: Self.enabledGenesis,
+            staking: "parachain"
+        )
+        let fixture = try Fixture(chains: [relay, parachain])
+        let settings = fixture.makeSettings()
+
+        // Fetched from storage too: a predicate for the saved chain or relay chains never sees it.
+        XCTAssertEqual(try fixture.setUp(settings), .committed(Self.parachainGenesis))
+        XCTAssertEqual(fixture.preferences.stakingAsset, try savedId(of: parachain))
+    }
+
+    func testAChoiceOnANetworkWithoutAUsableNodeStaysAndReturnsWhenANodeIsFixed() throws {
+        // A substrate chain whose only node is not a WebSocket endpoint has no runtime: the mapper disables it.
+        let nodeless = try makeChain(
+            id: Self.disabledGenesis,
+            name: "No usable node",
+            disabled: false,
+            nodeURL: "https://public.invalid/http-only"
+        )
+        let enabled = try makeChain(id: Self.enabledGenesis, name: "Healthy", disabled: false)
+        let fixture = try Fixture(chains: [nodeless, enabled])
+        let savedId = try savedId(of: nodeless)
+        fixture.preferences.stakingAsset = savedId
+        let settings = fixture.makeSettings()
+
+        XCTAssertEqual(try fixture.setUp(settings), .committed(Self.enabledGenesis))
+        XCTAssertEqual(fixture.preferences.stakingAsset, savedId)
+
+        let repaired = try makeChain(
+            id: Self.disabledGenesis,
+            name: "No usable node",
+            disabled: false,
+            nodeURL: "wss://public.invalid/repaired"
+        )
+        try fixture.store([repaired])
+
+        XCTAssertEqual(try fixture.setUp(settings), .committed(Self.disabledGenesis))
+        XCTAssertEqual(settings.value?.chain.chainId, Self.disabledGenesis)
+    }
+
+    func testALaterSetupSupersedesAnEarlierOne() throws {
+        let enabled = try makeChain(id: Self.enabledGenesis, name: "Healthy", disabled: false)
+        let fixture = try Fixture(chains: [enabled])
+        let settings = fixture.makeSettings()
+
+        fixture.queue.isSuspended = true
+        let earlier = fixture.startSetUp(settings)
+        let later = fixture.startSetUp(settings)
+        fixture.queue.isSuspended = false
+
+        XCTAssertEqual(try earlier.wait(), .superseded)
+        XCTAssertEqual(try later.wait(), .committed(Self.enabledGenesis))
+        XCTAssertEqual(settings.value?.chain.chainId, Self.enabledGenesis)
+    }
+
+    func testAFailedReadIsReportedAndPublishesNothing() throws {
+        let enabled = try makeChain(id: Self.enabledGenesis, name: "Healthy", disabled: false)
+        let fixture = try Fixture(chains: [enabled])
+        let settings = fixture.makeSettings()
+
+        fixture.queue.isSuspended = true
+        let pending = fixture.startSetUp(settings)
+        XCTAssertTrue(fixture.waitUntil { fixture.queue.operationCount == 2 }, "The read was never queued")
+        fixture.queue.cancelAllOperations()
+        fixture.queue.isSuspended = false
+
+        guard case .failed = try pending.wait() else {
+            return XCTFail("A cancelled read must fail the setup")
+        }
+        XCTAssertNil(settings.value)
+        XCTAssertNil(fixture.preferences.stakingAsset)
+    }
+
+    /// The observer saves from main too, which takes the setup-generation lock: a write held under that lock
+    /// would block it as well.
+    func testSavingFromTheMainQueueObserverNeverWaitsEither() throws {
+        let enabled = try makeChain(id: Self.enabledGenesis, name: "Healthy", disabled: false, addressPrefix: 0)
+        let other = try makeChain(id: Self.otherGenesis, name: "Other", disabled: false, addressPrefix: 2)
+        let otherAsset = ChainAsset(chain: other, asset: try XCTUnwrap(other.assets.first))
+        let fixture = try Fixture(chains: [enabled, other])
+        fixture.preferences.stakingAsset = ChainAssetId(chainId: Self.disabledGenesis, assetId: "gone")
+        let settings = fixture.makeSettings()
+        var hasSaved = false
+        fixture.preferences.mainQueueObserver = {
+            _ = settings.value
+            guard !hasSaved else { return }
+            hasSaved = true
+            settings.save(value: otherAsset)
+        }
+
+        // The observer's save lands while the setup commits its replacement, so the setup is superseded.
+        XCTAssertEqual(try fixture.setUp(settings), .superseded)
+        try fixture.save(otherAsset, in: settings)
+
+        XCTAssertEqual(fixture.preferences.writesThatWaitedForMain, 0, "A write waited for main under a lock")
+        XCTAssertEqual(fixture.preferences.stakingAsset, try savedId(of: other))
+        XCTAssertEqual(settings.value?.chain.chainId, Self.otherGenesis)
+    }
+
     /// A defaults write posts UserDefaults.didChangeNotification synchronously, and an observer on the main
     /// queue makes the writer wait for main. Main must never be waiting for these settings at that moment.
     func testStoringNeverWaitsForMainWhileHoldingTheSettings() throws {
@@ -306,7 +435,7 @@ private enum Outcome: Equatable {
 
     init(_ outcome: StakingAssetSettings.SetupOutcome) {
         switch outcome {
-        case let .committed(chainAsset):
+        case let .committed(chainAsset, _):
             self = .committed(chainAsset?.chain.chainId)
         case .superseded:
             self = .superseded
@@ -368,6 +497,16 @@ private final class Fixture {
 
     func setUp(_ settings: StakingAssetSettings) throws -> Outcome {
         try startSetUp(settings).wait()
+    }
+
+    /// Spins the main run loop until `condition` holds, for at most 10 s.
+    func waitUntil(_ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(10)
+        while !condition() {
+            guard Date() < deadline else { return false }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        return true
     }
 
     func save(_ chainAsset: ChainAsset, in settings: StakingAssetSettings) throws {
@@ -447,8 +586,10 @@ private func makeChain(
     addressPrefix: Int = 42,
     parentId: String? = nil,
     options: [String] = [],
-    staking: String? = "relaychain"
+    staking: String? = "relaychain",
+    nodeURL: String? = nil
 ) throws -> ChainModel {
+    let node = nodeURL ?? "wss://public.invalid/\(id.prefix(8))"
     let parent = parentId.map { "\"parentId\": \"\($0)\"," } ?? ""
     let optionList = options.map { "\"\($0)\"" }.joined(separator: ", ")
     let stakingType = staking.map { ",\n      \"staking\": \"\($0)\"" } ?? ""
@@ -473,7 +614,7 @@ private func makeChain(
           "type": "normal"\(stakingType)
         }
       ],
-      "nodes": [ { "url": "wss://public.invalid/\(id.prefix(8))", "name": "Public test node" } ],
+      "nodes": [ { "url": "\(node)", "name": "Public test node" } ],
       "icon": "https://public.invalid/chain.svg",
       "addressPrefix": \(addressPrefix)
     }
