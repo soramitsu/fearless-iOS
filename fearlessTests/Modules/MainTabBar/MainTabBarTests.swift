@@ -1524,7 +1524,7 @@ final class MainTabBarTests: XCTestCase {
             bridgeParachainId: nil,
             assets: [runtimeAsset]
         )
-        let destination = makeChain(id: destinationId, name: "SORA")
+        let destination = makeReviewedDestination(for: definition)
         let exactOrigin = makeChain(
             id: definition.originChainId,
             name: "Liberland",
@@ -2008,7 +2008,7 @@ final class MainTabBarTests: XCTestCase {
             id: definition.xcmAssetId,
             symbol: definition.originSymbol
         )
-        let destination = makeChain(id: destinationId, name: "SORA")
+        let destination = makeReviewedDestination(for: definition)
         let nativeLld = makeAsset(
             id: definition.originAssetId,
             symbol: definition.originSymbol,
@@ -2109,7 +2109,7 @@ final class MainTabBarTests: XCTestCase {
             ),
             asset: originAsset
         )
-        let destination = makeChain(id: destinationId, name: "SORA")
+        let destination = makeReviewedDestination(for: definition)
         let context = ReviewedCrossChainRouteContext(
             definition: definition,
             providerId: "sora-liberland-xcm"
@@ -3697,6 +3697,28 @@ final class MainTabBarTests: XCTestCase {
         )
         if let asset {
             chain.assets.insert(asset)
+        }
+        return chain
+    }
+
+    /// A destination chain whose catalog holds the asset the reviewed definition delivers.
+    private func makeReviewedDestination(
+        for definition: ReviewedXcmRouteDefinition,
+        name: String = "SORA"
+    ) -> ChainModel {
+        let chain = makeChain(id: definition.execution.destinationChainId, name: name)
+        if let destinationAsset = definition.execution.destinationAsset {
+            chain.assets.insert(
+                AssetModel(
+                    id: destinationAsset.catalogAssetId,
+                    name: definition.originSymbol,
+                    symbol: definition.originSymbol,
+                    precision: destinationAsset.precision,
+                    currencyId: destinationAsset.currencyId,
+                    isUtility: destinationAsset.existentialDeposit == .balancesConstant,
+                    isNative: false
+                )
+            )
         }
         return chain
     }

@@ -184,6 +184,42 @@ enum ReviewedCrossChainRuntimeAssetDescriptor: Equatable {
     }
 }
 
+/// Pallet and call index of a reviewed runtime call, read from the live runtime metadata. The negotiator refuses a
+/// runtime whose metadata, or whose encoder output, disagrees with them.
+struct ReviewedCrossChainCallIndex: Equatable {
+    let palletIndex: UInt8
+    let callIndex: UInt8
+}
+
+/// How the destination chain decides the minimum balance of the asset the recipient receives.
+enum ReviewedCrossChainDestinationExistentialDeposit: String, Equatable {
+    /// The destination runtime's `Balances.ExistentialDeposit` constant, for its native asset.
+    case balancesConstant
+    /// The destination asset pallet keeps no minimum balance for this asset (SORA's `Tokens` pallet).
+    case none
+}
+
+/// The asset the recipient receives, pinned by catalog row, runtime identity and precision on the destination chain.
+/// Neither a symbol nor the origin asset ID is used to find it.
+struct ReviewedCrossChainDestinationAsset: Equatable {
+    let catalogAssetId: AssetModel.Id
+    let currencyId: String
+    let precision: UInt16
+    let existentialDeposit: ReviewedCrossChainDestinationExistentialDeposit
+
+    var fingerprint: String {
+        [catalogAssetId, currencyId.lowercased(), String(precision), existentialDeposit.rawValue]
+            .joined(separator: "/")
+    }
+
+    func validates(_ asset: AssetModel) -> Bool {
+        asset.id == catalogAssetId &&
+            asset.precision == precision &&
+            asset.currencyId?.caseInsensitiveCompare(currencyId) == .orderedSame &&
+            (existentialDeposit != .balancesConstant || asset.isUtility)
+    }
+}
+
 struct ReviewedCrossChainExecutionDescriptor: Equatable {
     let runtimeCall: ReviewedCrossChainRuntimeCall
     let asset: ReviewedCrossChainRuntimeAssetDescriptor
@@ -193,6 +229,11 @@ struct ReviewedCrossChainExecutionDescriptor: Equatable {
     /// Base units of the origin representation. A missing value means that the
     /// reviewed registry currently declares no minimum for this exact asset.
     let minimumAmount: String?
+    /// Required before a route can execute; a retired route may leave it unset, and the negotiator then refuses it.
+    var callIndex: ReviewedCrossChainCallIndex?
+    /// Required before a route can execute; without it the form and the submission validator cannot find what the
+    /// recipient receives.
+    var destinationAsset: ReviewedCrossChainDestinationAsset?
 
     var fingerprint: String {
         [
@@ -201,7 +242,9 @@ struct ReviewedCrossChainExecutionDescriptor: Equatable {
             destinationChainId.lowercased(),
             network.rawValue,
             recipient.fingerprint,
-            minimumAmount ?? "none"
+            minimumAmount ?? "none",
+            callIndex.map { "call-\($0.palletIndex).\($0.callIndex)" } ?? "call-unpinned",
+            destinationAsset?.fingerprint ?? "destination-unpinned"
         ].joined(separator: "|")
     }
 
@@ -211,7 +254,9 @@ struct ReviewedCrossChainExecutionDescriptor: Equatable {
         }
         guard let destination else { return true }
         guard destination.chainId == destinationChainId,
-              destination.chainBaseType == .substrate else { return false }
+              destination.chainBaseType == .substrate,
+              let destinationAsset,
+              destination.assets.filter(destinationAsset.validates).count == 1 else { return false }
 
         switch recipient {
         case .relay:
@@ -402,7 +447,12 @@ enum ReviewedXcmRouteRegistry {
         )
     ]
 
-    /// The only executable routes: Liberland to SORA.
+    /// `SoraBridgeApp` is pallet 81 on Liberland and `burn` is its call 3 (runtime spec 34, read on 2026-10-24).
+    static let liberlandSoraBridgeAppBurnIndex = ReviewedCrossChainCallIndex(palletIndex: 81, callIndex: 3)
+
+    /// The only executable routes: Liberland to SORA. Liberland's `SoraBridgeApp` declares no minimum, and its assets
+    /// pallet keeps a minimum balance of one base unit for LLM and XOR, so only LLD carries a reviewed minimum. On SORA,
+    /// `Balances.ExistentialDeposit` is 0 and the `Tokens` pallet keeps no minimum balance.
     static let routes: [ReviewedXcmRouteDefinition] = [
         ReviewedXcmRouteDefinition(
             originChainId: liberlandChainId,
@@ -411,7 +461,7 @@ enum ReviewedXcmRouteRegistry {
             originSymbol: "LLM",
             originPrecision: 12,
             destinationChainIds: [soraChainId],
-            minimumDisplay: "Runtime minimum",
+            minimumDisplay: "No minimum",
             feeDisplay: "Quoted before confirmation",
             estimatedTimeDisplay: "About 2–10 minutes",
             warnings: ["SORA uses 18 decimal places for its representation of LLM."],
@@ -421,7 +471,14 @@ enum ReviewedXcmRouteRegistry {
                 destinationChainId: soraChainId,
                 network: .soraMainnet,
                 recipient: .sora,
-                minimumAmount: nil
+                minimumAmount: nil,
+                callIndex: liberlandSoraBridgeAppBurnIndex,
+                destinationAsset: ReviewedCrossChainDestinationAsset(
+                    catalogAssetId: "0ef3afdc-cdd3-47cc-bd52-817c54ae65b5",
+                    currencyId: "0x00073edd278e1bd6a7f9d0b27d4f3e93b73c8f0832b58a4df13c69611a99f156",
+                    precision: 18,
+                    existentialDeposit: .none
+                )
             )
         ),
         ReviewedXcmRouteDefinition(
@@ -431,7 +488,7 @@ enum ReviewedXcmRouteRegistry {
             originSymbol: "XOR",
             originPrecision: 18,
             destinationChainIds: [soraChainId],
-            minimumDisplay: "Runtime minimum",
+            minimumDisplay: "No minimum",
             feeDisplay: "Quoted before confirmation",
             estimatedTimeDisplay: "About 2–10 minutes",
             warnings: ["Liberland and SORA both use 18 decimal places for XOR."],
@@ -441,7 +498,14 @@ enum ReviewedXcmRouteRegistry {
                 destinationChainId: soraChainId,
                 network: .soraMainnet,
                 recipient: .sora,
-                minimumAmount: nil
+                minimumAmount: nil,
+                callIndex: liberlandSoraBridgeAppBurnIndex,
+                destinationAsset: ReviewedCrossChainDestinationAsset(
+                    catalogAssetId: "b774c386-5cce-454a-a845-1ec0381538ec",
+                    currencyId: "0x0200000000000000000000000000000000000000000000000000000000000000",
+                    precision: 18,
+                    existentialDeposit: .balancesConstant
+                )
             )
         ),
         ReviewedXcmRouteDefinition(
@@ -464,7 +528,14 @@ enum ReviewedXcmRouteRegistry {
                 destinationChainId: soraChainId,
                 network: .soraMainnet,
                 recipient: .sora,
-                minimumAmount: "1100000000000"
+                minimumAmount: "1100000000000",
+                callIndex: liberlandSoraBridgeAppBurnIndex,
+                destinationAsset: ReviewedCrossChainDestinationAsset(
+                    catalogAssetId: "1c3b4fcb-5a5f-4319-9dce-d178006eb9bf",
+                    currencyId: "0x00513be65493a7fc3e2128d4230061a530acf40478a4affa20bbba27a310673e",
+                    precision: 18,
+                    existentialDeposit: .none
+                )
             )
         )
     ]
@@ -483,6 +554,19 @@ enum ReviewedXcmRouteRegistry {
                 providerId: providerId(for: definition)
             ) == context
         }
+        return matches.count == 1 ? matches[0] : nil
+    }
+
+    /// The one catalog row on the destination chain that the reviewed definition names as what the recipient receives.
+    static func destinationChainAsset(
+        for definition: ReviewedXcmRouteDefinition,
+        in destination: ChainModel
+    ) -> ChainAsset? {
+        guard destination.chainId == definition.execution.destinationChainId,
+              let destinationAsset = definition.execution.destinationAsset else {
+            return nil
+        }
+        let matches = destination.chainAssets.filter { destinationAsset.validates($0.asset) }
         return matches.count == 1 ? matches[0] : nil
     }
 
