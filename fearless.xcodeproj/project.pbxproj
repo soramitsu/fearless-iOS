@@ -1297,6 +1297,7 @@
 		84F13F0E26F1D9B1006725FF /* CrowdloadSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84F13F0D26F1D9B1006725FF /* CrowdloadSettingsTests.swift */; };
 		84F13F1026F1DC43006725FF /* ChainModelGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84F13F0F26F1DC43006725FF /* ChainModelGenerator.swift */; };
 		84F13F1426F20AA2006725FF /* StakingSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84F13F1326F20AA2006725FF /* StakingSettingsTests.swift */; };
+		630BE6A6C39293CC3F631116 /* StakingAssetSettingsResolutionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 841995C048FE2141BB4A8EFB /* StakingAssetSettingsResolutionTests.swift */; };
 		84F13F1826F226F2006725FF /* EthereumAddressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84F13F1726F226F2006725FF /* EthereumAddressTests.swift */; };
 		84F13F1A26F23697006725FF /* Data+Keccak.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84F13F1926F23697006725FF /* Data+Keccak.swift */; };
 		84F13F1C26F2B8C2006725FF /* JSONRPCError+Presentable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84F13F1B26F2B8C1006725FF /* JSONRPCError+Presentable.swift */; };
@@ -4707,6 +4708,7 @@
 		84F13F0D26F1D9B1006725FF /* CrowdloadSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrowdloadSettingsTests.swift; sourceTree = "<group>"; };
 		84F13F0F26F1DC43006725FF /* ChainModelGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChainModelGenerator.swift; sourceTree = "<group>"; };
 		84F13F1326F20AA2006725FF /* StakingSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakingSettingsTests.swift; sourceTree = "<group>"; };
+		841995C048FE2141BB4A8EFB /* StakingAssetSettingsResolutionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakingAssetSettingsResolutionTests.swift; sourceTree = "<group>"; };
 		84F13F1726F226F2006725FF /* EthereumAddressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EthereumAddressTests.swift; sourceTree = "<group>"; };
 		84F13F1926F23697006725FF /* Data+Keccak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Data+Keccak.swift"; sourceTree = "<group>"; };
 		84F13F1B26F2B8C1006725FF /* JSONRPCError+Presentable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "JSONRPCError+Presentable.swift"; sourceTree = "<group>"; };
@@ -8878,6 +8880,7 @@
 				F0A1B2C3D4E5F60718293A4B /* AssetRepositoryFactoryTests.swift */,
 				84F13F0D26F1D9B1006725FF /* CrowdloadSettingsTests.swift */,
 				84F13F1326F20AA2006725FF /* StakingSettingsTests.swift */,
+				841995C048FE2141BB4A8EFB /* StakingAssetSettingsResolutionTests.swift */,
 				0A90ED622F74447700F741B6 /* StorageRequestTests.swift */,
 				3675C75F2FBA7D24EBD5750A /* ChainModelMapperTests.swift */,
 				15F0F954ADDD5A4E480392B0 /* TransformableArchiveSafetyTests.swift */,
@@ -20271,6 +20274,7 @@
 				84BEE63026CBFDBC00757009 /* ChainRegistryTests.swift in Sources */,
 				A5090600E0E0000000000002 /* EthereumNodeFetchingTests.swift in Sources */,
 				84F13F1426F20AA2006725FF /* StakingSettingsTests.swift in Sources */,
+				630BE6A6C39293CC3F631116 /* StakingAssetSettingsResolutionTests.swift in Sources */,
 				84EAC2F82642EA52003CC2ED /* StakingRebondConfirmationTests.swift in Sources */,
 				84300B2F26C1112300D64514 /* ConnectionPoolTests.swift in Sources */,
 				F1A2B3C4D5E6F708192A3B4C /* NetworkWorkerCompatibilityTests.swift in Sources */,

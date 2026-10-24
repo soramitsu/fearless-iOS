@@ -42,26 +42,25 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         let mappingOperation = ClosureOperation<ChainAsset?> { [weak self] in
             let chains = try fetchOperation.extractNoCancellableResultData()
 
-            if
-                let selectedChain = chains.first(where: { $0.chainId == maybeChainAssetId?.chainId }),
-                let selectedAsset = selectedChain.assets.first(where: { $0.id == maybeChainAssetId?.assetId }),
-                self?.wallet.fetch(for: selectedChain.accountRequest()) != nil {
-                return ChainAsset(chain: selectedChain, asset: selectedAsset)
+            guard
+                let self,
+                let resolution = Self.resolve(
+                    saved: maybeChainAssetId,
+                    chains: chains,
+                    hasAccount: { self.wallet.fetch(for: $0.accountRequest()) != nil }
+                )
+            else {
+                return nil
             }
 
-            let maybeChain = chains.first { chain in
-                chain.assets.contains(where: { $0.staking != nil }) &&
-                    self?.wallet.fetch(for: chain.accountRequest()) != nil
+            if !resolution.isSaved {
+                self.settings.stakingAsset = ChainAssetId(
+                    chainId: resolution.chainAsset.chain.chainId,
+                    assetId: resolution.chainAsset.asset.id
+                )
             }
 
-            let maybeAsset = maybeChain?.assets.first { $0.staking != nil }
-
-            if let chain = maybeChain, let asset = maybeAsset {
-                self?.settings.stakingAsset = ChainAssetId(chainId: chain.chainId, assetId: asset.id)
-                return ChainAsset(chain: chain, asset: asset)
-            }
-
-            return nil
+            return resolution.chainAsset
         }
 
         mappingOperation.addDependency(fetchOperation)
@@ -76,6 +75,38 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         }
 
         operationQueue.addOperations([fetchOperation, mappingOperation], waitUntilFinished: false)
+    }
+
+    /// The saved asset while its network is enabled and the wallet has an account there; otherwise the
+    /// first enabled network with a staking asset and an account. A disabled network (one the chain
+    /// catalog withdrew, such as a network with no live nodes) is never returned.
+    static func resolve(
+        saved: ChainAssetId?,
+        chains: [ChainModel],
+        hasAccount: (ChainModel) -> Bool
+    ) -> (chainAsset: ChainAsset, isSaved: Bool)? {
+        let enabledChains = chains.filter { !$0.disabled }
+
+        if
+            let saved,
+            let selectedChain = enabledChains.first(where: { $0.chainId == saved.chainId }),
+            let selectedAsset = selectedChain.assets.first(where: { $0.id == saved.assetId }),
+            hasAccount(selectedChain) {
+            return (ChainAsset(chain: selectedChain, asset: selectedAsset), true)
+        }
+
+        let maybeChain = enabledChains.first { chain in
+            chain.assets.contains(where: { $0.staking != nil }) && hasAccount(chain)
+        }
+
+        guard
+            let chain = maybeChain,
+            let asset = chain.assets.first(where: { $0.staking != nil })
+        else {
+            return nil
+        }
+
+        return (ChainAsset(chain: chain, asset: asset), false)
     }
 
     override func performSave(
