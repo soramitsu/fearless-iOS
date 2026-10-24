@@ -19,6 +19,11 @@ final class ReefRewardCalculatorService {
     private var isActive: Bool = false
     /// Set by `throttle()` until the next `setup()`: nothing will answer a request then.
     private var hasStopped = false
+    /// Advanced when the service starts or stops: what a load begun before reports afterwards changes nothing.
+    private var loadGeneration = 0
+    /// Why the era tables could not be read, until `setup()` reads them again: a request made meanwhile is
+    /// answered with it instead of waiting for tables nothing is reading.
+    private var loadFailure: Error?
     private var pendingRequests: [PendingRequest] = []
     private var totalStakeByEra: [EraIndex: BigUInt]?
     private var rewardPointsByEra: [EraIndex: EraRewardPoints]?
@@ -68,6 +73,24 @@ final class ReefRewardCalculatorService {
         requests.forEach { fail($0, with: error) }
     }
 
+    /// Runs on `syncQueue`. The load of `generation` ended without the era tables: the requests waiting for them,
+    /// and those made before another attempt begins, are answered with `error`.
+    private func didFailLoad(_ error: Error, generation: Int) {
+        logger?.error(error.localizedDescription)
+
+        guard generation == loadGeneration, totalStakeByEra == nil else {
+            return
+        }
+
+        loadFailure = error
+        failPendingRequests(with: error)
+    }
+
+    /// The requests still waiting, read on `syncQueue` in order with everything else; never read it there.
+    var waitingRequestCount: Int {
+        syncQueue.sync { pendingRequests.count }
+    }
+
     /// Runs on `syncQueue`, as everything that reads or changes the pending requests.
     private func fetchInfoFactory(
         runCompletionIn queue: DispatchQueue?,
@@ -87,6 +110,8 @@ final class ReefRewardCalculatorService {
             )
         } else if hasStopped {
             fail(request, with: StakingServiceError.stopped)
+        } else if let loadFailure {
+            fail(request, with: loadFailure)
         } else {
             pendingRequests.append(request)
         }
@@ -161,7 +186,7 @@ final class ReefRewardCalculatorService {
         }
     }
 
-    private func fetchTotalValidatorRewards() {
+    private func fetchTotalValidatorRewards(generation: Int) {
         let totalStakeRequest = StakingErasTotalStakeRequest()
         let rewardPointsRequest = StakingErasRewardPointsRequest()
         let validatorRewardRequest = StakingErasValidatorRewardRequest()
@@ -212,7 +237,12 @@ final class ReefRewardCalculatorService {
                 }
 
                 syncQueue.async {
+                    guard generation == self.loadGeneration else {
+                        return
+                    }
+
                     // Stored, so that a later request is answered at once instead of waiting for good.
+                    self.loadFailure = nil
                     self.totalStakeByEra = totalStakeByEra.or([:])
                     self.rewardPointsByEra = rewardPointsByEra.or([:])
                     self.validatorRewardsByEra = validatorRewardsByEra.or([:])
@@ -224,9 +254,8 @@ final class ReefRewardCalculatorService {
                     )
                 }
             } catch {
-                logger?.error(error.localizedDescription)
                 syncQueue.async {
-                    self.failPendingRequests(with: error)
+                    self.didFailLoad(error, generation: generation)
                 }
             }
         }
@@ -236,15 +265,18 @@ final class ReefRewardCalculatorService {
 extension ReefRewardCalculatorService: RewardCalculatorServiceProtocol {
     func setup() {
         eraValidatorsService.setup()
-        fetchTotalValidatorRewards()
 
         syncQueue.async {
-            guard !self.isActive else {
-                return
+            if !self.isActive {
+                self.isActive = true
+                self.hasStopped = false
+                self.loadGeneration += 1
             }
 
-            self.isActive = true
-            self.hasStopped = false
+            // Every setup reads the tables again, as before: requests wait for that, not for a failure kept from
+            // an earlier read.
+            self.loadFailure = nil
+            self.fetchTotalValidatorRewards(generation: self.loadGeneration)
         }
     }
 
@@ -257,6 +289,8 @@ extension ReefRewardCalculatorService: RewardCalculatorServiceProtocol {
 
             self.isActive = false
             self.hasStopped = true
+            self.loadGeneration += 1
+            self.loadFailure = nil
             // Stopped, it no longer answers them.
             self.failPendingRequests(with: StakingServiceError.stopped)
         }

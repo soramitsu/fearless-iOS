@@ -750,6 +750,11 @@ extension StakingMainPresenter: StakingMainInteractorOutputProtocol {
         let locale = view?.localizationManager?.selectedLocale ?? Locale.current
         wireframe.presentMissingStakingNetwork(from: view, locale: locale)
     }
+
+    func didLeaveUnusableStakingNetwork() {
+        let locale = view?.localizationManager?.selectedLocale ?? Locale.current
+        wireframe.presentLeftStakingNetwork(from: view, locale: locale)
+    }
 }
 
 // MARK: - ModalPickerViewControllerDelegate

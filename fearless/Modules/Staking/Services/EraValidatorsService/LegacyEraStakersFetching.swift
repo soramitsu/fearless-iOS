@@ -14,7 +14,7 @@ extension EraValidatorService {
         activeEra: UInt32,
         exposures: [IdentifiableExposure],
         prefs: [StorageResponse<ValidatorPrefs>],
-        completion: @escaping ((EraStakersInfo) -> Void)
+        completion: @escaping ((Result<EraStakersInfo, Error>) -> Void)
     ) {
         let keyedPrefs = prefs.reduce(into: [Data: ValidatorPrefs]()) { result, item in
             let accountId = item.key.getAccountIdFromKey(accountIdLenght: chain.accountIdLenght)
@@ -44,7 +44,7 @@ extension EraValidatorService {
             validators: validators
         )
 
-        completion(snapshot)
+        completion(.success(snapshot))
     }
 
     private func createPrefsWrapper(
@@ -158,7 +158,7 @@ extension EraValidatorService {
         activeEra: UInt32,
         exposureResponse: [StorageResponse<ValidatorExposure>],
         prefsResponse: [StorageResponse<ValidatorPrefs>],
-        completion: @escaping ((EraStakersInfo) -> Void)
+        completion: @escaping ((Result<EraStakersInfo, Error>) -> Void)
     ) {
         let exposures: [IdentifiableExposure] = exposureResponse.compactMap { item in
             guard let value = item.value else {
@@ -181,7 +181,7 @@ extension EraValidatorService {
         activeEra: UInt32,
         prefixKey: Data,
         codingFactory: RuntimeCoderFactoryProtocol,
-        completion: @escaping ((EraStakersInfo) -> Void)
+        completion: @escaping ((Result<EraStakersInfo, Error>) -> Void)
     ) {
         let accountIdLenght = chain.accountIdLenght
 
@@ -238,6 +238,7 @@ extension EraValidatorService {
                     )
                 } catch {
                     self?.logger?.error("Did receive error: \(error)")
+                    completion(.failure(error))
                 }
             }
         }
@@ -272,7 +273,7 @@ extension EraValidatorService {
         validators: [ChainStorageItem],
         activeEra: UInt32,
         codingFactory: RuntimeCoderFactoryProtocol,
-        completion: @escaping ((EraStakersInfo) -> Void)
+        completion: @escaping ((Result<EraStakersInfo, Error>) -> Void)
     ) {
         let accountIdLenght = chain.accountIdLenght
 
@@ -302,6 +303,7 @@ extension EraValidatorService {
                     )
                 } catch {
                     self?.logger?.error("Did receive error: \(error)")
+                    completion(.failure(error))
                 }
             }
         }
@@ -311,9 +313,12 @@ extension EraValidatorService {
         operationManager.enqueue(operations: operations, in: .transient)
     }
 
-    private func preparePrefixKeyAndUpdateIfNeeded(activeEra: UInt32, completion: @escaping ((EraStakersInfo) -> Void)) {
+    private func preparePrefixKeyAndUpdateIfNeeded(
+        activeEra: UInt32,
+        completion: @escaping ((Result<EraStakersInfo, Error>) -> Void)
+    ) {
         guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainId) else {
-            logger?.error(ConvenienceError(error: ChainRegistryError.runtimeMetadaUnavailable.localizedDescription).localizedDescription)
+            completion(.failure(ChainRegistryError.runtimeMetadaUnavailable))
             return
         }
 
@@ -344,11 +349,14 @@ extension EraValidatorService {
                         self?.updateIfNeeded(activeEra: activeEra, prefixKeys: prefixKeys, codingFactory: factory, completion: completion)
                     } else {
                         self?.logger?.warning("Can't find coding factory or eras key")
+                        completion(.failure(EraValidatorServiceError.unexpectedInfo))
                     }
                 case let .failure(error):
                     self?.logger?.error("Prefix key encoding error: \(error)")
+                    completion(.failure(error))
                 case .none:
                     self?.logger?.warning("Did cancel prefix key encoding")
+                    completion(.failure(BaseOperationError.parentOperationCancelled))
                 }
             }
         }
@@ -363,15 +371,19 @@ extension EraValidatorService {
         activeEra: UInt32,
         prefixKeys: [Data],
         codingFactory: RuntimeCoderFactoryProtocol,
-        completion: @escaping ((EraStakersInfo) -> Void)
+        completion: @escaping ((Result<EraStakersInfo, Error>) -> Void)
     ) {
-        guard
-            let prefixKey = prefixKeys.first,
-            let localPrefixKey = try? createLocalExposurePrefixKey(
-                for: chainId,
-                activeEra: activeEra
-            ) else {
+        guard let prefixKey = prefixKeys.first else {
+            completion(.failure(EraValidatorServiceError.unexpectedInfo))
+            return
+        }
+
+        let localPrefixKey: String
+        do {
+            localPrefixKey = try createLocalExposurePrefixKey(for: chainId, activeEra: activeEra)
+        } catch {
             logger?.error("Can't create local storage key prefix key")
+            completion(.failure(error))
             return
         }
 
@@ -404,6 +416,7 @@ extension EraValidatorService {
                     }
                 } catch {
                     self?.logger?.error("Local fetch failed: \(error)")
+                    completion(.failure(error))
                 }
             }
         }
@@ -413,7 +426,7 @@ extension EraValidatorService {
 
     func fetchEraStakers(
         activeEra: UInt32,
-        completion: @escaping ((EraStakersInfo) -> Void)
+        completion: @escaping ((Result<EraStakersInfo, Error>) -> Void)
     ) {
         preparePrefixKeyAndUpdateIfNeeded(activeEra: activeEra, completion: completion)
     }

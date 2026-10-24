@@ -26,6 +26,11 @@ final class EraValidatorService {
     private var isActive: Bool = false
     /// Set by `throttle()` until the next `setup()`: nothing will answer a request then.
     private var hasStopped = false
+    /// Advanced by `setup()` and `throttle()`: what a load begun before reports afterwards changes nothing.
+    private(set) var loadGeneration = 0
+    /// Why the load failed before any snapshot, until another active era starts a new attempt: a request
+    /// made meanwhile is answered with it instead of waiting for a snapshot nothing is fetching.
+    private var loadFailure: Error?
 
     private var snapshot: EraStakersInfo?
     private var eraDataProvider: StreamableProvider<ChainStorageItem>?
@@ -65,10 +70,16 @@ final class EraValidatorService {
         pendingRequests.forEach { fail($0, with: StakingServiceError.stopped) }
     }
 
-    func didReceiveSnapshot(_ snapshot: EraStakersInfo) {
+    /// Runs on `syncQueue`. Dropped when the service has started or stopped since `generation` began loading.
+    func didReceiveSnapshot(_ snapshot: EraStakersInfo, generation: Int) {
+        guard generation == loadGeneration else {
+            return
+        }
+
         logger?.debug("Attempt fulfill pendings \(pendingRequests.count)")
 
         self.snapshot = snapshot
+        loadFailure = nil
 
         if !pendingRequests.isEmpty {
             let requests = pendingRequests
@@ -89,6 +100,26 @@ final class EraValidatorService {
         activeEra = era
     }
 
+    /// Runs on `syncQueue`. The load of `generation` ended without a snapshot: the requests waiting for one, and
+    /// those made before another attempt begins, are answered with `error`. A snapshot already loaded keeps
+    /// answering requests.
+    func didFailLoad(_ error: Error, generation: Int) {
+        logger?.error("Era stakers load failed: \(error)")
+
+        guard generation == loadGeneration, snapshot == nil else {
+            return
+        }
+
+        loadFailure = error
+        failPendingRequests(with: error)
+    }
+
+    /// The requests still waiting for a first snapshot, read on `syncQueue` in order with everything else; never
+    /// read it there.
+    var waitingRequestCount: Int {
+        syncQueue.sync { pendingRequests.count }
+    }
+
     /// Runs on `syncQueue`, as everything that reads or changes the pending requests.
     private func fetchInfoFactory(
         runCompletionIn queue: DispatchQueue?,
@@ -100,6 +131,8 @@ final class EraValidatorService {
             deliver(snapshot: snapshot, to: request)
         } else if hasStopped {
             fail(request, with: StakingServiceError.stopped)
+        } else if let loadFailure {
+            fail(request, with: loadFailure)
         } else {
             pendingRequests.append(request)
         }
@@ -126,6 +159,9 @@ final class EraValidatorService {
     }
 
     private func subscribe() {
+        // What this subscription delivers belongs to the load it began: after a stop or restart it is dropped.
+        let generation = loadGeneration
+
         do {
             let localKey = try LocalStorageKeyFactory().createFromStoragePath(.activeEra, chainId: chainId)
             let eraDataProvider = providerFactory.createStorageProvider(for: localKey)
@@ -140,12 +176,20 @@ final class EraValidatorService {
                     }
                 }
 
-                self?.didUpdateActiveEraItem(finalValue)
+                guard let self, generation == self.loadGeneration else {
+                    return
+                }
+
+                // Another active era is another attempt: requests wait for it again.
+                if finalValue != nil {
+                    self.loadFailure = nil
+                }
+
+                self.didUpdateActiveEraItem(finalValue, generation: generation)
             }
 
             let failureClosure: (Error) -> Void = { [weak self] error in
-                self?.logger?.error("Did receive error: \(error)")
-                self?.failPendingRequests(with: error)
+                self?.didFailLoad(error, generation: generation)
             }
 
             eraDataProvider.addObserver(
@@ -158,7 +202,7 @@ final class EraValidatorService {
 
             self.eraDataProvider = eraDataProvider
         } catch {
-            logger?.error("Can't make subscription")
+            didFailLoad(error, generation: generation)
         }
     }
 
@@ -177,6 +221,8 @@ extension EraValidatorService: EraValidatorServiceProtocol {
 
             self.isActive = true
             self.hasStopped = false
+            self.loadGeneration += 1
+            self.loadFailure = nil
 
             self.subscribe()
         }
@@ -191,6 +237,8 @@ extension EraValidatorService: EraValidatorServiceProtocol {
 
             self.isActive = false
             self.hasStopped = true
+            self.loadGeneration += 1
+            self.loadFailure = nil
 
             self.unsubscribe()
             // Stopped, it never receives the snapshot these requests wait for.

@@ -18,7 +18,7 @@ final class AnalyticsRewardsWireframe: AnalyticsRewardsWireframeProtocol {
 
         let navigationController = FearlessNavigationController(rootViewController: rewardDetailsView.controller)
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showRewardPayoutsForNominator(
@@ -37,7 +37,7 @@ final class AnalyticsRewardsWireframe: AnalyticsRewardsWireframeProtocol {
             from: rewardPayoutsView.controller
         )
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showRewardPayoutsForValidator(
@@ -56,6 +56,6 @@ final class AnalyticsRewardsWireframe: AnalyticsRewardsWireframeProtocol {
             from: rewardPayoutsView.controller
         )
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 }

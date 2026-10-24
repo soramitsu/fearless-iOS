@@ -27,6 +27,8 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         /// The asset stands in for a stored choice of this module's kind that cannot be used now, one on a
         /// disabled network. Choosing the asset on screen then replaces that choice.
         var standsInForStoredChoice = false
+        /// The networks this resolution found usable: enabled, offering the module, with an account of the wallet.
+        var usableChainIds: Set<ChainModel.Id> = []
     }
 
     /// The asset shown while it stands in for a stored choice of this module's kind that cannot be used now,
@@ -71,6 +73,7 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
 
     private let standInLock = NSLock()
     private var publishedStandIn: StandIn?
+    private var publishedUsableChainIds: Set<ChainModel.Id>?
 
     /// Set together with the value a setup publishes, nil when that value is the stored choice itself or
     /// stands in for nothing, and cleared by a save. The screen built from these settings reads it when a
@@ -80,6 +83,16 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         defer { standInLock.unlock() }
 
         return publishedStandIn
+    }
+
+    /// The networks the last published setup found usable, nil before one. A screen that a resolution moves to
+    /// another network reads it to tell a network it had to leave (withdrawn by the catalog, say) from one
+    /// the stored choice merely moved away from.
+    var usableChainIds: Set<ChainModel.Id>? {
+        standInLock.lock()
+        defer { standInLock.unlock() }
+
+        return publishedUsableChainIds
     }
 
     init(
@@ -186,12 +199,17 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         hasAccount: (ChainModel) -> Bool
     ) -> Resolution? {
         let usableChains = chains.filter { !$0.disabled && module.offers($0) && hasAccount($0) }
+        let usableChainIds = Set(usableChains.map(\.chainId))
 
         if
             let saved,
             let selectedChain = usableChains.first(where: { $0.chainId == saved.chainId }),
             let selectedAsset = selectedChain.assets.first(where: { $0.id == saved.assetId && $0.staking != nil }) {
-            return Resolution(chainAsset: ChainAsset(chain: selectedChain, asset: selectedAsset), replacement: nil)
+            return Resolution(
+                chainAsset: ChainAsset(chain: selectedChain, asset: selectedAsset),
+                replacement: nil,
+                usableChainIds: usableChainIds
+            )
         }
 
         let candidates = usableChains.filter(\.isRelaychain) + usableChains.filter { !$0.isRelaychain }
@@ -218,7 +236,8 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         return Resolution(
             chainAsset: ChainAsset(chain: chain, asset: asset),
             replacement: keepsStoredChoice ? nil : ChainAssetId(chainId: chain.chainId, assetId: asset.id),
-            standsInForStoredChoice: isStoredChoiceUnusableForNow
+            standsInForStoredChoice: isStoredChoiceUnusableForNow,
+            usableChainIds: usableChainIds
         )
     }
 
@@ -314,6 +333,12 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         standInLock.unlock()
     }
 
+    private func setUsableChainIds(_ chainIds: Set<ChainModel.Id>) {
+        standInLock.lock()
+        publishedUsableChainIds = chainIds
+        standInLock.unlock()
+    }
+
     /// Runs on `storedChoiceQueue`. Stores the replacement only while the stored choice is the one this
     /// setup read, and publishes only if no save or later setup on this instance came after it began.
     private func commit(
@@ -359,6 +384,7 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
 
             applyValue()
             self.setStandIn(standIn)
+            self.setUsableChainIds(resolution?.usableChainIds ?? [])
 
             return true
         }

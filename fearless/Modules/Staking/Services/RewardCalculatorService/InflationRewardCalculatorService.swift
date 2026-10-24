@@ -20,6 +20,11 @@ final class InflationRewardCalculatorService {
     private var isActive: Bool = false
     /// Set by `throttle()` until the next `setup()`: nothing will answer a request then.
     private var hasStopped = false
+    /// Advanced by `setup()` and `throttle()`: what a load begun before reports afterwards changes nothing.
+    private var loadGeneration = 0
+    /// Why the total issuance could not be read, until another one arrives: a request made meanwhile is answered
+    /// with it instead of waiting for a value nothing is reading.
+    private var loadFailure: Error?
     private var snapshot: BigUInt?
 
     private var totalIssuanceDataProvider: StreamableProvider<ChainStorageItem>?
@@ -78,6 +83,24 @@ final class InflationRewardCalculatorService {
         requests.forEach { fail($0, with: error) }
     }
 
+    /// Runs on `syncQueue`. The load of `generation` ended without a total issuance: the requests waiting for it,
+    /// and those made before another attempt begins, are answered with `error`.
+    private func didFailLoad(_ error: Error, generation: Int) {
+        logger?.error("Total issuance load failed: \(error)")
+
+        guard generation == loadGeneration, snapshot == nil else {
+            return
+        }
+
+        loadFailure = error
+        failPendingRequests(with: error)
+    }
+
+    /// The requests still waiting, read on `syncQueue` in order with everything else; never read it there.
+    var waitingRequestCount: Int {
+        syncQueue.sync { pendingRequests.count }
+    }
+
     /// Runs on `syncQueue`, as everything that reads or changes the pending requests.
     private func fetchInfoFactory(
         runCompletionIn queue: DispatchQueue?,
@@ -89,6 +112,8 @@ final class InflationRewardCalculatorService {
             deliver(snapshot: snapshot, to: request, chainId: chainAsset.chain.chainId, assetPrecision: assetPrecision)
         } else if hasStopped {
             fail(request, with: StakingServiceError.stopped)
+        } else if let loadFailure {
+            fail(request, with: loadFailure)
         } else {
             pendingRequests.append(request)
         }
@@ -172,27 +197,33 @@ final class InflationRewardCalculatorService {
     }
 
     private func handleTotalIssuanceDecodingResult(
-        result: Result<StringScaleMapper<BigUInt>, Error>?
+        result: Result<StringScaleMapper<BigUInt>, Error>?,
+        generation: Int
     ) {
-        switch result {
-        case let .success(totalIssuance):
-            snapshot = totalIssuance.value
-            notifyPendingClosures(with: totalIssuance.value)
-        case let .failure(error):
-            logger?.error("Did receive total issuance decoding error: \(error)")
-            failPendingRequests(with: error)
-        case .none:
-            logger?.warning("Error decoding operation canceled")
-        }
-    }
-
-    private func didUpdateTotalIssuanceItem(_ totalIssuanceItem: ChainStorageItem?) {
-        guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId) else {
-            logger?.error(ChainRegistryError.runtimeMetadaUnavailable.localizedDescription)
+        guard generation == loadGeneration else {
             return
         }
 
+        switch result {
+        case let .success(totalIssuance):
+            snapshot = totalIssuance.value
+            loadFailure = nil
+            notifyPendingClosures(with: totalIssuance.value)
+        case let .failure(error):
+            didFailLoad(error, generation: generation)
+        case .none:
+            didFailLoad(BaseOperationError.parentOperationCancelled, generation: generation)
+        }
+    }
+
+    private func didUpdateTotalIssuanceItem(_ totalIssuanceItem: ChainStorageItem?, generation: Int) {
+        // Nothing stored yet: nothing to decode, and requests wait for it.
         guard let totalIssuanceItem = totalIssuanceItem else {
+            return
+        }
+
+        guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId) else {
+            didFailLoad(ChainRegistryError.runtimeMetadaUnavailable, generation: generation)
             return
         }
 
@@ -215,7 +246,7 @@ final class InflationRewardCalculatorService {
 
         decodingOperation.completionBlock = { [weak self] in
             self?.syncQueue.async {
-                self?.handleTotalIssuanceDecodingResult(result: decodingOperation.result)
+                self?.handleTotalIssuanceDecodingResult(result: decodingOperation.result, generation: generation)
             }
         }
 
@@ -226,6 +257,9 @@ final class InflationRewardCalculatorService {
     }
 
     private func subscribe() {
+        // What this subscription delivers belongs to the load it began: after a stop or restart it is dropped.
+        let generation = loadGeneration
+
         do {
             let localKey = try LocalStorageKeyFactory().createFromStoragePath(
                 .totalIssuance,
@@ -244,12 +278,20 @@ final class InflationRewardCalculatorService {
                     }
                 }
 
-                self?.didUpdateTotalIssuanceItem(finalValue)
+                guard let self, generation == self.loadGeneration else {
+                    return
+                }
+
+                // Another total issuance is another attempt: requests wait for it again.
+                if finalValue != nil {
+                    self.loadFailure = nil
+                }
+
+                self.didUpdateTotalIssuanceItem(finalValue, generation: generation)
             }
 
             let failureClosure: (Error) -> Void = { [weak self] error in
-                self?.logger?.error("Did receive error: \(error)")
-                self?.failPendingRequests(with: error)
+                self?.didFailLoad(error, generation: generation)
             }
 
             totalIssuanceDataProvider.addObserver(
@@ -262,7 +304,7 @@ final class InflationRewardCalculatorService {
 
             self.totalIssuanceDataProvider = totalIssuanceDataProvider
         } catch {
-            logger?.error("Can't make subscription")
+            didFailLoad(error, generation: generation)
         }
     }
 
@@ -283,6 +325,8 @@ extension InflationRewardCalculatorService: RewardCalculatorServiceProtocol {
 
             self.isActive = true
             self.hasStopped = false
+            self.loadGeneration += 1
+            self.loadFailure = nil
 
             self.subscribe()
         }
@@ -297,6 +341,8 @@ extension InflationRewardCalculatorService: RewardCalculatorServiceProtocol {
 
             self.isActive = false
             self.hasStopped = true
+            self.loadGeneration += 1
+            self.loadFailure = nil
 
             self.unsubscribe()
             // Stopped, it never receives the total issuance these requests wait for.

@@ -14,7 +14,7 @@ final class StakingBalanceWireframe: StakingBalanceWireframeProtocol {
             flow: flow
         ) else { return }
         let navigationController = ImportantFlowViewFactory.createNavigation(from: bondMoreView.controller)
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showUnbond(
@@ -33,7 +33,7 @@ final class StakingBalanceWireframe: StakingBalanceWireframeProtocol {
 
         let navigationController = ImportantFlowViewFactory.createNavigation(from: unbondView.controller)
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showRedeem(
@@ -59,7 +59,7 @@ final class StakingBalanceWireframe: StakingBalanceWireframeProtocol {
 
         let navigationController = ImportantFlowViewFactory.createNavigation(from: redeemView.controller)
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showRebondSetup(from view: ControllerBackedProtocol?, chainAsset: ChainAsset, wallet: MetaAccountModel) {
@@ -75,7 +75,7 @@ final class StakingBalanceWireframe: StakingBalanceWireframeProtocol {
 
         let navigationController = ImportantFlowViewFactory.createNavigation(from: controller)
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func showRebondConfirm(
@@ -96,7 +96,7 @@ final class StakingBalanceWireframe: StakingBalanceWireframeProtocol {
 
         let navigationController = ImportantFlowViewFactory.createNavigation(from: controller)
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 
     func cancel(from view: ControllerBackedProtocol?) {

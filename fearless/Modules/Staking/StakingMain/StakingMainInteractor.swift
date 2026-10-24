@@ -286,43 +286,6 @@ final class StakingMainInteractor: RuntimeConstantFetching {
         provideRewardChainAsset()
     }
 
-    func provideRewardCalculator(from calculatorService: RewardCalculatorServiceProtocol) {
-        let chainAssetId = selectedChainAsset?.chainAssetId
-        let operation = calculatorService.fetchCalculatorOperation()
-
-        operation.completionBlock = { [weak self] in
-            self?.onMainIfSelected(chainAssetId) { interactor in
-                do {
-                    let engine = try operation.extractNoCancellableResultData()
-                    interactor.presenter?.didReceive(calculator: engine)
-                } catch {
-                    interactor.presenter?.didReceive(calculatorError: error)
-                }
-            }
-        }
-
-        operationManager.enqueue(operations: [operation], in: .transient)
-    }
-
-    func provideEraStakersInfo(from eraValidatorService: EraValidatorServiceProtocol) {
-        let chainAssetId = selectedChainAsset?.chainAssetId
-        let operation = eraValidatorService.fetchInfoOperation()
-
-        operation.completionBlock = { [weak self] in
-            self?.onMainIfSelected(chainAssetId) { interactor in
-                do {
-                    let info = try operation.extractNoCancellableResultData()
-                    interactor.presenter?.didReceive(eraStakersInfo: info)
-                    interactor.fetchEraCompletionTime()
-                } catch {
-                    interactor.presenter?.didReceive(calculatorError: error)
-                }
-            }
-        }
-
-        operationManager.enqueue(operations: [operation], in: .transient)
-    }
-
     func provideNetworkStakingInfo() {
         guard let chainId = selectedChainAsset?.chain.chainId, let eraInfoOperationFactory = eraInfoOperationFactory else {
             return
@@ -462,6 +425,55 @@ final class StakingMainInteractor: RuntimeConstantFetching {
 }
 
 extension StakingMainInteractor {
+    func provideRewardCalculator(from calculatorService: RewardCalculatorServiceProtocol) {
+        let chainAssetId = selectedChainAsset?.chainAssetId
+        let operation = calculatorService.fetchCalculatorOperation()
+
+        operation.completionBlock = { [weak self] in
+            self?.onMainIfSelected(chainAssetId) { interactor in
+                // A rebuild for the same network (a node change, say) replaces the service: the stopped
+                // one's answer must not overwrite what its replacement delivers.
+                let current = interactor.sharedState.rewardCalculationService as AnyObject
+                guard current === calculatorService as AnyObject else {
+                    return
+                }
+
+                do {
+                    let engine = try operation.extractNoCancellableResultData()
+                    interactor.presenter?.didReceive(calculator: engine)
+                } catch {
+                    interactor.presenter?.didReceive(calculatorError: error)
+                }
+            }
+        }
+
+        operationManager.enqueue(operations: [operation], in: .transient)
+    }
+
+    func provideEraStakersInfo(from eraValidatorService: EraValidatorServiceProtocol) {
+        let chainAssetId = selectedChainAsset?.chainAssetId
+        let operation = eraValidatorService.fetchInfoOperation()
+
+        operation.completionBlock = { [weak self] in
+            self?.onMainIfSelected(chainAssetId) { interactor in
+                let current = interactor.sharedState.eraValidatorService as AnyObject
+                guard current === eraValidatorService as AnyObject else {
+                    return
+                }
+
+                do {
+                    let info = try operation.extractNoCancellableResultData()
+                    interactor.presenter?.didReceive(eraStakersInfo: info)
+                    interactor.fetchEraCompletionTime()
+                } catch {
+                    interactor.presenter?.didReceive(calculatorError: error)
+                }
+            }
+        }
+
+        operationManager.enqueue(operations: [operation], in: .transient)
+    }
+
     /// Runs `body` on main if the screen still shows the network `chainAssetId` was requested for:
     /// results for a network the screen has since left are dropped.
     func onMainIfSelected(_ chainAssetId: ChainAssetId?, _ body: @escaping (StakingMainInteractor) -> Void) {

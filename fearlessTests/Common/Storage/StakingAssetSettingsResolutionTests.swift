@@ -203,6 +203,40 @@ final class StakingAssetSettingsResolutionTests: XCTestCase {
         XCTAssertNil(settings.standIn)
     }
 
+    func testASetupPublishesTheNetworksItFoundUsableSoAScreenCanTellOneItHadToLeave() throws {
+        let leaving = try makeChain(id: Self.disabledGenesis, name: "Leaving", disabled: false)
+        let enabled = try makeChain(id: Self.enabledGenesis, name: "Healthy", disabled: false)
+        let fixture = try Fixture(chains: [leaving, enabled])
+        fixture.preferences.stakingAsset = try savedId(of: leaving)
+        let settings = fixture.makeSettings()
+        XCTAssertNil(settings.usableChainIds, "Nothing is published before a setup")
+
+        XCTAssertEqual(try fixture.setUp(settings), .committed(Self.disabledGenesis))
+        XCTAssertEqual(settings.usableChainIds, [Self.disabledGenesis, Self.enabledGenesis])
+
+        // The catalog disables the network shown: the fallback's setup no longer counts it as usable.
+        try fixture.store([leaving.replacingDisabled(true)])
+
+        XCTAssertEqual(try fixture.setUp(settings), .committed(Self.enabledGenesis))
+        XCTAssertEqual(settings.usableChainIds, [Self.enabledGenesis])
+    }
+
+    func testAStandInIsClearedWhenNoNetworkIsLeftToShow() throws {
+        let withdrawn = try makeChain(id: Self.disabledGenesis, name: "Withdrawn", disabled: true)
+        let enabled = try makeChain(id: Self.enabledGenesis, name: "Healthy", disabled: false)
+        let fixture = try Fixture(chains: [withdrawn, enabled])
+        fixture.preferences.stakingAsset = try savedId(of: withdrawn)
+        let settings = fixture.makeSettings()
+        XCTAssertEqual(try fixture.setUp(settings), .committed(Self.enabledGenesis))
+        XCTAssertNotNil(settings.standIn)
+
+        try fixture.store([enabled.replacingDisabled(true)])
+
+        XCTAssertEqual(try fixture.setUp(settings), .committed(nil))
+        XCTAssertNil(settings.standIn, "Nothing is shown, so nothing stands in for the stored choice")
+        XCTAssertEqual(settings.usableChainIds, [])
+    }
+
     func testNoUsableNetworkPublishesNothingAndTheChoiceReturnsWithItsNetwork() throws {
         let withdrawn = try makeChain(id: Self.disabledGenesis, name: "Withdrawn", disabled: true)
         let fixture = try Fixture(chains: [withdrawn])
@@ -460,7 +494,8 @@ final class StakingAssetSettingsStandInTests: XCTestCase {
         XCTAssertFalse(StakingAssetSettings.isStandInOutdated(nil, stored: otherKind))
     }
 
-    func testAPoolScreenStandingInDoesNotOverwriteAChoiceAnotherScreenStoredSince() throws {
+    /// Pool settings and the choice rule, as the pool screen uses them; no screen is built here.
+    func testPoolSettingsStandingInDoNotLetAPickOverwriteAChoiceAnotherScreenStoredSince() throws {
         let withdrawnPools = try makeChain(
             id: Genesis.disabledGenesis, name: "Withdrawn pools", disabled: true, addressPrefix: 0, options: ["poolStaking"]
         )

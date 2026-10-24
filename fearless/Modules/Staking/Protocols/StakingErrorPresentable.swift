@@ -285,6 +285,9 @@ extension StakingErrorPresentable where Self: SheetAlertPresentable & ErrorPrese
 /// screens and flows it opened, and says why from whatever is on top then.
 protocol MissingStakingNetworkPresentable {
     func presentMissingStakingNetwork(from view: ControllerBackedProtocol?, locale: Locale?)
+    /// The screen moved on from a network it had to leave (withdrawn by the catalog, say) to another one: it
+    /// stays, and the screens and flows it opened for the network it left close, with a word on why.
+    func presentLeftStakingNetwork(from view: ControllerBackedProtocol?, locale: Locale?)
 }
 
 /// Which staking screen presented which modal flow, so that a screen closed for a missing network takes the
@@ -302,13 +305,13 @@ enum StakingModalFlows {
         owner.present(flow, animated: animated)
     }
 
-    /// The lowest flow presented above `base` that one of `screens` opened. What is presented above it was
-    /// opened from within it.
+    /// The lowest flow presented above `base` that one of `screens`, or a controller inside one of them (a
+    /// page of the analytics screen, say), opened. What is presented above it was opened from within it.
     static func lowestFlow(openedByAnyOf screens: [UIViewController], above base: UIViewController) -> UIViewController? {
         var presented = base.presentedViewController
 
         while let flow = presented {
-            if let owner = owners.object(forKey: flow), screens.contains(where: { $0 === owner }) {
+            if let owner = owners.object(forKey: flow), screens.contains(where: { owner.isWithin($0) }) {
                 return flow
             }
 
@@ -316,6 +319,22 @@ enum StakingModalFlows {
         }
 
         return nil
+    }
+}
+
+private extension UIViewController {
+    func isWithin(_ screen: UIViewController) -> Bool {
+        var controller: UIViewController? = self
+
+        while let candidate = controller {
+            if candidate === screen {
+                return true
+            }
+
+            controller = candidate.parent
+        }
+
+        return false
     }
 }
 
@@ -330,18 +349,48 @@ extension MissingStakingNetworkPresentable {
             return
         }
 
-        // Closed first, so the screen goes however the message is dismissed. The screens it opened go with it;
-        // another staking screen above it, and what that one opened, stay.
+        close(screenAt: index, keepingIt: false, in: navigationController, locale: locale)
+    }
+
+    func presentLeftStakingNetwork(from view: ControllerBackedProtocol?, locale: Locale?) {
+        guard
+            let controller = view?.controller,
+            let navigationController = controller.navigationController,
+            let index = navigationController.viewControllers.firstIndex(of: controller)
+        else {
+            return
+        }
+
+        close(screenAt: index, keepingIt: true, in: navigationController, locale: locale)
+    }
+
+    /// Closes the staking screen at `index`, or keeping it only what it opened: the screens above it up to
+    /// another staking screen, and the flows these presented. Then says why, unless a kept screen had
+    /// nothing open.
+    private func close(
+        screenAt index: Int,
+        keepingIt: Bool,
+        in navigationController: UINavigationController,
+        locale: Locale?
+    ) {
+        // Closed first, so the screens go however the message is dismissed. Another staking screen above, and
+        // what that one opened, stay.
         let stack = navigationController.viewControllers
         let end = stack[(index + 1)...].firstIndex { $0 is StakingMainViewProtocol || $0 is StakingPoolMainViewInput }
             ?? stack.endIndex
         // So do the flows the closed screens presented (a bonding flow, say), with what was opened from within
         // them. Flows they did not open stay.
         let flow = StakingModalFlows.lowestFlow(openedByAnyOf: Array(stack[index ..< end]), above: navigationController)
+        let start = keepingIt ? index + 1 : index
+
+        guard start < end || flow != nil else {
+            return
+        }
+
         // Animated only where it is seen: on screen, with nothing presented over it.
         let isSeen = navigationController.viewIfLoaded?.window != nil && navigationController.presentedViewController == nil
         navigationController.setViewControllers(
-            Array(stack[..<index] + stack[end...]),
+            Array(stack[..<start] + stack[end...]),
             animated: isSeen && end == stack.endIndex
         )
 

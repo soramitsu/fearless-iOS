@@ -10,6 +10,6 @@ final class AnalyticsValidatorsWireframe: AnalyticsValidatorsWireframeProtocol {
     ) {
         guard let validatorInfoView = ValidatorInfoViewFactory.createView(chainAsset: chainAsset, wallet: wallet, flow: flow) else { return }
         let navigationController = FearlessNavigationController(rootViewController: validatorInfoView.controller)
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 }

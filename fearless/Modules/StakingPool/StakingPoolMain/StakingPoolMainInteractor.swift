@@ -157,12 +157,19 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
 
     private func fetchRewardCalculator() {
         let chainAssetId = chainAsset.chainAssetId
-        let fetchRewardCalculatorOperation = rewardCalculationService.fetchCalculatorOperation()
+        // The service asked, as well as the network: a rebuild for the same network (a node change, say)
+        // replaces the service, and the stopped one's answer must not erase what its replacement delivers.
+        let service = rewardCalculationService
+        let fetchRewardCalculatorOperation = service.fetchCalculatorOperation()
 
         fetchRewardCalculatorOperation.completionBlock = { [weak self] in
             let rewardCalculatorEngine = try? fetchRewardCalculatorOperation.extractNoCancellableResultData()
 
             self?.onMainIfSelected(chainAssetId) { interactor in
+                guard (interactor.rewardCalculationService as AnyObject) === (service as AnyObject) else {
+                    return
+                }
+
                 interactor.output?.didReceive(rewardCalculatorEngine: rewardCalculatorEngine)
             }
         }
@@ -227,10 +234,16 @@ final class StakingPoolMainInteractor: RuntimeConstantFetching {
 
     func provideEraStakersInfo() {
         let chainAssetId = chainAsset.chainAssetId
-        let operation = eraValidatorService.fetchInfoOperation()
+        // As for the calculator: only the service that is still the screen's answers.
+        let service = eraValidatorService
+        let operation = service.fetchInfoOperation()
 
         operation.completionBlock = { [weak self] in
             self?.onMainIfSelected(chainAssetId) { interactor in
+                guard (interactor.eraValidatorService as AnyObject) === (service as AnyObject) else {
+                    return
+                }
+
                 do {
                     let info = try operation.extractNoCancellableResultData()
                     interactor.output?.didReceive(eraStakersInfo: info)
@@ -481,8 +494,16 @@ private extension StakingPoolMainInteractor {
                 }
 
                 self.isRebuildPending = false
+                // Moved off a network that can no longer be used (a fallback after the catalog disabled it, say):
+                // the flows and screens opened for it close rather than go on under a screen showing another.
+                let leavesUnusableNetwork = !isShown &&
+                    !(self.settings.usableChainIds?.contains(self.chainAsset.chain.chainId) ?? true)
                 self.switchTo(chainAsset)
                 self.updateAfterSelectedAccountChange()
+
+                if leavesUnusableNetwork {
+                    self.output?.didLeaveUnusableStakingNetwork()
+                }
             case .committed(nil):
                 self.stopForMissingStakingNetwork()
             case .superseded:

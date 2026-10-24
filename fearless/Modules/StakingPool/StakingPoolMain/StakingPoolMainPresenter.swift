@@ -418,6 +418,10 @@ extension StakingPoolMainPresenter: StakingPoolMainInteractorOutput {
     func didReceiveMissingStakingNetwork() {
         router.presentMissingStakingNetwork(from: view, locale: selectedLocale)
     }
+
+    func didLeaveUnusableStakingNetwork() {
+        router.presentLeftStakingNetwork(from: view, locale: selectedLocale)
+    }
 }
 
 // MARK: - Localizable

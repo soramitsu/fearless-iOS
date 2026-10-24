@@ -34254,6 +34254,16 @@ class MockStakingMainInteractorOutputProtocol: StakingMainInteractorOutputProtoc
             defaultCall: __defaultImplStub!.didReceiveMissingStakingNetwork()
         )
     }
+    
+    func didLeaveUnusableStakingNetwork() {
+        return cuckoo_manager.call(
+            "didLeaveUnusableStakingNetwork()",
+            parameters: (),
+            escapingParameters: (),
+            superclassCall: Cuckoo.MockManager.crashOnProtocolSuperclassCall(),
+            defaultCall: __defaultImplStub!.didLeaveUnusableStakingNetwork()
+        )
+    }
 
     func didReceiveMaxNominatorsPerValidator(_ p0: UInt32?) {
         return cuckoo_manager.call(
@@ -34588,6 +34598,14 @@ class MockStakingMainInteractorOutputProtocol: StakingMainInteractorOutputProtoc
             let matchers: [Cuckoo.ParameterMatcher<Void>] = []
             return .init(stub: cuckoo_manager.createStub(for: MockStakingMainInteractorOutputProtocol.self,
                 method: "didReceiveMissingStakingNetwork()",
+                parameterMatchers: matchers
+            ))
+        }
+    
+        func didLeaveUnusableStakingNetwork() -> Cuckoo.ProtocolStubNoReturnFunction<()> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockStakingMainInteractorOutputProtocol.self,
+                method: "didLeaveUnusableStakingNetwork()",
                 parameterMatchers: matchers
             ))
         }
@@ -35038,6 +35056,18 @@ class MockStakingMainInteractorOutputProtocol: StakingMainInteractorOutputProtoc
         
         
         @discardableResult
+        func didLeaveUnusableStakingNetwork() -> Cuckoo.__DoNotUse<(), Void> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify(
+                "didLeaveUnusableStakingNetwork()",
+                callMatcher: callMatcher,
+                parameterMatchers: matchers,
+                sourceLocation: sourceLocation
+            )
+        }
+        
+        
+        @discardableResult
         func didReceiveMaxNominatorsPerValidator<M1: Cuckoo.OptionalMatchable>(_ p0: M1) -> Cuckoo.__DoNotUse<(UInt32?), Void> where M1.OptionalMatchedType == UInt32 {
             let matchers: [Cuckoo.ParameterMatcher<(UInt32?)>] = [wrap(matchable: p0) { $0 }]
             return cuckoo_manager.verify(
@@ -35267,6 +35297,10 @@ class StakingMainInteractorOutputProtocolStub:StakingMainInteractorOutputProtoco
     }
     
     func didReceiveMissingStakingNetwork() {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+    
+    func didLeaveUnusableStakingNetwork() {
         return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
     

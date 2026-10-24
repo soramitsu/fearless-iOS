@@ -5,6 +5,15 @@ import BigInt
 import SSFModels
 import SSFStorageQueryKit
 
+enum SoraRewardCalculatorServiceError: Error {
+    /// The network names no reward asset, or the catalog has none by that name.
+    case missingRewardAsset
+    /// No Polkaswap settings are stored to quote the reward asset with.
+    case missingPolkaswapSettings
+    /// No Polkaswap quote converts the staked asset into the reward asset.
+    case missingQuote
+}
+
 final class SoraRewardCalculatorService {
     static let queueLabelPrefix = "jp.co.fearless.rewcalculator"
 
@@ -21,6 +30,11 @@ final class SoraRewardCalculatorService {
     private var isActive: Bool = false
     /// Set by `throttle()` until the next `setup()`: nothing will answer a request then.
     private var hasStopped = false
+    /// Advanced when the service starts or stops: what a load begun before reports afterwards changes nothing.
+    private var loadGeneration = 0
+    /// Why the reward asset, its quote or the era tables could not be read, until `setup()` reads them again: a
+    /// request made meanwhile is answered with it instead of waiting for tables nothing is reading.
+    private var loadFailure: Error?
     private var snapshot: BigUInt?
     private var rewardChainAsset: ChainAsset?
     private var polkaswapRemoteSettings: PolkaswapRemoteSettings?
@@ -86,12 +100,13 @@ final class SoraRewardCalculatorService {
 
     // MARK: - Polkaswap quoutes
 
-    private func fetchQuotes() {
+    private func fetchQuotes(generation: Int) {
         guard let swapToChainAsset = rewardChainAsset,
               let marketSourcer = marketSource,
               let swapFromAssetId = chainAsset.asset.currencyId,
               let swapToAssetId = swapToChainAsset.asset.currencyId
         else {
+            failLoad(SoraRewardCalculatorServiceError.missingQuote, generation: generation)
             return
         }
 
@@ -136,31 +151,39 @@ final class SoraRewardCalculatorService {
         operationManager.enqueue(operations: allOperations, in: .blockAfter)
 
         let workItem = DispatchWorkItem(flags: .barrier) { [weak self] in
-            let rewardAssetAmount = self?.swapValues.compactMap { BigUInt(string: $0.amount) }.max()
-            guard
-                let rewardAssetAmount = rewardAssetAmount,
-                let rewardChainAsset = self?.rewardChainAsset,
-                let stakingChainAsset = self?.chainAsset,
-                let stakingAmountDecimal = Decimal.fromSubstrateAmount(amount, precision: Int16(stakingChainAsset.asset.precision)),
-                let receivedAmountDecimal = Decimal.fromSubstrateAmount(rewardAssetAmount, precision: Int16(rewardChainAsset.asset.precision))
-            else {
+            guard let self else {
                 return
             }
 
-            self?.rewardAssetRate = receivedAmountDecimal / stakingAmountDecimal
+            let rewardAssetAmount = self.swapValues.compactMap { BigUInt(string: $0.amount) }.max()
+            let stakingPrecision = Int16(self.chainAsset.asset.precision)
+            guard
+                let rewardAssetAmount = rewardAssetAmount,
+                let rewardChainAsset = self.rewardChainAsset,
+                let stakingAmountDecimal = Decimal.fromSubstrateAmount(amount, precision: stakingPrecision),
+                let receivedAmountDecimal = Decimal.fromSubstrateAmount(rewardAssetAmount, precision: Int16(rewardChainAsset.asset.precision))
+            else {
+                // Without a rate the estimates would be off by it: no calculator rather than a wrong one.
+                let error = self.swapValueErrors.first ?? SoraRewardCalculatorServiceError.missingQuote
+                self.failLoad(error, generation: generation)
+                return
+            }
 
-            self?.fetchTotalValidatorRewards()
+            self.rewardAssetRate = receivedAmountDecimal / stakingAmountDecimal
+
+            self.fetchTotalValidatorRewards(generation: generation)
         }
 
         group.notify(queue: .main, work: workItem)
     }
 
-    private func fetchPolkaswapSettings() {
+    private func fetchPolkaswapSettings(generation: Int) {
         let operation = settingsRepository.fetchAllOperation(with: RepositoryFetchOptions())
 
         operation.completionBlock = { [weak self] in
             do {
                 guard let settings = try operation.extractNoCancellableResultData().first else {
+                    self?.failLoad(SoraRewardCalculatorServiceError.missingPolkaswapSettings, generation: generation)
                     return
                 }
 
@@ -175,17 +198,18 @@ final class SoraRewardCalculatorService {
 
                 self?.marketSource?.didLoad([.smart])
 
-                self?.fetchQuotes()
+                self?.fetchQuotes(generation: generation)
             } catch {
-                self?.logger?.error(error.localizedDescription)
+                self?.failLoad(error, generation: generation)
             }
         }
 
         operationManager.enqueue(operations: [operation], in: .transient)
     }
 
-    private func fetchRewardChainAsset() {
+    private func fetchRewardChainAsset(generation: Int) {
         guard let assetName = chainAsset.chain.stakingSettings?.rewardAssetName else {
+            failLoad(SoraRewardCalculatorServiceError.missingRewardAsset, generation: generation)
             return
         }
 
@@ -196,14 +220,19 @@ final class SoraRewardCalculatorService {
         ) { [weak self] result in
             switch result {
             case let .success(chainAssets):
-                let rewardChainAsset = chainAssets.first(where: { $0.asset.symbol.lowercased() == assetName.lowercased() })
+                let named = chainAssets.first { $0.asset.symbol.lowercased() == assetName.lowercased() }
+                guard let rewardChainAsset = named else {
+                    self?.failLoad(SoraRewardCalculatorServiceError.missingRewardAsset, generation: generation)
+                    return
+                }
+
                 self?.rewardChainAsset = rewardChainAsset
 
-                self?.fetchPolkaswapSettings()
+                self?.fetchPolkaswapSettings(generation: generation)
             case let .failure(error):
-                self?.logger?.error(error.localizedDescription)
+                self?.failLoad(error, generation: generation)
             case .none:
-                break
+                self?.failLoad(BaseOperationError.parentOperationCancelled, generation: generation)
             }
         }
     }
@@ -240,6 +269,8 @@ final class SoraRewardCalculatorService {
             deliver(totalStake: totalStake, rewardPoints: rewardPoints, validatorRewards: validatorRewards, to: request)
         } else if hasStopped {
             fail(request, with: StakingServiceError.stopped)
+        } else if let loadFailure {
+            fail(request, with: loadFailure)
         } else {
             pendingRequests.append(request)
         }
@@ -328,7 +359,7 @@ final class SoraRewardCalculatorService {
         }
     }
 
-    private func fetchTotalValidatorRewards() {
+    private func fetchTotalValidatorRewards(generation: Int) {
         let totalStakeRequest = StakingErasTotalStakeRequest()
         let rewardPointsRequest = StakingErasRewardPointsRequest()
         let validatorRewardRequest = StakingErasValidatorRewardRequest()
@@ -379,7 +410,12 @@ final class SoraRewardCalculatorService {
                 }
 
                 syncQueue.async {
+                    guard generation == self.loadGeneration else {
+                        return
+                    }
+
                     // Stored, so that a later request is answered at once instead of waiting for good.
+                    self.loadFailure = nil
                     self.totalStakeByEra = totalStakeByEra.or([:])
                     self.rewardPointsByEra = rewardPointsByEra.or([:])
                     self.validatorRewardsByEra = validatorRewardsByEra.or([:])
@@ -391,10 +427,7 @@ final class SoraRewardCalculatorService {
                     )
                 }
             } catch {
-                logger?.error(error.localizedDescription)
-                syncQueue.async {
-                    self.failPendingRequests(with: error)
-                }
+                failLoad(error, generation: generation)
             }
         }
     }
@@ -403,15 +436,18 @@ final class SoraRewardCalculatorService {
 extension SoraRewardCalculatorService: RewardCalculatorServiceProtocol {
     func setup() {
         eraValidatorsService.setup()
-        fetchRewardChainAsset()
 
         syncQueue.async {
-            guard !self.isActive else {
-                return
+            if !self.isActive {
+                self.isActive = true
+                self.hasStopped = false
+                self.loadGeneration += 1
             }
 
-            self.isActive = true
-            self.hasStopped = false
+            // Every setup reads everything again, as before: requests wait for that, not for a failure kept from
+            // an earlier read.
+            self.loadFailure = nil
+            self.fetchRewardChainAsset(generation: self.loadGeneration)
         }
     }
 
@@ -424,6 +460,8 @@ extension SoraRewardCalculatorService: RewardCalculatorServiceProtocol {
 
             self.isActive = false
             self.hasStopped = true
+            self.loadGeneration += 1
+            self.loadFailure = nil
             // Stopped, it no longer answers them.
             self.failPendingRequests(with: StakingServiceError.stopped)
         }
@@ -446,6 +484,34 @@ extension SoraRewardCalculatorService: RewardCalculatorServiceProtocol {
                     }
                 }
             }
+        }
+    }
+}
+
+// Kept out of the class body, which is long enough already.
+extension SoraRewardCalculatorService {
+    /// The requests still waiting, read on `syncQueue` in order with everything else; never read it there.
+    var waitingRequestCount: Int {
+        syncQueue.sync { pendingRequests.count }
+    }
+
+    /// Runs on `syncQueue`. The load of `generation` ended without the era tables: the requests waiting for them,
+    /// and those made before another attempt begins, are answered with `error`.
+    private func didFailLoad(_ error: Error, generation: Int) {
+        logger?.error(error.localizedDescription)
+
+        guard generation == loadGeneration, totalStakeByEra == nil else {
+            return
+        }
+
+        loadFailure = error
+        failPendingRequests(with: error)
+    }
+
+    /// From any queue: the reward asset, its quote or the era tables of load `generation` could not be read.
+    private func failLoad(_ error: Error, generation: Int) {
+        syncQueue.async { [weak self] in
+            self?.didFailLoad(error, generation: generation)
         }
     }
 }

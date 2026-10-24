@@ -139,8 +139,17 @@ extension StakingMainInteractor: StakingMainInteractorInputProtocol {
                 }
 
                 self.isRebuildPending = false
+                // Moved off a network that can no longer be used (a fallback after the catalog disabled it, say):
+                // the flows and screens opened for it close rather than go on under a screen showing another.
+                let leavesUnusableNetwork = !isShown && self.selectedChainAsset.map { shown in
+                    !(self.stakingSettings.usableChainIds?.contains(shown.chain.chainId) ?? true)
+                } == true
                 self.switchTo(chainAsset)
                 self.updateAfterSelectedAccountChange()
+
+                if leavesUnusableNetwork {
+                    self.presenter?.didLeaveUnusableStakingNetwork()
+                }
             case .committed(nil):
                 self.stopForMissingStakingNetwork()
             case .superseded:

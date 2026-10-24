@@ -199,6 +199,52 @@ final class WalletMainContainerFilterRefreshTests: XCTestCase {
         XCTAssertTrue(output.allOnMain)
     }
 
+    func testAnOlderReadFinishingLastDoesNotReplaceTheNewerOne() {
+        let filtered = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 0)
+        let other = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 2)
+        let chains = ScriptedRepository<ChainModel>([filtered, other])
+        let eventCenter = EventCenter()
+        let output = RecordingOutput()
+        let interactor = makeInteractor(chains: chains, filter: filtered.chainId, eventCenter: eventCenter)
+        interactor.setup(with: output)
+        XCTAssertTrue(output.wait(forSelections: 1))
+
+        // The read after the disable is held, with the chains as they were when it ran, until the read after
+        // the repair has delivered.
+        let release = DispatchSemaphore(value: 0)
+        chains.holdNextFetch(until: release)
+        chains.models = [filtered.replacingDisabled(true), other]
+        eventCenter.notify(with: ChainSyncDidComplete(newOrUpdatedChains: [filtered.replacingDisabled(true)], removedChains: []))
+        XCTAssertTrue(chains.waitForHeldFetch())
+        chains.models = [filtered, other]
+        eventCenter.notify(with: ChainsUpdatedEvent(updatedChains: [filtered]))
+        XCTAssertTrue(output.wait(forSelections: 2))
+        release.signal()
+
+        XCTAssertFalse(output.wait(forSelections: 3), "The older read replaced the newer one")
+        XCTAssertEqual(output.applied.last, filtered.chainId)
+    }
+
+    private func makeInteractor(
+        chains: ScriptedRepository<ChainModel>,
+        filter: ChainModel.Id,
+        eventCenter: EventCenterProtocol
+    ) -> WalletMainContainerInteractor {
+        WalletMainContainerInteractor(
+            accountRepository: AnyDataProviderRepository(ScriptedRepository<MetaAccountModel>([])),
+            chainRepository: AnyDataProviderRepository(chains),
+            wallet: AccountGenerator.generateMetaAccount().replacingNetworkManagmentFilter(filter),
+            operationQueue: OperationQueue(),
+            eventCenter: eventCenter,
+            deprecatedAccountsCheckService: NoDeprecations(),
+            applicationHandler: ApplicationHandler(),
+            walletConnectService: InertWalletConnect(),
+            featureToggleService: NoFeatureToggles(),
+            walletRecordsInspector: NoWalletRecords(),
+            walletRecordsNoticeTracker: NoNotices()
+        )
+    }
+
     /// Records the filter the presenter applies to each delivery.
     private final class RecordingOutput: WalletMainContainerInteractorOutput {
         private(set) var applied: [String] = []
@@ -226,12 +272,29 @@ final class WalletMainContainerFilterRefreshTests: XCTestCase {
         func didReceiveStoredWalletRecordsNotices(_: [StoredWalletRecordsNotice]) {}
     }
 
-    /// Hands out `models` as they are when each fetch runs.
+    /// Hands out `models` as they are when each fetch runs; a held fetch returns them only once released.
     private final class ScriptedRepository<T: RobinHood.Identifiable>: DataProviderRepositoryProtocol {
         typealias Model = T
 
         private let lock = NSLock()
         private var stored: [T]
+        private var hold: DispatchSemaphore?
+        private let held = DispatchSemaphore(value: 0)
+
+        func holdNextFetch(until release: DispatchSemaphore) {
+            lock.lock(); hold = release; lock.unlock()
+        }
+
+        /// Whether a held fetch has read the models and is waiting, within 5 s. Spins the main run loop meanwhile:
+        /// the event that starts the fetch is delivered on main.
+        func waitForHeldFetch() -> Bool {
+            let deadline = Date(timeIntervalSinceNow: 5)
+            while held.wait(timeout: .now()) != .success {
+                guard Date() < deadline else { return false }
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+            }
+            return true
+        }
 
         var models: [T] {
             get { lock.lock(); defer { lock.unlock() }; return stored }
@@ -251,7 +314,19 @@ final class WalletMainContainerFilterRefreshTests: XCTestCase {
         }
 
         func fetchAllOperation(with _: RepositoryFetchOptions) -> BaseOperation<[T]> {
-            ClosureOperation { [weak self] in self?.models ?? [] }
+            ClosureOperation { [weak self] in
+                guard let self else { return [] }
+                let models = self.models
+                self.lock.lock()
+                let release = self.hold
+                self.hold = nil
+                self.lock.unlock()
+                if let release {
+                    self.held.signal()
+                    _ = release.wait(timeout: .now() + 10)
+                }
+                return models
+            }
         }
 
         func fetchOperation(by _: RepositorySliceRequest, options _: RepositoryFetchOptions) -> BaseOperation<[T]> {

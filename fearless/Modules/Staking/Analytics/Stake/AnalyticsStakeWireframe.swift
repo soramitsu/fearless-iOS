@@ -17,6 +17,6 @@ final class AnalyticsStakeWireframe: AnalyticsStakeWireframeProtocol {
 
         let navigationController = FearlessNavigationController(rootViewController: rewardDetailsView.controller)
 
-        view?.controller.present(navigationController, animated: true, completion: nil)
+        StakingModalFlows.present(navigationController, from: view?.controller)
     }
 }

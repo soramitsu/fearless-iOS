@@ -21,6 +21,11 @@ final class PortionRewardCalculatorService {
     private var isActive: Bool = false
     /// Set by `throttle()` until the next `setup()`: nothing will answer a request then.
     private var hasStopped = false
+    /// Advanced when the service starts or stops: what a load begun before reports afterwards changes nothing.
+    private var loadGeneration = 0
+    /// Why the validator rewards could not be read, until `setup()` reads them again: a request made meanwhile
+    /// is answered with it instead of waiting for a value nothing is reading.
+    private var loadFailure: Error?
     private var snapshot: BigUInt?
     private var pendingRequests: [PendingRequest] = []
 
@@ -80,6 +85,24 @@ final class PortionRewardCalculatorService {
         requests.forEach { fail($0, with: error) }
     }
 
+    /// Runs on `syncQueue`. The load of `generation` ended without the validator rewards: the requests waiting for
+    /// them, and those made before another attempt begins, are answered with `error`.
+    private func didFailLoad(_ error: Error, generation: Int) {
+        logger?.error("Error on fetching total validator rewards: \(error)")
+
+        guard generation == loadGeneration, snapshot == nil else {
+            return
+        }
+
+        loadFailure = error
+        failPendingRequests(with: error)
+    }
+
+    /// The requests still waiting, read on `syncQueue` in order with everything else; never read it there.
+    var waitingRequestCount: Int {
+        syncQueue.sync { pendingRequests.count }
+    }
+
     /// Runs on `syncQueue`, as everything that reads or changes the pending requests.
     private func fetchInfoFactory(
         runCompletionIn queue: DispatchQueue?,
@@ -91,6 +114,8 @@ final class PortionRewardCalculatorService {
             deliver(snapshot: snapshot, to: request, chainId: chainAsset.chain.chainId, assetPrecision: assetPrecision)
         } else if hasStopped {
             fail(request, with: StakingServiceError.stopped)
+        } else if let loadFailure {
+            fail(request, with: loadFailure)
         } else {
             pendingRequests.append(request)
         }
@@ -193,9 +218,10 @@ final class PortionRewardCalculatorService {
         return CompoundOperationWrapper(targetOperation: totalValidatorRewardsWrapper.targetOperation, dependencies: [runtimeOperation] + totalValidatorRewardsWrapper.dependencies)
     }
 
-    private func fetchTotalValidatorRewards() {
+    /// Runs on `syncQueue`.
+    private func fetchTotalValidatorRewards(generation: Int) {
         guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId) else {
-            logger?.error(ChainRegistryError.runtimeMetadaUnavailable.localizedDescription)
+            didFailLoad(ChainRegistryError.runtimeMetadaUnavailable, generation: generation)
             return
         }
 
@@ -204,17 +230,26 @@ final class PortionRewardCalculatorService {
 
         totalValidatorRewardsOperation.targetOperation.completionBlock = { [weak self] in
             self?.syncQueue.async {
+                guard let self, generation == self.loadGeneration else {
+                    return
+                }
+
                 do {
                     let result = try totalValidatorRewardsOperation.targetOperation.extractNoCancellableResultData()
+
+                    // Averaged over no era at all would divide by zero.
+                    guard !result.isEmpty else {
+                        throw ConvenienceError(error: "No total validator rewards stored")
+                    }
 
                     let values = result.compactMap { $0.value?.value }
                     let averageTotalValidatorReward = values.reduce(BigUInt.zero, +) / BigUInt(result.count)
 
-                    self?.snapshot = averageTotalValidatorReward
-                    self?.notifyPendingClosures(with: averageTotalValidatorReward)
+                    self.snapshot = averageTotalValidatorReward
+                    self.loadFailure = nil
+                    self.notifyPendingClosures(with: averageTotalValidatorReward)
                 } catch {
-                    self?.logger?.error("Error on fetching total validator rewards: \(error)")
-                    self?.failPendingRequests(with: error)
+                    self.didFailLoad(error, generation: generation)
                 }
             }
         }
@@ -226,15 +261,18 @@ final class PortionRewardCalculatorService {
 extension PortionRewardCalculatorService: RewardCalculatorServiceProtocol {
     func setup() {
         eraValidatorsService.setup()
-        fetchTotalValidatorRewards()
 
         syncQueue.async {
-            guard !self.isActive else {
-                return
+            if !self.isActive {
+                self.isActive = true
+                self.hasStopped = false
+                self.loadGeneration += 1
             }
 
-            self.isActive = true
-            self.hasStopped = false
+            // Every setup reads the rewards again, as before: requests wait for that, not for a failure kept from
+            // an earlier read.
+            self.loadFailure = nil
+            self.fetchTotalValidatorRewards(generation: self.loadGeneration)
         }
     }
 
@@ -247,6 +285,8 @@ extension PortionRewardCalculatorService: RewardCalculatorServiceProtocol {
 
             self.isActive = false
             self.hasStopped = true
+            self.loadGeneration += 1
+            self.loadFailure = nil
             // Stopped, it no longer answers them.
             self.failPendingRequests(with: StakingServiceError.stopped)
         }
