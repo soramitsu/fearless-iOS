@@ -1498,6 +1498,10 @@
 "solana.transfer.not_sent.no_connection" = "Fearless が Solana ネットワークに接続できなかったため、ウォレットからは何も出ていません。接続を確認して、もう一度お試しください。";
 "solana.transfer.not_sent.rejected" = "Solana ネットワークがこの送金を受け付けなかったため、ウォレットからは何も出ていません。金額と手数料を確認してから、もう一度お試しください。";
 "solana.transfer.not_sent.expired" = "この送金は Solana ネットワークで確認される前に期限切れになったため、ウォレットからは何も出ていません。もう一度送ることができます。";
+"solana.transfer.unverified.title" = "この送金を確認できませんでした";
+"solana.transfer.unverified.message" = "この Solana 送金がネットワークに届いたかどうかを Fearless で確認できませんでした。もう一度送る前に、残高を確認し、Solscan でこのトランザクションを調べてください。\n%@";
+"solana.transfer.prior_unverified.title" = "以前の送金を確認できませんでした";
+"solana.transfer.prior_unverified.message" = "以前の Solana 送金がネットワークに届いたかどうかを Fearless で確認できなかったため、この送金は送信されていません。残高を確認し、Solscan で以前のトランザクションを調べてください。完了していなかった場合は、この送金をもう一度確定してください。\n%@";
 "send.unavailable.solana_paused.title" = "Solana の送金は現在一時停止しています";
 "send.unavailable.solana_paused.message" = "このバージョンの Solana 送金を確認しています。SOL、トークン、残高に影響はなく、Solana での受け取りは引き続き可能です。";
 "send.unavailable.network.title" = "%@ では送金できません";

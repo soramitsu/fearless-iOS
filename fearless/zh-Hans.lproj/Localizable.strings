@@ -1476,6 +1476,10 @@
 "solana.transfer.not_sent.no_connection" = "Fearless 无法连接 Solana 网络，因此没有任何资金离开您的钱包。请检查网络连接后重试。";
 "solana.transfer.not_sent.rejected" = "Solana 网络未接受此转账，因此没有任何资金离开您的钱包。请检查金额和手续费后重试。";
 "solana.transfer.not_sent.expired" = "此转账在 Solana 网络确认前已过期，因此没有任何资金离开您的钱包。您可以重新发送。";
+"solana.transfer.unverified.title" = "无法核实此转账";
+"solana.transfer.unverified.message" = "Fearless 无法确认这笔 Solana 转账是否已到达网络。再次发送前，请先查看余额，并在 Solscan 上查询这笔交易。\n%@";
+"solana.transfer.prior_unverified.title" = "无法核实您之前的转账";
+"solana.transfer.prior_unverified.message" = "Fearless 无法确认您之前的 Solana 转账是否已到达网络，因此本次转账未发送。请查看余额，并在 Solscan 上查询之前的交易。如果之前的转账没有成功，请再次确认本次转账。\n%@";
 "send.unavailable.solana_paused.title" = "Solana 发送功能暂时已暂停";
 "send.unavailable.solana_paused.message" = "我们正在检查此版本的 Solana 发送功能。您的 SOL、代币和余额不受影响，您仍可以在 Solana 上接收。";
 "send.unavailable.network.title" = "%@ 暂不支持发送";

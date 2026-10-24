@@ -60,6 +60,12 @@ enum TransferServiceError: Error {
     case solanaPriorTransferNotSent(signature: String)
     /// Nothing left the wallet for this Solana transfer, and the reason is known.
     case solanaTransferNotSent(SolanaTransferNotSentReason)
+    /// This Solana transfer's blockhash expired, but too few nodes could prove it never
+    /// landed. Nothing more is retried; the user checks the balance and the transaction.
+    case solanaTransferUnverified(signature: String)
+    /// An earlier Solana transfer's blockhash expired, but too few nodes could prove it never
+    /// landed, so this one was not signed or sent. Confirming again sends it.
+    case solanaPriorTransferUnverified(signature: String)
     /// The cluster processed the transfer and it failed: the amount did not move; the network
     /// fee was paid.
     case solanaTransferFailed(signature: String)
@@ -1462,6 +1468,8 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw TransferServiceError.solanaPriorTransferConfirmed(signature: signature)
         case let .notSentAfterAll(signature):
             throw TransferServiceError.solanaPriorTransferNotSent(signature: signature)
+        case let .unverified(signature):
+            throw TransferServiceError.solanaPriorTransferUnverified(signature: signature)
         case let .unresolved(signature):
             throw TransferServiceError.solanaPriorTransferUnresolved(signature: signature)
         }
@@ -1608,6 +1616,8 @@ final class SolanaTransferService: TransferServiceProtocol {
             throw TransferServiceError.solanaTransferNotSent(reason)
         case let .unknown(signature):
             throw TransferServiceError.solanaBroadcastOutcomeUnknown(signature: signature)
+        case let .unverified(signature):
+            throw TransferServiceError.solanaTransferUnverified(signature: signature)
         case let .recoveryUnavailable(signature):
             throw TransferServiceError.solanaRecoveryUnavailable(signature: signature)
         case .recoveryRecordUnreadable:

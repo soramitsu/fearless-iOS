@@ -95,8 +95,10 @@ maps `tb1...` addresses onto regtest `bcrt1...` scripts. The signed bytes are id
   the signature status settles it as sent, with one payment.
 - Unreachable broadcast: no node takes it; "status unknown", a second Confirm signs and sends
   nothing, and Retry sends the same transaction, which lands once. Waiting instead until the
-  blockhash expires (about 150 s on the test validator) lets the next transfer go ahead, and
-  only it is paid.
+  blockhash expires (about 150 s on the test validator): both proxy nodes are one host,
+  127.0.0.1, and one host cannot prove that nothing left the wallet, so the next Confirm is
+  stopped once with "Your earlier transfer could not be verified" and the record is released;
+  confirming again sends the next transfer, and only it is paid.
 - Failover: with the first node rate limiting everything, one request finds out and reads and
   the broadcast go to the second node; with the first node blocking token lookups, token
   balances come from the second.

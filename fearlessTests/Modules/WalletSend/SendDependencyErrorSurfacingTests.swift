@@ -696,6 +696,8 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
             (.solanaPriorTransferUnresolved(signature: Self.solanaSignature), "An earlier transfer is still in progress"),
             (.solanaPriorTransferConfirmed(signature: Self.solanaSignature), "Your earlier transfer was sent"),
             (.solanaPriorTransferNotSent(signature: Self.solanaSignature), "Your earlier transfer didn't go through"),
+            (.solanaPriorTransferUnverified(signature: Self.solanaSignature), "Your earlier transfer could not be verified"),
+            (.solanaTransferUnverified(signature: Self.solanaSignature), "This transfer could not be verified"),
             (.solanaTransferFailed(signature: Self.solanaSignature), "The transfer failed")
         ]
         for (error, title) in cases {
@@ -711,6 +713,25 @@ final class SendDependencyErrorSurfacingTests: XCTestCase {
             XCTAssertEqual(context.interactor.refreshFeeCount, 1, "\(error)")
             XCTAssertTrue(context.interactor.retriedHashes.isEmpty, "\(error)")
             XCTAssertEqual(context.wireframe.extrinsicFailedCount, 0)
+        }
+    }
+
+    /// An expiry too few nodes could prove never says nothing left the wallet: the sheet asks
+    /// the user to check the balance and the transaction before sending again.
+    func testSolanaUnverifiedSheetsNeverSayNothingLeftTheWallet() throws {
+        for error in [
+            TransferServiceError.solanaTransferUnverified(signature: Self.solanaSignature),
+            .solanaPriorTransferUnverified(signature: Self.solanaSignature)
+        ] {
+            let context = makeSolanaConfirmPresenter()
+
+            context.presenter.didTransfer(result: .failure(error))
+
+            let sheet = try XCTUnwrap(context.wireframe.presentedSheets.first, "\(error)")
+            let message = sheet.message ?? ""
+            XCTAssertTrue(message.contains("Check your balance") && message.contains("Solscan"), message)
+            XCTAssertFalse(message.contains("nothing left your wallet"), message)
+            XCTAssertFalse(sheet.actions.map(\.title).contains("Retry sending"), "\(error)")
         }
     }
 

@@ -894,12 +894,58 @@ final class SolanaRpcClientTests: XCTestCase {
             .resolveSignature(Self.signature, transaction: transaction, blockhashContextSlot: 100, rpcURL: nil)
         if case .landed = expiredThenSeen {} else { XCTFail("A positive status wins: \(expiredThenSeen)") }
         XCTAssertEqual(expiredAndLive, .pending, "One live endpoint vetoes an expiry assertion")
-        XCTAssertEqual(bothExpired, .expired)
+        XCTAssertEqual(bothExpired, .expired(provingHosts: ["api.mainnet-beta.solana.com", "solana-rpc.publicnode.com"]))
         XCTAssertEqual(oneUnreachable, .pending)
         do {
             _ = try await client([:]).resolveSignature(Self.signature, transaction: transaction, blockhashContextSlot: 100, rpcURL: nil)
             XCTFail("No node answered; nothing may be concluded")
         } catch {}
+    }
+
+    /// An expiry counts each host that proved it once: lowercased, without a trailing dot, port
+    /// or path. One host's backend may lack the slot's history, so one host is one witness
+    /// however many of its endpoints answered.
+    func testResolveSignature_countsEachHostThatProvesExpiryOnce() async throws {
+        let unsigned = try SolanaTransferTransactionBuilder.buildNativeTransfer(senderAddress: Self.owner,
+            recipientAddress: Self.accountAddress, lamports: 1, recentBlockhash: Self.blockhash)
+        let transaction = try SolanaTransactionSigner.parseSerializedTransaction(base64: unsigned.transactionBase64)
+        /// `answer` says, per requested URL, whether its blockhash is still valid; nil: no answer.
+        func resolve(_ endpoints: [String], _ answer: @escaping (String) -> Bool?) async throws -> SolanaSignatureResolution {
+            let client = try SolanaFailoverRpcClient(endpoints: endpoints, transport: RoutedSolanaTransport { url, method, _ in
+                guard let valid = answer(url) else { return .failure(URLError(.cannotConnectToHost)) }
+                switch method {
+                case "getBlock": return .success("{\"blockhash\":\"\(Self.blockhash)\"}")
+                case "isBlockhashValid": return .success("{\"context\":{\"slot\":1001},\"value\":\(valid)}")
+                default: return .success("{\"context\":{\"slot\":1001},\"value\":[null]}")
+                }
+            }, health: UniversalWalletEndpointHealth())
+            return try await client.resolveSignature(Self.signature, transaction: transaction, blockhashContextSlot: 100, rpcURL: nil)
+        }
+        let mainnetBetaHost = "api.mainnet-beta.solana.com"
+
+        let alone = try await resolve([Self.mainnetBeta, Self.publicNode, Self.provider]) { url in
+            url.hasPrefix(Self.mainnetBeta) ? false : nil
+        }
+        XCTAssertEqual(alone, .expired(provingHosts: [mainnetBetaHost]), "One host proved it; the others did not answer")
+
+        let spellings = try await resolve([
+            "https://API.Mainnet-Beta.Solana.com", "https://api.mainnet-beta.solana.com./", "https://api.mainnet-beta.solana.com/rpc"
+        ]) { _ in false }
+        XCTAssertEqual(spellings, .expired(provingHosts: [mainnetBetaHost]), "Three endpoints on one host are one witness")
+
+        let distinct = try await resolve([Self.mainnetBeta, Self.publicNode]) { _ in false }
+        XCTAssertEqual(distinct, .expired(provingHosts: [mainnetBetaHost, "solana-rpc.publicnode.com"]))
+
+        let vetoed = try await resolve([Self.mainnetBeta, Self.publicNode]) { url in url.hasPrefix(Self.mainnetBeta) ? false : true }
+        XCTAssertEqual(vetoed, .pending, "A node that still accepts the blockhash vetoes the other's proof")
+
+        XCTAssertEqual(SolanaRpcEndpoints.expiryWitnessHost(for: "HTTPS://API.Mainnet-Beta.Solana.COM.:443/x"), mainnetBetaHost)
+        XCTAssertEqual(
+            SolanaRpcEndpoints.expiryWitnessHost(for: "http://127.0.0.1:8899/svc/a-primary"),
+            SolanaRpcEndpoints.expiryWitnessHost(for: "http://127.0.0.1:8899/svc/b-secondary"),
+            "Two services behind one local proxy are one host"
+        )
+        XCTAssertEqual(SolanaRpcEndpoints.expiryWitnessHost(for: nil), "")
     }
 
     func testConcurrentRequestsThroughOneClientGetDistinctIds() async throws {

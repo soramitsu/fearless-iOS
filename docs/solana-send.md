@@ -92,12 +92,16 @@ The failover client:
   may have relayed it, the rest get the same bytes with preflight skipped;
 - asks every node for signature statuses: a signature counts as seen as soon as one node has
   it and as unseen only when at least one node answered;
-- treats a transaction as expired only when one node has finalized past its last valid block
-  height and still has no trace of it.
+- treats a transaction as expired on a node only when that node has finalized past its last
+  valid block height and still has no trace of it, and reports every distinct host that proved
+  it (lowercased, without a trailing dot, port or path, so two spellings or two paths of one
+  host count once). A node that still accepts the blockhash vetoes the others; a landed status
+  anywhere wins.
 
 Tests: `SolanaRpcClientTests` (`testFailover*`, `testBroadcast*`,
 `testSignatureStatusesTakeTheMostConfirmedAnswerOfAnyNode`,
 `testResolveSignatureNeedsANodeThatProvesExpiryAndAnySightingWins`,
+`testResolveSignature_countsEachHostThatProvesExpiryOnce`,
 `testMainnetNodesAreTheProviderThenPublicJSONRPCNeverTheIndexer`,
 `testOptionalProvider_whenAbsentOrUnusable_thenThePublicNodesServeAlone`,
 `testUserSelectedNodeIsAskedFirst`,
@@ -285,8 +289,14 @@ seconds:
 
 - confirmed without an error → sent;
 - confirmed with an error → "The transfer failed": the amount did not move, the fee was paid;
-- the blockhash expired with no trace on a node that has finalized past it → "This transfer
-  wasn't sent", the record is removed;
+- the blockhash expired with no trace, proved by two distinct hosts, for a record signed less
+  than six hours ago → "This transfer wasn't sent", the record is removed;
+- expired, but proved by one host only, or for an older record → "This transfer could not be
+  verified": the record is released, nothing is retried, and the user is asked to check the
+  balance and look the transaction up on Solscan before sending again. A node whose backend
+  lacks the slot's history answers nothing for a transaction that landed, and nodes keep only
+  hours to days of history (about 9 h on mainnet-beta, 22 h on Vibe Station, 50 h on
+  publicnode), so one host, or an old record, cannot prove that nothing left the wallet;
 - still unknown → "Transfer status is unknown" with **Retry sending** (the same signed bytes,
   the same signature, so it can land at most once) and **Copy transaction ID**. A node that
   accepted it but has not confirmed it yet is reported as sent, and the record stays until it
@@ -294,9 +304,11 @@ seconds:
 
 While a record exists, `submit` signs nothing new. It first asks the nodes what happened:
 landed → the user is told the earlier transfer was sent (if they were told its outcome was
-unknown) and nothing new is sent; expired → the record is cleared and the new transfer goes
-ahead (or, if the user had been told it was sent, they are told it did not go through);
-otherwise "An earlier transfer is still in progress". A Solana transaction can only land until
+unknown) and nothing new is sent; expired as above → the record is cleared and the new
+transfer goes ahead (or, if the user had been told it was sent, they are told it did not go
+through); expired but unverified → the record is released, the new transfer stops with "Your
+earlier transfer could not be verified" (check the balance and Solscan), and confirming again
+sends it; otherwise "An earlier transfer is still in progress". A Solana transaction can only land until
 its blockhash expires (about 150 blocks, roughly a minute), so a record resolves within
 minutes; nothing is forgotten on a timer. A lookup that fails is never taken as "not sent". A
 record that cannot be decoded is moved aside (`solana.pending_broadcast.unreadable:…`) and
@@ -304,6 +316,9 @@ does not lock the wallet's Solana. One transfer per wallet and network is in fli
 
 Tests: `SolanaRecipientSafetyTests` (`testAmbiguousBroadcastResolvedBySignatureStatus`,
 `testExpiredBlockhashWithoutSignatureReportsNotSent`,
+`testExpiry_whenOneHostProvesIt_thenTheTransferIsUnverifiedAndTheRecordIsReleased`,
+`testPriorRecord_whenOneHostProvesItsExpiry_thenTheNextSendStopsOnceAndThenGoesAhead`,
+`testPriorRecord_whenTwoHostsProveItsExpiry_thenOnlyARecentRecordIsNotSent`,
 `testUnknownOutcome_thenNextTransferIsRefusedBeforeSigning`,
 `testRetryResendsTheSameBytesAndLandsOnce`, `testRetryRefusal_thenTheChainDecides`,
 `testFirstAttemptRefusedOrUnreachable_thenNotSentAndRecordCleared`,

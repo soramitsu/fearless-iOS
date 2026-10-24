@@ -42,10 +42,22 @@ extension SolanaRpcClientProtocol {
         throw SolanaRpcClientError.invalidBlockhashResponse
     }
 
+    func resolveSignature(
+        _ signature: String,
+        transaction: ParsedSolanaTransaction,
+        blockhashContextSlot: Int64?,
+        rpcURL: String?
+    ) async throws -> SolanaSignatureResolution {
+        try await resolveSignatureOnOneNode(
+            signature, transaction: transaction, blockhashContextSlot: blockhashContextSlot, rpcURL: rpcURL
+        )
+    }
+
     /// Stored height and slot are not signed. Expiry instead requires the signed blockhash
     /// in a freshly read finalized block, followed by invalidity at a later finalized bank
-    /// and a sufficiently current absent status. These are RPC assertions, not a consensus proof.
-    func resolveSignature(
+    /// and a sufficiently current absent status. These are RPC assertions, not a consensus proof,
+    /// and this node's alone: the expiry names its one host.
+    func resolveSignatureOnOneNode(
         _ signature: String,
         transaction: ParsedSolanaTransaction,
         blockhashContextSlot: Int64?,
@@ -79,6 +91,6 @@ extension SolanaRpcClientProtocol {
         guard final.status == nil, let observedSlot = final.context?.slot,
               observedSlot >= validity.context.slot else { return .pending }
         try Task.checkCancellation()
-        return .expired
+        return .expired(provingHosts: [SolanaRpcEndpoints.expiryWitnessHost(for: rpcURL)])
     }
 }

@@ -799,6 +799,21 @@ final class WalletSendConfirmPresenter {
             messageKey = "solana.transfer.prior_not_sent.message"
             messageFallback = "Your earlier Solana transfer was not confirmed by the network, so nothing left your " +
                 "wallet for it. This transfer was not sent either. Review it and send again.\n%@"
+        case let .solanaTransferUnverified(value):
+            signature = value
+            titleKey = "solana.transfer.unverified.title"
+            titleFallback = "This transfer could not be verified"
+            messageKey = "solana.transfer.unverified.message"
+            messageFallback = "Fearless could not confirm whether this Solana transfer reached the network. Check " +
+                "your balance and look up the transaction on Solscan before you send again.\n%@"
+        case let .solanaPriorTransferUnverified(value):
+            signature = value
+            titleKey = "solana.transfer.prior_unverified.title"
+            titleFallback = "Your earlier transfer could not be verified"
+            messageKey = "solana.transfer.prior_unverified.message"
+            messageFallback = "Fearless could not confirm whether your earlier Solana transfer reached the network, " +
+                "so this transfer was not sent. Check your balance and look up the earlier transaction on Solscan. " +
+                "If it did not go through, confirm this transfer again.\n%@"
         case let .solanaTransferFailed(value):
             signature = value
             titleKey = "solana.transfer.failed.title"

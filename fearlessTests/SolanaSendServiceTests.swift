@@ -1484,7 +1484,9 @@ extension SolanaSendServiceTests {
         let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, expectedPayer: Self.sender, store: fixture.store,
                                                        policy: .init(timeout: 0, pollInterval: 0))
         let state = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
-        XCTAssertEqual(state, .clear)
+        // One host proved the expiry of a record signed long ago: it is released, but nothing
+        // says the payment did not go out.
+        XCTAssertEqual(state, .unverified(signature: record.signature))
         XCTAssertNil(fixture.store.pending(for: scope))
         XCTAssertFalse(fixture.transport.methods.contains("sendTransaction"))
     }
@@ -1885,6 +1887,7 @@ extension SolanaSendServiceTests {
         let record = try semanticPublicRecord(scope: scope)
         fixture.transport.blockhashIsValid = false
         fixture.defaults.set(try semanticEncodedRecord(record, changes: ["blockhashContextSlot": 100]), forKey: SolanaPendingBroadcastStore.key(for: scope))
+        try await assertReleasedUnverified(record, fixture: fixture, scope: scope)
         do {
             _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
             XCTFail("Healthy fixture intentionally has no stored mnemonic")
@@ -2006,6 +2009,7 @@ extension SolanaSendServiceTests {
         let record = try semanticPublicRecord(scope: scope, height: 9_999_999)
         fixture.defaults.set(try semanticEncodedRecord(record, changes: ["blockhashContextSlot": 100]),
                              forKey: SolanaPendingBroadcastStore.key(for: scope))
+        try await assertReleasedUnverified(record, fixture: fixture, scope: scope)
         do { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)); XCTFail("Fixture has no mnemonic") }
         catch {}
         XCTAssertNil(fixture.defaults.object(forKey: SolanaPendingBroadcastStore.key(for: scope)))
@@ -2014,10 +2018,13 @@ extension SolanaSendServiceTests {
     }
 
     func testExpiryProvenFinalizedHashHealthyLowHeightAllowsNewAttempt() async throws {
-        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet)
+        // Two distinct hosts prove the expiry of a record signed just now: "not sent", so the
+        // new transfer goes ahead in the same call.
+        let fixture = try clusterFixture(genesis: ClusterTransport.mainnet, fallback: true)
         let scope = SolanaPendingBroadcastScope(walletId: fixture.walletId, chainId: fixture.chain.chainId)
         let record = try semanticPublicRecord(scope: scope)
-        fixture.defaults.set(try semanticEncodedRecord(record, changes: ["blockhashContextSlot": 100]),
+        let signedNow = Int64(Date().timeIntervalSince1970 * 1000)
+        fixture.defaults.set(try semanticEncodedRecord(record, changes: ["blockhashContextSlot": 100, "createdAt": signedNow]),
                              forKey: SolanaPendingBroadcastStore.key(for: scope))
         do { _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain)); XCTFail("Fixture has no mnemonic") }
         catch {}
@@ -2078,7 +2085,7 @@ extension SolanaSendServiceTests {
             blockhashContextSlot: 100), for: scope)
         let broadcaster = SolanaTransactionBroadcaster(rpcClient: fixture.client, expectedPayer: Self.sender, store: fixture.store)
         let result = await broadcaster.priorTransferState(scope: scope, rpcURL: ClusterTransport.custom)
-        XCTAssertEqual(result, .clear)
+        XCTAssertEqual(result, .unverified(signature: record.signature), "One host and a record signed long ago")
         let block = try XCTUnwrap(fixture.transport.rpcBodies.first { $0["method"] as? String == "getBlock" })
         let blockParams = try XCTUnwrap(block["params"] as? [Any])
         XCTAssertEqual(blockParams[0] as? Int, 100)
@@ -2152,6 +2159,25 @@ extension SolanaSendServiceTests {
         XCTAssertEqual(reopened.readState(for: independent), .absent, file: file, line: line)
         let balance = try await fixture.client.balance(address: Self.recipient, commitment: .confirmed, rpcURL: ClusterTransport.custom)
         XCTAssertEqual(balance, 2_000_000_000, file: file, line: line)
+    }
+
+    /// One host proved the expiry of a record signed long ago: the transfer stops with
+    /// "could not be verified", nothing is read or signed, and the record is released.
+    private func assertReleasedUnverified(
+        _ record: SolanaPendingBroadcast,
+        fixture: ClusterFixture,
+        scope: SolanaPendingBroadcastScope,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
+        do {
+            _ = try await fixture.service.submit(transfer: Self.nativeTransfer(chain: fixture.chain))
+            XCTFail("Expected the transfer to stop", file: file, line: line)
+        } catch let TransferServiceError.solanaPriorTransferUnverified(signature) {
+            XCTAssertEqual(signature, record.signature, file: file, line: line)
+        }
+        XCTAssertEqual(fixture.keys.reads, 0, "Nothing new is read before the user confirms again", file: file, line: line)
+        XCTAssertNil(fixture.defaults.object(forKey: SolanaPendingBroadcastStore.key(for: scope)), file: file, line: line)
     }
 
     private func semanticPublicRecord(scope: SolanaPendingBroadcastScope, amount: Int64 = 1, height: Int64 = 99) throws -> SolanaPendingBroadcast {

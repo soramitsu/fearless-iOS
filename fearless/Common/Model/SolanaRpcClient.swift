@@ -1019,9 +1019,12 @@ private extension Optional where Wrapped == URL {
 enum SolanaSignatureResolution: Equatable {
     /// A confirmed or finalized block holds it; `errorJSON` tells whether it failed on chain.
     case landed(SolanaSignatureStatus)
-    /// No node has a trace of it and the blockhash it was signed with has expired: it can
-    /// never be processed. Nothing left the wallet.
-    case expired
+    /// The blockhash it was signed with has expired and none of the nodes that answered has a
+    /// trace of it, so it can no longer be processed. `provingHosts` are the distinct hosts
+    /// that each proved this (`SolanaRpcEndpoints.expiryWitnessHost`). One host is not enough
+    /// to say nothing left the wallet: a node whose backend lacks that slot's history answers
+    /// nothing for a transaction that landed.
+    case expired(provingHosts: Set<String>)
     /// No confirmed trace yet, but it could still land.
     case pending
 }
@@ -1339,14 +1342,16 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
     }
 
     /// Keep each proof on one endpoint. A live or unproven answer vetoes expiry;
-    /// a positive transaction status wins. Missing responses never supply proof.
+    /// a positive transaction status wins. Missing responses never supply proof. Expiry
+    /// reports every distinct host that proved it, so two endpoints on one host count once.
     func resolveSignature(
         _ signature: String,
         transaction: ParsedSolanaTransaction,
         blockhashContextSlot: Int64?,
         rpcURL: String?
     ) async throws -> SolanaSignatureResolution {
-        var resolution: SolanaSignatureResolution?
+        var provingHosts: Set<String> = []
+        var stillPossible = false
         var lastError: Error?
 
         for endpoint in candidates(rpcURL) {
@@ -1360,10 +1365,10 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
                 switch answer {
                 case .landed:
                     return answer
-                case .expired:
-                    if resolution == nil { resolution = .expired }
+                case let .expired(hosts):
+                    provingHosts.formUnion(hosts)
                 case .pending:
-                    resolution = .pending
+                    stillPossible = true
                 }
             } catch is CancellationError {
                 throw CancellationError()
@@ -1372,10 +1377,13 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
             }
         }
 
-        guard let resolution else {
+        if stillPossible {
+            return .pending
+        }
+        guard !provingHosts.isEmpty else {
             throw lastError ?? SolanaRpcClientError.invalidSignatureStatusResponse
         }
-        return resolution
+        return .expired(provingHosts: provingHosts)
     }
 
     private func candidates(_ rpcURL: String?) -> [String] {
@@ -1586,6 +1594,21 @@ enum SolanaRpcEndpoints {
     static let requestSpacingByHost: [String: TimeInterval] = [
         "public.rpc.solanavibestation.com": 0.65
     ]
+
+    /// The host an expiry proof from `endpoint` counts for: lowercased and without a trailing
+    /// dot, port or path, so two spellings of one host, or two paths on it, count once. A
+    /// client asked without a node names no host; all such answers count as one.
+    static func expiryWitnessHost(for endpoint: String?) -> String {
+        guard let endpoint,
+              var host = URLComponents(string: endpoint.trimmingCharacters(in: .whitespacesAndNewlines))?.host?
+              .lowercased() else {
+            return ""
+        }
+        while host.hasSuffix(".") {
+            host.removeLast()
+        }
+        return host
+    }
 
     /// The time to keep between two requests to `endpoint`; zero for a node without a limit.
     static func requestSpacing(for endpoint: String) -> TimeInterval {

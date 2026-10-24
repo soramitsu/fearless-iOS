@@ -984,6 +984,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let first = try await assertUnknownOutcome { try await context.service.submit(transfer: transfer) }
 
         var second: String?
+        var unverified: [String] = []
         // On a busy machine the validator can take several minutes to finalize past the first
         // transfer's last valid block height. The loop ends as soon as the next transfer goes.
         let deadline = Date().addingTimeInterval(600)
@@ -992,9 +993,14 @@ final class SolanaLocalChainE2ETests: XCTestCase {
                 second = try await context.service.submit(transfer: transfer)
             } catch TransferServiceError.solanaPriorTransferUnresolved {
                 try await Task.sleep(nanoseconds: 5_000_000_000)
+            } catch let TransferServiceError.solanaPriorTransferUnverified(signature) {
+                // Both proxy nodes are one host, 127.0.0.1: one witness cannot say nothing left
+                // the wallet. The record is released and the user confirms again.
+                unverified.append(signature)
             }
         }
         let paid = try XCTUnwrap(second, "The first transfer never expired")
+        XCTAssertEqual(unverified, [first], "Unverified once, then confirming again sends")
         XCTAssertNotEqual(paid, first)
         try await validator.waitUntilConfirmed(paid)
 
