@@ -63,9 +63,11 @@ final class CrossChainAssembly {
         }
 
         let interactor = CrossChainInteractor(
+            reviewedRoute: reviewedRoute,
             chainAssetFetching: chainAssetFetching,
             accountInfoSubscriptionAdapter: accountInfoSubscriptionAdapter,
             depsContainer: depsContainer,
+            originFeeEstimator: ReviewedCrossChainOriginFeeEstimator(chainRegistry: chainRegistry),
             runtimeItemRepository: AnyDataProviderRepository(runtimeMetadataRepository),
             operationQueue: OperationManagerFacade.sharedDefaultQueue,
             logger: Logger.shared,

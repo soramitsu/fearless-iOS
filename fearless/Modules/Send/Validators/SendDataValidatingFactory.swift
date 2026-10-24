@@ -142,107 +142,55 @@ class SendDataValidatingFactory: NSObject {
         })
     }
 
-    func soraBridgeViolated(
-        originCHain: ChainModel,
-        destChain: ChainModel?,
-        amount: Decimal,
-        locale: Locale,
-        asset: AssetModel
+    /// The reviewed minimum of the exact origin asset and direction, in its base units. An unknown minimum or an
+    /// unreviewed route stops the transfer instead of passing unchecked.
+    func reviewedBridgeMinimumIsNotViolated(
+        amount: BigUInt?,
+        origin: ChainAsset,
+        destination: ChainModel?,
+        locale: Locale
     ) -> DataValidating {
-        ErrorThrowingViolation(onError: { [weak self] errorText in
+        var failure: AppXcmMinAmountError = .ruleUnavailable
+        return ErrorConditionViolation(onError: { [weak self] in
             guard let self, let view = self.view else {
                 return
             }
 
-            self.basePresentable.presentSoraBridgeLowAmountError(
-                from: view,
-                locale: locale,
-                assetAmount: errorText
-            )
-        }, preservesCondition: { [weak self] in
-            guard
-                let self,
-                let destChain,
-                let substrateAmount = amount.toSubstrateAmount(precision: Int16(asset.precision))
-            else {
-                return nil
-            }
-            do {
-                try self.xcmAmountInspector.inspectMin(
-                    amount: substrateAmount,
-                    fromChainModel: originCHain,
-                    destChainModel: destChain,
-                    assetSymbol: asset.symbol
+            switch failure {
+            case let .minAmountError(minimum):
+                self.basePresentable.presentSoraBridgeLowAmountError(
+                    from: view,
+                    locale: locale,
+                    assetAmount: minimum
                 )
-                return nil
-            } catch let AppXcmMinAmountError.minAmountError(minAmount) {
-                return minAmount
-            } catch {
-                let minText = self.minAssetAmount(originCHainId: originCHain.chainId, destChainId: destChain.chainId)
-                return minText.isEmpty ? nil : minText
+            case .ruleUnavailable:
+                (self.basePresentable as? SheetAlertPresentable)?.present(
+                    message: NSLocalizedString(
+                        "cross_chain.minimum_unavailable",
+                        value: "The reviewed minimum for this exact asset and direction is unavailable, so the transfer was not prepared.",
+                        comment: ""
+                    ),
+                    title: R.string.localizable.commonWarning(preferredLanguages: locale.rLanguages),
+                    closeAction: R.string.localizable.commonClose(preferredLanguages: locale.rLanguages),
+                    from: view,
+                    actions: []
+                )
             }
-        })
-    }
-
-    func soraBridgeAmountLessFeeViolated(
-        originCHainId: ChainModel.Id,
-        destChainId: ChainModel.Id?,
-        amount: Decimal,
-        fee: Decimal?,
-        locale: Locale
-    ) -> DataValidating {
-        WarningConditionViolation { [weak self] delegate in
-            guard let view = self?.view else {
-                return
-            }
-            let title = R.string.localizable.commonWarning(preferredLanguages: locale.rLanguages)
-            let originKnownChain = Chain(chainId: originCHainId)?.rawValue ?? ""
-            let message = R.string.localizable.soraBridgeAmountLessFee(originKnownChain, preferredLanguages: locale.rLanguages)
-            self?.basePresentable.presentWarning(
-                for: title,
-                message: message,
-                action: { delegate.didCompleteWarningHandling() },
-                view: view,
-                locale: locale
-            )
-        } preservesCondition: {
-            guard let destChainId = destChainId, let fee = fee else {
+        }, preservesCondition: { [weak self] in
+            guard let self, let amount, let destination else {
+                failure = .ruleUnavailable
                 return false
             }
-            let originKnownChain = Chain(chainId: originCHainId)
-            let destKnownChain = Chain(chainId: destChainId)
-
-            switch (originKnownChain, destKnownChain) {
-            case (.soraMain, .kusama):
-                return amount > fee
-            case (.soraMain, .polkadot):
-                return amount > fee
-            default:
+            do {
+                try self.xcmAmountInspector.inspectMin(amount: amount, origin: origin, destination: destination)
                 return true
+            } catch let error as AppXcmMinAmountError {
+                failure = error
+                return false
+            } catch {
+                failure = .ruleUnavailable
+                return false
             }
-        }
-    }
-
-    private func minAssetAmount(
-        originCHainId: ChainModel.Id,
-        destChainId: ChainModel.Id
-    ) -> String {
-        let originKnownChain = Chain(chainId: originCHainId)
-        let destKnownChain = Chain(chainId: destChainId)
-
-        switch (originKnownChain, destKnownChain) {
-        case (.kusama, .soraMain):
-            return "0.05 KSM"
-        case (.polkadot, .soraMain), (.soraMain, .polkadot):
-            return "1.1 DOT"
-        case (.liberland, .soraMain), (.soraMain, .liberland):
-            return "1.0 LLD"
-        case (.soraMain, .acala):
-            return "1.0 ACA"
-        case (.acala, .soraMain):
-            return "56.0 ACA"
-        default:
-            return ""
-        }
+        })
     }
 }

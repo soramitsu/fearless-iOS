@@ -97,6 +97,13 @@ final class CrossChainConfirmationViewLayout: UIView {
             originPreservationView.isHidden = false
             originPreservationView.titleLabel.text = "XCM Origin Preservation"
             originPreservationView.valueTop.text = note
+        } else if let totalBurned = confirmViewModel.totalBurned {
+            originPreservationView.isHidden = false
+            originPreservationView.titleLabel.text = String(
+                format: NSLocalizedString("cross_chain.total_burned", value: "Total burned on %@", comment: ""),
+                confirmViewModel.originalNetworkName
+            )
+            originPreservationView.valueTop.text = totalBurned
         } else {
             originPreservationView.isHidden = true
             originPreservationView.titleLabel.text = nil

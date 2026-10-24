@@ -1428,6 +1428,7 @@
 		A1161E67E9F24527E15AC229 /* SafeTransformableValueReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FDEB6F26DCFB53EA1547948 /* SafeTransformableValueReader.swift */; };
 		A14F444FA808457C16EF826C /* WalletOptionViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 193908913A5B241C82672D8A /* WalletOptionViewController.swift */; };
 		A1B2C3D4E5F60718293A4B5E /* TonChainSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* TonChainSelectionTests.swift */; };
+		1AEF47D37DEDBAAC7BC187C7 /* CrossChainReviewedRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E44C0FEE8361DC7D8BD0CADC /* CrossChainReviewedRouteTests.swift */; };
 		A1C05D0028CD04C16AB6082F /* LiquidityPoolDetailsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67BDE520860A67C800E7F4AB /* LiquidityPoolDetailsViewController.swift */; };
 		A29F1452BF0AEB885E6460E2 /* SelectMarketPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E07F60661001B2C505D9C8B /* SelectMarketPresenter.swift */; };
 		A32E1373E3671D518FFC3BC2 /* YourValidatorListViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B90CEC70F101AA25A4C00021 /* YourValidatorListViewController.swift */; };
@@ -2098,6 +2099,7 @@
 		FA286B0B2A3043DB008BD527 /* CrossChainConfirmationViewLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA286AF72A3043DB008BD527 /* CrossChainConfirmationViewLayout.swift */; };
 		FA286B0C2A3043DB008BD527 /* CrossChainConfirmationRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA286AF82A3043DB008BD527 /* CrossChainConfirmationRouter.swift */; };
 		FA286B0D2A3043DB008BD527 /* CrossChainDepsContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA286AF92A3043DB008BD527 /* CrossChainDepsContainer.swift */; };
+		858CAE2A2C603DD9BBEC2FD8 /* CrossChainSubmissionTracking.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBDC9F289D43BA8FF66358CB /* CrossChainSubmissionTracking.swift */; };
 		FA286B0E2A3043DB008BD527 /* CrossChainConfirmationViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA286AFA2A3043DB008BD527 /* CrossChainConfirmationViewModel.swift */; };
 		FA286B0F2A3043DB008BD527 /* CrossChainConfirmationData.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA286AFB2A3043DB008BD527 /* CrossChainConfirmationData.swift */; };
 		FA286B102A3043DB008BD527 /* CrossChainConfirmationPresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA286AFC2A3043DB008BD527 /* CrossChainConfirmationPresenter.swift */; };
@@ -4832,6 +4834,7 @@
 		9FED48DE9B681995E6E4A581 /* LiquidityPoolDetailsProtocols.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiquidityPoolDetailsProtocols.swift; sourceTree = "<group>"; };
 		A14CA4551FCC2EBD078E2242 /* AccountConfirmViewFactory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountConfirmViewFactory.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5D /* TonChainSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearlessTests/ApplicationLayer/Services/FeatureToggle/TonChainSelectionTests.swift; sourceTree = SOURCE_ROOT; };
+		E44C0FEE8361DC7D8BD0CADC /* CrossChainReviewedRouteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearlessTests/Modules/CrossChain/CrossChainReviewedRouteTests.swift; sourceTree = SOURCE_ROOT; };
 		A3104ABC4BECF08B0BA836AA /* AccountConfirmViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AccountConfirmViewController.swift; sourceTree = "<group>"; };
 		A31780E84948D7FE632ECB02 /* YourValidatorListProtocols.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = YourValidatorListProtocols.swift; sourceTree = "<group>"; };
 		A3BACB7E24BC87F9218DBBC4 /* StakingPayoutConfirmationViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StakingPayoutConfirmationViewController.swift; sourceTree = "<group>"; };
@@ -5505,6 +5508,7 @@
 		FA286AF72A3043DB008BD527 /* CrossChainConfirmationViewLayout.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CrossChainConfirmationViewLayout.swift; sourceTree = "<group>"; };
 		FA286AF82A3043DB008BD527 /* CrossChainConfirmationRouter.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CrossChainConfirmationRouter.swift; sourceTree = "<group>"; };
 		FA286AF92A3043DB008BD527 /* CrossChainDepsContainer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CrossChainDepsContainer.swift; sourceTree = "<group>"; };
+		CBDC9F289D43BA8FF66358CB /* CrossChainSubmissionTracking.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CrossChainSubmissionTracking.swift; sourceTree = "<group>"; };
 		FA286AFA2A3043DB008BD527 /* CrossChainConfirmationViewModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CrossChainConfirmationViewModel.swift; sourceTree = "<group>"; };
 		FA286AFB2A3043DB008BD527 /* CrossChainConfirmationData.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CrossChainConfirmationData.swift; sourceTree = "<group>"; };
 		FA286AFC2A3043DB008BD527 /* CrossChainConfirmationPresenter.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = CrossChainConfirmationPresenter.swift; sourceTree = "<group>"; };
@@ -13534,6 +13538,7 @@
 				FA286AF72A3043DB008BD527 /* CrossChainConfirmationViewLayout.swift */,
 				FA286AF82A3043DB008BD527 /* CrossChainConfirmationRouter.swift */,
 				FA286AF92A3043DB008BD527 /* CrossChainDepsContainer.swift */,
+				CBDC9F289D43BA8FF66358CB /* CrossChainSubmissionTracking.swift */,
 				FA286AFA2A3043DB008BD527 /* CrossChainConfirmationViewModel.swift */,
 				FA286AFB2A3043DB008BD527 /* CrossChainConfirmationData.swift */,
 				FA286AFC2A3043DB008BD527 /* CrossChainConfirmationPresenter.swift */,
@@ -18895,6 +18900,7 @@
 				F4433D7526C16BFB0002A91E /* AnalyticsValidatorItemViewModel.swift in Sources */,
 				C63CB3252851C5C90071AF26 /* StakingMainFlow.swift in Sources */,
 				FA286B0D2A3043DB008BD527 /* CrossChainDepsContainer.swift in Sources */,
+				858CAE2A2C603DD9BBEC2FD8 /* CrossChainSubmissionTracking.swift in Sources */,
 				FA34EEE62B98723C0042E73E /* BalanceLocksDetailViewModelFactory.swift in Sources */,
 				847C96492553614F002D288F /* ExportRestoreJsonPresenter.swift in Sources */,
 				FA7741DF2B6A350200358315 /* SubqueryStakingRewardsFetcher.swift in Sources */,
@@ -20282,6 +20288,7 @@
 				A554BB8F54414E1659045350 /* StoredChainAccountRecordsTests.swift in Sources */,
 				A7B8C9D0E1F23456789ABCDF /* AssetModelMapperTests.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5E /* TonChainSelectionTests.swift in Sources */,
+				1AEF47D37DEDBAAC7BC187C7 /* CrossChainReviewedRouteTests.swift in Sources */,
 				F0A1B2C3D4E5F60718293A4C /* AssetRepositoryFactoryTests.swift in Sources */,
 				846CA43724E3DB9C004F1B14 /* RootTests.swift in Sources */,
 				FBCC45042F21000100A11CE5 /* MainTabBarTests.swift in Sources */,
