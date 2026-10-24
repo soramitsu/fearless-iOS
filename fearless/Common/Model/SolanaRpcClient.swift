@@ -1504,7 +1504,6 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
     }
 }
 
-/// The JSON-RPC nodes a Solana network is read from and broadcast to, in order.
 /// Keeps the wallet's requests to a rate-limited node apart. Every Solana client in the app
 /// shares one pacer, so two screens reading at once still ask such a node one request at a
 /// time, each `spacing` after the last.
@@ -1555,6 +1554,7 @@ final class SolanaRpcRequestPacer {
     }
 }
 
+/// The JSON-RPC nodes a Solana network is read from and broadcast to, in order.
 enum SolanaRpcEndpoints {
     /// The build's own RPC provider (`FL_SOLANA_RPC_URL` in CI), asked before the public
     /// nodes on mainnet. It must be an `https` URL that carries any key in its path, because
