@@ -28,12 +28,16 @@ enum UniversalWalletRegistry {
     static let solanaMainnetRPCURL = URL(string: "https://api.mainnet-beta.solana.com")!
     /// Public mainnet JSON-RPC nodes in the order the wallet asks them. Reads, fees,
     /// simulation and broadcasts fail over down this list; a build may put its own provider in
-    /// front of it (`SolanaRpcEndpoints.configuredProviderURL`). Checked 2026-10-11: both
-    /// answer `getHealth`; solana.drpc.org (used by the extension) refuses free-plan Solana
-    /// requests and ankr requires a key, so neither is listed.
+    /// front of it (`SolanaRpcEndpoints.configuredProviderURL`). Checked 2026-10-11: the first
+    /// two answer `getHealth`; solana.drpc.org (used by the extension) refuses free-plan Solana
+    /// requests and ankr requires a key, so neither is listed. publicnode refuses
+    /// `getTokenAccountsByOwner`; public.rpc.solanavibestation.com serves it for both token
+    /// programs without a key (checked 2026-10-24) but answers only about two requests a second
+    /// per address, so the wallet spaces its requests to it (`SolanaRpcEndpoints.requestSpacing`).
     static let solanaMainnetRPCURLs = [
         solanaMainnetRPCURL,
-        URL(string: "https://solana-rpc.publicnode.com")!
+        URL(string: "https://solana-rpc.publicnode.com")!,
+        URL(string: "https://public.rpc.solanavibestation.com")!
     ]
     static let solanaDevnetRPCURL = URL(string: "https://api.devnet.solana.com")!
     static let solanaIconURL = URL(

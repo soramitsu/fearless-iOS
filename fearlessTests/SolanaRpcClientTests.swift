@@ -297,6 +297,274 @@ final class SolanaRpcClientTests: XCTestCase {
         }
     }
 
+    // MARK: - public.rpc.solanavibestation.com, the node that serves token accounts
+
+    /// mainnet-beta is rate limiting token lookups and publicnode refuses them: both token
+    /// programs are read through public.rpc.solanavibestation.com, listed after publicnode,
+    /// with the cluster checked before each read and every request to it the node's spacing
+    /// after the one before.
+    func testTokenAccounts_whenThePublicNodesRefuseThem_thenTheyComeFromSolanaVibeStation() async throws {
+        let endpoints = SolanaRpcEndpoints.endpoints(
+            for: UniversalWalletRegistry.solanaMainnetChainModel,
+            network: UniversalWalletRegistry.solanaMainnet,
+            providerURL: nil
+        )
+        XCTAssertEqual(endpoints, [Self.mainnetBeta, Self.publicNode, Self.vibeStation])
+        let clock = PacerClock()
+        let transport = TimedSolanaTransport(clock: clock) { url, method, programId in
+            Self.realisticPublicNodes(url: url, method: method, programId: programId)
+        }
+        let client = try SolanaFailoverRpcClient(
+            endpoints: endpoints,
+            transport: transport,
+            health: UniversalWalletEndpointHealth(now: clock.now),
+            pacer: clock.pacer
+        )
+
+        let shown = try await SolanaRpcBalanceSync(rpcClient: client).balances(
+            wallet: Self.owner,
+            network: UniversalWalletRegistry.solanaMainnet
+        )
+
+        XCTAssertEqual(shown.nativeBalance.amount, "2500000000")
+        XCTAssertEqual(Set(shown.tokenBalances.compactMap(\.tokenAccountId)), [Self.splTokenAccount, Self.token2022Account])
+        let vibe = transport.requests.filter { $0.url == Self.vibeStation }
+        XCTAssertEqual(vibe.map(\.method), ["getGenesisHash", "getTokenAccountsByOwner", "getGenesisHash", "getTokenAccountsByOwner"])
+        XCTAssertEqual(vibe.compactMap(\.programId), [
+            SolanaTransferTransactionBuilder.splTokenProgramAddress,
+            SolanaTransferTransactionBuilder.token2022ProgramAddress
+        ])
+        for (earlier, later) in zip(vibe, vibe.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(later.at - earlier.at, SolanaRpcEndpoints.requestSpacing(for: Self.vibeStation) - 0.000_1)
+        }
+        XCTAssertEqual(SolanaRpcEndpoints.requestSpacing(for: Self.vibeStation), 0.65)
+        XCTAssertEqual(SolanaRpcEndpoints.requestSpacing(for: Self.mainnetBeta), 0)
+    }
+
+    /// public.rpc.solanavibestation.com answers a burst with HTTP 429 and an HTML page. Through
+    /// the app's own URLSession transport that is a request to slow down, not a bad answer: the
+    /// node is asked again after a pause, and both token programs still load.
+    func testTokenAccounts_whenSolanaVibeStationAnswers429WithAnHTMLPage_thenBothProgramsStillLoad() async throws {
+        let clock = PacerClock()
+        let html = Data("<html><head><title>429 Too Many Requests</title></head><body>Too Many Requests</body></html>".utf8)
+        var answeredTooMany = false
+        SolanaNodeURLProtocol.install(now: clock.elapsed) { url, method, programId, id in
+            if url == Self.vibeStation, method == "getTokenAccountsByOwner", !answeredTooMany {
+                answeredTooMany = true
+                return (429, ["Content-Type": "text/html"], html)
+            }
+            switch Self.realisticPublicNodes(url: url, method: method, programId: programId) {
+            case let .result(result):
+                return (200, ["Content-Type": "application/json"], Self.rpcResponse(id: id, result: result))
+            case let .rpcError(status, error):
+                return (status, ["Content-Type": "application/json"], Self.data(#"{"jsonrpc":"2.0","id":\#(id),"error":\#(error)}"#))
+            }
+        }
+        defer { SolanaNodeURLProtocol.uninstall() }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SolanaNodeURLProtocol.self]
+        let client = try SolanaFailoverRpcClient(
+            endpoints: [Self.mainnetBeta, Self.publicNode, Self.vibeStation],
+            transport: URLSessionUniversalWalletHTTPTransport(session: URLSession(configuration: configuration)),
+            health: UniversalWalletEndpointHealth(now: clock.now),
+            pacer: clock.pacer
+        )
+
+        let shown = try await SolanaRpcBalanceSync(rpcClient: client).portfolioBalances(
+            wallet: Self.owner,
+            network: UniversalWalletRegistry.solanaMainnet,
+            rpcURL: nil
+        )
+
+        XCTAssertFalse(shown.tokenBalancesUnavailable)
+        XCTAssertEqual(Set(shown.tokenBalances.compactMap(\.tokenAccountId)), [Self.splTokenAccount, Self.token2022Account])
+        let vibe = SolanaNodeURLProtocol.requests.filter { $0.url == Self.vibeStation }
+        XCTAssertEqual(vibe.map(\.method), [
+            "getGenesisHash", "getTokenAccountsByOwner",
+            "getGenesisHash", "getTokenAccountsByOwner",
+            "getGenesisHash", "getTokenAccountsByOwner"
+        ])
+        XCTAssertGreaterThanOrEqual(vibe[2].at - vibe[1].at, SolanaRpcRequestPacer.rateLimitPause - 0.000_1, "Asked again only after a pause")
+    }
+
+    /// SOL does not wait on the token accounts or on the node that serves them: it is read
+    /// from the first node at once, and still shown when every token read is refused.
+    func testSol_whenEveryTokenReadIsRefused_thenSolIsStillReadAtOnce() async throws {
+        let clock = PacerClock()
+        let transport = TimedSolanaTransport(clock: clock) { url, method, programId in
+            if url == Self.vibeStation, method == "getTokenAccountsByOwner" {
+                return .rpcError(429, "")
+            }
+            return Self.realisticPublicNodes(url: url, method: method, programId: programId)
+        }
+        let client = try SolanaFailoverRpcClient(
+            endpoints: [Self.mainnetBeta, Self.publicNode, Self.vibeStation],
+            transport: transport,
+            health: UniversalWalletEndpointHealth(now: clock.now),
+            pacer: clock.pacer
+        )
+        let sync = SolanaRpcBalanceSync(rpcClient: client)
+
+        let shown = try await sync.portfolioBalances(wallet: Self.owner, network: UniversalWalletRegistry.solanaMainnet, rpcURL: nil)
+
+        XCTAssertEqual(shown.nativeBalance.amount, "2500000000")
+        XCTAssertTrue(shown.tokenBalancesUnavailable)
+        XCTAssertEqual(shown.tokenBalances, [])
+        let solRead = try XCTUnwrap(transport.requests.first { $0.method == "getBalance" })
+        XCTAssertEqual(solRead.url, Self.mainnetBeta)
+        XCTAssertEqual(solRead.at, 0, "SOL waited for nothing")
+        do {
+            _ = try await sync.balances(wallet: Self.owner, network: UniversalWalletRegistry.solanaMainnet)
+            XCTFail("A send must not mistake unread token accounts for none")
+        } catch {
+            XCTAssertEqual(error as? SolanaRpcClientError, .httpStatusCode(429))
+        }
+    }
+
+    /// Requests to a rate-limited node wait their turn, each the node's spacing after the last,
+    /// and the first after "too many requests" waits for the pause; other nodes never wait.
+    func testPacer_spacesRequestsToARateLimitedNodeOnly() async throws {
+        let clock = PacerClock()
+        let spacing = SolanaRpcEndpoints.requestSpacing(for: Self.vibeStation)
+        var turns: [TimeInterval] = []
+        for _ in 0 ..< 3 {
+            try await clock.pacer.waitForTurn(Self.vibeStation, spacing: spacing)
+            turns.append(clock.elapsed())
+        }
+        XCTAssertEqual(turns.count, 3)
+        XCTAssertEqual(turns[0], 0, accuracy: 0.000_1)
+        XCTAssertEqual(turns[1], spacing, accuracy: 0.000_1)
+        XCTAssertEqual(turns[2], 2 * spacing, accuracy: 0.000_1)
+
+        try await clock.pacer.waitForTurn(Self.mainnetBeta, spacing: SolanaRpcEndpoints.requestSpacing(for: Self.mainnetBeta))
+        XCTAssertEqual(clock.elapsed(), 2 * spacing, accuracy: 0.000_1, "A node without a limit is never held up")
+
+        clock.pacer.holdBack(Self.vibeStation, for: SolanaRpcRequestPacer.rateLimitPause)
+        try await clock.pacer.waitForTurn(Self.vibeStation, spacing: spacing)
+        XCTAssertEqual(clock.elapsed(), 2 * spacing + SolanaRpcRequestPacer.rateLimitPause, accuracy: 0.000_1)
+    }
+
+    /// What the public nodes answered on 2026-10-24: mainnet-beta serves SOL but rate limits
+    /// token lookups, publicnode refuses them with HTTP 403 "Request blocked", and
+    /// public.rpc.solanavibestation.com serves both token programs.
+    private static func realisticPublicNodes(url: String, method: String, programId: String?) -> NodeAnswer {
+        switch (url, method) {
+        case (_, "getBalance"):
+            return .result(#"{"context":{"slot":9},"value":2500000000}"#)
+        case (Self.mainnetBeta, "getTokenAccountsByOwner"):
+            return .rpcError(429, "")
+        case (Self.publicNode, "getTokenAccountsByOwner"):
+            return .rpcError(403, #"{"code":-32602,"message":"Request blocked"}"#)
+        case (Self.vibeStation, "getTokenAccountsByOwner"):
+            return .result(programId == SolanaTransferTransactionBuilder.token2022ProgramAddress
+                ? Self.token2022AccountResult
+                : Self.splAccountResult)
+        default:
+            return .rpcError(500, "")
+        }
+    }
+
+    private static let splTokenAccount = "3Mc6vR8ZuxJ7S6oRAQJ8rvxk8nBBWqfnXWDE6QvzgSkd"
+    private static let token2022Account = "5N3f1tj9v1vc5TUZ8S7mCAnVmjVKrfnzXWhxLaxyZAgt"
+    private static let splAccountResult = #"""
+    {"context":{"slot":5},"value":[
+      {"pubkey":"3Mc6vR8ZuxJ7S6oRAQJ8rvxk8nBBWqfnXWDE6QvzgSkd","account":{"owner":"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","lamports":2039280,"executable":false,
+        "data":{"program":"spl-token","space":165,"parsed":{"type":"account","info":{"mint":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v","owner":"HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk","state":"initialized","isNative":false,
+          "tokenAmount":{"amount":"1250000","decimals":6,"uiAmountString":"1.25"}}}}}}
+    ]}
+    """#
+    private static let token2022AccountResult = #"""
+    {"context":{"slot":5},"value":[
+      {"pubkey":"5N3f1tj9v1vc5TUZ8S7mCAnVmjVKrfnzXWhxLaxyZAgt","account":{"owner":"TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb","lamports":2039280,"executable":false,
+        "data":{"program":"spl-token-2022","space":165,"parsed":{"type":"account","info":{"mint":"2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo","owner":"HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk","state":"initialized","isNative":false,
+          "tokenAmount":{"amount":"5000000","decimals":6,"uiAmountString":"5"}}}}}}
+    ]}
+    """#
+
+    fileprivate enum NodeAnswer {
+        case result(String)
+        /// An HTTP status with a JSON-RPC error object (empty for a bare status).
+        case rpcError(Int, String)
+    }
+
+    /// Virtual time for the pacer and the backoff: waiting moves the clock, nothing sleeps.
+    private final class PacerClock {
+        private let lock = NSLock()
+        private var current = Date(timeIntervalSince1970: 2_000_000_000)
+        private let start = Date(timeIntervalSince1970: 2_000_000_000)
+
+        func now() -> Date {
+            lock.lock()
+            defer { lock.unlock() }
+            return current
+        }
+
+        func elapsed() -> TimeInterval {
+            now().timeIntervalSince(start)
+        }
+
+        func advance(_ seconds: TimeInterval) {
+            lock.lock()
+            current = current.addingTimeInterval(max(0, seconds))
+            lock.unlock()
+        }
+
+        lazy var pacer = SolanaRpcRequestPacer(
+            now: { [unowned self] in self.now() },
+            sleep: { [unowned self] seconds in self.advance(seconds) }
+        )
+    }
+
+    /// Answers each node per method, records every request (the cluster checks too) with the
+    /// virtual time it was sent at.
+    private final class TimedSolanaTransport: UniversalWalletHTTPTransport {
+        struct Request {
+            let url: String
+            let method: String
+            let programId: String?
+            let at: TimeInterval
+        }
+
+        private let clock: PacerClock
+        private let route: (String, String, String?) -> NodeAnswer
+        private let lock = NSLock()
+        private var recorded: [Request] = []
+
+        init(clock: PacerClock, route: @escaping (_ url: String, _ method: String, _ programId: String?) -> NodeAnswer) {
+            self.clock = clock
+            self.route = route
+        }
+
+        var requests: [Request] {
+            lock.lock()
+            defer { lock.unlock() }
+            return recorded
+        }
+
+        func perform(_ request: URLRequest) async throws -> Data {
+            let url = request.url?.absoluteString ?? ""
+            let body = try (request.httpBody.flatMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] }) ?? [:]
+            let id = body["id"] as? Int ?? 0
+            let method = body["method"] as? String ?? ""
+            let programId = ((body["params"] as? [Any])?.dropFirst().first as? [String: Any])?["programId"] as? String
+            lock.lock()
+            recorded.append(Request(url: url, method: method, programId: programId, at: clock.elapsed()))
+            lock.unlock()
+            if method == "getGenesisHash" {
+                return SolanaRpcClientTests.rpcResponse(id: id, result: "\"\(UniversalWalletRegistry.solanaMainnet.genesisHash)\"")
+            }
+            switch route(url, method, programId) {
+            case let .result(result):
+                return SolanaRpcClientTests.rpcResponse(id: id, result: result)
+            case .rpcError(429, _):
+                throw UniversalWalletHTTPTransportError.rateLimited(statusCode: 429, retryAfter: nil)
+            case let .rpcError(status, error):
+                let payload = error.isEmpty ? Data() : SolanaRpcClientTests.data(#"{"jsonrpc":"2.0","id":\#(id),"error":\#(error)}"#)
+                throw UniversalWalletHTTPTransportError.httpStatusCode(status, payload)
+            }
+        }
+    }
+
     func testFailoverStillAsksEveryNodeWhenAllAreBackingOff() async throws {
         var failing = true
         let transport = RoutedSolanaTransport { _, _, _ in
@@ -655,18 +923,18 @@ final class SolanaRpcClientTests: XCTestCase {
 
         XCTAssertEqual(
             SolanaRpcEndpoints.endpoints(for: mainnet, network: UniversalWalletRegistry.solanaMainnet, providerURL: provider),
-            [provider, Self.mainnetBeta, Self.publicNode]
+            [provider, Self.mainnetBeta, Self.publicNode, Self.vibeStation]
         )
         XCTAssertEqual(
             SolanaRpcEndpoints.endpoints(for: mainnet, network: UniversalWalletRegistry.solanaMainnet, providerURL: nil),
-            [Self.mainnetBeta, Self.publicNode]
+            [Self.mainnetBeta, Self.publicNode, Self.vibeStation]
         )
         // A key in a query string would be dropped by the client, so such a provider is ignored,
         // as is anything that is not https.
         for unusable in ["https://rpc.example.com/?api-key=secret", "http://rpc.example.com", "", "   "] {
             XCTAssertEqual(
                 SolanaRpcEndpoints.endpoints(for: mainnet, network: UniversalWalletRegistry.solanaMainnet, providerURL: unusable),
-                [Self.mainnetBeta, Self.publicNode],
+                [Self.mainnetBeta, Self.publicNode, Self.vibeStation],
                 unusable
             )
         }
@@ -695,12 +963,12 @@ final class SolanaRpcClientTests: XCTestCase {
             SolanaRpcEndpoints.endpoints(for: devnet, network: UniversalWalletRegistry.solanaDevnet, providerURL: provider),
             [Self.devnetRPC]
         )
-        XCTAssertEqual(SolanaFailoverRpcClient.mainnet?.endpoints, [Self.mainnetBeta, Self.publicNode])
+        XCTAssertEqual(SolanaFailoverRpcClient.mainnet?.endpoints, [Self.mainnetBeta, Self.publicNode, Self.vibeStation])
         XCTAssertFalse(
             (SolanaFailoverRpcClient.mainnet?.endpoints ?? []).contains { $0.contains("soramitsu") },
             "Mainnet never depends on the SORA indexer, which serves testnet"
         )
-        XCTAssertEqual(Set(mainnet.nodes.map(\.url.absoluteString)), [Self.mainnetBeta, Self.publicNode])
+        XCTAssertEqual(Set(mainnet.nodes.map(\.url.absoluteString)), [Self.mainnetBeta, Self.publicNode, Self.vibeStation])
     }
 
     /// FL_SOLANA_RPC_URL is optional. A build without it, or with a value the wallet cannot
@@ -723,7 +991,7 @@ final class SolanaRpcClientTests: XCTestCase {
                 network: UniversalWalletRegistry.solanaMainnet,
                 providerURL: value
             )
-            XCTAssertEqual(endpoints, [Self.mainnetBeta, Self.publicNode], String(describing: value))
+            XCTAssertEqual(endpoints, [Self.mainnetBeta, Self.publicNode, Self.vibeStation], String(describing: value))
             XCTAssertEqual(try SolanaFailoverRpcClient(endpoints: endpoints).endpoints, endpoints)
         }
 
@@ -739,14 +1007,14 @@ final class SolanaRpcClientTests: XCTestCase {
             XCTAssertEqual(SolanaRpcEndpoints.providerURL(value), expected, value)
             XCTAssertEqual(
                 SolanaRpcEndpoints.endpoints(for: mainnet, network: UniversalWalletRegistry.solanaMainnet, providerURL: value),
-                [expected, Self.mainnetBeta, Self.publicNode],
+                [expected, Self.mainnetBeta, Self.publicNode, Self.vibeStation],
                 value
             )
         }
         // Whatever the build was given, the app's shared clients exist and end with the public nodes.
         XCTAssertEqual(
-            SolanaFailoverRpcClient.mainnet.map { Array($0.endpoints.suffix(2)) },
-            [Self.mainnetBeta, Self.publicNode]
+            SolanaFailoverRpcClient.mainnet.map { Array($0.endpoints.suffix(3)) },
+            [Self.mainnetBeta, Self.publicNode, Self.vibeStation]
         )
         XCTAssertNotNil(SolanaRpcBalanceSync.mainnet)
         // A node address without a host is refused before any request is made.
@@ -793,7 +1061,7 @@ final class SolanaRpcClientTests: XCTestCase {
 
         XCTAssertEqual(
             SolanaRpcEndpoints.endpoints(for: mainnet, network: UniversalWalletRegistry.solanaMainnet, providerURL: nil),
-            [Self.publicNode, Self.mainnetBeta]
+            [Self.publicNode, Self.mainnetBeta, Self.vibeStation]
         )
     }
 
@@ -916,6 +1184,7 @@ final class SolanaRpcClientTests: XCTestCase {
     private static let provider = "https://solana-mainnet.example-provider.com/v2/key123"
     private static let mainnetBeta = "https://api.mainnet-beta.solana.com"
     private static let publicNode = "https://solana-rpc.publicnode.com"
+    private static let vibeStation = "https://public.rpc.solanavibestation.com"
     private static let owner = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
     private static let tokenAccountsResult = #"""
     {"context":{"slot":5},"value":[
@@ -1012,3 +1281,100 @@ final class SolanaRpcClientTests: XCTestCase {
         Data(value.utf8)
     }
 }
+
+/// Serves Solana JSON-RPC over a URLSession without any network, routed per node and method,
+/// and records each request with the time `now` gives.
+private final class SolanaNodeURLProtocol: URLProtocol {
+    typealias Route = (_ url: String, _ method: String, _ programId: String?, _ id: Int) -> (Int, [String: String], Data)
+
+    struct Request {
+        let url: String
+        let method: String
+        let at: TimeInterval
+    }
+
+    private static let lock = NSLock()
+    private static var route: Route?
+    private static var now: () -> TimeInterval = { 0 }
+    private static var recorded: [Request] = []
+
+    static func install(now: @escaping () -> TimeInterval, route: @escaping Route) {
+        lock.lock()
+        defer { lock.unlock() }
+        self.route = route
+        self.now = now
+        recorded = []
+    }
+
+    static func uninstall() {
+        lock.lock()
+        defer { lock.unlock() }
+        route = nil
+        recorded = []
+    }
+
+    static var requests: [Request] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recorded
+    }
+
+    override class func canInit(with _: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
+    override func startLoading() {
+        let bodyData = request.httpBody ?? Self.readAll(request.httpBodyStream)
+        let body = bodyData.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        let url = request.url?.absoluteString ?? ""
+        let method = body["method"] as? String ?? ""
+        let id = body["id"] as? Int ?? 0
+        let programId = ((body["params"] as? [Any])?.dropFirst().first as? [String: Any])?["programId"] as? String
+
+        Self.lock.lock()
+        let route = Self.route
+        Self.recorded.append(Request(url: url, method: method, at: Self.now()))
+        Self.lock.unlock()
+
+        let answer: (Int, [String: String], Data)
+        if method == "getGenesisHash" {
+            answer = (200, ["Content-Type": "application/json"],
+                      Data(#"{"jsonrpc":"2.0","id":\#(id),"result":"\#(UniversalWalletRegistry.solanaMainnet.genesisHash)"}"#.utf8))
+        } else {
+            answer = route?(url, method, programId, id) ?? (500, [:], Data())
+        }
+        guard let requestURL = request.url,
+              let response = HTTPURLResponse(url: requestURL, statusCode: answer.0, httpVersion: "HTTP/1.1", headerFields: answer.1) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: answer.2)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+
+    private static func readAll(_ stream: InputStream?) -> Data? {
+        guard let stream else {
+            return nil
+        }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count > 0 else {
+                break
+            }
+            data.append(buffer, count: count)
+        }
+        return data
+    }
+}
+

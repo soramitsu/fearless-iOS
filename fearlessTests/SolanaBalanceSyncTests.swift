@@ -477,7 +477,8 @@ final class SolanaRpcBalanceSyncTests: XCTestCase {
         XCTAssertNotNil(sync as SolanaBalanceSyncing)
         XCTAssertEqual(SolanaFailoverRpcClient.mainnet?.endpoints, [
             "https://api.mainnet-beta.solana.com",
-            "https://solana-rpc.publicnode.com"
+            "https://solana-rpc.publicnode.com",
+            "https://public.rpc.solanavibestation.com"
         ])
     }
 

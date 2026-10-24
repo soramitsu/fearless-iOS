@@ -47,8 +47,12 @@ order (`SolanaRpcEndpoints`):
    and with it the build, with a message naming the variable but not its value, so a typo
    cannot silently leave a build on the public nodes. It is used for mainnet only;
 2. a node the user selected for the network, if any;
-3. the public nodes `https://api.mainnet-beta.solana.com` and
-   `https://solana-rpc.publicnode.com`.
+3. the public nodes `https://api.mainnet-beta.solana.com`,
+   `https://solana-rpc.publicnode.com` and `https://public.rpc.solanavibestation.com`.
+
+Every node the wallet asks learns the wallet's address, because balance and token-account
+reads name it; that includes public.rpc.solanavibestation.com, which is asked for token
+accounts whenever the two nodes before it refuse them.
 
 A provider URL carries its key, and `URLError` keeps the URL it failed on, so Send, Confirm,
 the asset screen and `Logger.customError` log errors through `Error.logSafeDescription`, which
@@ -59,9 +63,19 @@ rent, priority fees, account info and block height; publicnode refuses
 `getTokenAccountsByOwner` ("Request blocked", HTTP 403), so token balances come from
 api.mainnet-beta.solana.com unless a provider is configured. solana.drpc.org (free plan),
 rpc.ankr.com (key required), mainnet.rpcpool.com (403) and OnFinality (rate limited without a
-key) are not usable without an account and are not listed. **Release recommendation:** set
-`FL_SOLANA_RPC_URL` to a keyed mainnet provider for the release build; without it the public
-nodes are used and token balances depend on one public node's rate limits.
+key) are not usable without an account and are not listed.
+
+Checked on 2026-10-24: publicnode still refuses `getTokenAccountsByOwner` and mainnet-beta
+rate limits it, so on the public nodes token balances did not load.
+public.rpc.solanavibestation.com (mainnet genesis `5eykt…`, no key, any origin) serves it for
+SPL Token and Token-2022, but answers only about two requests a second per address:
+back-to-back calls get HTTP 429 with an HTML page, calls 600 ms apart all pass. The wallet
+therefore keeps 650 ms between its requests to that node (`SolanaRpcEndpoints.requestSpacing`,
+shared by every client in the app and counting the cluster check that precedes each request),
+reads the two token programs one after the other, and after a 429 from it waits 1 s and asks
+it once more before the read fails. A token read through it takes about 2.6 s.
+**Release recommendation:** set `FL_SOLANA_RPC_URL` to a keyed mainnet provider for the
+release build; without it token balances depend on one free public node and its rate limit.
 
 The failover client:
 
@@ -69,7 +83,9 @@ The failover client:
   server errors (-32000 and below, which includes publicnode's "Request blocked") back the
   node off for 30 s, doubling to 15 minutes, and the next node answers. Being offline does not
   count against a node. A request the wallet itself rejected (malformed address) is not
-  repeated. When every node is backing off they are all asked anyway;
+  repeated. When every node is backing off they are all asked anyway. A 429 is the node
+  asking for a pause whatever its body (often an HTML page), never a bad answer; a node with a
+  request spacing that answered 429 is asked once more after a 1 s pause;
 - offers a signed transaction to each node in turn until one accepts it, always the same
   bytes, so a second node can only accept or refuse the same payment. A node that judged the
   transaction (below) ends the broadcast while no node may have relayed it; after a node that
@@ -84,7 +100,11 @@ Tests: `SolanaRpcClientTests` (`testFailover*`, `testBroadcast*`,
 `testResolveSignatureNeedsANodeThatProvesExpiryAndAnySightingWins`,
 `testMainnetNodesAreTheProviderThenPublicJSONRPCNeverTheIndexer`,
 `testOptionalProvider_whenAbsentOrUnusable_thenThePublicNodesServeAlone`,
-`testUserSelectedNodeIsAskedFirst`), `SolanaRpcBalanceSyncTests`,
+`testUserSelectedNodeIsAskedFirst`,
+`testTokenAccounts_whenThePublicNodesRefuseThem_thenTheyComeFromSolanaVibeStation`,
+`testTokenAccounts_whenSolanaVibeStationAnswers429WithAnHTMLPage_thenBothProgramsStillLoad`,
+`testSol_whenEveryTokenReadIsRefused_thenSolIsStillReadAtOnce`,
+`testPacer_spacesRequestsToARateLimitedNodeOnly`), `SolanaRpcBalanceSyncTests`,
 `AccountInfoRemoteServiceTests.testFetchAccountInfosMapsSolanaNativeAndTokenBalancesWithoutSubstrateStorage`,
 and on the local validator `testRateLimitingFirstNode_thenReadsAndTheBroadcastUseTheSecond`,
 `testNodeThatBlocksTokenLookups_thenBalancesComeFromTheNextNode`.

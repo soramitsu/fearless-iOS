@@ -54,6 +54,7 @@ protocol SolanaRpcClientProtocol {
 final class SolanaRpcClient: SolanaRpcClientProtocol {
     private let transport: UniversalWalletHTTPTransport
     private let defaultRPCURL: String
+    private let pacer: SolanaRpcRequestPacer
     let expectedGenesisHash: String?
     /// One client serves every screen's requests at once (the failover client and the app's
     /// mainnet balance reader are shared), so ids are handed out under a lock.
@@ -63,17 +64,24 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
     init(
         transport: UniversalWalletHTTPTransport = URLSessionUniversalWalletHTTPTransport(),
         defaultRPCURL: String = UniversalWalletRegistry.solanaMainnetRPCURL.absoluteString,
-        expectedGenesisHash: String = UniversalWalletRegistry.solanaMainnet.genesisHash
+        expectedGenesisHash: String = UniversalWalletRegistry.solanaMainnet.genesisHash,
+        pacer: SolanaRpcRequestPacer = .shared
     ) throws {
         _ = try SolanaRpcRoutes.normalizeRPCURL(defaultRPCURL)
         self.transport = transport
         self.defaultRPCURL = defaultRPCURL
+        self.pacer = pacer
         self.expectedGenesisHash = try SolanaRpcRoutes.normalizePublicKey(expectedGenesisHash)
     }
 
     func bound(toGenesisHash genesisHash: String) throws -> SolanaRpcClientProtocol {
         if expectedGenesisHash == genesisHash { return self }
-        return try SolanaRpcClient(transport: transport, defaultRPCURL: defaultRPCURL, expectedGenesisHash: genesisHash)
+        return try SolanaRpcClient(
+            transport: transport,
+            defaultRPCURL: defaultRPCURL,
+            expectedGenesisHash: genesisHash,
+            pacer: pacer
+        )
     }
 
     func verifyCluster(rpcURL: String?) async throws {
@@ -424,6 +432,12 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
+        // Requests to a node that allows only a few a second wait their turn, whichever client
+        // or screen sends them; the cluster check counts as a request.
+        let endpoint = url.absoluteString
+        let spacing = SolanaRpcEndpoints.requestSpacing(for: endpoint)
+        try await pacer.waitForTurn(endpoint, spacing: spacing)
+
         let data: Data
         do {
             if method == "sendTransaction" { try SolanaSendAuthorization.requireCurrent() }
@@ -431,6 +445,11 @@ final class SolanaRpcClient: SolanaRpcClientProtocol {
         } catch let UniversalWalletHTTPTransportError.httpStatusCode(status, _) {
             throw SolanaRpcClientError.httpStatusCode(status)
         } catch let UniversalWalletHTTPTransportError.rateLimited(status, _) {
+            // "Too many requests" (whatever the body, often an HTML page) is the node asking for
+            // a pause, not an answer: the next request to it waits a little longer.
+            if spacing > 0 {
+                pacer.holdBack(endpoint, for: SolanaRpcRequestPacer.rateLimitPause)
+            }
             throw SolanaRpcClientError.httpStatusCode(status)
         }
 
@@ -1130,6 +1149,7 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
     let endpoints: [String]
     var expectedGenesisHash: String? { client.expectedGenesisHash }
     private let transport: UniversalWalletHTTPTransport
+    private let pacer: SolanaRpcRequestPacer
 
     private let client: SolanaRpcClientProtocol
     private let health: UniversalWalletEndpointHealth
@@ -1138,7 +1158,8 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
         endpoints: [String],
         transport: UniversalWalletHTTPTransport = URLSessionUniversalWalletHTTPTransport(),
         health: UniversalWalletEndpointHealth = .solanaRpc,
-        expectedGenesisHash: String = UniversalWalletRegistry.solanaMainnet.genesisHash
+        expectedGenesisHash: String = UniversalWalletRegistry.solanaMainnet.genesisHash,
+        pacer: SolanaRpcRequestPacer = .shared
     ) throws {
         let normalized = try endpoints.map(SolanaRpcRoutes.normalizeRPCURL)
         guard let first = normalized.first else {
@@ -1149,9 +1170,15 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
                 result.append(endpoint)
             }
         }
-        client = try SolanaRpcClient(transport: transport, defaultRPCURL: first, expectedGenesisHash: expectedGenesisHash)
+        client = try SolanaRpcClient(
+            transport: transport,
+            defaultRPCURL: first,
+            expectedGenesisHash: expectedGenesisHash,
+            pacer: pacer
+        )
         self.health = health
         self.transport = transport
+        self.pacer = pacer
     }
 
     func bound(toGenesisHash genesisHash: String) throws -> SolanaRpcClientProtocol {
@@ -1160,7 +1187,8 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
             endpoints: endpoints,
             transport: transport,
             health: health,
-            expectedGenesisHash: genesisHash
+            expectedGenesisHash: genesisHash,
+            pacer: pacer
         )
     }
 
@@ -1370,6 +1398,7 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
 
     private func read<T>(_ rpcURL: String?, _ request: (String) async throws -> T) async throws -> T {
         var lastError: Error?
+        var askedToPause: [String] = []
         for endpoint in healthOrdered(candidates(rpcURL)) {
             do {
                 let value = try await request(endpoint)
@@ -1385,11 +1414,35 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
                 if Self.isServiceProblem(error) {
                     health.markFailure(endpoint)
                 }
+                if Self.isTooManyRequests(error), SolanaRpcEndpoints.requestSpacing(for: endpoint) > 0 {
+                    askedToPause.append(endpoint)
+                }
+                lastError = error
+            }
+        }
+
+        // A node that allows only a few requests a second and answered "too many requests"
+        // is asked once more, after the pause the pacer now keeps before its next request.
+        for endpoint in askedToPause {
+            do {
+                let value = try await request(endpoint)
+                health.markSuccess(endpoint)
+                return value
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
                 lastError = error
             }
         }
 
         throw lastError ?? SolanaRpcClientError.invalidRPCResponse
+    }
+
+    private static func isTooManyRequests(_ error: Error) -> Bool {
+        if case SolanaRpcClientError.httpStatusCode(429) = error {
+            return true
+        }
+        return false
     }
 
     /// Errors raised by the wallet's own validation before anything was sent.
@@ -1452,6 +1505,56 @@ final class SolanaFailoverRpcClient: SolanaRpcClientProtocol {
 }
 
 /// The JSON-RPC nodes a Solana network is read from and broadcast to, in order.
+/// Keeps the wallet's requests to a rate-limited node apart. Every Solana client in the app
+/// shares one pacer, so two screens reading at once still ask such a node one request at a
+/// time, each `spacing` after the last.
+final class SolanaRpcRequestPacer {
+    static let shared = SolanaRpcRequestPacer()
+    /// How long a rate-limited node is left alone after it answers "too many requests".
+    static let rateLimitPause: TimeInterval = 1
+
+    private let lock = NSLock()
+    private let now: () -> Date
+    private let sleep: (TimeInterval) async throws -> Void
+    private var nextTurn: [String: Date] = [:]
+
+    init(
+        now: @escaping () -> Date = Date.init,
+        sleep: @escaping (TimeInterval) async throws -> Void = { seconds in
+            try await Task.sleep(nanoseconds: UInt64(max(0, seconds) * 1_000_000_000))
+        }
+    ) {
+        self.now = now
+        self.sleep = sleep
+    }
+
+    /// Waits until `endpoint` may be asked and books the turn after this one. A node without
+    /// a spacing is never held up.
+    func waitForTurn(_ endpoint: String, spacing: TimeInterval) async throws {
+        guard spacing > 0 else {
+            return
+        }
+        lock.lock()
+        let date = now()
+        let turn = max(date, nextTurn[endpoint] ?? .distantPast)
+        nextTurn[endpoint] = turn.addingTimeInterval(spacing)
+        lock.unlock()
+
+        let delay = turn.timeIntervalSince(date)
+        if delay > 0 {
+            try await sleep(delay)
+        }
+    }
+
+    /// The node asked for a pause: its next request waits at least `pause` from now.
+    func holdBack(_ endpoint: String, for pause: TimeInterval) {
+        lock.lock()
+        defer { lock.unlock() }
+        let resume = now().addingTimeInterval(pause)
+        nextTurn[endpoint] = max(nextTurn[endpoint] ?? .distantPast, resume)
+    }
+}
+
 enum SolanaRpcEndpoints {
     /// The build's own RPC provider (`FL_SOLANA_RPC_URL` in CI), asked before the public
     /// nodes on mainnet. It must be an `https` URL that carries any key in its path, because
@@ -1474,6 +1577,19 @@ enum SolanaRpcEndpoints {
             return nil
         }
         return normalized
+    }
+
+    /// Nodes that answer only a few requests a second per address, and the time the wallet
+    /// keeps between two of its requests to each. public.rpc.solanavibestation.com answered
+    /// every call spaced 600 ms apart and refused back-to-back calls with HTTP 429 (checked
+    /// 2026-10-24).
+    static let requestSpacingByHost: [String: TimeInterval] = [
+        "public.rpc.solanavibestation.com": 0.65
+    ]
+
+    /// The time to keep between two requests to `endpoint`; zero for a node without a limit.
+    static func requestSpacing(for endpoint: String) -> TimeInterval {
+        URLComponents(string: endpoint)?.host.flatMap { requestSpacingByHost[$0.lowercased()] } ?? 0
     }
 
     static func endpoints(
