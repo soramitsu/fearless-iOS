@@ -103,6 +103,17 @@ maps `tb1...` addresses onto regtest `bcrt1...` scripts. The signed bytes are id
 - Token lookups refused by every node (as publicnode refuses them): the portfolio read still
   returns the validator's SOL balance and reports the token accounts as unread, a send's
   strict read fails, and the token comes back once a node answers.
+- The app's Send and Confirm screens
+  (`testSendAndConfirmScreens_pastedRecipientAndTypedAmount_payOnceOnTheValidator`): the real
+  view controllers, presenters and interactors, shown in a window. The recipient is pasted into
+  the address field and the amount typed into the amount field through the text-field calls
+  UIKit makes, Continue opens Confirm, which shows the quoted network fee (as the app rounds
+  it) and the amount, and Confirm sends to the validator: the recipient gains the typed amount,
+  the sender pays it plus the quoted fee, and the sender has exactly one new signature. Only
+  what leaves the device is replaced: balances come from the validator, and the address score
+  and scam lookups answer nothing. The test runs in the unit-test host, not as an XCUITest: the
+  project has no UI-test target, and the full app contacts public networks at launch and binds
+  Solana to mainnet's genesis hash.
 
 Every Solana transfer in these tests uses the app's own RPC client and failover, balance
 reader, recipient checks, builder, signer, simulation, pending-broadcast record and broadcast.

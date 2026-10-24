@@ -196,8 +196,12 @@ derives; `testTokenProgramOwnedRecipientRejected`; `testProgramRecipientRejected
 `testRegularWalletRecipientAccepted`; `testOffCurveSystemAccountAcceptedForSolOnly`;
 `testTokenSendToTokenAccount_thenNothingIsSignedOrSent`),
 `SendDependencyErrorSurfacingTests.testSendScreen_whenTheFeeQuoteFindsATokenAccount_thenExplainsOncePerAddress`,
+`UniversalWalletAccountAddressResolverTests.testSolanaRecipientValidationAcceptsSolanaKeysAndDetectsOwnAddress`,
 and on the local validator
-`testSplSend_opensTheRecipientsTokenAccountOnceAndRefusesTokenAccountRecipients`.
+`testSplSend_opensTheRecipientsTokenAccountOnceAndRefusesTokenAccountRecipients` and
+`testSendAndConfirmScreens_pastedRecipientAndTypedAmount_payOnceOnTheValidator`, which pastes
+the recipient and types the amount into the app's own Send screen, confirms on its Confirm
+screen and checks that the validator moved the balance once.
 
 ## Rent
 

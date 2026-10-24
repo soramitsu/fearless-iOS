@@ -1,7 +1,14 @@
 import XCTest
 import BigInt
 import IrohaCrypto
+import RobinHood
+import SoraFoundation
+import SoraKeystore
 import SSFModels
+import SSFUtils
+#if canImport(SSFAssetManagmentStorage)
+    import SSFAssetManagmentStorage
+#endif
 @testable import fearless
 
 /// A Bitcoin/Solana veto is enforced where Send routes the network (before account lookup,
@@ -1092,6 +1099,170 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         XCTAssertTrue(requests["b-secondary"]?.contains("sendTransaction") == true)
     }
 
+    // MARK: - The app's Send and Confirm screens
+
+    /// The app's own Send and Confirm screens, used the way a person uses them. The recipient is
+    /// pasted into the address field and the amount typed into the amount field (the calls UIKit
+    /// makes for a paste and for each keystroke), Continue opens Confirm, which shows the quoted
+    /// network fee, and Confirm sends to the local validator. The balances move exactly once.
+    @MainActor
+    func testSendAndConfirmScreens_pastedRecipientAndTypedAmount_payOnceOnTheValidator() async throws {
+        let validator = try LocalSolanaValidator(rpcURL: localEndpoint("FEARLESS_E2E_SOLANA_RPC_URL"))
+        // The screens read amounts in the selected language; compare them in English.
+        let language = LocalizationManager.shared.selectedLocalization
+        LocalizationManager.shared.selectedLocalization = "en"
+        defer { LocalizationManager.shared.selectedLocalization = language }
+        let context = try await makeContext(nodes: [validator.rpcURL], funding: 1_000_000_000, validator: validator)
+        let recipient = try Self.freshAddress()
+        let lamports: Int64 = 40_000_000
+        let chainAsset = ChainAsset(chain: context.chain, asset: Self.solAsset)
+        let quotedFee = try await context.service.estimateFee(
+            for: Self.transfer(lamports: lamports, recipient: recipient, chain: context.chain)
+        )
+        let senderBefore = try await validator.balance(of: context.address)
+        let signaturesBefore = try await validator.signatureCount(for: context.address)
+
+        let screens = LocalSendScreens(
+            wallet: context.wallet,
+            chainAsset: chainAsset,
+            service: context.service,
+            balances: LocalValidatorBalances(validator: validator, address: context.address)
+        )
+        let navigation = UINavigationController(rootViewController: screens.send)
+        let window = Self.makeWindow(root: navigation)
+        defer { window.isHidden = true }
+        let send = screens.send
+        let diagnostics = {
+            "Sheets: \(screens.router.sheets + screens.wireframe.sheets); " +
+                "app state \(UIApplication.shared.applicationState.rawValue), " +
+                "scene \(String(describing: window.windowScene?.activationState.rawValue)), " +
+                "form open \(send.allowsSendFormContinuation), " +
+                "top \(String(describing: navigation.topViewController)), " +
+                "presented \(Self.describePresented(navigation))"
+        }
+
+        try await Self.waitUntil("Send reads the balance", diagnostics: diagnostics) {
+            screens.balances.reads > 0
+        }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        let addressField = send.rootView.searchView.textField
+        _ = send.textField(addressField, shouldChangeCharactersIn: NSRange(location: 0, length: 0), replacementString: recipient)
+        let amountField = send.rootView.amountView.textField
+        for character in "0.04" {
+            let end = (amountField.text ?? "").count
+            _ = send.textField(amountField, shouldChangeCharactersIn: NSRange(location: end, length: 0), replacementString: String(character))
+        }
+        try await Self.waitUntil("Send quotes the fee and offers Continue", diagnostics: diagnostics) {
+            !(send.rootView.feeView.tokenLabel.text ?? "").isEmpty && send.rootView.actionButton.isEnabled &&
+                send.allowsSendFormContinuation
+        }
+        XCTAssertEqual(addressField.text, recipient)
+        send.rootView.actionButton.sendActions(for: .touchUpInside)
+
+        try await Self.waitUntil("Confirm opens", diagnostics: diagnostics) {
+            navigation.topViewController === screens.router.confirm && screens.router.confirm?.isViewLoaded == true
+        }
+        let confirm = try XCTUnwrap(screens.router.confirm)
+        let confirmDiagnostics = {
+            diagnostics() + "; confirm fee \(String(describing: confirm.rootView.feeView.valueTop.text)), " +
+                "amount \(String(describing: confirm.rootView.amountView.valueTop.text)), " +
+                "button enabled \(confirm.rootView.confirmButton.isEnabled), " +
+                "interactive \(confirm.rootView.confirmButton.isUserInteractionEnabled)"
+        }
+        try await Self.waitUntil("Confirm shows the fee and enables Confirm", diagnostics: confirmDiagnostics) {
+            !(confirm.rootView.feeView.valueTop.text ?? "").isEmpty && confirm.rootView.confirmButton.isEnabled &&
+                confirm.rootView.confirmButton.isUserInteractionEnabled
+        }
+        let shownFee = try XCTUnwrap(Self.shownAmount(confirm.rootView.feeView.valueTop.text), confirmDiagnostics())
+        XCTAssertEqual(
+            shownFee.value,
+            Self.rounded(quotedFee, fractionDigits: shownFee.fractionDigits),
+            "Confirm shows the quoted fee as the app rounds it: \(confirmDiagnostics())"
+        )
+        XCTAssertTrue((confirm.rootView.amountView.valueTop.text ?? "").contains("0.04"), confirmDiagnostics())
+        confirm.rootView.confirmButton.sendActions(for: .touchUpInside)
+
+        try await Self.waitUntil("the transfer is reported sent", timeout: 120, diagnostics: confirmDiagnostics) {
+            screens.wireframe.completedHash != nil
+        }
+        let signature = try XCTUnwrap(screens.wireframe.completedHash)
+        try await validator.waitUntilConfirmed(signature)
+        let received = try await validator.balance(of: recipient)
+        let senderAfter = try await validator.balance(of: context.address)
+        let signaturesAfter = try await validator.signatureCount(for: context.address)
+        XCTAssertEqual(received, lamports, "The recipient got the typed amount")
+        XCTAssertEqual(senderBefore - senderAfter, lamports + Int64(quotedFee), "The sender paid the amount and the quoted fee")
+        XCTAssertEqual(signaturesAfter - signaturesBefore, 1, "One payment")
+    }
+
+    /// The amount a screen shows ("0.000005 SOL") and how many decimals it shows.
+    private static func shownAmount(_ text: String?) -> (value: Decimal, fractionDigits: Int)? {
+        guard let text, let range = text.range(of: #"[0-9]+(\.[0-9]+)?"#, options: .regularExpression),
+              let value = Decimal(string: String(text[range]), locale: Locale(identifier: "en_US")) else {
+            return nil
+        }
+        let fraction = text[range].split(separator: ".").dropFirst().first?.count ?? 0
+        return (value, fraction)
+    }
+
+    /// Lamports in SOL, rounded to the decimals a screen shows.
+    private static func rounded(_ lamports: BigUInt, fractionDigits: Int) -> Decimal {
+        var value = Decimal.fromSubstrateAmount(lamports, precision: 9) ?? 0
+        var result = Decimal()
+        NSDecimalRound(&result, &value, fractionDigits, .plain)
+        return result
+    }
+
+    /// What is shown over the screens, with every text in it, for a failure message.
+    @MainActor
+    private static func describePresented(_ root: UIViewController) -> String {
+        var controller = root.presentedViewController
+        var parts: [String] = []
+        while let shown = controller {
+            var texts: [String] = []
+            func collect(_ view: UIView) {
+                if let label = view as? UILabel, let text = label.text, !text.isEmpty { texts.append(text) }
+                view.subviews.forEach(collect)
+            }
+            if let alert = shown as? UIAlertController {
+                texts.append(contentsOf: [alert.title, alert.message].compactMap { $0 })
+            }
+            shown.viewIfLoaded.map(collect)
+            parts.append("\(type(of: shown)) \(texts)")
+            controller = shown.presentedViewController
+        }
+        return parts.isEmpty ? "nothing" : parts.joined(separator: " > ")
+    }
+
+    @MainActor
+    private static func makeWindow(root: UIViewController) -> UIWindow {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: UIScreen.main.bounds)
+        window.frame = UIScreen.main.bounds
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        return window
+    }
+
+    @MainActor
+    private static func waitUntil(
+        _ what: String,
+        timeout: TimeInterval = 60,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        diagnostics: () -> String = { "" },
+        _ condition: () -> Bool
+    ) async throws {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition() {
+            guard Date() < deadline else {
+                XCTFail("Timed out waiting until \(what). \(diagnostics())", file: file, line: line)
+                throw LocalChainError.rpc("timed out waiting until \(what)")
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+
     // MARK: - Builders
 
     private struct Context {
@@ -1101,6 +1272,7 @@ final class SolanaLocalChainE2ETests: XCTestCase {
         let scope: SolanaPendingBroadcastScope
         let address: String
         let chain: ChainModel
+        let wallet: MetaAccountModel
     }
 
     private func makeContext(
@@ -1149,7 +1321,8 @@ final class SolanaLocalChainE2ETests: XCTestCase {
             store: store,
             scope: SolanaPendingBroadcastScope(walletId: wallet.metaId, chainId: chain.chainId),
             address: account.address,
-            chain: chain
+            chain: chain,
+            wallet: wallet
         )
     }
 
@@ -1931,3 +2104,284 @@ private struct LocalChainAnyJSON: Decodable {
         _ = try decoder.singleValueContainer()
     }
 }
+
+// MARK: - The app's Send and Confirm screens over the local validator
+
+/// The app's Send module (view controller, presenter, interactor) over a transfer service bound
+/// to the local validator. Continue opens the app's Confirm module over the same service. Only
+/// what reaches outside the device is replaced: balances come from the validator, and the
+/// address score and scam lookups answer nothing.
+@MainActor
+private final class LocalSendScreens {
+    let send: SendViewController
+    let presenter: SendPresenter
+    let router: LocalSendRouter
+    let balances: LocalValidatorBalances
+    var wireframe: LocalConfirmWireframe { router.wireframe }
+
+    init(wallet: MetaAccountModel, chainAsset: ChainAsset, service: TransferServiceProtocol, balances: LocalValidatorBalances) {
+        self.balances = balances
+        // The wallet the screens send from is the selected one, as in the app.
+        let settings = SelectedWalletSettings(storageFacade: UserDataStorageTestFacade(), operationQueue: OperationQueue())
+        settings.applySetupResult(.success(wallet))
+        let dependencies = SendDependencies(
+            wallet: wallet,
+            chainAsset: chainAsset,
+            runtimeService: nil,
+            existentialDepositService: NoExistentialDeposit(),
+            equilibruimTotalBalanceService: nil,
+            transferService: service,
+            accountInfoFetching: NoAccountInfoFetching(),
+            polkaswapService: nil,
+            storageRequestPerformer: nil
+        )
+        let operationManager = fearless.OperationManagerFacade.sharedManager
+        let chainRepository = ChainRepositoryFactory().createRepository(
+            for: NSPredicate.enabledCHain(),
+            sortDescriptors: [NSSortDescriptor.chainsByAddressPrefix]
+        )
+        let runtimeMetadataRepository: AsyncCoreDataRepositoryDefault<fearless.RuntimeMetadataItem, SSFAssetManagmentStorage.CDRuntimeMetadataItem> =
+            SubstrateDataStorageFacade.shared.createAsyncRepository()
+        let interactor = SendInteractor(
+            accountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapter(
+                walletLocalSubscriptionFactory: WalletLocalSubscriptionFactory.shared,
+                selectedMetaAccount: wallet
+            ),
+            operationManager: operationManager,
+            scamInfoFetching: NoScamInfo(),
+            chainAssetFetching: ChainAssetsFetching(
+                chainRepository: AnyDataProviderRepository(chainRepository),
+                operationQueue: OperationQueue()
+            ),
+            dependencyContainer: SendDepencyContainer(wallet: wallet, operationManager: operationManager),
+            addressChainDefiner: AddressChainDefiner(
+                operationManager: operationManager,
+                chainModelRepository: AnyDataProviderRepository(chainRepository),
+                wallet: wallet
+            ),
+            runtimeItemRepository: AsyncAnyRepository(runtimeMetadataRepository),
+            accountInfoRemoteService: balances,
+            prepareDependencies: { _ in dependencies }
+        )
+        router = LocalSendRouter(service: service, balances: balances, settings: settings)
+        let dataValidatingFactory = SendDataValidatingFactory(presentable: router)
+        presenter = SendPresenter(
+            interactor: interactor,
+            router: router,
+            localizationManager: LocalizationManager.shared,
+            viewModelFactory: SendViewModelFactory(
+                iconGenerator: UniversalIconGenerator(),
+                accountScoreFetcher: NoAccountStatistics(),
+                settings: SettingsManager.shared
+            ),
+            dataValidatingFactory: dataValidatingFactory,
+            logger: Logger.shared,
+            wallet: wallet,
+            initialData: .chainAsset(chainAsset),
+            selectedWalletSettings: settings
+        )
+        send = SendViewController(
+            initialData: .chainAsset(chainAsset),
+            output: presenter,
+            localizationManager: LocalizationManager.shared
+        )
+        dataValidatingFactory.view = send
+    }
+}
+
+/// Opens the app's Confirm module, built as `WalletSendConfirmViewFactory` builds it but over
+/// the local service, and pushes it as the app's router does. Every sheet is recorded.
+private final class LocalSendRouter: SendRouterInput {
+    let wireframe = LocalConfirmWireframe()
+    private(set) var confirm: WalletSendConfirmViewController?
+    private(set) var sheets: [String] = []
+    private let service: TransferServiceProtocol
+    private let balances: LocalValidatorBalances
+    private let settings: SelectedWalletSettings
+
+    init(service: TransferServiceProtocol, balances: LocalValidatorBalances, settings: SelectedWalletSettings) {
+        self.service = service
+        self.balances = balances
+        self.settings = settings
+    }
+
+    func present(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) {
+        sheets.append("\(viewModel.title): \(viewModel.message ?? "")")
+    }
+
+    func presentFormWarning(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) {
+        sheets.append("warning \(viewModel.title): \(viewModel.message ?? "")")
+    }
+
+    func presentConfirm(
+        from view: ControllerBackedProtocol?,
+        wallet: MetaAccountModel,
+        chainAsset: ChainAsset,
+        call: SendConfirmTransferCall,
+        scamInfo: ScamInfo?,
+        feeViewModel: BalanceViewModelProtocol?,
+        selection: SelectedWalletAuthority.Lease?
+    ) {
+        let operationManager = fearless.OperationManagerFacade.sharedManager
+        let service = service
+        let interactor = WalletSendConfirmInteractor(
+            selectedMetaAccount: wallet,
+            chainAsset: chainAsset,
+            call: call,
+            accountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapter(
+                walletLocalSubscriptionFactory: WalletLocalSubscriptionFactory.shared,
+                selectedMetaAccount: wallet
+            ),
+            dependencyContainer: SendDepencyContainer(wallet: wallet, operationManager: operationManager),
+            wallet: wallet,
+            accountInfoRemoteService: balances,
+            prepareTransferService: { _ in service },
+            selectedWalletSettings: settings,
+            selection: selection
+        )
+        let dataValidatingFactory = SendDataValidatingFactory(presentable: wireframe)
+        let presenter = WalletSendConfirmPresenter(
+            interactor: interactor,
+            wireframe: wireframe,
+            accountViewModelFactory: AccountViewModelFactory(iconGenerator: UniversalIconGenerator()),
+            dataValidatingFactory: dataValidatingFactory,
+            walletSendConfirmViewModelFactory: WalletSendConfirmViewModelFactory(
+                amountFormatterFactory: AssetBalanceFormatterFactory(),
+                assetInfo: chainAsset.asset.displayInfo(with: chainAsset.chain.icon)
+            ),
+            logger: Logger.shared,
+            chainAsset: chainAsset,
+            wallet: wallet,
+            call: call,
+            scamInfo: scamInfo,
+            feeViewModel: feeViewModel,
+            localizationManager: LocalizationManager.shared
+        )
+        let controller = WalletSendConfirmViewController(presenter: presenter, localizationManager: LocalizationManager.shared)
+        dataValidatingFactory.view = controller
+        presenter.view = controller
+        interactor.presenter = presenter
+        confirm = controller
+        view?.controller.navigationController?.pushViewController(controller, animated: false)
+    }
+
+    func presentScan(from _: ControllerBackedProtocol?, moduleOutput _: ScanQRModuleOutput) {}
+    func presentHistory(from _: ControllerBackedProtocol?, wallet _: MetaAccountModel, chainAsset _: ChainAsset, moduleOutput _: ContactsModuleOutput) {}
+    func showSelectNetwork(
+        from _: ControllerBackedProtocol?,
+        wallet _: MetaAccountModel,
+        selectedChainId _: ChainModel.Id?,
+        chainModels _: [ChainModel]?,
+        delegate _: SelectNetworkDelegate?
+    ) {}
+    func showSelectAsset(
+        from _: ControllerBackedProtocol?,
+        wallet _: MetaAccountModel,
+        selectedAssetId _: AssetModel.Id?,
+        chainAssets _: [ChainAsset]?,
+        output _: SelectAssetModuleOutput
+    ) {}
+    func showManageAsset(from _: ControllerBackedProtocol?, wallet _: MetaAccountModel) {}
+}
+
+/// Records how the Confirm module ends instead of presenting the receipt.
+private final class LocalConfirmWireframe: WalletSendConfirmWireframeProtocol {
+    private(set) var completedHash: String?
+    private(set) var sheets: [String] = []
+
+    func present(viewModel: SheetAlertPresentableViewModel, from _: ControllerBackedProtocol?) {
+        sheets.append("\(viewModel.title): \(viewModel.message ?? "")")
+    }
+
+    func close(view _: ControllerBackedProtocol?) {
+        sheets.append("closed")
+    }
+
+    func finish(view _: ControllerBackedProtocol?) {
+        sheets.append("finished")
+    }
+
+    func complete(on _: ControllerBackedProtocol?, title: String, chainAsset _: ChainAsset) {
+        completedHash = title
+    }
+}
+
+/// The wallet's SOL balance as the local validator reports it.
+private final class LocalValidatorBalances: AccountInfoRemoteService {
+    private let validator: LocalSolanaValidator
+    private let address: String
+    private let lock = NSLock()
+    private var readCount = 0
+
+    init(validator: LocalSolanaValidator, address: String) {
+        self.validator = validator
+        self.address = address
+    }
+
+    var reads: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return readCount
+    }
+
+    func fetchAccountInfos(for chain: ChainModel, wallet: MetaAccountModel) async throws -> [ChainAssetId: AccountInfo?] {
+        var infos: [ChainAssetId: AccountInfo?] = [:]
+        for chainAsset in chain.chainAssets {
+            infos[chainAsset.chainAssetId] = try await fetchAccountInfo(for: chainAsset, wallet: wallet)
+        }
+        return infos
+    }
+
+    func fetchAccountInfo(for chainAsset: ChainAsset, wallet _: MetaAccountModel) async throws -> AccountInfo? {
+        let lamports = try await validator.balance(of: address)
+        lock.lock()
+        readCount += 1
+        lock.unlock()
+        return chainAsset.asset.isUtility ? AccountInfo(ethBalance: BigUInt(UInt64(lamports))) : nil
+    }
+}
+
+private struct NoExistentialDeposit: ExistentialDepositServiceProtocol {
+    func fetchExistentialDeposit(chainAsset _: ChainAsset, completion: @escaping (Result<BigUInt, Error>) -> Void) {
+        completion(.success(.zero))
+    }
+}
+
+private struct NoAccountInfoFetching: AccountInfoFetchingProtocol {
+    func fetch(for chainAsset: ChainAsset, accountId _: AccountId, completionBlock: @escaping (ChainAsset, AccountInfo?) -> Void) {
+        completionBlock(chainAsset, nil)
+    }
+
+    func fetch(for _: [ChainAsset], wallet _: MetaAccountModel, completionBlock: @escaping ([ChainAsset: AccountInfo?]) -> Void) {
+        completionBlock([:])
+    }
+
+    func fetch(for chainAsset: ChainAsset, accountId _: AccountId) async throws -> (ChainAsset, AccountInfo?) {
+        (chainAsset, nil)
+    }
+
+    func fetch(for _: [ChainAsset], wallet _: MetaAccountModel) async throws -> [ChainAsset: AccountInfo?] {
+        [:]
+    }
+
+    func fetchByUniqKey(for _: [ChainAsset], wallet _: MetaAccountModel) async throws -> [ChainAssetKey: AccountInfo?] {
+        [:]
+    }
+}
+
+private struct NoScamInfo: ScamInfoFetching {
+    func fetch(address _: String, chain _: ChainModel) async throws -> ScamInfo? {
+        nil
+    }
+}
+
+private struct NoAccountStatistics: AccountStatisticsFetching {
+    func subscribeForStatistics(address _: String) async throws -> AsyncThrowingStream<AccountStatisticsResponse, Error> {
+        AsyncThrowingStream { $0.finish() }
+    }
+
+    func fetchStatistics(address _: String) async throws -> AccountStatisticsResponse? {
+        nil
+    }
+}
+
