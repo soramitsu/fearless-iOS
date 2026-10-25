@@ -1,8 +1,9 @@
 # Pinned shared-features source
 
 The wallet's dependency source is bound by `config/shared-features-source.json`.
-Its current candidate is PR #84 (read-only XCM), stacked on PR #83 (guarded RPC)
-and PR #82 (compatibility fixes for the exact previously pinned wallet SDK line). The guarded transport is separately
+Its current candidate is PR #88 (XCM call encoding and route fixes), stacked on
+PR #84 (read-only XCM), PR #83 (guarded RPC) and PR #82 (compatibility fixes for the exact
+previously pinned wallet SDK line). The guarded transport is separately
 bound by `config/starscream-source.json` to Starscream PR #5. PR #81 targets a different API/storage line and cannot replace this pin
 without separate wallet migration qualification.
 

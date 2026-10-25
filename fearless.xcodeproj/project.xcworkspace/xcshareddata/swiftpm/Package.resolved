@@ -158,7 +158,7 @@
       "kind": "remoteSourceControl",
       "location": "https://github.com/soramitsu/shared-features-spm.git",
       "state": {
-        "revision": "4323032511ee788b178aa3f9ed05e2518ee21c74"
+        "revision": "c6db30717d3b125319d67eef916c5e75540b0467"
       }
     },
     {

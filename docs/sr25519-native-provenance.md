@@ -2,10 +2,11 @@
 
 sr25519 is the default key type of every Substrate wallet in Fearless. The release
 candidate signs with `sr25519lib.xcframework` from `shared-features-spm`
-`4323032511ee788b178aa3f9ed05e2518ee21c74` (pinned by `config/shared-features-source.json`).
-That commit replaced the native binary every earlier release shipped and moved `SNSigner`
-from `sr25519_sign` to `sr25519_sign_checked`. This file records where both binaries come
-from, what was compared, and what still has to happen on a physical iPhone.
+`4323032511ee788b178aa3f9ed05e2518ee21c74`. That commit replaced the native binary every
+earlier release shipped and moved `SNSigner` from `sr25519_sign` to `sr25519_sign_checked`;
+the revision pinned by `config/shared-features-source.json` carries the same binary unchanged.
+This file records where both binaries come from, what was compared, and what still has to
+happen on a physical iPhone.
 
 ## The binaries
 
