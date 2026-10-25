@@ -132,7 +132,7 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
   - Alternatively, write a `~/.netrc` with GitHub credentials (read-only).
 
 7) IrohaCrypto + SPM stability (Xcode 16/18)
-- The reviewed `shared-features-spm` source is pinned by `config/shared-features-source.json` at `c6db30717d3b125319d67eef916c5e75540b0467`. `scripts/deps/enforce-ssf-pin.sh` verifies that revision in CI, local setup, and tests; it never rewrites resolved packages.
+- The reviewed `shared-features-spm` source is pinned by `config/shared-features-source.json` at `293b3cb5cd8ab276cbd041093cf6a195d7be3ed6`. `scripts/deps/enforce-ssf-pin.sh` verifies that revision in CI, local setup, and tests; it never rewrites resolved packages.
 - Dependency-contract validation is centralized in:
   - `scripts/deps/check-dependency-contracts.sh`
 - Native crypto stability uses these verify-only compatibility entry points and the package-state audit:

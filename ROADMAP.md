@@ -1,5 +1,11 @@
 # Roadmap — Fearless Wallet iOS
 
+## Shared package keystore framing validation — 2026-10-25
+
+The release source contract now pins reviewed shared-features-spm commit `293b3cb5cd8ab276cbd041093cf6a195d7be3ed6`, tree `14f3a15c7e3c044dda3df8ec163164c7d3b339ea`, from the merged PR #88 stack. Incomplete encrypted JSON keystores are rejected before key derivation or nonce access. Drive restore can try an older generation for explicitly malformed framing, while authentication/password failures still stop restore. All pin sites move together; the guarded transport pin and native binary provenance remain unchanged.
+
+Validation passed: 30 source-verifier regression cases, delta-report regressions, dependency contracts, exact verification of 1,301 SDK/transport files before and after the build, and Debug simulator build-for-testing. All 36 focused backup, authorization-router, keystore import/export and read-only XCM tests passed with zero failures or skips on iOS 27.0. This is focused simulator qualification; the existing full-suite baseline and separate signed/device/store release gates remain unchanged. Rollback identities are recorded in `docs/shared-features-pinned-source.md`.
+
 ## Test matrix dependency verification correction — 2026-10-24
 
 The Debug/Release test runner called a removed `verify_native_crypto_state` function and exited before its first test build. It now runs the existing immutable shared-features source verifier before each configuration, using the same local package directory as dependency resolution. Four isolated runner regressions cover success, verification failure before either configuration and resolution failure; the original runner fails three of these with command-not-found. This tooling correction does not qualify the current app build or runtime.

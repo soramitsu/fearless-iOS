@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "repository": "https://github.com/soramitsu/shared-features-spm.git",
-  "revision": "c6db30717d3b125319d67eef916c5e75540b0467",
-  "tree": "4121f083b96d4dab6a1f27a7ba3dab1b617a8c6d",
+  "revision": "293b3cb5cd8ab276cbd041093cf6a195d7be3ed6",
+  "tree": "14f3a15c7e3c044dda3df8ec163164c7d3b339ea",
   "baseRevision": "3ad0fe928333c9ac28972e3669ca733c6972f060",
   "reviewUrl": "https://github.com/soramitsu/shared-features-spm/pull/88",
   "carriedDeltas": [

@@ -1,11 +1,21 @@
 # Pinned shared-features source
 
 The wallet's dependency source is bound by `config/shared-features-source.json`.
-Its current candidate is PR #88 (XCM call encoding and route fixes), stacked on
-PR #84 (read-only XCM), PR #83 (guarded RPC) and PR #82 (compatibility fixes for the exact
-previously pinned wallet SDK line). The guarded transport is separately
+The current pin is reviewed commit `293b3cb5cd8ab276cbd041093cf6a195d7be3ed6`
+from PR #88 (XCM call encoding, route fixes and keystore input validation).
+PR #88 and its required stack—PR #84 (read-only XCM), PR #83 (guarded RPC) and
+PR #82 (compatibility fixes for the previously pinned wallet SDK line)—are merged
+into `feature/neon-fix-fearless`. The guarded transport is separately
 bound by `config/starscream-source.json` to Starscream PR #5. PR #81 targets a different API/storage line and cannot replace this pin
 without separate wallet migration qualification.
+
+The current pin rejects incomplete encrypted keystore frames before key derivation
+or nonce access. Drive restore may try an older generation when the newest backup
+has explicitly malformed framing; authentication/password failures still stop restore.
+The source contract continues to bind the exact published tree, and the transport
+and native binary provenance are unchanged. To roll back this adoption, restore the
+previous `c6db30717d3b125319d67eef916c5e75540b0467` revision and its tree
+`4121f083b96d4dab6a1f27a7ba3dab1b617a8c6d` consistently in all pin sites.
 
 `scripts/deps/verify-shared-features-source.py` checks both resolver files, the
 Xcode project and FearlessUtilsCompat against that source contract. Both resolver
