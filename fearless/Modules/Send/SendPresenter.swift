@@ -211,7 +211,6 @@ final class SendPresenter {
 
     // MARK: - Bokolo cash properties
 
-    private var bokoloCashId: Data?
     private var bokoloSwapValues: (swap: SwapValues, fee: Decimal?)?
 
     // MARK: - Constructors
@@ -377,11 +376,6 @@ final class SendPresenter {
 
     private func refreshFee(for chainAsset: ChainAsset, address: String?) {
         switch initialData {
-        case .bokoloCash:
-            guard let transfer = prepareXorlessTransfer() else {
-                return
-            }
-            interactor.didReceive(xorlessTransfer: transfer)
         case .address, .chainAsset, .soraMainnet:
             if selectedChainAsset?.isBokolo == true {
                 guard let transfer = prepareXorlessTransfer() else {
@@ -966,71 +960,6 @@ final class SendPresenter {
         }
     }
 
-    private func handleBokoloCash(qrInfo: BokoloCashQRInfo) {
-        recipientAddress = BokoloConstants.bokoloCasheBridgeAddress
-        Task {
-            let possibleChains = await self.interactor.getPossibleChains(for: BokoloConstants.bokoloCasheBridgeAddress)
-            #if F_DEV
-                let chainAsset = possibleChains?
-                    .first(where: { chain in
-                        switch chain.knownChainEquivalent {
-                        case .soraTest: return true
-                        default: return false
-                        }
-                    })?.chainAssets
-                    .first(where: { $0.asset.currencyId == BokoloConstants.bokoloCashAssetCurrencyId })
-
-            #else
-                let chainAsset = possibleChains?
-                    .first(where: { chain in
-                        switch chain.knownChainEquivalent {
-                        case .soraMain: return true
-                        default: return false
-                        }
-                    })?.chainAssets
-                    .first(where: { $0.asset.currencyId == BokoloConstants.bokoloCashAssetCurrencyId })
-            #endif
-
-            guard
-                let qrChainAsset = chainAsset,
-                let bokoloCashId = qrInfo.address.data(using: .utf8)
-            else {
-                showUnsupportedAssetAlert()
-                return
-            }
-
-            selectedChainAsset = qrChainAsset
-
-            var isUserInteractiveAmount = true
-            if var qrAmount = Decimal(string: qrInfo.transactionAmount ?? ""), qrAmount != .zero {
-                var drounded = Decimal()
-                NSDecimalRound(&drounded, &qrAmount, 2, .plain)
-                inputResult = .absolute(qrAmount)
-                isUserInteractiveAmount = false
-            }
-
-            let viewModel = viewModelFactory.buildRecipientViewModel(
-                address: qrInfo.address,
-                isValid: true,
-                canEditing: false
-            )
-
-            interactor.updateSubscriptions(for: qrChainAsset)
-            self.bokoloCashId = bokoloCashId
-            await MainActor.run { [isUserInteractiveAmount] in
-                view?.didReceive(viewModel: viewModel)
-                provideInputViewModel()
-                let networkViewModel = SelectNetworkViewModel(
-                    chainName: "Bokolo cash",
-                    iconViewModel: BundleImageViewModel(image: R.image.bokolocash()),
-                    canEdit: false
-                )
-                view?.didReceive(selectNetworkViewModel: networkViewModel)
-                view?.didBlockUserInteractive(isUserInteractiveAmount: isUserInteractiveAmount)
-            }
-        }
-    }
-
     private func prepareXorlessTransfer() -> XorlessTransfer? {
         do {
             guard let selectedChainAsset = selectedChainAsset else {
@@ -1038,12 +967,7 @@ final class SendPresenter {
             }
 
             let receiver: Data
-            if case .bokoloCash = initialData {
-                receiver = try AddressFactory.accountId(
-                    from: BokoloConstants.bokoloCasheBridgeAddress,
-                    chain: selectedChainAsset.chain
-                )
-            } else if let recipientAddress = recipientAddress {
+            if let recipientAddress = recipientAddress {
                 receiver = try AddressFactory.accountId(from: recipientAddress, chain: selectedChainAsset.chain)
             } else {
                 receiver = AddressFactory.randomAccountId(for: selectedChainAsset.chain)
@@ -1069,7 +993,7 @@ final class SendPresenter {
                 maxAmountIn: maxAmountIn ?? .zero,
                 selectedSourceTypes: [],
                 filterMode: PolkaswapCallFilterModeType(wrappedName: filterMode.code, wrappedValue: nil),
-                additionalData: bokoloCashId ?? Data()
+                additionalData: Data()
             )
         } catch {
             logger?.customError(error)
@@ -1158,8 +1082,6 @@ extension SendPresenter: SendViewOutput {
             }
         case let .soraMainnet(qrInfo):
             handleSora(qrInfo: qrInfo)
-        case let .bokoloCash(bokoloCashQRInfo):
-            handleBokoloCash(qrInfo: bokoloCashQRInfo)
         }
     }
 
@@ -1498,8 +1420,6 @@ extension SendPresenter: ScanQRModuleOutput {
 
         initialData = SendFlowInitialData(qrInfoType: qrInfo)
         switch qrInfo {
-        case let .bokoloCash(qrInfo):
-            handleBokoloCash(qrInfo: qrInfo)
         case let .sora(qrInfo):
             handleSora(qrInfo: qrInfo)
         case let .cex(qrInfo):

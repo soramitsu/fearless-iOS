@@ -1,21 +1,36 @@
 # Pinned shared-features source
 
 The wallet's dependency source is bound by `config/shared-features-source.json`.
-The current pin is reviewed commit `293b3cb5cd8ab276cbd041093cf6a195d7be3ed6`
-from PR #88 (XCM call encoding, route fixes and keystore input validation).
-PR #88 and its required stack—PR #84 (read-only XCM), PR #83 (guarded RPC) and
-PR #82 (compatibility fixes for the previously pinned wallet SDK line)—are merged
-into `feature/neon-fix-fearless`. The guarded transport is separately
-bound by `config/starscream-source.json` to Starscream PR #5. PR #81 targets a different API/storage line and cannot replace this pin
-without separate wallet migration qualification.
+The current pin is reviewed commit `c9592e0690e5700e7dfeccccdf536ded6e1c9474`
+from [PR #89](https://github.com/soramitsu/shared-features-spm/pull/89), merged
+with PR #87 (native dependencies) and PR #85 (Bokolo QR removal and source-built
+Ed25519/BLAKE2) into `feature/neon-fix-fearless`. It retains the merged PR #88/#84/#83/#82 changes for XCM encoding,
+read-only XCM, guarded RPC, keystore framing and wallet compatibility.
+The guarded transport remains bound by `config/starscream-source.json` to
+Starscream PR #5 at `c26d9665fc44fd55aa1170427b1aef007a944fd7`.
+PR #81 targets a different API/storage line and cannot replace this pin without
+separate wallet migration qualification.
 
-The current pin rejects incomplete encrypted keystore frames before key derivation
-or nonce access. Drive restore may try an older generation when the newest backup
-has explicitly malformed framing; authentication/password failures still stop restore.
-The source contract continues to bind the exact published tree, and the transport
-and native binary provenance are unchanged. To roll back this adoption, restore the
-previous `c6db30717d3b125319d67eef916c5e75540b0467` revision and its tree
-`4121f083b96d4dab6a1f27a7ba3dab1b617a8c6d` consistently in all pin sites.
+The current SDK repairs final-component NMap decoding and chain/types-sync
+completion handling. Its Ed25519 signer passes a complete expanded key and uses
+a defined nonce prefix, while preserving public keys and 32-byte serialized
+scalars. The app tests signing through persisted mnemonic, seed and keystore
+imports. The existing malformed-backup framing and password-failure behavior
+remain covered by the backup and keystore tests.
+
+Bokolo merchant QR decoding and its MPQRCoreSDK binary have been removed; normal
+Bokolo token transfers keep their xorless transfer path. Ed25519 and BLAKE2 now
+compile from pinned C sources into the app, so the dSYM helper expects only the
+remaining sr25519lib stub. Native sr25519 archive provenance is recorded in
+`docs/sr25519-native-provenance.md`; its reviewed upgrade is unchanged from SDK
+`7dc1460c113f38f7f47012ebc8d6adceb3ad8cb9`.
+
+To roll back, revert this app adoption as a unit, including flow cleanup,
+dependency guards, dSYM expectations and all pin sites. The previous release
+commit is `2e2cd0a47361208cec762a89cd3658dc567d360f`, pinned to SDK
+`293b3cb5cd8ab276cbd041093cf6a195d7be3ed6` and tree
+`14f3a15c7e3c044dda3df8ec163164c7d3b339ea`. Restoring only the old SDK pin would
+leave the QR API and native-framework expectations inconsistent.
 
 `scripts/deps/verify-shared-features-source.py` checks both resolver files, the
 Xcode project and FearlessUtilsCompat against that source contract. Both resolver

@@ -1,10 +1,10 @@
 {
   "schema": 1,
   "repository": "https://github.com/soramitsu/shared-features-spm.git",
-  "revision": "293b3cb5cd8ab276cbd041093cf6a195d7be3ed6",
-  "tree": "14f3a15c7e3c044dda3df8ec163164c7d3b339ea",
+  "revision": "c9592e0690e5700e7dfeccccdf536ded6e1c9474",
+  "tree": "dac6a025c399f4cee01b8e3c9e8834cc2f803b96",
   "baseRevision": "3ad0fe928333c9ac28972e3669ca733c6972f060",
-  "reviewUrl": "https://github.com/soramitsu/shared-features-spm/pull/88",
+  "reviewUrl": "https://github.com/soramitsu/shared-features-spm/pull/89",
   "carriedDeltas": [
     "web3-mirror-normalization",
     "ssfmodels-explicit-dependencies",
@@ -16,6 +16,8 @@
     "native-crypto-sidecar-pruning",
     "ssfpools-public-initializers",
     "native-crypto-contract-reapply",
-    "strict-required-patch-accounting"
+    "strict-required-patch-accounting",
+    "ed25519-blake2-source-targets",
+    "sr25519-patched-native-dependencies"
   ]
 }

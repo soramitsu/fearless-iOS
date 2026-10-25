@@ -11,7 +11,7 @@ let package = Package(
     ],
     dependencies: [
         // Depend on the same shared-features-spm repo used by the app, pinned to the Ton-ready revision
-        .package(url: "https://github.com/soramitsu/shared-features-spm.git", revision: "293b3cb5cd8ab276cbd041093cf6a195d7be3ed6")
+        .package(url: "https://github.com/soramitsu/shared-features-spm.git", revision: "c9592e0690e5700e7dfeccccdf536ded6e1c9474")
     ],
     targets: [
         .target(

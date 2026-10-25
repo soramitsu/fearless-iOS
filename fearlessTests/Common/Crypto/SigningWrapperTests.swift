@@ -74,7 +74,7 @@ class SigningWrapperTests: XCTestCase {
             settings: settings
         )
 
-        try performEd25519SigningTest(keychain: keychain, settings: settings)
+        try performEd25519SigningTest(keychain: keychain, settings: settings, expectedStoredSecretLength: 32)
     }
 
     func testEd25519CreationFromSeedAndSigning() throws {
@@ -87,7 +87,7 @@ class SigningWrapperTests: XCTestCase {
                                                             keychain: keychain,
                                                             settings: settings)
 
-        try performEd25519SigningTest(keychain: keychain, settings: settings)
+        try performEd25519SigningTest(keychain: keychain, settings: settings, expectedStoredSecretLength: 32)
     }
 
     func testEd25519CreationFromKeystoreAndSigning() throws {
@@ -108,7 +108,7 @@ class SigningWrapperTests: XCTestCase {
             cryptoType: .ed25519
         )
 
-        try performEd25519SigningTest(keychain: keychain, settings: settings)
+        try performEd25519SigningTest(keychain: keychain, settings: settings, expectedStoredSecretLength: 64)
     }
 
     func testEcdsaCreationFromMnemonicAndSigning() throws {
@@ -201,8 +201,11 @@ class SigningWrapperTests: XCTestCase {
                                       using: publicKey))
     }
 
-    private func performEd25519SigningTest(keychain: KeystoreProtocol,
-                                           settings: SelectedWalletSettings) throws {
+    private func performEd25519SigningTest(
+        keychain: KeystoreProtocol,
+        settings: SelectedWalletSettings,
+        expectedStoredSecretLength: Int
+    ) throws {
         let originalData = Self.message.data(using: .utf8)!
 
         let metaAccount = try XCTUnwrap(settings.value)
@@ -224,7 +227,17 @@ class SigningWrapperTests: XCTestCase {
             accountResponse: accountResponse
         )
 
+        let storedKeyTag = KeystoreTagV2.substrateSecretKeyTagForMetaId(
+            signer.metaId,
+            accountId: signer.accountId
+        )
+        let storedSecret = try keychain.fetchKey(for: storedKeyTag)
+        XCTAssertEqual(storedSecret.count, expectedStoredSecretLength)
+
         let signature = try signer.sign(originalData)
+        XCTAssertEqual(try signer.sign(originalData).rawData(), signature.rawData())
+        XCTAssertNotEqual(try signer.sign(Data()).rawData(), signature.rawData())
+        XCTAssertEqual(try keychain.fetchKey(for: storedKeyTag), storedSecret)
 
         let verifier = EDSignatureVerifier()
 

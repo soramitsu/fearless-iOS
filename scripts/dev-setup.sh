@@ -66,40 +66,7 @@ if ! xcodebuild -resolvePackageDependencies -workspace "$WORKSPACE" -scheme "$SC
   exit 1
 fi
 
-# 3) Ensure Git LFS assets for shared-features-spm (MPQRCoreSDK, etc.) are present
-if ! command -v git-lfs >/dev/null 2>&1; then
-  if command -v brew >/dev/null 2>&1; then
-    echo "==> Installing git-lfs via Homebrew"
-    brew install git-lfs || true
-  else
-    echo "WARNING: git-lfs not found and Homebrew unavailable; binary SPM targets may be missing"
-  fi
-fi
-if command -v git-lfs >/dev/null 2>&1; then
-  # Prefer workspace-local checkout; otherwise, search DerivedData locations
-  CANDIDATES=(
-    "${SP_DIR}/checkouts/shared-features-spm"
-    "$(pwd)/DerivedData"/*/SourcePackages/checkouts/shared-features-spm
-    "$HOME/Library/Developer/Xcode/DerivedData"/*/SourcePackages/checkouts/shared-features-spm
-  )
-  FOUND=""
-  for d in "${CANDIDATES[@]}"; do
-    [ -d "$d" ] || continue
-    FOUND="$d"
-    break
-  done
-  if [ -n "$FOUND" ]; then
-    echo "==> Pulling Git LFS assets in $FOUND"
-    (cd "$FOUND" && git lfs install --local && git lfs fetch --all && git lfs checkout) || true
-    if [ ! -d "$FOUND/Binaries/MPQRCoreSDK.xcframework" ]; then
-      echo "WARNING: MPQRCoreSDK.xcframework not present after git lfs in $FOUND/Binaries" >&2
-    fi
-  else
-    echo "WARNING: shared-features-spm checkout not found yet. Did resolve succeed?"
-  fi
-fi
-
-# 4) Verify the exact resolved dependency source.
+# 3) Verify the exact resolved dependency source.
 SOURCE_PACKAGES_DIR="$(pwd)/SourcePackages" python3 scripts/deps/verify-shared-features-source.py "$(pwd)"
 
 cat <<EOF
@@ -112,8 +79,4 @@ cat <<EOF
 
 Tip: If you switch Xcode versions, clear SPM caches and re-run this script:
   rm -rf DerivedData/SourcePackages && rm -rf ~/Library/Developer/Xcode/DerivedData/*/SourcePackages
-
-If you see "Missing package product 'MPQRCoreSDK'":
-- Ensure git-lfs is installed: brew install git-lfs; git lfs install
-- Re-run this script to fetch LFS assets. If the checkout isn't under SourcePackages, it will search DerivedData and patch there.
 EOF

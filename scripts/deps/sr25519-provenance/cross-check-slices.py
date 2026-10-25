@@ -38,8 +38,8 @@ SIMULATOR = "ios-arm64_x86_64-simulator/sr25519lib.framework/sr25519lib"
 SLICE_SHA256 = {
     ("shipped", "device"): "5a8a6a2cf08ffa66f071d4cefab159d51de8a49842bcd44f479b765f901c8886",
     ("shipped", "simulator"): "463048b6fd787ba0578c4d22de08d41f1ace34a4b638d564f11f38848bf3d3a3",
-    ("pinned", "device"): "84479e09b314a608ff8e29156dc3f8cad76a1c4919aaf323e83508cbca1342dc",
-    ("pinned", "simulator"): "c550e3e71d86af24ee01825b63d8aae007739c9802d3573d0841ca4586d887ad",
+    ("pinned", "device"): "4af3fff90ef0e6fe87bd7528f71dc888ae974dac470f190a87f245f68f2682d4",
+    ("pinned", "simulator"): "7cf16e0951f25f35f74b3b388bb219ad5a35b8ff9a97abd5473a5448396e3cba",
 }
 SLICES = [("shipped", "device"), ("shipped", "simulator"), ("pinned", "device"), ("pinned", "simulator")]
 WRITER = ("shipped", "device")

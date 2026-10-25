@@ -1,16 +1,38 @@
 # sr25519 native library: provenance and known-answer evidence (IK-13)
 
-sr25519 is the default key type of every Substrate wallet in Fearless. The release
-candidate signs with `sr25519lib.xcframework` from `shared-features-spm`
-`4323032511ee788b178aa3f9ed05e2518ee21c74`. That commit replaced the native binary every
-earlier release shipped and moved `SNSigner` from `sr25519_sign` to `sr25519_sign_checked`;
-the revision pinned by `config/shared-features-source.json` carries the same binary unchanged.
-This file records where both binaries come from, what was compared, and what still has to
-happen on a physical iPhone.
+sr25519 is the default key type of every Substrate wallet in Fearless. The current
+source pin in `config/shared-features-source.json` carries the reviewed native
+upgrade introduced by shared-features-spm `7dc1460c113f38f7f47012ebc8d6adceb3ad8cb9`
+([PR #87](https://github.com/soramitsu/shared-features-spm/pull/87)). It preserves
+the checked signing ABI and wallet key derivation while upgrading Schnorrkel to
+0.11.5, curve25519-dalek to 4.1.3 and rand to 0.8.8. cbindgen is pinned to 0.29.4.
 
-## The binaries
+The current executable archive hashes are:
 
-| | shipped (every release before 4.2.0) | 4.2.0 release candidate |
+| Slice | SHA-256 |
+| --- | --- |
+| Device arm64 | `4af3fff90ef0e6fe87bd7528f71dc888ae974dac470f190a87f245f68f2682d4` |
+| Simulator arm64/x86_64 | `7cf16e0951f25f35f74b3b388bb219ad5a35b8ff9a97abd5473a5448396e3cba` |
+
+The simulator sidecar archive has the same hash as its framework executable.
+The source review checked all 13 public C/framework-version exports, unchanged
+public declarations, repeated-build hashes, legacy derivation vectors and direct
+old/new signature verification. The exact source commit passed native CI and a
+consuming-app build with 31 selected wallet tests on 2026-10-23. These checks do
+not qualify physical-device execution or a signed store release. The source
+package's `docs/sr25519-native-signing.md` records its build and compatibility
+checks. Pass the desired source revision as the third argument to
+`reproduce-xcframework.sh` when reproducing these newer archives.
+
+The records below describe the earlier `4323032` source-built archives. Their
+historical hashes and results remain evidence for that revision, not the current
+pin. The committed known-answer fixture contains keys and signatures from the
+shipped 4.0.4 binary; running `Sr25519KnownAnswerTests` with the current app checks
+that those stored keys still work with the native library actually linked.
+
+## Historical binaries (4323032 comparison)
+
+| | shipped (every release before 4.2.0) | initial 4323032 candidate |
 | --- | --- | --- |
 | shared-features-spm | every revision from `e254ba5` (2023-10-31) up to `4323032`: 3.7.4 `0dede8c`, 4.0.4 `53e0a4b`, tag 4.0.5 `b3e2bf1`, TestFlight 2026.9.6 `3ad0fe9` | `4323032` (2026-09-24) |
 | device slice `ios-arm64/.../sr25519lib` | git blob `b373b5ba`, SHA-256 `5a8a6a2cf08ffa66f071d4cefab159d51de8a49842bcd44f479b765f901c8886` | SHA-256 `84479e09b314a608ff8e29156dc3f8cad76a1c4919aaf323e83508cbca1342dc` |
@@ -66,7 +88,7 @@ therefore true only in that environment. To make the recipe self-contained, the 
 should add `[profile.release] codegen-units = 1` and `[profile.release.build-override]
 codegen-units = 1` to `native/sr25519crust/Cargo.toml` and `--remap-path-prefix` for the
 Cargo home and toolchain paths, then rebuild and re-pin; that changes the bytes, so it is
-a separate dependency change with its own review, not part of this release.
+a separate dependency change with its own review. The current upgrade is described above.
 
 The previous binary (`5a8a6a2c…`) cannot be reproduced: it was built in 2020 with a nightly
 compiler on a developer machine, and no repository holds its build recipe. Its behaviour is

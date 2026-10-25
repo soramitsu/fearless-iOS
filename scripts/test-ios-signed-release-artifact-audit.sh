@@ -158,7 +158,7 @@ PY
   printf '%s\n' 'synthetic app symbols' \
     >"$ARCHIVE/dSYMs/fearless.app.dSYM/Contents/Resources/DWARF/fearless"
   local framework_name
-  for framework_name in MPQRCoreSDK blake2lib libed25519 sr25519lib; do
+  for framework_name in sr25519lib; do
     mkdir -p \
       "$APP/Frameworks/$framework_name.framework" \
       "$ARCHIVE/dSYMs/$framework_name.framework.dSYM/Contents/Resources/DWARF"
@@ -457,8 +457,8 @@ mutate_plist "$APP/Info.plist" \
 expect_failure minimum-os-too-low "MinimumOSVersion is not exactly iOS 15.0"
 
 prepare_case missing-framework-dsym
-rm -r "$ARCHIVE/dSYMs/MPQRCoreSDK.framework.dSYM"
-expect_failure missing-framework-dsym "MPQRCoreSDK.framework dSYM is missing"
+rm -r "$ARCHIVE/dSYMs/sr25519lib.framework.dSYM"
+expect_failure missing-framework-dsym "sr25519lib.framework dSYM is missing"
 
 prepare_case mismatched-framework-dsym
 CASE_ENV=("FAKE_DSYM_MISMATCH=sr25519lib")

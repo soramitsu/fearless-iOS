@@ -30,7 +30,7 @@ make_archive() {
   local framework_name
 
   mkdir -p "$app/Frameworks" "$archive/dSYMs"
-  for framework_name in MPQRCoreSDK blake2lib libed25519 sr25519lib; do
+  for framework_name in sr25519lib; do
     mkdir -p "$app/Frameworks/$framework_name.framework"
     printf 'int %s_test_symbol(void) { return 1; }\n' "$framework_name" \
       >"$TEMPORARY_DIR/$framework_name.c"
@@ -46,7 +46,7 @@ make_archive() {
 
 canonical="$(make_archive canonical)"
 bash "$MATERIALIZER" "$canonical"
-for framework_name in MPQRCoreSDK blake2lib libed25519 sr25519lib; do
+for framework_name in sr25519lib; do
   assert_uuid_match \
     "$canonical/Products/Applications/fearless.app/Frameworks/$framework_name.framework/$framework_name" \
     "$canonical/dSYMs/$framework_name.framework.dSYM"
@@ -66,8 +66,11 @@ printf '%s\n' "[embedded-framework-dsyms-test] PASS (rejected): missing framewor
 
 mismatched="$(make_archive mismatched)"
 bash "$MATERIALIZER" "$mismatched"
+printf 'int other_test_symbol(void) { return 2; }\n' >"$TEMPORARY_DIR/other.c"
+xcrun clang -dynamiclib "$TEMPORARY_DIR/other.c" -o "$TEMPORARY_DIR/other"
+xcrun dsymutil "$TEMPORARY_DIR/other" -o "$TEMPORARY_DIR/other.dSYM" 2>/dev/null
 cp \
-  "$mismatched/dSYMs/blake2lib.framework.dSYM/Contents/Resources/DWARF/blake2lib" \
+  "$TEMPORARY_DIR/other.dSYM/Contents/Resources/DWARF/other" \
   "$mismatched/dSYMs/sr25519lib.framework.dSYM/Contents/Resources/DWARF/sr25519lib"
 if bash "$MATERIALIZER" "$mismatched" \
   >"$TEMPORARY_DIR/mismatch.stdout" 2>"$TEMPORARY_DIR/mismatch.stderr"; then
