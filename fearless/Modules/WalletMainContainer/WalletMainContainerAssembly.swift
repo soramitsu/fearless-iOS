@@ -33,7 +33,7 @@ final class WalletMainContainerAssembly {
             storageRequestFactory: storageOperationFactory,
             operationQueue: OperationManagerFacade.sharedDefaultQueue,
             walletRepository: AnyDataProviderRepository(accountRepository),
-            stashItemRepository: substrateRepositoryFactory.createStashItemRepository()
+            stashItemRepository: substrateRepositoryFactory.createStashItemRepository(for: nil, chainId: nil)
         )
         let accountScoreFetcher = NomisAccountStatisticsFetcher(
             networkWorker: NetworkWorkerDefault(),

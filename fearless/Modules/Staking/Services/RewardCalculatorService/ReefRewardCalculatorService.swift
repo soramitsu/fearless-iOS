@@ -19,7 +19,7 @@ final class ReefRewardCalculatorService {
     private var isActive: Bool = false
     /// Set by `throttle()` until the next `setup()`: nothing will answer a request then.
     private var hasStopped = false
-    /// Advanced when the service starts or stops: what a load begun before reports afterwards changes nothing.
+    /// Advanced for every load attempt and stop; only the latest attempt may publish.
     private var loadGeneration = 0
     /// Why the era tables could not be read, until `setup()` reads them again: a request made meanwhile is
     /// answered with it instead of waiting for tables nothing is reading.
@@ -270,8 +270,8 @@ extension ReefRewardCalculatorService: RewardCalculatorServiceProtocol {
             if !self.isActive {
                 self.isActive = true
                 self.hasStopped = false
-                self.loadGeneration += 1
             }
+            self.loadGeneration += 1
 
             // Every setup reads the tables again, as before: requests wait for that, not for a failure kept from
             // an earlier read.

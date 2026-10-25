@@ -1,328 +1,12 @@
-//import XCTest
-//@testable import fearless
-//import SoraKeystore
-//import Cuckoo
-//import RobinHood
-//import IrohaCrypto
-//import SoraFoundation
-//import BigInt
-//
-//class StakingMainTests: XCTestCase {
-//    func testNominatorStateSetup() throws {
-//        // given
-//
-//        let substrateStorageFacade = SubstrateStorageTestFacade()
-//        let userStorageFacade = UserDataStorageTestFacade()
-//        let selectedMetaAccount = AccountGenerator.generateMetaAccount()
-//        let selectedChain = ChainModelGenerator.generateChain(
-//            generatingAssets: 2,
-//            addressPrefix: 42,
-//            assetPresicion: 12,
-//            hasStaking: true
-//        )
-//
-//        let walletSettings = SelectedWalletSettings(
-//            storageFacade: userStorageFacade,
-//            operationQueue: OperationQueue()
-//        )
-//
-//        walletSettings.save(value: selectedMetaAccount)
-//
-//        let stakingSettings = StakingAssetSettings(
-//            storageFacade: substrateStorageFacade,
-//            settings: InMemorySettingsManager(),
-//            operationQueue: OperationQueue()
-//        )
-//
-//        let selectedChainAsset = SSFModels.ChainAsset(chain: selectedChain, asset: selectedChain.assets.first!)
-//        stakingSettings.save(value: selectedChainAsset)
-//
-//        let operationManager = OperationManager()
-//
-//        let eventCenter = MockEventCenterProtocol().applyingDefaultStub()
-//
-//        let view = MockStakingMainViewProtocol()
-//        let wireframe = MockStakingMainWireframeProtocol()
-//
-//        let calculatorService = RewardCalculatorServiceStub(engine: WestendStub.rewardCalculator)
-//        let eraValidatorService = EraValidatorServiceStub.westendStub()
-//
-//        let viewModelFacade = StakingViewModelFacade()
-//        let analyticsRewardsViewModelFactoryBuilder: AnalyticsRewardsViewModelFactoryBuilder = { chainAsset, balance in
-//            AnalyticsRewardsViewModelFactory(
-//                assetInfo: chainAsset.assetDisplayInfo,
-//                balanceViewModelFactory: balance,
-//                calendar: .init(identifier: .gregorian)
-//            )
-//        }
-//        let stateViewModelFactory = StakingStateViewModelFactory(
-//            analyticsRewardsViewModelFactoryBuilder: analyticsRewardsViewModelFactoryBuilder,
-//            logger: Logger.shared
-//        )
-//
-//        let networkViewModelFactory = NetworkInfoViewModelFactory()
-//
-//        let dataValidatingFactory = StakingDataValidatingFactory(presentable: wireframe)
-//        let presenter = StakingMainPresenter(stateViewModelFactory: stateViewModelFactory,
-//                                             networkInfoViewModelFactory: networkViewModelFactory,
-//                                             viewModelFacade: viewModelFacade,
-//                                             dataValidatingFactory: dataValidatingFactory,
-//                                             logger: Logger.shared)
-//
-//        let eraInfoOperationFactory = MockNetworkStakingInfoOperationFactoryProtocol()
-//
-//        let accountProviderFactory = AccountProviderFactory(
-//            storageFacade: UserDataStorageTestFacade(),
-//            operationManager: operationManager
-//        )
-//
-//        let eraCountdownOperationFactory = EraCountdownOperationFactoryStub(eraCountdown: .testStub)
-//
-//        let chainRegistry = MockChainRegistryProtocol().applyDefault(for: [selectedChain])
-//
-//        let accountResponse = selectedMetaAccount.fetch(for: selectedChain.accountRequest())!
-//        let address = try accountResponse.accountId.toAddress(using: selectedChain.chainFormat)
-//
-//        let stakingLocalSubscriptionFactory = StakingLocalSubscriptionFactoryStub(
-//            minNominatorBond: 0,
-//            counterForNominators: 10,
-//            maxNominatorsCount: 100,
-//            nomination: Nomination(targets: [Data(repeating: 0, count: 32)], submittedIn: 10),
-//            validatorPrefs: nil,
-//            ledgerInfo: StakingLedger(
-//                stash: accountResponse.accountId,
-//                total: BigUInt(1e+12),
-//                active: BigUInt(1e+12),
-//                unlocking: [],
-//                claimedRewards: []
-//            ),
-//            activeEra: ActiveEraInfo(index: 15),
-//            currentEra: 15,
-//            payee: RewardDestinationArg.staked,
-//            totalReward: nil,
-//            stashItem: StashItem(stash: address, controller: address),
-//            storageFacade: substrateStorageFacade
-//        )
-//
-//        let rewardAnalyticsProviderFactory = StakingAnalyticsLocalSubscriptionFactoryStub(
-//            weaklyAnalytics: []
-//        )
-//
-//        let sharedState = StakingSharedState(
-//            settings: stakingSettings,
-//            eraValidatorService: eraValidatorService,
-//            rewardCalculationService: calculatorService,
-//            stakingLocalSubscriptionFactory: stakingLocalSubscriptionFactory,
-//            stakingAnalyticsLocalSubscriptionFactory: rewardAnalyticsProviderFactory
-//        )
-//
-//        let stakingServiceFactory = MockStakingServiceFactoryProtocol().apply(
-//            eraValidatorService: eraValidatorService,
-//            rewardCalculatorService: calculatorService
-//        )
-//
-//        let walletLocalSubscriptionService = WalletLocalSubscriptionFactoryStub(
-//            balance: BigUInt(1e+18)
-//        )
-//
-//        let interactor = StakingMainInteractor(
-//            selectedWalletSettings: walletSettings,
-//            sharedState: sharedState,
-//            chainRegistry: chainRegistry,
-//            stakingRemoteSubscriptionService: MockStakingRemoteSubscriptionServiceProtocol().applyDefault(),
-//            stakingAccountUpdatingService: MockStakingAccountUpdatingServiceProtocol().applyDefault(),
-//            walletLocalSubscriptionFactory: walletLocalSubscriptionService,
-//            priceLocalSubscriptionFactory: PriceProviderFactoryStub(),
-//            stakingServiceFactory: stakingServiceFactory,
-//            accountProviderFactory: accountProviderFactory,
-//            eventCenter: eventCenter,
-//            operationManager: operationManager,
-//            eraInfoOperationFactory: eraInfoOperationFactory,
-//            applicationHandler: ApplicationHandler(),
-//            eraCountdownOperationFactory: eraCountdownOperationFactory,
-//            commonSettings: InMemorySettingsManager()
-//        )
-//
-//        presenter.view = view
-//        presenter.wireframe = wireframe
-//        presenter.interactor = interactor
-//        interactor.presenter = presenter
-//        dataValidatingFactory.view = view
-//
-//        // when
-//
-//        let accountExpectation = XCTestExpectation()
-//        let nominatorStateExpectation = XCTestExpectation()
-//        let networkStakingInfoExpectation = XCTestExpectation()
-//        let networkStakingInfoExpandedExpectation = XCTestExpectation()
-//
-//        stub(eraInfoOperationFactory) { stub in
-//            when(stub).networkStakingOperation(for: any(), runtimeService: any()).then { _ in
-//                CompoundOperationWrapper.createWithResult(
-//                    NetworkStakingInfo(
-//                        totalStake: BigUInt.zero,
-//                        minStakeAmongActiveNominators: BigUInt.zero,
-//                        minimalBalance: BigUInt.zero,
-//                        activeNominatorsCount: 0,
-//                        lockUpPeriod: 0,
-//                        stakingDuration: StakingDuration(
-//                            session: 60,
-//                            era: 120,
-//                            unlocking: 180
-//                        )
-//                    )
-//                )
-//            }
-//        }
-//
-//        stub(view) { stub in
-//            stub.didReceive(viewModel: any()).then { viewModel in
-//                if viewModel.balanceViewModel != nil {
-//                    accountExpectation.fulfill()
-//                }
-//            }
-//
-//            stub.didRecieveNetworkStakingInfo(viewModel: any()).then { _ in
-//                networkStakingInfoExpectation.fulfill()
-//            }
-//
-//            stub.didReceiveStakingState(viewModel: any()).then { state in
-//                if case let .nominator(_, _, analyticsViewModel) = state, analyticsViewModel != nil {
-//                    nominatorStateExpectation.fulfill()
-//                }
-//            }
-//            stub.expandNetworkInfoView(any()).then { _ in
-//                networkStakingInfoExpandedExpectation.fulfill()
-//            }
-//        }
-//
-//        presenter.setup()
-//
-//        // then
-//
-//        let expectations = [
-//            accountExpectation,
-//            nominatorStateExpectation,
-//            networkStakingInfoExpectation,
-//            networkStakingInfoExpandedExpectation
-//        ]
-//
-//        wait(for: expectations, timeout: 5)
-//    }
-//
-//    func testManageStakingBalanceAction() {
-//        // given
-//
-//        let options: [StakingManageOption] = [
-//            .stakingBalance,
-//            .pendingRewards,
-//            .changeValidators(count: 16)
-//        ]
-//
-//        let wireframe = MockStakingMainWireframeProtocol()
-//
-//        let showStakingBalanceExpectation = XCTestExpectation()
-//        stub(wireframe) { stub in
-//            when(stub).showStakingBalance(from: any()).then { _ in
-//                showStakingBalanceExpectation.fulfill()
-//            }
-//        }
-//
-//        // when
-//
-//        let presenter = performStakingManageTestSetup(for: wireframe)
-//
-//        presenter.modalPickerDidSelectModelAtIndex(0, context: options as NSArray)
-//
-//        // then
-//        wait(for: [showStakingBalanceExpectation], timeout: Constants.defaultExpectationDuration)
-//    }
-//
-//    func testManageStakingValidatorsAction() {
-//        // given
-//
-//        let options: [StakingManageOption] = [
-//            .stakingBalance,
-//            .pendingRewards,
-//            .changeValidators(count: 16)
-//        ]
-//
-//        let wireframe = MockStakingMainWireframeProtocol()
-//
-//        let showValidatorsExpectation = XCTestExpectation()
-//        stub(wireframe) { stub in
-//            when(stub).showNominatorValidators(from: any()).then { _ in
-//                showValidatorsExpectation.fulfill()
-//            }
-//        }
-//
-//        // when
-//
-//        let presenter = performStakingManageTestSetup(for: wireframe)
-//
-//        presenter.modalPickerDidSelectModelAtIndex(2, context: options as NSArray)
-//
-//        // then
-//        wait(for: [showValidatorsExpectation], timeout: Constants.defaultExpectationDuration)
-//    }
-//
-//    private func performStakingManageTestSetup(
-//        for wireframe: StakingMainWireframeProtocol
-//    ) -> StakingMainPresenter {
-//        let interactor = StakingMainInteractorInputProtocolStub()
-//
-//        let viewModelFacade = StakingViewModelFacade()
-//        let analyticsRewardsViewModelFactoryBuilder: AnalyticsRewardsViewModelFactoryBuilder = { chainAsset, balance in
-//            AnalyticsRewardsViewModelFactory(
-//                assetInfo: chainAsset.assetDisplayInfo,
-//                balanceViewModelFactory: balance,
-//                calendar: .init(identifier: .gregorian)
-//            )
-//        }
-//        let stateViewModelFactory = StakingStateViewModelFactory(
-//            analyticsRewardsViewModelFactoryBuilder: analyticsRewardsViewModelFactoryBuilder,
-//            logger: nil
-//        )
-//
-//        let networkViewModelFactory = NetworkInfoViewModelFactory()
-//
-//        let dataValidatingFactory = StakingDataValidatingFactory(presentable: wireframe)
-//
-//        let presenter = StakingMainPresenter(
-//            stateViewModelFactory: stateViewModelFactory,
-//            networkInfoViewModelFactory: networkViewModelFactory,
-//            viewModelFacade: viewModelFacade,
-//            dataValidatingFactory: dataValidatingFactory,
-//            logger: nil
-//        )
-//
-//        presenter.wireframe = wireframe
-//        presenter.interactor = interactor
-//
-//        let selectedChain = ChainModelGenerator.generateChain(
-//            generatingAssets: 2,
-//            addressPrefix: 42,
-//            assetPresicion: 12,
-//            hasStaking: true
-//        )
-//
-//        let selectedChainAsset = SSFModels.ChainAsset(chain: selectedChain, asset: selectedChain.assets.first!)
-//
-//        presenter.didReceive(newChainAsset: selectedChainAsset)
-//        presenter.didReceive(stashItem: StashItem(stash: WestendStub.address, controller: WestendStub.address))
-//        presenter.didReceive(ledgerInfo: WestendStub.ledgerInfo.item)
-//        presenter.didReceive(nomination: WestendStub.nomination.item)
-//
-//        return presenter
-//    }
-//}
-
 import RobinHood
 import SSFModels
 #if canImport(SSFAssetManagmentStorage)
     import SSFAssetManagmentStorage
 #endif
 import SSFStorageQueryKit
+import SSFRuntimeCodingService
+import SoraFoundation
+import SoraKeystore
 import SSFUtils
 import UIKit
 import XCTest
@@ -391,32 +75,46 @@ final class StakingServiceStopTests: XCTestCase {
     }
 
     func testAnEraReadAbandonedByARestartDoesNotAnswerTheRestartedService() throws {
-        // Reads run only when the test lets the provider's queue go. The first start's read is abandoned by the
-        // stop, and its provider then reports that read as failed, to the first start's subscription.
-        let providerQueue = OperationQueue()
-        providerQueue.isSuspended = true
-        let service = makeEraService(providerQueue: providerQueue)
+        let service = makeEraService()
         service.setup()
-        XCTAssertTrue(waitUntil { providerQueue.operationCount == 1 }, "The first start never read the active era")
+        let abandonedGeneration = service.syncQueue.sync { service.loadGeneration }
         service.throttle()
         service.setup()
-
         let operation = service.fetchInfoOperation()
-        // A semaphore, so that "not answered yet" and "answered" can both be waited for.
         let answered = DispatchSemaphore(value: 0)
         operation.completionBlock = { answered.signal() }
         OperationQueue().addOperation(operation)
-        XCTAssertTrue(waitUntil { service.waitingRequestCount == 1 }, "The request never reached the service")
+        XCTAssertTrue(waitUntil { service.waitingRequestCount == 1 })
 
-        providerQueue.isSuspended = false
-
-        XCTAssertEqual(answered.wait(timeout: .now() + 0.5), .timedOut, "The abandoned read answered it")
-        service.throttle()
-        XCTAssertEqual(answered.wait(timeout: .now() + 10), .success, "The request was never answered")
-        guard case let .failure(error)? = operation.result else {
-            return XCTFail("Answered with \(String(describing: operation.result))")
+        // These are the real fetcher's completion entry points, invoked before the assertion on its queue.
+        service.syncQueue.sync {
+            service.didFailLoad(PublicTestError.nodeUnavailable, generation: abandonedGeneration)
+            service.didReceiveSnapshot(EraStakersInfo(activeEra: 99, validators: []), generation: abandonedGeneration)
         }
+        XCTAssertEqual(service.waitingRequestCount, 1)
+        XCTAssertNil(operation.result)
+        service.throttle()
+        XCTAssertEqual(answered.wait(timeout: .now() + 10), .success)
+        guard case let .failure(error)? = operation.result else { return XCTFail("Expected stopped") }
         XCTAssertEqual(error as? StakingServiceError, .stopped)
+    }
+
+    func testANewProviderValueRejectsThePreviousErasLateSnapshot() throws {
+        let facade = SubstrateStorageTestFacade()
+        let chain = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 0)
+        let logger = LoadFailureRecorder()
+        try storeActiveEra(of: chain, in: facade)
+        let service = makeEraService(chain: chain, facade: facade, logger: logger)
+        service.setup()
+        XCTAssertEqual(logger.failureReceived.wait(timeout: .now() + 10), .success)
+        let firstAttempt = service.syncQueue.sync { service.loadGeneration }
+        try storeActiveEra(of: chain, in: facade, data: Data([0x03, 0x04]))
+        XCTAssertEqual(logger.failureReceived.wait(timeout: .now() + 10), .success)
+        service.syncQueue.sync {
+            service.didReceiveSnapshot(EraStakersInfo(activeEra: 99, validators: []), generation: firstAttempt)
+        }
+        let error = try failure(of: service.fetchInfoOperation())
+        XCTAssertTrue(isRuntimeUnavailable(error), "The previous era supplied the current snapshot")
     }
 
     func testARequestWaitingForTheTotalIssuanceIsAnsweredWhenTheCalculatorStops() throws {
@@ -495,7 +193,8 @@ final class StakingServiceStopTests: XCTestCase {
 
     func testAReadReefStartedBeforeARestartDoesNotAnswerTheRestartedService() throws {
         let tables = ControlledEraTables()
-        let calculator = makeReefCalculator(tables: tables)
+        let logger = LoadFailureRecorder()
+        let calculator = makeReefCalculator(tables: tables, logger: logger)
         calculator.setup()
         XCTAssertTrue(waitUntil { tables.readCount == 3 }, "The first start never read the era tables")
         calculator.throttle()
@@ -512,8 +211,10 @@ final class StakingServiceStopTests: XCTestCase {
 
         // The read the stop abandoned fails now: that failure belongs to the earlier start.
         tables.release(batch: 1, with: .failure(PublicTestError.nodeUnavailable))
-        XCTAssertEqual(answered.wait(timeout: .now() + 0.5), .timedOut, "The earlier start's failure answered it")
+        XCTAssertEqual(logger.failureReceived.wait(timeout: .now() + 10), .success, "The stale completion never arrived")
+        // A synchronous queue read acknowledges processing past the log and the generation check.
         XCTAssertEqual(calculator.waitingRequestCount, 1)
+        XCTAssertNil(operation.result)
 
         tables.release(batch: 2, with: .nothingStored)
 
@@ -523,18 +224,42 @@ final class StakingServiceStopTests: XCTestCase {
         }
     }
 
+    func testAnOlderReefAttemptCannotFailANewerAttemptWithoutARestart() throws {
+        let tables = ControlledEraTables()
+        let logger = LoadFailureRecorder()
+        let calculator = makeReefCalculator(tables: tables, logger: logger)
+        calculator.setup()
+        XCTAssertTrue(waitUntil { tables.readCount == 3 })
+        tables.batch = 2
+        calculator.setup()
+        XCTAssertTrue(waitUntil { tables.readCount == 6 })
+        let operation = calculator.fetchCalculatorOperation()
+        let answered = expectation(description: "new attempt answers")
+        operation.completionBlock = { answered.fulfill() }
+        OperationQueue().addOperation(operation)
+        XCTAssertTrue(waitUntil { calculator.waitingRequestCount == 1 })
+        tables.release(batch: 1, with: .failure(PublicTestError.nodeUnavailable))
+        XCTAssertEqual(logger.failureReceived.wait(timeout: .now() + 10), .success)
+        XCTAssertEqual(calculator.waitingRequestCount, 1)
+        XCTAssertNil(operation.result)
+        tables.release(batch: 2, with: .nothingStored)
+        wait(for: [answered], timeout: 10)
+        guard case .success? = operation.result else { return XCTFail("New attempt did not answer successfully") }
+    }
+
     private func makeChainAsset() -> ChainAsset {
         let chain = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 0)
         let asset = ChainModelGenerator.generateAssetWithId("public-test-asset", symbol: "TOK", assetPresicion: 12)
         return ChainModelGenerator.generateChainAsset(asset, chain: chain)
     }
 
-    private func makeReefCalculator(tables: ControlledEraTables) -> ReefRewardCalculatorService {
+    private func makeReefCalculator(tables: ControlledEraTables, logger: LoggerProtocol? = nil) -> ReefRewardCalculatorService {
         ReefRewardCalculatorService(
             chainAsset: makeChainAsset(),
             eraValidatorsService: EraValidatorServiceStub(info: EraStakersInfo(activeEra: 1, validators: [])),
             operationManager: OperationManager(),
             chainRegistry: ChainRegistryProtocolStub(),
+            logger: logger,
             storageRequestPerformer: tables
         )
     }
@@ -543,7 +268,8 @@ final class StakingServiceStopTests: XCTestCase {
     private func makeEraService(
         chain: ChainModel = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 0),
         facade: SubstrateStorageTestFacade = SubstrateStorageTestFacade(),
-        providerQueue: OperationQueue = OperationQueue()
+        providerQueue: OperationQueue = OperationQueue(),
+        logger: LoggerProtocol? = nil
     ) -> EraValidatorService {
         EraValidatorService(
             chain: chain,
@@ -554,15 +280,18 @@ final class StakingServiceStopTests: XCTestCase {
             ),
             operationManager: OperationManager(),
             eventCenter: EventCenter(),
-            chainRegistry: ChainRegistryProtocolStub()
+            chainRegistry: ChainRegistryProtocolStub(),
+            logger: logger
         )
     }
 
-    private func storeActiveEra(of chain: ChainModel, in facade: SubstrateStorageTestFacade) throws {
+    private func storeActiveEra(
+        of chain: ChainModel, in facade: SubstrateStorageTestFacade, data: Data = Data([0x01, 0x02])
+    ) throws {
         let key = try LocalStorageKeyFactory().createFromStoragePath(.activeEra, chainId: chain.chainId)
         let repository: CoreDataRepository<ChainStorageItem, SSFAssetManagmentStorage.CDChainStorageItem> =
             facade.createRepository()
-        let save = repository.saveOperation({ [ChainStorageItem(identifier: key, data: Data([0x01, 0x02]))] }, { [] })
+        let save = repository.saveOperation({ [ChainStorageItem(identifier: key, data: data)] }, { [] })
         OperationQueue().addOperations([save], waitUntilFinished: true)
         // Read directly: with SSFUtils imported, extractNoCancellableResultData() is ambiguous here.
         if case let .failure(error)? = save.result {
@@ -900,5 +629,316 @@ final class MissingStakingNetworkCloseTests: XCTestCase {
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
         }
         return true
+    }
+}
+
+private final class LoadFailureRecorder: LoggerProtocol {
+    let failureReceived = DispatchSemaphore(value: 0)
+    func error(message _: String, file _: String, function _: String, line _: Int) { failureReceived.signal() }
+    func verbose(message _: String, file _: String, function _: String, line _: Int) {}
+    func debug(message _: String, file _: String, function _: String, line _: Int) {}
+    func info(message _: String, file _: String, function _: String, line _: Int) {}
+    func warning(message _: String, file _: String, function _: String, line _: Int) {}
+    func customError(error _: Error, file _: String, function _: String, line _: Int) {}
+}
+
+final class SoraRewardLoadIsolationTests: XCTestCase {
+    func testLateQuoteCannotOverwriteTheCurrentRateOrStartAnotherTableLoad() throws {
+        let fixture = try Fixture()
+        fixture.service.setup()
+        XCTAssertTrue(waitUntil { fixture.operations.quoteCount == 1 })
+        fixture.service.throttle()
+        fixture.service.setup()
+        XCTAssertTrue(waitUntil { fixture.operations.quoteCount == 2 })
+
+        fixture.operations.finishQuote(at: 1, amount: "2000000000000000000")
+        XCTAssertTrue(waitUntil { fixture.tables.readCount == 3 })
+        fixture.tables.release(batch: 1, with: .nothingStored)
+        let current = try calculator(from: fixture.service)
+        XCTAssertEqual(current.rewardAssetRate, 2)
+
+        fixture.operations.finishQuote(at: 0, amount: "3000000000000000000")
+        // Drain the result collector, then the group notification it enqueues. Both execute on syncQueue.
+        fixture.service.syncQueue.sync {}
+        fixture.service.syncQueue.sync {}
+        let mainDrained = expectation(description: "main completions processed")
+        DispatchQueue.main.async { mainDrained.fulfill() }
+        wait(for: [mainDrained], timeout: 5)
+        XCTAssertEqual(fixture.tables.readCount, 3, "An abandoned quote started another load")
+        XCTAssertEqual(try calculator(from: fixture.service).rewardAssetRate, 2)
+    }
+
+    func testEverySetupOwnsItsAssetFetchAndAnOldAssetCompletionIsIgnored() throws {
+        let fixture = try Fixture(holdAssets: true)
+        fixture.service.setup()
+        XCTAssertTrue(waitUntil { fixture.assets.count == 1 })
+        fixture.service.setup()
+        XCTAssertTrue(waitUntil { fixture.assets.count == 2 })
+        fixture.assets.complete(at: 1)
+        XCTAssertTrue(waitUntil { fixture.operations.quoteCount == 1 })
+        let acceptedOperations = fixture.operations.ordinaryEnqueueCount
+        fixture.assets.complete(at: 0)
+        fixture.service.syncQueue.sync {}
+        XCTAssertEqual(fixture.operations.ordinaryEnqueueCount, acceptedOperations)
+        XCTAssertEqual(fixture.operations.quoteCount, 1, "An abandoned asset completion continued the pipeline")
+        fixture.operations.finishQuote(at: 0, amount: "2000000000000000000")
+        XCTAssertTrue(waitUntil { fixture.tables.readCount == 3 })
+        fixture.tables.release(batch: 1, with: .nothingStored)
+        XCTAssertEqual(try calculator(from: fixture.service).rewardAssetRate, 2)
+    }
+
+    private func calculator(from service: SoraRewardCalculatorService) throws -> SoraRewardCalculatorEngine {
+        let operation = service.fetchCalculatorOperation()
+        let done = expectation(description: "calculator delivered")
+        operation.completionBlock = { done.fulfill() }
+        OperationQueue().addOperation(operation)
+        wait(for: [done], timeout: 10)
+        return try XCTUnwrap(try XCTUnwrap(operation.result).get() as? SoraRewardCalculatorEngine)
+    }
+
+    private func waitUntil(_ condition: () -> Bool) -> Bool {
+        let deadline = Date(timeIntervalSinceNow: 10)
+        while !condition() {
+            if Date() >= deadline { return false }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+        return true
+    }
+
+    private final class Fixture {
+        let operations = QuotesHeldOperationManager()
+        let tables = ControlledEraTables()
+        let assets: RewardAssetFetcher
+        let service: SoraRewardCalculatorService
+
+        init(holdAssets: Bool = false) throws {
+            let json = """
+            {"disabled":false,"chainId":"sora","name":"SORA Mainnet","addressPrefix":69,"nodes":[],"assets":[
+              {"id":"0","name":"XOR","symbol":"XOR","precision":18,"currencyId":"xor","isUtility":true,"staking":"relaychain"},
+              {"id":"1","name":"VAL","symbol":"VAL","precision":18,"currencyId":"val"}
+            ]}
+            """
+            let chain = try JSONDecoder().decode(ChainModel.self, from: Data(json.utf8))
+            let staked = ChainAsset(chain: chain, asset: try XCTUnwrap(chain.assets.first { $0.symbol == "XOR" }))
+            let reward = ChainAsset(chain: chain, asset: try XCTUnwrap(chain.assets.first { $0.symbol == "VAL" }))
+            assets = RewardAssetFetcher(asset: reward, hold: holdAssets)
+            let facade = SubstrateStorageTestFacade()
+            let settings: CoreDataRepository<PolkaswapRemoteSettings, SSFAssetManagmentStorage.CDPolkaswapRemoteSettings> =
+                facade.createRepository(filter: nil, sortDescriptors: [], mapper: AnyCoreDataMapper(PolkaswapSettingMapper()))
+            let config = PolkaswapRemoteSettings(
+                version: "test", availableDexIds: [PolkaswapDex(name: "test", code: 0, assetId: "xor")],
+                availableSources: [], forceSmartIds: [], xstusdId: "xst"
+            )
+            let save = settings.saveOperation({ [config] }, { [] })
+            OperationQueue().addOperations([save], waitUntilFinished: true)
+            _ = try XCTUnwrap(save.result).get()
+            let registry = RuntimePresentRegistry()
+            let storage = fearless.StorageRequestFactory(remoteFactory: StorageKeyFactory(), operationManager: operations)
+            service = SoraRewardCalculatorService(
+                chainAsset: staked, assetPrecision: 18,
+                eraValidatorsService: EraValidatorServiceStub(info: EraStakersInfo(activeEra: 1, validators: [])),
+                operationManager: operations,
+                providerFactory: SubstrateDataProviderFactory(facade: facade, operationManager: operations),
+                chainRegistry: registry, stakingDurationFactory: ConstantDuration(), storageFacade: facade,
+                polkaswapOperationFactory: PolkaswapOperationFactory(storageRequestFactory: storage, chainRegistry: registry, chainId: chain.chainId),
+                chainAssetFetching: assets, settingsRepository: AnyDataProviderRepository(settings),
+                storageRequestFactory: storage, storageRequestPerformer: tables
+            )
+        }
+    }
+
+    private final class RuntimePresentRegistry: ChainRegistryProtocolStub, @unchecked Sendable {
+        let runtime = InertRuntime()
+        override func getRuntimeProvider(for _: ChainModel.Id) -> SSFRuntimeCodingService.RuntimeProviderProtocol? { runtime }
+    }
+
+    private final class InertRuntime: SSFRuntimeCodingService.RuntimeProviderProtocol {
+        var runtimeSpecVersion: RuntimeSpecVersion = .defaultVersion
+        var snapshot: RuntimeSnapshot?
+        func setup() {}
+        func setupHot() {}
+        func cleanup() {}
+        func readySnapshot() async throws -> RuntimeSnapshot { throw StakingServiceError.stopped }
+        func fetchCoderFactory() async throws -> RuntimeCoderFactoryProtocol { throw StakingServiceError.stopped }
+        func fetchCoderFactoryOperation() -> BaseOperation<RuntimeCoderFactoryProtocol> { BaseOperation() }
+    }
+
+    private struct ConstantDuration: StakingDurationOperationFactoryProtocol {
+        func createDurationOperation(from _: RuntimeCodingServiceProtocol) -> CompoundOperationWrapper<StakingDuration> {
+            CompoundOperationWrapper(targetOperation: ClosureOperation { StakingDuration(session: 60, era: 600, unlocking: 1200) })
+        }
+    }
+}
+
+/// Quote operations are deliberately completed out of order; all other operations execute normally.
+private final class QuotesHeldOperationManager: OperationManagerProtocol {
+    private let lock = NSLock()
+    private let manager = OperationManager()
+    private var quotes: [JSONRPCOperation<[PolkaswapJSON], SwapValues>] = []
+    private var ordinaryEnqueues = 0
+    var ordinaryEnqueueCount: Int { lock.lock(); defer { lock.unlock() }; return ordinaryEnqueues }
+    var quoteCount: Int { lock.lock(); defer { lock.unlock() }; return quotes.count }
+
+    func enqueue(operations: [Operation], in mode: OperationMode) {
+        if case .blockAfter = mode {
+            lock.lock()
+            quotes.append(contentsOf: operations.compactMap { $0 as? JSONRPCOperation<[PolkaswapJSON], SwapValues> })
+            lock.unlock()
+        } else {
+            lock.lock(); ordinaryEnqueues += 1; lock.unlock()
+            manager.enqueue(operations: operations, in: mode)
+        }
+    }
+
+    func finishQuote(at index: Int, amount: String) {
+        lock.lock(); let quote = quotes[index]; lock.unlock()
+        quote.result = .success(SwapValues(dexId: nil, amount: amount, rewards: []))
+        quote.completionBlock?()
+    }
+}
+
+private final class RewardAssetFetcher: ChainAssetFetchingProtocol {
+    private let lock = NSLock()
+    private let asset: ChainAsset
+    private let hold: Bool
+    private var completions: [(Result<[ChainAsset], Error>?) -> Void] = []
+    var count: Int { lock.lock(); defer { lock.unlock() }; return completions.count }
+    init(asset: ChainAsset, hold: Bool) { self.asset = asset; self.hold = hold }
+    func complete(at index: Int) {
+        lock.lock(); let completion = completions[index]; lock.unlock()
+        completion(.success([asset]))
+    }
+    func fetch(
+        shouldUseCache _: Bool, filters _: [ChainAssetsFetching.Filter],
+        sortDescriptors _: [ChainAssetsFetching.SortDescriptor],
+        completionBlock: @escaping (Result<[ChainAsset], Error>?) -> Void
+    ) {
+        lock.lock(); completions.append(completionBlock); lock.unlock()
+        if !hold { completionBlock(.success([asset])) }
+    }
+    func fetchAwaitOperation(shouldUseCache _: Bool, filters _: [ChainAssetsFetching.Filter], sortDescriptors _: [ChainAssetsFetching.SortDescriptor]) -> BaseOperation<[ChainAsset]> {
+        ClosureOperation { [self.asset] }
+    }
+    func fetchAwait(shouldUseCache _: Bool, filters _: [ChainAssetsFetching.Filter], sortDescriptors _: [ChainAssetsFetching.SortDescriptor]) async throws -> [ChainAsset] { [asset] }
+}
+
+final class StakingObserverRegistrationTests: XCTestCase {
+    func testACompletedOldRegistrationCannotConsumeItsReplacementsEntry() throws {
+        let json = """
+        {"disabled":false,"chainId":"reef","name":"Reef","addressPrefix":42,"nodes":[],"assets":[
+          {"id":"0","name":"Reef","symbol":"REEF","precision":18,"isUtility":true,"staking":"relaychain"}
+        ]}
+        """
+        let chain = try JSONDecoder().decode(ChainModel.self, from: Data(json.utf8))
+        let chainAsset = ChainAsset(chain: chain, asset: try XCTUnwrap(chain.assets.first))
+        let facade = SubstrateStorageTestFacade()
+        let userFacade = UserDataStorageTestFacade()
+        let wallet = AccountGenerator.generateMetaAccount()
+        let registry = ChainRegistryProtocolStub()
+        let operations = HeldStashReads()
+        let logger = LoadFailureRecorder()
+        let local = RelaychainStakingLocalSubscriptionFactory(chainRegistry: registry, storageFacade: facade,
+            operationManager: operations, logger: logger)
+        let shared = StakingSharedState(
+            settings: StakingAssetSettings(storageFacade: facade, settings: InMemorySettingsManager(),
+                operationQueue: OperationQueue(), wallet: wallet),
+            eraValidatorService: EraValidatorServiceStub(info: EraStakersInfo(activeEra: 1, validators: [])),
+            rewardCalculationService: RewardCalculatorServiceStub(engine: WestendStub.rewardCalculator),
+            relaychainStakingLocalSubscriptionFactory: local,
+            stakingAnalyticsLocalSubscriptionFactory: ParachainAnalyticsLocalSubscriptionFactory(storageFacade: facade),
+            parachainStakingLocalSubscriptionFactory: ParachainStakingLocalSubscriptionFactory(chainRegistry: registry,
+                storageFacade: facade, operationManager: operations, logger: logger)
+        )
+        let storage = fearless.StorageRequestFactory(remoteFactory: StorageKeyFactory(), operationManager: operations)
+        let interactor = StakingMainInteractor(
+            selectedWalletSettings: SelectedWalletSettings(storageFacade: userFacade, operationQueue: OperationQueue()),
+            sharedState: shared, chainRegistry: registry,
+            stakingRemoteSubscriptionService: StakingRemoteSubscriptionServiceProtocolStub(),
+            stakingAccountUpdatingService: StakingAccountUpdatingServiceProtocolStub(),
+            accountInfoSubscriptionAdapter: InertAccountInfoAdapter(), stakingServiceFactory: StakingServiceFactoryProtocolStub(),
+            accountProviderFactory: AccountProviderFactory(storageFacade: userFacade, operationManager: operations),
+            eventCenter: EventCenter(), operationManager: operations, applicationHandler: ApplicationHandler(),
+            eraCountdownOperationFactory: EraCountdownOperationFactory(storageRequestFactory: storage),
+            commonSettings: InMemorySettingsManager(),
+            collatorOperationFactory: ParachainCollatorOperationFactory(asset: chainAsset.asset, chain: chain,
+                storageRequestFactory: storage, identityOperationFactory: IdentityOperationFactory(requestFactory: storage),
+                subqueryOperationFactory: RewardOperationFactory.factory(chain: chain), chainRegistry: registry),
+            chainAssetFetching: RewardAssetFetcher(asset: chainAsset, hold: false)
+        )
+        let output = StashOutput()
+        interactor.presenter = output
+        interactor.selectedChainAsset = chainAsset
+        interactor.selectedAccount = wallet.fetch(for: chain.accountRequest())
+        XCTAssertNotNil(interactor.selectedAccount)
+        interactor.performStashControllerSubscription()
+        XCTAssertTrue(waitUntil { operations.count == 1 })
+        // Keep the same cached provider alive across removal and re-registration.
+        let provider = try XCTUnwrap(interactor.stashControllerProvider)
+        interactor.clearStashControllerSubscription()
+        interactor.performStashControllerSubscription()
+        XCTAssertTrue(waitUntil { operations.count == 2 })
+        operations.prepareResult(at: 1)
+        operations.complete(at: 0)
+        operations.complete(at: 1)
+
+        let barrier = NSObject()
+        let processed = expectation(description: "provider and main delivery queues drained")
+        provider.addObserver(barrier, deliverOn: .main, executing: { _ in processed.fulfill() },
+            failing: { error in XCTFail("Barrier failed: \(error)"); processed.fulfill() },
+            options: StreamableProviderObserverOptions.substrateSource())
+        XCTAssertTrue(waitUntil { operations.count == 3 })
+        operations.prepareResult(at: 2)
+        operations.complete(at: 2)
+        wait(for: [processed], timeout: 10)
+        XCTAssertEqual(output.deliveries, 1)
+        XCTAssertTrue(output.errors.isEmpty, "Obsolete registration damaged the current observer: \(output.errors)")
+        provider.removeObserver(barrier)
+        interactor.clearStashControllerSubscription()
+        interactor.selectedChainAsset = nil
+    }
+
+    private func waitUntil(_ condition: () -> Bool) -> Bool {
+        let deadline = Date(timeIntervalSinceNow: 10)
+        while !condition() {
+            if Date() >= deadline { return false }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        }
+        return true
+    }
+
+    private final class StashOutput: StakingMainInteractorOutputProtocolStub, @unchecked Sendable {
+        var deliveries = 0
+        var errors: [Error] = []
+        override func didReceive(stashItem _: StashItem?) { deliveries += 1 }
+        override func didReceive(stashItemError error: Error) { errors.append(error) }
+    }
+
+    private final class HeldStashReads: OperationManagerProtocol {
+        private let lock = NSLock()
+        private var reads: [BaseOperation<[StashItem]>] = []
+        var count: Int { lock.lock(); defer { lock.unlock() }; return reads.count }
+        func enqueue(operations: [Operation], in _: OperationMode) {
+            lock.lock()
+            reads.append(contentsOf: operations.compactMap { $0 as? BaseOperation<[StashItem]> })
+            lock.unlock()
+        }
+        func prepareResult(at index: Int) {
+            lock.lock(); let operation = reads[index]; lock.unlock()
+            operation.result = .success([])
+        }
+        func complete(at index: Int) {
+            lock.lock(); let operation = reads[index]; lock.unlock()
+            operation.completionBlock?()
+        }
+    }
+
+    private final class InertAccountInfoAdapter: AccountInfoSubscriptionAdapterProtocol {
+        func subscribe(chainAsset _: ChainAsset, accountId _: AccountId, handler _: AccountInfoSubscriptionAdapterHandler?,
+                       deliveryOn _: DispatchQueue?, notifyJustWhenUpdated _: Bool) {}
+        func subscribe(chainsAssets _: [ChainAsset], handler _: AccountInfoSubscriptionAdapterHandler?,
+                       deliveryOn _: DispatchQueue?, notifyJustWhenUpdated _: Bool) {}
+        func reset() {}
+        func unsubscribe(chainAsset _: ChainAsset) {}
+        func update(wallet _: MetaAccountModel) {}
     }
 }

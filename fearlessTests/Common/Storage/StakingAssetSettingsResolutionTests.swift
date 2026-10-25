@@ -728,3 +728,15 @@ private func makeChain(
     """
     return try JSONDecoder().decode(ChainModel.self, from: Data(json.utf8))
 }
+
+final class StakingAssetEligibilityTests: XCTestCase {
+    func testLosingTheLastStakingAssetRemovesTheChainFromUsableNetworks() throws {
+        let outgoing = try makeChain(id: "outgoing", name: "Outgoing", disabled: false, staking: nil)
+        let eligible = try makeChain(id: "eligible", name: "Eligible", disabled: false)
+        let resolution = try XCTUnwrap(StakingAssetSettings.resolve(
+            saved: savedId(of: outgoing), chains: [outgoing, eligible], hasAccount: { _ in true }
+        ))
+        XCTAssertEqual(resolution.chainAsset.chain.chainId, eligible.chainId)
+        XCTAssertEqual(resolution.usableChainIds, [eligible.chainId])
+    }
+}

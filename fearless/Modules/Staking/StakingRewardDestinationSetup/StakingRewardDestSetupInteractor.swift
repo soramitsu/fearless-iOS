@@ -131,7 +131,7 @@ extension StakingRewardDestSetupInteractor: StakingRewardDestSetupInteractorInpu
         calculatorService.setup()
 
         if let address = selectedAccount.fetch(for: chainAsset.chain.accountRequest())?.toAddress() {
-            stashItemProvider = subscribeStashItemProvider(for: address)
+            stashItemProvider = subscribeStashItemProvider(for: address, chainId: chainAsset.chain.chainId)
         }
 
         provideRewardCalculator()

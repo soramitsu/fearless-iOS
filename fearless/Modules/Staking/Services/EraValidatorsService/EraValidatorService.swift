@@ -23,10 +23,11 @@ final class EraValidatorService {
     )
 
     private(set) var activeEra: UInt32?
+    private var subscriptionObserver: NSObject?
     private var isActive: Bool = false
     /// Set by `throttle()` until the next `setup()`: nothing will answer a request then.
     private var hasStopped = false
-    /// Advanced by `setup()` and `throttle()`: what a load begun before reports afterwards changes nothing.
+    /// Advanced for every provider value and stop; subscription ownership is tracked separately.
     private(set) var loadGeneration = 0
     /// Why the load failed before any snapshot, until another active era starts a new attempt: a request
     /// made meanwhile is answered with it instead of waiting for a snapshot nothing is fetching.
@@ -70,7 +71,7 @@ final class EraValidatorService {
         pendingRequests.forEach { fail($0, with: StakingServiceError.stopped) }
     }
 
-    /// Runs on `syncQueue`. Dropped when the service has started or stopped since `generation` began loading.
+    /// Runs on `syncQueue`. Dropped when another attempt or a stop supersedes `generation`.
     func didReceiveSnapshot(_ snapshot: EraStakersInfo, generation: Int) {
         guard generation == loadGeneration else {
             return
@@ -159,8 +160,8 @@ final class EraValidatorService {
     }
 
     private func subscribe() {
-        // What this subscription delivers belongs to the load it began: after a stop or restart it is dropped.
-        let generation = loadGeneration
+        let observer = NSObject()
+        subscriptionObserver = observer
 
         do {
             let localKey = try LocalStorageKeyFactory().createFromStoragePath(.activeEra, chainId: chainId)
@@ -176,24 +177,25 @@ final class EraValidatorService {
                     }
                 }
 
-                guard let self, generation == self.loadGeneration else {
+                guard let self, self.subscriptionObserver === observer else {
                     return
                 }
 
                 // Another active era is another attempt: requests wait for it again.
-                if finalValue != nil {
-                    self.loadFailure = nil
-                }
-
-                self.didUpdateActiveEraItem(finalValue, generation: generation)
+                guard finalValue != nil else { return }
+                self.loadGeneration += 1
+                self.loadFailure = nil
+                self.didUpdateActiveEraItem(finalValue, generation: self.loadGeneration)
             }
 
             let failureClosure: (Error) -> Void = { [weak self] error in
-                self?.didFailLoad(error, generation: generation)
+                guard let self, self.subscriptionObserver === observer else { return }
+                self.loadGeneration += 1
+                self.didFailLoad(error, generation: self.loadGeneration)
             }
 
             eraDataProvider.addObserver(
-                self,
+                observer,
                 deliverOn: syncQueue,
                 executing: updateClosure,
                 failing: failureClosure,
@@ -202,12 +204,15 @@ final class EraValidatorService {
 
             self.eraDataProvider = eraDataProvider
         } catch {
-            didFailLoad(error, generation: generation)
+            didFailLoad(error, generation: loadGeneration)
         }
     }
 
     private func unsubscribe() {
-        eraDataProvider?.removeObserver(self)
+        if let observer = subscriptionObserver {
+            eraDataProvider?.removeObserver(observer)
+        }
+        subscriptionObserver = nil
         eraDataProvider = nil
     }
 }

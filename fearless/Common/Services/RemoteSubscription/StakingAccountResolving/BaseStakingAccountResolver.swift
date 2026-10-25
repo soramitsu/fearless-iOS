@@ -198,17 +198,18 @@ class BaseStakingAccountResolver: StakingAccountResolver {
         initAccountId: AccountId,
         chainFormat: ChainFormat
     ) -> BaseOperation<StashItem?> {
-        ClosureOperation<StashItem?> {
+        let chainId = chainAsset.chain.chainId
+        return ClosureOperation<StashItem?> {
             let initAddress = try initAccountId.toAddress(using: chainFormat)
             let changes = try decodinigOperation.extractNoCancellableResultData()
             if let controller = changes.controller {
                 let controllerAddress = try controller.toAddress(using: chainFormat)
-                return StashItem(stash: initAddress, controller: controllerAddress)
+                return StashItem(stash: initAddress, controller: controllerAddress, chainId: chainId)
             }
 
             if let stash = changes.ledger?.stash {
                 let stashAddress = try stash.toAddress(using: chainFormat)
-                return StashItem(stash: stashAddress, controller: initAddress)
+                return StashItem(stash: stashAddress, controller: initAddress, chainId: chainId)
             }
 
             return nil
@@ -239,7 +240,7 @@ class BaseStakingAccountResolver: StakingAccountResolver {
                 return []
             }
 
-            if newStashItem == nil || newStashItem?.stash != currentId {
+            if newStashItem == nil || newStashItem?.identifier != currentId {
                 return [currentId]
             } else {
                 return []

@@ -198,7 +198,9 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         module: Module = .staking,
         hasAccount: (ChainModel) -> Bool
     ) -> Resolution? {
-        let usableChains = chains.filter { !$0.disabled && module.offers($0) && hasAccount($0) }
+        let usableChains = chains.filter {
+            !$0.disabled && module.offers($0) && hasAccount($0) && $0.assets.contains { $0.staking != nil }
+        }
         let usableChainIds = Set(usableChains.map(\.chainId))
 
         if

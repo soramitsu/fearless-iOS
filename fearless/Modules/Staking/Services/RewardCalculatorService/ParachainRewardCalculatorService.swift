@@ -22,6 +22,7 @@ final class ParachainRewardCalculatorService {
         qos: .userInitiated
     )
 
+    private var subscriptionObserver: NSObject?
     private var isActive: Bool = false
     /// Set by `throttle()` until the next `setup()`: nothing will answer a request then.
     private var hasStopped = false
@@ -261,8 +262,8 @@ final class ParachainRewardCalculatorService {
     }
 
     private func subscribe() {
-        // What this subscription delivers belongs to the load it began: after a stop or restart it is dropped.
-        let generation = loadGeneration
+        let observer = NSObject()
+        subscriptionObserver = observer
 
         do {
             let localKey = try LocalStorageKeyFactory().createFromStoragePath(
@@ -282,24 +283,25 @@ final class ParachainRewardCalculatorService {
                     }
                 }
 
-                guard let self, generation == self.loadGeneration else {
+                guard let self, self.subscriptionObserver === observer else {
                     return
                 }
 
                 // Another total issuance is another attempt: requests wait for it again.
-                if finalValue != nil {
-                    self.loadFailure = nil
-                }
-
-                self.didUpdateTotalIssuanceItem(finalValue, generation: generation)
+                guard finalValue != nil else { return }
+                self.loadGeneration += 1
+                self.loadFailure = nil
+                self.didUpdateTotalIssuanceItem(finalValue, generation: self.loadGeneration)
             }
 
             let failureClosure: (Error) -> Void = { [weak self] error in
-                self?.didFailLoad(error, generation: generation)
+                guard let self, self.subscriptionObserver === observer else { return }
+                self.loadGeneration += 1
+                self.didFailLoad(error, generation: self.loadGeneration)
             }
 
             totalIssuanceDataProvider.addObserver(
-                self,
+                observer,
                 deliverOn: syncQueue,
                 executing: updateClosure,
                 failing: failureClosure,
@@ -308,12 +310,15 @@ final class ParachainRewardCalculatorService {
 
             self.totalIssuanceDataProvider = totalIssuanceDataProvider
         } catch {
-            didFailLoad(error, generation: generation)
+            didFailLoad(error, generation: loadGeneration)
         }
     }
 
     private func unsubscribe() {
-        totalIssuanceDataProvider?.removeObserver(self)
+        if let observer = subscriptionObserver {
+            totalIssuanceDataProvider?.removeObserver(observer)
+        }
+        subscriptionObserver = nil
         totalIssuanceDataProvider = nil
     }
 }

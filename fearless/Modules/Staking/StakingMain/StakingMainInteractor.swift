@@ -64,6 +64,8 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     private var accountSubscriptionId: UUID?
 
     var balanceProvider: AnyDataProvider<DecodedAccountInfo>?
+    var stashControllerObserver: NSObject?
+    var totalRewardObserver: NSObject?
     var stashControllerProvider: StreamableProvider<StashItem>?
     var validatorProvider: AnyDataProvider<DecodedValidator>?
     var nominatorProvider: AnyDataProvider<DecodedNomination>?

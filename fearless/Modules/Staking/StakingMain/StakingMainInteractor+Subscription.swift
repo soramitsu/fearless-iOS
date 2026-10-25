@@ -28,7 +28,7 @@ extension StakingMainInteractor {
         clear(dataProvider: &ledgerProvider)
         clear(dataProvider: &nominatorProvider)
         clear(dataProvider: &validatorProvider)
-        clear(singleValueProvider: &totalRewardProvider)
+        clearTotalRewardSubscription()
         clear(dataProvider: &payeeProvider)
         clear(singleValueProvider: &rewardAnalyticsProvider)
         clear(streamableProvider: &controllerAccountProvider)
@@ -87,15 +87,27 @@ extension StakingMainInteractor {
         )
     }
 
+    private func clearTotalRewardSubscription() {
+        if let observer = totalRewardObserver {
+            totalRewardProvider?.removeObserver(observer)
+        }
+        totalRewardObserver = nil
+        totalRewardProvider = nil
+    }
+
     func clearStashControllerSubscription() {
         stashSubscription = nil
         clear(dataProvider: &ledgerProvider)
         clear(dataProvider: &nominatorProvider)
         clear(dataProvider: &validatorProvider)
-        clear(singleValueProvider: &totalRewardProvider)
+        clearTotalRewardSubscription()
         clear(dataProvider: &payeeProvider)
         clear(singleValueProvider: &rewardAnalyticsProvider)
-        clear(streamableProvider: &stashControllerProvider)
+        if let observer = stashControllerObserver {
+            stashControllerProvider?.removeObserver(observer)
+        }
+        stashControllerObserver = nil
+        stashControllerProvider = nil
     }
 
     func performStashControllerSubscription() {
@@ -111,31 +123,32 @@ extension StakingMainInteractor {
         stashControllerProvider = subscribeStashItem(for: address, chainId: chainAsset.chain.chainId)
     }
 
-    /// The stash item of `address`, delivered only while the screen shows `chainId`. Stash items are stored by
-    /// address alone, which networks with the same prefix share: one queued for a network the screen has left
-    /// is dropped, and the network shown now delivers its own.
+    /// Both the persisted item and the provider are scoped to the network. Every registration owns a
+    /// distinct observer: delayed provider registration must never consume its replacement's pending entry.
     private func subscribeStashItem(
         for address: AccountAddress,
         chainId: ChainModel.Id
     ) -> StreamableProvider<StashItem> {
-        let provider = stakingLocalSubscriptionFactory.getStashItemProvider(for: address)
+        let provider = stakingLocalSubscriptionFactory.getStashItemProvider(for: address, chainId: chainId)
+        let observer = NSObject()
+        stashControllerObserver = observer
 
         let deliver: (Result<StashItem?, Error>) -> Void = { [weak self] result in
-            guard let self, self.isDelivery(for: chainId), self.selectedAccount?.toAddress() == address else {
+            guard let self, self.stashControllerObserver === observer,
+                  self.isDelivery(for: chainId), self.selectedAccount?.toAddress() == address else {
                 return
             }
 
             switch result {
             case let .success(stashItem):
                 self.handle(stashItem: stashItem)
-                self.presenter?.didReceive(stashItem: stashItem)
             case let .failure(error):
                 self.presenter?.didReceive(stashItemError: error)
             }
         }
 
         provider.addObserver(
-            self,
+            observer,
             deliverOn: .main,
             executing: { changes in deliver(.success(changes.reduceToLastChange())) },
             failing: { error in deliver(.failure(error)) },
@@ -158,8 +171,11 @@ extension StakingMainInteractor {
             return nil
         }
 
+        let observer = NSObject()
+        totalRewardObserver = observer
         let deliver: (Result<TotalRewardItem, Error>) -> Void = { [weak self] result in
-            guard let self, !self.hasNoStakingNetwork, self.stashSubscription?.id == subscription.id else {
+            guard let self, self.totalRewardObserver === observer,
+                  !self.hasNoStakingNetwork, self.stashSubscription?.id == subscription.id else {
                 return
             }
 
@@ -172,7 +188,7 @@ extension StakingMainInteractor {
         }
 
         provider.addObserver(
-            self,
+            observer,
             deliverOn: .main,
             executing: { changes in
                 if let totalReward = changes.reduceToLastChange() {

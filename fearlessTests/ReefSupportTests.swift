@@ -571,3 +571,63 @@ private final class ScriptedRPCEngine: JSONRPCEngine {
     func disconnectIfNeeded() {}
     func unsubsribe(_: UInt16) throws {}
 }
+
+/// Exercises the real Core Data mapper and repository, including address-only caches from an old app.
+final class StashNetworkStorageTests: XCTestCase {
+    func testSamePrefixNetworksKeepIndependentStashAndControllerRecords() throws {
+        let facade = SubstrateStorageTestFacade()
+        let factory = SubstrateRepositoryFactory(storageFacade: facade)
+        let all = factory.createStashItemRepository(for: nil, chainId: nil)
+        let reef = StashItem(stash: "shared-address", controller: "reef-controller", chainId: "reef")
+        let ternoa = StashItem(stash: "shared-address", controller: "ternoa-controller", chainId: "ternoa")
+        let legacy = StashItem(stash: "shared-address", controller: "legacy-controller")
+        try run(all.saveOperation({ [reef, ternoa, legacy] }, { [] }))
+
+        for item in [reef, ternoa] {
+            for address in [item.stash, item.controller] {
+                let scoped = factory.createStashItemRepository(for: address, chainId: item.chainId)
+                XCTAssertEqual(try run(scoped.fetchAllOperation(with: RepositoryFetchOptions())), [item])
+            }
+        }
+        let reefRepository = factory.createStashItemRepository(for: reef.stash, chainId: reef.chainId)
+        try run(reefRepository.saveOperation({ [] }, { [reef.identifier] }))
+        XCTAssertEqual(Set(try run(all.fetchAllOperation(with: RepositoryFetchOptions())).map(\.identifier)),
+                       Set([ternoa.identifier, legacy.identifier]))
+    }
+
+    func testLegacyRowsAreNeverAttributedToANewNetwork() throws {
+        let factory = SubstrateRepositoryFactory(storageFacade: SubstrateStorageTestFacade())
+        let all = factory.createStashItemRepository(for: nil, chainId: nil)
+        try run(all.saveOperation({ [StashItem(stash: "shared", controller: "controller")] }, { [] }))
+        let scoped = factory.createStashItemRepository(for: "shared", chainId: "reef")
+        XCTAssertTrue(try run(scoped.fetchAllOperation(with: RepositoryFetchOptions())).isEmpty)
+        XCTAssertNil(try run(all.fetchAllOperation(with: RepositoryFetchOptions())).first?.chainId)
+        XCTAssertThrowsError(try StashItem(storedStash: "reef|shared", storedController: "ternoa|controller"))
+    }
+
+    func testLiveProviderOnlyDeliversItsNetworksRecord() throws {
+        let facade = SubstrateStorageTestFacade()
+        let factory = SubstrateRepositoryFactory(storageFacade: facade)
+        let reef = StashItem(stash: "shared", controller: "reef-controller", chainId: "reef")
+        let ternoa = StashItem(stash: "shared", controller: "ternoa-controller", chainId: "ternoa")
+        try run(factory.createStashItemRepository(for: nil, chainId: nil).saveOperation({ [reef, ternoa] }, { [] }))
+        let provider = SubstrateDataProviderFactory(facade: facade, operationManager: OperationManager())
+            .createStashItemProvider(for: "shared", chainId: "ternoa")
+        let observer = NSObject()
+        let delivered = expectation(description: "scoped initial read")
+        provider.addObserver(observer, deliverOn: .main, executing: { changes in
+            XCTAssertEqual(changes.reduceToLastChange(), ternoa)
+            delivered.fulfill()
+        }, failing: { error in
+            XCTFail("Unexpected provider error: \(error)")
+            delivered.fulfill()
+        }, options: StreamableProviderObserverOptions.substrateSource())
+        wait(for: [delivered], timeout: 5)
+        provider.removeObserver(observer)
+    }
+
+    private func run<T>(_ operation: BaseOperation<T>) throws -> T {
+        OperationQueue().addOperations([operation], waitUntilFinished: true)
+        return try XCTUnwrap(operation.result).get()
+    }
+}

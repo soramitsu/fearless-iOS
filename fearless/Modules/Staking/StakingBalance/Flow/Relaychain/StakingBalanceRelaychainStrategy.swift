@@ -94,7 +94,7 @@ extension StakingBalanceRelaychainStrategy: StakingBalanceStrategy {
         activeEraProvider = subscribeActiveEra(for: chainAsset.chain.chainId)
 
         if let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() {
-            stashControllerProvider = subscribeStashItemProvider(for: address)
+            stashControllerProvider = subscribeStashItemProvider(for: address, chainId: chainAsset.chain.chainId)
         }
 
         fetchEraCompletionTime()

@@ -22,7 +22,7 @@ final class SoraRewardCalculatorService {
         let queue: DispatchQueue?
     }
 
-    private let syncQueue = DispatchQueue(
+    let syncQueue = DispatchQueue(
         label: "\(queueLabelPrefix).\(UUID().uuidString)",
         qos: .userInitiated
     )
@@ -30,23 +30,15 @@ final class SoraRewardCalculatorService {
     private var isActive: Bool = false
     /// Set by `throttle()` until the next `setup()`: nothing will answer a request then.
     private var hasStopped = false
-    /// Advanced when the service starts or stops: what a load begun before reports afterwards changes nothing.
+    /// Advanced for every load attempt and stop; only the latest attempt may publish.
     private var loadGeneration = 0
     /// Why the reward asset, its quote or the era tables could not be read, until `setup()` reads them again: a
     /// request made meanwhile is answered with it instead of waiting for tables nothing is reading.
     private var loadFailure: Error?
-    private var snapshot: BigUInt?
-    private var rewardChainAsset: ChainAsset?
-    private var polkaswapRemoteSettings: PolkaswapRemoteSettings?
-    private var dexIds: [UInt32] = []
-    private var marketSource: SwapMarketSourceProtocol?
     private var totalStakeByEra: [EraIndex: BigUInt]?
     private var rewardPointsByEra: [EraIndex: EraRewardPoints]?
     private var validatorRewardsByEra: [EraIndex: BigUInt]?
 
-    private var swapValues: [SwapValues] = []
-    private var swapValueErrors: [Error] = []
-    private var dexInfos: [PolkaswapDexInfo] = []
     private var rewardAssetRate: Decimal?
 
     private var pendingRequests: [PendingRequest] = []
@@ -98,141 +90,109 @@ final class SoraRewardCalculatorService {
         self.storageRequestPerformer = storageRequestPerformer
     }
 
-    // MARK: - Polkaswap quoutes
+    // MARK: - Reward asset conversion
 
-    private func fetchQuotes(generation: Int) {
-        guard let swapToChainAsset = rewardChainAsset,
-              let marketSourcer = marketSource,
-              let swapFromAssetId = chainAsset.asset.currencyId,
-              let swapToAssetId = swapToChainAsset.asset.currencyId
-        else {
-            failLoad(SoraRewardCalculatorServiceError.missingQuote, generation: generation)
+    /// Each stage receives its own inputs. Only syncQueue reads the attempt identity or collects quotes.
+    private func fetchQuotes(rewardAsset: ChainAsset, settings: PolkaswapRemoteSettings, generation: Int) {
+        guard let fromAssetId = chainAsset.asset.currencyId,
+              let toAssetId = rewardAsset.asset.currencyId,
+              let marketSource = SwapMarketSource(
+                  fromAssetId: fromAssetId,
+                  toAssetId: toAssetId,
+                  remoteSettings: settings
+              ) else {
+            didFailLoad(SoraRewardCalculatorServiceError.missingQuote, generation: generation)
             return
         }
+        marketSource.didLoad([.smart])
 
         let amount: BigUInt = 1_000_000_000_000_000_000
-        let amountString = String(amount)
-
-        let quoteParams = PolkaswapQuoteParams(
-            fromAssetId: swapFromAssetId,
-            toAssetId: swapToAssetId,
-            amount: amountString,
+        let params = PolkaswapQuoteParams(
+            fromAssetId: fromAssetId,
+            toAssetId: toAssetId,
+            amount: String(amount),
             swapVariant: .desiredInput,
-            liquiditySources: marketSourcer.getRemoteMarketSources(),
+            liquiditySources: marketSource.getRemoteMarketSources(),
             filterMode: LiquiditySourceType.smart.filterMode
         )
-
-        swapValues.removeAll()
-        swapValueErrors.removeAll()
-        dexInfos.removeAll()
-        var allOperations: [Operation] = []
+        var values: [SwapValues] = []
+        var errors: [Error] = []
         let group = DispatchGroup()
-
-        dexIds.forEach { dexId in
+        let operations = settings.availableDexIds.map { dex -> Operation in
             group.enter()
-            let quotesOperation = polkaswapOperationFactory
-                .createPolkaswapQuoteOperation(dexId: dexId, params: quoteParams)
-
-            quotesOperation.completionBlock = { [weak self, dexId, group] in
-                guard let strongSelf = self else { return }
-                DispatchQueue.global().sync(flags: .barrier) {
+            let operation = polkaswapOperationFactory.createPolkaswapQuoteOperation(dexId: dex.code, params: params)
+            operation.completionBlock = { [weak self] in
+                guard let self else { group.leave(); return }
+                self.syncQueue.async {
+                    defer { group.leave() }
+                    guard generation == self.loadGeneration else { return }
                     do {
-                        var result = try quotesOperation.extractNoCancellableResultData()
-                        result.dexId = dexId
-                        strongSelf.swapValues.append(result)
+                        var value = try operation.extractNoCancellableResultData()
+                        value.dexId = dex.code
+                        values.append(value)
                     } catch {
-                        strongSelf.swapValueErrors.append(error)
+                        errors.append(error)
                     }
-                    group.leave()
                 }
             }
-            allOperations.append(quotesOperation)
+            return operation
         }
-        operationManager.enqueue(operations: allOperations, in: .blockAfter)
-
-        let workItem = DispatchWorkItem(flags: .barrier) { [weak self] in
-            guard let self else {
+        operationManager.enqueue(operations: operations, in: .blockAfter)
+        group.notify(queue: syncQueue) { [weak self] in
+            guard let self, generation == self.loadGeneration else { return }
+            guard let rewardAmount = values.compactMap({ BigUInt(string: $0.amount) }).max(),
+                  let stakingAmount = Decimal.fromSubstrateAmount(amount, precision: Int16(self.chainAsset.asset.precision)),
+                  stakingAmount > 0,
+                  let receivedAmount = Decimal.fromSubstrateAmount(rewardAmount, precision: Int16(rewardAsset.asset.precision)) else {
+                self.didFailLoad(errors.first ?? SoraRewardCalculatorServiceError.missingQuote, generation: generation)
                 return
             }
-
-            let rewardAssetAmount = self.swapValues.compactMap { BigUInt(string: $0.amount) }.max()
-            let stakingPrecision = Int16(self.chainAsset.asset.precision)
-            guard
-                let rewardAssetAmount = rewardAssetAmount,
-                let rewardChainAsset = self.rewardChainAsset,
-                let stakingAmountDecimal = Decimal.fromSubstrateAmount(amount, precision: stakingPrecision),
-                let receivedAmountDecimal = Decimal.fromSubstrateAmount(rewardAssetAmount, precision: Int16(rewardChainAsset.asset.precision))
-            else {
-                // Without a rate the estimates would be off by it: no calculator rather than a wrong one.
-                let error = self.swapValueErrors.first ?? SoraRewardCalculatorServiceError.missingQuote
-                self.failLoad(error, generation: generation)
-                return
-            }
-
-            self.rewardAssetRate = receivedAmountDecimal / stakingAmountDecimal
-
-            self.fetchTotalValidatorRewards(generation: generation)
+            self.fetchTotalValidatorRewards(generation: generation, rewardAssetRate: receivedAmount / stakingAmount)
         }
-
-        group.notify(queue: .main, work: workItem)
     }
 
-    private func fetchPolkaswapSettings(generation: Int) {
+    private func fetchPolkaswapSettings(rewardAsset: ChainAsset, generation: Int) {
         let operation = settingsRepository.fetchAllOperation(with: RepositoryFetchOptions())
-
         operation.completionBlock = { [weak self] in
-            do {
-                guard let settings = try operation.extractNoCancellableResultData().first else {
-                    self?.failLoad(SoraRewardCalculatorServiceError.missingPolkaswapSettings, generation: generation)
-                    return
+            self?.syncQueue.async { [weak self] in
+                guard let self, generation == self.loadGeneration else { return }
+                do {
+                    guard let settings = try operation.extractNoCancellableResultData().first else {
+                        throw SoraRewardCalculatorServiceError.missingPolkaswapSettings
+                    }
+                    self.fetchQuotes(rewardAsset: rewardAsset, settings: settings, generation: generation)
+                } catch {
+                    self.didFailLoad(error, generation: generation)
                 }
-
-                self?.polkaswapRemoteSettings = settings
-                self?.dexIds = settings.availableDexIds.map { $0.code }
-
-                self?.marketSource = SwapMarketSource(
-                    fromAssetId: self?.chainAsset.asset.currencyId,
-                    toAssetId: self?.rewardChainAsset?.asset.currencyId,
-                    remoteSettings: settings
-                )
-
-                self?.marketSource?.didLoad([.smart])
-
-                self?.fetchQuotes(generation: generation)
-            } catch {
-                self?.failLoad(error, generation: generation)
             }
         }
-
         operationManager.enqueue(operations: [operation], in: .transient)
     }
 
     private func fetchRewardChainAsset(generation: Int) {
         guard let assetName = chainAsset.chain.stakingSettings?.rewardAssetName else {
-            failLoad(SoraRewardCalculatorServiceError.missingRewardAsset, generation: generation)
+            didFailLoad(SoraRewardCalculatorServiceError.missingRewardAsset, generation: generation)
             return
         }
-
         chainAssetFetching.fetch(
             shouldUseCache: true,
             filters: [.assetName(assetName), .chainId(chainAsset.chain.chainId)],
             sortDescriptors: []
         ) { [weak self] result in
-            switch result {
-            case let .success(chainAssets):
-                let named = chainAssets.first { $0.asset.symbol.lowercased() == assetName.lowercased() }
-                guard let rewardChainAsset = named else {
-                    self?.failLoad(SoraRewardCalculatorServiceError.missingRewardAsset, generation: generation)
-                    return
+            self?.syncQueue.async { [weak self] in
+                guard let self, generation == self.loadGeneration else { return }
+                switch result {
+                case let .success(assets):
+                    guard let rewardAsset = assets.first(where: { $0.asset.symbol.lowercased() == assetName.lowercased() }) else {
+                        self.didFailLoad(SoraRewardCalculatorServiceError.missingRewardAsset, generation: generation)
+                        return
+                    }
+                    self.fetchPolkaswapSettings(rewardAsset: rewardAsset, generation: generation)
+                case let .failure(error):
+                    self.didFailLoad(error, generation: generation)
+                case .none:
+                    self.didFailLoad(BaseOperationError.parentOperationCancelled, generation: generation)
                 }
-
-                self?.rewardChainAsset = rewardChainAsset
-
-                self?.fetchPolkaswapSettings(generation: generation)
-            case let .failure(error):
-                self?.failLoad(error, generation: generation)
-            case .none:
-                self?.failLoad(BaseOperationError.parentOperationCancelled, generation: generation)
             }
         }
     }
@@ -294,6 +254,8 @@ final class SoraRewardCalculatorService {
 
         let eraOperation = eraValidatorsService.fetchInfoOperation()
 
+        // Capture the rate with the tables on syncQueue; later loads cannot alter this calculator's inputs.
+        let rewardAssetRate = self.rewardAssetRate.or(1.0)
         let mapOperation = ClosureOperation<RewardCalculatorEngineProtocol> { [weak self] in
             guard let self else {
                 throw ConvenienceError(error: "Service corrupted")
@@ -309,7 +271,7 @@ final class SoraRewardCalculatorService {
                 validators: eraStakersInfo.validators,
                 chainAsset: self.chainAsset,
                 eraDurationInSeconds: stakingDuration.era,
-                rewardAssetRate: self.rewardAssetRate.or(1.0)
+                rewardAssetRate: rewardAssetRate
             )
         }
 
@@ -359,7 +321,7 @@ final class SoraRewardCalculatorService {
         }
     }
 
-    private func fetchTotalValidatorRewards(generation: Int) {
+    private func fetchTotalValidatorRewards(generation: Int, rewardAssetRate: Decimal) {
         let totalStakeRequest = StakingErasTotalStakeRequest()
         let rewardPointsRequest = StakingErasRewardPointsRequest()
         let validatorRewardRequest = StakingErasValidatorRewardRequest()
@@ -416,6 +378,7 @@ final class SoraRewardCalculatorService {
 
                     // Stored, so that a later request is answered at once instead of waiting for good.
                     self.loadFailure = nil
+                    self.rewardAssetRate = rewardAssetRate
                     self.totalStakeByEra = totalStakeByEra.or([:])
                     self.rewardPointsByEra = rewardPointsByEra.or([:])
                     self.validatorRewardsByEra = validatorRewardsByEra.or([:])
@@ -441,8 +404,8 @@ extension SoraRewardCalculatorService: RewardCalculatorServiceProtocol {
             if !self.isActive {
                 self.isActive = true
                 self.hasStopped = false
-                self.loadGeneration += 1
             }
+            self.loadGeneration += 1
 
             // Every setup reads everything again, as before: requests wait for that, not for a failure kept from
             // an earlier read.

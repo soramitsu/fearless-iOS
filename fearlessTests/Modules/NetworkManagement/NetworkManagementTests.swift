@@ -212,7 +212,8 @@ final class WalletMainContainerFilterRefreshTests: XCTestCase {
         // The read after the disable is held, with the chains as they were when it ran, until the read after
         // the repair has delivered.
         let release = DispatchSemaphore(value: 0)
-        chains.holdNextFetch(until: release)
+        let staleDelivered = expectation(description: "stale delivery processed on main")
+        chains.holdNextFetch(until: release, afterDelivery: { staleDelivered.fulfill() })
         chains.models = [filtered.replacingDisabled(true), other]
         eventCenter.notify(with: ChainSyncDidComplete(newOrUpdatedChains: [filtered.replacingDisabled(true)], removedChains: []))
         XCTAssertTrue(chains.waitForHeldFetch())
@@ -221,7 +222,8 @@ final class WalletMainContainerFilterRefreshTests: XCTestCase {
         XCTAssertTrue(output.wait(forSelections: 2))
         release.signal()
 
-        XCTAssertFalse(output.wait(forSelections: 3), "The older read replaced the newer one")
+        wait(for: [staleDelivered], timeout: 10)
+        XCTAssertEqual(output.applied.count, 2, "The older read replaced the newer one")
         XCTAssertEqual(output.applied.last, filtered.chainId)
     }
 
@@ -279,10 +281,14 @@ final class WalletMainContainerFilterRefreshTests: XCTestCase {
         private let lock = NSLock()
         private var stored: [T]
         private var hold: DispatchSemaphore?
+        private var afterHeldDelivery: (() -> Void)?
         private let held = DispatchSemaphore(value: 0)
 
-        func holdNextFetch(until release: DispatchSemaphore) {
-            lock.lock(); hold = release; lock.unlock()
+        func holdNextFetch(until release: DispatchSemaphore, afterDelivery: @escaping () -> Void) {
+            lock.lock()
+            hold = release
+            afterHeldDelivery = afterDelivery
+            lock.unlock()
         }
 
         /// Whether a held fetch has read the models and is waiting, within 5 s. Spins the main run loop meanwhile:
@@ -314,13 +320,16 @@ final class WalletMainContainerFilterRefreshTests: XCTestCase {
         }
 
         func fetchAllOperation(with _: RepositoryFetchOptions) -> BaseOperation<[T]> {
-            ClosureOperation { [weak self] in
+            // Capture the held read and its acknowledgement together when the operation is created.
+            lock.lock()
+            let release = hold
+            let acknowledgement = afterHeldDelivery
+            hold = nil
+            afterHeldDelivery = nil
+            lock.unlock()
+            return DeliveryAcknowledgedOperation(afterDelivery: acknowledgement) { [weak self] in
                 guard let self else { return [] }
                 let models = self.models
-                self.lock.lock()
-                let release = self.hold
-                self.hold = nil
-                self.lock.unlock()
                 if let release {
                     self.held.signal()
                     _ = release.wait(timeout: .now() + 10)
@@ -401,5 +410,35 @@ final class WalletMainContainerFilterRefreshTests: XCTestCase {
         func legacySessionsNeedingReconnect() -> [WalletConnectLegacySession] { [] }
         func submit(proposalDecision _: WalletConnectProposalDecision) async throws {}
         func submit(signDecision _: WalletConnectSignDecision) async throws {}
+    }
+}
+
+/// Acknowledge after the consumer's completion enqueues its main-thread delivery. The acknowledgement is
+/// enqueued on the same queue afterwards, so a completed expectation proves the old delivery was processed.
+private final class DeliveryAcknowledgedOperation<T>: BaseOperation<T> {
+    private let body: () throws -> T
+    private let afterDelivery: (() -> Void)?
+
+    init(afterDelivery: (() -> Void)?, body: @escaping () throws -> T) {
+        self.afterDelivery = afterDelivery
+        self.body = body
+        super.init()
+    }
+
+    override var completionBlock: (() -> Void)? {
+        get { super.completionBlock }
+        set {
+            let acknowledgement = afterDelivery
+            super.completionBlock = {
+                newValue?()
+                if let acknowledgement { DispatchQueue.main.async(execute: acknowledgement) }
+            }
+        }
+    }
+
+    override func main() {
+        super.main()
+        guard !isCancelled, result == nil else { return }
+        result = Result { try body() }
     }
 }

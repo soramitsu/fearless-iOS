@@ -5,7 +5,7 @@ import RobinHood
 #endif
 
 protocol SubstrateDataProviderFactoryProtocol {
-    func createStashItemProvider(for address: String) -> StreamableProvider<StashItem>
+    func createStashItemProvider(for address: String, chainId: String) -> StreamableProvider<StashItem>
     func createStorageProvider(for key: String) -> StreamableProvider<ChainStorageItem>
 }
 
@@ -24,11 +24,12 @@ final class SubstrateDataProviderFactory: SubstrateDataProviderFactoryProtocol {
         self.logger = logger
     }
 
-    func createStashItemProvider(for address: String) -> StreamableProvider<StashItem> {
+    func createStashItemProvider(for address: String, chainId: String) -> StreamableProvider<StashItem> {
         let mapper: CodableCoreDataMapper<StashItem, CDStashItem> =
             CodableCoreDataMapper(entityIdentifierFieldName: #keyPath(CDStashItem.stash))
 
-        let filter = NSPredicate.filterByStashOrController(address)
+        let storedAddress = StashItem.storageAddress(address, chainId: chainId)
+        let filter = NSPredicate.filterByStashOrController(storedAddress)
         let repository: CoreDataRepository<StashItem, CDStashItem> = facade
             .createRepository(
                 filter: filter,
@@ -39,7 +40,7 @@ final class SubstrateDataProviderFactory: SubstrateDataProviderFactoryProtocol {
         let observable = CoreDataContextObservable(
             service: facade.databaseService,
             mapper: AnyCoreDataMapper(mapper),
-            predicate: { $0.stash == address || $0.controller == address }
+            predicate: { $0.stash == storedAddress || $0.controller == storedAddress }
         )
 
         let logger = logger
