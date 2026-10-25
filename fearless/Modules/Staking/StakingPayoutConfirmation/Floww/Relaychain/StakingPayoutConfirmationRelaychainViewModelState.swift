@@ -25,7 +25,7 @@ final class StakingPayoutConfirmationRelaychainViewModelState: StakingPayoutConf
             },
 
             dataValidatingFactory.rewardIsHigherThanFee(
-                reward: rewardAmount,
+                reward: rewardInFeeAsset,
                 fee: fee,
                 locale: locale
             ),
@@ -36,6 +36,19 @@ final class StakingPayoutConfirmationRelaychainViewModelState: StakingPayoutConf
                 locale: locale
             )
         ]
+    }
+
+    private var rewardInFeeAsset: Decimal? {
+        guard let feeAsset = chainAsset.chain.utilityChainAssets().first else { return nil }
+        if feeAsset.asset.id == chainAsset.asset.id { return rewardAmount }
+        guard let rewardPriceData = chainAsset.asset.getPrice(for: wallet.selectedCurrency),
+              let feePriceData = feeAsset.asset.getPrice(for: wallet.selectedCurrency),
+              let rewardPrice = Decimal(string: rewardPriceData.price),
+              let feePrice = Decimal(string: feePriceData.price),
+              !rewardPrice.isNaN, !feePrice.isNaN,
+              rewardPrice > .zero, feePrice > .zero else { return nil }
+        let converted = rewardAmount * rewardPrice / feePrice
+        return converted.isNaN ? nil : converted
     }
 
     init(
@@ -78,19 +91,23 @@ extension StakingPayoutConfirmationRelaychainViewModelState: StakingPayoutConfir
         }
     }
 
-    func didReceiveAccountInfo(result: Result<AccountInfo?, Error>) {
+    func didReceiveAccountInfo(result: Result<AccountInfo?, Error>, chainAsset receivedAsset: ChainAsset) {
+        guard let feeAsset = chainAsset.chain.utilityChainAssets().first,
+              receivedAsset.chain.chainId == feeAsset.chain.chainId,
+              receivedAsset.asset.id == feeAsset.asset.id else { return }
         switch result {
         case let .success(accountInfo):
             if let availableValue = accountInfo?.data.stakingAvailable {
                 balance = Decimal.fromSubstrateAmount(
                     availableValue,
-                    precision: Int16(chainAsset.asset.precision)
+                    precision: Int16(feeAsset.asset.precision)
                 )
             } else {
                 balance = 0.0
             }
 
         case let .failure(error):
+            balance = nil
             logger?.error("Account Info subscription error: \(error)")
         }
     }

@@ -11,6 +11,7 @@ enum ExtrinsicCheck: String, CaseIterable {
     case attests = "polkadot_runtime_common::claims::PrevalidateAttests"
     case assetTxPayment =
         "pallet_asset_tx_payment::ChargeAssetTxPayment" // Statemine/Statemint case
+    case checkMetadataHash = "frame_metadata_hash_extension::CheckMetadataHash"
     case appCheck = "da_control::extensions::check_app_id::CheckAppId"
 
     /// Overiden types explain which network has what full names

@@ -120,6 +120,9 @@ public final class ExtrinsicBuilder {
                 try encoder.append(encodable: specVersion)
             case .txVersion:
                 try encoder.append(encodable: transactionVersion)
+            case .checkMetadataHash:
+                // Disabled metadata-hash mode signs the SCALE Option::None byte.
+                try encoder.appendU8(json: .stringValue("0"))
             default:
                 continue
             }

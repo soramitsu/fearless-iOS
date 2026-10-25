@@ -2,6 +2,7 @@ import Foundation
 
 public enum ExtrinsicExtraNodeError: Error {
     case invalidParams
+    case unsupportedMetadataHashMode
 }
 
 public class ExtrinsicExtraNode: Node {
@@ -29,6 +30,8 @@ public class ExtrinsicExtraNode: Node {
             }
 
             switch check {
+            case .checkMetadataHash:
+                try encoder.appendU8(json: .stringValue("0"))
             case .mortality:
                 guard let era = params[ExtrinsicSignedExtra.CodingKeys.era.rawValue] else {
                     throw ExtrinsicExtraNodeError.invalidParams
@@ -72,11 +75,15 @@ public class ExtrinsicExtraNode: Node {
         let extra = try runtimeMetadata.extrinsic
             .signedExtensions(using: runtimeMetadata.schemaResolver)
             .reduce(into: [String: JSON]()) { result, item in
-                guard let check = ExtrinsicCheck(rawValue: item) else {
+                guard let check = ExtrinsicCheck.from(string: item, runtimeMetadata: runtimeMetadata) else {
                     return
                 }
 
                 switch check {
+                case .checkMetadataHash:
+                    guard try decoder.readU8() == .stringValue("0") else {
+                        throw ExtrinsicExtraNodeError.unsupportedMetadataHashMode
+                    }
                 case .mortality:
                     let era = try decoder.read(type: GenericType.era.rawValue)
                     result[ExtrinsicSignedExtra.CodingKeys.era.rawValue] = era
