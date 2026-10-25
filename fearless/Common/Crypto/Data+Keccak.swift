@@ -5,7 +5,7 @@ enum KeccakError: Error {
     case internalFailure
 }
 
-// TODO: move to library
+
 extension Data {
     func keccak256() throws -> Data {
         let inputCount = count

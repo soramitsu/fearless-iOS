@@ -299,10 +299,10 @@ enum UniversalWalletRegistry {
     static let tairaNativeXorAlias = "xor#universal"
     static let tairaNativeXorPrecision: UInt16 = 28
     static let tairaChainIconURL = URL(
-        string: "https://raw.githubusercontent.com/soramitsu/shared-features-utils/master/icons/chains/white/SORA.svg"
+        string: "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/chains/white/SORA.svg"
     )!
     static let tairaXorIconURL = URL(
-        string: "https://raw.githubusercontent.com/soramitsu/shared-features-utils/master/icons/tokens/coloured/XOR.svg"
+        string: "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/tokens/coloured/XOR.svg"
     )!
 
     static let tairaChainModel: ChainModel = {

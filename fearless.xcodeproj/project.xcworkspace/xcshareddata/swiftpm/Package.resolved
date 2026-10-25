@@ -38,14 +38,6 @@
       }
     },
     {
-      "identity": "fearless-starscream",
-      "kind": "remoteSourceControl",
-      "location": "https://github.com/soramitsu/fearless-starscream",
-      "state": {
-        "revision": "c26d9665fc44fd55aa1170427b1aef007a944fd7"
-      }
-    },
-    {
       "identity": "google-api-objectivec-client-for-rest",
       "kind": "remoteSourceControl",
       "location": "https://github.com/google/google-api-objectivec-client-for-rest.git",
@@ -151,14 +143,6 @@
       "state": {
         "revision": "cd187c632fb812fd93711a9f7e644adb7e5f97f0",
         "version": "0.1.7"
-      }
-    },
-    {
-      "identity": "shared-features-spm",
-      "kind": "remoteSourceControl",
-      "location": "https://github.com/soramitsu/shared-features-spm.git",
-      "state": {
-        "revision": "c9592e0690e5700e7dfeccccdf536ded6e1c9474"
       }
     },
     {

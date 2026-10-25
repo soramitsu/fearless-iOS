@@ -621,7 +621,7 @@ final class ChainSyncService {
             name: "sora",
             symbol: "xor",
             precision: 18,
-            icon: URL(string: "https://raw.githubusercontent.com/soramitsu/shared-features-utils/master/icons/tokens/coloured/XOR.svg"),
+            icon: URL(string: "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/tokens/coloured/XOR.svg"),
             currencyId: Self.soraXorCurrencyId,
             color: "EE2233",
             isUtility: true,

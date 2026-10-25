@@ -151,7 +151,7 @@ extension ApplicationConfig: ApplicationConfigProtocol, XcmConfigProtocol {
 
     var chainsSourceUrl: URL {
         #if F_DEV
-            GitHubUrl.url(suffix: "chains/v13/chains_dev.json", branch: .developFree)
+            GitHubUrl.url(suffix: "chains/v13/chains_dev.json", environment: .development)
         #else
             GitHubUrl.url(suffix: "chains/v13/chains.json")
         #endif
@@ -180,7 +180,7 @@ extension ApplicationConfig: ApplicationConfigProtocol, XcmConfigProtocol {
     }
 
     var polkaswapSettingsURL: URL? {
-        GitHubUrl.url(suffix: "polkaswapSettings.json", url: .fearlessUtils, branch: .v4)
+        GitHubUrl.url(suffix: "legacy/v4/polkaswapSettings.json", environment: nil)
     }
 
     var polkaswapIndexerURL: URL {
@@ -188,7 +188,7 @@ extension ApplicationConfig: ApplicationConfigProtocol, XcmConfigProtocol {
     }
 
     var fiatsURL: URL? {
-        URL(string: "https://raw.githubusercontent.com/soramitsu/fearless-utils/android/v2/fiat/fiats.json")
+        GitHubUrl.url(suffix: "legacy/android/v2/fiat/fiats.json", environment: nil)
     }
 
     var poolStakingAboutURL: URL? {
@@ -201,7 +201,7 @@ extension ApplicationConfig: ApplicationConfigProtocol, XcmConfigProtocol {
 
     var featureToggleURL: URL? {
         #if F_DEV
-            GitHubUrl.url(suffix: "appConfigs/feature_toggle", branch: .developFree)
+            GitHubUrl.url(suffix: "appConfigs/feature_toggle", environment: .development)
         #else
             GitHubUrl.url(suffix: "appConfigs/feature_toggle")
         #endif
@@ -209,7 +209,7 @@ extension ApplicationConfig: ApplicationConfigProtocol, XcmConfigProtocol {
 
     var onboardingConfig: URL? {
         #if F_DEV
-            GitHubUrl.url(suffix: "appConfigs/onboarding/mobile v2.json", branch: .developFree)
+            GitHubUrl.url(suffix: "appConfigs/onboarding/mobile v2.json", environment: .development)
         #else
             GitHubUrl.url(suffix: "appConfigs/onboarding/mobile v2.json")
         #endif
@@ -225,23 +225,14 @@ extension ApplicationConfig: ApplicationConfigProtocol, XcmConfigProtocol {
 }
 
 private enum GitHubUrl {
-    enum BaseUrl: String {
-        case sharedUtils = "https://raw.githubusercontent.com/soramitsu/shared-features-utils/"
-        case fearlessUtils = "https://raw.githubusercontent.com/soramitsu/fearless-utils/"
+    enum Environment: String {
+        case production
+        case development
     }
 
-    enum DefaultBranch: String {
-        case master
-        case develop
-        case v4
-        case developFree = "develop-free"
-        case xcmLocationDevelop = "updated-xcm-locations"
-        case rococo = "feature/rococo"
-        case newEvms = "new-evms"
-        case masterReef = "master-reef"
-    }
-
-    static func url(suffix: String, url: BaseUrl = .sharedUtils, branch: DefaultBranch = .master) -> URL {
-        URL(string: url.rawValue)!.appendingPathComponent(branch.rawValue).appendingPathComponent(suffix)
+    static func url(suffix: String, environment: Environment? = .production) -> URL {
+        let base = URL(string: "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/")!
+        let directory = environment.map { base.appendingPathComponent($0.rawValue) } ?? base
+        return directory.appendingPathComponent(suffix)
     }
 }

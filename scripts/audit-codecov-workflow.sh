@@ -63,7 +63,7 @@ text = Path(sys.argv[1]).read_text()
 steps = list(re.finditer(r"^      - name: (.+)$", text, re.MULTILINE))
 required = (
     ("Bootstrap Dependencies", r"^          bash scripts/ci/bootstrap\.sh$"),
-    ("Shared-features delta report", r'^          bash \./scripts/deps/audit-shared-features-delta-report\.sh "\$\(pwd\)" --write-report build/reports/shared-features-delta-report\.json$'),
+    ("Native source ownership and regression checks", r'^          python3 scripts/deps/verify-native-source\.py "\$\(pwd\)"$'),
     ("Build & Test (Simulator)", None),
 )
 positions = []

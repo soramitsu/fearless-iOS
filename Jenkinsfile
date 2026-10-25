@@ -46,13 +46,12 @@ def ghStatusFallback(String context, String state, String description) {
   """
 }
 
-// Ensure SPM and shared-features patches are applied before the main pipeline.
-// This resolves Web3 API drift (Data.bytes) and IrohaCrypto modulemap issues prior to archive.
+// Resolve external dependencies and verify app-owned native modules before the pipeline.
 try {
   node('mac-fearless') {
   stage('Bootstrap CI deps') {
     checkout scm
-    sh label: 'Bootstrap Pods/SPM/LFS + apply shared-features fixes', script: 'bash scripts/ci/bootstrap.sh'
+    sh label: 'Bootstrap public dependencies and verify native sources', script: 'bash scripts/ci/bootstrap.sh'
   }
   stage('Git Network Tuning') {
     sh label: 'Increase Git HTTP thresholds to avoid slow fetch termination', script: '''

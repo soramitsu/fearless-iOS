@@ -384,7 +384,6 @@
 		2CF2F93AF862CF54FC46B560 /* PurchaseInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91D44421CCD7AD220A05CD0E /* PurchaseInteractor.swift */; };
 		2CFEBF8B7B9C820D1A80B60B /* StakingPoolCreateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A6A52B8A4D734D5BCADE355 /* StakingPoolCreateTests.swift */; };
 		2D2FA50F16CD470C878A8336 /* CoreDataAliases.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46F82B507C2844DA90822C42 /* CoreDataAliases.swift */; };
-		2D5B1A6B315FEF23A885A55E /* FearlessKeysShim.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C60718293A4B5C /* FearlessKeysShim.swift */; };
 		2E57C70427E8AB3D00AF075A /* CrowdloanWikiTableViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E57C70327E8AB3D00AF075A /* CrowdloanWikiTableViewCell.swift */; };
 		2E57C70B27E9EC0F00AF075A /* ProfileViewState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E57C70A27E9EC0E00AF075A /* ProfileViewState.swift */; };
 		2E57C70D27E9ED5400AF075A /* ProfileViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E57C70C27E9ED5300AF075A /* ProfileViewModel.swift */; };
@@ -5190,7 +5189,6 @@
 		CF891BE39D442C2D06DDF3BB /* StakingRewardDetailsProtocols.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StakingRewardDetailsProtocols.swift; sourceTree = "<group>"; };
 		D06A0B252CCD6CAE8C5EDC16 /* AddCustomNodeProtocols.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AddCustomNodeProtocols.swift; sourceTree = "<group>"; };
 		D101339CC1292531CC4DB0AC /* StakingUnbondSetupInteractor.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StakingUnbondSetupInteractor.swift; sourceTree = "<group>"; };
-		D1E2F3A4B5C60718293A4B5C /* FearlessKeysShim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = fearless/Common/Keys/FearlessKeysShim.swift; sourceTree = "<group>"; };
 		D2E749A964E0920F98B62B71 /* MultichainAssetSelectionProtocols.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MultichainAssetSelectionProtocols.swift; sourceTree = "<group>"; };
 		D39D54DC9992CF9CB6699AA3 /* StakingAmountViewFactory.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StakingAmountViewFactory.swift; sourceTree = "<group>"; };
 		D430E8B808864B281A62AB43 /* LiquidityPoolSupplyConfirmViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiquidityPoolSupplyConfirmViewController.swift; sourceTree = "<group>"; };
@@ -7578,7 +7576,6 @@
 				FAFE10032DCAF11100E5C0DE /* NetworkWorkerCompatibility.swift */,
 				E1F2A3B4C5D60718293A4B5C /* GraphQLResponse.swift */,
 				AABBCCDDEEFF112233445566 /* XcmMinAmountInspectorShim.swift */,
-				D1E2F3A4B5C60718293A4B5C /* FearlessKeysShim.swift */,
 				AA1111000011223344556673 /* AccountManagementViewFactory.swift */,
 				AA1111000011223344556675 /* WalletSelectAccountCommand.swift */,
 				AA1111000011223344556676 /* WalletSelectAccountCommandFactory.swift */,
@@ -16725,7 +16722,7 @@
 				AE2060202636DA5900357578 /* Inject keys */,
 				F472A8D6261758DE003C58BC /* SwiftFormat */,
 				849013CD24A92260008F705E /* Swiftlint */,
-				FAEEBEEF2DDC0FFE00ABC123 /* SPM Shared Features Fixes */,
+				FAEEBEEF2DDC0FFE00ABC123 /* Verify Native Sources */,
 				849013CE24A92280008F705E /* R.swift */,
 				849013A424A80984008F705E /* Sources */,
 				849013A524A80984008F705E /* Frameworks */,
@@ -16811,10 +16808,9 @@
 			mainGroup = 8490139F24A80984008F705E;
 			packageReferences = (
 				FA8FD1862AF4BEDD00354482 /* XCRemoteSwiftPackageReference "Swime" */,
-				FA8810962BDCAF260084CC4B /* XCRemoteSwiftPackageReference "shared-features-spm" */,
+				FA8810962BDCAF260084CC4B /* XCLocalSwiftPackageReference "Native" */,
 				FAF600732C48D79500E56558 /* XCRemoteSwiftPackageReference "Cosmos" */,
 				FAB482E92C58A8AA00594D89 /* XCRemoteSwiftPackageReference "web3-swift" */,
-				FAFE00012DCAF00100E5C0DE /* XCLocalSwiftPackageReference "FearlessUtilsCompat" */,
 				FAFE10002DCF000100E5C0DE /* XCLocalSwiftPackageReference "FearlessDependencies" */,
 				FAFEAA122DCF200100E5C0DE /* XCRemoteSwiftPackageReference "reown-swift" */,
 			);
@@ -17190,7 +17186,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "set -e\nset +x\nset -a\nKEYS_FILE=\"$PODS_ROOT/FearlessKeys/FearlessKeys/Classes/google-keys.txt\"\nif [ -f \"$KEYS_FILE\" ]; then\n  . \"$KEYS_FILE\"\nfi\nif [ -f \"$PROJECT_DIR/$PROJECT_NAME/env-vars.sh\" ]; then\n  . \"$PROJECT_DIR/$PROJECT_NAME/env-vars.sh\"\nfi\nset +a\npython3 \"$PROJECT_DIR/scripts/ci/inject-ios-google-service-configuration.py\"\n";
+			shellScript = "set -e\nset +x\nset -a\nif [ -f \"$PROJECT_DIR/$PROJECT_NAME/env-vars.sh\" ]; then\n  . \"$PROJECT_DIR/$PROJECT_NAME/env-vars.sh\"\nfi\nset +a\npython3 \"$PROJECT_DIR/scripts/ci/inject-ios-google-service-configuration.py\"\n";
 			showEnvVarsInLog = 0;
 		};
 		FAE4F6D12D0BA4A5006D4A3B /* Patch Cuckoo Mocks */ = {
@@ -17212,7 +17208,7 @@
 			shellPath = /bin/sh;
 			shellScript = "#!/bin/sh\nPATCH_SCRIPT=\"${SRCROOT}/scripts/tests/patch-mocks.sh\"\nif [ -x \"$PATCH_SCRIPT\" ]; then\n  echo \"Patching Cuckoo mocks via $PATCH_SCRIPT\"\n  (cd \"${SRCROOT}\" && \"$PATCH_SCRIPT\" \"${PROJECT_NAME}Tests/Mocks/CommonMocks.swift\" \"${PROJECT_NAME}Tests/Mocks/ModuleMocks.swift\")\nelse\n  echo \"warning: $PATCH_SCRIPT not found or not executable; skipping mock patch\"\nfi\n";
 		};
-		FAEEBEEF2DDC0FFE00ABC123 /* SPM Shared Features Fixes */ = {
+		FAEEBEEF2DDC0FFE00ABC123 /* Verify Native Sources */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -17222,14 +17218,14 @@
 			);
 			inputPaths = (
 			);
-			name = "SPM Shared Features Fixes";
+			name = "Verify Native Sources";
 			outputFileListPaths = (
 			);
 			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "python3 \"${PROJECT_DIR}/scripts/deps/verify-shared-features-source.py\" \"${PROJECT_DIR}\"\n";
+			shellScript = "python3 \"${PROJECT_DIR}/scripts/deps/verify-native-source.py\" \"${PROJECT_DIR}\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -17279,7 +17275,6 @@
 				FAFE10072DCAF11200E5C0DE /* NetworkWorkerCompatibility.swift in Sources */,
 				F1E2D3C4B5A60718293A4B5C /* GraphQLResponse.swift in Sources */,
 				BBCCDDEEAABB112233445566 /* XcmMinAmountInspectorShim.swift in Sources */,
-				2D5B1A6B315FEF23A885A55E /* FearlessKeysShim.swift in Sources */,
 				AEF505102616769F0098574D /* InitiatedBonding.swift in Sources */,
 				FA9A8F072A6FADFB008FA99F /* EtherscanHistoryElement.swift in Sources */,
 				FAF92E6627B4275F005467CE /* Bool+ToInt.swift in Sources */,
@@ -21055,9 +21050,9 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		FAFE00012DCAF00100E5C0DE /* XCLocalSwiftPackageReference "FearlessUtilsCompat" */ = {
+		FA8810962BDCAF260084CC4B /* XCLocalSwiftPackageReference "Native" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/FearlessUtilsCompat;
+			relativePath = Native;
 		};
 		FAFE10002DCF000100E5C0DE /* XCLocalSwiftPackageReference "FearlessDependencies" */ = {
 			isa = XCLocalSwiftPackageReference;
@@ -21066,14 +21061,6 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		FA8810962BDCAF260084CC4B /* XCRemoteSwiftPackageReference "shared-features-spm" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/soramitsu/shared-features-spm.git";
-			requirement = {
-				kind = revision;
-				revision = c9592e0690e5700e7dfeccccdf536ded6e1c9474;
-			};
-		};
 		FA8FD1862AF4BEDD00354482 /* XCRemoteSwiftPackageReference "Swime" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/sendyhalim/Swime";
@@ -21223,7 +21210,7 @@
 		};
 		FAFE00022DCAF00100E5C0DE /* FearlessUtils */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = FAFE00012DCAF00100E5C0DE /* XCLocalSwiftPackageReference "FearlessUtilsCompat" */;
+			package = FA8810962BDCAF260084CC4B /* XCLocalSwiftPackageReference "Native" */;
 			productName = FearlessUtils;
 		};
 		FAFE10012DCF000100E5C0DE /* FearlessDependencies */ = {

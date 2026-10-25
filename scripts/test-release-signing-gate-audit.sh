@@ -54,9 +54,9 @@ perl -0pi -e 's/; then\n  echo \\&quot;error:/ || true; then\n  echo \\&quot;err
 expect_failure "fail-open archive preaction"
 
 reset_fixture
-perl -0pi -e 's/export STRICT_REQUIRED_PATCHES=1/export STRICT_REQUIRED_PATCHES=0/' \
+perl -0pi -e 's/verify-native-source\.py/removed-native-source.py/' \
   "$TMP_DIR/fixture/fearless.xcodeproj/xcshareddata/xcschemes/fearless.xcscheme"
-expect_failure "non-strict archive dependency patching"
+expect_failure "missing native source verification"
 
 reset_fixture
 perl -0pi -e 's/(<ArchiveAction\s+buildConfiguration = )"Release"/$1"Dev"/' \

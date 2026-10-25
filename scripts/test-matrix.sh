@@ -61,10 +61,7 @@ if [[ "$DEST" == *"Any iOS Simulator Device"* || "$DEST" == "" ]]; then
 fi
 
 # Enforce SSF pin, then apply repo-owned package contracts/fixes so SSF packages are stable under Xcode 16+
-if [ -f "scripts/deps/enforce-ssf-pin.sh" ]; then
-  echo "\n==> Enforcing shared-features-spm pinned revision"
-  bash scripts/deps/enforce-ssf-pin.sh
-fi
+python3 scripts/deps/verify-native-source.py "$(pwd)"
 
 if [ -x "scripts/deps/restore-swiftpm-contract-files.sh" ]; then
   echo "\n==> Restoring committed SwiftPM contract files (if needed)"
@@ -82,12 +79,12 @@ if ! xcodebuild \
   -workspace "${WORKSPACE}" \
   -scheme "${SCHEME}" \
   -clonedSourcePackagesDirPath "${LOCAL_SOURCE_PACKAGES_DIR}"; then
-  echo "Initial Swift Package resolution failed before shared-features/native-crypto preparation." >&2
+  echo "Initial Swift Package resolution failed before native source validation." >&2
   exit 1
 fi
 
 # Verify the exact resolved dependency source without mutating it.
-SOURCE_PACKAGES_DIR="${LOCAL_SOURCE_PACKAGES_DIR}" python3 scripts/deps/verify-shared-features-source.py "$(pwd)"
+SOURCE_PACKAGES_DIR="${LOCAL_SOURCE_PACKAGES_DIR}" python3 scripts/deps/verify-native-source.py "$(pwd)"
 
 # Ensure Cuckoo mock generation build phases run even on CI
 unset CI || true
@@ -111,7 +108,7 @@ run_tests() {
     echo "\n==> Running ${config} tests (no xcpretty)"
   fi
 
-  SOURCE_PACKAGES_DIR="$LOCAL_SOURCE_PACKAGES_DIR" python3 scripts/deps/verify-shared-features-source.py "$(pwd)"
+  SOURCE_PACKAGES_DIR="$LOCAL_SOURCE_PACKAGES_DIR" python3 scripts/deps/verify-native-source.py "$(pwd)"
 
   local result_bundle_dir="$(pwd)/build/test-results"
   local sanitized_scheme="${SCHEME//./_}"

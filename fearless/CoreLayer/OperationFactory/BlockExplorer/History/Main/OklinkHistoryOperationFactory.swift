@@ -3,9 +3,6 @@ import IrohaCrypto
 import RobinHood
 import SSFModels
 import SSFUtils
-#if canImport(FearlessKeys)
-    import FearlessKeys
-#endif
 
 final class OklinkHistoryOperationFactory {
     static func decodeResponse(_ data: Data?, response: URLResponse?) throws -> OklinkHistoryResponse {

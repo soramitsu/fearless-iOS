@@ -3,7 +3,7 @@
 <!-- wallet-context:start -->
 > About this codebase  
 > This repository contains the codebase for a cryptocurrency wallet compatible with the Polkadot ecosystem (and related networks).  
-> It uses dependencies available in the iOS ecosystem (e.g., SoraFoundation, SoraKeystore, FearlessKeys) and has an Android counterpart in soramitsu/fearless-Android.
+> It uses dependencies available in the iOS ecosystem (e.g., SoraFoundation and SoraKeystore) and has an Android counterpart in soramitsu/fearless-Android.
 <!-- wallet-context:end -->
 
 ## Project Structure & Modules
@@ -125,22 +125,16 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
   - Requirements on the machine: Apple Distribution certificate for team `YLWWUD25VZ` + ad‑hoc profile `fearlesswallet-dev-adhoc` installed.
   - Project Dev config must be Manual + Apple Distribution + `jp.co.soramitsu.fearlesswallet.dev` + `PROVISIONING_PROFILE_SPECIFIER=fearlesswallet-dev-adhoc`.
 
-6) Private pods (FearlessKeys)
-- The pod `FearlessKeys` is private. To allow `pod install` on CI/local without prompting:
-  - Provide a GitHub Personal Access Token with repo read access (recommended env var: `GH_PAT_READ`).
-  - Preconfigure git on the agent: `git config --global url."https://${GH_PAT_READ}@github.com/".insteadOf "https://github.com/"` (or run `scripts/secrets/setup-private-pods.sh` which does this for you and writes `.env.private` with `INCLUDE_FEARLESS_KEYS=1`).
-  - Alternatively, write a `~/.netrc` with GitHub credentials (read-only).
+6) Build configuration
+- Service configuration is generated from the build environment by the CI scripts. No private keys repository or private CocoaPod is required.
+- Keep service secrets outside Git. PR builds use the existing non-production configuration.
 
-7) IrohaCrypto + SPM stability (Xcode 16/18)
-- The reviewed `shared-features-spm` source is pinned by `config/shared-features-source.json` at `c9592e0690e5700e7dfeccccdf536ded6e1c9474`. `scripts/deps/enforce-ssf-pin.sh` verifies that revision in CI, local setup, and tests; it never rewrites resolved packages.
-- Dependency-contract validation is centralized in:
-  - `scripts/deps/check-dependency-contracts.sh`
-- Native crypto stability uses these verify-only compatibility entry points and the package-state audit:
-  - `scripts/deps/prepare-native-crypto-checkout.sh`
-  - `scripts/deps/apply-native-crypto-package-contract.sh`
-  - `scripts/deps/apply-native-crypto-modulemap-contract.sh`
-  - `scripts/deps/verify-native-crypto-package-state.sh`
-- The reviewed compatibility deltas are in the pinned upstream source. `scripts/spm-shared-features-fixes.sh` verifies that source and must not patch a resolved checkout.
+7) App-owned native modules
+- `Native/` contains the Swift modules, transport, native cryptography sources, test fixtures, and reviewed binary slices built by this application.
+- Change and test these modules in this repository. Do not add sibling checkouts or separately published internal packages.
+- Run `python3 scripts/deps/test-native-source.py` and `python3 scripts/deps/verify-native-source.py .` to validate ownership, external resolution, and binary provenance.
+- `config/native-sources.json` records import provenance and native binary hashes. First-party Swift/C source evolves with the app and is not frozen to an external repository revision.
+- Remote config and referenced artwork are owned under `remote-config/`; see `config/remote-config-imports.json` for initial import provenance.
 
 8) Web3 duplication
 - The project uses `soramitsu/web3-swift@7.7.7`. Do not add another Web3 source; duplicate packages will cause resolver failure.
@@ -149,16 +143,12 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
 
 - CocoaPods available on agents (or handled in a shared pipeline step). If Pods are installed elsewhere, our Jenkinsfile guards will skip `pod install` gracefully.
 - Environment variables:
-  - `GH_PAT_READ` (optional): GitHub PAT for private pods (`FearlessKeys`).
   - `DEVELOPER_DIR` (optional): Jenkinsfile auto‑pins to Xcode 15.x if present for SPM stability; otherwise default Xcode is used.
   - `MOONPAY_PUBLIC_KEY`: Moonpay partner public key generated into CI keys for trusted builds.
-- Private keys in PRs:
-  - PR builds do NOT require private keys. The Jenkinsfile detects PR context (`CHANGE_ID`) and temporarily comments out the `pod 'FearlessKeys'` line before `pod install`, then restores the file. This prevents private repo access and allows PRs to build without secrets.
-  - Trusted branches (develop/master/release): Jenkins sets `INCLUDE_FEARLESS_KEYS=1` and, if `GH_PAT_READ` is present, rewrites GitHub URLs to use the token so `pod install` can fetch `FearlessKeys`.
+- PR builds require no private package access. Trusted build secrets are supplied through CI environment variables.
 - Steps performed before archive:
-  - Clean SPM caches; resolve packages if the workspace exists.
-  - Configure GitHub token (if provided) and run `pod install --repo-update` when `pod` is available.
-  - Prepare the native crypto checkout against the repo-owned contract when required by the resolved package state.
+  - Install pinned public CocoaPods and resolve external Swift packages.
+  - Verify app-owned native modules and native binary provenance.
 - Fastlane lane archives Dev as Ad‑hoc with mapping:
   - `jp.co.soramitsu.fearlesswallet.dev` → `fearlesswallet-dev-adhoc`
   - Ensure the Apple Distribution cert for `YLWWUD25VZ` is installed on the CI keychain.
@@ -166,9 +156,8 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
 ## Common Build Failures & Fixes
 
 - “No profile … matching ‘fearlesswallet-dev-adhoc’”: install the ad‑hoc profile (and Distribution certificate) on the machine, or switch PR builds to Development signing.
-- “umbrella header … IrohaCrypto-umbrella.h not found”: use the pinned `shared-features-spm` revision and run the dedicated native crypto contract scripts / verifier.
+- “umbrella header … IrohaCrypto-umbrella.h not found”: verify `Native/Sources/IrohaCrypto` and run `scripts/deps/check-dependency-contracts.sh`.
 - “multiple similar targets ‘Web3’ …”: dedupe to `soramitsu/web3-swift@7.7.7` only.
-- “pod install” fails cloning FearlessKeys: supply `GH_PAT_READ` or gate that pod in CI.
 - “Ambiguous type ‘MetaAccountModel’ / ‘ChainAccountResponse’ in tests”: tests include `fearlessTests/Helper/TestTypeAliases.swift` to resolve ambiguity to app models. If you add conflicting SDK types, keep this shim or qualify uses (`fearless.MetaAccountModel`).
 - “JSONRPCEngine conformance missing in tests”: `fearlessTests/Common/Services/ChainRegistry/MockConnection.swift` provides a test engine conforming to the current `JSONRPCEngine` protocol. If the protocol changes upstream, adjust this file accordingly.
 

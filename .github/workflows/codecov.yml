@@ -88,34 +88,25 @@ jobs:
       - name: Private overlay audit self-test
         run: bash ./scripts/test-private-overlay-boundary.sh
 
-      - name: Configure GitHub auth for private pods (optional)
-        env:
-          GH_READ_TOKEN: ${{ secrets.GH_READ_TOKEN }}
-        run: |
-          if [ -n "$GH_READ_TOKEN" ]; then
-            echo "Using GH_READ_TOKEN for authenticated access to soramitsu/*"
-            git config --global url."https://${GH_READ_TOKEN}:x-oauth-basic@github.com/soramitsu/".insteadOf "https://github.com/soramitsu/"
-          else
-            echo "GH_READ_TOKEN not set; proceeding without GitHub auth"
-          fi
-
       - name: Bootstrap Dependencies
         run: |
           bash scripts/ci/bootstrap.sh
 
-      - name: Shared-features delta report
+      - name: Native source ownership and regression checks
         run: |
-          bash ./scripts/deps/test-shared-features-delta-report.sh
-          bash ./scripts/deps/audit-shared-features-delta-report.sh "$(pwd)" --write-report build/reports/shared-features-delta-report.json
+          python3 scripts/test-remote-config.py
+          python3 scripts/verify-remote-config.py
+          python3 scripts/deps/test-native-source.py
+          python3 scripts/deps/verify-native-source.py "$(pwd)"
+          python3 Native/scripts/test-xcm-read-only-boundary.py
+          python3 Native/scripts/test-authorized-rpc.py
 
-      - name: Upload shared-features delta report
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - name: Upload native source provenance
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: shared-features-delta-report
-          path: build/reports/shared-features-delta-report.json
-          if-no-files-found: ignore
-          retention-days: 14
+          name: ios-native-source-provenance
+          path: config/native-sources.json
+          if-no-files-found: error
 
       - name: Build & Test (Simulator)
         run: |
@@ -127,25 +118,7 @@ jobs:
             -workspace fearless.xcworkspace \
             -scheme fearless \
             -clonedSourcePackagesDirPath "$SP_DIR"
-          SOURCE_PACKAGES_DIR="$SP_DIR" python3 scripts/deps/verify-shared-features-source.py "$(pwd)"
-          echo "Preflight: checking remaining 'enum AddressFactory' in $SP_DIR checkouts (warn-only)"
-          if command -v rg >/dev/null 2>&1; then
-            rg -n "\\benum\\s+AddressFactory\\b" "$SP_DIR/checkouts/shared-features-spm/Sources" -S | sed -n '1,120p' || true
-          else
-            /usr/bin/grep -RInE "(^|[^A-Za-z0-9_])enum[[:space:]]+AddressFactory(\b|[^.])" "$SP_DIR/checkouts/shared-features-spm/Sources" | sed -n '1,120p' || true
-          fi
-          echo "Preflight: checking SSFPolkaswap addressFactory type annotations"
-          if command -v rg >/dev/null 2>&1; then
-            if rg -n "addressFactory\s*:\s*([A-Za-z_]+\.)?AddressFactory(\b|[^.])" "$SP_DIR/checkouts/shared-features-spm/Sources/SSFPolkaswap" -S >/dev/null 2>&1; then
-              echo "WARNING: addressFactory annotations still using AddressFactory (not .Type):" >&2
-              rg -n "addressFactory\s*:\s*([A-Za-z_]+\.)?AddressFactory(\b|[^.])" "$SP_DIR/checkouts/shared-features-spm/Sources/SSFPolkaswap" -S | sed -n '1,120p' >&2 || true
-            fi
-          else
-            if /usr/bin/grep -RInE "addressFactory\s*:\s*([A-Za-z_]+\.)?AddressFactory(\b|[^.])" "$SP_DIR/checkouts/shared-features-spm/Sources/SSFPolkaswap" >/dev/null 2>&1; then
-              echo "WARNING: addressFactory annotations still using AddressFactory (not .Type) [grep]:" >&2
-              /usr/bin/grep -RInE "addressFactory\s*:\s*([A-Za-z_]+\.)?AddressFactory(\b|[^.])" "$SP_DIR/checkouts/shared-features-spm/Sources/SSFPolkaswap" | sed -n '1,120p' >&2 || true
-            fi
-          fi
+          SOURCE_PACKAGES_DIR="$SP_DIR" python3 scripts/deps/verify-native-source.py "$(pwd)"
           echo "Available simulators (before selection):" && xcrun simctl list devices | sed -n '1,100p'
           UDID_RAW="$(LOG_PREFIX='[codecov]' PREFERRED_NAME='iPhone 16' ALLOW_CREATE=1 BOOT_SIMULATOR=0 bash scripts/ci/select-simulator.sh)"
           UDID="$(printf '%s\n' "$UDID_RAW" | awk 'match($0, /[A-Fa-f0-9-]{36}/) { print substr($0, RSTART, RLENGTH); exit }')"

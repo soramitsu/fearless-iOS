@@ -2,7 +2,7 @@
   "format": "fearless.testnet-chain-ids",
   "version": 1,
   "registry": {
-    "source": "https://raw.githubusercontent.com/soramitsu/shared-features-utils/master/chains/v13/chains.json",
+    "source": "https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/chains/v13/chains.json",
     "snapshot": "config/portfolio/registry/chains-v13-20261009.json",
     "snapshotSha256": "fa6f0e23cd87dfb3e5536980591dd22ae30e49bf59d04dc2a0b31fc53237ea66",
     "appOwnedChains": "config/portfolio/app-owned-chains.v1.json",

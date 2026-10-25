@@ -4,9 +4,6 @@ import RobinHood
 import IrohaCrypto
 import SSFUtils
 import SSFModels
-#if canImport(FearlessKeys)
-    import FearlessKeys
-#endif
 
 final class EtherscanHistoryOperationFactory {
     /// Public Etherscan-compatible Routescan API for Avalanche C-Chain. It is not an Etherscan V2

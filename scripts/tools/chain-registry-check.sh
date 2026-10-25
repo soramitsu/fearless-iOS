@@ -16,9 +16,9 @@ TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/chain-registry.XXXXXX")
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 declare -a TARGETS=(
-  "prod|https://raw.githubusercontent.com/soramitsu/shared-features-utils/master/chains/v13/chains.json"
-  "dev|https://raw.githubusercontent.com/soramitsu/shared-features-utils/develop-free/chains/v13/chains_dev.json"
-  "types|https://raw.githubusercontent.com/soramitsu/shared-features-utils/master/chains/all_chains_types.json"
+  "prod|https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/chains/v13/chains.json"
+  "dev|https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/development/chains/v13/chains_dev.json"
+  "types|https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/chains/all_chains_types.json"
 )
 
 echo "[chain-registry] Inspecting upstream artifacts (tmp: $TMP_DIR)"

@@ -53,10 +53,7 @@ if [ -x scripts/deps/restore-swiftpm-contract-files.sh ]; then
   echo "==> Restoring committed SwiftPM contract files (if needed)"
   scripts/deps/restore-swiftpm-contract-files.sh "$(pwd)" "[dev-setup]"
 fi
-if [ -x scripts/deps/enforce-ssf-pin.sh ]; then
-  echo "==> Enforcing shared-features-spm pinned revision"
-  scripts/deps/enforce-ssf-pin.sh
-fi
+python3 scripts/deps/verify-native-source.py "$(pwd)"
 if [ -x scripts/deps/check-dependency-contracts.sh ]; then
   echo "==> Validating dependency contracts"
   scripts/deps/check-dependency-contracts.sh
@@ -67,7 +64,7 @@ if ! xcodebuild -resolvePackageDependencies -workspace "$WORKSPACE" -scheme "$SC
 fi
 
 # 3) Verify the exact resolved dependency source.
-SOURCE_PACKAGES_DIR="$(pwd)/SourcePackages" python3 scripts/deps/verify-shared-features-source.py "$(pwd)"
+SOURCE_PACKAGES_DIR="$(pwd)/SourcePackages" python3 scripts/deps/verify-native-source.py "$(pwd)"
 
 cat <<EOF
 

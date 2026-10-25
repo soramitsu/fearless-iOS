@@ -111,7 +111,7 @@ blocks = {}
 for i, match in enumerate(steps):
     end = steps[i + 1].start() if i + 1 < len(steps) else len(s)
     blocks[match.group(1)] = s[match.start():end]
-report = blocks["Shared-features delta report"]
+report = blocks["Native source ownership and regression checks"]
 s = s.replace(report, "", 1)
 if sys.argv[2] == "before-bootstrap":
     target = blocks["Bootstrap Dependencies"]
@@ -129,10 +129,10 @@ comment_line 'bash scripts/ci/bootstrap.sh'
 expect_failure "commented-out dependency bootstrap"
 
 reset_fixture
-comment_line 'bash ./scripts/deps/audit-shared-features-delta-report.sh'
+comment_line 'python3 scripts/deps/verify-native-source.py'
 expect_failure "commented-out exact-source report"
 
-for step in 'Bootstrap Dependencies' 'Shared-features delta report'; do
+for step in 'Bootstrap Dependencies' 'Native source ownership and regression checks'; do
   reset_fixture
   python3 - "$fixture" "$step" <<'PYTHON'
 from pathlib import Path

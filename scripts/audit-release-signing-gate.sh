@@ -43,16 +43,12 @@ done
 archive_action="$(sed -n '/<ArchiveAction/,/<\/ArchiveAction>/p' "$SCHEME_FILE")"
 grep -Fq 'buildConfiguration = "Release"' <<<"$archive_action" ||
   fail 'ArchiveAction must use the Release configuration.'
-require_literal "$SCHEME_FILE" 'export STRICT_REQUIRED_PATCHES=1' \
-  'The manual archive preaction must enforce required dependency patches.'
-require_literal "$SCHEME_FILE" 'export ALLOW_DERIVEDDATA_FALLBACK=0' \
-  'The manual archive preaction must use the repository-owned package checkout.'
-require_literal "$SCHEME_FILE" 'if ! bash \&quot;${PROJECT_DIR}/scripts/spm-shared-features-fixes.sh\&quot;' \
-  'The manual archive preaction must check dependency-patch failure explicitly.'
-require_literal "$SCHEME_FILE" 'error: Required shared-features compatibility fixes failed.' \
+require_literal "$SCHEME_FILE" 'if ! python3 \&quot;${PROJECT_DIR}/scripts/deps/verify-native-source.py\&quot;' \
+  'The manual archive preaction must verify app-owned native sources.'
+require_literal "$SCHEME_FILE" 'error: Native source verification failed.' \
   'The manual archive preaction must provide actionable failure diagnostics.'
-if grep -Eq 'spm-shared-features-fixes\.sh[^<]*[|][|][[:space:]]*true' "$SCHEME_FILE"; then
-  fail 'The manual archive preaction must not ignore dependency-patch failures.'
+if grep -Eq 'verify-native-source\.py[^<]*[|][|][[:space:]]*true' "$SCHEME_FILE"; then
+  fail 'The manual archive preaction must not ignore source verification failures.'
 fi
 
 require_active_literal "$WORKFLOW_FILE" 'bash ./scripts/test-release-signing-gate-audit.sh' \

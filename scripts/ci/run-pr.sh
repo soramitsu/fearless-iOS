@@ -95,7 +95,8 @@ if [[ -f "$WORKSPACE_DIR/fearless.xcworkspace/contents.xcworkspacedata" ]]; then
     -scheme fearless \
     -clonedSourcePackagesDirPath "$SP_DIR"
 
-  SOURCE_PACKAGES_DIR="$SP_DIR" python3 "$WORKSPACE_DIR/scripts/deps/verify-shared-features-source.py" "$WORKSPACE_DIR"
+python3 "$WORKSPACE_DIR/scripts/verify-remote-config.py" "$WORKSPACE_DIR"
+  SOURCE_PACKAGES_DIR="$SP_DIR" python3 "$WORKSPACE_DIR/scripts/deps/verify-native-source.py" "$WORKSPACE_DIR"
 
 else
   echo "[run-pr] ERROR: Workspace not found at $WORKSPACE_DIR/fearless.xcworkspace" >&2

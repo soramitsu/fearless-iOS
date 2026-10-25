@@ -26,7 +26,7 @@ prior = [json.loads(line) for line in log.read_text().splitlines()] if log.exist
 args = sys.argv[1:]
 with log.open("a") as output:
     output.write(json.dumps([name, args]) + "\\n")
-if name == "python3" and args and args[0].endswith("verify-shared-features-source.py"):
+if name == "python3" and args and args[0].endswith("verify-native-source.py"):
     count = 1 + sum(n == name and a and a[0] == args[0] for n, a in prior)
     if count == int(os.environ["MATRIX_TEST_FAIL_VERIFICATION"]):
         sys.exit(42)
@@ -55,7 +55,7 @@ if name == "xcpretty":
     def phases(self, calls):
         phases = []
         for name, args in calls:
-            if name == "python3" and args[0].endswith("verify-shared-features-source.py"):
+            if name == "python3" and args[0].endswith("verify-native-source.py"):
                 phases.append("verify")
             if name == "xcodebuild":
                 phases.append("resolve" if "-resolvePackageDependencies" in args else
@@ -65,22 +65,27 @@ if name == "xcpretty":
     def test_each_configuration_revalidates_resolved_source_before_build(self):
         result, calls = self.run_matrix()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.phases(calls), ["resolve", "verify", "verify", "Debug", "verify", "Release"])
+        self.assertEqual(self.phases(calls), ["verify", "resolve", "verify", "verify", "Debug", "verify", "Release"])
 
     def test_debug_verification_failure_prevents_all_test_builds(self):
-        result, calls = self.run_matrix(fail_verification=2)
-        self.assertEqual(result.returncode, 42, result.stdout + result.stderr)
-        self.assertEqual(self.phases(calls), ["resolve", "verify", "verify"])
-
-    def test_release_verification_failure_prevents_release_test_build(self):
         result, calls = self.run_matrix(fail_verification=3)
         self.assertEqual(result.returncode, 42, result.stdout + result.stderr)
-        self.assertEqual(self.phases(calls), ["resolve", "verify", "verify", "Debug", "verify"])
+        self.assertEqual(self.phases(calls), ["verify", "resolve", "verify", "verify"])
+
+    def test_release_verification_failure_prevents_release_test_build(self):
+        result, calls = self.run_matrix(fail_verification=4)
+        self.assertEqual(result.returncode, 42, result.stdout + result.stderr)
+        self.assertEqual(self.phases(calls), ["verify", "resolve", "verify", "verify", "Debug", "verify"])
+
+    def test_owned_source_failure_prevents_resolution_and_builds(self):
+        result, calls = self.run_matrix(fail_verification=1)
+        self.assertEqual(result.returncode, 42, result.stdout + result.stderr)
+        self.assertEqual(self.phases(calls), ["verify"])
 
     def test_resolution_failure_prevents_verification_and_test_builds(self):
         result, calls = self.run_matrix(fail_resolution=True)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertEqual(self.phases(calls), ["resolve"])
+        self.assertEqual(self.phases(calls), ["verify", "resolve"])
 
 
 if __name__ == "__main__":
