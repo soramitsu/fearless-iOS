@@ -40,7 +40,7 @@ final class GoogleDriveWalletBackupTests: XCTestCase {
         let accounts = accountsOfBackupScreen(for: wallet)
         // The shape the release candidate rejected: one account per network, far more than two.
         XCTAssertGreaterThan(accounts.count, 20)
-        XCTAssertEqual(wallet.chainAccounts.count, 4, "Bitcoin, Taira, Kusama and Moonbeam accounts")
+        XCTAssertEqual(wallet.chainAccounts.count, 7, "Five app-owned accounts, Kusama and Moonbeam")
 
         let run = try backUp(wallet, accounts: accounts, keystore: keystore)
 
@@ -123,7 +123,7 @@ final class GoogleDriveWalletBackupTests: XCTestCase {
         XCTAssertEqual(restored.ethereumAddress, wallet.ethereumAddress)
         // The device derived Bitcoin, Solana and Taira from the phrase; the seed restores others,
         // and the backup screen is told which accounts the upload leaves out.
-        XCTAssertEqual(appOwnedAccounts(of: wallet).count, 3)
+        XCTAssertEqual(appOwnedAccounts(of: wallet).count, 5)
         XCTAssertTrue(Set(appOwnedAccounts(of: restored)).isDisjoint(with: appOwnedAccounts(of: wallet)))
         XCTAssertEqual(run.accountsNotRestored, appOwnedAccounts(of: wallet))
     }
@@ -150,12 +150,59 @@ final class GoogleDriveWalletBackupTests: XCTestCase {
         XCTAssertEqual(restored.ethereumAddress, wallet.ethereumAddress)
         // JSON files hold no phrase or seed to derive Bitcoin, Solana and Taira from.
         XCTAssertTrue(restored.chainAccounts.isEmpty)
-        XCTAssertEqual(appOwnedAccounts(of: walletWithChainAccount).count, 3)
+        XCTAssertEqual(appOwnedAccounts(of: walletWithChainAccount).count, 5)
         XCTAssertEqual(run.accountsNotRestored, appOwnedAccounts(of: walletWithChainAccount))
         XCTAssertTrue(
             run.accountsNotRestored?.contains { $0.chainId == UniversalWalletRegistry.solanaMainnet.chainId } == true,
             "SOL on the address this device derived is not in a JSON backup, and the user is told"
         )
+    }
+
+    func testTonAccountFromAnotherPhrase_whenBackedUp_thenItsAddressIsReportedAsNotRestored() throws {
+        let keystore = InMemoryKeychain()
+        let imported = try importWallet(phrase: walletPhrase, substratePath: "", keystore: keystore)
+        let otherKey = try TonKeyDerivation.deriveAccount(mnemonic: otherPhrase).publicKey
+        let ton = ChainAccountModel(
+            chainId: UniversalWalletRegistry.tonMainnetRegistryEntry.id.uppercased(),
+            accountId: otherKey, publicKey: otherKey, cryptoType: CryptoType.ed25519.rawValue, ethereumBased: false
+        )
+        let wallet = imported.replacingChainAccounts(Set(imported.chainAccounts.filter {
+            $0.chainId != UniversalWalletRegistry.tonMainnetRegistryEntry.chainId
+        }).union([ton]))
+
+        let run = try backUp(wallet, accounts: accountsOfBackupScreen(for: wallet), keystore: keystore)
+
+        XCTAssertEqual(run.uploaded?.passphrase, walletPhrase)
+        XCTAssertEqual(run.accountsNotRestored, [ton])
+        let address = try XCTUnwrap(UniversalWalletChainAccountSupport.address(for: ton.chainId, publicKey: otherKey))
+        XCTAssertEqual(GoogleDriveBackupContent.displayLine(for: ton), "TON: \(address)")
+    }
+
+    func testMalformedTonAccount_whenBackedUp_thenMatchingPublicKeyDoesNotHideRecoveryWarning() throws {
+        let keystore = InMemoryKeychain()
+        let imported = try importWallet(phrase: walletPhrase, substratePath: "", keystore: keystore)
+        let key = try TonKeyDerivation.deriveAccount(mnemonic: walletPhrase).publicKey
+        let backup = try XCTUnwrap(backUp(imported, accounts: accountsOfBackupScreen(for: imported), keystore: keystore).uploaded)
+        for (accountId, publicKey, cryptoType, ethereumBased) in [
+            (Data(repeating: 7, count: 32), key, CryptoType.ed25519.rawValue, false),
+            (key, key, CryptoType.sr25519.rawValue, false),
+            (key, key, CryptoType.ed25519.rawValue, true),
+            (Data([1]), Data([1]), CryptoType.ed25519.rawValue, false)
+        ] {
+            let ton = ChainAccountModel(
+                chainId: UniversalWalletRegistry.tonMainnetRegistryEntry.chainId,
+                accountId: accountId, publicKey: publicKey, cryptoType: cryptoType, ethereumBased: ethereumBased
+            )
+            let wallet = imported.replacingChainAccounts([ton])
+            XCTAssertEqual(GoogleDriveBackupContent.appOwnedAccountsNotRestored(from: wallet, by: backup), [ton])
+        }
+        let alias = ChainAccountModel(
+            chainId: UniversalWalletRegistry.tonMainnetRegistryEntry.id.uppercased(),
+            accountId: key, publicKey: key, cryptoType: CryptoType.ed25519.rawValue, ethereumBased: false
+        )
+        XCTAssertEqual(GoogleDriveBackupContent.appOwnedAccountsNotRestored(
+            from: imported.replacingChainAccounts([alias]), by: backup
+        ), [])
     }
 
     // MARK: - Substrate-only wallets
@@ -297,7 +344,11 @@ final class GoogleDriveWalletBackupTests: XCTestCase {
 
     func testBackupScreen_whenOnlyBitcoinAndTairaAccountsExist_thenNoPerNetworkWarningIsShown() throws {
         let keystore = InMemoryKeychain()
-        let wallet = try importWallet(phrase: walletPhrase, substratePath: "", keystore: keystore)
+        let imported = try importWallet(phrase: walletPhrase, substratePath: "", keystore: keystore)
+        let wallet = imported.replacingChainAccounts(Set(imported.chainAccounts.filter {
+            $0.chainId == UniversalWalletRegistry.bitcoinMainnet.chainId ||
+                $0.chainId == UniversalWalletRegistry.taira.chainId
+        }))
         XCTAssertEqual(wallet.chainAccounts.count, 2)
         let screen = BackupScreen(wallet: wallet, chains: networks, options: availableOptions(for: wallet, keystore: keystore))
 
@@ -312,10 +363,14 @@ final class GoogleDriveWalletBackupTests: XCTestCase {
     func testBackupScreen_whenStartupAddedTheSolanaAccount_thenNoPerNetworkWarningIsShown() throws {
         let keystore = InMemoryKeychain()
         let imported = try importWallet(phrase: walletPhrase, substratePath: "", keystore: keystore)
+        let legacy = imported.replacingChainAccounts(Set(imported.chainAccounts.filter {
+            $0.chainId == UniversalWalletRegistry.bitcoinMainnet.chainId ||
+                $0.chainId == UniversalWalletRegistry.taira.chainId
+        }))
         let wallet = try UniversalWalletAccountProvisioning.addingMissingAppOwnedAccounts(
-            to: imported, mnemonic: walletPhrase
+            to: legacy, mnemonic: walletPhrase
         )
-        XCTAssertEqual(wallet.chainAccounts.count, 3, "Bitcoin, Taira and Solana")
+        XCTAssertEqual(wallet.chainAccounts.count, 5, "Bitcoin mainnet/testnet, Taira, Solana and BIP39 TON")
         XCTAssertTrue(wallet.chainAccounts.contains { $0.chainId == UniversalWalletRegistry.solanaMainnet.chainId })
         let screen = BackupScreen(
             wallet: wallet,
@@ -506,13 +561,15 @@ private extension GoogleDriveWalletBackupTests {
         }
     }
 
-    /// The wallet's Bitcoin, Solana and Taira accounts, in the order the backup screen is told
+    /// The wallet's Bitcoin, Solana, BIP39 TON and Taira accounts, in the order the backup screen is told
     /// about them. Every account `UniversalWalletAccountProvisioning` derives belongs here, so
     /// no test can leave one of them out of what a backup is checked against.
     func appOwnedAccounts(of wallet: MetaAccountModel) -> [ChainAccountModel] {
         wallet.chainAccounts
             .filter {
                 $0.chainId == UniversalWalletRegistry.bitcoinMainnet.chainId ||
+                    $0.chainId == UniversalWalletRegistry.bitcoinTestnet.chainId ||
+                    $0.chainId == UniversalWalletRegistry.tonMainnetRegistryEntry.chainId ||
                     $0.chainId == UniversalWalletRegistry.solanaMainnet.chainId ||
                     $0.chainId == UniversalWalletRegistry.taira.chainId
             }

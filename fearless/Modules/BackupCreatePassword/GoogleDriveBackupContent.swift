@@ -51,7 +51,7 @@ struct GoogleDriveBackupContent {
     }
 
     /// Accounts of this wallet that a backup of its own keys does not bring back: accounts
-    /// imported for one network. The Bitcoin, Solana and Taira accounts are derived from the
+    /// imported for one network. The Bitcoin, Solana, BIP39 TON and Taira accounts are derived from the
     /// wallet's own phrase or seed and are derived again when the backup is restored; the few
     /// whose keys came from other material are found once the backup is written, see
     /// `appOwnedAccountsNotRestored(from:by:)`.
@@ -61,13 +61,13 @@ struct GoogleDriveBackupContent {
             .sorted { $0.chainId < $1.chainId }
     }
 
-    /// The wallet's Bitcoin, Solana and Taira accounts that restoring `backup` does not give
+    /// The wallet's Bitcoin, Solana, BIP39 TON and Taira accounts that restoring `backup` does not give
     /// back.
     ///
     /// A restore derives these accounts again from the backup's recovery phrase, or from its
     /// Substrate seed for a seed backup, and derives none from JSON files
-    /// (`MetaAccountOperationFactory.newMetaAccountOperation`; Solana is added on the first
-    /// start after a phrase restore, `UniversalWalletAccountProvisioning`). The device derived
+    /// (`MetaAccountOperationFactory.newMetaAccountOperation` and
+    /// `UniversalWalletAccountProvisioning`). The device derived
     /// them from the stored phrase, or from the stored seed of a wallet imported from a seed,
     /// so a backup that had to use other material than that restores the wallet's Substrate
     /// and Ethereum accounts but another Bitcoin or Solana account.
@@ -86,24 +86,32 @@ struct GoogleDriveBackupContent {
     static func displayLine(for account: ChainAccountModel) -> String {
         let network = UniversalWalletRegistry.bitcoinNetwork(for: account.chainId)?.name
             ?? UniversalWalletRegistry.solanaNetwork(for: account.chainId)?.name
-            ?? UniversalWalletRegistry.tairaRegistryEntry.displayName
+            ?? (isTon(account) ? UniversalWalletRegistry.tonMainnetRegistryEntry.displayName
+                : UniversalWalletRegistry.tairaRegistryEntry.displayName)
         let address = UniversalWalletChainAccountSupport.address(for: account.chainId, publicKey: account.publicKey)
             ?? account.accountId.toHex(includePrefix: true)
         return "\(network): \(address)"
     }
 
     /// Accounts the app derives from the wallet's own phrase or seed
-    /// (`UniversalWalletAccountProvisioning`): Bitcoin, Solana mainnet and Taira.
+    /// (`UniversalWalletAccountProvisioning`): Bitcoin, Solana mainnet, BIP39 TON and Taira.
     private static func isAppOwned(_ account: ChainAccountModel) -> Bool {
         UniversalWalletRegistry.bitcoinNetwork(for: account.chainId) != nil ||
             UniversalWalletRegistry.solanaNetwork(for: account.chainId) == UniversalWalletRegistry.solanaMainnet ||
+            isTon(account) ||
             UniversalWalletChainAccountSupport.chainId(
                 account.chainId,
                 matches: UniversalWalletRegistry.taira.chainId
             )
     }
 
-    /// The phrase a restore of `backup` derives the Bitcoin, Solana and Taira accounts from, in
+    private static func isTon(_ account: ChainAccountModel) -> Bool {
+        UniversalWalletChainAccountSupport.chainId(
+            account.chainId, matches: UniversalWalletRegistry.tonMainnetRegistryEntry.chainId
+        )
+    }
+
+    /// The phrase a restore of `backup` derives the Bitcoin, Solana, BIP39 TON and Taira accounts from, in
     /// the order `BackupPasswordPresenter` reads the backup.
     private static func appOwnedAccountsMnemonic(restoredFrom backup: OpenBackupAccount) -> String? {
         let types = backup.backupAccountType ?? []
@@ -135,6 +143,18 @@ struct GoogleDriveBackupContent {
 
         if UniversalWalletRegistry.solanaNetwork(for: account.chainId) != nil {
             return (try? SolanaKeyDerivation.deriveAccount(mnemonic: mnemonic))?.publicKey == account.publicKey
+        }
+
+        if isTon(account) {
+            // A matching public key alone does not prove that a malformed stored row
+            // can be recovered. Keep independent or inconsistent identities in the warning.
+            guard account.publicKey.count == 32,
+                  account.accountId == account.publicKey,
+                  account.cryptoType == CryptoType.ed25519.rawValue,
+                  !account.ethereumBased else {
+                return false
+            }
+            return (try? TonKeyDerivation.deriveAccount(mnemonic: mnemonic))?.publicKey == account.publicKey
         }
 
         return (try? IrohaKeyDerivation.deriveAccount(mnemonic: mnemonic))?.publicKey == account.publicKey

@@ -986,8 +986,8 @@ final class ChainAssetListTests: XCTestCase {
         wait(for: [reload], timeout: Constants.defaultExpectationDuration)
 
         XCTAssertEqual(reloadedWallet, adoptedWallet)
-        // Bitcoin, Taira and Solana, each derived from the bridged phrase, survive the reload.
-        XCTAssertEqual(reloadedWallet?.chainAccounts.count, 3)
+        // Bitcoin mainnet/testnet, Taira, Solana and TON, each derived from the bridged phrase, survive the reload.
+        XCTAssertEqual(reloadedWallet?.chainAccounts.count, 5)
         XCTAssertEqual(
             reloadedWallet?.chainAccounts.filter { UniversalWalletChainAccountSupport.isValidSolanaAccount($0) }.count,
             1
@@ -1099,7 +1099,7 @@ final class ChainAssetListTests: XCTestCase {
 
         XCTAssertEqual(savedWallet?.name, newerWallet.name)
         XCTAssertEqual(savedWallet?.unusedChainIds, newerWallet.unusedChainIds)
-        XCTAssertEqual(savedWallet?.chainAccounts.count, 3, "Bitcoin, Taira and Solana")
+        XCTAssertEqual(savedWallet?.chainAccounts.count, 5, "Bitcoin mainnet/testnet, Taira, Solana and TON")
 
         let reloadedSettings = SelectedWalletSettings(
             storageFacade: storageFacade,
@@ -1200,6 +1200,40 @@ final class ChainAssetListTests: XCTestCase {
             mergedWallet.chainAccounts,
             adoptedWallet.chainAccounts
         )
+    }
+
+    func testStoredSeedAdoptionPreservesConcurrentNativeTonIdentity() throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let adopted = try UniversalWalletAccountProvisioning.addingAppOwnedAccounts(
+            to: wallet, mnemonic: "legal winner thank year wave sausage worth useful legal winner thank yellow"
+        )
+        var current = wallet
+        current.legacyTonAccount = try LegacyNativeTonFixture.account()
+        let merged = try ChainAssetListInteractor.mergeStoredSeedAdoption(adopted, into: current)
+        XCTAssertEqual(merged.legacyTonAccount, current.legacyTonAccount)
+        XCTAssertFalse(merged.chainAccounts.contains {
+            UniversalWalletChainAccountSupport.chainId($0.chainId, matches: TonChainSelection.mainnetChainId)
+        })
+        XCTAssertEqual(merged.chainAccounts.count, 4)
+    }
+
+    func testStoredSeedAdoptionPreservesConcurrentDedicatedKeysForNewNetworks() throws {
+        let wallet = AccountGenerator.generateMetaAccount()
+        let adopted = try UniversalWalletAccountProvisioning.addingAppOwnedAccounts(
+            to: wallet, mnemonic: "legal winner thank year wave sausage worth useful legal winner thank yellow"
+        )
+        let independent = try UniversalWalletAccountProvisioning.addingAppOwnedAccounts(
+            to: wallet, mnemonic: "letter advice cage absurd amount doctor acoustic avoid letter advice cage above"
+        )
+        let dedicated = Set(independent.chainAccounts.filter {
+            $0.chainId != UniversalWalletRegistry.bitcoinMainnet.chainId &&
+                $0.chainId != UniversalWalletRegistry.taira.chainId
+        })
+        let current = wallet.replacingChainAccounts(dedicated)
+        let merged = try ChainAssetListInteractor.mergeStoredSeedAdoption(adopted, into: current)
+        XCTAssertTrue(dedicated.isSubset(of: merged.chainAccounts))
+        XCTAssertEqual(merged.chainAccounts.count, 5)
+        XCTAssertEqual(try ChainAssetListInteractor.mergeStoredSeedAdoption(adopted, into: merged), merged)
     }
 
     func testStoredSeedAdoptionRejectsConcurrentDifferentBitcoinAccount() throws {

@@ -1,5 +1,23 @@
 # Roadmap — Fearless Wallet iOS
 
+## Public recovery integration — 25 October 2026
+
+Integrate the missing-account restoration from public commit `bb9c50d29` into the
+app-owned native release line. Mnemonic import and stored-root enrollment include
+Bitcoin testnet and BIP39 TON while preserving independent aliases, native TON,
+strict Bitcoin/Taira root recovery, seed-bridge provenance and concurrent edits.
+The newer Solana behavior remains: malformed rows are retained alongside the valid
+derived account. Restored addresses remain available without runtime catalogs;
+Nexus is presentation-only, with no network endpoints or transfer actions.
+Google Drive recovery now verifies BIP39 TON derivation and stored-row structure,
+so independent or malformed TON accounts remain in the unrecoverable-account warning.
+Validation passed Debug build-for-testing and 430 focused recovery/import/export,
+identity, address, keystore and backup tests; the same run passed six separately
+owned payout tests. One existing unsigned-system-keychain case was excluded after
+reproducing its recorded baseline failure. SwiftFormat passes; scoped SwiftLint
+retains 29 inherited findings with no new rule/file occurrences. Detailed receipts
+and the original failed run are retained in repository-consolidation output.
+
 ## Shared package keystore framing validation — 2026-10-25
 
 The release source contract now pins reviewed shared-features-spm commit `293b3cb5cd8ab276cbd041093cf6a195d7be3ed6`, tree `14f3a15c7e3c044dda3df8ec163164c7d3b339ea`, from the merged PR #88 stack. Incomplete encrypted JSON keystores are rejected before key derivation or nonce access. Drive restore can try an older generation for explicitly malformed framing, while authentication/password failures still stop restore. All pin sites move together; the guarded transport pin and native binary provenance remain unchanged.
