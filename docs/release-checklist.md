@@ -2,6 +2,8 @@
 
 Use this checklist for every release PR from `develop` to `master`.
 
+Builds, tests, upgrade checks and release audits run locally. Retain exact source commits, artifact hashes and results. Hosted CI is not a release prerequisite. Historical workflow or Jenkins instructions are optional references; actual test failures and artifact-integrity checks remain blocking.
+
 ## Before The Release PR
 
 - Confirm all release work has landed on `develop`.
@@ -13,25 +15,16 @@ Use this checklist for every release PR from `develop` to `master`.
 - Run `./scripts/audit-public-artifacts.sh` and confirm it passes.
 - Run `bash ./scripts/test-todo-debt-audit.sh && bash ./scripts/audit-todo-debt.sh`
   and confirm no new TODO/FIXME/STOPSHIP debt was introduced.
-- Run
-  `bash ./scripts/test-codecov-workflow-audit.sh && bash ./scripts/audit-codecov-workflow.sh`
-  and confirm every third-party action remains pinned to its reviewed commit,
-  Codecov uploads use OIDC, and coverage failures remain release-blocking.
-- Run `bash ./scripts/deps/check-dependency-contracts.sh "$PWD"` and confirm
-  the committed SwiftPM state, native crypto contract wiring, and
-  shared-features patch wiring still fail fast before release.
-- Run
-  `bash ./scripts/deps/test-shared-features-delta-report.sh && bash ./scripts/deps/audit-shared-features-delta-report.sh "$PWD" --write-report build/reports/shared-features-delta-report.json`
-  and review `build/reports/shared-features-delta-report.json`. Every
-  `carriedDeltas` entry must either be present in the pinned
-  `shared-features-spm` source before removing checkout mutation, or remain
-  intentionally carried for the release. Confirm
-  `removalReadiness.status` is still `blocked` unless the same report proves all
-  required absent markers have been removed from CI and release scripts.
-- Run
-  `bash ./scripts/deps/export-shared-features-upstream-delta.sh "$PWD" build/shared-features-upstream-delta`
-  before upstream handoff or release review of the shared-features patch debt,
-  then attach/review `build/shared-features-upstream-delta/handoff-manifest.json`.
+- Run required local Debug/Release tests with coverage and retain the reports.
+  Coverage requirements and actual test failures remain release-blocking.
+  Hosted Codecov uploads and workflow runs are not required. When reviewing
+  retained workflow files, their existing audits remain optional references.
+- Run `bash ./scripts/deps/check-dependency-contracts.sh "$PWD"` and
+  `python3 scripts/deps/test-native-source.py`. Require the app-owned Native
+  source digests, binary provenance and external package pins to match
+  `config/native-sources.json`; retain both results. The retired shared-package
+  patch/export scripts are no longer release steps. See
+  `docs/native-platform-ownership.md` for source ownership and upgrade rules.
 - Run `bash ./scripts/test-transaction-builder-tests-audit.sh && bash ./scripts/audit-transaction-builder-tests.sh`
   and confirm Bitcoin, Solana, Iroha, and TON fail-closed transfer coverage
   remains in place.

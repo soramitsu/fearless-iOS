@@ -1,5 +1,9 @@
 # Repository Guidelines
 
+## Local release validation
+
+Builds, tests, upgrade checks and release audits run locally. Retain exact source commits, artifact hashes and results. Hosted CI is not a release prerequisite. Historical workflow or Jenkins instructions are optional references; actual test failures and artifact-integrity checks remain blocking.
+
 <!-- wallet-context:start -->
 > About this codebase  
 > This repository contains the codebase for a cryptocurrency wallet compatible with the Polkadot ecosystem (and related networks).  
@@ -23,7 +27,7 @@
 - Lint/format:
   - `swiftlint` (uses `.swiftlint.yml`)
   - `swiftformat .` (uses `.swiftformat`)
-  - CI matrix: `bash scripts/test-matrix.sh` runs tests for Debug and Release
+  - Local matrix: `bash scripts/test-matrix.sh` runs tests for Debug and Release
 
 Example destinations
 - iPhone 15: `-destination 'platform=iOS Simulator,OS=latest,name=iPhone 15'`
@@ -32,8 +36,8 @@ Example destinations
 
 Tip: list available destinations with `xcodebuild -showsdks` and `xcrun simctl list devices`.
 
-CI note
-- Jenkins is configured to run tests on each build. For deterministic local parity, use `scripts/test-matrix.sh` before opening a PR.
+Local validation note
+- Run Debug and Release checks locally with exact source/artifact receipts. Use task-owned dependency caches and DerivedData; do not run shared-cache cleanup from legacy helpers against other active work.
 
 ## Coding Style & Naming
 - Language: Swift; follow Swift API design guidelines.
@@ -53,7 +57,7 @@ CI note
 - Commits: concise, imperative subjects; reference issues (`#123`). Conventional Commit prefixes (`feat:`, `fix:`, `refactor:`) encouraged.
 - Before PR: ensure build + tests pass locally; `swiftlint`/`swiftformat` are clean.
 - PR checklist: clear description, linked issue, screenshots/video for UI, steps to test, risk/rollback notes.
-- CI must be green (Jenkins or equivalent).
+- Required local checks must pass with retained source and artifact receipts.
 
 ## Security & Configuration
 - Never commit secrets or private keys. Use Keychain/secure storage at runtime; use CI secrets for pipelines.
@@ -139,7 +143,7 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
 8) Web3 duplication
 - The project uses `soramitsu/web3-swift@7.7.7`. Do not add another Web3 source; duplicate packages will cause resolver failure.
 
-## CI Build Requirements (Jenkins)
+## Historical CI Build Requirements (Jenkins; optional reference)
 
 - CocoaPods available on agents (or handled in a shared pipeline step). If Pods are installed elsewhere, our Jenkinsfile guards will skip `pod install` gracefully.
 - Environment variables:

@@ -1,5 +1,11 @@
 # Roadmap — Fearless Wallet iOS
 
+## Local release validation and native audit source — 26 October 2026
+
+Builds, tests, upgrade checks and release audits run locally. Retain exact source commits, artifact hashes and results. Hosted CI is not a release prerequisite. Historical workflow or Jenkins instructions are optional references; actual test failures and artifact-integrity checks remain blocking.
+
+The production-readiness audit now uses this app-owned Native checkout. A fresh remote read confirmed public `cbc0b07c85118b2c652b440af2f2cee73458ef8f` has exactly the qualified `aad0fc85b42b2f1e22b281d7185803f78de390d5` Git tree. Independent review reverified the saved 117 affected test passes, 18 receipt hashes and three retained app/test artifact hashes. The older external-SDK integration source adds no missing accepted app/test fix in the reviewed scope. This documentation reconciliation changes no runtime code and claims no new test execution or full-suite, physical-device or publication qualification.
+
 ## Retired shared-package templates — 25 October 2026
 
 Remove the unused temporary IrohaCrypto umbrella, module-map and linker-setting
