@@ -1,5 +1,9 @@
 # Roadmap — Fearless Wallet iOS
 
+## Local release validation policy — 2026-10-26
+
+Builds, tests, upgrade checks and release audits run locally, with exact source commits and artifact hashes retained alongside results. Hosted CI is not a release prerequisite. Historical Jenkins/workflow requirements are optional references; actual test failures and artifact-integrity checks remain blocking. This policy clarification adds no runtime or publication qualification.
+
 ## Shared package keystore framing validation — 2026-10-25
 
 The release source contract now pins reviewed shared-features-spm commit `293b3cb5cd8ab276cbd041093cf6a195d7be3ed6`, tree `14f3a15c7e3c044dda3df8ec163164c7d3b339ea`, from the merged PR #88 stack. Incomplete encrypted JSON keystores are rejected before key derivation or nonce access. Drive restore can try an older generation for explicitly malformed framing, while authentication/password failures still stop restore. All pin sites move together; the guarded transport pin and native binary provenance remain unchanged.

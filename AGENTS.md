@@ -1,5 +1,9 @@
 # Repository Guidelines
 
+## Local release validation
+
+This project does not use hosted CI. Run builds, tests, upgrade checks and release audits locally and retain the exact source commit, artifact hashes and results. Existing Jenkins/workflow files and historical runs are optional references, not release gates. Do not wait for, create or repair hosted CI as a release prerequisite. Actual test failures and artifact-integrity failures remain blocking.
+
 <!-- wallet-context:start -->
 > About this codebase  
 > This repository contains the codebase for a cryptocurrency wallet compatible with the Polkadot ecosystem (and related networks).  
@@ -33,7 +37,7 @@ Example destinations
 Tip: list available destinations with `xcodebuild -showsdks` and `xcrun simctl list devices`.
 
 CI note
-- Jenkins is configured to run tests on each build. For deterministic local parity, use `scripts/test-matrix.sh` before opening a PR.
+- Run the Debug and Release test matrix locally before release; `scripts/test-matrix.sh` documents the configurations. Preserve result bundles and exact source/artifact identities.
 
 ## Coding Style & Naming
 - Language: Swift; follow Swift API design guidelines.
@@ -53,7 +57,7 @@ CI note
 - Commits: concise, imperative subjects; reference issues (`#123`). Conventional Commit prefixes (`feat:`, `fix:`, `refactor:`) encouraged.
 - Before PR: ensure build + tests pass locally; `swiftlint`/`swiftformat` are clean.
 - PR checklist: clear description, linked issue, screenshots/video for UI, steps to test, risk/rollback notes.
-- CI must be green (Jenkins or equivalent).
+- Required local checks must pass for the exact reviewed source and artifacts.
 
 ## Security & Configuration
 - Never commit secrets or private keys. Use Keychain/secure storage at runtime; use CI secrets for pipelines.
@@ -145,7 +149,7 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
 8) Web3 duplication
 - The project uses `soramitsu/web3-swift@7.7.7`. Do not add another Web3 source; duplicate packages will cause resolver failure.
 
-## CI Build Requirements (Jenkins)
+## Historical Jenkins configuration (optional reference)
 
 - CocoaPods available on agents (or handled in a shared pipeline step). If Pods are installed elsewhere, our Jenkinsfile guards will skip `pod install` gracefully.
 - Environment variables:

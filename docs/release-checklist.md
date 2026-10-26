@@ -2,6 +2,8 @@
 
 Use this checklist for every release PR from `develop` to `master`.
 
+Validation runs locally. Retain the source commit, artifact hashes, test results and release-audit receipts. Hosted CI and Codecov uploads are not release prerequisites. Existing workflow files and historical runs are optional references; actual test and artifact-integrity failures remain blocking.
+
 ## Before The Release PR
 
 - Confirm all release work has landed on `develop`.
@@ -13,10 +15,10 @@ Use this checklist for every release PR from `develop` to `master`.
 - Run `./scripts/audit-public-artifacts.sh` and confirm it passes.
 - Run `bash ./scripts/test-todo-debt-audit.sh && bash ./scripts/audit-todo-debt.sh`
   and confirm no new TODO/FIXME/STOPSHIP debt was introduced.
-- Run
-  `bash ./scripts/test-codecov-workflow-audit.sh && bash ./scripts/audit-codecov-workflow.sh`
-  and confirm every third-party action remains pinned to its reviewed commit,
-  Codecov uploads use OIDC, and coverage failures remain release-blocking.
+- Run the required local Debug/Release tests with coverage and retain the reports.
+  Coverage requirements and test failures remain release-blocking. The retained
+  Codecov workflow audits are optional references when reviewing those workflow
+  files; no hosted run or upload is required.
 - Run `bash ./scripts/deps/check-dependency-contracts.sh "$PWD"` and confirm
   the committed SwiftPM state, native crypto contract wiring, and
   shared-features patch wiring still fail fast before release.
