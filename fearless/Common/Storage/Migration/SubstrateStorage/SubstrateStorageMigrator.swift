@@ -6042,7 +6042,11 @@ final class SubstrateStorageMigrator {
     private func compatibleStore(
         for metadata: [String: Any]
     ) throws -> CompatibleStore? {
-        for version in SubstrateStorageVersion.allCases {
+        // Current stores need no historical schema deserialization. Legacy public
+        // models retain their original declarations for compatibility matching.
+        let candidateVersions = [targetVersion] +
+            SubstrateStorageVersion.allCases.filter { $0 != targetVersion }
+        for version in candidateVersions {
             let model = try createManagedObjectModel(for: version)
 
             if model.isConfiguration(
