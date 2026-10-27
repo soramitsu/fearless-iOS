@@ -291,13 +291,13 @@ validate_release_app_contract() {
   [[ "$executable_digest" == "$EXPECTED_EXECUTABLE_SHA256" ]] ||
     fail "Simulator executable SHA-256 does not match the build record"
 
-  if ! "$XCRUN_BIN" nm -gj "$APP_EXECUTABLE_PATH" >"$symbols_file" 2>/dev/null; then
+  if ! "$XCRUN_BIN" dyld_info -objc "$APP_EXECUTABLE_PATH" >"$symbols_file" 2>/dev/null; then
     : >"$symbols_file"
-    fail "unable to inspect managed-object symbols in the app executable"
+    fail "unable to inspect Objective-C metadata in the app executable"
   fi
 
   for class_name in "${REQUIRED_MANAGED_OBJECT_CLASSES[@]}"; do
-    if ! grep -Fqx -- "_OBJC_CLASS_\$_${class_name}" "$symbols_file"; then
+    if ! grep -Eq -- "^[[:space:]]*@interface ${class_name}[[:space:]]*:" "$symbols_file"; then
       : >"$symbols_file"
       fail "Release app is missing a required managed-object runtime class"
     fi
