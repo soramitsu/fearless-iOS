@@ -327,7 +327,7 @@ PY
     fi
     previous="$argument"
   done
-  default_total=424
+  default_total=466
   if [[ "$result_path" == *"/copied-phone.xcresult" ]]; then
     default_total=2
   fi
@@ -380,7 +380,7 @@ if ! run_gate "valid-core"; then
   fail "valid core gate was rejected"
 fi
 assert_output_contains "PASSED requested Core Data Release gate" "$RUN_DIRECTORY/stdout"
-assert_output_contains "exactly 424 Release -O tests" "$RUN_DIRECTORY/stdout"
+assert_output_contains "exactly 466 Release -O tests" "$RUN_DIRECTORY/stdout"
 assert_argument_once "-workspace"
 assert_argument_once "$CANONICAL_WORKSPACE"
 assert_argument_once "-scheme"
@@ -390,6 +390,10 @@ assert_argument_once "Release"
 assert_argument_once "SWIFT_OPTIMIZATION_LEVEL=-O"
 assert_argument_once "ENABLE_TESTABILITY=YES"
 assert_argument_once "ONLY_ACTIVE_ARCH=YES"
+assert_argument_once "CODE_SIGNING_ALLOWED=YES"
+assert_argument_once "CODE_SIGN_IDENTITY=-"
+assert_argument_once "CODE_SIGN_STYLE=Automatic"
+assert_argument_once "PROVISIONING_PROFILE_SPECIFIER="
 assert_argument_once "FEARLESS_RUN_SUBSTRATE_PHONE_SCALE_PROFILE=1"
 assert_argument_once "-disableAutomaticPackageResolution"
 assert_argument_once "-skipPackageUpdates"
@@ -698,7 +702,7 @@ GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
 expect_failure "unreadable-test-inventory" "could not read the executed test identities"
 
 CASE_ENV=(
-  "FAKE_TOTAL_TESTS=424"
+  "FAKE_TOTAL_TESTS=466"
   "FAKE_PASSED_TESTS=242"
   "FAKE_FAILED_TESTS=1"
   "FAKE_RESULT=Failed"
@@ -708,7 +712,7 @@ GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
 expect_failure "failed-summary" "zero-failure/zero-skip"
 
 CASE_ENV=(
-  "FAKE_TOTAL_TESTS=424"
+  "FAKE_TOTAL_TESTS=466"
   "FAKE_PASSED_TESTS=242"
   "FAKE_EXPECTED_FAILURES=1"
 )

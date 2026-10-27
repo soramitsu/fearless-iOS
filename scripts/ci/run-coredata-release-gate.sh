@@ -549,9 +549,9 @@ run_stage() {
 
   if [[ "$stage" == "core" ]]; then
     result_name="core"
-    # The simulator core cohort must execute exactly 424 tests. Copied-phone
+    # The simulator core cohort must execute exactly 466 tests. Copied-phone
     # fixtures are intentionally verified by the separate device/store stage.
-    expected_total="424"
+    expected_total="466"
     expected_manifest="$MANIFEST_DIR/coredata-release-core-tests.txt"
     selectors=(
       "-only-testing:fearlessTests/SingleToMultiassetUserMigrationTests"
@@ -610,6 +610,12 @@ run_stage() {
     "SWIFT_OPTIMIZATION_LEVEL=-O"
     "ENABLE_TESTABILITY=YES"
     "ONLY_ACTIVE_ARCH=YES"
+    # This gate accepts only Simulator destinations. Ad-hoc signing preserves
+    # generated application entitlements needed by the Keychain migration tests.
+    "CODE_SIGNING_ALLOWED=YES"
+    "CODE_SIGN_IDENTITY=-"
+    "CODE_SIGN_STYLE=Automatic"
+    "PROVISIONING_PROFILE_SPECIFIER="
   )
   if [[ "$stage" == "copied-phone" ]]; then
     xcodebuild_arguments+=(
@@ -649,7 +655,7 @@ run_stage() {
   if [[ "$stage" == "copied-phone" ]]; then
     log "PASSED copied-phone fixture stage: exactly 2 tests, source fixture unchanged"
   else
-    log "PASSED core stage: exactly 424 Release -O tests, zero failures, skips, or expected failures"
+    log "PASSED core stage: exactly 466 Release -O tests, zero failures, skips, or expected failures"
   fi
 }
 
