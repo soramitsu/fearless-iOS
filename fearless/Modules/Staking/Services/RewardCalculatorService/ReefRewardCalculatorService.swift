@@ -7,15 +7,22 @@ import SSFStorageQueryKit
 
 final class ReefRewardCalculatorService {
     private struct PendingRequest {
-        let resultClosure: (RewardCalculatorEngineProtocol) -> Void
+        let resultClosure: (Result<RewardCalculatorEngineProtocol, Error>) -> Void
         let queue: DispatchQueue?
     }
 
+    private struct Snapshot {
+        let totalStake: [EraIndex: BigUInt]
+        let rewardPoints: [EraIndex: EraRewardPoints]
+        let validatorRewards: [EraIndex: BigUInt]
+    }
+
+    private let syncQueue = DispatchQueue(label: "jp.co.fearless.reef-rewards", qos: .userInitiated)
+    private var requestId: UUID?
+    private var fetchTask: Task<Void, Never>?
+    private var snapshot: Result<Snapshot, Error>?
     private var isActive: Bool = false
     private var pendingRequests: [PendingRequest] = []
-    private var totalStakeByEra: [EraIndex: BigUInt]?
-    private var rewardPointsByEra: [EraIndex: EraRewardPoints]?
-    private var validatorRewardsByEra: [EraIndex: BigUInt]?
 
     private let chainAsset: ChainAsset
     private let eraValidatorsService: EraValidatorServiceProtocol
@@ -44,20 +51,12 @@ final class ReefRewardCalculatorService {
 
     private func fetchInfoFactory(
         runCompletionIn queue: DispatchQueue?,
-        executing closure: @escaping (RewardCalculatorEngineProtocol) -> Void
+        executing closure: @escaping (Result<RewardCalculatorEngineProtocol, Error>) -> Void
     ) {
         let request = PendingRequest(resultClosure: closure, queue: queue)
 
-        if
-            let totalStakeByEra = totalStakeByEra,
-            let rewardPointsByEra = rewardPointsByEra,
-            let validatorRewardsByEra = validatorRewardsByEra {
-            deliver(
-                totalStake: totalStakeByEra,
-                rewardPoints: rewardPointsByEra,
-                validatorRewards: validatorRewardsByEra,
-                to: request
-            )
+        if let snapshot = snapshot {
+            complete(request, with: snapshot)
         } else {
             pendingRequests.append(request)
         }
@@ -93,11 +92,13 @@ final class ReefRewardCalculatorService {
             dispatchInQueueWhenPossible(request.queue) {
                 switch mapOperation.result {
                 case let .success(calculator):
-                    request.resultClosure(calculator)
+                    request.resultClosure(.success(calculator))
                 case let .failure(error):
                     self?.logger?.error("Era stakers info fetch error: \(error)")
+                    request.resultClosure(.failure(error))
                 case .none:
                     self?.logger?.warning("Era stakers info fetch cancelled")
+                    request.resultClosure(.failure(BaseOperationError.parentOperationCancelled))
                 }
             }
         }
@@ -108,85 +109,69 @@ final class ReefRewardCalculatorService {
         )
     }
 
-    private func notifyPendingClosures(
-        with totalStake: [EraIndex: BigUInt],
-        rewardPoints: [EraIndex: EraRewardPoints],
-        validatorRewards: [EraIndex: BigUInt]
-    ) {
-        guard pendingRequests.isNotEmpty else {
-            return
-        }
-
-        let requests = pendingRequests
-        pendingRequests = []
-
-        requests.forEach {
+    private func complete(_ request: PendingRequest, with result: Result<Snapshot, Error>) {
+        switch result {
+        case let .success(snapshot):
             deliver(
-                totalStake: totalStake,
-                rewardPoints: rewardPoints,
-                validatorRewards: validatorRewards,
-                to: $0
+                totalStake: snapshot.totalStake,
+                rewardPoints: snapshot.rewardPoints,
+                validatorRewards: snapshot.validatorRewards,
+                to: request
             )
+        case let .failure(error):
+            dispatchInQueueWhenPossible(request.queue) { request.resultClosure(.failure(error)) }
         }
     }
 
-    private func fetchTotalValidatorRewards() {
+    private func notifyPendingClosures(with result: Result<Snapshot, Error>) {
+        let requests = pendingRequests
+        pendingRequests = []
+        requests.forEach { complete($0, with: result) }
+    }
+
+    private func acceptSnapshot(_ result: Result<Snapshot, Error>, requestId: UUID) {
+        syncQueue.async {
+            guard self.isActive, self.requestId == requestId else { return }
+            self.snapshot = result
+            self.notifyPendingClosures(with: result)
+        }
+    }
+
+    private static func indexedValues<Value>(_ values: [String: Value]?) -> [EraIndex: Value] {
+        (values ?? [:]).reduce(into: [:]) { result, entry in
+            guard let era = EraIndex(entry.key) else { return }
+            result[era] = entry.value
+        }
+    }
+
+    private func fetchTotalValidatorRewards(requestId: UUID) {
         let totalStakeRequest = StakingErasTotalStakeRequest()
         let rewardPointsRequest = StakingErasRewardPointsRequest()
         let validatorRewardRequest = StakingErasValidatorRewardRequest()
 
-        Task {
+        let performer = storageRequestPerformer
+        let chain = chainAsset.chain
+        fetchTask = Task { [weak self] in
             do {
-                async let totalStake: [String: StringScaleMapper<BigUInt>]? = try await storageRequestPerformer.performPrefix(totalStakeRequest, chain: chainAsset.chain)
-                async let rewardPoints: [String: EraRewardPoints]? = try await storageRequestPerformer.performPrefix(rewardPointsRequest, chain: chainAsset.chain)
-                async let validatorRewards: [String: StringScaleMapper<BigUInt>]? = try await storageRequestPerformer.performPrefix(validatorRewardRequest, chain: chainAsset.chain)
+                async let totalStake: [String: StringScaleMapper<BigUInt>]? = try await performer
+                    .performPrefix(totalStakeRequest, chain: chain)
+                async let rewardPoints: [String: EraRewardPoints]? = try await performer
+                    .performPrefix(rewardPointsRequest, chain: chain)
+                async let validatorRewards: [String: StringScaleMapper<BigUInt>]? = try await performer
+                    .performPrefix(validatorRewardRequest, chain: chain)
 
                 let totalStakeValue = try await totalStake
-                let totalStakeByEra = totalStakeValue?.keys.reduce([EraIndex: BigUInt]()) { partialResult, key in
-                    var map = partialResult
-
-                    guard let era = EraIndex(key), let value = totalStakeValue?[key]?.value else {
-                        return partialResult
-                    }
-
-                    map[era] = value
-
-                    return map
-                }
-
                 let rewardPointsValue = try await rewardPoints
-                let rewardPointsByEra = rewardPointsValue?.keys.reduce([EraIndex: EraRewardPoints]()) { partialResult, key in
-                    var map = partialResult
-
-                    guard let era = EraIndex(key), let points = rewardPointsValue?[key] else {
-                        return partialResult
-                    }
-
-                    map[era] = points
-
-                    return map
-                }
-
                 let validatorRewardsValue = try await validatorRewards
-                let validatorRewardsByEra = validatorRewardsValue?.keys.reduce([EraIndex: BigUInt]()) { partialResult, key in
-                    var map = partialResult
-
-                    guard let era = EraIndex(key), let value = validatorRewardsValue?[key]?.value else {
-                        return partialResult
-                    }
-
-                    map[era] = value
-
-                    return map
-                }
-
-                notifyPendingClosures(
-                    with: totalStakeByEra.or([:]),
-                    rewardPoints: rewardPointsByEra.or([:]),
-                    validatorRewards: validatorRewardsByEra.or([:])
+                let snapshot = Snapshot(
+                    totalStake: Self.indexedValues(totalStakeValue?.mapValues(\.value)),
+                    rewardPoints: Self.indexedValues(rewardPointsValue),
+                    validatorRewards: Self.indexedValues(validatorRewardsValue?.mapValues(\.value))
                 )
+                self?.acceptSnapshot(.success(snapshot), requestId: requestId)
             } catch {
-                logger?.error(error.localizedDescription)
+                self?.logger?.error(error.localizedDescription)
+                self?.acceptSnapshot(.failure(error), requestId: requestId)
             }
         }
     }
@@ -194,29 +179,36 @@ final class ReefRewardCalculatorService {
 
 extension ReefRewardCalculatorService: RewardCalculatorServiceProtocol {
     func setup() {
-        eraValidatorsService.setup()
-        fetchTotalValidatorRewards()
-
-        guard !isActive else {
-            return
+        syncQueue.async {
+            guard !self.isActive else { return }
+            self.isActive = true
+            if case .failure? = self.snapshot { self.snapshot = nil }
+            let requestId = UUID()
+            self.requestId = requestId
+            self.eraValidatorsService.setup()
+            self.fetchTotalValidatorRewards(requestId: requestId)
         }
-
-        isActive = true
     }
 
     func throttle() {
-        guard !isActive else {
-            return
+        syncQueue.async {
+            guard self.isActive else { return }
+            self.isActive = false
+            self.requestId = nil
+            self.fetchTask?.cancel()
+            self.fetchTask = nil
+            self.notifyPendingClosures(with: .failure(BaseOperationError.parentOperationCancelled))
         }
-
-        isActive = false
     }
 
     func fetchCalculatorOperation() -> BaseOperation<RewardCalculatorEngineProtocol> {
         AwaitOperation { [weak self] in
-            await withCheckedContinuation { continuation in
-                self?.fetchInfoFactory(runCompletionIn: nil) { info in
-                    continuation.resume(with: .success(info))
+            guard let self else { throw BaseOperationError.parentOperationCancelled }
+            return try await withCheckedThrowingContinuation { continuation in
+                self.syncQueue.async {
+                    self.fetchInfoFactory(runCompletionIn: nil) { result in
+                        continuation.resume(with: result)
+                    }
                 }
             }
         }

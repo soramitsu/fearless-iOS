@@ -8,11 +8,10 @@ protocol AboutViewProtocol: ControllerBackedProtocol {
 protocol AboutPresenterProtocol: AnyObject {
     func didLoad(view: AboutViewProtocol)
 
-    func activateWriteUs()
     func activate(url: URL)
 }
 
-protocol AboutWireframeProtocol: WebPresentable, EmailPresentable, SheetAlertPresentable {}
+protocol AboutWireframeProtocol: WebPresentable {}
 
 protocol AboutViewFactoryProtocol: AnyObject {
     static func createView() -> AboutViewProtocol?

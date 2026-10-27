@@ -48,11 +48,7 @@ final class RelaychainValidatorOperationFactory {
             let activeEra = try activeEraClosure()
             let duration = try slashDefer.extractNoCancellableResultData()
 
-            guard activeEra > duration else {
-                return []
-            }
-
-            let startEra = max(activeEra - duration, 0)
+            let startEra = activeEra > duration ? activeEra - duration : 0
             return (startEra ... activeEra).map { String($0) }
         }
 
@@ -544,7 +540,7 @@ final class RelaychainValidatorOperationFactory {
                     chainFormat: chainFormat,
                     blocked: validator.prefs.blocked,
                     precision: Int16(self.asset.precision),
-                    elected: validator.exposure.others.isNotEmpty
+                    elected: true
                 )
             }
         }
@@ -1095,7 +1091,6 @@ extension RelaychainValidatorOperationFactory: ValidatorOperationFactoryProtocol
 
         stakeInfoWrapper.addDependency(operations: [eraValidatorsOperation])
 
-        let precision = asset.precision
         let chainFormat = chain.chainFormat
 
         let mergeOperation = ClosureOperation<[SelectedValidatorInfo]> {
@@ -1120,10 +1115,7 @@ extension RelaychainValidatorOperationFactory: ValidatorOperationFactoryProtocol
 
                 let stakeInfo = stakeInfoList[index]
 
-                let commission = Decimal.fromSubstrateAmount(
-                    prefs.commission,
-                    precision: Int16(precision)
-                ) ?? 0.0
+                let commission = Decimal.fromSubstratePerbill(value: prefs.commission) ?? 0.0
 
                 return SelectedValidatorInfo(
                     address: validatorAddress,

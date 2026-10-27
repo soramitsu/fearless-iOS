@@ -17,40 +17,6 @@ final class ExportMnemonicPresenter {
         self.flow = flow
         self.localizationManager = localizationManager
     }
-
-    private func share() {
-        // TODO: Support custom accounts
-        guard let exportData = exportDatas?.first else {
-            return
-        }
-
-        let text: String
-
-        let locale = localizationManager.selectedLocale
-
-        if let derivationPath = exportData.derivationPath {
-            text = R.string.localizable
-                .exportMnemonicWithDpTemplate(
-                    exportData.chain.name,
-                    exportData.mnemonic.toString(),
-                    derivationPath,
-                    preferredLanguages: locale.rLanguages
-                )
-        } else {
-            text = R.string.localizable
-                .exportMnemonicWithoutDpTemplate(
-                    exportData.chain.name,
-                    exportData.mnemonic.toString(),
-                    preferredLanguages: locale.rLanguages
-                )
-        }
-
-        wireframe.share(source: TextSharingSource(message: text), from: view) { [weak self] completed in
-            if completed {
-                self?.wireframe.close(view: self?.view)
-            }
-        }
-    }
 }
 
 extension ExportMnemonicPresenter: ExportGenericPresenterProtocol {

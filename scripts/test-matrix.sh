@@ -29,9 +29,7 @@ mkdir -p "${TMPDIR}" 2>/dev/null || true
 # Remove stale package state before any helper script triggers package resolution.
 echo "\n==> Cleaning stale package state"
 rm -rf "$LOCAL_SOURCE_PACKAGES_DIR/checkouts/Web3.swift" 2>/dev/null || true
-rm -f "$LOCAL_SOURCE_PACKAGES_DIR/workspace-state.json" 2>/dev/null || true
-find "$HOME/Library/Developer/Xcode/DerivedData" -path "*/SourcePackages/checkouts/Web3.swift" -prune -exec rm -rf {} + 2>/dev/null || true
-find "$HOME/Library/Developer/Xcode/DerivedData" -path "*/SourcePackages/workspace-state.json" -exec rm -f {} \; 2>/dev/null || true
+python3 scripts/deps/reset-stale-swiftpm-state.py "$LOCAL_SOURCE_PACKAGES_DIR/workspace-state.json"
 
 if [ -f "scripts/deps/bootstrap-local-swiftpm-config.sh" ]; then
   echo "==> Bootstrapping local SwiftPM configuration"
@@ -77,6 +75,7 @@ if ! xcodebuild \
   -resolvePackageDependencies \
   -workspace "${WORKSPACE}" \
   -scheme "${SCHEME}" \
+  -onlyUsePackageVersionsFromResolvedFile \
   -clonedSourcePackagesDirPath "${LOCAL_SOURCE_PACKAGES_DIR}"; then
   echo "Initial Swift Package resolution failed before shared-features/native-crypto preparation." >&2
   exit 1
@@ -107,7 +106,7 @@ run_tests() {
     echo "\n==> Running ${config} tests (no xcpretty)"
   fi
 
-  verify_native_crypto_state
+  SOURCE_PACKAGES_DIR="${LOCAL_SOURCE_PACKAGES_DIR}" python3 scripts/deps/verify-shared-features-source.py "$(pwd)"
 
   local result_bundle_dir="$(pwd)/build/test-results"
   local sanitized_scheme="${SCHEME//./_}"
@@ -123,6 +122,11 @@ run_tests() {
     # Ensure testability for Release builds when running unit tests on simulator
     extra+=(ENABLE_TESTABILITY=YES)
   fi
+  if [[ ",${DEST}," == *",platform=iOS Simulator,"* ]]; then
+    # Simulator Keychain access needs the generated application entitlement.
+    # Device destinations retain their configured signing and provisioning.
+    extra+=(CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Automatic PROVISIONING_PROFILE_SPECIFIER=)
+  fi
 
   local cmd=(
     xcodebuild
@@ -134,6 +138,8 @@ run_tests() {
     -disableAutomaticPackageResolution
     -resultBundlePath "${result_bundle_path}"
     -enableCodeCoverage YES
+    -jobs "${FEARLESS_XCODE_BUILD_JOBS:-2}"
+    -parallel-testing-enabled NO
   )
   if ((${#extra[@]})); then
     cmd+=("${extra[@]}")

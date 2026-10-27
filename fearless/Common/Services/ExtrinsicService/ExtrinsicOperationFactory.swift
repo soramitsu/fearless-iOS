@@ -305,7 +305,7 @@ extension ExtrinsicOperationFactory: ExtrinsicOperationFactoryProtocol {
 
         let submitOperation = JSONRPCListOperation<String>(
             engine: engine,
-            method: "author_submitAndWatchExtrinsic", // TODO: add to fearless utils
+            method: "author_submitAndWatchExtrinsic",
             parameters: nil,
             timeout: 60,
             requestOptions: signer.mutationAuthorization.map { JSONRPCOptions(writeAuthorization: $0) } ?? JSONRPCOptions()

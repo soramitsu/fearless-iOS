@@ -77,7 +77,7 @@ final class PolkaswapAdjustmentViewModelFactory: PolkaswapAdjustmentViewModelFac
         swapVariant: SwapVariant
     ) -> SwapQuoteAmounts? {
         let substrateSwapValues: [SubstrateSwapValues] = quote.compactMap { quote -> SubstrateSwapValues? in
-            guard let toAmountBig = BigUInt(quote.amount)
+            guard let toAmountBig = BigUInt(quote.amount), toAmountBig > 0
             else {
                 return nil
             }
@@ -102,12 +102,14 @@ final class PolkaswapAdjustmentViewModelFactory: PolkaswapAdjustmentViewModelFac
             bestQuote = swapValue
         }
 
+        let desiredAsset = swapVariant == .desiredInput ? fromAsset : toAsset
+        let quotedAsset = swapVariant == .desiredInput ? toAsset : fromAsset
         guard
-            let fromAmountBig = BigUInt(params.amount),
-            let fromAssetPrecision = fromAsset?.precision,
-            let toAssetPrecision = toAsset?.precision,
-            let fromAmount = Decimal.fromSubstrateAmount(fromAmountBig, precision: Int16(fromAssetPrecision)),
-            let toAmount = Decimal.fromSubstrateAmount(bestQuote.amount, precision: Int16(toAssetPrecision))
+            let fromAmountBig = BigUInt(params.amount), fromAmountBig > 0,
+            let desiredPrecision = desiredAsset?.precision,
+            let quotedPrecision = quotedAsset?.precision,
+            let fromAmount = Decimal.fromSubstrateAmount(fromAmountBig, precision: Int16(desiredPrecision)),
+            let toAmount = Decimal.fromSubstrateAmount(bestQuote.amount, precision: Int16(quotedPrecision))
         else {
             return nil
         }
@@ -128,7 +130,9 @@ final class PolkaswapAdjustmentViewModelFactory: PolkaswapAdjustmentViewModelFac
         slippadgeTolerance: Float,
         locale: Locale
     ) -> PolkaswapAdjustmentDetailsViewModel? {
-        guard amounts.toAmount != .zero else {
+        guard !amounts.fromAmount.isNaN, !amounts.toAmount.isNaN,
+              amounts.fromAmount > .zero, amounts.toAmount > .zero,
+              slippadgeTolerance.isFinite, (0 ... 100).contains(slippadgeTolerance) else {
             return nil
         }
         let minMaxReceiveVieModel = createReceiveOrSoldValue(
@@ -196,14 +200,15 @@ final class PolkaswapAdjustmentViewModelFactory: PolkaswapAdjustmentViewModelFac
         var minMaxValue: Decimal
         var price: PriceData?
         let chainAsset: ChainAsset
+        let slippage = (Decimal(string: String(slippadgeTolerance)) ?? .zero) / 100
 
         switch swapVariant {
         case .desiredInput:
-            minMaxValue = value * Decimal(1 - Double(slippadgeTolerance) / 100.0)
+            minMaxValue = value * (1 - slippage)
             price = swapToChainAsset.asset.getPrice(for: wallet.selectedCurrency)
             chainAsset = swapToChainAsset
         case .desiredOutput:
-            minMaxValue = value * Decimal(1 + Double(slippadgeTolerance) / 100.0)
+            minMaxValue = value * (1 + slippage)
             price = swapFromChainAsset.asset.getPrice(for: wallet.selectedCurrency)
             chainAsset = swapFromChainAsset
         }

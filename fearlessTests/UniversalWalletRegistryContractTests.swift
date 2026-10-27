@@ -98,7 +98,8 @@ final class UniversalWalletRegistryContractTests: XCTestCase {
         XCTAssertEqual(taira.features, ["receive"])
         XCTAssertEqual(taira.nativeAsset?.id, "6TEAJqbb8oEPmLncoNiMRbLEK6tw")
         XCTAssertEqual(taira.nativeAsset?.symbol, "XOR")
-        XCTAssertEqual(taira.nativeAsset?.decimals, 28)
+        XCTAssertEqual(taira.chainId, "fc56984b-2be7-431d-840e-21514d1883f0")
+        XCTAssertEqual(taira.nativeAsset?.decimals, 9)
         XCTAssertTrue(
             taira.endpoints.contains {
                 $0.kind == .toriiMcp &&

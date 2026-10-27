@@ -64,7 +64,8 @@ struct ValidatorInfoViewModel {
 
     struct Staking {
         let status: StakingStatus
-        let slashed: Bool
+        /// Nil when this staking model exposes no slashing history.
+        let slashed: Bool?
     }
 
     let account: AccountInfoViewModel

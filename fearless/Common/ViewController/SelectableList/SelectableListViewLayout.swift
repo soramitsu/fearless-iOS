@@ -43,7 +43,11 @@ final class SelectableListViewLayout: UIView {
         return view
     }()
 
-    var locale: Locale = .current
+    private var searchViewModel: TextSearchViewModel?
+
+    var locale: Locale = .current {
+        didSet { bind(viewModel: searchViewModel) }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -61,6 +65,7 @@ final class SelectableListViewLayout: UIView {
     }
 
     func bind(viewModel: TextSearchViewModel?) {
+        searchViewModel = viewModel
         searchTextField.isHidden = viewModel == nil
         searchTextField.textField.placeholder = viewModel?.placeholder.value(for: locale)
         let viewModel = EmptyViewModel(

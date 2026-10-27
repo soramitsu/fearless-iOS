@@ -4,6 +4,7 @@ import SnapKit
 
 protocol CrossChainViewOutput: AnyObject {
     func didLoad(view: CrossChainViewInput)
+    func didAppear()
     func didTapSelectAsset()
     func didTapSelectDestNetwoek()
     func updateAmount(_ newValue: Decimal)
@@ -62,6 +63,7 @@ final class CrossChainViewController: UIViewController, ViewHolder, HiddableBarW
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        output.didAppear()
 
         if keyboardHandler == nil {
             setupKeyboardHandler()
@@ -141,9 +143,11 @@ extension CrossChainViewController: CrossChainViewInput {
     }
 
     func didReceive(amountInputViewModel: IAmountInputViewModel?) {
+        self.amountInputViewModel?.observable.remove(observer: self)
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(updateAmounts), object: nil)
         self.amountInputViewModel = amountInputViewModel
+        rootView.amountView.inputFieldText = amountInputViewModel?.displayAmount
         if let amountViewModel = amountInputViewModel {
-            amountViewModel.observable.remove(observer: self)
             amountViewModel.observable.add(observer: self)
             rootView.amountView.inputFieldText = amountViewModel.displayAmount
         }
@@ -186,6 +190,7 @@ extension CrossChainViewController: KeyboardViewAdoptable {
 extension CrossChainViewController: AmountInputViewModelObserver {
     func amountInputDidChange() {
         rootView.amountView.inputFieldText = amountInputViewModel?.displayAmount
+        updatePreviewButton()
 
         NSObject.cancelPreviousPerformRequests(
             withTarget: self,

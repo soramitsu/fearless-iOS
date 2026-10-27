@@ -220,6 +220,7 @@ final class AccountCreateViewLayout: UIView {
         super.init(frame: .zero)
         setupLayout()
         configure()
+        applyLocalization()
 
         backgroundColor = R.color.colorBlack19()
     }
@@ -246,9 +247,7 @@ extension AccountCreateViewLayout {
     }
 
     func handleKeyboard(frame: CGRect) {
-        nextButton.snp.updateConstraints { make in
-            make.bottom.equalTo(safeAreaLayoutGuide).inset(frame.height + UIConstants.bigOffset)
-        }
+        keyboardAdoptableConstraint?.update(inset: frame.height + UIConstants.bigOffset)
     }
 }
 
@@ -333,7 +332,8 @@ private extension AccountCreateViewLayout {
         substrateDerivationContainerView.addSubview(substrateDerivationPathImage)
         substrateDerivationPathImage.snp.makeConstraints { make in
             make.size.equalTo(Constants.derivationImageSize)
-            make.leading.equalTo(substrateDerivationPathField.snp.trailing).offset(Constants.dervationFieldToImageSpacing)
+            make.leading.equalTo(substrateDerivationPathField.snp.trailing)
+                .offset(Constants.dervationFieldToImageSpacing)
             make.centerY.equalToSuperview()
             make.trailing.equalToSuperview().inset(UIConstants.bigOffset)
         }
@@ -361,7 +361,8 @@ private extension AccountCreateViewLayout {
         ethereumDerivationContainerView.addSubview(ethereumDerivationPathImage)
         ethereumDerivationPathImage.snp.makeConstraints { make in
             make.size.equalTo(Constants.derivationImageSize)
-            make.leading.equalTo(ethereumDerivationPathField.snp.trailing).offset(Constants.dervationFieldToImageSpacing)
+            make.leading.equalTo(ethereumDerivationPathField.snp.trailing)
+                .offset(Constants.dervationFieldToImageSpacing)
             make.centerY.equalToSuperview()
             make.trailing.equalToSuperview().inset(UIConstants.bigOffset)
         }
@@ -382,7 +383,8 @@ private extension AccountCreateViewLayout {
         buttonVStackView.snp.makeConstraints { make in
             make.leading.equalToSuperview().offset(UIConstants.bigOffset)
             make.trailing.equalToSuperview().inset(UIConstants.bigOffset)
-            keyboardAdoptableConstraint = make.bottom.equalTo(safeAreaLayoutGuide).inset(UIConstants.bigOffset).constraint
+            keyboardAdoptableConstraint = make.bottom.equalTo(safeAreaLayoutGuide).inset(UIConstants.bigOffset)
+                .constraint
         }
 
         buttonVStackView.addArrangedSubview(nextButton)

@@ -304,6 +304,58 @@ final class ChainRegistryTests: XCTestCase {
     }
 }
 
+extension ChainRegistryTests {
+    func testConcurrentFirstLookupAndCatalogDeliveryUseOneConsistentRegistry() throws {
+        for _ in 0 ..< 16 {
+            try assertConcurrentFirstDelivery()
+        }
+    }
+
+    private func assertConcurrentFirstDelivery() throws {
+        let (provider, observable) = makeChainProvider()
+        let node = ChainNodeModel(
+            url: try XCTUnwrap(URL(string: "wss://first.example")),
+            name: "First",
+            apikey: nil
+        )
+        let chain = makeChain(identifier: "first-delivery", disabled: false, node: node)
+        let factory = RecordingConnectionFactory()
+        let catalogDelivered = expectation(description: "catalog committed")
+        let readersCompleted = expectation(description: "concurrent lookups completed")
+        let eventCenter = ChainRegistryCompletionEventCenter { catalogDelivered.fulfill() }
+        let registry = ChainRegistry(
+            snapshotHotBootBuilder: NoopSnapshotHotBootBuilder(),
+            runtimeProviderPool: makeRuntimeProviderPool(),
+            connectionPools: [ConnectionPool(connectionFactory: factory)],
+            chainSyncService: NoopChainSyncService(),
+            runtimeSyncService: makeRuntimeSyncService(),
+            chainsTypesSyncService: NoopChainsTypesSyncService(),
+            chainProvider: provider,
+            specVersionSubscriptionFactory: makeSubscriptionFactory(),
+            networkIssuesCenter: NoopNetworkIssuesCenter(), eventCenter: eventCenter
+        )
+        defer { provider.removeObserver(registry) }
+        registry.subscribeToChains()
+        XCTAssertTrue(observable.waitUntilObserverAttached())
+        let readers = DispatchGroup()
+        for _ in 0 ..< 32 {
+            DispatchQueue.global(qos: .userInitiated).async(group: readers) {
+                _ = registry.getChain(for: chain.chainId)
+                _ = registry.availableChains
+            }
+        }
+        readers.notify(queue: .global(qos: .userInitiated)) { readersCompleted.fulfill() }
+        XCTAssertTrue(observable.send([.insert(newItem: chain)]))
+        wait(for: [readersCompleted], timeout: 2)
+        wait(for: [catalogDelivered], timeout: 10)
+        XCTAssertEqual(registry.getChain(for: chain.chainId)?.selectedNode, node)
+        let connection = try XCTUnwrap(registry.getConnection(for: chain.chainId))
+        XCTAssertEqual(connection.url, node.url)
+        XCTAssertEqual(registry.availableChains.map(\.chainId), [chain.chainId])
+        XCTAssertEqual(factory.requestedURLs, [[node.url]])
+    }
+}
+
 private final class ChainRegistryTestRepository:
     DataProviderRepositoryProtocol {
     typealias Model = ChainModel
@@ -555,4 +607,15 @@ private final class NoopRuntimeProvider: RuntimeProviderProtocol {
         throw SSFRuntimeCodingService.RuntimeProviderError
             .providerUnavailable
     }
+}
+
+private final class ChainRegistryCompletionEventCenter: EventCenterProtocol {
+    private let completion: () -> Void
+    init(completion: @escaping () -> Void) { self.completion = completion }
+    func notify(with event: EventProtocol) {
+        if event is ChainsSetupCompleted { completion() }
+    }
+
+    func add(observer _: EventVisitorProtocol, dispatchIn _: DispatchQueue?) {}
+    func remove(observer _: EventVisitorProtocol) {}
 }

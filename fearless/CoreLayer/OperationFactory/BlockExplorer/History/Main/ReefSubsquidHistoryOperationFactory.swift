@@ -24,14 +24,19 @@ final class ReefSubsquidHistoryOperationFactory {
         stakingsCursor: String?,
         extrinsicCursor: String?
     ) -> BaseOperation<ReefResponseData> {
-        let queryString = prepareQueryForAddress(
-            address,
-            filters: filters,
-            count: count,
-            transfersCursor: transfersCursor,
-            stakingsCursor: stakingsCursor,
-            extrinsicCursor: extrinsicCursor
-        )
+        let queryString: String
+        do {
+            queryString = try prepareQueryForAddress(
+                address,
+                filters: filters,
+                count: count,
+                transfersCursor: transfersCursor,
+                stakingsCursor: stakingsCursor,
+                extrinsicCursor: extrinsicCursor
+            )
+        } catch {
+            return BaseOperation.createWithError(error)
+        }
 
         let requestFactory = BlockNetworkRequestFactory {
             var request = URLRequest(url: url)
@@ -106,11 +111,11 @@ final class ReefSubsquidHistoryOperationFactory {
         transfersCursor: String?,
         stakingsCursor: String?,
         extrinsicCursor: String?
-    ) -> String {
+    ) throws -> String {
         var filterStrings: [String] = []
-        let transfersAfter = transfersCursor.map { "after: \"\($0)\"" } ?? ""
-        let stakingsAfter = stakingsCursor.map { "after: \"\($0)\"" } ?? ""
-        let extrinsicAfter = extrinsicCursor.map { "after: \"\($0)\"" } ?? ""
+        let transfersAfter = "after: \(try GraphQLQueryLiteral.string(transfersCursor))"
+        let stakingsAfter = "after: \(try GraphQLQueryLiteral.string(stakingsCursor))"
+        let extrinsicAfter = "after: \(try GraphQLQueryLiteral.string(extrinsicCursor))"
 
         if filters.contains(where: { $0.type == .transfer && $0.selected }) {
             filterStrings.append(
@@ -196,8 +201,8 @@ final class ReefSubsquidHistoryOperationFactory {
         transfersCursor: String?,
         stakingsCursor: String?,
         extrinsicCursor: String?
-    ) -> String {
-        let filterString = prepareFilter(
+    ) throws -> String {
+        let filterString = try prepareFilter(
             filters: filters,
             address: address,
             count: count,
@@ -299,19 +304,17 @@ final class ReefSubsquidHistoryOperationFactory {
             let response = try remoteOperation.extractNoCancellableResultData()
 
             var context: [String: String] = [:]
-            if let transfersCursor = response.transfersConnection?.pageInfo?.endCursor {
-                context["transfersCursor"] = transfersCursor
+            var hasNextPage = false
+            let pages = [
+                ("transfersCursor", response.transfersConnection?.pageInfo),
+                ("stakingsCursor", response.stakingsConnection?.pageInfo),
+                ("extrinsicCursor", response.extrinsicsConnection?.pageInfo)
+            ]
+            for (key, page) in pages {
+                guard let page, let cursor = page.endCursor, !cursor.isEmpty else { continue }
+                context[key] = cursor
+                hasNextPage = hasNextPage || page.hasNextPage.or(false)
             }
-
-            if let stakingsCursor = response.stakingsConnection?.pageInfo?.endCursor {
-                context["stakingsCursor"] = stakingsCursor
-            }
-
-            if let extrinsicCursor = response.extrinsicsConnection?.pageInfo?.endCursor {
-                context["extrinsicCursor"] = extrinsicCursor
-            }
-
-            let hasNextPage = (response.transfersConnection?.pageInfo?.hasNextPage).or(false) || (response.stakingsConnection?.pageInfo?.hasNextPage).or(false)
 
             return AssetTransactionPageData(
                 transactions: mergeResult.historyItems,

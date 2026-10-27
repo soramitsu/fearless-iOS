@@ -126,8 +126,14 @@ final class AllDoneViewLayout: UIView {
     func bind(_ viewModel: AllDoneViewModel) {
         titleLabel.text = viewModel.title
         descriptionLabel.text = viewModel.description
+        hashString = viewModel.extrinsicHash
+        hashView.valueLabel.attributedText = nil
+        hashView.isHidden = true
+        successView.isHidden = viewModel.isWalletConnectResult && viewModel.extrinsicHash == nil
+        infoBackground.isHidden = viewModel.isWalletConnectResult && viewModel.extrinsicHash == nil
+        mainCloseButton.isHidden = false
+
         if let extrinsicHash = viewModel.extrinsicHash {
-            self.hashString = viewModel.extrinsicHash
             let hashString = NSMutableAttributedString(string: extrinsicHash + "  ")
 
             let imageAttachment = NSTextAttachment()
@@ -146,11 +152,6 @@ final class AllDoneViewLayout: UIView {
             hashView.valueLabel.attributedText = hashString
             hashView.isHidden = false
             mainCloseButton.isHidden = true
-        } else if viewModel.isWalletConnectResult {
-            hashView.isHidden = true
-            successView.isHidden = true
-            infoBackground.isHidden = true
-            mainCloseButton.isHidden = false
         }
     }
 

@@ -94,10 +94,10 @@ final class StakingPoolJoinConfigViewLayout: UIView {
             preferredLanguages: locale.rLanguages
         ))
 
+        feeView.locale = locale
         feeView.actionButton.imageWithTitleView?.title = R.string.localizable.poolStakingJoinButtonTitle(
             preferredLanguages: locale.rLanguages
         )
-        feeView.locale = locale
         amountView.locale = locale
     }
 

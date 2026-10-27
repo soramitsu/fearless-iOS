@@ -2,6 +2,96 @@ import XCTest
 @testable import fearless
 
 final class IrohaToriiClientTests: XCTestCase {
+    func testModernMCPMetadataAndHeadersAreBoundToEachRequest() async throws {
+        let transport = FakeIrohaToriiTransport()
+        let client = IrohaToriiClient(transport: transport)
+        transport.enqueue(Data(#"{"jsonrpc":"2.0","id":"modern","result":{}}"#.utf8))
+        _ = try await client.mcpJSONRPC(IrohaMcpJsonRPCRequest(
+            id: "modern", method: "tools/call", params: [
+                "name": .string("iroha.health"),
+                "arguments": .object([:]),
+                "_meta": .object(["io.modelcontextprotocol/protocolVersion": .string("old")])
+            ]
+        ))
+        let request = try XCTUnwrap(transport.lastRequest)
+        let body = try JSONDecoder().decode(IrohaMcpJsonRPCRequest.self, from: XCTUnwrap(request.httpBody))
+        XCTAssertEqual(request.value(forHTTPHeaderField: "MCP-Protocol-Version"), "2026-07-28")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Mcp-Method"), body.method)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Mcp-Name"), "iroha.health")
+        XCTAssertEqual(body.params?["_meta"], .object([
+            "io.modelcontextprotocol/protocolVersion": .string("2026-07-28"),
+            "io.modelcontextprotocol/clientCapabilities": .object([:])
+        ]))
+        XCTAssertEqual(body.params?["arguments"], .object([:]))
+    }
+
+    func testMCPRejectsWrongVersionIDAndAmbiguousPayloads() async throws {
+        for invalid in [
+            #"{"jsonrpc":"1.0","id":"1","result":{}}"#,
+            #"{"jsonrpc":"2.0","id":"wrong","result":{}}"#,
+            #"{"jsonrpc":"2.0","id":1,"result":{}}"#,
+            #"{"jsonrpc":"2.0","id":"1"}"#,
+            #"{"jsonrpc":"2.0","id":"1","error":null}"#,
+            #"{"jsonrpc":"2.0","id":"1","result":{},"error":{"code":-1,"message":"failed"}}"#,
+            #"{"jsonrpc":"2.0","id":"1","result":null,"error":{"code":-1,"message":"failed"}}"#
+        ] {
+            let transport = FakeIrohaToriiTransport()
+            transport.enqueue(Data(invalid.utf8))
+            do {
+                _ = try await IrohaToriiClient(transport: transport).mcpJSONRPC(
+                    IrohaMcpJsonRPCRequest(id: "1", method: "tools/list")
+                )
+                XCTFail("Accepted invalid MCP envelope: \(invalid)")
+            } catch {
+                XCTAssertEqual(error as? IrohaMCPTransportError, .invalidResponse)
+            }
+        }
+    }
+
+    func testMCPAllowsNullResultsAndStructuredErrors() async throws {
+        let transport = FakeIrohaToriiTransport()
+        let client = IrohaToriiClient(transport: transport)
+        let request = IrohaMcpJsonRPCRequest(id: "1", method: "tools/list")
+        transport.enqueue(Data(#"{"jsonrpc":"2.0","id":"1","result":null}"#.utf8))
+        let result = try await client.mcpJSONRPC(request)
+        XCTAssertNil(result.error)
+
+        transport.enqueue(Data(#"{"jsonrpc":"2.0","id":"1","error":{"code":-32601,"message":"unknown method"}}"#.utf8))
+        let failure = try await client.mcpJSONRPC(request)
+        XCTAssertEqual(failure.error?.code, -32601)
+        XCTAssertEqual(failure.error?.message, "unknown method")
+    }
+
+    func testRedirectDelegateRefusesAnotherEndpoint() throws {
+        let url = try XCTUnwrap(URL(string: "https://taira.sora.org/v1/mcp"))
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 307, httpVersion: nil, headerFields: nil))
+        var called = false
+        IrohaNoRedirectURLSessionDelegate().urlSession(
+            session, task: session.dataTask(with: url), willPerformHTTPRedirection: response,
+            newRequest: URLRequest(url: URL(string: "https://other.example")!)
+        ) { redirected in
+            called = true
+            XCTAssertNil(redirected)
+        }
+        XCTAssertTrue(called)
+    }
+
+    func testNoRedirectTransportReturnsSuccessAndRejectsRedirectStatus() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [IrohaTransportURLProtocol.self]
+        let transport = IrohaNoRedirectHTTPTransport(configuration: configuration)
+        let success = try await transport.perform(URLRequest(url: URL(string: "https://taira.sora.org/success")!))
+        XCTAssertEqual(success, Data("Healthy".utf8))
+        do {
+            _ = try await transport.perform(URLRequest(url: URL(string: "https://taira.sora.org/redirect")!))
+            XCTFail("A redirect status must not be accepted as success")
+        } catch {
+            XCTAssertEqual(error as? UniversalWalletHTTPTransportError, .httpStatusCode(307, Data("Healthy".utf8)))
+        }
+    }
+
     func testDelegatesReadEndpointsThroughValidatedToriiRoutes() async throws {
         let transport = FakeIrohaToriiTransport()
         let client = IrohaToriiClient(transport: transport)
@@ -108,11 +198,14 @@ final class IrohaToriiClientTests: XCTestCase {
         let transport = FakeIrohaToriiTransport()
         let client = IrohaToriiClient(transport: transport)
 
-        transport.enqueue(Data("{}".utf8))
+        transport.enqueue(Data(#"{"jsonrpc":"2.0","id":"capabilities","result":{}}"#.utf8))
         _ = try await client.mcpCapabilities(network: UniversalWalletRegistry.nexus)
         XCTAssertEqual(transport.lastRequest?.url?.absoluteString, "https://minamoto.sora.org/v1/mcp")
 
-        transport.enqueue(Data("{}".utf8))
+        XCTAssertEqual(transport.lastRequest?.httpMethod, "POST")
+        XCTAssertEqual(transport.lastRequest?.value(forHTTPHeaderField: "Mcp-Method"), "tools/list")
+        XCTAssertNil(transport.lastRequest?.value(forHTTPHeaderField: "Mcp-Name"))
+        transport.enqueue(Data(#"{"jsonrpc":"2.0","id":"capabilities","result":{}}"#.utf8))
         _ = try await client.mcpCapabilities(
             network: UniversalWalletRegistry.nexus,
             baseURL: "https://nexus.example"
@@ -156,6 +249,23 @@ final class IrohaToriiClientTests: XCTestCase {
             lastRequest = request
             return queuedResponses.isEmpty ? Data("{}".utf8) : queuedResponses.removeFirst()
         }
+    }
+
+    private final class IrohaTransportURLProtocol: URLProtocol {
+        override class func canInit(with _: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+        override func startLoading() {
+            guard let url = request.url,
+                  let response = HTTPURLResponse(
+                      url: url, statusCode: url.path == "/redirect" ? 307 : 200,
+                      httpVersion: nil, headerFields: ["Content-Type": "text/plain"]
+                  ) else { return }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data("Healthy".utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+
+        override func stopLoading() {}
     }
 
     private static let account = "testuﾛ1Pcﾅ2ﾗtﾉaﾘLﾕｽ2MヱﾐﾎｳﾓヱｷﾆｲMﾒSﾏｱヱｷJヱFmJﾇMs6YN687Y"

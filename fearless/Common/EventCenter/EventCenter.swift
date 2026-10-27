@@ -3,9 +3,34 @@ import Foundation
 final class EventCenter {
     static let shared = EventCenter()
 
-    private struct ObserverWrapper {
+    private final class ObserverWrapper {
         weak var observer: EventVisitorProtocol?
         let dispatchQueue: DispatchQueue?
+
+        private let lock = NSLock()
+        private var isActive = true
+
+        init(observer: EventVisitorProtocol, dispatchQueue: DispatchQueue?) {
+            self.observer = observer
+            self.dispatchQueue = dispatchQueue
+        }
+
+        func deactivate() {
+            lock.lock()
+            isActive = false
+            lock.unlock()
+        }
+
+        func deliver(_ event: EventProtocol) {
+            lock.lock()
+            let currentObserver = isActive ? observer : nil
+            lock.unlock()
+
+            // An observer may remove itself or notify again from its callback.
+            if let currentObserver = currentObserver {
+                event.accept(visitor: currentObserver)
+            }
+        }
     }
 
     private let syncQueue: DispatchQueue
@@ -23,27 +48,25 @@ extension EventCenter: EventCenterProtocol {
             self.wrappers = self.wrappers.filter { $0.observer != nil }
 
             for wrapper in self.wrappers {
-                guard let observer = wrapper.observer else {
-                    continue
-                }
-
                 if let queue = wrapper.dispatchQueue {
                     queue.async {
-                        event.accept(visitor: observer)
+                        wrapper.deliver(event)
                     }
                 } else {
-                    event.accept(visitor: observer)
+                    wrapper.deliver(event)
                 }
             }
         }
     }
 
     func add(observer: EventVisitorProtocol, dispatchIn queue: DispatchQueue?) {
+        let wrapper = ObserverWrapper(observer: observer, dispatchQueue: queue)
         syncQueue.async {
             self.wrappers = self.wrappers.filter { $0.observer != nil }
 
+            guard let observer = wrapper.observer else { return }
             if !self.wrappers.contains(where: { $0.observer === observer }) {
-                self.wrappers.append(ObserverWrapper(observer: observer, dispatchQueue: queue))
+                self.wrappers.append(wrapper)
             }
         }
     }
@@ -56,10 +79,16 @@ extension EventCenter: EventCenterProtocol {
         syncQueue.async {
             self.wrappers = self.wrappers.filter { wrapper in
                 guard let currentObserver = wrapper.observer else {
+                    wrapper.deactivate()
                     return false
                 }
 
-                return ObjectIdentifier(currentObserver) != observerIdentifier
+                if ObjectIdentifier(currentObserver) == observerIdentifier {
+                    wrapper.deactivate()
+                    return false
+                }
+
+                return true
             }
         }
     }

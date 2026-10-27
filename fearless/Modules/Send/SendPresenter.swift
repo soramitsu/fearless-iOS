@@ -29,10 +29,17 @@ final class SendPresenter {
 
     private weak var moduleOutput: SendModuleOutput?
 
-    private var recipientAddress: String?
+    private var validationId = UUID()
+    private var recipientAddress: String? {
+        didSet { if oldValue != recipientAddress { validationId = UUID() } }
+    }
+
     private var selectedChain: ChainModel?
     private var selectedChainAsset: ChainAsset? {
         didSet {
+            if oldValue?.identifier != selectedChainAsset?.identifier {
+                resetAssetState()
+            }
             DispatchQueue.main.async {
                 self.checkSendAllVisibility()
                 self.view?.setInputAccessoryView(visible: self.selectedChainAsset?.isBokolo == false)
@@ -41,18 +48,42 @@ final class SendPresenter {
     }
 
     private var assetAccountInfo: NoneStateOptional<AssetAccountInfo?> = .none
-    private var frozenBalance: Decimal?
+    private var frozenBalance: Decimal? {
+        didSet { if oldValue != frozenBalance { validationId = UUID() } }
+    }
+
     private var selectedAsset: AssetModel?
-    private var balance: Decimal?
-    private var utilityBalance: Decimal?
-    private var tip: Decimal?
+    private var balance: Decimal? {
+        didSet { if oldValue != balance { validationId = UUID() } }
+    }
+
+    private var utilityBalance: Decimal? {
+        didSet { if oldValue != utilityBalance { validationId = UUID() } }
+    }
+
+    private var tip: Decimal? {
+        didSet { if oldValue != tip { validationId = UUID() } }
+    }
+
     private var tipValue: BigUInt?
-    private var fee: Decimal?
-    private var minimumBalance: BigUInt?
-    private var inputResult: AmountInputResult?
+    private var fee: Decimal? {
+        didSet { if oldValue != fee { validationId = UUID() } }
+    }
+
+    private var minimumBalance: BigUInt? {
+        didSet { if oldValue != minimumBalance { validationId = UUID() } }
+    }
+
+    private var inputResult: AmountInputResult? {
+        didSet { validationId = UUID() }
+    }
+
     private var scamInfo: ScamInfo?
     private var state: State = .normal
-    private var eqUilibriumTotalBalance: Decimal?
+    private var eqUilibriumTotalBalance: Decimal? {
+        didSet { if oldValue != eqUilibriumTotalBalance { validationId = UUID() } }
+    }
+
     private var sendAllEnabled: Bool = false
     private var balanceMinusFeeAndTip: Decimal {
         let feePaymentChainAsset = interactor.getFeePaymentChainAsset(for: selectedChainAsset)
@@ -107,6 +138,29 @@ final class SendPresenter {
 
     // MARK: - Private methods
 
+    private func resetAssetState() {
+        validationId = UUID()
+        assetAccountInfo = .none
+        balance = nil
+        utilityBalance = nil
+        frozenBalance = nil
+        minimumBalance = nil
+        eqUilibriumTotalBalance = nil
+        inputResult = nil
+        fee = nil
+        feeViewModel = nil
+        tip = nil
+        tipValue = nil
+        bokoloSwapValues = nil
+        sendAllEnabled = false
+        DispatchQueue.main.async { [weak self] in
+            self?.view?.didReceive(assetBalanceViewModel: nil)
+            self?.view?.didReceive(feeViewModel: nil)
+            self?.view?.didReceive(tipViewModel: nil)
+            self?.view?.switchEnableSendAllState(enabled: false)
+        }
+    }
+
     private func checkSendAllVisibility() {
         let visible = minimumBalance.map { $0 > BigUInt.zero && freeBalance > 0 && selectedChainAsset?.isUtility == true }
         view?.switchEnableSendAllVisibility(isVisible: visible == true)
@@ -120,7 +174,7 @@ final class SendPresenter {
             return nil
         }
 
-        if let factory = balanceViewModelFactoryByAsset[chainAsset.asset.id] {
+        if let factory = balanceViewModelFactoryByAsset[chainAsset.identifier] {
             return factory
         }
 
@@ -131,7 +185,7 @@ final class SendPresenter {
             selectedMetaAccount: wallet
         )
 
-        balanceViewModelFactoryByAsset[chainAsset.asset.id] = balanceViewModelFactory
+        balanceViewModelFactoryByAsset[chainAsset.identifier] = balanceViewModelFactory
         return balanceViewModelFactory
     }
 
@@ -261,8 +315,9 @@ final class SendPresenter {
                 self?.view?.didStartFeeCalculation()
             }
 
-            let tip = self.tip?.toSubstrateAmount(precision: Int16(chainAsset.asset.precision))
-            interactor.estimateFee(for: amount, tip: tip, for: address, chainAsset: chainAsset)
+            fee = nil
+            provideFeeViewModel()
+            interactor.estimateFee(for: amount, tip: tipValue, for: address, chainAsset: chainAsset)
         }
     }
 
@@ -274,10 +329,13 @@ final class SendPresenter {
             }
         }
 
-        guard newAddress.isNotEmpty else {
-            return
-        }
         recipientAddress = newAddress
+        scamInfo = nil
+        fee = nil
+        provideFeeViewModel()
+        DispatchQueue.main.async { [weak self] in
+            self?.view?.didReceive(scamInfo: nil)
+        }
         guard let chainAsset = selectedChainAsset else { return }
         let viewModel = viewModelFactory.buildRecipientViewModel(
             address: newAddress,
@@ -289,6 +347,7 @@ final class SendPresenter {
             self.view?.didReceive(viewModel: viewModel)
         }
 
+        guard newAddress.isNotEmpty else { return }
         interactor.updateSubscriptions(for: chainAsset)
         interactor.fetchScamInfo(for: newAddress, chain: chainAsset.chain)
     }
@@ -466,6 +525,8 @@ final class SendPresenter {
         chainAsset: ChainAsset,
         validationCase: ValidationCase
     ) {
+        let validationId = UUID()
+        self.validationId = validationId
         let sendAmountDecimal = inputResult?.absoluteValue(from: balanceMinusFeeAndTip)
         let spendingValue = (sendAmountDecimal ?? 0) + (fee ?? 0) + (tip ?? 0)
 
@@ -493,7 +554,7 @@ final class SendPresenter {
 
         var validators: [DataValidating?]
         switch validationCase {
-        case let .validateAmount(handler):
+        case .validateAmount:
             validators = [minimumBalance != nil ? dataValidatingFactory.exsitentialDepositIsNotViolated(
                 spending: spending,
                 balance: eqUilibriumTotalBalance ?? utilityBalance.or(.zero),
@@ -502,23 +563,21 @@ final class SendPresenter {
                 locale: selectedLocale,
                 sendAllEnabled: sendAllEnabled,
                 proceedAction: { [weak self] in
-                    guard let self else {
-                        return
-                    }
-
+                    guard let self, self.validationId == validationId else { return }
                     self.sendAllEnabled = true
                     self.view?.switchEnableSendAllState(enabled: self.sendAllEnabled)
-                    handler()
                 },
                 setMaxAction: { [weak self] in
-                    self?.sendAllEnabled = true
-                    self?.view?.switchEnableSendAllState(enabled: true)
-                    self?.selectAmountPercentage(1, validate: false)
+                    guard let self, self.validationId == validationId else { return }
+                    self.sendAllEnabled = true
+                    self.view?.switchEnableSendAllState(enabled: true)
+                    self.selectAmountPercentage(1, validate: false)
                 },
                 cancelAction: { [weak self] in
-                    self?.sendAllEnabled = false
-                    self?.view?.switchEnableSendAllState(enabled: false)
-                    self?.selectAmountPercentage(0, validate: false)
+                    guard let self, self.validationId == validationId else { return }
+                    self.sendAllEnabled = false
+                    self.view?.switchEnableSendAllState(enabled: false)
+                    self.selectAmountPercentage(0, validate: false)
                 }
             ) : nil]
         case .validateAll:
@@ -540,30 +599,34 @@ final class SendPresenter {
                     locale: selectedLocale,
                     sendAllEnabled: sendAllEnabled,
                     proceedAction: { [weak self] in
-                        self?.sendAllEnabled = true
-                        self?.view?.switchEnableSendAllState(enabled: true)
+                        guard let self, self.validationId == validationId else { return }
+                        self.sendAllEnabled = true
+                        self.view?.switchEnableSendAllState(enabled: true)
                     },
                     setMaxAction: { [weak self] in
-                        self?.sendAllEnabled = true
-                        self?.view?.switchEnableSendAllState(enabled: true)
-                        self?.selectAmountPercentage(1)
+                        guard let self, self.validationId == validationId else { return }
+                        self.sendAllEnabled = true
+                        self.view?.switchEnableSendAllState(enabled: true)
+                        self.selectAmountPercentage(1)
                     },
                     cancelAction: { [weak self] in
-                        self?.sendAllEnabled = false
-                        self?.view?.switchEnableSendAllState(enabled: false)
-                        self?.selectAmountPercentage(0)
+                        guard let self, self.validationId == validationId else { return }
+                        self.sendAllEnabled = false
+                        self.view?.switchEnableSendAllState(enabled: false)
+                        self.selectAmountPercentage(0)
                     }
                 )
             ]
         }
         DataValidationRunner(validators: validators.compactMap { $0 }).runValidation { [weak self] in
+            guard let self, self.validationId == validationId else { return }
             switch validationCase {
             case let .validateAmount(handler):
                 handler()
             case .validateAll:
                 guard
-                    let strongSelf = self,
-                    let amount = sendAmountDecimal?.toSubstrateAmount(precision: Int16(chainAsset.asset.precision))
+                    let amount = sendAmountDecimal?.toSubstrateAmount(precision: Int16(chainAsset.asset.precision)),
+                    amount > 0
                 else { return }
                 // SSF ChainOptions no longer includes .checkAppId; appId is not used
                 let appId: BigUInt? = nil
@@ -572,16 +635,16 @@ final class SendPresenter {
                     chainAsset: chainAsset,
                     amount: amount,
                     receiver: address,
-                    tip: strongSelf.tipValue,
+                    tip: self.tipValue,
                     appId: appId
                 )
-                strongSelf.router.presentConfirm(
-                    from: strongSelf.view,
-                    wallet: strongSelf.wallet,
+                self.router.presentConfirm(
+                    from: self.view,
+                    wallet: self.wallet,
                     chainAsset: chainAsset,
                     call: .transfer(transfer),
-                    scamInfo: strongSelf.scamInfo,
-                    feeViewModel: strongSelf.feeViewModel
+                    scamInfo: self.scamInfo,
+                    feeViewModel: self.feeViewModel
                 )
             }
         }
@@ -924,12 +987,15 @@ extension SendPresenter: SendViewOutput {
     }
 
     func didTapContinueButton() {
+        let validationId = UUID()
+        self.validationId = validationId
         guard let chainAsset = selectedChainAsset else { return }
         if chainAsset.isBokolo {
             validateXorlessTransfer()
         } else {
             validateAddress(with: chainAsset) { [weak self] address in
-                self?.validateInputData(
+                guard let self, self.validationId == validationId else { return }
+                self.validateInputData(
                     with: address,
                     chainAsset: chainAsset,
                     validationCase: .validateAll
@@ -1003,6 +1069,7 @@ extension SendPresenter: SendInteractorOutput {
     }
 
     func didReceive(scamInfo: ScamInfo?) {
+        guard scamInfo == nil || scamInfo?.address == recipientAddress else { return }
         self.scamInfo = scamInfo
 
         DispatchQueue.main.async { [weak self] in
@@ -1025,7 +1092,7 @@ extension SendPresenter: SendInteractorOutput {
                     utilityBalance = balance
                 }
                 checkSendAllVisibility()
-            } else if let utilityAsset = interactor.getFeePaymentChainAsset(for: chainAsset),
+            } else if let utilityAsset = interactor.getFeePaymentChainAsset(for: selectedChainAsset),
                       utilityAsset == chainAsset {
                 utilityBalance = accountInfo.map {
                     Decimal.fromSubstrateAmount(
@@ -1052,6 +1119,7 @@ extension SendPresenter: SendInteractorOutput {
             checkSendAllVisibility()
             logger?.info("Did receive minimum balance \(minimumBalance)")
         case let .failure(error):
+            minimumBalance = nil
             checkSendAllVisibility()
             logger?.error("Did receive minimum balance error: \(error)")
         }
@@ -1077,6 +1145,8 @@ extension SendPresenter: SendInteractorOutput {
                 break
             }
         case let .failure(error):
+            fee = nil
+            provideFeeViewModel()
             logger?.error("Did receive fee error: \(error)")
         }
     }
@@ -1085,13 +1155,18 @@ extension SendPresenter: SendInteractorOutput {
         view?.didStopTipCalculation()
         switch result {
         case let .success(tip):
-            guard let chainAsset = selectedChainAsset, let address = recipientAddress else { return }
-            self.tip = Decimal.fromSubstrateAmount(tip, precision: Int16(chainAsset.asset.precision))
+            guard let chainAsset = selectedChainAsset,
+                  let utilityAsset = interactor.getFeePaymentChainAsset(for: chainAsset),
+                  let address = recipientAddress else { return }
+            self.tip = Decimal.fromSubstrateAmount(tip, precision: Int16(utilityAsset.asset.precision))
             tipValue = tip
 
             provideTipViewModel()
             refreshFee(for: chainAsset, address: address)
         case let .failure(error):
+            tip = nil
+            tipValue = nil
+            provideTipViewModel()
             logger?.error("Did receive tip error: \(error)")
             // Even though no tip received, let's refresh fee, because we didn't load it at start
             guard let chainAsset = selectedChainAsset, let address = recipientAddress else { return }

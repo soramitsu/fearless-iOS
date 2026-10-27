@@ -126,13 +126,16 @@ final class SelectableAmountInputView: UIView {
     // MARK: - Public methods
 
     func bind(viewModel: AssetBalanceViewModelProtocol?) {
+        clearInputView()
         guard let viewModel = viewModel else {
+            balanceLabel.text = nil
+            priceLabel.text = nil
+            iconSelect.isHidden = false
             iconView.image = R.image.addressPlaceholder()
             symbolLabel.text = R.string.localizable
                 .commonSelectAsset(preferredLanguages: locale.rLanguages)
             return
         }
-        clearInputView()
 
         priceLabel.text = viewModel.price
 

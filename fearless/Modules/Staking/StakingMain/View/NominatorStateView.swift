@@ -92,10 +92,10 @@ class NominatorStateView: StakingStateView, LocalizableViewProtocol {
         case let .inactive(index):
             presentInactiveStatus(for: index)
         case let .waiting(eraCountdown, nominationEra):
-            let remainingTime: TimeInterval? = eraCountdown.map { countdown in
-                countdown.timeIntervalTillStart(targetEra: nominationEra + 1)
-            }
-            presentWaitingStatus(remainingTime: remainingTime)
+            presentWaitingStatus(remainingTime: remainingTime(
+                eraCountdown: eraCountdown,
+                nominationEra: nominationEra
+            ))
         case .validatorsNotSelected:
             presentValidatorsAreNotSelectedStatus()
         }
@@ -105,6 +105,11 @@ class NominatorStateView: StakingStateView, LocalizableViewProtocol {
         }
 
         setupSkeleton(options: skeletonOptions)
+    }
+
+    private func remainingTime(eraCountdown: EraCountdown?, nominationEra: EraIndex) -> TimeInterval? {
+        guard nominationEra < EraIndex.max else { return nil }
+        return eraCountdown?.timeIntervalTillStart(targetEra: nominationEra + 1)
     }
 
     private func toggleStatus(_ shouldShow: Bool) {
@@ -149,6 +154,7 @@ class NominatorStateView: StakingStateView, LocalizableViewProtocol {
     }
 
     private func presentValidatorsAreNotSelectedStatus() {
+        statusView.valueView.detailsLabel.text = ""
         statusView.titleView.indicatorColor = R.color.colorOrange() ?? .orange
         statusView.titleView.titleLabel.textColor = R.color.colorOrange()
 

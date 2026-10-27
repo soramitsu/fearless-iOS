@@ -1,6 +1,7 @@
 source "https://rubygems.org"
 
-# Isolated from the repository-root CocoaPods bundle, which deliberately still
-# supports macOS system Ruby 2.6. Fastlane 2.238.0 requires Ruby 3 or newer.
+# Keep release tooling separate from the repository-root CocoaPods bundle.
 ruby ">= 3.2"
-gem "fastlane", "2.238.0"
+gem "fastlane", "2.241.1"
+# CVE-2026-85396: reject archive entries escaping into sibling directories.
+gem "rubyzip", "3.4.0"

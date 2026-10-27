@@ -113,6 +113,9 @@ final class YourValidatorListViewController: UIViewController, ViewHolder {
     }
 
     @objc func actionChange() {
+        guard case let .validatorList(viewModel) = viewState, viewModel.userCanSelectValidators else {
+            return
+        }
         presenter.changeValidators()
     }
 }
@@ -332,11 +335,15 @@ extension YourValidatorListViewController: UITableViewDelegate {
     }
 
     private func updateChangeButtonState() {
-        if case .validatorList = viewState {
-            navigationItem.rightBarButtonItem?.isEnabled = true
+        let canChange: Bool
+        if case let .validatorList(viewModel) = viewState {
+            canChange = viewModel.userCanSelectValidators
         } else {
-            navigationItem.rightBarButtonItem?.isEnabled = false
+            canChange = false
         }
+        rootView.changeValidatorsButton.isHidden = !canChange
+        rootView.changeValidatorsButton.isEnabled = canChange
+        navigationItem.rightBarButtonItem?.isEnabled = canChange
     }
 }
 
@@ -395,8 +402,9 @@ extension YourValidatorListViewController: YourValidatorListViewProtocol {
         updateChangeButtonState()
 
         if case let .validatorList(viewModel) = state {
-            rootView.emptyView.isHidden = viewModel.sections.map { $0.validators }.reduce([], +).count > 0
-            rootView.changeValidatorsButton.isHidden = !viewModel.userCanSelectValidators
+            rootView.emptyView.isHidden = viewModel.sections.contains { !$0.validators.isEmpty }
+        } else {
+            rootView.emptyView.isHidden = true
         }
     }
 }

@@ -17,7 +17,7 @@ enum AboutRow: CaseIterable {
     case telegramMain
     case telegramAnnouncements
     case telegramSupport
-    case email
+    case helpSupport
     case terms
     case privacy
 }
@@ -33,7 +33,7 @@ final class AboutViewModelFactory: AboutViewModelFactoryProtocol {
     func createAboutItemViewModels(locale: Locale) -> [AboutViewModel] {
         let rLanguages = locale.rLanguages
 
-        let aboutViewModels = AboutRow.allCases.map { aboutRow -> AboutViewModel in
+        return AboutRow.allCases.map { aboutRow -> AboutViewModel in
             switch aboutRow {
             case .web:
                 return createAboutItem(
@@ -116,13 +116,13 @@ final class AboutViewModelFactory: AboutViewModelFactoryProtocol {
                     icon: R.image.iconAboutSupport(),
                     url: about.telegram.fearlessHappiness
                 )
-            case .email:
+            case .helpSupport:
                 return createAboutItem(
                     title: R.string.localizable
-                        .aboutContactEmail(preferredLanguages: rLanguages),
-                    subtitle: about.writeUs.email,
-                    icon: R.image.iconAboutEmail(),
-                    url: nil
+                        .aboutHelpSupport(preferredLanguages: rLanguages),
+                    subtitle: createSubtitle(from: about.supportUrl),
+                    icon: R.image.iconAboutWebsite(),
+                    url: about.supportUrl
                 )
             case .terms:
                 return createAboutItem(
@@ -142,8 +142,6 @@ final class AboutViewModelFactory: AboutViewModelFactoryProtocol {
                 )
             }
         }
-
-        return aboutViewModels
     }
 
     private func createAboutItem(

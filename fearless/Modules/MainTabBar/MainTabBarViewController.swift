@@ -42,8 +42,15 @@ final class MainTabBarViewController: UITabBarController {
         tabBar.sendSubviewToBack(tabBarBackgroundView)
         tabBar.bringSubviewToFront(middleButton)
         view.bringSubviewToFront(middleButtonTouchTarget)
-        middleButtonTouchTarget.isHidden = tabBar.isHidden
+        let tabBarIsAttached = tabBar.isDescendant(of: view)
+        middleButtonTouchTarget.isHidden = tabBar.isHidden || !tabBarIsAttached
         middleButtonTouchTarget.alpha = tabBar.alpha
+        if tabBarIsAttached {
+            middleButtonTouchTarget.frame = tabBar.convert(
+                CGRect(x: tabBar.bounds.midX - 28, y: -28, width: 56, height: 56),
+                to: view
+            )
+        }
         viewControllers?.forEach { reserveRaisedButtonSpace(in: $0) }
         updateAccessibleTabs()
     }
@@ -111,12 +118,10 @@ final class MainTabBarViewController: UITabBarController {
         // touch region in the parent view while retaining its single AX button.
         middleButtonTouchTarget.isAccessibilityElement = false
         middleButtonTouchTarget.accessibilityElementsHidden = true
+        middleButtonTouchTarget.isHidden = true
         view.addSubview(middleButtonTouchTarget)
-        middleButtonTouchTarget.snp.makeConstraints { make in
-            make.size.equalTo(56)
-            make.centerX.equalTo(tabBar)
-            make.centerY.equalTo(tabBar.snp.top)
-        }
+        // UIKit can attach/reparent its tab bar after viewDidLoad. Position this
+        // overlay during layout instead of constraining unrelated hierarchies.
         middleButtonTouchTarget.addAction { [weak self] in
             self?.middleButton.sendActions(for: .touchUpInside)
         }

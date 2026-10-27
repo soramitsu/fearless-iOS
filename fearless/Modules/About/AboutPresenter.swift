@@ -5,16 +5,13 @@ final class AboutPresenter {
     private weak var view: AboutViewProtocol?
     private let wireframe: AboutWireframeProtocol
     private let aboutViewModelFactory: AboutViewModelFactoryProtocol
-    private let about: AboutData
 
     init(
-        about: AboutData,
         wireframe: AboutWireframeProtocol,
         aboutViewModelFactory: AboutViewModelFactoryProtocol,
         localizationManager: LocalizationManagerProtocol
     ) {
         self.wireframe = wireframe
-        self.about = about
         self.aboutViewModelFactory = aboutViewModelFactory
         self.localizationManager = localizationManager
     }
@@ -39,27 +36,6 @@ extension AboutPresenter: AboutPresenterProtocol {
 
     func activate(url: URL) {
         show(url: url)
-    }
-
-    func activateWriteUs() {
-        if let view = view {
-            let message = SocialMessage(
-                body: nil,
-                subject: about.writeUs.subject,
-                recepients: [about.writeUs.email]
-            )
-            if !wireframe.writeEmail(with: message, from: view, completionHandler: nil) {
-                wireframe.present(
-                    message: R.string.localizable
-                        .noEmailBoundErrorMessage(preferredLanguages: selectedLocale.rLanguages),
-                    title: R.string.localizable
-                        .commonErrorGeneralTitle(preferredLanguages: selectedLocale.rLanguages),
-                    closeAction: R.string.localizable
-                        .commonClose(preferredLanguages: selectedLocale.rLanguages),
-                    from: view
-                )
-            }
-        }
     }
 }
 

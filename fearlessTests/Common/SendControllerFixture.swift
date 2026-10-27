@@ -1,0 +1,101 @@
+import SoraFoundation
+import UIKit
+import XCTest
+@testable import fearless
+
+struct SendControllerFixture {
+    let output = SendControllerOutputSpy()
+    let locale: LocalizationManagerProtocol
+    let view: SendViewController
+
+    init() throws {
+        locale = try XCTUnwrap(LocalizationManager(localization: "en"))
+        view = SendViewController(
+            initialData: .chainAsset(SendPresenterFixture.chainAsset(
+                chainId: "relay",
+                symbol: "AAA",
+                precision: 2
+            )),
+            output: output,
+            localizationManager: locale
+        )
+        view.loadViewIfNeeded()
+    }
+
+    func input(_ amount: Decimal?) -> AmountInputViewModel {
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en")
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 2
+        return AmountInputViewModel(symbol: "AAA", amount: amount, formatter: formatter)
+    }
+
+    func bindValidTransfer() {
+        view.didReceive(amountInputViewModel: input(2))
+        view.didReceive(viewModel: RecipientViewModel(
+            address: "recipient",
+            icon: nil,
+            isValid: true,
+            canEditing: true
+        ))
+        view.didStopFeeCalculation()
+    }
+}
+
+final class SendControllerOutputSpy: SendViewOutput {
+    var actions: [String] = []
+    var addresses: [String] = []
+    var amounts: [Decimal] = []
+    var percentages: [(Float, Bool)] = []
+    var sendAllStates: [Bool] = []
+    func didLoad(view _: SendViewInput) {
+        actions.append("load")
+    }
+
+    func didTapBackButton() {
+        actions.append("back")
+    }
+
+    func didTapContinueButton() {
+        actions.append("continue")
+    }
+
+    func didTapScanButton() {
+        actions.append("scan")
+    }
+
+    func didTapHistoryButton() {
+        actions.append("history")
+    }
+
+    func didTapPasteButton() {
+        actions.append("paste")
+    }
+
+    func didTapSelectAsset() {
+        actions.append("asset")
+    }
+
+    func didTapSelectNetwork() {
+        actions.append("network")
+    }
+
+    func searchTextDidChanged(_ text: String) {
+        addresses.append(text)
+    }
+
+    func selectAmountPercentage(_ percentage: Float, validate: Bool) {
+        percentages.append((
+            percentage,
+            validate
+        ))
+    }
+
+    func updateAmount(_ newValue: Decimal) {
+        amounts.append(newValue)
+    }
+
+    func didSwitchSendAll(_ enabled: Bool) {
+        sendAllStates.append(enabled)
+    }
+}

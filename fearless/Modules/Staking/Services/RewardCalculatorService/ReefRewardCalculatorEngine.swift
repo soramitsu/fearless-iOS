@@ -50,15 +50,16 @@ extension ReefRewardCalculatorEngine: RewardCalculatorEngineProtocol {
             precision: Int16(chainAsset.asset.precision)
         ).or(.zero)
 
+        guard amount > 0, validatorTotalBonded > 0 else { return .zero }
         let ratio = amount / validatorTotalBonded
         let last14ErasRewardPoints = rewardPointsByEra
             .sorted(by: { $0.key < $1.key })
-            .suffix(15)
-            .prefix(14)
+            .dropLast()
+            .suffix(14)
         let last14ErasValidatorRewards = validatorRewardsByEra
             .sorted(by: { $0.key < $1.key })
-            .suffix(15)
-            .prefix(14)
+            .dropLast()
+            .suffix(14)
         let avgIndividualRewardPoint = last14ErasRewardPoints
             .compactMap { $0.value.individual }
             .reduce([], +)
@@ -72,6 +73,7 @@ extension ReefRewardCalculatorEngine: RewardCalculatorEngineProtocol {
         else {
             throw ReefRewardCalculatorEngineError.noData
         }
+        guard eraRewardPointsTotal > 0 else { return .zero }
         let participation = Decimal(avgIndividualRewardPoint) / Decimal(eraRewardPointsTotal)
         let totalRewardsDecimal = Decimal.fromSubstrateAmount(totalRewards, precision: Int16(chainAsset.asset.precision)).or(.zero)
         let poolAllocation = totalRewardsDecimal * participation
@@ -106,6 +108,7 @@ extension ReefRewardCalculatorEngine: RewardCalculatorEngineProtocol {
     ) -> Decimal {
         do {
             let electedValidators = validators.filter { $0.exposure.total > 0 }
+            guard !electedValidators.isEmpty else { return .zero }
             let validatorsEarnings = try electedValidators.compactMap {
                 try calculateEarnings(
                     amount: amount,

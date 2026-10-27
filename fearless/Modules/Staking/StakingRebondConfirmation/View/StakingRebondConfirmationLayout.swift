@@ -21,6 +21,8 @@ final class StakingRebondConfirmationLayout: UIView {
 
     let networkFeeFooterView: NetworkFeeFooterView = UIFactory().createNetworkFeeFooterView()
 
+    private var confirmationViewModel: StakingRebondConfirmationViewModel?
+
     var locale = Locale.current {
         didSet {
             if locale != oldValue {
@@ -45,6 +47,7 @@ final class StakingRebondConfirmationLayout: UIView {
     }
 
     func bind(confirmationViewModel: StakingRebondConfirmationViewModel) {
+        self.confirmationViewModel = confirmationViewModel
         if let senderName = confirmationViewModel.senderName {
             accountView.subtitleLabel?.lineBreakMode = .byTruncatingTail
             accountView.subtitle = senderName
@@ -77,6 +80,10 @@ final class StakingRebondConfirmationLayout: UIView {
     }
 
     private func applyLocalization() {
+        if let confirmationViewModel {
+            bind(confirmationViewModel: confirmationViewModel)
+        }
+
         accountView.title = R.string.localizable.commonAccount(preferredLanguages: locale.rLanguages)
 
         amountView.locale = locale

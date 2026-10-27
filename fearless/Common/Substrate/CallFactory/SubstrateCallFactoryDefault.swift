@@ -617,7 +617,7 @@ class SubstrateCallFactoryDefault: SubstrateCallFactoryProtocol {
             liquiditySourceType: type,
             filterMode: PolkaswapCallFilterModeType(
                 wrappedName: filterMode.code,
-                wrappedValue: UInt(filter)
+                wrappedValue: UInt(filterMode.rawValue)
             )
         )
 

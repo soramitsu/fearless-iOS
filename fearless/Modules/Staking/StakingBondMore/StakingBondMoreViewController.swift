@@ -156,6 +156,8 @@ extension StakingBondMoreViewController: Localizable {
     func applyLocalization() {
         if isViewLoaded {
             rootView.locale = selectedLocale
+            applyAsset()
+            applyFee()
         }
     }
 }

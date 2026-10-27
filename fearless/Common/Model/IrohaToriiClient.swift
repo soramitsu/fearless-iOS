@@ -1,5 +1,43 @@
 import Foundation
 
+final class IrohaNoRedirectURLSessionDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _: URLSession,
+        task _: URLSessionTask,
+        willPerformHTTPRedirection _: HTTPURLResponse,
+        newRequest _: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
+
+final class IrohaNoRedirectHTTPTransport: UniversalWalletHTTPTransport {
+    private let session: URLSession
+    private let transport: URLSessionUniversalWalletHTTPTransport
+
+    init(configuration: URLSessionConfiguration = .ephemeral) {
+        session = URLSession(
+            configuration: configuration,
+            delegate: IrohaNoRedirectURLSessionDelegate(),
+            delegateQueue: nil
+        )
+        transport = URLSessionUniversalWalletHTTPTransport(session: session)
+    }
+
+    deinit {
+        session.invalidateAndCancel()
+    }
+
+    func perform(_ request: URLRequest) async throws -> Data {
+        try await transport.perform(request)
+    }
+}
+
+enum IrohaMCPTransportError: Error, Equatable {
+    case invalidResponse
+}
+
 protocol IrohaToriiClientProtocol {
     func health(baseURL: String?) async throws -> Data
     func accounts(baseURL: String?, limit: Int?, offset: Int64?, countMode: IrohaToriiCountMode?) async throws -> IrohaAccountListResponse
@@ -90,7 +128,7 @@ final class IrohaToriiClient: IrohaToriiClientProtocol {
     private let encoder: JSONEncoder
 
     init(
-        transport: UniversalWalletHTTPTransport = URLSessionUniversalWalletHTTPTransport(),
+        transport: UniversalWalletHTTPTransport = IrohaNoRedirectHTTPTransport(),
         defaultNetwork: UniversalWalletRegistry.IrohaNetwork = UniversalWalletRegistry.taira,
         decoder: JSONDecoder = JSONDecoder(),
         encoder: JSONEncoder = JSONEncoder()
@@ -267,8 +305,12 @@ final class IrohaToriiClient: IrohaToriiClientProtocol {
         network: UniversalWalletRegistry.IrohaNetwork = UniversalWalletRegistry.taira,
         baseURL: String? = nil
     ) async throws -> Data {
-        try await transport.perform(
-            urlRequest(url: try IrohaToriiRoutes.mcpURL(network: network, baseURL: resolvedBaseURL(baseURL, network: network)))
+        try encoder.encode(
+            await mcpJSONRPC(
+                IrohaMcpJsonRPCRequest(id: "capabilities", method: "tools/list"),
+                network: network,
+                baseURL: baseURL
+            )
         )
     }
 
@@ -283,9 +325,28 @@ final class IrohaToriiClient: IrohaToriiClientProtocol {
         )
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+        urlRequest.setValue(IrohaMcpJsonRPCRequest.protocolVersion, forHTTPHeaderField: "MCP-Protocol-Version")
+        urlRequest.setValue(request.method, forHTTPHeaderField: "Mcp-Method")
+        let nameKey: String?
+        switch request.method {
+        case "tools/call", "prompts/get": nameKey = "name"
+        case "resources/read": nameKey = "uri"
+        default: nameKey = nil
+        }
+        if let nameKey, case let .string(name)? = request.params?[nameKey] {
+            urlRequest.setValue(IrohaMcpJsonRPCRequest.mirroredHeaderValue(name), forHTTPHeaderField: "Mcp-Name")
+        }
         urlRequest.httpBody = try encoder.encode(request)
 
-        return try decode(try await transport.perform(urlRequest))
+        let data = try await transport.perform(urlRequest)
+        let response: IrohaMcpJsonRPCResponse = try decode(data)
+        let envelope = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let hasExactlyOnePayload = (envelope?["result"] != nil) != (envelope?["error"] != nil)
+        let hasValidError = envelope?["error"] == nil || response.error != nil
+        guard response.jsonrpc == "2.0", response.id == .string(request.id), hasExactlyOnePayload, hasValidError else {
+            throw IrohaMCPTransportError.invalidResponse
+        }
+        return response
     }
 
     private func get<T: Decodable>(_ url: URL) async throws -> T {

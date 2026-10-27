@@ -99,9 +99,9 @@ final class AccountStatisticsViewLayout: UIView {
     }
 
     func bind(viewModel: AccountStatisticsViewModel?) {
-        if let rating = viewModel?.rating {
-            ratingView.rating = rating
-        }
+        stackView.isHidden = false
+        addressView.isHidden = false
+        ratingView.rating = viewModel?.rating ?? 0
 
         if let address = viewModel?.addressViewText {
             addressView.bind(title: address)

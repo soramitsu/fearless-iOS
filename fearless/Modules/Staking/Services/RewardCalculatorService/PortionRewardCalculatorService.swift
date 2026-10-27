@@ -9,7 +9,7 @@ final class PortionRewardCalculatorService {
     static let queueLabelPrefix = "jp.co.fearless.rewcalculator"
 
     private struct PendingRequest {
-        let resultClosure: (RewardCalculatorEngineProtocol) -> Void
+        let resultClosure: (Result<RewardCalculatorEngineProtocol, Error>) -> Void
         let queue: DispatchQueue?
     }
 
@@ -19,7 +19,8 @@ final class PortionRewardCalculatorService {
     )
 
     private var isActive: Bool = false
-    private var snapshot: BigUInt?
+    private var snapshot: Result<BigUInt, Error>?
+    private var requestId = UUID()
     private var pendingRequests: [PendingRequest] = []
 
     private let chainAsset: ChainAsset
@@ -61,7 +62,7 @@ final class PortionRewardCalculatorService {
 
     private func fetchInfoFactory(
         runCompletionIn queue: DispatchQueue?,
-        executing closure: @escaping (RewardCalculatorEngineProtocol) -> Void
+        executing closure: @escaping (Result<RewardCalculatorEngineProtocol, Error>) -> Void
     ) {
         let request = PendingRequest(resultClosure: closure, queue: queue)
 
@@ -73,13 +74,24 @@ final class PortionRewardCalculatorService {
     }
 
     private func deliver(
-        snapshot: BigUInt,
+        snapshot: Result<BigUInt, Error>,
         to request: PendingRequest,
         chainId: ChainModel.Id,
         assetPrecision: Int16
     ) {
+        let rewards: BigUInt
+        do {
+            rewards = try snapshot.get()
+        } catch {
+            dispatchInQueueWhenPossible(request.queue) { request.resultClosure(.failure(error)) }
+            return
+        }
+
         guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainId) else {
             logger?.error(ChainRegistryError.runtimeMetadaUnavailable.localizedDescription)
+            dispatchInQueueWhenPossible(request.queue) {
+                request.resultClosure(.failure(ChainRegistryError.runtimeMetadaUnavailable))
+            }
             return
         }
 
@@ -96,7 +108,7 @@ final class PortionRewardCalculatorService {
             return PortionRewardCalculatorEngine(
                 chainId: chainId,
                 assetPrecision: assetPrecision,
-                averageTotalRewardsPerEra: snapshot,
+                averageTotalRewardsPerEra: rewards,
                 validators: eraStakersInfo.validators,
                 eraDurationInSeconds: stakingDuration.era
             )
@@ -109,11 +121,13 @@ final class PortionRewardCalculatorService {
             dispatchInQueueWhenPossible(request.queue) {
                 switch mapOperation.result {
                 case let .success(calculator):
-                    request.resultClosure(calculator)
+                    request.resultClosure(.success(calculator))
                 case let .failure(error):
                     self?.logger?.error("Era stakers info fetch error: \(error)")
+                    request.resultClosure(.failure(error))
                 case .none:
                     self?.logger?.warning("Era stakers info fetch cancelled")
+                    request.resultClosure(.failure(BaseOperationError.parentOperationCancelled))
                 }
             }
         }
@@ -124,7 +138,7 @@ final class PortionRewardCalculatorService {
         )
     }
 
-    private func notifyPendingClosures(with eraValBurned: BigUInt) {
+    private func notifyPendingClosures(with eraValBurned: Result<BigUInt, Error>) {
         logger?.debug("Attempt fulfill pendings \(pendingRequests.count)")
 
         guard !pendingRequests.isEmpty else {
@@ -166,9 +180,19 @@ final class PortionRewardCalculatorService {
         return CompoundOperationWrapper(targetOperation: totalValidatorRewardsWrapper.targetOperation, dependencies: [runtimeOperation] + totalValidatorRewardsWrapper.dependencies)
     }
 
+    private func acceptSnapshot(_ result: Result<BigUInt, Error>, requestId: UUID) {
+        guard isActive, self.requestId == requestId else { return }
+        snapshot = result
+        notifyPendingClosures(with: result)
+        if case let .failure(error) = result {
+            logger?.error("Error on fetching total validator rewards: \(error)")
+        }
+    }
+
     private func fetchTotalValidatorRewards() {
+        let requestId = requestId
         guard let runtimeCodingService = chainRegistry.getRuntimeProvider(for: chainAsset.chain.chainId) else {
-            logger?.error(ChainRegistryError.runtimeMetadaUnavailable.localizedDescription)
+            acceptSnapshot(.failure(ChainRegistryError.runtimeMetadaUnavailable), requestId: requestId)
             return
         }
 
@@ -176,16 +200,13 @@ final class PortionRewardCalculatorService {
         let totalValidatorRewardsOperation = createTotalValidatorRewardsOperation(dependingOn: runtimeOperation)
 
         totalValidatorRewardsOperation.targetOperation.completionBlock = { [weak self] in
-            do {
-                let result = try totalValidatorRewardsOperation.targetOperation.extractNoCancellableResultData()
-
-                let values = result.compactMap { $0.value?.value }
-                let averageTotalValidatorReward = values.reduce(BigUInt.zero, +) / BigUInt(result.count)
-
-                self?.snapshot = averageTotalValidatorReward
-                self?.notifyPendingClosures(with: averageTotalValidatorReward)
-            } catch {
-                self?.logger?.error("Error on fetching total validator rewards: \(error)")
+            let result = Result<BigUInt, Error> {
+                let responses = try totalValidatorRewardsOperation.targetOperation.extractNoCancellableResultData()
+                let values = responses.compactMap { $0.value?.value }
+                return values.isEmpty ? BigUInt.zero : values.reduce(BigUInt.zero, +) / BigUInt(values.count)
+            }
+            self?.syncQueue.async {
+                self?.acceptSnapshot(result, requestId: requestId)
             }
         }
 
@@ -195,33 +216,39 @@ final class PortionRewardCalculatorService {
 
 extension PortionRewardCalculatorService: RewardCalculatorServiceProtocol {
     func setup() {
-        eraValidatorsService.setup()
-        fetchTotalValidatorRewards()
-
         syncQueue.async {
             guard !self.isActive else {
                 return
             }
 
             self.isActive = true
+            self.requestId = UUID()
+            if case .failure? = self.snapshot { self.snapshot = nil }
+            self.eraValidatorsService.setup()
+            self.fetchTotalValidatorRewards()
         }
     }
 
     func throttle() {
         syncQueue.async {
-            guard !self.isActive else {
+            guard self.isActive else {
                 return
             }
 
             self.isActive = false
+            self.requestId = UUID()
+            self.notifyPendingClosures(with: .failure(BaseOperationError.parentOperationCancelled))
         }
     }
 
     func fetchCalculatorOperation() -> BaseOperation<RewardCalculatorEngineProtocol> {
         AwaitOperation { [weak self] in
-            await withCheckedContinuation { continuation in
-                self?.fetchInfoFactory(runCompletionIn: nil) { info in
-                    continuation.resume(with: .success(info))
+            guard let self = self else { throw BaseOperationError.parentOperationCancelled }
+            return try await withCheckedThrowingContinuation { continuation in
+                self.syncQueue.async {
+                    self.fetchInfoFactory(runCompletionIn: nil) { result in
+                        continuation.resume(with: result)
+                    }
                 }
             }
         }

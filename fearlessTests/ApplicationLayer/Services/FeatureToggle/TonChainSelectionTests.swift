@@ -749,8 +749,167 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         XCTAssertEqual(storagePerformer.performMixInvocations, 0)
 
         let balance = try XCTUnwrap(result[asset.chainAssetId(chainId: chain.chainId)] ?? nil)
-        let expectedBalance = try XCTUnwrap(BigUInt("17500000000000000000000000000"))
+        let expectedBalance = try XCTUnwrap(BigUInt("1750000000"))
         XCTAssertEqual(balance.data.free, expectedBalance)
+    }
+
+    func testIrohaMalformedResponsePreservesBalancesAndDiscoveryState() async throws {
+        let invalidQuantities = ["invalid", "-1", "1e2", "1.12345678901234567890123456789"]
+        for quantity in invalidQuantities {
+            for includeValidNativeRow in [false, true] {
+                let chain = UniversalWalletRegistry.tairaChainModel
+                let asset = try XCTUnwrap(chain.assets.first)
+                let chainAsset = ChainAsset(chain: chain, asset: asset)
+                let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
+                let address = try XCTUnwrap(
+                    UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
+                )
+                let discoveryId = UUID().uuidString
+                let discoveryKey = AssetKey(ecosystem: "iroha", chainId: chain.chainId, assetId: discoveryId)
+                let quantities = includeValidNativeRow ? ["2", quantity] : [quantity]
+                var items = quantities.map {
+                    IrohaAccountAssetListItem(
+                        accountID: address, asset: asset.id, assetID: asset.id,
+                        assetName: nil, assetAlias: nil, quantity: $0, scope: "global"
+                    )
+                }
+                items.append(IrohaAccountAssetListItem(
+                    accountID: address, asset: discoveryId, assetID: discoveryId,
+                    assetName: nil, assetAlias: nil, quantity: "1", scope: "global"
+                ))
+                let client = IrohaToriiClientStub(
+                    accountAssetsResponse: IrohaAccountAssetListResponse(
+                        items: items, hasMore: false, countMode: nil, total: Int64(items.count)
+                    ),
+                    aliasResolution: Self.tairaXORAliasResolution,
+                    assetDefinitionResponse: Self.tairaXORDefinition,
+                    assetDefinitionsResponse: IrohaAssetDefinitionListResponse(
+                        items: [], hasMore: false, countMode: nil, total: 0
+                    )
+                )
+                let injector = RecordingIrohaCatalogInjector()
+                let service = makeAccountInfoRemoteService(
+                    irohaToriiClient: client,
+                    dynamicAssetCatalogInjector: injector
+                )
+                RemoteLastKnownBalanceStore.save(
+                    [chainAsset.chainAssetId: AccountInfo(ethBalance: BigUInt(99))],
+                    chain: chain, walletId: wallet.metaId
+                )
+                NetworkScanStateStore.markFailure(for: chain, walletId: wallet.metaId)
+                let previousScan = NetworkScanStateStore.state(for: chain, walletId: wallet.metaId)
+
+                do {
+                    _ = try await service.fetchAccountInfos(for: chain, wallet: wallet)
+                    XCTFail("Malformed quantity must reject the complete response: \(quantity)")
+                } catch {
+                    XCTAssertTrue(error.localizedDescription.contains("Iroha balance quantity"))
+                }
+
+                let cached = try XCTUnwrap(service.lastKnownAccountInfos(for: chain, wallet: wallet)[chainAsset.chainAssetId] ?? nil)
+                XCTAssertEqual(cached.data.free, BigUInt(99))
+                XCTAssertEqual(NetworkScanStateStore.state(for: chain, walletId: wallet.metaId), previousScan)
+                XCTAssertEqual(injector.injectionCount, 0)
+                XCTAssertNil(DynamicAssetPrecisionStore.precision(for: discoveryKey))
+            }
+        }
+    }
+
+    func testIrohaRejectsMalformedAndOverprecisionDiscoveredHoldings() async throws {
+        for quantity in ["not-a-number", "0.0000000001", "1.0000000001"] {
+            let chain = UniversalWalletRegistry.tairaChainModel
+            let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
+            let address = try XCTUnwrap(
+                UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
+            )
+            let assetId = Self.soraXORDefinition.id
+            let client = IrohaToriiClientStub(
+                accountAssetsResponse: IrohaAccountAssetListResponse(
+                    items: [IrohaAccountAssetListItem(
+                        accountID: address, asset: assetId, assetID: assetId,
+                        assetName: nil, assetAlias: nil, quantity: quantity, scope: "global"
+                    )], hasMore: false, countMode: nil, total: 1
+                ),
+                aliasResolution: Self.tairaXORAliasResolution,
+                assetDefinitionResponse: Self.tairaXORDefinition,
+                assetDefinitionsResponse: IrohaAssetDefinitionListResponse(
+                    items: [Self.soraXORDefinition], hasMore: false, countMode: nil, total: 1
+                )
+            )
+            let injector = RecordingIrohaCatalogInjector()
+            let service = makeAccountInfoRemoteService(
+                irohaToriiClient: client, dynamicAssetCatalogInjector: injector
+            )
+            do {
+                _ = try await service.fetchAccountInfos(for: chain, wallet: wallet)
+                XCTFail("Invalid discovered holding must reject the complete response")
+            } catch {
+                XCTAssertTrue(error.localizedDescription.contains("Iroha balance quantity"))
+            }
+            XCTAssertEqual(injector.injectionCount, 0)
+        }
+    }
+
+    func testIrohaAcceptsZeroAndEmptyHoldingsAndIgnoresOtherAccounts() async throws {
+        for quantities in [[], ["0", "0.0000000000000000000000000000"]] {
+            let chain = UniversalWalletRegistry.tairaChainModel
+            let asset = try XCTUnwrap(chain.assets.first)
+            let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
+            let address = try XCTUnwrap(
+                UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
+            )
+            var items = quantities.map {
+                IrohaAccountAssetListItem(
+                    accountID: address, asset: asset.id, assetID: asset.id,
+                    assetName: nil, assetAlias: nil, quantity: $0, scope: "global"
+                )
+            }
+            items.append(IrohaAccountAssetListItem(
+                accountID: "another-account", asset: "unknown", assetID: "unknown",
+                assetName: nil, assetAlias: nil, quantity: "invalid", scope: "global"
+            ))
+            let client = IrohaToriiClientStub(
+                accountAssetsResponse: IrohaAccountAssetListResponse(
+                    items: items, hasMore: false, countMode: nil, total: Int64(items.count)
+                ),
+                aliasResolution: Self.tairaXORAliasResolution,
+                assetDefinitionResponse: Self.tairaXORDefinition
+            )
+            let service = makeAccountInfoRemoteService(irohaToriiClient: client)
+            let result = try await service.fetchAccountInfos(for: chain, wallet: wallet)
+            let balance = try XCTUnwrap(result[asset.chainAssetId(chainId: chain.chainId)] ?? nil)
+            XCTAssertEqual(balance.data.free, .zero)
+            XCTAssertNotNil(NetworkScanStateStore.state(for: chain, walletId: wallet.metaId).lastSuccess)
+        }
+    }
+
+    func testIrohaPaddedQuantitiesPreserveExactPlankAmounts() async throws {
+        for (quantity, expected) in [
+            ("1.2300000000000000000000000000", "1230000000"),
+            ("0.0000000010000000000000000000", "1"),
+            ("100.00000000000000000000000000", "100000000000")
+        ] {
+            let chain = UniversalWalletRegistry.tairaChainModel
+            let asset = try XCTUnwrap(chain.assets.first)
+            let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
+            let address = try XCTUnwrap(
+                UniversalWalletAccountAddressResolver.address(for: chain, wallet: wallet)
+            )
+            let client = IrohaToriiClientStub(
+                accountAssetsResponse: IrohaAccountAssetListResponse(
+                    items: [IrohaAccountAssetListItem(
+                        accountID: address, asset: asset.id, assetID: asset.id,
+                        assetName: nil, assetAlias: nil, quantity: quantity, scope: "global"
+                    )], hasMore: false, countMode: nil, total: 1
+                ),
+                aliasResolution: Self.tairaXORAliasResolution,
+                assetDefinitionResponse: Self.tairaXORDefinition
+            )
+            let result = try await makeAccountInfoRemoteService(irohaToriiClient: client)
+                .fetchAccountInfos(for: chain, wallet: wallet)
+            let balance = try XCTUnwrap(result[asset.chainAssetId(chainId: chain.chainId)] ?? nil)
+            XCTAssertEqual(balance.data.free, try XCTUnwrap(BigUInt(expected)), quantity)
+        }
     }
 
     func testProductionTairaCatalogMapsCanonicalXORAtLivePrecision() async throws {
@@ -769,7 +928,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
                         assetID: UniversalWalletRegistry.tairaNativeXorAssetDefinitionId,
                         assetName: "xor",
                         assetAlias: UniversalWalletRegistry.tairaNativeXorAlias,
-                        quantity: "1.1234567890123456789012345678",
+                        quantity: "1.123456789",
                         scope: "global"
                     )
                 ],
@@ -787,15 +946,41 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         let balance = try XCTUnwrap(result[asset.chainAssetId(chainId: chain.chainId)] ?? nil)
         XCTAssertEqual(asset.id, "6TEAJqbb8oEPmLncoNiMRbLEK6tw")
         XCTAssertEqual(asset.currencyId, "xor#universal")
-        XCTAssertEqual(asset.precision, 28)
+        XCTAssertEqual(asset.precision, 9)
         XCTAssertEqual(
             balance.data.free,
-            try XCTUnwrap(BigUInt("11234567890123456789012345678"))
+            try XCTUnwrap(BigUInt("1123456789"))
         )
         XCTAssertEqual(client.aliasResolutionInvocations, ["https://taira.sora.org"])
         XCTAssertEqual(client.assetDefinitionInvocations.count, 1)
         XCTAssertEqual(client.assetDefinitionInvocations.first?.selector, "xor#universal")
         XCTAssertEqual(client.assetDefinitionInvocations.first?.baseURL, "https://taira.sora.org")
+    }
+
+    func testProductionTairaRejectsMissingOrWrongCanonicalXORScale() async throws {
+        let chain = UniversalWalletRegistry.tairaChainModel
+        let wallet = try walletWithIrohaAccount(chainId: chain.chainId)
+        for scale in [nil, 8, 28] as [Int?] {
+            let definition = IrohaAssetDefinitionListItem(
+                id: UniversalWalletRegistry.tairaNativeXorAssetDefinitionId,
+                name: "xor", alias: "xor#universal", ownedBy: nil,
+                metadata: [:], aliasBinding: nil, spec: IrohaAssetDefinitionSpec(scale: scale)
+            )
+            let client = IrohaToriiClientStub(
+                accountAssetsResponse: IrohaAccountAssetListResponse(
+                    items: [], hasMore: false, countMode: "bounded", total: 0
+                ),
+                aliasResolution: Self.tairaXORAliasResolution,
+                assetDefinitionResponse: definition
+            )
+            do {
+                _ = try await makeAccountInfoRemoteService(irohaToriiClient: client)
+                    .fetchAccountInfos(for: chain, wallet: wallet)
+                XCTFail("Accepted canonical XOR scale \(String(describing: scale))")
+            } catch {
+                XCTAssertEqual(client.assetDefinitionInvocations.count, 1)
+            }
+        }
     }
 
     func testProductionTairaRejectsXORWhenAliasDoesNotResolveToReviewedDefinition() async throws {
@@ -957,7 +1142,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         )
         XCTAssertEqual(
             nativeBalance.data.free,
-            try XCTUnwrap(BigUInt("10000000000000000000000000000"))
+            try XCTUnwrap(BigUInt("1000000000"))
         )
         XCTAssertEqual(soraBalance.data.free, BigUInt(2_500_000_000))
     }
@@ -995,7 +1180,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         let result = try await service.fetchAccountInfo(for: chainAsset, wallet: wallet)
 
         XCTAssertEqual(client.accountAssetsInvocations.count, 1)
-        let expectedBalance = try XCTUnwrap(BigUInt("20000000000000000000000000000"))
+        let expectedBalance = try XCTUnwrap(BigUInt("2000000000"))
         XCTAssertEqual(result?.data.free, expectedBalance)
     }
 
@@ -1050,7 +1235,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
 
         XCTAssertEqual(client.accountAssetsInvocations.map(\.offset), [0, 500])
         let balance = try XCTUnwrap(result[asset.chainAssetId(chainId: chain.chainId)] ?? nil)
-        XCTAssertEqual(balance.data.free, BigUInt("15000000000000000000000000000"))
+        XCTAssertEqual(balance.data.free, BigUInt("1500000000"))
     }
 
     func testFetchAccountInfosFailsClosedForIrohaChainsWithoutSubstrateStorage() async {
@@ -1258,6 +1443,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         bitcoinMnemonicProvider: BitcoinMnemonicProviding = BitcoinMnemonicProviderStub(mnemonic: nil),
         solanaBalanceSync: SolanaBalanceSyncing? = nil,
         irohaToriiClient: IrohaToriiClientProtocol? = nil,
+        dynamicAssetCatalogInjector: DynamicAssetCatalogInjecting? = nil,
         storagePerformer: StorageRequestPerformerStub = StorageRequestPerformerStub()
     ) -> AccountInfoRemoteServiceDefault {
         AccountInfoRemoteServiceDefault(
@@ -1267,6 +1453,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
             bitcoinMnemonicProvider: bitcoinMnemonicProvider,
             solanaBalanceSync: solanaBalanceSync,
             irohaToriiClient: irohaToriiClient,
+            dynamicAssetCatalogInjector: dynamicAssetCatalogInjector,
             storagePerformer: storagePerformer
         )
     }
@@ -1548,7 +1735,7 @@ final class AccountInfoRemoteServiceTests: XCTestCase {
         ownedBy: nil,
         metadata: [:],
         aliasBinding: nil,
-        spec: IrohaAssetDefinitionSpec(scale: nil)
+        spec: IrohaAssetDefinitionSpec(scale: 9)
     )
     private static let soraXORDefinition = IrohaAssetDefinitionListItem(
         id: "61CtjvNd9T3THAR65GsMVHr82Bjc",
@@ -4501,5 +4688,13 @@ private actor LegacyTonCatalogRepository: AsyncCoreDataRepository {
     func save(models values: [ChainModel], deleteIds: [String]) async {
         deleteIds.forEach { models.removeValue(forKey: $0) }
         values.forEach { models[$0.chainId] = $0 }
+    }
+}
+
+private final class RecordingIrohaCatalogInjector: DynamicAssetCatalogInjecting {
+    private(set) var injectionCount = 0
+
+    func inject(assetModels _: [AssetModel], into _: ChainModel) async {
+        injectionCount += 1
     }
 }

@@ -32,7 +32,7 @@ enum HistoryOperationFactoriesAssembly {
         }
 
         if let historyURL = chain.externalApi?.history?.url,
-           KaiaHistoryOperationFactory.supports(url: historyURL) {
+           KaiaHistoryOperationFactory.supports(url: historyURL, chainId: chain.chainId) {
             return KaiaHistoryOperationFactory()
         }
 

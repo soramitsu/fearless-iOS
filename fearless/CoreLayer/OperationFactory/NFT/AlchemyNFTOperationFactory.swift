@@ -52,6 +52,10 @@ final class AlchemyNFTOperationFactory {
 
         let resultFactory = AnyNetworkResultFactory<AlchemyNftCollectionsResponse> { data, response, error in
             do {
+                if let response = response as? HTTPURLResponse,
+                   !(200 ..< 300).contains(response.statusCode) {
+                    throw URLError(.badServerResponse)
+                }
                 if let data = data {
                     let response = try JSONDecoder().decode(
                         AlchemyNftCollectionsResponse.self,
@@ -142,6 +146,10 @@ final class AlchemyNFTOperationFactory {
 
         let resultFactory = AnyNetworkResultFactory<AlchemyOwnedNftsResponse> { data, response, error in
             do {
+                if let response = response as? HTTPURLResponse,
+                   !(200 ..< 300).contains(response.statusCode) {
+                    throw URLError(.badServerResponse)
+                }
                 if let data = data {
                     let response = try JSONDecoder().decode(
                         AlchemyOwnedNftsResponse.self,
@@ -310,6 +318,10 @@ final class AlchemyNFTOperationFactory {
 
         let resultFactory = AnyNetworkResultFactory<AlchemyNftsResponse> { data, response, error in
             do {
+                if let response = response as? HTTPURLResponse,
+                   !(200 ..< 300).contains(response.statusCode) {
+                    throw URLError(.badServerResponse)
+                }
                 if let data = data {
                     let response = try JSONDecoder().decode(
                         AlchemyNftsResponse.self,
@@ -361,6 +373,10 @@ final class AlchemyNFTOperationFactory {
 
         let resultFactory = AnyNetworkResultFactory<AlchemyOwnersResponse?> { data, response, error in
             do {
+                if let response = response as? HTTPURLResponse,
+                   !(200 ..< 300).contains(response.statusCode) {
+                    throw URLError(.badServerResponse)
+                }
                 if let data = data {
                     let response = try JSONDecoder().decode(
                         AlchemyOwnersResponse.self,

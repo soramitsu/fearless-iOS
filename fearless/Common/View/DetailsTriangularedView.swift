@@ -35,10 +35,17 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
     private(set) var subtitleLabel: UILabel?
     private(set) var actionButton: TriangularedButton?
     private(set) var additionalInfoView: UIButton?
-    var iconView: UIImageView { lazyIconViewOrCreateIfNeeded() }
-    var actionView: UIImageView { lazyActionViewOrCreateIfNeeded() }
+    var iconView: UIImageView {
+        lazyIconViewOrCreateIfNeeded()
+    }
+
+    var actionView: UIImageView {
+        lazyActionViewOrCreateIfNeeded()
+    }
+
     var actionColor: UIColor?
 
+    private let copyingActionIdentifier = UIAction.Identifier("fearless.details.copy")
     private var lazyIconView: UIImageView?
     private var lazyActionView: UIImageView?
 
@@ -122,9 +129,12 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
 
     // MARK: - Public methods
 
-    func setupCopiable(for label: DetailsTriangularedView.Copiable) {
+    func setupCopiable(for label: DetailsTriangularedView.Copiable?) {
+        removeAction(identifiedBy: copyingActionIdentifier, for: .touchUpInside)
+        guard let label = label else { return }
+
         actionView.image = R.image.iconCopy()
-        addAction { [weak self] in
+        addAction(UIAction(identifier: copyingActionIdentifier) { [weak self] _ in
             switch label {
             case .title:
                 UIPasteboard.general.string = self?.titleLabel.text
@@ -132,7 +142,7 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
                 UIPasteboard.general.string = self?.subtitleLabel?.text
             }
             self?.onCopied?()
-        }
+        }, for: .touchUpInside)
     }
 
     // MARK: - Private methods
@@ -265,7 +275,8 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
         subtitleLabel.frame = subtitleRect
 
         if let iconView = lazyIconView {
-            let iconViewY = iconShouldCenterVertically ? (bounds.midY - LayoutConstants.iconSize / 2) : UIConstants.defaultOffset
+            let iconViewY = iconShouldCenterVertically ? (bounds.midY - LayoutConstants.iconSize / 2) : UIConstants
+                .defaultOffset
             iconView.frame = CGRect(
                 x: bounds.minX + contentInsets.left,
                 y: iconViewY,
@@ -274,7 +285,8 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
             )
         }
 
-        frame.size.height = titleHeight + subtitleRect.height + contentInsets.top + contentInsets.bottom
+        // The containing stack view owns this control’s size. Resizing here
+        // fights its height constraint and repeatedly invalidates Auto Layout.
     }
 
     private func layoutWithoutIcon() {
@@ -331,7 +343,8 @@ class DetailsTriangularedView: BackgroundedContentControl, ShimmeredProtocol {
         }
 
         let titleInsets: UIEdgeInsets = additionalInfoView?.titleEdgeInsets ?? .zero
-        let additionalWidth = (additionalInfoView?.intrinsicContentSize.width ?? 0.0) + titleInsets.left + titleInsets.right
+        let additionalWidth = (additionalInfoView?.intrinsicContentSize.width ?? 0.0) + titleInsets.left + titleInsets
+            .right
         additionalInfoView?.frame = CGRect(
             x: titleLabel.frame.origin.x + titleLabel.frame.size.width + UIConstants.defaultOffset,
             y: bounds.minY + contentInsets.top,

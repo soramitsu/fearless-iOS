@@ -62,6 +62,7 @@ final class PolkaswapAdjustmentInteractor: RuntimeConstantFetching {
     private let eventCenter: EventCenterProtocol
     private let fallbackSettings: PolkaswapRemoteSettings?
 
+    private var latestFeeRequestId: ExtrinsicFeeId?
     private var dexIds: [UInt32] = []
     private var listeningSubscription: [String] = []
 
@@ -209,6 +210,7 @@ extension PolkaswapAdjustmentInteractor: PolkaswapAdjustmentInteractorInput {
     }
 
     func didReceive(_ fromChainAsset: ChainAsset?, _ toChainAsset: ChainAsset?) {
+        latestFeeRequestId = nil
         let chainAssets = [xorChainAsset, fromChainAsset, toChainAsset].compactMap { $0 }
         subscribeToAccountInfo(for: chainAssets)
 
@@ -278,7 +280,7 @@ extension PolkaswapAdjustmentInteractor: PolkaswapAdjustmentInteractorInput {
         toAssetId: String,
         swapVariant: SwapVariant,
         swapAmount: SwapAmount,
-        filter: PolkaswapLiquidityFilterMode,
+        filter _: PolkaswapLiquidityFilterMode,
         liquiditySourceType: LiquiditySourceType
     ) {
         let amountCall = [swapVariant: swapAmount]
@@ -295,14 +297,8 @@ extension PolkaswapAdjustmentInteractor: PolkaswapAdjustmentInteractorInput {
             try builder.adding(call: swap)
         }
 
-        let reuseIdentifier = [
-            dexId,
-            fromAssetId,
-            toAssetId,
-            swapVariant.rawValue,
-            "\(filter.rawValue)",
-            liquiditySourceType.rawValue
-        ].joined()
+        let reuseIdentifier = UUID().uuidString
+        latestFeeRequestId = reuseIdentifier
 
         feeProxy.estimateFee(
             using: extrinsicService,
@@ -339,7 +335,10 @@ extension PolkaswapAdjustmentInteractor: AccountInfoSubscriptionAdapterHandler {
 // MARK: - ExtrinsicFeeProxyDelegate
 
 extension PolkaswapAdjustmentInteractor: ExtrinsicFeeProxyDelegate {
-    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for _: ExtrinsicFeeId) {
+    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for identifier: ExtrinsicFeeId) {
+        guard identifier == latestFeeRequestId else {
+            return
+        }
         output?.didReceiveFee(result: result)
     }
 }

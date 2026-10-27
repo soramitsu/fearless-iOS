@@ -17,6 +17,7 @@ final class SheetAlertViewLayout: UIView {
     }
 
     private let viewModel: SheetAlertPresentableViewModel
+    private var descriptionHeightConstraint: NSLayoutConstraint?
 
     let closeButton: UIButton = {
         let button = UIButton()
@@ -118,18 +119,26 @@ final class SheetAlertViewLayout: UIView {
 
         if (labelFullHeight + viewHeight) >= Constants.popupWindowHeightRatio {
             scrollableView.isHidden = false
-            descriptionLabel.removeFromSuperview()
-            scrollableView.stackView.addArrangedSubview(descriptionLabel)
-            scrollableView.snp.makeConstraints { make in
-                make.leading.trailing.equalToSuperview()
-                make.height.equalTo(labelFullHeight / 2)
+            if descriptionLabel.superview !== scrollableView.stackView {
+                descriptionLabel.removeFromSuperview()
+                scrollableView.stackView.addArrangedSubview(descriptionLabel)
+                scrollableView.scrollView.flashScrollIndicators()
             }
-            scrollableView.scrollView.flashScrollIndicators()
+            let height = labelFullHeight / 2
+            if let constraint = descriptionHeightConstraint {
+                if constraint.constant != height {
+                    constraint.constant = height
+                }
+            } else {
+                let constraint = scrollableView.heightAnchor.constraint(equalToConstant: height)
+                constraint.isActive = true
+                descriptionHeightConstraint = constraint
+            }
         }
     }
 
     private func bindActions(actions: [SheetAlertPresentableAction], actionAxis: NSLayoutConstraint.Axis) {
-        actions.forEach { action in
+        for action in actions {
             let button = createButton(with: action)
             actionsStackView.addArrangedSubview(button)
             switch actionAxis {
@@ -164,7 +173,7 @@ final class SheetAlertViewLayout: UIView {
 
         button.imageWithTitleView?.title = action.title
         button.addAction { [unowned self] in
-            self.closeButton.sendActions(for: .touchUpInside)
+            closeButton.sendActions(for: .touchUpInside)
             action.handler?()
         }
         return button

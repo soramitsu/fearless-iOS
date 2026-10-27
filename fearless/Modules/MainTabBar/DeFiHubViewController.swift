@@ -110,6 +110,30 @@ final class DeFiPositionsAggregator {
     private let sources: [DeFiPositionSourceLoading]
     private let explicitlyUnavailableRows: [DeFiHubPositionRow]
     private var lastKnownBySource: [String: [DeFiHubPositionRow]] = [:]
+    private let cacheLock = NSLock()
+    private var latestRequestId = UUID()
+
+    private func beginRequest() -> UUID? {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        guard !Task.isCancelled else { return nil }
+        let requestId = UUID()
+        latestRequestId = requestId
+        return requestId
+    }
+
+    private func cache(_ positions: [DeFiHubPositionRow], sourceId: String, requestId: UUID) {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        guard latestRequestId == requestId, !Task.isCancelled else { return }
+        lastKnownBySource[sourceId] = positions
+    }
+
+    private func cachedPositions(sourceId: String) -> [DeFiHubPositionRow] {
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        return lastKnownBySource[sourceId] ?? []
+    }
 
     init(
         sources: [DeFiPositionSourceLoading],
@@ -120,24 +144,30 @@ final class DeFiPositionsAggregator {
     }
 
     func load() async -> DeFiPositionsSnapshot {
+        guard let requestId = beginRequest() else {
+            return DeFiPositionsSnapshot(rows: [], hasPositivePositions: false, hasPartialFailure: false)
+        }
         var positions: [DeFiHubPositionRow] = []
         var statuses = explicitlyUnavailableRows
         var hasFailure = !explicitlyUnavailableRows.isEmpty
 
         for source in sources {
+            guard !Task.isCancelled else { break }
             do {
                 let loaded = try await source.loadPositions()
+                guard !Task.isCancelled else { break }
                 let sourcePositions = loaded.filter {
                     $0.kind == .position
                 }
                 let sourceStatuses = loaded.filter { $0.kind == .status }
-                lastKnownBySource[source.sourceId] = sourcePositions
+                cache(sourcePositions, sourceId: source.sourceId, requestId: requestId)
                 positions.append(contentsOf: sourcePositions)
                 statuses.append(contentsOf: sourceStatuses)
                 hasFailure = hasFailure || sourceStatuses.isNotEmpty
             } catch {
+                guard !Task.isCancelled else { break }
                 hasFailure = true
-                let cached = lastKnownBySource[source.sourceId] ?? []
+                let cached = cachedPositions(sourceId: source.sourceId)
                 positions.append(contentsOf: cached)
                 statuses.append(
                     DeFiHubPositionRow(
@@ -234,6 +264,12 @@ enum DeFiPositionRowFactory {
             let poolSymbol = DemeterFormatting.symbol(for: position.identity.poolAssetId, in: chain)
             let rewardSymbol = DemeterFormatting.symbol(for: position.identity.rewardAssetId, in: chain)
             let action = position.identity.isFarm ? "Farm" : "Stake"
+            let deposited = DemeterFormatting.naturalString(
+                position.pooledTokens, assetId: position.identity.poolAssetId, chain: chain
+            )
+            let rewards = DemeterFormatting.naturalString(
+                position.rewards, assetId: position.identity.rewardAssetId, chain: chain
+            )
             return DeFiHubPositionRow(
                 id: [
                     "demeter",
@@ -245,7 +281,7 @@ enum DeFiPositionRowFactory {
                 feature: .farming,
                 kind: .position,
                 title: "\(action) \(poolSymbol)",
-                subtitle: "Deposited \(DemeterFormatting.naturalString(position.pooledTokens, assetId: position.identity.poolAssetId, chain: chain)) · Rewards \(DemeterFormatting.naturalString(position.rewards, assetId: position.identity.rewardAssetId, chain: chain)) \(rewardSymbol)"
+                subtitle: "Deposited \(deposited) · Rewards \(rewards) \(rewardSymbol)"
             )
         }
     }
@@ -570,75 +606,6 @@ final class DeFiHubViewController: UIViewController {
         }
     }
 
-    private func buildCapabilities() -> [DeFiCapability] {
-        let chains = ChainRegistryFacade.sharedRegistry.availableChains
-        let stakingChains = chains.filter { $0.assets.contains { $0.staking != nil } }
-        let poolChains = chains.filter { $0.options?.contains(.poolStaking) == true }
-        let stakingState = signingState(
-            for: stakingChains,
-            missingNetworkReason: "No supported native staking network is available.",
-            missingAccountReason: "No staking-capable account is available in this wallet."
-        )
-        let poolsState = signingState(
-            for: poolChains,
-            missingNetworkReason: "No supported nomination-pool network is available.",
-            missingAccountReason: "No nomination-pool account is available in this wallet."
-        )
-        let soraChain = chains.first { $0.chainId == PolkamarktConstants.soraChainId }
-        let soraState = signingState(
-            for: soraChain.map { [$0] } ?? [],
-            missingNetworkReason: "SORA Mainnet is not available in the current registry.",
-            missingAccountReason: "Add a SORA account to use this feature."
-        )
-        let soraRuntimeAvailable = soraChain.map {
-            ChainRegistryFacade.sharedRegistry.getRuntimeProvider(for: $0.chainId) != nil &&
-                ChainRegistryFacade.sharedRegistry.getConnection(for: $0.chainId) != nil
-        } ?? false
-        let soraMutationState: DeFiCapabilityState = {
-            guard soraState.isAvailable else { return soraState }
-            return soraRuntimeAvailable
-                ? .available
-                : .unavailable(reason: "The SORA runtime is unavailable. Reconnect before submitting actions.")
-        }()
-
-        return [
-            DeFiCapability(
-                feature: .staking,
-                title: "Staking",
-                subtitle: "Native staking across supported networks",
-                state: stakingState
-            ),
-            DeFiCapability(
-                feature: .nominationPools,
-                title: "Nomination pools",
-                subtitle: "Join or manage pooled staking positions",
-                state: poolsState
-            ),
-            DeFiCapability(
-                feature: .liquidityPools,
-                title: "Liquidity pools",
-                subtitle: ReviewedLiquidityPoolExecutionAuthority.isAvailable
-                    ? "Supply and manage Polkaswap liquidity on SORA"
-                    : "Browse SORA pools · supply and remove actions are currently unavailable",
-                state: soraMutationState
-            ),
-            DeFiCapability(
-                feature: .farming,
-                title: "Farming",
-                subtitle: "Demeter farming positions and rewards on SORA",
-                state: soraMutationState
-            ),
-            DeFiCapability(
-                feature: .polkamarkt,
-                title: "Polkamarkt",
-                subtitle: "SORA prediction markets using KUSD and XOR fees",
-                state: soraChain == nil
-                    ? .unavailable(reason: "SORA Mainnet is not available in the current registry.")
-                    : .available
-            )
-        ]
-    }
-
     private func signingState(
         for chains: [ChainModel],
         missingNetworkReason: String,
@@ -791,11 +758,12 @@ final class DeFiHubViewController: UIViewController {
         positionsTask?.cancel()
         positionRows = [.loadingPositions]
         tableView.reloadSections(IndexSet(integer: Section.positions.rawValue), with: .none)
+        let aggregator = positionsAggregator
         positionsTask = Task { [weak self] in
-            guard let self else { return }
-            let snapshot = await positionsAggregator.load()
+            let snapshot = await aggregator.load()
             guard !Task.isCancelled else { return }
-            await MainActor.run {
+            await MainActor.run { [weak self] in
+                guard let self, !Task.isCancelled else { return }
                 self.positionRows = snapshot.rows
                 self.tableView.reloadSections(IndexSet(integer: Section.positions.rawValue), with: .automatic)
             }
@@ -866,6 +834,77 @@ final class DeFiHubViewController: UIViewController {
         })
         alert.addAction(UIAlertAction(title: NSLocalizedString("common.cancel", value: "Cancel", comment: ""), style: .cancel))
         present(alert, animated: true)
+    }
+}
+
+extension DeFiHubViewController {
+    private func buildCapabilities() -> [DeFiCapability] {
+        let chains = ChainRegistryFacade.sharedRegistry.availableChains
+        let stakingChains = chains.filter { $0.assets.contains { $0.staking != nil } }
+        let poolChains = chains.filter { $0.options?.contains(.poolStaking) == true }
+        let stakingState = signingState(
+            for: stakingChains,
+            missingNetworkReason: "No supported native staking network is available.",
+            missingAccountReason: "No staking-capable account is available in this wallet."
+        )
+        let poolsState = signingState(
+            for: poolChains,
+            missingNetworkReason: "No supported nomination-pool network is available.",
+            missingAccountReason: "No nomination-pool account is available in this wallet."
+        )
+        let soraChain = chains.first { $0.chainId == PolkamarktConstants.soraChainId }
+        let soraState = signingState(
+            for: soraChain.map { [$0] } ?? [],
+            missingNetworkReason: "SORA Mainnet is not available in the current registry.",
+            missingAccountReason: "Add a SORA account to use this feature."
+        )
+        let soraRuntimeAvailable = soraChain.map {
+            ChainRegistryFacade.sharedRegistry.getRuntimeProvider(for: $0.chainId) != nil &&
+                ChainRegistryFacade.sharedRegistry.getConnection(for: $0.chainId) != nil
+        } ?? false
+        let soraMutationState: DeFiCapabilityState = {
+            guard soraState.isAvailable else { return soraState }
+            return soraRuntimeAvailable
+                ? .available
+                : .unavailable(reason: "The SORA runtime is unavailable. Reconnect before submitting actions.")
+        }()
+
+        return [
+            DeFiCapability(
+                feature: .staking,
+                title: "Staking",
+                subtitle: "Native staking across supported networks",
+                state: stakingState
+            ),
+            DeFiCapability(
+                feature: .nominationPools,
+                title: "Nomination pools",
+                subtitle: "Join or manage pooled staking positions",
+                state: poolsState
+            ),
+            DeFiCapability(
+                feature: .liquidityPools,
+                title: "Liquidity pools",
+                subtitle: ReviewedLiquidityPoolExecutionAuthority.isAvailable
+                    ? "Supply and manage Polkaswap liquidity on SORA"
+                    : "Browse SORA pools · supply and remove actions are currently unavailable",
+                state: soraMutationState
+            ),
+            DeFiCapability(
+                feature: .farming,
+                title: "Farming",
+                subtitle: "Demeter farming positions and rewards on SORA",
+                state: soraMutationState
+            ),
+            DeFiCapability(
+                feature: .polkamarkt,
+                title: "Polkamarkt",
+                subtitle: "SORA prediction markets using KUSD and XOR fees",
+                state: soraChain == nil
+                    ? .unavailable(reason: "SORA Mainnet is not available in the current registry.")
+                    : .available
+            )
+        ]
     }
 }
 

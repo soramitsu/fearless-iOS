@@ -66,7 +66,9 @@ final class NetworkInfoView: UIView {
 
     lazy var expansionAnimator: BlockViewAnimatorProtocol = BlockViewAnimator()
 
-    var expanded: Bool { titleControl.isActivated }
+    var expanded: Bool {
+        titleControl.isActivated
+    }
 
     private var skeletonView: SkrullableView?
 
@@ -74,7 +76,11 @@ final class NetworkInfoView: UIView {
         didSet {
             applyLocalization()
             applyTitle()
-            applyViewModel()
+            if let viewModels = viewModels {
+                bind(viewModels: viewModels)
+            } else {
+                applyViewModel()
+            }
         }
     }
 
@@ -171,15 +177,16 @@ final class NetworkInfoView: UIView {
     }
 
     func bind(viewModels: [LocalizableResource<NetworkInfoContentViewModel>]) {
+        localizableViewModel = nil
         self.viewModels = viewModels
-        stackTableView.clear()
 
         if viewModels.isEmpty {
             startLoading()
         } else {
             stopLoadingIfNeeded()
+            stackTableView.clear()
 
-            viewModels.forEach { localizableViewModel in
+            for localizableViewModel in viewModels {
                 let totalStakeView = StakingUnitInfoView()
                 stackTableView.addView(view: totalStakeView)
                 totalStakeView.bind(title: localizableViewModel.value(for: locale).title)
@@ -190,6 +197,7 @@ final class NetworkInfoView: UIView {
     }
 
     func bind(viewModel: LocalizableResource<NetworkStakingInfoViewModelProtocol>?) {
+        viewModels = nil
         localizableViewModel = viewModel
 
         if viewModel != nil {
@@ -336,10 +344,6 @@ final class NetworkInfoView: UIView {
     }
 
     func stopLoadingIfNeeded() {
-        guard skeletonView != nil else {
-            return
-        }
-
         skeletonView?.stopSkrulling()
         skeletonView?.removeFromSuperview()
         skeletonView = nil

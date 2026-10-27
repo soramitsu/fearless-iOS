@@ -272,10 +272,6 @@ class StakingRewardCalculatorView: UIView {
     }
 
     func stopLoadingIfNeeded() {
-        guard skeletonView != nil else {
-            return
-        }
-
         skeletonView?.stopSkrulling()
         skeletonView?.removeFromSuperview()
         skeletonView = nil

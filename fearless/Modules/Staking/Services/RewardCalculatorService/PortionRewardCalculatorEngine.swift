@@ -15,7 +15,9 @@ final class PortionRewardCalculatorEngine: RewardCalculatorEngineProtocol {
     private let eraDurationInSeconds: TimeInterval
 
     private lazy var erasPerDay: Decimal = {
-        Decimal(dayDurationInSeconds / eraDurationInSeconds)
+        guard eraDurationInSeconds > 0, eraDurationInSeconds.isFinite else { return .zero }
+        let intervals = dayDurationInSeconds / eraDurationInSeconds
+        return intervals.isFinite ? Decimal(intervals) : .zero
     }()
 
     private lazy var totalStake: Decimal = {
@@ -40,7 +42,7 @@ final class PortionRewardCalculatorEngine: RewardCalculatorEngineProtocol {
             .filter { $0 < 1.0 }
 
         guard !profitable.isEmpty else {
-            return 0.0
+            return 1.0
         }
 
         let commission: Decimal
@@ -143,7 +145,14 @@ final class PortionRewardCalculatorEngine: RewardCalculatorEngineProtocol {
         type: RewardReturnType
     ) -> Decimal {
         switch type {
-        case .max:
+        case let .max(validatorId):
+            if let validatorId {
+                return (try? calculateValidatorReturn(
+                    validatorAccountId: validatorId,
+                    isCompound: isCompound,
+                    period: period
+                )) ?? .zero
+            }
             guard let validator = maxValidator else {
                 return 0.0
             }
@@ -167,6 +176,7 @@ final class PortionRewardCalculatorEngine: RewardCalculatorEngineProtocol {
                 return dailyReturn * Decimal(period.inDays)
             }
         case .avg:
+            guard !validators.isEmpty else { return .zero }
             let commission = validators.compactMap { Decimal.fromSubstratePerbill(value: $0.prefs.commission) ?? 0.0 }.reduce(0,+) / Decimal(validators.count)
             let eraReturn = calculateReturnForStake(averageStake, commission: commission)
             let dailyReturn = eraReturn * erasPerDay
@@ -184,6 +194,7 @@ final class PortionRewardCalculatorEngine: RewardCalculatorEngineProtocol {
     }
 
     private func calculateReturnForStake(_ stake: Decimal, commission: Decimal) -> Decimal {
+        guard stake > 0, !validators.isEmpty, erasPerDay > 0 else { return .zero }
         let rewards = averageTotalRewardsPerEra / Decimal(validators.count)
         return rewards / stake * (1.0 - commission)
     }
@@ -248,7 +259,9 @@ final class PortionRewardCalculatorEngine: RewardCalculatorEngineProtocol {
             return 0.0
         }
 
-        let compoundedInterest = pow(1.0 + dailyInterestRate / Decimal(erasPerDay), erasPerDay * numberOfDays)
+        let (compoundingPeriods, overflow) = erasPerDay.multipliedReportingOverflow(by: numberOfDays)
+        guard !overflow else { return .zero }
+        let compoundedInterest = pow(1.0 + dailyInterestRate / Decimal(erasPerDay), compoundingPeriods)
         let finalAmount = initialAmount * compoundedInterest
 
         return finalAmount - initialAmount

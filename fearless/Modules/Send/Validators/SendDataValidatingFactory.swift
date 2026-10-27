@@ -84,7 +84,7 @@ class SendDataValidatingFactory: NSObject {
         setMaxAction: @escaping () -> Void,
         cancelAction: @escaping () -> Void
     ) -> DataValidating {
-        WarningConditionViolation(onWarning: { [weak self] _ in
+        WarningConditionViolation(onWarning: { [weak self] delegate in
             guard let view = self?.view else {
                 return
             }
@@ -98,13 +98,28 @@ class SendDataValidatingFactory: NSObject {
                     from: view,
                     locale: locale
                 )
+                return
             }
+            var handled = false
             self?.basePresentable.presentExistentialDepositWarning(
                 existentianDepositValue: existentianDepositValue,
                 from: view,
-                proceedHandler: proceedAction,
-                setMaxHandler: setMaxAction,
-                cancelHandler: cancelAction,
+                proceedHandler: {
+                    guard !handled else { return }
+                    handled = true
+                    proceedAction()
+                    delegate.didCompleteWarningHandling()
+                },
+                setMaxHandler: {
+                    guard !handled else { return }
+                    handled = true
+                    setMaxAction()
+                },
+                cancelHandler: {
+                    guard !handled else { return }
+                    handled = true
+                    cancelAction()
+                },
                 locale: locale
             )
         }, preservesCondition: {

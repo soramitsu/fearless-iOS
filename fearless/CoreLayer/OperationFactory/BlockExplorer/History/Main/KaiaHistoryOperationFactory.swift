@@ -13,20 +13,16 @@ final class KaiaHistoryOperationFactory {
 
     private static let paginationKey = "kaiaPage"
 
-    static func supports(url: URL) -> Bool {
-        guard let host = url.host?.lowercased() else { return false }
-        return [
-            "scope.klaytn.com", "scope.kaia.io",
-            "mainnet-oapi.kaiascan.io", "kairos-oapi.kaiascan.io"
-        ].contains(host)
+    static func supports(url: URL, chainId: String) -> Bool {
+        (try? endpointHost(for: Route(configuredURL: url, chainId: chainId))) != nil
     }
 
     private static func endpointHost(for route: Route) throws -> String {
         let configuredURL = route.configuredURL
         guard configuredURL.scheme == "https", configuredURL.user == nil,
               configuredURL.password == nil, configuredURL.port == nil,
-              configuredURL.query == nil, configuredURL.fragment == nil,
-              supports(url: configuredURL) else {
+              configuredURL.fragment == nil,
+              let host = configuredURL.host?.lowercased() else {
             throw KaiaHistoryError.invalidEndpoint
         }
         let expectedHost: String
@@ -35,8 +31,29 @@ final class KaiaHistoryOperationFactory {
         case "1001": expectedHost = "kairos-oapi.kaiascan.io"
         default: throw KaiaHistoryError.invalidEndpoint
         }
-        if configuredURL.host?.lowercased().contains("kaiascan.io") == true,
-           configuredURL.host?.lowercased() != expectedHost {
+        switch host {
+        case "www.oklink.com":
+            // The public mainnet catalogue still carries this retired route.
+            // Match the complete selector so another OKLink chain cannot be
+            // redirected to Kaia or receive its provider credential.
+            guard route.chainId == "8217",
+                  configuredURL.path == "/api/v5/explorer/address/transaction-list",
+                  let query = URLComponents(url: configuredURL, resolvingAgainstBaseURL: false)?.queryItems,
+                  query == [URLQueryItem(name: "chainShortName", value: "KAIA")] else {
+                throw KaiaHistoryError.invalidEndpoint
+            }
+        case "api-baobab.klaytnscope.com":
+            guard route.chainId == "1001", configuredURL.query == nil,
+                  ["/v2", "/v2/"].contains(configuredURL.path) else {
+                throw KaiaHistoryError.invalidEndpoint
+            }
+        case "scope.klaytn.com", "scope.kaia.io":
+            guard configuredURL.query == nil else { throw KaiaHistoryError.invalidEndpoint }
+        case "mainnet-oapi.kaiascan.io", "kairos-oapi.kaiascan.io":
+            guard host == expectedHost, configuredURL.query == nil else {
+                throw KaiaHistoryError.invalidEndpoint
+            }
+        default:
             throw KaiaHistoryError.invalidEndpoint
         }
         return expectedHost

@@ -94,6 +94,8 @@ final class StakingUnbondConfirmLayout: UIView {
 
     private(set) var hintViews: [UIView] = []
 
+    private var confirmationViewModel: StakingUnbondConfirmViewModel?
+
     var locale = Locale.current {
         didSet {
             if locale != oldValue {
@@ -118,10 +120,9 @@ final class StakingUnbondConfirmLayout: UIView {
     }
 
     func bind(confirmationViewModel: StakingUnbondConfirmViewModel) {
-        if let senderName = confirmationViewModel.senderName {
-            accountView.valueTop.lineBreakMode = .byTruncatingTail
-            accountView.valueTop.text = senderName
-        }
+        self.confirmationViewModel = confirmationViewModel
+        accountView.valueTop.lineBreakMode = .byTruncatingTail
+        accountView.valueTop.text = confirmationViewModel.senderName
 
         accountView.valueBottom.text = confirmationViewModel.senderAddress
 
@@ -132,6 +133,7 @@ final class StakingUnbondConfirmLayout: UIView {
             collatorView.isHidden = true
         }
 
+        stakeAmountView.isHidden = confirmationViewModel.stakeAmountViewModel == nil
         if let stakedViewModel = confirmationViewModel.stakeAmountViewModel?.value(for: locale) {
             stakeAmountView.bind(viewModel: stakedViewModel)
         }
@@ -180,6 +182,10 @@ final class StakingUnbondConfirmLayout: UIView {
     }
 
     private func applyLocalization() {
+        if let confirmationViewModel {
+            bind(confirmationViewModel: confirmationViewModel)
+        }
+
         accountView.titleLabel.text = R.string.localizable.commonAccount(preferredLanguages: locale.rLanguages)
 
         collatorView.titleLabel.text = R.string.localizable.parachainStakingCollator(preferredLanguages: locale.rLanguages)

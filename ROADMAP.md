@@ -2,6 +2,12 @@
 
 This document mirrors the structure used in the Android repository’s roadmap and adapts it for iOS. The authoritative product roadmap and delivery plans are maintained in Aha! and on the public dev board.
 
+## Local executable-line coverage — 2026-10-27
+
+The local 80% whole-app coverage goal remains open. The latest full Release arm64 simulator checkpoint passed 3,985 tests with 56 existing skips and covered 133,533/291,524 authored executable lines (45.81%). All feature and UI modules remain included; generated resource accessors are also reported separately. Swift branch counters are unavailable in this toolchain.
+
+The latest 149 tests cover SORA reward operations and independent token precisions, pool setup, storage and models, asynchronous wallet/membership/subscription ownership, and TON readiness across confirmation branches. Failing tests prompted corrections to cached/error completion, stale observer delivery, settings save ordering and pool-switch state. Focused incremental compilation is kept separate from the authoritative whole-module Release suite. Strict test lint, pinned formatting and the full suite pass with application and dependency source manifests retained under `output/coverage-80-2026-10-26/native/`; expanded production lint also records the pre-existing 383-line confirmation type-body diagnostic without adding suppressions. Continue into uncovered app flows toward 80%.
+
 ## Universal wallet restoration — 2026-10-13
 
 Mnemonic creation, import, and missing-account enrollment now include Bitcoin mainnet and testnet, Solana, BIP39 TON, and Taira. The app derives these accounts from the existing wallet recovery phrase; it does not create another secret. Stored-seed adoption also persists the complete account set. If the runtime registry omits Bitcoin testnet, Solana, or TON, account details still exposes the restored address in a copy-only row without adding network endpoints.

@@ -160,7 +160,7 @@ enum UniversalWalletRegistry {
 
     static let taira = IrohaNetwork(
         id: "taira-testnet",
-        chainId: "iroha3-taira",
+        chainId: "fc56984b-2be7-431d-840e-21514d1883f0",
         chainDiscriminant: 369,
         toriiBaseURL: URL(string: "https://taira.sora.org")!,
         mcpPath: "/v1/mcp",
@@ -168,19 +168,11 @@ enum UniversalWalletRegistry {
         features: ["receive"]
     )
 
-    /// Taira is app-owned until the shared chains registry publishes a native
-    /// Iroha row. These values are pinned to the public Taira profile in the
-    /// reviewed `../iroha` `optimizations` revision `d8544f1d4d3a` and are
-    /// revalidated against Torii before a balance is accepted.
-    ///
-    /// Taira's canonical XOR uses an unconstrained Iroha `NumericSpec`. The
-    /// wallet's fixed-point adapter therefore uses Iroha's maximum permitted
-    /// decimal scale so every valid wire quantity remains exact. The distinct
-    /// scale-9 `xor#sora.universal` definition is discovered as a separate
-    /// held asset and must never replace this native XOR identity.
+    /// Canonical public Taira identity and fixed XOR scale. Revalidate the
+    /// definition returned by Torii before accepting a balance.
     static let tairaNativeXorAssetDefinitionId = "6TEAJqbb8oEPmLncoNiMRbLEK6tw"
     static let tairaNativeXorAlias = "xor#universal"
-    static let tairaNativeXorPrecision: UInt16 = 28
+    static let tairaNativeXorPrecision: UInt16 = 9
     static let tairaChainIconURL = URL(
         string: "https://raw.githubusercontent.com/soramitsu/shared-features-utils/master/icons/chains/white/SORA.svg"
     )!
