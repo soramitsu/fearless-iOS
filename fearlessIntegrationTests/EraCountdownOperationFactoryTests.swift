@@ -12,7 +12,10 @@ class EraCountdownOperationFactoryTests: XCTestCase {
         let operationManager: OperationManagerProtocol = OperationManager()
 
         let chainId = Chain.kusama.genesisHash
-        let chainRegistry = ChainRegistryFacade.setupForIntegrationTest(with: SubstrateStorageTestFacade())
+        let chainRegistry = ChainRegistryFacade.setupForIntegrationTest(
+            with: SubstrateStorageTestFacade(),
+            requiredChainId: chainId
+        )
 
         guard !chainRegistry.availableChains.isEmpty else {
             throw XCTSkip("Chain registry integration setup is unavailable in the current environment")
