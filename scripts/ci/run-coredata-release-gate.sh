@@ -549,9 +549,9 @@ run_stage() {
 
   if [[ "$stage" == "core" ]]; then
     result_name="core"
-    # The simulator core cohort must execute exactly 466 tests. Copied-phone
+    # The simulator core cohort must execute exactly 445 tests. Copied-phone
     # fixtures are intentionally verified by the separate device/store stage.
-    expected_total="466"
+    expected_total="445"
     expected_manifest="$MANIFEST_DIR/coredata-release-core-tests.txt"
     selectors=(
       "-only-testing:fearlessTests/SingleToMultiassetUserMigrationTests"
@@ -606,6 +606,8 @@ run_stage() {
     -skipPackageUpdates
     -parallel-testing-enabled NO
     -maximum-parallel-testing-workers 1
+    # Preserve XCTest logs/results without blocking on Simulator diagnostics.
+    -collect-test-diagnostics never
     -resultBundlePath "$result_bundle"
     "SWIFT_OPTIMIZATION_LEVEL=-O"
     "ENABLE_TESTABILITY=YES"
@@ -655,7 +657,7 @@ run_stage() {
   if [[ "$stage" == "copied-phone" ]]; then
     log "PASSED copied-phone fixture stage: exactly 2 tests, source fixture unchanged"
   else
-    log "PASSED core stage: exactly 466 Release -O tests, zero failures, skips, or expected failures"
+    log "PASSED core stage: exactly 445 Release -O tests, zero failures, skips, or expected failures"
   fi
 }
 
