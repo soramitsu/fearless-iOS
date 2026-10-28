@@ -19,7 +19,7 @@ final class AssetHubRuntimeProviderTests: XCTestCase {
 
     func testColdWestendProviderBuildsNativeSnapshotWithoutCatalogueTypesAndRetainsMetadata() async throws {
         let runtime = try AssetHubRuntimeFixture(name: "westend")
-        let repository = AnyDataProviderRepository(EmptyRepository<fearless.RuntimeMetadataItem>())
+        let repository = AnyDataProviderRepository(CrossChainRuntimeRepository())
         let factory = RuntimeSnapshotFactory(chainId: runtime.chainId, filesOperationFactory: RuntimeFilesOperationFactoryProtocolStub(), repository: repository)
         let provider = fearless.RuntimeProvider(
             chainModel: StakingMainFixture.makeAsset(chainId: runtime.chainId).chain,
@@ -48,7 +48,7 @@ final class AssetHubRuntimeProviderTests: XCTestCase {
     func testMetadataArrivingBeforeLegacyTypesIsRetainedForLaterCatalogueDelivery() async throws {
         let runtime = try AssetHubRuntimeFixture(name: "westend")
         let chainId = "legacy-not-fallback"
-        let repository = AnyDataProviderRepository(EmptyRepository<fearless.RuntimeMetadataItem>())
+        let repository = AnyDataProviderRepository(CrossChainRuntimeRepository())
         let factory = RuntimeSnapshotFactory(chainId: chainId, filesOperationFactory: RuntimeFilesOperationFactoryProtocolStub(), repository: repository)
         let provider = fearless.RuntimeProvider(
             chainModel: StakingMainFixture.makeAsset(chainId: chainId).chain,
