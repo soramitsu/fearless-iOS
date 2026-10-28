@@ -39,7 +39,11 @@ class MortalEraFactoryTests: XCTestCase {
         let wrapper = operationFactory.createOperation(from: connection, runtimeService: runtimeService)
 
         let operationQueue = OperationQueue()
-        operationQueue.addOperations(wrapper.allOperations, waitUntilFinished: true)
+        let completed = expectation(description: "mortality runtime and block queries complete")
+        wrapper.targetOperation.completionBlock = { completed.fulfill() }
+        operationQueue.addOperations(wrapper.allOperations, waitUntilFinished: false)
+        defer { operationQueue.cancelAllOperations() }
+        wait(for: [completed], timeout: 45)
 
         let era = try wrapper.targetOperation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
 

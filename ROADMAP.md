@@ -1,3 +1,7 @@
+## Runtime readiness during local release qualification — 28 October 2026
+
+A fresh provider now receives matching persisted metadata after reconnecting, so warm-cache startup cannot wait forever for an event that was skipped as unchanged. Cache reuse requires the same chain, spec version and transaction version; either version change fetches fresh metadata. A recreated-provider regression and both stale-version controls cover the boundary. The live mortality checks use bounded asynchronous waits and retain their original identities and runtime queries. Full current-source local qualification remains pending; earlier receipts do not qualify this repair.
+
 # Roadmap — Fearless Wallet iOS
 
 This document mirrors the structure used in the Android repository’s roadmap and adapts it for iOS. The authoritative product roadmap and delivery plans are maintained in Aha! and on the public dev board.
