@@ -67,7 +67,10 @@ struct AssetHubStakingRoute: Equatable {
                 if relayRoute != nil { return replacingStaking(asset, with: nil) }
                 return asset
             })
-            return copying(chain, assets: assets)
+            let identity = hubRoute.flatMap { route in
+                chains.first(where: { $0.chainId == route.relayChainId })?.identityChain
+            } ?? chain.identityChain
+            return copying(chain, assets: assets, identityChain: identity)
         }
     }
 
@@ -82,14 +85,14 @@ struct AssetHubStakingRoute: Equatable {
         )
     }
 
-    private static func copying(_ chain: ChainModel, assets: Set<AssetModel>) -> ChainModel {
+    private static func copying(_ chain: ChainModel, assets: Set<AssetModel>, identityChain: String?) -> ChainModel {
         ChainModel(
             rank: chain.rank, disabled: chain.disabled, chainId: chain.chainId,
             parentId: chain.parentId, paraId: chain.paraId, name: chain.name, assets: assets,
             xcm: chain.xcm, nodes: chain.nodes, addressPrefix: chain.addressPrefix, types: chain.types,
             icon: chain.icon, options: chain.options, externalApi: chain.externalApi,
             selectedNode: chain.selectedNode, customNodes: chain.customNodes,
-            iosMinAppVersion: chain.iosMinAppVersion, identityChain: chain.identityChain
+            iosMinAppVersion: chain.iosMinAppVersion, identityChain: identityChain
         )
     }
 

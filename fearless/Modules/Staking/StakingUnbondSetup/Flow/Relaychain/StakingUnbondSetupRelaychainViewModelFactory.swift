@@ -15,7 +15,8 @@ final class StakingUnbondSetupRelaychainViewModelFactory: StakingUnbondSetupView
             return nil
         }
 
-        let daysCount = viewModelState.bondingDuration.map { UInt32($0) / viewModelState.chainAsset.chain.erasPerDay }
+        let daysCount = viewModelState.unbondingTime.flatMap { UInt32(exactly: ceil($0 / 86400)) }
+            ?? viewModelState.bondingDuration.map { UInt32($0) / viewModelState.chainAsset.chain.erasPerDay }
         let viewModel: LocalizableResource<TitleWithSubtitleViewModel> = LocalizableResource { locale in
             guard let daysCount = daysCount else {
                 return TitleWithSubtitleViewModel(title: "")

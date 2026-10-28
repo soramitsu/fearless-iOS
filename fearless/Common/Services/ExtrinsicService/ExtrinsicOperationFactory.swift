@@ -155,6 +155,7 @@ final class ExtrinsicOperationFactory {
         let currentCryptoType = cryptoType
         let currentAccountId = accountId
         let currentChainFormat = chainFormat
+        let expectedChainId = (runtimeRegistry as? StakingRuntimeIdentifying)?.chainId
 
         let nonceOperation = createNonceOperation()
         let codingFactoryOperation = runtimeRegistry.fetchCoderFactoryOperation()
@@ -178,6 +179,10 @@ final class ExtrinsicOperationFactory {
             let nonce = try nonceOperation.extractNoCancellableResultData()
             let codingFactory = try codingFactoryOperation.extractNoCancellableResultData()
             let genesisHash = try genesisBlockOperation.extractNoCancellableResultData()
+            if let expected = expectedChainId, AssetHubStakingRoute.staking(on: expected) != nil,
+               genesisHash.replacingOccurrences(of: "0x", with: "") != expected {
+                throw ChainRegistryError.chainUnavailable(chainId: expected)
+            }
             let era = try eraWrapper.targetOperation.extractNoCancellableResultData().extrinsicEra
             let eraBlockHash = try eraBlockOperation.extractNoCancellableResultData()
 
@@ -186,14 +191,17 @@ final class ExtrinsicOperationFactory {
                 chainFormat: currentChainFormat.asSfCrypto()
             )
             let extrinsics: [Data] = try (0 ..< numberOfExtrinsics).map { index in
-                var builder: ExtrinsicBuilderProtocol =
-                    try ExtrinsicBuilder(
+                let initial: ExtrinsicBuilderProtocol
+                if AssetHubStakingRoute.staking(on: genesisHash.replacingOccurrences(of: "0x", with: "")) != nil {
+                    initial = try AssetHubExtrinsicBuilder(factory: codingFactory, genesisHash: genesisHash)
+                } else {
+                    initial = ExtrinsicBuilder(
                         specVersion: codingFactory.specVersion,
                         transactionVersion: codingFactory.txVersion,
-                        genesisHash: genesisHash /* ,
-                         runtimeMetadataProvider: runtimeRegistry */
+                        genesisHash: genesisHash
                     )
-                    .with(address: account)
+                }
+                var builder = try initial.with(address: account)
                     .with(era: era, blockHash: eraBlockHash)
                     .with(nonce: nonce + UInt32(index))
 

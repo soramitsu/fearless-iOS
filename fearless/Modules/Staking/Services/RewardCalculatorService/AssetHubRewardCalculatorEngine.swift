@@ -23,9 +23,11 @@ struct AssetHubRewardCalculatorEngine: RewardCalculatorEngineProtocol {
                   commission >= 0, commission <= 1, result[validator.accountId] == nil else {
                 throw EraValidatorServiceError.unexpectedInfo
             }
-            let share = Decimal(shares[validator.accountId, default: 0]) / Decimal(points.total)
+            // Multiply before division so a recurring points fraction does not lose
+            // precision before it is scaled by the actual reward allocation.
+            let allocation = pool * Decimal(shares[validator.accountId, default: 0]) * (1 - commission)
             result[validator.accountId] = stake > 0
-                ? pool * share * (1 - commission) / stake * Decimal(86400 / eraDuration) : 0
+                ? allocation / (Decimal(points.total) * stake) * Decimal(86400 / eraDuration) : 0
         }
     }
 

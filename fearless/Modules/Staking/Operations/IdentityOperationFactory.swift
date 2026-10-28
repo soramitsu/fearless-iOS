@@ -155,6 +155,11 @@ extension IdentityOperationFactory: IdentityOperationFactoryProtocol {
         runtimeService: RuntimeCodingServiceProtocol,
         chain: ChainModel
     ) -> CompoundOperationWrapper<[AccountAddress: AccountIdentity]> {
+        if AssetHubStakingRoute.staking(on: chain.chainId) != nil,
+           let metadata = runtimeService.snapshot?.metadata,
+           metadata.getStorageMetadata(for: .identity) == nil {
+            return CompoundOperationWrapper(targetOperation: ClosureOperation { [:] })
+        }
         let coderFactoryOperation = runtimeService.fetchCoderFactoryOperation()
 
         let superIdentityWrapper = createSuperIdentityOperation(

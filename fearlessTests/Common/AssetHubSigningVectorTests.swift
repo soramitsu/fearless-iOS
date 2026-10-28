@@ -1,0 +1,46 @@
+import XCTest
+import SSFUtils
+import SSFModels
+import BigInt
+@testable import fearless
+
+final class AssetHubSigningVectorTests: XCTestCase {
+    func testAllNativeHubsMatchIndependentImmortalAndMortalPayloadsAndEnvelopes() throws {
+        for name in ["polkadot", "kusama", "westend"] {
+            let runtime = try AssetHubRuntimeFixture(name: name)
+            let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "asset-hub-\(name)-signing-vectors", withExtension: "json"))
+            let vector = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+            let mortal = try XCTUnwrap(vector["mortal"] as? [String: Any])
+            for (era, expected) in [(Era.immortal, vector), (.mortal(period: 64, phase: 59), mortal)] {
+                let call = RuntimeCall(moduleName: "Staking", callName: "bond", args: BondCall(controller: nil, value: 12345, payee: .staked))
+                let callEncoder = runtime.factory.createEncoder()
+                try callEncoder.append(json: call.toScaleCompatibleJSON(), type: GenericType.call.name)
+                XCTAssertEqual(try callEncoder.encode(), try data(vector, "bondCall"), name)
+                let block = try XCTUnwrap(expected["blockHash"] as? String)
+                let builder = try AssetHubExtrinsicBuilder(factory: runtime.factory, genesisHash: runtime.chainId)
+                    .with(address: MultiAddress.accoundId(try data(vector, "publicKey")))
+                    .with(nonce: 34).with(tip: 0).with(era: era, blockHash: block).adding(call: call)
+                let extensions = try AssetHubSignedExtensions(factory: runtime.factory, genesis: Data(hexStringSSF: runtime.chainId), block: data(expected, "blockHash"), era: era, nonce: 34, tip: 0).encode()
+                XCTAssertEqual(extensions.extra, try data(expected, "signedExtras"), name)
+                XCTAssertEqual(extensions.additional, try data(expected, "additionalExtras"), name)
+                let payload = try builder.buildSignature(encodingBy: runtime.factory.createEncoder(), metadata: runtime.factory.metadata)
+                XCTAssertEqual(payload, try data(expected, "payload"), name)
+                _ = try builder.signing(by: { _ in Data(repeating: 0, count: 64) }, of: .ed25519, using: runtime.factory.createEncoder(), metadata: runtime.factory.metadata)
+                XCTAssertEqual(try builder.build(encodingBy: runtime.factory.createEncoder(), metadata: runtime.factory.metadata), try data(expected, "zeroSignatureExtrinsic"), name)
+            }
+        }
+    }
+
+    func testRejectsImmortalNonGenesisCheckpointAndNonCanonicalMortalEras() throws {
+        let runtime = try AssetHubRuntimeFixture(name: "polkadot")
+        let genesis = try Data(hexStringSSF: runtime.chainId)
+        for era in [Era.mortal(period: 3, phase: 0), .mortal(period: 6, phase: 0), .mortal(period: 131_072, phase: 0), .mortal(period: 64, phase: 64), .mortal(period: 65536, phase: 1)] {
+            XCTAssertThrowsError(try AssetHubSignedExtensions(factory: runtime.factory, genesis: genesis, block: genesis, era: era, nonce: 0, tip: 0).encode())
+        }
+        XCTAssertThrowsError(try AssetHubSignedExtensions(factory: runtime.factory, genesis: genesis, block: Data(repeating: 2, count: 32), era: .immortal, nonce: 0, tip: 0).encode())
+    }
+
+    private func data(_ object: [String: Any], _ key: String) throws -> Data {
+        try Data(hexStringSSF: XCTUnwrap(object[key] as? String))
+    }
+}

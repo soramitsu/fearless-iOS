@@ -3629,6 +3629,27 @@
 		3324A0DA2B7C2C25992EA8A5 /* AssetHubRewardCalculatorEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4604CA74AEFA8AEC005AF1D9 /* AssetHubRewardCalculatorEngine.swift */; };
 		8A57E32A2B9769EAAB02102D /* AssetHubRewardCalculatorService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C209B292DA090350F72608F /* AssetHubRewardCalculatorService.swift */; };
 		6D537F43E490F4A944DE4590 /* AssetHubStakingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DF2C98C57230BA08DABD439 /* AssetHubStakingTests.swift */; };
+		CA412BA547BEA648C327C9C2 /* asset-hub-polkadot-metadata-v14 in Resources */ = {isa = PBXBuildFile; fileRef = 51FC6612A53BE777B6B21B98 /* asset-hub-polkadot-metadata-v14 */; };
+		A945F60F9F7DE959AB9AB6A0 /* asset-hub-kusama-metadata-v14 in Resources */ = {isa = PBXBuildFile; fileRef = D80CF48A86B85B4F38873909 /* asset-hub-kusama-metadata-v14 */; };
+		1EC99629E651778607C25428 /* asset-hub-westend-metadata-v14 in Resources */ = {isa = PBXBuildFile; fileRef = B88204B358D08CA38D5BDE7C /* asset-hub-westend-metadata-v14 */; };
+		B461CD1759A0880A815AB205 /* AssetHubExtrinsicBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D77F594CB3B5885388DDCE74 /* AssetHubExtrinsicBuilder.swift */; };
+		2A6B268C3A027F8B599E0014 /* AssetHubSignedExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A684EC8D40FF61F0EE658D4 /* AssetHubSignedExtensions.swift */; };
+		C699E14EAF8261E5065A4131 /* AssetHubRewardMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37B90AA4C3FF5C04578ADB5 /* AssetHubRewardMath.swift */; };
+		039EF6D1B41859B6D76690BE /* AssetHubPagedStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F59186EA595B0FFECB72262 /* AssetHubPagedStorage.swift */; };
+		56A0D92130DC2CDB5372E2F3 /* AssetHubPayoutsOperationFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A8A2472A4EB9513226047FA /* AssetHubPayoutsOperationFactory.swift */; };
+		037701636FE02285DAC0D013 /* AssetHubSlashesOperationFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8123BCD1081FA29DF0D3BE33 /* AssetHubSlashesOperationFactory.swift */; };
+		6A3C18ECBF6FD8D56AD628DE /* AssetHubStakingQueries.swift in Sources */ = {isa = PBXBuildFile; fileRef = A78887B2291AA251661A7FAC /* AssetHubStakingQueries.swift */; };
+		E43192867DF844B130ADF25F /* AssetHubUnbondingOperationFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA2A9351EAC37A478C30BCD2 /* AssetHubUnbondingOperationFactory.swift */; };
+		D3B5366012728A2B0E8DCF24 /* AssetHubRewardAndWithdrawalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65300B7B79F8ADE0AB23C2E2 /* AssetHubRewardAndWithdrawalTests.swift */; };
+		DB2E1594E9C425CDEF386DC0 /* AssetHubRuntimeContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D8EA79F27D48FDBBA38C754 /* AssetHubRuntimeContractTests.swift */; };
+		90464A9621ABA9138BA5EC7A /* AssetHubRuntimeFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1881594AFDB96200F7C3F110 /* AssetHubRuntimeFixture.swift */; };
+		2897DBC89146D8ECD7B5D9F8 /* asset-hub-polkadot-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = 3D21F0FD703FA1C199994385 /* asset-hub-polkadot-vectors.json */; };
+		10817D4F69DDF2704DE048E5 /* asset-hub-polkadot-signing-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = 6EEC7C250175A09C610CE3AE /* asset-hub-polkadot-signing-vectors.json */; };
+		5818E01FC282C59EB93E0837 /* asset-hub-kusama-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = 1D98D943E8F8AAC0442EE5CC /* asset-hub-kusama-vectors.json */; };
+		40B95C656D33E50EB7810C26 /* asset-hub-kusama-signing-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = B9070BD68AE977577878BB50 /* asset-hub-kusama-signing-vectors.json */; };
+		2B5B94EA9CF5A388DBDB816B /* asset-hub-westend-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = 258BDB40154D703F81CA3088 /* asset-hub-westend-vectors.json */; };
+		D1D2A7E7430F594AB12AC310 /* asset-hub-westend-signing-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = 13FA4843C8FD9FBFCE3CF14D /* asset-hub-westend-signing-vectors.json */; };
+		0D252336DCC13E540852B860 /* AssetHubSigningVectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AEAE200109EC0158E539A5D /* AssetHubSigningVectorTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -7304,6 +7325,27 @@
 		4604CA74AEFA8AEC005AF1D9 /* AssetHubRewardCalculatorEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/Services/RewardCalculatorService/AssetHubRewardCalculatorEngine.swift"; sourceTree = SOURCE_ROOT; };
 		0C209B292DA090350F72608F /* AssetHubRewardCalculatorService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/Services/RewardCalculatorService/AssetHubRewardCalculatorService.swift"; sourceTree = SOURCE_ROOT; };
 		0DF2C98C57230BA08DABD439 /* AssetHubStakingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubStakingTests.swift"; sourceTree = SOURCE_ROOT; };
+		51FC6612A53BE777B6B21B98 /* asset-hub-polkadot-metadata-v14 */ = {isa = PBXFileReference; lastKnownFileType = text; path = "fearlessTests/Resources/asset-hub-polkadot-metadata-v14"; sourceTree = SOURCE_ROOT; };
+		D80CF48A86B85B4F38873909 /* asset-hub-kusama-metadata-v14 */ = {isa = PBXFileReference; lastKnownFileType = text; path = "fearlessTests/Resources/asset-hub-kusama-metadata-v14"; sourceTree = SOURCE_ROOT; };
+		B88204B358D08CA38D5BDE7C /* asset-hub-westend-metadata-v14 */ = {isa = PBXFileReference; lastKnownFileType = text; path = "fearlessTests/Resources/asset-hub-westend-metadata-v14"; sourceTree = SOURCE_ROOT; };
+		D77F594CB3B5885388DDCE74 /* AssetHubExtrinsicBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Common/Services/ExtrinsicService/AssetHubExtrinsicBuilder.swift"; sourceTree = SOURCE_ROOT; };
+		2A684EC8D40FF61F0EE658D4 /* AssetHubSignedExtensions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Common/Services/ExtrinsicService/AssetHubSignedExtensions.swift"; sourceTree = SOURCE_ROOT; };
+		B37B90AA4C3FF5C04578ADB5 /* AssetHubRewardMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/Model/AssetHubRewardMath.swift"; sourceTree = SOURCE_ROOT; };
+		0F59186EA595B0FFECB72262 /* AssetHubPagedStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/Operations/AssetHubPagedStorage.swift"; sourceTree = SOURCE_ROOT; };
+		5A8A2472A4EB9513226047FA /* AssetHubPayoutsOperationFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/Operations/AssetHubPayoutsOperationFactory.swift"; sourceTree = SOURCE_ROOT; };
+		8123BCD1081FA29DF0D3BE33 /* AssetHubSlashesOperationFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/Operations/AssetHubSlashesOperationFactory.swift"; sourceTree = SOURCE_ROOT; };
+		A78887B2291AA251661A7FAC /* AssetHubStakingQueries.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/Operations/AssetHubStakingQueries.swift"; sourceTree = SOURCE_ROOT; };
+		CA2A9351EAC37A478C30BCD2 /* AssetHubUnbondingOperationFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/Operations/AssetHubUnbondingOperationFactory.swift"; sourceTree = SOURCE_ROOT; };
+		65300B7B79F8ADE0AB23C2E2 /* AssetHubRewardAndWithdrawalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubRewardAndWithdrawalTests.swift"; sourceTree = SOURCE_ROOT; };
+		2D8EA79F27D48FDBBA38C754 /* AssetHubRuntimeContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubRuntimeContractTests.swift"; sourceTree = SOURCE_ROOT; };
+		1881594AFDB96200F7C3F110 /* AssetHubRuntimeFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubRuntimeFixture.swift"; sourceTree = SOURCE_ROOT; };
+		3D21F0FD703FA1C199994385 /* asset-hub-polkadot-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "fearlessTests/Resources/asset-hub-polkadot-vectors.json"; sourceTree = SOURCE_ROOT; };
+		6EEC7C250175A09C610CE3AE /* asset-hub-polkadot-signing-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "fearlessTests/Resources/asset-hub-polkadot-signing-vectors.json"; sourceTree = SOURCE_ROOT; };
+		1D98D943E8F8AAC0442EE5CC /* asset-hub-kusama-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "fearlessTests/Resources/asset-hub-kusama-vectors.json"; sourceTree = SOURCE_ROOT; };
+		B9070BD68AE977577878BB50 /* asset-hub-kusama-signing-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "fearlessTests/Resources/asset-hub-kusama-signing-vectors.json"; sourceTree = SOURCE_ROOT; };
+		258BDB40154D703F81CA3088 /* asset-hub-westend-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "fearlessTests/Resources/asset-hub-westend-vectors.json"; sourceTree = SOURCE_ROOT; };
+		13FA4843C8FD9FBFCE3CF14D /* asset-hub-westend-signing-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "fearlessTests/Resources/asset-hub-westend-signing-vectors.json"; sourceTree = SOURCE_ROOT; };
+		2AEAE200109EC0158E539A5D /* AssetHubSigningVectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubSigningVectorTests.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -10230,6 +10272,14 @@
 		849013AA24A80984008F705E /* fearless */ = {
 			isa = PBXGroup;
 			children = (
+				CA2A9351EAC37A478C30BCD2 /* AssetHubUnbondingOperationFactory.swift */,
+				A78887B2291AA251661A7FAC /* AssetHubStakingQueries.swift */,
+				8123BCD1081FA29DF0D3BE33 /* AssetHubSlashesOperationFactory.swift */,
+				5A8A2472A4EB9513226047FA /* AssetHubPayoutsOperationFactory.swift */,
+				0F59186EA595B0FFECB72262 /* AssetHubPagedStorage.swift */,
+				B37B90AA4C3FF5C04578ADB5 /* AssetHubRewardMath.swift */,
+				2A684EC8D40FF61F0EE658D4 /* AssetHubSignedExtensions.swift */,
+				D77F594CB3B5885388DDCE74 /* AssetHubExtrinsicBuilder.swift */,
 				0C209B292DA090350F72608F /* AssetHubRewardCalculatorService.swift */,
 				4604CA74AEFA8AEC005AF1D9 /* AssetHubRewardCalculatorEngine.swift */,
 				F6E14BDF54CF0F414A72DB8B /* EraCountdownOperationFactory+AssetHub.swift */,
@@ -10287,6 +10337,19 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				2AEAE200109EC0158E539A5D /* AssetHubSigningVectorTests.swift */,
+				13FA4843C8FD9FBFCE3CF14D /* asset-hub-westend-signing-vectors.json */,
+				258BDB40154D703F81CA3088 /* asset-hub-westend-vectors.json */,
+				B9070BD68AE977577878BB50 /* asset-hub-kusama-signing-vectors.json */,
+				1D98D943E8F8AAC0442EE5CC /* asset-hub-kusama-vectors.json */,
+				6EEC7C250175A09C610CE3AE /* asset-hub-polkadot-signing-vectors.json */,
+				3D21F0FD703FA1C199994385 /* asset-hub-polkadot-vectors.json */,
+				1881594AFDB96200F7C3F110 /* AssetHubRuntimeFixture.swift */,
+				2D8EA79F27D48FDBBA38C754 /* AssetHubRuntimeContractTests.swift */,
+				65300B7B79F8ADE0AB23C2E2 /* AssetHubRewardAndWithdrawalTests.swift */,
+				B88204B358D08CA38D5BDE7C /* asset-hub-westend-metadata-v14 */,
+				D80CF48A86B85B4F38873909 /* asset-hub-kusama-metadata-v14 */,
+				51FC6612A53BE777B6B21B98 /* asset-hub-polkadot-metadata-v14 */,
 				0DF2C98C57230BA08DABD439 /* AssetHubStakingTests.swift */,
 				DA0464E9900CB24CFC30134F /* WalletLocalSubscriptionFixture.swift */,
 				877191406308465AA3637CE4 /* WalletLocalRuntimeContractTests.swift */,
@@ -17496,6 +17559,15 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D1D2A7E7430F594AB12AC310 /* asset-hub-westend-signing-vectors.json in Resources */,
+				2B5B94EA9CF5A388DBDB816B /* asset-hub-westend-vectors.json in Resources */,
+				40B95C656D33E50EB7810C26 /* asset-hub-kusama-signing-vectors.json in Resources */,
+				5818E01FC282C59EB93E0837 /* asset-hub-kusama-vectors.json in Resources */,
+				10817D4F69DDF2704DE048E5 /* asset-hub-polkadot-signing-vectors.json in Resources */,
+				2897DBC89146D8ECD7B5D9F8 /* asset-hub-polkadot-vectors.json in Resources */,
+				1EC99629E651778607C25428 /* asset-hub-westend-metadata-v14 in Resources */,
+				A945F60F9F7DE959AB9AB6A0 /* asset-hub-kusama-metadata-v14 in Resources */,
+				CA412BA547BEA648C327C9C2 /* asset-hub-polkadot-metadata-v14 in Resources */,
 				84FACB2D25F562CB00F32ED4 /* westend-metadata in Resources */,
 				FA936BFB2872E3940059B97A /* validEthereumKeystore.json in Resources */,
 				FA936BFD2872E3A20059B97A /* westend-metadata-v14 in Resources */,
@@ -17835,6 +17907,14 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E43192867DF844B130ADF25F /* AssetHubUnbondingOperationFactory.swift in Sources */,
+				6A3C18ECBF6FD8D56AD628DE /* AssetHubStakingQueries.swift in Sources */,
+				037701636FE02285DAC0D013 /* AssetHubSlashesOperationFactory.swift in Sources */,
+				56A0D92130DC2CDB5372E2F3 /* AssetHubPayoutsOperationFactory.swift in Sources */,
+				039EF6D1B41859B6D76690BE /* AssetHubPagedStorage.swift in Sources */,
+				C699E14EAF8261E5065A4131 /* AssetHubRewardMath.swift in Sources */,
+				2A6B268C3A027F8B599E0014 /* AssetHubSignedExtensions.swift in Sources */,
+				B461CD1759A0880A815AB205 /* AssetHubExtrinsicBuilder.swift in Sources */,
 				8A57E32A2B9769EAAB02102D /* AssetHubRewardCalculatorService.swift in Sources */,
 				3324A0DA2B7C2C25992EA8A5 /* AssetHubRewardCalculatorEngine.swift in Sources */,
 				68D3FD78B6EA4AC0F0AEB4C2 /* EraCountdownOperationFactory+AssetHub.swift in Sources */,
@@ -20747,6 +20827,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0D252336DCC13E540852B860 /* AssetHubSigningVectorTests.swift in Sources */,
+				90464A9621ABA9138BA5EC7A /* AssetHubRuntimeFixture.swift in Sources */,
+				DB2E1594E9C425CDEF386DC0 /* AssetHubRuntimeContractTests.swift in Sources */,
+				D3B5366012728A2B0E8DCF24 /* AssetHubRewardAndWithdrawalTests.swift in Sources */,
 				6D537F43E490F4A944DE4590 /* AssetHubStakingTests.swift in Sources */,
 				49DECE44011BD30CA651417D /* WalletLocalSubscriptionFixture.swift in Sources */,
 				52345D4714BC9269AE413381 /* WalletLocalRuntimeContractTests.swift in Sources */,

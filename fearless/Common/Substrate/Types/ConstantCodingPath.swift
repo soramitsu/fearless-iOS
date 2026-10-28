@@ -15,6 +15,8 @@ enum ConstantCodingPath: CaseIterable {
             return (moduleName: "Staking", constantName: "SlashDeferDuration")
         case .maxNominatorRewardedPerValidator:
             return (moduleName: "Staking", constantName: "MaxNominatorRewardedPerValidator")
+        case .nominatorFastUnbondDuration:
+            return (moduleName: "Staking", constantName: "NominatorFastUnbondDuration")
         case .lockUpPeriod:
             return (moduleName: "Staking", constantName: "BondingDuration")
         case .eraLength:
@@ -68,6 +70,7 @@ enum ConstantCodingPath: CaseIterable {
 
     case slashDeferDuration
     case maxNominatorRewardedPerValidator
+    case nominatorFastUnbondDuration
     case lockUpPeriod
     case eraLength
     case maxNominations
