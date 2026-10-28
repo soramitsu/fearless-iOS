@@ -12,6 +12,7 @@ enum WalletRemoteHistorySourceLabel: Int, CaseIterable {
 
 protocol WalletRemoteHistoryItemProtocol {
     var identifier: String { get }
+    var extrinsicHash: String? { get }
     var itemBlockNumber: UInt64 { get }
     var itemExtrinsicIndex: UInt16 { get }
     var itemTimestamp: Int64 { get }
@@ -22,6 +23,10 @@ protocol WalletRemoteHistoryItemProtocol {
         chain: ChainModel,
         asset: AssetModel
     ) -> AssetTransactionData
+}
+
+extension WalletRemoteHistoryItemProtocol {
+    var extrinsicHash: String? { nil }
 }
 
 struct WalletRemoteHistoryData {

@@ -39,7 +39,7 @@ restore_ci_podfile() {
 }
 trap restore_ci_podfile EXIT
 
-# 1) CocoaPods install (with fallbacks)
+# 1) CocoaPods install from the reviewed Ruby dependency lock
 if [[ -f Podfile ]]; then
   IS_JENKINS_PR=0
   if [[ -n "${CHANGE_ID:-}" ]]; then IS_JENKINS_PR=1; fi
@@ -79,27 +79,8 @@ if [[ -f Podfile ]]; then
     export INCLUDE_FEARLESS_KEYS=1
   fi
 
-  if command -v pod >/dev/null 2>&1; then
-    pod install --repo-update
-  elif command -v bundle >/dev/null 2>&1 && [[ -f Gemfile ]]; then
-    bundle install --path vendor/bundle
-    bundle exec pod install --repo-update
-  elif command -v gem >/dev/null 2>&1; then
-    echo "[bootstrap] CocoaPods missing; installing user-local via RubyGems"
-    gem install --user-install cocoapods -N
-    GEM_BIN_DIR=$(ruby -e 'require "rubygems"; print Gem.user_dir + "/bin"')
-    export PATH="$GEM_BIN_DIR:$PATH"
-    hash -r || true
-    if [[ -x "$GEM_BIN_DIR/pod" ]]; then
-      "$GEM_BIN_DIR/pod" install --repo-update
-    else
-      echo "[bootstrap] ERROR: CocoaPods still unavailable after gem install" >&2
-      exit 1
-    fi
-  else
-    echo "[bootstrap] ERROR: CocoaPods not available on this agent" >&2
-    exit 1
-  fi
+  bash scripts/bundle.sh pods install --jobs 2
+  bash scripts/bundle.sh pods exec pod install --repo-update
 
   # Restore original Podfile if modified
   restore_ci_podfile

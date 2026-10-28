@@ -121,10 +121,15 @@ final class WalletTransactionHistoryViewController: UIViewController, ViewHolder
         case .unsupported, .unavailable:
             rootView.tableView.isHidden = false
             rootView.filterButton.isHidden = true
+            rootView.typeSwitcherContainer.isHidden = true
+            rootView.separatorView.isHidden = true
             reloadContent()
         }
 
         updateLoadingAndEmptyState(animated: true)
+        if case .hidden = headerType, draggableState == .full {
+            updateHiddenTypeNavigationItem(for: .full, animated: false)
+        }
     }
 
     private func handle(changes: [WalletTransactionHistoryChange]) {
@@ -260,6 +265,8 @@ extension WalletTransactionHistoryViewController: UIScrollViewDelegate {
     }
 
     private func handleNextPageOnScroll(scrollView: UIScrollView) {
+        guard case .loaded = state else { return }
+
         var threshold = scrollView.contentSize.height
         threshold -= scrollView.bounds.height * Constants.multiplierToActivateNextLoading
 
@@ -294,6 +301,8 @@ extension WalletTransactionHistoryViewController: Draggable {
     func set(dragableState: DraggableState, animated: Bool) {
         let oldState = dragableState
         draggableState = dragableState
+        applyContentInsets(for: dragableState)
+        reloadEmptyState(animated: false)
 
         if animated {
             animate(
@@ -323,6 +332,7 @@ extension WalletTransactionHistoryViewController: Draggable {
 
         if draggableState == state {
             applyContentInsets(for: draggableState)
+            reloadEmptyState(animated: false)
             update(for: draggableState, progress: Constants.draggableProgressFinal, forcesLayoutUpdate: didSetupLayout)
         }
     }
@@ -529,14 +539,18 @@ extension WalletTransactionHistoryViewController: Draggable {
                     action: #selector(closeButtonClicked)
                 )
                 navigationItem.setLeftBarButton(closeBarItem, animated: true)
+            }
 
+            if case let .loaded(viewModel) = self.state, viewModel.filtering == .multiple {
                 let filterItem = UIBarButtonItem(
-                    image: R.image.iconClose(),
+                    image: R.image.iconFilter(),
                     style: .plain,
                     target: self,
                     action: #selector(filtersButtonClicked)
                 )
                 navigationItem.setRightBarButton(filterItem, animated: true)
+            } else {
+                navigationItem.rightBarButtonItem = nil
             }
         }
     }
@@ -621,7 +635,7 @@ extension WalletTransactionHistoryViewController: EmptyStateViewOwnerProtocol {
 
     var displayInsetsForEmptyState: UIEdgeInsets {
         var insets = UIEdgeInsets.zero
-        insets.bottom = compactInsets.bottom
+        insets.bottom = draggableState == .compact ? compactInsets.bottom : fullInsets.bottom
         return insets
     }
 }

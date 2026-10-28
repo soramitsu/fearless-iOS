@@ -15,7 +15,7 @@
 - Config files: `.swiftlint.yml`, `.swiftformat`, `.periphery.yml`.
 
 ## Build, Test, and Dev Commands
-- Install dependencies: `pod install`
+- Install dependencies (Ruby 3.2+, Bundler 2.5.23): `bash scripts/bundle.sh pods install`, then `bash scripts/bundle.sh pods exec pod install`
 - Build (Debug, simulator):
   - `xcodebuild -workspace fearless.xcworkspace -scheme fearless -configuration Debug -destination 'platform=iOS Simulator,OS=latest,name=iPhone 15' build`
 - Run unit tests (on simulator):
@@ -100,12 +100,12 @@ By following these guidelines, agents help keep Fearless Wallet iOS healthy, pre
 The project mixes CocoaPods and Swift Package Manager. Follow these steps in order.
 
 1) Prerequisites (local dev)
-- Xcode 15.4+ (Xcode 18 SDK supported; CI pins 15.x when available for SPM/IrohaCrypto stability)
-- CocoaPods: `brew install cocoapods` (or `gem install cocoapods`)
+- Xcode with Swift 6.1+ for the patched Swift Crypto/NIO dependencies (validated with Xcode 27)
+- Ruby 3.2+ selected in PATH, Bundler 2.5.23 (`gem install --user-install bundler -v 2.5.23 --no-document`), and the frozen CocoaPods bundle (`bash scripts/bundle.sh pods install`)
 - SwiftFormat, SwiftLint (optional for local): `brew install swiftformat swiftlint`
 
 2) Install Pods (always open the workspace)
-- From repo root: `pod install`
+- From repo root: `bash scripts/bundle.sh pods exec pod install`
 - Open: `open fearless.xcworkspace`
 
 3) Resolve SPM packages
@@ -146,7 +146,7 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
 
 ## CI Build Requirements (Jenkins)
 
-- CocoaPods available on agents (or handled in a shared pipeline step). If Pods are installed elsewhere, our Jenkinsfile guards will skip `pod install` gracefully.
+- Agents require Ruby 3.2+ and Bundler 2.5.23. Bootstrap installs and executes the frozen CocoaPods bundle; global CocoaPods is not used.
 - Environment variables:
   - `GH_PAT_READ` (optional): GitHub PAT for private pods (`FearlessKeys`).
   - `DEVELOPER_DIR` (optional): Jenkinsfile auto‑pins to Xcode 15.x if present for SPM stability; otherwise default Xcode is used.
@@ -156,7 +156,7 @@ The project mixes CocoaPods and Swift Package Manager. Follow these steps in ord
   - Trusted branches (develop/master/release): Jenkins sets `INCLUDE_FEARLESS_KEYS=1` and, if `GH_PAT_READ` is present, rewrites GitHub URLs to use the token so `pod install` can fetch `FearlessKeys`.
 - Steps performed before archive:
   - Clean SPM caches; resolve packages if the workspace exists.
-  - Configure GitHub token (if provided) and run `pod install --repo-update` when `pod` is available.
+  - Configure GitHub token (if provided) and run the frozen bundle's `pod install --repo-update`.
   - Prepare the native crypto checkout against the repo-owned contract when required by the resolved package state.
 - Fastlane lane archives Dev as Ad‑hoc with mapping:
   - `jp.co.soramitsu.fearlesswallet.dev` → `fearlesswallet-dev-adhoc`

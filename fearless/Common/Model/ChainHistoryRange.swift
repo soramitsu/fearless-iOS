@@ -27,6 +27,9 @@ struct ChainHistoryRange {
 
     var eraList: [EraIndex] {
         let range = eraRange
+        guard historyDepth > 0, activeEra > 0, range.start <= range.end else {
+            return []
+        }
         return Array(range.start ... range.end)
     }
 }

@@ -14,6 +14,7 @@ final class CrossChainViewLayout: UIView {
         )
     }
 
+    private var hasDestination = false
     var keyboardAdoptableConstraint: Constraint?
 
     let navigationBar: BaseNavigationBar = {
@@ -116,6 +117,7 @@ final class CrossChainViewLayout: UIView {
     }
 
     func bind(destSelectNetworkViewModel: SelectNetworkViewModel?) {
+        hasDestination = destSelectNetworkViewModel != nil
         guard let destSelectNetworkViewModel else {
             destSelectNetworkView.subtitle = R.string.localizable.commonSelectNetwork(preferredLanguages: locale.rLanguages)
             destSelectNetworkView.iconView.image = R.image.addressPlaceholder()
@@ -224,6 +226,9 @@ final class CrossChainViewLayout: UIView {
     }
 
     private func applyLocalization() {
+        if !hasDestination {
+            destSelectNetworkView.subtitle = R.string.localizable.commonSelectNetwork(preferredLanguages: locale.rLanguages)
+        }
         amountView.locale = locale
         searchView.locale = locale
         actionButton.imageWithTitleView?.title = R.string.localizable

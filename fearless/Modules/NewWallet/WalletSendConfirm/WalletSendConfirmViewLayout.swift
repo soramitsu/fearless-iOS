@@ -121,6 +121,7 @@ final class WalletSendConfirmViewLayout: UIView {
         backgroundColor = R.color.colorBlack19()
         setupLayout()
         configure()
+        applyLocalization()
     }
 
     override func layoutSubviews() {

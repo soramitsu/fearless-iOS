@@ -46,7 +46,7 @@ final class StakingDurationOperationFactory: StakingDurationOperationFactoryProt
             let blockTime = try blockTimeOperation.extractNoCancellableResultData()
             let unlocking = try unlockingOperation.extractNoCancellableResultData()
 
-            let sessionDuration = TimeInterval(sessionLength * blockTime).seconds
+            let sessionDuration = (TimeInterval(sessionLength) * TimeInterval(blockTime)).seconds
             let eraDuration = TimeInterval(eraLength) * sessionDuration
             let unlockingDuration = TimeInterval(unlocking) * eraDuration
 

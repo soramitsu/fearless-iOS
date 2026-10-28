@@ -12,7 +12,7 @@ TRANSFER_TEST="$ROOT_DIR/fearlessTests/ApplicationLayer/Services/FeatureToggle/T
 REGISTRY="$ROOT_DIR/fearless/Common/Model/UniversalWalletRegistry.swift"
 PROJECT="$ROOT_DIR/fearless.xcodeproj/project.pbxproj"
 PODFILE="$ROOT_DIR/Podfile"
-EXPECTED_MANIFEST_SHA256="f8458b314d04af044cb099207d7d50e3a3a47a36d32f883d5c9dbf05d37b17e3"
+EXPECTED_MANIFEST_SHA256="6966449a0ebbcf759201e0de2aa0081a05e30242f8ba75f1cfac78fbd5c8dd99"
 
 fail() {
   echo "[iroha-send-readiness][ios][error] $*" >&2
@@ -156,30 +156,33 @@ assert(parity?.localCompactCorrectionStatus === 'unpublished-unreviewed-diagnost
 assert(parity?.liveReceiptParity === 'not-recorded', 'live receipt parity must remain blocked');
 
 const network = manifest.networkReadiness;
-assert(network?.routeLabel === 'iroha3-taira', 'Taira route label drifted');
-assert(network?.routeLabelCurrentlyPassedAsSigningChainId === true, 'route-label/signing-chain ambiguity must remain explicit');
-assert(network?.protocolChainIdMapping === 'not-authoritatively-confirmed', 'protocol chain ID mapping must remain blocked');
+assert(network?.routeLabel === 'taira-testnet', 'Taira route label drifted');
+assert(network?.routeLabelCurrentlyPassedAsSigningChainId === false, 'route label must not be used as signing chain ID');
+assert(network?.protocolChainIdMapping === 'canonical-configured-live-signing-unproven', 'live signing-chain compatibility must remain blocked');
+assert(network?.protocolChainId === 'fc56984b-2be7-431d-840e-21514d1883f0', 'canonical protocol chain ID drifted');
+assert(network?.readOnlyAssessedAt === '2026-10-28', 'read-only assessment date drifted');
+assert(network?.canonicalAssetEvidenceSha256 === '42e299356c14e4621c5d940bb609ace2c43f6723ab0809fc1bd6461e09268913', 'canonical asset evidence digest drifted');
 assert(network?.readOnlyToriiRoot === 'https://taira.sora.org', 'read-only Taira Torii root drifted');
-assert(network?.readOnlySDKRepository === '../iroha', 'read-only SDK source repository drifted');
-assert(network?.readOnlySDKBranch === 'optimizations', 'read-only SDK source branch drifted');
-assert(network?.readOnlySDKCommit === 'd8544f1d4d3a73c4a17873250a483208c9aafc16', 'read-only SDK source commit drifted');
+assert(network?.historicalReadOnlySDKRepository === '../iroha', 'read-only SDK source repository drifted');
+assert(network?.historicalReadOnlySDKBranch === 'optimizations', 'read-only SDK source branch drifted');
+assert(network?.historicalReadOnlySDKCommit === 'd8544f1d4d3a73c4a17873250a483208c9aafc16', 'read-only SDK source commit drifted');
 assert(network?.fixtureAssetDefinitionId === '61CtjvNd9T3THAR65GsMVHr82Bjc', 'fixture asset definition drifted');
 assert(network?.fixtureMatchesCanonicalTairaXor === false, 'send fixture must remain distinct from canonical Taira XOR');
 assert(network.fixtureAssetDefinitionId !== network.liveTairaNativeXorDefinitionId, 'send fixture unexpectedly aliases canonical Taira XOR');
 assert(network?.liveTairaNativeXorDefinitionId === '6TEAJqbb8oEPmLncoNiMRbLEK6tw', 'live Taira XOR definition drifted');
-assert(network?.liveTairaNativeXorNumericSpec === 'unconstrained', 'live Taira XOR NumericSpec drifted');
-assert(network?.liveTairaNativeXorScale === null, 'canonical Taira XOR must not invent a fixed scale');
-assert(network?.liveTairaNativeXorWalletAdapterPrecision === 28, 'Taira wallet adapter precision drifted');
+assert(network?.liveTairaNativeXorNumericSpec === 'fixed', 'live Taira XOR NumericSpec drifted');
+assert(network?.liveTairaNativeXorScale === 9, 'canonical Taira XOR scale must remain 9');
+assert(network?.liveTairaNativeXorWalletAdapterPrecision === 9, 'Taira wallet adapter precision drifted');
 assert(network?.liveTairaNativeXorAliasPresent === true, 'live Taira alias presence drifted');
 assert(network?.liveTairaNativeXorAlias === 'xor#universal', 'live Taira canonical alias drifted');
 assert(network?.liveTairaAlternateXorDefinitionId === '61CtjvNd9T3THAR65GsMVHr82Bjc', 'live Taira distinct XOR definition drifted');
 assert(network?.liveTairaAlternateXorAlias === 'xor#sora.universal', 'live Taira distinct XOR alias drifted');
 assert(network?.liveTairaAlternateXorScale === 9, 'live Taira distinct XOR scale drifted');
-assert(network?.canonicalAssetMapping === 'optimizations-d8544f1d-xor-universal-unconstrained-wallet-adapter-28', 'canonical asset mapping evidence drifted');
+assert(network?.canonicalAssetMapping === 'public-torii-xor-universal-fixed-scale-9', 'canonical asset mapping evidence drifted');
 assert(network?.authoritativeFeePolicy === 'absent', 'authoritative fee policy must remain blocked');
 assert(network?.currentFeeEstimate === 'hardcoded-zero', 'current zero-fee behavior must remain explicit');
 assert(network?.liveTairaNodeVersion === '2.0.0-rc.2.0', 'live Taira node version drifted');
-assert(network?.liveTairaNodeCommit === '039af2d65e10b773be5031ab8fc07cf27b40e30d', 'live Taira node commit drifted');
+assert(network?.historicalLiveTairaNodeCommit === '039af2d65e10b773be5031ab8fc07cf27b40e30d', 'live Taira node commit drifted');
 assert(network?.sdkToDeployedNodeCompatibility === 'not-proven', 'SDK/deployed-node compatibility must remain blocked');
 
 const security = manifest.securityBoundary;
@@ -241,7 +244,7 @@ for marker in \
 done
 require_fixed "$TRANSFER_SERVICE" \
   'chainId: network.chainId' \
-  "route-label signing-chain ambiguity marker"
+  "configured protocol signing-chain marker"
 require_fixed "$TRANSFER_SERVICE" \
   'return .zero' \
   "unresolved zero-fee marker"
@@ -415,7 +418,10 @@ function networkBlock(name) {
 }
 const taira = networkBlock('taira');
 const nexus = networkBlock('nexus');
-if (!taira.includes('chainId: "iroha3-taira"')) fail('Taira route label drifted without readiness review');
+if (!taira.includes('id: "taira-testnet"')) fail('Taira route label drifted without readiness review');
+if (!taira.includes('chainId: "fc56984b-2be7-431d-840e-21514d1883f0"')) fail('Taira protocol chain ID drifted without readiness review');
+if (!registry.includes('static let tairaNativeXorAssetDefinitionId = "6TEAJqbb8oEPmLncoNiMRbLEK6tw"')) fail('Taira canonical asset ID drifted without readiness review');
+if (!registry.includes('static let tairaNativeXorPrecision: UInt16 = 9')) fail('Taira canonical asset scale drifted without readiness review');
 if (!nexus.includes('enabledByDefault: false')) fail('Nexus registry default is not provably disabled');
 
 const appMarkers = [...project.matchAll(/INFOPLIST_FILE = fearless\/Info[.]plist;/g)];
@@ -488,13 +494,12 @@ for marker in \
   '6cc8aa66faa4b067c44831deaf225d8637ffd6daba05b11857b69a06a6b4279b' \
   'unpublished correction' \
   'https://taira.sora.org' \
-  'd8544f1d4d3a73c4a17873250a483208c9aafc16' \
   '61CtjvNd9T3THAR65GsMVHr82Bjc' \
   '6TEAJqbb8oEPmLncoNiMRbLEK6tw' \
   'xor#universal' \
-  'unconstrained' \
-  'precision `28`' \
-  '039af2d65e10b773be5031ab8fc07cf27b40e30d' \
+  'fc56984b-2be7-431d-840e-21514d1883f0' \
+  'fixed scale `9`' \
+  'Live signing-chain compatibility remains unproven' \
   'Swift `String`' \
   'Nexus wallet-smoke metadata boundary' \
   '"evidence_role": "wallet-smoke"' \

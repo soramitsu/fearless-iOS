@@ -173,8 +173,7 @@ final class StakingBalanceParachainViewModelFactory: StakingBalanceViewModelFact
         locale: Locale
     ) -> [UnbondingItemViewModel] {
         guard let round = viewModelState.round,
-              let requests = viewModelState.requests,
-              let subqueryData = viewModelState.subqueryData else {
+              let requests = viewModelState.requests else {
             return []
         }
 
@@ -216,7 +215,7 @@ final class StakingBalanceParachainViewModelFactory: StakingBalanceViewModelFact
             )
         }
 
-        let historyViewModels: [UnbondingItemViewModel] = subqueryData.compactMap { unstake in
+        let historyViewModels: [UnbondingItemViewModel] = (viewModelState.subqueryData ?? []).compactMap { unstake in
             let title: String = unstake.type.title(locale: locale) ?? ""
 
             let unbondingAmountDecimal = Decimal
@@ -226,11 +225,11 @@ final class StakingBalanceParachainViewModelFactory: StakingBalanceViewModelFact
                 ) ?? .zero
             let tokenAmount = tokenAmountText(unbondingAmountDecimal, locale: locale)
             let usdAmount = priceText(unbondingAmountDecimal, priceData: priceData, locale: locale)
-            let timeLeft = unstake.blockNumber > viewModelState.currentBlock ?? 0 ? timeLeftInterval(
-                unbondingRoundIndex: UInt32(unstake.blockNumber),
-                currentRound: round,
-                currentBlock: viewModelState.currentBlock
-            ) : 0
+            // Indexer history uses block heights, not scheduled request round indices.
+            // Keep time unknown while the local block subscription is behind that event.
+            let timeLeft: TimeInterval? = viewModelState.currentBlock.flatMap { currentBlock in
+                unstake.blockNumber <= Int(currentBlock) ? 0 : nil
+            }
 
             return UnbondingItemViewModel(
                 addressOrName: title,
@@ -272,13 +271,16 @@ final class StakingBalanceParachainViewModelFactory: StakingBalanceViewModelFact
             return 0
         }
 
-        let difference = UInt32(abs(Int32(unbondingRoundIndex) - Int32(currentRound.current)))
-        let roundDurationInSeconds: TimeInterval = 24.0 / Double(chainAsset.chain.erasPerDay) * 3600.0
-        let blockDurationInSeconds: TimeInterval = roundDurationInSeconds / Double(currentRound.length)
-        let currentRoundTimeLife: TimeInterval = Double((currentRound.first + currentRound.length) - currentBlock) * blockDurationInSeconds
-        let eraCompletionTime = TimeInterval(difference - 1) / TimeInterval(chainAsset.chain.erasPerDay) * 86400.0 + currentRoundTimeLife
+        guard currentRound.length > 0, currentBlock >= currentRound.first else {
+            return nil
+        }
 
-        return TimeInterval(eraCompletionTime)
+        let remainingRounds = UInt64(unbondingRoundIndex - currentRound.current)
+        let targetStartBlock = UInt64(currentRound.first) + remainingRounds * UInt64(currentRound.length)
+        guard targetStartBlock > UInt64(currentBlock) else { return 0 }
+        let roundDurationInSeconds: TimeInterval = 86400.0 / Double(chainAsset.chain.erasPerDay)
+        let blockDurationInSeconds = roundDurationInSeconds / Double(currentRound.length)
+        return Double(targetStartBlock - UInt64(currentBlock)) * blockDurationInSeconds
     }
 
     private func calculateDecreaseAmount(

@@ -1,13 +1,13 @@
-//import XCTest
-//@testable import fearless
-//import SoraKeystore
-//import CommonWallet
-//import RobinHood
-//import SoraFoundation
-//import Cuckoo
-//import BigInt
+// import XCTest
+// @testable import fearless
+// import SoraKeystore
+// import CommonWallet
+// import RobinHood
+// import SoraFoundation
+// import Cuckoo
+// import BigInt
 //
-//class CrowdloanContributionSetupTests: XCTestCase {
+// class CrowdloanContributionSetupTests: XCTestCase {
 //    static let currentBlockNumber: BlockNumber = 1337
 //
 //    let crowdloan = Crowdloan(
@@ -229,4 +229,98 @@
 //            operationManager: OperationManager()
 //        )
 //    }
-//}
+// }
+
+import UIKit
+import XCTest
+@testable import fearless
+
+final class CrowdloanContributionLayoutTests: XCTestCase {
+    func testInitialLocalePopulatesVisibleTitlesAndAction() {
+        let view = CrowdloanContributionSetupViewLayout()
+        for label in [
+            view.contributionTitleLabel,
+            view.crowdloanInfoTitleLabel,
+            view.raisedView.titleLabel,
+            view.timeLeftVew.titleLabel
+        ] {
+            XCTAssertFalse(label.text?.isEmpty ?? true)
+        }
+        XCTAssertFalse(view.actionButton.imageWithTitleView?.title?.isEmpty ?? true)
+    }
+
+    func testOptionalRewardAndBonusInsertOnceAndRemoveWithoutOrphans() {
+        let view = CrowdloanContributionSetupViewLayout(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        let initialCount = view.contentView.stackView.arrangedSubviews.count
+        for _ in 0 ..< 2 {
+            view.bind(estimatedReward: "3 AST")
+            view.bind(bonus: "5%")
+        }
+        view.layoutIfNeeded()
+        XCTAssertEqual(view.contentView.stackView.arrangedSubviews.count, initialCount + 2)
+        XCTAssertEqual(view.estimatedRewardView?.valueLabel.text, "3 AST")
+        XCTAssertEqual(view.bonusView?.rowContentView.detailsLabel.text, "5%")
+        weak var reward = view.estimatedRewardView
+        weak var bonus = view.bonusView
+        view.bind(estimatedReward: nil)
+        view.bind(bonus: nil)
+        view.bind(estimatedReward: nil)
+        view.bind(bonus: nil)
+        XCTAssertNil(view.estimatedRewardView)
+        XCTAssertNil(view.bonusView)
+        XCTAssertNil(reward?.superview)
+        XCTAssertNil(bonus?.superview)
+        XCTAssertEqual(view.contentView.stackView.arrangedSubviews.count, initialCount)
+    }
+
+    func testCrowdloanInfoAndLearnMoreRebindWithoutDuplicatingRows() {
+        let view = CrowdloanContributionSetupViewLayout()
+        let initialCount = view.contentView.stackView.arrangedSubviews.count
+        view.bind(crowdloanViewModel: model(learnMore: LearnMoreViewModel(
+            iconViewModel: nil,
+            title: "Project",
+            subtitle: "Read more"
+        )))
+        view.bind(crowdloanViewModel: model(learnMore: LearnMoreViewModel(iconViewModel: nil, title: "Updated")))
+        XCTAssertEqual(view.leasingPeriodView.valueTop.text, "24 weeks")
+        XCTAssertEqual(view.leasingPeriodView.valueBottom.text, "December")
+        XCTAssertEqual(view.raisedView.valueTop.text, "100 DOT")
+        XCTAssertEqual(view.raisedView.valueBottom.text, "50%")
+        XCTAssertEqual(view.timeLeftVew.valueLabel.text, "2 days")
+        XCTAssertEqual(view.learnMoreView?.titleLabel.text, "Updated")
+        XCTAssertEqual(view.contentView.stackView.arrangedSubviews.count, initialCount + 1)
+        view.bind(crowdloanViewModel: model(learnMore: nil))
+        XCTAssertNil(view.learnMoreView)
+        XCTAssertEqual(view.contentView.stackView.arrangedSubviews.count, initialCount)
+    }
+
+    func testLocaleChangesUpdateOptionalRows() {
+        let view = CrowdloanContributionSetupViewLayout()
+        view.bind(estimatedReward: "3 AST")
+        view.bind(bonus: "5%")
+        for locale in [Locale(identifier: "ja"), Locale(identifier: "en")] {
+            view.locale = locale
+            XCTAssertEqual(
+                view.estimatedRewardView?.titleLabel.text,
+                R.string.localizable.crowdloanReward(preferredLanguages: locale.rLanguages)
+            )
+            XCTAssertEqual(
+                view.bonusView?.rowContentView.titleLabel.text,
+                R.string.localizable.commonBonus(preferredLanguages: locale.rLanguages)
+            )
+            XCTAssertEqual(view.estimatedRewardView?.valueLabel.text, "3 AST")
+        }
+    }
+
+    private func model(learnMore: LearnMoreViewModel?) -> CrowdloanContributionSetupViewModel {
+        CrowdloanContributionSetupViewModel(
+            title: "Project",
+            leasingPeriod: "24 weeks",
+            leasingCompletionDate: "December",
+            raisedProgress: "100 DOT",
+            raisedPercentage: "50%",
+            remainedTime: "2 days",
+            learnMore: learnMore
+        )
+    }
+}

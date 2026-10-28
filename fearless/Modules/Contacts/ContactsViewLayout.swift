@@ -57,7 +57,10 @@ final class ContactsViewLayout: UIView {
     func showEmptyView() {
         tableView.isHidden = true
         emptyView.isHidden = false
+        applyEmptyLocalization()
+    }
 
+    private func applyEmptyLocalization() {
         let title = R.string.localizable.nftStubTitle(preferredLanguages: locale.rLanguages)
         let description = R.string.localizable.historyEmptyDescription(preferredLanguages: locale.rLanguages)
         let viewModel = EmptyViewModel(title: title, description: description)
@@ -93,6 +96,9 @@ final class ContactsViewLayout: UIView {
     }
 
     private func applyLocalization() {
+        if !emptyView.isHidden {
+            applyEmptyLocalization()
+        }
         createButton.imageWithTitleView?.title = R.string.localizable.contactsCreateContact(
             preferredLanguages: locale.rLanguages
         )

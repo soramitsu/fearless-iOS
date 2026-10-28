@@ -235,11 +235,16 @@ public func encodeData(
 
     func encodeField(name: String, type: String, value: AnyObject) throws -> (type: String, value: AnyObject) {
         if types[type] != nil {
-            // value ???
+            if version == .v4, value is NSNull {
+                return (type: "bytes32", value: Data(repeating: 0, count: 32) as AnyObject)
+            }
+            guard let object = value as? [String: AnyObject] else {
+                throw TypedMessageSignError.invalidData
+            }
             let encodedValue =
                 try encodeData(
                     primaryType: type,
-                    data: value as? [String: AnyObject] ?? [:],
+                    data: object,
                     types: types,
                     version: version
                 ).sha3(.keccak256)
@@ -267,7 +272,6 @@ public func encodeData(
             return (type: "bytes32", value: data.sha3(.keccak256) as AnyObject)
         }
 
-        // TODO: check with metamask test cases v4
         if type.last == "]" {
             guard version == .v4 else {
                 throw TypedMessageSignError.unknown("Arrays are unimplemented in encoded data; use v4")
@@ -278,11 +282,8 @@ public func encodeData(
             }
 
             let parsedType = String(type[..<index])
-            let array: [AnyObject]
-            if let objects = value as? [AnyObject] {
-                array = objects
-            } else {
-                array = [AnyObject](arrayLiteral: value)
+            guard let array = value as? [AnyObject] else {
+                throw TypedMessageSignError.invalidData
             }
             let typeValuePairs: [(type: ABI.Element.ParameterType, value: AnyObject)] = try array.map {
                 let encoded = try encodeField(name: name, type: parsedType, value: $0)
@@ -308,11 +309,18 @@ public func encodeData(
         return (type: type, value: value)
     }
 
-    for field in types[primaryType]! where data[field.name] != nil {
+    guard let fields = types[primaryType] else { throw TypedMessageSignError.invalidData }
+    for field in fields {
+        // V3 skips omitted fields; V4 encodes absent structs as zero and rejects
+        // absent primitive fields, matching MetaMask's EIP-712 implementation.
+        if version == .v3, data[field.name] == nil { continue }
+        guard let value = data[field.name] ?? (types[field.type] != nil ? NSNull() : nil) else {
+            throw TypedMessageSignError.invalidData
+        }
         let result = try encodeField(
             name: field.name,
             type: field.type,
-            value: data[field.name]!
+            value: value
         )
         encodedTypes.append(result.type)
         encodedValues.append(result.value)

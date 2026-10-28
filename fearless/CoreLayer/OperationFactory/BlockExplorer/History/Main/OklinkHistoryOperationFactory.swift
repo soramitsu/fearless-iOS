@@ -8,19 +8,40 @@ import SSFUtils
 #endif
 
 final class OklinkHistoryOperationFactory {
+    static func validateEndpoint(_ url: URL) throws {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme == "https", components.host == "www.oklink.com",
+              components.port == nil || components.port == 443,
+              components.user == nil, components.password == nil, components.fragment == nil,
+              components.percentEncodedPath == "/api/v5/explorer/address/transaction-list" else {
+            throw OklinkHistoryError.invalidEndpoint
+        }
+    }
+
+    private static let session = URLSession(
+        configuration: .ephemeral,
+        delegate: TonAPINoRedirectDelegate(),
+        delegateQueue: nil
+    )
+
     private func createOperation(
         address: String,
         url: URL,
         chainAsset: ChainAsset
     ) -> BaseOperation<OklinkHistoryResponse> {
+        do {
+            try Self.validateEndpoint(url)
+        } catch {
+            return BaseOperation.createWithError(error)
+        }
         var urlComponents = URLComponents(string: url.absoluteString)
-        var queryItems = urlComponents?.queryItems
-        queryItems?.append(URLQueryItem(name: "address", value: address))
-        queryItems?.append(URLQueryItem(name: "symbol", value: chainAsset.asset.symbol))
+        var queryItems = urlComponents?.queryItems ?? []
+        queryItems.append(URLQueryItem(name: "address", value: address))
+        queryItems.append(URLQueryItem(name: "symbol", value: chainAsset.asset.symbol))
 
         switch chainAsset.asset.ethereumType {
         case .erc20:
-            queryItems?.append(URLQueryItem(name: "protocolType", value: "token_20"))
+            queryItems.append(URLQueryItem(name: "protocolType", value: "token_20"))
         case .bep20, .normal, .none:
             break
         }
@@ -66,10 +87,12 @@ final class OklinkHistoryOperationFactory {
             }
         }
 
-        return NetworkOperation(
+        let operation = NetworkOperation(
             requestFactory: requestFactory,
             resultFactory: resultFactory
         )
+        operation.networkSession = Self.session
+        return operation
     }
 
     private func createMapOperation(
@@ -138,6 +161,7 @@ struct OklinkHistoryResponse: Codable {
 }
 
 enum OklinkHistoryError: Error, Equatable {
+    case invalidEndpoint
     case invalidHTTPResponse
     case providerRejected
 }

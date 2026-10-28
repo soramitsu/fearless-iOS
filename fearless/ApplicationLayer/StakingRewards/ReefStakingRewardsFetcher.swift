@@ -7,6 +7,11 @@ struct ReefStakingPageReponse {
     let isLastPage: Bool
 }
 
+enum ReefStakingPaginationError: Error {
+    case invalidPage
+    case limitExceeded
+}
+
 final class ReefStakingRewardsFetcher {
     static let pageSize: Int = 50
     private let chain: ChainModel
@@ -38,7 +43,7 @@ final class ReefStakingRewardsFetcher {
 
     private func loadNewRewards(
         address: String,
-        rewards: [RewardOrSlashData]
+        offset: Int
     ) async throws -> ReefStakingPageReponse {
         guard let blockExplorer = chain.externalApi?.staking else {
             throw StakingRewardsFetcherError.missingBlockExplorer(chain: chain.name)
@@ -46,15 +51,16 @@ final class ReefStakingRewardsFetcher {
 
         let request = try StakingRewardsRequest(
             baseURL: blockExplorer.url,
-            query: queryString(address: address, offset: max(1, rewards.count))
+            query: queryString(address: address, offset: max(1, offset))
         )
         let worker = NetworkWorkerDefault()
         let response: GraphQLResponse<ReefResponseData> = try await worker.performRequest(with: request)
 
         switch response {
         case let .data(data):
-            let updatedRewards = rewards + data.data
-            let isLastPage = (data.stakingsConnection?.totalCount).or(rewards.count) <= updatedRewards.count
+            guard let connection = data.stakingsConnection, let totalCount = connection.totalCount,
+                  totalCount >= 0 else { throw ReefStakingPaginationError.invalidPage }
+            let isLastPage = totalCount <= offset + data.data.count
 
             return ReefStakingPageReponse(
                 result: data.data,
@@ -64,6 +70,31 @@ final class ReefStakingRewardsFetcher {
             throw error
         }
     }
+
+    static func collectPages(
+        now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        fetchPage: (Int) async throws -> ReefStakingPageReponse
+    ) async throws -> [RewardOrSlashData] {
+        let start = now()
+        var rewards: [RewardOrSlashData] = []
+        var seenIdentifiers = Set<String>()
+        for _ in 0 ..< 1000 {
+            try Task.checkCancellation()
+            guard now() - start < 60 else { throw ReefStakingPaginationError.limitExceeded }
+            let page = try await fetchPage(rewards.count)
+            guard page.result.count <= pageSize, page.isLastPage || !page.result.isEmpty else {
+                throw ReefStakingPaginationError.invalidPage
+            }
+            for reward in page.result {
+                guard !reward.identifier.isEmpty, seenIdentifiers.insert(reward.identifier).inserted else {
+                    throw ReefStakingPaginationError.invalidPage
+                }
+            }
+            rewards.append(contentsOf: page.result)
+            if page.isLastPage { return rewards }
+        }
+        throw ReefStakingPaginationError.limitExceeded
+    }
 }
 
 extension ReefStakingRewardsFetcher: StakingRewardsFetcher {
@@ -72,20 +103,8 @@ extension ReefStakingRewardsFetcher: StakingRewardsFetcher {
         startTimestamp _: Int64?,
         endTimestamp _: Int64?
     ) async throws -> [RewardOrSlashData] {
-        var rewards: [RewardOrSlashData] = []
-        var allRewardsFetched: Bool = false
-
-        while !allRewardsFetched {
-            let response = try await loadNewRewards(
-                address: address,
-                rewards: rewards
-            )
-
-            rewards.append(contentsOf: response.result)
-
-            allRewardsFetched = response.isLastPage
+        try await Self.collectPages { offset in
+            try await self.loadNewRewards(address: address, offset: offset)
         }
-
-        return rewards
     }
 }

@@ -2,6 +2,7 @@ import UIKit
 import SnapKit
 
 final class MultiSelectNetworksViewLayout: UIView {
+    private var allSelected = false
     var locale: Locale = .current {
         didSet {
             applyLocalization()
@@ -68,6 +69,7 @@ final class MultiSelectNetworksViewLayout: UIView {
     }
 
     func handleSelectAllButton(allSelected: Bool) {
+        self.allSelected = allSelected
         allSelected
             ? selectAllButton.setTitle(R.string.localizable.stakingCustomDeselectButtonTitle(preferredLanguages: locale.rLanguages), for: .normal)
             : selectAllButton.setTitle(R.string.localizable.commonSelectAll(preferredLanguages: locale.rLanguages), for: .normal)
@@ -112,7 +114,7 @@ final class MultiSelectNetworksViewLayout: UIView {
     }
 
     private func applyLocalization() {
-        selectAllButton.setTitle(R.string.localizable.commonSelectAll(preferredLanguages: locale.rLanguages), for: .normal)
+        handleSelectAllButton(allSelected: allSelected)
         doneButton.setTitle(R.string.localizable.commonDone(preferredLanguages: locale.rLanguages), for: .normal)
         searchTextField.textField.placeholder = R.string.localizable.commonSearch(preferredLanguages: locale.rLanguages)
     }

@@ -24,7 +24,6 @@ final class ChainSyncService {
     static let historyExplorerCompatibilityType = "subsquid"
     static let stakingExplorerCompatibilityType = "subquery"
     static let genericExplorerCompatibilityType = "etherscan"
-    private static let soraXorCurrencyId = "0x0200000000000000000000000000000000000000000000000000000000000000"
 
     struct SyncChanges {
         let newOrUpdatedItems: [ChainModel]
@@ -439,7 +438,7 @@ final class ChainSyncService {
         let normalizedRemoteChains: [ChainModel]
         do {
             let remoteOnlyChains = Self.removingAppOwnedChainAliases(
-                from: remoteChains.map { normalizeSoraNexusChainAssets($0) }
+                from: remoteChains
             )
             guard remoteOnlyChains.isNotEmpty else {
                 complete(
@@ -600,51 +599,6 @@ final class ChainSyncService {
                 )
             }
         }
-    }
-
-    private func normalizeSoraNexusChainAssets(_ chain: ChainModel) -> ChainModel {
-        guard isSoraNexus(chain) else {
-            return chain
-        }
-
-        let hasXor = chain.assets.contains {
-            $0.currencyId == Self.soraXorCurrencyId || $0.symbol.lowercased() == "xor"
-        }
-
-        guard !hasXor else {
-            return chain
-        }
-
-        let updatedChain = chain
-        let xorAsset = AssetModel(
-            id: "b5a44630-920e-43ee-809f-61890d0888b0",
-            name: "sora",
-            symbol: "xor",
-            precision: 18,
-            icon: URL(string: "https://raw.githubusercontent.com/soramitsu/shared-features-utils/master/icons/tokens/coloured/XOR.svg"),
-            currencyId: Self.soraXorCurrencyId,
-            color: "EE2233",
-            isUtility: true,
-            isNative: true,
-            staking: .relayChain,
-            type: .soraAsset,
-            priceProvider: PriceProvider(
-                type: .sorasubquery,
-                id: Self.soraXorCurrencyId,
-                precision: nil
-            ),
-            coingeckoPriceId: "sora"
-        )
-        updatedChain.assets.insert(xorAsset)
-        return updatedChain
-    }
-
-    private func isSoraNexus(_ chain: ChainModel) -> Bool {
-        let name = chain.name.lowercased()
-        let chainId = chain.chainId.lowercased()
-        return (name.contains("sora") && name.contains("nexus"))
-            || chainId.contains("sora-nexus")
-            || chainId.contains("soranexus")
     }
 
     private func syncChanges(

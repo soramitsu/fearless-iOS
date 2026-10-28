@@ -289,6 +289,10 @@ if mode == "missing":
     identities = identities[:-1]
 elif mode == "unexpected":
     identities[-1] = "fearlessTests/UnexpectedTests/testInjectedIdentity"
+elif mode == "wrong-class-method":
+    identities[-1] = "fearlessTests/ConnectionPoolTests/testCatalogOrderIsStableAndDuplicateURLsAreTriedOnce"
+elif mode == "commented-method":
+    identities[-1] = "fearlessTests/ConnectionPoolTests/testSetupUpdatesExistingConnection"
 elif mode == "duplicate":
     identities[-1] = identities[0]
 
@@ -327,7 +331,7 @@ PY
     fi
     previous="$argument"
   done
-  default_total=424
+  default_total=446
   if [[ "$result_path" == *"/copied-phone.xcresult" ]]; then
     default_total=2
   fi
@@ -380,7 +384,7 @@ if ! run_gate "valid-core"; then
   fail "valid core gate was rejected"
 fi
 assert_output_contains "PASSED requested Core Data Release gate" "$RUN_DIRECTORY/stdout"
-assert_output_contains "exactly 424 Release -O tests" "$RUN_DIRECTORY/stdout"
+assert_output_contains "exactly 446 Release -O tests" "$RUN_DIRECTORY/stdout"
 assert_argument_once "-workspace"
 assert_argument_once "$CANONICAL_WORKSPACE"
 assert_argument_once "-scheme"
@@ -390,6 +394,12 @@ assert_argument_once "Release"
 assert_argument_once "SWIFT_OPTIMIZATION_LEVEL=-O"
 assert_argument_once "ENABLE_TESTABILITY=YES"
 assert_argument_once "ONLY_ACTIVE_ARCH=YES"
+assert_argument_once "CODE_SIGNING_ALLOWED=YES"
+assert_argument_once "CODE_SIGN_IDENTITY=-"
+assert_argument_once "CODE_SIGN_STYLE=Automatic"
+assert_argument_once "PROVISIONING_PROFILE_SPECIFIER="
+assert_argument_once "-collect-test-diagnostics"
+assert_argument_once "never"
 assert_argument_once "FEARLESS_RUN_SUBSTRATE_PHONE_SCALE_PROFILE=1"
 assert_argument_once "-disableAutomaticPackageResolution"
 assert_argument_once "-skipPackageUpdates"
@@ -681,6 +691,15 @@ CASE_ENV=("FAKE_TESTS_MODE=unexpected")
 GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
 expect_failure "unexpected-test-identity" "exact reviewed identity manifest"
 
+# Neighboring declarations and commented-out methods are not selected class tests.
+CASE_ENV=("FAKE_TESTS_MODE=wrong-class-method")
+GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
+expect_failure "misattributed-neighboring-class-method" "exact reviewed identity manifest"
+
+CASE_ENV=("FAKE_TESTS_MODE=commented-method")
+GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
+expect_failure "commented-out-method-identity" "exact reviewed identity manifest"
+
 CASE_ENV=("FAKE_TESTS_MODE=duplicate")
 GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
 expect_failure "duplicate-test-identity" "exact reviewed identity manifest"
@@ -698,7 +717,7 @@ GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
 expect_failure "unreadable-test-inventory" "could not read the executed test identities"
 
 CASE_ENV=(
-  "FAKE_TOTAL_TESTS=424"
+  "FAKE_TOTAL_TESTS=446"
   "FAKE_PASSED_TESTS=242"
   "FAKE_FAILED_TESTS=1"
   "FAKE_RESULT=Failed"
@@ -708,7 +727,7 @@ GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
 expect_failure "failed-summary" "zero-failure/zero-skip"
 
 CASE_ENV=(
-  "FAKE_TOTAL_TESTS=424"
+  "FAKE_TOTAL_TESTS=446"
   "FAKE_PASSED_TESTS=242"
   "FAKE_EXPECTED_FAILURES=1"
 )
@@ -851,5 +870,35 @@ assert_output_contains \
 printf '%s\n' \
   "[coredata-release-gate-test] PASS (rejected): SourcePackages override without harness"
 
+# This fixture reproduces the source-file boundary that caused the stale inventory:
+# a neighboring class and a commented method must not become selected-class tests.
+selector_scope_fixture="$TEMPORARY_DIR/SelectorScope.swift"
+cat >"$selector_scope_fixture" <<'SWIFT'
+class ConnectionPoolTests {
+    func testSetupCreatesNewConnections() {}
+    // func testSetupUpdatesExistingConnection() {}
+}
+final class SubstrateNodeSelectionTests {
+    func testCatalogOrderIsStableAndDuplicateURLsAreTriedOnce() {}
+}
+final class AnotherNeighborTests {
+    func testNeighborOnly() {}
+}
+ConnectionPoolTests().testSetupCreatesNewConnections()
+SWIFT
+xcrun swiftc -typecheck "$selector_scope_fixture" >"$TEMPORARY_DIR/scope-positive.log" 2>&1 ||
+  fail "valid multi-class selector-scope fixture failed to compile"
+for invalid_method in \
+  testCatalogOrderIsStableAndDuplicateURLsAreTriedOnce \
+  testSetupUpdatesExistingConnection; do
+  invalid_fixture="$TEMPORARY_DIR/InvalidSelectorScope.swift"
+  cp "$selector_scope_fixture" "$invalid_fixture"
+  printf 'ConnectionPoolTests().%s()\n' "$invalid_method" >>"$invalid_fixture"
+  if xcrun swiftc -typecheck "$invalid_fixture" >"$TEMPORARY_DIR/scope-negative.log" 2>&1; then
+    fail "wrong-class or commented method unexpectedly compiled on selected class"
+  fi
+  assert_output_contains "has no member '$invalid_method'" "$TEMPORARY_DIR/scope-negative.log"
+done
+printf '%s\n' "[coredata-selector-scope-test] PASS: 1 positive + 2 negative compiled Swift fixtures"
 printf '%s\n' \
-  "[coredata-release-gate-test] PASS: 6 positive contracts + 50 negative/adversarial cases"
+  "[coredata-release-gate-test] PASS: 6 positive contracts + 52 negative/adversarial cases"

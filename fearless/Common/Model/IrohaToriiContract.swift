@@ -165,7 +165,11 @@ enum IrohaToriiRoutes {
         }
 
         let isLocal = host == "localhost" || host == "127.0.0.1"
-        guard scheme == "https" || isLocal else {
+        guard scheme == "https" || (scheme == "http" && isLocal),
+              url.user == nil,
+              url.password == nil,
+              url.query == nil,
+              url.fragment == nil else {
             throw IrohaToriiRouteError.invalidBaseURL
         }
 
@@ -654,6 +658,7 @@ struct IrohaErrorEnvelope: Codable, Equatable {
 }
 
 struct IrohaMcpJsonRPCRequest: Codable, Equatable {
+    static let protocolVersion = "2026-07-28"
     let jsonrpc: String
     let id: String
     let method: String
@@ -663,7 +668,23 @@ struct IrohaMcpJsonRPCRequest: Codable, Equatable {
         self.jsonrpc = jsonrpc
         self.id = id
         self.method = method
-        self.params = params
+        var requestParams = params ?? [:]
+        requestParams["_meta"] = .object([
+            "io.modelcontextprotocol/protocolVersion": .string(Self.protocolVersion),
+            "io.modelcontextprotocol/clientCapabilities": .object([:])
+        ])
+        self.params = requestParams
+    }
+
+    static func mirroredHeaderValue(_ value: String) -> String {
+        let bytes = Array(value.utf8)
+        let plainASCII = !bytes.isEmpty &&
+            value == value.trimmingCharacters(in: .whitespacesAndNewlines) &&
+            bytes.allSatisfy { $0 == 9 || (32 ... 126).contains($0) }
+        if plainASCII, !(value.hasPrefix("=?base64?") && value.hasSuffix("?=")) {
+            return value
+        }
+        return "=?base64?\(Data(bytes).base64EncodedString())?="
     }
 }
 

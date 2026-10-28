@@ -22,7 +22,7 @@ final class ChainAccountInteractor {
     private let chainAssetFetching: ChainAssetFetchingProtocol
     private let storageRequestFactory: StorageRequestFactoryProtocol
     private let walletBalanceSubscriptionAdapter: WalletBalanceSubscriptionAdapterProtocol
-    private let dependencyContainer = BalanceInfoDepencyContainer()
+    private let dependencyContainer: BalanceInfoDependencyPreparing
     private var currentDependencies: BalanceInfoDependencies?
     private let ethRemoteBalanceFetching: EthereumRemoteBalanceFetching
     private let chainRegistry: ChainRegistryProtocol
@@ -43,7 +43,8 @@ final class ChainAccountInteractor {
         walletBalanceSubscriptionAdapter: WalletBalanceSubscriptionAdapterProtocol,
         ethRemoteBalanceFetching: EthereumRemoteBalanceFetching,
         chainRegistry: ChainRegistryProtocol,
-        accountInfoRemoteService: AccountInfoRemoteService
+        accountInfoRemoteService: AccountInfoRemoteService,
+        dependencyContainer: BalanceInfoDependencyPreparing = BalanceInfoDepencyContainer()
     ) {
         self.wallet = wallet
         self.chainAsset = chainAsset
@@ -57,6 +58,7 @@ final class ChainAccountInteractor {
         self.ethRemoteBalanceFetching = ethRemoteBalanceFetching
         self.chainRegistry = chainRegistry
         self.accountInfoRemoteService = accountInfoRemoteService
+        self.dependencyContainer = dependencyContainer
     }
 
     private func getAvailableChainAssets() {
@@ -104,19 +106,20 @@ final class ChainAccountInteractor {
         fetchMinimalBalance(using: dependencies.existentialDepositService)
 
         if let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId {
-            dependencies.accountInfoFetching.fetch(for: chainAsset, accountId: accountId) { [weak self] chainAsset, accountInfo in
-                guard let strongSelf = self else {
-                    return
+            dependencies.accountInfoFetching
+                .fetch(for: chainAsset, accountId: accountId) { [weak self] chainAsset, accountInfo in
+                    guard let strongSelf = self else {
+                        return
+                    }
+
+                    strongSelf.presenter?.didReceive(accountInfo: accountInfo, for: chainAsset, accountId: accountId)
+
+                    strongSelf.walletBalanceSubscriptionAdapter.subscribeChainAssetBalance(
+                        wallet: strongSelf.wallet,
+                        chainAsset: chainAsset,
+                        listener: strongSelf
+                    )
                 }
-
-                strongSelf.presenter?.didReceive(accountInfo: accountInfo, for: chainAsset, accountId: accountId)
-
-                strongSelf.walletBalanceSubscriptionAdapter.subscribeChainAssetBalance(
-                    wallet: strongSelf.wallet,
-                    chainAsset: chainAsset,
-                    listener: strongSelf
-                )
-            }
         }
     }
 
@@ -187,7 +190,10 @@ final class ChainAccountInteractor {
 
         Task {
             do {
-                let totalLocks = try await balanceLocksFetcher.fetchTotalLocks(for: accountId, currencyId: chainAsset.currencyId)
+                let totalLocks = try await balanceLocksFetcher.fetchTotalLocks(
+                    for: accountId,
+                    currencyId: chainAsset.currencyId
+                )
                 await MainActor.run(body: {
                     presenter?.didReceiveBalanceLocks(totalLocks)
                 })
@@ -198,7 +204,10 @@ final class ChainAccountInteractor {
             }
 
             do {
-                let assetLocks = try await balanceLocksFetcher.fetchAssetLocks(for: accountId, currencyId: chainAsset.currencyId)
+                let assetLocks = try await balanceLocksFetcher.fetchAssetLocks(
+                    for: accountId,
+                    currencyId: chainAsset.currencyId
+                )
                 await MainActor.run(body: {
                     presenter?.didReceiveAssetFrozen(assetLocks)
                 })
@@ -291,10 +300,14 @@ extension ChainAccountInteractor: ChainAccountInteractorInputProtocol {
             return
         }
 
-        remoteFetchTimer = Timer.scheduledTimer(withTimeInterval: Constants.remoteFetchTimerTimeInterval, repeats: false, block: { [weak self] timer in
-            timer.invalidate()
-            self?.remoteFetchTimer = nil
-        })
+        remoteFetchTimer = Timer.scheduledTimer(
+            withTimeInterval: Constants.remoteFetchTimerTimeInterval,
+            repeats: false,
+            block: { [weak self] timer in
+                timer.invalidate()
+                self?.remoteFetchTimer = nil
+            }
+        )
         ethRemoteBalanceFetching.fetch(for: chainAsset, accountId: accountId, completionBlock: { _, _ in })
     }
 

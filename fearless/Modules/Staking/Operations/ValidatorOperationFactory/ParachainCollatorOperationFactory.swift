@@ -29,6 +29,14 @@ final class ParachainCollatorOperationFactory {
         self.chainRegistry = chainRegistry
     }
 
+    private func accountAddress(from storageKey: Data) throws -> AccountAddress {
+        let accountId = storageKey.getAccountIdFromKey(accountIdLenght: chain.accountIdLenght)
+        guard accountId.count == chain.accountIdLenght else {
+            throw ConvenienceError(error: "Storage key has an invalid account ID length")
+        }
+        return try AddressFactory.address(for: accountId, chainFormat: chain.chainFormat)
+    }
+
     func createStorageKeyOperation(from storagePath: StorageCodingPath) -> ClosureOperation<Data> {
         ClosureOperation<Data> {
             try StorageKeyFactory().key(from: storagePath)
@@ -62,8 +70,7 @@ final class ParachainCollatorOperationFactory {
 
             var metadataByAddress: [AccountAddress: ParachainStakingDelegations] = [:]
             try topDelegations.forEach {
-                let accountId = $0.key.getAccountIdFromKey(accountIdLenght: strongSelf.chain.accountIdLenght)
-                let address = try AddressFactory.address(for: accountId, chainFormat: strongSelf.chain.chainFormat)
+                let address = try strongSelf.accountAddress(from: $0.key)
                 if let metadata = $0.value {
                     metadataByAddress[address] = metadata
                 }
@@ -104,8 +111,7 @@ final class ParachainCollatorOperationFactory {
 
             var metadataByAddress: [AccountAddress: ParachainStakingDelegations] = [:]
             try bottomDelegations.forEach {
-                let accountId = $0.key.getAccountIdFromKey(accountIdLenght: strongSelf.chain.accountIdLenght)
-                let address = try AddressFactory.address(for: accountId, chainFormat: strongSelf.chain.chainFormat)
+                let address = try strongSelf.accountAddress(from: $0.key)
                 if let metadata = $0.value {
                     metadataByAddress[address] = metadata
                 }
@@ -149,8 +155,7 @@ final class ParachainCollatorOperationFactory {
 
             var metadataByAddress: [AccountAddress: ParachainStakingCollatorSnapshot] = [:]
             try topDelegations.forEach {
-                let accountId = $0.key.getAccountIdFromKey(accountIdLenght: strongSelf.chain.accountIdLenght)
-                let address = try AddressFactory.address(for: accountId, chainFormat: strongSelf.chain.chainFormat)
+                let address = try strongSelf.accountAddress(from: $0.key)
                 if let metadata = $0.value {
                     metadataByAddress[address] = metadata
                 }
@@ -191,8 +196,7 @@ final class ParachainCollatorOperationFactory {
 
             var metadataByAddress: [AccountAddress: ParachainStakingDelegatorState] = [:]
             try topDelegations.forEach {
-                let accountId = $0.key.getAccountIdFromKey(accountIdLenght: strongSelf.chain.accountIdLenght)
-                let address = try AddressFactory.address(for: accountId, chainFormat: strongSelf.chain.chainFormat)
+                let address = try strongSelf.accountAddress(from: $0.key)
                 if let metadata = $0.value {
                     metadataByAddress[address] = metadata
                 }
@@ -233,8 +237,7 @@ final class ParachainCollatorOperationFactory {
 
             var metadataByAddress: [AccountAddress: ParachainStakingCandidateMetadata] = [:]
             try candidateInfos.forEach {
-                let accountId = $0.key.getAccountIdFromKey(accountIdLenght: strongSelf.chain.accountIdLenght)
-                let address = try AddressFactory.address(for: accountId, chainFormat: strongSelf.chain.chainFormat)
+                let address = try strongSelf.accountAddress(from: $0.key)
                 if let metadata = $0.value {
                     metadataByAddress[address] = metadata
                 }
@@ -311,8 +314,7 @@ final class ParachainCollatorOperationFactory {
 
             var requestsByAddress: [AccountAddress: [ParachainStakingScheduledRequest]] = [:]
             try requestsInfo.forEach {
-                let accountId = $0.key.getAccountIdFromKey(accountIdLenght: strongSelf.chain.accountIdLenght)
-                let address = try AddressFactory.address(for: accountId, chainFormat: strongSelf.chain.chainFormat)
+                let address = try strongSelf.accountAddress(from: $0.key)
                 if let requests = $0.value {
                     requestsByAddress[address] = requests
                 }
@@ -565,7 +567,9 @@ extension ParachainCollatorOperationFactory {
                     return ParachainStakingCandidateInfo(
                         address: address,
                         owner: collator.owner,
-                        amount: collator.amount,
+                        amount: AmountDecimal(
+                            value: collator.amount.decimalValue / pow(10, Int(strongSelf.asset.precision))
+                        ),
                         metadata: infos[address],
                         identity: identities[address],
                         subqueryData: subqueryData

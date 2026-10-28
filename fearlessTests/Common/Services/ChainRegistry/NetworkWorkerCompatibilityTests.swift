@@ -1,4 +1,5 @@
 import XCTest
+import SoraKeystore
 @testable import fearless
 
 final class NetworkWorkerCompatibilityTests: XCTestCase {
@@ -103,6 +104,55 @@ final class NetworkWorkerCompatibilityTests: XCTestCase {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [URLProtocolMock.self]
         return URLSession(configuration: configuration)
+    }
+
+    func testNomisOptOutPreventsDirectAndSubscriptionRequests() async throws {
+        let settings = SoraKeystore.InMemorySettingsManager()
+        settings.accountScoreEnabled = false
+        let signer = SignerSpy()
+        let fetcher = NomisAccountStatisticsFetcher(
+            networkWorker: NetworkWorkerDefault(session: makeSession()),
+            signer: signer,
+            settings: settings
+        )
+        URLProtocolMock.requestHandler = { _ in
+            XCTFail("Disabled scoring must not disclose an address to the provider")
+            throw URLError(.cancelled)
+        }
+
+        let response = try await fetcher.fetchStatistics(address: "recipient-address")
+        XCTAssertNil(response)
+        let stream = try await fetcher.subscribeForStatistics(address: "wallet-address")
+        var values = 0
+        for try await _ in stream { values += 1 }
+        XCTAssertEqual(values, 0)
+        XCTAssertFalse(signer.didSign)
+    }
+
+    func testNomisPreferenceIsRecheckedForEachRequest() async throws {
+        let settings = SoraKeystore.InMemorySettingsManager()
+        settings.accountScoreEnabled = true
+        let fetcher = NomisAccountStatisticsFetcher(
+            networkWorker: NetworkWorkerDefault(session: makeSession()),
+            signer: SignerSpy(),
+            settings: settings
+        )
+        var requests = 0
+        URLProtocolMock.requestHandler = { request in
+            requests += 1
+            let url = try XCTUnwrap(request.url)
+            return (
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!,
+                Data(#"{"data":{"score":0.5,"address":"wallet-address"}}"#.utf8)
+            )
+        }
+
+        let response = try await fetcher.fetchStatistics(address: "wallet-address")
+        XCTAssertEqual(response?.data?.score, Decimal(string: "0.5"))
+        settings.accountScoreEnabled = false
+        let disabled = try await fetcher.fetchStatistics(address: "recipient-address")
+        XCTAssertNil(disabled)
+        XCTAssertEqual(requests, 1)
     }
 }
 

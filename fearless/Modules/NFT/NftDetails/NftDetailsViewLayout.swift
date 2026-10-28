@@ -213,6 +213,7 @@ final class NftDetailsViewLayout: UIView {
         creatorView.isHidden = viewModel.creator == nil
         tokenIdView.isHidden = viewModel.tokenId == nil
         networkView.isHidden = viewModel.chain == nil
+        tokenTypeView.isHidden = viewModel.tokenType == nil
         priceView.isHidden = viewModel.priceString == nil
 
         navigationTitleLabel.text = viewModel.nftName

@@ -29,6 +29,9 @@ final class ChainAccountPresenter {
         )
     }()
 
+    private var contextId = UUID()
+    private var displayedChainAssetId: ChainAssetId
+
     private var frozen: NoneStateOptional<Decimal?> = .none
     private var balanceLocks: NoneStateOptional<Decimal?> = .none
     private var balance: NoneStateOptional<WalletBalanceInfo?> = .none
@@ -48,6 +51,7 @@ final class ChainAccountPresenter {
         balanceViewModelFactory: BalanceViewModelFactoryProtocol,
         mode: ChainAccountViewMode
     ) {
+        displayedChainAssetId = interactor.chainAsset.chainAssetId
         self.interactor = interactor
         self.wireframe = wireframe
         self.viewModelFactory = viewModelFactory
@@ -60,15 +64,17 @@ final class ChainAccountPresenter {
         self.localizationManager = localizationManager
     }
 
-    private func provideViewModel() {
+    func provideViewModel() {
         let chainAccountViewModel = viewModelFactory.buildChainAccountViewModel(
             chainAsset: chainAsset,
             wallet: wallet,
             mode: mode
         )
 
-        DispatchQueue.main.async {
-            self.view?.didReceiveState(.loaded(chainAccountViewModel))
+        let contextId = contextId
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.contextId == contextId else { return }
+            view?.didReceiveState(.loaded(chainAccountViewModel))
         }
     }
 
@@ -78,9 +84,7 @@ final class ChainAccountPresenter {
             case let .value(frozenValue) = frozen,
             case let .value(balanceLocksValue) = balanceLocks
         else {
-            DispatchQueue.main.async { [weak self] in
-                self?.view?.didReceive(balanceViewModel: nil)
-            }
+            publishBalance(nil)
             return
         }
 
@@ -92,9 +96,7 @@ final class ChainAccountPresenter {
         ) {
             balanceValue = nil
         } else {
-            DispatchQueue.main.async { [weak self] in
-                self?.view?.didReceive(balanceViewModel: nil)
-            }
+            publishBalance(nil)
             return
         }
 
@@ -113,10 +115,18 @@ final class ChainAccountPresenter {
             precision: Int16(chainAsset.asset.precision)
         ) ?? Decimal.zero
 
-        let transferrableBalance = freeBalance - frozenValue.or(.zero)
-        let transferrableValue = balanceViewModelFactory.balanceFromPrice(transferrableBalance, priceData: priceData, usageCase: .detailsCrypto)
+        let transferrableBalance = max(freeBalance - frozenValue.or(.zero), .zero)
+        let transferrableValue = balanceViewModelFactory.balanceFromPrice(
+            transferrableBalance,
+            priceData: priceData,
+            usageCase: .detailsCrypto
+        )
         let totalLocked = balanceLocksValue.or(.zero) + frozenValue.or(.zero)
-        let lockedValue = balanceViewModelFactory.balanceFromPrice(totalLocked, priceData: priceData, usageCase: .detailsCrypto)
+        let lockedValue = balanceViewModelFactory.balanceFromPrice(
+            totalLocked,
+            priceData: priceData,
+            usageCase: .detailsCrypto
+        )
 
         let balanceViewModel = ChainAccountBalanceViewModel(
             transferrableValue: transferrableValue,
@@ -124,12 +134,28 @@ final class ChainAccountPresenter {
             hasLockedTokens: totalLocked > Decimal.zero
         )
 
+        publishBalance(balanceViewModel)
+    }
+
+    private func publishBalance(_ model: ChainAccountBalanceViewModel?) {
+        let contextId = contextId
         DispatchQueue.main.async { [weak self] in
-            self?.view?.didReceive(balanceViewModel: balanceViewModel)
+            guard let self, self.contextId == contextId else { return }
+            view?.didReceive(balanceViewModel: model)
         }
     }
 
-    private func getPurchaseActions() -> [PurchaseAction] {
+    private func resetBalanceContext() {
+        contextId = UUID()
+        accountInfo = .none
+        frozen = .none
+        balanceLocks = .none
+        balance = .none
+        minimumBalance = .none
+        publishBalance(nil)
+    }
+
+    func getPurchaseActions() -> [PurchaseAction] {
         var actions: [PurchaseAction] = []
 
         if let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() {
@@ -155,11 +181,13 @@ final class ChainAccountPresenter {
     }
 
     private func startReplaceAccountFlow() {
+        let contextId = contextId
         func showCreateFlow() {
             let rLanguages = localizationManager?.selectedLocale.rLanguages
             let actionTitle = R.string.localizable.commonOk(preferredLanguages: rLanguages)
             let action = SheetAlertPresentableAction(title: actionTitle) { [weak self] in
-                self?.wireframe.showCreate(uniqueChainModel: model, from: self?.view)
+                guard let self, self.contextId == contextId else { return }
+                wireframe.showCreate(uniqueChainModel: model, from: view)
             }
 
             let title = R.string.localizable.commonNoScreenshotTitle(preferredLanguages: rLanguages)
@@ -181,12 +209,12 @@ final class ChainAccountPresenter {
             from: view,
             items: options,
             callback: { [weak self] selectedIndex in
-                let option = options[selectedIndex]
+                guard let self, self.contextId == contextId, let option = options[safe: selectedIndex] else { return }
                 switch option {
                 case .create:
                     showCreateFlow()
                 case .import:
-                    self?.wireframe.showImport(uniqueChainModel: model, from: self?.view)
+                    wireframe.showImport(uniqueChainModel: model, from: view)
                 }
             }
         )
@@ -194,105 +222,6 @@ final class ChainAccountPresenter {
 }
 
 extension ChainAccountPresenter: ChainAccountModuleInput {}
-
-extension ChainAccountPresenter: ChainAccountPresenterProtocol {
-    func didPullToRefresh() {
-        interactor.updateData()
-    }
-
-    func addressDidCopied() {
-        wireframe.presentStatus(
-            with: AddressCopiedEvent(locale: selectedLocale),
-            animated: true
-        )
-    }
-
-    func setup() {
-        interactor.setup()
-        provideViewModel()
-    }
-
-    func didTapBackButton() {
-        wireframe.close(view: view)
-    }
-
-    func didTapSendButton() {
-        guard !UniversalWalletChainAccountSupport.chainId(
-            chainAsset.chain.chainId,
-            matches: UniversalWalletRegistry.taira.chainId
-        ), !UniversalWalletChainAccountSupport.chainId(
-            chainAsset.chain.chainId,
-            matches: UniversalWalletRegistry.nexus.chainId
-        ) else {
-            return
-        }
-
-        wireframe.presentSendFlow(
-            from: view,
-            chainAsset: chainAsset,
-            wallet: wallet
-        )
-    }
-
-    func didTapReceiveButton() {
-        wireframe.presentReceiveFlow(
-            from: view,
-            asset: chainAsset.asset,
-            chain: chainAsset.chain,
-            wallet: wallet
-        )
-    }
-
-    func didTapBuyButton() {
-        wireframe.presentBuyFlow(
-            from: view,
-            items: getPurchaseActions(),
-            delegate: self
-        )
-    }
-
-    func didTapCrossChainButton() {
-        wireframe.presentCrossChainFlow(
-            from: view,
-            chainAsset: chainAsset,
-            wallet: wallet
-        )
-    }
-
-    func didTapOptionsButton() {
-        guard let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() else {
-            return
-        }
-        interactor.getAvailableExportOptions(for: address)
-    }
-
-    func didTapSelectNetwork() {
-        let selectedChainId: ChainModel.Id? = mode == .simple ? nil : chainAsset.chain.chainId
-        wireframe.showSelectNetwork(
-            from: view,
-            wallet: wallet,
-            selectedChainId: selectedChainId,
-            chainModels: interactor.availableChainAssets.map(\.chain).withoutDuplicates(),
-            delegate: self
-        )
-    }
-
-    func didTapPolkaswapButton() {
-        wireframe.showPolkaswap(
-            from: view,
-            chainAsset: chainAsset,
-            wallet: wallet
-        )
-    }
-
-    func didTapLockedInfoButton() {
-        wireframe.presentLockedInfo(
-            from: view,
-            chainAsset: chainAsset,
-            wallet: wallet
-        )
-    }
-}
 
 extension ChainAccountPresenter: ChainAccountInteractorOutputProtocol {
     func didReceiveAssetFrozen(_ frozen: Decimal?) {
@@ -310,9 +239,9 @@ extension ChainAccountPresenter: ChainAccountInteractorOutputProtocol {
         var items = Self.baseActions(for: chainAsset.chain)
         if interactor.checkIsClaimAvailable() { items.append(.claimCrowdloanRewards) }
 
+        let contextId = contextId
         let selectionCallback: ModalPickerSelectionCallback = { [weak self] selectedIndex in
-            guard let self = self else { return }
-            let action = items[selectedIndex]
+            guard let self, self.contextId == contextId, let action = items[safe: selectedIndex] else { return }
             switch action {
             case .export:
                 guard let address =
@@ -334,7 +263,11 @@ extension ChainAccountPresenter: ChainAccountInteractorOutputProtocol {
             case .replace:
                 self.startReplaceAccountFlow()
             case .claimCrowdloanRewards:
-                self.wireframe.showClaimCrowdloanRewardsFlow(from: self.view, chainAsset: self.chainAsset, wallet: self.wallet)
+                self.wireframe.showClaimCrowdloanRewardsFlow(
+                    from: self.view,
+                    chainAsset: self.chainAsset,
+                    wallet: self.wallet
+                )
             default:
                 break
             }
@@ -357,6 +290,10 @@ extension ChainAccountPresenter: ChainAccountInteractorOutputProtocol {
     }
 
     func didUpdate(chainAsset: ChainAsset) {
+        if displayedChainAssetId != chainAsset.chainAssetId {
+            displayedChainAssetId = chainAsset.chainAssetId
+            resetBalanceContext()
+        }
         provideViewModel()
 
         if mode == .extended {
@@ -402,7 +339,9 @@ extension ChainAccountPresenter: ChainAccountInteractorOutputProtocol {
         }
     }
 
-    func didReceive(accountInfo: AccountInfo?, for _: ChainAsset, accountId _: AccountId) {
+    func didReceive(accountInfo: AccountInfo?, for chainAsset: ChainAsset, accountId: AccountId) {
+        guard chainAsset.chainAssetId == self.chainAsset.chainAssetId,
+              wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId == accountId else { return }
         self.accountInfo = .value(accountInfo)
         if UniversalWalletChainAccountSupport.isUniversalWalletChain(
             chainAsset.chain.chainId
@@ -415,54 +354,16 @@ extension ChainAccountPresenter: ChainAccountInteractorOutputProtocol {
     }
 
     func didReceiveWallet(wallet: MetaAccountModel) {
+        let request = chainAsset.chain.accountRequest()
+        let previousAccount = self.wallet.fetch(for: request)
+        let currentAccount = wallet.fetch(for: request)
+        let accountChanged = previousAccount?.accountId != currentAccount?.accountId
+            || previousAccount?.publicKey != currentAccount?.publicKey
+            || previousAccount?.cryptoType != currentAccount?.cryptoType
+            || previousAccount?.isChainAccount != currentAccount?.isChainAccount
+            || previousAccount?.legacyTonAddress != currentAccount?.legacyTonAddress
+        if self.wallet.metaId != wallet.metaId || accountChanged { resetBalanceContext() }
         self.wallet = wallet
         provideViewModel()
-    }
-}
-
-extension ChainAccountPresenter {
-    static func baseActions(for chain: ChainModel) -> [ChainAction] {
-        if UniversalWalletChainAccountSupport.isUniversalWalletChain(chain.chainId) {
-            return []
-        }
-
-        var actions: [ChainAction] = [.export]
-        if !chain.isEthereum {
-            actions.append(.switchNode)
-        }
-        actions.append(.replace)
-        return actions
-    }
-}
-
-extension ChainAccountPresenter: Localizable {
-    func applyLocalization() {
-        provideViewModel()
-    }
-}
-
-extension ChainAccountPresenter: ModalPickerViewControllerDelegate {
-    func modalPickerDidSelectModelAtIndex(_ index: Int, context _: AnyObject?) {
-        wireframe.presentPurchaseWebView(from: view, action: getPurchaseActions()[index])
-    }
-}
-
-extension ChainAccountPresenter: SelectNetworkDelegate {
-    func chainSelection(
-        view _: SelectNetworkViewInput,
-        didCompleteWith chain: ChainModel?,
-        contextTag _: Int?
-    ) {
-        guard let chain = chain else {
-            return
-        }
-
-        switch mode {
-        case .simple:
-            let chainAsset = ChainAsset(chain: chain, asset: self.chainAsset.asset)
-            wireframe.showDetails(from: view, chainAsset: chainAsset, wallet: wallet)
-        case .extended:
-            interactor.update(chain: chain)
-        }
     }
 }

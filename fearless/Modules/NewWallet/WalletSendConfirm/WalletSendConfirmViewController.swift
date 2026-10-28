@@ -77,5 +77,8 @@ extension WalletSendConfirmViewController: WalletSendConfirmViewProtocol {
 }
 
 extension WalletSendConfirmViewController: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        guard isViewLoaded else { return }
+        setupLocalization()
+    }
 }

@@ -60,7 +60,6 @@ final class ProfileViewFactory: ProfileViewFactoryProtocol {
             operationQueue: OperationManagerFacade.sharedDefaultQueue
         )
 
-        // TODO: Eth account info fetching
         let chainsIssuesCenter = ChainsIssuesCenter(
             wallet: selectedMetaAccount,
             networkIssuesCenter: NetworkIssuesCenter.shared,

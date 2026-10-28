@@ -13,6 +13,11 @@ let package = Package(
         .library(name: "FearlessDependencies", targets: ["FearlessDependencies"])
     ],
     dependencies: [
+        // Security-reviewed transitive floors; keep all resolved graphs on patched releases.
+        .package(url: "https://github.com/apple/swift-crypto.git", exact: "4.5.2"),
+        .package(url: "https://github.com/apple/swift-nio.git", exact: "2.101.3"),
+        .package(url: "https://github.com/apple/swift-nio-http2.git", exact: "1.45.0"),
+        .package(url: "https://github.com/apple/swift-nio-ssl.git", exact: "2.37.5"),
         // Reown (WalletConnect successor)
         .package(url: "https://github.com/reown-com/reown-swift", from: "1.0.0"),
         // Web3
@@ -38,6 +43,11 @@ let package = Package(
         .target(
             name: "FearlessDependencies",
             dependencies: [
+                // Keep security constraints in Xcode's product-filtered package graph.
+                .product(name: "Crypto", package: "swift-crypto"),
+                .product(name: "NIOCore", package: "swift-nio"),
+                .product(name: "NIOHTTP2", package: "swift-nio-http2"),
+                .product(name: "NIOSSL", package: "swift-nio-ssl"),
                 // Reown products (module names are compatible with WalletConnect v2)
                 .product(name: "WalletConnect", package: "reown-swift"),
                 .product(name: "WalletConnectNetworking", package: "reown-swift"),

@@ -25,7 +25,8 @@ class MortalEraFactoryTests: XCTestCase {
         let logger = Logger.shared
 
         let chainRegistry = ChainRegistryFacade.setupForIntegrationTest(
-            with: SubstrateStorageTestFacade()
+            with: SubstrateStorageTestFacade(),
+            requiredChainId: chainId
         )
 
         guard

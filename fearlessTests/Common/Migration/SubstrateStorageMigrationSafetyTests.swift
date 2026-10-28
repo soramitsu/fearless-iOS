@@ -63,6 +63,33 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         )
     }
 
+    func testPerformMigration_whenCurrentStoreHasNoLegacyModelResources_thenSkipsLegacyLoadingAndPreservesStore() throws {
+        let currentModel = try model(for: .version10)
+        try createStore(at: storeURL, model: currentModel) { context in
+            try self.insertRuntimeItem(identifier: "current-runtime", in: context, model: currentModel)
+        }
+        let before = try durableStoreFamilySnapshot(at: storeURL)
+        let modelBundle = try makeModelBundle(omitting: .legacyPublicVersion8)
+        let legacyV9URL = try XCTUnwrap(
+            SubstrateStorageVersion.legacyPublicVersion9.modelURL(
+                in: modelBundle,
+                modelDirectory: SubstrateStorageParams.modelDirectory
+            )
+        )
+        try FileManager.default.removeItem(at: legacyV9URL)
+        let migrator = makeMigrator(targetVersion: .version10, modelBundle: modelBundle)
+
+        XCTAssertFalse(migrator.requiresMigration())
+        try migrator.performMigration()
+        try migrator.performMigration()
+
+        XCTAssertEqual(try durableStoreFamilySnapshot(at: storeURL), before)
+        XCTAssertEqual(
+            try count(entityName: "CDRuntimeMetadataItem", at: storeURL, model: currentModel),
+            1
+        )
+    }
+
     func testPerformMigration_whenCurrentStoreHasOversizedRawArchive_thenRepairsPrivateCopyAtomicallyAndPreservesProtectedGraph() throws {
         try createCurrentTransformableAndProtectedGraph()
         try executeSQLite(

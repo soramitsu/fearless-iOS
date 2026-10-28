@@ -94,6 +94,8 @@ final class StakingPoolMainViewLayout: UIView {
     }
 
     private func applyLocalization() {
+        networkInfoView.locale = locale
+        nominatorStateView.locale = locale
         titleLabel.text = R.string.localizable.commonStaking(preferredLanguages: locale.rLanguages)
         networkInfoView.titleControl.titleLabel.text = R.string.localizable.poolStakingTitle(
             preferredLanguages: locale.rLanguages
@@ -155,7 +157,7 @@ final class StakingPoolMainViewLayout: UIView {
         contentView.stackView.addArrangedSubview(rewardCalculatorView)
         contentView.stackView.addArrangedSubview(nominatorStateView)
 
-        networkInfoView.collectionView.snp.makeConstraints { make in
+        networkInfoView.collectionView.snp.updateConstraints { make in
             make.height.equalTo(0)
         }
 

@@ -415,7 +415,9 @@ set -euo pipefail
 
 printf '%s\n' "$*" >>"$FAKE_COMMAND_LOG"
 
-if [[ "${1:-}" == "nm" ]]; then
+if [[ "${1:-}" == "dyld_info" ]]; then
+  [[ "$#" == "3" && "${2:-}" == "-objc" ]] || exit 64
+  [[ "${FAKE_OBJC_INSPECTION_FAIL:-0}" != "1" ]] || exit 1
   classes=(
     CDAsset CDChain CDChainNode CDChainStorageItem CDChainXcmConfig
     CDContact CDContactItem CDExternalApi CDPhishingItem CDPolkaswapDex
@@ -427,8 +429,16 @@ if [[ "${1:-}" == "nm" ]]; then
     CDCustomChainNode CDMetaAccount
   )
   for class_name in "${classes[@]}"; do
-    if [[ "$class_name" != "${FAKE_MISSING_MANAGED_CLASS:-}" ]]; then
-      printf '%s\n' "_OBJC_CLASS_\$_$class_name"
+    if [[ "$class_name" == "${FAKE_MISSING_MANAGED_CLASS:-}" ]]; then
+      continue
+    elif [[ "$class_name" == "${FAKE_UNDEFINED_MANAGED_CLASS:-}" ]]; then
+      printf '%s\n' "(undefined) external _OBJC_CLASS_\$_$class_name"
+    elif [[ "$class_name" == "${FAKE_REFERENCE_ONLY_MANAGED_CLASS:-}" ]]; then
+      printf '%s\n' "objc-class-ref: _OBJC_CLASS_\$_$class_name"
+    elif [[ "$class_name" == "${FAKE_LOOKALIKE_MANAGED_CLASS:-}" ]]; then
+      printf '        @interface %sSuffix : NSManagedObject\n' "$class_name"
+    else
+      printf '        @interface %s : NSManagedObject\n' "$class_name"
     fi
   done
   exit 0
@@ -706,6 +716,26 @@ CASE_ENV=("FAKE_MISSING_MANAGED_CLASS=CDChain")
 CASE_ARGS+=(--dry-run)
 expect_failure "missing managed-object runtime class" "missing a required managed-object runtime class"
 
+prepare_case "undefined-managed-class"
+CASE_ENV=("FAKE_UNDEFINED_MANAGED_CLASS=CDTonDapp")
+CASE_ARGS+=(--dry-run)
+expect_failure "undefined managed-object symbol" "missing a required managed-object runtime class"
+
+prepare_case "reference-only-managed-class"
+CASE_ENV=("FAKE_REFERENCE_ONLY_MANAGED_CLASS=CDTonConnectedApp")
+CASE_ARGS+=(--dry-run)
+expect_failure "reference-only managed-object class" "missing a required managed-object runtime class"
+
+prepare_case "lookalike-managed-class"
+CASE_ENV=("FAKE_LOOKALIKE_MANAGED_CLASS=CDTonDapp")
+CASE_ARGS+=(--dry-run)
+expect_failure "lookalike managed-object class" "missing a required managed-object runtime class"
+
+prepare_case "objc-inspection-failure"
+CASE_ENV=("FAKE_OBJC_INSPECTION_FAIL=1")
+CASE_ARGS+=(--dry-run)
+expect_failure "Objective-C metadata inspection failure" "unable to inspect Objective-C metadata"
+
 prepare_case "missing-migration-resource"
 rm "$APP_DIR/SubstrateV3toV4.cdm"
 CASE_ARGS+=(--dry-run)
@@ -871,4 +901,4 @@ printf '%s\n' \
   "[coredata-simulator-rehearsal-test] PASS (rejected): override without harness"
 
 printf '%s\n' \
-  "[coredata-simulator-rehearsal-test] PASS: 2 positive + 43 negative/adversarial contracts"
+  "[coredata-simulator-rehearsal-test] PASS: 2 positive + 47 negative/adversarial contracts"

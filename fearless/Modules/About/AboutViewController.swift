@@ -1,5 +1,5 @@
-import UIKit
 import SoraUI
+import UIKit
 
 final class AboutViewController: UIViewController, AdaptiveDesignable, ViewHolder {
     typealias RootViewType = AboutViewLayout
@@ -78,7 +78,9 @@ final class AboutViewController: UIViewController, AdaptiveDesignable, ViewHolde
 }
 
 extension AboutViewController: UITableViewDataSource {
-    func numberOfSections(in _: UITableView) -> Int { 1 }
+    func numberOfSections(in _: UITableView) -> Int {
+        1
+    }
 
     func tableView(_: UITableView, numberOfRowsInSection _: Int) -> Int {
         guard case let .loaded(rows) = state else {
@@ -109,8 +111,6 @@ extension AboutViewController: UITableViewDelegate {
 
         if let url = rows[indexPath.row].url {
             presenter.activate(url: url)
-        } else {
-            presenter.activateWriteUs()
         }
     }
 }

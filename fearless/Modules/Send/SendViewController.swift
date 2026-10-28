@@ -168,18 +168,16 @@ extension SendViewController: SendViewInput {
     }
 
     func didReceive(assetBalanceViewModel: AssetBalanceViewModelProtocol?) {
-        if let assetViewModel = assetBalanceViewModel {
-            rootView.bind(assetViewModel: assetViewModel)
-        }
+        rootView.bind(assetViewModel: assetBalanceViewModel)
     }
 
     func didReceive(amountInputViewModel: IAmountInputViewModel?) {
+        self.amountInputViewModel?.observable.remove(observer: self)
+        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(updateAmount), object: nil)
         self.amountInputViewModel = amountInputViewModel
-        if let amountViewModel = amountInputViewModel {
-            amountViewModel.observable.remove(observer: self)
-            amountViewModel.observable.add(observer: self)
-            rootView.amountView.inputFieldText = amountViewModel.displayAmount
-        }
+        amountInputViewModel?.observable.add(observer: self)
+        rootView.amountView.inputFieldText = amountInputViewModel?.displayAmount
+        updateActionButton()
     }
 
     func didReceive(selectNetworkViewModel: SelectNetworkViewModel) {
@@ -213,6 +211,7 @@ extension SendViewController: SendViewInput {
 
     func didReceive(viewModel: RecipientViewModel) {
         rootView.bind(viewModel: viewModel)
+        updateActionButton()
     }
 
     func didReceive(accountScoreViewModel: AccountScoreViewModel?) {
@@ -333,7 +332,10 @@ extension SendViewController: AmountInputViewModelObserver {
 // MARK: - Localizable
 
 extension SendViewController: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        guard isViewLoaded else { return }
+        setupLocalization()
+    }
 }
 
 extension SendViewController: KeyboardViewAdoptable {

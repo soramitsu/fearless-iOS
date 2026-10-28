@@ -473,7 +473,7 @@ final class ChainRegistry {
     private let logger: LoggerProtocol?
     private let eventCenter: EventCenterProtocol
     private let networkIssuesCenter: NetworkIssuesCenterProtocol
-    private lazy var readLock = ReaderWriterLock()
+    private let readLock = ReaderWriterLock()
 
     private var substrateConnectionPool: ConnectionPool? {
         connectionPools.first(where: { $0 is ConnectionPool }) as? ConnectionPool

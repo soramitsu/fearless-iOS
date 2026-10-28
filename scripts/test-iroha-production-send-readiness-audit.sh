@@ -160,14 +160,14 @@ expect_manifest_failure "stale-hash" "transactionParity.taggedSwiftRawFixtureHas
 expect_manifest_failure "tag-parity" "transactionParity.officialTagParityStatus" '"canonical"' "official tag parity blocker drifted"
 expect_manifest_failure "local-correction" "transactionParity.localCompactCorrectionStatus" '"published-reviewed"' "local correction must not be release evidence"
 expect_manifest_failure "live-parity" "transactionParity.liveReceiptParity" '"passed"' "live receipt parity must remain blocked"
-expect_manifest_failure "protocol-chain" "networkReadiness.protocolChainIdMapping" '"same-as-route"' "protocol chain ID mapping must remain blocked"
+expect_manifest_failure "protocol-chain" "networkReadiness.protocolChainIdMapping" '"same-as-route"' "live signing-chain compatibility must remain blocked"
 expect_manifest_failure "torii-root" "networkReadiness.readOnlyToriiRoot" '"https://example.invalid"' "read-only Taira Torii root drifted"
-expect_manifest_failure "read-sdk-branch" "networkReadiness.readOnlySDKBranch" '"main"' "read-only SDK source branch drifted"
-expect_manifest_failure "read-sdk-commit" "networkReadiness.readOnlySDKCommit" '"0000000000000000000000000000000000000000"' "read-only SDK source commit drifted"
+expect_manifest_failure "read-sdk-branch" "networkReadiness.historicalReadOnlySDKBranch" '"main"' "read-only SDK source branch drifted"
+expect_manifest_failure "read-sdk-commit" "networkReadiness.historicalReadOnlySDKCommit" '"0000000000000000000000000000000000000000"' "read-only SDK source commit drifted"
 expect_manifest_failure "live-asset" "networkReadiness.liveTairaNativeXorDefinitionId" '"00000000000000000000000000000000000000000000"' "live Taira XOR definition drifted"
-expect_manifest_failure "asset-schema" "networkReadiness.liveTairaNativeXorNumericSpec" '"fixed"' "live Taira XOR NumericSpec drifted"
-expect_manifest_failure "asset-scale" "networkReadiness.liveTairaNativeXorScale" '18' "canonical Taira XOR must not invent a fixed scale"
-expect_manifest_failure "adapter-precision" "networkReadiness.liveTairaNativeXorWalletAdapterPrecision" '9' "Taira wallet adapter precision drifted"
+expect_manifest_failure "asset-schema" "networkReadiness.liveTairaNativeXorNumericSpec" '"unconstrained"' "live Taira XOR NumericSpec drifted"
+expect_manifest_failure "asset-scale" "networkReadiness.liveTairaNativeXorScale" '18' "canonical Taira XOR scale must remain 9"
+expect_manifest_failure "adapter-precision" "networkReadiness.liveTairaNativeXorWalletAdapterPrecision" '28' "Taira wallet adapter precision drifted"
 expect_manifest_failure "asset-alias" "networkReadiness.liveTairaNativeXorAlias" '"xor#wrong"' "live Taira canonical alias drifted"
 expect_manifest_failure "alternate-asset" "networkReadiness.liveTairaAlternateXorDefinitionId" '"00000000000000000000000000000000000000000000"' "live Taira distinct XOR definition drifted"
 expect_manifest_failure "fee-policy" "networkReadiness.authoritativeFeePolicy" '"zero"' "authoritative fee policy must remain blocked"
@@ -240,7 +240,7 @@ fixture="$(new_fixture protocol-chain-assumed)"
 sed -i.bak 's/chainId: network.chainId/chainId: "taira"/' \
   "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift"
 rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/TransferService.swift.bak"
-expect_failure "protocol chain assumed" "$fixture" "route-label signing-chain ambiguity marker"
+expect_failure "protocol chain assumed" "$fixture" "configured protocol signing-chain marker"
 
 fixture="$(new_fixture fee-assumed-zero-safe)"
 sed -i.bak 's/return .zero/return BigUInt(1)/' \
@@ -272,9 +272,23 @@ NODE
 expect_failure "Nexus enabled" "$fixture" "Nexus registry default"
 
 fixture="$(new_fixture taira-route-drift)"
-sed -i.bak 's/chainId: "iroha3-taira"/chainId: "taira"/' "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift"
+sed -i.bak 's/id: "taira-testnet"/id: "taira"/' "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift"
 rm -f "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift.bak"
 expect_failure "Taira route drift" "$fixture" "Taira route label drifted"
+
+expect_manifest_failure "canonical-protocol-chain" "networkReadiness.protocolChainId" '"iroha3-taira"' "canonical protocol chain ID drifted"
+expect_manifest_failure "route-as-chain" "networkReadiness.routeLabelCurrentlyPassedAsSigningChainId" 'true' "route label must not be used as signing chain ID"
+expect_manifest_failure "asset-evidence" "networkReadiness.canonicalAssetEvidenceSha256" '"0000000000000000000000000000000000000000000000000000000000000000"' "canonical asset evidence digest drifted"
+
+fixture="$(new_fixture taira-protocol-chain-drift)"
+sed -i.bak 's/chainId: "fc56984b-2be7-431d-840e-21514d1883f0"/chainId: "iroha3-taira"/' "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift"
+rm -f "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift.bak"
+expect_failure "Taira protocol chain drift" "$fixture" "Taira protocol chain ID drifted"
+
+fixture="$(new_fixture taira-asset-scale-drift)"
+sed -i.bak 's/tairaNativeXorPrecision: UInt16 = 9/tairaNativeXorPrecision: UInt16 = 28/' "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift"
+rm -f "$fixture/fearless/Common/Model/UniversalWalletRegistry.swift.bak"
+expect_failure "Taira asset scale drift" "$fixture" "Taira canonical asset scale drifted"
 
 fixture="$(new_fixture app-minimum-lowered)"
 perl -0pi -e \

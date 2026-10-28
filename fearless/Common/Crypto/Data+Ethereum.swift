@@ -3,7 +3,6 @@ import keccak
 import secp256k1
 import BigInt
 
-// TODO: Move to library
 extension Data {
     func ethereumAddressFromPublicKey() throws -> Data {
         var data = self

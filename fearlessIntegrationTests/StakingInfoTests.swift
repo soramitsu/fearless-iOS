@@ -10,6 +10,7 @@ class StakingInfoTests: XCTestCase {
     func testRewardsPolkadot() throws {
         try performCalculatorServiceTest(
             chainName: "Polkadot",
+            chainId: Chain.polkadot.genesisHash,
             assetSymbol: "dot",
             address: "13mAjFVjFDpfa42k2dLdSnUyrSzK8vAySsoudnxX2EKVtfaq",
             expectedPrefix: 0
@@ -19,6 +20,7 @@ class StakingInfoTests: XCTestCase {
     func testRewardsKusama() throws {
         try performCalculatorServiceTest(
             chainName: "Kusama",
+            chainId: Chain.kusama.genesisHash,
             assetSymbol: "ksm",
             address: "DayVh23V32nFhvm2WojKx2bYZF1CirRgW2Jti9TXN9zaiH5",
             expectedPrefix: 2
@@ -28,6 +30,7 @@ class StakingInfoTests: XCTestCase {
     func testRewardsWestend() throws {
         try performCalculatorServiceTest(
             chainName: "Westend",
+            chainId: Chain.westend.genesisHash,
             assetSymbol: "wnd",
             address: "5CDayXd3cDCWpBkSXVsVfhE5bWKyTZdD3D1XUinR1ezS1sGn",
             expectedPrefix: 42
@@ -37,6 +40,7 @@ class StakingInfoTests: XCTestCase {
     // MARK: - Private
     private func performCalculatorServiceTest(
         chainName: String,
+        chainId: ChainModel.Id,
         assetSymbol: String,
         address: String,
         expectedPrefix: UInt16
@@ -45,14 +49,17 @@ class StakingInfoTests: XCTestCase {
 
         let logger = Logger.shared
         let storageFacade = SubstrateStorageTestFacade()
-        let chainRegistry = ChainRegistryFacade.setupForIntegrationTest(with: storageFacade)
+        let chainRegistry = ChainRegistryFacade.setupForIntegrationTest(
+            with: storageFacade,
+            requiredChainId: chainId
+        )
 
         guard !chainRegistry.availableChains.isEmpty else {
             throw XCTSkip("Chain registry integration setup is unavailable in the current environment")
         }
 
         guard
-            let chain = chainRegistry.availableChains.first(where: { $0.name == chainName }),
+            let chain = chainRegistry.getChain(for: chainId),
             let asset = chain.assets.first(where: { $0.symbol.lowercased() == assetSymbol.lowercased() })
                 ?? chain.assets.first(where: \.isUtility)
         else {

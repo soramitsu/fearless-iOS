@@ -68,3 +68,69 @@ final class WalletSendConfirmTests: XCTestCase {
         }
     }
 }
+
+final class WalletSendConfirmLayoutTests: XCTestCase {
+    func testInitialLocaleIncludesActionAndTransactionFieldTitles() {
+        let view = WalletSendConfirmViewLayout()
+        XCTAssertFalse(view.confirmButton.imageWithTitleView?.title?.isEmpty ?? true)
+        for field in [view.senderView, view.receiverView, view.amountView, view.feeView, view.tipView] {
+            XCTAssertFalse(field.titleLabel.text?.isEmpty ?? true)
+        }
+    }
+
+    func testConfirmationBindsExactAmountsAddressesAndOptionalWarnings() {
+        let view = WalletSendConfirmViewLayout(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        for visible in [true, false, true] {
+            view.bind(confirmViewModel: model(tip: visible, warning: visible))
+            view.layoutIfNeeded()
+            XCTAssertEqual(view.amountLabel.attributedText?.string, "12 DOT")
+            XCTAssertEqual(view.senderView.valueTop.text, "Wallet")
+            XCTAssertEqual(view.senderView.valueBottom.text, "sender")
+            XCTAssertEqual(view.receiverView.valueTop.text, "receiver")
+            XCTAssertEqual(view.amountView.valueTop.text, "12 DOT")
+            XCTAssertEqual(view.amountView.valueBottom.text, "$60")
+            XCTAssertEqual(view.feeView.valueTop.text, "0.1 DOT")
+            XCTAssertEqual(view.feeView.valueBottom.text, "$0.50")
+            XCTAssertEqual(view.tipView.valueTop.text, "0.01 DOT")
+            XCTAssertEqual(view.tipView.valueBottom.text, "$0.05")
+            XCTAssertEqual(view.tipView.isHidden, !visible)
+            XCTAssertEqual(view.receiverWarningButton.isHidden, !visible)
+            XCTAssertGreaterThan(view.confirmButton.frame.height, 0)
+        }
+    }
+
+    func testLocaleChangesRefreshActionAndFeeTitleWithoutChangingAmounts() {
+        let view = WalletSendConfirmViewLayout()
+        view.bind(confirmViewModel: model())
+        for locale in [Locale(identifier: "ja"), Locale(identifier: "en")] {
+            view.locale = locale
+            XCTAssertEqual(
+                view.confirmButton.imageWithTitleView?.title,
+                R.string.localizable.commonConfirm(preferredLanguages: locale.rLanguages)
+            )
+            XCTAssertEqual(
+                view.feeView.titleLabel.text,
+                R.string.localizable.commonNetworkFee(preferredLanguages: locale.rLanguages)
+            )
+            XCTAssertEqual(view.amountView.valueTop.text, "12 DOT")
+        }
+    }
+
+    private func model(tip: Bool = false, warning: Bool = false) -> WalletSendConfirmViewModel {
+        WalletSendConfirmViewModel(
+            amountAttributedString: NSAttributedString(string: "12 DOT"),
+            amountString: "12 DOT",
+            senderNameString: "Wallet",
+            senderAddressString: "sender",
+            receiverAddressString: "receiver",
+            priceString: "$60",
+            feeAmountString: "0.1 DOT",
+            feePriceString: "$0.50",
+            tipRequired: tip,
+            tipAmountString: "0.01 DOT",
+            tipPriceString: "$0.05",
+            showWarning: warning,
+            symbolViewModel: SymbolViewModel(symbolViewModel: nil, shadowColor: nil)
+        )
+    }
+}

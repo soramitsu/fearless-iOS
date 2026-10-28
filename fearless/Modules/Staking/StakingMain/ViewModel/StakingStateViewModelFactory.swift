@@ -251,7 +251,7 @@ final class StakingStateViewModelFactory {
                     ).value(for: locale).price ?? "",
                     apr: apyFormatter.string(from: (collator.subqueryData?.apr ?? 0.0) as NSNumber) ?? "",
                     status: status,
-                    hasPrice: true,
+                    hasPrice: priceData != nil,
                     name: collator.identity?.name,
                     nextRoundInterval: countdownInterval
                 )
@@ -565,11 +565,12 @@ extension StakingStateViewModelFactory: StakingStateVisitorProtocol {
 
         var countdownInterval: TimeInterval?
         let erasPerDay = chainAsset.chain.erasPerDay
-        if let round = state.round, let currentBlock = state.currentBlock {
+        if let round = state.round, let currentBlock = state.currentBlock, round.length > 0, erasPerDay > 0 {
             let roundDurationInSeconds: TimeInterval = 24.0 / Double(erasPerDay) * 3600.0
             let blockDurationInSeconds: TimeInterval = roundDurationInSeconds / Double(round.length)
-            let countdown: TimeInterval = Double((round.first + round.length) - currentBlock) * blockDurationInSeconds
-            countdownInterval = countdown
+            let roundEnd = UInt64(round.first) + UInt64(round.length)
+            let remainingBlocks = roundEnd > UInt64(currentBlock) ? roundEnd - UInt64(currentBlock) : 0
+            countdownInterval = Double(remainingBlocks) * blockDurationInSeconds
         }
 
         let delegationViewModels = createDelegationViewModels(

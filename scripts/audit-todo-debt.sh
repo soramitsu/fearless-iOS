@@ -42,6 +42,7 @@ grep_source_files() {
         -o -path './build' -o -path './build/*' \
         -o -path './.build' -o -path './.build/*' \
         -o -path '*/.build' -o -path '*/.build/*' \
+        -o -name '.bundle' \
         -o -path './.git' -o -path './.git/*' \) -prune \
       -o -type f \
       \( -name '*.swift' -o -name '*.m' -o -name '*.mm' -o -name '*.h' -o -name '*.plist' -o -name '*.pbxproj' \) \
@@ -68,6 +69,8 @@ scan_marker_debt() {
         --glob '!build/**' \
         --glob '!.build/**' \
         --glob '!**/.build/**' \
+        --glob '!.bundle/**' \
+        --glob '!**/.bundle/**' \
         --glob '!**/.git/**' \
         . || true
     )
@@ -98,6 +101,8 @@ scan_crashing_placeholders() {
         --glob '!build/**' \
         --glob '!.build/**' \
         --glob '!**/.build/**' \
+        --glob '!.bundle/**' \
+        --glob '!**/.bundle/**' \
         --glob '!**/.git/**' \
         . || true
     )

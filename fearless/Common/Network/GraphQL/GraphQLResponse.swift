@@ -1,5 +1,15 @@
 import Foundation
 
+enum GraphQLQueryLiteral {
+    enum EncodingError: Error { case oversizedCursor }
+
+    static func string(_ value: String?) throws -> String {
+        guard let value else { return "null" }
+        guard value.utf8.count <= 4096 else { throw EncodingError.oversizedCursor }
+        return String(decoding: try JSONEncoder().encode(value), as: UTF8.self)
+    }
+}
+
 public struct GraphQLError: Decodable, Error {
     public let message: String?
 }

@@ -99,6 +99,12 @@ jobs:
             echo "GH_READ_TOKEN not set; proceeding without GitHub auth"
           fi
 
+      - name: Set up patched Ruby tooling
+        uses: ruby/setup-ruby@26e5b7d197ebf60545ee9667bcbace0be11ccaec # v1
+        with:
+          ruby-version: '3.3'
+          bundler: '2.5.23'
+
       - name: Bootstrap Dependencies
         run: |
           bash scripts/ci/bootstrap.sh

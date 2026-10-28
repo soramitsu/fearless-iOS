@@ -62,21 +62,41 @@ final class ParachainRewardCalculatorEngine: RewardCalculatorEngineProtocol {
     }
 
     func calculateMaxEarnings(amount _: Decimal, isCompound _: Bool, period: CalculationPeriod) -> Decimal {
-        Decimal(collators.compactMap { $0.subqueryData?.apr }.max() ?? 0.0) / 365 * Decimal(period.inDays) / 100
+        let maximumApr = collators.compactMap { $0.subqueryData?.apr }.filter { $0.isFinite }.max() ?? 0
+        return Decimal(maximumApr) / 365 * Decimal(period.inDays) / 100
     }
 
     func calculateAvgEarnings(amount _: Decimal, isCompound _: Bool, period: CalculationPeriod) -> Decimal {
         dailyPercentReward() * Decimal(period.inDays)
     }
 
-    func calculatorReturn(isCompound: Bool, period: CalculationPeriod, type _: RewardReturnType) -> Decimal {
-        calculateAvgEarnings(amount: RewardCalculatorConstants.percentCalculationAmount, isCompound: isCompound, period: period)
+    func calculatorReturn(isCompound: Bool, period: CalculationPeriod, type: RewardReturnType) -> Decimal {
+        switch type {
+        case .avg:
+            return calculateAvgEarnings(
+                amount: RewardCalculatorConstants.percentCalculationAmount,
+                isCompound: isCompound,
+                period: period
+            )
+        case let .max(validatorId):
+            if let validatorId {
+                guard let apr = collators.first(where: { $0.owner == validatorId })?.subqueryData?.apr,
+                      apr.isFinite, apr > 0 else { return .zero }
+                return Decimal(apr) / 365 * Decimal(period.inDays) / 100
+            }
+            return calculateMaxEarnings(
+                amount: RewardCalculatorConstants.percentCalculationAmount,
+                isCompound: isCompound,
+                period: period
+            )
+        }
     }
 
     // MARK: - Private
 
     private func dailyPercentReward() -> Decimal {
-        ((totalIssuance * annualInflation) / totalStaked) / 365
+        guard totalStaked > 0 else { return .zero }
+        return ((totalIssuance * annualInflation) / totalStaked) / 365
     }
 
     private func calculateReturnForStake(_: Decimal, commission _: Decimal) -> Decimal {

@@ -43,7 +43,26 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     var collatorOperationFactory: ParachainCollatorOperationFactory
 
     var selectedAccount: ChainAccountResponse?
-    var selectedChainAsset: ChainAsset?
+    var selectedChainAsset: ChainAsset? {
+        didSet {
+            if oldValue?.chainAssetId != selectedChainAsset?.chainAssetId {
+                chainContextId = UUID()
+            }
+        }
+    }
+
+    var stashContextId = UUID()
+    var chainContextId = UUID()
+    var hasSetup = false
+    var stashSubscription: StakingMainStorageSubscription?
+    var balanceSubscription: StakingMainBalanceSubscription?
+    var stashAccountId: AccountId?
+    var controllerAccountId: AccountId?
+    var rewardRequestId = UUID()
+    var eraRequestId = UUID()
+    var networkRequestId = UUID()
+    var countdownRequestId = UUID()
+    var rewardAssetRequestId = UUID()
     var rewardChainAsset: ChainAsset? {
         didSet {
             presenter?.didReceive(rewardChainAsset: rewardChainAsset)
@@ -53,7 +72,7 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     var isActive: Bool = false
 
     private var chainSubscriptionId: UUID?
-    private var accountSubscriptionId: UUID?
+    var accountSubscriptionId: UUID?
 
     var balanceProvider: AnyDataProvider<DecodedAccountInfo>?
     var stashControllerProvider: StreamableProvider<StashItem>?
@@ -128,8 +147,6 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     }
 
     func updateSharedState() {
-        let chainRegistry = ChainRegistryFacade.sharedRegistry
-
         guard let chainAsset = selectedChainAsset else {
             return
         }
@@ -194,7 +211,7 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     }
 
     func setupChainRemoteSubscription() {
-        guard let chainId = selectedChainAsset?.chain.chainId else {
+        guard chainSubscriptionId == nil, let chainId = selectedChainAsset?.chain.chainId else {
             return
         }
 
@@ -207,6 +224,8 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     }
 
     func clearAccountRemoteSubscription() {
+        accountSubscriptionId = nil
+        balanceSubscription = nil
         stakingAccountUpdatingService.clearSubscription()
     }
 
@@ -239,167 +258,6 @@ final class StakingMainInteractor: RuntimeConstantFetching {
         presenter?.didReceive(selectedAddress: address)
     }
 
-    func provideMaxNominatorsPerValidator(from runtimeService: RuntimeCodingServiceProtocol) {
-        guard selectedChainAsset?.stakingType?.isRelaychain == true else {
-            return
-        }
-
-        let path: ConstantCodingPath = .maxNominatorRewardedPerValidator
-
-        let codingFactoryOperation = runtimeService.fetchCoderFactoryOperation()
-        let constOperation = PrimitiveConstantOperation<UInt32>(path: path)
-        constOperation.configurationBlock = {
-            do {
-                constOperation.codingFactory = try codingFactoryOperation.extractNoCancellableResultData()
-            } catch {
-                constOperation.result = .failure(error)
-            }
-        }
-
-        constOperation.addDependency(codingFactoryOperation)
-
-        constOperation.completionBlock = { [weak self] in
-            let maxNominators = try? constOperation.extractNoCancellableResultData()
-            self?.presenter?.didReceiveMaxNominatorsPerValidator(maxNominators)
-        }
-
-        operationManager.enqueue(operations: [constOperation, codingFactoryOperation], in: .transient)
-    }
-
-    func provideNewChain() {
-        guard let chainAsset = selectedChainAsset else {
-            return
-        }
-
-        presenter?.didReceive(newChainAsset: chainAsset)
-        provideRewardChainAsset()
-    }
-
-    func provideRewardCalculator(from calculatorService: RewardCalculatorServiceProtocol) {
-        let operation = calculatorService.fetchCalculatorOperation()
-
-        operation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
-                do {
-                    let engine = try operation.extractNoCancellableResultData()
-                    self?.presenter?.didReceive(calculator: engine)
-                } catch {
-                    self?.presenter?.didReceive(calculatorError: error)
-                }
-            }
-        }
-
-        operationManager.enqueue(operations: [operation], in: .transient)
-    }
-
-    func provideEraStakersInfo(from eraValidatorService: EraValidatorServiceProtocol) {
-        let operation = eraValidatorService.fetchInfoOperation()
-
-        operation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
-                do {
-                    let info = try operation.extractNoCancellableResultData()
-                    self?.presenter?.didReceive(eraStakersInfo: info)
-                    self?.fetchEraCompletionTime()
-                } catch {
-                    self?.presenter?.didReceive(calculatorError: error)
-                }
-            }
-        }
-
-        operationManager.enqueue(operations: [operation], in: .transient)
-    }
-
-    func provideNetworkStakingInfo() {
-        guard let chainId = selectedChainAsset?.chain.chainId, let eraInfoOperationFactory = eraInfoOperationFactory else {
-            return
-        }
-
-        guard let runtimeService = chainRegistry.getRuntimeProvider(for: chainId) else {
-            presenter?.didReceive(networkStakingInfoError: ChainRegistryError.runtimeMetadaUnavailable)
-            return
-        }
-
-        let wrapper = eraInfoOperationFactory.networkStakingOperation(
-            for: sharedState.eraValidatorService,
-            runtimeService: runtimeService
-        )
-
-        wrapper.targetOperation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
-                do {
-                    let info = try wrapper.targetOperation.extractNoCancellableResultData()
-                    self?.presenter?.didReceive(networkStakingInfo: info)
-                } catch {
-                    self?.presenter?.didReceive(networkStakingInfoError: error)
-                }
-            }
-        }
-
-        operationManager.enqueue(operations: wrapper.allOperations, in: .transient)
-    }
-
-    func fetchEraCompletionTime() {
-        guard let chainId = selectedChainAsset?.chain.chainId else {
-            return
-        }
-
-        guard let runtimeService = chainRegistry.getRuntimeProvider(for: chainId) else {
-            presenter?.didReceive(eraCountdownResult: .failure(ChainRegistryError.runtimeMetadaUnavailable))
-            return
-        }
-
-        guard let connection = chainRegistry.getConnection(for: chainId) else {
-            presenter?.didReceive(eraCountdownResult: .failure(ChainRegistryError.connectionUnavailable))
-            return
-        }
-
-        let operationWrapper = eraCountdownOperationFactory.fetchCountdownOperationWrapper(
-            for: connection,
-            runtimeService: runtimeService
-        )
-
-        operationWrapper.targetOperation.completionBlock = { [weak self] in
-            DispatchQueue.main.async {
-                do {
-                    let result = try operationWrapper.targetOperation.extractNoCancellableResultData()
-                    self?.presenter?.didReceive(eraCountdownResult: .success(result))
-                } catch {
-                    self?.presenter?.didReceive(eraCountdownResult: .failure(error))
-                }
-            }
-        }
-        operationManager.enqueue(operations: operationWrapper.allOperations, in: .transient)
-    }
-
-    func provideRewardChainAsset() {
-        guard let chainAsset = selectedChainAsset else {
-            rewardChainAsset = nil
-            return
-        }
-
-        guard let assetName = chainAsset.chain.stakingSettings?.rewardAssetName else {
-            rewardChainAsset = chainAsset
-            return
-        }
-
-        chainAssetFetching.fetch(
-            shouldUseCache: true,
-            filters: [.assetName(assetName), .chainId(chainAsset.chain.chainId)],
-            sortDescriptors: []
-        ) { [weak self] result in
-            switch result {
-            case let .success(chainAssets):
-                let rewardChainAsset = chainAssets.first ?? chainAsset
-                self?.rewardChainAsset = rewardChainAsset
-            case let .failure(error):
-                self?.logger?.error(error.localizedDescription)
-            case .none:
-                break
-            }
-        }
-    }
-
 //    Parachain
 
     func handleDelegatorState(
@@ -417,19 +275,21 @@ final class StakingMainInteractor: RuntimeConstantFetching {
 
                 DispatchQueue.main.async {
                     do {
-                        let collators = try collatorInfosOperation.targetOperation.extractNoCancellableResultData() ?? []
+                        let collators = try collatorInfosOperation.targetOperation
+                            .extractNoCancellableResultData() ?? []
 
                         self?.collatorIds = collators.map(\.owner)
 
-                        let delegationInfos: [ParachainStakingDelegationInfo] = state.delegations.compactMap { delegation in
-                            guard let collator = collators.first(where: { $0.owner == delegation.owner }) else {
-                                return nil
+                        let delegationInfos: [ParachainStakingDelegationInfo] = state.delegations
+                            .compactMap { delegation in
+                                guard let collator = collators.first(where: { $0.owner == delegation.owner }) else {
+                                    return nil
+                                }
+                                return ParachainStakingDelegationInfo(
+                                    delegation: delegation,
+                                    collator: collator
+                                )
                             }
-                            return ParachainStakingDelegationInfo(
-                                delegation: delegation,
-                                collator: collator
-                            )
-                        }
                         self?.presenter?.didReceive(delegationInfos: delegationInfos)
                     } catch {
                         self?.logger?.error("handleDelegatorState.error: \(error)")

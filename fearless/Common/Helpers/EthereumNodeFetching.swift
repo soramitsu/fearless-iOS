@@ -70,7 +70,7 @@ enum EthereumNodeSelection {
             let scheme = url.scheme?.lowercased(),
             scheme == "https" || scheme == "wss",
             var host = url.host?.lowercased(),
-            !host.isEmpty
+            !host.isEmpty, NodeEndpointPolicy.isAllowed(url)
         else {
             return false
         }

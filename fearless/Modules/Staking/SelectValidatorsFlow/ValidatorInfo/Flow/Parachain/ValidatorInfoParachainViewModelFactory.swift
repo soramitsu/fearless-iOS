@@ -211,10 +211,10 @@ extension ValidatorInfoParachainViewModelFactory: ValidatorInfoViewModelFactoryP
             status = .unelected(commission: nil)
         }
 
-        // TODO: Has slashes real value
+        // Collator metadata does not expose slashing history.
         let staking = ValidatorInfoViewModel.Staking(
             status: status,
-            slashed: false
+            slashed: nil
         )
 
         let identityItems = parachainViewModelState.collatorInfo.identity.map { identity in

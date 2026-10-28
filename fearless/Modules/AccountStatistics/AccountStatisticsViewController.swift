@@ -72,6 +72,10 @@ extension AccountStatisticsViewController: AccountStatisticsViewInput {
     }
 
     func didReceive(viewModel: AccountStatisticsViewModel?) {
+        if shouldDisplayEmptyView {
+            shouldDisplayEmptyView = false
+            reloadEmptyState(animated: true)
+        }
         rootView.bind(viewModel: viewModel)
     }
 }
