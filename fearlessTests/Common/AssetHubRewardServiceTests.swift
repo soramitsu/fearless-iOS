@@ -74,7 +74,7 @@ final class AssetHubRewardServiceTests: XCTestCase {
             guard XCTWaiter.wait(for: [done], timeout: 2) == .completed else {
                 throw NSError(domain: "reward operation timed out", code: 1)
             }
-            return try operation.extractNoCancellableResultData()
+            return try XCTUnwrap(operation.result).get()
         }
     }
 }

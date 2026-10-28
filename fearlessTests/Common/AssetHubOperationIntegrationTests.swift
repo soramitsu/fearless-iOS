@@ -120,7 +120,7 @@ final class AssetHubOperationIntegrationTests: XCTestCase {
         wrapper.targetOperation.completionBlock = { completed.fulfill() }
         manager.enqueue(operations: wrapper.allOperations, in: .transient)
         await fulfillment(of: [completed], timeout: 5)
-        return try wrapper.targetOperation.extractNoCancellableResultData()
+        return try XCTUnwrap(wrapper.targetOperation.result).get()
     }
 
     private struct FixedDuration: StakingDurationOperationFactoryProtocol {
