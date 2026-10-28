@@ -95,6 +95,28 @@ final class AssetHubNetworkInfoTests: XCTestCase {
         }
     }
 
+    func testConcurrentFixtureRequestsKeepUniqueIdentifiersAndCompleteHistory() throws {
+        let fixture = try AssetHubStorageFixture()
+        let identifiers = FixtureRequestIdentifiers()
+        let expected = fixture.block.toHex(includePrefix: true)
+        DispatchQueue.concurrentPerform(iterations: 128) { _ in
+            do {
+                let identifier = try fixture.callMethod(
+                    RPCMethod.getFinalizedBlockHash, params: [String](),
+                    options: JSONRPCOptions(resendOnReconnect: false)
+                ) { (result: Result<String, Error>) in
+                    XCTAssertEqual(try? result.get(), expected)
+                }
+                identifiers.append(identifier)
+                XCTAssertLessThanOrEqual(fixture.requests.count, 128)
+            } catch { XCTFail("Concurrent fixture request failed: \(error)") }
+        }
+        XCTAssertEqual(identifiers.values.count, 128)
+        XCTAssertEqual(Set(identifiers.values).count, 128)
+        XCTAssertEqual(fixture.requests.count, 128)
+        XCTAssertTrue(fixture.requests.allSatisfy { $0.0 == RPCMethod.getFinalizedBlockHash })
+    }
+
     func testNativeAccountDurationsReplaceOnlyNetworkLockupAndPropagateReadFailure() async throws {
         let fixture = try AssetHubStorageFixture()
         fixture.allowsUnpinnedReads = true
@@ -138,6 +160,16 @@ final class AssetHubNetworkInfoTests: XCTestCase {
         OperationManager().enqueue(operations: wrapper.allOperations, in: .transient)
         await fulfillment(of: [done], timeout: 5)
         return try XCTUnwrap(wrapper.targetOperation.result).get()
+    }
+
+    private final class FixtureRequestIdentifiers {
+        private let lock = NSLock()
+        private var stored: [UInt16] = []
+        var values: [UInt16] { lock.lock(); defer { lock.unlock() }; return stored }
+        func append(_ identifier: UInt16) {
+            lock.lock(); defer { lock.unlock() }
+            stored.append(identifier)
+        }
     }
 
     private struct Duration: StakingDurationOperationFactoryProtocol {

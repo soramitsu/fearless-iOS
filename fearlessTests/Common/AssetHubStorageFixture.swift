@@ -20,7 +20,12 @@ final class AssetHubStorageFixture: JSONRPCEngine {
     let runtime: AssetHubRuntimeFixture
     let block = Data(repeating: 0x42, count: 32)
     var values: [String: String] = [:]
-    var requests: [(String, [Any])] = []
+    private let requestLock = NSLock()
+    private var recordedRequests: [(String, [Any])] = []
+    var requests: [(String, [Any])] {
+        requestLock.lock(); defer { requestLock.unlock() }
+        return recordedRequests
+    }
     var maximumPage = 1
     var repeatPage = false
     var omitResponse = false
@@ -73,7 +78,9 @@ final class AssetHubStorageFixture: JSONRPCEngine {
         do {
             if let error = error { throw error }
             let parameters = try params.map { try JSONSerialization.jsonObject(with: JSONEncoder().encode($0)) as? [Any] ?? [] } ?? []
-            requests.append((method, parameters))
+            requestLock.lock()
+            recordedRequests.append((method, parameters))
+            requestLock.unlock()
             let object: Any
             switch method {
             case RPCMethod.getRuntimeMetadata: object = try XCTUnwrap(metadataResponse)
@@ -101,7 +108,11 @@ final class AssetHubStorageFixture: JSONRPCEngine {
     }
 
     func subscribe<P: Codable, T: Decodable>(_: String, params _: P?, updateClosure _: @escaping (T) -> Void, failureClosure _: @escaping (Error, Bool) -> Void) throws -> UInt16 { throw fearless.ConvenienceError(error: "Unexpected subscription") }
-    func generateRequestId() -> UInt16 { identifier &+= 1; return identifier }
+    func generateRequestId() -> UInt16 {
+        requestLock.lock(); defer { requestLock.unlock() }
+        identifier &+= 1
+        return identifier
+    }
     func cancelForIdentifier(_: UInt16) {}
     func addSubscription(_: JSONRPCSubscribing) {}
     func reconnect(url: URL) { self.url = url }
