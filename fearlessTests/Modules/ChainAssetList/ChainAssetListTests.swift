@@ -5,11 +5,10 @@ import class SoraKeystore.InMemoryKeychain
 import enum SoraKeystore.KeystoreError
 import SSFModels
 import XCTest
-
 @testable import fearless
 
 final class ChainAssetListTests: XCTestCase {
-    func testPresentationAssemblyConnectsViewAndPresenterWithoutStartingInteractor() throws {
+    func testPresentationAssemblyBindsLocalizedViewAndStartsInteractorOnce() throws {
         for keyboardAdoptable in [false, true] {
             let interactor = ChainAssetListInteractorInputSpy()
             let module = try XCTUnwrap(ChainAssetListAssembly.configurePresentation(
@@ -19,20 +18,26 @@ final class ChainAssetListTests: XCTestCase {
                 interactor: interactor
             ))
 
-            XCTAssertTrue(module.view.controller is ChainAssetListViewController)
-            XCTAssertTrue(module.input is ChainAssetListPresenter)
-            XCTAssertFalse(module.view.controller.isViewLoaded)
+            let view = try XCTUnwrap(module.view.controller as? ChainAssetListViewController)
+            let presenter = try XCTUnwrap(module.input as? ChainAssetListPresenter)
+            XCTAssertTrue(view.isViewLoaded)
+            XCTAssertEqual(view.rootView.locale, LocalizationManager.shared.selectedLocale)
+            XCTAssertEqual(interactor.setupCalls, 1)
+            XCTAssertTrue(interactor.setupOutput === presenter)
+            view.loadViewIfNeeded()
+            XCTAssertEqual(interactor.setupCalls, 1)
             XCTAssertEqual(interactor.storedSeedAdoptionCalls, 0)
         }
     }
 
-    func testCompleteAssemblyBuildsRemoteBalanceDependenciesWithoutLoadingView() throws {
+    func testCompleteAssemblyBuildsRemoteBalanceDependenciesAndLocalizedView() throws {
         let module = try XCTUnwrap(ChainAssetListAssembly.configureModule(
             wallet: AccountGenerator.generateMetaAccount(), keyboardAdoptable: false
         ))
-        XCTAssertTrue(module.view.controller is ChainAssetListViewController)
+        let view = try XCTUnwrap(module.view.controller as? ChainAssetListViewController)
         XCTAssertTrue(module.input is ChainAssetListPresenter)
-        XCTAssertFalse(module.view.controller.isViewLoaded)
+        XCTAssertTrue(view.isViewLoaded)
+        XCTAssertEqual(view.rootView.locale, LocalizationManager.shared.selectedLocale)
     }
 
     override func setUp() {
@@ -108,7 +113,7 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertEqual(adoptionCalls, 0)
     }
 
-    func testUniversalWalletSetupOffersOnlyTheWalletRootPhrase() throws {
+    func testUniversalWalletSetupOffersOnlyTheWalletRootPhrase() {
         var adoptionCalls = 0
         let viewModel = ChainAssetListPresenter.makeUniversalWalletSetupViewModel(
             locale: Locale(identifier: "en_US"),
@@ -2075,8 +2080,13 @@ private enum StoredSeedAdoptionTestError: Error, Equatable {
 private final class ChainAssetListInteractorInputSpy: ChainAssetListInteractorInput {
     var shouldRunManageAssetAnimate = false
     private(set) var storedSeedAdoptionCalls = 0
+    private(set) var setupCalls = 0
+    private(set) weak var setupOutput: ChainAssetListInteractorOutput?
 
-    func setup(with _: ChainAssetListInteractorOutput) {}
+    func setup(with output: ChainAssetListInteractorOutput) {
+        setupCalls += 1
+        setupOutput = output
+    }
 
     func updateChainAssets(
         using _: [ChainAssetsFetching.Filter],
