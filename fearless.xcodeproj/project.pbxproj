@@ -3650,6 +3650,10 @@
 		2B5B94EA9CF5A388DBDB816B /* asset-hub-westend-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = 258BDB40154D703F81CA3088 /* asset-hub-westend-vectors.json */; };
 		D1D2A7E7430F594AB12AC310 /* asset-hub-westend-signing-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = 13FA4843C8FD9FBFCE3CF14D /* asset-hub-westend-signing-vectors.json */; };
 		0D252336DCC13E540852B860 /* AssetHubSigningVectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AEAE200109EC0158E539A5D /* AssetHubSigningVectorTests.swift */; };
+		74AFA8F393129CE8012889F7 /* AssetHubBuilderBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC7FF64A1C4AEEF9311BE98A /* AssetHubBuilderBoundaryTests.swift */; };
+		78966FA946FCF97D808E4D4E /* AssetHubOperationIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD56FA790576F90FE38E9F24 /* AssetHubOperationIntegrationTests.swift */; };
+		56BAA7091DA5EF53708B5274 /* AssetHubStorageFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E416D63A3B2EBA2FE7833F1 /* AssetHubStorageFixture.swift */; };
+		64D902DC866EDBAABCDA3091 /* AssetHubStorageIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA8E71DACAC7ABA7206163F6 /* AssetHubStorageIntegrationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -7346,6 +7350,10 @@
 		258BDB40154D703F81CA3088 /* asset-hub-westend-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "fearlessTests/Resources/asset-hub-westend-vectors.json"; sourceTree = SOURCE_ROOT; };
 		13FA4843C8FD9FBFCE3CF14D /* asset-hub-westend-signing-vectors.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "fearlessTests/Resources/asset-hub-westend-signing-vectors.json"; sourceTree = SOURCE_ROOT; };
 		2AEAE200109EC0158E539A5D /* AssetHubSigningVectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubSigningVectorTests.swift"; sourceTree = SOURCE_ROOT; };
+		EC7FF64A1C4AEEF9311BE98A /* AssetHubBuilderBoundaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubBuilderBoundaryTests.swift"; sourceTree = SOURCE_ROOT; };
+		DD56FA790576F90FE38E9F24 /* AssetHubOperationIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubOperationIntegrationTests.swift"; sourceTree = SOURCE_ROOT; };
+		2E416D63A3B2EBA2FE7833F1 /* AssetHubStorageFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubStorageFixture.swift"; sourceTree = SOURCE_ROOT; };
+		DA8E71DACAC7ABA7206163F6 /* AssetHubStorageIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubStorageIntegrationTests.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -10337,6 +10345,10 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				DA8E71DACAC7ABA7206163F6 /* AssetHubStorageIntegrationTests.swift */,
+				2E416D63A3B2EBA2FE7833F1 /* AssetHubStorageFixture.swift */,
+				DD56FA790576F90FE38E9F24 /* AssetHubOperationIntegrationTests.swift */,
+				EC7FF64A1C4AEEF9311BE98A /* AssetHubBuilderBoundaryTests.swift */,
 				2AEAE200109EC0158E539A5D /* AssetHubSigningVectorTests.swift */,
 				13FA4843C8FD9FBFCE3CF14D /* asset-hub-westend-signing-vectors.json */,
 				258BDB40154D703F81CA3088 /* asset-hub-westend-vectors.json */,
@@ -20827,6 +20839,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				64D902DC866EDBAABCDA3091 /* AssetHubStorageIntegrationTests.swift in Sources */,
+				56BAA7091DA5EF53708B5274 /* AssetHubStorageFixture.swift in Sources */,
+				78966FA946FCF97D808E4D4E /* AssetHubOperationIntegrationTests.swift in Sources */,
+				74AFA8F393129CE8012889F7 /* AssetHubBuilderBoundaryTests.swift in Sources */,
 				0D252336DCC13E540852B860 /* AssetHubSigningVectorTests.swift in Sources */,
 				90464A9621ABA9138BA5EC7A /* AssetHubRuntimeFixture.swift in Sources */,
 				DB2E1594E9C425CDEF386DC0 /* AssetHubRuntimeContractTests.swift in Sources */,

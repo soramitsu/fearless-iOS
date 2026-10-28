@@ -40,6 +40,31 @@ final class AssetHubSigningVectorTests: XCTestCase {
         XCTAssertThrowsError(try AssetHubSignedExtensions(factory: runtime.factory, genesis: genesis, block: Data(repeating: 2, count: 32), era: .immortal, nonce: 0, tip: 0).encode())
     }
 
+    func testUnknownExtensionsRequireBothZeroSizedTypesAndRequiredExtensionsCannotDisappearOrDuplicate() throws {
+        for fault in ["extra", "additional", "missing", "duplicate"] {
+            let runtime = try AssetHubRuntimeFixture(name: "polkadot", modifyingExtensions: { original in
+                var extensions = original
+                let empty = original.first { $0.identifier == "CheckSpecVersion" }!
+                let numeric = original.first { $0.identifier == "CheckNonce" }!
+                switch fault {
+                case "extra": extensions.append(.init(identifier: "FutureExtension", type: numeric.type, additionalSigned: numeric.additionalSigned))
+                case "additional": extensions.append(.init(identifier: "FutureExtension", type: empty.type, additionalSigned: empty.additionalSigned))
+                case "missing": extensions.removeAll { $0.identifier == "CheckMetadataHash" }
+                default: extensions.append(empty)
+                }
+                return extensions
+            })
+            let genesis = try Data(hexStringSSF: runtime.chainId)
+            XCTAssertThrowsError(try AssetHubSignedExtensions(factory: runtime.factory, genesis: genesis, block: genesis, era: .immortal, nonce: 0, tip: 0).encode(), fault)
+        }
+        let runtime = try AssetHubRuntimeFixture(name: "polkadot", modifyingExtensions: { original in
+            let empty = original.first { $0.identifier == "AuthorizeCall" }!
+            return original + [.init(identifier: "FutureZeroSizedExtension", type: empty.type, additionalSigned: empty.additionalSigned)]
+        })
+        let genesis = try Data(hexStringSSF: runtime.chainId)
+        XCTAssertEqual(try AssetHubSignedExtensions(factory: runtime.factory, genesis: genesis, block: genesis, era: .immortal, nonce: 34, tip: 0).encode().extra, Data([0, 136, 0, 0, 0]))
+    }
+
     private func data(_ object: [String: Any], _ key: String) throws -> Data {
         try Data(hexStringSSF: XCTUnwrap(object[key] as? String))
     }

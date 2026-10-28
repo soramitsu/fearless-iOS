@@ -5,6 +5,10 @@ import SSFModels
 import IrohaCrypto
 import BigInt
 
+enum AssetHubExtrinsicBuilderError: Error {
+    case payloadChangedDuringSigning
+}
+
 /// App-owned v4 builder for verified Asset Hub genesis hashes. The pinned legacy encoder
 /// predates CheckMetadataHash; this builder validates every extension against current metadata.
 final class AssetHubExtrinsicBuilder: ExtrinsicBuilderProtocol {
@@ -18,6 +22,7 @@ final class AssetHubExtrinsicBuilder: ExtrinsicBuilderProtocol {
     private var era = Era.immortal
     private var tip = BigUInt.zero
     private var signature: JSON?
+    private var revision = UUID()
     private var atomic = true
 
     init(factory: RuntimeCoderFactoryProtocol, genesisHash: String) throws {
@@ -32,33 +37,33 @@ final class AssetHubExtrinsicBuilder: ExtrinsicBuilderProtocol {
 
     func with<A: Codable>(address: A) throws -> Self {
         self.address = try address.toScaleCompatibleJSON()
-        signature = nil
+        invalidateSignature()
         return self
     }
 
     func with(nonce: UInt32) -> Self {
         self.nonce = nonce
-        signature = nil
+        invalidateSignature()
         return self
     }
 
     func with(era: Era, blockHash: String) -> Self {
         self.era = era
         block = (try? Data(hexStringSSF: blockHash)) ?? Data()
-        signature = nil
+        invalidateSignature()
         return self
     }
 
     func with(tip: BigUInt) -> Self {
         self.tip = tip
-        signature = nil
+        invalidateSignature()
         return self
     }
 
     func with(appId: BigUInt) -> Self {
         // Asset Hub has no app-id extension; reject a nonzero value at encoding.
         unsupportedAppId = appId != 0
-        signature = nil
+        invalidateSignature()
         return self
     }
 
@@ -66,19 +71,19 @@ final class AssetHubExtrinsicBuilder: ExtrinsicBuilderProtocol {
 
     func with(shouldUseAtomicBatch: Bool) -> Self {
         atomic = shouldUseAtomicBatch
-        signature = nil
+        invalidateSignature()
         return self
     }
 
     func adding<T: RuntimeCallable>(call: T) throws -> Self {
         calls.append(try call.toScaleCompatibleJSON())
-        signature = nil
+        invalidateSignature()
         return self
     }
 
     func adding(rawCall: Data) throws -> Self {
         calls.append(.stringValue(rawCall.toHex()))
-        signature = nil
+        invalidateSignature()
         return self
     }
 
@@ -89,7 +94,10 @@ final class AssetHubExtrinsicBuilder: ExtrinsicBuilderProtocol {
         metadata _: RuntimeMetadata
     ) throws -> Self {
         guard address != nil else { throw ExtrinsicBuilderError.missingAddress }
+        signature = nil
+        let signingRevision = revision
         let bytes = try signer(payload())
+        guard revision == signingRevision else { throw AssetHubExtrinsicBuilderError.payloadChangedDuringSigning }
         let value: MultiSignature
         switch type {
         case .sr25519:
@@ -132,6 +140,11 @@ final class AssetHubExtrinsicBuilder: ExtrinsicBuilderProtocol {
         guard !unsupportedAppId else { throw ExtrinsicBuilderError.unsupportedSignedExtension("CheckAppId") }
         guard let nonce = nonce else { throw ExtrinsicBuilderError.missingNonce }
         return try AssetHubSignedExtensions(factory: factory, genesis: genesis, block: block, era: era, nonce: nonce, tip: tip).encode()
+    }
+
+    private func invalidateSignature() {
+        signature = nil
+        revision = UUID()
     }
 
     private func preparedCall() throws -> JSON {

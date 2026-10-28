@@ -5,27 +5,27 @@ import SSFModels
 @testable import fearless
 
 class EraCountdownOperationFactoryTests: XCTestCase {
-
     func testService() throws {
         try ChainRegistryFacade.skipUnlessLiveIntegrationEnabled()
 
         let operationManager: OperationManagerProtocol = OperationManager()
 
-        let chainId = Chain.kusama.genesisHash
+        let route = try XCTUnwrap(AssetHubStakingRoute.migrating(Chain.kusama.genesisHash))
+        let chainId = route.stakingChainId
         let chainRegistry = ChainRegistryFacade.setupForIntegrationTest(
             with: SubstrateStorageTestFacade(),
             requiredChainId: chainId
         )
 
         guard !chainRegistry.availableChains.isEmpty else {
-            throw XCTSkip("Chain registry integration setup is unavailable in the current environment")
+            throw ChainRegistryError.chainUnavailable(chainId: chainId)
         }
 
         guard
             let connection = chainRegistry.getConnection(for: chainId),
             let runtimeService = chainRegistry.getRuntimeProvider(for: chainId)
         else {
-            throw XCTSkip("Kusama integration services are unavailable in the current environment")
+            throw ChainRegistryError.connectionUnavailable
         }
 
         let keyFactory = StorageKeyFactory()
@@ -34,7 +34,7 @@ class EraCountdownOperationFactoryTests: XCTestCase {
             operationManager: operationManager
         )
 
-        let factory = EraCountdownOperationFactory(storageRequestFactory: storageRequestFactory)
+        let factory = EraCountdownOperationFactory(storageRequestFactory: storageRequestFactory, clock: StakingRuntimeClock(runtime: { chainRegistry.getRuntimeProvider(for: $0) }, connection: { chainRegistry.getConnection(for: $0) }))
 
         let timeExpectation = XCTestExpectation()
         let operationWrapper = factory.fetchCountdownOperationWrapper(
@@ -47,9 +47,11 @@ class EraCountdownOperationFactoryTests: XCTestCase {
                 Logger.shared.info(
                     "Estimating era completion time (in seconds): \(eraCountdown.timeIntervalTillNextActiveEraStart())"
                 )
+                XCTAssertGreaterThan(eraCountdown.timeIntervalTillNextActiveEraStart(), 0)
                 timeExpectation.fulfill()
             } catch {
                 XCTFail(error.localizedDescription)
+                timeExpectation.fulfill()
             }
         }
 
