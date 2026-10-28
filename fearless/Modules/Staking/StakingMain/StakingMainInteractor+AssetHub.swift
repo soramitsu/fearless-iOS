@@ -1,6 +1,7 @@
 import Foundation
 import RobinHood
 import SSFRuntimeCodingService
+import SSFUtils
 
 extension StakingMainInteractor {
     func accountNetworkStakingInfo(
