@@ -151,4 +151,82 @@ final class ChainAccountDataOwnershipTests: XCTestCase {
         XCTAssertEqual(fixture.dependencies.account.requests.count, 1)
         XCTAssertEqual(fixture.dependencies.assets.count, 2)
     }
+
+    func testWalletContextInvalidatesOldDataBeforeCallingPresenter() {
+        let fixture = ChainAccountDataFixture(); fixture.start()
+        fixture.output.onWallet = {
+            fixture.dependencies.account.complete(0)
+            fixture.catalog.completions[0](.success([fixture.asset]))
+        }
+        fixture.select(AccountGenerator.generateMetaAccount())
+        fixture.output.onWallet = nil
+        XCTAssertTrue(fixture.output.infos.isEmpty)
+        XCTAssertTrue(fixture.output.catalogs.isEmpty)
+        XCTAssertTrue(fixture.adapter.listeners.isEmpty)
+    }
+
+    func testAssetContextInvalidatesOldDataBeforeCallingPresenter() {
+        let fixture = ChainAccountDataFixture(); fixture.start()
+        fixture.catalog.completions[0](.success([fixture.asset]))
+        fixture.output.onAsset = {
+            fixture.dependencies.account.complete(0)
+            fixture.dependencies.minimum.completions[0](.success(999))
+        }
+        fixture.interactor.update(chain: fixture.asset.chain)
+        fixture.output.onAsset = nil
+        XCTAssertTrue(fixture.output.infos.isEmpty)
+        XCTAssertTrue(fixture.output.minimums.isEmpty)
+    }
+
+    func testReentrantWalletReplacementCannotRestartSupersededRequest() {
+        let fixture = ChainAccountDataFixture(); fixture.start()
+        let newest = AccountGenerator.generateMetaAccount()
+        fixture.output.onWallet = {
+            fixture.output.onWallet = nil
+            fixture.select(newest)
+        }
+        fixture.select(AccountGenerator.generateMetaAccount())
+        XCTAssertEqual(fixture.dependencies.account.requests.count, 2)
+        XCTAssertEqual(fixture.output.wallets.last?.metaId, newest.metaId)
+        fixture.dependencies.account.complete(1)
+        XCTAssertEqual(fixture.adapter.listeners.count, 1)
+    }
+
+    func testMissingLocksStopsOldSynchronousDeliveryAfterReentrantReplacement() {
+        let fixture = ChainAccountDataFixture()
+        fixture.output.onLockError = {
+            fixture.output.onLockError = nil
+            fixture.dependencies.available = false
+            fixture.select(AccountGenerator.generateMetaAccount())
+        }
+        fixture.start()
+        XCTAssertEqual(fixture.output.lockErrors.count, 1)
+        XCTAssertTrue(fixture.output.frozenErrors.isEmpty)
+        XCTAssertTrue(fixture.dependencies.minimum.completions.isEmpty)
+        XCTAssertTrue(fixture.dependencies.account.requests.isEmpty)
+    }
+
+    func testReentrantAccountDeliveryDoesNotSubscribePreviousRequest() {
+        let fixture = ChainAccountDataFixture(); fixture.start()
+        fixture.output.onInfo = {
+            fixture.output.onInfo = nil
+            fixture.select(AccountGenerator.generateMetaAccount())
+        }
+        fixture.dependencies.account.complete(0)
+        XCTAssertTrue(fixture.adapter.listeners.isEmpty)
+        fixture.dependencies.account.complete(1)
+        XCTAssertEqual(fixture.adapter.listeners.count, 1)
+    }
+
+    func testInteractorDeallocationUnsubscribesWithoutListenerRetainCycle() throws {
+        var fixture: ChainAccountDataFixture? = ChainAccountDataFixture()
+        fixture?.start(); fixture?.dependencies.account.complete(0)
+        let adapter = try XCTUnwrap(fixture?.adapter)
+        let listener = try XCTUnwrap(adapter.latest)
+        weak var interactor = fixture?.interactor
+        fixture = nil
+        XCTAssertNil(interactor)
+        XCTAssertTrue(adapter.unsubscribed.contains(ObjectIdentifier(listener)))
+        listener.handle(result: .failure(URLError(.cancelled)))
+    }
 }

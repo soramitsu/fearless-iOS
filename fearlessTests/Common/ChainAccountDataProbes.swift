@@ -100,13 +100,15 @@ final class ChainAccountDataOutput: ChainAccountInteractorOutputProtocol {
     var lockErrors: [Error] = []
     var frozenErrors: [Error] = []
     var order: [String] = []
+    var onWallet: (() -> Void)?
+    var onAsset: (() -> Void)?
     var onInfo: (() -> Void)?
     var onLocks: ((Decimal?) -> Void)?
     var onFrozen: ((Decimal?) -> Void)?
     var onLockError: (() -> Void)?
     var onFrozenError: (() -> Void)?
     func didReceiveExportOptions(options: [ExportOption]) { exports.append(options) }
-    func didUpdate(chainAsset: ChainAsset) { assets.append(chainAsset) }
+    func didUpdate(chainAsset: ChainAsset) { assets.append(chainAsset); onAsset?() }
     func didReceiveBalanceLocks(_ balanceLocks: Decimal?) { locks.append(balanceLocks); onLocks?(balanceLocks) }
     func didReceiveBalanceLocksError(_ error: Error) { lockErrors.append(error); onLockError?() }
     func didReceiveWalletBalancesResult(_ result: WalletBalancesResult) { balances.append(result) }
@@ -116,7 +118,7 @@ final class ChainAccountDataOutput: ChainAccountInteractorOutputProtocol {
             .append("account"); onInfo?()
     }
 
-    func didReceiveWallet(wallet: MetaAccountModel) { wallets.append(wallet); order.append("wallet") }
+    func didReceiveWallet(wallet: MetaAccountModel) { wallets.append(wallet); order.append("wallet"); onWallet?() }
     func didReceive(availableChainAssets: [ChainAsset]) { catalogs.append(availableChainAssets) }
     func didReceiveAssetFrozen(_ value: Decimal?) { frozen.append(value); onFrozen?(value) }
     func didReceiveAssetFrozenError(_ error: Error) { frozenErrors.append(error); onFrozenError?() }

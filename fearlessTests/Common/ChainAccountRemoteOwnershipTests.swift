@@ -38,6 +38,23 @@ final class ChainAccountRemoteOwnershipTests: XCTestCase {
 
     func testSameWalletRefreshRejectsOldUniversalFailure() async { await verifyOld(.failure(URLError(.timedOut))) }
 
+    func testUniversalZeroDeliveryStopsAfterReentrantReplacement() {
+        let remote = ChainAccountRemoteProbe(); defer { remote.gate.finish() }
+        let fixture = makeFixture(remote)
+        fixture.output.onLocks = { _ in
+            fixture.output.onLocks = nil
+            fixture.interactor.chainAsset = SendPresenterFixture.chainAsset(
+                chainId: "replacement-native", symbol: "TOK", precision: 2
+            )
+            fixture.dependencies.available = false
+            fixture.select(AccountGenerator.generateMetaAccount())
+        }
+        fixture.start()
+        XCTAssertEqual(fixture.output.locks.count, 1)
+        XCTAssertTrue(fixture.output.frozen.isEmpty)
+        XCTAssertTrue(fixture.output.minimums.isEmpty)
+    }
+
     private func verifyOld(_ result: Result<AccountInfo?, Error>) async {
         let remote = ChainAccountRemoteProbe(); defer { remote.gate.finish() }
         let fixture = makeFixture(remote)
