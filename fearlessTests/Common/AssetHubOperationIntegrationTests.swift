@@ -11,11 +11,11 @@ final class AssetHubOperationIntegrationTests: XCTestCase {
         let validator = Data(repeating: 1, count: 32)
         let nominator = Data(repeating: 2, count: 32)
         try baseEra(fixture, validator: validator)
-        let page = "{\"pageTotal\":\"200\",\"others\":[{\"who\":\"\(nominator.toHex(includePrefix: true))\",\"value\":\"200\"}]}"
+        let page = "{\"page_total\":\"200\",\"others\":[{\"who\":\"\(nominator.toHex(includePrefix: true))\",\"value\":\"200\"}]}"
         _ = try fixture.put(.erasStakersPaged, json: page, era: 11, account: validator, page: 0)
         _ = try fixture.put(.erasStakersPaged, json: page, era: 10, account: validator, page: 0)
         _ = try fixture.put(.claimedRewards, json: "[\"0\"]", era: 10, account: validator)
-        let factory = AssetHubPayoutsOperationFactory(chain: try chain(fixture), account: nominator, validatorMode: false, runtime: fixture.runtime, engine: fixture)
+        let factory = AssetHubPayoutsOperationFactory(chain: try chain(fixture), account: nominator, runtime: fixture.runtime, engine: fixture)
         let result = try await run(factory.create())
         XCTAssertEqual(result.payouts.count, 1)
         let payout = try XCTUnwrap(result.payouts.first)
@@ -27,15 +27,15 @@ final class AssetHubOperationIntegrationTests: XCTestCase {
         XCTAssertFalse(fixture.requests.contains { String(describing: $0.1).contains(nominationsPrefix) }, "Former nominations must be discovered from historical pages")
     }
 
-    func testOwnOnlyValidatorVirtualPagePaysOrdinaryAndSeparateIncentive() async throws {
+    func testFormerValidatorVirtualPagePaysOrdinaryAndSeparateIncentiveWithoutCurrentRole() async throws {
         let fixture = try AssetHubStorageFixture()
         let validator = Data(repeating: 1, count: 32)
         try baseEra(fixture, validator: validator)
-        _ = try fixture.put(.erasStakersOverview, json: "{\"total\":\"100\",\"own\":\"100\",\"nominatorCount\":\"0\",\"pageCount\":\"0\"}", era: 11, account: validator)
+        _ = try fixture.put(.erasStakersOverview, json: "{\"total\":\"100\",\"own\":\"100\",\"nominator_count\":\"0\",\"page_count\":\"0\"}", era: 11, account: validator)
         _ = try fixture.put(.validatorIncentiveBudget, json: "\"1000\"", era: 11)
         _ = try fixture.put(.validatorIncentiveWeight, json: "\"4\"", era: 11, account: validator)
         _ = try fixture.put(.sumWeightedPoints, json: "\"12\"", era: 11)
-        let factory = AssetHubPayoutsOperationFactory(chain: try chain(fixture), account: validator, validatorMode: true, runtime: fixture.runtime, engine: fixture)
+        let factory = AssetHubPayoutsOperationFactory(chain: try chain(fixture), account: validator, runtime: fixture.runtime, engine: fixture)
         let result = try await run(factory.create())
         XCTAssertEqual(result.payouts.count, 1)
         XCTAssertEqual(result.payouts.first?.page, 0)
@@ -100,7 +100,7 @@ final class AssetHubOperationIntegrationTests: XCTestCase {
     private func baseEra(_ fixture: AssetHubStorageFixture, validator: Data) throws {
         _ = try fixture.put(.activeEra, json: "{\"index\":\"12\",\"start\":null}")
         _ = try fixture.put(.currentEra, json: "\"12\"")
-        _ = try fixture.put(.erasStakersOverview, json: "{\"total\":\"300\",\"own\":\"100\",\"nominatorCount\":\"1\",\"pageCount\":\"1\"}", era: 11, account: validator)
+        _ = try fixture.put(.erasStakersOverview, json: "{\"total\":\"300\",\"own\":\"100\",\"nominator_count\":\"1\",\"page_count\":\"1\"}", era: 11, account: validator)
         _ = try fixture.put(.erasPrefs, json: "{\"commission\":\"200000000\",\"blocked\":false}", era: 11, account: validator)
         _ = try fixture.put(.totalValidatorReward, json: "\"3000\"", era: 11)
         _ = try fixture.put(.rewardPointsPerValidator, json: "{\"total\":\"3\",\"individual\":[[\"\(validator.toHex(includePrefix: true))\",\"3\"]]}", era: 11)

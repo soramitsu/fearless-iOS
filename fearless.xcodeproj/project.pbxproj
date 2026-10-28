@@ -3655,6 +3655,8 @@
 		56BAA7091DA5EF53708B5274 /* AssetHubStorageFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E416D63A3B2EBA2FE7833F1 /* AssetHubStorageFixture.swift */; };
 		64D902DC866EDBAABCDA3091 /* AssetHubStorageIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA8E71DACAC7ABA7206163F6 /* AssetHubStorageIntegrationTests.swift */; };
 		8D86D1733A794472FB61D668 /* AssetHubRewardServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76D015253D07D7E5BD287C73 /* AssetHubRewardServiceTests.swift */; };
+		C28D890AEA524B2AF2F7C8EA /* ChainSyncService+IdenticalRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5718B2E9B5EAA9D7EB602916 /* ChainSyncService+IdenticalRecords.swift */; };
+		CADF5CC01A3D840A6246A150 /* ChainCatalogDuplicateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBC4F775F07A4C84313DB9D2 /* ChainCatalogDuplicateTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -7356,6 +7358,8 @@
 		2E416D63A3B2EBA2FE7833F1 /* AssetHubStorageFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubStorageFixture.swift"; sourceTree = SOURCE_ROOT; };
 		DA8E71DACAC7ABA7206163F6 /* AssetHubStorageIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubStorageIntegrationTests.swift"; sourceTree = SOURCE_ROOT; };
 		76D015253D07D7E5BD287C73 /* AssetHubRewardServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubRewardServiceTests.swift"; sourceTree = SOURCE_ROOT; };
+		5718B2E9B5EAA9D7EB602916 /* ChainSyncService+IdenticalRecords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Common/Services/ChainRegistry/ChainSyncService+IdenticalRecords.swift"; sourceTree = SOURCE_ROOT; };
+		FBC4F775F07A4C84313DB9D2 /* ChainCatalogDuplicateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ChainCatalogDuplicateTests.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -10282,6 +10286,7 @@
 		849013AA24A80984008F705E /* fearless */ = {
 			isa = PBXGroup;
 			children = (
+				5718B2E9B5EAA9D7EB602916 /* ChainSyncService+IdenticalRecords.swift */,
 				CA2A9351EAC37A478C30BCD2 /* AssetHubUnbondingOperationFactory.swift */,
 				A78887B2291AA251661A7FAC /* AssetHubStakingQueries.swift */,
 				8123BCD1081FA29DF0D3BE33 /* AssetHubSlashesOperationFactory.swift */,
@@ -10347,6 +10352,7 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				FBC4F775F07A4C84313DB9D2 /* ChainCatalogDuplicateTests.swift */,
 				76D015253D07D7E5BD287C73 /* AssetHubRewardServiceTests.swift */,
 				DA8E71DACAC7ABA7206163F6 /* AssetHubStorageIntegrationTests.swift */,
 				2E416D63A3B2EBA2FE7833F1 /* AssetHubStorageFixture.swift */,
@@ -17922,6 +17928,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C28D890AEA524B2AF2F7C8EA /* ChainSyncService+IdenticalRecords.swift in Sources */,
 				E43192867DF844B130ADF25F /* AssetHubUnbondingOperationFactory.swift in Sources */,
 				6A3C18ECBF6FD8D56AD628DE /* AssetHubStakingQueries.swift in Sources */,
 				037701636FE02285DAC0D013 /* AssetHubSlashesOperationFactory.swift in Sources */,
@@ -20842,6 +20849,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CADF5CC01A3D840A6246A150 /* ChainCatalogDuplicateTests.swift in Sources */,
 				8D86D1733A794472FB61D668 /* AssetHubRewardServiceTests.swift in Sources */,
 				64D902DC866EDBAABCDA3091 /* AssetHubStorageIntegrationTests.swift in Sources */,
 				56BAA7091DA5EF53708B5274 /* AssetHubStorageFixture.swift in Sources */,

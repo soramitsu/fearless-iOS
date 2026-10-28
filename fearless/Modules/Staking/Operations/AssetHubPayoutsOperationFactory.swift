@@ -27,7 +27,6 @@ private struct AssetHubPayoutValidator {
 struct AssetHubPayoutsOperationFactory {
     let chain: ChainModel
     let account: AccountId
-    let validatorMode: Bool
     let runtime: RuntimeCodingServiceProtocol
     let engine: JSONRPCEngine
     var storage: AsyncStorageRequestFactory = AsyncStorageRequestDefault()
@@ -90,25 +89,27 @@ struct AssetHubPayoutsOperationFactory {
                 let key: ErasStakersPagedKey = try scanner.decodeKey(response.key, path: .erasStakersPaged, type: .erasStakersPagedKey)
                 guard eras.contains(key.era) else { continue }
                 guard let exposure = response.value else { throw AssetHubPagedStorage.Failure.invalidPage }
-                if (validatorMode && key.accountId == account) || (!validatorMode && exposure.others.contains(where: { $0.who == account })) {
+                if key.accountId == account || exposure.others.contains(where: { $0.who == account }) {
                     guard pages.count < 10000 else { throw AssetHubPagedStorage.Failure.limitExceeded }
                     pages.append(AssetHubPayoutPage(era: key.era, validator: key.accountId, index: key.page, exposure: exposure))
                 }
             }
         }
-        if validatorMode {
-            try await scanner.forEachPage(path: .erasStakersOverview) { (responses: [StorageResponse<ValidatorExposureMetadata>]) in
-                for response in responses {
-                    let key: ErasStakersOverviewKey = try scanner.decodeKey(response.key, path: .erasStakersOverview, type: .erasStakersOverviewKey)
-                    guard eras.contains(key.era), key.accountId == account, let overview = response.value,
-                          overview.pageCount == 0, overview.own > 0 else { continue }
-                    pages.append(AssetHubPayoutPage(
-                        era: key.era,
-                        validator: key.accountId,
-                        index: 0,
-                        exposure: ValidatorExposurePage(others: [], pageTotal: 0)
-                    ))
-                }
+        // A current nominator or chilled account may still own unpaid validator rewards.
+        // Query only this account's overview in each retained era, including virtual page zero.
+        let orderedEras = eras.sorted()
+        if !orderedEras.isEmpty {
+            let parameters = orderedEras.map { era in
+                [[NMapKeyParam(value: StringScaleMapper(value: era)) as NMapKeyParamProtocol], [NMapKeyParam(value: account) as NMapKeyParamProtocol]]
+            }
+            let overviews: [StorageResponse<ValidatorExposureMetadata>] = try await storage.queryItems(
+                engine: engine, keyParams: parameters, factory: scanner.runtime, storagePath: .erasStakersOverview, at: scanner.block
+            )
+            guard overviews.count == orderedEras.count else { throw AssetHubPagedStorage.Failure.invalidPage }
+            for (era, response) in zip(orderedEras, overviews) {
+                guard let overview = response.value, overview.pageCount == 0, overview.own > 0 else { continue }
+                guard pages.count < 10000 else { throw AssetHubPagedStorage.Failure.limitExceeded }
+                pages.append(AssetHubPayoutPage(era: era, validator: account, index: 0, exposure: ValidatorExposurePage(others: [], pageTotal: 0)))
             }
         }
         return pages
@@ -128,7 +129,7 @@ struct AssetHubPayoutsOperationFactory {
         let overview: ValidatorExposureMetadata = try await queries.validator(.erasStakersOverview, era: page.era, account: page.validator)
         let prefs: ValidatorPrefs = try await queries.validator(.erasPrefs, era: page.era, account: page.validator)
         let points = era.points.individual.first(where: { $0.accountId == page.validator })?.rewardPoint ?? 0
-        let incentive = validatorMode ? try await queries.validatorIncentive(era: page.era, account: page.validator, points: points) : .zero
+        let incentive = page.validator == account ? try await queries.validatorIncentive(era: page.era, account: page.validator, points: points) : .zero
         return AssetHubPayoutValidator(claimed: claimed, overview: overview, prefs: prefs, incentive: incentive)
     }
 

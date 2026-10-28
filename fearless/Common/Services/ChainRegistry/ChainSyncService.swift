@@ -330,6 +330,7 @@ final class ChainSyncService {
     }
 
     private func decodeChainsTolerant(from data: Data) throws -> [ChainModel] {
+        let data = try Self.coalescingIdenticalChainRecords(data)
         do {
             return try JSONDecoder().decode([ChainModel].self, from: data)
         } catch {

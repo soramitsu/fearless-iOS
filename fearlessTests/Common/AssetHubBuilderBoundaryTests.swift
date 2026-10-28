@@ -25,6 +25,8 @@ final class AssetHubBuilderBoundaryTests: XCTestCase {
         XCTAssertEqual(try builder.buildSignature(encodingBy: runtime.factory.createEncoder(), metadata: runtime.factory.metadata), try payload.blake2b32())
         let raw = try AssetHubExtrinsicBuilder(factory: runtime.factory, genesisHash: runtime.chainId).with(nonce: 34).adding(rawCall: encodedCall)
         XCTAssertEqual(try raw.buildSignature(encodingBy: runtime.factory.createEncoder(), metadata: runtime.factory.metadata), try payload.blake2b32())
+        XCTAssertThrowsError(try raw.adding(rawCall: encodedCall + Data([0])))
+        XCTAssertThrowsError(try raw.adding(rawCall: Data([255])))
         _ = builder.with(shouldUseAtomicBatch: false)
         XCTAssertNotEqual(try builder.buildSignature(encodingBy: runtime.factory.createEncoder(), metadata: runtime.factory.metadata), try payload.blake2b32())
     }

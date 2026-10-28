@@ -48,7 +48,6 @@ final class PayoutRewardsService: PayoutRewardsServiceProtocol {
             if AssetHubStakingRoute.staking(on: chain.chainId) != nil {
                 return AssetHubPayoutsOperationFactory(
                     chain: chain, account: try AddressFactory.accountId(from: selectedAccountAddress, chain: chain),
-                    validatorMode: payoutInfoFactory is ValidatorPayoutInfoFactory,
                     runtime: runtimeCodingService, engine: engine
                 ).create()
             }

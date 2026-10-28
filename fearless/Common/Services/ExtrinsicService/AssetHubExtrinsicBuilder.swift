@@ -82,7 +82,11 @@ final class AssetHubExtrinsicBuilder: ExtrinsicBuilderProtocol {
     }
 
     func adding(rawCall: Data) throws -> Self {
-        calls.append(.stringValue(rawCall.toHex()))
+        let decoded = try factory.createDecoder(from: rawCall).read(type: GenericType.call.name)
+        let encoder = factory.createEncoder()
+        try encoder.append(json: decoded, type: GenericType.call.name)
+        guard try encoder.encode() == rawCall else { throw ExtrinsicBuilderError.missingCall }
+        calls.append(decoded)
         invalidateSignature()
         return self
     }

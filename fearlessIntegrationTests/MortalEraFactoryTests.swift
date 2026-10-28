@@ -17,7 +17,6 @@ class MortalEraFactoryTests: XCTestCase {
         try performMortalEraCalculation(chainId: Chain.westend.genesisHash)
     }
 
-
     func performMortalEraCalculation(chainId: ChainModel.Id) throws {
         try ChainRegistryFacade.skipUnlessLiveIntegrationEnabled()
 
@@ -33,7 +32,7 @@ class MortalEraFactoryTests: XCTestCase {
             let connection = chainRegistry.getConnection(for: chainId),
             let runtimeService = chainRegistry.getRuntimeProvider(for: chainId)
         else {
-            throw XCTSkip("Mortal era integration setup is unavailable in the current environment")
+            throw ChainRegistryError.connectionUnavailable
         }
 
         let operationFactory = MortalEraOperationFactory()

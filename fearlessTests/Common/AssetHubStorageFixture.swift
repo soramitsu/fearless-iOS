@@ -12,6 +12,7 @@ final class AssetHubStorageFixture: JSONRPCEngine {
         func encode(to encoder: Encoder) throws {
             var values = encoder.unkeyedContainer()
             try values.encode(account)
+            try values.encode(fearless.StringScaleMapper(value: UInt32(1)))
             try values.encode(fearless.StringScaleMapper(value: page))
         }
     }
@@ -50,9 +51,20 @@ final class AssetHubStorageFixture: JSONRPCEngine {
         let metadata = try XCTUnwrap(runtime.factory.metadata.getStorageMetadata(for: path))
         let type = try metadata.type.typeName(using: runtime.factory.metadata.schemaResolver)
         let encoder = runtime.factory.createEncoder()
-        try encoder.append(json: JSONDecoder().decode(JSON.self, from: Data(json.utf8)), type: type)
+        let raw = try JSONSerialization.jsonObject(with: Data(json.utf8), options: .fragmentsAllowed)
+        let compatible = try JSONSerialization.data(withJSONObject: scaleCompatible(raw), options: .fragmentsAllowed)
+        try encoder.append(json: JSONDecoder().decode(JSON.self, from: compatible), type: type)
         values[key.toHex(includePrefix: true)] = try encoder.encode().toHex(includePrefix: true)
         return key
+    }
+
+    private func scaleCompatible(_ value: Any) -> Any {
+        if let string = value as? String, string.hasPrefix("0x"), let bytes = try? Data(hexStringSSF: string), bytes.count == 32 {
+            return bytes.map { String($0) }
+        }
+        if let values = value as? [Any] { return values.map(scaleCompatible) }
+        if let values = value as? [String: Any] { return values.mapValues(scaleCompatible) }
+        return value
     }
 
     func callMethod<P: Codable, T: Decodable>(_ method: String, params: P?, options _: JSONRPCOptions, completion closure: ((Result<T, Error>) -> Void)?) throws -> UInt16 {

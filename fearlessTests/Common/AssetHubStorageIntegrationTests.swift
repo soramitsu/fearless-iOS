@@ -8,7 +8,7 @@ final class AssetHubStorageIntegrationTests: XCTestCase {
     func testScannerContinuesShortPagesAndPinsEveryReadToOneFinalizedBlock() async throws {
         let fixture = try AssetHubStorageFixture()
         for era: UInt32 in [2, 3, 4] {
-            _ = try fixture.put(.erasStakersPaged, json: "{\"others\":[],\"pageTotal\":\"0\"}", era: era, account: Data(repeating: 1, count: 32), page: 0)
+            _ = try fixture.put(.erasStakersPaged, json: "{\"others\":[],\"page_total\":\"0\"}", era: era, account: Data(repeating: 1, count: 32), page: 0)
         }
         let scanner = AssetHubPagedStorage(engine: fixture, runtime: fixture.runtime.factory, block: fixture.block, storage: AsyncStorageRequestDefault())
         var found: [ErasStakersPagedKey] = []
@@ -23,7 +23,7 @@ final class AssetHubStorageIntegrationTests: XCTestCase {
     func testScannerRejectsRepeatedCursorIncompleteResponseBudgetAndCancellation() async throws {
         for fault in ["repeat", "omit", "budget", "cancel"] {
             let fixture = try AssetHubStorageFixture()
-            _ = try fixture.put(.erasStakersPaged, json: "{\"others\":[],\"pageTotal\":\"0\"}", era: 3, account: Data(repeating: 1, count: 32), page: 0)
+            _ = try fixture.put(.erasStakersPaged, json: "{\"others\":[],\"page_total\":\"0\"}", era: 3, account: Data(repeating: 1, count: 32), page: 0)
             fixture.repeatPage = fault == "repeat"
             fixture.omitResponse = fault == "omit"
             var scanner = AssetHubPagedStorage(engine: fixture, runtime: fixture.runtime.factory, block: fixture.block, storage: AsyncStorageRequestDefault())
