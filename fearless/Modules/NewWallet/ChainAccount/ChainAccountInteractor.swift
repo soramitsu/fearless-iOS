@@ -143,7 +143,8 @@ final class ChainAccountInteractor {
 
         if let accountId = requestedWallet.fetch(for: requestedChainAsset.chain.accountRequest())?.accountId {
             dependencies.accountInfoFetching
-                .fetch(for: requestedChainAsset, accountId: accountId) { [weak self] _, info in
+                .fetch(for: requestedChainAsset, accountId: accountId) { [weak self] asset, info in
+                    guard asset.chainAssetId == requestedChainAsset.chainAssetId else { return }
                     self?.deliverData(for: requestId) { owner in
                         owner.presenter?.didReceive(accountInfo: info, for: requestedChainAsset, accountId: accountId)
                         guard owner.dataRequestId == requestId else { return }

@@ -2,6 +2,12 @@
 
 This document mirrors the structure used in the Android repository’s roadmap and adapts it for iOS. The authoritative product roadmap and delivery plans are maintained in Aha! and on the public dev board.
 
+## Local release revalidation — 2026-10-28
+
+Chain-account balance, minimum, lock and catalogue callbacks now belong to a specific request generation. Wallet and asset changes invalidate old callbacks and subscriptions before publishing the new context; listener identity stays immutable, stale catalogue choices are cleared, and a balance callback for a different asset is rejected. Regression controls cover current delivery, stale success/error rejection, reentrant presenter callbacks and listener teardown.
+
+Release acceptance remains incomplete. Local focused tests, full Debug/Release suites, the strict 446-case Core Data gate, simulator/device builds and artifact checks are recorded with source and artifact hashes under `output/mobile-release-revalidation-20261028/ios/`. Production qualification still requires valid provider inputs, approved copied-phone fixtures and an available physical upgrade path; the known relay-chain staking incompatibility remains blocking pending the release-scope decision. No hosted CI is required.
+
 ## Local executable-line coverage — 2026-10-27
 
 The local 80% whole-app coverage goal remains open. The latest full Release arm64 simulator checkpoint passed 4,412 tests with 56 existing skips and covered 137,622/291,694 authored executable lines (47.18%). All feature and UI modules remain included; generated resource accessors are also reported separately. Swift branch counters are unavailable in this toolchain.
