@@ -13,6 +13,7 @@ final class AssetHubStorageFixture: JSONRPCEngine {
     var maximumPage = 1
     var repeatPage = false
     var omitResponse = false
+    var allowsUnpinnedReads = false
     var error: Error?
     var connectionName: String?
     var url: URL?
@@ -25,9 +26,9 @@ final class AssetHubStorageFixture: JSONRPCEngine {
         let key: Data
         if era != nil || account != nil {
             var components: [[NMapKeyParamProtocol]] = []
-            if let era = era { components.append([NMapKeyParam(value: StringScaleMapper(value: era))]) }
+            if let era = era { components.append([NMapKeyParam(value: fearless.StringScaleMapper(value: era))]) }
             if let account = account { components.append([NMapKeyParam(value: account)]) }
-            if let page = page { components.append([NMapKeyParam(value: StringScaleMapper(value: page))]) }
+            if let page = page { components.append([NMapKeyParam(value: fearless.StringScaleMapper(value: page))]) }
             key = try XCTUnwrap(NMapKeyEncodingWorker(codingFactory: runtime.factory, path: path, storageKeyFactory: StorageKeyFactory(), keyParams: [components]).performEncoding().first)
         } else {
             key = try StorageKeyFactory().key(from: path)
@@ -60,10 +61,10 @@ final class AssetHubStorageFixture: JSONRPCEngine {
                 return identifier
             case RPCMethod.queryStorageAt:
                 let keys = try XCTUnwrap(parameters.first as? [String])
-                XCTAssertEqual(parameters.last as? String, block.toHex(includePrefix: true))
+                if !allowsUnpinnedReads { XCTAssertEqual(parameters.last as? String, block.toHex(includePrefix: true)) }
                 let changes: [[Any]] = (omitResponse ? [] : keys).map { [$0, values[$0] as Any? ?? NSNull()] }
                 object = [["block": block.toHex(includePrefix: true), "changes": changes]]
-            default: throw ConvenienceError(error: "Unexpected RPC \(method)")
+            default: throw fearless.ConvenienceError(error: "Unexpected RPC \(method)")
             }
             let data = try JSONSerialization.data(withJSONObject: object, options: .fragmentsAllowed)
             closure?(.success(try JSONDecoder().decode(T.self, from: data)))
@@ -71,7 +72,7 @@ final class AssetHubStorageFixture: JSONRPCEngine {
         return identifier
     }
 
-    func subscribe<P: Codable, T: Decodable>(_: String, params _: P?, updateClosure _: @escaping (T) -> Void, failureClosure _: @escaping (Error, Bool) -> Void) throws -> UInt16 { throw ConvenienceError(error: "Unexpected subscription") }
+    func subscribe<P: Codable, T: Decodable>(_: String, params _: P?, updateClosure _: @escaping (T) -> Void, failureClosure _: @escaping (Error, Bool) -> Void) throws -> UInt16 { throw fearless.ConvenienceError(error: "Unexpected subscription") }
     func generateRequestId() -> UInt16 { identifier &+= 1; return identifier }
     func cancelForIdentifier(_: UInt16) {}
     func addSubscription(_: JSONRPCSubscribing) {}

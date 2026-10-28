@@ -1,6 +1,7 @@
 import XCTest
 import SSFUtils
 import SSFModels
+import SSFRuntimeCodingService
 import RobinHood
 @testable import fearless
 
@@ -22,7 +23,7 @@ final class AssetHubOperationIntegrationTests: XCTestCase {
         XCTAssertEqual(payout.page, 0)
         XCTAssertEqual(payout.validator, validator)
         XCTAssertEqual(payout.reward, Decimal(string: "0.0000001601"))
-        let nominationsPrefix = try StorageKeyFactory().key(from: .nominations).toHex(includePrefix: true)
+        let nominationsPrefix = try StorageKeyFactory().key(from: .nominators).toHex(includePrefix: true)
         XCTAssertFalse(fixture.requests.contains { String(describing: $0.1).contains(nominationsPrefix) }, "Former nominations must be discovered from historical pages")
     }
 
@@ -53,6 +54,39 @@ final class AssetHubOperationIntegrationTests: XCTestCase {
         XCTAssertEqual(result.count, 2)
     }
 
+    func testColdRuntimeWithoutIdentityReturnsExplicitEmptyMapAndWithoutSlashingSpansReturnsNil() async throws {
+        let fixture = try AssetHubStorageFixture(name: "westend")
+        let runtime = RuntimeCodingServiceStub(factory: fixture.runtime.factory)
+        XCTAssertNil(runtime.snapshot)
+        let request = StorageRequestFactory(remoteFactory: StorageKeyFactory(), operationManager: OperationManager())
+        let chain = try chain(fixture)
+        let identities = try await run(IdentityOperationFactory(requestFactory: request).createIdentityWrapper(for: { [Data(repeating: 1, count: 32)] }, engine: fixture, runtimeService: runtime, chain: chain))
+        XCTAssertTrue(identities.isEmpty)
+        let asset = try XCTUnwrap(chain.assets.first)
+        let spans = try await run(SlashesOperationFactory(storageRequestFactory: request).createSlashingSpansOperationForStash("unused", engine: fixture, runtimeService: runtime, chainAsset: ChainAsset(chain: chain, asset: asset)))
+        XCTAssertNil(spans)
+        XCTAssertTrue(fixture.requests.isEmpty, "Metadata proves these legacy pallets are absent")
+    }
+
+    func testUnbondingGraphCombinesNativeFastDurationWithActiveEraAccountHistory() async throws {
+        let fixture = try AssetHubStorageFixture()
+        fixture.allowsUnpinnedReads = true
+        let account = Data(repeating: 3, count: 32)
+        _ = try fixture.put(.activeEra, json: "{\"index\":\"100\",\"start\":null}")
+        _ = try fixture.put(.currentEra, json: "\"101\"")
+        _ = try fixture.put(.areNominatorsSlashable, json: "false")
+        let factory = AssetHubUnbondingOperationFactory(storage: StorageRequestFactory(remoteFactory: StorageKeyFactory(), operationManager: OperationManager()), duration: FixedDuration())
+        let fast = try await run(factory.create(accountId: account, runtime: fixture.runtime, connection: fixture))
+        XCTAssertEqual(fast.unlocking, 172_800)
+        _ = try fixture.put(.lastValidatorEra, json: "\"73\"", account: account)
+        let full = try await run(factory.create(accountId: account, runtime: fixture.runtime, connection: fixture))
+        XCTAssertEqual(full.unlocking, 2_419_200)
+        _ = try fixture.put(.lastValidatorEra, json: "\"72\"", account: account)
+        _ = try fixture.put(.areNominatorsSlashable, json: "true")
+        let slashable = try await run(factory.create(accountId: account, runtime: fixture.runtime, connection: fixture))
+        XCTAssertEqual(slashable.unlocking, 2_419_200)
+    }
+
     private func baseEra(_ fixture: AssetHubStorageFixture, validator: Data) throws {
         _ = try fixture.put(.activeEra, json: "{\"index\":\"12\",\"start\":null}")
         _ = try fixture.put(.currentEra, json: "\"12\"")
@@ -72,11 +106,18 @@ final class AssetHubOperationIntegrationTests: XCTestCase {
 
     private func run<Value>(_ wrapper: CompoundOperationWrapper<Value>) async throws -> Value {
         let queue = OperationQueue()
-        return try await withCheckedThrowingContinuation { continuation in
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Value, Error>) in
             wrapper.targetOperation.completionBlock = {
-                continuation.resume(with: Result { try wrapper.targetOperation.extractNoCancellableResultData() })
+                do { continuation.resume(returning: try wrapper.targetOperation.extractNoCancellableResultData()) }
+                catch { continuation.resume(throwing: error) }
             }
             queue.addOperations(wrapper.allOperations, waitUntilFinished: false)
+        }
+    }
+
+    private struct FixedDuration: StakingDurationOperationFactoryProtocol {
+        func createDurationOperation(from _: RuntimeCodingServiceProtocol) -> CompoundOperationWrapper<StakingDuration> {
+            CompoundOperationWrapper(targetOperation: ClosureOperation { StakingDuration(session: 14400, era: 86400, unlocking: 2_419_200) })
         }
     }
 }

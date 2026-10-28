@@ -45,12 +45,12 @@ final class AssetHubStorageIntegrationTests: XCTestCase {
         _ = try fixture.put(.claimedRewards, json: "[\"2\",\"7\"]", era: 11, account: account)
         let queries = AssetHubStakingQueries(scanner: AssetHubPagedStorage(engine: fixture, runtime: fixture.runtime.factory, block: fixture.block, storage: AsyncStorageRequestDefault()))
         let active: ActiveEraInfo = try await queries.plain(.activeEra)
-        let reward: StringScaleMapper<BigUInt> = try await queries.era(.totalValidatorReward, era: 11)
-        let claimed: [StringScaleMapper<UInt32>] = try await queries.validator(.claimedRewards, era: 11, account: account)
+        let reward: fearless.StringScaleMapper<BigUInt> = try await queries.era(.totalValidatorReward, era: 11)
+        let claimed: [fearless.StringScaleMapper<UInt32>] = try await queries.validator(.claimedRewards, era: 11, account: account)
         XCTAssertEqual(active.index, 12)
         XCTAssertEqual(reward.value, 123_456_789)
         XCTAssertEqual(claimed.map(\.value), [2, 7])
-        do { let _: StringScaleMapper<BigUInt> = try await queries.era(.totalValidatorReward, era: 10); XCTFail("Missing reward") } catch {}
+        do { let _: fearless.StringScaleMapper<BigUInt> = try await queries.era(.totalValidatorReward, era: 10); XCTFail("Missing reward") } catch {}
     }
 
     func testIncentiveUsesWeightedPointsWithAbsentCutoffAndLegacyWeightsBeforeCutoff() async throws {

@@ -12,6 +12,18 @@ struct AssetHubPayoutPage {
     let exposure: ValidatorExposurePage
 }
 
+private struct AssetHubPayoutEra {
+    let reward: BigUInt
+    let points: EraRewardPoints
+}
+
+private struct AssetHubPayoutValidator {
+    let claimed: [StringScaleMapper<UInt32>]
+    let overview: ValidatorExposureMetadata
+    let prefs: ValidatorPrefs
+    let incentive: BigUInt
+}
+
 struct AssetHubPayoutsOperationFactory {
     let chain: ChainModel
     let account: AccountId
@@ -37,13 +49,32 @@ struct AssetHubPayoutsOperationFactory {
         let depth = try constant.extractNoCancellableResultData()
         let history = ChainHistoryRange(currentEra: current.value, activeEra: active.index, historyDepth: depth)
         let eras = Set(history.eraList)
+        let deadline = Date().addingTimeInterval(scanner.maximumDuration)
         let pages = try await discoverPages(scanner: scanner, eras: eras)
+        var eraCache: [EraIndex: AssetHubPayoutEra] = [:]
+        var validatorCache: [String: AssetHubPayoutValidator] = [:]
+        var claimCache: [String: [StringScaleMapper<UInt32>]] = [:]
         var results: [PayoutInfo] = []
         // Historical pages, including former nominations, are discovered from chain storage.
         // Current Nominations and third-party indexers are not authoritative for claims.
         for page in pages {
             try Task.checkCancellation()
-            if let payout = try await calculate(page: page, queries: queries) { results.append(payout) }
+            guard Date() < deadline else { throw AssetHubPagedStorage.Failure.limitExceeded }
+            let key = "\(page.era):\(page.validator.toHex())"
+            let claimed: [StringScaleMapper<UInt32>]
+            if let cached = claimCache[key] { claimed = cached }
+            else { claimed = try await queries.validator(.claimedRewards, era: page.era, account: page.validator) }
+            claimCache[key] = claimed
+            if claimed.contains(where: { $0.value == page.index }) { continue }
+            let era: AssetHubPayoutEra
+            if let cached = eraCache[page.era] { era = cached }
+            else { era = try await eraEvidence(era: page.era, queries: queries) }
+            eraCache[page.era] = era
+            let validator: AssetHubPayoutValidator
+            if let cached = validatorCache[key] { validator = cached }
+            else { validator = try await validatorEvidence(page: page, queries: queries, era: era, claimed: claimed) }
+            validatorCache[key] = validator
+            if let payout = try calculate(page: page, era: era, validator: validator) { results.append(payout) }
         }
         return PayoutsInfo(activeEra: active.index, historyDepth: depth, payouts: results.sorted {
             if $0.era != $1.era { return $0.era > $1.era }
@@ -83,18 +114,30 @@ struct AssetHubPayoutsOperationFactory {
         return pages
     }
 
-    private func calculate(page: AssetHubPayoutPage, queries: AssetHubStakingQueries) async throws -> PayoutInfo? {
-        let claimed: [StringScaleMapper<UInt32>] = try await queries.validator(.claimedRewards, era: page.era, account: page.validator)
-        guard !claimed.contains(where: { $0.value == page.index }) else { return nil }
+    private func eraEvidence(era: EraIndex, queries: AssetHubStakingQueries) async throws -> AssetHubPayoutEra {
+        let reward: StringScaleMapper<BigUInt> = try await queries.era(.totalValidatorReward, era: era)
+        let points: EraRewardPoints = try await queries.era(.rewardPointsPerValidator, era: era)
+        guard Set(points.individual.map(\.accountId)).count == points.individual.count,
+              points.individual.reduce(UInt64(0), { $0 + UInt64($1.rewardPoint) }) == UInt64(points.total) else {
+            throw EraValidatorServiceError.unexpectedInfo
+        }
+        return AssetHubPayoutEra(reward: reward.value, points: points)
+    }
+
+    private func validatorEvidence(page: AssetHubPayoutPage, queries: AssetHubStakingQueries, era: AssetHubPayoutEra, claimed: [StringScaleMapper<UInt32>]) async throws -> AssetHubPayoutValidator {
         let overview: ValidatorExposureMetadata = try await queries.validator(.erasStakersOverview, era: page.era, account: page.validator)
         let prefs: ValidatorPrefs = try await queries.validator(.erasPrefs, era: page.era, account: page.validator)
-        let reward: StringScaleMapper<BigUInt> = try await queries.era(.totalValidatorReward, era: page.era)
-        let points: EraRewardPoints = try await queries.era(.rewardPointsPerValidator, era: page.era)
-        let individual = points.individual.first(where: { $0.accountId == page.validator })?.rewardPoint ?? 0
-        let incentive = validatorMode ? try await queries.validatorIncentive(era: page.era, account: page.validator, points: individual) : .zero
+        let points = era.points.individual.first(where: { $0.accountId == page.validator })?.rewardPoint ?? 0
+        let incentive = validatorMode ? try await queries.validatorIncentive(era: page.era, account: page.validator, points: points) : .zero
+        return AssetHubPayoutValidator(claimed: claimed, overview: overview, prefs: prefs, incentive: incentive)
+    }
+
+    private func calculate(page: AssetHubPayoutPage, era: AssetHubPayoutEra, validator: AssetHubPayoutValidator) throws -> PayoutInfo? {
+        guard !validator.claimed.contains(where: { $0.value == page.index }) else { return nil }
+        let individual = era.points.individual.first(where: { $0.accountId == page.validator })?.rewardPoint ?? 0
         let amount = try AssetHubRewardMath.payout(
-            allocation: .init(reward: reward.value, points: individual, totalPoints: points.total, commission: prefs.commission, incentive: incentive),
-            exposure: .init(overview: overview, page: page.exposure, pageIndex: page.index),
+            allocation: .init(reward: era.reward, points: individual, totalPoints: era.points.total, commission: validator.prefs.commission, incentive: validator.incentive),
+            exposure: .init(overview: validator.overview, page: page.exposure, pageIndex: page.index),
             account: account, validator: page.validator
         )
         guard amount > 0 else { return nil }
