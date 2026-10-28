@@ -109,7 +109,7 @@ enum TonEmulationPolicy {
         let inboundMessageMatches = context.inboundMessageMatches
         let outboundMessageMatches = context.outboundMessageMatches
 
-        transactionSucceeded &&
+        return transactionSucceeded &&
             !transactionAborted &&
             !transactionDestroyed &&
             transactionTypeIsOrdinary &&
