@@ -52,6 +52,27 @@ final class ChainAccountDataCatalogExportTests: XCTestCase {
         XCTAssertEqual(fixture.output.catalogs.last?.map(\.chainAssetId), [fixture.asset.chainAssetId])
     }
 
+    func testSameChainRefreshRejectsOldCatalogAndAcceptsCurrentCatalog() {
+        let fixture = ChainAccountDataFixture(); fixture.start()
+        fixture.interactor.processChainsUpdated(event: ChainsUpdatedEvent(updatedChains: [fixture.asset.chain]))
+        XCTAssertEqual(fixture.catalog.completions.count, 2)
+        fixture.catalog.completions[0](.success([fixture.asset]))
+        XCTAssertTrue(fixture.output.catalogs.isEmpty)
+        fixture.catalog.completions[1](.success([fixture.asset]))
+        XCTAssertEqual(fixture.interactor.availableChainAssets.map(\.chainAssetId), [fixture.asset.chainAssetId])
+    }
+
+    func testWalletChoicesAreClearedBeforeReplacementContextIsPublished() {
+        let fixture = ChainAccountDataFixture(); fixture.start()
+        fixture.catalog.completions[0](.success([fixture.asset]))
+        fixture.output.onWallet = { XCTAssertTrue(fixture.interactor.availableChainAssets.isEmpty) }
+        fixture.select(AccountGenerator.generateMetaAccount())
+        fixture.output.onWallet = nil
+        XCTAssertTrue(fixture.interactor.availableChainAssets.isEmpty)
+        fixture.catalog.completions[1](.success([fixture.asset]))
+        XCTAssertEqual(fixture.interactor.availableChainAssets.map(\.chainAssetId), [fixture.asset.chainAssetId])
+    }
+
     func testNativeExportProviderUsesWalletRootNamespace() throws {
         let fixture = ChainAccountDataFixture()
         let address = try XCTUnwrap(fixture.wallet.fetch(for: fixture.asset.chain.accountRequest())?.toAddress())

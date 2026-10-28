@@ -109,6 +109,7 @@ final class ChainAccountInteractor {
     private func beginDataRequest() -> UUID {
         dataRequestId = UUID()
         catalogRequestId = UUID()
+        availableChainAssets = []
         if let balanceListener {
             walletBalanceSubscriptionAdapter.unsubscribe(listener: balanceListener)
             self.balanceListener = nil

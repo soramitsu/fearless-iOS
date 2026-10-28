@@ -229,4 +229,15 @@ final class ChainAccountDataOwnershipTests: XCTestCase {
         XCTAssertTrue(adapter.unsubscribed.contains(ObjectIdentifier(listener)))
         listener.handle(result: .failure(URLError(.cancelled)))
     }
+
+    func testForeignInitialBalanceAssetCannotBeRelabeledAsCurrentAsset() {
+        let fixture = ChainAccountDataFixture(); fixture.start()
+        let foreign = SendPresenterFixture.chainAsset(chainId: "foreign", symbol: "TOK", precision: 2)
+        fixture.dependencies.account.requests[0].completion(foreign, AccountInfo(ethBalance: 999))
+        XCTAssertTrue(fixture.output.infos.isEmpty)
+        XCTAssertTrue(fixture.adapter.listeners.isEmpty)
+        fixture.dependencies.account.complete(0, raw: 123)
+        XCTAssertEqual(fixture.output.infos.last?.info?.data.sendAvailable, 123)
+        XCTAssertEqual(fixture.adapter.listeners.count, 1)
+    }
 }
