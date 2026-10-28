@@ -36,6 +36,11 @@ class EraCountdownOperationFactoryTests: XCTestCase {
 
         let factory = EraCountdownOperationFactory(storageRequestFactory: storageRequestFactory, clock: StakingRuntimeClock(runtime: { chainRegistry.getRuntimeProvider(for: $0) }, connection: { chainRegistry.getConnection(for: $0) }))
 
+        weak var diagnosticHub = runtimeService as? RuntimeProvider
+        weak var diagnosticRelay = chainRegistry.getRuntimeProvider(for: route.relayChainId) as? RuntimeProvider
+        let selectedHosts = [connection.url?.host, chainRegistry.getConnection(for: route.relayChainId)?.url?.host]
+        print("COUNTDOWN_START chain=\(chainId) relay=\(route.relayChainId) hosts=\(selectedHosts) hubSpec=\(String(describing: diagnosticHub?.mutationAuthorizationSpecVersion)) relaySpec=\(String(describing: diagnosticRelay?.mutationAuthorizationSpecVersion))")
+
         let timeExpectation = XCTestExpectation()
         let operationWrapper = factory.fetchCountdownOperationWrapper(
             for: connection,
@@ -58,5 +63,10 @@ class EraCountdownOperationFactoryTests: XCTestCase {
         operationManager.enqueue(operations: operationWrapper.allOperations, in: .transient)
 
         wait(for: [timeExpectation], timeout: 20)
+        print("COUNTDOWN_END hubAlive=\(diagnosticHub != nil) relayAlive=\(diagnosticRelay != nil) hubSpec=\(String(describing: diagnosticHub?.mutationAuthorizationSpecVersion)) relaySpec=\(String(describing: diagnosticRelay?.mutationAuthorizationSpecVersion))")
+        for (index, operation) in operationWrapper.allOperations.enumerated() {
+            print("COUNTDOWN_OPERATION index=\(index) type=\(String(reflecting: type(of: operation))) executing=\(operation.isExecuting) finished=\(operation.isFinished) cancelled=\(operation.isCancelled)")
+        }
+
     }
 }
