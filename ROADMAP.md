@@ -101,3 +101,7 @@ Verification matrix (execute manually):
 - Contributing: ./CONTRIBUTING.md
 
 For the most accurate and up‑to‑date details, always refer to the Aha! roadmap and dev board links above.
+
+### Asset Hub staking migration (local validation in progress, 28 October 2026)
+
+Explicitly approved protocol work is underway in an isolated checkout. Genesis-bound DOT/KSM/WND routing, relay-clock era timing, modern ledger decoding, and observed reward estimates are implemented with focused regression controls. Withdrawal, paged payouts, native metadata encoding and complete release qualification remain pending; this checkpoint is not a release candidate. Baseline 231 local Release retained 4,544 passes, 55 skips, and zero failures.

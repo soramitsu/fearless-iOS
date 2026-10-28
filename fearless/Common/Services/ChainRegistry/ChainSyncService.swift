@@ -583,7 +583,7 @@ final class ChainSyncService {
     ) -> [ChainModel] {
         let appOwnedChains = UniversalWalletRegistry.appOwnedProductionChains
 
-        return removingAppOwnedChainAliases(from: remoteChains) + appOwnedChains
+        return AssetHubStakingRoute.applying(to: removingAppOwnedChainAliases(from: remoteChains) + appOwnedChains)
     }
 
     static func removingAppOwnedChainAliases(

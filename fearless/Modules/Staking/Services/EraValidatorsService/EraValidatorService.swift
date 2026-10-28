@@ -7,13 +7,15 @@ enum EraValidatorServiceError: Error {
     case unsuppotedStoragePath(_ path: StorageCodingPath)
     case unexpectedInfo
     case missingEngine
+    case requestTimedOut
 }
 
 final class EraValidatorService {
     static let queueLabelPrefix = "jp.co.fearless.recvalidators"
 
     private struct PendingRequest {
-        let resultClosure: (EraStakersInfo) -> Void
+        let id: UUID
+        let resultClosure: (Result<EraStakersInfo, Error>) -> Void
         let queue: DispatchQueue?
     }
 
@@ -26,6 +28,8 @@ final class EraValidatorService {
     private var isActive: Bool = false
 
     private var snapshot: EraStakersInfo?
+    private var failure: Error?
+    private let requestTimeout: TimeInterval
     private var eraDataProvider: StreamableProvider<ChainStorageItem>?
     private var pendingRequests: [PendingRequest] = []
 
@@ -48,7 +52,8 @@ final class EraValidatorService {
         operationManager: OperationManagerProtocol,
         eventCenter: EventCenterProtocol,
         chainRegistry: ChainRegistryProtocol,
-        logger: LoggerProtocol? = nil
+        logger: LoggerProtocol? = nil,
+        requestTimeout: TimeInterval = 60
     ) {
         self.chain = chain
         self.storageFacade = storageFacade
@@ -57,18 +62,21 @@ final class EraValidatorService {
         self.eventCenter = eventCenter
         self.chainRegistry = chainRegistry
         self.logger = logger
+        self.requestTimeout = requestTimeout
     }
 
     func didReceiveSnapshot(_ snapshot: EraStakersInfo) {
         logger?.debug("Attempt fulfill pendings \(pendingRequests.count)")
 
+        guard activeEra == nil || activeEra == snapshot.activeEra else { return }
+        failure = nil
         self.snapshot = snapshot
 
         if !pendingRequests.isEmpty {
             let requests = pendingRequests
             pendingRequests = []
 
-            requests.forEach { deliver(snapshot: snapshot, to: $0) }
+            requests.forEach { deliver(result: .success(snapshot), to: $0) }
 
             logger?.debug("Fulfilled pendings")
         }
@@ -80,25 +88,43 @@ final class EraValidatorService {
     }
 
     func didReceiveActiveEra(_ era: UInt32) {
+        if activeEra != era { snapshot = nil }
+        failure = nil
         activeEra = era
+    }
+
+    func didFail(_ error: Error) {
+        failure = error
+        snapshot = nil
+        let requests = pendingRequests
+        pendingRequests = []
+        requests.forEach { deliver(result: .failure(error), to: $0) }
     }
 
     private func fetchInfoFactory(
         runCompletionIn queue: DispatchQueue?,
-        executing closure: @escaping (EraStakersInfo) -> Void
+        executing closure: @escaping (Result<EraStakersInfo, Error>) -> Void
     ) {
-        let request = PendingRequest(resultClosure: closure, queue: queue)
+        let request = PendingRequest(id: UUID(), resultClosure: closure, queue: queue)
 
         if let snapshot = snapshot {
-            deliver(snapshot: snapshot, to: request)
+            deliver(result: .success(snapshot), to: request)
+        } else if let failure = failure {
+            deliver(result: .failure(failure), to: request)
         } else {
             pendingRequests.append(request)
+            syncQueue.asyncAfter(deadline: .now() + requestTimeout) { [weak self] in
+                guard let self = self,
+                      let index = self.pendingRequests.firstIndex(where: { $0.id == request.id }) else { return }
+                let timedOut = self.pendingRequests.remove(at: index)
+                self.deliver(result: .failure(EraValidatorServiceError.requestTimedOut), to: timedOut)
+            }
         }
     }
 
-    private func deliver(snapshot: EraStakersInfo, to request: PendingRequest) {
+    private func deliver(result: Result<EraStakersInfo, Error>, to request: PendingRequest) {
         dispatchInQueueWhenPossible(request.queue) {
-            request.resultClosure(snapshot)
+            request.resultClosure(result)
         }
     }
 
@@ -122,6 +148,7 @@ final class EraValidatorService {
 
             let failureClosure: (Error) -> Void = { [weak self] error in
                 self?.logger?.error("Did receive error: \(error)")
+                self?.didFail(error)
             }
 
             eraDataProvider.addObserver(
@@ -135,6 +162,7 @@ final class EraValidatorService {
             self.eraDataProvider = eraDataProvider
         } catch {
             logger?.error("Can't make subscription")
+            didFail(error)
         }
     }
 
@@ -152,6 +180,7 @@ extension EraValidatorService: EraValidatorServiceProtocol {
             }
 
             self.isActive = true
+            self.failure = nil
 
             self.subscribe()
         }
@@ -166,14 +195,18 @@ extension EraValidatorService: EraValidatorServiceProtocol {
             self.isActive = false
 
             self.unsubscribe()
+            self.didFail(BaseOperationError.parentOperationCancelled)
         }
     }
 
     func fetchInfoOperation() -> BaseOperation<EraStakersInfo> {
         AwaitOperation { [weak self] in
-            await withCheckedContinuation { continuation in
-                self?.fetchInfoFactory(runCompletionIn: nil) { info in
-                    continuation.resume(with: .success(info))
+            guard let self = self else { throw BaseOperationError.parentOperationCancelled }
+            return try await withCheckedThrowingContinuation { continuation in
+                self.syncQueue.async {
+                    self.fetchInfoFactory(runCompletionIn: nil) { result in
+                        continuation.resume(with: result)
+                    }
                 }
             }
         }

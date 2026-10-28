@@ -62,7 +62,7 @@ enum ConstantCodingPath: CaseIterable {
         case .leaseOffset:
             return (moduleName: "Slots", constantName: "LeaseOffset")
         case .maxExposurePageSize:
-            return (moduleName: "Staking", constantName: "maxExposurePageSize")
+            return (moduleName: "Staking", constantName: "MaxExposurePageSize")
         }
     }
 

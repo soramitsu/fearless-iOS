@@ -145,7 +145,8 @@ extension StakingAssetSelectionPresenter: ChainSelectionPresenterProtocol {
 extension StakingAssetSelectionPresenter: ChainSelectionInteractorOutputProtocol {
     func didReceiveChains(result: Result<[ChainModel], Error>) {
         switch result {
-        case let .success(chains):
+        case let .success(receivedChains):
+            let chains = AssetHubStakingRoute.applying(to: receivedChains)
             self.chains = chains.reduce(into: [:]) { result, item in
                 result[item.chainId] = item
             }

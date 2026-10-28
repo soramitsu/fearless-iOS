@@ -3623,6 +3623,12 @@
 		C3003A1C5A3C9D461AA372FE /* WalletLocalRepositoryProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24CE6A4F4971FBDDADF5B190 /* WalletLocalRepositoryProbe.swift */; };
 		52345D4714BC9269AE413381 /* WalletLocalRuntimeContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 877191406308465AA3637CE4 /* WalletLocalRuntimeContractTests.swift */; };
 		49DECE44011BD30CA651417D /* WalletLocalSubscriptionFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0464E9900CB24CFC30134F /* WalletLocalSubscriptionFixture.swift */; };
+		8B477DA2A2931CC2351496C8 /* AssetHubStakingRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42AF444D78A8D4705FB648CE /* AssetHubStakingRoute.swift */; };
+		4FD090EE631BD593D32E792D /* StakingRuntimeClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = E343B4BDCA5CC3AE0C712C07 /* StakingRuntimeClock.swift */; };
+		68D3FD78B6EA4AC0F0AEB4C2 /* EraCountdownOperationFactory+AssetHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6E14BDF54CF0F414A72DB8B /* EraCountdownOperationFactory+AssetHub.swift */; };
+		3324A0DA2B7C2C25992EA8A5 /* AssetHubRewardCalculatorEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4604CA74AEFA8AEC005AF1D9 /* AssetHubRewardCalculatorEngine.swift */; };
+		8A57E32A2B9769EAAB02102D /* AssetHubRewardCalculatorService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C209B292DA090350F72608F /* AssetHubRewardCalculatorService.swift */; };
+		6D537F43E490F4A944DE4590 /* AssetHubStakingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DF2C98C57230BA08DABD439 /* AssetHubStakingTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -7292,6 +7298,12 @@
 		24CE6A4F4971FBDDADF5B190 /* WalletLocalRepositoryProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/WalletLocalRepositoryProbe.swift"; sourceTree = SOURCE_ROOT; };
 		877191406308465AA3637CE4 /* WalletLocalRuntimeContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/WalletLocalRuntimeContractTests.swift"; sourceTree = SOURCE_ROOT; };
 		DA0464E9900CB24CFC30134F /* WalletLocalSubscriptionFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/WalletLocalSubscriptionFixture.swift"; sourceTree = SOURCE_ROOT; };
+		42AF444D78A8D4705FB648CE /* AssetHubStakingRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/Model/AssetHubStakingRoute.swift"; sourceTree = SOURCE_ROOT; };
+		E343B4BDCA5CC3AE0C712C07 /* StakingRuntimeClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/Model/StakingRuntimeClock.swift"; sourceTree = SOURCE_ROOT; };
+		F6E14BDF54CF0F414A72DB8B /* EraCountdownOperationFactory+AssetHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/Operations/EraCountdownOperationFactory/EraCountdownOperationFactory+AssetHub.swift"; sourceTree = SOURCE_ROOT; };
+		4604CA74AEFA8AEC005AF1D9 /* AssetHubRewardCalculatorEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/Services/RewardCalculatorService/AssetHubRewardCalculatorEngine.swift"; sourceTree = SOURCE_ROOT; };
+		0C209B292DA090350F72608F /* AssetHubRewardCalculatorService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/Services/RewardCalculatorService/AssetHubRewardCalculatorService.swift"; sourceTree = SOURCE_ROOT; };
+		0DF2C98C57230BA08DABD439 /* AssetHubStakingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubStakingTests.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -10218,6 +10230,11 @@
 		849013AA24A80984008F705E /* fearless */ = {
 			isa = PBXGroup;
 			children = (
+				0C209B292DA090350F72608F /* AssetHubRewardCalculatorService.swift */,
+				4604CA74AEFA8AEC005AF1D9 /* AssetHubRewardCalculatorEngine.swift */,
+				F6E14BDF54CF0F414A72DB8B /* EraCountdownOperationFactory+AssetHub.swift */,
+				E343B4BDCA5CC3AE0C712C07 /* StakingRuntimeClock.swift */,
+				42AF444D78A8D4705FB648CE /* AssetHubStakingRoute.swift */,
 				59F5FAC829BCCA011A644AD6 /* RelaychainValidatorOperationFactory+ValidatorMapping.swift */,
 				9AA0ABEF5295BD168E0E51A1 /* SendPresenter+Interaction.swift */,
 				BB4CAFA80264B9CCE3C40F51 /* RootStartupSupport.swift */,
@@ -10270,6 +10287,7 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				0DF2C98C57230BA08DABD439 /* AssetHubStakingTests.swift */,
 				DA0464E9900CB24CFC30134F /* WalletLocalSubscriptionFixture.swift */,
 				877191406308465AA3637CE4 /* WalletLocalRuntimeContractTests.swift */,
 				24CE6A4F4971FBDDADF5B190 /* WalletLocalRepositoryProbe.swift */,
@@ -17817,6 +17835,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8A57E32A2B9769EAAB02102D /* AssetHubRewardCalculatorService.swift in Sources */,
+				3324A0DA2B7C2C25992EA8A5 /* AssetHubRewardCalculatorEngine.swift in Sources */,
+				68D3FD78B6EA4AC0F0AEB4C2 /* EraCountdownOperationFactory+AssetHub.swift in Sources */,
+				4FD090EE631BD593D32E792D /* StakingRuntimeClock.swift in Sources */,
+				8B477DA2A2931CC2351496C8 /* AssetHubStakingRoute.swift in Sources */,
 				C6D053C1947BB98CFE321B4A /* RelaychainValidatorOperationFactory+ValidatorMapping.swift in Sources */,
 				BC2249E691D68CF820656F14 /* SendPresenter+Interaction.swift in Sources */,
 				02F5B5C4E378D2428DD6F46A /* RootStartupSupport.swift in Sources */,
@@ -20724,6 +20747,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6D537F43E490F4A944DE4590 /* AssetHubStakingTests.swift in Sources */,
 				49DECE44011BD30CA651417D /* WalletLocalSubscriptionFixture.swift in Sources */,
 				52345D4714BC9269AE413381 /* WalletLocalRuntimeContractTests.swift in Sources */,
 				C3003A1C5A3C9D461AA372FE /* WalletLocalRepositoryProbe.swift in Sources */,

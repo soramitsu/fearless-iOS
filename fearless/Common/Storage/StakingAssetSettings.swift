@@ -22,31 +22,21 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
     }
 
     override func performSetup(completionClosure: @escaping (Result<ChainAsset?, Error>) -> Void) {
-        let filter: NSPredicate
         let maybeChainAssetId = settings.stakingAsset
-
-        if let chainAssetId = maybeChainAssetId {
-            filter = NSCompoundPredicate(orPredicateWithSubpredicates: [
-                NSPredicate.chainBy(identifier: chainAssetId.chainId),
-                NSPredicate.relayChains()
-            ])
-        } else {
-            filter = NSPredicate.relayChains()
-        }
-
         let factory = ChainRepositoryFactory(storageFacade: storageFacade)
-        let repository = AnyDataProviderRepository(factory.createRepository(for: filter))
+        let repository = AnyDataProviderRepository(factory.createRepository(for: nil))
 
         let fetchOperation = repository.fetchAllOperation(with: RepositoryFetchOptions())
 
         let mappingOperation = ClosureOperation<ChainAsset?> { [weak self] in
-            let chains = try fetchOperation.extractNoCancellableResultData()
+            let chains = AssetHubStakingRoute.applying(to: try fetchOperation.extractNoCancellableResultData())
 
-            if
-                let selectedChain = chains.first(where: { $0.chainId == maybeChainAssetId?.chainId }),
-                let selectedAsset = selectedChain.assets.first(where: { $0.id == maybeChainAssetId?.assetId }),
-                self?.wallet.fetch(for: selectedChain.accountRequest()) != nil {
-                return ChainAsset(chain: selectedChain, asset: selectedAsset)
+            if let identifier = maybeChainAssetId {
+                let selected = try AssetHubStakingRoute.selectedAsset(identifier, in: chains)
+                if self?.wallet.fetch(for: selected.chain.accountRequest()) != nil {
+                    self?.settings.stakingAsset = selected.chainAssetId
+                    return selected
+                }
             }
 
             let maybeChain = chains.first { chain in
@@ -82,6 +72,10 @@ final class StakingAssetSettings: PersistentValueSettings<ChainAsset> {
         value: ChainAsset,
         completionClosure: @escaping (Result<ChainAsset, Error>) -> Void
     ) {
+        guard AssetHubStakingRoute.migrating(value.chain.chainId) == nil else {
+            completionClosure(.failure(StakingServiceFactoryError.stakingUnavailable))
+            return
+        }
         settings.stakingAsset = ChainAssetId(
             chainId: value.chain.chainId,
             assetId: value.asset.id

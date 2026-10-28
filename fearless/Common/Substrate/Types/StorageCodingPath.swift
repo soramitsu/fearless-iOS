@@ -60,6 +60,8 @@ enum StorageCodingPath: Equatable, CaseIterable, StorageCodingPathProtocol {
             return (moduleName: "Staking", itemName: "ErasRewardPoints")
         case .validatorExposureClipped:
             return (moduleName: "Staking", itemName: "ErasStakersClipped")
+        case .bondedEras:
+            return (moduleName: "Staking", itemName: "BondedEras")
         case .eraStartSessionIndex:
             return (moduleName: "Staking", itemName: "ErasStartSessionIndex")
         case .currentSessionIndex:
@@ -193,6 +195,7 @@ enum StorageCodingPath: Equatable, CaseIterable, StorageCodingPathProtocol {
     case totalValidatorReward
     case rewardPointsPerValidator
     case validatorExposureClipped
+    case bondedEras
     case eraStartSessionIndex
     case currentSessionIndex
     case electionPhase
