@@ -67,7 +67,7 @@ final class RuntimeSyncCacheTests: XCTestCase {
 
     private final class Fixture {
         let chain: ChainModel
-        let version: RuntimeVersion
+        let version: fearless.RuntimeVersion
         let metadata: Data
         let repository: AnyDataProviderRepository<fearless.RuntimeMetadataItem>
         let events = EventCenter()
@@ -78,7 +78,7 @@ final class RuntimeSyncCacheTests: XCTestCase {
         init(cachedVersionOffset: Int, cachedTransactionOffset: Int) throws {
             connection = try AssetHubStorageFixture(name: "westend")
             chain = StakingMainFixture.makeAsset(chainId: connection.runtime.chainId).chain
-            version = RuntimeVersion(specVersion: connection.runtime.factory.specVersion, transactionVersion: connection.runtime.factory.txVersion)
+            version = fearless.RuntimeVersion(specVersion: connection.runtime.factory.specVersion, transactionVersion: connection.runtime.factory.txVersion)
             let url = try XCTUnwrap(Bundle(for: RuntimeSyncCacheTests.self).url(forResource: "asset-hub-westend-metadata-v14", withExtension: ""))
             let hex = try String(contentsOf: url).trimmingCharacters(in: .whitespacesAndNewlines)
             metadata = try Data(hexStringSSF: hex)
