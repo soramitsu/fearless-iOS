@@ -40,7 +40,6 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         let locale = input.locale
         let accountInfos = input.accountInfos
         let chainsWithIssue = input.chainsWithIssue
-        let shouldRunManageAssetAnimate = input.shouldRunManageAssetAnimate
         let displayType = input.displayType
         let chainSettings = input.chainSettings
         let networkFilter = input.networkFilter
@@ -97,7 +96,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
                 assetKey: $0.assetKey
             ) == .auto
         }
-        let shouldRunManageAssetAnimate = shouldRunManageAssetAnimate && !isColdBoot
+        let shouldRunManageAssetAnimate = input.shouldRunManageAssetAnimate && !isColdBoot
 
         let displayState: AssetListState = createDisplayState(
             wallet: wallet,

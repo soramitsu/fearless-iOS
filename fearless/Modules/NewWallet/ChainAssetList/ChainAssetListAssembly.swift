@@ -2,6 +2,7 @@ import UIKit
 import SoraFoundation
 import RobinHood
 import SoraKeystore
+import SSFChainRegistry
 import SSFStorageQueryKit
 
 enum ChainAssetListAssembly {
@@ -94,7 +95,7 @@ enum ChainAssetListAssembly {
     }
 
     private static func makeRemoteBalanceService(
-        chainRegistry: ChainRegistryProtocol,
+        chainRegistry: ChainRegistryProtocol & SSFChainRegistry.ChainRegistryProtocol,
         accountInfoRepository: AnyDataProviderRepository<AccountInfoStorageWrapper>,
         ethereumRemoteBalanceFetching: EthereumRemoteBalanceFetching
     ) -> AccountInfoRemoteServiceDefault {
