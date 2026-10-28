@@ -81,6 +81,43 @@ final class EraServiceLifecycleTests: XCTestCase {
         XCTAssertEqual(try fetch(fixture).activeEra, 8)
     }
 
+    func testMissingSnapshotTimesOutInsteadOfLeavingFetchOperationExecuting() throws {
+        let fixture = try EraServiceFixture(requestTimeout: 0.02)
+        XCTAssertThrowsError(try fetch(fixture)) { error in
+            guard case EraValidatorServiceError.requestTimedOut = error else { return XCTFail("Unexpected \(error)") }
+        }
+    }
+
+    func testFailureInvalidatesCachedSnapshotAndRecoveryDeliversNewEra() throws {
+        let fixture = try EraServiceFixture()
+        let error = NSError(domain: "era-runtime", code: 42)
+        fixture.service.syncQueue.sync {
+            fixture.service.didReceiveSnapshot(EraStakersInfo(activeEra: 7, validators: []))
+            fixture.service.didFail(error)
+        }
+        XCTAssertThrowsError(try fetch(fixture)) { XCTAssertEqual($0 as NSError, error) }
+        fixture.service.syncQueue.sync {
+            fixture.service.didReceiveActiveEra(8)
+            fixture.service.didReceiveSnapshot(EraStakersInfo(activeEra: 7, validators: []))
+            fixture.service.didReceiveSnapshot(EraStakersInfo(activeEra: 8, validators: []))
+        }
+        XCTAssertEqual(try fetch(fixture).activeEra, 8)
+    }
+
+    func testThrottleRejectsCachedSnapshotUntilRestartAndFreshDelivery() throws {
+        let fixture = try EraServiceFixture()
+        fixture.service.setup()
+        fixture.drain()
+        fixture.service.syncQueue.sync { fixture.service.didReceiveSnapshot(EraStakersInfo(activeEra: 7, validators: [])) }
+        fixture.service.throttle()
+        fixture.drain()
+        XCTAssertThrowsError(try fetch(fixture))
+        fixture.service.setup()
+        fixture.drain()
+        fixture.service.syncQueue.sync { fixture.service.didReceiveSnapshot(EraStakersInfo(activeEra: 8, validators: [])) }
+        XCTAssertEqual(try fetch(fixture).activeEra, 8)
+    }
+
     private func fetch(_ fixture: EraServiceFixture) throws -> EraStakersInfo {
         let operation = fixture.service.fetchInfoOperation()
         let done = expectation(description: "snapshot operation completes")

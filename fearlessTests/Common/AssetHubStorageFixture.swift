@@ -6,6 +6,16 @@ import BigInt
 @testable import fearless
 
 final class AssetHubStorageFixture: JSONRPCEngine {
+    private struct SlashKey: Encodable {
+        let account: Data
+        let page: UInt32
+        func encode(to encoder: Encoder) throws {
+            var values = encoder.unkeyedContainer()
+            try values.encode(account)
+            try values.encode(fearless.StringScaleMapper(value: page))
+        }
+    }
+
     let runtime: AssetHubRuntimeFixture
     let block = Data(repeating: 0x42, count: 32)
     var values: [String: String] = [:]
@@ -27,8 +37,12 @@ final class AssetHubStorageFixture: JSONRPCEngine {
         if era != nil || account != nil {
             var components: [[NMapKeyParamProtocol]] = []
             if let era = era { components.append([NMapKeyParam(value: fearless.StringScaleMapper(value: era))]) }
-            if let account = account { components.append([NMapKeyParam(value: account)]) }
-            if let page = page { components.append([NMapKeyParam(value: fearless.StringScaleMapper(value: page))]) }
+            if path == .unappliedSlashes, let account = account, let page = page {
+                components.append([NMapKeyParam(value: SlashKey(account: account, page: page))])
+            } else {
+                if let account = account { components.append([NMapKeyParam(value: account)]) }
+                if let page = page { components.append([NMapKeyParam(value: fearless.StringScaleMapper(value: page))]) }
+            }
             key = try XCTUnwrap(NMapKeyEncodingWorker(codingFactory: runtime.factory, path: path, storageKeyFactory: StorageKeyFactory(), keyParams: [components]).performEncoding().first)
         } else {
             key = try StorageKeyFactory().key(from: path)

@@ -28,7 +28,7 @@ final class EraServiceFixture {
     let provider: EraServiceProviderFixture
     let service: EraValidatorService
 
-    init() throws {
+    init(requestTimeout: TimeInterval = 60) throws {
         chain = try XCTUnwrap(ChainModelGenerator.generate(count: 1).first)
         provider = EraServiceProviderFixture(facade: facade, manager: manager)
         service = EraValidatorService(
@@ -37,7 +37,8 @@ final class EraServiceFixture {
             providerFactory: provider,
             operationManager: manager,
             eventCenter: EventCenterProtocolStub(),
-            chainRegistry: ChainRegistryProtocolStub()
+            chainRegistry: ChainRegistryProtocolStub(),
+            requestTimeout: requestTimeout
         )
     }
 

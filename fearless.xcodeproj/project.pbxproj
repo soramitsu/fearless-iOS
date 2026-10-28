@@ -3654,6 +3654,7 @@
 		78966FA946FCF97D808E4D4E /* AssetHubOperationIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD56FA790576F90FE38E9F24 /* AssetHubOperationIntegrationTests.swift */; };
 		56BAA7091DA5EF53708B5274 /* AssetHubStorageFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E416D63A3B2EBA2FE7833F1 /* AssetHubStorageFixture.swift */; };
 		64D902DC866EDBAABCDA3091 /* AssetHubStorageIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA8E71DACAC7ABA7206163F6 /* AssetHubStorageIntegrationTests.swift */; };
+		8D86D1733A794472FB61D668 /* AssetHubRewardServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76D015253D07D7E5BD287C73 /* AssetHubRewardServiceTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -7354,6 +7355,7 @@
 		DD56FA790576F90FE38E9F24 /* AssetHubOperationIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubOperationIntegrationTests.swift"; sourceTree = SOURCE_ROOT; };
 		2E416D63A3B2EBA2FE7833F1 /* AssetHubStorageFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubStorageFixture.swift"; sourceTree = SOURCE_ROOT; };
 		DA8E71DACAC7ABA7206163F6 /* AssetHubStorageIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubStorageIntegrationTests.swift"; sourceTree = SOURCE_ROOT; };
+		76D015253D07D7E5BD287C73 /* AssetHubRewardServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubRewardServiceTests.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -10345,6 +10347,7 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				76D015253D07D7E5BD287C73 /* AssetHubRewardServiceTests.swift */,
 				DA8E71DACAC7ABA7206163F6 /* AssetHubStorageIntegrationTests.swift */,
 				2E416D63A3B2EBA2FE7833F1 /* AssetHubStorageFixture.swift */,
 				DD56FA790576F90FE38E9F24 /* AssetHubOperationIntegrationTests.swift */,
@@ -20839,6 +20842,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8D86D1733A794472FB61D668 /* AssetHubRewardServiceTests.swift in Sources */,
 				64D902DC866EDBAABCDA3091 /* AssetHubStorageIntegrationTests.swift in Sources */,
 				56BAA7091DA5EF53708B5274 /* AssetHubStorageFixture.swift in Sources */,
 				78966FA946FCF97D808E4D4E /* AssetHubOperationIntegrationTests.swift in Sources */,

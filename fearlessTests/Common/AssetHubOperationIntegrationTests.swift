@@ -54,6 +54,16 @@ final class AssetHubOperationIntegrationTests: XCTestCase {
         XCTAssertEqual(result.count, 2)
     }
 
+    func testModernUnappliedSlashesDecodeOneValuePerCompositeStorageKey() async throws {
+        let fixture = try AssetHubStorageFixture()
+        let account = Data(repeating: 1, count: 32)
+        _ = try fixture.put(.unappliedSlashes, json: "{\"validator\":\"\(account.toHex(includePrefix: true))\",\"own\":\"100\",\"others\":[],\"reporter\":null,\"payout\":\"0\"}", era: 11, account: account, page: 0)
+        let result = try await run(AssetHubSlashesOperationFactory(engine: fixture, runtime: fixture.runtime).unapplied())
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result.first?.value?.count, 1)
+        XCTAssertEqual(result.first?.value?.first?.validator, account)
+    }
+
     func testColdRuntimeWithoutIdentityReturnsExplicitEmptyMapAndWithoutSlashingSpansReturnsNil() async throws {
         let fixture = try AssetHubStorageFixture(name: "westend")
         let runtime = RuntimeCodingServiceStub(factory: fixture.runtime.factory)
@@ -105,14 +115,12 @@ final class AssetHubOperationIntegrationTests: XCTestCase {
     }
 
     private func run<Value>(_ wrapper: CompoundOperationWrapper<Value>) async throws -> Value {
-        let queue = OperationQueue()
-        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Value, Error>) in
-            wrapper.targetOperation.completionBlock = {
-                do { continuation.resume(returning: try wrapper.targetOperation.extractNoCancellableResultData()) }
-                catch { continuation.resume(throwing: error) }
-            }
-            queue.addOperations(wrapper.allOperations, waitUntilFinished: false)
-        }
+        let manager = OperationManager()
+        let completed = expectation(description: "Asset Hub operation completes")
+        wrapper.targetOperation.completionBlock = { completed.fulfill() }
+        manager.enqueue(operations: wrapper.allOperations, in: .transient)
+        await fulfillment(of: [completed], timeout: 5)
+        return try wrapper.targetOperation.extractNoCancellableResultData()
     }
 
     private struct FixedDuration: StakingDurationOperationFactoryProtocol {
