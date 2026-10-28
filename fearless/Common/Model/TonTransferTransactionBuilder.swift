@@ -676,7 +676,7 @@ private struct ParsedTonAddress {
     let bounceable: Bool?
 }
 
-private extension Data {
+extension Data {
     var tonHexString: String {
         map { String(format: "%02x", $0) }.joined()
     }

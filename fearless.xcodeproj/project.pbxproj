@@ -3614,6 +3614,15 @@
 		73F48354F4C7C474860735EF /* ReleaseLintBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4332773E9756714936019F6 /* ReleaseLintBoundaryTests.swift */; };
 		D0BC8659B836A6EFA5B4ABB6 /* ReleaseLintNftHeaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A68DD0EB7A3C8C6548134D4D /* ReleaseLintNftHeaderTests.swift */; };
 		8FEA8AD186DCC2DB7D17DEF6 /* ReleaseLintWireCompatibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E096292379EBED4B48D0CB1 /* ReleaseLintWireCompatibilityTests.swift */; };
+		CD257D721C8D1FA16FE1E7F9 /* ReceiveRequestActionsContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 549A71037E27FD444DA580A3 /* ReceiveRequestActionsContractTests.swift */; };
+		D46A6E0AB855A4E29C911986 /* ReceiveRequestAmountContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F647D0D66723FEA6562BBB3 /* ReceiveRequestAmountContractTests.swift */; };
+		39B88A4F4D9D893E6B34135B /* ReceiveRequestFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AD0B56B29ABCE8E9B80A15E /* ReceiveRequestFixture.swift */; };
+		116830BB1367FAAFC2EFEF43 /* ReceiveRequestProbes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0115D6E134682278743A8E3 /* ReceiveRequestProbes.swift */; };
+		A9979FF5EF958784877AAAFA /* ReceiveRequestQRContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 915088C3C7C4F4026BB3C426 /* ReceiveRequestQRContractTests.swift */; };
+		8EB93472FE204B4D8D5D78E5 /* WalletLocalObserverContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA209F85A38968F5D6A3EE8F /* WalletLocalObserverContractTests.swift */; };
+		C3003A1C5A3C9D461AA372FE /* WalletLocalRepositoryProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24CE6A4F4971FBDDADF5B190 /* WalletLocalRepositoryProbe.swift */; };
+		52345D4714BC9269AE413381 /* WalletLocalRuntimeContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 877191406308465AA3637CE4 /* WalletLocalRuntimeContractTests.swift */; };
+		49DECE44011BD30CA651417D /* WalletLocalSubscriptionFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0464E9900CB24CFC30134F /* WalletLocalSubscriptionFixture.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -7274,6 +7283,15 @@
 		B4332773E9756714936019F6 /* ReleaseLintBoundaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ReleaseLintBoundaryTests.swift"; sourceTree = SOURCE_ROOT; };
 		A68DD0EB7A3C8C6548134D4D /* ReleaseLintNftHeaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ReleaseLintNftHeaderTests.swift"; sourceTree = SOURCE_ROOT; };
 		1E096292379EBED4B48D0CB1 /* ReleaseLintWireCompatibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ReleaseLintWireCompatibilityTests.swift"; sourceTree = SOURCE_ROOT; };
+		549A71037E27FD444DA580A3 /* ReceiveRequestActionsContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ReceiveRequestActionsContractTests.swift"; sourceTree = SOURCE_ROOT; };
+		5F647D0D66723FEA6562BBB3 /* ReceiveRequestAmountContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ReceiveRequestAmountContractTests.swift"; sourceTree = SOURCE_ROOT; };
+		7AD0B56B29ABCE8E9B80A15E /* ReceiveRequestFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ReceiveRequestFixture.swift"; sourceTree = SOURCE_ROOT; };
+		A0115D6E134682278743A8E3 /* ReceiveRequestProbes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ReceiveRequestProbes.swift"; sourceTree = SOURCE_ROOT; };
+		915088C3C7C4F4026BB3C426 /* ReceiveRequestQRContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ReceiveRequestQRContractTests.swift"; sourceTree = SOURCE_ROOT; };
+		AA209F85A38968F5D6A3EE8F /* WalletLocalObserverContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/WalletLocalObserverContractTests.swift"; sourceTree = SOURCE_ROOT; };
+		24CE6A4F4971FBDDADF5B190 /* WalletLocalRepositoryProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/WalletLocalRepositoryProbe.swift"; sourceTree = SOURCE_ROOT; };
+		877191406308465AA3637CE4 /* WalletLocalRuntimeContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/WalletLocalRuntimeContractTests.swift"; sourceTree = SOURCE_ROOT; };
+		DA0464E9900CB24CFC30134F /* WalletLocalSubscriptionFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/WalletLocalSubscriptionFixture.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -10252,6 +10270,15 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				DA0464E9900CB24CFC30134F /* WalletLocalSubscriptionFixture.swift */,
+				877191406308465AA3637CE4 /* WalletLocalRuntimeContractTests.swift */,
+				24CE6A4F4971FBDDADF5B190 /* WalletLocalRepositoryProbe.swift */,
+				AA209F85A38968F5D6A3EE8F /* WalletLocalObserverContractTests.swift */,
+				915088C3C7C4F4026BB3C426 /* ReceiveRequestQRContractTests.swift */,
+				A0115D6E134682278743A8E3 /* ReceiveRequestProbes.swift */,
+				7AD0B56B29ABCE8E9B80A15E /* ReceiveRequestFixture.swift */,
+				5F647D0D66723FEA6562BBB3 /* ReceiveRequestAmountContractTests.swift */,
+				549A71037E27FD444DA580A3 /* ReceiveRequestActionsContractTests.swift */,
 				1E096292379EBED4B48D0CB1 /* ReleaseLintWireCompatibilityTests.swift */,
 				A68DD0EB7A3C8C6548134D4D /* ReleaseLintNftHeaderTests.swift */,
 				B4332773E9756714936019F6 /* ReleaseLintBoundaryTests.swift */,
@@ -20697,6 +20724,15 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				49DECE44011BD30CA651417D /* WalletLocalSubscriptionFixture.swift in Sources */,
+				52345D4714BC9269AE413381 /* WalletLocalRuntimeContractTests.swift in Sources */,
+				C3003A1C5A3C9D461AA372FE /* WalletLocalRepositoryProbe.swift in Sources */,
+				8EB93472FE204B4D8D5D78E5 /* WalletLocalObserverContractTests.swift in Sources */,
+				A9979FF5EF958784877AAAFA /* ReceiveRequestQRContractTests.swift in Sources */,
+				116830BB1367FAAFC2EFEF43 /* ReceiveRequestProbes.swift in Sources */,
+				39B88A4F4D9D893E6B34135B /* ReceiveRequestFixture.swift in Sources */,
+				D46A6E0AB855A4E29C911986 /* ReceiveRequestAmountContractTests.swift in Sources */,
+				CD257D721C8D1FA16FE1E7F9 /* ReceiveRequestActionsContractTests.swift in Sources */,
 				8FEA8AD186DCC2DB7D17DEF6 /* ReleaseLintWireCompatibilityTests.swift in Sources */,
 				D0BC8659B836A6EFA5B4ABB6 /* ReleaseLintNftHeaderTests.swift in Sources */,
 				73F48354F4C7C474860735EF /* ReleaseLintBoundaryTests.swift in Sources */,
