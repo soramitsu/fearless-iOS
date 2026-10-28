@@ -129,9 +129,14 @@ final class NetworkInfoViewModelFactory {
     ) -> LocalizableResource<String>? {
         if accountSpecific {
             guard let duration = networkStakingInfo.relaychainInfo?.stakingDuration.unlocking,
-                  duration > 0, duration.isFinite, let days = Int(exactly: ceil(duration / 86400)) else { return nil }
+                  duration > 0, duration.isFinite else { return nil }
+            let showsHours = duration <= TimeInterval.secondsInDay
+            let unit = showsHours ? TimeInterval.secondsInHour : TimeInterval.secondsInDay
+            guard let count = Int(exactly: ceil(duration / unit)) else { return nil }
             return LocalizableResource { locale in
-                R.string.localizable.commonDaysFormat(format: days, preferredLanguages: locale.rLanguages)
+                showsHours
+                    ? R.string.localizable.commonHoursFormat(format: count, preferredLanguages: locale.rLanguages)
+                    : R.string.localizable.commonDaysFormat(format: count, preferredLanguages: locale.rLanguages)
             }
         }
         var erasPerDay: UInt32

@@ -62,6 +62,39 @@ final class AssetHubNetworkInfoTests: XCTestCase {
         XCTAssertNil(rendered(.nan))
     }
 
+    func testWestendNetworkPeriodUsesHoursForTwelveHourAndFractionalDayDurations() throws {
+        let asset = StakingMainFixture.makeAsset(chainId: "67f9723393ef76214df0118c34bbbd3dbebc8ed46a10973a8c969d48fe7598c9")
+        let factory = NetworkInfoViewModelFactory()
+        for (duration, hours) in [(43200.0, 12), (43201, 13), (86400, 24)] {
+            let info = NetworkStakingInfo.relaychain(
+                baseInfo: StakingMainNetwork.value.baseInfo,
+                relaychainInfo: RelaychainStakingInfo(stakingDuration: StakingDuration(session: 3600, era: 21600, unlocking: duration), totalStake: 1, activeNominatorsCount: 1)
+            )
+            let model = factory.createNetworkStakingInfoViewModel(with: info, chainAsset: asset, minNominatorBond: nil, priceData: nil, selectedMetaAccount: AccountGenerator.generateMetaAccount()).value(for: Locale(identifier: "en_US"))
+            XCTAssertEqual(model.lockUpPeriod, R.string.localizable.commonHoursFormat(format: hours, preferredLanguages: ["en"]))
+        }
+    }
+
+    func testWestendUnbondSetupShowsHoursAndRejectsInvalidDuration() throws {
+        let runtime = try AssetHubRuntimeFixture(name: "westend")
+        let state = StakingUnbondSetupRelaychainViewModelState(
+            chainAsset: StakingMainFixture.makeAsset(chainId: runtime.chainId), wallet: AccountGenerator.generateMetaAccount(),
+            dataValidatingFactory: StakingValidatorFixture().factory, callFactory: SubstrateCallFactoryDefault(runtimeService: runtime)
+        )
+        let factory = StakingUnbondSetupRelaychainViewModelFactory()
+        for (duration, hours) in [(43200.0, 12), (43201, 13), (86400, 24)] {
+            state.didReceiveUnbondingTime(result: .success(duration))
+            let model = try XCTUnwrap(factory.buildBondingDurationViewModel(viewModelState: state)).value(for: Locale(identifier: "en_US"))
+            XCTAssertEqual(model.subtitle, R.string.localizable.commonHoursFormat(format: hours, preferredLanguages: ["en"]))
+        }
+        state.didReceiveUnbondingTime(result: .success(86401))
+        XCTAssertEqual(factory.buildBondingDurationViewModel(viewModelState: state)?.value(for: Locale(identifier: "en_US")).subtitle, R.string.localizable.commonDaysFormat(format: 2, preferredLanguages: ["en"]))
+        for duration: TimeInterval in [0, -1, .infinity, .nan] {
+            state.didReceiveUnbondingTime(result: .success(duration))
+            XCTAssertEqual(factory.buildBondingDurationViewModel(viewModelState: state)?.value(for: Locale(identifier: "en_US")).title, "")
+        }
+    }
+
     func testNativeAccountDurationsReplaceOnlyNetworkLockupAndPropagateReadFailure() async throws {
         let fixture = try AssetHubStorageFixture()
         fixture.allowsUnpinnedReads = true
