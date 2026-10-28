@@ -5,6 +5,7 @@ import SoraFoundation
 import RobinHood
 import Cuckoo
 import IrohaCrypto
+import class SSFModels.ChainModel
 
 class ExportMnemonicTests: XCTestCase {
     func testMnemonicCreationProvisionsBitcoinMainnetAccount() throws {
@@ -205,7 +206,11 @@ class ExportMnemonicTests: XCTestCase {
             }
         }
         
-        let chain = ChainModelGenerator.generateChain(generatingAssets: 1, addressPrefix: 0)
+        let chain = ChainModel(
+            rank: nil, disabled: false, chainId: "export-ethereum-roundtrip",
+            paraId: nil, name: "Ethereum", xcm: nil, nodes: [], addressPrefix: 0,
+            icon: nil, options: [.ethereum], iosMinAppVersion: nil, identityChain: nil
+        )
         let ethereumPublicKey = try XCTUnwrap(givenAccount.ethereumPublicKey)
         let ethereumAddress = try XCTUnwrap(givenAccount.ethereumAddress)
         let accountResponse = fearless.ChainAccountResponse(
@@ -219,6 +224,9 @@ class ExportMnemonicTests: XCTestCase {
             isChainAccount: false,
             walletId: givenAccount.metaId
         )
+
+        XCTAssertTrue(chain.isEthereumBased)
+        XCTAssertEqual(givenAccount.fetch(for: chain.accountRequest()), accountResponse)
 
         let presenter = ExportMnemonicPresenter(flow: .multiple(wallet: givenAccount,
                                                                 accounts: [ChainAccountInfo(chain: chain, account: accountResponse)]),
@@ -252,11 +260,14 @@ class ExportMnemonicTests: XCTestCase {
                   XCTFail()
                   return
               }
+        let exportedDerivationPath = try XCTUnwrap(presenter.exportDatas?.first?.derivationPath)
+        XCTAssertEqual(exportedDerivationPath, derivationPath)
+
         let importRequest = MetaAccountImportMnemonicRequest(
             mnemonic: mnemonic,
             username: "testUsername",
             substrateDerivationPath: "",
-            ethereumDerivationPath: presenter.exportDatas?.first?.derivationPath ?? DerivationPathConstants.defaultEthereum,
+            ethereumDerivationPath: exportedDerivationPath,
             cryptoType: .sr25519,
             defaultChainId: nil
         )
@@ -269,5 +280,9 @@ class ExportMnemonicTests: XCTestCase {
         XCTAssertEqual(givenAccount.substrateCryptoType, importedAccount.substrateCryptoType)
         XCTAssertEqual(try XCTUnwrap(givenAccount.substrateAccountId), importedAccount.substrateAccountId)
         XCTAssertEqual(try XCTUnwrap(givenAccount.substratePublicKey), importedAccount.substratePublicKey)
+        XCTAssertEqual(ethereumAddress, try XCTUnwrap(importedAccount.ethereumAddress))
+        XCTAssertEqual(ethereumPublicKey, try XCTUnwrap(importedAccount.ethereumPublicKey))
+        let importedDerivationTag = KeystoreTagV2.ethereumDerivationTagForMetaId(importedAccount.metaId)
+        XCTAssertEqual(try keychain.fetchDeriviationForAddress(importedDerivationTag), derivationPath)
     }
 }
