@@ -97,10 +97,12 @@ final class LiquidityPoolsModelFactoryDefault: LiquidityPoolsModelFactory {
 }
 
 public extension SSFPools.LiquidityPair {
-    var dexId: String { "0" }
+    var dexId: String {
+        "0"
+    }
 }
 
-// Convenience mapping used by presenters when navigating from account pools
+/// Convenience mapping used by presenters when navigating from account pools
 public extension SSFPools.AccountPool {
     var liquidityPair: SSFPools.LiquidityPair {
         SSFPools.LiquidityPair(
@@ -515,7 +517,9 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
     }
 
     private func makeFreshContext(requirePolicy: Bool) throws -> Context {
-        if requirePolicy { try validatePolicyAndWallet() }
+        if requirePolicy {
+            try validatePolicyAndWallet()
+        }
         guard let wallet = selectedWallet(), wallet.metaId == expectedWalletId,
               let chain = appRegistry.getChain(for: chainId),
               chain.chainId == PolkamarktConstants.soraChainId,
@@ -647,11 +651,11 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
                 targetAssetIdCode: model.targetAsset.id
             )
             guard let accountPool = try await context.dataService.fetchUserPool(
-                assetIdPair: pair,
-                accountId: context.account.accountId
-            ),
-                let currentBase = accountPool.baseAssetPooled,
-                let currentTarget = accountPool.targetAssetPooled else {
+                      assetIdPair: pair,
+                      accountId: context.account.accountId
+                  ),
+                  let currentBase = accountPool.baseAssetPooled,
+                  let currentTarget = accountPool.targetAssetPooled else {
                 throw ReviewedPolkaswapPoolSubmissionError.positionUnavailable
             }
             guard currentBase >= model.baseAssetAmount,

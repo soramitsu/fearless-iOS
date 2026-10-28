@@ -236,7 +236,7 @@ for marker in \
   'untrustedMetadata[walletPlatformKey] == "ios"' \
   'routeHash != routeHashPrefix + String(repeating: "0", count: 64)' \
   'walletCommit != String(repeating: "0", count: 40)' \
-  'private init(snapshot: [String: String])' \
+  'private init(validatedSnapshot: [String: String])' \
   'chain.chainId == UniversalWalletRegistry.nexus.chainId' \
   'context.signingRequest.network == "nexus"' \
   'context.toriiBaseURL == UniversalWalletRegistry.nexus.toriiBaseURL?.absoluteString'; do

@@ -90,7 +90,6 @@ extension WalletLocalStorageSubscriber {
         switch chainAsset.chainAssetType {
         case .normal?:
             handleAccountInfo(for: accountId, chainAsset: chainAsset, item: item)
-
         case
             .ormlChain?,
             .ormlAsset?,
@@ -394,5 +393,7 @@ extension WalletLocalStorageSubscriber {
 }
 
 extension WalletLocalStorageSubscriber where Self: WalletLocalSubscriptionHandler {
-    var walletLocalSubscriptionHandler: WalletLocalSubscriptionHandler? { self }
+    var walletLocalSubscriptionHandler: WalletLocalSubscriptionHandler? {
+        self
+    }
 }

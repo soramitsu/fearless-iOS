@@ -394,7 +394,7 @@ rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransfer
 expect_failure "metadata field-set bypass" "$fixture" "wallet-smoke metadata invariant"
 
 fixture="$(new_fixture metadata-constructor-exposed)"
-sed -i.bak 's/private init(snapshot: \[String: String\])/init(snapshot: [String: String])/' \
+sed -i.bak 's/private init(validatedSnapshot: \[String: String\])/init(validatedSnapshot: [String: String])/' \
   "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"
 rm -f "$fixture/fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift.bak"
 expect_failure "metadata constructor exposed" "$fixture" "wallet-smoke metadata invariant"

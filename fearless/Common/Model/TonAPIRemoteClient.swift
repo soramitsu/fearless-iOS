@@ -426,7 +426,7 @@ extension TonAPIRemoteClient {
         let transaction = trace.transaction
         let computePhase = transaction.compute_phase
         let actionPhase = transaction.action_phase
-        let accepted = TonEmulationPolicy.acceptsExecution(.init(
+        return TonEmulationPolicy.acceptsExecution(.init(
             transactionSucceeded: transaction.success,
             transactionAborted: transaction.aborted,
             transactionDestroyed: transaction.destroyed,
@@ -458,7 +458,6 @@ extension TonAPIRemoteClient {
                 intent: intent
             )
         ))
-        return accepted
     }
 
     private func jettonRiskMatches(_ risks: [Components.Schemas.JettonQuantity], intent: TonEmulationIntent) -> Bool {
@@ -487,7 +486,9 @@ extension TonAPIRemoteClient {
     /// depth/size. A token notification to an uninitialized owner may skip computation;
     /// token delivery itself must still appear as the exact successful Jetton event.
     private func linkedChildrenAccepted(_ trace: Components.Schemas.Trace, intent: TonEmulationIntent) -> Bool {
-        if intent.jetton != nil, trace.children?.isEmpty != false { return false }
+        if intent.jetton != nil, trace.children?.isEmpty != false {
+            return false
+        }
         var count = 0
         func visit(_ parent: Components.Schemas.Trace, depth: Int) -> Bool {
             let children = parent.children ?? []
@@ -609,10 +610,10 @@ extension TonAPIRemoteClient {
 
     private func externalMessageBodyHashHex(_ boc: Data) -> String? {
         guard let root = try? TonTransferTransactionBuilder.parseBoundedBoc(
-            boc,
-            maximumBytes: TonTransferTransactionBuilder.maximumTonConnectBocBytes
-        ),
-            let message = try? Message.loadFrom(slice: root.beginParse())
+                  boc,
+                  maximumBytes: TonTransferTransactionBuilder.maximumTonConnectBocBytes
+              ),
+              let message = try? Message.loadFrom(slice: root.beginParse())
         else {
             return nil
         }
@@ -720,8 +721,8 @@ extension TonAPIRemoteClient {
                   addressesMatch(actual.source?.address, connect.senderAddress),
                   addressesMatch(actual.destination?.address, expected.recipientAddress),
                   let bodyHash = try? expected.payloadBocBase64
-                  .map({ try TonTransferTransactionBuilder.tonConnectBoc($0).hash }) ?? TonTransferTransactionBuilder
-                  .messageBodyHashHex(comment: nil),
+                      .map({ try TonTransferTransactionBuilder.tonConnectBoc($0).hash }) ?? TonTransferTransactionBuilder
+                      .messageBodyHashHex(comment: nil),
                   rawBodyMatches(actual.raw_body, expectedHashHex: bodyHash) else { return false }
             if let stateHash = expected.stateInitHashHex {
                 guard let actualState = actual._init?.boc else { return false }
@@ -733,7 +734,9 @@ extension TonAPIRemoteClient {
                     ) else { return false }
                     return root.hash().hexString().lowercased() == stateHash
                 }) else { return false }
-            } else if actual._init != nil { return false }
+            } else if actual._init != nil {
+                return false
+            }
             return true
         }
     }
@@ -767,7 +770,9 @@ extension TonAPIRemoteClient {
                 jettonAmounts[master, default: BigUInt(0)] += amount
             }
             if let transfer = action.NftItemTransfer, addressesMatch(transfer.sender?.address, intent.senderAddress),
-               let address = try? TonSwift.Address.parse(transfer.nft).toRaw() { nftAddresses.insert(address) }
+               let address = try? TonSwift.Address.parse(transfer.nft).toRaw() {
+                nftAddresses.insert(address)
+            }
         }
         var debits: [String: BigUInt] = [:]
         for item in risk.jettons {

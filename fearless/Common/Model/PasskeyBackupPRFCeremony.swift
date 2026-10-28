@@ -73,8 +73,13 @@ struct PasskeyBackupPRFContext: Equatable, CustomStringConvertible, CustomReflec
         )
     }
 
-    var description: String { "PasskeyBackupPRFContext(<redacted>)" }
-    var customMirror: Mirror { Mirror(self, children: [:]) }
+    var description: String {
+        "PasskeyBackupPRFContext(<redacted>)"
+    }
+
+    var customMirror: Mirror {
+        Mirror(self, children: [:])
+    }
 }
 
 @available(iOS 18.0, *)
@@ -177,9 +182,17 @@ final class PasskeyBackupPRFCeremonyResult: CustomStringConvertible, CustomRefle
         return try Self(context: context, credentialID: credentialID, credentialResponseJSON: json, output: prf.first)
     }
 
-    var requiresAssertion: Bool { context.kind == .registration && output == nil }
-    var description: String { "PasskeyBackupPRFCeremonyResult(<redacted>)" }
-    var customMirror: Mirror { Mirror(self, children: [:]) }
+    var requiresAssertion: Bool {
+        context.kind == .registration && output == nil
+    }
+
+    var description: String {
+        "PasskeyBackupPRFCeremonyResult(<redacted>)"
+    }
+
+    var customMirror: Mirror {
+        Mirror(self, children: [:])
+    }
 }
 
 /// No PRF material: a future authenticated server adapter must verify this exact ceremony/credential/transcript.
@@ -227,7 +240,9 @@ protocol PasskeyBackupPRFVerifier {
 final class ChallengeServicePasskeyBackupPRFVerifier: PasskeyBackupPRFVerifier {
     private let service: PasskeyBackupChallengeService
 
-    init(service: PasskeyBackupChallengeService) { self.service = service }
+    init(service: PasskeyBackupChallengeService) {
+        self.service = service
+    }
 
     func verify(_ request: PasskeyBackupPRFVerificationRequest) async throws -> PasskeyBackupPRFVerificationReceipt {
         try Task.checkCancellation()
@@ -293,8 +308,13 @@ final class PasskeyBackupVerifiedLocalPRF: CustomStringConvertible, CustomReflec
         return try action(bytes)
     }
 
-    var description: String { "PasskeyBackupVerifiedLocalPRF(<redacted>)" }
-    var customMirror: Mirror { Mirror(self, children: [:]) }
+    var description: String {
+        "PasskeyBackupVerifiedLocalPRF(<redacted>)"
+    }
+
+    var customMirror: Mirror {
+        Mirror(self, children: [:])
+    }
 }
 
 /// This is a ceremony precondition, not owner authorization, GPM qualification, or enrollment completion.

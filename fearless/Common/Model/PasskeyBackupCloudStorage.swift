@@ -41,7 +41,7 @@ struct PasskeyBackupEncryptedRecord: Equatable {
     }
 
     func cloudKitRecordID() throws -> CKRecord.ID {
-        CKRecord.ID(recordName: try PasskeyBackupContract.validateStorageKey(storageKey))
+        try CKRecord.ID(recordName: PasskeyBackupContract.validateStorageKey(storageKey))
     }
 
     func envelopeMetadata() throws -> PasskeyBackupEnvelopeMetadata {
@@ -158,9 +158,9 @@ final class CloudKitPasskeyBackupCloudStorage: PasskeyBackupCloudStorage {
     func savePasskeyBackup(_ record: PasskeyBackupEncryptedRecord) async throws {
         try await requireAvailableCloudKitAccount()
 
-        let cloudRecord = CKRecord(
+        let cloudRecord = try CKRecord(
             recordType: Self.recordType,
-            recordID: try record.cloudKitRecordID()
+            recordID: record.cloudKitRecordID()
         )
         cloudRecord[Self.storageKeyField] = record.storageKey as NSString
         cloudRecord[Self.walletIdField] = record.walletId as NSString

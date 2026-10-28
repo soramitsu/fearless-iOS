@@ -94,7 +94,11 @@ final class ChainAccountInteractor {
                 }
                 self.presenter?.didReceive(availableChainAssets: self.availableChainAssets)
             }
-            if Thread.isMainThread { deliver() } else { DispatchQueue.main.async(execute: deliver) }
+            if Thread.isMainThread {
+                deliver()
+            } else {
+                DispatchQueue.main.async(execute: deliver)
+            }
         }
     }
 
@@ -103,7 +107,11 @@ final class ChainAccountInteractor {
             guard let self, self.dataRequestId == requestId else { return }
             body(self)
         }
-        if Thread.isMainThread { deliver() } else { DispatchQueue.main.async(execute: deliver) }
+        if Thread.isMainThread {
+            deliver()
+        } else {
+            DispatchQueue.main.async(execute: deliver)
+        }
     }
 
     private func beginDataRequest() -> UUID {

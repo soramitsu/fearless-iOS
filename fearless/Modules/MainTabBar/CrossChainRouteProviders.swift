@@ -45,7 +45,7 @@ struct ReviewedCrossChainRouteContext: Equatable {
               origin.asset.id == originAssetId,
               origin.asset.precision == originPrecision,
               ReviewedXcmRouteRegistry.definition(for: self)?.execution
-              .validates(origin: origin, destination: destination) == true else { return false }
+                  .validates(origin: origin, destination: destination) == true else { return false }
         return destination.map { destinationChainIds.contains($0.chainId) } ?? true
     }
 }
@@ -552,10 +552,10 @@ private enum ReviewedXcmRouteResolver {
 
         return definitions.compactMap { definition in
             guard let (chainAsset, destinationNames) = ReviewedXcmRouteRegistry.validatedOrigin(
-                for: definition,
-                chainsById: chainsById
-            ),
-                let account = wallet.fetch(for: chainAsset.chain.accountRequest()) else {
+                      for: definition,
+                      chainsById: chainsById
+                  ),
+                  let account = wallet.fetch(for: chainAsset.chain.accountRequest()) else {
                 return nil
             }
 

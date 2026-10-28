@@ -12,7 +12,9 @@ protocol TonHistoryRemoteProtocol {
 }
 
 extension TonHistoryRemoteProtocol {
-    func jettonMaster(walletAddress _: String, owner _: String, chain _: ChainModel) async throws -> String? { nil }
+    func jettonMaster(walletAddress _: String, owner _: String, chain _: ChainModel) async throws -> String? {
+        nil
+    }
 }
 
 final class TonHistoryRemoteClient: TonHistoryRemoteProtocol {
@@ -46,7 +48,7 @@ final class TonHistoryRemoteClient: TonHistoryRemoteProtocol {
         guard result.success, [0, 1].contains(result.exit_code) else { return nil }
         guard result.stack.count == 4, result.stack[0]._type == .num else { throw TonHistoryError.invalidResponse }
         let originalOwner = try Self.address(from: result.stack[1])
-        guard originalOwner == (try TonSwift.Address.parse(owner)) else { return nil }
+        guard try originalOwner == (TonSwift.Address.parse(owner)) else { return nil }
         return try Self.address(from: result.stack[2]).toRaw()
     }
 
@@ -61,7 +63,9 @@ final class TonHistoryRemoteClient: TonHistoryRemoteProtocol {
             data = Data(stride(from: 0, to: characters.count, by: 2).compactMap { UInt8(String(characters[$0 ... $0 + 1]), radix: 16) })
         } else if let decoded = Data(base64Encoded: text), decoded.base64EncodedString() == text {
             data = decoded
-        } else { throw TonHistoryError.invalidResponse }
+        } else {
+            throw TonHistoryError.invalidResponse
+        }
         let cell = try TonTransferTransactionBuilder.parseBoundedBoc(data, maximumBytes: 1024)
         let slice = try cell.beginParse()
         let address: TonSwift.Address = try slice.loadType()

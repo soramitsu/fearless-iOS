@@ -52,9 +52,9 @@ final class PasskeyBackupCoordinator {
             throw PasskeyBackupError.invalidDisplayName
         }
 
-        return provider.createCredentialRegistrationRequest(
+        return try provider.createCredentialRegistrationRequest(
             challenge: challenge,
-            name: try PasskeyBackupContract.validateAccountName(userName),
+            name: PasskeyBackupContract.validateAccountName(userName),
             userID: userId
         )
     }
@@ -83,7 +83,7 @@ final class PasskeyBackupCoordinator {
     func loadEncryptedCloudBackup(storageKey: String) async throws -> PasskeyBackupEncryptedRecord? {
         try PasskeyBackupReleaseConfig.validateEnabled(isReleaseEnabled)
         guard let record = try await cloudStorage.loadPasskeyBackup(
-            storageKey: try PasskeyBackupContract.validateStorageKey(storageKey)
+            storageKey: PasskeyBackupContract.validateStorageKey(storageKey)
         ) else {
             return nil
         }
@@ -165,9 +165,9 @@ final class ASPasskeyBackupCeremonyExecutor: NSObject,
         try PasskeyBackupReleaseConfig.validateEnabled(isReleaseEnabled)
         try PasskeyBackupContract.validateChallenge(pending.challenge)
         try PasskeyBackupContract.validateUserId(pending.userId)
-        let request = provider.createCredentialRegistrationRequest(
+        let request = try provider.createCredentialRegistrationRequest(
             challenge: pending.challenge,
-            name: try PasskeyBackupContract.validateAccountName(pending.userName),
+            name: PasskeyBackupContract.validateAccountName(pending.userName),
             userID: pending.userId
         )
         request.displayName = pending.displayName

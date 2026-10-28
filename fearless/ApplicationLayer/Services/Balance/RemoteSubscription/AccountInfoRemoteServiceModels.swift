@@ -53,12 +53,12 @@ enum RemoteLastKnownBalanceStore {
     ) {
         lock.lock()
 
-        chain.chainAssets.forEach { chainAsset in
+        for chainAsset in chain.chainAssets {
             guard let wrapped = accountInfos[chainAsset.chainAssetId],
                   let accountInfo = wrapped else {
                 // Nil means unsupported or malformed, not an authoritative
                 // zero. Successful scanners materialize omissions as zero.
-                return
+                continue
             }
             userDefaults.set(
                 accountInfo.data.sendAvailable.description,

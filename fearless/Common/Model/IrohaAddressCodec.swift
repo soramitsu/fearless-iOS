@@ -122,7 +122,7 @@ enum IrohaAddressCodec {
     }
 
     static func encode(publicKeyHex: String, chainDiscriminant: Int) throws -> String {
-        try encodeCanonicalHex(try canonicalHex(publicKeyHex: publicKeyHex), chainDiscriminant: chainDiscriminant)
+        try encodeCanonicalHex(canonicalHex(publicKeyHex: publicKeyHex), chainDiscriminant: chainDiscriminant)
     }
 
     static func encodeCanonicalHex(_ canonicalHex: String, chainDiscriminant: Int) throws -> String {
@@ -236,7 +236,7 @@ enum IrohaAddressCodec {
 
         return try (
             [sentinelForDiscriminant(chainDiscriminant)] + (digits + checksum)
-                .map { String(try i105DigitSymbol($0)) }
+                .map { try String(i105DigitSymbol($0)) }
         )
         .joined()
     }
@@ -251,7 +251,7 @@ enum IrohaAddressCodec {
             throw IrohaAddressError(code: .unsupportedAddressFormat)
         }
 
-        return (discriminant, try decodeI105Payload(String(input.dropFirst(sentinel.count))))
+        return try (discriminant, decodeI105Payload(String(input.dropFirst(sentinel.count))))
     }
 
     private static func decodeI105Payload(_ payload: String) throws -> [UInt8] {

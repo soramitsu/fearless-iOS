@@ -42,8 +42,13 @@ struct PasskeyBackupKeyWrapperContext: Equatable, CustomStringConvertible, Custo
         self.envelopeMetadata = envelopeMetadata
     }
 
-    var description: String { "PasskeyBackupKeyWrapperContext(<redacted>)" }
-    var debugDescription: String { description }
+    var description: String {
+        "PasskeyBackupKeyWrapperContext(<redacted>)"
+    }
+
+    var debugDescription: String {
+        description
+    }
 
     /// Byte contract shared with Android. No locale, JSON serializer or host byte order participates.
     func canonicalBytes() -> Data {
@@ -97,8 +102,13 @@ struct PasskeyBackupCredentialKeyWrapperRecord: CustomStringConvertible, CustomD
         self.ciphertextAndTag = ciphertextAndTag
     }
 
-    var description: String { "PasskeyBackupCredentialKeyWrapperRecord(<redacted>)" }
-    var debugDescription: String { description }
+    var description: String {
+        "PasskeyBackupCredentialKeyWrapperRecord(<redacted>)"
+    }
+
+    var debugDescription: String {
+        description
+    }
 }
 
 /// Pure local primitive. Native PRF verification, owner enrollment and rollback protection are separate gates.

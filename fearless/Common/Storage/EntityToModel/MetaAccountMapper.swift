@@ -24,7 +24,9 @@ enum MetaAccountMapperError: LocalizedError {
 }
 
 final class MetaAccountMapper {
-    var entityIdentifierFieldName: String { #keyPath(CDMetaAccount.metaId) }
+    var entityIdentifierFieldName: String {
+        #keyPath(CDMetaAccount.metaId)
+    }
 
     typealias DataProviderModel = MetaAccountModel
     typealias CoreDataEntity = CDMetaAccount
@@ -614,7 +616,9 @@ struct MetaAccountSelectionModel: Identifiable {
 }
 
 final class MetaAccountSelectionMapper {
-    var entityIdentifierFieldName: String { #keyPath(CDMetaAccount.metaId) }
+    var entityIdentifierFieldName: String {
+        #keyPath(CDMetaAccount.metaId)
+    }
 
     typealias DataProviderModel = MetaAccountSelectionModel
     typealias CoreDataEntity = CDMetaAccount

@@ -75,7 +75,7 @@ struct IrohaWalletSmokeTransactionMetadata: Equatable {
         // Copy every String into a fresh dictionary before crossing the async signer
         // boundary. Later copy-on-write mutation of the operator input cannot alter it.
         return IrohaWalletSmokeTransactionMetadata(
-            snapshot: Dictionary(uniqueKeysWithValues: untrustedMetadata.map { ($0.key, $0.value) })
+            validatedSnapshot: Dictionary(uniqueKeysWithValues: untrustedMetadata.map { ($0.key, $0.value) })
         )
     }
 
@@ -83,8 +83,8 @@ struct IrohaWalletSmokeTransactionMetadata: Equatable {
         snapshot
     }
 
-    private init(snapshot: [String: String]) {
-        self.snapshot = snapshot
+    private init(validatedSnapshot: [String: String]) {
+        snapshot = validatedSnapshot
     }
 
     private static func isLowercaseHex<C: Collection>(_ bytes: C) -> Bool where C.Element == UInt8 {

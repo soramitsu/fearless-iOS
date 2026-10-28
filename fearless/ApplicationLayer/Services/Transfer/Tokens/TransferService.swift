@@ -48,14 +48,28 @@ protocol TransferServiceProtocol {
 }
 
 extension TransferServiceProtocol {
-    func estimateFee(for _: XorlessTransfer) async throws -> BigUInt { .zero }
-    func submit(transfer _: XorlessTransfer) async throws -> String { "" }
-    func confirmFeePresentation(id _: String, fee _: BigUInt) async -> Bool { true }
-    func acknowledgeSubmittedTransfer(hash _: String, transfer _: Transfer) async -> Bool { true }
+    func estimateFee(for _: XorlessTransfer) async throws -> BigUInt {
+        .zero
+    }
+
+    func submit(transfer _: XorlessTransfer) async throws -> String {
+        ""
+    }
+
+    func confirmFeePresentation(id _: String, fee _: BigUInt) async -> Bool {
+        true
+    }
+
+    func acknowledgeSubmittedTransfer(hash _: String, transfer _: Transfer) async -> Bool {
+        true
+    }
+
     func acknowledgeRecoveredTransfer(
         hash _: String,
         identity _: TonTransferIntentIdentity
-    ) async -> Bool { true }
+    ) async -> Bool {
+        true
+    }
 }
 
 extension String {

@@ -51,7 +51,7 @@ final class SolanaSendService {
         if request.validateBalance {
             try await requireSufficientSolBalance(
                 wallet: account.address,
-                requiredLamports: try Self.addUnsignedLamports(request.lamports, fee)
+                requiredLamports: Self.addUnsignedLamports(request.lamports, fee)
             )
         }
 
@@ -166,7 +166,7 @@ final class SolanaSendService {
             try await requireSufficientTokenTransferBalance(
                 wallet: account.address,
                 request: request,
-                requiredNativeLamports: try Self.addUnsignedLamports(fee, rentLamports)
+                requiredNativeLamports: Self.addUnsignedLamports(fee, rentLamports)
             )
         }
 

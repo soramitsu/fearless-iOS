@@ -52,19 +52,29 @@ public extension ABIEncoder {
     private static func convertSignedIntegerToBigUInt(_ value: AnyObject) -> BigUInt? {
         switch value {
         case let v as Int:
-            if v < 0 { return nil }
+            if v < 0 {
+                return nil
+            }
             return BigUInt(v)
         case let v as Int8:
-            if v < 0 { return nil }
+            if v < 0 {
+                return nil
+            }
             return BigUInt(v)
         case let v as Int16:
-            if v < 0 { return nil }
+            if v < 0 {
+                return nil
+            }
             return BigUInt(v)
         case let v as Int32:
-            if v < 0 { return nil }
+            if v < 0 {
+                return nil
+            }
             return BigUInt(v)
         case let v as Int64:
-            if v < 0 { return nil }
+            if v < 0 {
+                return nil
+            }
             return BigUInt(v)
         default:
             return nil
@@ -149,7 +159,7 @@ public extension ABIEncoder {
 
     static func encode(types: [ABI.Element.InOut], values: [AnyObject]) -> Data? {
         guard types.count == values.count else { return nil }
-        let params = types.compactMap { (el) -> ABI.Element.ParameterType in
+        let params = types.compactMap { el -> ABI.Element.ParameterType in
             el.type
         }
         return encode(types: params, values: values)
@@ -231,7 +241,9 @@ public extension ABIEncoder {
             }
         case let .bytes(length):
             guard let data = convertToData(value, type: type) else { break }
-            if data.count > length { break }
+            if data.count > length {
+                break
+            }
             return data.setLengthRight(32)
         case .string:
             if let string = value as? String {
@@ -246,8 +258,7 @@ public extension ABIEncoder {
                 let paddedData = data.setLengthRight(minLength)
                 let length = BigUInt(data.count)
                 guard let head = length.abiEncode(bits: 256) else { break }
-                let total = head + paddedData
-                return total
+                return head + paddedData
             }
         case .dynamicBytes:
             guard let data = convertToData(value, type: type) else { break }
@@ -255,14 +266,11 @@ public extension ABIEncoder {
             let paddedData = data.setLengthRight(minLength)
             let length = BigUInt(data.count)
             guard let head = length.abiEncode(bits: 256) else { break }
-            let total = head + paddedData
-            return total
+            return head + paddedData
         case let .array(type: subType, length: length):
             switch type.arraySize {
             case .dynamicSize:
-                guard length == 0 else { break }
-                guard let val = value as? [AnyObject] else { break }
-                guard let lengthEncoding = BigUInt(val.count).abiEncode(bits: 256) else { break }
+                guard length == 0, let val = value as? [AnyObject], let lengthEncoding = BigUInt(val.count).abiEncode(bits: 256) else { break }
                 if subType.isStatic {
                     // work in a previous context
                     var toReturn = Data()
@@ -271,9 +279,8 @@ public extension ABIEncoder {
                         guard let encoding = enc else { break }
                         toReturn.append(encoding)
                     }
-                    let total = lengthEncoding + toReturn
+                    return lengthEncoding + toReturn
                     //                    print("Dynamic array of static types encoding :\n" + String(total.toHexString()))
-                    return total
                 } else {
                     // create new context
                     var tails = [Data]()
@@ -304,14 +311,11 @@ public extension ABIEncoder {
                             tailsConcatenated.append(tail)
                         }
                     }
-                    let total = lengthEncoding + headsConcatenated + tailsConcatenated
+                    return lengthEncoding + headsConcatenated + tailsConcatenated
                     //                    print("Dynamic array of dynamic types encoding :\n" + String(total.toHexString()))
-                    return total
                 }
             case let .staticSize(staticLength):
-                guard staticLength != 0 else { break }
-                guard let val = value as? [AnyObject] else { break }
-                guard staticLength == val.count else { break }
+                guard staticLength != 0, let val = value as? [AnyObject], staticLength == val.count else { break }
                 if subType.isStatic {
                     // work in a previous context
                     var toReturn = Data()
@@ -321,8 +325,7 @@ public extension ABIEncoder {
                         toReturn.append(encoding)
                     }
                     //                    print("Static array of static types encoding :\n" + String(toReturn.toHexString()))
-                    let total = toReturn
-                    return total
+                    return toReturn
                 } else {
                     // create new context
                     var tails = [Data]()
@@ -347,9 +350,8 @@ public extension ABIEncoder {
                         tailsConcatenated.append(tail)
                         tailsPointer += BigUInt(tail.count)
                     }
-                    let total = headsConcatenated + tailsConcatenated
+                    return headsConcatenated + tailsConcatenated
                     //                    print("Static array of dynamic types encoding :\n" + String(total.toHexString()))
-                    return total
                 }
             case .notArray:
                 break
@@ -389,8 +391,7 @@ public extension ABIEncoder {
                     tailsConcatenated.append(tail)
                 }
             }
-            let total = headsConcatenated + tailsConcatenated
-            return total
+            return headsConcatenated + tailsConcatenated
         case .function:
             if let data = value as? Data {
                 return data.setLengthLeft(32)

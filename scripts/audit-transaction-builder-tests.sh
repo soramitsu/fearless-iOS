@@ -161,7 +161,7 @@ require_exact_pattern_count "$ton_pending_journal" 'pending\.hasSameBearer\(as: 
 
 require_file "$ton_send_service" "TON fail-closed send coordinator"
 require_pattern "$ton_coordinator" 'actor TonPendingIntentCoordinator' "TON per-sender pending-intent coordinator"
-require_pattern "$ton_send_models" 'var coordinationKey: String \{ network == \.testnet \? "testnet:" \+ sender : sender \}' "TON network-separated pending-intent key"
+require_multiline_pattern "$ton_send_models" 'var coordinationKey: String \{[[:space:]]*network == \.testnet \? "testnet:" \+ sender : sender[[:space:]]*\}' "TON network-separated pending-intent key"
 require_multiline_pattern "$ton_coordinator" 'static let shared = TonPendingIntentCoordinator\([[:space:]]*journal: TonKeychainPendingIntentJournal\(\)[[:space:]]*\)' "TON production coordinator Keychain journal binding"
 require_pattern "$ton_coordinator" 'journal\.load\(senderRaw: identity\.coordinationKey\)' "TON journal-first network-scoped sender recovery"
 require_multiline_pattern "$ton_coordinator" 'try journal\.save\(pending\)[[:space:]]+statesBySender\[pending\.identity\.coordinationKey\] = \.pending' "TON durable reserve before in-memory exposure state"

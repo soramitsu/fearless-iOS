@@ -25,7 +25,10 @@ protocol TonTransferRemoteProtocol: Sendable {
 }
 
 extension TonTransferRemoteProtocol {
-    var reviewedSignedOperationOrigin: String? { nil }
+    var reviewedSignedOperationOrigin: String? {
+        nil
+    }
+
     func jettonWallet(
         ownerAddress _: String,
         assetAddress _: String,
@@ -200,7 +203,9 @@ protocol TonNativeTransferDetails {
     var tonConnect: TonConnectTransferRequest? { get }
 }
 
-extension TonNativeTransferDetails { var tonConnect: TonConnectTransferRequest? { nil } }
+extension TonNativeTransferDetails { var tonConnect: TonConnectTransferRequest? {
+    nil
+} }
 extension TonNativeSendRequest: TonNativeTransferDetails {}
 extension TonNativeEstimateRequest: TonNativeTransferDetails {}
 
@@ -256,8 +261,14 @@ struct TonTransferIntentIdentity: Equatable, Hashable, Sendable {
     let jetton: TonJettonTransferDetails?
     let tonConnect: TonConnectTransferRequest?
 
-    var network: TonTransferNetwork { tonConnect?.network ?? .mainnet }
-    var coordinationKey: String { network == .testnet ? "testnet:" + sender : sender }
+    var network: TonTransferNetwork {
+        tonConnect?.network ?? .mainnet
+    }
+
+    var coordinationKey: String {
+        network == .testnet ? "testnet:" + sender : sender
+    }
+
     var asset: TonTransferAsset {
         tonConnect != nil ? .tonConnect : (jetton.map { .jetton(masterAddress: $0.masterAddress) } ?? .nativeTon)
     }
