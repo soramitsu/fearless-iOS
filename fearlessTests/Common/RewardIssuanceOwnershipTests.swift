@@ -16,6 +16,7 @@ final class RewardIssuanceOwnershipTests: XCTestCase {
         )
         try fixture.storeIssuance("1000"); fixture.service.setup()
         XCTAssertEqual(XCTWaiter.wait(for: [old.started], timeout: 2), .completed)
+        try waitForActiveStorageSubscription(fixture)
         if restart { fixture.service.throttle() }
         try fixture.storeIssuance("2000")
         if restart { fixture.service.setup() }
@@ -32,6 +33,25 @@ final class RewardIssuanceOwnershipTests: XCTestCase {
         current.release()
         XCTAssertEqual(XCTWaiter.wait(for: [completed], timeout: 2), .completed)
         RewardEngineFixture.assertRate(fixture.earnings(try XCTUnwrap(operation.result).get()), 18)
+    }
+
+    private func waitForActiveStorageSubscription(_ fixture: InflationStorageFixture) throws {
+        // This same-provider callback queues behind the first completeAdd and its
+        // startObservingSource call, before a replacement storage write can occur.
+        let provider = try XCTUnwrap(fixture.provider.storageProviders.last)
+        let observer = NSObject()
+        let ready = expectation(description: "issuance change subscription is active")
+        var receivedInitial = false
+        provider.addObserver(
+            observer, deliverOn: .main,
+            executing: { _ in
+                if !receivedInitial { receivedInitial = true; ready.fulfill() }
+            },
+            failing: { XCTFail("Storage readiness observation failed: \($0)") },
+            options: StreamableProviderObserverOptions.substrateSource()
+        )
+        defer { provider.removeObserver(observer) }
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 2), .completed)
     }
 
     func testEarlierSuccessfulDecoderCannotCompleteRestartedRequest() throws {
