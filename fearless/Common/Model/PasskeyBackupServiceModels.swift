@@ -106,12 +106,12 @@ struct PasskeyBackupCredentialSummary: Equatable {
     ) throws {
         self.id = try PasskeyBackupContract.validateCredentialId(id)
         guard aaguid.range(
-                  of: #"\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z"#,
-                  options: .regularExpression
-              ) != nil,
-              ["android", "ios"].contains(registrationPlatform),
-              ["singleDevice", "multiDevice"].contains(deviceType),
-              deviceType != "singleDevice" || !backedUp else {
+            of: #"\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z"#,
+            options: .regularExpression
+        ) != nil,
+            ["android", "ios"].contains(registrationPlatform),
+            ["singleDevice", "multiDevice"].contains(deviceType),
+            deviceType != "singleDevice" || !backedUp else {
             throw PasskeyBackupError.malformedChallengeServiceResponse
         }
         if let transports {

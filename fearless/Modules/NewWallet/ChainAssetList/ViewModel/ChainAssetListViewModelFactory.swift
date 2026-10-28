@@ -24,7 +24,7 @@ protocol ChainAssetListViewModelFactoryProtocol {
 }
 
 final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtocol {
-    let assetBalanceFormatterFactory: AssetBalanceFormatterFactoryProtocol
+    internal let assetBalanceFormatterFactory: AssetBalanceFormatterFactoryProtocol
 
     init(
         assetBalanceFormatterFactory: AssetBalanceFormatterFactoryProtocol
@@ -107,10 +107,11 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             shouldRunManageAssetAnimate: shouldRunManageAssetAnimate,
             cells: chainAssetCellModels
         )
-        return ChainAssetListViewModel(
+        let viewModel = ChainAssetListViewModel(
             displayState: displayState,
             networkSections: networkSections
         )
+        return viewModel
     }
 
     // MARK: - Private methods
@@ -308,7 +309,10 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             let accountInfo = wallet.fetch(for: chain.accountRequest()).flatMap { account in
                 accountInfos[chainAsset.uniqueKey(accountId: account.accountId)] ?? nil
             }
-            guard getBalance(for: chainAsset, accountInfo: accountInfo) > .zero, AssetTrustResolver.priceTrust(
+            guard getBalance(for: chainAsset, accountInfo: accountInfo) > .zero else {
+                return result
+            }
+            guard AssetTrustResolver.priceTrust(
                 for: chainAsset,
                 currency: wallet.selectedCurrency
             ).contributesToPortfolioTotal else {
@@ -443,8 +447,8 @@ extension ChainAssetListViewModelFactory {
             shouldShowZero: false
         )
 
-        var haveBalance = false
-        for chainAsset in chainAssets {
+        var haveBalance: Bool = false
+        chainAssets.forEach { chainAsset in
             if let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId,
                accountInfos[chainAsset.uniqueKey(accountId: accountId)] != nil {
                 haveBalance = true
@@ -464,7 +468,7 @@ extension ChainAssetListViewModelFactory {
         )
 
         var isColdBoot = !haveBalance
-        for issue in chainsWithIssue {
+        chainsWithIssue.forEach { issue in
             switch issue {
             case .network:
                 break
@@ -480,7 +484,7 @@ extension ChainAssetListViewModelFactory {
             isColdBoot = false
         }
 
-        return ChainAccountBalanceCellViewModel(
+        let viewModel = ChainAccountBalanceCellViewModel(
             assetContainsChainAssets: chainAssets,
             chainIconViewViewModel: chainIconsViewModel,
             chainAsset: chainAsset,
@@ -508,6 +512,8 @@ extension ChainAssetListViewModelFactory {
                 wallet.fetch(for: chainAsset.chain.accountRequest()) != nil &&
                 !isTaira(chainAsset.chain)
         )
+
+        return viewModel
     }
 }
 

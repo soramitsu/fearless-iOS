@@ -51,8 +51,8 @@ enum BitcoinTransactionBuilder {
             guard change >= BitcoinUtxoSelector.bitcoinP2wpkhDustSats else {
                 throw BitcoinTransactionError.changeBelowDust
             }
-            try finalOutputs
-                .append(normalizeOutput(
+            finalOutputs
+                .append(try normalizeOutput(
                     BitcoinPaymentOutput(address: changeAddress, valueSats: change),
                     network: network
                 ))
@@ -88,17 +88,17 @@ enum BitcoinTransactionBuilder {
                 throw BitcoinTransactionError.utxoScriptMismatch
             }
 
-            return try BitcoinSigningInput(
+            return BitcoinSigningInput(
                 privateKey: key.privateKey,
                 publicKey: key.publicKey,
-                scriptCode: p2wpkhScriptCode(fromWitnessScript: witnessScript),
+                scriptCode: try p2wpkhScriptCode(fromWitnessScript: witnessScript),
                 txid: input.txid,
                 valueSats: input.valueSats,
                 vout: input.vout
             )
         }
         let serializedOutputs = try finalOutputs.map {
-            try BitcoinSerializedOutput(script: p2wpkhOutputScript(fromAddress: $0.address), valueSats: $0.valueSats)
+            BitcoinSerializedOutput(script: try p2wpkhOutputScript(fromAddress: $0.address), valueSats: $0.valueSats)
         }
         let witnesses = try signingInputs
             .map { try signP2wpkhInput(inputs: signingInputs, outputs: serializedOutputs, input: $0) }
@@ -255,8 +255,8 @@ enum BitcoinTransactionBuilder {
             throw BitcoinTransactionError.invalidFeeRate
         }
 
-        return try Int64(ceil(
-            Double(estimateP2wpkhTransactionVSize(inputCount: inputCount, outputCount: outputCount)) *
+        return Int64(ceil(
+            Double(try estimateP2wpkhTransactionVSize(inputCount: inputCount, outputCount: outputCount)) *
                 feeRateSatPerVbyte
         ))
     }
@@ -273,7 +273,10 @@ enum BitcoinTransactionBuilder {
     }
 
     private static func secp256k1Sign(sighash: Data, privateKey: Data) throws -> Data {
-        guard sighash.count == 32, privateKey.count == 32, let context = secp256k1_context_create(UInt32(SECP256K1_CONTEXT_SIGN)) else {
+        guard sighash.count == 32, privateKey.count == 32 else {
+            throw BitcoinTransactionError.signingFailed
+        }
+        guard let context = secp256k1_context_create(UInt32(SECP256K1_CONTEXT_SIGN)) else {
             throw BitcoinTransactionError.signingFailed
         }
         defer {
@@ -334,13 +337,13 @@ enum BitcoinTransactionBuilder {
     ) throws -> Data {
         var payload = Data()
         payload.append(uint32LE(txVersion))
-        try payload.append(doubleSha256(concat(inputs.map { try serializeOutpoint($0) })))
+        payload.append(doubleSha256(try concat(inputs.map { try serializeOutpoint($0) })))
         payload.append(doubleSha256(concat(inputs.map { _ in uint32LE(defaultSequence) })))
-        try payload.append(serializeOutpoint(input))
+        payload.append(try serializeOutpoint(input))
         payload.append(varSlice(input.scriptCode))
-        try payload.append(uint64LE(input.valueSats))
+        payload.append(try uint64LE(input.valueSats))
         payload.append(uint32LE(defaultSequence))
-        try payload.append(doubleSha256(concat(outputs.map { try serializeOutput($0) })))
+        payload.append(doubleSha256(try concat(outputs.map { try serializeOutput($0) })))
         payload.append(uint32LE(txLocktime))
         payload.append(uint32LE(sighashAll))
 
@@ -358,9 +361,9 @@ enum BitcoinTransactionBuilder {
             transaction.append(contentsOf: [0x00, 0x01])
         }
         transaction.append(varInt(UInt64(inputs.count)))
-        try transaction.append(concat(inputs.map { try serializeInput($0) }))
+        transaction.append(try concat(inputs.map { try serializeInput($0) }))
         transaction.append(varInt(UInt64(outputs.count)))
-        try transaction.append(concat(outputs.map { try serializeOutput($0) }))
+        transaction.append(try concat(outputs.map { try serializeOutput($0) }))
         if let witnesses {
             transaction.append(concat(witnesses.map(serializeWitness)))
         }

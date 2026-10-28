@@ -164,7 +164,7 @@ struct TonConnectTransferMessage: Equatable, Hashable, Sendable, Codable {
             let slice = try state.cell.beginParse()
             _ = try StateInit.loadFrom(slice: slice)
             try slice.endParse()
-            guard try state.cell.hash() == (TonSwift.Address.parse(raw: destination.raw)).hash else {
+            guard state.cell.hash() == (try TonSwift.Address.parse(raw: destination.raw)).hash else {
                 throw TonTransferTransactionBuilderError.invalidRecipientAddress
             }
         }
@@ -196,8 +196,8 @@ struct TonConnectTransferRequest: Equatable, Hashable, Sendable, Codable {
         replayIdentifier: String,
         messages: [TonConnectTransferMessage]
     ) throws {
-        guard (1 ... 4).contains(messages.count),
-              !replayIdentifier.isEmpty, replayIdentifier.utf8.count <= 512,
+        guard (1 ... 4).contains(messages.count) else { throw TonTransferTransactionBuilderError.unsupportedAsset }
+        guard !replayIdentifier.isEmpty, replayIdentifier.utf8.count <= 512,
               !replayIdentifier.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else {
             throw TonTransferTransactionBuilderError.unsupportedAsset
         }

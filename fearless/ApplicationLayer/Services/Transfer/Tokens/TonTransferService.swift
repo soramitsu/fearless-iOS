@@ -130,7 +130,7 @@ final class TonTransferService: TransferServiceProtocol {
         remote: TonTransferRemoteProtocol,
         mnemonicProvider: UniversalWalletMnemonicProviding = KeychainUniversalWalletMnemonicProvider(),
         pendingCoordinator: TonPendingIntentCoordinator = .shared,
-        clock: @escaping @Sendable () -> UInt64 = { UInt64(Date().timeIntervalSince1970) }
+        clock: @escaping @Sendable() -> UInt64 = { UInt64(Date().timeIntervalSince1970) }
     ) {
         self.wallet = wallet
         self.chain = chain
@@ -281,7 +281,10 @@ final class TonTransferService: TransferServiceProtocol {
         guard let resolved = try? await resolveTransfer(
             for: transfer,
             failure: TransferServiceError.transferFailed(reason:)
-        ), let identity = try? TonTransferIntentIdentity(
+        ) else {
+            return false
+        }
+        guard let identity = try? TonTransferIntentIdentity(
             request: resolved.request
         ) else {
             return false
@@ -298,11 +301,11 @@ final class TonTransferService: TransferServiceProtocol {
         identity: TonTransferIntentIdentity
     ) async -> Bool {
         guard let senderAddress = UniversalWalletAccountAddressResolver.address(
-                  for: chain,
-                  wallet: wallet
-              ),
-              let sender = try? TonSwift.Address.parse(senderAddress),
-              sender.toRaw() == identity.sender
+            for: chain,
+            wallet: wallet
+        ),
+            let sender = try? TonSwift.Address.parse(senderAddress),
+            sender.toRaw() == identity.sender
         else {
             return false
         }
@@ -335,9 +338,7 @@ final class TonTransferService: TransferServiceProtocol {
         if chainAsset.isNative, asset.isNative, asset.isUtility,
            asset.id == UniversalWalletRegistry.tonNativeAssetId || asset.id.uppercased() == "TON",
            asset.symbol.uppercased() == "TON", asset.precision == 9,
-           asset.type == nil || asset.type == .normal {
-            return true
-        }
+           asset.type == nil || asset.type == .normal { return true }
         return allowLegacyJettons && !chainAsset.isNative && !asset.isNative && !asset.isUtility &&
             asset.type != .normal && asset.ethereumType == nil && asset.precision <= 255 &&
             (try? TonTransferTransactionBuilder.canonicalMainnetAddress(asset.id, basechainOnly: true)) != nil

@@ -114,7 +114,8 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
             let request = createSubstrateRequest(for: chainAsset, accountId: accountId)
             let response = try await storagePerformer.perform([request], chain: chainAsset.chain)
             let map = try createSubstrateMap(from: response, chain: chainAsset.chain)
-            return map[chainAsset.chainAssetId] ?? nil
+            let accountInfo = map[chainAsset.chainAssetId] ?? nil
+            return accountInfo
         }
     }
 
@@ -195,7 +196,8 @@ extension AccountInfoRemoteServiceDefault {
     ) async throws -> [ChainAssetId: AccountInfo?] {
         let requests = chain.chainAssets.map { createSubstrateRequest(for: $0, accountId: accountId) }
         let result = try await storagePerformer.perform(requests, chain: chain)
-        return try createSubstrateMap(from: result, chain: chain)
+        let map = try createSubstrateMap(from: result, chain: chain)
+        return map
     }
 
     private func createSubstrateMap(
@@ -237,7 +239,10 @@ extension AccountInfoRemoteServiceDefault {
             let comps = response.request.requestId.split(separator: ":", maxSplits: 1).map(String.init)
             guard comps.count == 2 else { return nil }
             let chainAssetId = ChainAssetId(chainId: comps[0], assetId: comps[1])
-            guard let chainAsset = chain.chainAssets.first(where: { $0.chainAssetId == chainAssetId }), let currencyId = chainAsset.asset.currencyId else {
+            guard let chainAsset = chain.chainAssets.first(where: { $0.chainAssetId == chainAssetId }) else {
+                return nil
+            }
+            guard let currencyId = chainAsset.asset.currencyId else {
                 return nil
             }
 
@@ -253,47 +258,52 @@ extension AccountInfoRemoteServiceDefault {
 
     private func createSubstrateRequest(for chainAsset: ChainAsset, accountId: AccountId) -> any MixStorageRequest {
         if chainAsset.chain.isEquilibrium || chainAsset.chain.knownChainEquivalent == .genshiro {
-            return EquilibriumAccountInfotorageRequest(
+            let request = EquilibriumAccountInfotorageRequest(
                 parametersType: .encodable(param: accountId),
                 storagePath: chainAsset.storagePath,
                 requestId: chainAsset.chainAssetId.id
             )
+            return request
         }
         switch chainAsset.currencyId {
         case .soraAsset:
             if chainAsset.isUtility {
-                return AccountInfoStorageRequest(
+                let request = AccountInfoStorageRequest(
                     parametersType: .encodable(param: accountId),
                     storagePath: chainAsset.storagePath,
                     requestId: chainAsset.chainAssetId.id
                 )
+                return request
             } else {
                 let params: [[any SSFStorageQueryKit.NMapKeyParamProtocol]] = [
                     [NMapKeyParam(value: accountId)],
                     [NMapKeyParam(value: chainAsset.currencyId)]
                 ]
-                return OrmlAccountInfoStorageRequest(
+                let request = OrmlAccountInfoStorageRequest(
                     parametersType: .nMap(params: params),
                     storagePath: chainAsset.storagePath,
                     requestId: chainAsset.chainAssetId.id
                 )
+                return request
             }
         case .equilibrium:
-            return EquilibriumAccountInfotorageRequest(
+            let request = EquilibriumAccountInfotorageRequest(
                 parametersType: .encodable(param: accountId),
                 storagePath: chainAsset.storagePath,
                 requestId: chainAsset.chainAssetId.id
             )
+            return request
         case .assets:
             let params: [[any SSFStorageQueryKit.NMapKeyParamProtocol]] = [
                 [NMapKeyParam(value: chainAsset.currencyId)],
                 [NMapKeyParam(value: accountId)]
             ]
-            return AssetAccountStorageRequest(
+            let request = AssetAccountStorageRequest(
                 parametersType: .nMap(params: params),
                 storagePath: chainAsset.storagePath,
                 requestId: chainAsset.chainAssetId.id
             )
+            return request
         case .none:
             let parametersType: MixStorageRequestParametersType
             if chainAsset.chain.chainId == Chain.reef.genesisHash || chainAsset.chain.chainId == Chain.scuba.genesisHash {
@@ -301,21 +311,23 @@ extension AccountInfoRemoteServiceDefault {
             } else {
                 parametersType = .encodable(param: accountId)
             }
-            return AccountInfoStorageRequest(
+            let request = AccountInfoStorageRequest(
                 parametersType: parametersType,
                 storagePath: chainAsset.storagePath,
                 requestId: chainAsset.chainAssetId.id
             )
+            return request
         default:
             let params: [[any SSFStorageQueryKit.NMapKeyParamProtocol]] = [
                 [NMapKeyParam(value: accountId)],
                 [NMapKeyParam(value: chainAsset.currencyId)]
             ]
-            return OrmlAccountInfoStorageRequest(
+            let request = OrmlAccountInfoStorageRequest(
                 parametersType: .nMap(params: params),
                 storagePath: chainAsset.storagePath,
                 requestId: chainAsset.chainAssetId.id
             )
+            return request
         }
     }
 
@@ -333,7 +345,8 @@ extension AccountInfoRemoteServiceDefault {
         let mapped = response.map {
             ($0.key.chainAssetId, $0.value)
         }
-        return Dictionary(uniqueKeysWithValues: mapped)
+        let map = Dictionary(uniqueKeysWithValues: mapped)
+        return map
     }
 
     // MARK: - Private bitcoin methods
@@ -363,10 +376,10 @@ extension AccountInfoRemoteServiceDefault {
                 walletId: wallet.metaId
             )
 
-            for chainAsset in chain.chainAssets {
+            chain.chainAssets.forEach { chainAsset in
                 guard isSupportedNativeBitcoinAsset(chainAsset.asset, network: network),
                       result.totalSats >= 0 else {
-                    continue
+                    return
                 }
                 accountInfos[chainAsset.chainAssetId] = AccountInfo(
                     ethBalance: BigUInt(UInt64(result.totalSats))
@@ -411,7 +424,7 @@ extension AccountInfoRemoteServiceDefault {
                 walletId: wallet.metaId
             )
 
-            for chainAsset in chain.chainAssets {
+            chain.chainAssets.forEach { chainAsset in
                 accountInfos[chainAsset.chainAssetId] = bitcoinAccountInfo(
                     for: chainAsset,
                     network: network,
@@ -505,7 +518,7 @@ extension AccountInfoRemoteServiceDefault {
                 ChainAsset(chain: chain, asset: $0)
             }
 
-            for chainAsset in effectiveChainAssets {
+            effectiveChainAssets.forEach { chainAsset in
                 accountInfos[chainAsset.chainAssetId] = solanaAccountInfo(
                     for: chainAsset,
                     network: network,

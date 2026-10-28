@@ -113,12 +113,13 @@ final class ReceiveAndRequestAssetPresenter {
         guard let accountInfo = accountInfos[key] else {
             return .zero
         }
-        return accountInfo.map {
+        let balance = accountInfo.map {
             Decimal.fromSubstrateAmount(
                 $0.data.sendAvailable,
                 precision: Int16(chainAsset.asset.precision)
             ) ?? .zero
         } ?? .zero
+        return balance
     }
 
     private func buildBalanceViewModelFactory(
@@ -127,10 +128,11 @@ final class ReceiveAndRequestAssetPresenter {
     ) -> BalanceViewModelFactoryProtocol {
         let assetInfo = chainAsset.asset
             .displayInfo(with: chainAsset.chain.icon)
-        return BalanceViewModelFactory(
+        let balanceViewModelFactory = BalanceViewModelFactory(
             targetAssetInfo: assetInfo,
             selectedMetaAccount: wallet
         )
+        return balanceViewModelFactory
     }
 
     private func requestQRType() throws -> QRType {
@@ -294,9 +296,7 @@ extension ReceiveAndRequestAssetPresenter: ReceiveAndRequestAssetInteractorOutpu
             if self.chainAsset == chainAsset {
                 provideAssetVewModel()
                 provideInputViewModel()
-                if case .rate? = inputResult {
-                    generateQR()
-                }
+                if case .rate? = inputResult { generateQR() }
             }
         case let .failure(failure):
             Logger.shared.customError(failure)

@@ -14,7 +14,7 @@ final class TonSendService: @unchecked Sendable {
     static let defaultMaximumFeeNanotons: UInt64 = 1_000_000_000
 
     private let remote: TonTransferRemoteProtocol
-    private let clock: @Sendable () -> UInt64
+    private let clock: @Sendable() -> UInt64
     private let messageLifetimeSeconds: UInt64
     private let remoteTimeoutNanoseconds: UInt64
     private let maximumFeeNanotons: UInt64
@@ -26,7 +26,7 @@ final class TonSendService: @unchecked Sendable {
         remoteTimeoutNanoseconds: UInt64 = TonSendService.defaultRemoteTimeoutNanoseconds,
         maximumFeeNanotons: UInt64 = TonSendService.defaultMaximumFeeNanotons,
         pendingCoordinator: TonPendingIntentCoordinator = .shared,
-        clock: @escaping @Sendable () -> UInt64 = { UInt64(Date().timeIntervalSince1970) }
+        clock: @escaping @Sendable() -> UInt64 = { UInt64(Date().timeIntervalSince1970) }
     ) {
         self.remote = remote
         self.messageLifetimeSeconds = messageLifetimeSeconds
@@ -77,9 +77,7 @@ final class TonSendService: @unchecked Sendable {
 
     func estimate(_ request: TonNativeEstimateRequest) async throws -> TonEstimatedTransferTransaction {
         let (now, validUntil) = try validatedTiming(for: request)
-        if request.tonConnect != nil {
-            try requireNetworkOrigin(request.network)
-        }
+        if request.tonConnect != nil { try requireNetworkOrigin(request.network) }
         let intent = try TonEmulationIntent(request: request)
         let provisionalRequest = transactionRequest(
             from: request,
@@ -216,7 +214,7 @@ final class TonSendService: @unchecked Sendable {
         #if !DEBUG
             guard let nativeAccount = legacyAccount, nativeAccount.publicKey == request.publicKey,
                   try TonSwift.Address.parse(nativeAccount.address).toRaw() == TonSwift.Address
-                      .parse(request.senderAddress).toRaw()
+                  .parse(request.senderAddress).toRaw()
             else { throw TonSendServiceError.productionSendDisabled }
         #endif
         return try await performSend(
@@ -476,7 +474,7 @@ extension TonSendService {
             throw TonSendServiceError.feeQuoteMismatch
         }
         guard feeQuote.identity == identity,
-              try feeQuote.intent == TonEmulationIntent(request: request)
+              feeQuote.intent == (try TonEmulationIntent(request: request))
         else {
             throw TonSendServiceError.feeQuoteMismatch
         }
@@ -834,7 +832,7 @@ extension TonSendService {
 
     private func withRemoteTimeout<T: Sendable>(
         error timeoutError: TonSendServiceError,
-        operation: @escaping @Sendable () async throws -> T
+        operation: @escaping @Sendable() async throws -> T
     ) async throws -> T {
         try Task.checkCancellation()
         let state = TonRemoteRaceState<T>()
@@ -852,7 +850,7 @@ extension TonSendService {
                             return
                         }
                         do {
-                            try state.resolve(.success(await operation()))
+                            state.resolve(.success(try await operation()))
                         } catch {
                             state.resolve(.failure(error))
                         }
@@ -986,8 +984,6 @@ extension TonSendService {
             for message in connect.messages where message.payloadBocBase64 == nil && message.stateInitBocBase64 == nil {
                 try await rejectMemoRequiredRecipient(message.recipientAddress)
             }
-        } else {
-            try await rejectMemoRequiredRecipient(request.jetton?.recipientAddress ?? request.recipientAddress)
-        }
+        } else { try await rejectMemoRequiredRecipient(request.jetton?.recipientAddress ?? request.recipientAddress) }
     }
 }

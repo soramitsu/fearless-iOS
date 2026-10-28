@@ -217,7 +217,7 @@ enum TonPendingIntentJournalCodec {
             guard walletState.isInitialized || walletState.sequenceNumber == 0 else {
                 throw TonPendingIntentJournalError.corrupted
             }
-            let transactionRequest = try TonTransferTransactionRequest(
+            let transactionRequest = TonTransferTransactionRequest(
                 asset: asset,
                 network: connect?.network ?? .mainnet,
                 senderAddress: identity.sender,
@@ -225,7 +225,7 @@ enum TonPendingIntentJournalCodec {
                 amountNanotons: identity.amountNanotons,
                 sequenceNumber: walletState.sequenceNumber,
                 includeStateInit: !walletState.isInitialized,
-                validUntil: signedValidUntil(signedBoc),
+                validUntil: try signedValidUntil(signedBoc),
                 bounce: identity.bounce,
                 comment: identity.comment,
                 jetton: jetton,
@@ -368,7 +368,7 @@ extension TonPendingIntentJournalCodec {
             fee = nil
         }
 
-        let record = try Record(
+        let record = Record(
             schemaVersion: schemaVersion,
             phase: phase,
             asset: pending.identity
@@ -382,7 +382,7 @@ extension TonPendingIntentJournalCodec {
             jettonMasterRaw: pending.identity.jetton?.masterAddress,
             jettonRecipientRaw: pending.identity.jetton?.recipientAddress,
             jettonAmount: pending.identity.jetton?.amount,
-            tonConnectRequestBase64: pending.identity.tonConnect?.canonicalData().base64EncodedString(),
+            tonConnectRequestBase64: try pending.identity.tonConnect?.canonicalData().base64EncodedString(),
             tonConnectEffectsBase64: quote.executionEffects?.actionsData.base64EncodedString(),
             publicKeyBase64: quote.publicKey.base64EncodedString(),
             walletSequenceNumber: pending.walletState.sequenceNumber,
@@ -438,21 +438,11 @@ extension TonPendingIntentJournalCodec {
             ("signedBocBase64", .string(record.signedBocBase64)),
             ("signedMessageHashHex", .string(record.signedMessageHashHex))
         ]
-        if let connect = record.tonConnectRequestBase64 {
-            fields.append(("tonConnectRequestBase64", .string(connect)))
-        }
-        if let effects = record.tonConnectEffectsBase64 {
-            fields.append(("tonConnectEffectsBase64", .string(effects)))
-        }
-        if let master = record.jettonMasterRaw {
-            fields.append(("jettonMasterRaw", .string(master)))
-        }
-        if let recipient = record.jettonRecipientRaw {
-            fields.append(("jettonRecipientRaw", .string(recipient)))
-        }
-        if let amount = record.jettonAmount {
-            fields.append(("jettonAmount", .string(amount)))
-        }
+        if let connect = record.tonConnectRequestBase64 { fields.append(("tonConnectRequestBase64", .string(connect))) }
+        if let effects = record.tonConnectEffectsBase64 { fields.append(("tonConnectEffectsBase64", .string(effects))) }
+        if let master = record.jettonMasterRaw { fields.append(("jettonMasterRaw", .string(master))) }
+        if let recipient = record.jettonRecipientRaw { fields.append(("jettonRecipientRaw", .string(recipient))) }
+        if let amount = record.jettonAmount { fields.append(("jettonAmount", .string(amount))) }
         if let comment = record.comment {
             fields.append(("comment", .string(comment)))
         }
@@ -547,11 +537,11 @@ extension TonPendingIntentJournalCodec {
               ["native-ton", "jetton", "ton-connect"].contains(record.asset),
               record.network == (expectedSenderRaw.hasPrefix("testnet:") ? "testnet" : "mainnet"),
               record
-                  .senderRaw ==
-                  (
-                      expectedSenderRaw
-                          .hasPrefix("testnet:") ? String(expectedSenderRaw.dropFirst(8)) : expectedSenderRaw
-                  ),
+              .senderRaw ==
+              (
+                  expectedSenderRaw
+                      .hasPrefix("testnet:") ? String(expectedSenderRaw.dropFirst(8)) : expectedSenderRaw
+              ),
               isLowercaseHash(record.quoteIDHex),
               isLowercaseHash(record.signedMessageHashHex)
         else {
@@ -565,18 +555,18 @@ extension TonPendingIntentJournalCodec {
               publicKey.contains(where: { $0 != 0 }),
               !unsignedBoc.isEmpty,
               unsignedBoc
-                  .count <=
-                  (
-                      record.asset == "ton-connect" ? TonTransferTransactionBuilder
-                          .maximumTonConnectBocBytes : TonTransferTransactionBuilder.maximumBocBytes
-                  ),
+              .count <=
+              (
+                  record.asset == "ton-connect" ? TonTransferTransactionBuilder
+                      .maximumTonConnectBocBytes : TonTransferTransactionBuilder.maximumBocBytes
+              ),
               !signedBoc.isEmpty,
               signedBoc
-                  .count <=
-                  (
-                      record.asset == "ton-connect" ? TonTransferTransactionBuilder
-                          .maximumTonConnectBocBytes : TonTransferTransactionBuilder.maximumBocBytes
-                  ),
+              .count <=
+              (
+                  record.asset == "ton-connect" ? TonTransferTransactionBuilder
+                      .maximumTonConnectBocBytes : TonTransferTransactionBuilder.maximumBocBytes
+              ),
               let sender = try? TonSwift.Address.parse(raw: record.senderRaw),
               sender.toRaw() == record.senderRaw,
               sender.workchain == 0,
@@ -672,7 +662,7 @@ extension TonPendingIntentJournalCodec {
               let signingHash = strictHexData(inspection.signingPayloadHashHex),
               signingHash.count == 32,
               try Curve25519.Signing.PublicKey(rawRepresentation: publicKey)
-                  .isValidSignature(inspection.signature, for: signingHash)
+              .isValidSignature(inspection.signature, for: signingHash)
         else {
             throw TonPendingIntentJournalError.corrupted
         }

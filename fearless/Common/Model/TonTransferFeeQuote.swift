@@ -35,9 +35,7 @@ struct TonTransferFeeQuote: Equatable, Sendable {
     let feeNanotons: UInt64
     let executionEffects: TonConnectExecutionEffects?
 
-    var effectDescriptions: [String] {
-        executionEffects?.descriptions ?? []
-    }
+    var effectDescriptions: [String] { executionEffects?.descriptions ?? [] }
 
     /// Maximum TON required upfront. Jetton contracts return unused attachment to the
     /// original owner; confirmation still reserves the entire released attachment budget.
@@ -108,7 +106,7 @@ struct TonTransferFeeQuote: Equatable, Sendable {
               intent.recipientAddress == identity.recipient,
               intent.amountNanotons.description == identity.amountNanotons,
               intent.bounce == identity.bounce,
-              try intent.messageBodyHashHex == (identity.tonConnect.map { try $0.bindingHashHex() } ??
+              intent.messageBodyHashHex == (try identity.tonConnect.map { try $0.bindingHashHex() } ??
                   TonTransferTransactionBuilder.messageBodyHashHex(
                       comment: identity.comment,
                       jetton: identity.jetton,
@@ -239,7 +237,7 @@ private enum TonTransferFeeQuoteBinding {
         append(publicKey, to: &payload)
         if let connect = identity.tonConnect {
             append("ton-connect", to: &payload)
-            try append(connect.canonicalData(), to: &payload)
+            append(try connect.canonicalData(), to: &payload)
             append(executionEffects?.actionsData ?? Data(), to: &payload)
         } else if let jetton = identity.jetton {
             append("jetton", to: &payload)

@@ -567,10 +567,10 @@ final class CrashConsistentSubstrateCacheRecovery { // swiftlint:disable:this ty
                     throw SubstrateCacheRecoveryTransactionError
                         .unsafeFile(temporaryMarkerURL)
                 }
-                try pendingTransactions.append(
+                pendingTransactions.append(
                     (
                         transactionDirectoryURL,
-                        readMarker(at: markerURL)
+                        try readMarker(at: markerURL)
                     )
                 )
             case .missing:
@@ -596,8 +596,8 @@ final class CrashConsistentSubstrateCacheRecovery { // swiftlint:disable:this ty
                         )
                     }
                 case .regularFile:
-                    let contents = try Set(
-                        boundedImmediateChildURLs(
+                    let contents = Set(
+                        try boundedImmediateChildURLs(
                             at: transactionDirectoryURL,
                             maximumCount:
                             Self.storeFamilySuffixes.count + 1,
@@ -758,8 +758,8 @@ final class CrashConsistentSubstrateCacheRecovery { // swiftlint:disable:this ty
                 storeURL.lastPathComponent + $0
             }
         )
-        let archiveNames = try Set(
-            boundedImmediateChildURLs(
+        let archiveNames = Set(
+            try boundedImmediateChildURLs(
                 at: archiveURL,
                 maximumCount: allowedNames.count,
                 overflowError:
@@ -1369,7 +1369,8 @@ final class CrashConsistentSubstrateCacheRecovery { // swiftlint:disable:this ty
 
         while
             retainedArchives.count > retainedArchiveCount ||
-            retainedByteCount > retainedArchiveByteCount {
+            retainedByteCount > retainedArchiveByteCount
+        {
             let archive = retainedArchives.removeFirst()
             retainedByteCount -= archive.byteCount
             try deleteCompletedArchive(archive)
@@ -1435,10 +1436,10 @@ final class CrashConsistentSubstrateCacheRecovery { // swiftlint:disable:this ty
             byteCount = addition.partialValue
         }
 
-        return try CompletedArchivePreflight(
+        return CompletedArchivePreflight(
             url: archiveURL,
             byteCount: byteCount,
-            completionTime: directoryCompletionTime(
+            completionTime: try directoryCompletionTime(
                 at: archiveURL
             )
         )
@@ -1458,8 +1459,8 @@ final class CrashConsistentSubstrateCacheRecovery { // swiftlint:disable:this ty
             }
         )
         guard
-            try Set(
-                boundedImmediateChildURLs(
+            Set(
+                try boundedImmediateChildURLs(
                     at: archiveURL,
                     maximumCount: Self.storeFamilySuffixes.count,
                     overflowError:
@@ -1585,9 +1586,9 @@ final class CrashConsistentSubstrateCacheRecovery { // swiftlint:disable:this ty
         ]
 
         for member in marker.family {
-            try lines.append(
+            lines.append(
                 [
-                    token(for: member.suffix),
+                    try token(for: member.suffix),
                     String(member.byteCount),
                     member.sha256
                 ].joined(separator: "\t")
@@ -1839,8 +1840,8 @@ final class CrashConsistentSubstrateCacheRecovery { // swiftlint:disable:this ty
                     throw SubstrateCacheRecoveryTransactionError
                         .unsafeFile(url)
                 }
-                try members.append(
-                    familyMember(
+                members.append(
+                    try familyMember(
                         at: url,
                         suffix: suffix
                     )
@@ -2006,7 +2007,10 @@ final class CrashConsistentSubstrateCacheRecovery { // swiftlint:disable:this ty
     }
 
     private func removeRecoveryRootIfEmpty() throws {
-        guard pathKind(at: recoveryRootURL) == .directory, try fileManager.contentsOfDirectory(
+        guard pathKind(at: recoveryRootURL) == .directory else {
+            return
+        }
+        guard try fileManager.contentsOfDirectory(
             atPath: recoveryRootURL.path
         ).isEmpty else {
             return
@@ -2147,8 +2151,8 @@ final class CrashConsistentSubstrateCacheRecovery { // swiftlint:disable:this ty
         for suffix: String,
         in transactionDirectoryURL: URL
     ) throws -> URL {
-        try transactionDirectoryURL.appendingPathComponent(
-            "\(token(for: suffix))\(Self.restorationTemporarySuffix)"
+        transactionDirectoryURL.appendingPathComponent(
+            "\(try token(for: suffix))\(Self.restorationTemporarySuffix)"
         )
     }
 
@@ -2238,7 +2242,7 @@ final class CrashConsistentSubstrateCacheRecovery { // swiftlint:disable:this ty
         }
     }
 
-    /// Raw lstat fields form one atomic file identity.
+    // Raw lstat fields form one atomic file identity.
     private func lstatValues(
         at url: URL
     ) throws -> ( // swiftlint:disable:this large_tuple
@@ -2567,17 +2571,17 @@ final class SubstrateStorageMigrator {
 
     private static let storeFamilySuffixes = ["", "-wal", "-shm", "-journal"]
 
-    /// These collections are mapped eagerly during normal v8 startup. Audit
-    /// their SQL counts on the disposable store before application mapping can
-    /// materialize any unbounded relationship value.
+    // These collections are mapped eagerly during normal v8 startup. Audit
+    // their SQL counts on the disposable store before application mapping can
+    // materialize any unbounded relationship value.
     private static let version8StartupRootEntityNames = [
         "CDChain",
         "CDRuntimeMetadataItem"
     ]
-    /// ChainModelMapper traverses every one of these entities from CDChain
-    /// during the first repository fetch. Keep the raw SQLite audit explicit:
-    /// to-one children such as priceProvider and selected/custom nodes are not
-    /// covered by the to-many relationship-count audit below.
+    // ChainModelMapper traverses every one of these entities from CDChain
+    // during the first repository fetch. Keep the raw SQLite audit explicit:
+    // to-one children such as priceProvider and selected/custom nodes are not
+    // covered by the to-many relationship-count audit below.
     private static let version8StartupChildEntityNames = [
         "CDAsset",
         "CDChainNode",
@@ -2939,7 +2943,11 @@ final class SubstrateStorageMigrator {
 
             return nil
         } catch let migrationError as SubstrateStorageMigrationError {
-            guard migrationError.allowsCacheRebuild, let initialFootprint else {
+            guard migrationError.allowsCacheRebuild else {
+                throw migrationError
+            }
+
+            guard let initialFootprint else {
                 throw migrationError
             }
 
@@ -3162,6 +3170,7 @@ final class SubstrateStorageMigrator {
         do {
             try crashConsistentStoreReplacer.reconcile {
                 liveStoreURL in
+
                 let compatibleStore = try self.loadCompatibleStore(
                     at: liveStoreURL
                 )
@@ -3371,6 +3380,7 @@ final class SubstrateStorageMigrator {
             ) {
                 let archiveColumns = transformables.flatMap {
                     transformable in
+
                     transformable.1.map { attribute in
                         SQLiteTransformableArchiveColumn(
                             entityName: transformable.0,
@@ -4372,7 +4382,7 @@ final class SubstrateStorageMigrator {
             )
             guard
                 count <= protectedDataInspectionLimits
-                    .maximumRowsPerEntity
+                .maximumRowsPerEntity
             else {
                 throw SubstrateProtectedDataInspectionError
                     .entityRowLimitExceeded(
@@ -4765,9 +4775,9 @@ final class SubstrateStorageMigrator {
             let attributes = try entity.attributesByName.values
                 .sorted { $0.name < $1.name }
                 .map {
-                    try (
+                    (
                         name: $0.name,
-                        columnName: version8PhysicalIdentifier(
+                        columnName: try version8PhysicalIdentifier(
                             $0.name
                         )
                     )
@@ -4864,65 +4874,65 @@ final class SubstrateStorageMigrator {
                         columnIndex,
                         attribute
                     ) in attributes.enumerated() {
-                        guard
-                            sqlite3_column_type(
+                            guard
+                                sqlite3_column_type(
+                                    statement,
+                                    Int32(columnIndex)
+                                ) == SQLITE_INTEGER
+                            else {
+                                throw SubstrateProtectedDataInspectionError
+                                    .countUnavailable(entityName)
+                            }
+                            let signedByteCount = sqlite3_column_int64(
                                 statement,
                                 Int32(columnIndex)
-                            ) == SQLITE_INTEGER
-                        else {
-                            throw SubstrateProtectedDataInspectionError
-                                .countUnavailable(entityName)
-                        }
-                        let signedByteCount = sqlite3_column_int64(
-                            statement,
-                            Int32(columnIndex)
-                        )
-                        guard signedByteCount >= 0 else {
-                            throw SubstrateProtectedDataInspectionError
-                                .countUnavailable(entityName)
-                        }
-                        let valueByteCount = UInt64(
-                            signedByteCount
-                        )
+                            )
+                            guard signedByteCount >= 0 else {
+                                throw SubstrateProtectedDataInspectionError
+                                    .countUnavailable(entityName)
+                            }
+                            let valueByteCount = UInt64(
+                                signedByteCount
+                            )
 
-                        guard
-                            valueByteCount <=
-                            protectedDataInspectionLimits
-                            .maximumStartupChildValueByteCount
-                        else {
-                            throw SubstrateProtectedDataInspectionError
-                                .startupChildValueByteLimitExceeded(
-                                    entityName,
-                                    attribute.name,
-                                    valueByteCount,
-                                    protectedDataInspectionLimits
-                                        .maximumStartupChildValueByteCount
-                                )
-                        }
+                            guard
+                                valueByteCount <=
+                                protectedDataInspectionLimits
+                                .maximumStartupChildValueByteCount
+                            else {
+                                throw SubstrateProtectedDataInspectionError
+                                    .startupChildValueByteLimitExceeded(
+                                        entityName,
+                                        attribute.name,
+                                        valueByteCount,
+                                        protectedDataInspectionLimits
+                                            .maximumStartupChildValueByteCount
+                                    )
+                            }
 
-                        let aggregateAddition =
-                            aggregatePayloadByteCount
-                                .addingReportingOverflow(
-                                    valueByteCount
-                                )
-                        guard
-                            !aggregateAddition.overflow,
-                            aggregateAddition.partialValue <=
-                            protectedDataInspectionLimits
-                            .maximumStartupChildPayloadByteCount
-                        else {
-                            throw SubstrateProtectedDataInspectionError
-                                .startupChildPayloadByteLimitExceeded(
-                                    aggregateAddition.overflow
-                                        ? UInt64.max
-                                        : aggregateAddition.partialValue,
-                                    protectedDataInspectionLimits
-                                        .maximumStartupChildPayloadByteCount
-                                )
+                            let aggregateAddition =
+                                aggregatePayloadByteCount
+                                    .addingReportingOverflow(
+                                        valueByteCount
+                                    )
+                            guard
+                                !aggregateAddition.overflow,
+                                aggregateAddition.partialValue <=
+                                protectedDataInspectionLimits
+                                .maximumStartupChildPayloadByteCount
+                            else {
+                                throw SubstrateProtectedDataInspectionError
+                                    .startupChildPayloadByteLimitExceeded(
+                                        aggregateAddition.overflow
+                                            ? UInt64.max
+                                            : aggregateAddition.partialValue,
+                                        protectedDataInspectionLimits
+                                            .maximumStartupChildPayloadByteCount
+                                    )
+                            }
+                            aggregatePayloadByteCount =
+                                aggregateAddition.partialValue
                         }
-                        aggregatePayloadByteCount =
-                            aggregateAddition.partialValue
-                    }
                 }
             }
         }
@@ -5207,7 +5217,7 @@ final class SubstrateStorageMigrator {
 
         guard
             memberCount <= protectedDataInspectionLimits
-                .maximumRelationshipMembers
+            .maximumRelationshipMembers
         else {
             throw SubstrateProtectedDataInspectionError
                 .relationshipLimitExceeded(
@@ -5290,7 +5300,7 @@ final class SubstrateStorageMigrator {
         guard
             !addition.overflow,
             addition.partialValue <= protectedDataInspectionLimits
-                .maximumTotalRelationshipMembers
+            .maximumTotalRelationshipMembers
         else {
             throw SubstrateProtectedDataInspectionError
                 .totalRelationshipLimitExceeded(
@@ -5625,8 +5635,8 @@ final class SubstrateStorageMigrator {
         )?
 
         for object in objects {
-            let candidate = try (
-                record: canonicalRecord(
+            let candidate = (
+                record: try canonicalRecord(
                     for: object,
                     attributeNames: attributeNames
                 ),
@@ -5755,8 +5765,8 @@ final class SubstrateStorageMigrator {
                 return nil
             }
 
-            return try """
-            \(key)=\(canonicalAttributeValue(in: object, key: key))
+            return """
+            \(key)=\(try canonicalAttributeValue(in: object, key: key))
             """
         }
         .joined(separator: "|")
@@ -5771,8 +5781,8 @@ final class SubstrateStorageMigrator {
                 return "\(key)=nil"
             }
 
-            return try """
-            \(key)=\(canonicalAttributeValue(in: object, key: key))
+            return """
+            \(key)=\(try canonicalAttributeValue(in: object, key: key))
             """
         }
         .joined(separator: "|")

@@ -70,7 +70,7 @@ final class HTTPPasskeyBackupChallengeService: PasskeyBackupChallengeService {
     ) throws {
         try self.init(
             baseURL: baseURL,
-            transport: URLSessionPasskeyBackupHTTPTransport(),
+            transport: try URLSessionPasskeyBackupHTTPTransport(),
             authorizationProvider: authorizationProvider
         )
     }
@@ -318,10 +318,10 @@ extension HTTPPasskeyBackupChallengeService {
 
         return try PasskeyBackupRegistrationChallenge(
             registrationId: requiredString(response, name: "registrationId"),
-            challenge: PasskeyBackupContract.decodeBase64URL(
+            challenge: try PasskeyBackupContract.decodeBase64URL(
                 requiredString(response, name: "challenge")
             ),
-            userId: PasskeyBackupContract.decodeBase64URL(
+            userId: try PasskeyBackupContract.decodeBase64URL(
                 requiredString(response, name: "userId")
             ),
             userName: requiredString(response, name: "userName"),
@@ -338,9 +338,9 @@ extension HTTPPasskeyBackupChallengeService {
         let response = try await post(
             path: PasskeyBackupAuthorizationRequest.registrationCompletePath,
             body: [
-                "registrationId": PasskeyBackupContract.validateCeremonyId(registrationId),
+                "registrationId": try PasskeyBackupContract.validateCeremonyId(registrationId),
                 "rpId": PasskeyBackupContract.passkeyRelyingPartyId,
-                "credential": credentialJSONObject(credentialResponseJSON)
+                "credential": try credentialJSONObject(credentialResponseJSON)
             ]
         )
 
@@ -388,7 +388,7 @@ extension HTTPPasskeyBackupChallengeService {
 
         return try PasskeyBackupAssertionChallenge(
             assertionId: requiredString(response, name: "assertionId"),
-            challenge: PasskeyBackupContract.decodeBase64URL(
+            challenge: try PasskeyBackupContract.decodeBase64URL(
                 requiredString(response, name: "challenge")
             ),
             storageKey: responseStorageKey,
@@ -404,9 +404,9 @@ extension HTTPPasskeyBackupChallengeService {
         let response = try await post(
             path: PasskeyBackupAuthorizationRequest.assertionCompletePath,
             body: [
-                "assertionId": PasskeyBackupContract.validateCeremonyId(assertionId),
+                "assertionId": try PasskeyBackupContract.validateCeremonyId(assertionId),
                 "rpId": PasskeyBackupContract.passkeyRelyingPartyId,
-                "credential": credentialJSONObject(credentialResponseJSON)
+                "credential": try credentialJSONObject(credentialResponseJSON)
             ]
         )
 
@@ -430,7 +430,7 @@ extension HTTPPasskeyBackupChallengeService {
             guard let credential = value as? [String: Any] else {
                 throw PasskeyBackupError.malformedChallengeServiceResponse
             }
-            let requiredKeys: Set = [
+            let requiredKeys: Set<String> = [
                 "id", "aaguid", "registrationPlatform", "deviceType", "backedUp"
             ]
             guard Set(credential.keys) == requiredKeys ||
@@ -451,7 +451,7 @@ extension HTTPPasskeyBackupChallengeService {
                 aaguid: requiredString(credential, name: "aaguid"),
                 registrationPlatform: requiredString(credential, name: "registrationPlatform"),
                 deviceType: requiredString(credential, name: "deviceType"),
-                backedUp: requiredBool(credential, name: "backedUp"),
+                backedUp: try requiredBool(credential, name: "backedUp"),
                 transports: transports
             )
         }

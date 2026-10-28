@@ -21,8 +21,8 @@ enum IrohaConnectWireCodec {
         guard sessionID.count == 32 else {
             throw IrohaConnectError.invalidLength
         }
-        let direction = try decodeDirection(cursor.readField(maximumLength: 4))
-        let sequence = try decodeUInt64(cursor.readField(maximumLength: 8))
+        let direction = try decodeDirection(try cursor.readField(maximumLength: 4))
+        let sequence = try decodeUInt64(try cursor.readField(maximumLength: 8))
         guard sequence > 0 else {
             throw IrohaConnectError.invalidSequence
         }
@@ -38,9 +38,9 @@ enum IrohaConnectWireCodec {
         let kind: IrohaConnectFrame.Kind
         switch kindTag {
         case 0:
-            kind = try .control(decodeControl(body))
+            kind = .control(try decodeControl(body))
         case 1:
-            kind = try .ciphertext(decodeCiphertext(body, outerDirection: direction))
+            kind = .ciphertext(try decodeCiphertext(body, outerDirection: direction))
         default:
             throw IrohaConnectError.unsupportedFrameKind
         }
@@ -107,7 +107,7 @@ enum IrohaConnectWireCodec {
     ) throws -> IrohaConnectSignRawRequest {
         let encodedEnvelope = try decodeNoritoFrame(plaintext)
         var envelope = IrohaConnectCursor(encodedEnvelope)
-        let sequence = try decodeUInt64(envelope.readField(maximumLength: 8))
+        let sequence = try decodeUInt64(try envelope.readField(maximumLength: 8))
         let payload = try envelope.readField(maximumLength: maximumSigningMessageSize + 1024)
         try envelope.expectEnd()
         guard sequence == expectedSequence else {
@@ -119,11 +119,11 @@ enum IrohaConnectWireCodec {
             throw IrohaConnectError.unsupportedRequest
         }
         let domain = try decodeString(
-            payloadCursor.readField(maximumLength: maximumStringSize + 8),
+            try payloadCursor.readField(maximumLength: maximumStringSize + 8),
             maximumLength: maximumStringSize
         )
         let message = try decodeNestedBytes(
-            payloadCursor.readField(maximumLength: maximumSigningMessageSize + 8),
+            try payloadCursor.readField(maximumLength: maximumSigningMessageSize + 8),
             maximumLength: maximumSigningMessageSize
         )
         try payloadCursor.expectEnd()
@@ -189,11 +189,11 @@ enum IrohaConnectWireCodec {
 
         switch tag {
         case 0:
-            return try .open(decodeOpen(body))
+            return .open(try decodeOpen(body))
         case 4:
-            return try .ping(decodeNonceControl(body))
+            return .ping(try decodeNonceControl(body))
         case 5:
-            return try .pong(decodeNonceControl(body))
+            return .pong(try decodeNonceControl(body))
         default:
             throw IrohaConnectError.unsupportedControl
         }
@@ -205,7 +205,7 @@ enum IrohaConnectWireCodec {
         guard appPublicKey.count == 32 else {
             throw IrohaConnectError.invalidLength
         }
-        let appMetadata = try decodeAppMetadata(cursor.readField(maximumLength: 2048))
+        let appMetadata = try decodeAppMetadata(try cursor.readField(maximumLength: 2048))
 
         let constraintBytes = try cursor.readField(maximumLength: 48)
         var constraints = IrohaConnectCursor(constraintBytes)
@@ -216,7 +216,7 @@ enum IrohaConnectWireCodec {
         try constraints.expectEnd()
 
         let permissions = try decodePermissionsOption(
-            cursor.readField(maximumLength: maximumControlSize)
+            try cursor.readField(maximumLength: maximumControlSize)
         )
         try cursor.expectEnd()
 
@@ -235,7 +235,7 @@ enum IrohaConnectWireCodec {
 
         var cursor = IrohaConnectCursor(value)
         let name = try decodeString(
-            cursor.readField(maximumLength: maximumStringSize + 8),
+            try cursor.readField(maximumLength: maximumStringSize + 8),
             maximumLength: maximumStringSize
         )
         guard !name.isEmpty,
@@ -244,10 +244,10 @@ enum IrohaConnectWireCodec {
             throw IrohaConnectError.invalidLength
         }
         let urlLiteral = try decodeOptionalString(
-            cursor.readField(maximumLength: maximumStringSize + 16)
+            try cursor.readField(maximumLength: maximumStringSize + 16)
         )
         let iconHash = try decodeOptionalString(
-            cursor.readField(maximumLength: maximumStringSize + 16)
+            try cursor.readField(maximumLength: maximumStringSize + 16)
         )
         try cursor.expectEnd()
 
@@ -288,10 +288,10 @@ enum IrohaConnectWireCodec {
 
         var cursor = IrohaConnectCursor(value)
         let methods = try decodeStringVector(
-            cursor.readField(maximumLength: maximumControlSize)
+            try cursor.readField(maximumLength: maximumControlSize)
         )
         let events = try decodeStringVector(
-            cursor.readField(maximumLength: maximumControlSize)
+            try cursor.readField(maximumLength: maximumControlSize)
         )
         let resourcesData = try cursor.readField(maximumLength: maximumControlSize)
         let resources = try decodeOption(resourcesData, maximumLength: maximumControlSize)
@@ -307,9 +307,9 @@ enum IrohaConnectWireCodec {
         var values = [String]()
         values.reserveCapacity(count)
         for _ in 0 ..< count {
-            try values.append(
-                decodeString(
-                    cursor.readField(maximumLength: maximumStringSize + 8),
+            values.append(
+                try decodeString(
+                    try cursor.readField(maximumLength: maximumStringSize + 8),
                     maximumLength: maximumStringSize
                 )
             )
@@ -323,9 +323,9 @@ enum IrohaConnectWireCodec {
         outerDirection: IrohaConnectDirection
     ) throws -> Data {
         var cursor = IrohaConnectCursor(data)
-        let direction = try decodeDirection(cursor.readField(maximumLength: 4))
+        let direction = try decodeDirection(try cursor.readField(maximumLength: 4))
         let ciphertext = try decodeNestedBytes(
-            cursor.readField(maximumLength: maximumCiphertextSize + 8),
+            try cursor.readField(maximumLength: maximumCiphertextSize + 8),
             maximumLength: maximumCiphertextSize
         )
         try cursor.expectEnd()
@@ -337,7 +337,7 @@ enum IrohaConnectWireCodec {
 
     private static func decodeNonceControl(_ data: Data) throws -> UInt64 {
         var cursor = IrohaConnectCursor(data)
-        let nonce = try decodeUInt64(cursor.readField(maximumLength: 8))
+        let nonce = try decodeUInt64(try cursor.readField(maximumLength: 8))
         try cursor.expectEnd()
         return nonce
     }
@@ -402,7 +402,7 @@ extension IrohaConnectWireCodec {
     }
 
     private static func decodeDirection(_ data: Data) throws -> IrohaConnectDirection {
-        guard let direction = try IrohaConnectDirection(rawValue: decodeUInt32(data)) else {
+        guard let direction = IrohaConnectDirection(rawValue: try decodeUInt32(data)) else {
             throw IrohaConnectError.invalidDirection
         }
         return direction

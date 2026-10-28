@@ -218,16 +218,14 @@ enum TonTransferTransactionBuilder {
                       info.bounce == expected.bounce, stateHash == expected.stateInitHashHex,
                       internalMessage.body.hash().tonHexString == expectedBodyHash
                 else { throw TonTransferTransactionBuilderError.serializationFailed }
-            } else if internalMessage.stateInit != nil {
-                throw TonTransferTransactionBuilderError.serializationFailed
-            }
+            } else if internalMessage.stateInit != nil { throw TonTransferTransactionBuilderError.serializationFailed }
             inspected.append((info, internalMessage.body))
             total += info.value.coins.rawValue
         }
         try bodySlice.endParse()
         guard let first = inspected.first else { throw TonTransferTransactionBuilderError.serializationFailed }
         let internalInfo = first.info
-        return try TonSignedMessageInspection(
+        return TonSignedMessageInspection(
             messageHashHex: root.hash().tonHexString,
             signingPayloadHashHex: signingCell.hash().tonHexString,
             signature: signature,
@@ -239,7 +237,7 @@ enum TonTransferTransactionBuilder {
             validUntil: validUntil,
             includesStateInit: externalMessage.stateInit != nil,
             bounce: internalInfo.bounce,
-            messageBodyHashHex: tonConnect.map { try $0.bindingHashHex() } ?? first.body.hash().tonHexString
+            messageBodyHashHex: try tonConnect.map { try $0.bindingHashHex() } ?? first.body.hash().tonHexString
         )
     }
 
@@ -275,7 +273,7 @@ enum TonTransferTransactionBuilder {
         let recipient = try TonSwift.Address.parse(raw: jetton.recipientAddress)
         let sender = try TonSwift.Address.parse(raw: canonicalMainnetAddress(senderAddress, basechainOnly: true))
         guard recipient != sender else { throw TonTransferTransactionBuilderError.senderEqualsRecipient }
-        guard let amount = try Coins(rawValue: parseAmount(jetton.amount)),
+        guard let amount = Coins(rawValue: try parseAmount(jetton.amount)),
               let forward = Coins(rawValue: BigUInt(1)) else {
             throw TonTransferTransactionBuilderError.invalidAmount
         }
@@ -310,7 +308,10 @@ enum TonTransferTransactionBuilder {
         try validateMainnetAddress(sender, role: .sender)
         try validateMainnetAddress(recipient, role: .recipient)
 
-        guard sender.address.workchain == 0, supportedRecipientWorkchains.contains(recipient.address.workchain) else {
+        guard sender.address.workchain == 0 else {
+            throw TonTransferTransactionBuilderError.unsupportedWorkchain
+        }
+        guard supportedRecipientWorkchains.contains(recipient.address.workchain) else {
             throw TonTransferTransactionBuilderError.unsupportedWorkchain
         }
 
@@ -341,11 +342,11 @@ enum TonTransferTransactionBuilder {
         try validateExpiration(validUntil: request.validUntil, now: now)
         try validateComment(request.comment)
 
-        let internalMessage = try MessageRelaxed.internal(
+        let internalMessage = MessageRelaxed.internal(
             to: recipient.address,
             value: amount,
             bounce: request.bounce,
-            body: messageBody(
+            body: try messageBody(
                 comment: request.comment,
                 jetton: request.jetton,
                 senderAddress: request.senderAddress
@@ -691,9 +692,7 @@ extension TonTransferTransactionBuilder {
     }
 
     static func tonConnectAmount(_ value: String) throws -> BigUInt {
-        if value == "0" {
-            return BigUInt(0)
-        }
+        if value == "0" { return BigUInt(0) }
         return try parseAmount(value)
     }
 
@@ -716,9 +715,7 @@ extension TonTransferTransactionBuilder {
                 throw TonTransferTransactionBuilderError.serializationFailed
             }
             var result = 0
-            for _ in 0 ..< length {
-                result = (result << 8) | Int(bytes[cursor]); cursor += 1
-            }
+            for _ in 0 ..< length { result = (result << 8) | Int(bytes[cursor]); cursor += 1 }
             return result
         }
     }
@@ -840,9 +837,9 @@ extension TonTransferTransactionBuilder {
                 return result
             }
             let body = try message.payloadBocBase64.map { try tonConnectBoc($0).cell } ?? messageBody(comment: nil)
-            return try .internal(
-                to: TonSwift.Address.parse(raw: message.recipientAddress),
-                value: tonConnectAmount(message.amountNanotons),
+            return .internal(
+                to: try TonSwift.Address.parse(raw: message.recipientAddress),
+                value: try tonConnectAmount(message.amountNanotons),
                 bounce: message.bounce,
                 stateInit: state,
                 body: body
@@ -909,6 +906,6 @@ extension TonConnectTransferRequest {
     }
 
     func bindingHashHex() throws -> String {
-        try Data(SHA256.hash(data: canonicalData())).tonHexString
+        Data(SHA256.hash(data: try canonicalData())).tonHexString
     }
 }

@@ -298,8 +298,15 @@ enum PasskeyBackupContract {
     static func validateAccountName(_ accountName: String) throws -> String {
         let normalized = accountName.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        guard !normalized.isEmpty, normalized.count <= 320,
-              normalized.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
+        guard !normalized.isEmpty else {
+            throw PasskeyBackupError.invalidUserName
+        }
+
+        guard normalized.count <= 320 else {
+            throw PasskeyBackupError.invalidUserName
+        }
+
+        guard normalized.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
               normalized.rangeOfCharacter(from: .controlCharacters) == nil,
               normalized.filter({ $0 == "@" }).count == 1,
               !normalized.hasPrefix("@"),
@@ -405,9 +412,9 @@ enum PasskeyBackupContract {
 
         guard let data = Data(base64Encoded: base64),
               data.base64EncodedString()
-                  .replacingOccurrences(of: "+", with: "-")
-                  .replacingOccurrences(of: "/", with: "_")
-                  .replacingOccurrences(of: "=", with: "") == value else {
+              .replacingOccurrences(of: "+", with: "-")
+              .replacingOccurrences(of: "/", with: "_")
+              .replacingOccurrences(of: "=", with: "") == value else {
             throw PasskeyBackupError.malformedChallengeServiceResponse
         }
 
@@ -426,12 +433,12 @@ enum PasskeyCredentialResponseSerializer {
         attestationObject: Data,
         authenticatorData: Data? = nil
     ) throws -> String {
-        var response: [String: Any] = try [
-            "clientDataJSON": encodeRequired(
+        var response: [String: Any] = [
+            "clientDataJSON": try encodeRequired(
                 clientDataJSON,
                 maxEncodedLength: maxClientDataEncodedLength
             ),
-            "attestationObject": encodeRequired(attestationObject)
+            "attestationObject": try encodeRequired(attestationObject)
         ]
 
         if let authenticatorData {
@@ -499,13 +506,13 @@ enum PasskeyCredentialResponseSerializer {
             throw PasskeyBackupError.invalidCredentialResponse
         }
 
-        let response: [String: Any] = try [
-            "clientDataJSON": encodeRequired(
+        let response: [String: Any] = [
+            "clientDataJSON": try encodeRequired(
                 clientDataJSON,
                 maxEncodedLength: maxClientDataEncodedLength
             ),
-            "authenticatorData": encodeRequired(authenticatorData),
-            "signature": encodeRequired(signature),
+            "authenticatorData": try encodeRequired(authenticatorData),
+            "signature": try encodeRequired(signature),
             "userHandle": encodedHandle
         ]
 

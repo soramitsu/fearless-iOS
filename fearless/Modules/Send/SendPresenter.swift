@@ -31,11 +31,7 @@ final class SendPresenter {
 
     var validationId = UUID()
     var recipientAddress: String? {
-        didSet {
-            if oldValue != recipientAddress {
-                validationId = UUID()
-            }
-        }
+        didSet { if oldValue != recipientAddress { validationId = UUID() } }
     }
 
     var selectedChain: ChainModel?
@@ -53,53 +49,29 @@ final class SendPresenter {
 
     var assetAccountInfo: NoneStateOptional<AssetAccountInfo?> = .none
     var frozenBalance: Decimal? {
-        didSet {
-            if oldValue != frozenBalance {
-                validationId = UUID()
-            }
-        }
+        didSet { if oldValue != frozenBalance { validationId = UUID() } }
     }
 
     var selectedAsset: AssetModel?
     var balance: Decimal? {
-        didSet {
-            if oldValue != balance {
-                validationId = UUID()
-            }
-        }
+        didSet { if oldValue != balance { validationId = UUID() } }
     }
 
     var utilityBalance: Decimal? {
-        didSet {
-            if oldValue != utilityBalance {
-                validationId = UUID()
-            }
-        }
+        didSet { if oldValue != utilityBalance { validationId = UUID() } }
     }
 
     var tip: Decimal? {
-        didSet {
-            if oldValue != tip {
-                validationId = UUID()
-            }
-        }
+        didSet { if oldValue != tip { validationId = UUID() } }
     }
 
     var tipValue: BigUInt?
     var fee: Decimal? {
-        didSet {
-            if oldValue != fee {
-                validationId = UUID()
-            }
-        }
+        didSet { if oldValue != fee { validationId = UUID() } }
     }
 
     var minimumBalance: BigUInt? {
-        didSet {
-            if oldValue != minimumBalance {
-                validationId = UUID()
-            }
-        }
+        didSet { if oldValue != minimumBalance { validationId = UUID() } }
     }
 
     var inputResult: AmountInputResult? {
@@ -109,11 +81,7 @@ final class SendPresenter {
     var scamInfo: ScamInfo?
     var state: State = .normal
     var eqUilibriumTotalBalance: Decimal? {
-        didSet {
-            if oldValue != eqUilibriumTotalBalance {
-                validationId = UUID()
-            }
-        }
+        didSet { if oldValue != eqUilibriumTotalBalance { validationId = UUID() } }
     }
 
     var sendAllEnabled: Bool = false
@@ -132,7 +100,7 @@ final class SendPresenter {
     private var fullAmount: Decimal {
         let feePaymentChainAsset = interactor.getFeePaymentChainAsset(for: selectedChainAsset)
         if feePaymentChainAsset?.identifier != selectedChainAsset?.identifier {
-            return balance ?? 0
+            return (balance ?? 0)
         }
         return (balance ?? 0) + (fee ?? 0) + (tip ?? 0)
     }
@@ -787,7 +755,7 @@ extension SendPresenter {
 
             selectedChainAsset = qrChainAsset
 
-            var isUserInteractiveAmount = true
+            var isUserInteractiveAmount: Bool = true
             if let qrAmount = Decimal(string: qrInfo.amount ?? "") {
                 inputResult = .absolute(qrAmount)
                 isUserInteractiveAmount = false
@@ -844,7 +812,7 @@ extension SendPresenter {
 
             selectedChainAsset = qrChainAsset
 
-            var isUserInteractiveAmount = true
+            var isUserInteractiveAmount: Bool = true
             if var qrAmount = Decimal(string: qrInfo.transactionAmount ?? ""), qrAmount != .zero {
                 var drounded = Decimal()
                 NSDecimalRound(&drounded, &qrAmount, 2, .plain)
@@ -903,7 +871,7 @@ extension SendPresenter {
             let feeReserve = BigUInt(10_000_000_000_000_000)
 
             let dexId = String(bokoloSwapValues?.swap.dexId ?? 0)
-            return XorlessTransfer(
+            let transfer = XorlessTransfer(
                 dexId: dexId,
                 assetId: SoraAssetId(wrappedValue: BokoloConstants.bokoloCashAssetCurrencyId),
                 receiver: receiver,
@@ -914,6 +882,7 @@ extension SendPresenter {
                 filterMode: PolkaswapCallFilterModeType(wrappedName: filterMode.code, wrappedValue: nil),
                 additionalData: bokoloCashId ?? Data()
             )
+            return transfer
         } catch {
             logger?.customError(error)
             return nil
@@ -938,12 +907,15 @@ extension SendPresenter {
                 guard
                     let bokoloChainAsset = selectedChainAsset,
                     let xorChainAsset = interactor.getFeePaymentChainAsset(for: bokoloChainAsset),
-                    let feeValue = xorFee.toSubstrateAmount(precision: Int16(xorChainAsset.asset.precision)),
-                    let bokoloSwap = try await interactor.convert(
-                        chainAsset: xorChainAsset,
-                        toChainAsset: bokoloChainAsset,
-                        amount: feeValue
-                    ) else {
+                    let feeValue = xorFee.toSubstrateAmount(precision: Int16(xorChainAsset.asset.precision))
+                else {
+                    return
+                }
+                guard let bokoloSwap = try await interactor.convert(
+                    chainAsset: xorChainAsset,
+                    toChainAsset: bokoloChainAsset,
+                    amount: feeValue
+                ) else {
                     return
                 }
                 let bokoloAmount = BigUInt(bokoloSwap.amount) ?? .zero

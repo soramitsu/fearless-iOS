@@ -60,15 +60,15 @@ final class TonIndexerClient: TonIndexerClientProtocol {
     }
 
     func health(baseURL: String? = nil) async throws -> TonHealthStatus {
-        try await get(TonIndexerRoutes.healthURL(baseURL: resolvedBaseURL(baseURL)))
+        try await get(try TonIndexerRoutes.healthURL(baseURL: resolvedBaseURL(baseURL)))
     }
 
     func contracts(baseURL: String? = nil) async throws -> TonContractsResponse {
-        try await get(TonIndexerRoutes.contractsURL(baseURL: resolvedBaseURL(baseURL)))
+        try await get(try TonIndexerRoutes.contractsURL(baseURL: resolvedBaseURL(baseURL)))
     }
 
     func serviceInfo(baseURL: String? = nil) async throws -> TonIndexerServiceInfo {
-        try await get(TonIndexerRoutes.serviceInfoURL(baseURL: resolvedBaseURL(baseURL)))
+        try await get(try TonIndexerRoutes.serviceInfoURL(baseURL: resolvedBaseURL(baseURL)))
     }
 
     func verifyServiceInfo(baseURL: String? = nil) async throws -> TonIndexerServiceInfo {
@@ -80,19 +80,19 @@ final class TonIndexerClient: TonIndexerClientProtocol {
     }
 
     func balance(address: String, baseURL: String? = nil) async throws -> TonBalanceResponse {
-        try await get(TonIndexerRoutes.balanceURL(address: address, baseURL: resolvedBaseURL(baseURL)))
+        try await get(try TonIndexerRoutes.balanceURL(address: address, baseURL: resolvedBaseURL(baseURL)))
     }
 
     func balances(address: String, baseURL: String? = nil) async throws -> TonBalancesResponse {
-        try await get(TonIndexerRoutes.balancesURL(address: address, baseURL: resolvedBaseURL(baseURL)))
+        try await get(try TonIndexerRoutes.balancesURL(address: address, baseURL: resolvedBaseURL(baseURL)))
     }
 
     func assets(address: String, baseURL: String? = nil) async throws -> TonBalancesResponse {
-        try await get(TonIndexerRoutes.assetsURL(address: address, baseURL: resolvedBaseURL(baseURL)))
+        try await get(try TonIndexerRoutes.assetsURL(address: address, baseURL: resolvedBaseURL(baseURL)))
     }
 
     func state(address: String, baseURL: String? = nil) async throws -> TonAccountStateResponse {
-        try await get(TonIndexerRoutes.stateURL(address: address, baseURL: resolvedBaseURL(baseURL)))
+        try await get(try TonIndexerRoutes.stateURL(address: address, baseURL: resolvedBaseURL(baseURL)))
     }
 
     func transactions(
@@ -103,7 +103,7 @@ final class TonIndexerClient: TonIndexerClientProtocol {
         cursorHash: String? = nil
     ) async throws -> TonTransactionsResponse {
         try await get(
-            TonIndexerRoutes.transactionsURL(
+            try TonIndexerRoutes.transactionsURL(
                 address: address,
                 baseURL: resolvedBaseURL(baseURL),
                 page: page,
@@ -119,7 +119,7 @@ final class TonIndexerClient: TonIndexerClientProtocol {
         query: TonSwapQuery = TonSwapQuery()
     ) async throws -> TonSwapsResponse {
         try await get(
-            TonIndexerRoutes.swapsURL(
+            try TonIndexerRoutes.swapsURL(
                 address: address,
                 baseURL: resolvedBaseURL(baseURL),
                 limit: query.limit,
@@ -140,7 +140,7 @@ final class TonIndexerClient: TonIndexerClientProtocol {
         baseURL: String? = nil
     ) async throws -> TonJettonTransferPayloadResponse {
         try await get(
-            TonIndexerRoutes.jettonTransferPayloadURL(
+            try TonIndexerRoutes.jettonTransferPayloadURL(
                 jetton: jetton,
                 owner: owner,
                 baseURL: resolvedBaseURL(baseURL)
@@ -155,7 +155,7 @@ final class TonIndexerClient: TonIndexerClientProtocol {
         baseURL: String? = nil
     ) async throws -> TonRunGetMethodResponse {
         let body = try TonIndexerRoutes.runGetMethodRequest(address: address, method: method, stack: stack)
-        return try await postJSON(body, to: TonIndexerRoutes.runGetMethodURL(baseURL: resolvedBaseURL(baseURL)))
+        return try await postJSON(body, to: try TonIndexerRoutes.runGetMethodURL(baseURL: resolvedBaseURL(baseURL)))
     }
 
     func runGetMethods(
@@ -163,11 +163,11 @@ final class TonIndexerClient: TonIndexerClientProtocol {
         baseURL: String? = nil
     ) async throws -> TonRunGetMethodsResponse {
         let body = try TonIndexerRoutes.runGetMethodsRequest(calls: calls)
-        return try await postJSON(body, to: TonIndexerRoutes.runGetMethodsURL(baseURL: resolvedBaseURL(baseURL)))
+        return try await postJSON(body, to: try TonIndexerRoutes.runGetMethodsURL(baseURL: resolvedBaseURL(baseURL)))
     }
 
     private func get<T: Decodable>(_ url: URL) async throws -> T {
-        try decode(await transport.perform(urlRequest(url: url)))
+        try decode(try await transport.perform(urlRequest(url: url)))
     }
 
     private func postJSON<Body: Encodable, Response: Decodable>(_ body: Body, to url: URL) async throws -> Response {
@@ -176,7 +176,7 @@ final class TonIndexerClient: TonIndexerClientProtocol {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = try encoder.encode(body)
 
-        return try decode(await transport.perform(request))
+        return try decode(try await transport.perform(request))
     }
 
     private func decode<T: Decodable>(_ data: Data) throws -> T {

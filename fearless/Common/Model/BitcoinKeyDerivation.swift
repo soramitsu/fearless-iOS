@@ -109,9 +109,7 @@ final class UniversalWalletStoredSeedAdopter: UniversalWalletStoredSeedAdopting 
     func adoptStoredSecret(for wallet: MetaAccountModel) throws -> MetaAccountModel {
         // EVM-only and native TON roots have no Substrate recovery contract to
         // authorize adding Bitcoin or Taira accounts from an incidental entropy tag.
-        if wallet.substrateAccountId == nil {
-            return wallet
-        }
+        if wallet.substrateAccountId == nil { return wallet }
         try validateNoConflictingAccounts(in: wallet)
 
         if let rootEntropy = try fetchIfPresent(
@@ -221,7 +219,10 @@ final class UniversalWalletStoredSeedAdopter: UniversalWalletStoredSeedAdopting 
         guard let account = accounts.first else {
             return
         }
-        guard isStructurallyValid(account), account.publicKey == candidatePublicKey else {
+        guard isStructurallyValid(account) else {
+            throw AdoptionError.conflictingUniversalWalletAccount
+        }
+        guard account.publicKey == candidatePublicKey else {
             throw AdoptionError.conflictingUniversalWalletAccount
         }
     }
@@ -357,15 +358,15 @@ enum BitcoinKeyDerivation {
         let receiveNode = try derivePrivateKey(seed: seed, derivationPath: network.firstReceivePath)
         let receivePublicKey = try publicKey(fromPrivateKey: receiveNode.privateKey)
 
-        return try Account(
+        return Account(
             network: network,
             accountPath: network.accountPath,
             firstReceivePath: network.firstReceivePath,
-            accountXpub: serializeXpub(accountNode),
+            accountXpub: try serializeXpub(accountNode),
             privateKey: receiveNode.privateKey,
             chainCode: receiveNode.chainCode,
             publicKey: receivePublicKey,
-            firstReceiveAddress: address(fromPublicKey: receivePublicKey, network: network)
+            firstReceiveAddress: try address(fromPublicKey: receivePublicKey, network: network)
         )
     }
 
@@ -380,13 +381,13 @@ enum BitcoinKeyDerivation {
         let node = try derivePrivateKey(seed: seed, derivationPath: derivationPath)
         let derivedPublicKey = try publicKey(fromPrivateKey: node.privateKey)
 
-        return try DerivedKey(
+        return DerivedKey(
             network: network,
             derivationPath: derivationPath,
             privateKey: node.privateKey,
             chainCode: node.chainCode,
             publicKey: derivedPublicKey,
-            address: address(fromPublicKey: derivedPublicKey, network: network)
+            address: try address(fromPublicKey: derivedPublicKey, network: network)
         )
     }
 
@@ -396,8 +397,8 @@ enum BitcoinKeyDerivation {
         }
 
         let digest = hmacSha512(key: bitcoinSeedKey, data: seed)
-        var node = try ExtendedPrivateKey(
-            privateKey: validatePrivateKey(Data(digest.prefix(privateKeyLength))),
+        var node = ExtendedPrivateKey(
+            privateKey: try validatePrivateKey(Data(digest.prefix(privateKeyLength))),
             chainCode: Data(digest.suffix(chainCodeLength)),
             depth: 0,
             parentFingerprint: Data(repeating: 0, count: 4),
@@ -479,7 +480,11 @@ enum BitcoinKeyDerivation {
     }
 
     static func getReceivePath(network: Network = .mainnet, index: UInt32 = 0, change: UInt32 = 0) throws -> String {
-        guard index <= maxChildIndex, change == 0 || change == 1 else {
+        guard index <= maxChildIndex else {
+            throw DerivationError.invalidDerivationIndex
+        }
+
+        guard change == 0 || change == 1 else {
             throw DerivationError.invalidDerivationIndex
         }
 
@@ -495,7 +500,7 @@ enum BitcoinKeyDerivation {
             data.append(0)
             data.append(parent.privateKey)
         } else {
-            try data.append(publicKey(fromPrivateKey: parent.privateKey))
+            data.append(try publicKey(fromPrivateKey: parent.privateKey))
         }
 
         appendUInt32(serializedIndex, to: &data)
@@ -514,10 +519,10 @@ enum BitcoinKeyDerivation {
             throw DerivationError.childPrivateKeyIsZero
         }
 
-        let parentFingerprint = try fingerprint(publicKey(fromPrivateKey: parent.privateKey))
+        let parentFingerprint = fingerprint(try publicKey(fromPrivateKey: parent.privateKey))
 
-        return try ExtendedPrivateKey(
-            privateKey: childKey.fixedLengthData(privateKeyLength),
+        return ExtendedPrivateKey(
+            privateKey: try childKey.fixedLengthData(privateKeyLength),
             chainCode: Data(digest.suffix(chainCodeLength)),
             depth: parent.depth + 1,
             parentFingerprint: parentFingerprint,
@@ -540,7 +545,11 @@ enum BitcoinKeyDerivation {
     }
 
     private static func parseDerivationPath(_ derivationPath: String) throws -> [PathComponent] {
-        guard !derivationPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, derivationPath == "m" || derivationPath.hasPrefix("m/") else {
+        guard !derivationPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw DerivationError.invalidDerivationPath
+        }
+
+        guard derivationPath == "m" || derivationPath.hasPrefix("m/") else {
             throw DerivationError.invalidDerivationPath
         }
 
@@ -889,7 +898,7 @@ extension BitcoinKeyDerivation {
         }
 
         var output = Data(capacity: 20)
-        for value in [h0, h1, h2, h3, h4] {
+        [h0, h1, h2, h3, h4].forEach { value in
             var littleEndian = value.littleEndian
             withUnsafeBytes(of: &littleEndian) { output.append(contentsOf: $0) }
         }

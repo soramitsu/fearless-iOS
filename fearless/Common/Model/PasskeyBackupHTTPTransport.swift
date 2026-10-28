@@ -186,14 +186,12 @@ final class URLSessionPasskeyBackupHTTPTransport: PasskeyBackupHTTPTransport {
         session.invalidateAndCancel()
     }
 
-    var inFlightRequestCount: Int {
-        delegate.inFlightRequestCount
-    }
+    var inFlightRequestCount: Int { delegate.inFlightRequestCount }
 
     func execute(_ request: PasskeyBackupHTTPRequest) async throws -> PasskeyBackupHTTPResponse {
         var urlRequest = URLRequest(url: request.url)
         urlRequest.httpMethod = request.method
-        for (key, value) in request.headers {
+        request.headers.forEach { key, value in
             urlRequest.setValue(value, forHTTPHeaderField: key)
         }
         urlRequest.httpBody = request.body
