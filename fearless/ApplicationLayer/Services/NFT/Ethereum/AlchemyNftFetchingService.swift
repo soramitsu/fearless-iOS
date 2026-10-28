@@ -14,271 +14,144 @@ final class AlchemyNftFetchingService: BaseNftFetchingService {
     ) {
         self.operationFactory = operationFactory
         self.logger = logger
-
         super.init(chainRepository: chainRepository, operationQueue: operationQueue)
     }
 
-    private func fetchCollections(
-        for chain: ChainModel,
-        wallet: MetaAccountModel,
-        excludeFilters: [NftCollectionFilter]
-    ) async throws -> [NFTCollection]? {
-        guard let address = wallet.fetch(for: chain.accountRequest())?.toAddress() else {
-            throw AddressFactoryError.unexpectedAddress
-        }
+    private func execute<Value>(_ operation: BaseOperation<Value>) async throws -> Value {
+        try await AlchemyNftOperationTask(operation: operation).execute(on: operationQueue)
+    }
 
-        return try await withCheckedThrowingContinuation { [weak self] continuation in
-            guard let self else { return }
-            let fetchCollectionsOperation = self.operationFactory.fetchCollections(
-                chain: chain,
-                address: address,
-                excludeFilters: excludeFilters
-            )
-
-            fetchCollectionsOperation.targetOperation.completionBlock = { [weak self] in
-                do {
-                    let collections = try fetchCollectionsOperation.targetOperation.extractNoCancellableResultData()
-                    continuation.resume(with: .success(collections))
-                } catch {
-                    self?.logger.error(error.localizedDescription)
-                    continuation.resume(with: .success([]))
+    private func pages<Value>(
+        fetch: (String?) async throws -> (items: [Value], cursor: String?)
+    ) async throws -> [Value] {
+        do {
+            var values: [Value] = []
+            var pageKey: String?
+            var seen: Set<String> = []
+            repeat {
+                try Task.checkCancellation()
+                let page = try await fetch(pageKey)
+                try Task.checkCancellation()
+                values.append(contentsOf: page.items)
+                pageKey = page.cursor.flatMap { $0.isEmpty ? nil : $0 }
+                if let pageKey, !seen.insert(pageKey).inserted {
+                    throw AlchemyNFTOperationFactoryError.repeatedPage
                 }
+            } while pageKey != nil
+            return values
+        } catch {
+            try Task.checkCancellation()
+            if error is CancellationError {
+                throw error
             }
-
-            self.operationQueue.addOperations(fetchCollectionsOperation.allOperations, waitUntilFinished: true)
+            logger.error("Unable to fetch Alchemy NFT pages")
+            return []
         }
+    }
+
+    private func selectedChains(_ selection: [ChainModel]?) async throws -> [ChainModel] {
+        try Task.checkCancellation()
+        let supported = try await fetchSupportedChains()
+        try Task.checkCancellation()
+        guard let selection, selection.isNotEmpty else { return supported }
+        return selection.filter { supported.contains($0) }
     }
 
     private func fetchNfts(
-        for chain: ChainModel,
-        wallet: MetaAccountModel,
-        excludeFilters: [NftCollectionFilter]
-    ) async throws -> [NFT]? {
+        chain: ChainModel, wallet: MetaAccountModel, filters: [NftCollectionFilter]
+    ) async throws -> [NFT] {
         guard let address = wallet.fetch(for: chain.accountRequest())?.toAddress() else {
-            throw ConvenienceError(error: "Cannot fetch address from chain account")
+            throw AddressFactoryError.unexpectedAddress
         }
-
-        return try await withCheckedThrowingContinuation { [weak self] continuation in
-            guard let self else { return }
-            let fetchNftsOperation = self.operationFactory.fetchNFTs(
-                chain: chain,
-                address: address,
-                excludeFilters: excludeFilters
-            )
-
-            fetchNftsOperation.targetOperation.completionBlock = { [weak self] in
-                do {
-                    let nfts = try fetchNftsOperation.targetOperation.extractNoCancellableResultData()
-                    continuation.resume(with: .success(nfts))
-                } catch {
-                    self?.logger.error(error.localizedDescription)
-                    continuation.resume(with: .success([]))
-                }
-            }
-
-            self.operationQueue.addOperations(fetchNftsOperation.allOperations, waitUntilFinished: false)
+        return try await pages { pageKey in
+            let response = try await self.execute(self.operationFactory.fetchNftsPage(
+                chain: chain, address: address, excludeFilters: filters, pageKey: pageKey
+            ))
+            return (response.ownedNfts?.map { $0.nft(chain: chain) } ?? [], response.pageKey)
         }
     }
 
-    private func fetchCollectionNfts(
-        for chain: ChainModel,
-        address: String,
-        nextId: String?
-    ) async throws -> NFTBatch? {
-        try await withCheckedThrowingContinuation { [weak self] continuation in
-            guard let strongSelf = self else {
-                continuation.resume(with: .success(NFTBatch(nfts: [], nextTokenId: nil)))
-                return
-            }
-
-            let fetchNftsOperation = strongSelf.operationFactory.fetchCollectionNfts(
-                chain: chain,
-                address: address,
-                nextId: nextId
-            )
-
-            fetchNftsOperation.targetOperation.completionBlock = { [weak self] in
-                do {
-                    let nftBatch = try fetchNftsOperation.targetOperation.extractNoCancellableResultData()
-                    continuation.resume(with: .success(nftBatch))
-                } catch {
-                    self?.logger.error(error.localizedDescription)
-                    continuation.resume(with: .success(NFTBatch(nfts: [], nextTokenId: nil)))
-                }
-            }
-
-            self?.operationQueue.addOperations(fetchNftsOperation.allOperations, waitUntilFinished: false)
+    private func fetchCollections(
+        chain: ChainModel, wallet: MetaAccountModel, filters: [NftCollectionFilter]
+    ) async throws -> [NFTCollection] {
+        guard let address = wallet.fetch(for: chain.accountRequest())?.toAddress() else {
+            throw AddressFactoryError.unexpectedAddress
         }
-    }
-
-    private func fetchOwners(
-        for chain: ChainModel,
-        address: String,
-        tokenId: String
-    ) async throws -> [String]? {
-        try await withCheckedThrowingContinuation { [weak self] continuation in
-            guard let strongSelf = self else {
-                continuation.resume(with: .success([]))
-                return
-            }
-
-            let fetchOwnersOperation = strongSelf.operationFactory.fetchOwners(
-                for: chain,
-                address: address,
-                tokenId: tokenId
-            )
-
-            fetchOwnersOperation.targetOperation.completionBlock = { [weak self] in
-                do {
-                    let owners = try fetchOwnersOperation.targetOperation.extractNoCancellableResultData()
-                    continuation.resume(with: .success(owners))
-                } catch {
-                    self?.logger.error(error.localizedDescription)
-                    continuation.resume(with: .success([]))
-                }
-            }
-
-            self?.operationQueue.addOperations(fetchOwnersOperation.allOperations, waitUntilFinished: false)
+        return try await pages { pageKey in
+            let response = try await self.execute(self.operationFactory.fetchCollectionsPage(
+                chain: chain, address: address, excludeFilters: filters, pageKey: pageKey
+            ))
+            return (response.contracts?.map { $0.collection(chain: chain) } ?? [], response.pageKey)
         }
     }
 }
 
 extension AlchemyNftFetchingService: NFTFetchingServiceProtocol {
     func fetchNfts(
-        for wallet: MetaAccountModel,
-        excludeFilters: [NftCollectionFilter],
-        chains: [ChainModel]?
+        for wallet: MetaAccountModel, excludeFilters: [NftCollectionFilter], chains: [ChainModel]?
     ) async throws -> [NFT] {
-        var requiredChains: [ChainModel]?
-        let supportedChains = try await fetchSupportedChains()
-        if let selectedChains = chains, selectedChains.isNotEmpty {
-            requiredChains = selectedChains.filter { chain in
-                supportedChains.contains(chain)
+        let selected = try await selectedChains(chains)
+        return try await withThrowingTaskGroup(of: [NFT].self) { group in
+            for chain in selected {
+                group.addTask { try await self.fetchNfts(chain: chain, wallet: wallet, filters: excludeFilters) }
             }
-        } else {
-            requiredChains = supportedChains
-        }
-
-        guard let chains = requiredChains else {
-            return []
-        }
-
-        let nfts = try await withThrowingTaskGroup(of: [NFT]?.self) { [weak self] group in
-            guard let strongSelf = self else {
-                return [NFT]()
-            }
-
-            for chain in chains {
-                group.addTask {
-                    let nfts = try await strongSelf.fetchNfts(
-                        for: chain,
-                        wallet: wallet,
-                        excludeFilters: excludeFilters
-                    )
-                    return nfts
-                }
-            }
-
             var result: [NFT] = []
-
-            for try await nfts in group {
-                if let nfts = nfts {
-                    result.append(contentsOf: nfts)
-                }
+            for try await page in group {
+                result.append(contentsOf: page)
             }
-
+            try Task.checkCancellation()
             return result
         }
-
-        return nfts
     }
 
     func fetchCollections(
-        for wallet: MetaAccountModel,
-        excludeFilters: [NftCollectionFilter],
-        chains: [ChainModel]?
+        for wallet: MetaAccountModel, excludeFilters: [NftCollectionFilter], chains: [ChainModel]?
     ) async throws -> [NFTCollection] {
-        var requiredChains: [ChainModel]?
-        let supportedChains = try await fetchSupportedChains()
-        if let selectedChains = chains, selectedChains.isNotEmpty {
-            requiredChains = selectedChains.filter { chain in
-                supportedChains.contains(chain)
+        let selected = try await selectedChains(chains)
+        return try await withThrowingTaskGroup(of: [NFTCollection].self) { group in
+            for chain in selected {
+                group.addTask { try await self.fetchCollections(chain: chain, wallet: wallet, filters: excludeFilters) }
             }
-        } else {
-            requiredChains = supportedChains
-        }
-
-        guard let chains = requiredChains else {
-            return []
-        }
-
-        let collections = try await withThrowingTaskGroup(of: [NFTCollection]?.self) { [weak self] group in
-            guard let strongSelf = self else {
-                return [NFTCollection]()
-            }
-
-            for chain in chains {
-                group.addTask {
-                    let collections = try await strongSelf.fetchCollections(
-                        for: chain,
-                        wallet: wallet,
-                        excludeFilters: excludeFilters
-                    )
-                    return collections
-                }
-            }
-
             var result: [NFTCollection] = []
-
-            for try await collection in group {
-                if let collection = collection {
-                    result.append(contentsOf: collection)
-                }
+            for try await page in group {
+                result.append(contentsOf: page)
             }
-
+            try Task.checkCancellation()
             return result
         }
-
-        return collections
     }
 
-    func fetchCollectionNfts(
-        collectionAddress: String,
-        chain: ChainModel,
-        nextId: String?
-    ) async throws -> NFTBatch {
-        let nfts = try await withThrowingTaskGroup(of: NFTBatch.self) { [weak self] _ in
-            guard let strongSelf = self else {
-                return NFTBatch(nfts: [], nextTokenId: nil)
+    func fetchCollectionNfts(collectionAddress: String, chain: ChainModel, nextId: String?) async throws -> NFTBatch {
+        do {
+            let response = try await execute(operationFactory.fetchContractPage(
+                chain: chain, address: collectionAddress, nextId: nextId
+            ))
+            try Task.checkCancellation()
+            return NFTBatch(nfts: response.nfts?.map { $0.nft(chain: chain) }, nextTokenId: response.nextToken)
+        } catch {
+            try Task.checkCancellation()
+            if error is CancellationError {
+                throw error
             }
-
-            let result = try await strongSelf.fetchCollectionNfts(
-                for: chain,
-                address: collectionAddress,
-                nextId: nextId
-            )
-            return result ?? NFTBatch(nfts: [], nextTokenId: nil)
+            logger.error("Unable to fetch Alchemy NFT contract page")
+            return NFTBatch(nfts: [], nextTokenId: nil)
         }
-        return nfts
     }
 
-    func fetchOwners(
-        for address: String,
-        tokenId: String,
-        chain: ChainModel
-    ) async throws -> [String] {
-        let owners: [String] = try await withThrowingTaskGroup(of: [String].self) { [weak self] _ in
-            guard let strongSelf = self else {
-                return []
+    func fetchOwners(for address: String, tokenId: String, chain: ChainModel) async throws -> [String] {
+        do {
+            let response = try await execute(operationFactory.fetchOwnerResponse(
+                chain: chain, address: address, tokenId: tokenId
+            ))
+            try Task.checkCancellation()
+            return response?.owners ?? []
+        } catch {
+            try Task.checkCancellation()
+            if error is CancellationError {
+                throw error
             }
-
-            let result = try await strongSelf.fetchOwners(
-                for: chain,
-                address: address,
-                tokenId: tokenId
-            )
-            return result ?? []
+            logger.error("Unable to fetch Alchemy NFT owners")
+            return []
         }
-        return owners
     }
 }

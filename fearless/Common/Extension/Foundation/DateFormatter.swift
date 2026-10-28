@@ -3,10 +3,10 @@ import SoraFoundation
 
 extension DateFormatter {
     static var iso: DateFormatter {
-        let df = DateFormatter()
-        df.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"
-        df.timeZone = TimeZone(abbreviation: "UTC")
-        return df
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"
+        formatter.timeZone = TimeZone(abbreviation: "UTC")
+        return formatter
     }
 
     static var txHistory: LocalizableResource<DateFormatter> {
@@ -52,6 +52,10 @@ extension DateFormatter {
     static var giantsquidDate: LocalizableResource<DateFormatter> {
         LocalizableResource { _ in
             let dateFormatter = DateFormatter()
+            // Indexer timestamps are fixed wire values, independent of user calendar settings.
+            dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+            dateFormatter.calendar = Calendar(identifier: .gregorian)
+            dateFormatter.timeZone = TimeZone(secondsFromGMT: 0)
             dateFormatter.dateFormat = DateStringFormat.subsquid.rawValue
             return dateFormatter
         }

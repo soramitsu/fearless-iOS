@@ -17,65 +17,65 @@ final actor EthereumRemoteBalanceFetching {
     }
 
     private func fetchETHBalance(for chainAsset: ChainAsset, address: String) async throws -> AccountInfo? {
-        guard let ws = chainRegistry.getEthereumConnection(for: chainAsset.chain.chainId) else {
+        guard let connection = chainRegistry.getEthereumConnection(for: chainAsset.chain.chainId) else {
             throw ChainRegistryError.connectionUnavailable
         }
         let ethereumAddress = try EthereumAddress(rawAddress: address.hexToBytes())
 
-        return try await withCheckedThrowingContinuation { continuation in
-            var nillableContinuation: CheckedContinuation<AccountInfo?, Error>? = continuation
-
-            ws.getBalance(address: ethereumAddress, block: .latest) { resp in
-                guard let unwrapedContinuation = nillableContinuation else {
-                    return
-                }
-                if let balance = resp.result {
-                    let accountInfo = AccountInfo(ethBalance: balance.quantity)
-                    unwrapedContinuation.resume(with: .success(accountInfo))
-                    nillableContinuation = nil
-                } else if let error = resp.error {
-                    unwrapedContinuation.resume(with: .failure(error))
-                    nillableContinuation = nil
+        return try await balanceResult { complete in
+            connection.getBalance(address: ethereumAddress, block: .latest) { response in
+                if let balance = response.result {
+                    complete(.success(AccountInfo(ethBalance: balance.quantity)))
+                } else if let error = response.error {
+                    complete(.failure(error))
                 } else {
-                    unwrapedContinuation.resume(with: .success(nil))
-                    nillableContinuation = nil
+                    complete(.success(nil))
                 }
             }
         }
     }
 
     private func fetchERC20Balance(for chainAsset: ChainAsset, address: String) async throws -> AccountInfo? {
-        guard let ws = chainRegistry.getEthereumConnection(for: chainAsset.chain.chainId) else {
+        guard let connection = chainRegistry.getEthereumConnection(for: chainAsset.chain.chainId) else {
             throw ChainRegistryError.connectionUnavailable
         }
 
         let contractAddress = try EthereumAddress(hex: chainAsset.asset.id, eip55: false)
-        let contract = ws.Contract(type: GenericERC20Contract.self, address: contractAddress)
+        let contract = connection.Contract(type: GenericERC20Contract.self, address: contractAddress)
         let ethAddress = try EthereumAddress(rawAddress: address.hexToBytes())
-        return try await withCheckedThrowingContinuation { continuation in
-            var nillableContinuation: CheckedContinuation<AccountInfo?, Error>? = continuation
-
-            contract.balanceOf(address: ethAddress).call(completion: { response, error in
-                guard let unwrapedContinuation = nillableContinuation else {
-                    return
-                }
-
-                if let response = response, let balance = response["_balance"] as? BigUInt {
-                    let accountInfo = AccountInfo(ethBalance: balance)
-                    unwrapedContinuation.resume(with: .success(accountInfo))
-                    nillableContinuation = nil
-                } else if let error = error {
-                    unwrapedContinuation.resume(with: .failure(error))
-                    nillableContinuation = nil
+        return try await balanceResult { complete in
+            contract.balanceOf(address: ethAddress).call { response, error in
+                if let balance = response?["_balance"] as? BigUInt {
+                    complete(.success(AccountInfo(ethBalance: balance)))
+                } else if let error {
+                    complete(.failure(error))
                 } else {
-                    unwrapedContinuation.resume(with: .success(nil))
-                    nillableContinuation = nil
+                    complete(.success(nil))
                 }
-            })
+            }
+        }
+    }
+
+    private func balanceResult(
+        start: (@escaping (Swift.Result<AccountInfo?, Error>) -> Void) -> Void
+    ) async throws -> AccountInfo? {
+        let request = EthereumBalanceContinuation()
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            let result: AccountInfo? = try await withCheckedThrowingContinuation { continuation in
+                if request.install(continuation) {
+                    start { request.complete($0) }
+                }
+            }
+            try Task.checkCancellation()
+            return result
+        } onCancel: {
+            request.complete(.failure(CancellationError()))
         }
     }
 
     private func cache(accountInfo: AccountInfo?, chainAsset: ChainAsset, accountId: AccountId) throws {
+        try Task.checkCancellation()
         guard let accountInfo else { return }
         let storagePath = chainAsset.storagePath
 
@@ -93,6 +93,7 @@ extension EthereumRemoteBalanceFetching: AccountInfoFetchingProtocol {
         for chainAsset: ChainAsset,
         accountId: AccountId
     ) async throws -> (ChainAsset, AccountInfo?) {
+        try Task.checkCancellation()
         guard let address = try? AddressFactory.address(for: accountId, chain: chainAsset.chain) else {
             return (chainAsset, nil)
         }
@@ -115,14 +116,18 @@ extension EthereumRemoteBalanceFetching: AccountInfoFetchingProtocol {
         for chainAssets: [ChainAsset],
         wallet: MetaAccountModel
     ) async throws -> [ChainAsset: AccountInfo?] {
-        let balances = try await withThrowingTaskGroup(of: (ChainAsset, AccountInfo?)?.self, returning: [ChainAsset: AccountInfo?].self) { [weak self] group in
+        try Task.checkCancellation()
+        let balances = try await withThrowingTaskGroup(
+            of: (ChainAsset, AccountInfo?)?.self,
+            returning: [ChainAsset: AccountInfo?].self
+        ) { [weak self] group in
             guard let strongSelf = self else {
                 return [:]
             }
 
             let chainAssets = chainAssets.filter { $0.chain.isEthereum }
 
-            chainAssets.forEach { chainAsset in
+            for chainAsset in chainAssets {
                 group.addTask {
                     guard let address = wallet.fetch(for: chainAsset.chain.accountRequest())?.toAddress() else {
                         return (chainAsset, nil)
@@ -144,16 +149,15 @@ extension EthereumRemoteBalanceFetching: AccountInfoFetchingProtocol {
             var result: [ChainAsset: AccountInfo?] = [:]
 
             for try await accountInfoByChainAsset in group.compactMap({ $0 }) {
+                try Task.checkCancellation()
                 let chainAsset = accountInfoByChainAsset.0
                 let accountInfo = accountInfoByChainAsset.1
-                if let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId {
-                    if let self {
-                        try await self.cache(
-                            accountInfo: accountInfo,
-                            chainAsset: chainAsset,
-                            accountId: accountId
-                        )
-                    }
+                if let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId, let self {
+                    try await self.cache(
+                        accountInfo: accountInfo,
+                        chainAsset: chainAsset,
+                        accountId: accountId
+                    )
                 }
 
                 result[chainAsset] = accountInfo
@@ -162,6 +166,7 @@ extension EthereumRemoteBalanceFetching: AccountInfoFetchingProtocol {
             return result
         }
 
+        try Task.checkCancellation()
         return balances
     }
 
@@ -209,5 +214,33 @@ extension EthereumRemoteBalanceFetching: AccountInfoFetchingProtocol {
             return (key, accountInfo)
         }
         return Dictionary(uniqueKeysWithValues: mapped)
+    }
+}
+
+private final class EthereumBalanceContinuation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<AccountInfo?, Error>?
+    private var result: Swift.Result<AccountInfo?, Error>?
+
+    func install(_ continuation: CheckedContinuation<AccountInfo?, Error>) -> Bool {
+        lock.lock()
+        if let result {
+            lock.unlock()
+            continuation.resume(with: result)
+            return false
+        }
+        self.continuation = continuation
+        lock.unlock()
+        return true
+    }
+
+    func complete(_ result: Swift.Result<AccountInfo?, Error>) {
+        lock.lock()
+        guard self.result == nil else { lock.unlock(); return }
+        self.result = result
+        let continuation = continuation
+        self.continuation = nil
+        lock.unlock()
+        continuation?.resume(with: result)
     }
 }

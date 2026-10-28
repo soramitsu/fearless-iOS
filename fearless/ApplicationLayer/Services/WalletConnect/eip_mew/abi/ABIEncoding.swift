@@ -8,137 +8,64 @@ import BigInt
 import CryptoSwift
 import SSFModels
 
-// swiftlint:disable identifier_name
-
 public struct ABIEncoder {}
 
 public extension ABIEncoder {
     static func convertToBigUInt(_ value: AnyObject) -> BigUInt? {
-        switch value {
-        case let v as BigUInt:
-            return v
-        case let v as BigInt:
-            switch v.sign {
-            case .minus:
-                return nil
-            case .plus:
-                return v.magnitude
-            }
-        case let v as String:
-            let base10 = BigUInt(v, radix: 10)
-            if base10 != nil {
-                return base10!
-            }
-            let base16 = BigUInt(v.stringRemoveHexPrefix(), radix: 16)
-            if base16 != nil {
-                return base16!
-            }
-        case let v as UInt:
-            return BigUInt(v)
-        case let v as UInt8:
-            return BigUInt(v)
-        case let v as UInt16:
-            return BigUInt(v)
-        case let v as UInt32:
-            return BigUInt(v)
-        case let v as UInt64:
-            return BigUInt(v)
-        default:
-            return convertSignedIntegerToBigUInt(value)
+        if let number = value as? BigUInt {
+            return number
         }
-        return nil
-    }
-
-    private static func convertSignedIntegerToBigUInt(_ value: AnyObject) -> BigUInt? {
-        switch value {
-        case let v as Int:
-            if v < 0 { return nil }
-            return BigUInt(v)
-        case let v as Int8:
-            if v < 0 { return nil }
-            return BigUInt(v)
-        case let v as Int16:
-            if v < 0 { return nil }
-            return BigUInt(v)
-        case let v as Int32:
-            if v < 0 { return nil }
-            return BigUInt(v)
-        case let v as Int64:
-            if v < 0 { return nil }
-            return BigUInt(v)
-        default:
-            return nil
+        if let number = value as? BigInt {
+            return number.sign == .plus ? number.magnitude : nil
         }
+        if let text = value as? String {
+            return text.hasHexPrefix() ? BigUInt(text.stringRemoveHexPrefix(), radix: 16) : BigUInt(text, radix: 10)
+        }
+        if let number = value as? UInt64 {
+            return BigUInt(number)
+        }
+        guard let number = value as? Int64, number >= 0 else { return nil }
+        return BigUInt(number)
     }
 
     static func convertToBigInt(_ value: AnyObject) -> BigInt? {
-        switch value {
-        case let v as BigUInt:
-            return BigInt(v)
-        case let v as BigInt:
-            return v
-        case let v as String:
-            let base10 = BigInt(v, radix: 10)
-            if base10 != nil {
-                return base10
-            }
-            let base16 = BigInt(v.stringRemoveHexPrefix(), radix: 16)
-            if base16 != nil {
-                return base16
-            }
-        case let v as UInt:
-            return BigInt(v)
-        case let v as UInt8:
-            return BigInt(v)
-        case let v as UInt16:
-            return BigInt(v)
-        case let v as UInt32:
-            return BigInt(v)
-        case let v as UInt64:
-            return BigInt(v)
-        case let v as Int:
-            return BigInt(v)
-        case let v as Int8:
-            return BigInt(v)
-        case let v as Int16:
-            return BigInt(v)
-        case let v as Int32:
-            return BigInt(v)
-        case let v as Int64:
-            return BigInt(v)
-        default:
-            return nil
+        if let number = value as? BigUInt {
+            return BigInt(number)
+        }
+        if let number = value as? BigInt {
+            return number
+        }
+        if let text = value as? String {
+            return text.hasHexPrefix() ? BigInt(text.stringRemoveHexPrefix(), radix: 16) : BigInt(text, radix: 10)
+        }
+        if let number = value as? Int64 {
+            return BigInt(number)
+        }
+        if let number = value as? UInt64 {
+            return BigInt(number)
         }
         return nil
     }
 
     static func convertToData(_ value: AnyObject, type: ABI.Element.ParameterType) -> Data? {
         switch value {
-        case let d as Data:
-            return d
-        case let d as String:
+        case let input as Data:
+            return input
+        case let input as String:
             if type.isNumber {
-                guard let value = IntegerLiteralType(d) else { return nil }
+                guard let value = IntegerLiteralType(input) else { return nil }
                 return convertToData(value as AnyObject, type: type)
             }
-            if d.hasHexPrefix() {
-                return try? Data(hexStringSSF: d)
+            if input.hasHexPrefix() {
+                return try? Data(hexStringSSF: input)
             }
-            let str = d.data(using: .utf8)
-            if str != nil {
-                return str
-            }
-        case let d as [UInt8]:
-            return Data(d)
-        case let d as Address:
-            return d.data
-        case let d as [IntegerLiteralType]:
-            var bytesArray = [UInt8]()
-            for el in d {
-                guard el >= 0, el <= 255 else { return nil }
-                bytesArray.append(UInt8(el))
-            }
-            return Data(bytesArray)
+            return input.data(using: .utf8)
+        case let input as [UInt8]:
+            return Data(input)
+        case let input as Address:
+            return input.data
+        case let input as [IntegerLiteralType]:
+            return dataFromIntegerBytes(input)
         case is IntegerLiteralType:
             return convertToBigInt(value)?.toTwosComplement()
         default:
@@ -147,10 +74,16 @@ public extension ABIEncoder {
         return nil
     }
 
+    private static func dataFromIntegerBytes(_ values: [IntegerLiteralType]) -> Data? {
+        let bytes = values.compactMap(UInt8.init(exactly:))
+        guard bytes.count == values.count else { return nil }
+        return Data(bytes)
+    }
+
     static func encode(types: [ABI.Element.InOut], values: [AnyObject]) -> Data? {
         guard types.count == values.count else { return nil }
-        let params = types.compactMap { (el) -> ABI.Element.ParameterType in
-            el.type
+        let params = types.compactMap { element -> ABI.Element.ParameterType in
+            element.type
         }
         return encode(types: params, values: values)
     }
@@ -159,10 +92,10 @@ public extension ABIEncoder {
         guard types.count == values.count else { return nil }
         var tails = [Data]()
         var heads = [Data]()
-        for i in 0 ..< types.count {
-            let enc = encodeSingleType(type: types[i], value: values[i])
-            guard let encoding = enc else { return nil }
-            if types[i].isStatic {
+        for index in 0 ..< types.count {
+            let encoded = encodeSingleType(type: types[index], value: values[index])
+            guard let encoding = encoded else { return nil }
+            if types[index].isStatic {
                 heads.append(encoding)
                 tails.append(Data())
             } else {
@@ -177,10 +110,10 @@ public extension ABIEncoder {
         var tailsPointer = BigUInt(headsConcatenated.count)
         headsConcatenated = Data()
         var tailsConcatenated = Data()
-        for i in 0 ..< types.count {
-            let head = heads[i]
-            let tail = tails[i]
-            if !types[i].isStatic {
+        for index in 0 ..< types.count {
+            let head = heads[index]
+            let tail = tails[index]
+            if !types[index].isStatic {
                 guard let newHead = tailsPointer.abiEncode(bits: 256) else { return nil }
                 headsConcatenated.append(newHead)
                 tailsConcatenated.append(tail)
@@ -193,34 +126,33 @@ public extension ABIEncoder {
         return headsConcatenated + tailsConcatenated
     }
 
+    private static func encodeAddress(_ value: AnyObject) -> Data? {
+        let data: Data?
+        switch value {
+        case let string as String: data = Address(address: string)?.data
+        case let address as Address: data = address.data
+        case let bytes as Data: data = bytes
+        default: data = nil
+        }
+        guard let data, data.count == 20 else { return nil }
+        return data.setLengthLeft(32)
+    }
+
     // swiftlint:disable:next function_body_length cyclomatic_complexity
     static func encodeSingleType(type: ABI.Element.ParameterType, value: AnyObject) -> Data? {
         switch type {
-        case .uint:
-            if let biguint = convertToBigUInt(value) {
-                return biguint.abiEncode(bits: 256)
-            }
-            if let bigint = convertToBigInt(value) {
-                return bigint.abiEncode(bits: 256)
-            }
-        case .int:
-            if let biguint = convertToBigUInt(value) {
-                return biguint.abiEncode(bits: 256)
-            }
-            if let bigint = convertToBigInt(value) {
-                return bigint.abiEncode(bits: 256)
-            }
+        case let .uint(bits):
+            guard bits > 0, bits <= 256, bits.isMultiple(of: 8),
+                  let number = convertToBigUInt(value), number.bitWidth <= Int(bits) else { return nil }
+            return number.abiEncode(bits: 256)
+        case let .int(bits):
+            guard bits > 0, bits <= 256, bits.isMultiple(of: 8),
+                  let number = convertToBigInt(value) else { return nil }
+            let bound = BigInt(1) << Int(bits - 1)
+            guard number >= -bound, number < bound else { return nil }
+            return number.abiEncode(bits: 256)
         case .address:
-            if let string = value as? String {
-                guard let address = Address(address: string) else { return nil }
-                let data = address.data
-                return data.setLengthLeft(32)
-            } else if let address = value as? Address {
-                let data = address.data
-                return data.setLengthLeft(32)
-            } else if let data = value as? Data {
-                return data.setLengthLeft(32)
-            }
+            return encodeAddress(value)
         case .bool:
             if let bool = value as? Bool {
                 if bool {
@@ -231,7 +163,7 @@ public extension ABIEncoder {
             }
         case let .bytes(length):
             guard let data = convertToData(value, type: type) else { break }
-            if data.count > length { break }
+            guard length > 0, length <= 32, data.count == length else { return nil }
             return data.setLengthRight(32)
         case .string:
             if let string = value as? String {
@@ -246,8 +178,7 @@ public extension ABIEncoder {
                 let paddedData = data.setLengthRight(minLength)
                 let length = BigUInt(data.count)
                 guard let head = length.abiEncode(bits: 256) else { break }
-                let total = head + paddedData
-                return total
+                return head + paddedData
             }
         case .dynamicBytes:
             guard let data = convertToData(value, type: type) else { break }
@@ -255,45 +186,43 @@ public extension ABIEncoder {
             let paddedData = data.setLengthRight(minLength)
             let length = BigUInt(data.count)
             guard let head = length.abiEncode(bits: 256) else { break }
-            let total = head + paddedData
-            return total
+            return head + paddedData
         case let .array(type: subType, length: length):
             switch type.arraySize {
             case .dynamicSize:
-                guard length == 0 else { break }
-                guard let val = value as? [AnyObject] else { break }
-                guard let lengthEncoding = BigUInt(val.count).abiEncode(bits: 256) else { break }
+                guard length == 0, let val = value as? [AnyObject],
+                      let lengthEncoding = BigUInt(val.count).abiEncode(bits: 256) else { break }
                 if subType.isStatic {
                     // work in a previous context
                     var toReturn = Data()
-                    for i in 0 ..< val.count {
-                        let enc = encodeSingleType(type: subType, value: val[i])
-                        guard let encoding = enc else { break }
+                    for index in 0 ..< val.count {
+                        let encoded = encodeSingleType(type: subType, value: val[index])
+                        guard let encoding = encoded else { return nil }
                         toReturn.append(encoding)
                     }
-                    let total = lengthEncoding + toReturn
-                    //                    print("Dynamic array of static types encoding :\n" + String(total.toHexString()))
-                    return total
+                    return lengthEncoding + toReturn
+                    //                    print("Dynamic array of static types encoding :\n" +
+                    //                    String(total.toHexString()))
                 } else {
                     // create new context
                     var tails = [Data]()
                     var heads = [Data]()
-                    for i in 0 ..< val.count {
-                        let enc = encodeSingleType(type: subType, value: val[i])
-                        guard let encoding = enc else { return nil }
+                    for index in 0 ..< val.count {
+                        let encoded = encodeSingleType(type: subType, value: val[index])
+                        guard let encoding = encoded else { return nil }
                         heads.append(Data(repeating: 0x0, count: 32))
                         tails.append(encoding)
                     }
                     var headsConcatenated = Data()
-                    for h in heads {
-                        headsConcatenated.append(h)
+                    for headData in heads {
+                        headsConcatenated.append(headData)
                     }
                     var tailsPointer = BigUInt(headsConcatenated.count)
                     headsConcatenated = Data()
                     var tailsConcatenated = Data()
-                    for i in 0 ..< val.count {
-                        let head = heads[i]
-                        let tail = tails[i]
+                    for index in 0 ..< val.count {
+                        let head = heads[index]
+                        let tail = tails[index]
                         if tail != Data() {
                             guard let newHead = tailsPointer.abiEncode(bits: 256) else { return nil }
                             headsConcatenated.append(newHead)
@@ -304,52 +233,50 @@ public extension ABIEncoder {
                             tailsConcatenated.append(tail)
                         }
                     }
-                    let total = lengthEncoding + headsConcatenated + tailsConcatenated
-                    //                    print("Dynamic array of dynamic types encoding :\n" + String(total.toHexString()))
-                    return total
+                    return lengthEncoding + headsConcatenated + tailsConcatenated
+                    //                    print("Dynamic array of dynamic types encoding :\n" +
+                    //                    String(total.toHexString()))
                 }
             case let .staticSize(staticLength):
-                guard staticLength != 0 else { break }
-                guard let val = value as? [AnyObject] else { break }
-                guard staticLength == val.count else { break }
+                guard staticLength != 0, let val = value as? [AnyObject], staticLength == val.count else { break }
                 if subType.isStatic {
                     // work in a previous context
                     var toReturn = Data()
-                    for i in 0 ..< val.count {
-                        let enc = encodeSingleType(type: subType, value: val[i])
-                        guard let encoding = enc else { break }
+                    for index in 0 ..< val.count {
+                        let encoded = encodeSingleType(type: subType, value: val[index])
+                        guard let encoding = encoded else { return nil }
                         toReturn.append(encoding)
                     }
-                    //                    print("Static array of static types encoding :\n" + String(toReturn.toHexString()))
-                    let total = toReturn
-                    return total
+                    //                    print("Static array of static types encoding :\n" +
+                    //                    String(toReturn.toHexString()))
+                    return toReturn
                 } else {
                     // create new context
                     var tails = [Data]()
                     var heads = [Data]()
-                    for i in 0 ..< val.count {
-                        let enc = encodeSingleType(type: subType, value: val[i])
-                        guard let encoding = enc else { return nil }
+                    for index in 0 ..< val.count {
+                        let encoded = encodeSingleType(type: subType, value: val[index])
+                        guard let encoding = encoded else { return nil }
                         heads.append(Data(repeating: 0x0, count: 32))
                         tails.append(encoding)
                     }
                     var headsConcatenated = Data()
-                    for h in heads {
-                        headsConcatenated.append(h)
+                    for headData in heads {
+                        headsConcatenated.append(headData)
                     }
                     var tailsPointer = BigUInt(headsConcatenated.count)
                     headsConcatenated = Data()
                     var tailsConcatenated = Data()
-                    for i in 0 ..< val.count {
-                        let tail = tails[i]
+                    for index in 0 ..< val.count {
+                        let tail = tails[index]
                         guard let newHead = tailsPointer.abiEncode(bits: 256) else { return nil }
                         headsConcatenated.append(newHead)
                         tailsConcatenated.append(tail)
                         tailsPointer += BigUInt(tail.count)
                     }
-                    let total = headsConcatenated + tailsConcatenated
-                    //                    print("Static array of dynamic types encoding :\n" + String(total.toHexString()))
-                    return total
+                    return headsConcatenated + tailsConcatenated
+                    //                    print("Static array of dynamic types encoding :\n" +
+                    //                    String(total.toHexString()))
                 }
             case .notArray:
                 break
@@ -357,11 +284,11 @@ public extension ABIEncoder {
         case let .tuple(types: subTypes):
             var tails = [Data]()
             var heads = [Data]()
-            guard let val = value as? [AnyObject] else { break }
-            for i in 0 ..< subTypes.count {
-                let enc = encodeSingleType(type: subTypes[i], value: val[i])
-                guard let encoding = enc else { return nil }
-                if subTypes[i].isStatic {
+            guard let val = value as? [AnyObject], val.count == subTypes.count else { return nil }
+            for index in 0 ..< subTypes.count {
+                let encoded = encodeSingleType(type: subTypes[index], value: val[index])
+                guard let encoding = encoded else { return nil }
+                if subTypes[index].isStatic {
                     heads.append(encoding)
                     tails.append(Data())
                 } else {
@@ -370,16 +297,16 @@ public extension ABIEncoder {
                 }
             }
             var headsConcatenated = Data()
-            for h in heads {
-                headsConcatenated.append(h)
+            for headData in heads {
+                headsConcatenated.append(headData)
             }
             var tailsPointer = BigUInt(headsConcatenated.count)
             headsConcatenated = Data()
             var tailsConcatenated = Data()
-            for i in 0 ..< subTypes.count {
-                let head = heads[i]
-                let tail = tails[i]
-                if !subTypes[i].isStatic {
+            for index in 0 ..< subTypes.count {
+                let head = heads[index]
+                let tail = tails[index]
+                if !subTypes[index].isStatic {
                     guard let newHead = tailsPointer.abiEncode(bits: 256) else { return nil }
                     headsConcatenated.append(newHead)
                     tailsConcatenated.append(tail)
@@ -389,8 +316,7 @@ public extension ABIEncoder {
                     tailsConcatenated.append(tail)
                 }
             }
-            let total = headsConcatenated + tailsConcatenated
-            return total
+            return headsConcatenated + tailsConcatenated
         case .function:
             if let data = value as? Data {
                 return data.setLengthLeft(32)

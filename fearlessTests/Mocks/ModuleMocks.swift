@@ -7205,13 +7205,13 @@ class MockCrowdloanContributionConfirmInteractorInputProtocol: CrowdloanContribu
         )
     }
 
-    func submit(contribution p0: BigUInt) {
+    func submit(contribution p0: BigUInt, requestId p1: UUID) {
         return cuckoo_manager.call(
-            "submit(contribution p0: BigUInt)",
-            parameters: (p0),
-            escapingParameters: (p0),
+            "submit(contribution p0: BigUInt, requestId p1: UUID)",
+            parameters: (p0, p1),
+            escapingParameters: (p0, p1),
             superclassCall: Cuckoo.MockManager.crashOnProtocolSuperclassCall(),
-            defaultCall: __defaultImplStub!.submit(contribution: p0)
+            defaultCall: __defaultImplStub!.submit(contribution: p0, requestId: p1)
         )
     }
 
@@ -7250,10 +7250,10 @@ class MockCrowdloanContributionConfirmInteractorInputProtocol: CrowdloanContribu
             ))
         }
         
-        func submit<M1: Cuckoo.Matchable>(contribution p0: M1) -> Cuckoo.ProtocolStubNoReturnFunction<(BigUInt)> where M1.MatchedType == BigUInt {
-            let matchers: [Cuckoo.ParameterMatcher<(BigUInt)>] = [wrap(matchable: p0) { $0 }]
+        func submit<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(contribution p0: M1, requestId p1: M2) -> Cuckoo.ProtocolStubNoReturnFunction<(BigUInt, UUID)> where M1.MatchedType == BigUInt, M2.MatchedType == UUID {
+            let matchers: [Cuckoo.ParameterMatcher<(BigUInt, UUID)>] = [wrap(matchable: p0) { $0.0 }, wrap(matchable: p1) { $0.1 }]
             return .init(stub: cuckoo_manager.createStub(for: MockCrowdloanContributionConfirmInteractorInputProtocol.self,
-                method: "submit(contribution p0: BigUInt)",
+                method: "submit(contribution p0: BigUInt, requestId p1: UUID)",
                 parameterMatchers: matchers
             ))
         }
@@ -7300,10 +7300,10 @@ class MockCrowdloanContributionConfirmInteractorInputProtocol: CrowdloanContribu
         
         
         @discardableResult
-        func submit<M1: Cuckoo.Matchable>(contribution p0: M1) -> Cuckoo.__DoNotUse<(BigUInt), Void> where M1.MatchedType == BigUInt {
-            let matchers: [Cuckoo.ParameterMatcher<(BigUInt)>] = [wrap(matchable: p0) { $0 }]
+        func submit<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(contribution p0: M1, requestId p1: M2) -> Cuckoo.__DoNotUse<(BigUInt, UUID), Void> where M1.MatchedType == BigUInt, M2.MatchedType == UUID {
+            let matchers: [Cuckoo.ParameterMatcher<(BigUInt, UUID)>] = [wrap(matchable: p0) { $0.0 }, wrap(matchable: p1) { $0.1 }]
             return cuckoo_manager.verify(
-                "submit(contribution p0: BigUInt)",
+                "submit(contribution p0: BigUInt, requestId p1: UUID)",
                 callMatcher: callMatcher,
                 parameterMatchers: matchers,
                 sourceLocation: sourceLocation
@@ -7344,7 +7344,7 @@ class CrowdloanContributionConfirmInteractorInputProtocolStub:CrowdloanContribut
         return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
     
-    func submit(contribution p0: BigUInt) {
+    func submit(contribution p0: BigUInt, requestId p1: UUID) {
         return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
     
@@ -7375,13 +7375,13 @@ class MockCrowdloanContributionConfirmInteractorOutputProtocol: CrowdloanContrib
     }
 
 
-    func didSubmitContribution(result p0: Result<String, Error>) {
+    func didSubmitContribution(result p0: Result<String, Error>, requestId p1: UUID) {
         return cuckoo_manager.call(
-            "didSubmitContribution(result p0: Result<String, Error>)",
-            parameters: (p0),
-            escapingParameters: (p0),
+            "didSubmitContribution(result p0: Result<String, Error>, requestId p1: UUID)",
+            parameters: (p0, p1),
+            escapingParameters: (p0, p1),
             superclassCall: Cuckoo.MockManager.crashOnProtocolSuperclassCall(),
-            defaultCall: __defaultImplStub!.didSubmitContribution(result: p0)
+            defaultCall: __defaultImplStub!.didSubmitContribution(result: p0, requestId: p1)
         )
     }
 
@@ -7502,10 +7502,10 @@ class MockCrowdloanContributionConfirmInteractorOutputProtocol: CrowdloanContrib
             self.cuckoo_manager = manager
         }
         
-        func didSubmitContribution<M1: Cuckoo.Matchable>(result p0: M1) -> Cuckoo.ProtocolStubNoReturnFunction<(Result<String, Error>)> where M1.MatchedType == Result<String, Error> {
-            let matchers: [Cuckoo.ParameterMatcher<(Result<String, Error>)>] = [wrap(matchable: p0) { $0 }]
+        func didSubmitContribution<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(result p0: M1, requestId p1: M2) -> Cuckoo.ProtocolStubNoReturnFunction<(Result<String, Error>, UUID)> where M1.MatchedType == Result<String, Error>, M2.MatchedType == UUID {
+            let matchers: [Cuckoo.ParameterMatcher<(Result<String, Error>, UUID)>] = [wrap(matchable: p0) { $0.0 }, wrap(matchable: p1) { $0.1 }]
             return .init(stub: cuckoo_manager.createStub(for: MockCrowdloanContributionConfirmInteractorOutputProtocol.self,
-                method: "didSubmitContribution(result p0: Result<String, Error>)",
+                method: "didSubmitContribution(result p0: Result<String, Error>, requestId p1: UUID)",
                 parameterMatchers: matchers
             ))
         }
@@ -7612,10 +7612,10 @@ class MockCrowdloanContributionConfirmInteractorOutputProtocol: CrowdloanContrib
         
         
         @discardableResult
-        func didSubmitContribution<M1: Cuckoo.Matchable>(result p0: M1) -> Cuckoo.__DoNotUse<(Result<String, Error>), Void> where M1.MatchedType == Result<String, Error> {
-            let matchers: [Cuckoo.ParameterMatcher<(Result<String, Error>)>] = [wrap(matchable: p0) { $0 }]
+        func didSubmitContribution<M1: Cuckoo.Matchable, M2: Cuckoo.Matchable>(result p0: M1, requestId p1: M2) -> Cuckoo.__DoNotUse<(Result<String, Error>, UUID), Void> where M1.MatchedType == Result<String, Error>, M2.MatchedType == UUID {
+            let matchers: [Cuckoo.ParameterMatcher<(Result<String, Error>, UUID)>] = [wrap(matchable: p0) { $0.0 }, wrap(matchable: p1) { $0.1 }]
             return cuckoo_manager.verify(
-                "didSubmitContribution(result p0: Result<String, Error>)",
+                "didSubmitContribution(result p0: Result<String, Error>, requestId p1: UUID)",
                 callMatcher: callMatcher,
                 parameterMatchers: matchers,
                 sourceLocation: sourceLocation
@@ -7760,7 +7760,7 @@ class CrowdloanContributionConfirmInteractorOutputProtocolStub:CrowdloanContribu
 
 
     
-    func didSubmitContribution(result p0: Result<String, Error>) {
+    func didSubmitContribution(result p0: Result<String, Error>, requestId p1: UUID) {
         return DefaultValueRegistry.defaultValue(for: (Void).self)
     }
     

@@ -22,18 +22,15 @@ public enum ABITypeParser {
         case .address?:
             return .address
         case .uint?:
-            return .uint(bits: length == 0 ? 256 : length)
+            return integerType(signed: false, length: length)
         case .int?:
-            return .int(bits: length == 0 ? 256 : length)
+            return integerType(signed: true, length: length)
         case .bool?:
             return .bool
         case .function?:
             return .function
         case .bytes?:
-            if length == 0 {
-                return .dynamicBytes
-            }
-            return .bytes(length: length)
+            return bytesType(length: length)
         case .string?:
             return .string
         case .tuple?:
@@ -41,6 +38,17 @@ public enum ABITypeParser {
         default:
             return nil
         }
+    }
+
+    private static func integerType(signed: Bool, length: UInt64) -> ABI.Element.ParameterType? {
+        let bits = length == 0 ? 256 : length
+        guard bits <= 256, bits.isMultiple(of: 8) else { return nil }
+        return signed ? .int(bits: bits) : .uint(bits: bits)
+    }
+
+    private static func bytesType(length: UInt64) -> ABI.Element.ParameterType? {
+        guard length <= 32 else { return nil }
+        return length == 0 ? .dynamicBytes : .bytes(length: length)
     }
 
     public static func parseTypeString(_ string: String) throws -> ABI.Element.ParameterType {
@@ -56,22 +64,33 @@ public enum ABITypeParser {
 
     static func recursiveParseType(_ string: String) -> (type: ABI.Element.ParameterType?, tail: String?) {
         let string = typealiases[string] ?? string
-        guard let matcher = try? NSRegularExpression(pattern: ABI.TypeParsingExpressions.typeEatingRegex, options: NSRegularExpression.Options.dotMatchesLineSeparators) else {
+        guard let matcher = try? NSRegularExpression(
+            pattern: ABI.TypeParsingExpressions.typeEatingRegex,
+            options: NSRegularExpression.Options.dotMatchesLineSeparators
+        ) else {
             return (nil, nil)
         }
-        let match = matcher.matches(in: string, options: NSRegularExpression.MatchingOptions.anchored, range: string.fullNSRange)
+        let match = matcher.matches(
+            in: string,
+            options: NSRegularExpression.MatchingOptions.anchored,
+            range: string.fullNSRange
+        )
         guard match.count == 1 else { return (nil, nil) }
-        var tail: String = ""
+        var tail = ""
         var type: ABI.Element.ParameterType?
-        guard match[0].numberOfRanges >= 1 else { return (nil, nil) }
-        guard let baseTypeRange = Range(match[0].range(at: 1), in: string) else { return (nil, nil) }
+        guard match[0].numberOfRanges >= 1, let baseTypeRange = Range(match[0].range(at: 1), in: string) else { return (
+            nil,
+            nil
+        ) }
         let baseTypeString = String(string[baseTypeRange])
         if match[0].numberOfRanges >= 2, let exactTypeRange = Range(match[0].range(at: 2), in: string) {
             let typeString = String(string[exactTypeRange])
             if match[0].numberOfRanges >= 3, let lengthRange = Range(match[0].range(at: 3), in: string) {
                 let lengthString = String(string[lengthRange])
-                guard let typeLength = UInt64(lengthString) else { return (nil, nil) }
-                guard let baseType = baseTypeMatch(from: typeString, length: typeLength) else { return (nil, nil) }
+                guard let typeLength = UInt64(lengthString), let baseType = baseTypeMatch(
+                    from: typeString,
+                    length: typeLength
+                ) else { return (nil, nil) }
                 type = baseType
             } else {
                 guard let baseType = baseTypeMatch(from: typeString, length: 0) else { return (nil, nil) }
@@ -88,16 +107,29 @@ public enum ABITypeParser {
         return recursiveParseArray(baseType: type!, string: tail)
     }
 
-    static func recursiveParseArray(baseType: ABI.Element.ParameterType, string: String) -> (type: ABI.Element.ParameterType?, tail: String?) {
-        guard let matcher = try? NSRegularExpression(pattern: ABI.TypeParsingExpressions.arrayEatingRegex, options: NSRegularExpression.Options.dotMatchesLineSeparators) else {
+    static func recursiveParseArray(
+        baseType: ABI.Element.ParameterType,
+        string: String
+    ) -> (type: ABI.Element.ParameterType?, tail: String?) {
+        guard let matcher = try? NSRegularExpression(
+            pattern: ABI.TypeParsingExpressions.arrayEatingRegex,
+            options: NSRegularExpression.Options.dotMatchesLineSeparators
+        ) else {
             return (nil, nil)
         }
-        let match = matcher.matches(in: string, options: NSRegularExpression.MatchingOptions.anchored, range: string.fullNSRange)
+        let match = matcher.matches(
+            in: string,
+            options: NSRegularExpression.MatchingOptions.anchored,
+            range: string.fullNSRange
+        )
         guard match.count == 1 else { return (nil, nil) }
-        var tail: String = ""
+        var tail = ""
         var type: ABI.Element.ParameterType?
-        guard match[0].numberOfRanges >= 1 else { return (nil, nil) }
-        guard let baseArrayRange = Range(match[0].range(at: 1), in: string) else { return (nil, nil) }
+        guard match[0].numberOfRanges >= 1,
+              let baseArrayRange = Range(match[0].range(at: 1), in: string) else { return (
+            nil,
+            nil
+        ) }
         let baseArrayString = String(string[baseArrayRange])
         if match[0].numberOfRanges >= 2, let exactArrayRange = Range(match[0].range(at: 2), in: string) {
             let lengthString = String(string[exactArrayRange])

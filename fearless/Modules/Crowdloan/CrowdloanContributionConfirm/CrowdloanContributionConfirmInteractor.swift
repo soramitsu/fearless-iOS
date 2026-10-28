@@ -9,6 +9,7 @@ final class CrowdloanContributionConfirmInteractor: CrowdloanContributionInterac
         presenter as? CrowdloanContributionConfirmInteractorOutputProtocol
     }
 
+    private let submissionState = CrowdloanSubmissionState()
     let signingWrapper: SigningWrapperProtocol
     let bonusService: CrowdloanBonusServiceProtocol?
 
@@ -67,7 +68,8 @@ final class CrowdloanContributionConfirmInteractor: CrowdloanContributionInterac
         }
     }
 
-    private func submitExtrinsic(for contribution: BigUInt) {
+    private func submitExtrinsic(for contribution: BigUInt, requestId: UUID) {
+        guard submissionState.beginExtrinsic(requestId) else { return }
         let call = callFactory.contribute(to: paraId, amount: contribution, multiSignature: nil)
 
         let builderClosure: ExtrinsicBuilderClosure = { builder in
@@ -83,27 +85,30 @@ final class CrowdloanContributionConfirmInteractor: CrowdloanContributionInterac
             signer: signingWrapper,
             runningIn: .main,
             completion: { [weak self] result in
-                self?.confirmPresenter?.didSubmitContribution(result: result)
+                guard let self, self.submissionState.completeExtrinsic(requestId) else { return }
+                self.confirmPresenter?.didSubmitContribution(result: result, requestId: requestId)
             }
         )
     }
 }
 
 extension CrowdloanContributionConfirmInteractor: CrowdloanContributionConfirmInteractorInputProtocol {
-    func submit(contribution: BigUInt) {
+    func submit(contribution: BigUInt, requestId: UUID) {
+        guard submissionState.begin(requestId) else { return }
         if let bonusService = bonusService {
             bonusService.applyOffchainBonusForContribution(amount: contribution) { [weak self] result in
                 DispatchQueue.main.async {
                     switch result {
                     case .success:
-                        self?.submitExtrinsic(for: contribution)
+                        self?.submitExtrinsic(for: contribution, requestId: requestId)
                     case let .failure(error):
-                        self?.confirmPresenter?.didSubmitContribution(result: .failure(error))
+                        guard let self, self.submissionState.failPreparation(requestId) else { return }
+                        self.confirmPresenter?.didSubmitContribution(result: .failure(error), requestId: requestId)
                     }
                 }
             }
         } else {
-            submitExtrinsic(for: contribution)
+            submitExtrinsic(for: contribution, requestId: requestId)
         }
     }
 

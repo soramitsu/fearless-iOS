@@ -44,64 +44,59 @@ extension ExportSeedInteractor: ExportSeedInteractorInputProtocol {
             []
         }
 
-        saveOperation.completionBlock = { [weak self] in
-            let event = MetaAccountModelChangedEvent(account: backupedWallet)
-            self?.eventCenter.notify(with: event)
+        saveOperation.completionBlock = { [weak self, weak saveOperation] in
+            let result = saveOperation?.result
+            DispatchQueue.main.async {
+                do {
+                    guard let result else { throw BaseOperationError.parentOperationCancelled }
+                    try result.get()
+                    self?.eventCenter.notify(with: MetaAccountModelChangedEvent(account: backupedWallet))
+                } catch {
+                    self?.presenter.didReceive(error: error)
+                }
+            }
         }
 
         operationManager.enqueue(operations: [saveOperation], in: .transient)
     }
 
     func fetchExportDataForWallet(_ wallet: MetaAccountModel, accounts: [ChainAccountInfo]) {
-        var seeds: [ExportSeedData] = []
-
-        for chainAccount in accounts {
-            let chain = chainAccount.chain
-            let account = chainAccount.account
-            let accountId = account.isChainAccount ? account.accountId : nil
-
-            do {
-                let seedTag = chain.isEthereumBased
-                    ? KeystoreTagV2.ethereumSecretKeyTagForMetaId(wallet.metaId, accountId: accountId)
-                    : KeystoreTagV2.substrateSeedTagForMetaId(wallet.metaId, accountId: accountId)
-
-                var optionalSeed: Data? = try keystore.fetchKey(for: seedTag)
-
-                let keyTag = chain.isEthereumBased
-                    ? KeystoreTagV2.ethereumSecretKeyTagForMetaId(wallet.metaId, accountId: accountId)
-                    : KeystoreTagV2.substrateSecretKeyTagForMetaId(wallet.metaId, accountId: accountId)
-
-                if optionalSeed == nil, account.cryptoType.supportsSeedFromSecretKey {
-                    optionalSeed = try keystore.fetchKey(for: keyTag)
-                }
-
-                guard let seed = optionalSeed else {
-                    throw ExportSeedInteractorError.missingSeed
-                }
-
-                //  We shouldn't show derivation path for ethereum seed. So just provide nil to hide it
-                let derivationPathTag = chain.isEthereumBased
-                    ? nil : KeystoreTagV2.substrateDerivationTagForMetaId(wallet.metaId, accountId: accountId)
-
-                var derivationPath: String?
-                if let tag = derivationPathTag {
-                    derivationPath = try keystore.fetchDeriviationForAddress(tag)
-                }
-
-                let seedData = ExportSeedData(
-                    seed: seed,
-                    derivationPath: derivationPath,
-                    chain: chain,
-                    cryptoType: account.cryptoType
+        do {
+            guard !accounts.isEmpty, accounts.allSatisfy({ $0.matchesWallet(wallet) }) else {
+                throw ExportSeedInteractorError.missingAccount
+            }
+            let seeds = try accounts.map { chainAccount in
+                try readSeed(
+                    metaId: wallet.metaId,
+                    accountId: chainAccount.account.isChainAccount ? chainAccount.account.accountId : nil,
+                    cryptoType: chainAccount.account.cryptoType,
+                    chain: chainAccount.chain
                 )
-
-                seeds.append(seedData)
-            } catch {}
+            }
+            DispatchQueue.main.async { [weak self] in self?.presenter.didReceive(exportData: seeds) }
+        } catch {
+            DispatchQueue.main.async { [weak self] in self?.presenter.didReceive(error: error) }
         }
+    }
 
-        DispatchQueue.main.async { [weak self] in
-            self?.presenter.didReceive(exportData: seeds)
+    private func readSeed(
+        metaId: String, accountId: AccountId?, cryptoType: CryptoType, chain: ChainModel
+    ) throws -> ExportSeedData {
+        let seedTag = chain.isEthereumBased
+            ? KeystoreTagV2.ethereumSecretKeyTagForMetaId(metaId, accountId: accountId)
+            : KeystoreTagV2.substrateSeedTagForMetaId(metaId, accountId: accountId)
+        var seed = try keystore.loadIfKeyExists(seedTag)
+        if seed == nil, cryptoType.supportsSeedFromSecretKey {
+            let keyTag = chain.isEthereumBased
+                ? KeystoreTagV2.ethereumSecretKeyTagForMetaId(metaId, accountId: accountId)
+                : KeystoreTagV2.substrateSecretKeyTagForMetaId(metaId, accountId: accountId)
+            seed = try keystore.fetchKey(for: keyTag)
         }
+        guard let seed else { throw ExportSeedInteractorError.missingSeed }
+        let derivationPath = try chain.isEthereumBased ? nil : keystore.fetchDeriviationForAddress(
+            KeystoreTagV2.substrateDerivationTagForMetaId(metaId, accountId: accountId)
+        )
+        return ExportSeedData(seed: seed, derivationPath: derivationPath, chain: chain, cryptoType: cryptoType)
     }
 
     func fetchExportDataForAddress(_ address: String, chain: ChainModel, wallet: MetaAccountModel) {
@@ -112,19 +107,18 @@ extension ExportSeedInteractor: ExportSeedInteractorInputProtocol {
         ) { [weak self] result in
             switch result {
             case let .success(chainRespone):
-                guard let response = chainRespone,
-                      let accountId = wallet.fetch(for: chain.accountRequest())?.accountId else {
+                guard let response = chainRespone else {
                     self?.presenter.didReceive(error: ExportSeedInteractorError.missingAccount)
                     return
                 }
                 self?.fetchExportData(
                     metaId: wallet.metaId,
-                    accountId: response.isChainAccount ? accountId : nil,
+                    accountId: response.isChainAccount ? response.accountId : nil,
                     cryptoType: response.cryptoType,
                     chain: chain
                 )
             case .failure:
-                self?.presenter.didReceive(error: ExportMnemonicInteractorError.missingAccount)
+                self?.presenter.didReceive(error: ExportSeedInteractorError.missingAccount)
             }
         }
     }
@@ -136,31 +130,8 @@ extension ExportSeedInteractor: ExportSeedInteractorInputProtocol {
         chain: ChainModel
     ) {
         let exportOperation: BaseOperation<ExportSeedData> = ClosureOperation { [weak self] in
-            let keyTag = chain.isEthereumBased
-                ? KeystoreTagV2.ethereumSecretKeyTagForMetaId(metaId, accountId: accountId)
-                : KeystoreTagV2.substrateSeedTagForMetaId(metaId, accountId: accountId)
-
-            let optionalSeed = try self?.keystore.fetchKey(for: keyTag)
-
-            guard let seed = optionalSeed else {
-                throw ExportSeedInteractorError.missingSeed
-            }
-
-            //  We shouldn't show derivation path for ethereum seed. So just provide nil to hide it
-            let derivationPathTag = chain.isEthereumBased
-                ? nil : KeystoreTagV2.substrateDerivationTagForMetaId(metaId, accountId: accountId)
-
-            var derivationPath: String?
-            if let tag = derivationPathTag {
-                derivationPath = try self?.keystore.fetchDeriviationForAddress(tag)
-            }
-
-            return ExportSeedData(
-                seed: seed,
-                derivationPath: derivationPath,
-                chain: chain,
-                cryptoType: cryptoType
-            )
+            guard let self else { throw ExportSeedInteractorError.missingSeed }
+            return try self.readSeed(metaId: metaId, accountId: accountId, cryptoType: cryptoType, chain: chain)
         }
 
         exportOperation.completionBlock = { [weak self] in

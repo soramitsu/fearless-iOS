@@ -13,7 +13,7 @@ final class NftCollectionTests: XCTestCase {
         let request = try remote.requestFactory.createRequest()
         XCTAssertEqual(request.httpMethod, "GET")
         XCTAssertEqual(request.url?.host, "eth-mainnet.g.alchemy.com")
-        XCTAssertTrue(try XCTUnwrap(request.url).path.hasSuffix("/getNFTs"))
+        XCTAssertTrue(try XCTUnwrap(request.url).path.hasSuffix("/getNFTsForOwner"))
         XCTAssertEqual(try query(request, "owner"), ["owner+&?"])
         XCTAssertEqual(try query(request, "excludeFilters[]"), ["SPAM", "AIRDROPS"])
         let tokens = try XCTUnwrap(resolve(wrapper, remote, json: ["ownedNfts": [token]]))
@@ -77,7 +77,7 @@ final class NftCollectionTests: XCTestCase {
         let wrapper = factory.fetchCollectionNfts(chain: chain(), address: "0xcontract", nextId: cursor)
         let remote: NetworkOperation<AlchemyNftsResponse> = try network(wrapper)
         let request = try remote.requestFactory.createRequest()
-        XCTAssertTrue(try XCTUnwrap(request.url).path.hasSuffix("/getNFTsForCollection"))
+        XCTAssertTrue(try XCTUnwrap(request.url).path.hasSuffix("/getNFTsForContract"))
         XCTAssertEqual(try query(request, "contractAddress"), ["0xcontract"])
         XCTAssertEqual(try query(request, "startToken"), [cursor])
         XCTAssertEqual(try query(request, "limit"), ["100"])
@@ -104,7 +104,7 @@ final class NftCollectionTests: XCTestCase {
         let remote: NetworkOperation<AlchemyOwnersResponse?> = try network(wrapper)
         let request = try remote.requestFactory.createRequest()
         XCTAssertEqual(request.url?.host, "eth-sepolia.g.alchemy.com")
-        XCTAssertTrue(try XCTUnwrap(request.url).path.hasSuffix("/getOwnersForToken"))
+        XCTAssertTrue(try XCTUnwrap(request.url).path.hasSuffix("/getOwnersForNFT"))
         XCTAssertEqual(try query(request, "contractAddress"), ["contract?&"])
         XCTAssertEqual(try query(request, "tokenId"), ["42+&"])
         XCTAssertEqual(try resolve(wrapper, remote, json: ["owners": ["one", "two"]]), ["one", "two"])
@@ -162,7 +162,6 @@ final class NftCollectionTests: XCTestCase {
         let collectionsRemote: NetworkOperation<AlchemyNftCollectionsResponse> = try network(collections)
         XCTAssertNil(try resolve(collections, collectionsRemote, json: ["totalCount": 0]))
     }
-
 }
 
 private extension NftCollectionTests {

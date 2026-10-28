@@ -16,6 +16,7 @@ final class CrowdloanContributionConfirmPresenter {
     let logger: LoggerProtocol?
     let chainAsset: ChainAsset
     let selectedCurrency: Currency
+    private let confirmationState = CrowdloanConfirmationState()
     private var displayAddress: DisplayAddress?
     private var crowdloan: Crowdloan?
     private var displayInfo: CrowdloanDisplayInfo?
@@ -184,59 +185,32 @@ extension CrowdloanContributionConfirmPresenter: CrowdloanContributionConfirmPre
     }
 
     func confirm() {
+        guard let requestId = confirmationState.beginValidation() else { return }
         let contributionValue = inputAmount.toSubstrateAmount(precision: assetInfo.assetPrecision)
         let spendingValue = (contributionValue ?? 0) +
             (fee?.toSubstrateAmount(precision: assetInfo.assetPrecision) ?? 0)
 
-        DataValidationRunner(validators: [
-            dataValidatingFactory.crowdloanIsNotPrivate(crowdloan: crowdloan, locale: selectedLocale),
-
-            dataValidatingFactory.has(fee: fee, locale: selectedLocale, onError: { [weak self] in
-                self?.refreshFee()
-            }),
-
-            dataValidatingFactory.canPayFeeAndAmount(
-                balance: balance,
-                fee: fee,
-                spendingAmount: inputAmount,
-                locale: selectedLocale
-            ),
-
-            dataValidatingFactory.contributesAtLeastMinContribution(
-                contribution: contributionValue,
-                minimumBalance: minimumContribution,
-                locale: selectedLocale
-            ),
-
-            dataValidatingFactory.capNotExceeding(
-                contribution: contributionValue,
-                raised: crowdloan?.fundInfo.raised,
-                cap: crowdloan?.fundInfo.cap,
-                locale: selectedLocale
-            ),
-
-            dataValidatingFactory.crowdloanIsNotCompleted(
-                crowdloan: crowdloan,
-                metadata: crowdloanMetadata,
-                displayInfo: displayInfo,
-                locale: selectedLocale
-            ),
-
-            dataValidatingFactory.exsitentialDepositIsNotViolated(
-                spendingAmount: spendingValue,
-                totalAmount: totalBalanceValue,
-                minimumBalance: minimumBalance,
-                locale: selectedLocale,
-                chainAsset: chainAsset,
-                canProceedIfViolated: false
-            )
-
-        ]).runValidation { [weak self] in
+        let snapshot = CrowdloanConfirmationSnapshot(
+            contribution: contributionValue, spending: spendingValue, inputAmount: inputAmount,
+            fee: fee, balance: balance, totalBalance: totalBalanceValue,
+            minimumContribution: minimumContribution, minimumBalance: minimumBalance,
+            crowdloan: crowdloan, metadata: crowdloanMetadata, displayInfo: displayInfo
+        )
+        let validators = snapshot.validators(
+            factory: dataValidatingFactory, chainAsset: chainAsset, locale: selectedLocale,
+            onFeeError: { [weak self] in self?.refreshFee() }
+        )
+        let ownedValidators = validators.map { confirmationState.own($0, request: requestId) }
+        DataValidationRunner(validators: ownedValidators).runValidation { [weak self] in
             guard
                 let strongSelf = self,
-                let contribution = contributionValue else { return }
+                let contribution = contributionValue else {
+                self?.confirmationState.validationFailed(requestId)
+                return
+            }
+            guard strongSelf.confirmationState.beginSubmission(requestId) else { return }
             strongSelf.view?.didStartLoading()
-            strongSelf.interactor.submit(contribution: contribution)
+            strongSelf.interactor.submit(contribution: contribution, requestId: requestId)
         }
     }
 
@@ -249,13 +223,15 @@ extension CrowdloanContributionConfirmPresenter: CrowdloanContributionConfirmPre
             from: view,
             address: address,
             chain: chainAsset.chain,
-            locale: selectedLocale
+            locale: selectedLocale,
+            exportClosure: nil
         )
     }
 }
 
 extension CrowdloanContributionConfirmPresenter: CrowdloanContributionConfirmInteractorOutputProtocol {
-    func didSubmitContribution(result: Result<String, Error>) {
+    func didSubmitContribution(result: Result<String, Error>, requestId: UUID) {
+        guard confirmationState.completeSubmission(requestId, result: result) else { return }
         view?.didStopLoading()
 
         switch result {
@@ -275,6 +251,7 @@ extension CrowdloanContributionConfirmPresenter: CrowdloanContributionConfirmInt
     func didReceiveDisplayAddress(result: Result<DisplayAddress, Error>) {
         switch result {
         case let .success(displayAddress):
+            confirmationState.invalidateValidation()
             self.displayAddress = displayAddress
 
             provideConfirmationViewModel()
@@ -286,6 +263,7 @@ extension CrowdloanContributionConfirmPresenter: CrowdloanContributionConfirmInt
     func didReceiveCrowdloan(result: Result<Crowdloan, Error>) {
         switch result {
         case let .success(crowdloan):
+            confirmationState.invalidateValidation()
             self.crowdloan = crowdloan
 
             provideConfirmationViewModel()
@@ -297,6 +275,7 @@ extension CrowdloanContributionConfirmPresenter: CrowdloanContributionConfirmInt
     func didReceiveDisplayInfo(result: Result<CrowdloanDisplayInfo?, Error>) {
         switch result {
         case let .success(displayInfo):
+            confirmationState.invalidateValidation()
             self.displayInfo = displayInfo
 
             provideEstimatedRewardViewModel()
@@ -309,6 +288,7 @@ extension CrowdloanContributionConfirmPresenter: CrowdloanContributionConfirmInt
     func didReceiveAccountInfo(result: Result<AccountInfo?, Error>) {
         switch result {
         case let .success(accountInfo):
+            confirmationState.invalidateValidation()
             totalBalanceValue = accountInfo?.data.total ?? 0
 
             balance = accountInfo.map {
@@ -324,6 +304,7 @@ extension CrowdloanContributionConfirmPresenter: CrowdloanContributionConfirmInt
     func didReceiveBlockNumber(result: Result<BlockNumber?, Error>) {
         switch result {
         case let .success(blockNumber):
+            confirmationState.invalidateValidation()
             self.blockNumber = blockNumber
 
             provideConfirmationViewModel()
@@ -335,6 +316,7 @@ extension CrowdloanContributionConfirmPresenter: CrowdloanContributionConfirmInt
     func didReceiveBlockDuration(result: Result<BlockTime, Error>) {
         switch result {
         case let .success(blockDuration):
+            confirmationState.invalidateValidation()
             self.blockDuration = blockDuration
 
             provideConfirmationViewModel()
@@ -346,6 +328,7 @@ extension CrowdloanContributionConfirmPresenter: CrowdloanContributionConfirmInt
     func didReceiveLeasingPeriod(result: Result<LeasingPeriod, Error>) {
         switch result {
         case let .success(leasingPeriod):
+            confirmationState.invalidateValidation()
             self.leasingPeriod = leasingPeriod
 
             provideConfirmationViewModel()
@@ -357,6 +340,7 @@ extension CrowdloanContributionConfirmPresenter: CrowdloanContributionConfirmInt
     func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>) {
         switch result {
         case let .success(dispatchInfo):
+            confirmationState.invalidateValidation()
             fee = BigUInt(string: dispatchInfo.fee).map {
                 Decimal.fromSubstrateAmount($0, precision: assetInfo.assetPrecision)
             } ?? nil
@@ -370,6 +354,7 @@ extension CrowdloanContributionConfirmPresenter: CrowdloanContributionConfirmInt
     func didReceiveMinimumBalance(result: Result<BigUInt, Error>) {
         switch result {
         case let .success(minimumBalance):
+            confirmationState.invalidateValidation()
             self.minimumBalance = minimumBalance
 
             provideAssetVewModel()
@@ -381,6 +366,7 @@ extension CrowdloanContributionConfirmPresenter: CrowdloanContributionConfirmInt
     func didReceiveMinimumContribution(result: Result<BigUInt, Error>) {
         switch result {
         case let .success(minimumContribution):
+            confirmationState.invalidateValidation()
             self.minimumContribution = minimumContribution
 
             provideAssetVewModel()
@@ -392,6 +378,7 @@ extension CrowdloanContributionConfirmPresenter: CrowdloanContributionConfirmInt
     func didReceiveLeasingOffset(result: Result<LeasingOffset, Error>) {
         switch result {
         case let .success(leasingOffset):
+            confirmationState.invalidateValidation()
             self.leasingOffset = leasingOffset
 
             provideConfirmationViewModel()

@@ -30,6 +30,10 @@ final class ExportMnemonicInteractor {
 
 extension ExportMnemonicInteractor: ExportMnemonicInteractorInputProtocol {
     func fetchExportDataForWallet(wallet: MetaAccountModel, accounts: [ChainAccountInfo]) {
+        guard !accounts.isEmpty, accounts.allSatisfy({ $0.matchesWallet(wallet) }) else {
+            presenter.didReceive(error: ExportMnemonicInteractorError.missingAccount)
+            return
+        }
         var models: [ExportMnemonicData] = []
         for chainAccount in accounts {
             do {
@@ -56,7 +60,10 @@ extension ExportMnemonicInteractor: ExportMnemonicInteractorInputProtocol {
                 )
 
                 models.append(data)
-            } catch {}
+            } catch {
+                presenter.didReceive(error: error)
+                return
+            }
         }
 
         presenter.didReceive(exportDatas: models)
@@ -70,15 +77,14 @@ extension ExportMnemonicInteractor: ExportMnemonicInteractorInputProtocol {
         ) { [weak self] result in
             switch result {
             case let .success(chainRespone):
-                guard let response = chainRespone,
-                      let accountId = wallet.fetch(for: chain.accountRequest())?.accountId else {
+                guard let response = chainRespone else {
                     self?.presenter.didReceive(error: ExportMnemonicInteractorError.missingAccount)
                     return
                 }
                 self?.fetchExportData(
                     metaId: wallet.metaId,
                     legacyTonAccount: wallet.legacyTonAccount,
-                    accountId: response.isChainAccount ? accountId : nil,
+                    accountId: response.isChainAccount ? response.accountId : nil,
                     cryptoType: response.cryptoType,
                     chain: chain
                 )
