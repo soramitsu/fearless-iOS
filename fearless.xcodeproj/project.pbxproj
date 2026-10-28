@@ -3660,6 +3660,7 @@
 		5203F7F8B538E4C3641C63F7 /* StakingMainInteractor+AssetHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A27492CFDF10F9B0CA657F5 /* StakingMainInteractor+AssetHub.swift */; };
 		3C7281B4C9A7262F5305579D /* AssetHubNetworkInfoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 463CE491CD193631E744929A /* AssetHubNetworkInfoTests.swift */; };
 		E1E9BC0832D2082C869E98FE /* AssetHubRuntimeProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3839F15960221F81DF38C56F /* AssetHubRuntimeProviderTests.swift */; };
+		4C61DF4694F2FED056A82EB3 /* RuntimeSyncCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C43D3079851CA217D6C9FC5 /* RuntimeSyncCacheTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -7366,6 +7367,7 @@
 		9A27492CFDF10F9B0CA657F5 /* StakingMainInteractor+AssetHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/StakingMain/StakingMainInteractor+AssetHub.swift"; sourceTree = SOURCE_ROOT; };
 		463CE491CD193631E744929A /* AssetHubNetworkInfoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubNetworkInfoTests.swift"; sourceTree = SOURCE_ROOT; };
 		3839F15960221F81DF38C56F /* AssetHubRuntimeProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubRuntimeProviderTests.swift"; sourceTree = SOURCE_ROOT; };
+		4C43D3079851CA217D6C9FC5 /* RuntimeSyncCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/RuntimeSyncCacheTests.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -10359,6 +10361,7 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				4C43D3079851CA217D6C9FC5 /* RuntimeSyncCacheTests.swift */,
 				3839F15960221F81DF38C56F /* AssetHubRuntimeProviderTests.swift */,
 				463CE491CD193631E744929A /* AssetHubNetworkInfoTests.swift */,
 				FBC4F775F07A4C84313DB9D2 /* ChainCatalogDuplicateTests.swift */,
@@ -20859,6 +20862,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4C61DF4694F2FED056A82EB3 /* RuntimeSyncCacheTests.swift in Sources */,
 				E1E9BC0832D2082C869E98FE /* AssetHubRuntimeProviderTests.swift in Sources */,
 				3C7281B4C9A7262F5305579D /* AssetHubNetworkInfoTests.swift in Sources */,
 				CADF5CC01A3D840A6246A150 /* ChainCatalogDuplicateTests.swift in Sources */,

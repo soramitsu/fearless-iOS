@@ -26,6 +26,7 @@ final class AssetHubStorageFixture: JSONRPCEngine {
     var omitResponse = false
     var allowsUnpinnedReads = false
     var error: Error?
+    var metadataResponse: String?
     var connectionName: String?
     var url: URL?
     var pendingEngineRequests: [JSONRPCRequest] { [] }
@@ -75,6 +76,7 @@ final class AssetHubStorageFixture: JSONRPCEngine {
             requests.append((method, parameters))
             let object: Any
             switch method {
+            case RPCMethod.getRuntimeMetadata: object = try XCTUnwrap(metadataResponse)
             case RPCMethod.getFinalizedBlockHash: object = block.toHex(includePrefix: true)
             case "state_getKeysPaged":
                 let prefix = try XCTUnwrap(parameters.first as? String)
