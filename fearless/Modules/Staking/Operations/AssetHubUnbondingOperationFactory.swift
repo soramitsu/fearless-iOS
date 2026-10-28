@@ -69,9 +69,9 @@ struct AssetHubUnbondingOperationFactory {
         let result = ClosureOperation<NetworkStakingInfo> {
             let info = try network.targetOperation.extractNoCancellableResultData()
             let timing = try duration.targetOperation.extractNoCancellableResultData()
-            guard let relay = info.relaychainInfo, timing.era > 0,
+            guard let relay = info.relaychainInfo, timing.era > 0, timing.era.isFinite,
                   timing.unlocking.isFinite, timing.unlocking > 0,
-                  let periods = UInt32(exactly: timing.unlocking / timing.era) else {
+                  let periods = UInt32(exactly: timing.unlocking / timing.era), periods > 0 else {
                 throw EraValidatorServiceError.unexpectedInfo
             }
             return .relaychain(

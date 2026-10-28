@@ -2,6 +2,7 @@ import XCTest
 import RobinHood
 import SSFModels
 import SSFRuntimeCodingService
+import SSFUtils
 @testable import fearless
 
 final class AssetHubNetworkInfoTests: XCTestCase {
@@ -84,6 +85,18 @@ final class AssetHubNetworkInfoTests: XCTestCase {
             _ = try await run(factory.applying(duration: factory.create(accountId: second, runtime: fixture.runtime, connection: fixture), to: base))
             XCTFail("Failed account reads must not publish a zero or generic lockup")
         } catch {}
+    }
+
+    func testInvalidEraDurationCannotPublishZeroAccountLockup() async throws {
+        let factory = AssetHubUnbondingOperationFactory(storage: StorageRequestFactory(remoteFactory: StorageKeyFactory(), operationManager: OperationManager()), duration: Duration())
+        for era: TimeInterval in [.infinity, .nan, 0, -1] {
+            let base = CompoundOperationWrapper(targetOperation: ClosureOperation { StakingMainNetwork.value })
+            let duration = CompoundOperationWrapper(targetOperation: ClosureOperation { StakingDuration(session: 1, era: era, unlocking: 100) })
+            do {
+                _ = try await run(factory.applying(duration: duration, to: base))
+                XCTFail("Invalid era duration must not publish account timing")
+            } catch {}
+        }
     }
 
     private func run(_ wrapper: CompoundOperationWrapper<NetworkStakingInfo>) async throws -> NetworkStakingInfo {
