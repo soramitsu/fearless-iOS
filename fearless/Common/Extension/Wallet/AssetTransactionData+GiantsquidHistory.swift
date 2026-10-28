@@ -1,5 +1,4 @@
 import Foundation
-
 import BigInt
 import IrohaCrypto
 import SSFUtils
@@ -29,7 +28,9 @@ extension AssetTransactionData {
 
         var fees: [AssetTransactionFee] = []
 
-        if let feeAmountString = transfer.feeAmount, let feeSubstrateAmount = BigUInt(string: feeAmountString), let feeDecimalAmount = Decimal.fromSubstrateAmount(feeSubstrateAmount, precision: Int16(asset.precision)) {
+        if let feeAmountString = transfer.feeAmount,
+           let feeSubstrateAmount = BigUInt(string: feeAmountString),
+           let feeDecimalAmount = Decimal.fromSubstrateAmount(feeSubstrateAmount, precision: Int16(asset.precision)) {
             let fee = AssetTransactionFee(
                 identifier: asset.id,
                 assetId: asset.id,
@@ -40,7 +41,10 @@ extension AssetTransactionData {
             fees.append(fee)
         }
 
-        if let signedData = transfer.signedData, let fee = signedData.fee, let partialFee = fee.partialFee, let partialFeeDecimal = Decimal.fromSubstrateAmount(partialFee, precision: Int16(asset.precision)) {
+        if let signedData = transfer.signedData,
+           let fee = signedData.fee,
+           let partialFee = fee.partialFee,
+           let partialFeeDecimal = Decimal.fromSubstrateAmount(partialFee, precision: Int16(asset.precision)) {
             let fee = AssetTransactionFee(
                 identifier: asset.id,
                 assetId: asset.id,
@@ -208,8 +212,7 @@ extension AssetTransactionData {
             let signedData = extrinsic.signedData,
             let fee = signedData.fee,
             let partialFee = fee.partialFee,
-            let partialFeeDecimal = Decimal.fromSubstrateAmount(partialFee, precision: Int16(asset.precision))
-        {
+            let partialFeeDecimal = Decimal.fromSubstrateAmount(partialFee, precision: Int16(asset.precision)) {
             let fee = AssetTransactionFee(
                 identifier: asset.id,
                 assetId: asset.id,

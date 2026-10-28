@@ -4,18 +4,22 @@ import SoraKeystore
 import BigInt
 import SSFModels
 
+struct ChainAssetListViewModelInput {
+    let wallet: MetaAccountModel
+    let chainAssets: [ChainAsset]
+    let locale: Locale
+    let accountInfos: [ChainAssetKey: AccountInfo?]
+    let chainsWithIssue: [ChainIssue]
+    let shouldRunManageAssetAnimate: Bool
+    let displayType: AssetListDisplayType
+    let chainSettings: [ChainSettings]
+    let networkFilter: NetworkManagmentFilter?
+    let search: String?
+}
+
 protocol ChainAssetListViewModelFactoryProtocol {
     func buildViewModel(
-        wallet: MetaAccountModel,
-        chainAssets: [ChainAsset],
-        locale: Locale,
-        accountInfos: [ChainAssetKey: AccountInfo?],
-        chainsWithIssue: [ChainIssue],
-        shouldRunManageAssetAnimate: Bool,
-        displayType: AssetListDisplayType,
-        chainSettings: [ChainSettings],
-        networkFilter: NetworkManagmentFilter?,
-        search: String?
+        input: ChainAssetListViewModelInput
     ) -> ChainAssetListViewModel
 }
 
@@ -29,17 +33,19 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
     }
 
     func buildViewModel(
-        wallet: MetaAccountModel,
-        chainAssets: [ChainAsset],
-        locale: Locale,
-        accountInfos: [ChainAssetKey: AccountInfo?],
-        chainsWithIssue: [ChainIssue],
-        shouldRunManageAssetAnimate: Bool,
-        displayType: AssetListDisplayType,
-        chainSettings: [ChainSettings],
-        networkFilter: NetworkManagmentFilter?,
-        search: String?
+        input: ChainAssetListViewModelInput
     ) -> ChainAssetListViewModel {
+        let wallet = input.wallet
+        let chainAssets = input.chainAssets
+        let locale = input.locale
+        let accountInfos = input.accountInfos
+        let chainsWithIssue = input.chainsWithIssue
+        let shouldRunManageAssetAnimate = input.shouldRunManageAssetAnimate
+        let displayType = input.displayType
+        let chainSettings = input.chainSettings
+        let networkFilter = input.networkFilter
+        let search = input.search
+
         let displayedChainAssets = filterChainAssets(
             with: networkFilter,
             chainAssets: chainAssets,
@@ -64,7 +70,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
                 ? chainAsset.asset.getPrice(for: wallet.selectedCurrency)
                 : nil
 
-            return buildChainAccountBalanceCellViewModel(
+            return buildChainAccountBalanceCellViewModel(input: BalanceCellInput(
                 chainAssets: [chainAsset],
                 chainAsset: chainAsset,
                 metadataTrust: metadataTrust,
@@ -74,7 +80,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
                 wallet: wallet,
                 chainsWithIssue: chainsWithIssue,
                 displayType: displayType
-            )
+            ))
         }
         let networkSections = buildNetworkSections(
             cells: chainAssetCellModels,
@@ -186,6 +192,13 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         }
     }
 
+    private struct RankedNetworkSections {
+        let hasPositiveSubtotal: Bool
+        let subtotal: Decimal
+        let name: String
+        let sections: [AssetNetworkSectionViewModel]
+    }
+
     private func buildNetworkSections(
         cells: [ChainAccountBalanceCellViewModel],
         sectionChainAssets: [ChainAsset],
@@ -198,7 +211,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         let catalogByChain = Dictionary(grouping: catalogChainAssets) { $0.chain.chainId }
         let sectionAssetsByChain = Dictionary(grouping: sectionChainAssets) { $0.chain.chainId }
 
-        return sectionAssetsByChain.compactMap { chainId, sectionAssets -> (Bool, Decimal, String, [AssetNetworkSectionViewModel])? in
+        return sectionAssetsByChain.compactMap { chainId, sectionAssets -> RankedNetworkSections? in
             guard let chain = sectionAssets.first?.chain else {
                 return nil
             }
@@ -232,28 +245,9 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             guard cells.isNotEmpty || hasPositiveHolding || hasPinnedDefault else {
                 return nil
             }
-            let subtotal = (catalogByChain[chainId] ?? []).reduce(Decimal.zero) { result, chainAsset in
-                guard AssetTrustResolver.metadataTrust(for: chainAsset).trust == .verified else {
-                    return result
-                }
-                let accountInfo = wallet.fetch(for: chain.accountRequest()).flatMap { account in
-                    accountInfos[chainAsset.uniqueKey(accountId: account.accountId)] ?? nil
-                }
-                guard getBalance(for: chainAsset, accountInfo: accountInfo) > .zero else {
-                    return result
-                }
-                guard AssetTrustResolver.priceTrust(
-                    for: chainAsset,
-                    currency: wallet.selectedCurrency
-                ).contributesToPortfolioTotal else {
-                    return result
-                }
-                return result + getFiatBalance(
-                    for: chainAsset,
-                    accountInfo: accountInfo,
-                    priceData: chainAsset.asset.getPrice(for: wallet.selectedCurrency)
-                )
-            }
+            let subtotal = networkSubtotal(
+                assets: catalogByChain[chainId] ?? [], chain: chain, accountInfos: accountInfos, wallet: wallet
+            )
             let formattedSubtotal = subtotal > .zero
                 ? fiatFormatter(for: wallet.selectedCurrency, locale: locale).stringFromDecimal(subtotal)
                 : nil
@@ -291,19 +285,46 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
                         ($1.chainAsset.asset.symbolUppercased, $1.chainAsset.identifier)
                 }
             )
-            return (subtotal > .zero, subtotal, chain.name, [mainSection, detectedSection].compactMap { $0 })
+            return RankedNetworkSections(hasPositiveSubtotal: subtotal > .zero, subtotal: subtotal, name: chain.name, sections: [mainSection, detectedSection].compactMap { $0 })
         }
         .sorted { lhs, rhs in
-            if lhs.0 != rhs.0 {
-                return lhs.0 && !rhs.0
+            if lhs.hasPositiveSubtotal != rhs.hasPositiveSubtotal {
+                return lhs.hasPositiveSubtotal && !rhs.hasPositiveSubtotal
             }
-            if lhs.0, lhs.1 != rhs.1 {
-                return lhs.1 > rhs.1
+            if lhs.hasPositiveSubtotal, lhs.subtotal != rhs.subtotal {
+                return lhs.subtotal > rhs.subtotal
             }
 
-            return lhs.2.localizedCaseInsensitiveCompare(rhs.2) == .orderedAscending
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
-        .flatMap { $0.3 }
+        .flatMap { $0.sections }
+    }
+
+    private func networkSubtotal(
+        assets: [ChainAsset], chain: ChainModel, accountInfos: [ChainAssetKey: AccountInfo?], wallet: MetaAccountModel
+    ) -> Decimal {
+        assets.reduce(Decimal.zero) { result, chainAsset in
+            guard AssetTrustResolver.metadataTrust(for: chainAsset).trust == .verified else {
+                return result
+            }
+            let accountInfo = wallet.fetch(for: chain.accountRequest()).flatMap { account in
+                accountInfos[chainAsset.uniqueKey(accountId: account.accountId)] ?? nil
+            }
+            guard getBalance(for: chainAsset, accountInfo: accountInfo) > .zero else {
+                return result
+            }
+            guard AssetTrustResolver.priceTrust(
+                for: chainAsset,
+                currency: wallet.selectedCurrency
+            ).contributesToPortfolioTotal else {
+                return result
+            }
+            return result + getFiatBalance(
+                for: chainAsset,
+                accountInfo: accountInfo,
+                priceData: chainAsset.asset.getPrice(for: wallet.selectedCurrency)
+            )
+        }
     }
 
     private func ecosystemName(for chain: ChainModel) -> String {
@@ -323,7 +344,11 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             return "Substrate"
         }
     }
+}
 
+// MARK: - Display state and balance cell construction
+
+extension ChainAssetListViewModelFactory {
     private func createDisplayState(
         wallet: MetaAccountModel,
         displayType: AssetListDisplayType,
@@ -368,17 +393,31 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         }
     }
 
+    private struct BalanceCellInput {
+        let chainAssets: [ChainAsset]
+        let chainAsset: ChainAsset
+        let metadataTrust: AssetMetadataTrustInfo
+        let priceData: PriceData?
+        let accountInfos: [ChainAssetKey: AccountInfo?]
+        let locale: Locale
+        let wallet: MetaAccountModel
+        let chainsWithIssue: [ChainIssue]
+        let displayType: AssetListDisplayType
+    }
+
     private func buildChainAccountBalanceCellViewModel(
-        chainAssets: [ChainAsset],
-        chainAsset: ChainAsset,
-        metadataTrust: AssetMetadataTrustInfo,
-        priceData: PriceData?,
-        accountInfos: [ChainAssetKey: AccountInfo?],
-        locale: Locale,
-        wallet: MetaAccountModel,
-        chainsWithIssue: [ChainIssue],
-        displayType: AssetListDisplayType
+        input: BalanceCellInput
     ) -> ChainAccountBalanceCellViewModel? {
+        let chainAssets = input.chainAssets
+        let chainAsset = input.chainAsset
+        let metadataTrust = input.metadataTrust
+        let priceData = input.priceData
+        let accountInfos = input.accountInfos
+        let locale = input.locale
+        let wallet = input.wallet
+        let chainsWithIssue = input.chainsWithIssue
+        let displayType = input.displayType
+
         let priceAttributedString = getPriceAttributedString(
             priceData: priceData,
             locale: locale,

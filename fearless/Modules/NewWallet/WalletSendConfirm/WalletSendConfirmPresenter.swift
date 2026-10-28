@@ -112,13 +112,13 @@ final class WalletSendConfirmPresenter {
         Task { @MainActor [weak self] in
             guard let self else { return }
             let amount = Decimal.fromSubstrateAmount(call.amount, precision: Int16(chainAsset.asset.precision)) ?? .zero
-            let parameters = WalletSendConfirmViewModelFactoryParameters(
+            let parameters = try WalletSendConfirmViewModelFactoryParameters(
                 amount: amount,
                 senderAccountViewModel: provideSenderAccountViewModel(),
                 receiverAccountViewModel: provideReceiverAccountViewModel(),
-                assetBalanceViewModel: try await provideAssetVewModel(),
+                assetBalanceViewModel: await provideAssetVewModel(),
                 tipRequired: chainAsset.chain.isTipRequired,
-                tipViewModel: try await provideTipViewModel(),
+                tipViewModel: await provideTipViewModel(),
                 feeViewModel: feeViewModel,
                 wallet: wallet,
                 locale: selectedLocale,
@@ -269,11 +269,10 @@ final class WalletSendConfirmPresenter {
         }
         let assetInfo = chainAsset.asset
             .displayInfo(with: chainAsset.chain.icon)
-        let balanceViewModelFactory = BalanceViewModelFactory(
+        return BalanceViewModelFactory(
             targetAssetInfo: assetInfo,
             selectedMetaAccount: wallet
         )
-        return balanceViewModelFactory
     }
 
     private func validateAndSubmitTransfer() {
@@ -317,7 +316,11 @@ final class WalletSendConfirmPresenter {
             DispatchQueue.main.async(execute: update)
         }
     }
+}
 
+// MARK: - TON outcome recovery
+
+extension WalletSendConfirmPresenter {
     private func presentTonUnknownOutcome(messageHashHex: String) -> Bool {
         guard let recovery = TonUnknownOutcomeRecoveryModel(
             messageHashHex: messageHashHex
@@ -503,8 +506,7 @@ extension WalletSendConfirmPresenter: WalletSendConfirmPresenterProtocol {
     }
 
     func didTapConfirmButton() {
-        guard !isSubmitting, !hasSubmitted, call.amount > 0 else { return }
-        guard !chainAsset.chain.isTonCompatibilityChain || loadingCollector.isReady else { return }
+        guard !isSubmitting, !hasSubmitted, call.amount > 0, !chainAsset.chain.isTonCompatibilityChain || loadingCollector.isReady else { return }
         switch call {
         case .transfer:
             guard loadingCollector.isReady, fee != nil else { return }
@@ -518,7 +520,9 @@ extension WalletSendConfirmPresenter: WalletSendConfirmPresenterProtocol {
 extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol {
     func didTransfer(result: Result<String, Error>) {
         isSubmitting = false
-        if case .success = result { hasSubmitted = true }
+        if case .success = result {
+            hasSubmitted = true
+        }
         view?.didStopLoading()
 
         switch result {
@@ -649,7 +653,9 @@ extension WalletSendConfirmPresenter: WalletSendConfirmInteractorOutputProtocol 
 extension WalletSendConfirmPresenter: Localizable {
     func applyLocalization() {
         guard view != nil else { return }
-        if fee != nil { updateFeeViewModel() }
+        if fee != nil {
+            updateFeeViewModel()
+        }
         provideViewModel()
     }
 }

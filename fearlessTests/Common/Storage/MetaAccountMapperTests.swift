@@ -6,6 +6,24 @@ import CoreData
 import IrohaCrypto
 
 class MetaAccountMapperTests: XCTestCase {
+    func testExtractedChainMappingPreservesEveryAccountAcrossRepeatedReads() throws {
+        let queue = OperationQueue()
+        let facade = UserDataStorageTestFacade()
+        let repository = facade.createRepository(mapper: AnyCoreDataMapper(ManagedMetaAccountMapper()))
+        let wallet = AccountGenerator.generateMetaAccount(generatingChainAccounts: 3)
+        let saved = fearless.ManagedMetaAccountModel(info: wallet, isSelected: false, order: 0)
+        let save = repository.saveOperation({ [saved] }, { [] })
+        queue.addOperations([save], waitUntilFinished: true)
+        _ = try save.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        for _ in 0 ..< 2 {
+            let fetch = repository.fetchAllOperation(with: RepositoryFetchOptions())
+            queue.addOperations([fetch], waitUntilFinished: true)
+            let result = try fetch.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+            XCTAssertEqual(result.first?.info, wallet)
+            XCTAssertEqual(result.first?.info.chainAccounts.count, 3)
+        }
+    }
+
     func testTransformConvertsMandatoryGetterExceptionToSanitizedSwiftError() {
         let entityDescription = makeEntityDescription(
             managedObjectClass: CDMetaAccount.self,
@@ -95,9 +113,9 @@ class MetaAccountMapperTests: XCTestCase {
         let maxChainAccountCount = 3
         let accountCount = 10
 
-        let metaAccounts: [fearless.ManagedMetaAccountModel] = (0..<accountCount).map { _ in
+        let metaAccounts: [fearless.ManagedMetaAccountModel] = (0 ..< accountCount).map { _ in
             let account = AccountGenerator.generateMetaAccount(
-                generatingChainAccounts: (0..<maxChainAccountCount).randomElement()!
+                generatingChainAccounts: (0 ..< maxChainAccountCount).randomElement()!
             )
 
             return fearless.ManagedMetaAccountModel(
@@ -109,7 +127,7 @@ class MetaAccountMapperTests: XCTestCase {
 
         // when
 
-        let saveOperation = repository.saveOperation( { metaAccounts }, { [] })
+        let saveOperation = repository.saveOperation({ metaAccounts }, { [] })
         operationQueue.addOperations([saveOperation], waitUntilFinished: true)
 
         // then
@@ -567,7 +585,7 @@ class MetaAccountMapperTests: XCTestCase {
                     try mapper.populate(entity: entity, from: model, using: context)
                     guard
                         let child = entity.chainAccounts?.allObjects.first
-                            as? CDChainAccount
+                        as? CDChainAccount
                     else {
                         throw MetaAccountMapperTestFixtureError(
                             message: "Generated wallet has no child chain account"
@@ -615,11 +633,11 @@ class MetaAccountMapperTests: XCTestCase {
                             recordState: projection.recordState,
                             hasProjectedWallet: projection.wallet != nil,
                             allowsStoredRecordUpdates:
-                                projection.recordState.allowsStoredRecordUpdates,
+                            projection.recordState.allowsStoredRecordUpdates,
                             replacementUpdatesWalletPayload:
-                                replacement.updatesWalletPayload,
+                            replacement.updatesWalletPayload,
                             replacementUpdatesSelection:
-                                replacement.updatesSelection
+                            replacement.updatesSelection
                         )
                     )
 
@@ -867,7 +885,6 @@ class MetaAccountMapperTests: XCTestCase {
         context.persistentStoreCoordinator = coordinator
         return context
     }
-
 }
 
 private enum NonPersistableSupportedWalletCorruption: CaseIterable {

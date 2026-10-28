@@ -598,16 +598,7 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
                 targetAsset: model.targetAsset,
                 chain: context.chain
             )
-            guard model.baseAssetAmount > .zero,
-                  model.targetAssetAmount > .zero,
-                  model.slippage >= .zero,
-                  model.slippage < 100,
-                  model.baseAssetAmount.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
-                  model.targetAssetAmount.toSubstrateAmount(precision: model.targetAsset.precision) != nil,
-                  model.amountMinA.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
-                  model.amountMinB.toSubstrateAmount(precision: model.targetAsset.precision) != nil else {
-                throw ReviewedPolkaswapPoolSubmissionError.invalidAmount
-            }
+            try Self.validateSupplyAmounts(model)
             let pools = try await fetchExactAvailablePools(
                 baseAssetId: model.baseAsset.id,
                 targetAssetId: model.targetAsset.id,
@@ -688,28 +679,54 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
                   currentIssuance > .zero else {
                 throw ReviewedPolkaswapPoolSubmissionError.positionUnavailable
             }
-            let currentModel = RemoveLiquidityInfo(
-                dexId: model.dexId,
-                baseAsset: model.baseAsset,
-                targetAsset: model.targetAsset,
-                baseAssetAmount: model.baseAssetAmount,
-                targetAssetAmount: model.targetAssetAmount,
-                baseAssetReserves: currentBaseReserves,
-                totalIssuances: currentIssuance,
-                slippage: model.slippage
+            let currentModel = try Self.validatedCurrentWithdrawal(
+                model, currentBaseReserves: currentBaseReserves, currentIssuance: currentIssuance
             )
-            guard currentModel.assetDesired > .zero,
-                  currentModel.assetDesired.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
-                  currentModel.amountMinA.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
-                  currentModel.amountMinB.toSubstrateAmount(precision: model.targetAsset.precision) != nil else {
-                throw ReviewedPolkaswapPoolSubmissionError.invalidAmount
-            }
             return BoundOperation(
                 operation: .substrateRemoveLiquidity(currentModel),
                 poolExists: true,
                 capabilities: capabilities
             )
         }
+    }
+}
+
+// MARK: - Bound operation construction and validation
+
+extension ReviewedPolkaswapPoolsOperationService {
+    static func validateSupplyAmounts(_ model: SupplyLiquidityInfo) throws {
+        guard model.baseAssetAmount > .zero,
+              model.targetAssetAmount > .zero,
+              model.slippage >= .zero,
+              model.slippage < 100,
+              model.baseAssetAmount.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
+              model.targetAssetAmount.toSubstrateAmount(precision: model.targetAsset.precision) != nil,
+              model.amountMinA.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
+              model.amountMinB.toSubstrateAmount(precision: model.targetAsset.precision) != nil else {
+            throw ReviewedPolkaswapPoolSubmissionError.invalidAmount
+        }
+    }
+
+    static func validatedCurrentWithdrawal(
+        _ model: RemoveLiquidityInfo, currentBaseReserves: Decimal, currentIssuance: Decimal
+    ) throws -> RemoveLiquidityInfo {
+        let currentModel = RemoveLiquidityInfo(
+            dexId: model.dexId,
+            baseAsset: model.baseAsset,
+            targetAsset: model.targetAsset,
+            baseAssetAmount: model.baseAssetAmount,
+            targetAssetAmount: model.targetAssetAmount,
+            baseAssetReserves: currentBaseReserves,
+            totalIssuances: currentIssuance,
+            slippage: model.slippage
+        )
+        guard currentModel.assetDesired > .zero,
+              currentModel.assetDesired.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
+              currentModel.amountMinA.toSubstrateAmount(precision: model.baseAsset.precision) != nil,
+              currentModel.amountMinB.toSubstrateAmount(precision: model.targetAsset.precision) != nil else {
+            throw ReviewedPolkaswapPoolSubmissionError.invalidAmount
+        }
+        return currentModel
     }
 
     private func makeBuilder(for bound: BoundOperation) throws -> ExtrinsicBuilderClosure {

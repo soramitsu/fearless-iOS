@@ -51,6 +51,70 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
         return mappedAccount
     }
 
+    private func mapChainAccounts(entity: CoreDataEntity) throws -> [ChainAccountModel] {
+        let chainAccountEntities = entity.chainAccounts?.allObjects as? [CDChainAccount] ?? []
+        var chainAccounts: [ChainAccountModel] = []
+        var canonicalChainIds = Set<String>()
+        for chainAccountEntity in chainAccountEntities {
+            guard
+                let accountIdHex = chainAccountEntity.accountId,
+                let chainId = chainAccountEntity.chainId,
+                !chainId.isEmpty,
+                chainId == chainId.trimmingCharacters(in: .whitespacesAndNewlines),
+                let publicKey = chainAccountEntity.publicKey,
+                let cryptoType = CryptoType(
+                    rawValue: UInt8(truncatingIfNeeded: chainAccountEntity.cryptoType)
+                ),
+                Int16(cryptoType.rawValue) == chainAccountEntity.cryptoType
+            else {
+                throw MetaAccountMapperError.invalidWalletRecord
+            }
+
+            let accountId = try Data(hexStringSSF: accountIdHex)
+            guard !accountId.isEmpty else {
+                throw MetaAccountMapperError.invalidWalletRecord
+            }
+
+            let expectedPublicKeyLength = cryptoType == .ecdsa ? 33 : 32
+            guard publicKey.count == expectedPublicKeyLength else {
+                throw MetaAccountMapperError.invalidWalletRecord
+            }
+
+            let canonicalChainId =
+                UniversalWalletChainAccountSupport.canonicalChainId(for: chainId)
+            guard canonicalChainIds.insert(canonicalChainId).inserted else {
+                // `chainAccounts` is stored as an unordered Core Data relationship. Allowing
+                // two rows for one chain would make the selected account depend on fetch order.
+                throw MetaAccountMapperError.invalidWalletRecord
+            }
+
+            let storedEcosystem: String?
+            if chainAccountEntity.entity.propertiesByName["ecosystem"] != nil {
+                storedEcosystem = chainAccountEntity.value(forKey: "ecosystem") as? String
+            } else {
+                storedEcosystem = nil
+            }
+
+            let isEthereumBased =
+                storedEcosystem == UniversalWalletEcosystem.evm.rawValue ||
+                storedEcosystem == "ethereum" ||
+                storedEcosystem == "ethereumBased" ||
+                chainAccountEntity.ethereumBased
+
+            chainAccounts.append(
+                ChainAccountModel(
+                    chainId: chainId,
+                    accountId: accountId,
+                    publicKey: publicKey,
+                    cryptoType: cryptoType.rawValue,
+                    ethereumBased: isEthereumBased
+                )
+            )
+        }
+
+        return chainAccounts
+    }
+
     // Wallet validation remains one fail-closed mapping.
     // swiftlint:disable:next function_body_length
     private func transformWithoutExceptionBoundary(
@@ -124,65 +188,7 @@ extension MetaAccountMapper: CoreDataMapperProtocol {
             substrateCryptoType = .ed25519
         }
 
-        let chainAccountEntities = entity.chainAccounts?.allObjects as? [CDChainAccount] ?? []
-        var chainAccounts: [ChainAccountModel] = []
-        var canonicalChainIds = Set<String>()
-        for chainAccountEntity in chainAccountEntities {
-            guard
-                let accountIdHex = chainAccountEntity.accountId,
-                let chainId = chainAccountEntity.chainId,
-                !chainId.isEmpty,
-                chainId == chainId.trimmingCharacters(in: .whitespacesAndNewlines),
-                let publicKey = chainAccountEntity.publicKey,
-                let cryptoType = CryptoType(
-                    rawValue: UInt8(truncatingIfNeeded: chainAccountEntity.cryptoType)
-                ),
-                Int16(cryptoType.rawValue) == chainAccountEntity.cryptoType
-            else {
-                throw MetaAccountMapperError.invalidWalletRecord
-            }
-
-            let accountId = try Data(hexStringSSF: accountIdHex)
-            guard !accountId.isEmpty else {
-                throw MetaAccountMapperError.invalidWalletRecord
-            }
-
-            let expectedPublicKeyLength = cryptoType == .ecdsa ? 33 : 32
-            guard publicKey.count == expectedPublicKeyLength else {
-                throw MetaAccountMapperError.invalidWalletRecord
-            }
-
-            let canonicalChainId =
-                UniversalWalletChainAccountSupport.canonicalChainId(for: chainId)
-            guard canonicalChainIds.insert(canonicalChainId).inserted else {
-                // `chainAccounts` is stored as an unordered Core Data relationship. Allowing
-                // two rows for one chain would make the selected account depend on fetch order.
-                throw MetaAccountMapperError.invalidWalletRecord
-            }
-
-            let storedEcosystem: String?
-            if chainAccountEntity.entity.propertiesByName["ecosystem"] != nil {
-                storedEcosystem = chainAccountEntity.value(forKey: "ecosystem") as? String
-            } else {
-                storedEcosystem = nil
-            }
-
-            let isEthereumBased =
-                storedEcosystem == UniversalWalletEcosystem.evm.rawValue ||
-                storedEcosystem == "ethereum" ||
-                storedEcosystem == "ethereumBased" ||
-                chainAccountEntity.ethereumBased
-
-            chainAccounts.append(
-                ChainAccountModel(
-                    chainId: chainId,
-                    accountId: accountId,
-                    publicKey: publicKey,
-                    cryptoType: cryptoType.rawValue,
-                    ethereumBased: isEthereumBased
-                )
-            )
-        }
+        let chainAccounts = try mapChainAccounts(entity: entity)
 
         var selectedCurrency: Currency?
         if let currency = entity.selectedCurrency,

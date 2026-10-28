@@ -78,7 +78,10 @@ final class NetworkIssuesNotificationPresenter {
         ].joined(separator: " ")
 
         let subtitle = R.string.localizable.networkIssueUnavailable(preferredLanguages: selectedLocale.rLanguages)
-        let muteAction = SheetAlertPresentableAction(title: R.string.localizable.networkIssuesHideActionTitle(preferredLanguages: selectedLocale.rLanguages), style: .pinkBackgroundWhiteText) { [weak self] in
+        let muteAction = SheetAlertPresentableAction(
+            title: R.string.localizable.networkIssuesHideActionTitle(preferredLanguages: selectedLocale.rLanguages),
+            style: .pinkBackgroundWhiteText
+        ) { [weak self] in
             self?.interactor.mute(chain: chain)
         }
         let sheetViewModel = SheetAlertPresentableViewModel(
@@ -104,7 +107,10 @@ final class NetworkIssuesNotificationPresenter {
                 chain: viewModel.chain
             )
         }
-        let muteAction = SheetAlertPresentableAction(title: R.string.localizable.networkIssuesHideActionTitle(preferredLanguages: selectedLocale.rLanguages), style: .pinkBackgroundWhiteText) { [weak self] in
+        let muteAction = SheetAlertPresentableAction(
+            title: R.string.localizable.networkIssuesHideActionTitle(preferredLanguages: selectedLocale.rLanguages),
+            style: .pinkBackgroundWhiteText
+        ) { [weak self] in
             self?.interactor.mute(chain: viewModel.chain)
         }
         let sheetViewModel = SheetAlertPresentableViewModel(

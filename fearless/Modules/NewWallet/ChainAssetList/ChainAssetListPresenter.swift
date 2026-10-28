@@ -84,7 +84,7 @@ final class ChainAssetListPresenter {
             let shouldRunManageAssetAnimate = self.interactor.shouldRunManageAssetAnimate
             let chainSettings = self.chainSettings
 
-            let viewModel = self.viewModelFactory.buildViewModel(
+            let viewModel = self.viewModelFactory.buildViewModel(input: ChainAssetListViewModelInput(
                 wallet: self.wallet,
                 chainAssets: chainAssets,
                 locale: self.selectedLocale,
@@ -95,7 +95,7 @@ final class ChainAssetListPresenter {
                 chainSettings: chainSettings,
                 networkFilter: self.networkFilter,
                 search: self.searchText
-            )
+            ))
 
             DispatchQueue.main.async {
                 self.view?.didReceive(viewModel: viewModel)

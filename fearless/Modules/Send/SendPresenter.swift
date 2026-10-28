@@ -18,24 +18,24 @@ final class SendPresenter {
 
     // MARK: Private properties
 
-    private weak var view: SendViewInput?
-    private let router: SendRouterInput
-    private let interactor: SendInteractorInput
+    weak var view: SendViewInput?
+    let router: SendRouterInput
+    let interactor: SendInteractorInput
     private let dataValidatingFactory: SendDataValidatingFactory
-    private let logger: LoggerProtocol?
-    private let wallet: MetaAccountModel
-    private let viewModelFactory: SendViewModelFactoryProtocol
-    private var initialData: SendFlowInitialData
+    let logger: LoggerProtocol?
+    let wallet: MetaAccountModel
+    let viewModelFactory: SendViewModelFactoryProtocol
+    var initialData: SendFlowInitialData
 
-    private weak var moduleOutput: SendModuleOutput?
+    weak var moduleOutput: SendModuleOutput?
 
-    private var validationId = UUID()
-    private var recipientAddress: String? {
+    var validationId = UUID()
+    var recipientAddress: String? {
         didSet { if oldValue != recipientAddress { validationId = UUID() } }
     }
 
-    private var selectedChain: ChainModel?
-    private var selectedChainAsset: ChainAsset? {
+    var selectedChain: ChainModel?
+    var selectedChainAsset: ChainAsset? {
         didSet {
             if oldValue?.identifier != selectedChainAsset?.identifier {
                 resetAssetState()
@@ -47,44 +47,44 @@ final class SendPresenter {
         }
     }
 
-    private var assetAccountInfo: NoneStateOptional<AssetAccountInfo?> = .none
-    private var frozenBalance: Decimal? {
+    var assetAccountInfo: NoneStateOptional<AssetAccountInfo?> = .none
+    var frozenBalance: Decimal? {
         didSet { if oldValue != frozenBalance { validationId = UUID() } }
     }
 
-    private var selectedAsset: AssetModel?
-    private var balance: Decimal? {
+    var selectedAsset: AssetModel?
+    var balance: Decimal? {
         didSet { if oldValue != balance { validationId = UUID() } }
     }
 
-    private var utilityBalance: Decimal? {
+    var utilityBalance: Decimal? {
         didSet { if oldValue != utilityBalance { validationId = UUID() } }
     }
 
-    private var tip: Decimal? {
+    var tip: Decimal? {
         didSet { if oldValue != tip { validationId = UUID() } }
     }
 
-    private var tipValue: BigUInt?
-    private var fee: Decimal? {
+    var tipValue: BigUInt?
+    var fee: Decimal? {
         didSet { if oldValue != fee { validationId = UUID() } }
     }
 
-    private var minimumBalance: BigUInt? {
+    var minimumBalance: BigUInt? {
         didSet { if oldValue != minimumBalance { validationId = UUID() } }
     }
 
-    private var inputResult: AmountInputResult? {
+    var inputResult: AmountInputResult? {
         didSet { validationId = UUID() }
     }
 
-    private var scamInfo: ScamInfo?
-    private var state: State = .normal
-    private var eqUilibriumTotalBalance: Decimal? {
+    var scamInfo: ScamInfo?
+    var state: State = .normal
+    var eqUilibriumTotalBalance: Decimal? {
         didSet { if oldValue != eqUilibriumTotalBalance { validationId = UUID() } }
     }
 
-    private var sendAllEnabled: Bool = false
+    var sendAllEnabled: Bool = false
     private var balanceMinusFeeAndTip: Decimal {
         let feePaymentChainAsset = interactor.getFeePaymentChainAsset(for: selectedChainAsset)
         if feePaymentChainAsset?.identifier != selectedChainAsset?.identifier {
@@ -161,11 +161,15 @@ final class SendPresenter {
         }
     }
 
-    private func checkSendAllVisibility() {
+    func checkSendAllVisibility() {
         let visible = minimumBalance.map { $0 > BigUInt.zero && freeBalance > 0 && selectedChainAsset?.isUtility == true }
         view?.switchEnableSendAllVisibility(isVisible: visible == true)
     }
+}
 
+// MARK: - Balance and asset presentation
+
+extension SendPresenter {
     private func buildBalanceViewModelFactory(
         wallet: MetaAccountModel,
         for chainAsset: ChainAsset?
@@ -189,7 +193,7 @@ final class SendPresenter {
         return balanceViewModelFactory
     }
 
-    private func provideAssetVewModel() {
+    func provideAssetVewModel() {
         guard let chainAsset = selectedChainAsset, case .value = assetAccountInfo else { return }
         let priceData = chainAsset.asset.getPrice(for: wallet.selectedCurrency)
         let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, for: chainAsset)
@@ -210,7 +214,7 @@ final class SendPresenter {
         interactor.calculateEquilibriumBalance(chainAsset: chainAsset, amount: fullAmount)
     }
 
-    private func provideTipViewModel() {
+    func provideTipViewModel() {
         guard let chainAsset = selectedChainAsset,
               let utilityAsset = interactor.getFeePaymentChainAsset(for: selectedChainAsset),
               let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, for: utilityAsset)
@@ -234,7 +238,7 @@ final class SendPresenter {
         }
     }
 
-    private func handleFeeReceived() {
+    func handleFeeReceived() {
         if selectedChainAsset?.isBokolo == true {
             checkXorFeePaymentPossibles()
         } else {
@@ -242,7 +246,7 @@ final class SendPresenter {
         }
     }
 
-    private func provideFeeViewModel(checkBokolo _: Bool = true) {
+    func provideFeeViewModel(checkBokolo _: Bool = true) {
         guard
             let utilityAsset = interactor.getFeePaymentChainAsset(for: selectedChainAsset),
             let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, for: utilityAsset)
@@ -259,7 +263,7 @@ final class SendPresenter {
         feeViewModel = viewModel
     }
 
-    private func provideInputViewModel() {
+    func provideInputViewModel() {
         guard let chainAsset = selectedChainAsset else { return }
 
         let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, for: chainAsset)
@@ -282,14 +286,18 @@ final class SendPresenter {
         }
     }
 
-    private func provideNetworkViewModel(for chain: ChainModel, canEdit: Bool) {
+    func provideNetworkViewModel(for chain: ChainModel, canEdit: Bool) {
         let viewModel = viewModelFactory.buildNetworkViewModel(chain: chain, canEdit: canEdit)
         DispatchQueue.main.async {
             self.view?.didReceive(selectNetworkViewModel: viewModel)
         }
     }
+}
 
-    private func refreshFee(for chainAsset: ChainAsset, address: String?) {
+// MARK: - Recipient selection and validation
+
+extension SendPresenter {
+    func refreshFee(for chainAsset: ChainAsset, address: String?) {
         switch initialData {
         case .bokoloCash:
             guard let transfer = prepareXorlessTransfer() else {
@@ -321,7 +329,7 @@ final class SendPresenter {
         }
     }
 
-    private func handle(newAddress: String) {
+    func handle(newAddress: String) {
         if let chainAsset = selectedChainAsset {
             let accountScoreViewModel = viewModelFactory.buildAccountScoreViewModel(address: newAddress, chain: chainAsset.chain)
             DispatchQueue.main.async {
@@ -352,7 +360,7 @@ final class SendPresenter {
         interactor.fetchScamInfo(for: newAddress, chain: chainAsset.chain)
     }
 
-    private func handle(selectedChain: ChainModel?) {
+    func handle(selectedChain: ChainModel?) {
         self.selectedChain = selectedChain
         switch state {
         case .initialSelection:
@@ -377,7 +385,7 @@ final class SendPresenter {
         }
     }
 
-    private func handle(selectedChainAsset: ChainAsset) {
+    func handle(selectedChainAsset: ChainAsset) {
         fee = nil
         provideNetworkViewModel(for: selectedChainAsset.chain, canEdit: true)
         provideAssetVewModel()
@@ -389,7 +397,7 @@ final class SendPresenter {
         }
     }
 
-    private func defineOrSelectAsset(for chain: ChainModel) {
+    func defineOrSelectAsset(for chain: ChainModel) {
         if chain.chainAssets.count == 1,
            let selectedChainAsset = chain.chainAssets.first {
             self.selectedChainAsset = selectedChainAsset
@@ -452,7 +460,7 @@ final class SendPresenter {
         )
     }
 
-    private func showIncorrectAddressAlert() {
+    func showIncorrectAddressAlert() {
         let dissmissAction = SheetAlertPresentableAction(
             title: R.string.localizable.commonClose(preferredLanguages: selectedLocale.rLanguages)
         ) { [weak self] in
@@ -495,7 +503,7 @@ final class SendPresenter {
         router.present(viewModel: alertViewModel, from: view)
     }
 
-    private func validateAddress(with chainAsset: ChainAsset, successCompletion: @escaping (String) -> Void) {
+    func validateAddress(with chainAsset: ChainAsset, successCompletion: @escaping (String) -> Void) {
         switch interactor.validate(address: recipientAddress, for: chainAsset.chain) {
         case let .valid(address):
             successCompletion(address)
@@ -519,8 +527,12 @@ final class SendPresenter {
             showSameAddressAlert(address, successCompletion: successCompletion)
         }
     }
+}
 
-    private func validateInputData(
+// MARK: - Transfer validation
+
+extension SendPresenter {
+    func validateInputData(
         with address: String,
         chainAsset: ChainAsset,
         validationCase: ValidationCase
@@ -620,37 +632,43 @@ final class SendPresenter {
         }
         DataValidationRunner(validators: validators.compactMap { $0 }).runValidation { [weak self] in
             guard let self, self.validationId == validationId else { return }
-            switch validationCase {
-            case let .validateAmount(handler):
-                handler()
-            case .validateAll:
-                guard
-                    let amount = sendAmountDecimal?.toSubstrateAmount(precision: Int16(chainAsset.asset.precision)),
-                    amount > 0
-                else { return }
-                // SSF ChainOptions no longer includes .checkAppId; appId is not used
-                let appId: BigUInt? = nil
-
-                let transfer = Transfer(
-                    chainAsset: chainAsset,
-                    amount: amount,
-                    receiver: address,
-                    tip: self.tipValue,
-                    appId: appId
-                )
-                self.router.presentConfirm(
-                    from: self.view,
-                    wallet: self.wallet,
-                    chainAsset: chainAsset,
-                    call: .transfer(transfer),
-                    scamInfo: self.scamInfo,
-                    feeViewModel: self.feeViewModel
-                )
-            }
+            self.completeValidation(validationCase, sendAmount: sendAmountDecimal, address: address, chainAsset: chainAsset)
         }
     }
 
-    private func validateXorlessTransfer() {
+    private func completeValidation(
+        _ validationCase: ValidationCase, sendAmount: Decimal?, address: String, chainAsset: ChainAsset
+    ) {
+        switch validationCase {
+        case let .validateAmount(handler):
+            handler()
+        case .validateAll:
+            guard
+                let amount = sendAmount?.toSubstrateAmount(precision: Int16(chainAsset.asset.precision)),
+                amount > 0
+            else { return }
+            // SSF ChainOptions no longer includes .checkAppId; appId is not used
+            let appId: BigUInt? = nil
+
+            let transfer = Transfer(
+                chainAsset: chainAsset,
+                amount: amount,
+                receiver: address,
+                tip: tipValue,
+                appId: appId
+            )
+            router.presentConfirm(
+                from: view,
+                wallet: wallet,
+                chainAsset: chainAsset,
+                call: .transfer(transfer),
+                scamInfo: scamInfo,
+                feeViewModel: feeViewModel
+            )
+        }
+    }
+
+    func validateXorlessTransfer() {
         guard
             let bokoloChainAsset = selectedChainAsset,
             let xorBalance = utilityBalance,
@@ -703,7 +721,11 @@ final class SendPresenter {
             )
         }
     }
+}
 
+// MARK: - Bokolo and XOR-less transfers
+
+extension SendPresenter {
     private func provideBokoloFeeViewModel(for chainAsset: ChainAsset) {
         guard let balanceViewModelFactory = buildBalanceViewModelFactory(wallet: wallet, for: chainAsset) else { return }
 
@@ -718,7 +740,7 @@ final class SendPresenter {
 
     // MARK: - QR handlers
 
-    private func handleSora(qrInfo: SoraQRInfo) {
+    func handleSora(qrInfo: SoraQRInfo) {
         recipientAddress = qrInfo.address
         Task {
             let possibleChains = await self.interactor.getPossibleChains(for: qrInfo.address)
@@ -755,7 +777,7 @@ final class SendPresenter {
         }
     }
 
-    private func handleBokoloCash(qrInfo: BokoloCashQRInfo) {
+    func handleBokoloCash(qrInfo: BokoloCashQRInfo) {
         recipientAddress = BokoloConstants.bokoloCasheBridgeAddress
         Task {
             let possibleChains = await self.interactor.getPossibleChains(for: BokoloConstants.bokoloCasheBridgeAddress)
@@ -867,7 +889,7 @@ final class SendPresenter {
         }
     }
 
-    private func checkXorFeePaymentPossibles() {
+    func checkXorFeePaymentPossibles() {
         guard
             let xorBalance = utilityBalance,
             let xorFee = fee
@@ -908,382 +930,3 @@ final class SendPresenter {
 }
 
 // MARK: - SendViewOutput
-
-extension SendPresenter: SendViewOutput {
-    func didLoad(view: SendViewInput) {
-        self.view = view
-        interactor.setup(with: self)
-
-        switch initialData {
-        case let .chainAsset(chainAsset):
-            selectedChainAsset = chainAsset
-            interactor.updateSubscriptions(for: chainAsset)
-            provideNetworkViewModel(for: chainAsset.chain, canEdit: true)
-            provideInputViewModel()
-        case let .address(address):
-            recipientAddress = address
-            Task {
-                let possibleChains = await interactor.getPossibleChains(for: address)
-                await MainActor.run {
-                    guard possibleChains?.isNotEmpty == true else {
-                        showIncorrectAddressAlert()
-                        return
-                    }
-                    let viewModel = viewModelFactory.buildRecipientViewModel(
-                        address: address,
-                        isValid: true,
-                        canEditing: true
-                    )
-                    view.didReceive(viewModel: viewModel)
-                    didReceive(possibleChains: possibleChains)
-                }
-            }
-        case let .soraMainnet(qrInfo):
-            handleSora(qrInfo: qrInfo)
-        case let .bokoloCash(bokoloCashQRInfo):
-            handleBokoloCash(qrInfo: bokoloCashQRInfo)
-        }
-    }
-
-    func selectAmountPercentage(_ percentage: Float, validate: Bool = true) {
-        inputResult = .rate(Decimal(Double(percentage)))
-        if let chainAsset = selectedChainAsset, validate {
-            validateInputData(
-                with: "",
-                chainAsset: chainAsset,
-                validationCase: .validateAmount(completionHandler: { [weak self] in
-                    self?.inputResult = .rate(Decimal(Double(percentage)))
-                    self?.provideAssetVewModel()
-                    self?.provideInputViewModel()
-                })
-            )
-        }
-
-        provideAssetVewModel()
-        provideInputViewModel()
-        guard let chainAsset = selectedChainAsset else { return }
-        refreshFee(for: chainAsset, address: recipientAddress)
-    }
-
-    func updateAmount(_ newValue: Decimal) {
-        inputResult = .absolute(newValue)
-        if let chainAsset = selectedChainAsset {
-            validateInputData(
-                with: "",
-                chainAsset: chainAsset,
-                validationCase: .validateAmount(completionHandler: { [weak self] in
-                    self?.provideAssetVewModel()
-                })
-            )
-        }
-
-        provideAssetVewModel()
-        guard let chainAsset = selectedChainAsset else { return }
-        refreshFee(for: chainAsset, address: recipientAddress)
-    }
-
-    func didTapBackButton() {
-        router.dismiss(view: view)
-    }
-
-    func didTapContinueButton() {
-        let validationId = UUID()
-        self.validationId = validationId
-        guard let chainAsset = selectedChainAsset else { return }
-        if chainAsset.isBokolo {
-            validateXorlessTransfer()
-        } else {
-            validateAddress(with: chainAsset) { [weak self] address in
-                guard let self, self.validationId == validationId else { return }
-                self.validateInputData(
-                    with: address,
-                    chainAsset: chainAsset,
-                    validationCase: .validateAll
-                )
-            }
-        }
-    }
-
-    func didTapPasteButton() {
-        if let address = UIPasteboard.general.string {
-            handle(newAddress: address)
-        }
-    }
-
-    func didTapScanButton() {
-        router.presentScan(from: view, moduleOutput: self)
-    }
-
-    func didTapHistoryButton() {
-        guard let chainAsset = selectedChainAsset else { return }
-        router.presentHistory(from: view, wallet: wallet, chainAsset: chainAsset, moduleOutput: self)
-    }
-
-    func didTapSelectAsset() {
-        router.showSelectAsset(
-            from: view,
-            wallet: wallet,
-            selectedAssetId: selectedChainAsset?.asset.id,
-            chainAssets: nil,
-            output: self
-        )
-    }
-
-    func didTapSelectNetwork() {
-        guard let chainAsset = selectedChainAsset else { return }
-        interactor.defineAvailableChains(for: chainAsset.asset, wallet: wallet) { [weak self] chains in
-            guard let strongSelf = self, let availableChains = chains else { return }
-            strongSelf.router.showSelectNetwork(
-                from: strongSelf.view,
-                wallet: strongSelf.wallet,
-                selectedChainId: strongSelf.selectedChainAsset?.chain.chainId,
-                chainModels: availableChains,
-                delegate: strongSelf
-            )
-        }
-    }
-
-    func searchTextDidChanged(_ text: String) {
-        handle(newAddress: text)
-    }
-
-    func didSwitchSendAll(_ enabled: Bool) {
-        sendAllEnabled = enabled
-        selectAmountPercentage(Float(enabled.intValue), validate: false)
-    }
-}
-
-// MARK: - SendInteractorOutput
-
-extension SendPresenter: SendInteractorOutput {
-    func didReceiveAssetAccountInfo(assetAccountInfo: AssetAccountInfo?) {
-        self.assetAccountInfo = .value(assetAccountInfo)
-        frozenBalance = selectedChainAsset.flatMap { Decimal.fromSubstrateAmount((assetAccountInfo?.locked).or(.zero), precision: Int16($0.asset.precision)) }
-        provideAssetVewModel()
-    }
-
-    func didReceiveAssetAccountInfoError(error: Error) {
-        assetAccountInfo = .value(nil)
-        provideAssetVewModel()
-        logger?.customError(error)
-    }
-
-    func didReceive(scamInfo: ScamInfo?) {
-        guard scamInfo == nil || scamInfo?.address == recipientAddress else { return }
-        self.scamInfo = scamInfo
-
-        DispatchQueue.main.async { [weak self] in
-            self?.view?.didReceive(scamInfo: scamInfo)
-        }
-    }
-
-    func didReceiveAccountInfo(result: Result<AccountInfo?, Error>, for chainAsset: ChainAsset) {
-        switch result {
-        case let .success(accountInfo):
-            if chainAsset == selectedChainAsset {
-                balance = accountInfo.map {
-                    Decimal.fromSubstrateAmount(
-                        $0.data.sendAvailable,
-                        precision: Int16(chainAsset.asset.precision)
-                    )
-                } ?? 0.0
-
-                if chainAsset.isUtility {
-                    utilityBalance = balance
-                }
-                checkSendAllVisibility()
-            } else if let utilityAsset = interactor.getFeePaymentChainAsset(for: selectedChainAsset),
-                      utilityAsset == chainAsset {
-                utilityBalance = accountInfo.map {
-                    Decimal.fromSubstrateAmount(
-                        $0.data.sendAvailable,
-                        precision: Int16(utilityAsset.asset.precision)
-                    )
-                } ?? 0
-            }
-            if selectedChainAsset?.isBokolo == true {
-                provideAssetVewModel()
-                checkXorFeePaymentPossibles()
-            } else {
-                provideAssetVewModel()
-            }
-        case let .failure(error):
-            logger?.error("Did receive account info error: \(error)")
-        }
-    }
-
-    func didReceiveMinimumBalance(result: Result<BigUInt, Error>) {
-        switch result {
-        case let .success(minimumBalance):
-            self.minimumBalance = minimumBalance
-            checkSendAllVisibility()
-            logger?.info("Did receive minimum balance \(minimumBalance)")
-        case let .failure(error):
-            minimumBalance = nil
-            checkSendAllVisibility()
-            logger?.error("Did receive minimum balance error: \(error)")
-        }
-    }
-
-    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>) {
-        view?.didStopFeeCalculation()
-        switch result {
-        case let .success(dispatchInfo):
-            guard let chainAsset = selectedChainAsset,
-                  let utilityAsset = interactor.getFeePaymentChainAsset(for: chainAsset) else { return }
-            fee = BigUInt(string: dispatchInfo.fee).map {
-                Decimal.fromSubstrateAmount($0, precision: Int16(utilityAsset.asset.precision))
-            } ?? nil
-
-            handleFeeReceived()
-            provideAssetVewModel()
-
-            switch inputResult {
-            case .rate:
-                provideInputViewModel()
-            default:
-                break
-            }
-        case let .failure(error):
-            fee = nil
-            provideFeeViewModel()
-            logger?.error("Did receive fee error: \(error)")
-        }
-    }
-
-    func didReceiveTip(result: Result<BigUInt, Error>) {
-        view?.didStopTipCalculation()
-        switch result {
-        case let .success(tip):
-            guard let chainAsset = selectedChainAsset,
-                  let utilityAsset = interactor.getFeePaymentChainAsset(for: chainAsset),
-                  let address = recipientAddress else { return }
-            self.tip = Decimal.fromSubstrateAmount(tip, precision: Int16(utilityAsset.asset.precision))
-            tipValue = tip
-
-            provideTipViewModel()
-            refreshFee(for: chainAsset, address: address)
-        case let .failure(error):
-            tip = nil
-            tipValue = nil
-            provideTipViewModel()
-            logger?.error("Did receive tip error: \(error)")
-            // Even though no tip received, let's refresh fee, because we didn't load it at start
-            guard let chainAsset = selectedChainAsset, let address = recipientAddress else { return }
-            refreshFee(for: chainAsset, address: address)
-        }
-    }
-
-    func didReceive(possibleChains: [ChainModel]?) {
-        guard let chains = possibleChains else {
-            router.showSelectAsset(
-                from: view,
-                wallet: wallet,
-                selectedAssetId: nil,
-                chainAssets: nil,
-                output: self
-            )
-            return
-        }
-        if chains.count == 1, let selectedChain = chains.first {
-            defineOrSelectAsset(for: selectedChain)
-        } else {
-            state = .initialSelection
-            router.showSelectNetwork(
-                from: view,
-                wallet: wallet,
-                selectedChainId: nil,
-                chainModels: possibleChains,
-                delegate: self
-            )
-        }
-    }
-
-    func didReceive(eqTotalBalance: Decimal) {
-        eqUilibriumTotalBalance = eqTotalBalance
-    }
-
-    func didReceiveDependencies(for chainAsset: ChainAsset) {
-        refreshFee(for: chainAsset, address: recipientAddress)
-    }
-}
-
-// MARK: - ScanQRModuleOutput
-
-extension SendPresenter: ScanQRModuleOutput {
-    func didFinishWith(scanType: QRMatcherType) {
-        guard let qrInfo = scanType.qrInfo else {
-            return
-        }
-
-        initialData = SendFlowInitialData(qrInfoType: qrInfo)
-        switch qrInfo {
-        case let .bokoloCash(qrInfo):
-            handleBokoloCash(qrInfo: qrInfo)
-        case let .sora(qrInfo):
-            handleSora(qrInfo: qrInfo)
-        case let .cex(qrInfo):
-            searchTextDidChanged(qrInfo.address)
-        }
-    }
-}
-
-// MARK: - ContactsModuleOutput
-
-extension SendPresenter: ContactsModuleOutput {
-    func didSelect(address: String) {
-        searchTextDidChanged(address)
-    }
-}
-
-extension SendPresenter: SendModuleInput {}
-
-// MARK: - SelectAssetModuleOutput
-
-extension SendPresenter: SelectAssetModuleOutput {
-    func assetSelection(didCompleteWith chainAsset: ChainAsset?, contextTag _: Int?) {
-        selectedAsset = chainAsset?.asset
-        if let asset = chainAsset?.asset {
-            if let chain = chainAsset?.chain {
-                handle(selectedChain: chain)
-            } else {
-                state = .normal
-                interactor.defineAvailableChains(for: asset, wallet: wallet) { [weak self] chains in
-                    if let availableChains = chains, let strongSelf = self {
-                        if availableChains.count == 1 {
-                            self?.handle(selectedChain: availableChains.first)
-                        } else {
-                            strongSelf.router.showSelectNetwork(
-                                from: strongSelf.view,
-                                wallet: strongSelf.wallet,
-                                selectedChainId: strongSelf.selectedChainAsset?.chain.chainId,
-                                chainModels: availableChains,
-                                delegate: strongSelf
-                            )
-                        }
-                    }
-                }
-            }
-        } else if selectedChainAsset == nil {
-            router.dismiss(view: view)
-        }
-    }
-}
-
-// MARK: - SelectNetworkDelegate
-
-extension SendPresenter: SelectNetworkDelegate {
-    func chainSelection(
-        view _: SelectNetworkViewInput,
-        didCompleteWith chain: ChainModel?,
-        contextTag _: Int?
-    ) {
-        handle(selectedChain: chain)
-    }
-}
-
-// MARK: - Localizable
-
-extension SendPresenter: Localizable {
-    func applyLocalization() {}
-}

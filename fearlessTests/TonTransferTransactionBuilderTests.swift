@@ -1446,7 +1446,7 @@ final class TonSendServiceTests: XCTestCase {
         ]
 
         func acceptsExecution(_ values: [Bool]) -> Bool {
-            TonEmulationPolicy.acceptsExecution(
+            TonEmulationPolicy.acceptsExecution(.init(
                 transactionSucceeded: values[0],
                 transactionAborted: values[1],
                 transactionDestroyed: values[2],
@@ -1466,7 +1466,7 @@ final class TonSendServiceTests: XCTestCase {
                 outMessageCountIsOne: values[16],
                 inboundMessageMatches: values[17],
                 outboundMessageMatches: values[18]
-            )
+            ))
         }
 
         XCTAssertTrue(acceptsExecution(safeExecution))

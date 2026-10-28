@@ -7,13 +7,13 @@ import SSFRuntimeCodingService
 
 // swiftlint:disable type_body_length
 final class RelaychainValidatorOperationFactory {
-    private let asset: AssetModel
-    private let chain: ChainModel
+    let asset: AssetModel
+    let chain: ChainModel
     private let eraValidatorService: EraValidatorServiceProtocol
     private let rewardService: RewardCalculatorServiceProtocol
     private let storageRequestFactory: StorageRequestFactoryProtocol
     private let identityOperationFactory: IdentityOperationFactoryProtocol
-    private let chainRegistry: ChainRegistryProtocol
+    let chainRegistry: ChainRegistryProtocol
 
     init(
         asset: AssetModel,
@@ -64,10 +64,10 @@ final class RelaychainValidatorOperationFactory {
         )
     }
 
-    func createConstOperation<T>(
+    func createConstOperation<T: LosslessStringConvertible>(
         dependingOn runtime: BaseOperation<RuntimeCoderFactoryProtocol>,
         path: ConstantCodingPath
-    ) -> PrimitiveConstantOperation<T> where T: LosslessStringConvertible {
+    ) -> PrimitiveConstantOperation<T> {
         let operation = PrimitiveConstantOperation<T>(path: path)
 
         operation.configurationBlock = {
@@ -113,7 +113,7 @@ final class RelaychainValidatorOperationFactory {
             let slashingSpans = try slashingSpansWrapper.targetOperation.extractNoCancellableResultData()
             var slashes: [AccountId: Bool] = [:]
 
-            slashingSpans.forEach { storageResponse in
+            for storageResponse in slashingSpans {
                 let accountId = storageResponse.key.getAccountIdFromKey(accountIdLenght: 32)
 
                 var isSlashed = false
@@ -132,63 +132,6 @@ final class RelaychainValidatorOperationFactory {
         return CompoundOperationWrapper(
             targetOperation: operation,
             dependencies: [runtimeOperation] + slashingSpansWrapper.allOperations
-        )
-    }
-
-    func createStatusesOperation(
-        for validatorIds: [AccountId],
-        electedValidatorsOperation: BaseOperation<EraStakersInfo>,
-        nominatorAddress: AccountAddress
-    ) -> CompoundOperationWrapper<[ValidatorMyNominationStatus]> {
-        guard let runtimeService = chainRegistry.getRuntimeProvider(for: chain.chainId) else {
-            return CompoundOperationWrapper.createWithError(ChainRegistryError.runtimeMetadaUnavailable)
-        }
-
-        let runtimeOperation = runtimeService.fetchCoderFactoryOperation()
-
-        let maxNominatorsOperation: BaseOperation<UInt32> =
-            createConstOperation(
-                dependingOn: runtimeOperation,
-                path: .maxNominatorRewardedPerValidator
-            )
-
-        maxNominatorsOperation.addDependency(runtimeOperation)
-
-        let statusesOperation = ClosureOperation<[ValidatorMyNominationStatus]> { [weak self] in
-            guard let strongSelf = self else {
-                return []
-            }
-
-            let allElectedValidators = try electedValidatorsOperation.extractNoCancellableResultData()
-            let nominatorId = try AddressFactory.accountId(from: nominatorAddress, chain: strongSelf.chain)
-            let maxNominators = try? maxNominatorsOperation.extractNoCancellableResultData()
-
-            return validatorIds.enumerated().map { _, accountId in
-                if let electedValidator = allElectedValidators.validators
-                    .first(where: { $0.accountId == accountId }) {
-                    let nominators = electedValidator.exposure.others
-                    if let index = nominators.firstIndex(where: { $0.who == nominatorId }),
-                       let amountDecimal = Decimal.fromSubstrateAmount(
-                           nominators[index].value,
-                           precision: Int16(strongSelf.asset.precision)
-                       ) {
-                        let isRewarded = index < maxNominators.or(UInt32.max)
-                        let allocation = ValidatorTokenAllocation(amount: amountDecimal, isRewarded: isRewarded)
-                        return .active(allocation: allocation)
-                    } else {
-                        return .elected
-                    }
-                } else {
-                    return .unelected
-                }
-            }
-        }
-
-        statusesOperation.addDependency(maxNominatorsOperation)
-
-        return CompoundOperationWrapper(
-            targetOperation: statusesOperation,
-            dependencies: [runtimeOperation, maxNominatorsOperation]
         )
     }
 
@@ -406,146 +349,6 @@ final class RelaychainValidatorOperationFactory {
         )
     }
 
-    func createAllValidatorsMergeOperation(
-        dependingOn allValidatorsOperation: BaseOperation<[EraValidatorInfo]>,
-        electedValidatorOperation: BaseOperation<EraStakersInfo>,
-        rewardOperation: BaseOperation<RewardCalculatorEngineProtocol>,
-        maxNominatorsOperation: BaseOperation<UInt32>,
-        slashesOperation: UnappliedSlashesOperation,
-        identitiesOperation: BaseOperation<[String: AccountIdentity]>
-    ) -> BaseOperation<[ElectedValidatorInfo]> {
-        let chainFormat = chain.chainFormat
-
-        return ClosureOperation<[ElectedValidatorInfo]> {
-            let eraStakersInfo = try electedValidatorOperation.extractNoCancellableResultData()
-            let allValidators = try allValidatorsOperation.extractNoCancellableResultData()
-            let maxNominators = try? maxNominatorsOperation.extractNoCancellableResultData()
-            let slashings = try slashesOperation.extractNoCancellableResultData()
-            let identities = try identitiesOperation.extractNoCancellableResultData()
-            let calculator = try rewardOperation.extractNoCancellableResultData()
-
-            let slashed: Set<Data> = slashings.reduce(into: Set<Data>()) { result, slashInEra in
-                slashInEra.value?.forEach { slash in
-                    result.insert(slash.validator)
-                }
-            }
-
-            let electedValidators = try eraStakersInfo.validators.map { validator in
-                let hasSlashes = slashed.contains(validator.accountId)
-
-                let address = try AddressFactory.address(
-                    for: validator.accountId,
-                    chainFormat: chainFormat
-                )
-
-                let validatorReturn = try? calculator.calculateValidatorReturn(
-                    validatorAccountId: validator.accountId,
-                    isCompound: false,
-                    period: .year
-                )
-
-                return try ElectedValidatorInfo(
-                    validator: validator,
-                    identity: identities[address],
-                    stakeReturn: validatorReturn.or(.zero),
-                    hasSlashes: hasSlashes,
-                    maxNominatorsRewarded: maxNominators,
-                    chainFormat: chainFormat,
-                    blocked: validator.prefs.blocked,
-                    precision: Int16(self.asset.precision),
-                    elected: true
-                )
-            }
-
-            let electedIds = eraStakersInfo.validators.compactMap { $0.accountId }
-            let notElectedValidators = try allValidators
-                .filter { !electedIds.contains($0.accountId) }
-                .compactMap { validator in
-                    let hasSlashes = slashed.contains(validator.accountId)
-
-                    let address = try AddressFactory.address(
-                        for: validator.accountId,
-                        chainFormat: chainFormat
-                    )
-
-                    let validatorReturn = try? calculator
-                        .calculateValidatorReturn(
-                            validatorAccountId: validator.accountId,
-                            isCompound: false,
-                            period: .year
-                        )
-
-                    return try ElectedValidatorInfo(
-                        validator: validator,
-                        identity: identities[address],
-                        stakeReturn: validatorReturn.or(.zero),
-                        hasSlashes: hasSlashes,
-                        maxNominatorsRewarded: maxNominators,
-                        chainFormat: chainFormat,
-                        blocked: validator.prefs.blocked,
-                        precision: Int16(self.asset.precision),
-                        elected: false
-                    )
-                }
-
-            let mappedValidators = [electedValidators, notElectedValidators].reduce([], +)
-
-            return mappedValidators
-        }
-    }
-
-    func createElectedValidatorsMergeOperation(
-        dependingOn eraValidatorsOperation: BaseOperation<EraStakersInfo>,
-        rewardOperation: BaseOperation<RewardCalculatorEngineProtocol>,
-        maxNominatorsOperation: BaseOperation<UInt32>,
-        slashesOperation: UnappliedSlashesOperation,
-        identitiesOperation: BaseOperation<[String: AccountIdentity]>
-    ) -> BaseOperation<[ElectedValidatorInfo]> {
-        let chainFormat = chain.chainFormat
-
-        return ClosureOperation<[ElectedValidatorInfo]> {
-            let electedInfo = try eraValidatorsOperation.extractNoCancellableResultData()
-            let maxNominators = try? maxNominatorsOperation.extractNoCancellableResultData()
-            let slashings = try slashesOperation.extractNoCancellableResultData()
-            let identities = try identitiesOperation.extractNoCancellableResultData()
-            let calculator = try rewardOperation.extractNoCancellableResultData()
-
-            let slashed: Set<Data> = slashings.reduce(into: Set<Data>()) { result, slashInEra in
-                slashInEra.value?.forEach { slash in
-                    result.insert(slash.validator)
-                }
-            }
-
-            return try electedInfo.validators.map { validator in
-                let hasSlashes = slashed.contains(validator.accountId)
-
-                let address = try AddressFactory.address(
-                    for: validator.accountId,
-                    chainFormat: chainFormat
-                )
-
-                let validatorReturn = try? calculator
-                    .calculateValidatorReturn(
-                        validatorAccountId: validator.accountId,
-                        isCompound: false,
-                        period: .year
-                    )
-
-                return try ElectedValidatorInfo(
-                    validator: validator,
-                    identity: identities[address],
-                    stakeReturn: validatorReturn.or(.zero),
-                    hasSlashes: hasSlashes,
-                    maxNominatorsRewarded: maxNominators,
-                    chainFormat: chainFormat,
-                    blocked: validator.prefs.blocked,
-                    precision: Int16(self.asset.precision),
-                    elected: true
-                )
-            }
-        }
-    }
-
     func createNominatorsOperation(
         for accountId: AccountId
     ) -> CompoundOperationWrapper<Nomination?> {
@@ -597,7 +400,7 @@ final class RelaychainValidatorOperationFactory {
         let validatorPrefsWrapper: CompoundOperationWrapper<[StorageResponse<ValidatorPrefs>]> =
             storageRequestFactory.queryItemsByPrefix(
                 engine: connection,
-                keys: { [try StorageKeyFactory().key(from: .validatorPrefs)] },
+                keys: { try [StorageKeyFactory().key(from: .validatorPrefs)] },
                 factory: { try runtimeOperation.extractNoCancellableResultData() },
                 storagePath: .validatorPrefs
             )
@@ -622,7 +425,7 @@ final class RelaychainValidatorOperationFactory {
             let response: [StorageResponse<ValidatorPrefs>] = try await requestFactory.queryItemsByPrefix(
                 engine: connection,
                 keys: [pathKey],
-                factory: try runtimeOperation.extractNoCancellableResultData(),
+                factory: runtimeOperation.extractNoCancellableResultData(),
                 storagePath: .validatorPrefs
             )
 
@@ -753,10 +556,10 @@ extension RelaychainValidatorOperationFactory: ValidatorOperationFactoryProtocol
             slashDefer: slashDeferOperation
         )
 
-        slashingsWrapper.allOperations.forEach {
-            $0.addDependency(eraValidatorsOperation)
-            $0.addDependency(runtimeOperation)
-            $0.addDependency(slashDeferOperation)
+        for operation in slashingsWrapper.allOperations {
+            operation.addDependency(eraValidatorsOperation)
+            operation.addDependency(runtimeOperation)
+            operation.addDependency(slashDeferOperation)
         }
 
         let rewardOperation = rewardService.fetchCalculatorOperation()
@@ -830,10 +633,10 @@ extension RelaychainValidatorOperationFactory: ValidatorOperationFactoryProtocol
             slashDefer: slashDeferOperation
         )
 
-        slashingsWrapper.allOperations.forEach {
-            $0.addDependency(eraValidatorsOperation)
-            $0.addDependency(runtimeOperation)
-            $0.addDependency(slashDeferOperation)
+        for operation in slashingsWrapper.allOperations {
+            operation.addDependency(eraValidatorsOperation)
+            operation.addDependency(runtimeOperation)
+            operation.addDependency(slashDeferOperation)
         }
 
         let rewardOperation = rewardService.fetchCalculatorOperation()
@@ -953,8 +756,8 @@ extension RelaychainValidatorOperationFactory: ValidatorOperationFactoryProtocol
 
         let identitiesWrapper = createIdentityWrapperOperation(accountIds: validatorIds, chain: chain)
 
-        identitiesWrapper.allOperations.forEach {
-            $0.addDependency(activeValidatorsStakeInfoWrapper.targetOperation)
+        for operation in identitiesWrapper.allOperations {
+            operation.addDependency(activeValidatorsStakeInfoWrapper.targetOperation)
         }
 
         let chainFormat = chain.chainFormat
@@ -1074,10 +877,10 @@ extension RelaychainValidatorOperationFactory: ValidatorOperationFactoryProtocol
             slashDefer: slashDeferOperation
         )
 
-        slashingsWrapper.allOperations.forEach {
-            $0.addDependency(eraValidatorsOperation)
-            $0.addDependency(runtimeOperation)
-            $0.addDependency(slashDeferOperation)
+        for operation in slashingsWrapper.allOperations {
+            operation.addDependency(eraValidatorsOperation)
+            operation.addDependency(runtimeOperation)
+            operation.addDependency(slashDeferOperation)
         }
 
         let identitiesWrapper = createIdentityWrapperOperation(accountIds: { accountIdList }, chain: chain)

@@ -217,6 +217,22 @@ final class IrohaHistoryOperationFactoryTests: XCTestCase {
         XCTAssertEqual(result?.transactions.first?.type, TransactionType.outgoing.rawValue)
     }
 
+    func testNexusAmountsRetainStrictPositiveAsciiIntegerValidation() throws {
+        for amount in ["0", "-1", "+1", "01", "1.5", "1e2", "１２", "1\n2", ""] {
+            let client = FakeIrohaToriiClient(mcpResponse: Self.mcpResponse([
+                Self.instruction(address: Self.nexusAddress, amount: amount)
+            ]))
+            let result = try execute(IrohaHistoryOperationFactory(client: client).fetchTransactionHistoryOperation(
+                asset: Self.irohaAsset,
+                chain: Self.irohaChain(chainId: UniversalWalletRegistry.nexus.chainId),
+                address: Self.nexusAddress,
+                filters: [],
+                pagination: Pagination(count: 10)
+            ))
+            XCTAssertEqual(result?.transactions, [], "Unexpected accepted amount: \(amount)")
+        }
+    }
+
     func testNexusPaginationUsesNonnegativeNumericPageWithZeroFallback() throws {
         let cases: [(String?, Int64)] = [(nil, 0), ("invalid", 0), ("-1", 0), ("9223372036854775808", 0), ("3", 3)]
         for (cursor, expectedPage) in cases {

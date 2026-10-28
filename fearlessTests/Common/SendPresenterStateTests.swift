@@ -4,6 +4,20 @@ import XCTest
 @testable import fearless
 
 final class SendPresenterStateTests: XCTestCase {
+    func testExtractedValidationCompletionKeepsLatestRecipientAndExactPlankAmount() throws {
+        let fixture = try SendPresenterFixture()
+        fixture.loadBalance(10000)
+        fixture.presenter.searchTextDidChanged("first")
+        fixture.presenter.updateAmount(Decimal(string: "2.37")!)
+        fixture.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 100)))
+        fixture.presenter.searchTextDidChanged("final")
+        fixture.presenter.didTapContinueButton()
+        let transfer = try XCTUnwrap(fixture.router.confirmations.last)
+        XCTAssertEqual(transfer.amount, 237)
+        XCTAssertEqual(transfer.receiverAddress, "final")
+        XCTAssertEqual(fixture.router.confirmations.count, 1)
+    }
+
     func testInitialAssetConnectsSubscriptionsAndNetwork() throws {
         let fixture = try SendPresenterFixture()
         flush()

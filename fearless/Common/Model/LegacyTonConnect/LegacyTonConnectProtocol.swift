@@ -133,7 +133,12 @@ struct LegacyTonConnectTransactionParameters: Decodable {
         let stateInit: String?
     }
 
-    let valid_until: UInt64
+    private enum CodingKeys: String, CodingKey {
+        case validUntil = "valid_until"
+        case network, from, messages
+    }
+
+    let validUntil: UInt64
     let network: String?
     let from: String?
     let messages: [Message]
@@ -142,7 +147,7 @@ struct LegacyTonConnectTransactionParameters: Decodable {
         guard data.count <= LegacyTonConnectProtocol.maximumMessageBytes,
               ["-239", "-3"].contains(expectedNetwork) else { throw LegacyTonConnectError.invalidRequest }
         let value = try JSONDecoder().decode(Self.self, from: data)
-        guard value.valid_until > now else { throw LegacyTonConnectError.expiredRequest }
+        guard value.validUntil > now else { throw LegacyTonConnectError.expiredRequest }
         let senderAddress = try TonSwift.Address.parse(sender)
         guard value.network == nil || value.network == expectedNetwork,
               (1 ... 4).contains(value.messages.count),
@@ -175,7 +180,9 @@ enum LegacyTonConnectProtocol {
     /// Release-pinned SSFQRService accepted both tc: and /ton-connect links.
     static func canonicalLink(_ url: URL) -> URL? {
         guard url.absoluteString.utf8.count <= maximumMessageBytes else { return nil }
-        if url.scheme?.lowercased() == "tc" { return url }
+        if url.scheme?.lowercased() == "tc" {
+            return url
+        }
         guard url.path == "/ton-connect",
               ["https", "fearless"].contains(url.scheme?.lowercased() ?? ""),
               let original = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
@@ -210,10 +217,10 @@ enum LegacyTonConnectProtocol {
         let stateInit = try WalletV4R2(publicKey: account.publicKey).stateInit
         let builder = Builder()
         try stateInit.storeTo(builder: builder)
-        var items: [[String: Any]] = [[
+        var items: [[String: Any]] = try [[
             "name": "ton_addr", "address": address.toRaw(), "network": network,
             "publicKey": account.publicKey.map { String(format: "%02x", $0) }.joined(),
-            "walletStateInit": try builder.endCell().toBoc().base64EncodedString()
+            "walletStateInit": builder.endCell().toBoc().base64EncodedString()
         ]]
         if let proof = request.items.first(where: { $0.name == "ton_proof" }), let payload = proof.payload {
             guard let privateKey else { throw LegacyTonConnectError.unavailableWallet }

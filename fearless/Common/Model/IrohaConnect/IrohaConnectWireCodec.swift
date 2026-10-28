@@ -341,7 +341,11 @@ enum IrohaConnectWireCodec {
         try cursor.expectEnd()
         return nonce
     }
+}
 
+// MARK: - Primitive Norito encoding and validation
+
+extension IrohaConnectWireCodec {
     private static func encodeControlFrame(
         sessionID: Data,
         direction: IrohaConnectDirection,

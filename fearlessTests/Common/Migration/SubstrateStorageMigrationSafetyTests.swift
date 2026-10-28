@@ -34,6 +34,27 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         try super.tearDownWithError()
     }
 
+    func testExtractedStagedProtectedValidationRejectsTamperThenAllowsCleanRetry() throws {
+        let sourceModel = try model(for: .version3)
+        try createStore(at: storeURL, model: sourceModel) { context in
+            try self.insertTransformableAndProtectedGraph(in: context, model: sourceModel)
+        }
+        let before = try durableStoreFamilySnapshot(at: storeURL)
+        let tampering = makeMigrator(stagedStoreMutationHook: { url, model in
+            try self.mutateStagedProtectedDataWithoutChangingRowCounts(at: url, model: model)
+        })
+        XCTAssertThrowsError(try tampering.performMigration()) { error in
+            guard let migrationError = error as? SubstrateStorageMigrationError,
+                  case .stagedStoreProtectedDataMismatch = migrationError else {
+                return XCTFail("Unexpected migration result: \(error)")
+            }
+        }
+        XCTAssertEqual(try durableStoreFamilySnapshot(at: storeURL), before)
+        let retry = makeMigrator()
+        XCTAssertNoThrow(try retry.performMigration())
+        XCTAssertFalse(retry.requiresMigration())
+    }
+
     func testPerformMigration_whenStoreDoesNotExist_thenDoesNotCreateOrModifyAnything() throws {
         let migrator = makeMigrator()
 
@@ -196,8 +217,8 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             },
             protectedRelationshipWillMaterialize: {
                 entityName,
-                relationshipName,
-                _ in
+                    relationshipName,
+                    _ in
                 materializedRelationships.append(
                     (entityName, relationshipName)
                 )
@@ -339,7 +360,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceStoreInspectionFailed(
                     _,
                     underlyingError
@@ -349,7 +370,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                     actual,
                     maximum
                 ) =
-                    underlyingError as?
+                underlyingError as?
                     SubstrateProtectedDataInspectionError
             else {
                 return XCTFail(
@@ -442,7 +463,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceStoreInspectionFailed(
                     _,
                     underlyingError
@@ -451,7 +472,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                     actual,
                     maximum
                 ) =
-                    underlyingError as?
+                underlyingError as?
                     SubstrateProtectedDataInspectionError
             else {
                 return XCTFail(
@@ -477,7 +498,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             try self.insertStartupPayloadEntity(
                 entityName: "CDPriceData",
                 attributeName: "price",
-                payload: String(repeating: "7", count: 1_024),
+                payload: String(repeating: "7", count: 1024),
                 in: context,
                 model: currentModel
             )
@@ -494,7 +515,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             },
             protectedDataInspectionLimits:
             makeProtectedDataLimits(
-                maximumStartupChildValueByteCount: 1_024
+                maximumStartupChildValueByteCount: 1024
             )
         )
 
@@ -640,7 +661,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceStoreInspectionFailed(
                     failedURL,
                     underlyingError
@@ -649,7 +670,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                     actual,
                     maximum
                 ) =
-                    underlyingError as?
+                underlyingError as?
                     SubstrateProtectedDataInspectionError
             else {
                 return XCTFail(
@@ -715,7 +736,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceStoreInspectionFailed(
                     _,
                     underlyingError
@@ -726,7 +747,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                     actual,
                     maximum
                 ) =
-                    underlyingError as?
+                underlyingError as?
                     SubstrateProtectedDataInspectionError
             else {
                 return XCTFail(
@@ -803,7 +824,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceStoreInspectionFailed(
                     _,
                     underlyingError
@@ -814,7 +835,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                     actual,
                     maximum
                 ) =
-                    underlyingError as?
+                underlyingError as?
                     SubstrateProtectedDataInspectionError
             else {
                 return XCTFail(
@@ -893,7 +914,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceStoreInspectionFailed(
                     _,
                     underlyingError
@@ -902,7 +923,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                     actual,
                     maximum
                 ) =
-                    underlyingError as?
+                underlyingError as?
                     SubstrateProtectedDataInspectionError
             else {
                 return XCTFail(
@@ -974,7 +995,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .stagedStoreInspectionFailed(
                     _,
                     underlyingError
@@ -985,7 +1006,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                     actual,
                     maximum
                 ) =
-                    underlyingError as?
+                underlyingError as?
                     SubstrateProtectedDataInspectionError
             else {
                 return XCTFail(
@@ -1016,7 +1037,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             )
         }
         let sharedMemoryURL = URL(fileURLWithPath: storeURL.path + "-shm")
-        try Data(repeating: 0xA5, count: 4 * 1_024 * 1_024).write(
+        try Data(repeating: 0xA5, count: 4 * 1024 * 1024).write(
             to: sharedMemoryURL,
             options: .atomic
         )
@@ -1066,7 +1087,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceSnapshotFailed(
                     failedURL,
                     underlyingError
@@ -1075,7 +1096,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                     actualByteCount,
                     maximumByteCount
                 ) =
-                    underlyingError as?
+                underlyingError as?
                     CrashConsistentStoreReplacementError
             else {
                 return XCTFail(
@@ -1130,7 +1151,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceSnapshotFailed(
                     failedURL,
                     underlyingError
@@ -1139,7 +1160,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                     requiredByteCount,
                     availableByteCount
                 ) =
-                    underlyingError as?
+                underlyingError as?
                     CrashConsistentStoreReplacementError
             else {
                 return XCTFail(
@@ -1804,7 +1825,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         try assertAdversarialTransformableMigration(
             sourceVersion: .version3,
             updateSQL:
-                "UPDATE ZCDCHAINASSET SET ZPURCHASEPROVIDERS = " +
+            "UPDATE ZCDCHAINASSET SET ZPURCHASEPROVIDERS = " +
                 "X'\(hex(Data(truncatedArchive)))'",
             expectedDefaultedKeys: ["CDChainAsset.purchaseProviders"]
         )
@@ -1814,7 +1835,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         try assertAdversarialTransformableMigration(
             sourceVersion: .version4,
             updateSQL:
-                "UPDATE ZCDASSET SET ZPURCHASEPROVIDERS = X'00FF00'",
+            "UPDATE ZCDASSET SET ZPURCHASEPROVIDERS = X'00FF00'",
             expectedDefaultedKeys: ["CDAsset.purchaseProviders"]
         )
     }
@@ -1851,7 +1872,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         try assertAdversarialTransformableMigration(
             sourceVersion: .version4,
             updateSQL:
-                "UPDATE ZCDCHAINXCMCONFIG SET ZAVAILABLEASSETS = " +
+            "UPDATE ZCDCHAINXCMCONFIG SET ZAVAILABLEASSETS = " +
                 "X'\(hex(disallowedArchive))'",
             expectedDefaultedKeys: ["CDChainXcmConfig.availableAssets"]
         )
@@ -1861,7 +1882,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         try assertAdversarialTransformableMigration(
             sourceVersion: .version3,
             updateSQL:
-                "UPDATE ZCDXCMAVAILABLEDESTINATION SET ZASSETS = X'00FF00'",
+            "UPDATE ZCDXCMAVAILABLEDESTINATION SET ZASSETS = X'00FF00'",
             expectedDefaultedKeys: ["CDXcmAvailableDestination.assets"]
         )
     }
@@ -2125,7 +2146,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         ) { error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .transformableSanitizationFailed(
                     version,
                     _
@@ -2281,7 +2302,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                 case let .storeReplacementFailed(_, underlyingError) =
                 migrationError,
                 underlyingError
-                    is CrashConsistentStoreReplacementInterruption
+                is CrashConsistentStoreReplacementInterruption
             else {
                 return XCTFail(
                     "Expected interrupted store replacement, got \(error)"
@@ -2372,19 +2393,19 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         XCTAssertThrowsError(try migrator.performMigration()) { error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceStoreInspectionFailed(
                     failedURL,
                     underlyingError
                 ) = migrationError,
                 let inspectionError =
-                    underlyingError as?
+                underlyingError as?
                     SubstrateProtectedDataInspectionError,
-                case let .entityRowLimitExceeded(
-                    entityName,
-                    actual,
-                    maximum
-                ) = inspectionError
+                    case let .entityRowLimitExceeded(
+                        entityName,
+                        actual,
+                        maximum
+                    ) = inspectionError
             else {
                 return XCTFail(
                     "Expected entityRowLimitExceeded, got \(error)"
@@ -2426,18 +2447,18 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         XCTAssertThrowsError(try migrator.performMigration()) { error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceStoreInspectionFailed(
                     _,
                     underlyingError
                 ) = migrationError,
                 let inspectionError =
-                    underlyingError as?
+                underlyingError as?
                     SubstrateProtectedDataInspectionError,
-                case let .totalRowLimitExceeded(
-                    actual,
-                    maximum
-                ) = inspectionError
+                    case let .totalRowLimitExceeded(
+                        actual,
+                        maximum
+                    ) = inspectionError
             else {
                 return XCTFail(
                     "Expected totalRowLimitExceeded, got \(error)"
@@ -2491,20 +2512,20 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         XCTAssertThrowsError(try migrator.performMigration()) { error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceStoreInspectionFailed(
                     _,
                     underlyingError
                 ) = migrationError,
                 let inspectionError =
-                    underlyingError as?
+                underlyingError as?
                     SubstrateProtectedDataInspectionError,
-                case let .relationshipLimitExceeded(
-                    entityName,
-                    relationshipName,
-                    actual,
-                    maximum
-                ) = inspectionError
+                    case let .relationshipLimitExceeded(
+                        entityName,
+                        relationshipName,
+                        actual,
+                        maximum
+                    ) = inspectionError
             else {
                 return XCTFail(
                     "Expected relationshipLimitExceeded, got \(error)"
@@ -2600,20 +2621,20 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceStoreInspectionFailed(
                     _,
                     underlyingError
                 ) = migrationError,
                 let inspectionError =
-                    underlyingError as?
+                underlyingError as?
                     SubstrateProtectedDataInspectionError,
-                case let .relationshipLimitExceeded(
-                    entityName,
-                    relationshipName,
-                    actual,
-                    maximum
-                ) = inspectionError
+                    case let .relationshipLimitExceeded(
+                        entityName,
+                        relationshipName,
+                        actual,
+                        maximum
+                    ) = inspectionError
             else {
                 return XCTFail(
                     "Expected no-inverse relationship limit, got \(error)"
@@ -2689,18 +2710,18 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceStoreInspectionFailed(
                     _,
                     underlyingError
                 ) = migrationError,
                 let inspectionError =
-                    underlyingError as?
+                underlyingError as?
                     SubstrateProtectedDataInspectionError,
-                case let .totalRelationshipLimitExceeded(
-                    actual,
-                    maximum
-                ) = inspectionError
+                    case let .totalRelationshipLimitExceeded(
+                        actual,
+                        maximum
+                    ) = inspectionError
             else {
                 return XCTFail(
                     "Expected aggregate relationship limit, got \(error)"
@@ -2740,20 +2761,20 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         XCTAssertThrowsError(try migrator.performMigration()) { error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceStoreInspectionFailed(
                     _,
                     underlyingError
                 ) = migrationError,
                 let inspectionError =
-                    underlyingError as?
+                underlyingError as?
                     SubstrateProtectedDataInspectionError,
-                case let .valueByteLimitExceeded(
-                    entityName,
-                    attributeName,
-                    actual,
-                    maximum
-                ) = inspectionError
+                    case let .valueByteLimitExceeded(
+                        entityName,
+                        attributeName,
+                        actual,
+                        maximum
+                    ) = inspectionError
             else {
                 return XCTFail(
                     "Expected valueByteLimitExceeded, got \(error)"
@@ -2799,20 +2820,20 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         XCTAssertThrowsError(try migrator.performMigration()) { error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceStoreInspectionFailed(
                     _,
                     underlyingError
                 ) = migrationError,
                 let inspectionError =
-                    underlyingError as?
+                underlyingError as?
                     SubstrateProtectedDataInspectionError,
-                case let .valueByteLimitExceeded(
-                    entityName,
-                    attributeName,
-                    actual,
-                    maximum
-                ) = inspectionError
+                    case let .valueByteLimitExceeded(
+                        entityName,
+                        attributeName,
+                        actual,
+                        maximum
+                    ) = inspectionError
             else {
                 return XCTFail(
                     "Expected relationship-member byte rejection, got \(error)"
@@ -3240,7 +3261,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             )
             guard
                 let originalMigrationError =
-                    originalError as? SubstrateStorageMigrationError,
+                originalError as? SubstrateStorageMigrationError,
                 case .walCheckpointFailed = originalMigrationError
             else {
                 return XCTFail("Expected walCheckpointFailed, got \(originalError)")
@@ -3599,7 +3620,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let transactionError =
-                    error as? SubstrateCacheRecoveryTransactionError,
+                error as? SubstrateCacheRecoveryTransactionError,
                 case .unsafeDirectory = transactionError
             else {
                 return XCTFail("Expected unsafeDirectory, got \(error)")
@@ -3641,7 +3662,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let transactionError =
-                    error as? SubstrateCacheRecoveryTransactionError,
+                error as? SubstrateCacheRecoveryTransactionError,
                 case .familyMismatch = transactionError
             else {
                 return XCTFail("Expected familyMismatch, got \(error)")
@@ -3686,7 +3707,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let transactionError =
-                    error as? SubstrateCacheRecoveryTransactionError,
+                error as? SubstrateCacheRecoveryTransactionError,
                 case .familyMismatch = transactionError
             else {
                 return XCTFail("Expected familyMismatch, got \(error)")
@@ -3743,7 +3764,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let transactionError =
-                    error as? SubstrateCacheRecoveryTransactionError,
+                error as? SubstrateCacheRecoveryTransactionError,
                 case .unsafeFile = transactionError
             else {
                 return XCTFail("Expected unsafeFile, got \(error)")
@@ -3781,7 +3802,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let transactionError =
-                    error as? SubstrateCacheRecoveryTransactionError,
+                error as? SubstrateCacheRecoveryTransactionError,
                 case .unsafeFile = transactionError
             else {
                 return XCTFail("Expected unsafeFile, got \(error)")
@@ -3839,7 +3860,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             ) { error in
                 guard
                     let transactionError =
-                        error as?
+                    error as?
                         SubstrateCacheRecoveryTransactionError
                 else {
                     return XCTFail(
@@ -4257,7 +4278,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let transactionError =
-                    error as? SubstrateCacheRecoveryTransactionError,
+                error as? SubstrateCacheRecoveryTransactionError,
                 case let .directorySynchronizationFailed(
                     failedURL,
                     _
@@ -4388,7 +4409,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
             error in
             guard
                 let transactionError =
-                    error as? SubstrateCacheRecoveryTransactionError,
+                error as? SubstrateCacheRecoveryTransactionError,
                 case let .directorySynchronizationFailed(
                     failedURL,
                     _
@@ -4582,7 +4603,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         XCTAssertThrowsError(try transaction.quarantine()) { error in
             guard
                 let transactionError =
-                    error as? SubstrateCacheRecoveryTransactionError,
+                error as? SubstrateCacheRecoveryTransactionError,
                 case .backupExclusionFailed = transactionError
             else {
                 return XCTFail(
@@ -4720,7 +4741,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         XCTAssertThrowsError(try transaction.reconcile()) { error in
             guard
                 let transactionError =
-                    error as? SubstrateCacheRecoveryTransactionError,
+                error as? SubstrateCacheRecoveryTransactionError,
                 case .unsafeDirectory = transactionError
             else {
                 return XCTFail(
@@ -4771,7 +4792,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         XCTAssertThrowsError(try transaction.reconcile()) { error in
             guard
                 let transactionError =
-                    error as? SubstrateCacheRecoveryTransactionError,
+                error as? SubstrateCacheRecoveryTransactionError,
                 case .unsafeFile = transactionError
             else {
                 return XCTFail(
@@ -4935,7 +4956,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         XCTAssertThrowsError(try transaction.reconcile()) { error in
             guard
                 let transactionError =
-                    error as? SubstrateCacheRecoveryTransactionError,
+                error as? SubstrateCacheRecoveryTransactionError,
                 case .multiplePendingTransactions = transactionError
             else {
                 return XCTFail(
@@ -5039,9 +5060,9 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                 error in
                 guard
                     let transactionError =
-                        error as?
+                    error as?
                         SubstrateCacheRecoveryTransactionError,
-                    case .familyMismatch = transactionError
+                        case .familyMismatch = transactionError
                 else {
                     return XCTFail(
                         "Expected familyMismatch, got \(error)"
@@ -5635,7 +5656,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
-        let maximum: UInt64 = 1_024
+        let maximum: UInt64 = 1024
         let actual = maximum + 1
         let currentModel = try model(for: .version8)
         try createStore(at: storeURL, model: currentModel) {
@@ -5681,7 +5702,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         ) { error in
             guard
                 let migrationError =
-                    error as? SubstrateStorageMigrationError,
+                error as? SubstrateStorageMigrationError,
                 case let .sourceStoreInspectionFailed(
                     failedURL,
                     underlyingError
@@ -5692,7 +5713,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                     valueByteCount,
                     maximumByteCount
                 ) =
-                    underlyingError as?
+                underlyingError as?
                     SubstrateProtectedDataInspectionError
             else {
                 return XCTFail(
@@ -5839,7 +5860,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         fetchPageSize: Int = 16,
         maximumRowsPerEntity: Int = 100,
         maximumTotalRows: Int = 500,
-        maximumStartupRootRowsPerEntity: Int = 4_096,
+        maximumStartupRootRowsPerEntity: Int = 4096,
         maximumStartupRootPayloadByteCount: UInt64 =
             256 * 1024 * 1024,
         maximumStartupChildValueByteCount: UInt64 =
@@ -5849,9 +5870,9 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
         maximumRelationshipMembers: Int = 100,
         maximumTotalRelationshipMembers: Int = 500,
         maximumTransformableElements: Int = 100,
-        maximumTransformableArchiveByteCount: Int = 8_192,
-        maximumValueByteCount: Int = 1_024,
-        maximumRecordByteCount: Int = 8_192
+        maximumTransformableArchiveByteCount: Int = 8192,
+        maximumValueByteCount: Int = 1024,
+        maximumRecordByteCount: Int = 8192
     ) -> SubstrateProtectedDataInspectionLimits {
         SubstrateProtectedDataInspectionLimits(
             fetchPageSize: fetchPageSize,
@@ -7207,7 +7228,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                 code: Int(openResult),
                 userInfo: [
                     NSLocalizedDescriptionKey:
-                    "Unable to open real SQLite WAL fixture"
+                        "Unable to open real SQLite WAL fixture"
                 ]
             )
         }
@@ -7296,7 +7317,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                 code: Int(openResult),
                 userInfo: [
                     NSLocalizedDescriptionKey:
-                    "Unable to open SQLite integer query"
+                        "Unable to open SQLite integer query"
                 ]
             )
         }
@@ -7318,7 +7339,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                 code: Int(prepareResult),
                 userInfo: [
                     NSLocalizedDescriptionKey:
-                    "Unable to prepare SQLite integer query"
+                        "Unable to prepare SQLite integer query"
                 ]
             )
         }
@@ -7333,7 +7354,7 @@ final class SubstrateStorageMigrationSafetyTests: XCTestCase {
                 code: Int(stepResult),
                 userInfo: [
                     NSLocalizedDescriptionKey:
-                    "SQLite integer query returned no row"
+                        "SQLite integer query returned no row"
                 ]
             )
         }

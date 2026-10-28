@@ -525,7 +525,7 @@ private func normalizeIrohaAmount(_ value: IrohaJSONValue?) -> BigUInt? {
     switch value {
     case let .string(raw):
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard unsignedIntegerRegex.firstMatch(
+        guard unsignedIntegerRegex?.firstMatch(
             in: trimmed,
             range: NSRange(trimmed.startIndex..., in: trimmed)
         ) != nil else {
@@ -614,5 +614,5 @@ private struct IrohaTransferPayload {
 }
 
 private let millisThreshold: Int64 = 10_000_000_000
-private let unsignedIntegerRegex = try! NSRegularExpression(pattern: "^[1-9][0-9]*$")
+private let unsignedIntegerRegex = try? NSRegularExpression(pattern: "^[1-9][0-9]*$")
 private let iso8601DateFormatter = ISO8601DateFormatter()

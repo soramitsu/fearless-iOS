@@ -358,7 +358,11 @@ enum UniversalWalletRegistry {
         let symbol: String
         let decimals: Int
     }
+}
 
+// MARK: - Registry entry construction
+
+extension UniversalWalletRegistry {
     private static func makeBitcoinRegistryEntry(_ network: BitcoinNetwork) -> UniversalWalletChainRegistryEntry {
         UniversalWalletChainRegistryEntry(
             id: network.id,
@@ -485,7 +489,9 @@ enum UniversalWalletAccountProvisioning {
             // A released native TON account has its own phrase and signing key.
             // Never shadow it with a BIP39-derived account during upgrade.
             if chainId == UniversalWalletRegistry.tonMainnetRegistryEntry.chainId,
-               wallet.legacyTonAccount != nil { continue }
+               wallet.legacyTonAccount != nil {
+                continue
+            }
 
             let publicKey: Data
             let cryptoType: CryptoType

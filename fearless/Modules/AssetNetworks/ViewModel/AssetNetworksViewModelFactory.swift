@@ -34,7 +34,7 @@ final class AssetNetworksViewModelFactory: AssetNetworksViewModelFactoryProtocol
         chainSettings: [ChainSettings]
     ) -> [AssetNetworksTableCellModel] {
         let enabledChainAssets = enabledOrDefault(chainAssets: chainAssets, for: wallet)
-        let viewModels: [AssetNetworksTableCellModel] = enabledChainAssets.sorted(by: { ca1, ca2 in
+        return enabledChainAssets.sorted(by: { ca1, ca2 in
             switch sort {
             case .fiat:
                 guard
@@ -80,7 +80,10 @@ final class AssetNetworksViewModelFactory: AssetNetworksViewModelFactoryProtocol
             let priceValue = (price?.price).map { Decimal(string: $0).or(.zero) }.or(.zero)
             let balanceDecimal = Decimal.fromSubstrateAmount(accountInfo?.data.sendAvailable ?? BigUInt.zero, precision: Int16(chainAsset.asset.precision)) ?? 0.0
 
-            let cryptoBalanceLabelText = assetBalanceFormatterFactory.createTokenFormatter(for: chainAsset.assetDisplayInfo, usageCase: .listCryptoWith(minimumFractionDigits: 0, maximumFractionDigits: 3)).value(for: locale).stringFromDecimal(balanceDecimal)
+            let cryptoBalanceLabelText = assetBalanceFormatterFactory.createTokenFormatter(
+                for: chainAsset.assetDisplayInfo,
+                usageCase: .listCryptoWith(minimumFractionDigits: 0, maximumFractionDigits: 3)
+            ).value(for: locale).stringFromDecimal(balanceDecimal)
 
             let fiatBalance = balanceDecimal * priceValue
             let fiatBalanceLabelText = fiatFormatter(for: wallet.selectedCurrency, locale: locale).stringFromDecimal(fiatBalance)
@@ -100,8 +103,6 @@ final class AssetNetworksViewModelFactory: AssetNetworksViewModelFactoryProtocol
                 hasIssues: hasIssues.hasAccountIssue || hasIssues.hasNetworkIssue
             )
         }
-
-        return viewModels
     }
 
     private func fiatFormatter(
@@ -110,8 +111,7 @@ final class AssetNetworksViewModelFactory: AssetNetworksViewModelFactoryProtocol
     ) -> TokenFormatter {
         let displayInfo = AssetBalanceDisplayInfo.forCurrency(currency)
         let tokenFormatter = assetBalanceFormatterFactory.createTokenFormatter(for: displayInfo, usageCase: .fiat)
-        let tokenFormatterValue = tokenFormatter.value(for: locale)
-        return tokenFormatterValue
+        return tokenFormatter.value(for: locale)
     }
 }
 

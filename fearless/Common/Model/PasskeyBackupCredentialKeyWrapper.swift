@@ -24,7 +24,7 @@ struct PasskeyBackupKeyWrapperContext: Equatable, CustomStringConvertible, Custo
         keyEpoch: Int64,
         envelopeMetadata: PasskeyBackupEnvelopeMetadata
     ) throws {
-        let strings = [PasskeyBackupContract.PASSKEY_RP_ID, ownerSubject, envelopeMetadata.storageKey,
+        let strings = [PasskeyBackupContract.passkeyRelyingPartyId, ownerSubject, envelopeMetadata.storageKey,
                        envelopeMetadata.walletId, envelopeMetadata.accountName, credentialId]
         guard ownerSubject.hasPrefix("owner:"), ownerSubject.utf8.count == 49,
               let owner = try? PasskeyBackupContract.decodeBase64URL(String(ownerSubject.dropFirst(6))),
@@ -49,7 +49,7 @@ struct PasskeyBackupKeyWrapperContext: Equatable, CustomStringConvertible, Custo
     func canonicalBytes() -> Data {
         var data = Data("FPBKWRAP1".utf8)
         Self.append(UInt32(1), to: &data)
-        for value in [PasskeyBackupContract.PASSKEY_RP_ID, ownerSubject, envelopeMetadata.storageKey,
+        for value in [PasskeyBackupContract.passkeyRelyingPartyId, ownerSubject, envelopeMetadata.storageKey,
                       envelopeMetadata.walletId, envelopeMetadata.accountName] {
             Self.append(value, to: &data)
         }

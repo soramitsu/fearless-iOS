@@ -41,9 +41,9 @@ final class SafeDictionary<V: Hashable, T>: Collection {
         }
     }
 
-    func index(after i: Dictionary<V, T>.Index) -> Dictionary<V, T>.Index {
+    func index(after position: Dictionary<V, T>.Index) -> Dictionary<V, T>.Index {
         concurrentQueue.sync {
-            self.dictionary.index(after: i)
+            self.dictionary.index(after: position)
         }
     }
 

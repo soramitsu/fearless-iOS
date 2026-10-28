@@ -43,6 +43,14 @@ public extension ABIEncoder {
             return BigUInt(v)
         case let v as UInt64:
             return BigUInt(v)
+        default:
+            return convertSignedIntegerToBigUInt(value)
+        }
+        return nil
+    }
+
+    private static func convertSignedIntegerToBigUInt(_ value: AnyObject) -> BigUInt? {
+        switch value {
         case let v as Int:
             if v < 0 { return nil }
             return BigUInt(v)
@@ -61,7 +69,6 @@ public extension ABIEncoder {
         default:
             return nil
         }
-        return nil
     }
 
     static func convertToBigInt(_ value: AnyObject) -> BigInt? {

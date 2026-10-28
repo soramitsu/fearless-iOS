@@ -9,6 +9,7 @@ SEND_CONTAINER="$ROOT_DIR/fearless/Modules/Send/SendDependencyContainer.swift"
 CHAIN_REGISTRY="$ROOT_DIR/fearless/Common/Services/ChainRegistry/ChainRegistry.swift"
 TON_BUILDER="$ROOT_DIR/fearless/Common/Model/TonTransferTransactionBuilder.swift"
 TON_SERVICE="$ROOT_DIR/fearless/Common/Model/TonSendService.swift"
+TON_REMOTE="$ROOT_DIR/fearless/Common/Model/TonAPIRemoteClient.swift"
 TON_KEYS="$ROOT_DIR/fearless/Common/Model/TonKeyDerivation.swift"
 RUN_PR="$ROOT_DIR/scripts/ci/run-pr.sh"
 WORKFLOW="$ROOT_DIR/.github/workflows/codecov.yml"
@@ -57,7 +58,7 @@ require_active_line() {
 
 for path in \
   "$MANIFEST" "$DOC" "$RELEASE_CHECKLIST" "$SEND_CONTAINER" \
-  "$CHAIN_REGISTRY" "$TON_BUILDER" "$TON_SERVICE" "$TON_KEYS" "$RUN_PR" "$WORKFLOW"; do
+  "$CHAIN_REGISTRY" "$TON_BUILDER" "$TON_SERVICE" "$TON_REMOTE" "$TON_KEYS" "$RUN_PR" "$WORKFLOW"; do
   require_file "$path"
 done
 
@@ -212,7 +213,7 @@ exactArray(manifest.exitCriteria, [
 ], 'exit criteria');
 NODE
 
-node - "$SEND_CONTAINER" "$CHAIN_REGISTRY" "$TON_BUILDER" "$TON_SERVICE" "$TON_KEYS" <<'NODE'
+node - "$SEND_CONTAINER" "$CHAIN_REGISTRY" "$TON_BUILDER" "$TON_SERVICE" "$TON_KEYS" "$TON_REMOTE" <<'NODE'
 const fs = require('node:fs');
 
 function fail(message) {
@@ -452,6 +453,8 @@ const registryLexed = lexSwift(fs.readFileSync(process.argv[3], 'utf8'), 'chain 
 const builderLexed = lexSwift(fs.readFileSync(process.argv[4], 'utf8'), 'TON transaction builder');
 const serviceLexed = lexSwift(fs.readFileSync(process.argv[5], 'utf8'), 'TON send service');
 const keyLexed = lexSwift(fs.readFileSync(process.argv[6], 'utf8'), 'TON legacy identity');
+const remoteLexed = lexSwift(fs.readFileSync(process.argv[7], 'utf8'), 'TON remote client');
+const remote = remoteLexed.code;
 const send = sendLexed.code;
 const registry = registryLexed.code;
 const builder = builderLexed.code;
@@ -513,7 +516,7 @@ if (!/if\s+chainAsset\.chain\.isTonCompatibilityChain\s*,\s*!tonSendReleasePolic
 if (!/guard\s+tonSendReleasePolicy\.isEnabled\s*\|\|\s*wallet\.legacyTonAccount\s*!=\s*nil\s+else\s*\{\s*throw\s+UniversalWalletSendRoutingError\.tonProductionSendDisabled/.test(releaseSend)) {
   fail('legacy TON factory guard must exclude unqualified accounts');
 }
-if (!/guard\s+let\s+nativeAccount\s*=\s*legacyAccount\s*,\s*nativeAccount\.publicKey\s*==\s*request\.publicKey\s*,\s*try\s+TonSwift\.Address\.parse\(nativeAccount\.address\)\.toRaw\(\)\s*==\s*TonSwift\.Address\.parse\(request\.senderAddress\)\.toRaw\(\)\s*else\s*\{\s*throw\s+TonSendServiceError\.productionSendDisabled/.test(releaseService)) {
+if (!/guard\s+let\s+nativeAccount\s*=\s*legacyAccount\s*,\s*nativeAccount\.publicKey\s*==\s*request\.publicKey\s*,\s*try\s+TonSwift\.Address\.parse\(nativeAccount\.address\)\.toRaw\(\)\s*==\s*TonSwift\.Address\s*\.parse\(request\.senderAddress\)\.toRaw\(\)\s*else\s*\{\s*throw\s+TonSendServiceError\.productionSendDisabled/.test(releaseService)) {
   fail('legacy TON Release send must bind the exact native public key and address');
 }
 if (!/if\s+let\s+legacyAccount\s*\{\s*guard\s+let\s+key\s*=\s*credentials\.legacyNativePrivateKey\s+else\s*\{\s*throw\s+TonSendServiceError\.invalidAccount\s*\}\s*_\s*=\s*try\s+legacyAccount\.validatedPrivateKey\(key\)/.test(releaseService)) {
@@ -541,10 +544,10 @@ if (!/var\s+hasReviewedProductionSendCredential:\s*Bool\s*\{[\s\S]{0,180}usesAut
 if (count(builder, /static\s+func\s+buildForFeeEstimation\s*\(/g) !== 1) {
   fail('Wallet V4R2 unsigned fee-estimation builder drifted');
 }
-if (!/func\s+emulateUnsigned\s*\([\s\S]{0,500}emulateMessageToTrace\s*\([\s\S]{0,240}ignore_signature_check:\s*true/.test(service)) {
+if (!/func\s+emulateUnsigned\s*\([\s\S]{0,500}emulateMessageToTrace\s*\([\s\S]{0,240}ignore_signature_check:\s*true/.test(remote)) {
   fail('TonAPI unsigned signature-bypass emulation seam drifted');
 }
-if (!/func\s+emulateSigned\s*\([\s\S]{0,500}requireTrustedSignedOperationEndpoint\(\)[\s\S]{0,240}emulateMessageToWallet\s*\(/.test(service)) {
+if (!/func\s+emulateSigned\s*\([\s\S]{0,500}requireTrustedSignedOperationEndpoint\(\)[\s\S]{0,240}emulateMessageToWallet\s*\(/.test(remote)) {
   fail('TonAPI signed Wallet V4R2 emulation seam drifted');
 }
 if (count(service, /emulation\.totalFeeNanotons\s*!=\s*feeQuote\.feeNanotons/g) !== 2 ||

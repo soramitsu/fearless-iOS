@@ -79,7 +79,7 @@ final class HTTPPasskeyOwnerBootstrapSource {
                 "subject", "namespace", "userHandle", "expiresAt"
             ]),
                 object["kind"] == .string("bootstrap"),
-                object["rpId"] == .string(PasskeyBackupContract.PASSKEY_RP_ID),
+                object["rpId"] == .string(PasskeyBackupContract.passkeyRelyingPartyId),
                 object["platform"] == .string("ios"),
                 case let .string(ceremonyID) = object["ceremonyId"],
                 case let .string(encodedChallenge) = object["challenge"],

@@ -37,9 +37,7 @@ final class ChainAssetListInteractor {
     private let mutex = NSLock()
     private var remoteFetchTimer: Timer?
 
-    private lazy var accountInfosDeliveryQueue = {
-        DispatchQueue(label: "co.jp.soramitsu.wallet.chainAssetList.deliveryQueue")
-    }()
+    private lazy var accountInfosDeliveryQueue = DispatchQueue(label: "co.jp.soramitsu.wallet.chainAssetList.deliveryQueue")
 
     weak var presenter: ChainAssetListInteractorOutput?
 
@@ -153,7 +151,9 @@ final class ChainAssetListInteractor {
                 UniversalWalletChainAccountSupport.chainId($0.chainId, matches: chainId)
             }) else { continue }
             if chainId == UniversalWalletRegistry.tonMainnetRegistryEntry.chainId,
-               currentWallet.legacyTonAccount != nil { continue }
+               currentWallet.legacyTonAccount != nil {
+                continue
+            }
             try mergeStoredSeedAccount(
                 chainId: chainId,
                 adoptedAccounts: adoptedWallet.chainAccounts,
@@ -348,7 +348,11 @@ final class ChainAssetListInteractor {
             }
         }
     }
+}
 
+// MARK: - Chain settings and balance subscriptions
+
+extension ChainAssetListInteractor {
     private func resetAccountInfoSubscription() {
         let accountInfoSubscriptionAdapter = dependencyContainer.buildDependencies(for: wallet).accountInfoSubscriptionAdapter
         accountInfoSubscriptionAdapter.reset()
@@ -400,7 +404,7 @@ final class ChainAssetListInteractor {
                 of: (ChainModel, [ChainAssetId: AccountInfo?])?.self,
                 returning: [(ChainModel, [ChainAssetId: AccountInfo?])].self
             ) { group in
-                chains.forEach { chain in
+                for chain in chains {
                     group.addTask {
                         NetworkScanStateStore.markAttempt(for: chain, walletId: currentWallet.metaId)
                         do {
@@ -436,8 +440,8 @@ final class ChainAssetListInteractor {
             }
 
             await MainActor.run {
-                results.forEach { chain, infos in
-                    chain.chainAssets.forEach { chainAsset in
+                for (chain, infos) in results {
+                    for chainAsset in chain.chainAssets {
                         let accountInfo = infos[chainAsset.chainAssetId] ?? nil
                         self.output?.didReceiveAccountInfo(result: .success(accountInfo), for: chainAsset)
                     }

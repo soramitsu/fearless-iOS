@@ -3588,6 +3588,32 @@
 		67EBA0C2B21ED4D41012C2E5 /* ChainAccountAsyncProbes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FE3DBF0E9984E3D170F8AE8 /* ChainAccountAsyncProbes.swift */; };
 		28A1CC616F97BED46786CDB7 /* ChainAccountLocksOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3175AD457B6A2983A77721 /* ChainAccountLocksOwnershipTests.swift */; };
 		3E8E08F44ADA4FD3B4F4AFC8 /* ChainAccountRemoteOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 731D0CB125B839D2AD0951A3 /* ChainAccountRemoteOwnershipTests.swift */; };
+		EF31A575960E6C31BE11F536 /* AccountInfoRemoteServiceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = EEA9B9B235A9FD7F7B502633 /* AccountInfoRemoteServiceModels.swift */; };
+		FFA4FCF83F340CD3EB227B23 /* IrohaAccountInfoMapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECA722BCE09A4EF05946F0A3 /* IrohaAccountInfoMapping.swift */; };
+		C2A023F2D4A4EDC6FCD189D3 /* BitcoinTransferService.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDBAA29EFADC8EE429CF6352 /* BitcoinTransferService.swift */; };
+		82B07B8EB048C6A8B7DE37CF /* IrohaTransferService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01340DB44EA0E7A0B9FB3BF2 /* IrohaTransferService.swift */; };
+		8F7016A745059EEFFE3E1706 /* SolanaTransferService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8196CD27B72AF22FE944F0DA /* SolanaTransferService.swift */; };
+		52A4498692536F773E785FA3 /* TonTransferService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D4C47889A213B0F1DD1F13D /* TonTransferService.swift */; };
+		60B1CFEFE3378F1B200E198A /* HTTPPasskeyBackupChallengeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25F61476E4E0312CA2E122C8 /* HTTPPasskeyBackupChallengeService.swift */; };
+		0384B900A63046BB0110F58B /* PasskeyBackupCloudStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7A274E1E34E1D0CC4DCBF3D /* PasskeyBackupCloudStorage.swift */; };
+		9347565E162785603650BE1D /* PasskeyBackupCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 603CBB89462DCD740823BE4A /* PasskeyBackupCoordinator.swift */; };
+		8E796A805EC0FCB2CBF5A574 /* PasskeyBackupHTTPTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C351B25FA461FF45CCB9749 /* PasskeyBackupHTTPTransport.swift */; };
+		8211F24CEB6D2AFF8EE76E37 /* PasskeyBackupServiceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F17504DFE07917641A18E64F /* PasskeyBackupServiceModels.swift */; };
+		2E6107C25F94367FC645E104 /* PasskeyBackupWorkflow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98D65F07C4FB7F1CFE5FFB38 /* PasskeyBackupWorkflow.swift */; };
+		EAF0B68547AC815B6CA75262 /* TonAPIRemoteClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88874B46FF53E0E250DE064C /* TonAPIRemoteClient.swift */; };
+		10E6137DFE93DB43DB8E1ECA /* TonCanonicalBoc.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A48BA9FF5E562602ADC6CF6 /* TonCanonicalBoc.swift */; };
+		1E6128D820FB25BF8D7AB82A /* TonPendingIntentCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A60350F727CD7EA712B63B /* TonPendingIntentCoordinator.swift */; };
+		3CF36A4DE2089FF68853D47E /* TonSendModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07B15579CD932210BBF192B3 /* TonSendModels.swift */; };
+		CF32276C5BD66C29C612A0CD /* TonTransferModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFCA68F27F5B1BE369622F87 /* TonTransferModels.swift */; };
+		25D5F0909BCF86B2370D700F /* CrossChainRouteProviders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17532AE17DCF8D63704237E7 /* CrossChainRouteProviders.swift */; };
+		AAE9B9EAB9B05C46D7F283BE /* ReviewedUnavailableCrossChainRoutes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 928B8E60FCD3950D1A43731D /* ReviewedUnavailableCrossChainRoutes.swift */; };
+		F0883A6F8386F64092C810EE /* RootInteractor+Initialization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 729A3963450B1E554FFB484B /* RootInteractor+Initialization.swift */; };
+		02F5B5C4E378D2428DD6F46A /* RootStartupSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB4CAFA80264B9CCE3C40F51 /* RootStartupSupport.swift */; };
+		BC2249E691D68CF820656F14 /* SendPresenter+Interaction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AA0ABEF5295BD168E0E51A1 /* SendPresenter+Interaction.swift */; };
+		C6D053C1947BB98CFE321B4A /* RelaychainValidatorOperationFactory+ValidatorMapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59F5FAC829BCCA011A644AD6 /* RelaychainValidatorOperationFactory+ValidatorMapping.swift */; };
+		73F48354F4C7C474860735EF /* ReleaseLintBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4332773E9756714936019F6 /* ReleaseLintBoundaryTests.swift */; };
+		D0BC8659B836A6EFA5B4ABB6 /* ReleaseLintNftHeaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A68DD0EB7A3C8C6548134D4D /* ReleaseLintNftHeaderTests.swift */; };
+		8FEA8AD186DCC2DB7D17DEF6 /* ReleaseLintWireCompatibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E096292379EBED4B48D0CB1 /* ReleaseLintWireCompatibilityTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -7222,6 +7248,32 @@
 		7FE3DBF0E9984E3D170F8AE8 /* ChainAccountAsyncProbes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ChainAccountAsyncProbes.swift"; sourceTree = SOURCE_ROOT; };
 		7C3175AD457B6A2983A77721 /* ChainAccountLocksOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ChainAccountLocksOwnershipTests.swift"; sourceTree = SOURCE_ROOT; };
 		731D0CB125B839D2AD0951A3 /* ChainAccountRemoteOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ChainAccountRemoteOwnershipTests.swift"; sourceTree = SOURCE_ROOT; };
+		EEA9B9B235A9FD7F7B502633 /* AccountInfoRemoteServiceModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/ApplicationLayer/Services/Balance/RemoteSubscription/AccountInfoRemoteServiceModels.swift"; sourceTree = SOURCE_ROOT; };
+		ECA722BCE09A4EF05946F0A3 /* IrohaAccountInfoMapping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/ApplicationLayer/Services/Balance/RemoteSubscription/IrohaAccountInfoMapping.swift"; sourceTree = SOURCE_ROOT; };
+		DDBAA29EFADC8EE429CF6352 /* BitcoinTransferService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/ApplicationLayer/Services/Transfer/Tokens/BitcoinTransferService.swift"; sourceTree = SOURCE_ROOT; };
+		01340DB44EA0E7A0B9FB3BF2 /* IrohaTransferService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/ApplicationLayer/Services/Transfer/Tokens/IrohaTransferService.swift"; sourceTree = SOURCE_ROOT; };
+		8196CD27B72AF22FE944F0DA /* SolanaTransferService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/ApplicationLayer/Services/Transfer/Tokens/SolanaTransferService.swift"; sourceTree = SOURCE_ROOT; };
+		3D4C47889A213B0F1DD1F13D /* TonTransferService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/ApplicationLayer/Services/Transfer/Tokens/TonTransferService.swift"; sourceTree = SOURCE_ROOT; };
+		25F61476E4E0312CA2E122C8 /* HTTPPasskeyBackupChallengeService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Common/Model/HTTPPasskeyBackupChallengeService.swift"; sourceTree = SOURCE_ROOT; };
+		A7A274E1E34E1D0CC4DCBF3D /* PasskeyBackupCloudStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Common/Model/PasskeyBackupCloudStorage.swift"; sourceTree = SOURCE_ROOT; };
+		603CBB89462DCD740823BE4A /* PasskeyBackupCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Common/Model/PasskeyBackupCoordinator.swift"; sourceTree = SOURCE_ROOT; };
+		6C351B25FA461FF45CCB9749 /* PasskeyBackupHTTPTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Common/Model/PasskeyBackupHTTPTransport.swift"; sourceTree = SOURCE_ROOT; };
+		F17504DFE07917641A18E64F /* PasskeyBackupServiceModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Common/Model/PasskeyBackupServiceModels.swift"; sourceTree = SOURCE_ROOT; };
+		98D65F07C4FB7F1CFE5FFB38 /* PasskeyBackupWorkflow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Common/Model/PasskeyBackupWorkflow.swift"; sourceTree = SOURCE_ROOT; };
+		88874B46FF53E0E250DE064C /* TonAPIRemoteClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Common/Model/TonAPIRemoteClient.swift"; sourceTree = SOURCE_ROOT; };
+		5A48BA9FF5E562602ADC6CF6 /* TonCanonicalBoc.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Common/Model/TonCanonicalBoc.swift"; sourceTree = SOURCE_ROOT; };
+		D3A60350F727CD7EA712B63B /* TonPendingIntentCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Common/Model/TonPendingIntentCoordinator.swift"; sourceTree = SOURCE_ROOT; };
+		07B15579CD932210BBF192B3 /* TonSendModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Common/Model/TonSendModels.swift"; sourceTree = SOURCE_ROOT; };
+		AFCA68F27F5B1BE369622F87 /* TonTransferModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Common/Model/TonTransferModels.swift"; sourceTree = SOURCE_ROOT; };
+		17532AE17DCF8D63704237E7 /* CrossChainRouteProviders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/MainTabBar/CrossChainRouteProviders.swift"; sourceTree = SOURCE_ROOT; };
+		928B8E60FCD3950D1A43731D /* ReviewedUnavailableCrossChainRoutes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/MainTabBar/ReviewedUnavailableCrossChainRoutes.swift"; sourceTree = SOURCE_ROOT; };
+		729A3963450B1E554FFB484B /* RootInteractor+Initialization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Root/RootInteractor+Initialization.swift"; sourceTree = SOURCE_ROOT; };
+		BB4CAFA80264B9CCE3C40F51 /* RootStartupSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Root/RootStartupSupport.swift"; sourceTree = SOURCE_ROOT; };
+		9AA0ABEF5295BD168E0E51A1 /* SendPresenter+Interaction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Send/SendPresenter+Interaction.swift"; sourceTree = SOURCE_ROOT; };
+		59F5FAC829BCCA011A644AD6 /* RelaychainValidatorOperationFactory+ValidatorMapping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/Operations/ValidatorOperationFactory/RelaychainValidatorOperationFactory+ValidatorMapping.swift"; sourceTree = SOURCE_ROOT; };
+		B4332773E9756714936019F6 /* ReleaseLintBoundaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ReleaseLintBoundaryTests.swift"; sourceTree = SOURCE_ROOT; };
+		A68DD0EB7A3C8C6548134D4D /* ReleaseLintNftHeaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ReleaseLintNftHeaderTests.swift"; sourceTree = SOURCE_ROOT; };
+		1E096292379EBED4B48D0CB1 /* ReleaseLintWireCompatibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ReleaseLintWireCompatibilityTests.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -10148,6 +10200,29 @@
 		849013AA24A80984008F705E /* fearless */ = {
 			isa = PBXGroup;
 			children = (
+				59F5FAC829BCCA011A644AD6 /* RelaychainValidatorOperationFactory+ValidatorMapping.swift */,
+				9AA0ABEF5295BD168E0E51A1 /* SendPresenter+Interaction.swift */,
+				BB4CAFA80264B9CCE3C40F51 /* RootStartupSupport.swift */,
+				729A3963450B1E554FFB484B /* RootInteractor+Initialization.swift */,
+				928B8E60FCD3950D1A43731D /* ReviewedUnavailableCrossChainRoutes.swift */,
+				17532AE17DCF8D63704237E7 /* CrossChainRouteProviders.swift */,
+				AFCA68F27F5B1BE369622F87 /* TonTransferModels.swift */,
+				07B15579CD932210BBF192B3 /* TonSendModels.swift */,
+				D3A60350F727CD7EA712B63B /* TonPendingIntentCoordinator.swift */,
+				5A48BA9FF5E562602ADC6CF6 /* TonCanonicalBoc.swift */,
+				88874B46FF53E0E250DE064C /* TonAPIRemoteClient.swift */,
+				98D65F07C4FB7F1CFE5FFB38 /* PasskeyBackupWorkflow.swift */,
+				F17504DFE07917641A18E64F /* PasskeyBackupServiceModels.swift */,
+				6C351B25FA461FF45CCB9749 /* PasskeyBackupHTTPTransport.swift */,
+				603CBB89462DCD740823BE4A /* PasskeyBackupCoordinator.swift */,
+				A7A274E1E34E1D0CC4DCBF3D /* PasskeyBackupCloudStorage.swift */,
+				25F61476E4E0312CA2E122C8 /* HTTPPasskeyBackupChallengeService.swift */,
+				3D4C47889A213B0F1DD1F13D /* TonTransferService.swift */,
+				8196CD27B72AF22FE944F0DA /* SolanaTransferService.swift */,
+				01340DB44EA0E7A0B9FB3BF2 /* IrohaTransferService.swift */,
+				DDBAA29EFADC8EE429CF6352 /* BitcoinTransferService.swift */,
+				ECA722BCE09A4EF05946F0A3 /* IrohaAccountInfoMapping.swift */,
+				EEA9B9B235A9FD7F7B502633 /* AccountInfoRemoteServiceModels.swift */,
 				1C0A34030000000000000001 /* IrohaConnect */,
 				FA8644342767AB7E00956D8E /* CoreLayer */,
 				FA38C9A227606FDD005C5577 /* ApplicationLayer */,
@@ -10177,6 +10252,9 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				1E096292379EBED4B48D0CB1 /* ReleaseLintWireCompatibilityTests.swift */,
+				A68DD0EB7A3C8C6548134D4D /* ReleaseLintNftHeaderTests.swift */,
+				B4332773E9756714936019F6 /* ReleaseLintBoundaryTests.swift */,
 				DA2026102680000000000003 /* SubstrateCallFactoryTests.swift */,
 				DA2026102680000000000005 /* RuntimeProviderTestDoubles.swift */,
 				DA2026102680000000000007 /* ScreenActionLayoutTests.swift */,
@@ -17712,6 +17790,29 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C6D053C1947BB98CFE321B4A /* RelaychainValidatorOperationFactory+ValidatorMapping.swift in Sources */,
+				BC2249E691D68CF820656F14 /* SendPresenter+Interaction.swift in Sources */,
+				02F5B5C4E378D2428DD6F46A /* RootStartupSupport.swift in Sources */,
+				F0883A6F8386F64092C810EE /* RootInteractor+Initialization.swift in Sources */,
+				AAE9B9EAB9B05C46D7F283BE /* ReviewedUnavailableCrossChainRoutes.swift in Sources */,
+				25D5F0909BCF86B2370D700F /* CrossChainRouteProviders.swift in Sources */,
+				CF32276C5BD66C29C612A0CD /* TonTransferModels.swift in Sources */,
+				3CF36A4DE2089FF68853D47E /* TonSendModels.swift in Sources */,
+				1E6128D820FB25BF8D7AB82A /* TonPendingIntentCoordinator.swift in Sources */,
+				10E6137DFE93DB43DB8E1ECA /* TonCanonicalBoc.swift in Sources */,
+				EAF0B68547AC815B6CA75262 /* TonAPIRemoteClient.swift in Sources */,
+				2E6107C25F94367FC645E104 /* PasskeyBackupWorkflow.swift in Sources */,
+				8211F24CEB6D2AFF8EE76E37 /* PasskeyBackupServiceModels.swift in Sources */,
+				8E796A805EC0FCB2CBF5A574 /* PasskeyBackupHTTPTransport.swift in Sources */,
+				9347565E162785603650BE1D /* PasskeyBackupCoordinator.swift in Sources */,
+				0384B900A63046BB0110F58B /* PasskeyBackupCloudStorage.swift in Sources */,
+				60B1CFEFE3378F1B200E198A /* HTTPPasskeyBackupChallengeService.swift in Sources */,
+				52A4498692536F773E785FA3 /* TonTransferService.swift in Sources */,
+				8F7016A745059EEFFE3E1706 /* SolanaTransferService.swift in Sources */,
+				82B07B8EB048C6A8B7DE37CF /* IrohaTransferService.swift in Sources */,
+				C2A023F2D4A4EDC6FCD189D3 /* BitcoinTransferService.swift in Sources */,
+				FFA4FCF83F340CD3EB227B23 /* IrohaAccountInfoMapping.swift in Sources */,
+				EF31A575960E6C31BE11F536 /* AccountInfoRemoteServiceModels.swift in Sources */,
 				1C0A34010000000000000001 /* IrohaConnectModels.swift in Sources */,
 				1C0A34010000000000000002 /* IrohaConnectWireCodec.swift in Sources */,
 				1C0A34010000000000000003 /* IrohaConnectCrypto.swift in Sources */,
@@ -20596,6 +20697,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8FEA8AD186DCC2DB7D17DEF6 /* ReleaseLintWireCompatibilityTests.swift in Sources */,
+				D0BC8659B836A6EFA5B4ABB6 /* ReleaseLintNftHeaderTests.swift in Sources */,
+				73F48354F4C7C474860735EF /* ReleaseLintBoundaryTests.swift in Sources */,
 				DA2026102680000000000004 /* SubstrateCallFactoryTests.swift in Sources */,
 				DA2026102680000000000006 /* RuntimeProviderTestDoubles.swift in Sources */,
 				DA2026102680000000000008 /* ScreenActionLayoutTests.swift in Sources */,

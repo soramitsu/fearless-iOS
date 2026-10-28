@@ -4,7 +4,9 @@ class OKXDexSwapRequestParameters: NetworkRequestUrlParameters, Decodable {
     /// Chain ID (e.g., 1 for Ethereum)
     let chainId: String
 
-    /// The input amount of a token to be sold (set in minimal divisible units, e.g., 1.00 USDT set as 1000000, 1.00 DAI set as 1000000000000000000), you could get the minimal divisible units from https://www.okx.com/api/v5/dex/aggregator/all-tokens
+    /// The input amount of a token to be sold (set in minimal divisible units, e.g., 1.00 USDT set as 1000000, 1.00 DAI
+    /// set as 1000000000000000000), you could get the minimal divisible units from
+    /// https://www.okx.com/api/v5/dex/aggregator/all-tokens
     let amount: String
 
     /// The contract address of a token you want to send (e.g.,0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee)
@@ -19,7 +21,11 @@ class OKXDexSwapRequestParameters: NetworkRequestUrlParameters, Decodable {
     /// User's wallet address (e.g.,0x3f6a3f57569358a512ccc0e513f171516b0fd42a)
     let userWalletAddress: String
 
-    /// Referrer address (Supports SOL or SPL-Token commissions. SOL commissions use wallet address, and SPL-Token commissions use token account.) The fromToken address that receives the commission. When using the API, the fee rate can be adjusted by adding feePercent. Note: This doesn’t support transactions involving wrapped tokens such as those between SOL and WSOL. In a single transaction, either a fromToken commission or a toToken commission can be selected.
+    /// Referrer address (Supports SOL or SPL-Token commissions. SOL commissions use wallet address, and SPL-Token
+    /// commissions use token account.) The fromToken address that receives the commission. When using the API, the fee
+    /// rate can be adjusted by adding feePercent. Note: This doesn’t support transactions involving wrapped tokens such
+    /// as those between SOL and WSOL. In a single transaction, either a fromToken commission or a toToken commission
+    /// can be selected.
     let swapReceiverAddress: String?
 
     /// recipient address of a purchased token if not set, userWalletAddress will receive a purchased token (e.g.,0x3f6a3f57569358a512ccc0e513f171516b0fd42a)
@@ -40,16 +46,30 @@ class OKXDexSwapRequestParameters: NetworkRequestUrlParameters, Decodable {
     /// Account address for toToken in solana transactions, Get method https://www.okx.com/ru/web3/build/docs/waas/dex-use-swap-solana-quick-start
     let solTokenAccountAddress: String?
 
-    /// (Optional. The default is 90%.) The percentage (between 0 - 1.0) of the price impact allowed. When the priceImpactProtectionPercentage is set, if the estimated price impact is above the percentage indicated, an error will be returned. For example, if PriceImpactProtectionPercentage = .25 (25%), any quote with a price impact higher than 25% will return an error. This is an optional feature, and the default value is 0.9. When it’s set to 1.0 (100%), the feature will be disabled, which means that every transaction will be allowed to pass. Note: If we’re unable to calculate the price impact, we’ll return null, and the price impact protection will be disabled.
+    /// (Optional. The default is 90%.) The percentage (between 0 - 1.0) of the price impact allowed. When the
+    /// priceImpactProtectionPercentage is set, if the estimated price impact is above the percentage indicated, an
+    /// error will be returned. For example, if PriceImpactProtectionPercentage = .25 (25%), any quote with a price
+    /// impact higher than 25% will return an error. This is an optional feature, and the default value is 0.9. When
+    /// it’s set to 1.0 (100%), the feature will be disabled, which means that every transaction will be allowed to
+    /// pass. Note: If we’re unable to calculate the price impact, we’ll return null, and the price impact protection
+    /// will be disabled.
     let priceImpactProtectionPercentage: String?
 
-    /// You can customize the parameters to be sent on the blockchain in callData by encoding the data into a 128-character 64-bytes hexadecimal string. For example, the string “0x111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111” needs to keep the “0x” at its start.
+    /// You can customize the parameters to be sent on the blockchain in callData by encoding the data into a
+    /// 128-character 64-bytes hexadecimal string. For example, the string
+    /// “0x111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111”
+    /// needs to keep the “0x” at its start.
     let callDataMemo: String?
 
-    /// toToken referrer address (Only supports SPL-Token commissions which use token account.) The toToken address that receives the commission. When using the API, the fee rate can be adjusted by adding feePercent. Note: This doesn’t support transactions involving wrapped tokens such as those between SOL and WSOL. In a single transaction, either a fromToken commission or a toToken commission can be selected.
+    /// toToken referrer address (Only supports SPL-Token commissions which use token account.) The toToken address that
+    /// receives the commission. When using the API, the fee rate can be adjusted by adding feePercent. Note: This
+    /// doesn’t support transactions involving wrapped tokens such as those between SOL and WSOL. In a single
+    /// transaction, either a fromToken commission or a toToken commission can be selected.
     let toTokenReferrerAddress: String?
 
-    /// Used for transactions on the Solana network and similar to gasPrice on Ethereum. This price determines the priority level of the transaction. The higher the price, the more likely that the transaction can be processed faster.
+    /// Used for transactions on the Solana network and similar to gasPrice on Ethereum. This price determines the
+    /// priority level of the transaction. The higher the price, the more likely that the transaction can be processed
+    /// faster.
     let computeUnitPrice: String?
 
     /// Used for transactions on the Solana network and analogous to gasLimit on Ethereum, which ensures that the transaction won’t take too much computing resource.

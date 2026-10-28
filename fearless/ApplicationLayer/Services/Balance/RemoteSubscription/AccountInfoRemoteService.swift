@@ -9,301 +9,6 @@ import BigInt
 import IrohaCrypto
 import SoraKeystore
 
-protocol AccountInfoRemoteService {
-    func fetchAccountInfos(
-        for chain: ChainModel,
-        wallet: MetaAccountModel
-    ) async throws -> [ChainAssetId: AccountInfo?]
-
-    func fetchAccountInfo(
-        for chainAsset: ChainAsset,
-        wallet: MetaAccountModel
-    ) async throws -> AccountInfo?
-}
-
-protocol AccountInfoLastKnownBalanceProviding {
-    func lastKnownAccountInfos(
-        for chain: ChainModel,
-        wallet: MetaAccountModel
-    ) -> [ChainAssetId: AccountInfo?]
-}
-
-struct RemoteAccountInfoUpdatedEvent: EventProtocol {
-    let walletId: MetaAccountId
-    let chainId: ChainModel.Id
-
-    func accept(visitor: EventVisitorProtocol) {
-        visitor.processRemoteAccountInfoUpdated(event: self)
-    }
-}
-
-/// Durable last-known balances for remote ecosystems that do not use the
-/// Substrate account-info repository. Values are keyed by wallet + AssetKey;
-/// display symbols never participate. A failed scan only reads this store and
-/// never writes zero into it.
-enum RemoteLastKnownBalanceStore {
-    private static let prefix = "portfolio.remote.last_known_balance"
-    private static let lock = NSLock()
-
-    static func save(
-        _ accountInfos: [ChainAssetId: AccountInfo?],
-        chain: ChainModel,
-        walletId: MetaAccountId,
-        userDefaults: UserDefaults = .standard
-    ) {
-        lock.lock()
-
-        chain.chainAssets.forEach { chainAsset in
-            guard let wrapped = accountInfos[chainAsset.chainAssetId],
-                  let accountInfo = wrapped else {
-                // Nil means unsupported or malformed, not an authoritative
-                // zero. Successful scanners materialize omissions as zero.
-                return
-            }
-            userDefaults.set(
-                accountInfo.data.sendAvailable.description,
-                forKey: key(walletId: walletId, assetKey: chainAsset.assetKey)
-            )
-        }
-        lock.unlock()
-
-        EventCenter.shared.notify(
-            with: RemoteAccountInfoUpdatedEvent(
-                walletId: walletId,
-                chainId: chain.chainId
-            )
-        )
-    }
-
-    static func load(
-        chain: ChainModel,
-        walletId: MetaAccountId,
-        userDefaults: UserDefaults = .standard
-    ) -> [ChainAssetId: AccountInfo?] {
-        lock.lock()
-        defer { lock.unlock() }
-
-        return Dictionary(uniqueKeysWithValues: chain.chainAssets.compactMap { chainAsset in
-            guard let raw = userDefaults.string(
-                forKey: key(walletId: walletId, assetKey: chainAsset.assetKey)
-            ), let amount = BigUInt(raw, radix: 10) else {
-                return nil
-            }
-            return (chainAsset.chainAssetId, Optional(AccountInfo(ethBalance: amount)))
-        })
-    }
-
-    private static func key(walletId: MetaAccountId, assetKey: AssetKey) -> String {
-        [prefix, walletId, assetKey.ecosystem, assetKey.chainId, assetKey.assetId]
-            .joined(separator: ":")
-    }
-}
-
-protocol SolanaBalanceSyncing {
-    func balances(
-        wallet: String,
-        network: UniversalWalletRegistry.SolanaNetwork,
-        baseURL: String?,
-        includeTokenMetadata: Bool
-    ) async throws -> SolanaBalanceSyncResult
-}
-
-extension SolanaBalanceSync: SolanaBalanceSyncing {}
-
-protocol BitcoinBalanceSyncing {
-    func balance(
-        mnemonic: String,
-        passphrase: String,
-        network: BitcoinKeyDerivation.Network,
-        baseURL: String?,
-        gapLimit: Int?,
-        maxLookahead: Int
-    ) async throws -> BitcoinBalanceSyncResult
-
-    func balance(
-        address: String,
-        network: BitcoinKeyDerivation.Network,
-        baseURL: String?
-    ) async throws -> BitcoinAddressBalanceResult
-}
-
-extension BitcoinBalanceSync: BitcoinBalanceSyncing {}
-
-extension BitcoinBalanceSyncing {
-    func balance(
-        address _: String,
-        network _: BitcoinKeyDerivation.Network,
-        baseURL _: String?
-    ) async throws -> BitcoinAddressBalanceResult {
-        throw ConvenienceError(error: "Direct Bitcoin address discovery is unavailable")
-    }
-}
-
-protocol UniversalWalletMnemonicProviding {
-    func mnemonic(for wallet: MetaAccountModel, chain: ChainModel) throws -> String?
-    func tonSigningCredentials(for wallet: MetaAccountModel, chain: ChainModel) throws -> TonSigningCredentials
-}
-
-extension UniversalWalletMnemonicProviding {
-    func tonSigningCredentials(for wallet: MetaAccountModel, chain: ChainModel) throws -> TonSigningCredentials {
-        guard let mnemonic = try mnemonic(for: wallet, chain: chain) else { throw TonSendServiceError.invalidAccount }
-        return TonSigningCredentials(mnemonic: mnemonic)
-    }
-}
-
-protocol BitcoinMnemonicProviding: UniversalWalletMnemonicProviding {}
-
-protocol UniversalWalletRootMnemonicProviding {
-    func rootMnemonic(for wallet: MetaAccountModel) throws -> String?
-}
-
-final class KeychainUniversalWalletMnemonicProvider:
-    BitcoinMnemonicProviding,
-    UniversalWalletRootMnemonicProviding {
-    private let keystore: KeystoreProtocol
-
-    init(keystore: KeystoreProtocol = Keychain()) {
-        self.keystore = keystore
-    }
-
-    func tonSigningCredentials(for wallet: MetaAccountModel, chain: ChainModel) throws -> TonSigningCredentials {
-        if let legacy = wallet.legacyTonAccount, chain.isTonCompatibilityChain {
-            return try legacy.signingCredentials(keystore: keystore, metaId: wallet.metaId)
-        }
-        guard let mnemonic = try mnemonic(for: wallet, chain: chain) else { throw TonSendServiceError.invalidAccount }
-        return TonSigningCredentials(mnemonic: mnemonic)
-    }
-
-    func mnemonic(for wallet: MetaAccountModel, chain: ChainModel) throws -> String? {
-        if let legacy = wallet.legacyTonAccount, chain.isTonCompatibilityChain {
-            return try legacy.mnemonic(from: keystore.fetchKey(for: KeystoreTagV2.entropyTagForMetaId(wallet.metaId))).toString()
-        }
-        let accountResponse = wallet.fetch(for: chain.accountRequest())
-
-        if let rootMnemonic = try rootMnemonic(for: wallet) {
-            guard let accountResponse, accountResponse.isChainAccount else {
-                return rootMnemonic
-            }
-
-            if mnemonicMatches(
-                rootMnemonic,
-                chainId: chain.chainId,
-                publicKey: accountResponse.publicKey
-            ) {
-                return rootMnemonic
-            }
-        }
-
-        // Compatibility only for accounts created by older releases with a
-        // chain-specific phrase. New provisioning never writes this entropy.
-        if accountResponse?.isChainAccount == true,
-           let accountMnemonic = try mnemonicIfPresent(
-               metaId: wallet.metaId,
-               accountId: accountResponse?.accountId
-           ) {
-            return mnemonicMatches(
-                accountMnemonic,
-                chainId: chain.chainId,
-                publicKey: accountResponse?.publicKey
-            ) ? accountMnemonic : nil
-        }
-
-        return nil
-    }
-
-    func rootMnemonic(for wallet: MetaAccountModel) throws -> String? {
-        guard wallet.substrateAccountId != nil else { return nil }
-        if let rootMnemonic = try mnemonicIfPresent(
-            metaId: wallet.metaId,
-            accountId: nil
-        ) {
-            return rootMnemonic
-        }
-
-        guard try usesRawWalletSeedBridge(metaId: wallet.metaId),
-              let walletSeed = try walletSeedIfPresent(metaId: wallet.metaId)
-        else {
-            return nil
-        }
-
-        return try UniversalWalletSeedBridge.mnemonic(fromWalletSeed: walletSeed)
-    }
-
-    private func mnemonicIfPresent(
-        metaId: MetaAccountId,
-        accountId: AccountId?
-    ) throws -> String? {
-        let entropyTag = KeystoreTagV2.entropyTagForMetaId(
-            metaId,
-            accountId: accountId
-        )
-
-        do {
-            let entropy = try keystore.fetchKey(for: entropyTag)
-            return try IRMnemonicCreator().mnemonic(fromEntropy: entropy).toString()
-        } catch KeystoreError.noKeyFound {
-            return nil
-        }
-    }
-
-    private func walletSeedIfPresent(metaId: MetaAccountId) throws -> Data? {
-        let seedTag = KeystoreTagV2.substrateSeedTagForMetaId(metaId)
-
-        do {
-            return try keystore.fetchKey(for: seedTag)
-        } catch KeystoreError.noKeyFound {
-            return nil
-        }
-    }
-
-    private func usesRawWalletSeedBridge(metaId: MetaAccountId) throws -> Bool {
-        let sourceTag = KeystoreTagV2.universalWalletSecretSourceTagForMetaId(metaId)
-
-        do {
-            let source = try keystore.fetchKey(for: sourceTag)
-            return String(data: source, encoding: .utf8) == UniversalWalletSeedBridge.contract
-        } catch KeystoreError.noKeyFound {
-            return false
-        }
-    }
-
-    private func mnemonicMatches(
-        _ mnemonic: String,
-        chainId: ChainModel.Id,
-        publicKey: Data?
-    ) -> Bool {
-        guard let publicKey else {
-            return false
-        }
-
-        let derivedPublicKey: Data?
-        switch UniversalWalletChainAccountSupport.canonicalChainId(for: chainId) {
-        case UniversalWalletRegistry.bitcoinMainnet.chainId:
-            derivedPublicKey = try? BitcoinKeyDerivation.deriveAccount(
-                mnemonic: mnemonic,
-                network: .mainnet
-            ).publicKey
-        case UniversalWalletRegistry.bitcoinTestnet.chainId:
-            derivedPublicKey = try? BitcoinKeyDerivation.deriveAccount(
-                mnemonic: mnemonic,
-                network: .testnet
-            ).publicKey
-        case UniversalWalletRegistry.solanaMainnet.chainId,
-             UniversalWalletRegistry.solanaDevnet.chainId:
-            derivedPublicKey = try? SolanaKeyDerivation.deriveAccount(mnemonic: mnemonic).publicKey
-        case UniversalWalletRegistry.tonMainnetRegistryEntry.chainId:
-            derivedPublicKey = try? TonKeyDerivation.deriveAccount(mnemonic: mnemonic).publicKey
-        case UniversalWalletRegistry.taira.chainId,
-             UniversalWalletRegistry.nexus.chainId:
-            derivedPublicKey = try? IrohaKeyDerivation.deriveAccount(mnemonic: mnemonic).publicKey
-        default:
-            return false
-        }
-
-        return derivedPublicKey == publicKey
-    }
-}
-
 typealias KeychainBitcoinMnemonicProvider = KeychainUniversalWalletMnemonicProvider
 
 final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
@@ -477,6 +182,14 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
 
     // MARK: - Private substrate methods
 
+    // MARK: - Private solana methods
+
+    // MARK: - Private Iroha methods
+}
+
+// MARK: - Substrate, Ethereum and Bitcoin balances
+
+extension AccountInfoRemoteServiceDefault {
     private func fetchSubstrate(
         for chain: ChainModel,
         accountId: AccountId
@@ -771,9 +484,11 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
             asset.precision == UInt16(network.nativeAsset.decimals) &&
             asset.isNative
     }
+}
 
-    // MARK: - Private solana methods
+// MARK: - Solana balances and discovery
 
+extension AccountInfoRemoteServiceDefault {
     private func fetchSolana(
         for chain: ChainModel,
         wallet: MetaAccountModel,
@@ -853,9 +568,9 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 return nil
             }
 
-            let shortMint = shortenedAssetIdentifier(mint)
-            let symbol = balances.compactMap { sanitizedAssetText($0.symbol) }.first ?? shortMint
-            let name = balances.compactMap { sanitizedAssetText($0.name) }.first ?? symbol
+            let shortMint = IrohaAccountInfoMapping.shortenedAssetIdentifier(mint)
+            let symbol = balances.compactMap { IrohaAccountInfoMapping.sanitizedAssetText($0.symbol) }.first ?? shortMint
+            let name = balances.compactMap { IrohaAccountInfoMapping.sanitizedAssetText($0.name) }.first ?? symbol
             let asset = AssetModel(
                 id: mint,
                 name: name,
@@ -930,28 +645,11 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
             asset.precision == UInt16(network.nativeAsset.decimals) &&
             asset.isNative
     }
+}
 
-    private func sanitizedAssetText(_ value: String?) -> String? {
-        guard let normalized = value?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !normalized.isEmpty,
-              normalized.count <= 80,
-              normalized.rangeOfCharacter(from: .controlCharacters) == nil else {
-            return nil
-        }
+// MARK: - Iroha balances and pagination
 
-        return normalized
-    }
-
-    private func shortenedAssetIdentifier(_ value: String) -> String {
-        guard value.count > 12 else {
-            return value
-        }
-
-        return "\(value.prefix(5))…\(value.suffix(5))"
-    }
-
-    // MARK: - Private Iroha methods
-
+extension AccountInfoRemoteServiceDefault {
     private func fetchIroha(
         for chain: ChainModel,
         wallet: MetaAccountModel,
@@ -970,8 +668,8 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
         }
 
         do {
-            let baseURL = irohaBalanceBaseURL(for: chain, network: network)
-            let validatesCanonicalTairaXor = shouldValidateCanonicalTairaXor(network: network)
+            let baseURL = IrohaAccountInfoMapping.irohaBalanceBaseURL(for: chain, network: network)
+            let validatesCanonicalTairaXor = IrohaAccountInfoMapping.shouldValidateCanonicalTairaXor(network: network)
             let tairaXorAliasResolution: IrohaAssetAliasResolution?
             let tairaXorDefinition: IrohaAssetDefinitionListItem?
             if validatesCanonicalTairaXor {
@@ -987,55 +685,15 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 tairaXorAliasResolution = nil
                 tairaXorDefinition = nil
             }
-            var items: [IrohaAccountAssetListItem] = []
-            var offset: Int64 = 0
-            var hasMore = true
-            var pageCount = 0
-            var seenPageFingerprints = Set<String>()
-
-            while hasMore {
-                guard pageCount < 1000 else {
-                    throw ConvenienceError(error: "Iroha account-asset pagination exceeded its safety bound")
-                }
-                let response = try await irohaToriiClient.accountAssets(
-                    accountID: address,
-                    baseURL: baseURL,
-                    limit: IrohaToriiRoutes.maxLimit,
-                    offset: offset,
-                    countMode: nil,
-                    asset: nil,
-                    scope: nil,
-                    network: network
-                )
-                let responseHasMore = try irohaResponseHasMore(
-                    explicit: response.hasMore,
-                    offset: offset,
-                    itemCount: response.items.count,
-                    pageLimit: IrohaToriiRoutes.maxLimit
-                )
-                let fingerprint = response.items.map {
-                    [$0.accountID, $0.assetID, $0.asset, $0.quantity, $0.scope]
-                        .compactMap { $0 }
-                        .joined(separator: "|")
-                }.joined(separator: "\n")
-                guard !responseHasMore || seenPageFingerprints.insert(fingerprint).inserted else {
-                    throw ConvenienceError(error: "Iroha account-asset pagination repeated a page")
-                }
-                items.append(contentsOf: response.items)
-                hasMore = responseHasMore && !response.items.isEmpty
-                let pageSize = Int64(response.items.count)
-                guard offset <= Int64.max - pageSize else {
-                    throw ConvenienceError(error: "Iroha account-asset pagination offset overflow")
-                }
-                offset += pageSize
-                pageCount += 1
-            }
+            var items = try await fetchIrohaAssets(
+                address: address, baseURL: baseURL, client: irohaToriiClient, network: network
+            )
 
             // Ignore rows for other accounts consistently, including discovery.
-            items = items.filter { irohaAccountAsset($0, matchesAddress: address) }
+            items = items.filter { IrohaAccountInfoMapping.irohaAccountAsset($0, matchesAddress: address) }
             let registryIds = Set(chain.assets.map(\.id))
             let requiredDefinitionIds = Set(items.compactMap { item -> String? in
-                let assetId = sanitizedAssetText(item.assetID) ?? item.asset
+                let assetId = IrohaAccountInfoMapping.sanitizedAssetText(item.assetID) ?? item.asset
                 guard !registryIds.contains(assetId) else {
                     return nil
                 }
@@ -1050,13 +708,13 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
                 $0.id != tairaXorDefinition?.id
             }
             if let tairaXorAliasResolution, let tairaXorDefinition {
-                try validateCanonicalTairaXor(
+                try IrohaAccountInfoMapping.validateCanonicalTairaXor(
                     chain: chain,
                     aliasResolution: tairaXorAliasResolution,
                     definition: tairaXorDefinition
                 )
             }
-            let discoveries = try discoveredIrohaAssets(
+            let discoveries = try IrohaAccountInfoMapping.discoveredIrohaAssets(
                 from: items,
                 definitions: definitions,
                 chain: chain
@@ -1067,7 +725,7 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
             }
 
             for chainAsset in effectiveChainAssets {
-                accountInfos[chainAsset.chainAssetId] = try irohaAccountInfo(
+                accountInfos[chainAsset.chainAssetId] = try IrohaAccountInfoMapping.irohaAccountInfo(
                     for: chainAsset,
                     address: address,
                     items: items
@@ -1102,6 +760,57 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
         }
 
         return accountInfos
+    }
+
+    private func fetchIrohaAssets(
+        address: String, baseURL: String?, client: IrohaToriiClientProtocol,
+        network: UniversalWalletRegistry.IrohaNetwork
+    ) async throws -> [IrohaAccountAssetListItem] {
+        var items: [IrohaAccountAssetListItem] = []
+        var offset: Int64 = 0
+        var hasMore = true
+        var pageCount = 0
+        var seenPageFingerprints = Set<String>()
+
+        while hasMore {
+            guard pageCount < 1000 else {
+                throw ConvenienceError(error: "Iroha account-asset pagination exceeded its safety bound")
+            }
+            let response = try await client.accountAssets(
+                accountID: address,
+                baseURL: baseURL,
+                limit: IrohaToriiRoutes.maxLimit,
+                offset: offset,
+                countMode: nil,
+                asset: nil,
+                scope: nil,
+                network: network
+            )
+            let responseHasMore = try irohaResponseHasMore(
+                explicit: response.hasMore,
+                offset: offset,
+                itemCount: response.items.count,
+                pageLimit: IrohaToriiRoutes.maxLimit
+            )
+            let fingerprint = response.items.map {
+                [$0.accountID, $0.assetID, $0.asset, $0.quantity, $0.scope]
+                    .compactMap { $0 }
+                    .joined(separator: "|")
+            }.joined(separator: "\n")
+            guard !responseHasMore || seenPageFingerprints.insert(fingerprint).inserted else {
+                throw ConvenienceError(error: "Iroha account-asset pagination repeated a page")
+            }
+            items.append(contentsOf: response.items)
+            hasMore = responseHasMore && !response.items.isEmpty
+            let pageSize = Int64(response.items.count)
+            guard offset <= Int64.max - pageSize else {
+                throw ConvenienceError(error: "Iroha account-asset pagination offset overflow")
+            }
+            offset += pageSize
+            pageCount += 1
+        }
+
+        return items
     }
 
     private func fetchIrohaDefinitions(
@@ -1175,247 +884,6 @@ final class AccountInfoRemoteServiceDefault: AccountInfoRemoteService {
         }
 
         return itemCount >= pageLimit
-    }
-
-    private func discoveredIrohaAssets(
-        from items: [IrohaAccountAssetListItem],
-        definitions: [IrohaAssetDefinitionListItem],
-        chain: ChainModel
-    ) throws -> [(asset: AssetModel, isMetadataMissing: Bool)] {
-        let registryIds = Set(chain.assets.map(\.id))
-        let groupedItems = Dictionary(grouping: items) { item in
-            sanitizedAssetText(item.assetID) ?? item.asset
-        }
-
-        return try groupedItems.compactMap { assetId, heldItems in
-            guard !assetId.isEmpty, !registryIds.contains(assetId) else {
-                return nil
-            }
-
-            let definition = definitions.first { $0.id == assetId }
-            let precisionResult = irohaPrecision(
-                assetId: assetId,
-                definition: definition,
-                quantities: heldItems.map(\.quantity),
-                chain: chain
-            )
-            let amounts = try heldItems.map {
-                try irohaPlanks(from: $0.quantity, precision: precisionResult.precision)
-            }
-            guard amounts.contains(where: { !$0.isZero }) else {
-                return nil
-            }
-            let alias = sanitizedAssetText(definition?.alias) ??
-                heldItems.compactMap { sanitizedAssetText($0.assetAlias) }.first
-            let name = sanitizedAssetText(definition?.name) ??
-                heldItems.compactMap { sanitizedAssetText($0.assetName) }.first ??
-                alias ?? shortenedAssetIdentifier(assetId)
-            let symbol = alias ?? name
-            let asset = AssetModel(
-                id: assetId,
-                name: name,
-                symbol: symbol,
-                precision: precisionResult.precision,
-                icon: nil,
-                price: nil,
-                fiatDayChange: nil,
-                currencyId: assetId,
-                existentialDeposit: nil,
-                color: nil,
-                isUtility: false,
-                isNative: false,
-                staking: nil,
-                purchaseProviders: nil,
-                type: nil,
-                ethereumType: nil,
-                priceProvider: nil,
-                coingeckoPriceId: nil
-            )
-            return (asset, precisionResult.isMetadataMissing)
-        }
-    }
-
-    private func irohaPrecision(
-        assetId: String,
-        definition: IrohaAssetDefinitionListItem?,
-        quantities: [String],
-        chain: ChainModel
-    ) -> (precision: UInt16, isMetadataMissing: Bool) {
-        let key = AssetKey(ecosystem: "iroha", chainId: chain.chainId, assetId: assetId)
-        if let spec = definition?.spec {
-            if let precision = spec.fixedPointAdapterPrecision {
-                return (precision, false)
-            }
-
-            return (UInt16(IrohaAssetDefinitionSpec.maximumScale), true)
-        }
-
-        let metadataPrecision = definition?.metadata.flatMap { metadata in
-            ["precision", "decimals", "scale"].compactMap { key in
-                metadata[key].flatMap(irohaIntegerValue)
-            }.first
-        }
-        if let metadataPrecision,
-           metadataPrecision >= 0,
-           let precision = UInt16(exactly: metadataPrecision) {
-            return (precision, false)
-        }
-        if let catalogPrecision = chain.assets.first(where: { $0.id == assetId })?.precision {
-            return (catalogPrecision, false)
-        }
-        if let storedPrecision = DynamicAssetPrecisionStore.precision(for: key) {
-            return (storedPrecision, true)
-        }
-
-        let fractionalDigits = quantities.map { quantity in
-            quantity.split(separator: ".", omittingEmptySubsequences: false)[safe: 1]?.count ?? 0
-        }.max() ?? 0
-        // Iroha account balances are decimal strings. When the definition does
-        // not declare a scale, keep an exact fixed-point representation at a
-        // conservative scale and mark metadata missing instead of claiming the
-        // currently observed fractional length is authoritative.
-        let fallbackPrecision = UInt16(clamping: max(18, fractionalDigits))
-        return (fallbackPrecision, true)
-    }
-
-    private func irohaIntegerValue(_ value: IrohaJSONValue) -> Int? {
-        switch value {
-        case let .int(value):
-            return Int(exactly: value)
-        case let .double(value):
-            return value.rounded() == value ? Int(exactly: value) : nil
-        case let .string(value):
-            return Int(value)
-        case .bool, .object, .array, .null:
-            return nil
-        }
-    }
-
-    private func irohaBalanceBaseURL(
-        for chain: ChainModel,
-        network: UniversalWalletRegistry.IrohaNetwork
-    ) -> String? {
-        if network == UniversalWalletRegistry.taira {
-            return network.toriiBaseURL?.absoluteString
-        }
-
-        return chain.externalApi?.history?.url.absoluteString ?? network.toriiBaseURL?.absoluteString
-    }
-
-    private func shouldValidateCanonicalTairaXor(
-        network: UniversalWalletRegistry.IrohaNetwork
-    ) -> Bool {
-        network == UniversalWalletRegistry.taira
-    }
-
-    private func validateCanonicalTairaXor(
-        chain: ChainModel,
-        aliasResolution: IrohaAssetAliasResolution,
-        definition: IrohaAssetDefinitionListItem
-    ) throws {
-        let assetId = UniversalWalletRegistry.tairaNativeXorAssetDefinitionId
-        let alias = UniversalWalletRegistry.tairaNativeXorAlias
-        guard aliasResolution.alias == alias,
-              aliasResolution.assetDefinitionID == assetId,
-              aliasResolution.assetName.lowercased() == "xor",
-              aliasResolution.aliasBinding?.alias == alias,
-              aliasResolution.aliasBinding?.status == "permanent",
-              definition.id == assetId,
-              definition.alias == alias,
-              definition.name?.lowercased() == "xor",
-              definition.spec != nil,
-              definition.spec?.scale == Int(UniversalWalletRegistry.tairaNativeXorPrecision),
-              let chainAsset = chain.assets.first(where: { $0.id == assetId }),
-              chainAsset.currencyId == alias,
-              chainAsset.precision == UniversalWalletRegistry.tairaNativeXorPrecision,
-              chainAsset.isUtility,
-              chainAsset.isNative else {
-            throw ConvenienceError(
-                error: "Taira XOR does not match the reviewed IrohaSwift/Torii contract"
-            )
-        }
-    }
-
-    private func irohaAccountInfo(
-        for chainAsset: ChainAsset,
-        address: String,
-        items: [IrohaAccountAssetListItem]
-    ) throws -> AccountInfo {
-        let amounts = try items
-            .filter { irohaAccountAsset($0, matchesAddress: address) && irohaAccountAsset($0, matchesAsset: chainAsset.asset) }
-            .map { try irohaPlanks(from: $0.quantity, precision: chainAsset.asset.precision) }
-
-        guard !amounts.isEmpty else {
-            return AccountInfo(ethBalance: .zero)
-        }
-
-        let amount = amounts.reduce(BigUInt.zero, +)
-        return AccountInfo(ethBalance: amount)
-    }
-
-    private func irohaAccountAsset(
-        _ item: IrohaAccountAssetListItem,
-        matchesAddress address: String
-    ) -> Bool {
-        guard let accountId = item.accountID, !accountId.isEmpty else {
-            return true
-        }
-
-        return accountId == address
-    }
-
-    private func irohaAccountAsset(
-        _ item: IrohaAccountAssetListItem,
-        matchesAsset asset: AssetModel
-    ) -> Bool {
-        let chainAssetIds = [
-            asset.id,
-            asset.currencyId
-        ].compactMap { $0 }
-
-        let itemAssetIds = [
-            item.asset,
-            item.assetID,
-            item.assetName,
-            item.assetAlias
-        ].compactMap { $0 }
-
-        return itemAssetIds.contains { itemId in
-            chainAssetIds.contains(itemId)
-        }
-    }
-
-    private func irohaPlanks(from quantity: String, precision: UInt16) throws -> BigUInt {
-        let normalized = quantity.trimmingCharacters(in: .whitespacesAndNewlines)
-        let pattern = #"^(0|[1-9][0-9]*)(\.[0-9]+)?$"#
-        guard normalized.range(of: pattern, options: .regularExpression) != nil else {
-            throw ConvenienceError(error: "Iroha balance quantity is invalid")
-        }
-
-        let parts = normalized.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count <= 2 else {
-            throw ConvenienceError(error: "Iroha balance quantity is invalid")
-        }
-
-        let integerPart = String(parts[0])
-        var fractionPart = parts.count == 2 ? String(parts[1]) : ""
-        // Insignificant trailing zeroes do not require additional asset precision.
-        while fractionPart.last == "0" {
-            fractionPart.removeLast()
-        }
-        guard fractionPart.count <= Int(precision) else {
-            throw ConvenienceError(error: "Iroha balance quantity exceeds its asset precision")
-        }
-
-        let paddedFraction = fractionPart.padding(
-            toLength: Int(precision),
-            withPad: "0",
-            startingAt: 0
-        )
-        guard let amount = BigUInt(integerPart + paddedFraction) else {
-            throw ConvenienceError(error: "Iroha balance quantity is invalid")
-        }
-        return amount
     }
 }
 
