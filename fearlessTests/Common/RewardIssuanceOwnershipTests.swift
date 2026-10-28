@@ -77,7 +77,9 @@ final class RewardIssuanceOwnershipTests: XCTestCase {
         let deleted = expectation(description: "real storage observable published deletion")
         let ready = expectation(description: "storage observer received its initial issuance")
         var receivedInitial = false
-        let observer = fixture.provider.underlying.createStorageProvider(for: fixture.key)
+        // The calculator confirms this provider is already observing storage changes.
+        // A new provider can deliver its initial cache before installing its subscription.
+        let observer = try XCTUnwrap(fixture.provider.storageProviders.last)
         observer.addObserver(
             self,
             deliverOn: .main,
