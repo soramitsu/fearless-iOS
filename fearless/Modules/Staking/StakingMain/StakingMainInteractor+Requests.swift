@@ -102,10 +102,17 @@ extension StakingMainInteractor {
             return
         }
 
-        let wrapper = eraInfoOperationFactory.networkStakingOperation(
+        let base = eraInfoOperationFactory.networkStakingOperation(
             for: sharedState.eraValidatorService,
             runtimeService: runtimeService
         )
+        let wrapper: CompoundOperationWrapper<NetworkStakingInfo>
+        do {
+            wrapper = try accountNetworkStakingInfo(base, chainId: chainId, runtime: runtimeService)
+        } catch {
+            presenter?.didReceive(networkStakingInfoError: error)
+            return
+        }
 
         wrapper.targetOperation.completionBlock = { [weak self] in
             DispatchQueue.main.async {

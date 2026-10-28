@@ -74,6 +74,13 @@ struct AssetHubStakingRoute: Equatable {
         }
     }
 
+    /// Portable metadata defines these known runtimes; an absent catalogue entry is not a missing schema.
+    static func runtimeTypes(for chainId: String, existing: Data?) -> Data? {
+        if let existing = existing { return existing }
+        guard staking(on: chainId) != nil else { return nil }
+        return Data("{\"runtime_id\":0,\"versioning\":[],\"types\":{}}".utf8)
+    }
+
     private func makeTestChain(relay: ChainModel, asset: AssetModel, endpoint: URL) -> ChainModel {
         ChainModel(
             rank: relay.rank, disabled: relay.disabled, chainId: stakingChainId,

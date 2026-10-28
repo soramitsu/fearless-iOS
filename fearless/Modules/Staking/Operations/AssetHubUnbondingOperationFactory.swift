@@ -62,6 +62,36 @@ struct AssetHubUnbondingOperationFactory {
         return CompoundOperationWrapper(targetOperation: result, dependencies: dependencies)
     }
 
+    func applying(
+        duration: CompoundOperationWrapper<StakingDuration>,
+        to network: CompoundOperationWrapper<NetworkStakingInfo>
+    ) -> CompoundOperationWrapper<NetworkStakingInfo> {
+        let result = ClosureOperation<NetworkStakingInfo> {
+            let info = try network.targetOperation.extractNoCancellableResultData()
+            let timing = try duration.targetOperation.extractNoCancellableResultData()
+            guard let relay = info.relaychainInfo, timing.era > 0,
+                  timing.unlocking.isFinite, timing.unlocking > 0,
+                  let periods = UInt32(exactly: timing.unlocking / timing.era) else {
+                throw EraValidatorServiceError.unexpectedInfo
+            }
+            return .relaychain(
+                baseInfo: BaseStakingInfo(
+                    lockUpPeriod: periods,
+                    minimalBalance: info.baseInfo.minimalBalance,
+                    minStakeAmongActiveNominators: info.baseInfo.minStakeAmongActiveNominators
+                ),
+                relaychainInfo: RelaychainStakingInfo(
+                    stakingDuration: timing,
+                    totalStake: relay.totalStake,
+                    activeNominatorsCount: relay.activeNominatorsCount
+                )
+            )
+        }
+        let dependencies = duration.allOperations + network.allOperations
+        dependencies.forEach { result.addDependency($0) }
+        return CompoundOperationWrapper(targetOperation: result, dependencies: dependencies)
+    }
+
     private func constant(_ path: ConstantCodingPath, coder: BaseOperation<RuntimeCoderFactoryProtocol>) -> PrimitiveConstantOperation<UInt32> {
         let operation = PrimitiveConstantOperation<UInt32>(path: path)
         operation.configurationBlock = {

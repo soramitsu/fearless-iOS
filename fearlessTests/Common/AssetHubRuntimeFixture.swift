@@ -11,7 +11,7 @@ final class AssetHubRuntimeFixture: RuntimeProviderProtocol, StakingRuntimeIdent
     let snapshot: RuntimeSnapshot?
     var runtimeSpecVersion: RuntimeSpecVersion = .defaultVersion
 
-    init(name: String, modifyingExtensions: (([RuntimeMetadataV14.ExtrinsicMetadata.SignedExtension]) -> [RuntimeMetadataV14.ExtrinsicMetadata.SignedExtension])? = nil) throws {
+    init(name: String, modifyingExtensions: (([RuntimeMetadataV14.ExtrinsicMetadata.SignedExtension]) -> [RuntimeMetadataV14.ExtrinsicMetadata.SignedExtension])? = nil, versioningData: Data? = nil) throws {
         let index = ["polkadot": 0, "kusama": 1, "westend": 2][name]!
         chainId = AssetHubStakingRoute.routes[index].stakingChainId
         let spec: UInt32 = [2_005_001, 2_003_002, 1_025_002][index]
@@ -22,9 +22,13 @@ final class AssetHubRuntimeFixture: RuntimeProviderProtocol, StakingRuntimeIdent
            let schema = original.schema, let type = extrinsic.type {
             metadata = try RuntimeMetadata.v14(types: schema.types, modules: original.modules.compactMap { $0 as? RuntimeMetadataV14.ModuleMetadata }, extrinsic: .init(type: type, version: extrinsic.version, signedExtensions: modifyingExtensions(extrinsic.signedExtensions)))
         } else { metadata = original }
-        let catalog = try TypeRegistryCatalog.createFromTypeDefinition(
-            Data("{\"types\":{\"Index\":\"u32\",\"Balance\":\"u128\"}}".utf8), runtimeMetadata: metadata, usedRuntimePaths: [:]
-        )
+        let definition = Data("{\"types\":{\"Index\":\"u32\",\"Balance\":\"u128\"}}".utf8)
+        let catalog: TypeRegistryCatalog
+        if let versioningData = versioningData {
+            catalog = try TypeRegistryCatalog.createFromTypeDefinition(definition, versioningData: versioningData, runtimeMetadata: metadata, usedRuntimePaths: [:])
+        } else {
+            catalog = try TypeRegistryCatalog.createFromTypeDefinition(definition, runtimeMetadata: metadata, usedRuntimePaths: [:])
+        }
         factory = TestRuntimeCoderFactory(catalog: catalog, specVersion: spec, txVersion: tx, metadata: metadata)
         snapshot = RuntimeSnapshot(typeRegistryCatalog: catalog, specVersion: spec, txVersion: tx, metadata: metadata)
     }

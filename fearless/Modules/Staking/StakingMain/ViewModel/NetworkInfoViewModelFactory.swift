@@ -124,8 +124,16 @@ final class NetworkInfoViewModelFactory {
 
     private func createLockUpPeriodViewModel(
         with networkStakingInfo: NetworkStakingInfo,
-        constantErasPerDay: UInt32
+        constantErasPerDay: UInt32,
+        accountSpecific: Bool
     ) -> LocalizableResource<String>? {
+        if accountSpecific {
+            guard let duration = networkStakingInfo.relaychainInfo?.stakingDuration.unlocking,
+                  duration > 0, duration.isFinite, let days = Int(exactly: ceil(duration / 86400)) else { return nil }
+            return LocalizableResource { locale in
+                R.string.localizable.commonDaysFormat(format: days, preferredLanguages: locale.rLanguages)
+            }
+        }
         var erasPerDay: UInt32
 
         switch networkStakingInfo {
@@ -198,7 +206,8 @@ extension NetworkInfoViewModelFactory: NetworkInfoViewModelFactoryProtocol {
 
         let localizedLockUpPeriod = createLockUpPeriodViewModel(
             with: networkStakingInfo,
-            constantErasPerDay: chainAsset.chain.erasPerDay
+            constantErasPerDay: chainAsset.chain.erasPerDay,
+            accountSpecific: AssetHubStakingRoute.staking(on: chainAsset.chain.chainId) != nil
         )
 
         return LocalizableResource { locale in

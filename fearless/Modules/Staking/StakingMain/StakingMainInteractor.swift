@@ -42,7 +42,12 @@ final class StakingMainInteractor: RuntimeConstantFetching {
     let logger: LoggerProtocol?
     var collatorOperationFactory: ParachainCollatorOperationFactory
 
-    var selectedAccount: ChainAccountResponse?
+    var selectedAccount: ChainAccountResponse? {
+        didSet {
+            if oldValue != selectedAccount { networkRequestId = UUID() }
+        }
+    }
+
     var selectedChainAsset: ChainAsset? {
         didSet {
             if oldValue?.chainAssetId != selectedChainAsset?.chainAssetId {

@@ -97,6 +97,31 @@ final class AssetHubOperationIntegrationTests: XCTestCase {
         XCTAssertEqual(slashable.unlocking, 2_419_200)
     }
 
+    func testBondedEraSessionLookupUsesActiveEraAndRejectsMissingOrAmbiguousEntries() async throws {
+        let fixture = try AssetHubStorageFixture()
+        fixture.allowsUnpinnedReads = true
+        let storage = StorageRequestFactory(remoteFactory: StorageKeyFactory(), operationManager: OperationManager())
+        let factory = EraCountdownOperationFactory(storageRequestFactory: storage)
+        for (json, expected) in [("[[\"99\",\"600\"],[\"100\",\"606\"]]", UInt32(606)),
+                                 ("[[\"99\",\"600\"]]", nil),
+                                 ("[[\"100\",\"606\"],[\"100\",\"607\"]]", nil)] {
+            _ = try fixture.put(.bondedEras, json: json)
+            let coder = fixture.runtime.fetchCoderFactoryOperation()
+            let active = ClosureOperation<[StorageResponse<ActiveEraInfo>]> {
+                let value = try JSONDecoder().decode(ActiveEraInfo.self, from: Data("{\"index\":\"100\",\"start\":null}".utf8))
+                return [StorageResponse(key: Data(), data: nil, value: value)]
+            }
+            let wrapper = factory.createBondedEraStartSessionIndex(dependingOn: active, codingFactoryOperation: coder, engine: fixture)
+            wrapper.allOperations.forEach { $0.addDependency(coder) }
+            let combined = CompoundOperationWrapper(targetOperation: wrapper.targetOperation, dependencies: wrapper.dependencies + [active, coder])
+            do {
+                let result = try await run(combined)
+                XCTAssertEqual(result.first?.value?.value, expected)
+                XCTAssertNotNil(expected, "Ambiguous or absent active-era mapping must fail")
+            } catch { XCTAssertNil(expected, "Valid active-era mapping must succeed: \(error)") }
+        }
+    }
+
     private func baseEra(_ fixture: AssetHubStorageFixture, validator: Data) throws {
         _ = try fixture.put(.activeEra, json: "{\"index\":\"12\",\"start\":null}")
         _ = try fixture.put(.currentEra, json: "\"12\"")

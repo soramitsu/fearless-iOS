@@ -3657,6 +3657,9 @@
 		8D86D1733A794472FB61D668 /* AssetHubRewardServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76D015253D07D7E5BD287C73 /* AssetHubRewardServiceTests.swift */; };
 		C28D890AEA524B2AF2F7C8EA /* ChainSyncService+IdenticalRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5718B2E9B5EAA9D7EB602916 /* ChainSyncService+IdenticalRecords.swift */; };
 		CADF5CC01A3D840A6246A150 /* ChainCatalogDuplicateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBC4F775F07A4C84313DB9D2 /* ChainCatalogDuplicateTests.swift */; };
+		5203F7F8B538E4C3641C63F7 /* StakingMainInteractor+AssetHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A27492CFDF10F9B0CA657F5 /* StakingMainInteractor+AssetHub.swift */; };
+		3C7281B4C9A7262F5305579D /* AssetHubNetworkInfoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 463CE491CD193631E744929A /* AssetHubNetworkInfoTests.swift */; };
+		E1E9BC0832D2082C869E98FE /* AssetHubRuntimeProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3839F15960221F81DF38C56F /* AssetHubRuntimeProviderTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -7360,6 +7363,9 @@
 		76D015253D07D7E5BD287C73 /* AssetHubRewardServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubRewardServiceTests.swift"; sourceTree = SOURCE_ROOT; };
 		5718B2E9B5EAA9D7EB602916 /* ChainSyncService+IdenticalRecords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Common/Services/ChainRegistry/ChainSyncService+IdenticalRecords.swift"; sourceTree = SOURCE_ROOT; };
 		FBC4F775F07A4C84313DB9D2 /* ChainCatalogDuplicateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ChainCatalogDuplicateTests.swift"; sourceTree = SOURCE_ROOT; };
+		9A27492CFDF10F9B0CA657F5 /* StakingMainInteractor+AssetHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearless/Modules/Staking/StakingMain/StakingMainInteractor+AssetHub.swift"; sourceTree = SOURCE_ROOT; };
+		463CE491CD193631E744929A /* AssetHubNetworkInfoTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubNetworkInfoTests.swift"; sourceTree = SOURCE_ROOT; };
+		3839F15960221F81DF38C56F /* AssetHubRuntimeProviderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AssetHubRuntimeProviderTests.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -10286,6 +10292,7 @@
 		849013AA24A80984008F705E /* fearless */ = {
 			isa = PBXGroup;
 			children = (
+				9A27492CFDF10F9B0CA657F5 /* StakingMainInteractor+AssetHub.swift */,
 				5718B2E9B5EAA9D7EB602916 /* ChainSyncService+IdenticalRecords.swift */,
 				CA2A9351EAC37A478C30BCD2 /* AssetHubUnbondingOperationFactory.swift */,
 				A78887B2291AA251661A7FAC /* AssetHubStakingQueries.swift */,
@@ -10352,6 +10359,8 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				3839F15960221F81DF38C56F /* AssetHubRuntimeProviderTests.swift */,
+				463CE491CD193631E744929A /* AssetHubNetworkInfoTests.swift */,
 				FBC4F775F07A4C84313DB9D2 /* ChainCatalogDuplicateTests.swift */,
 				76D015253D07D7E5BD287C73 /* AssetHubRewardServiceTests.swift */,
 				DA8E71DACAC7ABA7206163F6 /* AssetHubStorageIntegrationTests.swift */,
@@ -17928,6 +17937,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5203F7F8B538E4C3641C63F7 /* StakingMainInteractor+AssetHub.swift in Sources */,
 				C28D890AEA524B2AF2F7C8EA /* ChainSyncService+IdenticalRecords.swift in Sources */,
 				E43192867DF844B130ADF25F /* AssetHubUnbondingOperationFactory.swift in Sources */,
 				6A3C18ECBF6FD8D56AD628DE /* AssetHubStakingQueries.swift in Sources */,
@@ -20849,6 +20859,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E1E9BC0832D2082C869E98FE /* AssetHubRuntimeProviderTests.swift in Sources */,
+				3C7281B4C9A7262F5305579D /* AssetHubNetworkInfoTests.swift in Sources */,
 				CADF5CC01A3D840A6246A150 /* ChainCatalogDuplicateTests.swift in Sources */,
 				8D86D1733A794472FB61D668 /* AssetHubRewardServiceTests.swift in Sources */,
 				64D902DC866EDBAABCDA3091 /* AssetHubStorageIntegrationTests.swift in Sources */,

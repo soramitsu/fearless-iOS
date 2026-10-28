@@ -495,6 +495,9 @@ extension StakingMainPresenter: StakingMainInteractorOutputProtocol {
         let accountChanged = selectedWallet.metaId != selectedMetaAccount.metaId
         selectedMetaAccount = selectedWallet
         if accountChanged {
+            if let chainId = chainAsset?.chain.chainId, AssetHubStakingRoute.staking(on: chainId) != nil {
+                networkStakingInfo = nil
+            }
             resetAccountData()
             let address = chainAsset.flatMap {
                 selectedWallet.fetch(for: $0.chain.accountRequest())?.toAddress()
@@ -660,6 +663,10 @@ extension StakingMainPresenter: StakingMainInteractorOutputProtocol {
     }
 
     func didReceive(networkStakingInfoError: Error) {
+        if let chainId = chainAsset?.chain.chainId, AssetHubStakingRoute.staking(on: chainId) != nil {
+            networkStakingInfo = nil
+            provideStakingInfo()
+        }
         handle(error: networkStakingInfoError)
     }
 

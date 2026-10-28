@@ -6,8 +6,13 @@ import BigInt
 
 final class AssetHubSigningVectorTests: XCTestCase {
     func testAllNativeHubsMatchIndependentImmortalAndMortalPayloadsAndEnvelopes() throws {
-        for name in ["polkadot", "kusama", "westend"] {
-            let runtime = try AssetHubRuntimeFixture(name: name)
+        // Exact production DOT/KSM catalogue record captured 28 October 2026; Westend has no record.
+        let suppliedTypes = Data("""
+        {"runtime_id":700,"types":{},"versioning":[{"runtime_range":[0,null],"types":{"Balance":"u128","Index":"u32","Phase":"93","Address":"152","ExtrinsicSignature":"293","ParaId":"35","17":"GenericEvent","244":"GenericCall"}}]}
+        """.utf8)
+        for (name, useCatalogue) in ["polkadot", "kusama", "westend"].flatMap({ name in [(name, false), (name, true)] }) {
+            let types = useCatalogue && name != "westend" ? suppliedTypes : nil
+            let runtime = try AssetHubRuntimeFixture(name: name, versioningData: types)
             let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "asset-hub-\(name)-signing-vectors", withExtension: "json"))
             let vector = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
             let mortal = try XCTUnwrap(vector["mortal"] as? [String: Any])
