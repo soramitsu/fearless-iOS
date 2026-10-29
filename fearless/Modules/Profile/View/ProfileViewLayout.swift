@@ -36,6 +36,8 @@ final class ProfileViewLayout: UIView {
 
     override func safeAreaInsetsDidChange() {
         super.safeAreaInsetsDidChange()
+        // The tab sidebar can change the safe area after rotation has already
+        // laid out this view, without changing its bounds again.
         setNeedsLayout()
     }
 
