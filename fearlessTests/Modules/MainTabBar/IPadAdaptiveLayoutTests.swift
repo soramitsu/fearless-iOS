@@ -1,6 +1,7 @@
 import AVFoundation
 import SoraFoundation
 import SoraUI
+import SSFUtils
 import UIKit
 import XCTest
 @testable import fearless
@@ -331,5 +332,234 @@ private final class PickerDismissalSpy: ModalPickerViewController<
     override func dismiss(animated _: Bool, completion: (() -> Void)? = nil) {
         dismissCount += 1
         completion?()
+    }
+}
+
+final class IPadWorkspaceLayoutTests: XCTestCase {
+    func testColumnsRequireUsableWidthAndRespectAccessibleText() {
+        let traits = padTraits()
+        XCTAssertFalse(AdaptiveLayout.showsColumns(in: 819, traits: traits))
+        XCTAssertTrue(AdaptiveLayout.showsColumns(in: 834, traits: traits))
+        XCTAssertFalse(AdaptiveLayout.showsColumns(in: 1194, traits: padTraits(category: .accessibilityExtraLarge)))
+        XCTAssertFalse(AdaptiveLayout.showsColumns(in: 1194, traits: UITraitCollection(userInterfaceIdiom: .phone)))
+    }
+
+    func testSettingsColumnsPreserveDestinationsAndSwitchToOneListOnResize() {
+        let presenter = IPadProfilePresenterSpy()
+        let controller = ProfileViewController(
+            presenter: presenter, iconGenerating: UniversalIconGenerator(), localizationManager: LocalizationManager.shared
+        )
+        let host = host(controller, width: 1194, height: 834)
+        controller.didReceive(state: .loaded(ProfileDisplayFixture().model()))
+        controller.rootView.layoutIfNeeded()
+        let primary = controller.rootView.tableView
+        let secondary = controller.rootView.secondaryTableView
+        XCTAssertTrue(controller.rootView.usesColumns)
+        XCTAssertFalse(secondary.isHidden)
+        XCTAssertLessThan(primary.frame.maxX, secondary.frame.minX)
+        XCTAssertEqual(controller.numberOfSections(in: primary), 4)
+        XCTAssertEqual(controller.numberOfSections(in: secondary), 4)
+        controller.tableView(primary, didSelectRowAt: IndexPath(row: 0, section: 1))
+        controller.tableView(secondary, didSelectRowAt: IndexPath(row: 0, section: 1))
+        XCTAssertEqual(presenter.options, [.accountList, .currency])
+        controller.tableView(primary, didSelectRowAt: IndexPath(row: 1, section: 0))
+        XCTAssertEqual(presenter.accountDetailsCalls, 1)
+
+        resize(controller, in: host, width: 600, height: 834)
+        XCTAssertFalse(controller.rootView.usesColumns)
+        XCTAssertTrue(secondary.isHidden)
+        XCTAssertEqual(controller.numberOfSections(in: primary), 8)
+        XCTAssertEqual(controller.numberOfSections(in: secondary), 0)
+        controller.tableView(primary, didSelectRowAt: IndexPath(row: 0, section: 5))
+        XCTAssertEqual(presenter.options, [.accountList, .currency, .currency])
+        resize(controller, in: host, width: 1194, height: 834)
+        XCTAssertEqual(controller.numberOfSections(in: primary), 4)
+        XCTAssertEqual(controller.numberOfSections(in: secondary), 4)
+    }
+
+    func testSettingsUseOneReadableColumnForAccessibleText() {
+        let controller = ProfileViewController(
+            presenter: IPadProfilePresenterSpy(), iconGenerating: UniversalIconGenerator(),
+            localizationManager: LocalizationManager.shared
+        )
+        let host = host(controller, width: 1194, height: 834, traits: padTraits(category: .accessibilityExtraLarge))
+        controller.rootView.layoutIfNeeded()
+        XCTAssertFalse(controller.rootView.usesColumns)
+        XCTAssertEqual(controller.rootView.tableView.frame.width, 720)
+        XCTAssertNotNil(host.children.first)
+    }
+
+    func testAssetSummaryAndHistoryUseWindowDimensionsAcrossRotationAndResize() {
+        let controller = IPadContainerSpy()
+        let summary = IPadSummarySpy()
+        let detail = IPadDetailSpy()
+        controller.content = summary
+        controller.draggable = detail
+        let host = host(controller, width: 1194, height: 834)
+        controller.layoutAdaptivePanels()
+        XCTAssertTrue(controller.usesAdaptiveColumns)
+        XCTAssertEqual(controller.scrollView.frame.width, 320)
+        XCTAssertTrue(detail.view.superview === controller.view)
+        XCTAssertGreaterThan(detail.view.frame.width, 600)
+        XCTAssertGreaterThan(detail.view.frame.minX, controller.scrollView.frame.maxX)
+        XCTAssertTrue(detail.embedded)
+        XCTAssertEqual(detail.state, .full)
+        XCTAssertTrue(summary.parent === controller)
+        XCTAssertTrue(detail.parent === controller)
+
+        resize(controller, in: host, width: 834, height: 1194)
+        controller.layoutAdaptivePanels()
+        XCTAssertTrue(controller.usesAdaptiveColumns)
+        XCTAssertEqual(detail.view.frame.width, 442)
+        XCTAssertEqual(detail.view.frame.maxX, 810)
+        resize(controller, in: host, width: 500, height: 500)
+        controller.layoutAdaptivePanels()
+        XCTAssertFalse(controller.usesAdaptiveColumns)
+        XCTAssertTrue(detail.view.superview === controller.scrollView)
+        XCTAssertEqual(summary.view.frame.width, 500)
+        XCTAssertEqual(detail.view.frame.width, 500)
+        XCTAssertGreaterThan(detail.view.frame.minY, summary.preferredContentHeight)
+        XCTAssertFalse(detail.embedded)
+        XCTAssertEqual(detail.state, .compact)
+        resize(controller, in: host, width: 375, height: 320, traits: padTraits(sizeClass: .compact))
+        controller.layoutAdaptivePanels()
+        XCTAssertEqual(detail.view.frame.width, 375)
+        XCTAssertGreaterThan(controller.scrollView.contentSize.height, controller.scrollView.bounds.height)
+        controller.wantsTransit(to: .full, animating: false)
+        XCTAssertEqual(detail.view.frame, CGRect(x: 0, y: 0, width: 375, height: 320))
+        controller.wantsTransit(to: .compact, animating: false)
+        XCTAssertGreaterThanOrEqual(detail.view.frame.height, 160)
+        resize(controller, in: host, width: 1194, height: 834)
+        controller.layoutAdaptivePanels()
+        XCTAssertTrue(controller.content === summary)
+        XCTAssertTrue(controller.draggable === detail)
+        XCTAssertEqual(controller.children.count, 2)
+    }
+
+    func testIntrinsicSheetReflowsBetweenCardAndBottomSheetWithoutDuplicateConstraints() {
+        let container = IPadResizableContainer(frame: CGRect(x: 0, y: 0, width: 834, height: 1194))
+        let card = UIView()
+        card.layer.cornerRadius = 20
+        container.addSubview(card)
+        card.heightAnchor.constraint(equalToConstant: 260).isActive = true
+        let layout = AdaptiveSheetLayout()
+        layout.apply(to: card, in: container)
+        container.layoutIfNeeded()
+        XCTAssertEqual(card.frame.width, 560)
+        XCTAssertEqual(card.center.x, 417)
+        XCTAssertEqual(card.center.y, 597)
+        let regularConstraintCount = container.constraints.count
+        container.bounds.size = CGSize(width: 500, height: 600)
+        layout.apply(to: card, in: container)
+        container.layoutIfNeeded()
+        XCTAssertEqual(card.frame.width, 452)
+        container.sizeClass = .compact
+        container.bounds.size = CGSize(width: 375, height: 600)
+        layout.apply(to: card, in: container)
+        container.layoutIfNeeded()
+        XCTAssertEqual(card.frame, CGRect(x: 0, y: 340, width: 375, height: 260))
+        XCTAssertEqual(card.layer.cornerRadius, 20)
+        container.sizeClass = .regular
+        container.bounds.size = CGSize(width: 1194, height: 834)
+        layout.apply(to: card, in: container)
+        container.layoutIfNeeded()
+        XCTAssertEqual(card.frame.width, 560)
+        XCTAssertEqual(card.center.x, 597)
+        XCTAssertEqual(container.constraints.count, regularConstraintCount)
+    }
+
+    func testHistorySidePanelRemovesSheetAffordancesAndAllowsScrolling() {
+        let layout = WalletTransactionHistoryViewLayout()
+        layout.setEmbeddedInColumns(true)
+        XCTAssertTrue(layout.closeButton.isHidden)
+        XCTAssertTrue(layout.panIndicatorView.isHidden)
+        XCTAssertTrue(layout.tableView.isScrollEnabled)
+        XCTAssertTrue(layout.tableView.showsVerticalScrollIndicator)
+        layout.setEmbeddedInColumns(false)
+        XCTAssertFalse(layout.panIndicatorView.isHidden)
+    }
+
+    private func padTraits(
+        sizeClass: UIUserInterfaceSizeClass = .regular,
+        category: UIContentSizeCategory = .large
+    ) -> UITraitCollection {
+        UITraitCollection(traitsFrom: [
+            UITraitCollection(userInterfaceIdiom: .pad), UITraitCollection(horizontalSizeClass: sizeClass),
+            UITraitCollection(preferredContentSizeCategory: category)
+        ])
+    }
+
+    private func host(
+        _ child: UIViewController, width: CGFloat, height: CGFloat, traits: UITraitCollection? = nil
+    ) -> UIViewController {
+        let host = UIViewController()
+        host.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
+        host.addChild(child)
+        host.setOverrideTraitCollection(traits ?? padTraits(), forChild: child)
+        child.view.frame = host.view.bounds
+        host.view.addSubview(child.view)
+        child.didMove(toParent: host)
+        child.view.setNeedsLayout()
+        child.view.layoutIfNeeded()
+        return host
+    }
+
+    private func resize(
+        _ child: UIViewController, in host: UIViewController, width: CGFloat, height: CGFloat,
+        traits: UITraitCollection? = nil
+    ) {
+        host.view.frame.size = CGSize(width: width, height: height)
+        host.setOverrideTraitCollection(traits ?? padTraits(), forChild: child)
+        child.view.frame = host.view.bounds
+        child.view.setNeedsLayout()
+        child.view.layoutIfNeeded()
+    }
+}
+
+private final class IPadProfilePresenterSpy: ProfilePresenterProtocol {
+    var options: [ProfileOption] = []
+    var accountDetailsCalls = 0
+    func didLoad(view _: ProfileViewProtocol) {}
+    func activateAccountDetails() { accountDetailsCalls += 1 }
+    func activateOption(_ option: ProfileOption) { options.append(option) }
+    func logout() {}
+    func switcherValueChanged(isOn _: Bool, index _: Int) {}
+    func didTapAccountScore(address _: String?) {}
+}
+
+private final class IPadContainerSpy: ContainerViewController {
+    override var supportsAdaptiveColumns: Bool { true }
+}
+
+private final class IPadSummarySpy: UIViewController, Containable {
+    var contentView: UIView { view }
+    var contentInsets: UIEdgeInsets = .zero
+    var preferredContentHeight: CGFloat = 300
+    var observable = ViewModelObserverContainer<ContainableObserver>()
+    func setContentInsets(_ contentInsets: UIEdgeInsets, animated _: Bool) { self.contentInsets = contentInsets }
+}
+
+private final class IPadDetailSpy: UIViewController, Draggable, AdaptiveSidePanel {
+    var draggableView: UIView { view }
+    weak var delegate: DraggableDelegate?
+    var scrollPanRecognizer: UIPanGestureRecognizer? { nil }
+    var state: DraggableState = .compact
+    var embedded = false
+    func set(dragableState: DraggableState, animated _: Bool) { state = dragableState }
+    func set(contentInsets _: UIEdgeInsets, for _: DraggableState) {}
+    func canDrag(from _: DraggableState) -> Bool { true }
+    func animate(progress _: Double, from _: DraggableState, to _: DraggableState, finalFrame: CGRect) {
+        view.frame = finalFrame
+    }
+
+    func setEmbeddedInColumns(_ embedded: Bool) { self.embedded = embedded }
+}
+
+private final class IPadResizableContainer: UIView {
+    var sizeClass: UIUserInterfaceSizeClass = .regular
+    override var traitCollection: UITraitCollection {
+        UITraitCollection(traitsFrom: [
+            UITraitCollection(userInterfaceIdiom: .pad), UITraitCollection(horizontalSizeClass: sizeClass)
+        ])
     }
 }

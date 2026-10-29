@@ -62,6 +62,61 @@ final class BalanceScreenCoverageTests: XCTestCase {
         XCTAssertFalse(labels(controller.view).contains { $0.text == "new" })
     }
 
+    func testBalanceKeepsFullAccessibilityAmountThroughCompactDisplayAndReuse() throws {
+        let layout = BalanceInfoViewLayout()
+        layout.bind(viewModel: BalanceInfoViewModel(
+            dayChangeAttributedString: nil, balanceString: "$123.45M", infoButtonEnabled: false,
+            balanceAccessibilityLabel: "$123,456,789"
+        ))
+        let amount = try XCTUnwrap(labels(layout).first { $0.text == "$123.45M" })
+        XCTAssertEqual(amount.accessibilityLabel, "$123,456,789")
+        layout.bind(viewModel: model("12 TOK", change: nil))
+        XCTAssertEqual(amount.accessibilityLabel, "12 TOK")
+        layout.bind(viewModel: nil)
+        XCTAssertNil(amount.accessibilityLabel)
+    }
+
+    func testSummaryFitsNarrowAndWideHeadersWithoutShrinkingAccessibilityText() {
+        for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
+            UITraitCollection(preferredContentSizeCategory: category).performAsCurrent {
+                for width in [CGFloat(288), 328, 560] {
+                    let parent = UIViewController()
+                    let child = UIViewController()
+                    let layout = BalanceInfoViewLayout()
+                    child.view = layout
+                    parent.addChild(child)
+                    parent.view.addSubview(layout)
+                    child.didMove(toParent: parent)
+                    parent.setOverrideTraitCollection(
+                        UITraitCollection(preferredContentSizeCategory: category), forChild: child
+                    )
+                    layout.bind(viewModel: model("$123.45M", change: "-3.4% (<\u{00a0}$0.01)"))
+                    for _ in 0 ..< 2 {
+                        let size = layout.systemLayoutSizeFitting(
+                            CGSize(width: width, height: 0),
+                            withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+                        )
+                        layout.frame = CGRect(origin: .zero, size: CGSize(width: width, height: size.height))
+                        layout.setNeedsLayout()
+                        layout.layoutIfNeeded()
+                    }
+                    guard let amount = labels(layout).first(where: { $0.text == "$123.45M" }) else {
+                        XCTFail("Balance amount is missing")
+                        continue
+                    }
+                    XCTAssertEqual(amount.numberOfLines, category.isAccessibilityCategory ? 0 : 1)
+                    XCTAssertEqual(amount.adjustsFontSizeToFitWidth, !category.isAccessibilityCategory)
+                    for label in labels(layout) {
+                        XCTAssertLessThanOrEqual(label.frame.maxX, width)
+                        XCTAssertGreaterThanOrEqual(label.bounds.height + 1, label.sizeThatFits(
+                            CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)
+                        ).height)
+                    }
+                }
+            }
+        }
+    }
+
     func testLocksControllerInitializesAndRoutesCloseOncePerTap() {
         let output = BalanceLocksScreenOutput()
         let controller = BalanceLocksDetailViewController(
@@ -173,9 +228,9 @@ final class BalanceScreenCoverageTests: XCTestCase {
     }
 
     private func locksController() throws -> BalanceLocksDetailViewController {
-        let controller = BalanceLocksDetailViewController(
+        let controller = try BalanceLocksDetailViewController(
             output: BalanceLocksScreenOutput(), isLegacyCrowdloanContext: false,
-            localizationManager: try XCTUnwrap(LocalizationManager(localization: "en"))
+            localizationManager: XCTUnwrap(LocalizationManager(localization: "en"))
         )
         controller.loadViewIfNeeded()
         return controller

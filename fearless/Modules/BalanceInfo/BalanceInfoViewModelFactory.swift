@@ -53,6 +53,7 @@ final class BalanceInfoViewModelFactory: BalanceInfoViewModelFactoryProtocol {
                 infoButtonEnabled: infoButtonEnabled,
                 locale: locale
             )
+
         case let .chainAssets(chainAssets, wallet):
             let symbol = chainAssets.first?.asset.symbol.uppercased() ?? ""
             guard let info = balances[wallet.metaId] else {
@@ -88,7 +89,7 @@ final class BalanceInfoViewModelFactory: BalanceInfoViewModelFactoryProtocol {
         with balanceInfo: WalletBalanceInfo,
         locale: Locale
     ) -> BalanceInfoViewModel {
-        let balanceTokenFormatterValue = tokenFormatter(
+        let balanceTokenFormatterValue = fiatFormatter(
             for: balanceInfo.currency,
             locale: locale
         )
@@ -104,7 +105,10 @@ final class BalanceInfoViewModelFactory: BalanceInfoViewModelFactoryProtocol {
         return BalanceInfoViewModel(
             dayChangeAttributedString: dayChangeAttributedString,
             balanceString: totalBalance,
-            infoButtonEnabled: false
+            infoButtonEnabled: false,
+            balanceAccessibilityLabel: balanceTokenFormatterValue.fullStringFromDecimal(
+                balanceInfo.enabledAssetFiatBalance
+            )
         )
     }
 
@@ -221,14 +225,11 @@ final class BalanceInfoViewModelFactory: BalanceInfoViewModelFactoryProtocol {
         )
     }
 
-    private func tokenFormatter(
+    private func fiatFormatter(
         for currency: Currency,
         locale: Locale
-    ) -> TokenFormatter {
-        let displayInfo = AssetBalanceDisplayInfo.forCurrency(currency)
-        let tokenFormatter = assetBalanceFormatterFactory.createTokenFormatter(for: displayInfo, usageCase: .fiat)
-        let tokenFormatterValue = tokenFormatter.value(for: locale)
-        return tokenFormatterValue
+    ) -> WalletFiatFormatter {
+        WalletFiatFormatter(currency: currency, locale: locale)
     }
 
     private func getDayChangeAttributedString(
@@ -237,7 +238,7 @@ final class BalanceInfoViewModelFactory: BalanceInfoViewModelFactoryProtocol {
         dayChangeValue: Decimal,
         locale: Locale
     ) -> NSAttributedString? {
-        let balanceTokenFormatterValue = tokenFormatter(for: currency, locale: locale)
+        let balanceTokenFormatterValue = fiatFormatter(for: currency, locale: locale)
         let dayChangePercent = dayChange.percentString(locale: locale) ?? ""
 
         var dayChangeValue: String = balanceTokenFormatterValue.stringFromDecimal(abs(dayChangeValue)) ?? ""

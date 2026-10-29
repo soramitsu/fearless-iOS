@@ -5,6 +5,7 @@ final class ModalSheetBlurPresentationController: UIPresentationController {
     private let configuration: ModalSheetPresentationConfiguration
     private let shouldDissmissWhenTapOnBlurArea: Bool
     private let usesPreferredContentSize: Bool
+    private let intrinsicLayout = AdaptiveSheetLayout()
 
     var interactiveDismissal: UIPercentDrivenInteractiveTransition?
     private var initialTranslation: CGPoint = .zero
@@ -112,7 +113,11 @@ final class ModalSheetBlurPresentationController: UIPresentationController {
     /// Table-based pickers have no intrinsic height. Recalculate their frame for
     /// rotation, split view and Stage Manager, leaving the table free to scroll.
     func layoutPreferredContent(in container: UIView) {
-        guard usesPreferredContentSize, let view = presentedViewController.view else { return }
+        guard let view = presentedViewController.view else { return }
+        if !usesPreferredContentSize {
+            if view.superview === container { intrinsicLayout.apply(to: view, in: container) }
+            return
+        }
         view.frame = preferredContentFrame(in: container)
         let isCard = AdaptiveLayout.isRegularWidth(container.traitCollection)
         view.layer.cornerRadius = isCard ? AdaptiveLayout.sheetCornerRadius : 0

@@ -8,7 +8,7 @@ protocol ChainAccountViewDelegate: AnyObject {
 final class ChainAccountViewLayout: UIView {
     enum LayoutConstants {
         static let actionsViewHeight: CGFloat = 60
-        static let accessoryButtonSize: CGFloat = 32.0
+        static let accessoryButtonSize: CGFloat = 44.0
         static let addressLabelWidth: CGFloat = 200
         static let addressLabelHeight: CGFloat = 24
         static let balanceViewHeight: CGFloat = 58
@@ -154,6 +154,13 @@ final class ChainAccountViewLayout: UIView {
                 applyLocalization()
             }
         }
+    }
+
+    var fittingContentHeight: CGFloat {
+        contentView.systemLayoutSizeFitting(
+            CGSize(width: bounds.width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+        ).height + 5
     }
 
     var backButtonHandler: (() -> Void)?
@@ -338,6 +345,7 @@ private extension ChainAccountViewLayout {
 
     private func setupBalanceLayout() {
         walletBalanceVStackView.distribution = .fill
+        walletBalanceVStackView.alignment = .center
         walletBalanceVStackView.addArrangedSubview(walletBalanceViewContainer)
         walletBalanceVStackView.addArrangedSubview(addressCopyableLabel)
 
@@ -348,13 +356,17 @@ private extension ChainAccountViewLayout {
         }
 
         walletBalanceViewContainer.snp.makeConstraints { make in
-            make.height.equalTo(LayoutConstants.balanceViewHeight)
+            make.height.greaterThanOrEqualTo(LayoutConstants.balanceViewHeight)
         }
 
         contentView.setCustomSpacing(LayoutConstants.navigationBarSpacing, after: navigationBar)
         contentView.addArrangedSubview(walletBalanceVStackView)
 
+        walletBalanceViewContainer.snp.makeConstraints { make in
+            make.width.equalTo(walletBalanceVStackView)
+        }
         walletBalanceVStackView.snp.makeConstraints { make in
+            make.width.equalTo(contentView).offset(-2 * UIConstants.horizontalInset)
             make.height.greaterThanOrEqualTo(LayoutConstants.balanceStackMinHeight)
         }
     }

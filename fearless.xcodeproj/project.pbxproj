@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A9D100202610290000000001 /* WalletFiatFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D100202610290000000002 /* WalletFiatFormatter.swift */; };
 		474D645DDB8ED6781E53D0FD /* IPadAdaptiveLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B563C939992B4E1973DC1FB /* IPadAdaptiveLayoutTests.swift */; };
 		F905E5A59E79454A3D43D5AA /* AdaptiveLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA4EFF69B1BA6C6D7BA194D7 /* AdaptiveLayout.swift */; };
 		DA2026102680000000000062 /* StakingAmountControllerHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000061 /* StakingAmountControllerHarness.swift */; };
@@ -3799,6 +3800,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A9D100202610290000000002 /* WalletFiatFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletFiatFormatter.swift; sourceTree = "<group>"; };
 		2B563C939992B4E1973DC1FB /* IPadAdaptiveLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadAdaptiveLayoutTests.swift; sourceTree = "<group>"; };
 		DA4EFF69B1BA6C6D7BA194D7 /* AdaptiveLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveLayout.swift; sourceTree = "<group>"; };
 		DA2026102680000000000061 /* StakingAmountControllerHarness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingAmountControllerHarness.swift; sourceTree = "<group>"; };
@@ -11691,6 +11693,7 @@
 				84EBAB0A265E28590015E446 /* ChainDateCalculator.swift */,
 				84B677D526AED45500863DC6 /* SharedList.swift */,
 				841AAC2026F6860B00F0A25E /* AssetBalanceFormatterFactory.swift */,
+				A9D100202610290000000002 /* WalletFiatFormatter.swift */,
 				841AAC2226F6879900F0A25E /* AssetBalanceDisplayInfo.swift */,
 				841AAC2426F692EF00F0A25E /* AddressConversion.swift */,
 				841AAC2626F6A2A500F0A25E /* ChainAccountFetching.swift */,
@@ -19327,6 +19330,7 @@
 				8430AB1726023D2D005B1066 /* BaseStashNextState.swift in Sources */,
 				FA34EEE92B98723C0042E73E /* BalanceLocksDetailAssembly.swift in Sources */,
 				841AAC2126F6860B00F0A25E /* AssetBalanceFormatterFactory.swift in Sources */,
+				A9D100202610290000000001 /* WalletFiatFormatter.swift in Sources */,
 				F47BBD512630B7D80087DA11 /* StakingBalancePresenter.swift in Sources */,
 				849ABE5B2627739400011A2A /* ListReducing.swift in Sources */,
 				FA5989532812658F008BD8A2 /* StakingOperationFactory.swift in Sources */,

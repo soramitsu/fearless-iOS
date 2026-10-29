@@ -13,14 +13,12 @@ protocol WalletsManagmentViewModelFactoryProtocol {
 }
 
 final class WalletsManagmentViewModelFactory: WalletsManagmentViewModelFactoryProtocol {
-    private let assetBalanceFormatterFactory: AssetBalanceFormatterFactoryProtocol
     private let accountScoreFetcher: AccountStatisticsFetching
 
     init(
-        assetBalanceFormatterFactory: AssetBalanceFormatterFactoryProtocol,
+        assetBalanceFormatterFactory _: AssetBalanceFormatterFactoryProtocol,
         accountScoreFetcher: AccountStatisticsFetching
     ) {
-        self.assetBalanceFormatterFactory = assetBalanceFormatterFactory
         self.accountScoreFetcher = accountScoreFetcher
     }
 
@@ -61,7 +59,7 @@ final class WalletsManagmentViewModelFactory: WalletsManagmentViewModelFactoryPr
                 )
             }
 
-            let balanceTokenFormatterValue = tokenFormatter(
+            let balanceTokenFormatterValue = fiatFormatter(
                 for: walletBalance.currency,
                 locale: locale
             )
@@ -98,14 +96,8 @@ final class WalletsManagmentViewModelFactory: WalletsManagmentViewModelFactoryPr
         }
     }
 
-    private func tokenFormatter(
-        for currency: Currency,
-        locale: Locale
-    ) -> TokenFormatter {
-        let displayInfo = AssetBalanceDisplayInfo.forCurrency(currency)
-        let tokenFormatter = assetBalanceFormatterFactory.createTokenFormatter(for: displayInfo, usageCase: .fiat)
-        let tokenFormatterValue = tokenFormatter.value(for: locale)
-        return tokenFormatterValue
+    private func fiatFormatter(for currency: Currency, locale: Locale) -> WalletFiatFormatter {
+        WalletFiatFormatter(currency: currency, locale: locale)
     }
 
     private func getDayChangeAttributedString(
@@ -114,7 +106,7 @@ final class WalletsManagmentViewModelFactory: WalletsManagmentViewModelFactoryPr
         dayChangeValue: Decimal,
         locale: Locale
     ) -> NSAttributedString? {
-        let balanceTokenFormatterValue = tokenFormatter(for: currency, locale: locale)
+        let balanceTokenFormatterValue = fiatFormatter(for: currency, locale: locale)
         let dayChangePercent = dayChange.percentString(locale: locale) ?? ""
 
         var dayChangeValue: String = balanceTokenFormatterValue.stringFromDecimal(abs(dayChangeValue)) ?? ""

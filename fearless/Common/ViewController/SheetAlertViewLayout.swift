@@ -108,32 +108,43 @@ final class SheetAlertViewLayout: UIView {
     }
 
     private func descriptionLabelLayoutSubviews() {
-        guard let descriptionText = descriptionLabel.text else {
-            return
+        guard let text = descriptionLabel.text, bounds.width > 32, let container = superview else { return }
+        let width = bounds.width - 2 * UIConstants.horizontalInset
+        let naturalHeight = text.height(withConstrainedWidth: width, font: descriptionLabel.font)
+        let safeHeight = container.bounds.inset(by: container.safeAreaInsets).height
+        let margin = AdaptiveLayout.isRegularWidth(traitCollection) ? 2 * AdaptiveLayout.sheetMargin : 0
+        let fixedViews = contentStackView.arrangedSubviews.filter {
+            !$0.isHidden && $0 !== descriptionLabel && $0 !== scrollableView
         }
-        let labelFullHeight = descriptionText.height(
-            withConstrainedWidth: frame.width - UIConstants.horizontalInset * 2,
-            font: viewModel.messageStyle?.font ?? descriptionLabel.font
-        )
-        let viewHeight = bounds.height - labelFullHeight
-
-        if (labelFullHeight + viewHeight) >= Constants.popupWindowHeightRatio {
+        let fixedHeight = fixedViews.reduce(CGFloat(76 + UIConstants.bigOffset)) { height, view in
+            height + view.systemLayoutSizeFitting(
+                CGSize(width: width, height: 0), withHorizontalFittingPriority: .required,
+                verticalFittingPriority: .fittingSizeLevel
+            ).height + 24
+        }
+        let messageHeight = min(naturalHeight, max(40, safeHeight - margin - fixedHeight))
+        if messageHeight < naturalHeight {
             scrollableView.isHidden = false
             if descriptionLabel.superview !== scrollableView.stackView {
                 descriptionLabel.removeFromSuperview()
                 scrollableView.stackView.addArrangedSubview(descriptionLabel)
-                scrollableView.scrollView.flashScrollIndicators()
             }
-            let height = labelFullHeight / 2
             if let constraint = descriptionHeightConstraint {
-                if constraint.constant != height {
-                    constraint.constant = height
-                }
+                if abs(constraint.constant - messageHeight) > 0.5 { constraint.constant = messageHeight }
             } else {
-                let constraint = scrollableView.heightAnchor.constraint(equalToConstant: height)
+                let constraint = scrollableView.heightAnchor.constraint(equalToConstant: messageHeight)
                 constraint.isActive = true
                 descriptionHeightConstraint = constraint
             }
+        } else if descriptionLabel.superview !== contentStackView {
+            descriptionHeightConstraint?.isActive = false
+            descriptionHeightConstraint = nil
+            descriptionLabel.removeFromSuperview()
+            let index = contentStackView.arrangedSubviews.firstIndex(of: scrollableView) ?? 0
+            contentStackView.insertArrangedSubview(descriptionLabel, at: index)
+            descriptionLabel.snp.makeConstraints { make in make.leading.trailing.equalToSuperview() }
+            contentStackView.setCustomSpacing(24, after: descriptionLabel)
+            scrollableView.isHidden = true
         }
     }
 
@@ -188,7 +199,7 @@ final class SheetAlertViewLayout: UIView {
         addSubview(indicator)
         indicator.snp.makeConstraints { make in
             make.size.equalTo(UIConstants.indicatorSize)
-            make.top.equalToSuperview()
+            make.top.equalToSuperview().offset(8)
             make.centerX.equalToSuperview()
         }
 

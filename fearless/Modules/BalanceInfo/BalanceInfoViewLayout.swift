@@ -35,9 +35,31 @@ final class BalanceInfoViewLayout: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // Keep amounts together when a small adjustment fits them. At larger text sizes,
+        // preserve the chosen font size and let the header grow/scroll instead of clipping.
+        let availableWidth = balanceContainerView.bounds.width
+        guard availableWidth > 0 else { return }
+        let textWidth = (balanceLabel.text as NSString?)?.size(
+            withAttributes: [.font: balanceLabel.font as Any]
+        ).width ?? 0
+        let fitsOneLine = !traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+            && textWidth * 0.75 <= availableWidth
+        let lines = fitsOneLine ? 1 : 0
+        if balanceLabel.numberOfLines != lines {
+            balanceLabel.numberOfLines = lines
+            balanceLabel.invalidateIntrinsicContentSize()
+        }
+        balanceLabel.adjustsFontSizeToFitWidth = fitsOneLine
+        balanceLabel.minimumScaleFactor = 0.75
+    }
+
     func bind(viewModel: BalanceInfoViewModel?) {
         priceLabel.attributedText = viewModel?.dayChangeAttributedString
         balanceLabel.text = viewModel?.balanceString
+        balanceLabel.accessibilityLabel = viewModel?.balanceAccessibilityLabel ?? viewModel?.balanceString
+        setNeedsLayout()
 
         if viewModel == nil {
             balanceLabel.layoutIfNeeded()

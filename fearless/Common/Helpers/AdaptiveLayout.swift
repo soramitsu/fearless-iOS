@@ -17,6 +17,13 @@ enum AdaptiveLayout {
         traits.userInterfaceIdiom == .pad && traits.horizontalSizeClass == .regular
     }
 
+    /// A pair of usable columns needs room for both controls and readable lists.
+    /// Accessibility text stays stacked instead of compressing the two columns.
+    static func showsColumns(in availableWidth: CGFloat, traits: UITraitCollection) -> Bool {
+        isRegularWidth(traits) && availableWidth >= 820 &&
+            !traits.preferredContentSizeCategory.isAccessibilityCategory
+    }
+
     /// Inset on each side that centers a column of at most `maxWidth` points in a
     /// container `containerWidth` points wide. Zero when the column already fits.
     static func columnInset(containerWidth: CGFloat, maxWidth: CGFloat = contentColumnWidth) -> CGFloat {
@@ -86,5 +93,54 @@ extension UIViewController {
             popover.sourceRect = CGRect(x: hostView.bounds.midX, y: hostView.bounds.midY, width: 0, height: 0)
             popover.permittedArrowDirections = []
         }
+    }
+}
+
+/// Retains just the sheet's placement constraints so a live presentation can
+/// switch between a centered card and a compact bottom sheet when resized.
+final class AdaptiveSheetLayout {
+    private weak var content: UIView?
+    private weak var container: UIView?
+    private var isCard: Bool?
+    private var constraints: [NSLayoutConstraint] = []
+    private var originalCornerRadius: CGFloat = 0
+    private var originalClipsToBounds = false
+
+    func apply(to view: UIView, in container: UIView) {
+        let card = AdaptiveLayout.isRegularWidth(container.traitCollection)
+        guard self.container !== container || content !== view || isCard != card else { return }
+        NSLayoutConstraint.deactivate(constraints)
+        if content !== view {
+            originalCornerRadius = view.layer.cornerRadius
+            originalClipsToBounds = view.clipsToBounds
+        }
+        content = view
+        self.container = container
+        isCard = card
+        view.translatesAutoresizingMaskIntoConstraints = false
+        view.layer.cornerRadius = card ? AdaptiveLayout.sheetCornerRadius : originalCornerRadius
+        view.layer.cornerCurve = .continuous
+        view.clipsToBounds = card || originalClipsToBounds
+        let guide = container.safeAreaLayoutGuide
+        if card {
+            let center = view.centerYAnchor.constraint(equalTo: guide.centerYAnchor)
+            center.priority = .defaultHigh
+            let width = view.widthAnchor.constraint(equalToConstant: AdaptiveLayout.sheetWidth)
+            width.priority = .defaultHigh
+            constraints = [
+                view.centerXAnchor.constraint(equalTo: guide.centerXAnchor), center, width,
+                view.widthAnchor.constraint(lessThanOrEqualTo: guide.widthAnchor, constant: -48),
+                view.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor, constant: 24),
+                view.bottomAnchor.constraint(lessThanOrEqualTo: guide.bottomAnchor, constant: -24)
+            ]
+        } else {
+            constraints = [
+                view.centerXAnchor.constraint(equalTo: guide.centerXAnchor),
+                view.widthAnchor.constraint(equalTo: guide.widthAnchor),
+                view.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+                view.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor)
+            ]
+        }
+        NSLayoutConstraint.activate(constraints)
     }
 }
