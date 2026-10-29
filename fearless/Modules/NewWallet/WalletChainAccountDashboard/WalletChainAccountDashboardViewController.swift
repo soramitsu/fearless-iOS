@@ -3,7 +3,9 @@ import UIKit
 final class WalletChainAccountDashboardViewController: ContainerViewController, AdaptiveFullWidthContent {
     typealias RootViewType = WalletChainAccountDashboardViewLayout
 
-    override var supportsAdaptiveColumns: Bool { true }
+    override var supportsAdaptiveColumns: Bool {
+        true
+    }
 
     let presenter: WalletChainAccountDashboardPresenterProtocol
 

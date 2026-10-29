@@ -10,7 +10,7 @@ final class ProfileViewLayout: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = R.color.colorBlack()
-        [tableView, secondaryTableView].forEach { table in
+        for table in [tableView, secondaryTableView] {
             table.backgroundColor = R.color.colorBlack()
             table.separatorStyle = .none
             table.alwaysBounceVertical = false

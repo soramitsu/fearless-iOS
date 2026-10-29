@@ -28,13 +28,22 @@ final class AdaptiveLayoutTests: XCTestCase {
         XCTAssertEqual(AdaptiveLayout.columnInset(containerWidth: 1366, maxWidth: 560), 403)
     }
 
-    func testWindowControlsReserveSpaceOnlyInFloatingIPadWindows() {
-        XCTAssertEqual(AdaptiveLayout.windowControlInset(windowSafeArea: .zero, traits: compactPad), 44)
-        XCTAssertEqual(AdaptiveLayout.windowControlInset(windowSafeArea: .zero, traits: regularPad), 44)
-        XCTAssertEqual(AdaptiveLayout.windowControlInset(windowSafeArea: .zero, traits: regularPhone), 0)
-        let fullScreen = UIEdgeInsets(top: 32, left: 0, bottom: 20, right: 0)
-        XCTAssertEqual(AdaptiveLayout.windowControlInset(windowSafeArea: fullScreen, traits: regularPad), 0)
-        XCTAssertEqual(AdaptiveLayout.windowControlInset(windowSafeArea: fullScreen, traits: compactPad), 0)
+    func testCustomContentUsesUIKitWindowAwareRegionOnIPad() {
+        let view = UIView(frame: CGRect(x: 0, y: 0, width: 375, height: 625))
+        if #available(iOS 26.0, *) {
+            view.traitOverrides.userInterfaceIdiom = .pad
+            view.updateTraitsIfNeeded()
+            XCTAssertTrue(AdaptiveLayout.contentLayoutGuide(in: view) ===
+                view.layoutGuide(for: .safeArea(cornerAdaptation: .vertical)))
+            XCTAssertEqual(
+                AdaptiveLayout.contentInsets(in: view),
+                view.edgeInsets(for: .safeArea(cornerAdaptation: .vertical))
+            )
+            view.traitOverrides.userInterfaceIdiom = .phone
+            view.updateTraitsIfNeeded()
+        }
+        XCTAssertTrue(AdaptiveLayout.contentLayoutGuide(in: view) === view.safeAreaLayoutGuide)
+        XCTAssertEqual(AdaptiveLayout.contentInsets(in: view), view.safeAreaInsets)
     }
 
     func testSheetCardKeepsItsMarginsInNarrowWindows() {

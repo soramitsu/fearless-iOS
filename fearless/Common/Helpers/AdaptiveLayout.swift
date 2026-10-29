@@ -17,10 +17,20 @@ enum AdaptiveLayout {
         traits.userInterfaceIdiom == .pad && traits.horizontalSizeClass == .regular
     }
 
-    /// Floating iPad windows have no status-bar inset, while their window
-    /// controls occupy the top of our content. Keep a title strip clear there.
-    static func windowControlInset(windowSafeArea: UIEdgeInsets, traits: UITraitCollection) -> CGFloat {
-        traits.userInterfaceIdiom == .pad && windowSafeArea.top == 0 ? 44 : 0
+    /// UIKit includes the floating window controls and rounded corners in this
+    /// region, keeping custom headers below them as the scene changes size.
+    static func contentLayoutGuide(in view: UIView) -> UILayoutGuide {
+        if #available(iOS 26.0, *), view.traitCollection.userInterfaceIdiom == .pad {
+            return view.layoutGuide(for: .safeArea(cornerAdaptation: .vertical))
+        }
+        return view.safeAreaLayoutGuide
+    }
+
+    static func contentInsets(in view: UIView) -> UIEdgeInsets {
+        if #available(iOS 26.0, *), view.traitCollection.userInterfaceIdiom == .pad {
+            return view.edgeInsets(for: .safeArea(cornerAdaptation: .vertical))
+        }
+        return view.safeAreaInsets
     }
 
     /// A pair of usable columns needs room for both controls and readable lists.
@@ -127,7 +137,7 @@ final class AdaptiveSheetLayout {
         view.layer.cornerRadius = card ? AdaptiveLayout.sheetCornerRadius : originalCornerRadius
         view.layer.cornerCurve = .continuous
         view.clipsToBounds = card || originalClipsToBounds
-        let guide = container.safeAreaLayoutGuide
+        let guide = AdaptiveLayout.contentLayoutGuide(in: container)
         if card {
             let center = view.centerYAnchor.constraint(equalTo: guide.centerYAnchor)
             center.priority = .defaultHigh

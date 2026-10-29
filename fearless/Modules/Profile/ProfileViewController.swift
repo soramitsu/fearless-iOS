@@ -94,7 +94,7 @@ final class ProfileViewController: UIViewController, ViewHolder, AdaptiveFullWid
     override func viewDidLoad() {
         super.viewDidLoad()
         setupLocalization()
-        [rootView.tableView, rootView.secondaryTableView].forEach { table in
+        for table in [rootView.tableView, rootView.secondaryTableView] {
             table.dataSource = self
             table.delegate = self
         }

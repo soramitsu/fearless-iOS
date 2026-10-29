@@ -115,7 +115,9 @@ final class ModalSheetBlurPresentationController: UIPresentationController {
     func layoutPreferredContent(in container: UIView) {
         guard let view = presentedViewController.view else { return }
         if !usesPreferredContentSize {
-            if view.superview === container { intrinsicLayout.apply(to: view, in: container) }
+            if view.superview === container {
+                intrinsicLayout.apply(to: view, in: container)
+            }
             return
         }
         view.frame = preferredContentFrame(in: container)
@@ -126,7 +128,7 @@ final class ModalSheetBlurPresentationController: UIPresentationController {
     }
 
     private func preferredContentFrame(in container: UIView) -> CGRect {
-        let safeFrame = container.bounds.inset(by: container.safeAreaInsets)
+        let safeFrame = container.bounds.inset(by: AdaptiveLayout.contentInsets(in: container))
         let preferredHeight = presentedViewController.preferredContentSize.height
         if AdaptiveLayout.isRegularWidth(container.traitCollection) {
             let width = AdaptiveLayout.sheetCardWidth(containerWidth: safeFrame.width)

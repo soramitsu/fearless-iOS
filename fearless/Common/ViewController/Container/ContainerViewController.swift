@@ -433,7 +433,7 @@ extension ContainerViewController {
     /// Use the actual window safe area, including the native tab sidebar, rather
     /// than the original screen size. Both children keep their state on resize.
     func layoutAdaptivePanels() {
-        let safeFrame = view.bounds.inset(by: view.safeAreaInsets)
+        let safeFrame = view.bounds.inset(by: AdaptiveLayout.contentInsets(in: view))
         let columns = AdaptiveLayout.showsColumns(in: safeFrame.width, traits: traitCollection)
         let changed = !didLayoutAdaptivePanels || columns != usesAdaptiveColumns
         usesAdaptiveColumns = columns
