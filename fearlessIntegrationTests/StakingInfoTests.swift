@@ -47,6 +47,8 @@ class StakingInfoTests: XCTestCase {
         expectedPrefix: UInt16
     ) throws {
         try ChainRegistryFacade.skipUnlessLiveIntegrationEnabled()
+        // Keep readiness, calculation and cleanup within the live runner's 60-second test gate.
+        let deadline = Date().addingTimeInterval(55)
 
         let route = try XCTUnwrap(AssetHubStakingRoute.migrating(chainId))
         let stakingChainId = route.stakingChainId
@@ -174,10 +176,19 @@ class StakingInfoTests: XCTestCase {
         // then
 
         let operationQueue = OperationQueue()
+        let completed = expectation(description: "validator rewards calculation completes")
+        mapOperation.completionBlock = { completed.fulfill() }
         operationQueue.addOperations(
             [validatorsOperation, calculatorOperation, mapOperation],
-            waitUntilFinished: true
+            waitUntilFinished: false
         )
+        defer { operationQueue.cancelAllOperations() }
+
+        let waitResult = XCTWaiter.wait(for: [completed], timeout: max(0, deadline.timeIntervalSinceNow))
+        guard waitResult == .completed else {
+            XCTFail("Validator rewards calculation exceeded the bounded live-test budget")
+            return
+        }
 
         let result = try mapOperation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
         logger.info("Reward: \(result)")

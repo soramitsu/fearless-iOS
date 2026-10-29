@@ -1,13 +1,18 @@
 # SSF Native Crypto Upstream Delta
 
-The September production candidate pins source revision
-`9a91c22b9baa60f7237637a032d4c29159b8e16b` from
-[shared-features-spm PR #82](https://github.com/soramitsu/shared-features-spm/pull/82).
-`config/shared-features-source.json` binds its commit and tree. Build paths verify
-every dependency file against that source, including ignored/untracked additions;
-the former patch entry points now perform the same read-only verification.
-The draft PR and passing source checks are not production approval. Independent
-review, protected-branch CI and final wallet/distribution acceptance remain required.
+The current local, unpublished SDK candidate is
+`50687e84f04004f189d189675989ad76b666581f`, based on
+`4323032511ee788b178aa3f9ed05e2518ee21c74`. Its only new SDK change selects the
+reviewed local Starscream Host-header repair; native crypto source is unchanged.
+`config/shared-features-source.json` binds the commit/tree and local evidence under
+`docs/dependency-reviews/`. The baseline includes the compatibility source from
+[shared-features-spm PR #82](https://github.com/soramitsu/shared-features-spm/pull/82)
+and subsequent reviewed changes. Those upstream PRs are baseline provenance,
+not publication or review of the current local child commit.
+Build paths verify every dependency file, including ignored/untracked additions;
+the former patch entry points perform the same read-only verification. Passing
+source checks does not constitute production approval. Independent review, local
+build/test validation and final wallet/distribution acceptance remain required.
 
 The historical native crypto package-state contract below was previously carried
 locally for this base revision:

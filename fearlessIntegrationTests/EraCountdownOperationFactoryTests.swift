@@ -41,32 +41,30 @@ class EraCountdownOperationFactoryTests: XCTestCase {
         let selectedHosts = [connection.url?.host, chainRegistry.getConnection(for: route.relayChainId)?.url?.host]
         print("COUNTDOWN_START chain=\(chainId) relay=\(route.relayChainId) hosts=\(selectedHosts) hubSpec=\(String(describing: diagnosticHub?.mutationAuthorizationSpecVersion)) relaySpec=\(String(describing: diagnosticRelay?.mutationAuthorizationSpecVersion))")
 
-        let timeExpectation = XCTestExpectation()
+        let timeExpectation = expectation(description: "era countdown completes")
         let operationWrapper = factory.fetchCountdownOperationWrapper(
             for: connection,
             runtimeService: runtimeService
         )
-        operationWrapper.targetOperation.completionBlock = {
-            do {
-                let eraCountdown = try operationWrapper.targetOperation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
-                Logger.shared.info(
-                    "Estimating era completion time (in seconds): \(eraCountdown.timeIntervalTillNextActiveEraStart())"
-                )
-                XCTAssertGreaterThan(eraCountdown.timeIntervalTillNextActiveEraStart(), 0)
-                timeExpectation.fulfill()
-            } catch {
-                XCTFail(error.localizedDescription)
-                timeExpectation.fulfill()
-            }
-        }
+        operationWrapper.targetOperation.completionBlock = { timeExpectation.fulfill() }
+        defer { operationWrapper.cancel() }
 
         operationManager.enqueue(operations: operationWrapper.allOperations, in: .transient)
 
-        wait(for: [timeExpectation], timeout: 20)
+        let waitResult = XCTWaiter.wait(for: [timeExpectation], timeout: 20)
         print("COUNTDOWN_END hubAlive=\(diagnosticHub != nil) relayAlive=\(diagnosticRelay != nil) hubSpec=\(String(describing: diagnosticHub?.mutationAuthorizationSpecVersion)) relaySpec=\(String(describing: diagnosticRelay?.mutationAuthorizationSpecVersion))")
         for (index, operation) in operationWrapper.allOperations.enumerated() {
             print("COUNTDOWN_OPERATION index=\(index) type=\(String(reflecting: type(of: operation))) executing=\(operation.isExecuting) finished=\(operation.isFinished) cancelled=\(operation.isCancelled)")
         }
 
+        guard waitResult == .completed else {
+            XCTFail("Era countdown did not complete within 20 seconds")
+            return
+        }
+        let eraCountdown = try operationWrapper.targetOperation.extractResultData(throwing: BaseOperationError.parentOperationCancelled)
+        Logger.shared.info(
+            "Estimating era completion time (in seconds): \(eraCountdown.timeIntervalTillNextActiveEraStart())"
+        )
+        XCTAssertGreaterThan(eraCountdown.timeIntervalTillNextActiveEraStart(), 0)
     }
 }

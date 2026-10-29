@@ -1,7 +1,7 @@
 import Foundation
 
 final class ValidatorInfoParachainViewModelState: ValidatorInfoViewModelState {
-    var stateListener: ValidatorInfoModelStateListener?
+    weak var stateListener: ValidatorInfoModelStateListener?
     let collatorInfo: ParachainStakingCandidateInfo
 
     var validatorAddress: String? {

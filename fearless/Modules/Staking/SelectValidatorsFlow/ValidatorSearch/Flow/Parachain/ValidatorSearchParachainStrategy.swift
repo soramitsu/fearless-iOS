@@ -22,12 +22,14 @@ final class ValidatorSearchParachainStrategy {
         self.output = output
     }
 
-    private func cancelSearch() {
+    func cancelSearch() {
         currentOperation?.cancel()
         currentOperation = nil
     }
 }
 
 extension ValidatorSearchParachainStrategy: ValidatorSearchStrategy {
-    func performValidatorSearch(accountId _: AccountId) {}
+    func performValidatorSearch(accountId _: AccountId) {
+        output?.didReceiveValidatorInfo(nil)
+    }
 }

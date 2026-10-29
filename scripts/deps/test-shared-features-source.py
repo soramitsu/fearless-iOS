@@ -2,6 +2,7 @@
 """Exercise source substitution, dirty-tree and pin-confusion rejection."""
 
 import copy
+import hashlib
 import importlib.util
 import json
 import os
@@ -303,6 +304,222 @@ class SourceVerificationTests(unittest.TestCase):
         report = self.report()
         self.assertEqual(report["removalReadiness"]["status"], "blocked")
         self.assertTrue(report["mutatesResolvedCheckout"])
+
+
+    def prepare_local_reviews(self):
+        for identity, checkout, run in [
+            (self.transport_identity, self.transport_checkout, self.transport_git),
+            (self.identity, self.checkout, self.run_git),
+        ]:
+            base, base_tree = identity["revision"], identity["tree"]
+            if checkout == self.transport_checkout:
+                (checkout / "Transport.swift").write_text("let guarded = true\nlet reviewedHost = true\n")
+            else:
+                (checkout / "Package.swift").write_text(
+                    f'.package(url: "{self.transport_identity["repository"]}", .revision("{self.transport_identity["revision"]}"))\n')
+            run("commit", "-am", "reviewed fixture change", "--quiet")
+            base_url = identity.pop("reviewUrl")
+            identity.update(schema=2, baseRevision=base, revision=run("rev-parse", "HEAD").strip(),
+                            tree=run("rev-parse", "HEAD^{tree}").strip())
+            directory = "docs/dependency-reviews/" + checkout.name
+            def artifact(name, data):
+                path = self.root / directory / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+                return {"path": str(path.relative_to(self.root)), "sha256": hashlib.sha256(data).hexdigest()}
+            patch = artifact("source.patch", VERIFIER.reviewed_patch(checkout, base, identity["revision"]))
+            review = {"schema": 1, "status": "reviewed-local-source", "repository": identity["repository"],
+                      "revision": identity["revision"], "tree": identity["tree"], "baseRevision": base,
+                      "baseTree": base_tree, "patchSha256": patch["sha256"]}
+            manifest = {"schema": 1, "kind": "local-source-review", "publication": "unpublished",
+                        "repository": identity["repository"], "revision": identity["revision"],
+                        "tree": identity["tree"], "baseRevision": base, "baseTree": base_tree,
+                        "baseReviewUrl": base_url, "patch": patch,
+                        "review": artifact("review.json", json.dumps(review).encode()),
+                        "validation": [artifact("validation.json", b'{"fixture": true}\n')]}
+            identity["localReview"] = artifact("manifest.json", json.dumps(manifest).encode())
+        self.prepare_pins()
+
+    def rewrite_local_manifest(self, manifest, identity=None):
+        identity = identity or self.transport_identity
+        path = self.root / identity["localReview"]["path"]
+        path.write_text(json.dumps(manifest))
+        identity["localReview"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.prepare_pins()
+
+    def rewrite_local_review(self, manifest):
+        path = self.root / manifest["review"]["path"]
+        review = json.loads(path.read_text())
+        for key in ["repository", "revision", "tree", "baseRevision", "baseTree"]:
+            review[key] = manifest[key]
+        review["patchSha256"] = manifest["patch"]["sha256"]
+        path.write_text(json.dumps(review))
+        manifest["review"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.rewrite_local_manifest(manifest)
+
+    def test_local_review_verifies_exact_commits_and_reports_unpublished(self):
+        self.prepare_local_reviews()
+        self.prepare_audit()
+        result = VERIFIER.verify_dependency_graph(self.root, self.root / "SourcePackages")
+        self.assertEqual(result["transport"]["revision"], self.transport_identity["revision"])
+        report = self.report()
+        self.assertEqual(report["removalReadiness"]["status"], "ready")
+        self.assertIsNone(report["reviewUrl"])
+        self.assertEqual(report["sourceReview"]["kind"], "local-unpublished")
+        self.assertFalse(report["releaseQualified"])
+        self.assertFalse(report["mutatesResolvedCheckout"])
+
+    def test_local_review_manifest_hash_and_duplicate_fields_rejected(self):
+        self.prepare_local_reviews()
+        ref = self.transport_identity["localReview"]
+        path = self.root / ref["path"]
+        original = path.read_text()
+        path.write_text(original + " ")
+        with self.assertRaisesRegex(ValueError, "hash mismatch"):
+            VERIFIER.transport_contract(self.root)
+        path.write_text(original[:-1] + ', "schema": 1}')
+        ref["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.prepare_pins()
+        with self.assertRaisesRegex(ValueError, "Duplicate JSON"):
+            VERIFIER.transport_contract(self.root)
+
+    def test_local_review_rejects_unsafe_artifact_paths(self):
+        self.prepare_local_reviews()
+        reference = self.transport_identity["localReview"]
+        for name in ["/tmp/review.json", "docs/dependency-reviews/../review.json",
+                     "docs/dependency-reviews//review.json", "docs/dependency-reviews/./review.json",
+                     "config/other/review.json", "docs/dependency-reviews/a\\b.json"]:
+            with self.subTest(path=name), self.assertRaises(ValueError):
+                VERIFIER.checked_artifact(self.root, {**reference, "path": name})
+
+    def test_local_review_rejects_symlink_file_and_ancestor(self):
+        self.prepare_local_reviews()
+        ref = self.transport_identity["localReview"]
+        path = self.root / ref["path"]
+        outside = self.root / "outside-review.json"
+        path.replace(outside)
+        path.symlink_to(outside)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            VERIFIER.transport_contract(self.root)
+        path.unlink()
+        outside.replace(path)
+        parent = path.parent
+        moved = parent.with_name(parent.name + "-moved")
+        parent.rename(moved)
+        parent.symlink_to(moved, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            VERIFIER.transport_contract(self.root)
+
+    def test_local_review_rejects_unknown_or_mismatched_manifest_claims(self):
+        self.prepare_local_reviews()
+        original = VERIFIER.local_review(self.root, self.transport_identity)
+        for key, value in [("schema", True), ("publication", "published"), ("kind", "upstream-review"),
+                           ("revision", "0" * 40), ("tree", "0" * 40), ("repository", self.identity["repository"]),
+                           ("baseTree", "bad"), ("baseReviewUrl", self.identity.get("reviewUrl", "https://example.invalid/pull/1")),
+                           ("validation", []), ("unknown", True)]:
+            with self.subTest(field=key):
+                manifest = copy.deepcopy(original)
+                manifest[key] = value
+                self.rewrite_local_manifest(manifest)
+                with self.assertRaises(ValueError):
+                    VERIFIER.transport_contract(self.root)
+
+    def test_local_review_rejects_missing_or_changed_evidence(self):
+        self.prepare_local_reviews()
+        manifest = VERIFIER.local_review(self.root, self.transport_identity)
+        for ref in [manifest["patch"], manifest["review"], *manifest["validation"]]:
+            path = self.root / ref["path"]
+            original = path.read_bytes()
+            path.write_bytes(original + b"tampered")
+            with self.assertRaisesRegex(ValueError, "hash mismatch"):
+                VERIFIER.transport_contract(self.root)
+            path.unlink()
+            with self.assertRaises(OSError):
+                VERIFIER.transport_contract(self.root)
+            path.write_bytes(original)
+
+    def test_local_review_rejects_rehashed_wrong_patch_against_committed_source(self):
+        self.prepare_local_reviews()
+        manifest = VERIFIER.local_review(self.root, self.transport_identity)
+        path = self.root / manifest["patch"]["path"]
+        path.write_bytes(path.read_bytes().replace(b"reviewedHost", b"unreviewedHost"))
+        manifest["patch"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.rewrite_local_review(manifest)
+        VERIFIER.transport_contract(self.root)
+        with self.assertRaisesRegex(ValueError, "exact reviewed patch"):
+            VERIFIER.verify_dependency_graph(self.root, self.root / "SourcePackages")
+
+    def test_local_review_rejects_wrong_baseline_tree_and_nonancestor(self):
+        self.prepare_local_reviews()
+        manifest = VERIFIER.local_review(self.root, self.transport_identity)
+        original_tree = manifest["baseTree"]
+        manifest["baseTree"] = "0" * 40
+        self.rewrite_local_review(manifest)
+        with self.assertRaisesRegex(ValueError, "baseline tree"):
+            VERIFIER.verify_dependency_graph(self.root, self.root / "SourcePackages")
+        manifest["baseTree"] = original_tree
+        unrelated = self.transport_git("commit-tree", original_tree, "-m", "unrelated root").strip()
+        manifest["baseRevision"] = unrelated
+        self.transport_identity["baseRevision"] = unrelated
+        self.rewrite_local_review(manifest)
+        with self.assertRaises(subprocess.CalledProcessError):
+            VERIFIER.verify_dependency_graph(self.root, self.root / "SourcePackages")
+
+    def test_local_review_rejects_unbound_independent_review(self):
+        self.prepare_local_reviews()
+        manifest = VERIFIER.local_review(self.root, self.transport_identity)
+        path = self.root / manifest["review"]["path"]
+        review = json.loads(path.read_text())
+        review["patchSha256"] = "0" * 64
+        path.write_text(json.dumps(review))
+        manifest["review"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.rewrite_local_manifest(manifest)
+        with self.assertRaisesRegex(ValueError, "exact source and patch"):
+            VERIFIER.transport_contract(self.root)
+
+    def test_local_review_keeps_dirty_staged_and_extra_source_rejection(self):
+        self.prepare_local_reviews()
+        path = self.transport_checkout / "Transport.swift"
+        original = path.read_bytes()
+        path.write_bytes(original + b"unreviewed\n")
+        with self.assertRaises(ValueError):
+            VERIFIER.verify_dependency_graph(self.root, self.root / "SourcePackages")
+        self.transport_git("add", "Transport.swift")
+        path.write_bytes(original)
+        with self.assertRaises(ValueError):
+            VERIFIER.verify_dependency_graph(self.root, self.root / "SourcePackages")
+        self.transport_git("reset", "--quiet", "HEAD", "Transport.swift")
+        (self.transport_checkout / "extra.ignored").write_text("extra")
+        with self.assertRaises(ValueError):
+            VERIFIER.verify_dependency_graph(self.root, self.root / "SourcePackages")
+
+    def test_local_review_cannot_hide_resolver_or_sdk_transport_substitution(self):
+        self.prepare_local_reviews()
+        resolver = self.root / VERIFIER.RESOLVED_PATHS[0]
+        data = json.loads(resolver.read_text())
+        data["pins"][1]["state"]["revision"] = "0" * 40
+        resolver.write_text(json.dumps(data))
+        with self.assertRaises(ValueError):
+            VERIFIER.verify_dependency_graph(self.root, self.root / "SourcePackages")
+        self.prepare_pins()
+        (self.checkout / "Package.swift").write_text("substituted")
+        with self.assertRaises(ValueError):
+            VERIFIER.verify_dependency_graph(self.root, self.root / "SourcePackages")
+
+    def test_local_review_rejects_ambiguous_schema_and_duplicate_artifact_roles(self):
+        self.prepare_local_reviews()
+        path = self.root / "config/starscream-source.json"
+        identity = copy.deepcopy(self.transport_identity)
+        identity["reviewUrl"] = "https://github.com/soramitsu/fearless-starscream/pull/5"
+        path.write_text(json.dumps(identity))
+        with self.assertRaises(ValueError):
+            VERIFIER.transport_contract(self.root)
+        self.prepare_pins()
+        manifest = VERIFIER.local_review(self.root, self.transport_identity)
+        manifest["validation"] = [manifest["review"]]
+        self.rewrite_local_manifest(manifest)
+        with self.assertRaisesRegex(ValueError, "Duplicate local review"):
+            VERIFIER.transport_contract(self.root)
 
 
 if __name__ == "__main__":

@@ -17,7 +17,8 @@ extension PinChangeInteractor: PinSetupInteractorInputProtocol {
             pin,
             for: KeystoreTag.pincode.rawValue,
             completionQueue: DispatchQueue.main
-        ) { [weak self] (_) -> Void in
+        ) { [weak self] saved in
+            guard saved else { return }
             self?.presenter?.didSavePin()
         }
     }

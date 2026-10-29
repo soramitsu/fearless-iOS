@@ -95,6 +95,11 @@ final class EraValidatorService {
         activeEra = era
     }
 
+    func didFailRemoteFetch(_ error: Error, activeEra: UInt32) {
+        guard snapshot == nil, self.activeEra == nil || self.activeEra == activeEra else { return }
+        didFail(error)
+    }
+
     func didFail(_ error: Error) {
         failure = error
         snapshot = nil

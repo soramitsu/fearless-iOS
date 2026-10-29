@@ -33,8 +33,8 @@ class PinSetupInteractor {
     private(set) var state: PinSetupState = .waitingPincode {
         didSet(oldValue) {
             if oldValue != state {
-                DispatchQueue.main.async {
-                    self.presenter?.didChangeState(to: self.state)
+                DispatchQueue.main.async { [weak self, state] in
+                    self?.presenter?.didChangeState(to: state)
                 }
             }
         }
@@ -48,7 +48,7 @@ class PinSetupInteractor {
     private func handleTouchId() {
         state = .waitingBiometrics
 
-        presenter?.didStartWaitingBiometryDecision(type: .touchId) { [weak self] (result: Bool) -> Void in
+        presenter?.didStartWaitingBiometryDecision(type: .touchId) { [weak self] (result: Bool) in
             self?.processResponseForBiometrics(result: result)
         }
     }
@@ -80,8 +80,14 @@ class PinSetupInteractor {
             currentPincode,
             for: KeystoreTag.pincode.rawValue,
             completionQueue: DispatchQueue.main
-        ) { [weak self] _ -> Void in
-            self?.completeSetup()
+        ) { [weak self] saved in
+            guard let self = self else { return }
+            guard saved else {
+                self.pincode = nil
+                self.state = .waitingPincode
+                return
+            }
+            self.completeSetup()
         }
     }
 

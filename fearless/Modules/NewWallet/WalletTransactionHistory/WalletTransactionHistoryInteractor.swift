@@ -10,7 +10,7 @@ final class WalletTransactionHistoryInteractor {
     }
 
     weak var presenter: WalletTransactionHistoryInteractorOutputProtocol?
-    private let dependencyContainer: WalletTransactionHistoryDependencyContainer
+    private let dependencyContainer: WalletHistoryDependenciesProtocol
     let logger: LoggerProtocol?
     var defaultFilter: WalletHistoryRequest
     var chainAsset: ChainAsset
@@ -25,12 +25,15 @@ final class WalletTransactionHistoryInteractor {
     private(set) var pages: [AssetTransactionPageData] = []
 
     private var reloadTimer: Timer?
+    private var requestIdentifier = UUID()
+    private var providerIdentifier = UUID()
+    private var dependenciesReady = false
 
     init(
         chain: ChainModel,
         asset: AssetModel,
         selectedAccount: MetaAccountModel,
-        dependencyContainer: WalletTransactionHistoryDependencyContainer,
+        dependencyContainer: WalletHistoryDependenciesProtocol,
         logger: LoggerProtocol?,
         defaultFilter: WalletHistoryRequest,
         selectedFilter: WalletHistoryRequest,
@@ -54,11 +57,13 @@ final class WalletTransactionHistoryInteractor {
     }
 
     private func loadTransactions(for pagination: Pagination) {
-        guard let utilityChainAsset = getUtilityAsset(for: chainAsset) else {
-            return
-        }
-
-        guard let address = selectedAccount.fetch(for: utilityChainAsset.chain.accountRequest())?.toAddress() else {
+        let identifier = UUID()
+        requestIdentifier = identifier
+        guard dependenciesReady,
+              let utilityChainAsset = getUtilityAsset(for: chainAsset),
+              let address = selectedAccount.fetch(for: utilityChainAsset.chain.accountRequest())?.toAddress(),
+              let historyService = dependencyContainer.dependencies?.historyService else {
+            handleNext(error: WalletTransactionHistoryDependencyContainerError.unsupported, for: pagination)
             return
         }
 
@@ -66,7 +71,7 @@ final class WalletTransactionHistoryInteractor {
             $0.items as? [WalletTransactionHistoryFilter]
         }.reduce([], +)
 
-        dependencyContainer.dependencies?.historyService.fetchTransactionHistory(
+        historyService.fetchTransactionHistory(
             for: address,
             asset: chainAsset.asset,
             chain: chainAsset.chain,
@@ -74,17 +79,18 @@ final class WalletTransactionHistoryInteractor {
             pagination: pagination,
             runCompletionIn: .main
         ) { [weak self] optionalResult in
+            guard let self = self, self.requestIdentifier == identifier else { return }
             if let result = optionalResult {
                 switch result {
                 case let .success(pageData):
                     let loadedData = pageData ??
                         AssetTransactionPageData(transactions: [])
-                    self?.handleNext(
+                    self.handleNext(
                         transactionData: loadedData,
                         for: pagination
                     )
                 case let .failure(error):
-                    self?.handleNext(error: error, for: pagination)
+                    self.handleNext(error: error, for: pagination)
                 }
             }
         }
@@ -95,15 +101,9 @@ final class WalletTransactionHistoryInteractor {
         case .waitingCached:
             let loadedTransactionData = transactionData ?? AssetTransactionPageData(transactions: [])
 
-            dataLoadingState = WalletTransactionHistoryDataState.loading(
-                page: Pagination(count: transactionsPerPage),
-                previousPage: nil
-            )
+            dataLoadingState = .loading(page: Pagination(count: transactionsPerPage), previousPage: nil)
 
-            presenter?.didReceive(
-                pageData: loadedTransactionData,
-                reload: true
-            )
+            presenter?.didReceive(pageData: loadedTransactionData, reload: true)
 
             pages = [loadedTransactionData]
 
@@ -117,10 +117,7 @@ final class WalletTransactionHistoryInteractor {
                     nextContext: transactionData.context
                 )
 
-                presenter?.didReceive(
-                    pageData: transactionData,
-                    reload: true
-                )
+                presenter?.didReceive(pageData: transactionData, reload: true)
 
                 pages = [transactionData]
 
@@ -130,10 +127,7 @@ final class WalletTransactionHistoryInteractor {
                     page: loadedPage,
                     nextContext: firstPage.context
                 )
-                presenter?.didReceive(
-                    pageData: firstPage,
-                    reload: true
-                )
+                presenter?.didReceive(pageData: firstPage, reload: true)
 
             } else {
                 logger?.error("Inconsistent data loading before cache")
@@ -146,15 +140,14 @@ final class WalletTransactionHistoryInteractor {
     private func handleDataProvider(error: Error) {
         switch dataLoadingState {
         case .waitingCached:
+            dataLoadingState = .loaded(page: nil, nextContext: nil)
+            presenter?.didReceiveHistoryFailure(hasCachedHistory: false)
             logger?.error("Cache unexpectedly failed \(error)")
         case .loading:
             if let firstPage = pages.first {
                 let loadedPage = Pagination(count: firstPage.transactions.count, context: nil)
                 dataLoadingState = .loaded(page: loadedPage, nextContext: firstPage.context)
-                presenter?.didReceive(
-                    pageData: firstPage,
-                    reload: true
-                )
+                presenter?.didReceive(pageData: firstPage, reload: true)
             }
 
             logger?.debug("Cache refresh failed \(error)")
@@ -163,7 +156,9 @@ final class WalletTransactionHistoryInteractor {
         default: break
         }
     }
+}
 
+extension WalletTransactionHistoryInteractor {
     private func handleNext(transactionData: AssetTransactionPageData, for pagination: Pagination) {
         switch dataLoadingState {
         case .waitingCached:
@@ -175,10 +170,7 @@ final class WalletTransactionHistoryInteractor {
                     page: loadedPage,
                     nextContext: transactionData.context
                 )
-                presenter?.didReceive(
-                    pageData: transactionData,
-                    reload: false
-                )
+                presenter?.didReceive(pageData: transactionData, reload: false)
 
                 pages.append(transactionData)
 
@@ -189,19 +181,13 @@ final class WalletTransactionHistoryInteractor {
             logger?.debug("Context loaded \(String(describing: pagination.context)) loaded but not expected")
         case let .filtering(currentPagination, prevPagination):
             if currentPagination == pagination {
-                let loadedPage = Pagination(
-                    count: transactionData.transactions.count,
-                    context: pagination.context
-                )
+                let loadedPage = Pagination(count: transactionData.transactions.count, context: pagination.context)
                 dataLoadingState = WalletTransactionHistoryDataState.filtered(
                     page: loadedPage,
                     nextContext: transactionData.context
                 )
 
-                presenter?.didReceive(
-                    pageData: transactionData,
-                    reload: prevPagination == nil
-                )
+                presenter?.didReceive(pageData: transactionData, reload: prevPagination == nil)
 
                 if prevPagination == nil {
                     pages = [transactionData]
@@ -247,12 +233,7 @@ final class WalletTransactionHistoryInteractor {
             withTimeInterval: Constants.reloadInterval,
             repeats: true,
             block: { [weak self] _ in
-                guard let strongSelf = self else {
-                    return
-                }
-                let pagination = Pagination(count: strongSelf.transactionsPerPage)
-                strongSelf.dataLoadingState = .filtering(page: pagination, previousPage: nil)
-                strongSelf.loadTransactions(for: pagination)
+                self?.reload()
             }
         )
     }
@@ -266,25 +247,32 @@ final class WalletTransactionHistoryInteractor {
         return chainAsset
     }
 
-    private func setupDependencies(for chainAsset: ChainAsset) {
+    @discardableResult
+    private func setupDependencies(for chainAsset: ChainAsset) -> Bool {
+        let identifier = UUID()
+        providerIdentifier = identifier
+        dependenciesReady = false
         do {
             try dependencyContainer.createDependencies(for: chainAsset, selectedAccount: selectedAccount)
+            dependenciesReady = true
 
-            let changesBlock = { [weak self] (changes: [DataProviderChange<AssetTransactionPageData>]) -> Void in
+            let changesBlock = { [weak self] (changes: [DataProviderChange<AssetTransactionPageData>]) in
+                guard let self = self, self.providerIdentifier == identifier else { return }
                 if let change = changes.first {
                     switch change {
                     case let .insert(item), let .update(item):
-                        self?.handleDataProvider(transactionData: item)
-                    default:
-                        break
+                        self.handleDataProvider(transactionData: item)
+                    case .delete:
+                        self.handleDataProvider(transactionData: AssetTransactionPageData(transactions: []))
                     }
                 } else {
-                    self?.handleDataProvider(transactionData: nil)
+                    self.handleDataProvider(transactionData: nil)
                 }
             }
 
             let failBlock: (Error) -> Void = { [weak self] (error: Error) in
-                self?.handleDataProvider(error: error)
+                guard let self = self, self.providerIdentifier == identifier else { return }
+                self.handleDataProvider(error: error)
             }
 
             let options = DataProviderObserverOptions(alwaysNotifyOnRefresh: true)
@@ -295,8 +283,10 @@ final class WalletTransactionHistoryInteractor {
                 failing: failBlock,
                 options: options
             )
+            return true
         } catch {
             presenter?.didReceiveUnsupported()
+            return false
         }
     }
 }
@@ -310,7 +300,7 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
 
         presenter?.didReceive(filters: filters)
 
-        eventCenter.add(observer: self)
+        eventCenter.add(observer: self, dispatchIn: .main)
     }
 
     func loadNext() -> Bool {
@@ -354,6 +344,7 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
 
     func applyFilters(_ filters: [FilterSet]) {
         self.filters = filters
+        providerIdentifier = UUID()
 
         dependencyContainer.dependencies?.dataProvider?.removeObserver(self)
 
@@ -368,11 +359,14 @@ extension WalletTransactionHistoryInteractor: WalletTransactionHistoryInteractor
         if chainAsset != newChainAsset {
             filters = WalletTransactionHistoryViewFactory.transactionHistoryFilters(for: newChainAsset.chain)
             chainAsset = newChainAsset
+            requestIdentifier = UUID()
             dependencyContainer.dependencies?.dataProvider?.removeObserver(self)
-            setupDependencies(for: newChainAsset)
             dataLoadingState = .waitingCached
             pages = []
-            reload()
+            presenter?.didReceive(pageData: AssetTransactionPageData(transactions: []), reload: true)
+            if setupDependencies(for: newChainAsset) {
+                reload()
+            }
         }
     }
 }
@@ -383,8 +377,15 @@ extension WalletTransactionHistoryInteractor: EventVisitorProtocol {
     }
 
     func processSelectedAccountChanged(event: SelectedAccountChanged) {
+        requestIdentifier = UUID()
+        dependencyContainer.dependencies?.dataProvider?.removeObserver(self)
         selectedAccount = event.account
-        reload()
+        pages = []
+        dataLoadingState = .waitingCached
+        presenter?.didReceive(pageData: AssetTransactionPageData(transactions: []), reload: true)
+        if setupDependencies(for: chainAsset) {
+            reload()
+        }
     }
 }
 

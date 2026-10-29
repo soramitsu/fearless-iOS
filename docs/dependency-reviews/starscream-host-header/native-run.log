@@ -1,0 +1,69 @@
+Building for debugging...
+[Planning deferred tasks]
+[23 / 38]
+[24 / 39] Starscream
+[34 / 96]
+[39 / 96]
+[45 / 96]
+[46 / 96]
+[50 / 96]
+[52 / 96]
+[56 / 96]
+[60 / 96]
+[61 / 96]
+[62 / 96]
+[63 / 96]
+[81 / 96] Starscream
+[82 / 96] Starscream
+/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-starscream-host-header-20261030/Sources/Transport/FoundationTransport.swift:149:13: warning: 'SSLGetPeerDomainNameLength' was deprecated in macOS 10.15: No longer supported. Use Network.framework. [#DeprecatedDeclaration]
+147 |             let sslContextOut = CFWriteStreamCopyProperty(outputStream, CFStreamPropertyKey(rawValue: kCFStreamPropertySSLContext)) as! SSLContext? {
+148 |             var peerNameLen: Int = 0
+149 |             SSLGetPeerDomainNameLength(sslContextOut, &peerNameLen)
+    |             `- warning: 'SSLGetPeerDomainNameLength' was deprecated in macOS 10.15: No longer supported. Use Network.framework. [#DeprecatedDeclaration]
+150 |             var peerName = Data(count: peerNameLen)
+151 |             let _ = peerName.withUnsafeMutableBytes { (peerNamePtr: UnsafeMutablePointer<Int8>) in
+
+/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-starscream-host-header-20261030/Sources/Transport/FoundationTransport.swift:152:17: warning: 'SSLGetPeerDomainName' was deprecated in macOS 10.15: No longer supported. Use Network.framework. [#DeprecatedDeclaration]
+150 |             var peerName = Data(count: peerNameLen)
+151 |             let _ = peerName.withUnsafeMutableBytes { (peerNamePtr: UnsafeMutablePointer<Int8>) in
+152 |                 SSLGetPeerDomainName(sslContextOut, peerNamePtr, &peerNameLen)
+    |                 `- warning: 'SSLGetPeerDomainName' was deprecated in macOS 10.15: No longer supported. Use Network.framework. [#DeprecatedDeclaration]
+153 |             }
+154 |             if let peerDomain = String(bytes: peerName, encoding: .utf8), peerDomain.count > 0 {
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-starscream-host-header-20261030/Sources/Security/FoundationSecurity.swift:67:9: warning: 'SecTrustEvaluate' was deprecated in macOS 10.15: renamed to 'SecTrustEvaluateWithError(_:_:)' [#DeprecatedDeclaration]
+ 65 |     private func handleOldSecurityTrust(trust: SecTrust, completion: ((PinningState) -> ())) {
+ 66 |         var result: SecTrustResultType = .unspecified
+ 67 |         SecTrustEvaluate(trust, &result)
+    |         |- warning: 'SecTrustEvaluate' was deprecated in macOS 10.15: renamed to 'SecTrustEvaluateWithError(_:_:)' [#DeprecatedDeclaration]
+    |         `- note: use 'SecTrustEvaluateWithError(_:_:)' instead
+ 68 |         if result == .unspecified || result == .proceed {
+ 69 |             completion(.success)
+
+[#DeprecatedDeclaration]: <https://docs.swift.org/compiler/documentation/diagnostics/deprecated-declaration>
+[92 / 97] Starscream
+[92 / 97] Probe-product
+[94 / 99] Probe-product
+[97 / 99] Probe-product
+Build complete! (7.18秒)
+{
+  "scope" : "Public read-only genesis requests using repaired Starscream transport",
+  "sourceCommit" : "28f5a6250dfde86e55d894fe184c846820003e2b",
+  "tests" : [
+    {
+      "durationMs" : 1413,
+      "endpoint" : "wss:\/\/asset-hub-westend-rpc.n.dwellir.com",
+      "genesis" : "0x67f9723393ef76214df0118c34bbbd3dbebc8ed46a10973a8c969d48fe7598c9",
+      "status" : "passed",
+      "upgraded" : true
+    },
+    {
+      "durationMs" : 1349,
+      "endpoint" : "wss:\/\/asset-hub-westend-rpc.n.dwellir.com:443",
+      "genesis" : "0x67f9723393ef76214df0118c34bbbd3dbebc8ed46a10973a8c969d48fe7598c9",
+      "status" : "passed",
+      "upgraded" : true
+    }
+  ]
+}

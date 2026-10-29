@@ -28261,6 +28261,16 @@ class MockValidatorSearchInteractorInputProtocol: ValidatorSearchInteractorInput
         )
     }
 
+    func cancelSearch() {
+        return cuckoo_manager.call(
+            "cancelSearch()",
+            parameters: (),
+            escapingParameters: (),
+            superclassCall: Cuckoo.MockManager.crashOnProtocolSuperclassCall(),
+            defaultCall: __defaultImplStub!.cancelSearch()
+        )
+    }
+
     struct __StubbingProxy_ValidatorSearchInteractorInputProtocol: Cuckoo.StubbingProxy {
         private let cuckoo_manager: Cuckoo.MockManager
     
@@ -28268,6 +28278,14 @@ class MockValidatorSearchInteractorInputProtocol: ValidatorSearchInteractorInput
             self.cuckoo_manager = manager
         }
         
+        func cancelSearch() -> Cuckoo.ProtocolStubNoReturnFunction<()> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return .init(stub: cuckoo_manager.createStub(for: MockValidatorSearchInteractorInputProtocol.self,
+                method: "cancelSearch()",
+                parameterMatchers: matchers
+            ))
+        }
+
         func performValidatorSearch<M1: Cuckoo.Matchable>(accountId p0: M1) -> Cuckoo.ProtocolStubNoReturnFunction<(AccountId)> where M1.MatchedType == AccountId {
             let matchers: [Cuckoo.ParameterMatcher<(AccountId)>] = [wrap(matchable: p0) { $0 }]
             return .init(stub: cuckoo_manager.createStub(for: MockValidatorSearchInteractorInputProtocol.self,
@@ -28290,6 +28308,17 @@ class MockValidatorSearchInteractorInputProtocol: ValidatorSearchInteractorInput
         
         
         @discardableResult
+        func cancelSearch() -> Cuckoo.__DoNotUse<(), Void> {
+            let matchers: [Cuckoo.ParameterMatcher<Void>] = []
+            return cuckoo_manager.verify(
+                "cancelSearch()",
+                callMatcher: callMatcher,
+                parameterMatchers: matchers,
+                sourceLocation: sourceLocation
+            )
+        }
+
+        @discardableResult
         func performValidatorSearch<M1: Cuckoo.Matchable>(accountId p0: M1) -> Cuckoo.__DoNotUse<(AccountId), Void> where M1.MatchedType == AccountId {
             let matchers: [Cuckoo.ParameterMatcher<(AccountId)>] = [wrap(matchable: p0) { $0 }]
             return cuckoo_manager.verify(
@@ -28306,6 +28335,10 @@ class ValidatorSearchInteractorInputProtocolStub:ValidatorSearchInteractorInputP
 
 
     
+    func cancelSearch() {
+        return DefaultValueRegistry.defaultValue(for: (Void).self)
+    }
+
     func performValidatorSearch(accountId p0: AccountId) {
         return DefaultValueRegistry.defaultValue(for: (Void).self)
     }

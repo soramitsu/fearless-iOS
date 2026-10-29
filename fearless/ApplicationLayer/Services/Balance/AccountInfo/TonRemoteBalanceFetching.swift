@@ -15,15 +15,18 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
     private let chainRegistry: ChainRegistryProtocol
     private let repositoryWrapper: BalanceRepositoryCacheWrapper
     private let jettonInjector: TonJettonInjector
+    private let sessionConfiguration: URLSessionConfiguration?
 
     init(
         chainRegistry: ChainRegistryProtocol,
         repositoryWrapper: BalanceRepositoryCacheWrapper,
-        jettonInjector: TonJettonInjector
+        jettonInjector: TonJettonInjector,
+        sessionConfiguration: URLSessionConfiguration? = nil
     ) {
         self.chainRegistry = chainRegistry
         self.repositoryWrapper = repositoryWrapper
         self.jettonInjector = jettonInjector
+        self.sessionConfiguration = sessionConfiguration
     }
 
     func fetchAccountInfos(
@@ -168,7 +171,7 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         chain: ChainModel
     ) async throws -> [String: Components.Schemas.TokenRates] {
         let tonApiClientFactory = try clientFactory(for: chain)
-        let tonAPIClient = tonApiClientFactory.tonAPIClient()
+        let tonAPIClient = tonApiClientFactory.tonAPIClient(configuration: sessionConfiguration)
 
         let response = try await tonAPIClient.getRates(
             query: .init(tokens: "TON", currencies: currency.id.uppercased())
@@ -242,12 +245,15 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         chain: ChainModel
     ) async throws -> AccountInfo {
         let tonApiClientFactory = try clientFactory(for: chain)
-        let tonAPIClient = tonApiClientFactory.tonAPIClient()
+        let tonAPIClient = tonApiClientFactory.tonAPIClient(configuration: sessionConfiguration)
 
         async let response = try tonAPIClient.getAccount(.init(path: .init(account_id: address)))
         async let rates = try getTonRates(currency: currency, chain: chain)
 
         let account = try TonAccount(account: try await response.ok.body.json)
+        guard account.address == (try TonSwift.Address.parse(address)) else {
+            throw TonRemoteBalanceFetchingError.balanceError
+        }
         let stringBalance = String(account.balance)
         guard let balance = BigUInt(string: stringBalance) else {
             throw TonRemoteBalanceFetchingError.balanceError
@@ -270,7 +276,7 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         chain: ChainModel
     ) async throws -> [TonJettonBalance] {
         let tonApiClientFactory = try clientFactory(for: chain)
-        let tonAPIClient = tonApiClientFactory.tonAPIClient()
+        let tonAPIClient = tonApiClientFactory.tonAPIClient(configuration: sessionConfiguration)
 
         let response = try await tonAPIClient.getAccountJettonsBalances(
             path: .init(account_id: address),
@@ -346,10 +352,11 @@ final actor TonRemoteBalanceFetchingImpl: AccountInfoRemoteService {
         rates: Components.Schemas.TokenRates?,
         currency: Currency
     ) -> [PriceData] {
-        guard let price = rates?.prices?.additionalProperties.first?.value else {
+        let currencyKey = currency.id.uppercased()
+        guard let price = rates?.prices?.additionalProperties[currencyKey] else {
             return []
         }
-        let fiatDayChangeString = rates?.diff_24h?.additionalProperties.first?.value
+        let fiatDayChangeString = rates?.diff_24h?.additionalProperties[currencyKey]
         let fiatDayChangeDecimal = Self.parseFiatDayChangePercent(fiatDayChangeString)
         let priceData = PriceData(
             currencyId: currency.id,

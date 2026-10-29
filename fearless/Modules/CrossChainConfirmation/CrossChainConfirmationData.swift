@@ -552,9 +552,11 @@ struct ReviewedCrossChainCallBuilder: ReviewedCrossChainCallBuilding {
         destinationAccountId: AccountId,
         amount: BigUInt
     ) throws -> ExtrinsicBuilderClosure {
-        guard destinationAccountId.count == SubstrateConstants.accountIdLength,
-              amount > .zero else {
+        guard destinationAccountId.count == SubstrateConstants.accountIdLength else {
             throw ReviewedCrossChainSubmissionError.invalidRecipient
+        }
+        guard amount > .zero else {
+            throw ReviewedCrossChainSubmissionError.invalidAmount
         }
 
         switch definition.execution.runtimeCall {

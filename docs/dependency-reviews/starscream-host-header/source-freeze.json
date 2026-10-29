@@ -1,0 +1,57 @@
+{
+  "status": "local-committed-transport-fix-and-sdk-pin",
+  "recordedAt": "2026-10-29T18:58:48.538116+00:00",
+  "dependencies": [
+    {
+      "checkout": "/Users/takemiyamakoto/dev/fearless/.worktrees/fearless-starscream-host-header-20261030",
+      "baseRevision": "c26d9665fc44fd55aa1170427b1aef007a944fd7",
+      "baseTree": "d4f521899950b579064ac188ee7901e0ad4b69a9",
+      "revision": "28f5a6250dfde86e55d894fe184c846820003e2b",
+      "tree": "075874cd38cf4ffa25df5f1355ea39f5681660f9",
+      "changedPaths": [
+        "Sources/Framer/HTTPHandler.swift",
+        "Tests/AuthorizedWriteTests/HandshakeSecurityTests.swift"
+      ],
+      "patch": {
+        "path": "/Users/takemiyamakoto/dev/fearless/output/mobile-release-revalidation-20261028/remaining-test-failures-20261029/transport-source-freeze-one/fearless-starscream-host-header-20261030.patch",
+        "sha256": "189dcc01ac2637f34bd792a9f69b362e44dff13b74c04dbf44ffa31dbb86e7c7"
+      },
+      "bundle": {
+        "path": "/Users/takemiyamakoto/dev/fearless/output/mobile-release-revalidation-20261028/remaining-test-failures-20261029/transport-source-freeze-one/fearless-starscream-host-header-20261030.bundle",
+        "sha256": "b2e8d5a8820a8e49b5c428e5f0e60b6ec714748925809ba720d3cd3f11fa3f1d"
+      },
+      "published": false
+    },
+    {
+      "checkout": "/Users/takemiyamakoto/dev/fearless/.worktrees/shared-features-spm-host-header-20261030",
+      "baseRevision": "4323032511ee788b178aa3f9ed05e2518ee21c74",
+      "baseTree": "bda39df7a41621190c3c34be9a60aa87c73141c2",
+      "revision": "50687e84f04004f189d189675989ad76b666581f",
+      "tree": "a69320f75020f94cdb8d6dc3449955eb8a5b1bb3",
+      "changedPaths": [
+        "Package.swift"
+      ],
+      "patch": {
+        "path": "/Users/takemiyamakoto/dev/fearless/output/mobile-release-revalidation-20261028/remaining-test-failures-20261029/transport-source-freeze-one/shared-features-spm-host-header-20261030.patch",
+        "sha256": "4c9892554627859e82d8084961af104148db30eca874179b74f6e47dd136e44d"
+      },
+      "bundle": {
+        "path": "/Users/takemiyamakoto/dev/fearless/output/mobile-release-revalidation-20261028/remaining-test-failures-20261029/transport-source-freeze-one/shared-features-spm-host-header-20261030.bundle",
+        "sha256": "e0b8ab65c8acce33446f953ef99120df3387da7c91f99bacfffd99a29539990b"
+      },
+      "published": false
+    }
+  ],
+  "transportTests": {
+    "path": "/Users/takemiyamakoto/dev/fearless/output/mobile-release-revalidation-20261028/remaining-test-failures-20261029/starscream-client-host-validation-one/result.json",
+    "sha256": "e0c9cbab7120ca42d0f50dd567e95d8bf9f7b864bf95052628500bf6c6a41f47",
+    "passed": 64,
+    "failed": 0,
+    "skipped": 0
+  },
+  "nativeProbe": {
+    "path": "/Users/takemiyamakoto/dev/fearless/output/mobile-release-revalidation-20261028/remaining-test-failures-20261029/starscream-native-host-probe-one/receipt.json",
+    "sha256": "c809ab9f09e3e1b4141d9f55d175f5fa10c0d87f8df2b2564fa8fb32cb410ae7"
+  },
+  "rootReview": "Narrow default Host normalization preserves explicit Host override, nondefault ports, and IPv6 brackets; five regression methods cover31 cases; all preexisting test bodies retained."
+}

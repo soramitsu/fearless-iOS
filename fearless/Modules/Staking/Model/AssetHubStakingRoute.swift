@@ -52,8 +52,9 @@ struct AssetHubStakingRoute: Equatable {
            !result.contains(where: { $0.chainId == westend.stakingChainId }),
            let relay = result.first(where: { $0.chainId == westend.relayChainId }),
            let asset = relay.assets.first(where: { $0.id == westend.nativeAssetId && $0.isUtility }),
-           let endpoint = URL(string: "wss://westend-asset-hub-rpc.polkadot.io") {
-            result.append(westend.makeTestChain(relay: relay, asset: asset, endpoint: endpoint))
+           let endpoint = URL(string: "wss://asset-hub-westend-rpc.n.dwellir.com"),
+           let fallback = URL(string: "wss://westend-asset-hub-rpc.polkadot.io") {
+            result.append(westend.makeTestChain(relay: relay, asset: asset, endpoint: endpoint, fallback: fallback))
         }
         return result.map { chain in
             let hubRoute = staking(on: chain.chainId)
@@ -81,13 +82,16 @@ struct AssetHubStakingRoute: Equatable {
         return Data("{\"runtime_id\":0,\"versioning\":[],\"types\":{}}".utf8)
     }
 
-    private func makeTestChain(relay: ChainModel, asset: AssetModel, endpoint: URL) -> ChainModel {
+    private func makeTestChain(
+        relay: ChainModel, asset: AssetModel, endpoint: URL, fallback: URL
+    ) -> ChainModel {
         ChainModel(
             rank: relay.rank, disabled: relay.disabled, chainId: stakingChainId,
             parentId: relayChainId, paraId: "1000", name: "Westend Asset Hub", assets: [asset],
-            xcm: nil, nodes: [ChainNodeModel(
-                url: endpoint, name: "Parity", apikey: nil
-            )], addressPrefix: 42, icon: relay.icon, options: [.testnet, .utilityFeePayment],
+            xcm: nil, nodes: [
+                ChainNodeModel(url: endpoint, name: "Dwellir", apikey: nil),
+                ChainNodeModel(url: fallback, name: "Parity", apikey: nil)
+            ], addressPrefix: 42, icon: relay.icon, options: [.testnet, .utilityFeePayment],
             iosMinAppVersion: nil, identityChain: relayChainId
         )
     }

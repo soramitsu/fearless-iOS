@@ -52,7 +52,10 @@ exec python3 "$ROOT/scripts/deps/verify-shared-features-source.py" "$ROOT"
         "schemaVersion": 1,
         "sharedFeaturesRevision": identity["revision"],
         "sharedFeaturesTree": identity["tree"],
-        "reviewUrl": identity["reviewUrl"],
+        "reviewUrl": identity.get("reviewUrl"),
+        "sourceReview": ({"kind": "upstream-pull-request", "url": identity["reviewUrl"]}
+                         if identity["schema"] == 1 else
+                         {"kind": "local-unpublished", "manifest": identity["localReview"]}),
         "verifiedDependencies": dependencies,
         "mutatesResolvedCheckout": mutation,
         "exitCondition": "Pinned source contains every carried delta and builds verify its exact contents without patching resolved dependencies.",
@@ -66,7 +69,7 @@ exec python3 "$ROOT/scripts/deps/verify-shared-features-source.py" "$ROOT"
         "nativeCryptoTemplates": templates,
         "carriedDeltas": [{"id": name, "label": name, "evidence": identity["revision"]} for name in identity["carriedDeltas"]],
         "releaseQualified": False,
-        "remainingReleaseRequirements": ["Independent review and protected-branch CI", "Final wallet source and distribution acceptance"],
+        "remainingReleaseRequirements": ["Independent review and local build/test validation", "Final wallet source and distribution acceptance"],
     }
 
 

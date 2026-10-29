@@ -20,25 +20,42 @@ extension ChainRegistryFacade {
             ProcessInfo.processInfo.environment["FEARLESS_INTEGRATION_SETUP_TIMEOUT_SECONDS"]
         )
 
-        _ = IntegrationRegistryReadiness.wait(
+        let ready = IntegrationRegistryReadiness.wait(
             timeout: timeout,
             isReady: {
                 guard let requiredChainId = requiredChainId else {
                     return !chainRegistry.availableChains.isEmpty
                 }
-                return chainRegistry.getChain(for: requiredChainId) != nil &&
-                    chainRegistry.getConnection(for: requiredChainId) != nil &&
-                    chainRegistry.getRuntimeProvider(for: requiredChainId) != nil
+                return IntegrationRegistryReadiness.isReady(
+                    for: requiredChainId,
+                    hasChain: { chainRegistry.getChain(for: $0) != nil },
+                    hasConnection: { chainRegistry.getConnection(for: $0) != nil },
+                    hasRuntimeSnapshot: {
+                        (chainRegistry.getRuntimeProvider(for: $0) as? RuntimeProvider)?.runtimeSnapshot != nil
+                    }
+                )
             },
             start: { chainRegistry.performColdBoot() }
         )
 
-        // Callers retain their explicit skip/error if required services time out.
+        XCTAssertTrue(ready, "Required integration chain and relay runtime snapshots did not become ready within \(timeout)s")
         return chainRegistry
     }
 }
 
 enum IntegrationRegistryReadiness {
+    static func isReady(
+        for chainId: ChainModel.Id,
+        hasChain: (ChainModel.Id) -> Bool,
+        hasConnection: (ChainModel.Id) -> Bool,
+        hasRuntimeSnapshot: (ChainModel.Id) -> Bool
+    ) -> Bool {
+        let requiredChainIds = [chainId] + (AssetHubStakingRoute.staking(on: chainId).map { [$0.relayChainId] } ?? [])
+        return requiredChainIds.allSatisfy {
+            hasChain($0) && hasConnection($0) && hasRuntimeSnapshot($0)
+        }
+    }
+
     static func timeout(_ rawValue: String?) -> TimeInterval {
         guard let rawValue = rawValue,
               let value = TimeInterval(rawValue), value.isFinite else {
@@ -119,5 +136,101 @@ final class IntegrationRegistryReadinessTests: XCTestCase {
 
     func testOversizedTimeoutIsClampedToMaximum() {
         XCTAssertEqual(IntegrationRegistryReadiness.timeout("10000"), 300)
+    }
+
+    func testExistingProviderDoesNotEndWaitBeforeRequiredRuntimeSnapshot() {
+        final class State {
+            var hasSnapshot = false
+            var starts = 0
+        }
+        let state = State()
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.01, repeats: false) { _ in
+            state.hasSnapshot = true
+        }
+        defer { timer.invalidate() }
+
+        let ready = IntegrationRegistryReadiness.wait(
+            timeout: 1,
+            isReady: {
+                IntegrationRegistryReadiness.isReady(
+                    for: Chain.kusama.genesisHash,
+                    hasChain: { _ in true },
+                    hasConnection: { _ in true },
+                    hasRuntimeSnapshot: { _ in state.hasSnapshot }
+                )
+            },
+            start: { state.starts += 1 }
+        )
+
+        XCTAssertTrue(ready)
+        XCTAssertTrue(state.hasSnapshot)
+        XCTAssertEqual(state.starts, 1)
+    }
+
+    func testAssetHubSnapshotDoesNotEndWaitBeforeRelaySnapshot() throws {
+        let route = try XCTUnwrap(AssetHubStakingRoute.migrating(Chain.kusama.genesisHash))
+        final class State {
+            var snapshots: Set<String> = []
+            var starts = 0
+        }
+        let state = State()
+        state.snapshots.insert(route.stakingChainId)
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.01, repeats: false) { _ in
+            state.snapshots.insert(route.relayChainId)
+        }
+        defer { timer.invalidate() }
+
+        let ready = IntegrationRegistryReadiness.wait(
+            timeout: 1,
+            isReady: {
+                IntegrationRegistryReadiness.isReady(
+                    for: route.stakingChainId,
+                    hasChain: { _ in true },
+                    hasConnection: { _ in true },
+                    hasRuntimeSnapshot: { state.snapshots.contains($0) }
+                )
+            },
+            start: { state.starts += 1 }
+        )
+
+        XCTAssertTrue(ready)
+        XCTAssertTrue(state.snapshots.contains(route.relayChainId))
+        XCTAssertEqual(state.starts, 1)
+    }
+
+    func testUnavailableRelaySnapshotReturnsFalseAtBoundedTimeout() throws {
+        let route = try XCTUnwrap(AssetHubStakingRoute.migrating(Chain.kusama.genesisHash))
+        var starts = 0
+        let ready = IntegrationRegistryReadiness.wait(
+            timeout: 0,
+            isReady: {
+                IntegrationRegistryReadiness.isReady(
+                    for: route.stakingChainId,
+                    hasChain: { _ in true },
+                    hasConnection: { _ in true },
+                    hasRuntimeSnapshot: { $0 == route.stakingChainId }
+                )
+            },
+            start: { starts += 1 }
+        )
+
+        XCTAssertFalse(ready)
+        XCTAssertEqual(starts, 1)
+    }
+
+    func testRelayMortalityReadinessDoesNotRequireAssetHubSnapshot() {
+        var observedSnapshotChains: [String] = []
+        let ready = IntegrationRegistryReadiness.isReady(
+            for: Chain.kusama.genesisHash,
+            hasChain: { _ in true },
+            hasConnection: { _ in true },
+            hasRuntimeSnapshot: {
+                observedSnapshotChains.append($0)
+                return true
+            }
+        )
+
+        XCTAssertTrue(ready)
+        XCTAssertEqual(observedSnapshotChains, [Chain.kusama.genesisHash])
     }
 }

@@ -128,6 +128,7 @@ final class CustomValidatorListViewController: UIViewController, ViewHolder, Imp
                 )
         }
 
+        rootView.proceedButton.isEnabled = isEnabled
         rootView.proceedButton.imageWithTitleView?.title = buttonTitle
 
         if isEnabled {
@@ -137,7 +138,10 @@ final class CustomValidatorListViewController: UIViewController, ViewHolder, Imp
         }
     }
 
-    private func configureElected(headerView: YourValidatorListStatusSectionView, section: CustomValidatorListSectionViewModel) {
+    private func configureElected(
+        headerView: YourValidatorListStatusSectionView,
+        section: CustomValidatorListSectionViewModel
+    ) {
         headerView.statusView.titleLabel.textColor = R.color.colorWhite()
         headerView.bind(icon: section.icon, title: section.title, value: "")
 
@@ -281,8 +285,13 @@ extension CustomValidatorListViewController: CustomValidatorCellDelegate {
 }
 
 extension CustomValidatorListViewController: EmptyStateViewOwnerProtocol {
-    var emptyStateDelegate: EmptyStateDelegate { self }
-    var emptyStateDataSource: EmptyStateDataSource { self }
+    var emptyStateDelegate: EmptyStateDelegate {
+        self
+    }
+
+    var emptyStateDataSource: EmptyStateDataSource {
+        self
+    }
 }
 
 extension CustomValidatorListViewController: EmptyStateDataSource {
@@ -293,7 +302,8 @@ extension CustomValidatorListViewController: EmptyStateDataSource {
 
         let errorView = ErrorStateView()
         errorView.isUserInteractionEnabled = false
-        errorView.errorDescriptionLabel.text = R.string.localizable.customValidatorsEmptyMessage(preferredLanguages: selectedLocale.rLanguages)
+        errorView.errorDescriptionLabel.text = R.string.localizable
+            .customValidatorsEmptyMessage(preferredLanguages: selectedLocale.rLanguages)
         errorView.locale = selectedLocale
         errorView.setRetryEnabled(false)
         errorView.setTitle(R.string.localizable.nftStubTitle(preferredLanguages: selectedLocale.rLanguages))
@@ -303,6 +313,6 @@ extension CustomValidatorListViewController: EmptyStateDataSource {
 
 extension CustomValidatorListViewController: EmptyStateDelegate {
     var shouldDisplayEmptyState: Bool {
-        sections?.isEmpty == true
+        sections?.allSatisfy { $0.cells.isEmpty } == true
     }
 }

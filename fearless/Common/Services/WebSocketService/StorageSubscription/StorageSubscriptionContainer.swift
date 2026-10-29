@@ -13,19 +13,19 @@ final class StorageSubscriptionContainer {
         engine: JSONRPCEngine,
         children: [StorageChildSubscribing],
         logger: LoggerProtocol
-    ) {
+    ) throws {
         self.children = children
         self.engine = engine
         self.logger = logger
 
-        subscribe()
+        try subscribe()
     }
 
     deinit {
         unsubscribe()
     }
 
-    private func subscribe() {
+    private func subscribe() throws {
         do {
             let storageKeys = children.map { $0.remoteStorageKey.toHex(includePrefix: true) }
 
@@ -45,6 +45,7 @@ final class StorageSubscriptionContainer {
             )
         } catch {
             logger.error("Can't subscribe to storage: \(error)")
+            throw error
         }
     }
 

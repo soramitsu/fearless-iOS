@@ -164,6 +164,7 @@ final class StakingUnbondSetupParachainViewModelState: StakingUnbondSetupViewMod
             inputAmount = bonded * Decimal(Double(percentage))
             stateListener?.provideInputViewModel()
             stateListener?.provideAssetViewModel()
+            stateListener?.updateFeeIfNeeded()
         }
     }
 
@@ -177,6 +178,8 @@ final class StakingUnbondSetupParachainViewModelState: StakingUnbondSetupViewMod
 extension StakingUnbondSetupParachainViewModelState: StakingUnbondSetupParachainStrategyOutput {
     func didReceiveTopDelegations(delegations: [AccountAddress: ParachainStakingDelegations]) {
         topDelegations = delegations[candidate.address]
+        stateListener?.provideAssetViewModel()
+        stateListener?.updateFeeIfNeeded()
     }
 
     func didSetup() {
@@ -212,6 +215,8 @@ extension StakingUnbondSetupParachainViewModelState: StakingUnbondSetupParachain
 
             stateListener?.provideFeeViewModel()
         case let .failure(error):
+            fee = nil
+            stateListener?.provideFeeViewModel()
             stateListener?.didReceiveError(error: error)
         }
     }

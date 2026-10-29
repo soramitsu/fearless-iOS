@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "kind": "local-source-review",
+  "publication": "unpublished",
+  "repository": "https://github.com/soramitsu/shared-features-spm.git",
+  "revision": "50687e84f04004f189d189675989ad76b666581f",
+  "tree": "a69320f75020f94cdb8d6dc3449955eb8a5b1bb3",
+  "baseRevision": "4323032511ee788b178aa3f9ed05e2518ee21c74",
+  "baseTree": "bda39df7a41621190c3c34be9a60aa87c73141c2",
+  "baseReviewUrl": "https://github.com/soramitsu/shared-features-spm/pull/84",
+  "patch": {
+    "path": "docs/dependency-reviews/shared-features-host-header/source.patch",
+    "sha256": "4c9892554627859e82d8084961af104148db30eca874179b74f6e47dd136e44d"
+  },
+  "review": {
+    "path": "docs/dependency-reviews/shared-features-host-header/independent-review.json",
+    "sha256": "9fc5abc4d4f3289f4a8264de164cbfaffaea56b19fe12c6d793112ef9a85c4ce"
+  },
+  "validation": [
+    {
+      "path": "docs/dependency-reviews/shared-features-host-header/source-freeze.json",
+      "sha256": "b1f5482e4e444fb14ef28d05cbb8d14fcd3b52d8a2298102186f94f78e821d4d"
+    },
+    {
+      "path": "docs/dependency-reviews/shared-features-host-header/source-review-scope.json",
+      "sha256": "d17cc5f6c35ec752ffc33523e68c3a94194482e14e9e39b5925751a14455b1ca"
+    }
+  ]
+}

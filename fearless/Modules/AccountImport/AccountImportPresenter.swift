@@ -123,6 +123,7 @@ final class AccountImportPresenter: NSObject {
 
     private lazy var jsonDeserializer = JSONSerialization()
     private var isImportInProgress = false
+    private var isCryptoTypePreselected = false
     private var inputState: ErrorPresentableInputField.State = .normal {
         didSet {
             view?.didChangeState(inputState)
@@ -179,6 +180,11 @@ private extension AccountImportPresenter {
     ) {
         guard let selectedSourceType = selectedSourceType else {
             return
+        }
+
+        isCryptoTypePreselected = false
+        if let cryptoType = preferredData?.cryptoType {
+            selectedCryptoType = cryptoType
         }
 
         switch flow {
@@ -366,6 +372,7 @@ private extension AccountImportPresenter {
     }
 
     func applyCryptoTypeViewModel(_ preselectedCryptoType: CryptoType? = nil) {
+        isCryptoTypePreselected = preselectedCryptoType != nil
         guard let cryptoType = selectedCryptoType else {
             return
         }
@@ -903,7 +910,7 @@ extension AccountImportPresenter: AccountImportPresenterProtocol {
                 selectedSourceType: data.selectedSourceType,
                 source: data.source,
                 username: data.username,
-                ethereumDerivationPath: data.ethereumDerivationPath,
+                ethereumDerivationPath: "",
                 substrateDerivationPath: data.substrateDerivationPath,
                 selectedCryptoType: data.selectedCryptoType,
                 password: data.password
@@ -1140,8 +1147,31 @@ extension AccountImportPresenter: ModalPickerViewControllerDelegate {
 
 extension AccountImportPresenter: Localizable {
     func applyLocalization() {
-        if let view = view, view.isSetup {
-            applySourceType()
+        guard let view = view, view.isSetup else {
+            return
+        }
+
+        if let source = sourceViewModel {
+            applySourceTextViewModel(source.inputHandler.value)
+            if let localizedSource = sourceViewModel {
+                let viewModel = InputViewModel(
+                    inputHandler: source.inputHandler,
+                    title: localizedSource.title,
+                    placeholder: localizedSource.placeholder,
+                    autocapitalization: localizedSource.autocapitalization
+                )
+                sourceViewModel = viewModel
+                view.setSource(viewModel: viewModel)
+            }
+        }
+        if selectedSourceType != .legacyTonMnemonic, !isDedicatedUniversalChainFlow {
+            applyCryptoTypeViewModel(isCryptoTypePreselected ? selectedCryptoType : nil)
+        }
+        if let substratePath = substrateDerivationPathViewModel {
+            view.bind(substrateViewModel: substratePath)
+        }
+        if let ethereumPath = ethereumDerivationPathViewModel {
+            view.bind(ethereumViewModel: ethereumPath)
         }
     }
 }

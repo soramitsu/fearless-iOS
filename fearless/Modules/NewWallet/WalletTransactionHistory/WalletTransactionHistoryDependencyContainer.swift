@@ -7,7 +7,13 @@ enum WalletTransactionHistoryDependencyContainerError: Error {
     case unsupported
 }
 
-final class WalletTransactionHistoryDependencyContainer {
+protocol WalletHistoryDependenciesProtocol {
+    var dependencies: WalletTransactionHistoryDependencyContainer.WalletTransactionHistoryDependencies? { get }
+
+    func createDependencies(for chainAsset: ChainAsset, selectedAccount: MetaAccountModel) throws
+}
+
+final class WalletTransactionHistoryDependencyContainer: WalletHistoryDependenciesProtocol {
     struct WalletTransactionHistoryDependencies {
         let dataProvider: SingleValueProvider<AssetTransactionPageData>?
         let historyService: HistoryServiceProtocol

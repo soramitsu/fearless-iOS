@@ -4,6 +4,7 @@ final class ScreenAuthorizationPresenter {
     private weak var view: PinSetupViewProtocol?
     private var wireframe: ScreenAuthorizationWireframeProtocol
     private var interactor: LocalAuthInteractorInputProtocol
+    private var isCompleted = false
 
     init(
         wireframe: ScreenAuthorizationWireframeProtocol,
@@ -12,10 +13,17 @@ final class ScreenAuthorizationPresenter {
         self.wireframe = wireframe
         self.interactor = interactor
     }
+
+    private func completeAuthorization(with result: Bool) {
+        guard !isCompleted else { return }
+        isCompleted = true
+        wireframe.showAuthorizationCompletion(with: result)
+    }
 }
 
 extension ScreenAuthorizationPresenter: PinSetupPresenterProtocol {
     func didLoad(view: PinSetupViewProtocol) {
+        guard !isCompleted else { return }
         self.view = view
 
         self.view?.didChangeAccessoryState(
@@ -26,14 +34,16 @@ extension ScreenAuthorizationPresenter: PinSetupPresenterProtocol {
     }
 
     func cancel() {
-        wireframe.showAuthorizationCompletion(with: false)
+        completeAuthorization(with: false)
     }
 
     func activateBiometricAuth() {
+        guard !isCompleted else { return }
         interactor.startAuth(with: self)
     }
 
     func submit(pin: String) {
+        guard !isCompleted else { return }
         interactor.process(pin: pin)
     }
 }
@@ -41,7 +51,8 @@ extension ScreenAuthorizationPresenter: PinSetupPresenterProtocol {
 extension ScreenAuthorizationPresenter: LocalAuthInteractorOutputProtocol {
     func didEnterWrongPincode() {
         DispatchQueue.main.async { [weak self] in
-            self?.view?.didReceiveWrongPincode()
+            guard let self = self, !self.isCompleted else { return }
+            self.view?.didReceiveWrongPincode()
         }
     }
 
@@ -49,13 +60,13 @@ extension ScreenAuthorizationPresenter: LocalAuthInteractorOutputProtocol {
 
     func didCompleteAuth() {
         DispatchQueue.main.async { [weak self] in
-            self?.wireframe.showAuthorizationCompletion(with: true)
+            self?.completeAuthorization(with: true)
         }
     }
 
     func didUnexpectedFail() {
         DispatchQueue.main.async { [weak self] in
-            self?.wireframe.showAuthorizationCompletion(with: false)
+            self?.completeAuthorization(with: false)
         }
     }
 }

@@ -8,7 +8,13 @@ final class SelectedValidatorListParachainViewModelState: SelectedValidatorListV
     let bonding: InitiatedBonding
     let baseFlow: SelectedValidatorListFlow
 
-    init(baseFlow: SelectedValidatorListFlow, maxTargets: Int, selectedValidatorList: [ParachainStakingCandidateInfo], delegate: SelectedValidatorListDelegate?, bonding: InitiatedBonding) {
+    init(
+        baseFlow: SelectedValidatorListFlow,
+        maxTargets: Int,
+        selectedValidatorList: [ParachainStakingCandidateInfo],
+        delegate: SelectedValidatorListDelegate?,
+        bonding: InitiatedBonding
+    ) {
         self.baseFlow = baseFlow
         self.delegate = delegate
         self.maxTargets = maxTargets
@@ -21,7 +27,8 @@ final class SelectedValidatorListParachainViewModelState: SelectedValidatorListV
     }
 
     func validatorInfoFlow(validatorIndex: Int) -> ValidatorInfoFlow? {
-        .parachain(candidate: selectedValidatorList[validatorIndex])
+        guard selectedValidatorList.indices.contains(validatorIndex) else { return nil }
+        return .parachain(candidate: selectedValidatorList[validatorIndex])
     }
 
     func selectValidatorsConfirmFlow() -> SelectValidatorsConfirmFlow? {
@@ -35,11 +42,12 @@ final class SelectedValidatorListParachainViewModelState: SelectedValidatorListV
 
 extension SelectedValidatorListParachainViewModelState: SelectedValidatorListUserInputHandler {
     func removeItem(at index: Int) {
+        guard selectedValidatorList.indices.contains(index) else { return }
         let validator = selectedValidatorList[index]
 
         selectedValidatorList.remove(at: index)
 
-        stateListener?.modelStateDidChanged(viewModelState: self)
+        stateListener?.validatorRemovedAtIndex(index, viewModelState: self)
 
         delegate?.didRemove(validatorAddress: validator.address)
     }

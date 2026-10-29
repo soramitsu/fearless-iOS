@@ -14,6 +14,12 @@ final class EraPagingEngine: JSONRPCEngine {
     private var requestedKeys: [String] = []
     private var values: [String: Data] = [:]
     var failedPrefix: String?
+    typealias ValueRequestHandler = ([String], String?, @escaping (Result<Void, Error>) -> Void) -> Void
+    private var valueHandler: ValueRequestHandler?
+    var onValueRequest: ValueRequestHandler? {
+        get { lock.lock(); defer { lock.unlock() }; return valueHandler }
+        set { lock.lock(); defer { lock.unlock() }; valueHandler = newValue }
+    }
 
     func put(key: Data, value: Any) throws {
         let data = try JSONSerialization.data(withJSONObject: value)
@@ -44,9 +50,18 @@ final class EraPagingEngine: JSONRPCEngine {
                 }
                 response = [["block": "0x00", "changes": changes]]
             } else { throw CommonError.internal }
-            completion?(.success(try JSONDecoder().decode(
-                T.self, from: JSONSerialization.data(withJSONObject: response)
-            )))
+            let responseData = try JSONSerialization.data(withJSONObject: response)
+            if method == "state_queryStorageAt", let keys = parameters?.first as? [String],
+               let handler = onValueRequest {
+                let block = parameters.flatMap { $0.count > 1 ? $0[1] as? String : nil }
+                handler(keys, block) { result in
+                    completion?(result.flatMap { _ in
+                        Result { try JSONDecoder().decode(T.self, from: responseData) }
+                    })
+                }
+            } else {
+                completion?(.success(try JSONDecoder().decode(T.self, from: responseData)))
+            }
         } catch { completion?(.failure(error)) }
         return id
     }

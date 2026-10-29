@@ -1,7 +1,7 @@
 import Foundation
 
 final class ValidatorSearchRelaychainViewModelState: ValidatorSearchViewModelState {
-    var stateListener: ValidatorSearchModelStateListener?
+    weak var stateListener: ValidatorSearchModelStateListener?
     private(set) var fullValidatorList: [SelectedValidatorInfo]
     private(set) var selectedValidatorList: [SelectedValidatorInfo]
     private(set) var filteredValidatorList: [SelectedValidatorInfo] = []

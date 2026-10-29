@@ -40,42 +40,132 @@ def git(checkout, *arguments):
     return subprocess.check_output(
         ["git", "--no-replace-objects", "-C", str(checkout), *arguments],
         stderr=subprocess.PIPE,
+        env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},
     )
 
 
-def contract(root):
-    value = load_json(root / "config/shared-features-source.json")
-    if set(value) != {"schema", "repository", "revision", "tree", "baseRevision", "reviewUrl", "carriedDeltas"}:
-        raise ValueError("Unexpected shared-features source contract fields")
-    if value["schema"] != 1 or type(value["schema"]) is not int:
-        raise ValueError("Unsupported shared-features source contract")
+def checked_artifact(root, reference):
+    if not isinstance(reference, dict) or set(reference) != {"path", "sha256"}:
+        raise ValueError("Invalid local review artifact reference")
+    name, digest = reference["path"], reference["sha256"]
+    if not isinstance(name, str) or not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise ValueError("Invalid local review artifact identity")
+    relative = Path(name)
+    if (relative.is_absolute() or relative.as_posix() != name or ".." in relative.parts
+            or "\\" in name or relative.parts[:2] != ("docs", "dependency-reviews")):
+        raise ValueError("Local review artifact is outside the review directory")
+    path = root
+    for part in relative.parts:
+        path = path / part
+        if path.is_symlink():
+            raise ValueError("Local review artifacts cannot contain symlinks")
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise ValueError("Local review artifact is not a regular file")
+    if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        raise ValueError("Local review artifact hash mismatch: " + name)
+    return path
+
+
+def review_url_pattern(repository):
+    return re.escape(repository.removesuffix(".git")) + r"/pull/[1-9][0-9]*"
+
+
+def local_review(root, identity):
+    manifest = load_json(checked_artifact(root, identity["localReview"]))
+    fields = {"schema", "kind", "publication", "repository", "revision", "tree", "baseRevision",
+              "baseTree", "baseReviewUrl", "patch", "review", "validation"}
+    if not isinstance(manifest, dict) or set(manifest) != fields:
+        raise ValueError("Unexpected local review manifest fields")
+    if type(manifest["schema"]) is not int or manifest["schema"] != 1:
+        raise ValueError("Unsupported local review manifest")
+    if manifest["kind"] != "local-source-review" or manifest["publication"] != "unpublished":
+        raise ValueError("Local dependency source must be explicitly unpublished")
+    for name in ["repository", "revision", "tree", "baseRevision"]:
+        if manifest[name] != identity[name]:
+            raise ValueError("Local review source identity mismatch: " + name)
+    if (not isinstance(manifest["baseTree"], str) or not re.fullmatch(r"[a-f0-9]{40}", manifest["baseTree"])
+            or manifest["baseRevision"] == manifest["revision"]):
+        raise ValueError("Invalid local review baseline")
+    if (not isinstance(manifest["baseReviewUrl"], str)
+            or not re.fullmatch(review_url_pattern(identity["repository"]), manifest["baseReviewUrl"])):
+        raise ValueError("Invalid baseline review URL")
+    patch = checked_artifact(root, manifest["patch"]).read_bytes()
+    if not patch:
+        raise ValueError("Local review patch is empty")
+    review = load_json(checked_artifact(root, manifest["review"]))
+    expected = {"schema": 1, "status": "reviewed-local-source", "repository": identity["repository"],
+                "revision": identity["revision"], "tree": identity["tree"],
+                "baseRevision": identity["baseRevision"], "baseTree": manifest["baseTree"],
+                "patchSha256": manifest["patch"]["sha256"]}
+    if not isinstance(review, dict) or review != expected or type(review.get("schema")) is not int:
+        raise ValueError("Independent local review does not bind the exact source and patch")
+    evidence = manifest["validation"]
+    if not isinstance(evidence, list) or not evidence:
+        raise ValueError("Local validation evidence is required")
+    references = [identity["localReview"], manifest["patch"], manifest["review"], *evidence]
+    for reference in evidence:
+        checked_artifact(root, reference)
+    if len({reference["path"] for reference in references}) != len(references):
+        raise ValueError("Duplicate local review artifact path")
+    return manifest
+
+
+def source_contract(root, path, repository, has_deltas):
+    value = load_json(root / path)
+    if not isinstance(value, dict) or type(value.get("schema")) is not int or value["schema"] not in [1, 2]:
+        raise ValueError("Unsupported dependency source contract")
+    fields = {"schema", "repository", "revision", "tree", "baseRevision"}
+    fields.add("reviewUrl" if value["schema"] == 1 else "localReview")
+    if has_deltas:
+        fields.add("carriedDeltas")
+    if set(value) != fields:
+        raise ValueError("Unexpected dependency source contract fields")
     for name in ["revision", "tree", "baseRevision"]:
         if not isinstance(value[name], str) or not re.fullmatch(r"[a-f0-9]{40}", value[name]):
-            raise ValueError(f"Invalid source identity: {name}")
-    if value["repository"] != "https://github.com/soramitsu/shared-features-spm.git":
-        raise ValueError("Unexpected shared-features source repository")
-    if not isinstance(value["reviewUrl"], str) or not re.fullmatch(r"https://github\.com/soramitsu/shared-features-spm/pull/[1-9][0-9]*", value["reviewUrl"]):
-        raise ValueError("Invalid shared-features review URL")
-    deltas = value["carriedDeltas"]
-    if not isinstance(deltas, list) or len(deltas) != 11 or set(deltas) != DELTA_IDS:
-        raise ValueError("Expected all eleven unique carried deltas")
+            raise ValueError("Invalid source identity: " + name)
+    if value["repository"] != repository:
+        raise ValueError("Unexpected dependency source repository")
+    if value["schema"] == 1:
+        if not isinstance(value["reviewUrl"], str) or not re.fullmatch(review_url_pattern(repository), value["reviewUrl"]):
+            raise ValueError("Invalid dependency review URL")
+    else:
+        local_review(root, value)
+    if has_deltas:
+        deltas = value["carriedDeltas"]
+        if not isinstance(deltas, list) or len(deltas) != 11 or set(deltas) != DELTA_IDS:
+            raise ValueError("Expected all eleven unique carried deltas")
     return value
+
+
+def contract(root):
+    return source_contract(root, "config/shared-features-source.json",
+                           "https://github.com/soramitsu/shared-features-spm.git", True)
 
 
 def transport_contract(root):
-    value = load_json(root / "config/starscream-source.json")
-    if set(value) != {"schema", "repository", "revision", "tree", "baseRevision", "reviewUrl"}:
-        raise ValueError("Unexpected Starscream source contract fields")
-    if type(value["schema"]) is not int or value["schema"] != 1:
-        raise ValueError("Unsupported Starscream source contract")
-    for name in ["revision", "tree", "baseRevision"]:
-        if not isinstance(value[name], str) or not re.fullmatch(r"[a-f0-9]{40}", value[name]):
-            raise ValueError(f"Invalid transport identity: {name}")
-    if value["repository"] != "https://github.com/soramitsu/fearless-starscream":
-        raise ValueError("Unexpected Starscream source repository")
-    if not isinstance(value["reviewUrl"], str) or not re.fullmatch(r"https://github\.com/soramitsu/fearless-starscream/pull/[1-9][0-9]*", value["reviewUrl"]):
-        raise ValueError("Invalid transport review URL")
-    return value
+    return source_contract(root, "config/starscream-source.json",
+                           "https://github.com/soramitsu/fearless-starscream", False)
+
+
+def reviewed_patch(checkout, base, revision):
+    return git(checkout, "-c", "core.quotePath=true", "diff", "--no-ext-diff", "--no-textconv",
+               "--no-renames", "--binary", "--full-index", "--no-color", "--no-relative",
+               "--diff-algorithm=myers", "--no-indent-heuristic", "--src-prefix=a/", "--dst-prefix=b/",
+               "--ignore-submodules=none", "-U3", base, revision, "--")
+
+
+def verify_local_review_checkout(root, checkout, identity):
+    if identity["schema"] == 1:
+        return
+    manifest = local_review(root, identity)
+    base = identity["baseRevision"]
+    if git(checkout, "cat-file", "-t", base).strip() != b"commit":
+        raise ValueError("Local review baseline is not a commit")
+    if git(checkout, "rev-parse", base + "^{tree}").decode().strip() != manifest["baseTree"]:
+        raise ValueError("Local review baseline tree mismatch")
+    git(checkout, "merge-base", "--is-ancestor", base, identity["revision"])
+    if reviewed_patch(checkout, base, identity["revision"]) != checked_artifact(root, manifest["patch"]).read_bytes():
+        raise ValueError("Dependency commit differs from the exact reviewed patch")
 
 
 def verify_resolved_pins(root, identity, package_identity):
@@ -160,6 +250,8 @@ def verify_dependency_graph(root, source_packages=None):
         shared_checkout = source_packages / "checkouts/shared-features-spm"
         counts["shared-features-spm"] = verify_checkout(shared_checkout, identity)
         counts["fearless-starscream"] = verify_checkout(source_packages / "checkouts/fearless-starscream", transport)
+        verify_local_review_checkout(root, shared_checkout, identity)
+        verify_local_review_checkout(root, source_packages / "checkouts/fearless-starscream", transport)
         package = (shared_checkout / "Package.swift").read_text()
         references = re.findall(r'\.package\(url:\s*"https://github.com/soramitsu/fearless-starscream",\s*\.revision\("([a-f0-9]+)"\)\)', package)
         if references != [transport["revision"]]:

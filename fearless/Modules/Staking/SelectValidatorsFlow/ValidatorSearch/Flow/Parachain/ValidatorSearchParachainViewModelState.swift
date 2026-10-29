@@ -1,7 +1,7 @@
 import Foundation
 
 final class ValidatorSearchParachainViewModelState: ValidatorSearchViewModelState {
-    var stateListener: ValidatorSearchModelStateListener?
+    weak var stateListener: ValidatorSearchModelStateListener?
     var searchString: String = ""
     weak var delegate: ValidatorSearchParachainDelegate?
     private(set) var fullValidatorList: [ParachainStakingCandidateInfo]

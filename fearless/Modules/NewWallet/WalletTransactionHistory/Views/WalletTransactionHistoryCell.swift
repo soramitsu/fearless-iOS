@@ -66,6 +66,9 @@ class WalletTransactionHistoryCell: UITableViewCell {
 
     override func prepareForReuse() {
         super.prepareForReuse()
+        accountIconImageView.kf.cancelDownloadTask()
+        accountIconImageView.kf.setImage(with: nil as Kingfisher.Source?)
+        accountIconImageView.image = nil
     }
 
     @available(*, unavailable)
@@ -128,6 +131,9 @@ class WalletTransactionHistoryCell: UITableViewCell {
         transactionStatusIconImageView.image = viewModel.statusIcon
         transactionStatusIconImageView.isHidden = viewModel.statusIcon == nil
 
+        accountIconImageView.kf.cancelDownloadTask()
+        accountIconImageView.kf.setImage(with: nil as Kingfisher.Source?)
+        accountIconImageView.image = nil
         if let icon = viewModel.icon {
             accountIconImageView.image = icon
         } else if let imageViewModel = viewModel.imageViewModel {

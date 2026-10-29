@@ -44,14 +44,14 @@ final class SelectedValidatorListParachainViewModelFactory {
         from validatorList: [ParachainStakingCandidateInfo],
         locale: Locale
     ) -> [SelectedValidatorCellViewModel] {
-        let apyFormatter = NumberFormatter.percent.localizableResource().value(for: locale)
+        let apyFormatter = NumberFormatter.percentPlain.localizableResource().value(for: locale)
 
         return validatorList.map { validator in
             let icon = try? self.iconGenerator.generateFromAddress(validator.address)
 
             let apy: NSAttributedString? = validator.subqueryData.map { info in
                 let stakeReturnString = apyFormatter.stringFromDecimal(Decimal(info.apr)) ?? ""
-                let apyString = "APY \(stakeReturnString)"
+                let apyString = "APR \(stakeReturnString)"
 
                 let apyStringAttributed = NSMutableAttributedString(string: apyString)
                 apyStringAttributed.addAttribute(

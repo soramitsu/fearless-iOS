@@ -161,11 +161,22 @@ final class CrowdloanListInteractor: RuntimeConstantFetching {
             return
         }
 
-        displayInfoProvider = try? jsonDataProviderFactory.getJson(for: crowdloanUrl)
+        do {
+            displayInfoProvider = try jsonDataProviderFactory.getJson(for: crowdloanUrl)
+        } catch {
+            presenter.didReceiveDisplayInfo(result: .failure(error))
+            return
+        }
 
         let updateClosure: ([DataProviderChange<CrowdloanDisplayInfoList>]) -> Void = { [weak self] changes in
-            if let result = changes.reduceToLastChange() {
+            guard let change = changes.last else {
+                return
+            }
+            switch change {
+            case let .insert(result), let .update(result):
                 self?.presenter.didReceiveDisplayInfo(result: .success(result.toMap()))
+            case .delete:
+                self?.presenter.didReceiveDisplayInfo(result: .success([:]))
             }
         }
 
@@ -193,6 +204,7 @@ final class CrowdloanListInteractor: RuntimeConstantFetching {
             let error = ChainRegistryError.runtimeMetadaUnavailable
             presenter.didReceiveBlockDuration(result: .failure(error))
             presenter.didReceiveLeasingPeriod(result: .failure(error))
+            presenter.didReceiveLeasingOffset(result: .failure(error))
             return
         }
 
@@ -261,8 +273,9 @@ extension CrowdloanListInteractor {
 
         clear(singleValueProvider: &displayInfoProvider)
 
-        crowdloansRequest?.cancel()
+        let previousRequest = crowdloansRequest
         crowdloansRequest = nil
+        previousRequest?.cancel()
     }
 
     func handleSelectionChange(to chain: ChainModel) {
@@ -320,31 +333,33 @@ extension CrowdloanListInteractor {
 
         crowdloanWrapper.targetOperation.completionBlock = { [weak self] in
             DispatchQueue.main.async {
-                self?.crowdloansRequest = nil
+                guard let strongSelf = self else { return }
+                guard strongSelf.crowdloansRequest?.targetOperation === crowdloanWrapper.targetOperation else { return }
+                strongSelf.crowdloansRequest = nil
 
                 do {
                     let crowdloans = try crowdloanWrapper.targetOperation.extractNoCancellableResultData()
-                    self?.provideContributions(
+                    strongSelf.provideContributions(
                         for: crowdloans,
                         chain: chain,
                         connection: connection,
                         runtimeService: runtimeService
                     )
-                    self?.provideLeaseInfo(
+                    strongSelf.provideLeaseInfo(
                         for: crowdloans,
                         connection: connection,
                         runtimeService: runtimeService
                     )
-                    self?.presenter.didReceiveCrowdloans(result: .success(crowdloans))
+                    strongSelf.presenter.didReceiveCrowdloans(result: .success(crowdloans))
                 } catch {
                     if
                         let encodingError = error as? StorageKeyEncodingOperationError,
                         encodingError == .invalidStoragePath {
-                        self?.presenter.didReceiveCrowdloans(result: .success([]))
-                        self?.presenter.didReceiveContributions(result: .success([:]))
-                        self?.presenter.didReceiveLeaseInfo(result: .success([:]))
+                        strongSelf.presenter.didReceiveCrowdloans(result: .success([]))
+                        strongSelf.presenter.didReceiveContributions(result: .success([:]))
+                        strongSelf.presenter.didReceiveLeaseInfo(result: .success([:]))
                     } else {
-                        self?.notifyCrowdolansFetchWithError(error: error)
+                        strongSelf.notifyCrowdolansFetchWithError(error: error)
                     }
                 }
             }

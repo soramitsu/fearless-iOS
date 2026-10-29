@@ -55,7 +55,9 @@ final class AssetHubStakingTests: XCTestCase {
         let catalog = AssetHubStakingRoute.applying(to: [try chain(route: route, hub: false)])
         let hub = try XCTUnwrap(catalog.first(where: { $0.chainId == route.stakingChainId }))
         XCTAssertEqual(hub.parentId, route.relayChainId)
-        XCTAssertEqual(hub.nodes.first?.url.absoluteString, "wss://westend-asset-hub-rpc.polkadot.io")
+        XCTAssertEqual(hub.nodes.map { $0.url.absoluteString }.sorted(), [
+            "wss://asset-hub-westend-rpc.n.dwellir.com", "wss://westend-asset-hub-rpc.polkadot.io"
+        ])
         XCTAssertEqual(hub.assets.first?.id, route.nativeAssetId)
         XCTAssertEqual(hub.assets.first?.staking, .relayChain)
         XCTAssertTrue(hub.isTestnet)
@@ -151,6 +153,62 @@ final class AssetHubStakingTests: XCTestCase {
         XCTAssertThrowsError(try rewardEngine(totalPoints: 4))
     }
 
+    func testWestendFallbackConnectsToDwellirBeforeParityWithoutSavedSelection() throws {
+        let route = AssetHubStakingRoute.routes[2]
+        let relay = try chain(route: route, hub: false)
+        let nativeAsset = try XCTUnwrap(relay.assets.first)
+        let hub = try XCTUnwrap(AssetHubStakingRoute.applying(to: [relay]).first {
+            $0.chainId == route.stakingChainId
+        })
+        let asset = try XCTUnwrap(hub.assets.first)
+        XCTAssertEqual(hub.chainId, "67f9723393ef76214df0118c34bbbd3dbebc8ed46a10973a8c969d48fe7598c9")
+        XCTAssertEqual(hub.parentId, "e143f23803ac50e8f6f8e62695d1ce9e4e1d68aa36c1cd2cfd15340213f3423e")
+        XCTAssertEqual(hub.paraId, "1000")
+        XCTAssertEqual(hub.addressPrefix, 42)
+        XCTAssertEqual(hub.identityChain, route.relayChainId)
+        XCTAssertTrue(hub.isTestnet)
+        XCTAssertEqual(asset.id, "a3868e1b-922e-42d4-b73e-b41712f0843c")
+        XCTAssertEqual(asset.name, nativeAsset.name)
+        XCTAssertEqual(asset.symbol, nativeAsset.symbol)
+        XCTAssertEqual(asset.precision, nativeAsset.precision)
+        XCTAssertTrue(asset.isUtility)
+        XCTAssertEqual(asset.type, .normal)
+        XCTAssertEqual(asset.staking, .relayChain)
+        XCTAssertNil(hub.selectedNode)
+        XCTAssertNil(hub.customNodes)
+        XCTAssertEqual(Set(hub.nodes.map(\.name)), ["Dwellir", "Parity"])
+        let factory = AssetHubRouteConnectionFactory()
+        let pool = ConnectionPool(connectionFactory: factory)
+        _ = try pool.setupConnection(for: hub)
+        XCTAssertEqual(factory.urls.map(\.absoluteString), [
+            "wss://asset-hub-westend-rpc.n.dwellir.com", "wss://westend-asset-hub-rpc.polkadot.io"
+        ])
+    }
+
+    func testExistingWestendCatalogueAndCustomSelectionRemainUnchanged() throws {
+        let route = AssetHubStakingRoute.routes[2]
+        let custom = ChainNodeModel(
+            url: try XCTUnwrap(URL(string: "wss://user-westend.example")), name: "Saved custom", apikey: nil
+        )
+        let selections: [ChainNodeModel?] = [nil, custom]
+        for selected in selections {
+            let original = try chain(route: route, hub: true)
+                .replacingCustomNodes([custom]).replacingSelectedNode(selected)
+            let catalog = AssetHubStakingRoute.applying(to: [try chain(route: route, hub: false), original])
+            let hub = try XCTUnwrap(catalog.first { $0.chainId == route.stakingChainId })
+            XCTAssertEqual(catalog.filter { $0.chainId == route.stakingChainId }.count, 1)
+            XCTAssertEqual(hub.nodes, original.nodes)
+            XCTAssertEqual(hub.customNodes, Set([custom]))
+            XCTAssertEqual(hub.selectedNode, selected)
+            XCTAssertEqual(original.selectedNode, selected)
+            XCTAssertNil(original.assets.first?.staking)
+            let factory = AssetHubRouteConnectionFactory()
+            let pool = ConnectionPool(connectionFactory: factory)
+            _ = try pool.setupConnection(for: hub)
+            XCTAssertEqual(factory.urls, (selected.map { [$0.url] } ?? []) + [try XCTUnwrap(original.nodes.first).url])
+        }
+    }
+
     private func chain(route: AssetHubStakingRoute, hub: Bool, parent: String? = nil) throws -> ChainModel {
         let asset: [String: Any] = ["id": route.nativeAssetId, "name": "native", "symbol": "N", "precision": 12,
                                     "isUtility": true, "type": "normal"]
@@ -187,4 +245,13 @@ final class AssetHubIdentifiedRuntime: RuntimeCodingServiceProtocol, StakingRunt
 
     func fetchCoderFactoryOperation() -> BaseOperation<RuntimeCoderFactoryProtocol> { base.fetchCoderFactoryOperation() }
     func fetchCoderFactory() async throws -> RuntimeCoderFactoryProtocol { try await base.fetchCoderFactory() }
+}
+
+private final class AssetHubRouteConnectionFactory: ConnectionFactoryProtocol {
+    var urls: [URL] = []
+
+    func createConnection(connectionName _: String?, for urls: [URL], delegate _: WebSocketEngineDelegate) throws -> ChainConnection {
+        self.urls = urls
+        return MockConnection()
+    }
 }

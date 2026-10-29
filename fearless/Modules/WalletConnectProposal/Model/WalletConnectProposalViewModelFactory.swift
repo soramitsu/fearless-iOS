@@ -26,6 +26,7 @@ protocol WalletConnectProposalViewModelFactory {
 final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalViewModelFactory {
     private let walletConnectModelFactory: WalletConnectModelFactory
     private let status: WalletConnectProposalPresenter.SessionStatus
+    private var activeExpiryDate: String?
 
     init(
         status: WalletConnectProposalPresenter.SessionStatus,
@@ -125,6 +126,7 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
         let cells = [infoCells, walletCellViewModels].reduce([], +)
 
         let dateString = DateFormatter.connectionExpiry.value(for: locale).string(from: session.expiryDate)
+        activeExpiryDate = dateString
 
         return WalletConnectProposalViewModel(
             indexPath: nil,
@@ -162,7 +164,7 @@ final class WalletConnectProposalViewModelFactoryImpl: WalletConnectProposalView
         return WalletConnectProposalViewModel(
             indexPath: indexPath,
             cells: updatedCells,
-            expiryDate: nil
+            expiryDate: activeExpiryDate
         )
     }
 

@@ -230,24 +230,19 @@ extension BalanceLocksFetchingDefault: BalanceLocksFetching {
 
     func fetchVestingLocks(for accountId: AccountId, currencyId: CurrencyId?) async throws -> Decimal {
         let accountIdVariant = try AccountIdVariant.build(raw: accountId, chain: chainAsset.chain)
-        let balancesLocksRequest = BalancesLocksRequest(accountId: accountIdVariant)
-        let balanceLocks: BalanceLocks? = try? await storageRequestPerformer.performSingle(balancesLocksRequest)
-
-        let balanceLockedRewardsValue = balanceLocks?.first { $0.lockType?.lowercased().contains("vest") == true }.map { lock in
-            Decimal.fromSubstrateAmount(lock.amount, precision: Int16(chainAsset.asset.precision)) ?? .zero
-        } ?? .zero
-
-        guard let currencyId else {
-            return balanceLockedRewardsValue
+        if let currencyId = currencyId {
+            let tokensLocksRequest = TokensLocksRequest(accountId: accountIdVariant, currencyId: currencyId)
+            let tokenLocks: TokenLocks? = try? await storageRequestPerformer.performSingle(tokensLocksRequest)
+            return tokenLocks?.first { $0.lockType?.lowercased().contains("vest") == true }.map { lock in
+                Decimal.fromSubstrateAmount(lock.amount, precision: Int16(chainAsset.asset.precision)) ?? .zero
+            } ?? .zero
         }
 
-        let tokensLocksRequest = TokensLocksRequest(accountId: accountIdVariant, currencyId: currencyId)
-        let tokenLocks: TokenLocks? = try? await storageRequestPerformer.performSingle(tokensLocksRequest)
-        let tokenLockedRewardsValue = tokenLocks?.first { $0.lockType?.lowercased().contains("vest") == true }.map { lock in
+        let balancesLocksRequest = BalancesLocksRequest(accountId: accountIdVariant)
+        let balanceLocks: BalanceLocks? = try? await storageRequestPerformer.performSingle(balancesLocksRequest)
+        return balanceLocks?.first { $0.lockType?.lowercased().contains("vest") == true }.map { lock in
             Decimal.fromSubstrateAmount(lock.amount, precision: Int16(chainAsset.asset.precision)) ?? .zero
         } ?? .zero
-
-        return [balanceLockedRewardsValue, tokenLockedRewardsValue].reduce(0, +)
     }
 
     func fetchAssetLocks(for accountId: AccountId, currencyId: CurrencyId?) async throws -> Decimal {

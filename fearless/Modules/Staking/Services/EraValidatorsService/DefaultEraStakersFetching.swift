@@ -129,7 +129,11 @@ extension EraValidatorService {
             return BaseOperation.createWithError(ChainRegistryError.connectionUnavailable)
         }
 
-        let requestFactory = AsyncStorageRequestDefault()
+        // Nominator pages can contain large values; bound each response and the number of parallel reads.
+        let requestFactory = AsyncStorageRequestDefault(
+            valueQueryPageSize: 64,
+            maximumConcurrentValueRequests: 2
+        )
 
         return AwaitOperation<[Data: ValidatorExposurePage]> {
             guard let runtimeService = self.chainRegistry.getRuntimeProvider(for: self.chainId) else {
@@ -310,6 +314,7 @@ extension EraValidatorService {
                     )
                 } catch {
                     self?.logger?.error("Did receive error: \(error)")
+                    self?.didFailRemoteFetch(error, activeEra: activeEra)
                 }
             }
         }
