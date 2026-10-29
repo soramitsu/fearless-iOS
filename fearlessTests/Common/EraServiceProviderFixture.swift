@@ -42,5 +42,7 @@ final class EraServiceFixture {
         )
     }
 
-    func drain() { service.syncQueue.sync {} }
+    func drain() {
+        service.syncQueue.sync {}
+    }
 }

@@ -275,7 +275,9 @@ extension ParachainRewardCalculatorService: RewardCalculatorServiceProtocol {
             }
 
             self.isActive = true
-            if case .failure? = self.snapshot { self.snapshot = nil }
+            if case .failure? = self.snapshot {
+                self.snapshot = nil
+            }
 
             let subscriptionId = UUID()
             self.subscriptionId = subscriptionId

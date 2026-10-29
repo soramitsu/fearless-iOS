@@ -72,7 +72,9 @@ final class CoreDataChainStorageProvider: ChainStorageProviderProtocol {
                 self.lock.lock()
                 let current = self.isCurrent(existing)
                 self.lock.unlock()
-                if current { failureBlock(DataProviderError.observerAlreadyAdded) }
+                if current {
+                    failureBlock(DataProviderError.observerAlreadyAdded)
+                }
             }
             lock.unlock()
             abandonedTokens.forEach { NotificationCenter.default.removeObserver($0) }
@@ -94,12 +96,14 @@ final class CoreDataChainStorageProvider: ChainStorageProviderProtocol {
         let token = observations.removeValue(forKey: ObjectIdentifier(observer))?.token
         let abandonedTokens = discardDeadObservers()
         lock.unlock()
-        if let token { NotificationCenter.default.removeObserver(token) }
+        if let token {
+            NotificationCenter.default.removeObserver(token)
+        }
         abandonedTokens.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
-    // Record identity, rather than owner identity alone, rejects old queued work after remove/readd.
-    // These state helpers are called only with the lock held.
+    /// Record identity, rather than owner identity alone, rejects old queued work after remove/readd.
+    /// These state helpers are called only with the lock held.
     private func isCurrent(_ observation: Observation) -> Bool {
         observations[observation.identity] === observation && observation.owner != nil && !observation.failed
     }
@@ -126,7 +130,9 @@ final class CoreDataChainStorageProvider: ChainStorageProviderProtocol {
             return
         }
         do {
-            if let error { throw error }
+            if let error {
+                throw error
+            }
             guard let context else {
                 throw ChainStorageObservationError.missingContext
             }
@@ -188,18 +194,20 @@ final class CoreDataChainStorageProvider: ChainStorageProviderProtocol {
         abandonedTokens.forEach { NotificationCenter.default.removeObserver($0) }
     }
 
-    // The serial delivery lane preserves order even when the caller's target queue is concurrent.
+    /// The serial delivery lane preserves order even when the caller's target queue is concurrent.
     private func deliver(_ changes: [DataProviderChange<ChainStorageItem>], to observation: Observation) {
         observation.deliveryQueue.async { [weak self, weak observation] in
             guard let self, let observation else { return }
             self.lock.lock()
             let current = self.isCurrent(observation)
             self.lock.unlock()
-            if current { observation.update(changes) }
+            if current {
+                observation.update(changes)
+            }
         }
     }
 
-    // A terminal error is delivered once. Removal cancels a pending error; retry is a fresh registration.
+    /// A terminal error is delivered once. Removal cancels a pending error; retry is a fresh registration.
     private func fail(_ error: Error, observation: Observation) {
         guard isCurrent(observation) else { return }
         observation.failed = true
@@ -213,8 +221,12 @@ final class CoreDataChainStorageProvider: ChainStorageProviderProtocol {
             let token = observation.token
             observation.token = nil
             self.lock.unlock()
-            if let token { NotificationCenter.default.removeObserver(token) }
-            if current { observation.failure(error) }
+            if let token {
+                NotificationCenter.default.removeObserver(token)
+            }
+            if current {
+                observation.failure(error)
+            }
         }
     }
 }

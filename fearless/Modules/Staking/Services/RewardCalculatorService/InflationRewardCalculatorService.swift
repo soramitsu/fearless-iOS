@@ -271,7 +271,9 @@ extension InflationRewardCalculatorService: RewardCalculatorServiceProtocol {
             }
 
             self.isActive = true
-            if case .failure? = self.snapshot { self.snapshot = nil }
+            if case .failure? = self.snapshot {
+                self.snapshot = nil
+            }
             self.eraValidatorsService.setup()
             let subscriptionId = UUID()
             self.subscriptionId = subscriptionId

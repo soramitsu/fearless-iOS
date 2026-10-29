@@ -16,7 +16,11 @@ final class AtomicStorageObservationOrderingTests: XCTestCase {
         var events: [String] = []
         target.suspend()
         var targetSuspended = true
-        defer { if targetSuspended { target.resume() } }
+        defer {
+            if targetSuspended {
+                target.resume()
+            }
+        }
         fixture.provider.addObserver(owner, deliverOn: target, executing: { changes in
             let event = changes.map { change -> String in
                 switch change {

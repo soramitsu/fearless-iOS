@@ -13,15 +13,15 @@ private final class StorageObservationFacade: StorageFacadeProtocol {
         self.databaseService = databaseService
     }
 
-    func createRepository<T, U>(
+    func createRepository<T: Identifiable, U: NSManagedObject>(
         filter: NSPredicate?, sortDescriptors: [NSSortDescriptor], mapper: AnyCoreDataMapper<T, U>
-    ) -> CoreDataRepository<T, U> where T: Identifiable, U: NSManagedObject {
+    ) -> CoreDataRepository<T, U> {
         underlying.createRepository(filter: filter, sortDescriptors: sortDescriptors, mapper: mapper)
     }
 
-    func createAsyncRepository<T, U>(
+    func createAsyncRepository<T: Identifiable, U: NSManagedObject>(
         filter: NSPredicate?, sortDescriptors: [NSSortDescriptor], mapper: AnyCoreDataMapper<T, U>
-    ) -> AsyncCoreDataRepositoryDefault<T, U> where T: Identifiable, U: NSManagedObject {
+    ) -> AsyncCoreDataRepositoryDefault<T, U> {
         underlying.createAsyncRepository(filter: filter, sortDescriptors: sortDescriptors, mapper: mapper)
     }
 }
@@ -82,7 +82,9 @@ final class StorageObservationStartupFixture {
         var result: Result<Void, Error>?
         facade.databaseService.performAsync { context, error in
             result = Result {
-                if let error { throw error }
+                if let error {
+                    throw error
+                }
                 let context = try XCTUnwrap(context)
                 try mutation(context)
                 try context.save()
@@ -95,8 +97,8 @@ final class StorageObservationStartupFixture {
         try XCTUnwrap(result).get()
     }
 
-    // This is a scheduling barrier, not an assertion that an asynchronous delivery has completed.
-    // Behavior tests await their observable value/callback count separately with the same 2s bound.
+    /// This is a scheduling barrier, not an assertion that an asynchronous delivery has completed.
+    /// Behavior tests await their observable value/callback count separately with the same 2s bound.
     func drain() {
         providerQueue.sync {}
         let scheduled = XCTestExpectation(description: "main queue scheduling barrier")

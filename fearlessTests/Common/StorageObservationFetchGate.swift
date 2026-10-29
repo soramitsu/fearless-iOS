@@ -4,8 +4,8 @@ import RobinHood
 import XCTest
 @testable import fearless
 
-// Hold publication, not the Core Data context. The forwarded production block installs
-// its token, fetches, and enqueues the initial value before this explicit context barrier.
+/// Hold publication, not the Core Data context. The forwarded production block installs
+/// its token, fetches, and enqueues the initial value before this explicit context barrier.
 final class StorageObservationFetchGate: CoreDataServiceProtocol {
     private enum InvocationFailure {
         case error(Error)
@@ -23,7 +23,9 @@ final class StorageObservationFetchGate: CoreDataServiceProtocol {
     private var injectedFailure: InvocationFailure?
     private(set) var fetched = XCTestExpectation(description: "atomic provider registration and read completed")
 
-    var configuration: CoreDataServiceConfigurationProtocol { service.configuration }
+    var configuration: CoreDataServiceConfigurationProtocol {
+        service.configuration
+    }
 
     init(
         service: CoreDataServiceProtocol,
@@ -65,7 +67,9 @@ final class StorageObservationFetchGate: CoreDataServiceProtocol {
             block(deliveredContext, deliveredError)
             guard capture else { return }
             let snapshot = Result<[ChainStorageItem], Error> {
-                if let deliveredError { throw deliveredError }
+                if let deliveredError {
+                    throw deliveredError
+                }
                 guard let deliveredContext else { throw ChainStorageObservationError.missingContext }
                 let request = NSFetchRequest<fearless.CDChainStorageItem>(entityName: "CDChainStorageItem")
                 request.predicate = NSPredicate.filterStorageItemsBy(identifier: self.key)
@@ -87,7 +91,9 @@ final class StorageObservationFetchGate: CoreDataServiceProtocol {
 
     func holdNextRead() {
         lock.lock()
-        if released { publicationQueue.suspend() }
+        if released {
+            publicationQueue.suspend()
+        }
         released = false
         claimed = false
         result = nil
@@ -95,7 +101,7 @@ final class StorageObservationFetchGate: CoreDataServiceProtocol {
         lock.unlock()
     }
 
-    // A nil error deliberately exercises the malformed nil-context/no-error service contract.
+    /// A nil error deliberately exercises the malformed nil-context/no-error service contract.
     func failNextInvocation(with error: Error?) {
         lock.lock()
         injectedFailure = error.map(InvocationFailure.error) ?? .missingContext
@@ -107,9 +113,16 @@ final class StorageObservationFetchGate: CoreDataServiceProtocol {
         let resume = !released
         released = true
         lock.unlock()
-        if resume { publicationQueue.resume() }
+        if resume {
+            publicationQueue.resume()
+        }
     }
 
-    func close() throws { release(); try service.close() }
-    func drop() throws { try service.drop() }
+    func close() throws {
+        release(); try service.close()
+    }
+
+    func drop() throws {
+        try service.drop()
+    }
 }

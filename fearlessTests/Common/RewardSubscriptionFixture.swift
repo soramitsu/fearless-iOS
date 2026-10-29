@@ -21,10 +21,14 @@ final class RewardStorageProviderSpy: SubstrateDataProviderFactoryProtocol {
         }
     }
 
-    var storageKeys: [String] { lock.lock(); defer { lock.unlock() }; return keys }
+    var storageKeys: [String] {
+        lock.lock(); defer { lock.unlock() }; return keys
+    }
+
     var storageProviders: [ChainStorageProviderProtocol] {
         lock.lock(); defer { lock.unlock() }; return providers
     }
+
     init(facade: StorageFacadeProtocol, manager: OperationManagerProtocol) {
         underlying = SubstrateDataProviderFactory(facade: facade, operationManager: manager)
     }

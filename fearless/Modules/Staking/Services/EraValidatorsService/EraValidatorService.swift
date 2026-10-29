@@ -88,7 +88,9 @@ final class EraValidatorService {
     }
 
     func didReceiveActiveEra(_ era: UInt32) {
-        if activeEra != era { snapshot = nil }
+        if activeEra != era {
+            snapshot = nil
+        }
         failure = nil
         activeEra = era
     }

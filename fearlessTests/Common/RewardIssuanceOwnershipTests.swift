@@ -17,9 +17,13 @@ final class RewardIssuanceOwnershipTests: XCTestCase {
         try fixture.storeIssuance("1000"); fixture.service.setup()
         XCTAssertEqual(XCTWaiter.wait(for: [old.started], timeout: 2), .completed)
         try waitForActiveStorageSubscription(fixture)
-        if restart { fixture.service.throttle() }
+        if restart {
+            fixture.service.throttle()
+        }
         try fixture.storeIssuance("2000")
-        if restart { fixture.service.setup() }
+        if restart {
+            fixture.service.setup()
+        }
         XCTAssertEqual(XCTWaiter.wait(for: [current.started], timeout: 2), .completed)
 
         let operation = fixture.service.fetchCalculatorOperation()
@@ -32,7 +36,7 @@ final class RewardIssuanceOwnershipTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [unchanged], timeout: 0.1), .completed)
         current.release()
         XCTAssertEqual(XCTWaiter.wait(for: [completed], timeout: 2), .completed)
-        RewardEngineFixture.assertRate(fixture.earnings(try XCTUnwrap(operation.result).get()), 18)
+        try RewardEngineFixture.assertRate(fixture.earnings(XCTUnwrap(operation.result).get()), 18)
     }
 
     private func waitForActiveStorageSubscription(_ fixture: InflationStorageFixture) throws {
@@ -45,7 +49,9 @@ final class RewardIssuanceOwnershipTests: XCTestCase {
         provider.addObserver(
             observer, deliverOn: .main,
             executing: { _ in
-                if !receivedInitial { receivedInitial = true; ready.fulfill() }
+                if !receivedInitial {
+                    receivedInitial = true; ready.fulfill()
+                }
             },
             failing: { XCTFail("Storage readiness observation failed: \($0)") }
         )
@@ -79,7 +85,7 @@ final class RewardIssuanceOwnershipTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [pending], timeout: 0.1), .completed)
         try fixture.storeIssuance("2000")
         XCTAssertEqual(XCTWaiter.wait(for: [completed], timeout: 2), .completed)
-        RewardEngineFixture.assertRate(fixture.earnings(try XCTUnwrap(operation.result).get()), 18)
+        try RewardEngineFixture.assertRate(fixture.earnings(XCTUnwrap(operation.result).get()), 18)
     }
 
     func testInitialMissingIssuanceWaitsAndRecoversWhenStorageArrives() throws {
@@ -104,11 +110,19 @@ final class RewardIssuanceOwnershipTests: XCTestCase {
             deliverOn: .main,
             executing: { changes in
                 if !receivedInitial,
-                   changes.contains(where: { if case .insert = $0 { return true }; return false }) {
+                   changes.contains(where: {
+                       if case .insert = $0 {
+                           return true
+                       }; return false
+                   }) {
                     receivedInitial = true
                     ready.fulfill()
                 }
-                if changes.contains(where: { if case .delete = $0 { return true }; return false }) {
+                if changes.contains(where: {
+                    if case .delete = $0 {
+                        return true
+                    }; return false
+                }) {
                     deleted.fulfill()
                 }
             },

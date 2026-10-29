@@ -15,15 +15,22 @@ final class EraStorageObservationRegistry: ChainRegistryProtocolStub, @unchecked
         super.init()
     }
 
-    override func getRuntimeProvider(for _: ChainModel.Id) -> RuntimeProviderProtocol? { runtime }
-    override func getConnection(for _: ChainModel.Id) -> JSONRPCEngine? { engine }
+    override func getRuntimeProvider(for _: ChainModel.Id) -> RuntimeProviderProtocol? {
+        runtime
+    }
+
+    override func getConnection(for _: ChainModel.Id) -> JSONRPCEngine? {
+        engine
+    }
 }
 
 final class EraStorageObservationFactory: SubstrateDataProviderFactoryProtocol {
     let fixture: StorageObservationStartupFixture
     private(set) var requestedKeys: [String] = []
 
-    init(fixture: StorageObservationStartupFixture) { self.fixture = fixture }
+    init(fixture: StorageObservationStartupFixture) {
+        self.fixture = fixture
+    }
 
     func createStorageProvider(for key: String) -> ChainStorageProviderProtocol {
         requestedKeys.append(key)

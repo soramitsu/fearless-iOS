@@ -56,10 +56,18 @@ final class AtomicStorageObservationLifecycleTests: XCTestCase {
         unexpected.isInverted = true
         target.suspend()
         var targetSuspended = true
-        defer { if targetSuspended { target.resume() } }
+        defer {
+            if targetSuspended {
+                target.resume()
+            }
+        }
         defer { fixture.close(observer: owner) }
-        fixture.provider.addObserver(owner, deliverOn: target, executing: { _ in unexpected.fulfill() },
-                                     failing: { _ in unexpected.fulfill() })
+        fixture.provider.addObserver(
+            owner,
+            deliverOn: target,
+            executing: { _ in unexpected.fulfill() },
+            failing: { _ in unexpected.fulfill() }
+        )
         XCTAssertEqual(XCTWaiter.wait(for: [fixture.gate.fetched], timeout: 2), .completed)
         fixture.gate.release()
         fixture.providerQueue.sync {}
@@ -101,8 +109,12 @@ final class AtomicStorageObservationLifecycleTests: XCTestCase {
         weak var weakOwner = owner
         let unexpected = expectation(description: "deallocated observer callback")
         unexpected.isInverted = true
-        fixture.provider.addObserver(try XCTUnwrap(owner), deliverOn: .main,
-                                     executing: { _ in unexpected.fulfill() }, failing: { _ in unexpected.fulfill() })
+        try fixture.provider.addObserver(
+            XCTUnwrap(owner),
+            deliverOn: .main,
+            executing: { _ in unexpected.fulfill() },
+            failing: { _ in unexpected.fulfill() }
+        )
         XCTAssertEqual(XCTWaiter.wait(for: [fixture.gate.fetched], timeout: 2), .completed)
         owner = nil
         XCTAssertNil(weakOwner)
@@ -120,10 +132,18 @@ final class AtomicStorageObservationLifecycleTests: XCTestCase {
         unexpected.isInverted = true
         target.suspend()
         var targetSuspended = true
-        defer { if targetSuspended { target.resume() } }
-        fixture?.provider.addObserver(owner, deliverOn: target, executing: { _ in unexpected.fulfill() },
-                                      failing: { _ in unexpected.fulfill() })
-        XCTAssertEqual(XCTWaiter.wait(for: [try XCTUnwrap(fixture).gate.fetched], timeout: 2), .completed)
+        defer {
+            if targetSuspended {
+                target.resume()
+            }
+        }
+        fixture?.provider.addObserver(
+            owner,
+            deliverOn: target,
+            executing: { _ in unexpected.fulfill() },
+            failing: { _ in unexpected.fulfill() }
+        )
+        XCTAssertEqual(try XCTWaiter.wait(for: [XCTUnwrap(fixture).gate.fetched], timeout: 2), .completed)
         fixture?.gate.release()
         fixture?.providerQueue.sync {}
         fixture = nil
