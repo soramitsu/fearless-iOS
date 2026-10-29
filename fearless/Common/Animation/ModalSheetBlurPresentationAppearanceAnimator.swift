@@ -30,8 +30,8 @@ extension ModalSheetBlurPresentationAppearanceAnimator: UIViewControllerAnimated
             return
         }
 
-        let screenBounds = UIScreen.main.bounds
         let containerView = transitionContext.containerView
+        let screenBounds = containerView.window?.bounds ?? UIScreen.main.bounds
 
         var beginFrame = screenBounds
         beginFrame.origin.y = screenBounds.size.height
@@ -39,15 +39,28 @@ extension ModalSheetBlurPresentationAppearanceAnimator: UIViewControllerAnimated
         containerView.frame = screenBounds
 
         containerView.insertSubview(toViewController.view, aboveSubview: fromViewController.view)
-        toViewController.view.snp.makeConstraints { make in
-            make.top.greaterThanOrEqualTo(containerView.safeAreaLayoutGuide.snp.top)
-            make.bottom.equalTo(containerView.snp.bottom)
-            make.width.equalTo(containerView.snp.width)
+        let showsCard = AdaptiveLayout.isRegularWidth(containerView.traitCollection)
+        if showsCard {
+            layoutAsCard(toViewController.view, in: containerView)
+        } else {
+            toViewController.view.snp.makeConstraints { make in
+                make.top.greaterThanOrEqualTo(containerView.safeAreaLayoutGuide.snp.top)
+                make.bottom.equalTo(containerView.snp.bottom)
+                make.width.equalTo(containerView.snp.width)
+            }
         }
         toViewController.view.layoutIfNeeded()
 
+        if showsCard {
+            toViewController.view.transform = CGAffineTransform(translationX: 0, y: containerView.bounds.height)
+        }
+
         let animationBlock: () -> Void = {
-            toViewController.view.frame = screenBounds
+            if showsCard {
+                toViewController.view.transform = .identity
+            } else {
+                toViewController.view.frame = screenBounds
+            }
         }
 
         let completionBlock: (Bool) -> Void = { finished in
@@ -63,6 +76,25 @@ extension ModalSheetBlurPresentationAppearanceAnimator: UIViewControllerAnimated
                 let blurView = transitionView.subviews.first(where: { $0.tag == Self.UIVisualEffectViewFearlessTag }) {
                 blurView.alpha = 0
             }
+        }
+    }
+
+    /// In a regular-width iPad window a bottom sheet would stretch across the whole
+    /// screen; show it as a centered card that keeps its content height instead.
+    private func layoutAsCard(_ view: UIView, in containerView: UIView) {
+        view.layer.cornerRadius = AdaptiveLayout.sheetCornerRadius
+        view.layer.cornerCurve = .continuous
+        view.clipsToBounds = true
+        view.snp.makeConstraints { make in
+            make.centerX.equalTo(containerView.safeAreaLayoutGuide.snp.centerX)
+            make.centerY.equalTo(containerView.safeAreaLayoutGuide.snp.centerY).priority(.high)
+            make.width.equalTo(AdaptiveLayout.sheetWidth).priority(.high)
+            make.width.lessThanOrEqualTo(containerView.safeAreaLayoutGuide.snp.width)
+                .offset(-2 * AdaptiveLayout.sheetMargin)
+            make.top.greaterThanOrEqualTo(containerView.safeAreaLayoutGuide.snp.top)
+                .offset(AdaptiveLayout.sheetMargin)
+            make.bottom.lessThanOrEqualTo(containerView.safeAreaLayoutGuide.snp.bottom)
+                .offset(-AdaptiveLayout.sheetMargin)
         }
     }
 }

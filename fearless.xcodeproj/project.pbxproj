@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		474D645DDB8ED6781E53D0FD /* IPadAdaptiveLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B563C939992B4E1973DC1FB /* IPadAdaptiveLayoutTests.swift */; };
+		F905E5A59E79454A3D43D5AA /* AdaptiveLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA4EFF69B1BA6C6D7BA194D7 /* AdaptiveLayout.swift */; };
 		DA2026102680000000000062 /* StakingAmountControllerHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000061 /* StakingAmountControllerHarness.swift */; };
 		DA2026102680000000000060 /* StakingAmountControllerMatrixTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000059 /* StakingAmountControllerMatrixTests.swift */; };
 		DA2026102680000000000058 /* StakingKeyboardVisibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000057 /* StakingKeyboardVisibilityTests.swift */; };
@@ -3797,6 +3799,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		2B563C939992B4E1973DC1FB /* IPadAdaptiveLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadAdaptiveLayoutTests.swift; sourceTree = "<group>"; };
+		DA4EFF69B1BA6C6D7BA194D7 /* AdaptiveLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveLayout.swift; sourceTree = "<group>"; };
 		DA2026102680000000000061 /* StakingAmountControllerHarness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingAmountControllerHarness.swift; sourceTree = "<group>"; };
 		DA2026102680000000000059 /* StakingAmountControllerMatrixTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingAmountControllerMatrixTests.swift; sourceTree = "<group>"; };
 		DA2026102680000000000057 /* StakingKeyboardVisibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingKeyboardVisibilityTests.swift; sourceTree = "<group>"; };
@@ -10340,6 +10344,7 @@
 		FBCC45052F21000100A11CE5 /* MainTabBar */ = {
 			isa = PBXGroup;
 			children = (
+				2B563C939992B4E1973DC1FB /* IPadAdaptiveLayoutTests.swift */,
 				FBCC45032F21000100A11CE5 /* MainTabBarTests.swift */,
 				FACED0052026090500000001 /* ReceiveAndRequestAssetTests.swift */,
 			);
@@ -11657,6 +11662,7 @@
 		8490145424A9403C008F705E /* Helpers */ = {
 			isa = PBXGroup;
 			children = (
+				DA4EFF69B1BA6C6D7BA194D7 /* AdaptiveLayout.swift */,
 				FAD067982C2043FC0050291F /* ChainConnectionVisibilityHelper.swift */,
 				FAD067972C2043FC0050291F /* WalletAssetsObserver.swift */,
 				FA286AF42A3043C3008BD527 /* ConvenienceError.swift */,
@@ -18288,6 +18294,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F905E5A59E79454A3D43D5AA /* AdaptiveLayout.swift in Sources */,
 				5203F7F8B538E4C3641C63F7 /* StakingMainInteractor+AssetHub.swift in Sources */,
 				C28D890AEA524B2AF2F7C8EA /* ChainSyncService+IdenticalRecords.swift in Sources */,
 				E43192867DF844B130ADF25F /* AssetHubUnbondingOperationFactory.swift in Sources */,
@@ -21225,6 +21232,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				474D645DDB8ED6781E53D0FD /* IPadAdaptiveLayoutTests.swift in Sources */,
 				4C61DF4694F2FED056A82EB3 /* RuntimeSyncCacheTests.swift in Sources */,
 				E1E9BC0832D2082C869E98FE /* AssetHubRuntimeProviderTests.swift in Sources */,
 				3C7281B4C9A7262F5305579D /* AssetHubNetworkInfoTests.swift in Sources */,
@@ -22243,7 +22251,7 @@
 				SWIFT_ENABLE_EXPLICIT_MODULES = NO;
 				SWIFT_OBJC_BRIDGING_HEADER = "fearless/fearless-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Debug;
 		};
@@ -22274,7 +22282,7 @@
 				SWIFT_ENABLE_EXPLICIT_MODULES = NO;
 				SWIFT_OBJC_BRIDGING_HEADER = "fearless/fearless-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
@@ -22417,7 +22425,7 @@
 				SWIFT_ENABLE_EXPLICIT_MODULES = NO;
 				SWIFT_OBJC_BRIDGING_HEADER = "fearless/fearless-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Dev;
 		};
