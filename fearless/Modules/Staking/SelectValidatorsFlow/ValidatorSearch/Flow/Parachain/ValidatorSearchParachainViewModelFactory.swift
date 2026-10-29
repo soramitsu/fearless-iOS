@@ -46,7 +46,7 @@ final class ValidatorSearchParachainViewModelFactory {
 
             let apy: NSAttributedString? = collator.subqueryData.map { info in
                 let stakeReturnString = apyFormatter.stringFromDecimal(Decimal(info.apr)) ?? ""
-                let apyString = "APY \(stakeReturnString)"
+                let apyString = "APR \(stakeReturnString)"
 
                 let apyStringAttributed = NSMutableAttributedString(string: apyString)
                 apyStringAttributed.addAttribute(

@@ -58,13 +58,16 @@ final class ValidatorSearchParachainViewModelState: ValidatorSearchViewModelStat
     }
 
     func validatorInfoFlow(index: Int) -> ValidatorInfoFlow? {
+        guard filteredValidatorList.indices.contains(index) else { return nil }
         let collator = filteredValidatorList[index]
 
         return .parachain(candidate: collator)
     }
 
     func changeValidatorSelection(at index: Int) {
-        guard var viewModel = viewModel else { return }
+        guard var viewModel = viewModel,
+              filteredValidatorList.indices.contains(index),
+              viewModel.cellViewModels.indices.contains(index) else { return }
 
         let changedValidator = filteredValidatorList[index]
 
@@ -107,7 +110,11 @@ extension ValidatorSearchParachainViewModelState: ValidatorSearchParachainStrate
             return
         }
 
-        fullValidatorList.append(validatorInfo)
+        if let index = fullValidatorList.firstIndex(where: { $0.address == validatorInfo.address }) {
+            fullValidatorList[index] = validatorInfo
+        } else {
+            fullValidatorList.append(validatorInfo)
+        }
         filteredValidatorList = [validatorInfo]
         stateListener?.modelStateDidChanged(viewModelState: self)
     }

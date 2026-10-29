@@ -126,7 +126,8 @@ final class CustomValidatorListRelaychainViewModelState: CustomValidatorListView
             viewModel.selectedValidatorsCount += 1
         }
 
-        if var cellViewModel = viewModel.sections.compactMap({ $0.cells }).reduce([], +).first(where: { $0.address == address }) {
+        if var cellViewModel = viewModel.sections.compactMap({ $0.cells }).reduce([], +)
+            .first(where: { $0.address == address }) {
             cellViewModel.isSelected.toggle()
         }
         viewModel.selectedValidatorsCount = selectedValidatorList.count
@@ -147,24 +148,19 @@ extension CustomValidatorListRelaychainViewModelState: CustomValidatorListUserIn
     }
 
     func remove(validator: SelectedValidatorInfo) {
-        if let displayedValidator = filteredValidatorList.first(where: { $0.address == validator.address }) {
-            changeValidatorSelection(address: displayedValidator.address)
-        } else if let selectedIndex = selectedValidatorList.firstIndex(of: validator) {
-            selectedValidatorList.remove(at: selectedIndex)
-
-            stateListener?.modelStateDidChanged(viewModelState: self)
-        }
+        remove(validatorAddress: validator.address)
     }
 
     func remove(validatorAddress: AccountAddress) {
-        guard let validator = filteredValidatorList.first(where: { $0.address == validatorAddress }) else {
+        guard let index = selectedValidatorList.items.firstIndex(where: { $0.address == validatorAddress }) else {
             return
         }
-
-        remove(validator: validator)
+        selectedValidatorList.remove(at: index)
+        stateListener?.modelStateDidChanged(viewModelState: self)
     }
 
     func fillWithRecommended() {
+        guard maxTargets > selectedValidatorList.count else { return }
         let recommendedToFill = recommendedValidatorList
             .filter { !selectedValidatorList.contains($0) }
             .prefix(maxTargets - selectedValidatorList.count)

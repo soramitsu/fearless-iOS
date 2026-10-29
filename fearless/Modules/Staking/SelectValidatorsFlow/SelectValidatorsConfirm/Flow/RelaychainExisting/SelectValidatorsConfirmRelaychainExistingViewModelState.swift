@@ -5,7 +5,10 @@ import SSFModels
 
 final class SelectValidatorsConfirmRelaychainExistingViewModelState: SelectValidatorsConfirmViewModelState {
     var balance: Decimal?
-    var amount: Decimal? { 0.0 }
+    var amount: Decimal? {
+        0.0
+    }
+
     var stateListener: SelectValidatorsConfirmModelStateListener?
     let targets: [SelectedValidatorInfo]
     let maxTargets: Int
@@ -73,7 +76,7 @@ final class SelectValidatorsConfirmRelaychainExistingViewModelState: SelectValid
             dataValidatingFactory.maxNominatorsCountNotApplied(
                 counterForNominators: counterForNominators,
                 maxNominatorsCount: maxNominatorsCount,
-                hasExistingNomination: false,
+                hasExistingNomination: existingBonding.selectedTargets?.isEmpty == false,
                 locale: locale
             ),
             dataValidatingFactory.canPayFeeAndAmount(
@@ -113,11 +116,12 @@ final class SelectValidatorsConfirmRelaychainExistingViewModelState: SelectValid
                 throw CommonError.internal
             }
 
+            let walletAddress = strongSelf.wallet.fetch(
+                for: strongSelf.chainAsset.chain.accountRequest()
+            )?.toAddress()
             let displayAddress = DisplayAddress(
-                address: strongSelf.wallet.fetch(
-                    for: strongSelf.chainAsset.chain.accountRequest()
-                )?.toAddress() ?? payoutAddress,
-                username: strongSelf.wallet.name
+                address: payoutAddress,
+                username: walletAddress == payoutAddress ? strongSelf.wallet.name : ""
             )
 
             return RewardDestination.payout(account: displayAddress)
@@ -159,7 +163,7 @@ final class SelectValidatorsConfirmRelaychainExistingViewModelState: SelectValid
                 targets: currentTargets,
                 maxTargets: currentMaxTargets,
                 hasExistingBond: true,
-                hasExistingNomination: currentBonding.selectedTargets != nil
+                hasExistingNomination: currentBonding.selectedTargets?.isEmpty == false
             )
         }
 
@@ -186,7 +190,8 @@ final class SelectValidatorsConfirmRelaychainExistingViewModelState: SelectValid
     }
 }
 
-extension SelectValidatorsConfirmRelaychainExistingViewModelState: SelectValidatorsConfirmRelaychainExistingStrategyOutput {
+extension SelectValidatorsConfirmRelaychainExistingViewModelState:
+    SelectValidatorsConfirmRelaychainExistingStrategyOutput {
     func didSetup() {
         provideChangeTargetsConfirmationModel()
     }

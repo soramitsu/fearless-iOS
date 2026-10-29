@@ -28,7 +28,9 @@ final class CustomValidatorListParachainViewModelState: CustomValidatorListViewM
         self.selectedValidatorList = selectedValidatorList
         self.chainAsset = chainAsset
 
-        filteredValidatorList = composeFilteredValidatorList(filter: CustomValidatorParachainListFilter.recommendedFilter())
+        filteredValidatorList = composeFilteredValidatorList(
+            filter: CustomValidatorParachainListFilter.recommendedFilter()
+        )
     }
 
     var viewModel: CustomValidatorListViewModel?
@@ -111,22 +113,12 @@ extension CustomValidatorListParachainViewModelState: CustomValidatorListUserInp
         stateListener?.modelStateDidChanged(viewModelState: self)
     }
 
-    private func remove(validator: ParachainStakingCandidateInfo) {
-        if let displayedValidator = filteredValidatorList.first(where: { $0.address == validator.address }) {
-            changeValidatorSelection(address: displayedValidator.address)
-        } else if let selectedIndex = selectedValidatorList.firstIndex(of: validator) {
-            selectedValidatorList.remove(at: selectedIndex)
-
-            stateListener?.modelStateDidChanged(viewModelState: self)
-        }
-    }
-
     func remove(validatorAddress: AccountAddress) {
-        guard let validator = filteredValidatorList.first(where: { $0.address == validatorAddress }) else {
+        guard let index = selectedValidatorList.items.firstIndex(where: { $0.address == validatorAddress }) else {
             return
         }
-
-        remove(validator: validator)
+        selectedValidatorList.remove(at: index)
+        stateListener?.modelStateDidChanged(viewModelState: self)
     }
 
     func clearFilter() {

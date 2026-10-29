@@ -3753,6 +3753,30 @@
 		3EF53E84C4553B58FFFBACB0 /* AwaitOperationCancellationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19680729B597209E633C260E /* AwaitOperationCancellationTests.swift */; };
 		295CC5A9C5C4769D14B09180 /* AwaitOperationProbes.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB19C36AC9810B86CF1EB1EF /* AwaitOperationProbes.swift */; };
 		7E61D45C4BBC1CC49C94004A /* AwaitOperationResultTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A635B2448311C9C9FA0EBAF /* AwaitOperationResultTests.swift */; };
+		D0386FB4725DE1A08712AA8C /* SelectConfirmBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15D170E4C502DF2F1214B0A9 /* SelectConfirmBuilderTests.swift */; };
+		796E2655FA67037129D40AA4 /* SelectConfirmModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90B1B974AC927FEF1018BA46 /* SelectConfirmModelTests.swift */; };
+		21246256F433EB0C32A9813B /* SelectConfirmRelayUpdateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50FCC2B370CBB7FA1F6CF77F /* SelectConfirmRelayUpdateTests.swift */; };
+		53F8911328DF37787358FB1C /* SelectConfirmStateFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A045FBD277260939B352C84 /* SelectConfirmStateFixture.swift */; };
+		AC94ED46FAB150EE82DC4C69 /* SelectConfirmStateProbes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9AA304999887A3CBC49D981 /* SelectConfirmStateProbes.swift */; };
+		18A8CB76C4479037D90A1C48 /* SelectConfirmUpdateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5272F704840B584FDD97EEC8 /* SelectConfirmUpdateTests.swift */; };
+		FF200724930A1C4273017D95 /* SelectConfirmValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC7841F0CEC81EFDC53557C0 /* SelectConfirmValidationTests.swift */; };
+		77B6C8A8EAA918A7DDC0F2CA /* ValidatorInfoFactoryFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20175D790BB8E2EE11D5BBA /* ValidatorInfoFactoryFixture.swift */; };
+		E833C4A95D4E7F949ADCEAA9 /* ValidatorInfoParachainFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A15CDA48B331C3D469A65D27 /* ValidatorInfoParachainFactoryTests.swift */; };
+		2BEB74755E83D3EA9481AD9A /* ValidatorInfoRelayPoolFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49062DBBCCDDD2032958E0A9 /* ValidatorInfoRelayPoolFactoryTests.swift */; };
+		F98257AA9009EC8D09CECC4E /* ValidatorSearchFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CFFD1FFA61AECB26C69B9F8 /* ValidatorSearchFactoryTests.swift */; };
+		E53781D47688364FBDD5E73D /* ValidatorSearchFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = E891E3D875377B94AE54D58F /* ValidatorSearchFixture.swift */; };
+		E95DEACF100BB171CF12F672 /* ValidatorSearchQueryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F7B1BBC0BF854DEFF87776B /* ValidatorSearchQueryTests.swift */; };
+		43C513BF34A88BB5E42A6B25 /* ValidatorSearchSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 371424FD96353ED3707D3419 /* ValidatorSearchSelectionTests.swift */; };
+		6385A9792ECF5D8867CD187D /* CustomParachainComposerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 287B3C9212AE835DCDA2AD8F /* CustomParachainComposerTests.swift */; };
+		C3D5183CF97FBAE3F4F41F3F /* CustomParachainSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 096DC4F4F874A801E37D8F21 /* CustomParachainSelectionTests.swift */; };
+		E427D6633FAAFD2C5881A543 /* CustomRelayComposerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB12C4F41855C2001806F960 /* CustomRelayComposerTests.swift */; };
+		27C50C31514F16B1AE1F134B /* CustomRelaySelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0780D21D7D54B98F28DA6E89 /* CustomRelaySelectionTests.swift */; };
+		51D6DDE99E4164F0A3C03634 /* CustomValidatorFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 146B7D53FB7FA6082D83425B /* CustomValidatorFixture.swift */; };
+		8B4A92C763710391A2E8C090 /* CustomValidatorFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1486BCD739C83D051686FA /* CustomValidatorFlowTests.swift */; };
+		25BE5A8A062248D14281F232 /* CustomValidatorCapacityReviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A9EC9C555184E4EE32BB65A /* CustomValidatorCapacityReviewTests.swift */; };
+		CE5B7EB04EB175AB25E351EC /* ExistingConfirmReviewFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0007631CCEACAAE9C80E00E /* ExistingConfirmReviewFixture.swift */; };
+		79908EA8F989F1ABF5FB3570 /* ValidatorConfirmationReviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D433B97FCA0F93370097E76 /* ValidatorConfirmationReviewTests.swift */; };
+		405D8A8364F65C1EAE849E6A /* ValidatorSearchIndexContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8DD1173306CAF198E390AF5 /* ValidatorSearchIndexContractTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -7552,6 +7576,30 @@
 		19680729B597209E633C260E /* AwaitOperationCancellationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AwaitOperationCancellationTests.swift"; sourceTree = SOURCE_ROOT; };
 		BB19C36AC9810B86CF1EB1EF /* AwaitOperationProbes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AwaitOperationProbes.swift"; sourceTree = SOURCE_ROOT; };
 		9A635B2448311C9C9FA0EBAF /* AwaitOperationResultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/AwaitOperationResultTests.swift"; sourceTree = SOURCE_ROOT; };
+		15D170E4C502DF2F1214B0A9 /* SelectConfirmBuilderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/SelectConfirmBuilderTests.swift; sourceTree = "<group>"; };
+		90B1B974AC927FEF1018BA46 /* SelectConfirmModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/SelectConfirmModelTests.swift; sourceTree = "<group>"; };
+		50FCC2B370CBB7FA1F6CF77F /* SelectConfirmRelayUpdateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/SelectConfirmRelayUpdateTests.swift; sourceTree = "<group>"; };
+		2A045FBD277260939B352C84 /* SelectConfirmStateFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/SelectConfirmStateFixture.swift; sourceTree = "<group>"; };
+		B9AA304999887A3CBC49D981 /* SelectConfirmStateProbes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/SelectConfirmStateProbes.swift; sourceTree = "<group>"; };
+		5272F704840B584FDD97EEC8 /* SelectConfirmUpdateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/SelectConfirmUpdateTests.swift; sourceTree = "<group>"; };
+		EC7841F0CEC81EFDC53557C0 /* SelectConfirmValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/SelectConfirmValidationTests.swift; sourceTree = "<group>"; };
+		A20175D790BB8E2EE11D5BBA /* ValidatorInfoFactoryFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ValidatorInfoFactoryFixture.swift; sourceTree = "<group>"; };
+		A15CDA48B331C3D469A65D27 /* ValidatorInfoParachainFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ValidatorInfoParachainFactoryTests.swift; sourceTree = "<group>"; };
+		49062DBBCCDDD2032958E0A9 /* ValidatorInfoRelayPoolFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ValidatorInfoRelayPoolFactoryTests.swift; sourceTree = "<group>"; };
+		8CFFD1FFA61AECB26C69B9F8 /* ValidatorSearchFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ValidatorSearchFactoryTests.swift; sourceTree = "<group>"; };
+		E891E3D875377B94AE54D58F /* ValidatorSearchFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ValidatorSearchFixture.swift; sourceTree = "<group>"; };
+		6F7B1BBC0BF854DEFF87776B /* ValidatorSearchQueryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ValidatorSearchQueryTests.swift; sourceTree = "<group>"; };
+		371424FD96353ED3707D3419 /* ValidatorSearchSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ValidatorSearchSelectionTests.swift; sourceTree = "<group>"; };
+		287B3C9212AE835DCDA2AD8F /* CustomParachainComposerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/CustomParachainComposerTests.swift; sourceTree = "<group>"; };
+		096DC4F4F874A801E37D8F21 /* CustomParachainSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/CustomParachainSelectionTests.swift; sourceTree = "<group>"; };
+		FB12C4F41855C2001806F960 /* CustomRelayComposerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/CustomRelayComposerTests.swift; sourceTree = "<group>"; };
+		0780D21D7D54B98F28DA6E89 /* CustomRelaySelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/CustomRelaySelectionTests.swift; sourceTree = "<group>"; };
+		146B7D53FB7FA6082D83425B /* CustomValidatorFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/CustomValidatorFixture.swift; sourceTree = "<group>"; };
+		CB1486BCD739C83D051686FA /* CustomValidatorFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/CustomValidatorFlowTests.swift; sourceTree = "<group>"; };
+		0A9EC9C555184E4EE32BB65A /* CustomValidatorCapacityReviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/CustomValidatorCapacityReviewTests.swift; sourceTree = "<group>"; };
+		E0007631CCEACAAE9C80E00E /* ExistingConfirmReviewFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ExistingConfirmReviewFixture.swift; sourceTree = "<group>"; };
+		4D433B97FCA0F93370097E76 /* ValidatorConfirmationReviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ValidatorConfirmationReviewTests.swift; sourceTree = "<group>"; };
+		B8DD1173306CAF198E390AF5 /* ValidatorSearchIndexContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ValidatorSearchIndexContractTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -10979,6 +11027,30 @@
 				DA4B7CC1B7667E5D471108B7 /* AlchemyNftTransport.swift */,
 				DF9D54889ACF2DE8E234A4AF /* AlchemyNftRecoveryTests.swift */,
 				10758AFC2FC15ADEE0B0CC7F /* AlchemyNftV3MappingTests.swift */,
+				15D170E4C502DF2F1214B0A9 /* SelectConfirmBuilderTests.swift */,
+				90B1B974AC927FEF1018BA46 /* SelectConfirmModelTests.swift */,
+				50FCC2B370CBB7FA1F6CF77F /* SelectConfirmRelayUpdateTests.swift */,
+				2A045FBD277260939B352C84 /* SelectConfirmStateFixture.swift */,
+				B9AA304999887A3CBC49D981 /* SelectConfirmStateProbes.swift */,
+				5272F704840B584FDD97EEC8 /* SelectConfirmUpdateTests.swift */,
+				EC7841F0CEC81EFDC53557C0 /* SelectConfirmValidationTests.swift */,
+				A20175D790BB8E2EE11D5BBA /* ValidatorInfoFactoryFixture.swift */,
+				A15CDA48B331C3D469A65D27 /* ValidatorInfoParachainFactoryTests.swift */,
+				49062DBBCCDDD2032958E0A9 /* ValidatorInfoRelayPoolFactoryTests.swift */,
+				8CFFD1FFA61AECB26C69B9F8 /* ValidatorSearchFactoryTests.swift */,
+				E891E3D875377B94AE54D58F /* ValidatorSearchFixture.swift */,
+				6F7B1BBC0BF854DEFF87776B /* ValidatorSearchQueryTests.swift */,
+				371424FD96353ED3707D3419 /* ValidatorSearchSelectionTests.swift */,
+				287B3C9212AE835DCDA2AD8F /* CustomParachainComposerTests.swift */,
+				096DC4F4F874A801E37D8F21 /* CustomParachainSelectionTests.swift */,
+				FB12C4F41855C2001806F960 /* CustomRelayComposerTests.swift */,
+				0780D21D7D54B98F28DA6E89 /* CustomRelaySelectionTests.swift */,
+				146B7D53FB7FA6082D83425B /* CustomValidatorFixture.swift */,
+				CB1486BCD739C83D051686FA /* CustomValidatorFlowTests.swift */,
+				0A9EC9C555184E4EE32BB65A /* CustomValidatorCapacityReviewTests.swift */,
+				E0007631CCEACAAE9C80E00E /* ExistingConfirmReviewFixture.swift */,
+				4D433B97FCA0F93370097E76 /* ValidatorConfirmationReviewTests.swift */,
+				B8DD1173306CAF198E390AF5 /* ValidatorSearchIndexContractTests.swift */,
 				DA2026102680000000000061 /* StakingAmountControllerHarness.swift */,
 				DA2026102680000000000059 /* StakingAmountControllerMatrixTests.swift */,
 				DA2026102680000000000057 /* StakingKeyboardVisibilityTests.swift */,
@@ -21573,6 +21645,30 @@
 				38DA8D3AFDEB3D32DE270DB9 /* AlchemyNftTransport.swift in Sources */,
 				1510C35EF2044011FA5C4248 /* AlchemyNftRecoveryTests.swift in Sources */,
 				DBB2904A80EA252FEFE951A2 /* AlchemyNftV3MappingTests.swift in Sources */,
+				D0386FB4725DE1A08712AA8C /* SelectConfirmBuilderTests.swift in Sources */,
+				796E2655FA67037129D40AA4 /* SelectConfirmModelTests.swift in Sources */,
+				21246256F433EB0C32A9813B /* SelectConfirmRelayUpdateTests.swift in Sources */,
+				53F8911328DF37787358FB1C /* SelectConfirmStateFixture.swift in Sources */,
+				AC94ED46FAB150EE82DC4C69 /* SelectConfirmStateProbes.swift in Sources */,
+				18A8CB76C4479037D90A1C48 /* SelectConfirmUpdateTests.swift in Sources */,
+				FF200724930A1C4273017D95 /* SelectConfirmValidationTests.swift in Sources */,
+				77B6C8A8EAA918A7DDC0F2CA /* ValidatorInfoFactoryFixture.swift in Sources */,
+				E833C4A95D4E7F949ADCEAA9 /* ValidatorInfoParachainFactoryTests.swift in Sources */,
+				2BEB74755E83D3EA9481AD9A /* ValidatorInfoRelayPoolFactoryTests.swift in Sources */,
+				F98257AA9009EC8D09CECC4E /* ValidatorSearchFactoryTests.swift in Sources */,
+				E53781D47688364FBDD5E73D /* ValidatorSearchFixture.swift in Sources */,
+				E95DEACF100BB171CF12F672 /* ValidatorSearchQueryTests.swift in Sources */,
+				43C513BF34A88BB5E42A6B25 /* ValidatorSearchSelectionTests.swift in Sources */,
+				6385A9792ECF5D8867CD187D /* CustomParachainComposerTests.swift in Sources */,
+				C3D5183CF97FBAE3F4F41F3F /* CustomParachainSelectionTests.swift in Sources */,
+				E427D6633FAAFD2C5881A543 /* CustomRelayComposerTests.swift in Sources */,
+				27C50C31514F16B1AE1F134B /* CustomRelaySelectionTests.swift in Sources */,
+				51D6DDE99E4164F0A3C03634 /* CustomValidatorFixture.swift in Sources */,
+				8B4A92C763710391A2E8C090 /* CustomValidatorFlowTests.swift in Sources */,
+				25BE5A8A062248D14281F232 /* CustomValidatorCapacityReviewTests.swift in Sources */,
+				CE5B7EB04EB175AB25E351EC /* ExistingConfirmReviewFixture.swift in Sources */,
+				79908EA8F989F1ABF5FB3570 /* ValidatorConfirmationReviewTests.swift in Sources */,
+				405D8A8364F65C1EAE849E6A /* ValidatorSearchIndexContractTests.swift in Sources */,
 				DA2026102680000000000062 /* StakingAmountControllerHarness.swift in Sources */,
 				DA2026102680000000000060 /* StakingAmountControllerMatrixTests.swift in Sources */,
 				DA2026102680000000000058 /* StakingKeyboardVisibilityTests.swift in Sources */,

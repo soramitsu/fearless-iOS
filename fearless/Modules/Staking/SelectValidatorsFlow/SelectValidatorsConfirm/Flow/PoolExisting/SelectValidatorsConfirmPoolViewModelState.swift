@@ -7,7 +7,10 @@ import SSFModels
 final class SelectValidatorsConfirmPoolExistingViewModelState: SelectValidatorsConfirmViewModelState {
     var balance: Decimal?
 
-    var amount: Decimal? { 0.0 }
+    var amount: Decimal? {
+        0.0
+    }
+
     var stateListener: SelectValidatorsConfirmModelStateListener?
     let poolId: UInt32
     let targets: [SelectedValidatorInfo]
@@ -74,7 +77,7 @@ final class SelectValidatorsConfirmPoolExistingViewModelState: SelectValidatorsC
             dataValidatingFactory.maxNominatorsCountNotApplied(
                 counterForNominators: counterForNominators,
                 maxNominatorsCount: maxNominatorsCount,
-                hasExistingNomination: false,
+                hasExistingNomination: existingBonding.selectedTargets?.isEmpty == false,
                 locale: locale
             ),
             dataValidatingFactory.canPayFee(
@@ -111,11 +114,12 @@ final class SelectValidatorsConfirmPoolExistingViewModelState: SelectValidatorsC
                 throw CommonError.internal
             }
 
+            let walletAddress = strongSelf.wallet.fetch(
+                for: strongSelf.chainAsset.chain.accountRequest()
+            )?.toAddress()
             let displayAddress = DisplayAddress(
-                address: strongSelf.wallet.fetch(
-                    for: strongSelf.chainAsset.chain.accountRequest()
-                )?.toAddress() ?? payoutAddress,
-                username: strongSelf.wallet.name
+                address: payoutAddress,
+                username: walletAddress == payoutAddress ? strongSelf.wallet.name : ""
             )
 
             return RewardDestination.payout(account: displayAddress)
@@ -157,7 +161,7 @@ final class SelectValidatorsConfirmPoolExistingViewModelState: SelectValidatorsC
                 targets: currentTargets,
                 maxTargets: currentMaxTargets,
                 hasExistingBond: true,
-                hasExistingNomination: currentBonding.selectedTargets != nil
+                hasExistingNomination: currentBonding.selectedTargets?.isEmpty == false
             )
         }
 

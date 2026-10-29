@@ -16,11 +16,11 @@ The callback fix passed 52 focused cases and the complete local Debug (4,523 pas
 
 Release acceptance requires passing full suites, the strict 448-case Core Data identity gate, simulator/device builds and artifact checks on the same source. Local receipts retain exact source and artifact hashes under `output/mobile-release-revalidation-20261028/ios/` (combined-candidate results in `lint-final/`). Production qualification still requires valid provider inputs, approved copied-phone fixtures and an available physical upgrade path; the approved Asset Hub staking implementation is undergoing full local qualification. No hosted CI is required.
 
-## Local executable-line coverage — 2026-10-27
+## Local executable-line coverage — 2026-10-29
 
-The local 80% whole-app coverage goal remains open. The latest full Release arm64 simulator checkpoint passed 4,412 tests with 56 existing skips and covered 137,622/291,694 authored executable lines (47.18%). All feature and UI modules remain included; generated resource accessors are also reported separately. Swift branch counters are unavailable in this toolchain.
+The local 80% whole-app coverage goal remains open. The latest accepted full Debug simulator checkpoint at `fd832c0b90999dba50e5ebffdc2caaa7725842df` passed 5,094 tests with 56 existing skips and covered 147,906/293,148 authored executable lines (50.45%). All feature and UI modules remain included; generated resource accessors are reported separately. Swift branch counters are unavailable in this toolchain.
 
-The latest 139 campaign tests cover asset picker identity/search/build ownership, account screen balance/action ownership and shared wallet-account lookup completion/error paths. One reviewed release regression additionally covers an already-current Core Data store without loading historical schemas. Actual failing controls precede the fixes; four expanded production lint errors are resolved with existing configuration and no new suppressions. Focused incremental validation remains separate from the authoritative whole-module Release suite. Source/dependency manifests, exact commands and artifacts remain under `output/coverage-80-2026-10-26/native/`. Continue broader meaningful coverage toward 80.
+The next bounded validator batch contains 137 state, factory and confirmation tests and 19 review regressions. Original failures are retained separately from corrections to test formatting expectations. Repairs cover payout-recipient display, existing-nomination capacity, delegation amount and fee validation, selected-target removal, commission/APR display, catalogue identity updates, and defensive capacity/index bounds. Focused verification is separate from full application qualification and does not count as a new whole-app coverage result. Continue meaningful native coverage toward 80% after full local requalification.
 
 ## Universal wallet restoration — 2026-10-13
 

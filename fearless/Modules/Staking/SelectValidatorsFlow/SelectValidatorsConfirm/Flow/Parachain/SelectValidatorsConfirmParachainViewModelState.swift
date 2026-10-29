@@ -18,7 +18,10 @@ final class SelectValidatorsConfirmParachainViewModelState: SelectValidatorsConf
     private(set) var fee: Decimal?
     private(set) var minimalBalance: Decimal?
     private(set) var networkStakingInfo: NetworkStakingInfo?
-    private(set) var amount: Decimal?
+    var amount: Decimal? {
+        initiatedBonding.amount
+    }
+
     private(set) var candidateDelegationCount: UInt32?
     private(set) var delegationCount: UInt32?
 
@@ -136,12 +139,7 @@ extension SelectValidatorsConfirmParachainViewModelState: SelectValidatorsConfir
     }
 
     func didReceiveDelegatorState(state: ParachainStakingDelegatorState?) {
-        guard let state = state else {
-            delegationCount = 0
-            return
-        }
-
-        delegationCount = UInt32(state.delegations.count)
+        delegationCount = UInt32(state?.delegations.count ?? 0)
 
         stateListener?.feeParametersUpdated()
     }
