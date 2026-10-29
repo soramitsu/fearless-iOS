@@ -25,7 +25,7 @@ final class EraStorageObservationFactory: SubstrateDataProviderFactoryProtocol {
 
     init(fixture: StorageObservationStartupFixture) { self.fixture = fixture }
 
-    func createStorageProvider(for key: String) -> StreamableProvider<ChainStorageItem> {
+    func createStorageProvider(for key: String) -> ChainStorageProviderProtocol {
         requestedKeys.append(key)
         XCTAssertEqual(key, fixture.key)
         return fixture.provider
@@ -48,14 +48,12 @@ final class EraStorageObservationStartupFixture {
     let logger = EraPagingLogger()
 
     init() throws {
-        print("[era-startup-stage] fixture initialization started")
         let key = try LocalStorageKeyFactory().createFromStoragePath(.activeEra, chainId: chain.chainId)
         storage = try StorageObservationStartupFixture(key: key)
         factory = EraStorageObservationFactory(fixture: storage)
         let runtime = try EraPagingRuntime(
             paths: ["ActiveEra", "ErasStakersOverview", "ErasStakersPaged", "Validators"]
         )
-        print("[era-startup-stage] runtime catalog created")
         // Use the exact catalog already created for the fixture's real SCALE key coder.
         let catalog = try XCTUnwrap(runtime.factory.createEncoder() as? DynamicScaleEncoder).registry
         runtime.snapshot = RuntimeSnapshot(
@@ -67,16 +65,13 @@ final class EraStorageObservationStartupFixture {
             operationManager: manager, eventCenter: EventCenterProtocolStub(), chainRegistry: registry,
             logger: logger, requestTimeout: 1
         )
-        print("[era-startup-stage] fixture initialization completed")
     }
 
     func setupAndHoldInitialRead() throws {
-        print("[era-startup-stage] service setup started")
         service.setup()
         XCTAssertEqual(XCTWaiter.wait(for: [storage.gate.fetched], timeout: 2), .completed)
         service.syncQueue.sync {}
         XCTAssertEqual(factory.requestedKeys, [storage.key])
-        print("[era-startup-stage] initial storage read held")
     }
 
     func writeEra(_ era: UInt32) throws {
@@ -84,11 +79,9 @@ final class EraStorageObservationStartupFixture {
         // Real local provider observation, decode operations, paged fetch,
         // snapshot handling, and pending request delivery all remain in use.
         try storage.write(JSONSerialization.data(withJSONObject: ["index": String(era)]))
-        print("[era-startup-stage] era storage write completed")
     }
 
     func fetchSnapshot() throws -> EraStakersInfo {
-        print("[era-startup-stage] snapshot request started")
         let operation = service.fetchInfoOperation()
         let completed = XCTestExpectation(description: "era service request completes")
         operation.completionBlock = { completed.fulfill() }
@@ -96,14 +89,7 @@ final class EraStorageObservationStartupFixture {
         guard XCTWaiter.wait(for: [completed], timeout: 3) == .completed else {
             throw NSError(domain: "era startup fixture request did not terminate", code: 1)
         }
-        let result = try XCTUnwrap(operation.result, logger.errors.joined(separator: "\n"))
-        switch result {
-        case .success:
-            print("[era-startup-stage] snapshot result success")
-        case let .failure(error):
-            print("[era-startup-stage] snapshot result failure type=\(String(reflecting: type(of: error))) value=\(String(reflecting: error))")
-        }
-        return try result.get()
+        return try XCTUnwrap(operation.result, logger.errors.joined(separator: "\n")).get()
     }
 
     func close() {

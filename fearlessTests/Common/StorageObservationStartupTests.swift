@@ -12,7 +12,7 @@ final class StorageObservationStartupTests: XCTestCase {
         recorder.subscribe(to: fixture)
         XCTAssertEqual(try fixture.gate.initialItems().map(\.data), [value])
         fixture.gate.release()
-        fixture.drain()
+        recorder.waitForValue(value)
         XCTAssertEqual(recorder.current?.data, value)
         XCTAssertTrue(recorder.errors.isEmpty)
     }
@@ -26,7 +26,7 @@ final class StorageObservationStartupTests: XCTestCase {
         let value = Data([2])
         try fixture.write(value)
         fixture.gate.release()
-        fixture.drain()
+        recorder.waitForValue(value, minimumCallbacks: 2)
         XCTAssertEqual(recorder.current?.data, value, "A successful save must survive observer startup")
         XCTAssertTrue(recorder.errors.isEmpty)
     }
@@ -40,7 +40,7 @@ final class StorageObservationStartupTests: XCTestCase {
         XCTAssertEqual(try fixture.gate.initialItems().map(\.data), [Data([1])])
         try fixture.write(Data([2]))
         fixture.gate.release()
-        fixture.drain()
+        recorder.waitForValue(Data([2]), minimumCallbacks: 2)
         XCTAssertEqual(recorder.current?.data, Data([2]), "The initial snapshot must not restore stale storage")
         XCTAssertTrue(recorder.errors.isEmpty)
     }
@@ -54,7 +54,7 @@ final class StorageObservationStartupTests: XCTestCase {
         XCTAssertEqual(try fixture.gate.initialItems().count, 1)
         try fixture.write(nil)
         fixture.gate.release()
-        fixture.drain()
+        recorder.waitForValue(nil, minimumCallbacks: 2)
         XCTAssertNil(recorder.current, "A deleted item must not be resurrected by the held initial snapshot")
         XCTAssertTrue(recorder.errors.isEmpty)
     }
@@ -65,11 +65,11 @@ final class StorageObservationStartupTests: XCTestCase {
         defer { fixture.close(observer: recorder) }
         recorder.subscribe(to: fixture)
         fixture.gate.release()
-        fixture.drain()
+        recorder.waitForValue(nil)
         XCTAssertFalse(recorder.changes.isEmpty)
         XCTAssertNil(recorder.current)
         try fixture.write(Data([3]))
-        fixture.drain()
+        recorder.waitForValue(Data([3]), minimumCallbacks: 2)
         XCTAssertEqual(recorder.current?.data, Data([3]))
         XCTAssertTrue(recorder.errors.isEmpty)
     }

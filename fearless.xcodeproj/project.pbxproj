@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1E9B3FE8B296B630A811F745 /* AtomicStorageObservationOrderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3DA97AFFD7684811364DF0A /* AtomicStorageObservationOrderingTests.swift */; };
+		CD845640D08D19C5A6CF8783 /* AtomicStorageObservationFailureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DD1D29D7513A26EF50031C8 /* AtomicStorageObservationFailureTests.swift */; };
+		7D38F75B876F95C1CB08475A /* AtomicStorageObservationLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 463E28F3D4CC4EA1F7FE4A93 /* AtomicStorageObservationLifecycleTests.swift */; };
+		D75BD010B1CFF7FA602E1050 /* CoreDataChainStorageProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFE006D80BEFDB16F7378C4D /* CoreDataChainStorageProvider.swift */; };
+		DFCDCBF61A556727759CE231 /* ChainStorageProviderProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB30D837A43D544D10FD4FA5 /* ChainStorageProviderProtocol.swift */; };
 		DA2026102680000000000062 /* StakingAmountControllerHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000061 /* StakingAmountControllerHarness.swift */; };
 		DA2026102680000000000060 /* StakingAmountControllerMatrixTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000059 /* StakingAmountControllerMatrixTests.swift */; };
 		DA2026102680000000000058 /* StakingKeyboardVisibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000057 /* StakingKeyboardVisibilityTests.swift */; };
@@ -3802,6 +3807,11 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		F3DA97AFFD7684811364DF0A /* AtomicStorageObservationOrderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/AtomicStorageObservationOrderingTests.swift; sourceTree = "<group>"; };
+		3DD1D29D7513A26EF50031C8 /* AtomicStorageObservationFailureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/AtomicStorageObservationFailureTests.swift; sourceTree = "<group>"; };
+		463E28F3D4CC4EA1F7FE4A93 /* AtomicStorageObservationLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/AtomicStorageObservationLifecycleTests.swift; sourceTree = "<group>"; };
+		EFE006D80BEFDB16F7378C4D /* CoreDataChainStorageProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreDataChainStorageProvider.swift; sourceTree = "<group>"; };
+		AB30D837A43D544D10FD4FA5 /* ChainStorageProviderProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChainStorageProviderProtocol.swift; sourceTree = "<group>"; };
 		DA2026102680000000000061 /* StakingAmountControllerHarness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingAmountControllerHarness.swift; sourceTree = "<group>"; };
 		DA2026102680000000000059 /* StakingAmountControllerMatrixTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingAmountControllerMatrixTests.swift; sourceTree = "<group>"; };
 		DA2026102680000000000057 /* StakingKeyboardVisibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingKeyboardVisibilityTests.swift; sourceTree = "<group>"; };
@@ -10118,6 +10128,8 @@
 				8463A72325E3A817003B8160 /* Triggers */,
 				8463A70825E30000003B8160 /* Sources */,
 				84F4387425D9C6EB00AEDA56 /* SubstrateDataProviderFactory.swift */,
+				EFE006D80BEFDB16F7378C4D /* CoreDataChainStorageProvider.swift */,
+				AB30D837A43D544D10FD4FA5 /* ChainStorageProviderProtocol.swift */,
 				844D22A225EE7E4600C022F7 /* AnySingleValueProvider.swift */,
 				844CB56126F943AD00396E13 /* WalletLocalSubscriptionFactory.swift */,
 				844CB56326F945E200396E13 /* SubstrateLocalSubscriptionFactory.swift */,
@@ -10769,6 +10781,9 @@
 				DA2026102680000000000289 /* DemeterFormattingTests.swift */,
 				DA2026102680000000000291 /* EraServiceLifecycleTests.swift */,
 				7B520475ACAD293F6D11B3DE /* EraStorageObservationStartupFixture.swift */,
+				F3DA97AFFD7684811364DF0A /* AtomicStorageObservationOrderingTests.swift */,
+				3DD1D29D7513A26EF50031C8 /* AtomicStorageObservationFailureTests.swift */,
+				463E28F3D4CC4EA1F7FE4A93 /* AtomicStorageObservationLifecycleTests.swift */,
 				76ADF4C4C72CE5F6B43A002D /* EraStorageObservationStartupTests.swift */,
 				1108C217149F3A369C30C490 /* StorageObservationFetchGate.swift */,
 				2B7111796128A5780854DB27 /* StorageObservationStartupFixture.swift */,
@@ -19853,6 +19868,8 @@
 				FAADC1BA2926597400DA9903 /* ScanQRPresenter.swift in Sources */,
 				FACD42A02A5BE811009975AA /* SingleToMultiassetMigrationPolicy.swift in Sources */,
 				84F4387525D9C6EB00AEDA56 /* SubstrateDataProviderFactory.swift in Sources */,
+				D75BD010B1CFF7FA602E1050 /* CoreDataChainStorageProvider.swift in Sources */,
+				DFCDCBF61A556727759CE231 /* ChainStorageProviderProtocol.swift in Sources */,
 				8430AB002602338D005B1066 /* PendingNominatorState.swift in Sources */,
 				AE7129BC2608C069000AA3F5 /* RelaychainStakingInfoOperationFactory.swift in Sources */,
 				84754CA02513D83E00854599 /* AccountPickerViewModel.swift in Sources */,
@@ -21392,6 +21409,9 @@
 				DA2026102680000000000290 /* DemeterFormattingTests.swift in Sources */,
 				DA2026102680000000000292 /* EraServiceLifecycleTests.swift in Sources */,
 				87D000D31C08758328571E18 /* EraStorageObservationStartupFixture.swift in Sources */,
+				1E9B3FE8B296B630A811F745 /* AtomicStorageObservationOrderingTests.swift in Sources */,
+				CD845640D08D19C5A6CF8783 /* AtomicStorageObservationFailureTests.swift in Sources */,
+				7D38F75B876F95C1CB08475A /* AtomicStorageObservationLifecycleTests.swift in Sources */,
 				9BB4A2B801C4B0BD729CA115 /* EraStorageObservationStartupTests.swift in Sources */,
 				5BD8248995F9BB2052BB5BD2 /* StorageObservationFetchGate.swift in Sources */,
 				F9465A7BDE6A82D0062EA8C3 /* StorageObservationStartupFixture.swift in Sources */,

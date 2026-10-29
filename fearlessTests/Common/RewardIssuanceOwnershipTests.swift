@@ -36,8 +36,8 @@ final class RewardIssuanceOwnershipTests: XCTestCase {
     }
 
     private func waitForActiveStorageSubscription(_ fixture: InflationStorageFixture) throws {
-        // This same-provider callback queues behind the first completeAdd and its
-        // startObservingSource call, before a replacement storage write can occur.
+        // This same-provider callback observes its own atomic snapshot boundary
+        // before a replacement storage write can occur.
         let provider = try XCTUnwrap(fixture.provider.storageProviders.last)
         let observer = NSObject()
         let ready = expectation(description: "issuance change subscription is active")
@@ -47,8 +47,7 @@ final class RewardIssuanceOwnershipTests: XCTestCase {
             executing: { _ in
                 if !receivedInitial { receivedInitial = true; ready.fulfill() }
             },
-            failing: { XCTFail("Storage readiness observation failed: \($0)") },
-            options: StreamableProviderObserverOptions.substrateSource()
+            failing: { XCTFail("Storage readiness observation failed: \($0)") }
         )
         defer { provider.removeObserver(observer) }
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 2), .completed)
@@ -98,7 +97,7 @@ final class RewardIssuanceOwnershipTests: XCTestCase {
         let ready = expectation(description: "storage observer received its initial issuance")
         var receivedInitial = false
         // The calculator confirms this provider is already observing storage changes.
-        // A new provider can deliver its initial cache before installing its subscription.
+        // Every observer now installs its snapshot boundary before publishing its cache.
         let observer = try XCTUnwrap(fixture.provider.storageProviders.last)
         observer.addObserver(
             self,
@@ -113,8 +112,7 @@ final class RewardIssuanceOwnershipTests: XCTestCase {
                     deleted.fulfill()
                 }
             },
-            failing: { XCTFail("Storage observation failed: \($0)") },
-            options: StreamableProviderObserverOptions.substrateSource()
+            failing: { XCTFail("Storage observation failed: \($0)") }
         )
         defer { observer.removeObserver(self) }
         XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 2), .completed)

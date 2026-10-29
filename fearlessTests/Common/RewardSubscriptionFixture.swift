@@ -7,7 +7,7 @@ final class RewardStorageProviderSpy: SubstrateDataProviderFactoryProtocol {
     let underlying: SubstrateDataProviderFactory
     private let lock = NSLock()
     private var keys: [String] = []
-    private var providers: [StreamableProvider<ChainStorageItem>] = []
+    private var providers: [ChainStorageProviderProtocol] = []
     private var waits: [(count: Int, completion: () -> Void)] = []
 
     func whenSubscriptionsReach(_ count: Int, completion: @escaping () -> Void) {
@@ -22,7 +22,7 @@ final class RewardStorageProviderSpy: SubstrateDataProviderFactoryProtocol {
     }
 
     var storageKeys: [String] { lock.lock(); defer { lock.unlock() }; return keys }
-    var storageProviders: [StreamableProvider<ChainStorageItem>] {
+    var storageProviders: [ChainStorageProviderProtocol] {
         lock.lock(); defer { lock.unlock() }; return providers
     }
     init(facade: StorageFacadeProtocol, manager: OperationManagerProtocol) {
@@ -33,7 +33,7 @@ final class RewardStorageProviderSpy: SubstrateDataProviderFactoryProtocol {
         underlying.createStashItemProvider(for: address)
     }
 
-    func createStorageProvider(for key: String) -> StreamableProvider<ChainStorageItem> {
+    func createStorageProvider(for key: String) -> ChainStorageProviderProtocol {
         let provider = underlying.createStorageProvider(for: key)
         lock.lock()
         keys.append(key)

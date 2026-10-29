@@ -22,7 +22,7 @@ final class InflationRewardCalculatorService {
     private var isActive: Bool = false
     private var snapshot: Result<BigUInt, Error>?
 
-    private var totalIssuanceDataProvider: StreamableProvider<ChainStorageItem>?
+    private var totalIssuanceDataProvider: ChainStorageProviderProtocol?
     private var pendingRequests: [PendingRequest] = []
 
     let chainAsset: ChainAsset
@@ -247,8 +247,7 @@ final class InflationRewardCalculatorService {
                 self,
                 deliverOn: syncQueue,
                 executing: updateClosure,
-                failing: failureClosure,
-                options: StreamableProviderObserverOptions.substrateSource()
+                failing: failureClosure
             )
 
             self.totalIssuanceDataProvider = totalIssuanceDataProvider

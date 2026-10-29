@@ -1,3 +1,28 @@
+## Atomic single-key storage observation — 29 October 2026
+
+A prepared app-owned provider installs each observer and reads its initial storage
+value in one Core Data context operation. Subsequent saves capture immutable values
+on that context and enqueue them after the snapshot. This covers insert, update,
+delete and a second observer without replaying stale pre-snapshot events. Removal
+and weak ownership cancel queued callbacks, and startup/read errors terminate the
+registration explicitly so a caller can retry with a fresh registration. The stash
+provider and all pinned dependency sources remain unchanged.
+
+The eight deterministic storage/real-era startup assertions are retained through
+the real app factory, with fourteen additional lifecycle, failure and ordering
+controls. The first baseline attempt did not execute any of the eight cases because
+a test-only storage-module import was unavailable. Its failure evidence is retained;
+that compile failure is not evidence of the suspected observation race. The fixture
+uses the existing app Core Data alias. The second and third baselines each executed all eight cases with four passes
+and four failures. Three failures directly expose lost or stale storage changes.
+The service failure initially displayed an earlier caught decoder error in XCTest.
+A separate stage-instrumented run confirmed catalog creation, service setup and
+storage save complete before the actual request returns `requestTimedOut`. This
+establishes the controlled service startup gap; the cause of the historical live
+Kusama timeout is still unproved. Temporary diagnostic prints are removed by this
+repair. All 22 repair tests and full local Debug/Release qualification must pass;
+earlier release and coverage receipts do not qualify this prepared repair.
+
 ## Runtime readiness during local release qualification — 28 October 2026
 
 A fresh provider now receives matching persisted metadata after reconnecting, so warm-cache startup cannot wait forever for an event that was skipped as unchanged. Cache reuse requires the same chain, spec version and transaction version; either version change fetches fresh metadata. A recreated-provider regression and both stale-version controls cover the boundary. The live mortality checks use bounded asynchronous waits and retain their original identities and runtime queries. The seven strict read-only live checks pass after the cache repair. Full Debug exposed a deletion-test synchronization race: a new observer can deliver cached data before its change subscription is active. The regression now attaches to the calculator’s already active storage provider and retains its deletion, stale-estimate and replacement assertions. Full Debug passed after that repair. Optimized Release exposed concurrent mutation in the test RPC fixture: request history and identifiers are now synchronized, with a concurrent-request regression while production query concurrency is unchanged. The obsolete-decoder controls also wait for change-subscription readiness through a second observer on the same provider before injecting replacement issuance, while retaining the held-decoder and final reward assertions. Full current-source local qualification remains pending; earlier receipts do not qualify this repair.

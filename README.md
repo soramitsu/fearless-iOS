@@ -19,6 +19,13 @@ Guidelines for automation and agent contributions: see `AGENTS.md`.
 SPM/SSF stability notes and scripts: see `docs/SSFStability.md`.
 
 ## Dev Status
+An app-owned single-key storage observation repair is prepared for local review. It
+registers the observer and reads its first value atomically on the Core Data writer
+context, then delivers ordered immutable snapshots and changes. The stash provider
+and pinned SDK sources are unchanged. The deterministic startup baseline and new
+lifecycle/error controls must pass before full Debug/Release requalification; this
+prepared change does not establish a new release or coverage result.
+
 Track features development: [board link](https://soramitsucoltd.aha.io/shared/343e5db57d53398e3f26d0048158c4a2)
 
 ## Testing
