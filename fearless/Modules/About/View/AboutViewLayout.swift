@@ -82,7 +82,7 @@ final class AboutViewLayout: UIView {
         addSubview(gradientContainer)
         gradientContainer.snp.makeConstraints { make in
             make.top.equalToSuperview()
-            make.leading.trailing.equalToSuperview()
+            make.leading.trailing.equalTo(safeAreaLayoutGuide)
         }
 
         gradientContainer.addSubview(gradientView)
@@ -108,7 +108,8 @@ final class AboutViewLayout: UIView {
         addSubview(tableView)
         tableView.snp.makeConstraints { make in
             make.top.equalTo(gradientContainer.snp.bottom)
-            make.leading.trailing.bottom.equalToSuperview()
+            make.bottom.equalToSuperview()
+            make.leading.trailing.equalTo(safeAreaLayoutGuide)
         }
     }
 }

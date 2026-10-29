@@ -88,8 +88,8 @@ final class CrowdloanAgreementSignedViewLayout: UIView {
         addSubview(contentView)
         contentView.snp.makeConstraints { make in
             make.top.equalTo(safeAreaLayoutGuide)
-            make.leading.equalToSuperview().offset(UIConstants.bigOffset)
-            make.width.equalToSuperview().offset(-1 * UIConstants.bigOffset)
+            make.leading.equalTo(safeAreaLayoutGuide).offset(UIConstants.bigOffset)
+            make.width.equalTo(safeAreaLayoutGuide).offset(-1 * UIConstants.bigOffset)
             make.bottom.equalTo(safeAreaLayoutGuide)
         }
 
@@ -101,7 +101,7 @@ final class CrowdloanAgreementSignedViewLayout: UIView {
 
         addSubview(continueButton)
         continueButton.snp.makeConstraints { make in
-            make.leading.trailing.equalToSuperview().inset(UIConstants.horizontalInset)
+            make.leading.trailing.equalTo(safeAreaLayoutGuide).inset(UIConstants.horizontalInset)
             make.bottom.equalTo(safeAreaLayoutGuide).inset(UIConstants.actionBottomInset)
             make.height.equalTo(UIConstants.actionHeight)
         }

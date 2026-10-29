@@ -184,7 +184,8 @@ final class ChainAssetListViewLayout: UIView {
     private func setupLayout() {
         addSubview(containerView)
         containerView.snp.makeConstraints { make in
-            make.leading.top.trailing.equalToSuperview()
+            make.top.equalToSuperview()
+            make.leading.trailing.equalTo(safeAreaLayoutGuide)
             keyboardAdoptableConstraint = make.bottom.equalToSuperview().constraint
         }
 

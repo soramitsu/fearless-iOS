@@ -103,8 +103,8 @@ final class CrowdloanAgreementConfirmViewLayout: UIView {
         addSubview(contentView)
         contentView.snp.makeConstraints { make in
             make.top.equalTo(safeAreaLayoutGuide)
-            make.width.equalToSuperview()
-            make.centerX.equalToSuperview()
+            make.width.equalTo(safeAreaLayoutGuide)
+            make.centerX.equalTo(safeAreaLayoutGuide)
         }
 
         contentView.stackView.addArrangedSubview(titleLabel)
@@ -145,8 +145,8 @@ final class CrowdloanAgreementConfirmViewLayout: UIView {
         addSubview(networkFeeConfirmView)
         networkFeeConfirmView.snp.makeConstraints { make in
             make.top.equalTo(contentView.snp.bottom)
-            make.leading.equalToSuperview()
-            make.trailing.equalToSuperview()
+            make.leading.equalTo(safeAreaLayoutGuide)
+            make.trailing.equalTo(safeAreaLayoutGuide)
             make.bottom.equalTo(safeAreaLayoutGuide)
         }
     }
