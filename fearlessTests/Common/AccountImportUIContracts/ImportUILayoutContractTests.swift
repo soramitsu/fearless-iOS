@@ -1,0 +1,149 @@
+import SoraFoundation
+import UIKit
+import XCTest
+@testable import fearless
+
+@MainActor
+final class ImportUILayoutContractTests: XCTestCase {
+    func testAppearanceShowsNavigationAndReleasesTheKeyboardObserverOnDisappearance() throws {
+        let fixture = try ImportUIFixture()
+        let navigation = UINavigationController(rootViewController: fixture.view)
+        navigation.isNavigationBarHidden = true
+        let keyboardView: KeyboardViewAdoptable = fixture.view
+        XCTAssertNil(keyboardView.keyboardHandler)
+        fixture.view.beginAppearanceTransition(true, animated: false)
+        fixture.view.endAppearanceTransition()
+        XCTAssertFalse(navigation.isNavigationBarHidden)
+        XCTAssertNotNil(keyboardView.keyboardHandler)
+        fixture.view.beginAppearanceTransition(false, animated: false)
+        fixture.view.endAppearanceTransition()
+        XCTAssertNil(keyboardView.keyboardHandler)
+    }
+
+    func testCompletedLayoutEnablesKeyboardAdoptionAndRestoresContinuePosition() throws {
+        let fixture = try ImportUIFixture()
+        XCTAssertFalse(fixture.view.shouldApplyKeyboardFrame)
+        fixture.layout()
+        XCTAssertTrue(fixture.view.shouldApplyKeyboardFrame)
+        XCTAssertNotNil(fixture.view.target)
+        let baseline = fixture.root.nextButton.frame
+        fixture.view.apply(keyboardFrame: CGRect(x: 0, y: 644, width: 390, height: 200), keyboardHidden: false)
+        XCTAssertEqual(fixture.root.nextButton.frame.maxY, baseline.maxY - 200, accuracy: 0.5)
+        XCTAssertEqual(fixture.root.nextButton.frame.width, baseline.width, accuracy: 0.5)
+        fixture.view.apply(keyboardFrame: .zero, keyboardHidden: true)
+        XCTAssertEqual(fixture.root.nextButton.frame.maxY, baseline.maxY, accuracy: 0.5)
+    }
+
+    func testContinueAndScrollableContentRemainSeparatedAcrossPhoneWidths() throws {
+        let fixture = try ImportUIFixture()
+        for width: CGFloat in [320, 390, 430] {
+            fixture.layout(width: width)
+            let button = fixture.root.nextButton.frame
+            XCTAssertGreaterThan(button.width, 0)
+            XCTAssertGreaterThan(button.height, 0)
+            XCTAssertTrue(fixture.root.bounds.contains(button))
+            XCTAssertLessThanOrEqual(fixture.root.contentView.frame.maxY, button.minY)
+            XCTAssertEqual(button.minX, UIConstants.bigOffset, accuracy: 0.5)
+            XCTAssertEqual(fixture.root.bounds.maxX - button.maxX, UIConstants.bigOffset, accuracy: 0.5)
+        }
+    }
+
+    func testSubstrateDerivationFieldFitsInsideItsVisibleBorderedContainer() throws {
+        let fixture = try ImportUIFixture()
+        fixture.showAdvanced()
+        let field = fixture.root.substrateDerivationPathField
+        let container = try XCTUnwrap(field.superview)
+        XCTAssertFalse(container.isHidden)
+        XCTAssertFalse(fixture.root.advancedContainerView.isHidden)
+        XCTAssertGreaterThan(field.frame.height, 0)
+        XCTAssertGreaterThan(container.bounds.height, 0)
+        XCTAssertGreaterThanOrEqual(field.frame.minY, 0)
+        XCTAssertLessThanOrEqual(field.frame.maxY, container.bounds.maxY)
+    }
+
+    func testEthereumDerivationFieldFitsInsideItsVisibleBorderedContainer() throws {
+        let fixture = try ImportUIFixture()
+        fixture.showAdvanced()
+        let field = fixture.root.ethereumDerivationPathField
+        let container = try XCTUnwrap(field.superview)
+        XCTAssertFalse(container.isHidden)
+        XCTAssertFalse(fixture.root.advancedContainerView.isHidden)
+        XCTAssertGreaterThan(field.frame.height, 0)
+        XCTAssertGreaterThan(container.bounds.height, 0)
+        XCTAssertGreaterThanOrEqual(field.frame.minY, 0)
+        XCTAssertLessThanOrEqual(field.frame.maxY, container.bounds.maxY)
+    }
+
+    func testLocalizationAssignedBeforeLoadingIsUsedWhenTheScreenLoads() throws {
+        let fixture = try ImportUIFixture(load: false)
+        fixture.locale.selectedLocalization = "ja"
+        XCTAssertFalse(fixture.view.isViewLoaded)
+        fixture.view.loadViewIfNeeded()
+        XCTAssertEqual(fixture.view.title, R.string.localizable.importWallet(preferredLanguages: ["ja"]))
+        XCTAssertEqual(fixture.root.locale.identifier, "ja")
+        XCTAssertEqual(fixture.output.actions, ["setup"])
+    }
+
+    func testLanguageChangeAfterLoadingUpdatesTitleAndVisibleContinueText() throws {
+        let fixture = try ImportUIFixture()
+        let expectedTitle = R.string.localizable.importWallet(preferredLanguages: ["ja"])
+        XCTAssertNotEqual(expectedTitle, R.string.localizable.importWallet(preferredLanguages: ["en"]))
+        fixture.locale.selectedLocalization = "ja"
+        XCTAssertEqual(fixture.root.locale.identifier, "ja")
+        XCTAssertEqual(fixture.view.title, expectedTitle)
+        XCTAssertEqual(
+            fixture.root.nextButton.imageWithTitleView?.title,
+            R.string.localizable.commonContinue(preferredLanguages: ["ja"])
+        )
+        XCTAssertEqual(fixture.output.actions, ["setup"])
+    }
+
+    func testLanguageChangeRefreshesTheEmptyUploadHintAndFutureSourceTitle() throws {
+        let fixture = try ImportUIFixture()
+        fixture.view.setSource(type: .keystore, chainType: .substrate, selectable: true)
+        fixture.view.setSource(viewModel: fixture.model())
+        let expectedHint = R.string.localizable.recoverJsonHint(preferredLanguages: ["ja"])
+        XCTAssertNotEqual(expectedHint, R.string.localizable.recoverJsonHint(preferredLanguages: ["en"]))
+        fixture.locale.selectedLocalization = "ja"
+        XCTAssertEqual(fixture.root.uploadView.subtitle, expectedHint)
+        fixture.view.setSource(type: .seed, chainType: .substrate, selectable: true)
+        XCTAssertEqual(
+            fixture.root.sourceTypeView.actionControl.contentView.subtitleLabelView.text,
+            R.string.localizable.importRawSeed(preferredLanguages: ["ja"])
+        )
+    }
+
+    func testLayoutLocaleChangeRefreshesItsOwnLabelsWithoutAController() {
+        let layout = AccountImportViewLayout()
+        layout.locale = Locale(identifier: "en")
+        layout.locale = Locale(identifier: "ja")
+        XCTAssertEqual(
+            layout.sourceTypeView.actionControl.contentView.titleLabel.text,
+            R.string.localizable.importSourcePickerTitle(preferredLanguages: ["ja"])
+        )
+        XCTAssertEqual(
+            layout.usernameTextField.title,
+            R.string.localizable.usernameSetupChooseTitle(preferredLanguages: ["ja"])
+        )
+        XCTAssertEqual(
+            layout.passwordTextField.title,
+            R.string.localizable.accountImportPasswordPlaceholder(preferredLanguages: ["ja"])
+        )
+        XCTAssertEqual(
+            layout.nextButton.imageWithTitleView?.title,
+            R.string.localizable.commonContinue(preferredLanguages: ["ja"])
+        )
+    }
+
+    func testKeyboardFrameWithoutAResponderPreservesExistingScrollInsets() throws {
+        let fixture = try ImportUIFixture()
+        fixture.layout()
+        let inset = UIEdgeInsets(top: 3, left: 4, bottom: 5, right: 6)
+        fixture.root.contentView.scrollView.contentInset = inset
+        XCTAssertNil(fixture.root.firstResponder)
+        fixture.view.updateWhileKeyboardFrameChanging(CGRect(x: 0, y: 500, width: 390, height: 344))
+        XCTAssertEqual(fixture.root.contentView.scrollView.contentInset, inset)
+        fixture.view.updateWhileKeyboardFrameChanging(.zero)
+        XCTAssertEqual(fixture.root.contentView.scrollView.contentInset, inset)
+    }
+}

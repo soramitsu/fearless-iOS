@@ -3384,6 +3384,97 @@
 		DA2026102680000000000288 /* DemeterDisplayFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000287 /* DemeterDisplayFixture.swift */; };
 		DA2026102680000000000290 /* DemeterFormattingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000289 /* DemeterFormattingTests.swift */; };
 		DA2026102680000000000292 /* EraServiceLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000291 /* EraServiceLifecycleTests.swift */; };
+		87C2C0312625E0FD0849E1CF /* NftCellContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2028F632AF5949D7F054F65F /* NftCellContractFixture.swift */; };
+		C456624F3BF33291FD88C7F7 /* NftCellKingfisherProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FC8C5457A623350D8EF6E4F /* NftCellKingfisherProbe.swift */; };
+		43F23CE61AC49EC75C316AE7 /* NftCellKingfisherRetirementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE79DA457ED304B5659C5E67 /* NftCellKingfisherRetirementTests.swift */; };
+		91E9FA2B8EFB2EA5DA3F5C50 /* NftCollectionCellContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C331237396ADBD0868F9D73A /* NftCollectionCellContractTests.swift */; };
+		335153C4467BD8429D4E49B1 /* NftContentControlContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A341C169B42EBE4939AB8548 /* NftContentControlContractTests.swift */; };
+		3953ABDD016E2697BD4BDBB5 /* NftHeaderCellContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE4B8C6E90A74E3D56BCB425 /* NftHeaderCellContractTests.swift */; };
+		C8A7CD0CAACA04DF98BE5BE6 /* NftListCellContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D8F7866A2E14873C00CE7B1 /* NftListCellContractTests.swift */; };
+		BA405EF7B520A6A1554A4A08 /* NftTokenCellContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C62DAFD4A996C6B01F2AF221 /* NftTokenCellContractTests.swift */; };
+		6F458A7ED31D8FAF9D75E46E /* NftCollectionPresenterContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BAE91FF91CBCCA56726C106 /* NftCollectionPresenterContractTests.swift */; };
+		B372457EDB37F657990C7513 /* NftDetailsPresenterContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 629C7024A87EDC8A00A68BDA /* NftDetailsPresenterContractTests.swift */; };
+		E60723ECFEE6CF657B134768 /* NftDetailsPresenterOrderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B02D6763B0EAF2E31EE63224 /* NftDetailsPresenterOrderingTests.swift */; };
+		130CD227C4F2D85A55BAF535 /* NftDisplayFactoryContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4499D48E4AA46886B05559BC /* NftDisplayFactoryContractTests.swift */; };
+		28C4D6604D2CBB3EF093B232 /* NftPresenterContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EF585CB14DAFD5E9C26691F /* NftPresenterContractFixture.swift */; };
+		8B921AE0270957471689C642 /* ABICompositeReadContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F3C8D065A9E7F47E5C756E7 /* ABICompositeReadContractTests.swift */; };
+		18880D89BB8130BE1176E154 /* ABIContractVectors.swift in Sources */ = {isa = PBXBuildFile; fileRef = B28BB4D3F34C6323E90D1C1B /* ABIContractVectors.swift */; };
+		C3F9A638995C1EC2F72C80EB /* ABIDynamicReadContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05901EA2D6B29314C72CABA0 /* ABIDynamicReadContractTests.swift */; };
+		CA5ED0F114E839245CA9AC48 /* ABIEventReadContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7DD4400DE9240FEDB0AC007 /* ABIEventReadContractTests.swift */; };
+		BC1F6955592E11906B460A06 /* ABIPublicDecodeContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FB6437F822A05A2D4A577B5 /* ABIPublicDecodeContractTests.swift */; };
+		63B1EDDE45A7EAA041ED93D5 /* ABIScalarReadContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 141ED65FBEDC56AB6100D8E5 /* ABIScalarReadContractTests.swift */; };
+		9117642F61893D98F56F8715 /* ImportUIActionContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BDED2F40360FC88B0A30E06 /* ImportUIActionContractTests.swift */; };
+		213C71041FE70F99E380CD20 /* ImportUIBindingContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E72183A278C9DACBA77D9CE2 /* ImportUIBindingContractTests.swift */; };
+		64B7A88356C183FFD123E33B /* ImportUIEditingContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D08FF693BACCE62E55A6ED4B /* ImportUIEditingContractTests.swift */; };
+		E2842C2659EC2ADECA968FCE /* ImportUIFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28944161836ED26E227DC86 /* ImportUIFixture.swift */; };
+		6D20EDB7EC1532D471CACB62 /* ImportUILayoutContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9966C234A72C50E7D4831BC /* ImportUILayoutContractTests.swift */; };
+		C40DD6CB67C04B1A1B79131D /* ImportUIPresenterContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DCED951581BE58662B84B3C /* ImportUIPresenterContractTests.swift */; };
+		9E9DFAB6165F6D67C486131E /* ImportUIPresenterFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87865DE4AD54E94C244C10BE /* ImportUIPresenterFixture.swift */; };
+		0BC1FBEF4C36962291C3DB0E /* BackupWalletCloudContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DF0D216D98E83AC420FC166 /* BackupWalletCloudContractTests.swift */; };
+		6CFB4616B9C868AA6B7EC41C /* BackupWalletCloudOrderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74C0139150D764BF343F8F33 /* BackupWalletCloudOrderingTests.swift */; };
+		5C6FC82B56021487C6A4864D /* BackupWalletContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1578D4DD5D38D905D00BE54 /* BackupWalletContractFixture.swift */; };
+		CEB9547312761F2BEE875D8B /* BackupWalletContractRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EE986A783D8127EA2863ED8 /* BackupWalletContractRouter.swift */; };
+		99239160939D2151C249D6B5 /* BackupWalletExportContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82CB86D31127EE6BFF2A8B0A /* BackupWalletExportContractTests.swift */; };
+		73814D54EC604283AFD17F67 /* BackupWalletLifecycleContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D602FCDA5CDF0A5E0F059BC8 /* BackupWalletLifecycleContractTests.swift */; };
+		41F602F9BC47D4361CFF9450 /* BackupWalletReplacementContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68DCE0616A4BC6E66C6ED0CD /* BackupWalletReplacementContractTests.swift */; };
+		4DB022E65B1D623846D5E917 /* ChainlinkNegativePriceRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F9BBCA8FD82F7D714F81AE8 /* ChainlinkNegativePriceRegressionTests.swift */; };
+		7121B518F1CBEEE5409B1A2F /* ChainlinkPriceContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E03F1F3C426EE0C16D5C7815 /* ChainlinkPriceContractTests.swift */; };
+		43598F30D438FA7574E5C313 /* ChainlinkPriceFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2CA482295457D4E84311927 /* ChainlinkPriceFixture.swift */; };
+		387799897952915C0D997680 /* NftFilterContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3188C652F592748A105A1603 /* NftFilterContractFixture.swift */; };
+		4EA8DADDB42C71BDC7E2D240 /* NftFilterInteractionContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58D6A7FAAC7617903A7ED708 /* NftFilterInteractionContractTests.swift */; };
+		60A9BE6F5089D4AD267476A6 /* NftFilterStateContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01C3CD3141916ADAEDE1F24F /* NftFilterStateContractTests.swift */; };
+		472A713153A4BF9E75E1331A /* MainNftCollectionIdentityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13DFB3D4A05659F69047A4DB /* MainNftCollectionIdentityTests.swift */; };
+		339E5814C3622352D228271B /* MainNftControlledService.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECC1316438CED9F50EC5524D /* MainNftControlledService.swift */; };
+		7DD5505616279C87EE0DF06E /* MainNftInteractorFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ECEF7DF4E04F4452C0E3EB0 /* MainNftInteractorFixture.swift */; };
+		0DEB200AE54DE4A6F09482D0 /* MainNftInteractorFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40A1BA18CC22F2D5984AAF3D /* MainNftInteractorFlowTests.swift */; };
+		3BF631612346CE7A3AB94D06 /* MainNftRequestOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FDA2F1D80994641EEFABE70A /* MainNftRequestOwnershipTests.swift */; };
+		3C8D39599FB0A7B9F6565393 /* PoolManageIOAccountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79C169D7180000ADDD72D98B /* PoolManageIOAccountTests.swift */; };
+		F4255FCBBF3C0F902846E29C /* PoolManageIOFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB58395DF5775BE6FDE13BB5 /* PoolManageIOFixture.swift */; };
+		0D9C982A2C96586305A9015F /* PoolManageIOMemberTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92065683574DD3E1AF7373CA /* PoolManageIOMemberTests.swift */; };
+		6FA1A2A9F5726A36F82A3CBB /* PoolManageIOModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DBD5F85D581E740D6119CE1 /* PoolManageIOModels.swift */; };
+		B91D6960C9669F83FA9A8C91 /* PoolManageIOOutput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05B891F80A141C023DFCB363 /* PoolManageIOOutput.swift */; };
+		618B05A526D958020419189F /* PoolManageIOSetupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A3AD4E540A81853CFE68F13 /* PoolManageIOSetupTests.swift */; };
+		284CABA3B302EC6B214C2985 /* PoolManageIOValidators.swift in Sources */ = {isa = PBXBuildFile; fileRef = 219CB8FD316500022831D232 /* PoolManageIOValidators.swift */; };
+		6553DC9B8E8202B6278EA22D /* PoolManageBalanceContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAEC965C075360BF4EF4AA29 /* PoolManageBalanceContractTests.swift */; };
+		9BC614FA04828134012F5081 /* PoolManageIdentityContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5F80239CC21F62FCF997F84 /* PoolManageIdentityContractTests.swift */; };
+		5F0557807F3D044C1E9EA878 /* PoolManageModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F42EC0731024DDCBA899675 /* PoolManageModels.swift */; };
+		37B6F34C8D8FF11207AC2DFE /* PoolManageRefreshContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42D358CD2907AFFDEA50ACB3 /* PoolManageRefreshContractTests.swift */; };
+		D223BD1DED174EFAB388B364 /* PoolManageRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D34A55C3929B63DE56EDE4 /* PoolManageRouter.swift */; };
+		953E3C882E2C2A232EDCC8A9 /* PoolManageRoutingContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C792F55599F15AFD4167A04 /* PoolManageRoutingContractTests.swift */; };
+		31199E3E86E2101195FEA4F1 /* PoolManageScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 188D8239FB4C886102B36D05 /* PoolManageScreenFixture.swift */; };
+		A0CA93B61905867F0006BC21 /* TonEventActionConversionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0CC53A5C65CC270F9F0BA06 /* TonEventActionConversionTests.swift */; };
+		1212C110A4D35F9A8CB8DA71 /* TonEventMalformedAmountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6E7CD216C46D5DAAD4E01CC /* TonEventMalformedAmountTests.swift */; };
+		7EC29EEE1EC7D0D543D1DD6E /* TonEventMetadataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE491A325B1FA6E82CC09A10 /* TonEventMetadataTests.swift */; };
+		DEFB7128313E6A3C6CF6049F /* TonEventModelFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 747E78CC0A2C395C43E93EC4 /* TonEventModelFixture.swift */; };
+		C22D666D4439F255463AA187 /* TonEventStakingActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2471FF284239B113CA07F196 /* TonEventStakingActionTests.swift */; };
+		841F0428B46A4B6426BB8DAF /* TonNftBoundaryRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64D84F345A06D75B4602BAF9 /* TonNftBoundaryRegressionTests.swift */; };
+		AA6D1AA270B15F3E17AD484B /* CrowdloanSetupBoundaries.swift in Sources */ = {isa = PBXBuildFile; fileRef = 778840FA07DEE709DE808B72 /* CrowdloanSetupBoundaries.swift */; };
+		D1E956BD90179D6E5576A7C8 /* CrowdloanSetupFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 205BE4843D59A021E53AACCB /* CrowdloanSetupFixture.swift */; };
+		AF58CC5E70BBD26A29E9BA34 /* CrowdloanSetupInteractorFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = E14B4AF53D36345EE2C921F6 /* CrowdloanSetupInteractorFixture.swift */; };
+		A1E9F58088D8EE9743648BF1 /* CrowdloanSetupInteractorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E53D13446FFC610666E30CC /* CrowdloanSetupInteractorTests.swift */; };
+		C52E119F96737140612EEA27 /* CrowdloanSetupModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93C10CBAA9104535B8D52AD2 /* CrowdloanSetupModelTests.swift */; };
+		63D70936290C0E2BCAA86FF5 /* CrowdloanSetupOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB6FB726F577D2EF26FCF75F /* CrowdloanSetupOwnershipTests.swift */; };
+		BB6BE8659FB73BE0FF8551E0 /* CrowdloanSetupPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A52887336EFDD89545A27937 /* CrowdloanSetupPresentationTests.swift */; };
+		2D6931E372421547ECC7B6A4 /* CrowdloanSetupValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 379927A69FB4A63CD766B05B /* CrowdloanSetupValidationTests.swift */; };
+		9CC3724D04D526996275BA75 /* RewardDestInteractorFeeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADF99931E11373874026502D /* RewardDestInteractorFeeTests.swift */; };
+		83401F5197CF1C6A0232C878 /* RewardDestInteractorFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD10468C6664641D7CA582EB /* RewardDestInteractorFixture.swift */; };
+		B5FDF0C989C0C6581C0858B1 /* RewardDestInteractorOutput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F4909FBF62962F35959AA21 /* RewardDestInteractorOutput.swift */; };
+		662744FB158E9DA56058D63C /* RewardDestInteractorOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 152668FDBA0B6475F0593FC4 /* RewardDestInteractorOwnershipTests.swift */; };
+		7FFBB5A1A2B658C0FC7453CC /* RewardDestInteractorSetupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBB2BC05770B43C9C7BAAB02 /* RewardDestInteractorSetupTests.swift */; };
+		BBD741952E15CFFB538D1154 /* RewardDestModelProbes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02F2EE013458CF8F497BF7D1 /* RewardDestModelProbes.swift */; };
+		7FEEB6D37DFC8FA7899A5D52 /* RewardDestModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 974FF3727BF4A17B3D950CDC /* RewardDestModelTests.swift */; };
+		16F6B4E4EF9F43AA70440F38 /* RewardDestSetupFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AA7B0C30DD451C6A88FE339 /* RewardDestSetupFixture.swift */; };
+		3D31FF0972395EE04724CC93 /* RewardDestSetupPresenterOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A78690AFB7FB85856FC0E4F3 /* RewardDestSetupPresenterOwnershipTests.swift */; };
+		219E146946E28C08787CF9B3 /* RewardDestSetupPresenterProbes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14332BFAD21FEB2E7E98A432 /* RewardDestSetupPresenterProbes.swift */; };
+		499FDA80C672D848947FC380 /* RewardDestSetupPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A556CC0E372FFE1EFE838807 /* RewardDestSetupPresenterTests.swift */; };
+		28E562115EA29C5C4F2DEB26 /* RewardDestSetupRecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32CC2A9E26196FC6B532E4BA /* RewardDestSetupRecoveryTests.swift */; };
+		AC6FC7659F8FF6D87507D089 /* PoolCreateContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C10496694139D3AABCEE802 /* PoolCreateContractFixture.swift */; };
+		BF86D10A3E4CE3311839C1F3 /* PoolCreateControllerContractsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5977B5ABCACD092F296E03A3 /* PoolCreateControllerContractsTests.swift */; };
+		D172856760CFEB3B29B47FD5 /* PoolCreateFeeRepairTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C7B520FD8B3BFADDFC758A0 /* PoolCreateFeeRepairTests.swift */; };
+		7A643DB4AA7AA9A30AFC8A75 /* PoolCreateLayoutModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBC98272BE01878B9E672B19 /* PoolCreateLayoutModelTests.swift */; };
+		131911B8EF438023C4AD74A2 /* PoolCreatePresenterStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4AF42DB70CD6C366443F82D /* PoolCreatePresenterStateTests.swift */; };
+		5499314153C447D518A4E905 /* PoolCreateRefreshRepairTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DBCB914BAB4CA79B3BD88B1 /* PoolCreateRefreshRepairTests.swift */; };
+		CD4BDAEC27DBD73382D467F3 /* PoolCreateValidationPayloadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34329A359F1F4B0553CB4AE2 /* PoolCreateValidationPayloadTests.swift */; };
 		83922AFD6094CEE821BC81A3 /* AssetLocksReadContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6137AA65B4A5CC01D7DC4845 /* AssetLocksReadContractTests.swift */; };
 		B87703D98E3D7FD57D2B5899 /* GovernanceCrowdloanLocksTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B259AD7BA9598B72A6033EB7 /* GovernanceCrowdloanLocksTests.swift */; };
 		AABC3BACA2B3BC609952FD6F /* LocksContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A31B6694375C434D5F17C3CA /* LocksContractFixture.swift */; };
@@ -7355,6 +7446,97 @@
 		DA2026102680000000000287 /* DemeterDisplayFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/DemeterDisplayFixture.swift; sourceTree = "<group>"; };
 		DA2026102680000000000289 /* DemeterFormattingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/DemeterFormattingTests.swift; sourceTree = "<group>"; };
 		DA2026102680000000000291 /* EraServiceLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/EraServiceLifecycleTests.swift; sourceTree = "<group>"; };
+		2028F632AF5949D7F054F65F /* NftCellContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftCellContracts/NftCellContractFixture.swift; sourceTree = "<group>"; };
+		4FC8C5457A623350D8EF6E4F /* NftCellKingfisherProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftCellContracts/NftCellKingfisherProbe.swift; sourceTree = "<group>"; };
+		CE79DA457ED304B5659C5E67 /* NftCellKingfisherRetirementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftCellContracts/NftCellKingfisherRetirementTests.swift; sourceTree = "<group>"; };
+		C331237396ADBD0868F9D73A /* NftCollectionCellContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftCellContracts/NftCollectionCellContractTests.swift; sourceTree = "<group>"; };
+		A341C169B42EBE4939AB8548 /* NftContentControlContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftCellContracts/NftContentControlContractTests.swift; sourceTree = "<group>"; };
+		EE4B8C6E90A74E3D56BCB425 /* NftHeaderCellContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftCellContracts/NftHeaderCellContractTests.swift; sourceTree = "<group>"; };
+		7D8F7866A2E14873C00CE7B1 /* NftListCellContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftCellContracts/NftListCellContractTests.swift; sourceTree = "<group>"; };
+		C62DAFD4A996C6B01F2AF221 /* NftTokenCellContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftCellContracts/NftTokenCellContractTests.swift; sourceTree = "<group>"; };
+		0BAE91FF91CBCCA56726C106 /* NftCollectionPresenterContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftPresenterContracts/NftCollectionPresenterContractTests.swift; sourceTree = "<group>"; };
+		629C7024A87EDC8A00A68BDA /* NftDetailsPresenterContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftPresenterContracts/NftDetailsPresenterContractTests.swift; sourceTree = "<group>"; };
+		B02D6763B0EAF2E31EE63224 /* NftDetailsPresenterOrderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftPresenterContracts/NftDetailsPresenterOrderingTests.swift; sourceTree = "<group>"; };
+		4499D48E4AA46886B05559BC /* NftDisplayFactoryContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftPresenterContracts/NftDisplayFactoryContractTests.swift; sourceTree = "<group>"; };
+		6EF585CB14DAFD5E9C26691F /* NftPresenterContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftPresenterContracts/NftPresenterContractFixture.swift; sourceTree = "<group>"; };
+		6F3C8D065A9E7F47E5C756E7 /* ABICompositeReadContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ABIContracts/ABICompositeReadContractTests.swift; sourceTree = "<group>"; };
+		B28BB4D3F34C6323E90D1C1B /* ABIContractVectors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ABIContracts/ABIContractVectors.swift; sourceTree = "<group>"; };
+		05901EA2D6B29314C72CABA0 /* ABIDynamicReadContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ABIContracts/ABIDynamicReadContractTests.swift; sourceTree = "<group>"; };
+		D7DD4400DE9240FEDB0AC007 /* ABIEventReadContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ABIContracts/ABIEventReadContractTests.swift; sourceTree = "<group>"; };
+		0FB6437F822A05A2D4A577B5 /* ABIPublicDecodeContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ABIContracts/ABIPublicDecodeContractTests.swift; sourceTree = "<group>"; };
+		141ED65FBEDC56AB6100D8E5 /* ABIScalarReadContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ABIContracts/ABIScalarReadContractTests.swift; sourceTree = "<group>"; };
+		6BDED2F40360FC88B0A30E06 /* ImportUIActionContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/AccountImportUIContracts/ImportUIActionContractTests.swift; sourceTree = "<group>"; };
+		E72183A278C9DACBA77D9CE2 /* ImportUIBindingContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/AccountImportUIContracts/ImportUIBindingContractTests.swift; sourceTree = "<group>"; };
+		D08FF693BACCE62E55A6ED4B /* ImportUIEditingContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/AccountImportUIContracts/ImportUIEditingContractTests.swift; sourceTree = "<group>"; };
+		C28944161836ED26E227DC86 /* ImportUIFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/AccountImportUIContracts/ImportUIFixture.swift; sourceTree = "<group>"; };
+		A9966C234A72C50E7D4831BC /* ImportUILayoutContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/AccountImportUIContracts/ImportUILayoutContractTests.swift; sourceTree = "<group>"; };
+		9DCED951581BE58662B84B3C /* ImportUIPresenterContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/AccountImportUIContracts/ImportUIPresenterContractTests.swift; sourceTree = "<group>"; };
+		87865DE4AD54E94C244C10BE /* ImportUIPresenterFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/AccountImportUIContracts/ImportUIPresenterFixture.swift; sourceTree = "<group>"; };
+		2DF0D216D98E83AC420FC166 /* BackupWalletCloudContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/BackupWalletCloudContractTests.swift; sourceTree = "<group>"; };
+		74C0139150D764BF343F8F33 /* BackupWalletCloudOrderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/BackupWalletCloudOrderingTests.swift; sourceTree = "<group>"; };
+		F1578D4DD5D38D905D00BE54 /* BackupWalletContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/BackupWalletContractFixture.swift; sourceTree = "<group>"; };
+		7EE986A783D8127EA2863ED8 /* BackupWalletContractRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/BackupWalletContractRouter.swift; sourceTree = "<group>"; };
+		82CB86D31127EE6BFF2A8B0A /* BackupWalletExportContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/BackupWalletExportContractTests.swift; sourceTree = "<group>"; };
+		D602FCDA5CDF0A5E0F059BC8 /* BackupWalletLifecycleContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/BackupWalletLifecycleContractTests.swift; sourceTree = "<group>"; };
+		68DCE0616A4BC6E66C6ED0CD /* BackupWalletReplacementContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/BackupWalletReplacementContractTests.swift; sourceTree = "<group>"; };
+		3F9BBCA8FD82F7D714F81AE8 /* ChainlinkNegativePriceRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Network/Chainlink/ChainlinkNegativePriceRegressionTests.swift; sourceTree = "<group>"; };
+		E03F1F3C426EE0C16D5C7815 /* ChainlinkPriceContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Network/Chainlink/ChainlinkPriceContractTests.swift; sourceTree = "<group>"; };
+		B2CA482295457D4E84311927 /* ChainlinkPriceFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Network/Chainlink/ChainlinkPriceFixture.swift; sourceTree = "<group>"; };
+		3188C652F592748A105A1603 /* NftFilterContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftFilters/NftFilterContractFixture.swift; sourceTree = "<group>"; };
+		58D6A7FAAC7617903A7ED708 /* NftFilterInteractionContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftFilters/NftFilterInteractionContractTests.swift; sourceTree = "<group>"; };
+		01C3CD3141916ADAEDE1F24F /* NftFilterStateContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftFilters/NftFilterStateContractTests.swift; sourceTree = "<group>"; };
+		13DFB3D4A05659F69047A4DB /* MainNftCollectionIdentityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftMainContracts/MainNftCollectionIdentityTests.swift; sourceTree = "<group>"; };
+		ECC1316438CED9F50EC5524D /* MainNftControlledService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftMainContracts/MainNftControlledService.swift; sourceTree = "<group>"; };
+		1ECEF7DF4E04F4452C0E3EB0 /* MainNftInteractorFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftMainContracts/MainNftInteractorFixture.swift; sourceTree = "<group>"; };
+		40A1BA18CC22F2D5984AAF3D /* MainNftInteractorFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftMainContracts/MainNftInteractorFlowTests.swift; sourceTree = "<group>"; };
+		FDA2F1D80994641EEFABE70A /* MainNftRequestOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftMainContracts/MainNftRequestOwnershipTests.swift; sourceTree = "<group>"; };
+		79C169D7180000ADDD72D98B /* PoolManageIOAccountTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolManageIOContracts/PoolManageIOAccountTests.swift; sourceTree = "<group>"; };
+		EB58395DF5775BE6FDE13BB5 /* PoolManageIOFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolManageIOContracts/PoolManageIOFixture.swift; sourceTree = "<group>"; };
+		92065683574DD3E1AF7373CA /* PoolManageIOMemberTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolManageIOContracts/PoolManageIOMemberTests.swift; sourceTree = "<group>"; };
+		0DBD5F85D581E740D6119CE1 /* PoolManageIOModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolManageIOContracts/PoolManageIOModels.swift; sourceTree = "<group>"; };
+		05B891F80A141C023DFCB363 /* PoolManageIOOutput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolManageIOContracts/PoolManageIOOutput.swift; sourceTree = "<group>"; };
+		1A3AD4E540A81853CFE68F13 /* PoolManageIOSetupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolManageIOContracts/PoolManageIOSetupTests.swift; sourceTree = "<group>"; };
+		219CB8FD316500022831D232 /* PoolManageIOValidators.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolManageIOContracts/PoolManageIOValidators.swift; sourceTree = "<group>"; };
+		AAEC965C075360BF4EF4AA29 /* PoolManageBalanceContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolManagementContracts/PoolManageBalanceContractTests.swift; sourceTree = "<group>"; };
+		E5F80239CC21F62FCF997F84 /* PoolManageIdentityContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolManagementContracts/PoolManageIdentityContractTests.swift; sourceTree = "<group>"; };
+		9F42EC0731024DDCBA899675 /* PoolManageModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolManagementContracts/PoolManageModels.swift; sourceTree = "<group>"; };
+		42D358CD2907AFFDEA50ACB3 /* PoolManageRefreshContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolManagementContracts/PoolManageRefreshContractTests.swift; sourceTree = "<group>"; };
+		A5D34A55C3929B63DE56EDE4 /* PoolManageRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolManagementContracts/PoolManageRouter.swift; sourceTree = "<group>"; };
+		6C792F55599F15AFD4167A04 /* PoolManageRoutingContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolManagementContracts/PoolManageRoutingContractTests.swift; sourceTree = "<group>"; };
+		188D8239FB4C886102B36D05 /* PoolManageScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolManagementContracts/PoolManageScreenFixture.swift; sourceTree = "<group>"; };
+		D0CC53A5C65CC270F9F0BA06 /* TonEventActionConversionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/TonEvents/TonEventActionConversionTests.swift; sourceTree = "<group>"; };
+		B6E7CD216C46D5DAAD4E01CC /* TonEventMalformedAmountTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/TonEvents/TonEventMalformedAmountTests.swift; sourceTree = "<group>"; };
+		EE491A325B1FA6E82CC09A10 /* TonEventMetadataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/TonEvents/TonEventMetadataTests.swift; sourceTree = "<group>"; };
+		747E78CC0A2C395C43E93EC4 /* TonEventModelFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/TonEvents/TonEventModelFixture.swift; sourceTree = "<group>"; };
+		2471FF284239B113CA07F196 /* TonEventStakingActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/TonEvents/TonEventStakingActionTests.swift; sourceTree = "<group>"; };
+		64D84F345A06D75B4602BAF9 /* TonNftBoundaryRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/TonEvents/TonNftBoundaryRegressionTests.swift; sourceTree = "<group>"; };
+		778840FA07DEE709DE808B72 /* CrowdloanSetupBoundaries.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Crowdloan/CrowdloanContributionSetup/Contracts/CrowdloanSetupBoundaries.swift; sourceTree = "<group>"; };
+		205BE4843D59A021E53AACCB /* CrowdloanSetupFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Crowdloan/CrowdloanContributionSetup/Contracts/CrowdloanSetupFixture.swift; sourceTree = "<group>"; };
+		E14B4AF53D36345EE2C921F6 /* CrowdloanSetupInteractorFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Crowdloan/CrowdloanContributionSetup/Contracts/CrowdloanSetupInteractorFixture.swift; sourceTree = "<group>"; };
+		7E53D13446FFC610666E30CC /* CrowdloanSetupInteractorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Crowdloan/CrowdloanContributionSetup/Contracts/CrowdloanSetupInteractorTests.swift; sourceTree = "<group>"; };
+		93C10CBAA9104535B8D52AD2 /* CrowdloanSetupModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Crowdloan/CrowdloanContributionSetup/Contracts/CrowdloanSetupModelTests.swift; sourceTree = "<group>"; };
+		EB6FB726F577D2EF26FCF75F /* CrowdloanSetupOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Crowdloan/CrowdloanContributionSetup/Contracts/CrowdloanSetupOwnershipTests.swift; sourceTree = "<group>"; };
+		A52887336EFDD89545A27937 /* CrowdloanSetupPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Crowdloan/CrowdloanContributionSetup/Contracts/CrowdloanSetupPresentationTests.swift; sourceTree = "<group>"; };
+		379927A69FB4A63CD766B05B /* CrowdloanSetupValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Crowdloan/CrowdloanContributionSetup/Contracts/CrowdloanSetupValidationTests.swift; sourceTree = "<group>"; };
+		ADF99931E11373874026502D /* RewardDestInteractorFeeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardDestinationSetup/Contracts/RewardDestInteractorFeeTests.swift; sourceTree = "<group>"; };
+		FD10468C6664641D7CA582EB /* RewardDestInteractorFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardDestinationSetup/Contracts/RewardDestInteractorFixture.swift; sourceTree = "<group>"; };
+		1F4909FBF62962F35959AA21 /* RewardDestInteractorOutput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardDestinationSetup/Contracts/RewardDestInteractorOutput.swift; sourceTree = "<group>"; };
+		152668FDBA0B6475F0593FC4 /* RewardDestInteractorOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardDestinationSetup/Contracts/RewardDestInteractorOwnershipTests.swift; sourceTree = "<group>"; };
+		CBB2BC05770B43C9C7BAAB02 /* RewardDestInteractorSetupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardDestinationSetup/Contracts/RewardDestInteractorSetupTests.swift; sourceTree = "<group>"; };
+		02F2EE013458CF8F497BF7D1 /* RewardDestModelProbes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardDestinationSetup/Contracts/RewardDestModelProbes.swift; sourceTree = "<group>"; };
+		974FF3727BF4A17B3D950CDC /* RewardDestModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardDestinationSetup/Contracts/RewardDestModelTests.swift; sourceTree = "<group>"; };
+		8AA7B0C30DD451C6A88FE339 /* RewardDestSetupFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardDestinationSetup/Contracts/RewardDestSetupFixture.swift; sourceTree = "<group>"; };
+		A78690AFB7FB85856FC0E4F3 /* RewardDestSetupPresenterOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardDestinationSetup/Contracts/RewardDestSetupPresenterOwnershipTests.swift; sourceTree = "<group>"; };
+		14332BFAD21FEB2E7E98A432 /* RewardDestSetupPresenterProbes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardDestinationSetup/Contracts/RewardDestSetupPresenterProbes.swift; sourceTree = "<group>"; };
+		A556CC0E372FFE1EFE838807 /* RewardDestSetupPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardDestinationSetup/Contracts/RewardDestSetupPresenterTests.swift; sourceTree = "<group>"; };
+		32CC2A9E26196FC6B532E4BA /* RewardDestSetupRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardDestinationSetup/Contracts/RewardDestSetupRecoveryTests.swift; sourceTree = "<group>"; };
+		4C10496694139D3AABCEE802 /* PoolCreateContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolCreate/Contracts/PoolCreateContractFixture.swift; sourceTree = "<group>"; };
+		5977B5ABCACD092F296E03A3 /* PoolCreateControllerContractsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolCreate/Contracts/PoolCreateControllerContractsTests.swift; sourceTree = "<group>"; };
+		4C7B520FD8B3BFADDFC758A0 /* PoolCreateFeeRepairTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolCreate/Contracts/PoolCreateFeeRepairTests.swift; sourceTree = "<group>"; };
+		DBC98272BE01878B9E672B19 /* PoolCreateLayoutModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolCreate/Contracts/PoolCreateLayoutModelTests.swift; sourceTree = "<group>"; };
+		F4AF42DB70CD6C366443F82D /* PoolCreatePresenterStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolCreate/Contracts/PoolCreatePresenterStateTests.swift; sourceTree = "<group>"; };
+		6DBCB914BAB4CA79B3BD88B1 /* PoolCreateRefreshRepairTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolCreate/Contracts/PoolCreateRefreshRepairTests.swift; sourceTree = "<group>"; };
+		34329A359F1F4B0553CB4AE2 /* PoolCreateValidationPayloadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolCreate/Contracts/PoolCreateValidationPayloadTests.swift; sourceTree = "<group>"; };
 		6137AA65B4A5CC01D7DC4845 /* AssetLocksReadContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/BalanceLocks/Contracts/AssetLocksReadContractTests.swift; sourceTree = "<group>"; };
 		B259AD7BA9598B72A6033EB7 /* GovernanceCrowdloanLocksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/BalanceLocks/Contracts/GovernanceCrowdloanLocksTests.swift; sourceTree = "<group>"; };
 		A31B6694375C434D5F17C3CA /* LocksContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/BalanceLocks/Contracts/LocksContractFixture.swift; sourceTree = "<group>"; };
@@ -11057,6 +11239,97 @@
 				DA2026102680000000000287 /* DemeterDisplayFixture.swift */,
 				DA2026102680000000000289 /* DemeterFormattingTests.swift */,
 				DA2026102680000000000291 /* EraServiceLifecycleTests.swift */,
+				2028F632AF5949D7F054F65F /* NftCellContractFixture.swift */,
+				4FC8C5457A623350D8EF6E4F /* NftCellKingfisherProbe.swift */,
+				CE79DA457ED304B5659C5E67 /* NftCellKingfisherRetirementTests.swift */,
+				C331237396ADBD0868F9D73A /* NftCollectionCellContractTests.swift */,
+				A341C169B42EBE4939AB8548 /* NftContentControlContractTests.swift */,
+				EE4B8C6E90A74E3D56BCB425 /* NftHeaderCellContractTests.swift */,
+				7D8F7866A2E14873C00CE7B1 /* NftListCellContractTests.swift */,
+				C62DAFD4A996C6B01F2AF221 /* NftTokenCellContractTests.swift */,
+				0BAE91FF91CBCCA56726C106 /* NftCollectionPresenterContractTests.swift */,
+				629C7024A87EDC8A00A68BDA /* NftDetailsPresenterContractTests.swift */,
+				B02D6763B0EAF2E31EE63224 /* NftDetailsPresenterOrderingTests.swift */,
+				4499D48E4AA46886B05559BC /* NftDisplayFactoryContractTests.swift */,
+				6EF585CB14DAFD5E9C26691F /* NftPresenterContractFixture.swift */,
+				6F3C8D065A9E7F47E5C756E7 /* ABICompositeReadContractTests.swift */,
+				B28BB4D3F34C6323E90D1C1B /* ABIContractVectors.swift */,
+				05901EA2D6B29314C72CABA0 /* ABIDynamicReadContractTests.swift */,
+				D7DD4400DE9240FEDB0AC007 /* ABIEventReadContractTests.swift */,
+				0FB6437F822A05A2D4A577B5 /* ABIPublicDecodeContractTests.swift */,
+				141ED65FBEDC56AB6100D8E5 /* ABIScalarReadContractTests.swift */,
+				6BDED2F40360FC88B0A30E06 /* ImportUIActionContractTests.swift */,
+				E72183A278C9DACBA77D9CE2 /* ImportUIBindingContractTests.swift */,
+				D08FF693BACCE62E55A6ED4B /* ImportUIEditingContractTests.swift */,
+				C28944161836ED26E227DC86 /* ImportUIFixture.swift */,
+				A9966C234A72C50E7D4831BC /* ImportUILayoutContractTests.swift */,
+				9DCED951581BE58662B84B3C /* ImportUIPresenterContractTests.swift */,
+				87865DE4AD54E94C244C10BE /* ImportUIPresenterFixture.swift */,
+				2DF0D216D98E83AC420FC166 /* BackupWalletCloudContractTests.swift */,
+				74C0139150D764BF343F8F33 /* BackupWalletCloudOrderingTests.swift */,
+				F1578D4DD5D38D905D00BE54 /* BackupWalletContractFixture.swift */,
+				7EE986A783D8127EA2863ED8 /* BackupWalletContractRouter.swift */,
+				82CB86D31127EE6BFF2A8B0A /* BackupWalletExportContractTests.swift */,
+				D602FCDA5CDF0A5E0F059BC8 /* BackupWalletLifecycleContractTests.swift */,
+				68DCE0616A4BC6E66C6ED0CD /* BackupWalletReplacementContractTests.swift */,
+				3F9BBCA8FD82F7D714F81AE8 /* ChainlinkNegativePriceRegressionTests.swift */,
+				E03F1F3C426EE0C16D5C7815 /* ChainlinkPriceContractTests.swift */,
+				B2CA482295457D4E84311927 /* ChainlinkPriceFixture.swift */,
+				3188C652F592748A105A1603 /* NftFilterContractFixture.swift */,
+				58D6A7FAAC7617903A7ED708 /* NftFilterInteractionContractTests.swift */,
+				01C3CD3141916ADAEDE1F24F /* NftFilterStateContractTests.swift */,
+				13DFB3D4A05659F69047A4DB /* MainNftCollectionIdentityTests.swift */,
+				ECC1316438CED9F50EC5524D /* MainNftControlledService.swift */,
+				1ECEF7DF4E04F4452C0E3EB0 /* MainNftInteractorFixture.swift */,
+				40A1BA18CC22F2D5984AAF3D /* MainNftInteractorFlowTests.swift */,
+				FDA2F1D80994641EEFABE70A /* MainNftRequestOwnershipTests.swift */,
+				79C169D7180000ADDD72D98B /* PoolManageIOAccountTests.swift */,
+				EB58395DF5775BE6FDE13BB5 /* PoolManageIOFixture.swift */,
+				92065683574DD3E1AF7373CA /* PoolManageIOMemberTests.swift */,
+				0DBD5F85D581E740D6119CE1 /* PoolManageIOModels.swift */,
+				05B891F80A141C023DFCB363 /* PoolManageIOOutput.swift */,
+				1A3AD4E540A81853CFE68F13 /* PoolManageIOSetupTests.swift */,
+				219CB8FD316500022831D232 /* PoolManageIOValidators.swift */,
+				AAEC965C075360BF4EF4AA29 /* PoolManageBalanceContractTests.swift */,
+				E5F80239CC21F62FCF997F84 /* PoolManageIdentityContractTests.swift */,
+				9F42EC0731024DDCBA899675 /* PoolManageModels.swift */,
+				42D358CD2907AFFDEA50ACB3 /* PoolManageRefreshContractTests.swift */,
+				A5D34A55C3929B63DE56EDE4 /* PoolManageRouter.swift */,
+				6C792F55599F15AFD4167A04 /* PoolManageRoutingContractTests.swift */,
+				188D8239FB4C886102B36D05 /* PoolManageScreenFixture.swift */,
+				D0CC53A5C65CC270F9F0BA06 /* TonEventActionConversionTests.swift */,
+				B6E7CD216C46D5DAAD4E01CC /* TonEventMalformedAmountTests.swift */,
+				EE491A325B1FA6E82CC09A10 /* TonEventMetadataTests.swift */,
+				747E78CC0A2C395C43E93EC4 /* TonEventModelFixture.swift */,
+				2471FF284239B113CA07F196 /* TonEventStakingActionTests.swift */,
+				64D84F345A06D75B4602BAF9 /* TonNftBoundaryRegressionTests.swift */,
+				778840FA07DEE709DE808B72 /* CrowdloanSetupBoundaries.swift */,
+				205BE4843D59A021E53AACCB /* CrowdloanSetupFixture.swift */,
+				E14B4AF53D36345EE2C921F6 /* CrowdloanSetupInteractorFixture.swift */,
+				7E53D13446FFC610666E30CC /* CrowdloanSetupInteractorTests.swift */,
+				93C10CBAA9104535B8D52AD2 /* CrowdloanSetupModelTests.swift */,
+				EB6FB726F577D2EF26FCF75F /* CrowdloanSetupOwnershipTests.swift */,
+				A52887336EFDD89545A27937 /* CrowdloanSetupPresentationTests.swift */,
+				379927A69FB4A63CD766B05B /* CrowdloanSetupValidationTests.swift */,
+				ADF99931E11373874026502D /* RewardDestInteractorFeeTests.swift */,
+				FD10468C6664641D7CA582EB /* RewardDestInteractorFixture.swift */,
+				1F4909FBF62962F35959AA21 /* RewardDestInteractorOutput.swift */,
+				152668FDBA0B6475F0593FC4 /* RewardDestInteractorOwnershipTests.swift */,
+				CBB2BC05770B43C9C7BAAB02 /* RewardDestInteractorSetupTests.swift */,
+				02F2EE013458CF8F497BF7D1 /* RewardDestModelProbes.swift */,
+				974FF3727BF4A17B3D950CDC /* RewardDestModelTests.swift */,
+				8AA7B0C30DD451C6A88FE339 /* RewardDestSetupFixture.swift */,
+				A78690AFB7FB85856FC0E4F3 /* RewardDestSetupPresenterOwnershipTests.swift */,
+				14332BFAD21FEB2E7E98A432 /* RewardDestSetupPresenterProbes.swift */,
+				A556CC0E372FFE1EFE838807 /* RewardDestSetupPresenterTests.swift */,
+				32CC2A9E26196FC6B532E4BA /* RewardDestSetupRecoveryTests.swift */,
+				4C10496694139D3AABCEE802 /* PoolCreateContractFixture.swift */,
+				5977B5ABCACD092F296E03A3 /* PoolCreateControllerContractsTests.swift */,
+				4C7B520FD8B3BFADDFC758A0 /* PoolCreateFeeRepairTests.swift */,
+				DBC98272BE01878B9E672B19 /* PoolCreateLayoutModelTests.swift */,
+				F4AF42DB70CD6C366443F82D /* PoolCreatePresenterStateTests.swift */,
+				6DBCB914BAB4CA79B3BD88B1 /* PoolCreateRefreshRepairTests.swift */,
+				34329A359F1F4B0553CB4AE2 /* PoolCreateValidationPayloadTests.swift */,
 				6137AA65B4A5CC01D7DC4845 /* AssetLocksReadContractTests.swift */,
 				B259AD7BA9598B72A6033EB7 /* GovernanceCrowdloanLocksTests.swift */,
 				A31B6694375C434D5F17C3CA /* LocksContractFixture.swift */,
@@ -21824,6 +22097,97 @@
 				DA2026102680000000000288 /* DemeterDisplayFixture.swift in Sources */,
 				DA2026102680000000000290 /* DemeterFormattingTests.swift in Sources */,
 				DA2026102680000000000292 /* EraServiceLifecycleTests.swift in Sources */,
+				87C2C0312625E0FD0849E1CF /* NftCellContractFixture.swift in Sources */,
+				C456624F3BF33291FD88C7F7 /* NftCellKingfisherProbe.swift in Sources */,
+				43F23CE61AC49EC75C316AE7 /* NftCellKingfisherRetirementTests.swift in Sources */,
+				91E9FA2B8EFB2EA5DA3F5C50 /* NftCollectionCellContractTests.swift in Sources */,
+				335153C4467BD8429D4E49B1 /* NftContentControlContractTests.swift in Sources */,
+				3953ABDD016E2697BD4BDBB5 /* NftHeaderCellContractTests.swift in Sources */,
+				C8A7CD0CAACA04DF98BE5BE6 /* NftListCellContractTests.swift in Sources */,
+				BA405EF7B520A6A1554A4A08 /* NftTokenCellContractTests.swift in Sources */,
+				6F458A7ED31D8FAF9D75E46E /* NftCollectionPresenterContractTests.swift in Sources */,
+				B372457EDB37F657990C7513 /* NftDetailsPresenterContractTests.swift in Sources */,
+				E60723ECFEE6CF657B134768 /* NftDetailsPresenterOrderingTests.swift in Sources */,
+				130CD227C4F2D85A55BAF535 /* NftDisplayFactoryContractTests.swift in Sources */,
+				28C4D6604D2CBB3EF093B232 /* NftPresenterContractFixture.swift in Sources */,
+				8B921AE0270957471689C642 /* ABICompositeReadContractTests.swift in Sources */,
+				18880D89BB8130BE1176E154 /* ABIContractVectors.swift in Sources */,
+				C3F9A638995C1EC2F72C80EB /* ABIDynamicReadContractTests.swift in Sources */,
+				CA5ED0F114E839245CA9AC48 /* ABIEventReadContractTests.swift in Sources */,
+				BC1F6955592E11906B460A06 /* ABIPublicDecodeContractTests.swift in Sources */,
+				63B1EDDE45A7EAA041ED93D5 /* ABIScalarReadContractTests.swift in Sources */,
+				9117642F61893D98F56F8715 /* ImportUIActionContractTests.swift in Sources */,
+				213C71041FE70F99E380CD20 /* ImportUIBindingContractTests.swift in Sources */,
+				64B7A88356C183FFD123E33B /* ImportUIEditingContractTests.swift in Sources */,
+				E2842C2659EC2ADECA968FCE /* ImportUIFixture.swift in Sources */,
+				6D20EDB7EC1532D471CACB62 /* ImportUILayoutContractTests.swift in Sources */,
+				C40DD6CB67C04B1A1B79131D /* ImportUIPresenterContractTests.swift in Sources */,
+				9E9DFAB6165F6D67C486131E /* ImportUIPresenterFixture.swift in Sources */,
+				0BC1FBEF4C36962291C3DB0E /* BackupWalletCloudContractTests.swift in Sources */,
+				6CFB4616B9C868AA6B7EC41C /* BackupWalletCloudOrderingTests.swift in Sources */,
+				5C6FC82B56021487C6A4864D /* BackupWalletContractFixture.swift in Sources */,
+				CEB9547312761F2BEE875D8B /* BackupWalletContractRouter.swift in Sources */,
+				99239160939D2151C249D6B5 /* BackupWalletExportContractTests.swift in Sources */,
+				73814D54EC604283AFD17F67 /* BackupWalletLifecycleContractTests.swift in Sources */,
+				41F602F9BC47D4361CFF9450 /* BackupWalletReplacementContractTests.swift in Sources */,
+				4DB022E65B1D623846D5E917 /* ChainlinkNegativePriceRegressionTests.swift in Sources */,
+				7121B518F1CBEEE5409B1A2F /* ChainlinkPriceContractTests.swift in Sources */,
+				43598F30D438FA7574E5C313 /* ChainlinkPriceFixture.swift in Sources */,
+				387799897952915C0D997680 /* NftFilterContractFixture.swift in Sources */,
+				4EA8DADDB42C71BDC7E2D240 /* NftFilterInteractionContractTests.swift in Sources */,
+				60A9BE6F5089D4AD267476A6 /* NftFilterStateContractTests.swift in Sources */,
+				472A713153A4BF9E75E1331A /* MainNftCollectionIdentityTests.swift in Sources */,
+				339E5814C3622352D228271B /* MainNftControlledService.swift in Sources */,
+				7DD5505616279C87EE0DF06E /* MainNftInteractorFixture.swift in Sources */,
+				0DEB200AE54DE4A6F09482D0 /* MainNftInteractorFlowTests.swift in Sources */,
+				3BF631612346CE7A3AB94D06 /* MainNftRequestOwnershipTests.swift in Sources */,
+				3C8D39599FB0A7B9F6565393 /* PoolManageIOAccountTests.swift in Sources */,
+				F4255FCBBF3C0F902846E29C /* PoolManageIOFixture.swift in Sources */,
+				0D9C982A2C96586305A9015F /* PoolManageIOMemberTests.swift in Sources */,
+				6FA1A2A9F5726A36F82A3CBB /* PoolManageIOModels.swift in Sources */,
+				B91D6960C9669F83FA9A8C91 /* PoolManageIOOutput.swift in Sources */,
+				618B05A526D958020419189F /* PoolManageIOSetupTests.swift in Sources */,
+				284CABA3B302EC6B214C2985 /* PoolManageIOValidators.swift in Sources */,
+				6553DC9B8E8202B6278EA22D /* PoolManageBalanceContractTests.swift in Sources */,
+				9BC614FA04828134012F5081 /* PoolManageIdentityContractTests.swift in Sources */,
+				5F0557807F3D044C1E9EA878 /* PoolManageModels.swift in Sources */,
+				37B6F34C8D8FF11207AC2DFE /* PoolManageRefreshContractTests.swift in Sources */,
+				D223BD1DED174EFAB388B364 /* PoolManageRouter.swift in Sources */,
+				953E3C882E2C2A232EDCC8A9 /* PoolManageRoutingContractTests.swift in Sources */,
+				31199E3E86E2101195FEA4F1 /* PoolManageScreenFixture.swift in Sources */,
+				A0CA93B61905867F0006BC21 /* TonEventActionConversionTests.swift in Sources */,
+				1212C110A4D35F9A8CB8DA71 /* TonEventMalformedAmountTests.swift in Sources */,
+				7EC29EEE1EC7D0D543D1DD6E /* TonEventMetadataTests.swift in Sources */,
+				DEFB7128313E6A3C6CF6049F /* TonEventModelFixture.swift in Sources */,
+				C22D666D4439F255463AA187 /* TonEventStakingActionTests.swift in Sources */,
+				841F0428B46A4B6426BB8DAF /* TonNftBoundaryRegressionTests.swift in Sources */,
+				AA6D1AA270B15F3E17AD484B /* CrowdloanSetupBoundaries.swift in Sources */,
+				D1E956BD90179D6E5576A7C8 /* CrowdloanSetupFixture.swift in Sources */,
+				AF58CC5E70BBD26A29E9BA34 /* CrowdloanSetupInteractorFixture.swift in Sources */,
+				A1E9F58088D8EE9743648BF1 /* CrowdloanSetupInteractorTests.swift in Sources */,
+				C52E119F96737140612EEA27 /* CrowdloanSetupModelTests.swift in Sources */,
+				63D70936290C0E2BCAA86FF5 /* CrowdloanSetupOwnershipTests.swift in Sources */,
+				BB6BE8659FB73BE0FF8551E0 /* CrowdloanSetupPresentationTests.swift in Sources */,
+				2D6931E372421547ECC7B6A4 /* CrowdloanSetupValidationTests.swift in Sources */,
+				9CC3724D04D526996275BA75 /* RewardDestInteractorFeeTests.swift in Sources */,
+				83401F5197CF1C6A0232C878 /* RewardDestInteractorFixture.swift in Sources */,
+				B5FDF0C989C0C6581C0858B1 /* RewardDestInteractorOutput.swift in Sources */,
+				662744FB158E9DA56058D63C /* RewardDestInteractorOwnershipTests.swift in Sources */,
+				7FFBB5A1A2B658C0FC7453CC /* RewardDestInteractorSetupTests.swift in Sources */,
+				BBD741952E15CFFB538D1154 /* RewardDestModelProbes.swift in Sources */,
+				7FEEB6D37DFC8FA7899A5D52 /* RewardDestModelTests.swift in Sources */,
+				16F6B4E4EF9F43AA70440F38 /* RewardDestSetupFixture.swift in Sources */,
+				3D31FF0972395EE04724CC93 /* RewardDestSetupPresenterOwnershipTests.swift in Sources */,
+				219E146946E28C08787CF9B3 /* RewardDestSetupPresenterProbes.swift in Sources */,
+				499FDA80C672D848947FC380 /* RewardDestSetupPresenterTests.swift in Sources */,
+				28E562115EA29C5C4F2DEB26 /* RewardDestSetupRecoveryTests.swift in Sources */,
+				AC6FC7659F8FF6D87507D089 /* PoolCreateContractFixture.swift in Sources */,
+				BF86D10A3E4CE3311839C1F3 /* PoolCreateControllerContractsTests.swift in Sources */,
+				D172856760CFEB3B29B47FD5 /* PoolCreateFeeRepairTests.swift in Sources */,
+				7A643DB4AA7AA9A30AFC8A75 /* PoolCreateLayoutModelTests.swift in Sources */,
+				131911B8EF438023C4AD74A2 /* PoolCreatePresenterStateTests.swift in Sources */,
+				5499314153C447D518A4E905 /* PoolCreateRefreshRepairTests.swift in Sources */,
+				CD4BDAEC27DBD73382D467F3 /* PoolCreateValidationPayloadTests.swift in Sources */,
 				83922AFD6094CEE821BC81A3 /* AssetLocksReadContractTests.swift in Sources */,
 				B87703D98E3D7FD57D2B5899 /* GovernanceCrowdloanLocksTests.swift in Sources */,
 				AABC3BACA2B3BC609952FD6F /* LocksContractFixture.swift in Sources */,
