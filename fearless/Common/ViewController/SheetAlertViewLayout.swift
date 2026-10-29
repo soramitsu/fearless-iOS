@@ -8,12 +8,6 @@ final class SheetAlertViewLayout: UIView {
         static let imageViewContainerSize: CGFloat = 80.0
         static let imageViewSize = CGSize(width: 48, height: 42)
         static let closeButton: CGFloat = 44.0
-        static var popupWindowHeightRatio: CGFloat {
-            let window = SceneWindowFinder.activeWindow()
-            let topPadding = window?.safeAreaInsets.top ?? .zero
-            let bottomPadding = window?.safeAreaInsets.bottom ?? .zero
-            return (window?.frame.height ?? UIScreen.main.bounds.height * 0.7) - topPadding - bottomPadding
-        }
     }
 
     private let viewModel: SheetAlertPresentableViewModel
@@ -130,7 +124,9 @@ final class SheetAlertViewLayout: UIView {
                 scrollableView.stackView.addArrangedSubview(descriptionLabel)
             }
             if let constraint = descriptionHeightConstraint {
-                if abs(constraint.constant - messageHeight) > 0.5 { constraint.constant = messageHeight }
+                if abs(constraint.constant - messageHeight) > 0.5 {
+                    constraint.constant = messageHeight
+                }
             } else {
                 let constraint = scrollableView.heightAnchor.constraint(equalToConstant: messageHeight)
                 constraint.isActive = true

@@ -17,6 +17,12 @@ enum AdaptiveLayout {
         traits.userInterfaceIdiom == .pad && traits.horizontalSizeClass == .regular
     }
 
+    /// Floating iPad windows have no status-bar inset, while their window
+    /// controls occupy the top of our content. Keep a title strip clear there.
+    static func windowControlInset(windowSafeArea: UIEdgeInsets, traits: UITraitCollection) -> CGFloat {
+        traits.userInterfaceIdiom == .pad && windowSafeArea.top == 0 ? 44 : 0
+    }
+
     /// A pair of usable columns needs room for both controls and readable lists.
     /// Accessibility text stays stacked instead of compressing the two columns.
     static func showsColumns(in availableWidth: CGFloat, traits: UITraitCollection) -> Bool {

@@ -26,6 +26,13 @@ final class FearlessWindow: UIWindow {
     override func layoutSubviews() {
         super.layoutSubviews()
 
+        if #available(iOS 26.0, *), let root = rootViewController {
+            let inset = AdaptiveLayout.windowControlInset(windowSafeArea: safeAreaInsets, traits: traitCollection)
+            if root.additionalSafeAreaInsets.top != inset {
+                root.additionalSafeAreaInsets.top = inset
+            }
+        }
+
         // Navigation and tab containers center their own screens; a plain root
         // screen such as the PIN pad is centered here.
         if let root = rootViewController, !(root is UINavigationController), !(root is UITabBarController) {

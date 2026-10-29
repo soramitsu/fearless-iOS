@@ -80,37 +80,30 @@ final class BalanceScreenCoverageTests: XCTestCase {
         for category in [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge] {
             UITraitCollection(preferredContentSizeCategory: category).performAsCurrent {
                 for width in [CGFloat(288), 328, 560] {
-                    let parent = UIViewController()
-                    let child = UIViewController()
-                    let layout = BalanceInfoViewLayout()
-                    child.view = layout
-                    parent.addChild(child)
-                    parent.view.addSubview(layout)
-                    child.didMove(toParent: parent)
-                    parent.setOverrideTraitCollection(
-                        UITraitCollection(preferredContentSizeCategory: category), forChild: child
-                    )
-                    layout.bind(viewModel: model("$123.45M", change: "-3.4% (<\u{00a0}$0.01)"))
-                    for _ in 0 ..< 2 {
-                        let size = layout.systemLayoutSizeFitting(
-                            CGSize(width: width, height: 0),
-                            withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
-                        )
-                        layout.frame = CGRect(origin: .zero, size: CGSize(width: width, height: size.height))
-                        layout.setNeedsLayout()
-                        layout.layoutIfNeeded()
-                    }
-                    guard let amount = labels(layout).first(where: { $0.text == "$123.45M" }) else {
-                        XCTFail("Balance amount is missing")
-                        continue
-                    }
-                    XCTAssertEqual(amount.numberOfLines, category.isAccessibilityCategory ? 0 : 1)
-                    XCTAssertEqual(amount.adjustsFontSizeToFitWidth, !category.isAccessibilityCategory)
-                    for label in labels(layout) {
-                        XCTAssertLessThanOrEqual(label.frame.maxX, width)
-                        XCTAssertGreaterThanOrEqual(label.bounds.height + 1, label.sizeThatFits(
-                            CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)
-                        ).height)
+                    withVisibleBalanceLayout(category: category) { layout in
+                        XCTAssertEqual(layout.traitCollection.preferredContentSizeCategory, category)
+                        layout.bind(viewModel: model("$123.45M", change: "-3.4% (<\u{00a0}$0.01)"))
+                        for _ in 0 ..< 2 {
+                            let size = layout.systemLayoutSizeFitting(
+                                CGSize(width: width, height: 0),
+                                withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+                            )
+                            layout.frame = CGRect(origin: .zero, size: CGSize(width: width, height: size.height))
+                            layout.setNeedsLayout()
+                            layout.layoutIfNeeded()
+                        }
+                        guard let amount = labels(layout).first(where: { $0.text == "$123.45M" }) else {
+                            XCTFail("Balance amount is missing")
+                            return
+                        }
+                        XCTAssertEqual(amount.numberOfLines, category.isAccessibilityCategory ? 0 : 1)
+                        XCTAssertEqual(amount.adjustsFontSizeToFitWidth, !category.isAccessibilityCategory)
+                        for label in labels(layout) {
+                            XCTAssertLessThanOrEqual(label.frame.maxX, width)
+                            XCTAssertGreaterThanOrEqual(label.bounds.height + 1, label.sizeThatFits(
+                                CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)
+                            ).height)
+                        }
                     }
                 }
             }
@@ -258,6 +251,35 @@ final class BalanceScreenCoverageTests: XCTestCase {
         await withCheckedContinuation { continuation in
             DispatchQueue.main.async { continuation.resume() }
         }
+    }
+}
+
+private extension BalanceScreenCoverageTests {
+    func withVisibleBalanceLayout(
+        category: UIContentSizeCategory, checks: (BalanceInfoViewLayout) -> Void
+    ) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
+        XCTAssertNotNil(scene, "Accessibility layout needs a live window scene")
+        let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: .zero)
+        if #available(iOS 17.0, *) {
+            window.traitOverrides.preferredContentSizeCategory = category
+        }
+        let parent = UIViewController()
+        let child = UIViewController()
+        parent.addChild(child)
+        parent.setOverrideTraitCollection(UITraitCollection(preferredContentSizeCategory: category), forChild: child)
+        let layout = BalanceInfoViewLayout()
+        child.view = layout
+        parent.view.addSubview(layout)
+        child.didMove(toParent: parent)
+        window.rootViewController = parent
+        window.makeKeyAndVisible()
+        parent.view.layoutIfNeeded()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        checks(layout)
+        window.isHidden = true
+        window.rootViewController = nil
     }
 }
 

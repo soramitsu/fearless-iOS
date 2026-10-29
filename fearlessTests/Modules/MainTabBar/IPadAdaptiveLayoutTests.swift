@@ -28,6 +28,15 @@ final class AdaptiveLayoutTests: XCTestCase {
         XCTAssertEqual(AdaptiveLayout.columnInset(containerWidth: 1366, maxWidth: 560), 403)
     }
 
+    func testWindowControlsReserveSpaceOnlyInFloatingIPadWindows() {
+        XCTAssertEqual(AdaptiveLayout.windowControlInset(windowSafeArea: .zero, traits: compactPad), 44)
+        XCTAssertEqual(AdaptiveLayout.windowControlInset(windowSafeArea: .zero, traits: regularPad), 44)
+        XCTAssertEqual(AdaptiveLayout.windowControlInset(windowSafeArea: .zero, traits: regularPhone), 0)
+        let fullScreen = UIEdgeInsets(top: 32, left: 0, bottom: 20, right: 0)
+        XCTAssertEqual(AdaptiveLayout.windowControlInset(windowSafeArea: fullScreen, traits: regularPad), 0)
+        XCTAssertEqual(AdaptiveLayout.windowControlInset(windowSafeArea: fullScreen, traits: compactPad), 0)
+    }
+
     func testSheetCardKeepsItsMarginsInNarrowWindows() {
         XCTAssertEqual(AdaptiveLayout.sheetCardWidth(containerWidth: 1194), AdaptiveLayout.sheetWidth)
         XCTAssertEqual(AdaptiveLayout.sheetCardWidth(containerWidth: 500), 452)
@@ -347,7 +356,9 @@ final class IPadWorkspaceLayoutTests: XCTestCase {
     func testSettingsColumnsPreserveDestinationsAndSwitchToOneListOnResize() {
         let presenter = IPadProfilePresenterSpy()
         let controller = ProfileViewController(
-            presenter: presenter, iconGenerating: UniversalIconGenerator(), localizationManager: LocalizationManager.shared
+            presenter: presenter,
+            iconGenerating: UniversalIconGenerator(),
+            localizationManager: LocalizationManager.shared
         )
         let host = host(controller, width: 1194, height: 834)
         controller.didReceive(state: .loaded(ProfileDisplayFixture().model()))
@@ -520,39 +531,66 @@ private final class IPadProfilePresenterSpy: ProfilePresenterProtocol {
     var options: [ProfileOption] = []
     var accountDetailsCalls = 0
     func didLoad(view _: ProfileViewProtocol) {}
-    func activateAccountDetails() { accountDetailsCalls += 1 }
-    func activateOption(_ option: ProfileOption) { options.append(option) }
+    func activateAccountDetails() {
+        accountDetailsCalls += 1
+    }
+
+    func activateOption(_ option: ProfileOption) {
+        options.append(option)
+    }
+
     func logout() {}
     func switcherValueChanged(isOn _: Bool, index _: Int) {}
     func didTapAccountScore(address _: String?) {}
 }
 
 private final class IPadContainerSpy: ContainerViewController {
-    override var supportsAdaptiveColumns: Bool { true }
+    override var supportsAdaptiveColumns: Bool {
+        true
+    }
 }
 
 private final class IPadSummarySpy: UIViewController, Containable {
-    var contentView: UIView { view }
+    var contentView: UIView {
+        view
+    }
+
     var contentInsets: UIEdgeInsets = .zero
     var preferredContentHeight: CGFloat = 300
     var observable = ViewModelObserverContainer<ContainableObserver>()
-    func setContentInsets(_ contentInsets: UIEdgeInsets, animated _: Bool) { self.contentInsets = contentInsets }
+    func setContentInsets(_ contentInsets: UIEdgeInsets, animated _: Bool) {
+        self.contentInsets = contentInsets
+    }
 }
 
 private final class IPadDetailSpy: UIViewController, Draggable, AdaptiveSidePanel {
-    var draggableView: UIView { view }
+    var draggableView: UIView {
+        view
+    }
+
     weak var delegate: DraggableDelegate?
-    var scrollPanRecognizer: UIPanGestureRecognizer? { nil }
+    var scrollPanRecognizer: UIPanGestureRecognizer? {
+        nil
+    }
+
     var state: DraggableState = .compact
     var embedded = false
-    func set(dragableState: DraggableState, animated _: Bool) { state = dragableState }
+    func set(dragableState: DraggableState, animated _: Bool) {
+        state = dragableState
+    }
+
     func set(contentInsets _: UIEdgeInsets, for _: DraggableState) {}
-    func canDrag(from _: DraggableState) -> Bool { true }
+    func canDrag(from _: DraggableState) -> Bool {
+        true
+    }
+
     func animate(progress _: Double, from _: DraggableState, to _: DraggableState, finalFrame: CGRect) {
         view.frame = finalFrame
     }
 
-    func setEmbeddedInColumns(_ embedded: Bool) { self.embedded = embedded }
+    func setEmbeddedInColumns(_ embedded: Bool) {
+        self.embedded = embedded
+    }
 }
 
 private final class IPadResizableContainer: UIView {

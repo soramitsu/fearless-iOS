@@ -95,6 +95,39 @@ final class SheetAlertLayoutCoverageTests: XCTestCase {
         XCTAssertNotNil(view.closeButton.superview)
     }
 
+    func testLongMessageScrollsThenReturnsInlineWhenWindowExpands() throws {
+        let message = String(repeating: "Long warning. ", count: 35)
+        let action = SheetAlertPresentableAction(title: "Continue")
+        let view = SheetAlertViewLayout(viewModel: model(actions: [action], message: message))
+        let container = UIView(frame: CGRect(x: 0, y: 0, width: 560, height: 420))
+        container.addSubview(view)
+        view.frame = container.bounds
+        view.layoutIfNeeded()
+        let label = try XCTUnwrap(descendants(view).compactMap { $0 as? UILabel }.first { $0.text == message })
+        let scroll = try XCTUnwrap(descendants(view).compactMap { $0 as? ScrollableContainerView }.first)
+        XCTAssertTrue(label.isDescendant(of: scroll))
+        XCTAssertFalse(scroll.isHidden)
+        let compactHeight = scroll.constraints.first { $0.firstAttribute == .height && $0.isActive }
+        XCTAssertNotNil(compactHeight)
+        XCTAssertGreaterThanOrEqual(action.button.frame.height, 44)
+
+        container.frame.size.height = 1400
+        view.frame = container.bounds
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        XCTAssertFalse(label.isDescendant(of: scroll))
+        XCTAssertTrue(scroll.isHidden)
+        XCTAssertFalse(compactHeight?.isActive ?? true)
+
+        container.frame.size.height = 420
+        view.frame = container.bounds
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+        XCTAssertTrue(label.isDescendant(of: scroll))
+        XCTAssertFalse(scroll.isHidden)
+        XCTAssertEqual(scroll.constraints.filter { $0.firstAttribute == .height && $0.isActive }.count, 1)
+    }
+
     func testRepeatedLongMessageLayoutDoesNotAccumulateConstraints() {
         let view = SheetAlertViewLayout(viewModel: model(
             actions: [],
