@@ -16,8 +16,8 @@ final class ExtrinsicPayloadRegressionTests: XCTestCase {
         for (index, factory) in factories.enumerated() {
             let metadata = factory.metadata
             XCTAssertEqual(metadata.metaReserved, 0x6174656D)
-            let module = try XCTUnwrap(metadata.getModuleIndex("Staking"))
-            let callIndex = try XCTUnwrap(metadata.getCallIndex(in: "Staking", callName: "chill"))
+            let module = try XCTUnwrap(metadata.getModuleIndex("System"), "Fixture \(index)")
+            let callIndex = try XCTUnwrap(metadata.getCallIndex(in: "System", callName: "remark"), "Fixture \(index)")
             let genesis = Data(repeating: 0x11, count: 32)
             let block = Data(repeating: 0x22, count: 32)
             let builder = try ExtrinsicBuilder(
@@ -28,12 +28,12 @@ final class ExtrinsicPayloadRegressionTests: XCTestCase {
             .with(nonce: 34)
             .with(tip: 5)
             .with(era: .immortal, blockHash: block.toHex())
-            .adding(call: RuntimeCall(moduleName: "Staking", callName: "chill", args: JSON.dictionaryValue([:])))
+            .adding(call: RuntimeCall(moduleName: "System", callName: "remark", args: JSON.dictionaryValue(["remark": .arrayValue([])])))
 
-            // Legacy builder behavior: immortal era, compact nonce/tip, and
+            // Empty remark vector, then legacy builder behavior: immortal era, compact nonce/tip, and
             // native fee asset None on Asset Hubs. Metadata-hash support belongs
             // to AssetHubExtrinsicBuilder and is deliberately unchanged here.
-            var expected = Data([module, callIndex, 0, 136, 20])
+            var expected = Data([module, callIndex, 0, 0, 136, 20])
             if index >= 2 { expected.append(0) }
             for version in [factory.specVersion, factory.txVersion] {
                 expected.append(contentsOf: (0..<4).map { UInt8(truncatingIfNeeded: version >> ($0 * 8)) })
