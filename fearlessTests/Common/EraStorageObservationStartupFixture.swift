@@ -54,14 +54,8 @@ final class EraStorageObservationStartupFixture {
         let runtime = try EraPagingRuntime(
             paths: ["ActiveEra", "ErasStakersOverview", "ErasStakersPaged", "Validators"]
         )
-        let definitions = try JSONSerialization.data(withJSONObject: ["types": [
-            "EraAccount": "[u8; 32]",
-            "EraOverviewKey": "(u32, EraAccount)",
-            "EraPagedKey": "(u32, EraAccount, u32)"
-        ]])
-        let catalog = try TypeRegistryCatalog.createFromTypeDefinition(
-            definitions, runtimeMetadata: runtime.factory.metadata, usedRuntimePaths: [:]
-        )
+        // Use the exact catalog already created for the fixture's real SCALE key coder.
+        let catalog = try XCTUnwrap(runtime.factory.createEncoder() as? DynamicScaleEncoder).registry
         runtime.snapshot = RuntimeSnapshot(
             typeRegistryCatalog: catalog, specVersion: 1, txVersion: 1, metadata: runtime.factory.metadata
         )
