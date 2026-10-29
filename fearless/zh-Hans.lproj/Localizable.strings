@@ -1220,3 +1220,5 @@
 "portfolio.balance.update_failed" = "余额更新失败";
 "portfolio.balance.outdated" = "余额可能已过时";
 "portfolio.balance.not_loaded" = "余额尚未加载";
+
+"backup_wallet.dedicated_accounts_alert" = "恢复助记词可恢复由此钱包派生的网络账户。使用其他助记词或密钥导入或替换的账户需要单独备份。在依赖此备份前，请检查所有单独导入的账户。";

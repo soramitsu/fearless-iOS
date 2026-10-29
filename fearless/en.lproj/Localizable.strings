@@ -1268,3 +1268,5 @@ belongs to the right network";
 "portfolio.balance.update_failed" = "Balance update failed";
 "portfolio.balance.outdated" = "Balances may be outdated";
 "portfolio.balance.not_loaded" = "Balances not loaded";
+
+"backup_wallet.dedicated_accounts_alert" = "Your recovery phrase restores network accounts derived from this wallet. Accounts imported or replaced with a different phrase or key need their own backup. Review any independently imported accounts before relying on this backup.";

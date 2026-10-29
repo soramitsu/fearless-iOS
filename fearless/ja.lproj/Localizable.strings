@@ -1256,3 +1256,5 @@
 "portfolio.balance.update_failed" = "残高を更新できませんでした";
 "portfolio.balance.outdated" = "残高が古い可能性があります";
 "portfolio.balance.not_loaded" = "残高が読み込まれていません";
+
+"backup_wallet.dedicated_accounts_alert" = "このウォレットから生成されたネットワークアカウントは、リカバリーフレーズで復元できます。別のフレーズや鍵でインポートまたは置き換えたアカウントには、個別のバックアップが必要です。このバックアップを使用する前に、個別にインポートしたアカウントを確認してください。";

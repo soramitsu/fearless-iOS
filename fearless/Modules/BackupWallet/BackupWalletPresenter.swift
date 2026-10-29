@@ -187,10 +187,19 @@ final class BackupWalletPresenter {
 
     private func showReplacedAccountAlert() {
         let message: String
-        if wallet.chainAccounts.count == 1,
-           let chainAccount = wallet.chainAccounts.first,
-           let chain = chains.first(where: { $0.chainId == chainAccount.chainId }),
-           let address = try? chainAccount.accountId.toAddress(using: chain.chainFormat) {
+        let replacedAccounts = wallet.chainAccounts.filter {
+            !UniversalWalletChainAccountSupport.isUniversalWalletChain($0.chainId)
+        }
+        if replacedAccounts.isEmpty {
+            // Dedicated network rows may be derived from the wallet OR imported separately.
+            // Their presence alone cannot prove that the root phrase does not restore them.
+            message = R.string.localizable.backupWalletDedicatedAccountsAlert(
+                preferredLanguages: selectedLocale.rLanguages
+            )
+        } else if replacedAccounts.count == 1,
+                  let chainAccount = replacedAccounts.first,
+                  let chain = chains.first(where: { $0.chainId == chainAccount.chainId }),
+                  let address = try? chainAccount.accountId.toAddress(using: chain.chainFormat) {
             message = R.string.localizable
                 .backupWalletReplaceAccountsAlert(chain.name, address, preferredLanguages: selectedLocale.rLanguages)
         } else {
@@ -309,7 +318,12 @@ extension BackupWalletPresenter: BackupWalletInteractorOutput {
             googleAuthorized = false
             backupAccounts = nil
             logger.error(failure.localizedDescription)
-            showGoogleIssueAlert()
+            if failure as? GoogleDrivePasskeyBackupError == .unavailableConfiguration {
+                // This build has no cloud provider. End loading and leave local export rows usable.
+                googleAuthorized = true
+            } else {
+                showGoogleIssueAlert()
+            }
         }
         provideViewModel()
     }

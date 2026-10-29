@@ -1221,3 +1221,5 @@ ait olduğundan emin olun.";
 "portfolio.balance.update_failed" = "Bakiyeler güncellenemedi";
 "portfolio.balance.outdated" = "Bakiyeler güncel olmayabilir";
 "portfolio.balance.not_loaded" = "Bakiyeler yüklenmedi";
+
+"backup_wallet.dedicated_accounts_alert" = "Kurtarma ifadeniz, bu cüzdandan türetilen ağ hesaplarını geri yükler. Farklı bir ifade veya anahtarla içe aktarılan ya da değiştirilen hesapların ayrı yedekleri gerekir. Bu yedeğe güvenmeden önce ayrı olarak içe aktarılan hesapları gözden geçirin.";

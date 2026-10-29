@@ -1209,3 +1209,5 @@ akan muncul di sini";
 "portfolio.balance.update_failed" = "Gagal memperbarui saldo";
 "portfolio.balance.outdated" = "Saldo mungkin sudah tidak terkini";
 "portfolio.balance.not_loaded" = "Saldo belum dimuat";
+
+"backup_wallet.dedicated_accounts_alert" = "Frasa pemulihan memulihkan akun jaringan yang berasal dari dompet ini. Akun yang diimpor atau diganti menggunakan frasa atau kunci lain memerlukan cadangan tersendiri. Periksa akun yang diimpor secara terpisah sebelum mengandalkan cadangan ini.";

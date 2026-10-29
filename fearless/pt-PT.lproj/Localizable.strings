@@ -1301,3 +1301,5 @@ To find out more, contact %@";
 "portfolio.balance.update_failed" = "Falha ao atualizar os saldos";
 "portfolio.balance.outdated" = "Os saldos podem estar desatualizados";
 "portfolio.balance.not_loaded" = "Saldos não carregados";
+
+"backup_wallet.dedicated_accounts_alert" = "A frase de recuperação restaura as contas de rede derivadas desta carteira. As contas importadas ou substituídas com outra frase ou chave precisam de uma cópia de segurança própria. Verifique essas contas antes de confiar nesta cópia de segurança.";

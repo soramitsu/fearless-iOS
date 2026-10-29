@@ -1223,3 +1223,5 @@ thuộc đúng mạng";
 "portfolio.balance.update_failed" = "Không thể cập nhật số dư";
 "portfolio.balance.outdated" = "Số dư có thể đã cũ";
 "portfolio.balance.not_loaded" = "Chưa tải số dư";
+
+"backup_wallet.dedicated_accounts_alert" = "Cụm từ khôi phục khôi phục các tài khoản mạng được tạo từ ví này. Các tài khoản được nhập hoặc thay thế bằng cụm từ hay khóa khác cần bản sao lưu riêng. Hãy kiểm tra các tài khoản được nhập riêng trước khi dựa vào bản sao lưu này.";
