@@ -1,6 +1,5 @@
 import Foundation
 import RobinHood
-import SSFAssetManagmentStorage
 import XCTest
 @testable import fearless
 
@@ -10,8 +9,8 @@ final class StorageObservationStartupFixture {
     let notificationQueue = DispatchQueue(label: "test.storage.startup.notifications")
     let providerQueue = DispatchQueue(label: "test.storage.startup.provider")
     let key: String
-    let repository: CoreDataRepository<ChainStorageItem, SSFAssetManagmentStorage.CDChainStorageItem>
-    let observable: CoreDataContextObservable<ChainStorageItem, SSFAssetManagmentStorage.CDChainStorageItem>
+    let repository: CoreDataRepository<ChainStorageItem, fearless.CDChainStorageItem>
+    let observable: CoreDataContextObservable<ChainStorageItem, fearless.CDChainStorageItem>
     let provider: StreamableProvider<ChainStorageItem>
 
     init(key: String = "startup-storage") throws {
