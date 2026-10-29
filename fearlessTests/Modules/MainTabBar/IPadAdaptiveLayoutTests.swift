@@ -333,6 +333,7 @@ private final class PickerLayoutContainer: UIView {
     var horizontalSizeClass: UIUserInterfaceSizeClass = .regular
     override var traitCollection: UITraitCollection {
         UITraitCollection(traitsFrom: [
+            super.traitCollection,
             UITraitCollection(userInterfaceIdiom: .pad),
             UITraitCollection(horizontalSizeClass: horizontalSizeClass)
         ])
@@ -606,6 +607,7 @@ private final class IPadResizableContainer: UIView {
     var sizeClass: UIUserInterfaceSizeClass = .regular
     override var traitCollection: UITraitCollection {
         UITraitCollection(traitsFrom: [
+            super.traitCollection,
             UITraitCollection(userInterfaceIdiom: .pad), UITraitCollection(horizontalSizeClass: sizeClass)
         ])
     }
