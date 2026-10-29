@@ -79,17 +79,19 @@ final class AdaptiveLayoutTests: XCTestCase {
         XCTAssertEqual(popover?.permittedArrowDirections, [])
     }
 
-    func testExistingPopoverAnchorIsKept() {
+    func testExistingSourceViewAnchorIsKept() {
         let host = UIViewController()
         host.loadViewIfNeeded()
-        let barButton = UIBarButtonItem(barButtonSystemItem: .action, target: nil, action: nil)
+        let anchor = UIView(frame: CGRect(x: 10, y: 10, width: 44, height: 44))
+        host.view.addSubview(anchor)
         let share = UIActivityViewController(activityItems: ["fearless"], applicationActivities: nil)
-        share.popoverPresentationController?.barButtonItem = barButton
+        share.popoverPresentationController?.sourceView = anchor
+        share.popoverPresentationController?.sourceRect = anchor.bounds
 
         host.anchorPopover(of: share)
 
-        XCTAssertTrue(share.popoverPresentationController?.barButtonItem === barButton)
-        XCTAssertNil(share.popoverPresentationController?.sourceView)
+        XCTAssertTrue(share.popoverPresentationController?.sourceView === anchor)
+        XCTAssertEqual(share.popoverPresentationController?.sourceRect, anchor.bounds)
     }
 
     func testNonPopoverPresentationsAreLeftAlone() {
