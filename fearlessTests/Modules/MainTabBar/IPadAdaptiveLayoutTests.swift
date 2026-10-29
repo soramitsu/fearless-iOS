@@ -410,6 +410,53 @@ final class IPadWorkspaceLayoutTests: XCTestCase {
         XCTAssertNotNil(host.children.first)
     }
 
+    func testSettingsReflowWhenSidebarChangesSafeAreaWithoutResizing() {
+        let controller = ProfileViewController(
+            presenter: IPadProfilePresenterSpy(), iconGenerating: UniversalIconGenerator(),
+            localizationManager: LocalizationManager.shared
+        )
+        let parent = host(controller, width: 1194, height: 834)
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first
+        XCTAssertNotNil(scene, "Safe-area propagation needs a live window scene")
+        let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: .zero)
+        let frame = CGRect(x: 0, y: 0, width: 1194, height: 834)
+        window.frame = frame
+        window.rootViewController = parent
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        window.frame = frame
+        parent.view.frame = frame
+        controller.view.frame = frame
+        parent.view.layoutIfNeeded()
+        controller.view.layoutIfNeeded()
+        let layout = controller.rootView
+        let originalBounds = layout.bounds
+        XCTAssertEqual(layout.tableView.frame.minX, 24)
+        XCTAssertEqual(layout.tableView.frame.width, 561)
+
+        controller.additionalSafeAreaInsets.left = 280
+        layout.safeAreaInsetsDidChange()
+        layout.layoutIfNeeded()
+        XCTAssertEqual(layout.bounds, originalBounds)
+        XCTAssertEqual(layout.safeAreaInsets.left, 280)
+        XCTAssertEqual(layout.tableView.frame.minX, 304)
+        XCTAssertEqual(layout.tableView.frame.width, 421)
+        XCTAssertEqual(layout.secondaryTableView.frame.minX, 749)
+        XCTAssertEqual(layout.secondaryTableView.frame.width, 421)
+
+        controller.additionalSafeAreaInsets.left = 0
+        layout.safeAreaInsetsDidChange()
+        layout.layoutIfNeeded()
+        XCTAssertEqual(layout.bounds, originalBounds)
+        XCTAssertEqual(layout.safeAreaInsets.left, 0)
+        XCTAssertEqual(layout.tableView.frame.minX, 24)
+        XCTAssertEqual(layout.tableView.frame.width, 561)
+    }
+
     func testAssetSummaryAndHistoryUseWindowDimensionsAcrossRotationAndResize() {
         let controller = IPadContainerSpy()
         let summary = IPadSummarySpy()
