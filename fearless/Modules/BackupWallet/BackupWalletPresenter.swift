@@ -193,7 +193,7 @@ final class BackupWalletPresenter {
         if replacedAccounts.isEmpty {
             // Dedicated network rows may be derived from the wallet OR imported separately.
             // Their presence alone cannot prove that the root phrase does not restore them.
-            message = R.string.localizable.backupWalletDedicatedAccountsAlert(
+            message = R.string.localizable.backup_walletDedicated_accounts_alert(
                 preferredLanguages: selectedLocale.rLanguages
             )
         } else if replacedAccounts.count == 1,
