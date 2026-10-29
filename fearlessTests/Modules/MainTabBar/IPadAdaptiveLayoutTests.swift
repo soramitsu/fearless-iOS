@@ -494,7 +494,7 @@ final class IPadWorkspaceLayoutTests: XCTestCase {
         XCTAssertEqual(detail.view.frame.width, 375)
         XCTAssertGreaterThan(controller.scrollView.contentSize.height, controller.scrollView.bounds.height)
         controller.wantsTransit(to: .full, animating: false)
-        XCTAssertEqual(detail.view.frame, CGRect(x: 0, y: 0, width: 375, height: 320))
+        XCTAssertEqual(detail.view.frame, CGRect(origin: .zero, size: controller.scrollView.bounds.size))
         controller.wantsTransit(to: .compact, animating: false)
         XCTAssertGreaterThanOrEqual(detail.view.frame.height, 160)
         resize(controller, in: host, width: 1194, height: 834)
