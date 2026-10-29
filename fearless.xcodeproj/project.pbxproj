@@ -3781,6 +3781,7 @@
 		79908EA8F989F1ABF5FB3570 /* ValidatorConfirmationReviewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D433B97FCA0F93370097E76 /* ValidatorConfirmationReviewTests.swift */; };
 		405D8A8364F65C1EAE849E6A /* ValidatorSearchIndexContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8DD1173306CAF198E390AF5 /* ValidatorSearchIndexContractTests.swift */; };
 		3D86716D32A33F608B7D8042 /* ExtrinsicPayloadRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69CB9F757A3B9DCD5AFD14DC /* ExtrinsicPayloadRegressionTests.swift */; };
+		A7EDEA1B059204B6274202EE /* ExtrinsicCheckTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08E841D807ECA2751202E9DC /* ExtrinsicCheckTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -7608,6 +7609,7 @@
 		4D433B97FCA0F93370097E76 /* ValidatorConfirmationReviewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ValidatorConfirmationReviewTests.swift; sourceTree = "<group>"; };
 		B8DD1173306CAF198E390AF5 /* ValidatorSearchIndexContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ValidatorSearchIndexContractTests.swift; sourceTree = "<group>"; };
 		69CB9F757A3B9DCD5AFD14DC /* ExtrinsicPayloadRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ExtrinsicPayloadRegressionTests.swift"; sourceTree = SOURCE_ROOT; };
+		08E841D807ECA2751202E9DC /* ExtrinsicCheckTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "fearlessTests/Common/ExtrinsicCheckTests.swift"; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -10625,6 +10627,7 @@
 				3D21F0FD703FA1C199994385 /* asset-hub-polkadot-vectors.json */,
 				1881594AFDB96200F7C3F110 /* AssetHubRuntimeFixture.swift */,
 				69CB9F757A3B9DCD5AFD14DC /* ExtrinsicPayloadRegressionTests.swift */,
+				08E841D807ECA2751202E9DC /* ExtrinsicCheckTests.swift */,
 				2D8EA79F27D48FDBBA38C754 /* AssetHubRuntimeContractTests.swift */,
 				65300B7B79F8ADE0AB23C2E2 /* AssetHubRewardAndWithdrawalTests.swift */,
 				B88204B358D08CA38D5BDE7C /* asset-hub-westend-metadata-v14 */,
@@ -21252,6 +21255,7 @@
 				0D252336DCC13E540852B860 /* AssetHubSigningVectorTests.swift in Sources */,
 				90464A9621ABA9138BA5EC7A /* AssetHubRuntimeFixture.swift in Sources */,
 				3D86716D32A33F608B7D8042 /* ExtrinsicPayloadRegressionTests.swift in Sources */,
+				A7EDEA1B059204B6274202EE /* ExtrinsicCheckTests.swift in Sources */,
 				DB2E1594E9C425CDEF386DC0 /* AssetHubRuntimeContractTests.swift in Sources */,
 				D3B5366012728A2B0E8DCF24 /* AssetHubRewardAndWithdrawalTests.swift in Sources */,
 				6D537F43E490F4A944DE4590 /* AssetHubStakingTests.swift in Sources */,
@@ -22524,7 +22528,7 @@
 			repositoryURL = "https://github.com/soramitsu/shared-features-spm.git";
 			requirement = {
 				kind = revision;
-				revision = 4323032511ee788b178aa3f9ed05e2518ee21c74;
+				revision = 70fe499d2e78592b1c61d17d563b5041591abf67;
 			};
 		};
 		FA8FD1862AF4BEDD00354482 /* XCRemoteSwiftPackageReference "Swime" */ = {
