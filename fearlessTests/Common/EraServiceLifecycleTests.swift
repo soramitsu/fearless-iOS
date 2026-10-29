@@ -108,13 +108,39 @@ final class EraServiceLifecycleTests: XCTestCase {
         let fixture = try EraServiceFixture()
         fixture.service.setup()
         fixture.drain()
-        fixture.service.syncQueue.sync { fixture.service.didReceiveSnapshot(EraStakersInfo(activeEra: 7, validators: [])) }
+        fixture.service.syncQueue.sync {
+            fixture.service.didReceiveSnapshot(EraStakersInfo(activeEra: 7, validators: []))
+        }
         fixture.service.throttle()
         fixture.drain()
         XCTAssertThrowsError(try fetch(fixture))
         fixture.service.setup()
         fixture.drain()
-        fixture.service.syncQueue.sync { fixture.service.didReceiveSnapshot(EraStakersInfo(activeEra: 8, validators: [])) }
+        fixture.service.syncQueue.sync {
+            fixture.service.didReceiveSnapshot(EraStakersInfo(activeEra: 8, validators: []))
+        }
+        XCTAssertEqual(try fetch(fixture).activeEra, 8)
+    }
+
+    func testDrainAcknowledgesInitialStorageCallbackBeforeFreshSnapshot() throws {
+        let publication = DispatchQueue(label: "test.era.initial-publication")
+        let fixture = try EraServiceFixture(storageObservationQueue: publication)
+        publication.suspend()
+        fixture.service.setup()
+        let beforePublication = fixture.drain(until: .now())
+        publication.resume()
+        XCTAssertEqual(beforePublication, .timedOut)
+
+        fixture.drain()
+        XCTAssertEqual(fixture.provider.waitForInitialDelivery(until: .now()), .success)
+        XCTAssertThrowsError(try fetch(fixture)) { error in
+            guard case ChainRegistryError.runtimeMetadaUnavailable = error else {
+                return XCTFail("Unexpected \(error)")
+            }
+        }
+        fixture.service.syncQueue.sync {
+            fixture.service.didReceiveSnapshot(EraStakersInfo(activeEra: 8, validators: []))
+        }
         XCTAssertEqual(try fetch(fixture).activeEra, 8)
     }
 
