@@ -3378,6 +3378,11 @@
 		DA2026102680000000000288 /* DemeterDisplayFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000287 /* DemeterDisplayFixture.swift */; };
 		DA2026102680000000000290 /* DemeterFormattingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000289 /* DemeterFormattingTests.swift */; };
 		DA2026102680000000000292 /* EraServiceLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000291 /* EraServiceLifecycleTests.swift */; };
+		87D000D31C08758328571E18 /* EraStorageObservationStartupFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B520475ACAD293F6D11B3DE /* EraStorageObservationStartupFixture.swift */; };
+		9BB4A2B801C4B0BD729CA115 /* EraStorageObservationStartupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76ADF4C4C72CE5F6B43A002D /* EraStorageObservationStartupTests.swift */; };
+		5BD8248995F9BB2052BB5BD2 /* StorageObservationFetchGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1108C217149F3A369C30C490 /* StorageObservationFetchGate.swift */; };
+		F9465A7BDE6A82D0062EA8C3 /* StorageObservationStartupFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B7111796128A5780854DB27 /* StorageObservationStartupFixture.swift */; };
+		1B9D0BD7C27BD339C56D3CE9 /* StorageObservationStartupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FECA847AC11A6F6629B81AE2 /* StorageObservationStartupTests.swift */; };
 		DA2026102680000000000294 /* EraServiceProviderFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000293 /* EraServiceProviderFixture.swift */; };
 		DA2026102680000000000296 /* DemeterModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000295 /* DemeterModels.swift */; };
 		DA2026102680000000000298 /* DemeterFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000297 /* DemeterFormatting.swift */; };
@@ -7201,6 +7206,11 @@
 		DA2026102680000000000287 /* DemeterDisplayFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/DemeterDisplayFixture.swift; sourceTree = "<group>"; };
 		DA2026102680000000000289 /* DemeterFormattingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/DemeterFormattingTests.swift; sourceTree = "<group>"; };
 		DA2026102680000000000291 /* EraServiceLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/EraServiceLifecycleTests.swift; sourceTree = "<group>"; };
+		7B520475ACAD293F6D11B3DE /* EraStorageObservationStartupFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/EraStorageObservationStartupFixture.swift; sourceTree = "<group>"; };
+		76ADF4C4C72CE5F6B43A002D /* EraStorageObservationStartupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/EraStorageObservationStartupTests.swift; sourceTree = "<group>"; };
+		1108C217149F3A369C30C490 /* StorageObservationFetchGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StorageObservationFetchGate.swift; sourceTree = "<group>"; };
+		2B7111796128A5780854DB27 /* StorageObservationStartupFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StorageObservationStartupFixture.swift; sourceTree = "<group>"; };
+		FECA847AC11A6F6629B81AE2 /* StorageObservationStartupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StorageObservationStartupTests.swift; sourceTree = "<group>"; };
 		DA2026102680000000000293 /* EraServiceProviderFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/EraServiceProviderFixture.swift; sourceTree = "<group>"; };
 		DA2026102680000000000295 /* DemeterModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemeterModels.swift; sourceTree = "<group>"; };
 		DA2026102680000000000297 /* DemeterFormatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemeterFormatting.swift; sourceTree = "<group>"; };
@@ -10758,6 +10768,11 @@
 				DA2026102680000000000287 /* DemeterDisplayFixture.swift */,
 				DA2026102680000000000289 /* DemeterFormattingTests.swift */,
 				DA2026102680000000000291 /* EraServiceLifecycleTests.swift */,
+				7B520475ACAD293F6D11B3DE /* EraStorageObservationStartupFixture.swift */,
+				76ADF4C4C72CE5F6B43A002D /* EraStorageObservationStartupTests.swift */,
+				1108C217149F3A369C30C490 /* StorageObservationFetchGate.swift */,
+				2B7111796128A5780854DB27 /* StorageObservationStartupFixture.swift */,
+				FECA847AC11A6F6629B81AE2 /* StorageObservationStartupTests.swift */,
 				DA2026102680000000000293 /* EraServiceProviderFixture.swift */,
 				DA2026102680000000000303 /* DemeterSnapshotDiscoveryTests.swift */,
 				DA2026102680000000000305 /* DemeterSnapshotFixture.swift */,
@@ -21376,6 +21391,11 @@
 				DA2026102680000000000288 /* DemeterDisplayFixture.swift in Sources */,
 				DA2026102680000000000290 /* DemeterFormattingTests.swift in Sources */,
 				DA2026102680000000000292 /* EraServiceLifecycleTests.swift in Sources */,
+				87D000D31C08758328571E18 /* EraStorageObservationStartupFixture.swift in Sources */,
+				9BB4A2B801C4B0BD729CA115 /* EraStorageObservationStartupTests.swift in Sources */,
+				5BD8248995F9BB2052BB5BD2 /* StorageObservationFetchGate.swift in Sources */,
+				F9465A7BDE6A82D0062EA8C3 /* StorageObservationStartupFixture.swift in Sources */,
+				1B9D0BD7C27BD339C56D3CE9 /* StorageObservationStartupTests.swift in Sources */,
 				DA2026102680000000000294 /* EraServiceProviderFixture.swift in Sources */,
 				DA2026102680000000000304 /* DemeterSnapshotDiscoveryTests.swift in Sources */,
 				DA2026102680000000000306 /* DemeterSnapshotFixture.swift in Sources */,
