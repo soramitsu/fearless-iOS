@@ -211,6 +211,7 @@ final class IrohaConnectSessionService: NSObject {
         environment.receive(socket) { [weak self] result in
             guard let self else { return }
             queue.async {
+                guard !self.isClosed else { return }
                 switch result {
                 case let .success(message):
                     do {
@@ -270,6 +271,7 @@ final class IrohaConnectSessionService: NSObject {
         environment.send(socket, .data(data)) { [weak self] error in
             guard let self else { return }
             queue.async {
+                guard !self.isClosed else { return }
                 if let error {
                     self.finish(error: error)
                 } else {

@@ -118,7 +118,7 @@ final class IrohaSessionApprovalTests: IrohaSessionContractCase {
         let f = try fixture()
         try await f.ready()
         try await f.frame(IrohaSessionVectors.pingFrameHex)
-        XCTAssertEqual(f.io.sent, try [XCTUnwrap(Data(hex: IrohaSessionVectors.pongFrameHex))])
+        XCTAssertEqual(f.io.sent, try [XCTUnwrap(Data(hex: IrohaSessionVectors.approvalFrameHex)), XCTUnwrap(Data(hex: IrohaSessionVectors.pongFrameHex))])
         XCTAssertEqual(f.provider.signed.count, 1)
         try await f.completeSend()
         XCTAssertEqual(f.output.approved, 1)
