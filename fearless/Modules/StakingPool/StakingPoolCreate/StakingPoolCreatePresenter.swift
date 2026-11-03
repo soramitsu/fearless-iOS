@@ -289,6 +289,10 @@ extension StakingPoolCreatePresenter: StakingPoolCreateInteractorOutput {
                 precision: Int16(chainAsset.asset.precision)
             )
 
+            provideAssetVewModel()
+            if case .rate = inputResult {
+                provideInputViewModel()
+            }
             refreshFee()
         case let .failure(error):
             logger.error(error.localizedDescription)
@@ -333,6 +337,10 @@ extension StakingPoolCreatePresenter: StakingPoolCreateInteractorOutput {
             }
 
             provideAssetVewModel()
+            if case .rate = inputResult {
+                provideInputViewModel()
+                refreshFee()
+            }
         case let .failure(error):
             logger.error("error: \(error)")
         }
@@ -341,37 +349,29 @@ extension StakingPoolCreatePresenter: StakingPoolCreateInteractorOutput {
     func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>) {
         switch result {
         case let .success(dispatchInfo):
-            if let feeValue = BigUInt(string: dispatchInfo.fee) {
-                fee = Decimal.fromSubstrateAmount(feeValue, precision: Int16(chainAsset.asset.precision))
-            } else {
-                fee = nil
-            }
-
-            provideAssetVewModel()
-            provideFeeViewModel()
-
-            switch inputResult {
-            case .rate:
-                provideInputViewModel()
-            default:
-                break
-            }
-
+            fee = BigUInt(string: dispatchInfo.fee)
+                .flatMap { Decimal.fromSubstrateAmount($0, precision: Int16(chainAsset.asset.precision)) }
         case let .failure(error):
+            fee = nil
             logger.error("error: \(error)")
+        }
+
+        provideAssetVewModel()
+        provideFeeViewModel()
+        if case .rate = inputResult {
+            provideInputViewModel()
         }
     }
 }
-
 // MARK: - Localizable
 
 extension StakingPoolCreatePresenter: Localizable {
     func applyLocalization() {
         provideAssetVewModel()
         provideInputViewModel()
+        provideFeeViewModel()
     }
 }
-
 extension StakingPoolCreatePresenter: StakingPoolCreateModuleInput {}
 
 extension StakingPoolCreatePresenter: WalletsManagmentModuleOutput {

@@ -24,6 +24,13 @@ final class ImportUILayoutContractTests: XCTestCase {
     func testCompletedLayoutEnablesKeyboardAdoptionAndRestoresContinuePosition() throws {
         let fixture = try ImportUIFixture()
         XCTAssertFalse(fixture.view.shouldApplyKeyboardFrame)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = fixture.view
+        window.isHidden = false
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
         fixture.layout()
         XCTAssertTrue(fixture.view.shouldApplyKeyboardFrame)
         XCTAssertNotNil(fixture.view.target)
