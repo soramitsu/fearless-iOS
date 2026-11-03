@@ -43,8 +43,8 @@ enum IrohaConnectSessionServiceError: LocalizedError {
 }
 
 struct IrohaConnectSessionEnvironment {
-    typealias ReceiveCompletion = @Sendable (Swift.Result<URLSessionWebSocketTask.Message, Error>) -> Void
-    typealias SendCompletion = @Sendable (Error?) -> Void
+    typealias ReceiveCompletion = @Sendable(Swift.Result<URLSessionWebSocketTask.Message, Error>) -> Void
+    typealias SendCompletion = @Sendable(Error?) -> Void
 
     var resume: (URLSessionWebSocketTask) -> Void = { $0.resume() }
     var receive: (URLSessionWebSocketTask, @escaping ReceiveCompletion) -> Void = {
