@@ -1,4 +1,5 @@
 import SoraFoundation
+import SnapKit
 import UIKit
 import XCTest
 @testable import fearless
@@ -28,7 +29,13 @@ final class ImportUILayoutContractTests: XCTestCase {
         XCTAssertNotNil(fixture.view.target)
         let baseline = fixture.root.nextButton.frame
         fixture.view.apply(keyboardFrame: CGRect(x: 0, y: 644, width: 390, height: 200), keyboardHidden: false)
-        XCTAssertEqual(fixture.root.nextButton.frame.maxY, baseline.maxY - 200, accuracy: 0.5)
+        let keyboardConstraints = fixture.view.target?.layoutConstraints.map {
+            "active=\($0.isActive),constant=\($0.constant),first=\($0.firstAttribute.rawValue),second=\($0.secondAttribute.rawValue)"
+        } ?? []
+        XCTAssertEqual(
+            fixture.root.nextButton.frame.maxY, baseline.maxY - 200, accuracy: 0.5,
+            "Keyboard target: \(keyboardConstraints); root frame: \(fixture.root.frame); button frame: \(fixture.root.nextButton.frame)"
+        )
         XCTAssertEqual(fixture.root.nextButton.frame.width, baseline.width, accuracy: 0.5)
         fixture.view.apply(keyboardFrame: .zero, keyboardHidden: true)
         XCTAssertEqual(fixture.root.nextButton.frame.maxY, baseline.maxY, accuracy: 0.5)

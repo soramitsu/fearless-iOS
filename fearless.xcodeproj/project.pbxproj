@@ -3398,6 +3398,9 @@
 		130CD227C4F2D85A55BAF535 /* NftDisplayFactoryContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4499D48E4AA46886B05559BC /* NftDisplayFactoryContractTests.swift */; };
 		28C4D6604D2CBB3EF093B232 /* NftPresenterContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EF585CB14DAFD5E9C26691F /* NftPresenterContractFixture.swift */; };
 		8B921AE0270957471689C642 /* ABICompositeReadContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F3C8D065A9E7F47E5C756E7 /* ABICompositeReadContractTests.swift */; };
+		C0693A6EA8662BEB116B9784 /* ABICompatibilityReviewContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26301861EA8CDC378A2914A /* ABICompatibilityReviewContractTests.swift */; };
+		C1812C3E3AF60C7A2627F874 /* ABIDecoderBoundsContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 063D37AB2B896BA849225F9D /* ABIDecoderBoundsContractTests.swift */; };
+		144843FEFCD4A213544F5517 /* ABIZeroWidthBudgetContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25D2E05850EE96CF1E163ACF /* ABIZeroWidthBudgetContractTests.swift */; };
 		18880D89BB8130BE1176E154 /* ABIContractVectors.swift in Sources */ = {isa = PBXBuildFile; fileRef = B28BB4D3F34C6323E90D1C1B /* ABIContractVectors.swift */; };
 		C3F9A638995C1EC2F72C80EB /* ABIDynamicReadContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05901EA2D6B29314C72CABA0 /* ABIDynamicReadContractTests.swift */; };
 		CA5ED0F114E839245CA9AC48 /* ABIEventReadContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7DD4400DE9240FEDB0AC007 /* ABIEventReadContractTests.swift */; };
@@ -7460,6 +7463,9 @@
 		4499D48E4AA46886B05559BC /* NftDisplayFactoryContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftPresenterContracts/NftDisplayFactoryContractTests.swift; sourceTree = "<group>"; };
 		6EF585CB14DAFD5E9C26691F /* NftPresenterContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftPresenterContracts/NftPresenterContractFixture.swift; sourceTree = "<group>"; };
 		6F3C8D065A9E7F47E5C756E7 /* ABICompositeReadContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ABIContracts/ABICompositeReadContractTests.swift; sourceTree = "<group>"; };
+		B26301861EA8CDC378A2914A /* ABICompatibilityReviewContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ABIContracts/ABICompatibilityReviewContractTests.swift; sourceTree = "<group>"; };
+		063D37AB2B896BA849225F9D /* ABIDecoderBoundsContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ABIContracts/ABIDecoderBoundsContractTests.swift; sourceTree = "<group>"; };
+		25D2E05850EE96CF1E163ACF /* ABIZeroWidthBudgetContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ABIContracts/ABIZeroWidthBudgetContractTests.swift; sourceTree = "<group>"; };
 		B28BB4D3F34C6323E90D1C1B /* ABIContractVectors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ABIContracts/ABIContractVectors.swift; sourceTree = "<group>"; };
 		05901EA2D6B29314C72CABA0 /* ABIDynamicReadContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ABIContracts/ABIDynamicReadContractTests.swift; sourceTree = "<group>"; };
 		D7DD4400DE9240FEDB0AC007 /* ABIEventReadContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ABIContracts/ABIEventReadContractTests.swift; sourceTree = "<group>"; };
@@ -11253,6 +11259,9 @@
 				4499D48E4AA46886B05559BC /* NftDisplayFactoryContractTests.swift */,
 				6EF585CB14DAFD5E9C26691F /* NftPresenterContractFixture.swift */,
 				6F3C8D065A9E7F47E5C756E7 /* ABICompositeReadContractTests.swift */,
+				B26301861EA8CDC378A2914A /* ABICompatibilityReviewContractTests.swift */,
+				063D37AB2B896BA849225F9D /* ABIDecoderBoundsContractTests.swift */,
+				25D2E05850EE96CF1E163ACF /* ABIZeroWidthBudgetContractTests.swift */,
 				B28BB4D3F34C6323E90D1C1B /* ABIContractVectors.swift */,
 				05901EA2D6B29314C72CABA0 /* ABIDynamicReadContractTests.swift */,
 				D7DD4400DE9240FEDB0AC007 /* ABIEventReadContractTests.swift */,
@@ -22111,6 +22120,9 @@
 				130CD227C4F2D85A55BAF535 /* NftDisplayFactoryContractTests.swift in Sources */,
 				28C4D6604D2CBB3EF093B232 /* NftPresenterContractFixture.swift in Sources */,
 				8B921AE0270957471689C642 /* ABICompositeReadContractTests.swift in Sources */,
+				C0693A6EA8662BEB116B9784 /* ABICompatibilityReviewContractTests.swift in Sources */,
+				C1812C3E3AF60C7A2627F874 /* ABIDecoderBoundsContractTests.swift in Sources */,
+				144843FEFCD4A213544F5517 /* ABIZeroWidthBudgetContractTests.swift in Sources */,
 				18880D89BB8130BE1176E154 /* ABIContractVectors.swift in Sources */,
 				C3F9A638995C1EC2F72C80EB /* ABIDynamicReadContractTests.swift in Sources */,
 				CA5ED0F114E839245CA9AC48 /* ABIEventReadContractTests.swift in Sources */,

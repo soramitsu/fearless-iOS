@@ -318,9 +318,8 @@ public extension ABIEncoder {
             }
             return headsConcatenated + tailsConcatenated
         case .function:
-            if let data = value as? Data {
-                return data.setLengthLeft(32)
-            }
+            guard let data = value as? Data, data.count == 24 else { return nil }
+            return data.setLengthRight(32)
         }
         return nil
     }

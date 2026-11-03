@@ -84,12 +84,13 @@ public extension ABI.Element {
 
         var memoryUsage: UInt64 {
             switch self {
-            case let .array(_, length: length):
+            case let .array(subtype, length: length):
                 if length == 0 {
                     return 32
                 }
                 if isStatic {
-                    return 32 * length
+                    let (width, overflow) = subtype.memoryUsage.multipliedReportingOverflow(by: length)
+                    return overflow ? UInt64.max : width
                 }
                 return 32
             case let .tuple(types: types):
@@ -98,7 +99,9 @@ public extension ABI.Element {
                 }
                 var sum: UInt64 = 0
                 for type in types {
-                    sum += type.memoryUsage
+                    let (next, overflow) = sum.addingReportingOverflow(type.memoryUsage)
+                    guard !overflow else { return UInt64.max }
+                    sum = next
                 }
                 return sum
             default:
