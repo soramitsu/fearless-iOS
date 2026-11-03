@@ -2,6 +2,7 @@ import BigInt
 import Foundation
 import SoraFoundation
 import SSFModels
+import SSFUtils
 import XCTest
 @testable import fearless
 
