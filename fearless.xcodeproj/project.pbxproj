@@ -4050,6 +4050,10 @@
 		8944DF035E6F05F23F7548EF /* IrohaPromptViewContracts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D056481BA432D9EEA6EC948 /* IrohaPromptViewContracts.swift */; };
 		5AF5F8E1A0D9DD237F1A96C9 /* IrohaCoordinatorAuthorizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9265BB39B58A96203A7E8CFA /* IrohaCoordinatorAuthorizationTests.swift */; };
 		76239696A976A89A7EE4777C /* IrohaCoordinatorFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 348D05EAF13004B20424C645 /* IrohaCoordinatorFixture.swift */; };
+		975847E81B7B447B4DD5874D /* AccountInfoSubscriptionChangeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD62B6FCB824C17D0BFBEF00 /* AccountInfoSubscriptionChangeTests.swift */; };
+		2830B251CBA8C03BF0C11CB8 /* AccountInfoSubscriptionFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5076B30EC186A948FC324D35 /* AccountInfoSubscriptionFixture.swift */; };
+		ABBC89D51838053277A851FA /* AccountInfoSubscriptionLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE0CC0A4A203216DC3B78681 /* AccountInfoSubscriptionLifecycleTests.swift */; };
+		5E476A6F30E1BDCA1CC3F22A /* AccountInfoSubscriptionOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D841E43D5EFF119E5E3941B /* AccountInfoSubscriptionOwnershipTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8146,6 +8150,10 @@
 		1D056481BA432D9EEA6EC948 /* IrohaPromptViewContracts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/IrohaConnect/IrohaPromptViewContracts.swift; sourceTree = "<group>"; };
 		9265BB39B58A96203A7E8CFA /* IrohaCoordinatorAuthorizationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/IrohaConnect/IrohaCoordinatorAuthorizationTests.swift; sourceTree = "<group>"; };
 		348D05EAF13004B20424C645 /* IrohaCoordinatorFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/IrohaConnect/IrohaCoordinatorFixture.swift; sourceTree = "<group>"; };
+		AD62B6FCB824C17D0BFBEF00 /* AccountInfoSubscriptionChangeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Services/RemoteSubscription/AccountInfoSubscriptionChangeTests.swift; sourceTree = "<group>"; };
+		5076B30EC186A948FC324D35 /* AccountInfoSubscriptionFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Services/RemoteSubscription/AccountInfoSubscriptionFixture.swift; sourceTree = "<group>"; };
+		DE0CC0A4A203216DC3B78681 /* AccountInfoSubscriptionLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Services/RemoteSubscription/AccountInfoSubscriptionLifecycleTests.swift; sourceTree = "<group>"; };
+		1D841E43D5EFF119E5E3941B /* AccountInfoSubscriptionOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Services/RemoteSubscription/AccountInfoSubscriptionOwnershipTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11146,6 +11154,10 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				1D841E43D5EFF119E5E3941B /* AccountInfoSubscriptionOwnershipTests.swift */,
+				DE0CC0A4A203216DC3B78681 /* AccountInfoSubscriptionLifecycleTests.swift */,
+				5076B30EC186A948FC324D35 /* AccountInfoSubscriptionFixture.swift */,
+				AD62B6FCB824C17D0BFBEF00 /* AccountInfoSubscriptionChangeTests.swift */,
 				348D05EAF13004B20424C645 /* IrohaCoordinatorFixture.swift */,
 				9265BB39B58A96203A7E8CFA /* IrohaCoordinatorAuthorizationTests.swift */,
 				1D056481BA432D9EEA6EC948 /* IrohaPromptViewContracts.swift */,
@@ -22048,6 +22060,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5E476A6F30E1BDCA1CC3F22A /* AccountInfoSubscriptionOwnershipTests.swift in Sources */,
+				ABBC89D51838053277A851FA /* AccountInfoSubscriptionLifecycleTests.swift in Sources */,
+				2830B251CBA8C03BF0C11CB8 /* AccountInfoSubscriptionFixture.swift in Sources */,
+				975847E81B7B447B4DD5874D /* AccountInfoSubscriptionChangeTests.swift in Sources */,
 				76239696A976A89A7EE4777C /* IrohaCoordinatorFixture.swift in Sources */,
 				5AF5F8E1A0D9DD237F1A96C9 /* IrohaCoordinatorAuthorizationTests.swift in Sources */,
 				8944DF035E6F05F23F7548EF /* IrohaPromptViewContracts.swift in Sources */,

@@ -6,6 +6,12 @@ protocol AccountInfoUpdatingServiceProtocol: ApplicationServiceProtocol {
     func update(selectedMetaAccount: MetaAccountModel)
 }
 
+struct AccountInfoUpdatingEnvironment {
+    var launch: (@escaping () async -> Void) -> Void = { operation in
+        Task { await operation() }
+    }
+}
+
 final class AccountInfoUpdatingService {
     struct SubscriptionInfo {
         let subscriptionId: String
@@ -18,6 +24,7 @@ final class AccountInfoUpdatingService {
     private let ethereumRemoteSubscriptionService: WalletRemoteSubscriptionServiceProtocol
     private let logger: LoggerProtocol?
     private let eventCenter: EventCenterProtocol
+    private let environment: AccountInfoUpdatingEnvironment
     private var chains: [ChainModel.Id: ChainModel] = [:]
 
     private var subscribedChains: [ChainAssetKey: SubscriptionInfo] = [:]
@@ -38,7 +45,8 @@ final class AccountInfoUpdatingService {
         remoteSubscriptionService: WalletRemoteSubscriptionServiceProtocol,
         ethereumRemoteSubscriptionService: WalletRemoteSubscriptionServiceProtocol,
         logger: LoggerProtocol?,
-        eventCenter: EventCenterProtocol
+        eventCenter: EventCenterProtocol,
+        environment: AccountInfoUpdatingEnvironment = AccountInfoUpdatingEnvironment()
     ) {
         selectedMetaAccount = selectedAccount
         self.chainRegistry = chainRegistry
@@ -46,6 +54,7 @@ final class AccountInfoUpdatingService {
         self.ethereumRemoteSubscriptionService = ethereumRemoteSubscriptionService
         self.logger = logger
         self.eventCenter = eventCenter
+        self.environment = environment
     }
 
     private func removeAllSubscriptions() {
@@ -93,7 +102,7 @@ final class AccountInfoUpdatingService {
     }
 
     private func addSubscriptionIfNeeded(for chainAsset: ChainAsset, closure: RemoteSubscriptionClosure? = nil) {
-        Task {
+        environment.launch { [self] in
             guard let accountId = selectedMetaAccount.fetch(for: chainAsset.chain.accountRequest())?.accountId else {
                 logger?.error("Couldn't create account for chain \(chainAsset.chain.chainId)")
                 return
