@@ -29,6 +29,18 @@ final class IrohaConnectURLHandler: URLHandlingServiceProtocol {
     }
 }
 
+struct IrohaConnectCoordinatorEnvironment {
+    var createSession: (IrohaConnectWalletURI) throws -> IrohaConnectSessionService = {
+        try IrohaConnectSessionService(handoff: $0)
+    }
+
+    var isApplicationActive: () -> Bool = { UIApplication.shared.applicationState == .active }
+    var activeWindow: () -> UIWindow? = { SceneWindowFinder.activeWindow() }
+    var requestAuthorization: ((IrohaConnectPromptViewController, @escaping AuthorizationCompletionBlock) -> Void)?
+    var showError: ((String, UIViewController?) -> Void)?
+    var notificationCenter: NotificationCenter = .default
+}
+
 final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     static let shared = IrohaConnectCoordinator()
 
@@ -37,6 +49,7 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
         case signature(IrohaConnectAccountDescriptor, IrohaConnectSignRawRequest)
     }
 
+    private let environment: IrohaConnectCoordinatorEnvironment
     private var session: IrohaConnectSessionService?
     private var pendingApproval: PendingApproval?
     private var coveringWindow: UIWindow?
@@ -45,9 +58,14 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     private var appName = "SORA dApp"
     private var appURL: URL?
 
-    override private init() {
+    override private convenience init() {
+        self.init(environment: IrohaConnectCoordinatorEnvironment())
+    }
+
+    init(environment: IrohaConnectCoordinatorEnvironment) {
+        self.environment = environment
         super.init()
-        NotificationCenter.default.addObserver(
+        environment.notificationCenter.addObserver(
             self,
             selector: #selector(applicationDidBecomeActive),
             name: UIApplication.didBecomeActiveNotification,
@@ -56,7 +74,7 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     }
 
     deinit {
-        NotificationCenter.default.removeObserver(self)
+        environment.notificationCenter.removeObserver(self)
     }
 
     func start(with url: URL) {
@@ -71,7 +89,7 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
             appName = "SORA dApp"
             appURL = nil
 
-            let service = try IrohaConnectSessionService(handoff: handoff)
+            let service = try environment.createSession(handoff)
             service.delegate = self
             session = service
             service.start()
@@ -130,7 +148,7 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     }
 
     private func presentPendingApprovalIfPossible() {
-        guard UIApplication.shared.applicationState == .active,
+        guard environment.isApplicationActive(),
               coveringWindow == nil,
               let pendingApproval else {
             return
@@ -169,7 +187,7 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     }
 
     private func authorizePendingApproval(from controller: IrohaConnectPromptViewController) {
-        authorize(animated: true, cancellable: true, from: controller) { [weak self, weak controller] approved in
+        let completion: AuthorizationCompletionBlock = { [weak self, weak controller] approved in
             guard let self else { return }
             guard approved else {
                 controller?.setActionsEnabled(true)
@@ -189,6 +207,11 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
                 dismissPrompt()
             }
         }
+        if let requestAuthorization = environment.requestAuthorization {
+            requestAuthorization(controller, completion)
+        } else {
+            authorize(animated: true, cancellable: true, from: controller, with: completion)
+        }
     }
 
     private func rejectPendingApproval() {
@@ -202,11 +225,11 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
 
     private func showCoveringWindow(controller: UIViewController) {
         guard coveringWindow == nil,
-              let scene = SceneWindowFinder.activeWindow()?.windowScene else {
+              let scene = environment.activeWindow()?.windowScene else {
             return
         }
 
-        previousKeyWindow = SceneWindowFinder.activeWindow()
+        previousKeyWindow = environment.activeWindow()
         let window = UIWindow(windowScene: scene)
         window.windowLevel = .alert + 1
         window.backgroundColor = .black
@@ -240,6 +263,10 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     }
 
     private func presentError(message: String, from viewController: UIViewController? = nil) {
+        if let showError = environment.showError {
+            showError(message, viewController)
+            return
+        }
         let presenter = viewController ?? UIApplication.topViewController()
         guard let presenter else {
             return
