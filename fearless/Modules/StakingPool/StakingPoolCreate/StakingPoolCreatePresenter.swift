@@ -3,19 +3,7 @@ import SoraFoundation
 import BigInt
 import SSFModels
 
-struct StakingPoolCreateData {
-    let poolId: UInt32
-    let poolName: String
-    let amount: Decimal
-    let root: MetaAccountModel
-    let nominator: MetaAccountModel
-    let bouncer: MetaAccountModel
-    let chainAsset: ChainAsset
-}
-
 final class StakingPoolCreatePresenter {
-    // MARK: Private properties
-
     private weak var view: StakingPoolCreateViewInput?
     private let router: StakingPoolCreateRouterInput
     private let interactor: StakingPoolCreateInteractorInput
@@ -43,8 +31,6 @@ final class StakingPoolCreatePresenter {
     private var priceData: PriceData? {
         chainAsset.asset.getPrice(for: wallet.selectedCurrency)
     }
-
-    // MARK: - Constructors
 
     init(
         interactor: StakingPoolCreateInteractorInput,
@@ -151,8 +137,15 @@ final class StakingPoolCreatePresenter {
         let inputAmount = inputResult?.absoluteValue(from: balanceMinusFee) ?? 0.0
         let spendingAmount = inputAmount.toSubstrateAmount(precision: Int16(chainAsset.asset.precision))
         let poolName = poolNameInputViewModel.inputHandler.value
-
-        interactor.estimateFee(amount: spendingAmount, poolName: poolName, poolId: lastPoolId)
+        let request = chainAsset.chain.accountRequest()
+        let roles = wallet.fetch(for: request).map {
+            StakingPoolRoles(
+                depositor: $0.accountId, root: rootWallet.fetch(for: request)?.accountId,
+                nominator: nominatorWallet.fetch(for: request)?.accountId,
+                bouncer: bouncerWallet.fetch(for: request)?.accountId
+            )
+        }
+        interactor.estimateFee(amount: spendingAmount, poolName: poolName, poolId: lastPoolId, roles: roles)
     }
 }
 
@@ -205,11 +198,15 @@ extension StakingPoolCreatePresenter: StakingPoolCreateViewOutput {
                 return
             }
 
+            let nextPoolId = lastPoolId.addingReportingOverflow(1)
+            guard !nextPoolId.overflow else { return }
+
             let createData = StakingPoolCreateData(
-                poolId: lastPoolId + 1,
+                poolId: nextPoolId.partialValue,
                 poolName: strongSelf.poolNameInputViewModel.inputHandler.value,
                 amount: inputAmount,
-                root: strongSelf.wallet,
+                depositor: strongSelf.wallet,
+                root: strongSelf.rootWallet,
                 nominator: strongSelf.nominatorWallet,
                 bouncer: strongSelf.bouncerWallet,
                 chainAsset: strongSelf.chainAsset
@@ -384,9 +381,7 @@ extension StakingPoolCreatePresenter: WalletsManagmentModuleOutput {
     }
 
     func selectedWallet(_ wallet: MetaAccountModel, for contextTag: Int) {
-        guard let contextTag = StakingPoolCreateContextTag(rawValue: contextTag) else {
-            return
-        }
+        guard let contextTag = StakingPoolCreateContextTag(rawValue: contextTag) else { return }
 
         switch contextTag {
         case .nominator:
@@ -397,6 +392,11 @@ extension StakingPoolCreatePresenter: WalletsManagmentModuleOutput {
             rootWallet = wallet
         }
 
+        fee = nil
         provideViewModel()
+        provideFeeViewModel()
+        provideAssetVewModel()
+        if case .rate = inputResult { provideInputViewModel() }
+        refreshFee()
     }
 }

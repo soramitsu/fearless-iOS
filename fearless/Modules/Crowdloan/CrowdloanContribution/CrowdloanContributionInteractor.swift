@@ -24,6 +24,7 @@ class CrowdloanContributionInteractor: CrowdloanContributionInteractorInputProto
     private var ormlBalanceProvider: AnyDataProvider<DecodedOrmlAccountInfo>?
     private var crowdloanProvider: AnyDataProvider<DecodedCrowdloanFunds>?
     private var displayInfoProvider: AnySingleValueProvider<CrowdloanDisplayInfoList>?
+    private var feeIdentity: ExtrinsicFeeId?
 
     let callFactory: SubstrateCallFactoryProtocol
 
@@ -134,7 +135,8 @@ class CrowdloanContributionInteractor: CrowdloanContributionInteractorInputProto
     func estimateFee(for amount: BigUInt, bonusService: CrowdloanBonusServiceProtocol?) {
         let call = callFactory.contribute(to: paraId, amount: amount, multiSignature: nil)
 
-        let identifier = String(amount)
+        let identifier = UUID().uuidString
+        feeIdentity = identifier
 
         feeProxy.estimateFee(using: extrinsicService, reuseIdentifier: identifier) { builder in
             let nextBuilder = try builder.adding(call: call)
@@ -161,6 +163,9 @@ extension CrowdloanContributionInteractor: CrowdloanLocalStorageSubscriber,
             if let crowdloanFunds = try result.get() {
                 let crowdloan = Crowdloan(paraId: paraId, fundInfo: crowdloanFunds)
                 presenter.didReceiveCrowdloan(result: .success(crowdloan))
+            } else {
+                feeIdentity = nil
+                presenter.didReceiveCrowdloan(result: .failure(CommonError.undefined))
             }
         } catch {
             presenter.didReceiveCrowdloan(result: .failure(error))
@@ -199,7 +204,8 @@ extension CrowdloanContributionInteractor: JsonLocalStorageSubscriber, JsonLocal
 }
 
 extension CrowdloanContributionInteractor: ExtrinsicFeeProxyDelegate {
-    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for _: ExtrinsicFeeId) {
+    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for identifier: ExtrinsicFeeId) {
+        guard identifier == feeIdentity else { return }
         presenter.didReceiveFee(result: result)
     }
 }

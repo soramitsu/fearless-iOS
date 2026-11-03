@@ -4,7 +4,14 @@ import SoraFoundation
 import SSFModels
 
 final class CrowdloanContributionSetupPresenter {
-    weak var view: CrowdloanContributionSetupViewProtocol?
+    weak var view: CrowdloanContributionSetupViewProtocol? {
+        didSet {
+            if view !== oldValue {
+                validationIdentity = UUID()
+            }
+        }
+    }
+
     let wireframe: CrowdloanContributionSetupWireframeProtocol
     let interactor: CrowdloanContributionSetupInteractorInputProtocol
     let balanceViewModelFactory: BalanceViewModelFactoryProtocol
@@ -20,6 +27,9 @@ final class CrowdloanContributionSetupPresenter {
     private var totalBalanceValue: BigUInt?
     private var balance: Decimal?
     private var fee: Decimal?
+    private var feeIsCurrent = false
+    private var validationIdentity = UUID()
+    private var confirmedValidationIdentity: UUID?
     private var blockNumber: BlockNumber?
     private var blockDuration: BlockTime?
     private var leasingPeriod: LeasingPeriod?
@@ -95,7 +105,7 @@ final class CrowdloanContributionSetupPresenter {
     }
 
     private func provideFeeViewModel() {
-        let feeViewModel = fee
+        let feeViewModel = (feeIsCurrent ? fee : nil)
             .map { balanceViewModelFactory.balanceFromPrice($0, priceData: priceData, usageCase: .detailsCrypto) }?
             .value(for: selectedLocale)
 
@@ -174,6 +184,9 @@ final class CrowdloanContributionSetupPresenter {
     }
 
     private func refreshFee() {
+        validationIdentity = UUID()
+        feeIsCurrent = false
+        provideFeeViewModel()
         let inputAmount = inputResult?.absoluteValue(from: balanceMinusFee) ?? 0
         guard let amount = inputAmount.toSubstrateAmount(precision: assetInfo.assetPrecision) else {
             return
@@ -213,21 +226,26 @@ extension CrowdloanContributionSetupPresenter: CrowdloanContributionSetupPresent
     }
 
     func proceed() {
+        guard let view = view, confirmedValidationIdentity != validationIdentity else { return }
+        let identity = validationIdentity
+        let paraId = crowdloan?.paraId
+        let bonusService = bonusService
+        let currentFee = feeIsCurrent ? fee : nil
         let contributionDecimal = inputResult?.absoluteValue(from: balanceMinusFee)
         let controbutionValue = contributionDecimal?.toSubstrateAmount(precision: assetInfo.assetPrecision)
         let spendingValue = (controbutionValue ?? 0) +
-            (fee?.toSubstrateAmount(precision: assetInfo.assetPrecision) ?? 0)
+            (currentFee?.toSubstrateAmount(precision: assetInfo.assetPrecision) ?? 0)
 
         DataValidationRunner(validators: [
             dataValidatingFactory.crowdloanIsNotPrivate(crowdloan: crowdloan, locale: selectedLocale),
 
-            dataValidatingFactory.has(fee: fee, locale: selectedLocale, onError: { [weak self] in
+            dataValidatingFactory.has(fee: currentFee, locale: selectedLocale, onError: { [weak self] in
                 self?.refreshFee()
             }),
 
             dataValidatingFactory.canPayFeeAndAmount(
                 balance: balance,
-                fee: fee,
+                fee: currentFee,
                 spendingAmount: contributionDecimal,
                 locale: selectedLocale
             ),
@@ -261,14 +279,20 @@ extension CrowdloanContributionSetupPresenter: CrowdloanContributionSetupPresent
                 canProceedIfViolated: false
             )
 
-        ]).runValidation { [weak self] in
-            guard let strongSelf = self, let contribution = contributionDecimal,
-                  let paraId = strongSelf.crowdloan?.paraId else { return }
+        ]).runValidation { [weak self, weak view] in
+            guard let strongSelf = self,
+                  let view = view,
+                  strongSelf.view === view,
+                  strongSelf.validationIdentity == identity,
+                  strongSelf.confirmedValidationIdentity != identity,
+                  let contribution = contributionDecimal,
+                  let paraId = paraId else { return }
+            strongSelf.confirmedValidationIdentity = identity
             strongSelf.wireframe.showConfirmation(
-                from: strongSelf.view,
+                from: view,
                 paraId: paraId,
                 inputAmount: contribution,
-                bonusService: strongSelf.bonusService
+                bonusService: bonusService
             )
         }
     }
@@ -301,17 +325,20 @@ extension CrowdloanContributionSetupPresenter: CrowdloanContributionSetupPresent
 
 extension CrowdloanContributionSetupPresenter: CrowdloanContributionSetupInteractorOutputProtocol {
     func didReceiveCrowdloan(result: Result<Crowdloan, Error>) {
+        validationIdentity = UUID()
         switch result {
         case let .success(crowdloan):
             self.crowdloan = crowdloan
 
             provideCrowdloanContributionViewModel()
         case let .failure(error):
+            crowdloan = nil
             logger?.error("Did receive crowdloan error: \(error)")
         }
     }
 
     func didReceiveDisplayInfo(result: Result<CrowdloanDisplayInfo?, Error>) {
+        validationIdentity = UUID()
         switch result {
         case let .success(displayInfo):
             self.displayInfo = displayInfo
@@ -325,6 +352,7 @@ extension CrowdloanContributionSetupPresenter: CrowdloanContributionSetupInterac
     }
 
     func didReceiveAccountInfo(result: Result<AccountInfo?, Error>) {
+        validationIdentity = UUID()
         switch result {
         case let .success(accountInfo):
             totalBalanceValue = accountInfo?.data.total ?? 0
@@ -335,12 +363,21 @@ extension CrowdloanContributionSetupPresenter: CrowdloanContributionSetupInterac
 
             provideAssetVewModel()
             provideCrowdloanContributionViewModel()
+            provideInputViewModelIfRate()
+            provideEstimatedRewardViewModel()
+            provideBonusViewModel()
+            if case .rate = inputResult {
+                refreshFee()
+            }
         case let .failure(error):
+            balance = nil
+            totalBalanceValue = nil
             logger?.error("Did receive account info error: \(error)")
         }
     }
 
     func didReceiveBlockNumber(result: Result<BlockNumber?, Error>) {
+        validationIdentity = UUID()
         switch result {
         case let .success(blockNumber):
             self.blockNumber = blockNumber
@@ -352,6 +389,7 @@ extension CrowdloanContributionSetupPresenter: CrowdloanContributionSetupInterac
     }
 
     func didReceiveBlockDuration(result: Result<BlockTime, Error>) {
+        validationIdentity = UUID()
         switch result {
         case let .success(blockDuration):
             self.blockDuration = blockDuration
@@ -363,6 +401,7 @@ extension CrowdloanContributionSetupPresenter: CrowdloanContributionSetupInterac
     }
 
     func didReceiveLeasingPeriod(result: Result<LeasingPeriod, Error>) {
+        validationIdentity = UUID()
         switch result {
         case let .success(leasingPeriod):
             self.leasingPeriod = leasingPeriod
@@ -374,20 +413,27 @@ extension CrowdloanContributionSetupPresenter: CrowdloanContributionSetupInterac
     }
 
     func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>) {
+        validationIdentity = UUID()
+        feeIsCurrent = false
         switch result {
         case let .success(dispatchInfo):
             fee = BigUInt(string: dispatchInfo.fee).map {
                 Decimal.fromSubstrateAmount($0, precision: assetInfo.assetPrecision)
             } ?? nil
-
-            provideFeeViewModel()
-            provideInputViewModelIfRate()
+            feeIsCurrent = fee != nil
         case let .failure(error):
+            fee = nil
             logger?.error("Did receive fee error: \(error)")
         }
+        provideFeeViewModel()
+        provideInputViewModelIfRate()
+        provideAssetVewModel()
+        provideEstimatedRewardViewModel()
+        provideBonusViewModel()
     }
 
     func didReceiveMinimumBalance(result: Result<BigUInt, Error>) {
+        validationIdentity = UUID()
         switch result {
         case let .success(minimumBalance):
             self.minimumBalance = minimumBalance
@@ -399,6 +445,7 @@ extension CrowdloanContributionSetupPresenter: CrowdloanContributionSetupInterac
     }
 
     func didReceiveMinimumContribution(result: Result<BigUInt, Error>) {
+        validationIdentity = UUID()
         switch result {
         case let .success(minimumContribution):
             self.minimumContribution = minimumContribution
@@ -410,6 +457,7 @@ extension CrowdloanContributionSetupPresenter: CrowdloanContributionSetupInterac
     }
 
     func didReceiveLeasingOffset(result: Result<LeasingOffset, Error>) {
+        validationIdentity = UUID()
         switch result {
         case let .success(leasingOffset):
             self.leasingOffset = leasingOffset

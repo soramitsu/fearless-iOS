@@ -594,6 +594,7 @@
 		800FCAF66DC8A24020D16A9C /* AccountExportPasswordInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 194C9BFEE9BA8C9E448D79AA /* AccountExportPasswordInteractor.swift */; };
 		80970FC53F7701A7898F3E84 /* WalletScanQRTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47E3A9998DBB9F1FC4A1FB0A /* WalletScanQRTests.swift */; };
 		82379C63F216F4B4B7832A71 /* StakingPoolCreatePresenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = ADD19595322BF8FEC0F1F746 /* StakingPoolCreatePresenter.swift */; };
+		DDD7AAB902C10923DFF0C710 /* StakingPoolCreateCallPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = B09445F09107603211DF0870 /* StakingPoolCreateCallPlan.swift */; };
 		82663A49E28CF2504BEAFB01 /* AssetNetworksViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9DE46BBDFD90D42835CA6B9 /* AssetNetworksViewController.swift */; };
 		830A27C5447348F1D202D996 /* CrowdloanContributionSetupInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = F23E38DCBC74C528D7839B76 /* CrowdloanContributionSetupInteractor.swift */; };
 		83A98B972B3EA69B357E5002 /* ControllerAccountViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B556386CEEB76C95ED59897 /* ControllerAccountViewController.swift */; };
@@ -3384,6 +3385,14 @@
 		DA2026102680000000000288 /* DemeterDisplayFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000287 /* DemeterDisplayFixture.swift */; };
 		DA2026102680000000000290 /* DemeterFormattingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000289 /* DemeterFormattingTests.swift */; };
 		DA2026102680000000000292 /* EraServiceLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2026102680000000000291 /* EraServiceLifecycleTests.swift */; };
+		943A5C38F328C751831ED103 /* PoolCreateConfirmOrderingRecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A03F8C3493EF9594610C4AB /* PoolCreateConfirmOrderingRecoveryTests.swift */; };
+		CDF19E78D36663903F613E3D /* PoolDepositorFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86A6D506C54916D75C26D61D /* PoolDepositorFixture.swift */; };
+		C389A2D5F9C0A2A49C409EC2 /* PoolDepositorEncodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 930AE0C5E07340C188E2C802 /* PoolDepositorEncodingTests.swift */; };
+		185CF282040CBE6640CFDA60 /* PoolDepositorConsumerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42367DDBBF17BA58C787B6D8 /* PoolDepositorConsumerTests.swift */; };
+		CCCD96C8CD26474851A28730 /* PoolDepositorCallPlanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C59FA61C4D31CB2F5FE3E5B /* PoolDepositorCallPlanTests.swift */; };
+		F1B08B22C86BCC0BEEC7DC73 /* PoolCreatePoolIdBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53461AD1FB74754454F086FC /* PoolCreatePoolIdBoundaryTests.swift */; };
+		E246D068C11B60064DDB63E1 /* PoolCreateConfirmOrderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BFBBBB1E9C26AC649009521 /* PoolCreateConfirmOrderingTests.swift */; };
+		249B44FC01152A1FBFA5E5B8 /* PoolCreateConfirmContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 414A8DA9A57A47F7F0C2A990 /* PoolCreateConfirmContractFixture.swift */; };
 		87C2C0312625E0FD0849E1CF /* NftCellContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2028F632AF5949D7F054F65F /* NftCellContractFixture.swift */; };
 		C456624F3BF33291FD88C7F7 /* NftCellKingfisherProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FC8C5457A623350D8EF6E4F /* NftCellKingfisherProbe.swift */; };
 		43F23CE61AC49EC75C316AE7 /* NftCellKingfisherRetirementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE79DA457ED304B5659C5E67 /* NftCellKingfisherRetirementTests.swift */; };
@@ -5521,6 +5530,7 @@
 		AD0EAB8749661CB4428685FB /* SelectMarketProtocols.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SelectMarketProtocols.swift; sourceTree = "<group>"; };
 		ADB5A97E2CECA69B16DCE8E3 /* SubstrateStorageClassResolutionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SubstrateStorageClassResolutionTests.swift; sourceTree = "<group>"; };
 		ADD19595322BF8FEC0F1F746 /* StakingPoolCreatePresenter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StakingPoolCreatePresenter.swift; sourceTree = "<group>"; };
+		B09445F09107603211DF0870 /* StakingPoolCreateCallPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StakingPoolCreateCallPlan.swift; sourceTree = "<group>"; };
 		ADD348E749EC6A7E3BB069DE /* StakingUnbondConfirmProtocols.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StakingUnbondConfirmProtocols.swift; sourceTree = "<group>"; };
 		AE20602B2636EA5800357578 /* MoonPayKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoonPayKeys.swift; sourceTree = "<group>"; };
 		AE2060AF2637068700357578 /* CIKeys.stencil */ = {isa = PBXFileReference; lastKnownFileType = text; path = CIKeys.stencil; sourceTree = "<group>"; };
@@ -7449,6 +7459,14 @@
 		DA2026102680000000000287 /* DemeterDisplayFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/DemeterDisplayFixture.swift; sourceTree = "<group>"; };
 		DA2026102680000000000289 /* DemeterFormattingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/DemeterFormattingTests.swift; sourceTree = "<group>"; };
 		DA2026102680000000000291 /* EraServiceLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/EraServiceLifecycleTests.swift; sourceTree = "<group>"; };
+		8A03F8C3493EF9594610C4AB /* PoolCreateConfirmOrderingRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolCreate/Contracts/PoolCreateConfirmOrderingRecoveryTests.swift; sourceTree = "<group>"; };
+		86A6D506C54916D75C26D61D /* PoolDepositorFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolCreate/Contracts/PoolDepositorFixture.swift; sourceTree = "<group>"; };
+		930AE0C5E07340C188E2C802 /* PoolDepositorEncodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolCreate/Contracts/PoolDepositorEncodingTests.swift; sourceTree = "<group>"; };
+		42367DDBBF17BA58C787B6D8 /* PoolDepositorConsumerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolCreate/Contracts/PoolDepositorConsumerTests.swift; sourceTree = "<group>"; };
+		0C59FA61C4D31CB2F5FE3E5B /* PoolDepositorCallPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolCreate/Contracts/PoolDepositorCallPlanTests.swift; sourceTree = "<group>"; };
+		53461AD1FB74754454F086FC /* PoolCreatePoolIdBoundaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolCreate/Contracts/PoolCreatePoolIdBoundaryTests.swift; sourceTree = "<group>"; };
+		6BFBBBB1E9C26AC649009521 /* PoolCreateConfirmOrderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolCreate/Contracts/PoolCreateConfirmOrderingTests.swift; sourceTree = "<group>"; };
+		414A8DA9A57A47F7F0C2A990 /* PoolCreateConfirmContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolCreate/Contracts/PoolCreateConfirmContractFixture.swift; sourceTree = "<group>"; };
 		2028F632AF5949D7F054F65F /* NftCellContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftCellContracts/NftCellContractFixture.swift; sourceTree = "<group>"; };
 		4FC8C5457A623350D8EF6E4F /* NftCellKingfisherProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftCellContracts/NftCellKingfisherProbe.swift; sourceTree = "<group>"; };
 		CE79DA457ED304B5659C5E67 /* NftCellKingfisherRetirementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/NftCellContracts/NftCellKingfisherRetirementTests.swift; sourceTree = "<group>"; };
@@ -11245,6 +11263,14 @@
 				DA2026102680000000000287 /* DemeterDisplayFixture.swift */,
 				DA2026102680000000000289 /* DemeterFormattingTests.swift */,
 				DA2026102680000000000291 /* EraServiceLifecycleTests.swift */,
+				8A03F8C3493EF9594610C4AB /* PoolCreateConfirmOrderingRecoveryTests.swift */,
+				86A6D506C54916D75C26D61D /* PoolDepositorFixture.swift */,
+				930AE0C5E07340C188E2C802 /* PoolDepositorEncodingTests.swift */,
+				42367DDBBF17BA58C787B6D8 /* PoolDepositorConsumerTests.swift */,
+				0C59FA61C4D31CB2F5FE3E5B /* PoolDepositorCallPlanTests.swift */,
+				53461AD1FB74754454F086FC /* PoolCreatePoolIdBoundaryTests.swift */,
+				6BFBBBB1E9C26AC649009521 /* PoolCreateConfirmOrderingTests.swift */,
+				414A8DA9A57A47F7F0C2A990 /* PoolCreateConfirmContractFixture.swift */,
 				2028F632AF5949D7F054F65F /* NftCellContractFixture.swift */,
 				4FC8C5457A623350D8EF6E4F /* NftCellKingfisherProbe.swift */,
 				CE79DA457ED304B5659C5E67 /* NftCellKingfisherRetirementTests.swift */,
@@ -13702,6 +13728,7 @@
 				49EBB77A32A59568B0DACFE5 /* StakingPoolCreateProtocols.swift */,
 				6897929D244B5C29E3FD0727 /* StakingPoolCreateRouter.swift */,
 				ADD19595322BF8FEC0F1F746 /* StakingPoolCreatePresenter.swift */,
+				B09445F09107603211DF0870 /* StakingPoolCreateCallPlan.swift */,
 				B8D9DD27C76FE239728ED5F8 /* StakingPoolCreateInteractor.swift */,
 				1D651E438F86F37CC07D6D3F /* StakingPoolCreateViewController.swift */,
 				D733A49D80BA2BF400AF23A6 /* StakingPoolCreateViewLayout.swift */,
@@ -21752,6 +21779,7 @@
 				4A63ECA587C601999AAEB974 /* StakingPoolCreateProtocols.swift in Sources */,
 				7BC6FB48B9B4EC790923FF1E /* StakingPoolCreateRouter.swift in Sources */,
 				82379C63F216F4B4B7832A71 /* StakingPoolCreatePresenter.swift in Sources */,
+				DDD7AAB902C10923DFF0C710 /* StakingPoolCreateCallPlan.swift in Sources */,
 				94EB0971EDA635A626CA8B72 /* StakingPoolCreateInteractor.swift in Sources */,
 				0077B6854FDCA7ECCD557B09 /* StakingPoolCreateViewController.swift in Sources */,
 				FA88005F2B31A005000AE5EB /* StakingAccountResolverV13.swift in Sources */,
@@ -22106,6 +22134,14 @@
 				DA2026102680000000000288 /* DemeterDisplayFixture.swift in Sources */,
 				DA2026102680000000000290 /* DemeterFormattingTests.swift in Sources */,
 				DA2026102680000000000292 /* EraServiceLifecycleTests.swift in Sources */,
+				943A5C38F328C751831ED103 /* PoolCreateConfirmOrderingRecoveryTests.swift in Sources */,
+				CDF19E78D36663903F613E3D /* PoolDepositorFixture.swift in Sources */,
+				C389A2D5F9C0A2A49C409EC2 /* PoolDepositorEncodingTests.swift in Sources */,
+				185CF282040CBE6640CFDA60 /* PoolDepositorConsumerTests.swift in Sources */,
+				CCCD96C8CD26474851A28730 /* PoolDepositorCallPlanTests.swift in Sources */,
+				F1B08B22C86BCC0BEEC7DC73 /* PoolCreatePoolIdBoundaryTests.swift in Sources */,
+				E246D068C11B60064DDB63E1 /* PoolCreateConfirmOrderingTests.swift in Sources */,
+				249B44FC01152A1FBFA5E5B8 /* PoolCreateConfirmContractFixture.swift in Sources */,
 				87C2C0312625E0FD0849E1CF /* NftCellContractFixture.swift in Sources */,
 				C456624F3BF33291FD88C7F7 /* NftCellKingfisherProbe.swift in Sources */,
 				43F23CE61AC49EC75C316AE7 /* NftCellKingfisherRetirementTests.swift in Sources */,

@@ -24,6 +24,7 @@ final class PoolCreateValidationPayloadTests: XCTestCase {
         let selected = PoolCreateContractFixture.wallet("selected-root", byte: 9)
         fixture.presenter.selectedWallet(selected, for: 2)
         XCTAssertEqual(fixture.view.models.last?.root, selected.name)
+        fixture.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 100)))
         fixture.presenter.createDidTapped()
         XCTAssertEqual(fixture.router.confirmations.last?.root.metaId, selected.metaId)
     }
@@ -35,6 +36,7 @@ final class PoolCreateValidationPayloadTests: XCTestCase {
         let bouncer = PoolCreateContractFixture.wallet("bounce", byte: 3)
         fixture.presenter.selectedWallet(nominator, for: 0)
         fixture.presenter.selectedWallet(bouncer, for: 1)
+        fixture.presenter.didReceiveFee(result: .success(RuntimeDispatchInfo(feeValue: 100)))
         fixture.presenter.createDidTapped()
         let data = try XCTUnwrap(fixture.router.confirmations.last)
         XCTAssertEqual(data.nominator.metaId, nominator.metaId)

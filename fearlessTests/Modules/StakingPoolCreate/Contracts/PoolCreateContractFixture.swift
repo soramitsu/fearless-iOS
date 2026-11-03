@@ -71,6 +71,7 @@ final class PoolCreateContractInput: StakingPoolCreateInteractorInput {
         let amount: BigUInt?
         let name: String
         let poolId: UInt32?
+        let roles: StakingPoolRoles?
     }
 
     weak var output: StakingPoolCreateInteractorOutput?
@@ -80,8 +81,8 @@ final class PoolCreateContractInput: StakingPoolCreateInteractorInput {
         setups += 1
     }
 
-    func estimateFee(amount: BigUInt?, poolName: String, poolId: UInt32?) {
-        estimates.append(Estimate(amount: amount, name: poolName, poolId: poolId))
+    func estimateFee(amount: BigUInt?, poolName: String, poolId: UInt32?, roles: StakingPoolRoles?) {
+        estimates.append(Estimate(amount: amount, name: poolName, poolId: poolId, roles: roles))
     }
 }
 
