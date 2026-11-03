@@ -51,7 +51,11 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
 
     private let environment: IrohaConnectCoordinatorEnvironment
     private var session: IrohaConnectSessionService?
-    private var pendingApproval: PendingApproval?
+    private var pendingApproval: PendingApproval? {
+        didSet { pendingApprovalID = UUID() }
+    }
+
+    private var pendingApprovalID = UUID()
     private var coveringWindow: UIWindow?
     private weak var previousKeyWindow: UIWindow?
     private weak var promptViewController: IrohaConnectPromptViewController?
@@ -187,14 +191,19 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
     }
 
     private func authorizePendingApproval(from controller: IrohaConnectPromptViewController) {
-        let completion: AuthorizationCompletionBlock = { [weak self, weak controller] approved in
-            guard let self else { return }
-            guard approved else {
-                controller?.setActionsEnabled(true)
+        guard let session, let pendingApproval, controller === promptViewController else {
+            return
+        }
+        let approvalID = pendingApprovalID
+        let completion: AuthorizationCompletionBlock = { [weak self, weak controller, weak session] approved in
+            guard let self, let controller, let session,
+                  self.session === session,
+                  self.promptViewController === controller,
+                  self.pendingApprovalID == approvalID else {
                 return
             }
-            guard let session else {
-                dismissPrompt()
+            guard approved else {
+                controller.setActionsEnabled(true)
                 return
             }
 
@@ -203,8 +212,6 @@ final class IrohaConnectCoordinator: NSObject, AuthorizationPresentable {
                 session.approveConnection(for: account)
             case let .signature(account, _):
                 session.approveSignature(for: account)
-            case .none:
-                dismissPrompt()
             }
         }
         if let requestAuthorization = environment.requestAuthorization {
