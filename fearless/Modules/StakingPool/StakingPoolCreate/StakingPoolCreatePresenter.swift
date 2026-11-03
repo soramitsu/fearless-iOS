@@ -363,6 +363,7 @@ extension StakingPoolCreatePresenter: StakingPoolCreateInteractorOutput {
         }
     }
 }
+
 // MARK: - Localizable
 
 extension StakingPoolCreatePresenter: Localizable {
@@ -372,6 +373,7 @@ extension StakingPoolCreatePresenter: Localizable {
         provideFeeViewModel()
     }
 }
+
 extension StakingPoolCreatePresenter: StakingPoolCreateModuleInput {}
 
 extension StakingPoolCreatePresenter: WalletsManagmentModuleOutput {
