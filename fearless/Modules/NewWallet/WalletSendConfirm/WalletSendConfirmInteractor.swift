@@ -17,8 +17,7 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
     private let wallet: MetaAccountModel
     private var equilibriumTotalBalanceService: EquilibriumTotalBalanceServiceProtocol?
     private var tonFeePresentation: (fee: BigUInt, id: String)?
-    private let accountInfoRemoteService: AccountInfoRemoteService,
-                dependencyProvider: SendDependencyPreparing? = nil
+    private let accountInfoRemoteService: AccountInfoRemoteService
     private let dependencyProvider: SendDependencyPreparing
     let dependencyContainer: SendDepencyContainer
     private var balanceProvider: AnyDataProvider<DecodedAccountInfo>?
