@@ -17,7 +17,9 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
     private let wallet: MetaAccountModel
     private var equilibriumTotalBalanceService: EquilibriumTotalBalanceServiceProtocol?
     private var tonFeePresentation: (fee: BigUInt, id: String)?
-    private let accountInfoRemoteService: AccountInfoRemoteService
+    private let accountInfoRemoteService: AccountInfoRemoteService,
+                dependencyProvider: SendDependencyPreparing? = nil
+    private let dependencyProvider: SendDependencyPreparing
     let dependencyContainer: SendDepencyContainer
     private var balanceProvider: AnyDataProvider<DecodedAccountInfo>?
 
@@ -28,13 +30,15 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
         accountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapterProtocol,
         dependencyContainer: SendDepencyContainer,
         wallet: MetaAccountModel,
-        accountInfoRemoteService: AccountInfoRemoteService
+        accountInfoRemoteService: AccountInfoRemoteService,
+        dependencyProvider: SendDependencyPreparing? = nil
     ) {
         self.selectedMetaAccount = selectedMetaAccount
         self.chainAsset = chainAsset
         self.accountInfoSubscriptionAdapter = accountInfoSubscriptionAdapter
         self.call = call
         self.dependencyContainer = dependencyContainer
+        self.dependencyProvider = dependencyProvider ?? dependencyContainer
         self.wallet = wallet
         self.accountInfoRemoteService = accountInfoRemoteService
     }
@@ -86,7 +90,7 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
         case let .transfer(transfer):
             Task {
                 do {
-                    let transferService = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService
+                    let transferService = try await dependencyProvider.prepareDepencies(chainAsset: chainAsset).transferService
                     transferService.subscribeForFee(transfer: transfer, listener: self)
                 } catch {
                     await MainActor.run {
@@ -110,7 +114,7 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
     func submitExtrinsic() {
         Task {
             do {
-                let transferService = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset).transferService
+                let transferService = try await dependencyProvider.prepareDepencies(chainAsset: chainAsset).transferService
 
                 let txHash: String
                 switch call {
@@ -153,7 +157,7 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
     func fetchEquilibriumTotalBalance(chainAsset: ChainAsset, amount: Decimal) {
         if chainAsset.chain.isEquilibrium {
             Task {
-                let service = try await dependencyContainer
+                let service = try await dependencyProvider
                     .prepareDepencies(chainAsset: chainAsset)
                     .equilibruimTotalBalanceService
                 equilibriumTotalBalanceService = service
@@ -172,7 +176,7 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
         }
 
         Task {
-            let dependencies = try await dependencyContainer.prepareDepencies(chainAsset: chainAsset)
+            let dependencies = try await dependencyProvider.prepareDepencies(chainAsset: chainAsset)
 
             dependencies.existentialDepositService.fetchExistentialDeposit(
                 chainAsset: chainAsset
@@ -196,7 +200,7 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
         Task {
             let accepted: Bool
             do {
-                let service = try await dependencyContainer
+                let service = try await dependencyProvider
                     .prepareDepencies(chainAsset: chainAsset)
                     .transferService
                 accepted = await service.confirmFeePresentation(
@@ -222,7 +226,7 @@ extension WalletSendConfirmInteractor: WalletSendConfirmInteractorInputProtocol 
             return
         }
         Task {
-            guard let service = try? await dependencyContainer
+            guard let service = try? await dependencyProvider
                 .prepareDepencies(chainAsset: chainAsset)
                 .transferService
             else {
