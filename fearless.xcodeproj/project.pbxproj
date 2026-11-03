@@ -4039,6 +4039,11 @@
 		A723A64E1644B1AC56E1E767 /* SendConfirmRuntimeFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19FE983408A02A29CF69FC02 /* SendConfirmRuntimeFixture.swift */; };
 		3DF8C040F66C12C77BEC8B56 /* SendConfirmRuntimeLoadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CAE3227289D74786F121F7C /* SendConfirmRuntimeLoadTests.swift */; };
 		4DC0DB70ABABC67D40606291 /* SendConfirmRuntimeSubmitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2278A46CBABD49477E72F05 /* SendConfirmRuntimeSubmitTests.swift */; };
+		58D43577E77F423EADBDC5B0 /* IrohaSessionApprovalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10381BF18A40AF898370DEFE /* IrohaSessionApprovalTests.swift */; };
+		DE85F96B1B02D018DA7CCA94 /* IrohaSessionFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C9957723237C4B2483196DF /* IrohaSessionFixture.swift */; };
+		7B3459978ED16AD29E164CCD /* IrohaSessionSignatureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EF8B181277D95F1DB283A0E /* IrohaSessionSignatureTests.swift */; };
+		75876F58300D2A1359A5913C /* IrohaSessionTransportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16C51B2FAB1910E923BDE848 /* IrohaSessionTransportTests.swift */; };
+		AD290F090AB32B54E54A6AA5 /* IrohaSessionVectors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CE3CEE9EAC45B2D680D63CF /* IrohaSessionVectors.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8124,6 +8129,11 @@
 		19FE983408A02A29CF69FC02 /* SendConfirmRuntimeFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/WalletSendConfirm/Contracts/SendConfirmRuntimeFixture.swift; sourceTree = "<group>"; };
 		3CAE3227289D74786F121F7C /* SendConfirmRuntimeLoadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/WalletSendConfirm/Contracts/SendConfirmRuntimeLoadTests.swift; sourceTree = "<group>"; };
 		C2278A46CBABD49477E72F05 /* SendConfirmRuntimeSubmitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/WalletSendConfirm/Contracts/SendConfirmRuntimeSubmitTests.swift; sourceTree = "<group>"; };
+		10381BF18A40AF898370DEFE /* IrohaSessionApprovalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Model/IrohaConnect/SessionContracts/IrohaSessionApprovalTests.swift; sourceTree = "<group>"; };
+		3C9957723237C4B2483196DF /* IrohaSessionFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Model/IrohaConnect/SessionContracts/IrohaSessionFixture.swift; sourceTree = "<group>"; };
+		3EF8B181277D95F1DB283A0E /* IrohaSessionSignatureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Model/IrohaConnect/SessionContracts/IrohaSessionSignatureTests.swift; sourceTree = "<group>"; };
+		16C51B2FAB1910E923BDE848 /* IrohaSessionTransportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Model/IrohaConnect/SessionContracts/IrohaSessionTransportTests.swift; sourceTree = "<group>"; };
+		6CE3CEE9EAC45B2D680D63CF /* IrohaSessionVectors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Model/IrohaConnect/SessionContracts/IrohaSessionVectors.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11124,6 +11134,11 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				6CE3CEE9EAC45B2D680D63CF /* IrohaSessionVectors.swift */,
+				16C51B2FAB1910E923BDE848 /* IrohaSessionTransportTests.swift */,
+				3EF8B181277D95F1DB283A0E /* IrohaSessionSignatureTests.swift */,
+				3C9957723237C4B2483196DF /* IrohaSessionFixture.swift */,
+				10381BF18A40AF898370DEFE /* IrohaSessionApprovalTests.swift */,
 				C2278A46CBABD49477E72F05 /* SendConfirmRuntimeSubmitTests.swift */,
 				3CAE3227289D74786F121F7C /* SendConfirmRuntimeLoadTests.swift */,
 				19FE983408A02A29CF69FC02 /* SendConfirmRuntimeFixture.swift */,
@@ -22015,6 +22030,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AD290F090AB32B54E54A6AA5 /* IrohaSessionVectors.swift in Sources */,
+				75876F58300D2A1359A5913C /* IrohaSessionTransportTests.swift in Sources */,
+				7B3459978ED16AD29E164CCD /* IrohaSessionSignatureTests.swift in Sources */,
+				DE85F96B1B02D018DA7CCA94 /* IrohaSessionFixture.swift in Sources */,
+				58D43577E77F423EADBDC5B0 /* IrohaSessionApprovalTests.swift in Sources */,
 				4DC0DB70ABABC67D40606291 /* SendConfirmRuntimeSubmitTests.swift in Sources */,
 				3DF8C040F66C12C77BEC8B56 /* SendConfirmRuntimeLoadTests.swift in Sources */,
 				A723A64E1644B1AC56E1E767 /* SendConfirmRuntimeFixture.swift in Sources */,

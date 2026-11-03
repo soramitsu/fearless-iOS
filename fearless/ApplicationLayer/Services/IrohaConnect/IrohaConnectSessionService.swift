@@ -42,12 +42,32 @@ enum IrohaConnectSessionServiceError: LocalizedError {
     }
 }
 
+struct IrohaConnectSessionEnvironment {
+    typealias ReceiveCompletion = @Sendable (Swift.Result<URLSessionWebSocketTask.Message, Error>) -> Void
+    typealias SendCompletion = @Sendable (Error?) -> Void
+
+    var resume: (URLSessionWebSocketTask) -> Void = { $0.resume() }
+    var receive: (URLSessionWebSocketTask, @escaping ReceiveCompletion) -> Void = {
+        $0.receive(completionHandler: $1)
+    }
+
+    var send: (URLSessionWebSocketTask, URLSessionWebSocketTask.Message, @escaping SendCompletion) -> Void = {
+        $0.send($1, completionHandler: $2)
+    }
+
+    var cancel: (URLSessionWebSocketTask) -> Void = { $0.cancel(with: .goingAway, reason: nil) }
+    var schedule: (DispatchQueue, TimeInterval, DispatchWorkItem) -> Void = {
+        $0.asyncAfter(deadline: .now() + $1, execute: $2)
+    }
+}
+
 final class IrohaConnectSessionService: NSObject {
     weak var delegate: IrohaConnectSessionServiceDelegate?
 
     let handoff: IrohaConnectWalletURI
 
     private let accountProvider: IrohaConnectAccountProviding
+    private let environment: IrohaConnectSessionEnvironment
     private let engine: IrohaConnectProtocolEngine
     private let queue = DispatchQueue(label: "jp.co.soramitsu.fearlesswallet.irohaconnect.session")
     private var urlSession: URLSession?
@@ -62,10 +82,12 @@ final class IrohaConnectSessionService: NSObject {
     init(
         handoff: IrohaConnectWalletURI,
         accountProvider: IrohaConnectAccountProviding = KeychainIrohaConnectAccountProvider(),
-        ephemeralPrivateKey: Data? = nil
+        ephemeralPrivateKey: Data? = nil,
+        environment: IrohaConnectSessionEnvironment = IrohaConnectSessionEnvironment()
     ) throws {
         self.handoff = handoff
         self.accountProvider = accountProvider
+        self.environment = environment
         engine = try IrohaConnectProtocolEngine(
             handoff: handoff,
             ephemeralPrivateKey: ephemeralPrivateKey
@@ -119,14 +141,14 @@ final class IrohaConnectSessionService: NSObject {
         let task = session.webSocketTask(with: request)
         urlSession = session
         socket = task
-        task.resume()
+        environment.resume(task)
 
         let timeout = DispatchWorkItem { [weak self] in
             guard let self, !isOpen else { return }
             finish(error: IrohaConnectSessionServiceError.connectTimedOut)
         }
         connectTimeout = timeout
-        queue.asyncAfter(deadline: .now() + 20, execute: timeout)
+        environment.schedule(queue, 20, timeout)
     }
 
     private func approveConnectionOnQueue(for requestedAccount: IrohaConnectAccountDescriptor) {
@@ -186,7 +208,7 @@ final class IrohaConnectSessionService: NSObject {
             return
         }
 
-        socket.receive { [weak self] result in
+        environment.receive(socket) { [weak self] result in
             guard let self else { return }
             queue.async {
                 switch result {
@@ -245,7 +267,7 @@ final class IrohaConnectSessionService: NSObject {
             return
         }
 
-        socket.send(.data(data)) { [weak self] error in
+        environment.send(socket, .data(data)) { [weak self] error in
             guard let self else { return }
             queue.async {
                 if let error {
@@ -263,7 +285,7 @@ final class IrohaConnectSessionService: NSObject {
             self?.finish(error: IrohaConnectSessionServiceError.requestTimedOut)
         }
         requestTimeout = timeout
-        queue.asyncAfter(deadline: .now() + 90, execute: timeout)
+        environment.schedule(queue, 90, timeout)
     }
 
     private func installExpiryTimeout() {
@@ -272,7 +294,7 @@ final class IrohaConnectSessionService: NSObject {
             self?.finish(error: IrohaConnectSessionServiceError.sessionExpired)
         }
         expiryTimeout = timeout
-        queue.asyncAfter(deadline: .now() + 15 * 60, execute: timeout)
+        environment.schedule(queue, 15 * 60, timeout)
     }
 
     private func dispatchDelegate(_ callback: @escaping (IrohaConnectSessionServiceDelegate) -> Void) {
@@ -295,7 +317,9 @@ final class IrohaConnectSessionService: NSObject {
         requestTimeout = nil
         expiryTimeout = nil
         currentPendingRequest = nil
-        socket?.cancel(with: .goingAway, reason: nil)
+        if let socket {
+            environment.cancel(socket)
+        }
         socket = nil
         urlSession?.invalidateAndCancel()
         urlSession = nil
