@@ -24,6 +24,8 @@ final class ControllerAccountInteractor {
     private var accountInfoProvider: AnyDataProvider<DecodedAccountInfo>?
     private var ledgerProvider: AnyDataProvider<DecodedLedgerInfo>?
     private var extrinsicService: ExtrinsicServiceProtocol?
+    private var stashRequestId = UUID()
+    private var feeRequestId: ExtrinsicFeeId?
 
     init(
         accountInfoSubscriptionAdapter: AccountInfoSubscriptionAdapterProtocol,
@@ -72,10 +74,12 @@ extension ControllerAccountInteractor: ControllerAccountInteractorInputProtocol 
     }
 
     func estimateFee(for account: ChainAccountResponse) {
+        feeRequestId = nil
         guard let extrinsicService = extrinsicService, let address = account.toAddress() else { return }
         do {
             let setController = try callFactory.setController(address, chainAsset: chainAsset)
-            let identifier = setController.callName + account.name
+            let identifier = setController.callName + ":" + account.accountId.base64EncodedString() + ":" + UUID().uuidString
+            feeRequestId = identifier
 
             feeProxy.estimateFee(using: extrinsicService, reuseIdentifier: identifier) { builder in
                 try builder.adding(call: setController)
@@ -192,7 +196,7 @@ extension ControllerAccountInteractor: ControllerAccountInteractorInputProtocol 
         return CompoundOperationWrapper(targetOperation: mapOperation, dependencies: dependencies)
     }
 
-    private func handle(stashItem: StashItem) {
+    private func handle(stashItem: StashItem, requestId: UUID) {
         if let accountId = try? AddressFactory.accountId(
             from: stashItem.stash,
             chain: chainAsset.chain
@@ -210,15 +214,16 @@ extension ControllerAccountInteractor: ControllerAccountInteractorInputProtocol 
             from: accountRepository,
             operationManager: operationManager
         ) { [weak self] result in
+            guard let self, self.stashRequestId == requestId else { return }
             switch result {
             case let .success(accountItem):
                 if let accountItem = accountItem {
-                    self?.handleAccount(accountItem)
+                    self.handleAccount(accountItem)
                 }
 
-                self?.presenter.didReceiveStashAccount(result: .success(accountItem))
+                self.presenter.didReceiveStashAccount(result: .success(accountItem))
             case let .failure(error):
-                self?.presenter.didReceiveStashAccount(result: .failure(error))
+                self.presenter.didReceiveStashAccount(result: .failure(error))
             }
         }
 
@@ -228,11 +233,12 @@ extension ControllerAccountInteractor: ControllerAccountInteractorInputProtocol 
             from: accountRepository,
             operationManager: operationManager
         ) { [weak self] result in
+            guard let self, self.stashRequestId == requestId else { return }
             if case let .success(account) = result, let account = account {
-                self?.estimateFee(for: account)
+                self.estimateFee(for: account)
             }
 
-            self?.presenter.didReceiveControllerAccount(result: result)
+            self.presenter.didReceiveControllerAccount(result: result)
         }
     }
 
@@ -269,6 +275,9 @@ extension ControllerAccountInteractor: RelaychainStakingLocalStorageSubscriber, 
     }
 
     func handleStashItem(result: Result<StashItem?, Error>, for _: AccountAddress) {
+        stashRequestId = UUID()
+        feeRequestId = nil
+        accountInfoSubscriptionAdapter.reset()
         do {
             clear(dataProvider: &accountInfoProvider)
 
@@ -276,18 +285,29 @@ extension ControllerAccountInteractor: RelaychainStakingLocalStorageSubscriber, 
             presenter.didReceiveStashItem(result: .success(maybeStashItem))
 
             if let stashItem = maybeStashItem {
-                handle(stashItem: stashItem)
+                handle(stashItem: stashItem, requestId: stashRequestId)
+            } else {
+                clearStashAccounts()
             }
         } catch {
+            clearStashAccounts()
             presenter.didReceiveStashItem(result: .failure(error))
         }
+    }
+
+    private func clearStashAccounts() {
+        extrinsicService = nil
+        presenter.didReceiveStashAccount(result: .success(nil))
+        presenter.didReceiveControllerAccount(result: .success(nil))
+        presenter.didReceiveStakingLedger(result: .success(nil))
     }
 }
 
 extension ControllerAccountInteractor: AnyProviderAutoCleaning, AccountFetching {}
 
 extension ControllerAccountInteractor: ExtrinsicFeeProxyDelegate {
-    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for _: ExtrinsicFeeId) {
+    func didReceiveFee(result: Result<RuntimeDispatchInfo, Error>, for identifier: ExtrinsicFeeId) {
+        guard identifier == feeRequestId else { return }
         presenter.didReceiveFee(result: result)
     }
 }
