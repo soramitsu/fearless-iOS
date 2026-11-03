@@ -9,7 +9,7 @@ import CryptoSwift
 
 // swiftlint:disable identifier_name
 
-public struct ABIDecoder {
+public enum ABIDecoder {
     /// Bounds zero-byte output expansion in one public decode operation.
     /// Each zero-width array entry, tuple member, and top-level field consumes one unit.
     /// Ordinary byte-backed values remain bounded by input size. Exceeding this limit
