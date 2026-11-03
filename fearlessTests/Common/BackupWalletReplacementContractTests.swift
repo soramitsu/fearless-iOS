@@ -37,7 +37,8 @@ final class BackupWalletReplacementContractTests: XCTestCase {
         fixture.presenter.didReceive(chains: [chain])
         fixture.presenter.viewDidAppear()
         let account = try XCTUnwrap(fixture.wallet.chainAccounts.first)
-        let address = try account.accountId.toAddress(using: chain.chainFormat)
+        let format: fearless.ChainFormat = chain.chainFormat
+        let address = try account.accountId.toAddress(using: format)
         let message = try XCTUnwrap(fixture.router.sheets.first?.message)
         XCTAssertTrue(message.contains(chain.name))
         XCTAssertTrue(message.contains(address))
