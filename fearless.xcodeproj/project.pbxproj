@@ -4044,6 +4044,10 @@
 		7B3459978ED16AD29E164CCD /* IrohaSessionSignatureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EF8B181277D95F1DB283A0E /* IrohaSessionSignatureTests.swift */; };
 		75876F58300D2A1359A5913C /* IrohaSessionTransportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16C51B2FAB1910E923BDE848 /* IrohaSessionTransportTests.swift */; };
 		AD290F090AB32B54E54A6AA5 /* IrohaSessionVectors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CE3CEE9EAC45B2D680D63CF /* IrohaSessionVectors.swift */; };
+		85923D7E41047E7CBD4DD389 /* CoordinatorLifecycleFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF0ABA5B76BE5194BC70FC32 /* CoordinatorLifecycleFixture.swift */; };
+		9A75F783AAA78E75E922D8BA /* CoordinatorLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14821388A35E508DFA0F28DF /* CoordinatorLifecycleTests.swift */; };
+		593F8E50472BBF8E9635902F /* CoordinatorProvisioningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F923545EB03A324F04265C1 /* CoordinatorProvisioningTests.swift */; };
+		8944DF035E6F05F23F7548EF /* IrohaPromptViewContracts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D056481BA432D9EEA6EC948 /* IrohaPromptViewContracts.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8134,6 +8138,10 @@
 		3EF8B181277D95F1DB283A0E /* IrohaSessionSignatureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Model/IrohaConnect/SessionContracts/IrohaSessionSignatureTests.swift; sourceTree = "<group>"; };
 		16C51B2FAB1910E923BDE848 /* IrohaSessionTransportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Model/IrohaConnect/SessionContracts/IrohaSessionTransportTests.swift; sourceTree = "<group>"; };
 		6CE3CEE9EAC45B2D680D63CF /* IrohaSessionVectors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Model/IrohaConnect/SessionContracts/IrohaSessionVectors.swift; sourceTree = "<group>"; };
+		DF0ABA5B76BE5194BC70FC32 /* CoordinatorLifecycleFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Services/ServiceCoordinator/CoordinatorLifecycleFixture.swift; sourceTree = "<group>"; };
+		14821388A35E508DFA0F28DF /* CoordinatorLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Services/ServiceCoordinator/CoordinatorLifecycleTests.swift; sourceTree = "<group>"; };
+		2F923545EB03A324F04265C1 /* CoordinatorProvisioningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Services/ServiceCoordinator/CoordinatorProvisioningTests.swift; sourceTree = "<group>"; };
+		1D056481BA432D9EEA6EC948 /* IrohaPromptViewContracts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/IrohaConnect/IrohaPromptViewContracts.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11134,6 +11142,10 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				1D056481BA432D9EEA6EC948 /* IrohaPromptViewContracts.swift */,
+				2F923545EB03A324F04265C1 /* CoordinatorProvisioningTests.swift */,
+				14821388A35E508DFA0F28DF /* CoordinatorLifecycleTests.swift */,
+				DF0ABA5B76BE5194BC70FC32 /* CoordinatorLifecycleFixture.swift */,
 				6CE3CEE9EAC45B2D680D63CF /* IrohaSessionVectors.swift */,
 				16C51B2FAB1910E923BDE848 /* IrohaSessionTransportTests.swift */,
 				3EF8B181277D95F1DB283A0E /* IrohaSessionSignatureTests.swift */,
@@ -22030,6 +22042,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8944DF035E6F05F23F7548EF /* IrohaPromptViewContracts.swift in Sources */,
+				593F8E50472BBF8E9635902F /* CoordinatorProvisioningTests.swift in Sources */,
+				9A75F783AAA78E75E922D8BA /* CoordinatorLifecycleTests.swift in Sources */,
+				85923D7E41047E7CBD4DD389 /* CoordinatorLifecycleFixture.swift in Sources */,
 				AD290F090AB32B54E54A6AA5 /* IrohaSessionVectors.swift in Sources */,
 				75876F58300D2A1359A5913C /* IrohaSessionTransportTests.swift in Sources */,
 				7B3459978ED16AD29E164CCD /* IrohaSessionSignatureTests.swift in Sources */,

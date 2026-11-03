@@ -15,6 +15,22 @@ protocol ServiceCoordinatorProtocol: ApplicationServiceProtocol {
     func updateOnAccountChange()
 }
 
+struct ServiceCoordinatorEnvironment {
+    var startRegistry: () -> Void = {
+        let registry = ChainRegistryFacade.sharedRegistry
+        registry.subscribeToChains()
+        registry.syncUp()
+    }
+
+    var startLegacyTon: () -> Void = { LegacyTonConnectCoordinator.shared.setup() }
+    var stopLegacyTon: () -> Void = { LegacyTonConnectCoordinator.shared.throttle() }
+    var provisionAccounts: (MetaAccountModel, String) throws -> MetaAccountModel = {
+        try UniversalWalletAccountProvisioning.addingMissingAppOwnedAccounts(to: $0, mnemonic: $1)
+    }
+
+    var provisioningQueue = DispatchQueue.global(qos: .utility)
+}
+
 final class ServiceCoordinator {
     private let walletSettings: SelectedWalletSettings
     private let accountInfoService: AccountInfoUpdatingServiceProtocol
@@ -26,6 +42,7 @@ final class ServiceCoordinator {
     private let pricesService: PricesServiceProtocol
     private let appOwnedMnemonicProvider: UniversalWalletRootMnemonicProviding
     private let notificationCenter: NotificationCenter
+    private let environment: ServiceCoordinatorEnvironment
     private let appOwnedProvisioningLock = NSLock()
     private var appOwnedProvisioningWalletIds = Set<MetaAccountId>()
     private var appOwnedProvisioningObservers: [NSObjectProtocol] = []
@@ -40,7 +57,8 @@ final class ServiceCoordinator {
         walletAssetsObserver: WalletAssetsObserver,
         pricesService: PricesServiceProtocol,
         bitcoinMnemonicProvider: UniversalWalletRootMnemonicProviding = KeychainUniversalWalletMnemonicProvider(),
-        notificationCenter: NotificationCenter = .default
+        notificationCenter: NotificationCenter = .default,
+        environment: ServiceCoordinatorEnvironment = ServiceCoordinatorEnvironment()
     ) {
         self.walletSettings = walletSettings
         self.accountInfoService = accountInfoService
@@ -52,6 +70,7 @@ final class ServiceCoordinator {
         self.pricesService = pricesService
         appOwnedMnemonicProvider = bitcoinMnemonicProvider
         self.notificationCenter = notificationCenter
+        self.environment = environment
     }
 
     deinit {
@@ -69,16 +88,14 @@ extension ServiceCoordinator: ServiceCoordinatorProtocol {
     }
 
     func setup() {
-        let chainRegistry = ChainRegistryFacade.sharedRegistry
-        chainRegistry.subscribeToChains()
-        chainRegistry.syncUp()
+        environment.startRegistry()
 
         githubPhishingService.setup()
         accountInfoService.setup()
         scamSyncService.syncUp()
         polkaswapSettingsService.syncUp()
         walletConnect.setup()
-        LegacyTonConnectCoordinator.shared.setup()
+        environment.startLegacyTon()
         walletAssetsObserver.setup()
         pricesService.setup()
         observeAppOwnedProvisioningRetryEvents()
@@ -92,7 +109,7 @@ extension ServiceCoordinator: ServiceCoordinatorProtocol {
         githubPhishingService.throttle()
         accountInfoService.throttle()
         walletConnect.throttle()
-        LegacyTonConnectCoordinator.shared.throttle()
+        environment.stopLegacyTon()
         walletAssetsObserver.throttle()
         removeAppOwnedProvisioningObservers()
     }
@@ -139,17 +156,14 @@ private extension ServiceCoordinator {
             return
         }
 
-        DispatchQueue.global(qos: .utility).async { [self] in
+        environment.provisioningQueue.async { [self] in
             do {
                 guard let mnemonic = try appOwnedMnemonicProvider.rootMnemonic(for: wallet) else {
                     finishAppOwnedProvisioning(for: wallet.metaId)
                     return
                 }
 
-                let updatedWallet = try UniversalWalletAccountProvisioning.addingMissingAppOwnedAccounts(
-                    to: wallet,
-                    mnemonic: mnemonic
-                )
+                let updatedWallet = try environment.provisionAccounts(wallet, mnemonic)
                 guard updatedWallet != wallet else {
                     finishAppOwnedProvisioning(for: wallet.metaId)
                     return
