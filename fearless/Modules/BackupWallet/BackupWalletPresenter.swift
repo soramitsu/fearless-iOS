@@ -153,9 +153,7 @@ final class BackupWalletPresenter {
             message: nil,
             actions: [retryAction],
             closeAction: nil,
-            dismissCompletion: { [weak self] in
-                self?.googleAuthorized = true
-            }
+            dismissCompletion: nil
         )
         router.present(
             viewModel: viewModel,
@@ -268,7 +266,7 @@ extension BackupWalletPresenter: BackupWalletViewOutput {
             let exportOption = exportOptions[safe: indexPath.row] {
             let backupOptions = BackupWalletOptions(exportOptions: exportOption)
             startBackup(with: backupOptions)
-        } else {
+        } else if indexPath.row == exportOptions.count, backupAccounts != nil {
             startBackup(with: .backupGoogle)
         }
     }
@@ -341,7 +339,10 @@ extension BackupWalletPresenter: BackupWalletInteractorOutput {
 // MARK: - Localizable
 
 extension BackupWalletPresenter: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        guard view != nil else { return }
+        provideViewModel()
+    }
 }
 
 // MARK: - BackupCreatePasswordModuleOutput
