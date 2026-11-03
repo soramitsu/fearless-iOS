@@ -109,7 +109,7 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
     }
 
     private func receiveFee(
-        result: Result<RuntimeDispatchInfo, Error>,
+        result: Swift.Result<RuntimeDispatchInfo, Error>,
         presentation: (fee: BigUInt, id: String)?,
         requestId: UUID? = nil
     ) {
@@ -120,7 +120,7 @@ final class WalletSendConfirmInteractor: RuntimeConstantFetching {
         }
     }
 
-    private func receiveMinimumBalance(result: Result<BigUInt, Error>, requestId: UUID) {
+    private func receiveMinimumBalance(result: Swift.Result<BigUInt, Error>, requestId: UUID) {
         DispatchQueue.main.async { [weak self] in
             guard let self, constantsRequestId == requestId else { return }
             presenter?.didReceiveMinimumBalance(result: result)
