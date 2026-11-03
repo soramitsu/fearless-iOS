@@ -66,11 +66,15 @@ class NftListCell: UITableViewCell {
 
     override func prepareForReuse() {
         super.prepareForReuse()
-        model?.imageViewModel?.cancel(on: nftImageView)
-        nftImageView.image = nil
+        retireImage()
+        chainLabel.text = nil
+        collectionNameLabel.text = nil
+        nftCountLabel.text = nil
+        stopLoadingIfNeeded()
     }
 
     func bind(viewModel: NftListCellModel?) {
+        retireImage()
         model = viewModel
 
         if let viewModel = viewModel {
@@ -102,6 +106,15 @@ class NftListCell: UITableViewCell {
         } else {
             startLoadingIfNeeded()
         }
+    }
+
+    private func retireImage() {
+        model?.imageViewModel?.cancel(on: nftImageView)
+        model = nil
+        nftImageView.kf.cancelDownloadTask()
+        // Clearing the source invalidates callbacks already queued for the main thread.
+        nftImageView.kf.setImage(with: nil as Source?)
+        nftImageView.image = nil
     }
 
     private func setupLayout() {
@@ -139,7 +152,7 @@ class NftListCell: UITableViewCell {
 
         stackView.snp.makeConstraints { make in
             make.leading.equalTo(verticalSeparatorView.snp.trailing).offset(UIConstants.defaultOffset)
-            make.trailing.equalToSuperview().offset(UIConstants.defaultOffset)
+            make.trailing.equalToSuperview().inset(UIConstants.defaultOffset)
             make.top.bottom.equalToSuperview().inset(UIConstants.defaultOffset)
         }
 

@@ -237,6 +237,10 @@ extension AccountImportViewController: AccountImportViewProtocol {
 
     func setSource(type: AccountImportSource, chainType: AccountCreateChainType, selectable: Bool) {
         sourceSelection = (type, chainType)
+        if type != .keystore {
+            passwordViewModel = nil
+            rootView.passwordTextField.text = nil
+        }
         switch type {
         case .mnemonic, .legacyTonMnemonic:
             rootView.setAdvancedVisibility(type == .mnemonic && (chainType.includeSubstrate || chainType.includeEthereum))

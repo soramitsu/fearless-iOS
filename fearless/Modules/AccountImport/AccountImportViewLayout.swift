@@ -593,7 +593,7 @@ private extension AccountImportViewLayout {
 
         substrateDerivationContainerView.addSubview(substrateDerivationPathField)
         substrateDerivationPathField.snp.makeConstraints { make in
-            make.top.bottom.equalToSuperview().offset(UIConstants.defaultOffset)
+            make.top.bottom.equalToSuperview().inset(UIConstants.defaultOffset)
             make.leading.equalToSuperview().offset(UIConstants.bigOffset)
         }
         substrateDerivationContainerView.addSubview(substrateDerivationPathImage)
@@ -621,7 +621,7 @@ private extension AccountImportViewLayout {
 
         ethereumDerivationContainerView.addSubview(ethereumDerivationPathField)
         ethereumDerivationPathField.snp.makeConstraints { make in
-            make.top.bottom.equalToSuperview().offset(UIConstants.defaultOffset)
+            make.top.bottom.equalToSuperview().inset(UIConstants.defaultOffset)
             make.leading.equalToSuperview().offset(UIConstants.bigOffset)
         }
         ethereumDerivationContainerView.addSubview(ethereumDerivationPathImage)
