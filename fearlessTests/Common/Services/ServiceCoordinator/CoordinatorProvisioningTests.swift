@@ -42,7 +42,14 @@ final class CoordinatorProvisioningTests: CoordinatorContractCase {
         let f = try fixture(wallet: wallet)
         f.mnemonic.configure(.success("synthetic root material"))
         f.provisioning.configure(wallet: updated)
+        let published = expectation(description: "Provisioned wallet is published to both observers")
+        f.assets.onUpdate = { wallet in
+            if wallet == updated {
+                published.fulfill()
+            }
+        }
         try XCTUnwrap(f.coordinator).updateOnAccountChange()
+        await fulfillment(of: [published], timeout: 3)
         await f.drain()
         XCTAssertEqual(f.settings.value, updated)
         XCTAssertEqual(f.account.wallets, [wallet, updated])

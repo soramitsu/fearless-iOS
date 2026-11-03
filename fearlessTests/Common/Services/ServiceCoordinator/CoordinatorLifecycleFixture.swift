@@ -28,8 +28,10 @@ final class CoordinatorAccountInfoProbe: CoordinatorApplicationProbe, AccountInf
 final class CoordinatorAssetsProbe: CoordinatorApplicationProbe, WalletAssetsObserver {
     var wallets: [fearless.MetaAccountModel] = []
     var visibilityCalls = 0
+    var onUpdate: ((fearless.MetaAccountModel) -> Void)?
     func update(wallet: fearless.MetaAccountModel) {
         wallets.append(wallet)
+        onUpdate?(wallet)
     }
 
     func updateVisibility(wallet: fearless.MetaAccountModel?, chainAssets _: [ChainAsset]) async -> fearless.MetaAccountModel {
