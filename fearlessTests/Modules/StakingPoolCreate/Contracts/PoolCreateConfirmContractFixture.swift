@@ -115,7 +115,7 @@ final class PoolCreateConfirmContractRouter: StakingPoolCreateConfirmRouterInput
         routes.append(Route(poolId: poolId, state: state, wallet: wallet))
     }
 
-    func present(error: Error, from _: ControllerBackedProtocol?, locale _: Locale) -> Bool {
+    func present(error: Error, from _: ControllerBackedProtocol?, locale _: Locale?) -> Bool {
         errors.append(error)
         return true
     }

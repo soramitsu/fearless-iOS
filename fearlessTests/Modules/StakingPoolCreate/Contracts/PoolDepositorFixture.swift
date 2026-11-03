@@ -178,7 +178,9 @@ final class PoolDepositorBuilder: ExtrinsicBuilderProtocol {
             throw URLError(.cannotParseResponse)
         }
         calls.append(call.callName)
-        try arguments.append(JSONEncoder().encode(call.args))
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        try arguments.append(encoder.encode(call.args))
         return self
     }
 
