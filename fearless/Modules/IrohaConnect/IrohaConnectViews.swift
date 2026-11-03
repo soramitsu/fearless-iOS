@@ -321,7 +321,7 @@ final class IrohaConnectPromptViewController: UIViewController, ControllerBacked
         var rows = [
             makeDetailRow(label: "APP CLAIM", value: prompt.appName),
             makeDetailRow(label: "NETWORK", value: prompt.networkName),
-            makeDetailRow(label: "ACCOUNT", value: IrohaConnectPrompt.shortenedAccountID(prompt.accountID)),
+            makeDetailRow(label: "ACCOUNT", value: IrohaConnectPrompt.shortenedAccountID(prompt.accountID), accessibilityValue: prompt.accountID),
             makeDetailRow(label: "PERMISSION", value: "Sign Uranai contract calls only")
         ]
 
@@ -333,13 +333,13 @@ final class IrohaConnectPromptViewController: UIViewController, ControllerBacked
         }
         if let byteCount = prompt.payloadByteCount, let digest = prompt.payloadDigest {
             rows.append(makeDetailRow(label: "PAYLOAD", value: "\(byteCount) bytes"))
-            rows.append(makeDetailRow(label: "SHA-256", value: "\(digest.prefix(16))…\(digest.suffix(12))"))
+            rows.append(makeDetailRow(label: "SHA-256", value: "\(digest.prefix(16))…\(digest.suffix(12))", accessibilityValue: digest))
         }
 
         return rows
     }
 
-    private func makeDetailRow(label: String, value: String) -> UIView {
+    private func makeDetailRow(label: String, value: String, accessibilityValue: String? = nil) -> UIView {
         let key = makeLabel(text: label, style: .caption2, weight: .semibold)
         key.textColor = UIColor.white.withAlphaComponent(0.48)
         key.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -352,7 +352,9 @@ final class IrohaConnectPromptViewController: UIViewController, ControllerBacked
         row.axis = .horizontal
         row.alignment = .firstBaseline
         row.spacing = 12
-        row.accessibilityLabel = "\(label), \(value)"
+        row.isAccessibilityElement = true
+        row.accessibilityLabel = label
+        row.accessibilityValue = accessibilityValue ?? value
         return row
     }
 

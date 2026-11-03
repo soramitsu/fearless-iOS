@@ -89,14 +89,26 @@ final class IrohaPromptDisclosureTests: IrohaPromptContractCase {
 
     func testAccountAccessibilityRetainsFullIdentityForVerification() throws {
         let account = try row("ACCOUNT", in: makePrompt())
+        XCTAssertTrue(account.isAccessibilityElement)
         let accessibilityText = [account.accessibilityLabel, account.accessibilityValue].compactMap { $0 }.joined(separator: " ")
         XCTAssertTrue(accessibilityText.contains(accountID), "Assistive technology must expose the full account being authorized")
     }
 
     func testSignatureAccessibilityRetainsFullDigestForVerification() throws {
         let digest = try row("SHA-256", in: makePrompt(kind: .signature(payload: Data("abc".utf8))))
+        XCTAssertTrue(digest.isAccessibilityElement)
         let accessibilityText = [digest.accessibilityLabel, digest.accessibilityValue].compactMap { $0 }.joined(separator: " ")
         XCTAssertTrue(accessibilityText.contains("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
+    }
+
+    func testDetailRowsExposeOneAccessibilityElementWithTheExactLabelAndValue() throws {
+        let controller = makePrompt()
+        for (key, value) in [("APP CLAIM", "Synthetic dApp claim"), ("CLAIMED ORIGIN", "uranai.example.test"), ("NETWORK", "Taira Testnet"), ("PERMISSION", "Sign Uranai contract calls only")] {
+            let detail = try row(key, in: controller)
+            XCTAssertTrue(detail.isAccessibilityElement)
+            XCTAssertEqual(detail.accessibilityLabel, key)
+            XCTAssertEqual(detail.accessibilityValue, value)
+        }
     }
 
     func testPromptContentUsesScrollableSafeAreaAndScalableText() throws {
