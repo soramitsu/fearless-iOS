@@ -4079,6 +4079,10 @@
 		6A2DBB9E900E2FFF1D2947FB /* FeePresentationContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B070A16DB3D3D6CC18E77109 /* FeePresentationContractTests.swift */; };
 		B02D9E9F9D2C6CBAD15C3C6F /* LocksPresentationContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5709A02FD7D4FB7234AA9B /* LocksPresentationContractTests.swift */; };
 		3D3215889571C41C5C8BB72E /* LocksPresentationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1F09BB1E6570263C95D457 /* LocksPresentationFixture.swift */; };
+		9C17BA0FAE2BA79A0DDCBDF1 /* CrowdloanPresentationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35BAB61E47E95EA1E26CDCFA /* CrowdloanPresentationFixture.swift */; };
+		002AD035776FFA02788CB8B4 /* CrowdloanPresenterContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3CA9D57C7224039FCFAEA2C0 /* CrowdloanPresenterContractTests.swift */; };
+		E318143BF3CE3608D0613876 /* CrowdloanScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F22A4E6436673B5E372D1770 /* CrowdloanScreenContractTests.swift */; };
+		7F613EB5367B1D50CA0F7650 /* CrowdloanScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 713204A4A75CCB6214A5B24C /* CrowdloanScreenFixture.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8204,6 +8208,10 @@
 		B070A16DB3D3D6CC18E77109 /* FeePresentationContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/LocksFeePresentation/FeePresentationContractTests.swift; sourceTree = "<group>"; };
 		BE5709A02FD7D4FB7234AA9B /* LocksPresentationContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/LocksFeePresentation/LocksPresentationContractTests.swift; sourceTree = "<group>"; };
 		7F1F09BB1E6570263C95D457 /* LocksPresentationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/LocksFeePresentation/LocksPresentationFixture.swift; sourceTree = "<group>"; };
+		35BAB61E47E95EA1E26CDCFA /* CrowdloanPresentationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/CrowdloanPresentation/CrowdloanPresentationFixture.swift; sourceTree = "<group>"; };
+		3CA9D57C7224039FCFAEA2C0 /* CrowdloanPresenterContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/CrowdloanPresentation/CrowdloanPresenterContractTests.swift; sourceTree = "<group>"; };
+		F22A4E6436673B5E372D1770 /* CrowdloanScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/CrowdloanPresentation/CrowdloanScreenContractTests.swift; sourceTree = "<group>"; };
+		713204A4A75CCB6214A5B24C /* CrowdloanScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/CrowdloanPresentation/CrowdloanScreenFixture.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11204,6 +11212,10 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				713204A4A75CCB6214A5B24C /* CrowdloanScreenFixture.swift */,
+				F22A4E6436673B5E372D1770 /* CrowdloanScreenContractTests.swift */,
+				3CA9D57C7224039FCFAEA2C0 /* CrowdloanPresenterContractTests.swift */,
+				35BAB61E47E95EA1E26CDCFA /* CrowdloanPresentationFixture.swift */,
 				7F1F09BB1E6570263C95D457 /* LocksPresentationFixture.swift */,
 				BE5709A02FD7D4FB7234AA9B /* LocksPresentationContractTests.swift */,
 				B070A16DB3D3D6CC18E77109 /* FeePresentationContractTests.swift */,
@@ -22135,6 +22147,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7F613EB5367B1D50CA0F7650 /* CrowdloanScreenFixture.swift in Sources */,
+				E318143BF3CE3608D0613876 /* CrowdloanScreenContractTests.swift in Sources */,
+				002AD035776FFA02788CB8B4 /* CrowdloanPresenterContractTests.swift in Sources */,
+				9C17BA0FAE2BA79A0DDCBDF1 /* CrowdloanPresentationFixture.swift in Sources */,
 				3D3215889571C41C5C8BB72E /* LocksPresentationFixture.swift in Sources */,
 				B02D9E9F9D2C6CBAD15C3C6F /* LocksPresentationContractTests.swift in Sources */,
 				6A2DBB9E900E2FFF1D2947FB /* FeePresentationContractTests.swift in Sources */,
