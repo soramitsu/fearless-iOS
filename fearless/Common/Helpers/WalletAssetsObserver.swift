@@ -29,6 +29,8 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
     private let environment: WalletAssetsObserverEnvironment
     let chainCatalog: AssetDiscoveryChainCatalogProviding
     private var foregroundObserver: NSObjectProtocol?
+    private let lifecycleLock = NSRecursiveLock()
+    private var isActive = false
 
     private let walletAssetsObserverQueue = DispatchQueue(label: "co.jp.soramitsu.asset.observer.deliveryQueue")
 
@@ -55,9 +57,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
     }
 
     deinit {
-        if let foregroundObserver {
-            NotificationCenter.default.removeObserver(foregroundObserver)
-        }
+        throttle()
     }
 
     // MARK: - WalletAssetsObserver
@@ -111,6 +111,10 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
     // MARK: - ApplicationServiceProtocol
 
     func setup() {
+        lifecycleLock.lock()
+        defer { lifecycleLock.unlock() }
+        guard !isActive else { return }
+        isActive = true
         eventCenter.add(observer: self)
         chainRegistry.chainsSubscribe(
             self,
@@ -133,7 +137,12 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
     }
 
     func throttle() {
+        lifecycleLock.lock()
+        defer { lifecycleLock.unlock() }
+        guard isActive else { return }
+        isActive = false
         chainRegistry.chainsUnsubscribe(self)
+        eventCenter.remove(observer: self)
         if let foregroundObserver {
             NotificationCenter.default.removeObserver(foregroundObserver)
             self.foregroundObserver = nil

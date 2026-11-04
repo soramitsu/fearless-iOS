@@ -4059,6 +4059,9 @@
 		3C3B8CF7D93116122DE01A0F /* WalletDiscoveryLifecycleFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AF2B59BA8F25E0756F62710 /* WalletDiscoveryLifecycleFixture.swift */; };
 		A40F755AFA538E7F9262DF5D /* WalletDiscoveryLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1056DB2A281493ABA61CF1D2 /* WalletDiscoveryLifecycleTests.swift */; };
 		6A66631A43820CA7CB6F8498 /* WalletDiscoveryRegistryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABB49CB8ABB2D9445D8A2FB1 /* WalletDiscoveryRegistryTests.swift */; };
+		364645DC4319CD6A86B2F6A1 /* WebSocketProviderFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEEB896C85662CA544BAFABE /* WebSocketProviderFixture.swift */; };
+		A01BCEA4B3006FE7A381D479 /* WebSocketProviderLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CF26DF0338AB95A08DE3D6E /* WebSocketProviderLifecycleTests.swift */; };
+		3BB89324971E868932EDD165 /* WebSocketProviderUpdateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C4E974CA8FD40E5D324E2D7 /* WebSocketProviderUpdateTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8164,6 +8167,9 @@
 		0AF2B59BA8F25E0756F62710 /* WalletDiscoveryLifecycleFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/WalletDiscoveryLifecycleFixture.swift; sourceTree = "<group>"; };
 		1056DB2A281493ABA61CF1D2 /* WalletDiscoveryLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/WalletDiscoveryLifecycleTests.swift; sourceTree = "<group>"; };
 		ABB49CB8ABB2D9445D8A2FB1 /* WalletDiscoveryRegistryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/WalletDiscoveryRegistryTests.swift; sourceTree = "<group>"; };
+		CEEB896C85662CA544BAFABE /* WebSocketProviderFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/WebSocketProviderFixture.swift; sourceTree = "<group>"; };
+		1CF26DF0338AB95A08DE3D6E /* WebSocketProviderLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/WebSocketProviderLifecycleTests.swift; sourceTree = "<group>"; };
+		0C4E974CA8FD40E5D324E2D7 /* WebSocketProviderUpdateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/WebSocketProviderUpdateTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11164,6 +11170,9 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				0C4E974CA8FD40E5D324E2D7 /* WebSocketProviderUpdateTests.swift */,
+				1CF26DF0338AB95A08DE3D6E /* WebSocketProviderLifecycleTests.swift */,
+				CEEB896C85662CA544BAFABE /* WebSocketProviderFixture.swift */,
 				ABB49CB8ABB2D9445D8A2FB1 /* WalletDiscoveryRegistryTests.swift */,
 				1056DB2A281493ABA61CF1D2 /* WalletDiscoveryLifecycleTests.swift */,
 				0AF2B59BA8F25E0756F62710 /* WalletDiscoveryLifecycleFixture.swift */,
@@ -22075,6 +22084,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3BB89324971E868932EDD165 /* WebSocketProviderUpdateTests.swift in Sources */,
+				A01BCEA4B3006FE7A381D479 /* WebSocketProviderLifecycleTests.swift in Sources */,
+				364645DC4319CD6A86B2F6A1 /* WebSocketProviderFixture.swift in Sources */,
 				6A66631A43820CA7CB6F8498 /* WalletDiscoveryRegistryTests.swift in Sources */,
 				A40F755AFA538E7F9262DF5D /* WalletDiscoveryLifecycleTests.swift in Sources */,
 				3C3B8CF7D93116122DE01A0F /* WalletDiscoveryLifecycleFixture.swift in Sources */,
