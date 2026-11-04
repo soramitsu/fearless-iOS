@@ -4072,6 +4072,13 @@
 		09792F9A084366AC8231576F /* ProfileScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85FDD68430DFB8A0EED9A4B9 /* ProfileScreenContractTests.swift */; };
 		5DDD53854ADA944D179E6249 /* ProfileWorkflowContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B47B5FA5027364D0A30D2BD5 /* ProfileWorkflowContractTests.swift */; };
 		8511246BE72E6F8828A79B56 /* ProfileWorkflowProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 046CE7A8F1E8571E8D093565 /* ProfileWorkflowProbe.swift */; };
+		5067AA9EA85C7023BC2C8037 /* RewardExplorerFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EE2A3A2614914D85A10C327 /* RewardExplorerFixture.swift */; };
+		58D740F4BEDE0DB04C66E2DF /* RewardExplorerRequestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB94E41916A69660C758C1E4 /* RewardExplorerRequestTests.swift */; };
+		6962498A8CCBA7771EE64E7E /* RewardExplorerResponseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1ED00845C153132614030E93 /* RewardExplorerResponseTests.swift */; };
+		FBF6942C377A98C337EBD3BA /* RewardExplorerRoundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E5C5C23E34B276218F688F4 /* RewardExplorerRoundTests.swift */; };
+		6A2DBB9E900E2FFF1D2947FB /* FeePresentationContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B070A16DB3D3D6CC18E77109 /* FeePresentationContractTests.swift */; };
+		B02D9E9F9D2C6CBAD15C3C6F /* LocksPresentationContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5709A02FD7D4FB7234AA9B /* LocksPresentationContractTests.swift */; };
+		3D3215889571C41C5C8BB72E /* LocksPresentationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1F09BB1E6570263C95D457 /* LocksPresentationFixture.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8190,6 +8197,13 @@
 		85FDD68430DFB8A0EED9A4B9 /* ProfileScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ProfileWorkflow/ProfileScreenContractTests.swift; sourceTree = "<group>"; };
 		B47B5FA5027364D0A30D2BD5 /* ProfileWorkflowContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ProfileWorkflow/ProfileWorkflowContractTests.swift; sourceTree = "<group>"; };
 		046CE7A8F1E8571E8D093565 /* ProfileWorkflowProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ProfileWorkflow/ProfileWorkflowProbe.swift; sourceTree = "<group>"; };
+		1EE2A3A2614914D85A10C327 /* RewardExplorerFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/RewardExplorer/RewardExplorerFixture.swift; sourceTree = "<group>"; };
+		FB94E41916A69660C758C1E4 /* RewardExplorerRequestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/RewardExplorer/RewardExplorerRequestTests.swift; sourceTree = "<group>"; };
+		1ED00845C153132614030E93 /* RewardExplorerResponseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/RewardExplorer/RewardExplorerResponseTests.swift; sourceTree = "<group>"; };
+		1E5C5C23E34B276218F688F4 /* RewardExplorerRoundTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/RewardExplorer/RewardExplorerRoundTests.swift; sourceTree = "<group>"; };
+		B070A16DB3D3D6CC18E77109 /* FeePresentationContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/LocksFeePresentation/FeePresentationContractTests.swift; sourceTree = "<group>"; };
+		BE5709A02FD7D4FB7234AA9B /* LocksPresentationContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/LocksFeePresentation/LocksPresentationContractTests.swift; sourceTree = "<group>"; };
+		7F1F09BB1E6570263C95D457 /* LocksPresentationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/LocksFeePresentation/LocksPresentationFixture.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11190,6 +11204,13 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				7F1F09BB1E6570263C95D457 /* LocksPresentationFixture.swift */,
+				BE5709A02FD7D4FB7234AA9B /* LocksPresentationContractTests.swift */,
+				B070A16DB3D3D6CC18E77109 /* FeePresentationContractTests.swift */,
+				1E5C5C23E34B276218F688F4 /* RewardExplorerRoundTests.swift */,
+				1ED00845C153132614030E93 /* RewardExplorerResponseTests.swift */,
+				FB94E41916A69660C758C1E4 /* RewardExplorerRequestTests.swift */,
+				1EE2A3A2614914D85A10C327 /* RewardExplorerFixture.swift */,
 				046CE7A8F1E8571E8D093565 /* ProfileWorkflowProbe.swift */,
 				B47B5FA5027364D0A30D2BD5 /* ProfileWorkflowContractTests.swift */,
 				85FDD68430DFB8A0EED9A4B9 /* ProfileScreenContractTests.swift */,
@@ -22114,6 +22135,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3D3215889571C41C5C8BB72E /* LocksPresentationFixture.swift in Sources */,
+				B02D9E9F9D2C6CBAD15C3C6F /* LocksPresentationContractTests.swift in Sources */,
+				6A2DBB9E900E2FFF1D2947FB /* FeePresentationContractTests.swift in Sources */,
+				FBF6942C377A98C337EBD3BA /* RewardExplorerRoundTests.swift in Sources */,
+				6962498A8CCBA7771EE64E7E /* RewardExplorerResponseTests.swift in Sources */,
+				58D740F4BEDE0DB04C66E2DF /* RewardExplorerRequestTests.swift in Sources */,
+				5067AA9EA85C7023BC2C8037 /* RewardExplorerFixture.swift in Sources */,
 				8511246BE72E6F8828A79B56 /* ProfileWorkflowProbe.swift in Sources */,
 				5DDD53854ADA944D179E6249 /* ProfileWorkflowContractTests.swift in Sources */,
 				09792F9A084366AC8231576F /* ProfileScreenContractTests.swift in Sources */,
