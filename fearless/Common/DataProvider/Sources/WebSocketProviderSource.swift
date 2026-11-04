@@ -38,6 +38,7 @@ final class WebSocketProviderSource<T: Decodable & Equatable>: DataProviderSourc
     private var lastSeenResult: LastSeen = .waiting
     private var lastSeenError: Error?
     private var subscriptionId: UInt16?
+    private var subscriptionPending = false
 
     private var mutex = NSLock()
 
@@ -69,14 +70,14 @@ final class WebSocketProviderSource<T: Decodable & Equatable>: DataProviderSourc
 
     private func replaceAndNotifyIfNeeded(_ newData: Data?) {
         let newValue = LastSeen.received(value: newData)
-        if newValue != lastSeenResult || lastSeenError != nil {
-            mutex.lock()
-
+        mutex.lock()
+        let shouldNotify = newValue != lastSeenResult || lastSeenError != nil
+        if shouldNotify {
             lastSeenError = nil
             lastSeenResult = newValue
-
-            mutex.unlock()
-
+        }
+        mutex.unlock()
+        if shouldNotify {
             trigger.delegate?.didTrigger()
         }
     }
@@ -127,14 +128,12 @@ final class WebSocketProviderSource<T: Decodable & Equatable>: DataProviderSourc
 
     private func subscribe(for key: Data) {
         mutex.lock()
-
-        defer {
+        guard subscriptionId == nil, !subscriptionPending else {
             mutex.unlock()
-        }
-
-        guard subscriptionId == nil else {
             return
         }
+        subscriptionPending = true
+        mutex.unlock()
 
         do {
             let updateClosure: (StorageSubscriptionUpdate) -> Void = { [weak self] update in
@@ -154,23 +153,26 @@ final class WebSocketProviderSource<T: Decodable & Equatable>: DataProviderSourc
                 failureClosure: failureClosure
             )
 
+            mutex.lock()
             self.subscriptionId = subscriptionId
-
+            subscriptionPending = false
+            mutex.unlock()
         } catch {
+            mutex.lock()
+            subscriptionPending = false
+            mutex.unlock()
             replaceAndNotifyError(error)
         }
     }
 
     private func unsubscribe() {
         mutex.lock()
-
-        if let subscriptionId = subscriptionId {
-            engine.cancelForIdentifier(subscriptionId)
-        }
-
+        let identifier = subscriptionId
         subscriptionId = nil
-
         mutex.unlock()
+        if let identifier {
+            engine.cancelForIdentifier(identifier)
+        }
     }
 
     private func handleUpdate(_ update: StorageSubscriptionUpdate, for key: Data) {
