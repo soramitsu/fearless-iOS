@@ -115,25 +115,29 @@ final class AwaitOperationResultTests: XCTestCase {
         // Waiting synchronously on the worker is the supported Foundation API that regressed.
         DispatchQueue.global().async {
             for iteration in 0 ..< 300 {
-                autoreleasepool {
-                    let first = AwaitOperation<Int> {
+                do {
+                    try autoreleasepool {
+                        let first = AwaitOperation<Int> {
+                            if failure {
+                                throw AwaitOperationProbeError.unavailable
+                            }
+                            return iteration
+                        }
+                        let last = AwaitOperation<Int> { try XCTUnwrap(first.result).get() + 1 }
+                        last.addDependency(first)
+                        queue.addOperations([first, last], waitUntilFinished: true)
+                        XCTAssertTrue(first.isFinished, file: file, line: line)
+                        XCTAssertTrue(last.isFinished, file: file, line: line)
                         if failure {
-                            throw AwaitOperationProbeError.unavailable
+                            XCTAssertThrowsError(try XCTUnwrap(last.result).get(), file: file, line: line) {
+                                XCTAssertEqual($0 as? AwaitOperationProbeError, .unavailable, file: file, line: line)
+                            }
+                        } else {
+                            XCTAssertEqual(try? last.result?.get(), iteration + 1, file: file, line: line)
                         }
-                        return iteration
                     }
-                    let last = AwaitOperation<Int> { try XCTUnwrap(first.result).get() + 1 }
-                    last.addDependency(first)
-                    queue.addOperations([first, last], waitUntilFinished: true)
-                    XCTAssertTrue(first.isFinished, file: file, line: line)
-                    XCTAssertTrue(last.isFinished, file: file, line: line)
-                    if failure {
-                        XCTAssertThrowsError(try XCTUnwrap(last.result).get(), file: file, line: line) {
-                            XCTAssertEqual($0 as? AwaitOperationProbeError, .unavailable, file: file, line: line)
-                        }
-                    } else {
-                        XCTAssertEqual(try? last.result?.get(), iteration + 1, file: file, line: line)
-                    }
+                } catch {
+                    XCTFail("Unexpected graph verification error: \(error)", file: file, line: line)
                 }
             }
             completed.fulfill()
