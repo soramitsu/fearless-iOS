@@ -166,22 +166,16 @@ extension SubqueryRewardOperationFactory: RewardOperationFactoryProtocol {
         }
 
         let resultFactory = AnyNetworkResultFactory<String> { data in
-            var roundId: String = ""
-
-            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let data = json["data"] as? [String: Any],
-               let collatorRounds = data["rounds"] as? [String: Any],
-               let nodesJson = collatorRounds["nodes"] as? [[String: Any]] {
-                for nodeJson in nodesJson {
-                    if let foundRoundId = nodeJson["id"] as? String {
-                        if let roundIdValue = Int(foundRoundId) {
-                            roundId = "\(roundIdValue - 1)"
-                        }
-                    }
-                }
+            let response = try JSONDecoder().decode(
+                GraphQLResponse<SubqueryLastRoundResponse>.self,
+                from: data
+            )
+            switch response {
+            case let .errors(error):
+                throw error
+            case let .data(response):
+                return response.rounds.nodes.last?.previousCompletedRound ?? ""
             }
-
-            return roundId
         }
 
         let operation = NetworkOperation(requestFactory: requestFactory, resultFactory: resultFactory)
@@ -202,10 +196,9 @@ extension SubqueryRewardOperationFactory: RewardOperationFactoryProtocol {
                 throw CommonError.internal
             }
 
-            let roundId = (try? roundIdOperation.extractNoCancellableResultData()) ?? ""
-
-            let ids = try? idsClosure()
-            let idsFilter = (ids?.compactMap { $0.toHex(includePrefix: true) }) ?? []
+            let roundId = try roundIdOperation.extractNoCancellableResultData()
+            let ids = try idsClosure()
+            let idsFilter = ids.map { $0.toHex(includePrefix: true) }
 
             let queryString = strongSelf.prepareCollatorsAprQuery(collatorIds: idsFilter, roundId: roundId)
 

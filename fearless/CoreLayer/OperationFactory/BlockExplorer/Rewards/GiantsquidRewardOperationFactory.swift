@@ -107,19 +107,16 @@ extension GiantsquidRewardOperationFactory: RewardOperationFactoryProtocol {
         }
 
         let resultFactory = AnyNetworkResultFactory<String> { data in
-            var roundId: String = ""
-
-            if let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let data = json["data"] as? [String: Any],
-               let collatorRounds = data["rounds"] as? [[String: Any]] {
-                for nodeJson in collatorRounds {
-                    if let foundRoundId = nodeJson["index"] as? UInt32 {
-                        roundId = "\(foundRoundId - 1)"
-                    }
-                }
+            let response = try JSONDecoder().decode(
+                GraphQLResponse<SubsquidLastRoundResponse>.self,
+                from: data
+            )
+            switch response {
+            case let .errors(error):
+                throw error
+            case let .data(response):
+                return response.rounds.last?.previousCompletedRound ?? ""
             }
-
-            return roundId
         }
 
         let operation = NetworkOperation(requestFactory: requestFactory, resultFactory: resultFactory)
@@ -196,6 +193,14 @@ extension GiantsquidRewardOperationFactory: RewardOperationFactoryProtocol {
         startTimestamp: Int64?,
         endTimestamp: Int64?
     ) -> BaseOperation<RewardOrSlashResponse> {
+        guard RewardHistoryRequestValidator.isValid(
+            address: address,
+            startTimestamp: startTimestamp,
+            endTimestamp: endTimestamp
+        ) else {
+            return BaseOperation.createWithError(RewardHistoryRequestError.invalidParameters)
+        }
+
         let requestFactory = BlockNetworkRequestFactory { [weak self] in
             guard let strongSelf = self else {
                 throw CommonError.internal

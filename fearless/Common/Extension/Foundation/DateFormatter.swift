@@ -64,6 +64,9 @@ extension DateFormatter {
     static var suibsquidInputDate: LocalizableResource<DateFormatter> {
         LocalizableResource { _ in
             let dateFormatter = DateFormatter()
+            dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+            dateFormatter.calendar = Calendar(identifier: .gregorian)
+            dateFormatter.timeZone = TimeZone(secondsFromGMT: 0)
             dateFormatter.dateFormat = DateStringFormat.subsquidInput.rawValue
             return dateFormatter
         }

@@ -25,7 +25,7 @@ struct SubsquidCollatorAprInfo: Decodable, Equatable, CollatorAprInfoProtocol {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
         stashId = try container.decode(String.self, forKey: .stashId)
-        apr24h = try container.decodeIfPresent(Double.self, forKey: .apr24h) ?? 999
+        apr24h = try container.decode(Double.self, forKey: .apr24h)
     }
 }
 

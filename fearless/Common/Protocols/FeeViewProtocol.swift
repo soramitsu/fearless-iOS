@@ -151,13 +151,11 @@ final class FeeView: BaseFeeView {
             return
         }
 
-        let detailsSize = detailsLabel.intrinsicContentSize
-
-        var originX = bounds.width - contentInsets.right - detailsSize.width
-
-        if let imageView = editingIconImageView {
-            originX -= imageView.frame.size.width + horizontalSpacing
-        }
+        var detailsSize = detailsLabel.intrinsicContentSize
+        let trailingEdge = editingIconImageView.map { $0.frame.minX - horizontalSpacing }
+            ?? (bounds.width - contentInsets.right)
+        detailsSize.width = min(detailsSize.width, max(trailingEdge - contentInsets.left, 0))
+        let originX = max(contentInsets.left, trailingEdge - detailsSize.width)
 
         let centerOffset = (contentInsets.top - contentInsets.bottom) / 2.0
 
@@ -187,7 +185,7 @@ final class FeeView: BaseFeeView {
         titleLabel.frame = CGRect(
             x: contentInsets.left,
             y: bounds.height / 2.0 - titleSize.height / 2.0 + centerOffset,
-            width: rightConstraint - contentInsets.left,
+            width: max(rightConstraint - contentInsets.left, 0),
             height: titleSize.height
         )
     }

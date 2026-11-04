@@ -112,6 +112,27 @@ protocol CollatorAprResponse {
     var collatorAprInfos: [CollatorAprInfoProtocol] { get }
 }
 
+struct RewardRoundInfo: Decodable {
+    let id: String
+
+    var previousCompletedRound: String {
+        guard let value = UInt64(id), value > 0 else { return "" }
+        return String(value - 1)
+    }
+}
+
+struct SubsquidLastRoundResponse: Decodable {
+    let rounds: [RewardRoundInfo]
+}
+
+struct SubqueryLastRoundResponse: Decodable {
+    struct RoundNodes: Decodable {
+        let nodes: [RewardRoundInfo]
+    }
+
+    let rounds: RoundNodes
+}
+
 enum RewardOperationFactory {
     static func factory(chain: ChainModel) -> RewardOperationFactoryProtocol {
         let blockExplorer = chain.externalApi?.staking
