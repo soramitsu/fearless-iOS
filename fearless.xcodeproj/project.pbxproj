@@ -4056,6 +4056,9 @@
 		5E476A6F30E1BDCA1CC3F22A /* AccountInfoSubscriptionOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D841E43D5EFF119E5E3941B /* AccountInfoSubscriptionOwnershipTests.swift */; };
 		DAE6E5DD1006C7382AA5660E /* SubstrateTransferFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = B45EC799D3922E4A3D0A4D1B /* SubstrateTransferFixture.swift */; };
 		B1D900DB52FEC8FA32D77B28 /* SubstrateTransferServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 890BA67C305D7F46D9E17D9D /* SubstrateTransferServiceTests.swift */; };
+		3C3B8CF7D93116122DE01A0F /* WalletDiscoveryLifecycleFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AF2B59BA8F25E0756F62710 /* WalletDiscoveryLifecycleFixture.swift */; };
+		A40F755AFA538E7F9262DF5D /* WalletDiscoveryLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1056DB2A281493ABA61CF1D2 /* WalletDiscoveryLifecycleTests.swift */; };
+		6A66631A43820CA7CB6F8498 /* WalletDiscoveryRegistryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABB49CB8ABB2D9445D8A2FB1 /* WalletDiscoveryRegistryTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8158,6 +8161,9 @@
 		1D841E43D5EFF119E5E3941B /* AccountInfoSubscriptionOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/Services/RemoteSubscription/AccountInfoSubscriptionOwnershipTests.swift; sourceTree = "<group>"; };
 		B45EC799D3922E4A3D0A4D1B /* SubstrateTransferFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationLayer/Services/Transfer/SubstrateTransferFixture.swift; sourceTree = "<group>"; };
 		890BA67C305D7F46D9E17D9D /* SubstrateTransferServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationLayer/Services/Transfer/SubstrateTransferServiceTests.swift; sourceTree = "<group>"; };
+		0AF2B59BA8F25E0756F62710 /* WalletDiscoveryLifecycleFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/WalletDiscoveryLifecycleFixture.swift; sourceTree = "<group>"; };
+		1056DB2A281493ABA61CF1D2 /* WalletDiscoveryLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/WalletDiscoveryLifecycleTests.swift; sourceTree = "<group>"; };
+		ABB49CB8ABB2D9445D8A2FB1 /* WalletDiscoveryRegistryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/WalletDiscoveryRegistryTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11158,6 +11164,9 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				ABB49CB8ABB2D9445D8A2FB1 /* WalletDiscoveryRegistryTests.swift */,
+				1056DB2A281493ABA61CF1D2 /* WalletDiscoveryLifecycleTests.swift */,
+				0AF2B59BA8F25E0756F62710 /* WalletDiscoveryLifecycleFixture.swift */,
 				890BA67C305D7F46D9E17D9D /* SubstrateTransferServiceTests.swift */,
 				B45EC799D3922E4A3D0A4D1B /* SubstrateTransferFixture.swift */,
 				1D841E43D5EFF119E5E3941B /* AccountInfoSubscriptionOwnershipTests.swift */,
@@ -22066,6 +22075,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6A66631A43820CA7CB6F8498 /* WalletDiscoveryRegistryTests.swift in Sources */,
+				A40F755AFA538E7F9262DF5D /* WalletDiscoveryLifecycleTests.swift in Sources */,
+				3C3B8CF7D93116122DE01A0F /* WalletDiscoveryLifecycleFixture.swift in Sources */,
 				B1D900DB52FEC8FA32D77B28 /* SubstrateTransferServiceTests.swift in Sources */,
 				DAE6E5DD1006C7382AA5660E /* SubstrateTransferFixture.swift in Sources */,
 				5E476A6F30E1BDCA1CC3F22A /* AccountInfoSubscriptionOwnershipTests.swift in Sources */,

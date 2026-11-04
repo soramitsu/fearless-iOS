@@ -12,6 +12,12 @@ protocol WalletAssetsObserver: ApplicationServiceProtocol {
     ) async -> MetaAccountModel
 }
 
+struct WalletAssetsObserverEnvironment {
+    var launch: (@escaping () async -> Void) -> Void = { operation in
+        Task { await operation() }
+    }
+}
+
 final class WalletAssetsObserverImpl: WalletAssetsObserver {
     var wallet: MetaAccountModel
     private let chainRegistry: ChainRegistryProtocol
@@ -20,6 +26,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
     private let logger: LoggerProtocol
     let userDefaultsStorage: SettingsManagerProtocol
     private let dailyDiscoveryScheduler: DailyAssetDiscoveryScheduler
+    private let environment: WalletAssetsObserverEnvironment
     let chainCatalog: AssetDiscoveryChainCatalogProviding
     private var foregroundObserver: NSObjectProtocol?
 
@@ -33,7 +40,8 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
         logger: LoggerProtocol,
         userDefaultsStorage: SettingsManagerProtocol,
         chainCatalog: AssetDiscoveryChainCatalogProviding = RepositoryAssetDiscoveryChainCatalog(),
-        dailyDiscoveryScheduler: DailyAssetDiscoveryScheduler = DailyAssetDiscoveryScheduler()
+        dailyDiscoveryScheduler: DailyAssetDiscoveryScheduler = DailyAssetDiscoveryScheduler(),
+        environment: WalletAssetsObserverEnvironment = WalletAssetsObserverEnvironment()
     ) {
         self.wallet = wallet
         self.chainRegistry = chainRegistry
@@ -43,6 +51,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
         self.userDefaultsStorage = userDefaultsStorage
         self.chainCatalog = chainCatalog
         self.dailyDiscoveryScheduler = dailyDiscoveryScheduler
+        self.environment = environment
     }
 
     deinit {
@@ -135,7 +144,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
 
     private func handleChains(changes: [DataProviderChange<ChainModel>], accounts: [ChainAccountModel]?) {
         let targetWallet = wallet
-        Task {
+        environment.launch { [self] in
             let changedChains = changes.filter {
                 switch $0 {
                 case .insert, .update:
@@ -189,7 +198,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
 
         dailyDiscoveryScheduler.markAttempt(walletId: targetWallet.metaId, now: now)
 
-        Task {
+        environment.launch { [self] in
             do {
                 let catalog = try await loadCompleteCatalog(wallet: targetWallet)
                 let chains = dailyDiscoveryScheduler.eligibleChains(
@@ -241,7 +250,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
             return false
         }
         UserDefaults.standard.set(true, forKey: key)
-        Task {
+        environment.launch { [self] in
             do {
                 let catalog = try await loadCompleteCatalog(wallet: targetWallet)
                 let chains = catalog.productionChains(wallet: targetWallet)
@@ -268,7 +277,7 @@ final class WalletAssetsObserverImpl: WalletAssetsObserver {
         for accounts: [ChainAccountModel],
         wallet targetWallet: MetaAccountModel
     ) {
-        Task {
+        environment.launch { [self] in
             do {
                 let catalog = try await loadCompleteCatalog(wallet: targetWallet)
                 let chains = catalog.productionChains(wallet: targetWallet).filter { chain in
