@@ -83,17 +83,17 @@ final class ProfileWorkflowContractTests: XCTestCase {
     func testBiometryToggleTracksBothValuesWithoutNavigating() throws {
         let f = try ProfileWorkflowFixture()
         f.presenter.switcherValueChanged(isOn: true, index: Int(ProfileOption.biometry.rawValue))
-        XCTAssertTrue(f.display.settings.biometryEnabled)
+        XCTAssertEqual(f.display.settings.biometryEnabled, true)
         f.presenter.switcherValueChanged(isOn: false, index: Int(ProfileOption.biometry.rawValue))
-        XCTAssertFalse(f.display.settings.biometryEnabled); XCTAssertTrue(f.wireframe.events.isEmpty)
+        XCTAssertEqual(f.display.settings.biometryEnabled, false); XCTAssertTrue(f.wireframe.events.isEmpty)
     }
 
     func testScoreToggleTracksBothValues() throws {
         let f = try ProfileWorkflowFixture()
         f.presenter.switcherValueChanged(isOn: false, index: Int(ProfileOption.accountScore.rawValue))
-        XCTAssertFalse(f.display.settings.accountScoreEnabled)
+        XCTAssertEqual(f.display.settings.accountScoreEnabled, false)
         f.presenter.switcherValueChanged(isOn: true, index: Int(ProfileOption.accountScore.rawValue))
-        XCTAssertTrue(f.display.settings.accountScoreEnabled)
+        XCTAssertEqual(f.display.settings.accountScoreEnabled, true)
     }
 
     func testUnrelatedAndUnknownSwitchTagsCannotChangePreferences() throws {
@@ -101,7 +101,7 @@ final class ProfileWorkflowContractTests: XCTestCase {
         for tag in [Int(ProfileOption.currency.rawValue), Int.max] {
             f.presenter.switcherValueChanged(isOn: true, index: tag)
         }
-        XCTAssertFalse(f.display.settings.biometryEnabled); XCTAssertFalse(f.display.settings.accountScoreEnabled)
+        XCTAssertEqual(f.display.settings.biometryEnabled, false); XCTAssertEqual(f.display.settings.accountScoreEnabled, false)
     }
 
     func testLogoutFirstPresentsAChoiceWithoutDeletingTheWallet() throws {
