@@ -58,10 +58,11 @@ final class CrowdloanListPresenter {
 
         let balance: BigUInt?
 
-        if let accountInfoResult = accountInfoResult {
-            balance = (try? accountInfoResult.get()?.data.sendAvailable) ?? 0
-        } else {
-            balance = .zero
+        switch accountInfoResult {
+        case let .success(accountInfo):
+            balance = accountInfo?.data.sendAvailable ?? 0
+        case .failure, .none:
+            balance = nil
         }
 
         let wikiCrowdloan = LearnMoreViewModel(
