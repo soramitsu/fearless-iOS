@@ -90,4 +90,54 @@ final class AwaitOperationResultTests: XCTestCase {
         XCTAssertTrue(fixture.operation.isFinished)
         XCTAssertEqual(fixture.completions.value, 1)
     }
+
+    func testImmediateSuccessGraphsReleaseSynchronousSerialWaiters() {
+        assertImmediateGraphs(failure: false, width: 1)
+    }
+
+    func testImmediateFailureGraphsReleaseSynchronousSerialWaiters() {
+        assertImmediateGraphs(failure: true, width: 1)
+    }
+
+    func testImmediateSuccessGraphsReleaseSynchronousConcurrentWaiters() {
+        assertImmediateGraphs(failure: false, width: 4)
+    }
+
+    func testImmediateFailureGraphsReleaseSynchronousConcurrentWaiters() {
+        assertImmediateGraphs(failure: true, width: 4)
+    }
+
+    private func assertImmediateGraphs(failure: Bool, width: Int, file: StaticString = #filePath, line: UInt = #line) {
+        let completed = expectation(description: "Dependent async graph releases Foundation synchronous waiter")
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = width
+        // A bounded XCTest wait keeps a state-notification deadlock observable as a failure.
+        // Waiting synchronously on the worker is the supported Foundation API that regressed.
+        DispatchQueue.global().async {
+            for iteration in 0 ..< 300 {
+                autoreleasepool {
+                    let first = AwaitOperation<Int> {
+                        if failure {
+                            throw AwaitOperationProbeError.unavailable
+                        }
+                        return iteration
+                    }
+                    let last = AwaitOperation<Int> { try XCTUnwrap(first.result).get() + 1 }
+                    last.addDependency(first)
+                    queue.addOperations([first, last], waitUntilFinished: true)
+                    XCTAssertTrue(first.isFinished, file: file, line: line)
+                    XCTAssertTrue(last.isFinished, file: file, line: line)
+                    if failure {
+                        XCTAssertThrowsError(try XCTUnwrap(last.result).get(), file: file, line: line) {
+                            XCTAssertEqual($0 as? AwaitOperationProbeError, .unavailable, file: file, line: line)
+                        }
+                    } else {
+                        XCTAssertEqual(try? last.result?.get(), iteration + 1, file: file, line: line)
+                    }
+                }
+            }
+            completed.fulfill()
+        }
+        wait(for: [completed], timeout: 10)
+    }
 }
