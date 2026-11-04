@@ -400,6 +400,39 @@ private final class ReviewedPoolExtrinsicExecutor {
     }
 }
 
+struct ReviewedPoolServiceDependencies {
+    let makeExtrinsic: (ChainAccountResponse, ChainModel, RuntimeProviderProtocol, JSONRPCEngine) -> ExtrinsicServiceProtocol
+    let makeDataService: (ChainModel, SSFChainRegistry.ChainRegistryProtocol) -> PolkaswapLiquidityPoolService
+    let makeAccountService: (SSFChainRegistry.ChainRegistryProtocol) -> AccountInfoRemoteService
+
+    static let live = ReviewedPoolServiceDependencies(
+        makeExtrinsic: { account, chain, runtime, connection in
+            ExtrinsicService(
+                accountId: account.accountId,
+                chainFormat: chain.chainFormat,
+                cryptoType: account.cryptoType,
+                runtimeRegistry: runtime,
+                engine: connection,
+                operationManager: OperationManagerFacade.sharedManager
+            )
+        },
+        makeDataService: { chain, registry in
+            let performer = SSFStorageQueryKit.StorageRequestPerformerDefault(chainRegistry: registry)
+            return PolkaswapLiquidityPoolService(
+                upstream: SSFPolkaswap.PolkaswapLiquidityPoolServiceAssembly.buildService(
+                    for: chain, chainRegistry: registry
+                ),
+                poolStorage: PoolXykStorageDefaultL(storageRequestPerformer: performer),
+                chain: chain
+            )
+        },
+        makeAccountService: { registry in
+            let performer = SSFStorageQueryKit.StorageRequestPerformerDefault(chainRegistry: registry)
+            return AccountInfoRemoteServiceDefault(storagePerformer: performer)
+        }
+    )
+}
+
 /// Exact, fail-closed mutation boundary for SORA PoolXYK.
 ///
 /// Every submission is rebuilt from current metadata and storage twice. The
@@ -437,6 +470,7 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
     private let selectedWallet: () -> MetaAccountModel?
     private let mutationsEnabled: () -> Bool
     private let disclaimerAccepted: () -> Bool
+    private let dependencies: ReviewedPoolServiceDependencies
 
     init?(
         chain: ChainModel,
@@ -447,7 +481,8 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
         mutationsEnabled: @escaping () -> Bool = {
             MultiChainFeaturePolicy.current.polkaswapMutationsEnabled
         },
-        disclaimerAccepted: @escaping () -> Bool = { PolkaswapDisclaimerPolicy.isAccepted() }
+        disclaimerAccepted: @escaping () -> Bool = { PolkaswapDisclaimerPolicy.isAccepted() },
+        dependencies: ReviewedPoolServiceDependencies = .live
     ) {
         guard chain.chainId == PolkamarktConstants.soraChainId, !chain.isTestnet else { return nil }
         expectedWalletId = wallet.metaId
@@ -458,6 +493,7 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
         self.selectedWallet = selectedWallet
         self.mutationsEnabled = mutationsEnabled
         self.disclaimerAccepted = disclaimerAccepted
+        self.dependencies = dependencies
     }
 
     func estimateFee(liquidityOperation: PoolOperation) async throws -> BigUInt {
@@ -535,25 +571,8 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
             metaId: wallet.metaId,
             accountResponse: account
         )
-        let extrinsic = ExtrinsicService(
-            accountId: account.accountId,
-            chainFormat: chain.chainFormat,
-            cryptoType: account.cryptoType,
-            runtimeRegistry: runtime,
-            engine: connection,
-            operationManager: OperationManagerFacade.sharedManager
-        )
-        let performer = SSFStorageQueryKit.StorageRequestPerformerDefault(
-            chainRegistry: sharedRegistry
-        )
-        let dataService = PolkaswapLiquidityPoolService(
-            upstream: SSFPolkaswap.PolkaswapLiquidityPoolServiceAssembly.buildService(
-                for: chain,
-                chainRegistry: sharedRegistry
-            ),
-            poolStorage: PoolXykStorageDefaultL(storageRequestPerformer: performer),
-            chain: chain
-        )
+        let extrinsic = dependencies.makeExtrinsic(account, chain, runtime, connection)
+        let dataService = dependencies.makeDataService(chain, sharedRegistry)
         return Context(
             wallet: wallet,
             chain: chain,
@@ -815,10 +834,7 @@ extension ReviewedPolkaswapPoolsOperationService {
         fee: BigUInt,
         context: Context
     ) async throws {
-        let performer = SSFStorageQueryKit.StorageRequestPerformerDefault(
-            chainRegistry: sharedRegistry
-        )
-        let accountService = AccountInfoRemoteServiceDefault(storagePerformer: performer)
+        let accountService = dependencies.makeAccountService(sharedRegistry)
         guard let accountInfos = try? await accountService.fetchAccountInfos(
             for: context.chain,
             wallet: context.wallet

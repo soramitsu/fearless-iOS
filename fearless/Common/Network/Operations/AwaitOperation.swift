@@ -9,6 +9,7 @@ final class AwaitOperation<ResultType>: BaseOperation<ResultType>, @unchecked Se
     // Serialize transitions independently; synchronous observers may reenter them.
     private let transitionLock = NSRecursiveLock()
     private var state: State = .ready
+    private var isBeginning = false
     private var isFinishing = false
     private var worker: Task<Void, Never>?
     private var storedResult: Swift.Result<ResultType, Error>?
@@ -91,7 +92,9 @@ final class AwaitOperation<ResultType>: BaseOperation<ResultType>, @unchecked Se
 
     private func beginExecution() -> Bool {
         transitionLock.lock(); defer { transitionLock.unlock() }
-        guard stateLock.withLock({ state == .ready }) else { return false }
+        guard !isBeginning, stateLock.withLock({ state == .ready }) else { return false }
+        isBeginning = true
+        defer { isBeginning = false }
         guard !isCancelled else { finishTransition(); return false }
         willChangeValue(forKey: "isExecuting")
         stateLock.withLock {

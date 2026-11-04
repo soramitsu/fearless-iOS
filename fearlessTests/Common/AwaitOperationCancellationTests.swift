@@ -126,4 +126,34 @@ final class AwaitOperationCancellationTests: XCTestCase {
         XCTAssertTrue(fixture.operation.isFinished)
         XCTAssertEqual(fixture.completions.value, 1)
     }
+
+    func testPriorObserverRestartCannotDuplicateExecutionTransition() {
+        assertPriorReentry { $0.start() }
+    }
+
+    func testPriorObserverMainCannotDuplicateExecutionTransition() {
+        assertPriorReentry { $0.main() }
+    }
+
+    private func assertPriorReentry(_ invoke: @escaping (AwaitOperation<Int>) -> Void, file: StaticString = #filePath, line: UInt = #line) {
+        let fixture = AwaitOperationFixture()
+        defer { fixture.stop() }
+        let notifications = AwaitOperationCount()
+        let observation = fixture.operation.observe(\.isExecuting, options: [.prior]) { observed, change in
+            if change.isPrior, !observed.isExecuting, !observed.isFinished {
+                notifications.increment()
+                if notifications.value == 1 {
+                    invoke(observed)
+                }
+            }
+        }
+        defer { observation.invalidate() }
+        fixture.start(file: file, line: line)
+        XCTAssertEqual(notifications.value, 1, file: file, line: line)
+        fixture.finishAction(.success(44), file: file, line: line)
+        fixture.waitForCompletion(file: file, line: line)
+        XCTAssertEqual(fixture.gate.calls, 1, file: file, line: line)
+        XCTAssertEqual(fixture.completions.value, 1, file: file, line: line)
+        XCTAssertEqual(try? fixture.operation.result?.get(), 44, file: file, line: line)
+    }
 }

@@ -4062,6 +4062,16 @@
 		364645DC4319CD6A86B2F6A1 /* WebSocketProviderFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEEB896C85662CA544BAFABE /* WebSocketProviderFixture.swift */; };
 		A01BCEA4B3006FE7A381D479 /* WebSocketProviderLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CF26DF0338AB95A08DE3D6E /* WebSocketProviderLifecycleTests.swift */; };
 		3BB89324971E868932EDD165 /* WebSocketProviderUpdateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C4E974CA8FD40E5D324E2D7 /* WebSocketProviderUpdateTests.swift */; };
+		3A71530017FB650DB089E014 /* ReviewedPoolExtrinsicProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = EADB7A82763FA7BAF2AE4CD5 /* ReviewedPoolExtrinsicProbe.swift */; };
+		42CE5A18C9D345083E84578B /* ReviewedPoolAuthorizationContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0327DB73BD837D16E34721BF /* ReviewedPoolAuthorizationContractTests.swift */; };
+		01AD150B78933D5C88616AA9 /* ReviewedPoolBalanceProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = D881CBA05472FA8731AFC6DC /* ReviewedPoolBalanceProbe.swift */; };
+		746A58F48C66EB978A969762 /* ReviewedPoolFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92AC07A8ABB64633244EC862 /* ReviewedPoolFixture.swift */; };
+		44C6992FE4A7ADE0FD5C1762 /* ReviewedPoolBuilderContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBE1764C452D384C71F7B82F /* ReviewedPoolBuilderContractTests.swift */; };
+		A1E837045C833A5E4BD79C24 /* ReviewedPoolBuilderProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DC423E7C7E45521AFC1D052 /* ReviewedPoolBuilderProbe.swift */; };
+		3BFABF7E60BA876A256FEB4C /* ReviewedPoolRegistryProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D4E9F9FA158F108DECA9082 /* ReviewedPoolRegistryProbe.swift */; };
+		09792F9A084366AC8231576F /* ProfileScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85FDD68430DFB8A0EED9A4B9 /* ProfileScreenContractTests.swift */; };
+		5DDD53854ADA944D179E6249 /* ProfileWorkflowContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B47B5FA5027364D0A30D2BD5 /* ProfileWorkflowContractTests.swift */; };
+		8511246BE72E6F8828A79B56 /* ProfileWorkflowProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 046CE7A8F1E8571E8D093565 /* ProfileWorkflowProbe.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8170,6 +8180,16 @@
 		CEEB896C85662CA544BAFABE /* WebSocketProviderFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/WebSocketProviderFixture.swift; sourceTree = "<group>"; };
 		1CF26DF0338AB95A08DE3D6E /* WebSocketProviderLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/WebSocketProviderLifecycleTests.swift; sourceTree = "<group>"; };
 		0C4E974CA8FD40E5D324E2D7 /* WebSocketProviderUpdateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/WebSocketProviderUpdateTests.swift; sourceTree = "<group>"; };
+		EADB7A82763FA7BAF2AE4CD5 /* ReviewedPoolExtrinsicProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ReviewedPools/ReviewedPoolExtrinsicProbe.swift; sourceTree = "<group>"; };
+		0327DB73BD837D16E34721BF /* ReviewedPoolAuthorizationContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ReviewedPools/ReviewedPoolAuthorizationContractTests.swift; sourceTree = "<group>"; };
+		D881CBA05472FA8731AFC6DC /* ReviewedPoolBalanceProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ReviewedPools/ReviewedPoolBalanceProbe.swift; sourceTree = "<group>"; };
+		92AC07A8ABB64633244EC862 /* ReviewedPoolFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ReviewedPools/ReviewedPoolFixture.swift; sourceTree = "<group>"; };
+		CBE1764C452D384C71F7B82F /* ReviewedPoolBuilderContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ReviewedPools/ReviewedPoolBuilderContractTests.swift; sourceTree = "<group>"; };
+		7DC423E7C7E45521AFC1D052 /* ReviewedPoolBuilderProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ReviewedPools/ReviewedPoolBuilderProbe.swift; sourceTree = "<group>"; };
+		3D4E9F9FA158F108DECA9082 /* ReviewedPoolRegistryProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ReviewedPools/ReviewedPoolRegistryProbe.swift; sourceTree = "<group>"; };
+		85FDD68430DFB8A0EED9A4B9 /* ProfileScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ProfileWorkflow/ProfileScreenContractTests.swift; sourceTree = "<group>"; };
+		B47B5FA5027364D0A30D2BD5 /* ProfileWorkflowContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ProfileWorkflow/ProfileWorkflowContractTests.swift; sourceTree = "<group>"; };
+		046CE7A8F1E8571E8D093565 /* ProfileWorkflowProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ProfileWorkflow/ProfileWorkflowProbe.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11170,6 +11190,16 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				046CE7A8F1E8571E8D093565 /* ProfileWorkflowProbe.swift */,
+				B47B5FA5027364D0A30D2BD5 /* ProfileWorkflowContractTests.swift */,
+				85FDD68430DFB8A0EED9A4B9 /* ProfileScreenContractTests.swift */,
+				3D4E9F9FA158F108DECA9082 /* ReviewedPoolRegistryProbe.swift */,
+				7DC423E7C7E45521AFC1D052 /* ReviewedPoolBuilderProbe.swift */,
+				CBE1764C452D384C71F7B82F /* ReviewedPoolBuilderContractTests.swift */,
+				92AC07A8ABB64633244EC862 /* ReviewedPoolFixture.swift */,
+				D881CBA05472FA8731AFC6DC /* ReviewedPoolBalanceProbe.swift */,
+				0327DB73BD837D16E34721BF /* ReviewedPoolAuthorizationContractTests.swift */,
+				EADB7A82763FA7BAF2AE4CD5 /* ReviewedPoolExtrinsicProbe.swift */,
 				0C4E974CA8FD40E5D324E2D7 /* WebSocketProviderUpdateTests.swift */,
 				1CF26DF0338AB95A08DE3D6E /* WebSocketProviderLifecycleTests.swift */,
 				CEEB896C85662CA544BAFABE /* WebSocketProviderFixture.swift */,
@@ -22084,6 +22114,16 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				8511246BE72E6F8828A79B56 /* ProfileWorkflowProbe.swift in Sources */,
+				5DDD53854ADA944D179E6249 /* ProfileWorkflowContractTests.swift in Sources */,
+				09792F9A084366AC8231576F /* ProfileScreenContractTests.swift in Sources */,
+				3BFABF7E60BA876A256FEB4C /* ReviewedPoolRegistryProbe.swift in Sources */,
+				A1E837045C833A5E4BD79C24 /* ReviewedPoolBuilderProbe.swift in Sources */,
+				44C6992FE4A7ADE0FD5C1762 /* ReviewedPoolBuilderContractTests.swift in Sources */,
+				746A58F48C66EB978A969762 /* ReviewedPoolFixture.swift in Sources */,
+				01AD150B78933D5C88616AA9 /* ReviewedPoolBalanceProbe.swift in Sources */,
+				42CE5A18C9D345083E84578B /* ReviewedPoolAuthorizationContractTests.swift in Sources */,
+				3A71530017FB650DB089E014 /* ReviewedPoolExtrinsicProbe.swift in Sources */,
 				3BB89324971E868932EDD165 /* WebSocketProviderUpdateTests.swift in Sources */,
 				A01BCEA4B3006FE7A381D479 /* WebSocketProviderLifecycleTests.swift in Sources */,
 				364645DC4319CD6A86B2F6A1 /* WebSocketProviderFixture.swift in Sources */,
