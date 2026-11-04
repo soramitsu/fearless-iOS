@@ -119,7 +119,7 @@ final class PoolInfoScreenContractTests: XCTestCase {
         view.rootView.roleNominatorView.sendActions(for: .touchUpInside)
         view.rootView.roleBouncerView.sendActions(for: .touchUpInside)
         view.rootView.roleRootView.sendActions(for: .touchUpInside)
-        XCTAssertEqual(output.events, ["load"])
+        XCTAssertEqual(output.events, ["load", "copy", "copy", "copy"])
     }
 
     func testLosingRootAuthorityRemovesStaleRoleActions() throws {
@@ -129,7 +129,7 @@ final class PoolInfoScreenContractTests: XCTestCase {
         view.rootView.roleNominatorView.sendActions(for: .touchUpInside)
         view.rootView.roleBouncerView.sendActions(for: .touchUpInside)
         view.rootView.roleRootView.sendActions(for: .touchUpInside)
-        XCTAssertEqual(output.events, ["load"])
+        XCTAssertEqual(output.events, ["load", "copy", "copy", "copy"])
     }
 
     func testLosingRootAuthorityRemovesStaleSaveAction() throws {

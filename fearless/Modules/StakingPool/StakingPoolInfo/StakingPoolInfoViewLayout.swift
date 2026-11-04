@@ -199,7 +199,7 @@ final class StakingPoolInfoViewLayout: UIView {
         roleNominatorView.subtitle = viewModel.nominatorName
         roleBouncerView.subtitle = viewModel.bouncerName
 
-        saveRolesButton.isHidden = !viewModel.rolesChanged
+        saveRolesButton.isHidden = !viewModel.rolesChanged || !viewModel.userIsRoot
 
         applySelectableStyle(selectable: viewModel.userIsRoot, for: roleRootView)
         applySelectableStyle(selectable: viewModel.userIsRoot, for: roleNominatorView)

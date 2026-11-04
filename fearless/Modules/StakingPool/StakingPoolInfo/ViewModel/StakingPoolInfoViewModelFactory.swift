@@ -69,7 +69,7 @@ extension StakingPoolInfoViewModelFactory: StakingPoolInfoViewModelFactoryProtoc
             nominatorName: try? roles.nominator?.toAddress(using: chainAsset.chain.chainFormat),
             bouncerName: try? roles.bouncer?.toAddress(using: chainAsset.chain.chainFormat),
             rolesChanged: roles != stakingPool.info.roles,
-            userIsRoot: currentAccountId == stakingPool.info.roles.root
+            userIsRoot: currentAccountId != nil && currentAccountId == stakingPool.info.roles.root
         )
     }
 
