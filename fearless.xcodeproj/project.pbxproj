@@ -4087,6 +4087,8 @@
 		EAC4E17F34D9EFE4D3951292 /* PoolInfoModelContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB0A92CE5A07EC79E8DFAE87 /* PoolInfoModelContractTests.swift */; };
 		89C929587C9F882763E7D507 /* PoolInfoPresenterContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B5FC43E37792776F5C969CC /* PoolInfoPresenterContractTests.swift */; };
 		56FD94602CB4A9E82AA2A0FC /* PoolInfoScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD7EC7DB95C479651DB3A42C /* PoolInfoScreenContractTests.swift */; };
+		C98A42BAC8ED72841583AAC7 /* StakingAmountStateContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AA5C64E308987DCC1548B09 /* StakingAmountStateContractTests.swift */; };
+		E74BAD4791A03051BC81005D /* StakingAmountStateFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EC5EB7CBD780D80B1C566C6 /* StakingAmountStateFixture.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8220,6 +8222,8 @@
 		CB0A92CE5A07EC79E8DFAE87 /* PoolInfoModelContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolInfoContracts/PoolInfoModelContractTests.swift; sourceTree = "<group>"; };
 		3B5FC43E37792776F5C969CC /* PoolInfoPresenterContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolInfoContracts/PoolInfoPresenterContractTests.swift; sourceTree = "<group>"; };
 		FD7EC7DB95C479651DB3A42C /* PoolInfoScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/PoolInfoContracts/PoolInfoScreenContractTests.swift; sourceTree = "<group>"; };
+		5AA5C64E308987DCC1548B09 /* StakingAmountStateContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingAmountContracts/StakingAmountStateContractTests.swift; sourceTree = "<group>"; };
+		9EC5EB7CBD780D80B1C566C6 /* StakingAmountStateFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingAmountContracts/StakingAmountStateFixture.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11220,6 +11224,8 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				9EC5EB7CBD780D80B1C566C6 /* StakingAmountStateFixture.swift */,
+				5AA5C64E308987DCC1548B09 /* StakingAmountStateContractTests.swift */,
 				FD7EC7DB95C479651DB3A42C /* PoolInfoScreenContractTests.swift */,
 				3B5FC43E37792776F5C969CC /* PoolInfoPresenterContractTests.swift */,
 				CB0A92CE5A07EC79E8DFAE87 /* PoolInfoModelContractTests.swift */,
@@ -22159,6 +22165,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E74BAD4791A03051BC81005D /* StakingAmountStateFixture.swift in Sources */,
+				C98A42BAC8ED72841583AAC7 /* StakingAmountStateContractTests.swift in Sources */,
 				56FD94602CB4A9E82AA2A0FC /* PoolInfoScreenContractTests.swift in Sources */,
 				89C929587C9F882763E7D507 /* PoolInfoPresenterContractTests.swift in Sources */,
 				EAC4E17F34D9EFE4D3951292 /* PoolInfoModelContractTests.swift in Sources */,
