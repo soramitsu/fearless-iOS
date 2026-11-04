@@ -102,10 +102,14 @@ final class ProfileScreenContractTests: XCTestCase {
     }
 
     func testRebindingSettingsShowsTheCurrentSwitchState() throws {
-        let f = try ProfileScreenFixture(); f.display.settings.biometryEnabled = true; f.bind()
-        XCTAssertTrue(try f.option(4, 1).switcher.isOn)
-        f.display.settings.biometryEnabled = false; f.bind()
-        XCTAssertFalse(try f.option(4, 1).switcher.isOn)
+        let f = try ProfileScreenFixture()
+        f.controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 2200)
+        f.controller.view.layoutIfNeeded()
+        let indexPath = IndexPath(row: 1, section: 4)
+        f.display.settings.biometryEnabled = true; f.bind(); f.table.layoutIfNeeded()
+        XCTAssertTrue(try XCTUnwrap(f.table.cellForRow(at: indexPath) as? ProfileTableViewCell).switcher.isOn)
+        f.display.settings.biometryEnabled = false; f.bind(); f.table.layoutIfNeeded()
+        XCTAssertFalse(try XCTUnwrap(f.table.cellForRow(at: indexPath) as? ProfileTableViewCell).switcher.isOn)
     }
 
     func testMissingOptionsDoNotLeaveOldRowsOrActions() throws {

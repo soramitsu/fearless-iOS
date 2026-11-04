@@ -497,10 +497,13 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
     }
 
     func estimateFee(liquidityOperation: PoolOperation) async throws -> BigUInt {
+        try Task.checkCancellation()
         let context = try makeFreshContext(requirePolicy: false)
         let bound = try await bind(liquidityOperation, context: context)
+        try Task.checkCancellation()
         let builder = try makeBuilder(for: bound)
         let dispatchInfo = try await context.executor.estimateFee(builder)
+        try Task.checkCancellation()
         guard let fee = BigUInt(dispatchInfo.fee, radix: 10), fee > .zero else {
             throw ReviewedPolkaswapPoolSubmissionError.runtimeUnavailable
         }
@@ -509,11 +512,13 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
 
     func submit(liquidityOperation: PoolOperation) async throws -> String {
         let authorized = try await authorize(liquidityOperation)
+        try Task.checkCancellation()
         try authorized.finalGuard()
         return try await authorized.executor.submit(authorized.builder)
     }
 
     private func authorize(_ operation: PoolOperation) async throws -> AuthorizedSubmission {
+        try Task.checkCancellation()
         try validatePolicyAndWallet()
         let context = try makeFreshContext(requirePolicy: true)
 
@@ -540,12 +545,15 @@ final class ReviewedPolkaswapPoolsOperationService: PoolsOperationService {
     ) async throws -> ExtrinsicBuilderClosure {
         try validateCurrentContext(context)
         let bound = try await bind(operation, context: context)
+        try Task.checkCancellation()
         let builder = try makeBuilder(for: bound)
         let dispatchInfo = try await context.executor.estimateFee(builder)
+        try Task.checkCancellation()
         guard let fee = BigUInt(dispatchInfo.fee, radix: 10), fee > .zero else {
             throw ReviewedPolkaswapPoolSubmissionError.runtimeUnavailable
         }
         try await validateBalances(for: bound.operation, fee: fee, context: context)
+        try Task.checkCancellation()
         try validateCurrentContext(context)
         return builder
     }
@@ -835,12 +843,18 @@ extension ReviewedPolkaswapPoolsOperationService {
         context: Context
     ) async throws {
         let accountService = dependencies.makeAccountService(sharedRegistry)
-        guard let accountInfos = try? await accountService.fetchAccountInfos(
-            for: context.chain,
-            wallet: context.wallet
-        ) else {
+        let accountInfos: [ChainAssetId: AccountInfo?]
+        do {
+            accountInfos = try await accountService.fetchAccountInfos(
+                for: context.chain,
+                wallet: context.wallet
+            )
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
             throw ReviewedPolkaswapPoolSubmissionError.balanceUnavailable
         }
+        try Task.checkCancellation()
         let feeAssets = exactChainAssets(
             id: PolkamarktConstants.feeAssetId,
             chain: context.chain
