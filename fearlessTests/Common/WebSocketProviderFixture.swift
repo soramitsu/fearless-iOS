@@ -163,7 +163,7 @@ final class WebSocketProviderFixture {
         wrapper.targetOperation.completionBlock = { done.fulfill() }
         queue.addOperations(wrapper.allOperations, waitUntilFinished: false)
         await test.fulfillment(of: [done], timeout: 3)
-        return try wrapper.targetOperation.extractNoCancellableResultData()
+        return try XCTUnwrap(wrapper.targetOperation.result).get()
     }
 
     func value(in test: XCTestCase, id: String = "current-block") async throws -> ChainStorageDecodedItem<String>? {

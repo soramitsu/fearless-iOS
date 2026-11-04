@@ -108,7 +108,7 @@ final class WebSocketProviderUpdateTests: XCTestCase {
         wrapper.targetOperation.completionBlock = { done.fulfill() }
         f.queue.addOperations(wrapper.allOperations, waitUntilFinished: false)
         await fulfillment(of: [done], timeout: 3)
-        let values = try wrapper.targetOperation.extractNoCancellableResultData()
+        let values = try XCTUnwrap(wrapper.targetOperation.result).get()
         XCTAssertEqual(values, [ChainStorageDecodedItem(identifier: "current-block", item: "9")])
     }
 
