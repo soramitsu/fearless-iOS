@@ -15,6 +15,15 @@ final class StakingRedeemConfirmationPresenter {
     let wallet: MetaAccountModel
     let logger: LoggerProtocol?
 
+    private enum SubmissionState {
+        case idle
+        case submitting
+        case closed
+    }
+
+    private var submissionState: SubmissionState = .idle
+    private weak var submittingView: StakingRedeemConfirmationViewProtocol?
+
     var priceData: PriceData? {
         chainAsset.asset.getPrice(for: wallet.selectedCurrency)
     }
@@ -57,13 +66,19 @@ extension StakingRedeemConfirmationPresenter: StakingRedeemConfirmationPresenter
     }
 
     func confirm() {
-        let locale = view?.localizationManager?.selectedLocale ?? Locale.current
-        DataValidationRunner(validators: viewModelState.validators(using: locale)).runValidation { [weak self] in
-            guard let strongSelf = self else {
+        guard let view = view, submissionState == .idle else { return }
+        let locale = view.localizationManager?.selectedLocale ?? Locale.current
+        DataValidationRunner(validators: viewModelState.validators(using: locale)).runValidation { [weak self, weak view] in
+            guard let strongSelf = self,
+                  let view = view,
+                  strongSelf.view === view,
+                  strongSelf.submissionState == .idle else {
                 return
             }
 
-            strongSelf.view?.didStartLoading()
+            strongSelf.submissionState = .submitting
+            strongSelf.submittingView = view
+            view.didStartLoading()
 
             strongSelf.interactor.submit(builderClosure: strongSelf.viewModelState.builderClosure)
         }
@@ -77,17 +92,28 @@ extension StakingRedeemConfirmationPresenter: StakingRedeemConfirmationPresenter
     }
 
     func didTapBackButton() {
+        submissionState = .closed
+        submittingView = nil
         wireframe.dismiss(view: view)
     }
 }
 
 extension StakingRedeemConfirmationPresenter: StakingRedeemConfirmationInteractorOutputProtocol {
     func didSubmitRedeeming(result: Result<String, Error>) {
-        view?.didStopLoading()
-
-        guard let view = view else {
+        guard submissionState == .submitting else { return }
+        let originalView = submittingView
+        submittingView = nil
+        guard let view = view, originalView === view else {
+            submissionState = .closed
             return
         }
+        switch result {
+        case .success:
+            submissionState = .closed
+        case .failure:
+            submissionState = .idle
+        }
+        view.didStopLoading()
 
         switch result {
         case .success:
