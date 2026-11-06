@@ -4120,6 +4120,13 @@
 		D679ED64F5A9FCA5A152211B /* UnbondConfirmationPresentationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC11D842F589256F0CD61BAE /* UnbondConfirmationPresentationFixture.swift */; };
 		851F0E022B7CC5582301AA29 /* UnbondConfirmationPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C4B338794A0D330A1EA46D5 /* UnbondConfirmationPresenterTests.swift */; };
 		C131963D5BB3E0DBF6A45959 /* UnbondConfirmationPendingOwnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE5434C32035089EEB27A711 /* UnbondConfirmationPendingOwnerTests.swift */; };
+		FB44BE8CB7D8D96FBDE885CC /* BackupRestoreFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13B51551F4C598ADE2CFE16 /* BackupRestoreFixture.swift */; };
+		F6A02B248D7829828A5F4649 /* BackupRestoreMaterialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1716C482D5D9F0054ED49F0F /* BackupRestoreMaterialTests.swift */; };
+		76EAB54E3262E52569812620 /* BackupRestorePresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9E70EE29704CEA68107C909 /* BackupRestorePresentationTests.swift */; };
+		CAE14A53F84FC75BBD9A333D /* BackupRestoreScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 818010DB7465298A1048A788 /* BackupRestoreScreenTests.swift */; };
+		07A1DEC537B3DBB7AD9570C8 /* BackupSelectionFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C7E41BED7658FA8CB0A5B0A /* BackupSelectionFixture.swift */; };
+		4ECE9BADB2DA44A931DB467F /* BackupSelectionPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 075CE98F53255618A997AF6D /* BackupSelectionPresenterTests.swift */; };
+		75EDFB9DD6F2049E1120C985 /* BackupSelectionScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21F8FC2AAD1C1EEA52CFE302 /* BackupSelectionScreenTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8286,6 +8293,13 @@
 		AC11D842F589256F0CD61BAE /* UnbondConfirmationPresentationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Presentation/UnbondConfirmationPresentationFixture.swift; sourceTree = "<group>"; };
 		4C4B338794A0D330A1EA46D5 /* UnbondConfirmationPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Presentation/UnbondConfirmationPresenterTests.swift; sourceTree = "<group>"; };
 		AE5434C32035089EEB27A711 /* UnbondConfirmationPendingOwnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Presentation/UnbondConfirmationPendingOwnerTests.swift; sourceTree = "<group>"; };
+		D13B51551F4C598ADE2CFE16 /* BackupRestoreFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/BackupPassword/Contracts/BackupRestoreFixture.swift; sourceTree = "<group>"; };
+		1716C482D5D9F0054ED49F0F /* BackupRestoreMaterialTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/BackupPassword/Contracts/BackupRestoreMaterialTests.swift; sourceTree = "<group>"; };
+		E9E70EE29704CEA68107C909 /* BackupRestorePresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/BackupPassword/Contracts/BackupRestorePresentationTests.swift; sourceTree = "<group>"; };
+		818010DB7465298A1048A788 /* BackupRestoreScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/BackupPassword/Contracts/BackupRestoreScreenTests.swift; sourceTree = "<group>"; };
+		5C7E41BED7658FA8CB0A5B0A /* BackupSelectionFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/BackupSelectWallet/Contracts/BackupSelectionFixture.swift; sourceTree = "<group>"; };
+		075CE98F53255618A997AF6D /* BackupSelectionPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/BackupSelectWallet/Contracts/BackupSelectionPresenterTests.swift; sourceTree = "<group>"; };
+		21F8FC2AAD1C1EEA52CFE302 /* BackupSelectionScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/BackupSelectWallet/Contracts/BackupSelectionScreenTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11286,6 +11300,13 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				21F8FC2AAD1C1EEA52CFE302 /* BackupSelectionScreenTests.swift */,
+				075CE98F53255618A997AF6D /* BackupSelectionPresenterTests.swift */,
+				5C7E41BED7658FA8CB0A5B0A /* BackupSelectionFixture.swift */,
+				818010DB7465298A1048A788 /* BackupRestoreScreenTests.swift */,
+				E9E70EE29704CEA68107C909 /* BackupRestorePresentationTests.swift */,
+				1716C482D5D9F0054ED49F0F /* BackupRestoreMaterialTests.swift */,
+				D13B51551F4C598ADE2CFE16 /* BackupRestoreFixture.swift */,
 				AE5434C32035089EEB27A711 /* UnbondConfirmationPendingOwnerTests.swift */,
 				4C4B338794A0D330A1EA46D5 /* UnbondConfirmationPresenterTests.swift */,
 				AC11D842F589256F0CD61BAE /* UnbondConfirmationPresentationFixture.swift */,
@@ -22258,6 +22279,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				75EDFB9DD6F2049E1120C985 /* BackupSelectionScreenTests.swift in Sources */,
+				4ECE9BADB2DA44A931DB467F /* BackupSelectionPresenterTests.swift in Sources */,
+				07A1DEC537B3DBB7AD9570C8 /* BackupSelectionFixture.swift in Sources */,
+				CAE14A53F84FC75BBD9A333D /* BackupRestoreScreenTests.swift in Sources */,
+				76EAB54E3262E52569812620 /* BackupRestorePresentationTests.swift in Sources */,
+				F6A02B248D7829828A5F4649 /* BackupRestoreMaterialTests.swift in Sources */,
+				FB44BE8CB7D8D96FBDE885CC /* BackupRestoreFixture.swift in Sources */,
 				C131963D5BB3E0DBF6A45959 /* UnbondConfirmationPendingOwnerTests.swift in Sources */,
 				851F0E022B7CC5582301AA29 /* UnbondConfirmationPresenterTests.swift in Sources */,
 				D679ED64F5A9FCA5A152211B /* UnbondConfirmationPresentationFixture.swift in Sources */,
