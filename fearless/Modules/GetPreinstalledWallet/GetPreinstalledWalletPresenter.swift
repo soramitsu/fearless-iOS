@@ -1,7 +1,7 @@
-import Foundation
-import SSFQRService
-import SoraFoundation
 import AVFoundation
+import Foundation
+import SoraFoundation
+import SSFQRService
 
 import SSFUtils
 
@@ -13,7 +13,15 @@ final class GetPreinstalledWalletPresenter: NSObject {
     private let interactor: GetPreinstalledWalletInteractorInput
     private let logger: LoggerProtocol
     private var scanState: ScanState = .initializing(accessRequested: false)
-    private var processingIsActive: Bool = false
+    private enum ImportState: Equatable {
+        case idle
+        case validating(UUID)
+        case importing(UUID)
+        case closed
+    }
+
+    private var importState: ImportState = .idle
+    private weak var importingView: ScanQRViewInput?
 
     // MARK: - Constructors
 
@@ -33,11 +41,13 @@ final class GetPreinstalledWalletPresenter: NSObject {
     // MARK: - Private methods
 
     private func handle(qrString: String) {
-        guard !processingIsActive else {
+        guard importState == .idle, let view = view else {
             return
         }
 
-        processingIsActive = true
+        let requestId = UUID()
+        importState = .validating(requestId)
+        importingView = view
 
         guard
             let mnemonicData = try? Data(hexStringSSF: qrString),
@@ -45,9 +55,20 @@ final class GetPreinstalledWalletPresenter: NSObject {
             let mnemonic = interactor.createMnemonicFromString(mnemonicString)
         else {
             DispatchQueue.main.async { [weak self] in
-                self?.didReceiveAccountImport(error: AccountCreateError.invalidMnemonicFormat)
+                guard let self = self, self.importState == .validating(requestId) else {
+                    return
+                }
+                self.didReceiveAccountImport(error: AccountCreateError.invalidMnemonicFormat)
             }
 
+            return
+        }
+        guard importState == .validating(requestId) else {
+            return
+        }
+        guard self.view === view else {
+            importState = .idle
+            importingView = nil
             return
         }
         let sourceData = MetaAccountImportRequestSource.MnemonicImportRequestData(
@@ -63,6 +84,7 @@ final class GetPreinstalledWalletPresenter: NSObject {
             defaultChainId: "5d3c298622d5634ed019bf61ea4b71655030015bde9beb0d6a24743714462c86"
         )
 
+        importState = .importing(requestId)
         interactor.importMetaAccount(request: request)
     }
 
@@ -104,6 +126,9 @@ final class GetPreinstalledWalletPresenter: NSObject {
     }
 
     private func handleReceived(captureSession: AVCaptureSession) {
+        guard importState != .closed, view != nil else {
+            return
+        }
         if case .initializing = scanState {
             scanState = .active
 
@@ -116,6 +141,9 @@ final class GetPreinstalledWalletPresenter: NSObject {
     }
 
     private func didCompleteImageSelection(with selectedImages: [UIImage]) {
+        guard importState != .closed, view != nil else {
+            return
+        }
         if let image = selectedImages.first {
             interactor.extractQr(from: image)
         }
@@ -131,6 +159,9 @@ extension GetPreinstalledWalletPresenter: ScanQRViewOutput {
     }
 
     func prepareAppearance() {
+        guard importState != .closed, view != nil else {
+            return
+        }
         interactor.startScanning()
     }
 
@@ -157,6 +188,9 @@ extension GetPreinstalledWalletPresenter: ScanQRViewOutput {
     }
 
     func activateImport() {
+        guard importState != .closed, view != nil else {
+            return
+        }
         router.presentImageGallery(
             from: view,
             delegate: self,
@@ -165,6 +199,8 @@ extension GetPreinstalledWalletPresenter: ScanQRViewOutput {
     }
 
     func didTapBackButton() {
+        importState = .closed
+        importingView = nil
         router.dismiss(view: view)
     }
 }
@@ -173,20 +209,37 @@ extension GetPreinstalledWalletPresenter: ScanQRViewOutput {
 
 extension GetPreinstalledWalletPresenter: GetPreinstalledWalletInteractorOutput {
     func didReceiveAccountImport(error: Error) {
+        switch importState {
+        case .validating, .importing:
+            break
+        case .idle, .closed:
+            return
+        }
+        let owner = importingView
+        importState = .idle
+        importingView = nil
+        guard let owner = owner, view === owner else {
+            return
+        }
         let locale = localizationManager?.selectedLocale ?? Locale.current
 
-        guard !router.present(error: error, from: view, locale: locale) else {
+        guard !router.present(error: error, from: owner, locale: locale),
+              importState == .idle, view === owner
+        else {
             return
         }
 
         _ = router.present(
             error: CommonError.undefined,
-            from: view,
+            from: owner,
             locale: locale
         )
     }
 
     func handleQRService(error: Error) {
+        guard importState != .closed, view != nil else {
+            return
+        }
         if let captureError = error as? QRCaptureServiceError {
             handleQRCaptureService(error: captureError)
             return
@@ -198,7 +251,6 @@ extension GetPreinstalledWalletPresenter: GetPreinstalledWalletInteractorOutput 
         }
 
         handleQRExtractionService()
-        processingIsActive = false
 
         logger.error("Unexpected qr service error \(error)")
     }
@@ -212,7 +264,17 @@ extension GetPreinstalledWalletPresenter: GetPreinstalledWalletInteractorOutput 
     }
 
     func didCompleteAccountImport() {
-        router.proceed(from: view)
+        guard case .importing = importState else {
+            return
+        }
+        let owner = importingView
+        importState = .closed
+        importingView = nil
+        guard let owner = owner, view === owner else {
+            importState = .idle
+            return
+        }
+        router.proceed(from: owner)
     }
 }
 
@@ -226,17 +288,35 @@ extension GetPreinstalledWalletPresenter: GetPreinstalledWalletModuleInput {}
 
 extension GetPreinstalledWalletPresenter: QRCaptureServiceDelegate {
     func qrCapture(service _: QRCaptureServiceProtocol, didSetup captureSession: AVCaptureSession) {
-        DispatchQueue.main.async {
+        let owner = view
+        DispatchQueue.main.async { [weak self, weak owner] in
+            guard let self = self, let owner = owner, self.view === owner else {
+                return
+            }
             self.handleReceived(captureSession: captureSession)
         }
     }
 
     func qrCapture(service _: QRCaptureServiceProtocol, didMatch code: String) {
-        handle(qrString: code)
+        if Thread.isMainThread {
+            handle(qrString: code)
+        } else {
+            let owner = view
+            DispatchQueue.main.async { [weak self, weak owner] in
+                guard let self = self, let owner = owner, self.view === owner else {
+                    return
+                }
+                self.handle(qrString: code)
+            }
+        }
     }
 
     func qrCapture(service _: QRCaptureServiceProtocol, didReceive error: Error) {
-        DispatchQueue.main.async {
+        let owner = view
+        DispatchQueue.main.async { [weak self, weak owner] in
+            guard let self = self, let owner = owner, self.view === owner else {
+                return
+            }
             self.handleQRService(error: error)
         }
     }
@@ -247,9 +327,7 @@ extension GetPreinstalledWalletPresenter: ImageGalleryDelegate {
         from _: ImageGalleryPresentable,
         with selectedImages: [UIImage]
     ) {
-        if let image = selectedImages.first {
-            interactor.extractQr(from: image)
-        }
+        didCompleteImageSelection(with: selectedImages)
     }
 
     func didFail(in _: ImageGalleryPresentable, with error: Error) {
