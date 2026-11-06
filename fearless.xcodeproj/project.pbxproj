@@ -4133,6 +4133,11 @@
 		362B5A82692B2067C7E84BD6 /* PreinstalledQRPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A659598F7203909371BA7342 /* PreinstalledQRPresentationTests.swift */; };
 		86B6DB97D82DCF51E8E58073 /* PreinstalledQRScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5F39100A5AE3BA9A4E18F67 /* PreinstalledQRScreenTests.swift */; };
 		DA54BD480D96D7712CB925FB /* PreinstalledQRDeliveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C8967A6B39CADCEA92B6C30 /* PreinstalledQRDeliveryTests.swift */; };
+		B272285EC7CBAD744130397C /* WalletMainAlertTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71E663F17B06402652AE562C /* WalletMainAlertTests.swift */; };
+		B104C19D426DDB2E70B93A31 /* WalletMainContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B6944741DEE5B948256D759 /* WalletMainContractFixture.swift */; };
+		86D918C458164C9482290A22 /* WalletMainModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC635466A4E18F6CCD38D3A8 /* WalletMainModelTests.swift */; };
+		E12CC8FB1215F95BDB543577 /* WalletMainPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB7AE751213A56E3E23FDEFB /* WalletMainPresenterTests.swift */; };
+		E4C7AB3B316BEFEA7B7C36FA /* WalletMainScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6543E0DD4D13CCE26CA2D37C /* WalletMainScreenTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8312,6 +8317,11 @@
 		A659598F7203909371BA7342 /* PreinstalledQRPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/GetPreinstalledWallet/Contracts/PreinstalledQRPresentationTests.swift; sourceTree = "<group>"; };
 		F5F39100A5AE3BA9A4E18F67 /* PreinstalledQRScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/GetPreinstalledWallet/Contracts/PreinstalledQRScreenTests.swift; sourceTree = "<group>"; };
 		9C8967A6B39CADCEA92B6C30 /* PreinstalledQRDeliveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/GetPreinstalledWallet/Contracts/PreinstalledQRDeliveryTests.swift; sourceTree = "<group>"; };
+		71E663F17B06402652AE562C /* WalletMainAlertTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/WalletMainContainer/Contracts/WalletMainAlertTests.swift; sourceTree = "<group>"; };
+		4B6944741DEE5B948256D759 /* WalletMainContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/WalletMainContainer/Contracts/WalletMainContractFixture.swift; sourceTree = "<group>"; };
+		DC635466A4E18F6CCD38D3A8 /* WalletMainModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/WalletMainContainer/Contracts/WalletMainModelTests.swift; sourceTree = "<group>"; };
+		EB7AE751213A56E3E23FDEFB /* WalletMainPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/WalletMainContainer/Contracts/WalletMainPresenterTests.swift; sourceTree = "<group>"; };
+		6543E0DD4D13CCE26CA2D37C /* WalletMainScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/WalletMainContainer/Contracts/WalletMainScreenTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11312,6 +11322,11 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				6543E0DD4D13CCE26CA2D37C /* WalletMainScreenTests.swift */,
+				EB7AE751213A56E3E23FDEFB /* WalletMainPresenterTests.swift */,
+				DC635466A4E18F6CCD38D3A8 /* WalletMainModelTests.swift */,
+				4B6944741DEE5B948256D759 /* WalletMainContractFixture.swift */,
+				71E663F17B06402652AE562C /* WalletMainAlertTests.swift */,
 				9C8967A6B39CADCEA92B6C30 /* PreinstalledQRDeliveryTests.swift */,
 				F5F39100A5AE3BA9A4E18F67 /* PreinstalledQRScreenTests.swift */,
 				A659598F7203909371BA7342 /* PreinstalledQRPresentationTests.swift */,
@@ -22297,6 +22312,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E4C7AB3B316BEFEA7B7C36FA /* WalletMainScreenTests.swift in Sources */,
+				E12CC8FB1215F95BDB543577 /* WalletMainPresenterTests.swift in Sources */,
+				86D918C458164C9482290A22 /* WalletMainModelTests.swift in Sources */,
+				B104C19D426DDB2E70B93A31 /* WalletMainContractFixture.swift in Sources */,
+				B272285EC7CBAD744130397C /* WalletMainAlertTests.swift in Sources */,
 				DA54BD480D96D7712CB925FB /* PreinstalledQRDeliveryTests.swift in Sources */,
 				86B6DB97D82DCF51E8E58073 /* PreinstalledQRScreenTests.swift in Sources */,
 				362B5A82692B2067C7E84BD6 /* PreinstalledQRPresentationTests.swift in Sources */,
