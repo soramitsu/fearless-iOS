@@ -67,7 +67,7 @@ private final class WordColumnView: UIView {
 
         return CGSize(
             width: indexSize.width + horizontalSpacing + wordsSize.width,
-            height: max(indexSize.height, wordsSize.height) + CGFloat(words.count - 1) * verticalSpacing
+            height: max(indexSize.height, wordsSize.height) + CGFloat(max(words.count - 1, 0)) * verticalSpacing
         )
     }
 
@@ -134,11 +134,11 @@ private final class WordColumnView: UIView {
             indexes.append(contentsOf: newIndexes)
             words.append(contentsOf: newWords)
         } else if words.count > count {
-            let removedIndexes = indexes.dropLast(words.count - count)
-            let removedWords = words.dropLast(words.count - count)
-
-            removedIndexes.forEach { $0.removeFromSuperview() }
-            removedWords.forEach { $0.removeFromSuperview() }
+            let removedCount = words.count - count
+            indexes.suffix(removedCount).forEach { $0.removeFromSuperview() }
+            words.suffix(removedCount).forEach { $0.removeFromSuperview() }
+            indexes.removeLast(removedCount)
+            words.removeLast(removedCount)
         }
     }
 
@@ -336,8 +336,9 @@ final class MnemonicDisplayView: UIView {
 
             otherColumns.append(contentsOf: newColumns)
         } else if allColumns.count > count {
-            let removedColumns = otherColumns.dropLast(allColumns.count - count)
-            removedColumns.forEach { $0.removeFromSuperview() }
+            let removedCount = allColumns.count - count
+            otherColumns.suffix(removedCount).forEach { $0.removeFromSuperview() }
+            otherColumns.removeLast(removedCount)
         }
     }
 }

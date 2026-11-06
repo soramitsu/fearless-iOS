@@ -129,6 +129,7 @@ final class AccountExportPasswordViewController: UIViewController, ImportantView
     private func clearErrorView() {
         errorView?.removeFromSuperview()
         errorView = nil
+        updateBottomConstraint()
     }
 
     private func updateBottomConstraint() {

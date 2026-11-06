@@ -126,7 +126,9 @@ class PinSetupViewController: UIViewController, AdaptiveDesignable, NavigationDe
     }
 
     private func configurePinView() {
+        let numberOfCharacters = pinView.activeFieldsView.numberOfCharacters
         pinView.mode = mode
+        pinView.activeFieldsView.numberOfCharacters = numberOfCharacters
         pinView.delegate = self
 
         pinView.numpadView?.accessoryIcon = pinView.numpadView?.accessoryIcon?.tinted(with: R.color.colorWhite()!)

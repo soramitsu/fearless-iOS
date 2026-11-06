@@ -223,6 +223,7 @@ final class StakingAmountParachainContractTests: XCTestCase {
         let model = resource.value(for: Locale(identifier: "en"))
         XCTAssertEqual(model.accountViewModel.name, f.wallet.name)
         XCTAssertNotNil(model.payoutAmount); XCTAssertNotNil(model.payoutPercentage)
-        XCTAssertNil(model.payoutPrice)
+        // RewardDestinationViewModel uses an empty label when no fiat quote exists.
+        XCTAssertEqual(model.payoutPrice, "")
     }
 }

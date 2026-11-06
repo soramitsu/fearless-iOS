@@ -5,7 +5,7 @@ import SSFModels
 class StakingAmountParachainViewModelState: StakingAmountViewModelState {
     var fee: Decimal?
 
-    var stateListener: StakingAmountModelStateListener?
+    weak var stateListener: StakingAmountModelStateListener?
     let dataValidatingFactory: StakingDataValidatingFactoryProtocol
     private let callFactory: SubstrateCallFactoryProtocol
 
@@ -18,9 +18,9 @@ class StakingAmountParachainViewModelState: StakingAmountViewModelState {
     var amount: Decimal? { inputResult?.absoluteValue(from: balanceMinusFeeAndED) }
     private var balance: Decimal?
     private var inputResult: AmountInputResult?
-    private lazy var balanceMinusFeeAndED: Decimal = {
+    private var balanceMinusFeeAndED: Decimal {
         (balance ?? 0) - (fee ?? 0) - (minimalBalance ?? 0)
-    }()
+    }
 
     init(
         dataValidatingFactory: StakingDataValidatingFactoryProtocol,
