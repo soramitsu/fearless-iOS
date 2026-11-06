@@ -159,4 +159,22 @@ final class RewardPayoutPresenterTests: XCTestCase {
         autoreleasepool { let view = RewardPayoutViewProbe(); old = view; f.presenter.view = view }
         XCTAssertNil(old)
     }
+
+    func testInvalidTimerRowsCannotReturnAResourceForAnotherReward() {
+        let f = RewardPayoutContractFixture()
+        f.presenter.didReceive(result: .success(RewardPayoutContractData.info([RewardPayoutContractData.payout()])))
+        XCTAssertNil(f.presenter.getTimeLeftString(at: -1))
+        XCTAssertNil(f.presenter.getTimeLeftString(at: 1))
+        XCTAssertNotNil(f.presenter.getTimeLeftString(at: 0))
+    }
+
+    func testTimerRowFromRemovedSnapshotIsRejectedAndCurrentRowCanRecover() {
+        let f = RewardPayoutContractFixture()
+        f.presenter.didReceive(result: .success(RewardPayoutContractData.info([RewardPayoutContractData.payout()])))
+        XCTAssertNotNil(f.presenter.getTimeLeftString(at: 0))
+        f.presenter.didReceive(result: .success(RewardPayoutContractData.info([])))
+        XCTAssertNil(f.presenter.getTimeLeftString(at: 0))
+        f.presenter.didReceive(result: .success(RewardPayoutContractData.info([RewardPayoutContractData.payout(name: "Current")])))
+        XCTAssertNotNil(f.presenter.getTimeLeftString(at: 0))
+    }
 }

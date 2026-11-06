@@ -120,4 +120,20 @@ final class RewardPayoutModelTests: XCTestCase {
         XCTAssertEqual(japanese.cellViewModels.first?.locale.identifier, "ja")
         XCTAssertEqual(resource.value(for: locale).cellViewModels.first?.daysLeftText.string, R.string.localizable.stakingPayoutExpired(preferredLanguages: ["en"]))
     }
+
+    func testNegativeCountdownIndexDoesNotInventOrFormatAnotherReward() {
+        let f = RewardPayoutContractFixture()
+        let result = f.factory.timeLeftString(at: -1, payoutsInfo: RewardPayoutContractData.info([RewardPayoutContractData.payout()]), eraCountdown: RewardPayoutContractData.countdown(), erasPerDay: 1).value(for: locale)
+        XCTAssertEqual(result.string, "")
+        XCTAssertTrue(f.time.values.isEmpty)
+    }
+
+    func testEndAndEmptyCountdownIndicesCannotReadOutsideCurrentSnapshot() {
+        let f = RewardPayoutContractFixture()
+        for (rows, index) in [([RewardPayoutContractData.payout()], 1), ([], 0)] {
+            let result = f.factory.timeLeftString(at: index, payoutsInfo: RewardPayoutContractData.info(rows), eraCountdown: RewardPayoutContractData.countdown(), erasPerDay: 1).value(for: locale)
+            XCTAssertEqual(result.string, "")
+        }
+        XCTAssertTrue(f.time.values.isEmpty)
+    }
 }
