@@ -4128,6 +4128,10 @@
 		4ECE9BADB2DA44A931DB467F /* BackupSelectionPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 075CE98F53255618A997AF6D /* BackupSelectionPresenterTests.swift */; };
 		75EDFB9DD6F2049E1120C985 /* BackupSelectionScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21F8FC2AAD1C1EEA52CFE302 /* BackupSelectionScreenTests.swift */; };
 		444BB18F3753754129040DAF /* BackupRestoreOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D003DD10605D598F7AFD6435 /* BackupRestoreOwnershipTests.swift */; };
+		65E2137802F672BF9D9D90D9 /* PreinstalledQRFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F736F2ABE57F8635D97EB59 /* PreinstalledQRFixture.swift */; };
+		4E50942C1677DDF78C15815A /* PreinstalledQRImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACD3ED84564C243C22CC0C1A /* PreinstalledQRImportTests.swift */; };
+		362B5A82692B2067C7E84BD6 /* PreinstalledQRPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A659598F7203909371BA7342 /* PreinstalledQRPresentationTests.swift */; };
+		86B6DB97D82DCF51E8E58073 /* PreinstalledQRScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5F39100A5AE3BA9A4E18F67 /* PreinstalledQRScreenTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8302,6 +8306,10 @@
 		075CE98F53255618A997AF6D /* BackupSelectionPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/BackupSelectWallet/Contracts/BackupSelectionPresenterTests.swift; sourceTree = "<group>"; };
 		21F8FC2AAD1C1EEA52CFE302 /* BackupSelectionScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/BackupSelectWallet/Contracts/BackupSelectionScreenTests.swift; sourceTree = "<group>"; };
 		D003DD10605D598F7AFD6435 /* BackupRestoreOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/BackupPassword/Contracts/BackupRestoreOwnershipTests.swift; sourceTree = "<group>"; };
+		5F736F2ABE57F8635D97EB59 /* PreinstalledQRFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/GetPreinstalledWallet/Contracts/PreinstalledQRFixture.swift; sourceTree = "<group>"; };
+		ACD3ED84564C243C22CC0C1A /* PreinstalledQRImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/GetPreinstalledWallet/Contracts/PreinstalledQRImportTests.swift; sourceTree = "<group>"; };
+		A659598F7203909371BA7342 /* PreinstalledQRPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/GetPreinstalledWallet/Contracts/PreinstalledQRPresentationTests.swift; sourceTree = "<group>"; };
+		F5F39100A5AE3BA9A4E18F67 /* PreinstalledQRScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/GetPreinstalledWallet/Contracts/PreinstalledQRScreenTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11302,6 +11310,10 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				F5F39100A5AE3BA9A4E18F67 /* PreinstalledQRScreenTests.swift */,
+				A659598F7203909371BA7342 /* PreinstalledQRPresentationTests.swift */,
+				ACD3ED84564C243C22CC0C1A /* PreinstalledQRImportTests.swift */,
+				5F736F2ABE57F8635D97EB59 /* PreinstalledQRFixture.swift */,
 				D003DD10605D598F7AFD6435 /* BackupRestoreOwnershipTests.swift */,
 				21F8FC2AAD1C1EEA52CFE302 /* BackupSelectionScreenTests.swift */,
 				075CE98F53255618A997AF6D /* BackupSelectionPresenterTests.swift */,
@@ -22282,6 +22294,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				86B6DB97D82DCF51E8E58073 /* PreinstalledQRScreenTests.swift in Sources */,
+				362B5A82692B2067C7E84BD6 /* PreinstalledQRPresentationTests.swift in Sources */,
+				4E50942C1677DDF78C15815A /* PreinstalledQRImportTests.swift in Sources */,
+				65E2137802F672BF9D9D90D9 /* PreinstalledQRFixture.swift in Sources */,
 				444BB18F3753754129040DAF /* BackupRestoreOwnershipTests.swift in Sources */,
 				75EDFB9DD6F2049E1120C985 /* BackupSelectionScreenTests.swift in Sources */,
 				4ECE9BADB2DA44A931DB467F /* BackupSelectionPresenterTests.swift in Sources */,
