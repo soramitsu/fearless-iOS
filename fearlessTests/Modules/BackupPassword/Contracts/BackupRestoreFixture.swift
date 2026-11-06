@@ -142,8 +142,9 @@ final class BackupRestoreRouter: BackupPasswordRouterInput {
         imported.append(backupAccounts)
     }
 
-    func present(error: Error, from _: ControllerBackedProtocol?, locale _: Locale?) {
+    func present(error: Error, from _: ControllerBackedProtocol?, locale _: Locale?) -> Bool {
         errors.append(error)
+        return true
     }
 
     func present(message: String?, title: String, closeAction _: String?, from _: ControllerBackedProtocol?, actions: [SheetAlertPresentableAction]) {

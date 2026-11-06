@@ -4127,6 +4127,7 @@
 		07A1DEC537B3DBB7AD9570C8 /* BackupSelectionFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C7E41BED7658FA8CB0A5B0A /* BackupSelectionFixture.swift */; };
 		4ECE9BADB2DA44A931DB467F /* BackupSelectionPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 075CE98F53255618A997AF6D /* BackupSelectionPresenterTests.swift */; };
 		75EDFB9DD6F2049E1120C985 /* BackupSelectionScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21F8FC2AAD1C1EEA52CFE302 /* BackupSelectionScreenTests.swift */; };
+		444BB18F3753754129040DAF /* BackupRestoreOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D003DD10605D598F7AFD6435 /* BackupRestoreOwnershipTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8300,6 +8301,7 @@
 		5C7E41BED7658FA8CB0A5B0A /* BackupSelectionFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/BackupSelectWallet/Contracts/BackupSelectionFixture.swift; sourceTree = "<group>"; };
 		075CE98F53255618A997AF6D /* BackupSelectionPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/BackupSelectWallet/Contracts/BackupSelectionPresenterTests.swift; sourceTree = "<group>"; };
 		21F8FC2AAD1C1EEA52CFE302 /* BackupSelectionScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/BackupSelectWallet/Contracts/BackupSelectionScreenTests.swift; sourceTree = "<group>"; };
+		D003DD10605D598F7AFD6435 /* BackupRestoreOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/BackupPassword/Contracts/BackupRestoreOwnershipTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11300,6 +11302,7 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				D003DD10605D598F7AFD6435 /* BackupRestoreOwnershipTests.swift */,
 				21F8FC2AAD1C1EEA52CFE302 /* BackupSelectionScreenTests.swift */,
 				075CE98F53255618A997AF6D /* BackupSelectionPresenterTests.swift */,
 				5C7E41BED7658FA8CB0A5B0A /* BackupSelectionFixture.swift */,
@@ -22279,6 +22282,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				444BB18F3753754129040DAF /* BackupRestoreOwnershipTests.swift in Sources */,
 				75EDFB9DD6F2049E1120C985 /* BackupSelectionScreenTests.swift in Sources */,
 				4ECE9BADB2DA44A931DB467F /* BackupSelectionPresenterTests.swift in Sources */,
 				07A1DEC537B3DBB7AD9570C8 /* BackupSelectionFixture.swift in Sources */,

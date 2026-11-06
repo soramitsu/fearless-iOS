@@ -97,15 +97,14 @@ final class BackupRestoreScreenTests: XCTestCase {
     }
 
     func testNativeButtonClosuresDoNotRetainReleasedScreen() throws {
-        var view: BackupPasswordViewController? = try screen().0
-        let back = view?.rootView.navigationBar.backButton
-        let eye = view?.rootView.passwordTextField.rightButton
-        let next = view?.rootView.continueButton
-        weak var released = view
-        view = nil
+        weak var released: BackupPasswordViewController?
+        var controls: [UIControl] = []
+        try autoreleasepool {
+            let view = try screen().0
+            released = view
+            controls = [view.rootView.navigationBar.backButton, view.rootView.passwordTextField.rightButton, view.rootView.continueButton]
+        }
         XCTAssertNil(released)
-        back?.sendActions(for: .touchUpInside)
-        eye?.sendActions(for: .touchUpInside)
-        next?.sendActions(for: .touchUpInside)
+        controls.forEach { $0.sendActions(for: .touchUpInside) }
     }
 }
