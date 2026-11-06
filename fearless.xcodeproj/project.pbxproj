@@ -4152,6 +4152,12 @@
 		EB6498EF3BCF2B111E2A0E30 /* RewardPayoutModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A80723072D471EBB6492DFF4 /* RewardPayoutModelTests.swift */; };
 		C2B3BFEA75DE4A95DA4AFC88 /* RewardPayoutPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AEE1856C985937F266534CF /* RewardPayoutPresenterTests.swift */; };
 		C520832D6E39E33561DC7AB4 /* RewardPayoutScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 141D63BB7F703E4442CE0F3B /* RewardPayoutScreenTests.swift */; };
+		949FDBEF76EC543B099A3313 /* RedeemConfirmationFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF2ACDA660106036FF757B40 /* RedeemConfirmationFactoryTests.swift */; };
+		06EDC2C55E268F5549366430 /* RedeemConfirmationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58B7DFDEB03F4995000ECB58 /* RedeemConfirmationFixture.swift */; };
+		109C18D39A32F84B560CDB02 /* RedeemConfirmationPresentationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01123561A50EAD079D9B9927 /* RedeemConfirmationPresentationFixture.swift */; };
+		509EE3DAB0F3B3E7B9C7F35F /* RedeemConfirmationPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58B22D32B85C4A3D5E35A0D8 /* RedeemConfirmationPresenterTests.swift */; };
+		9181932A09B3ABC64093B068 /* RedeemConfirmationScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4858ED34891A80B80A9F044 /* RedeemConfirmationScreenTests.swift */; };
+		638FFE8B1CFFC0223C42EA36 /* RedeemConfirmationStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC08A4A7AE5383CCE4DAA6CC /* RedeemConfirmationStateTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8350,6 +8356,12 @@
 		A80723072D471EBB6492DFF4 /* RewardPayoutModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardPayouts/Contracts/RewardPayoutModelTests.swift; sourceTree = "<group>"; };
 		2AEE1856C985937F266534CF /* RewardPayoutPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardPayouts/Contracts/RewardPayoutPresenterTests.swift; sourceTree = "<group>"; };
 		141D63BB7F703E4442CE0F3B /* RewardPayoutScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardPayouts/Contracts/RewardPayoutScreenTests.swift; sourceTree = "<group>"; };
+		DF2ACDA660106036FF757B40 /* RedeemConfirmationFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingRedeemConfirmation/Contracts/RedeemConfirmationFactoryTests.swift; sourceTree = "<group>"; };
+		58B7DFDEB03F4995000ECB58 /* RedeemConfirmationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingRedeemConfirmation/Contracts/RedeemConfirmationFixture.swift; sourceTree = "<group>"; };
+		01123561A50EAD079D9B9927 /* RedeemConfirmationPresentationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingRedeemConfirmation/Contracts/RedeemConfirmationPresentationFixture.swift; sourceTree = "<group>"; };
+		58B22D32B85C4A3D5E35A0D8 /* RedeemConfirmationPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingRedeemConfirmation/Contracts/RedeemConfirmationPresenterTests.swift; sourceTree = "<group>"; };
+		D4858ED34891A80B80A9F044 /* RedeemConfirmationScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingRedeemConfirmation/Contracts/RedeemConfirmationScreenTests.swift; sourceTree = "<group>"; };
+		EC08A4A7AE5383CCE4DAA6CC /* RedeemConfirmationStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingRedeemConfirmation/Contracts/RedeemConfirmationStateTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11350,6 +11362,12 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				EC08A4A7AE5383CCE4DAA6CC /* RedeemConfirmationStateTests.swift */,
+				D4858ED34891A80B80A9F044 /* RedeemConfirmationScreenTests.swift */,
+				58B22D32B85C4A3D5E35A0D8 /* RedeemConfirmationPresenterTests.swift */,
+				01123561A50EAD079D9B9927 /* RedeemConfirmationPresentationFixture.swift */,
+				58B7DFDEB03F4995000ECB58 /* RedeemConfirmationFixture.swift */,
+				DF2ACDA660106036FF757B40 /* RedeemConfirmationFactoryTests.swift */,
 				141D63BB7F703E4442CE0F3B /* RewardPayoutScreenTests.swift */,
 				2AEE1856C985937F266534CF /* RewardPayoutPresenterTests.swift */,
 				A80723072D471EBB6492DFF4 /* RewardPayoutModelTests.swift */,
@@ -22354,6 +22372,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				638FFE8B1CFFC0223C42EA36 /* RedeemConfirmationStateTests.swift in Sources */,
+				9181932A09B3ABC64093B068 /* RedeemConfirmationScreenTests.swift in Sources */,
+				509EE3DAB0F3B3E7B9C7F35F /* RedeemConfirmationPresenterTests.swift in Sources */,
+				109C18D39A32F84B560CDB02 /* RedeemConfirmationPresentationFixture.swift in Sources */,
+				06EDC2C55E268F5549366430 /* RedeemConfirmationFixture.swift in Sources */,
+				949FDBEF76EC543B099A3313 /* RedeemConfirmationFactoryTests.swift in Sources */,
 				C520832D6E39E33561DC7AB4 /* RewardPayoutScreenTests.swift in Sources */,
 				C2B3BFEA75DE4A95DA4AFC88 /* RewardPayoutPresenterTests.swift in Sources */,
 				EB6498EF3BCF2B111E2A0E30 /* RewardPayoutModelTests.swift in Sources */,
