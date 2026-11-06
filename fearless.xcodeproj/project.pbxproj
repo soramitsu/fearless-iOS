@@ -4132,6 +4132,7 @@
 		4E50942C1677DDF78C15815A /* PreinstalledQRImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACD3ED84564C243C22CC0C1A /* PreinstalledQRImportTests.swift */; };
 		362B5A82692B2067C7E84BD6 /* PreinstalledQRPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A659598F7203909371BA7342 /* PreinstalledQRPresentationTests.swift */; };
 		86B6DB97D82DCF51E8E58073 /* PreinstalledQRScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5F39100A5AE3BA9A4E18F67 /* PreinstalledQRScreenTests.swift */; };
+		DA54BD480D96D7712CB925FB /* PreinstalledQRDeliveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C8967A6B39CADCEA92B6C30 /* PreinstalledQRDeliveryTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8310,6 +8311,7 @@
 		ACD3ED84564C243C22CC0C1A /* PreinstalledQRImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/GetPreinstalledWallet/Contracts/PreinstalledQRImportTests.swift; sourceTree = "<group>"; };
 		A659598F7203909371BA7342 /* PreinstalledQRPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/GetPreinstalledWallet/Contracts/PreinstalledQRPresentationTests.swift; sourceTree = "<group>"; };
 		F5F39100A5AE3BA9A4E18F67 /* PreinstalledQRScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/GetPreinstalledWallet/Contracts/PreinstalledQRScreenTests.swift; sourceTree = "<group>"; };
+		9C8967A6B39CADCEA92B6C30 /* PreinstalledQRDeliveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/GetPreinstalledWallet/Contracts/PreinstalledQRDeliveryTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11310,6 +11312,7 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				9C8967A6B39CADCEA92B6C30 /* PreinstalledQRDeliveryTests.swift */,
 				F5F39100A5AE3BA9A4E18F67 /* PreinstalledQRScreenTests.swift */,
 				A659598F7203909371BA7342 /* PreinstalledQRPresentationTests.swift */,
 				ACD3ED84564C243C22CC0C1A /* PreinstalledQRImportTests.swift */,
@@ -22294,6 +22297,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DA54BD480D96D7712CB925FB /* PreinstalledQRDeliveryTests.swift in Sources */,
 				86B6DB97D82DCF51E8E58073 /* PreinstalledQRScreenTests.swift in Sources */,
 				362B5A82692B2067C7E84BD6 /* PreinstalledQRPresentationTests.swift in Sources */,
 				4E50942C1677DDF78C15815A /* PreinstalledQRImportTests.swift in Sources */,
