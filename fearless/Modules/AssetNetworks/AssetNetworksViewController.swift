@@ -1,6 +1,6 @@
-import UIKit
 import SoraFoundation
 import SSFModels
+import UIKit
 
 final class AssetNetworksViewController: UIViewController, ViewHolder {
     typealias RootViewType = AssetNetworksViewLayout
@@ -46,6 +46,7 @@ final class AssetNetworksViewController: UIViewController, ViewHolder {
         super.viewDidLoad()
         output.didLoad(view: self)
         setupTableView()
+        applyLocalization()
         rootView.networkSwitcher.delegate = self
         rootView.sortButton.addAction { [weak self] in
             self?.output.didTapSortButton()
@@ -83,7 +84,10 @@ extension AssetNetworksViewController: AssetNetworksViewInput {
 // MARK: - Localizable
 
 extension AssetNetworksViewController: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        guard isViewLoaded else { return }
+        rootView.locale = selectedLocale
+    }
 }
 
 extension AssetNetworksViewController: UITableViewDelegate, UITableViewDataSource {
