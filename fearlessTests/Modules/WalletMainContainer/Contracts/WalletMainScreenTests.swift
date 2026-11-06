@@ -104,12 +104,31 @@ final class WalletMainScreenTests: XCTestCase {
         f.screen.applyLocalization()
         XCTAssertEqual(f.screen.rootView.selectNetworkButton.accessibilityValue, "Synthetic Network")
         XCTAssertEqual(f.screen.rootView.locale.languageCode, "en")
-        XCTAssertFalse(f.screen.rootView.segmentedControl.subviews.isEmpty)
+        let segments = f.screen.rootView.segmentedControl
+        segments.frame = CGRect(x: 0, y: 0, width: 358, height: 32)
+        segments.setNeedsLayout()
+        segments.layoutIfNeeded()
+        let labels = WalletDetailsScreenFixture.descendants(segments, of: UILabel.self).compactMap(\.text)
+        XCTAssertEqual(labels, [
+            R.string.localizable.сurrenciesStubText(preferredLanguages: ["en"]),
+            R.string.localizable.nftsStub(preferredLanguages: ["en"]),
+        ])
     }
 
     func testNativeLayoutPlacesBalanceAndPagesWithinScreenBounds() throws {
-        let f = try WalletMainScreenFixture()
-        f.screen.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        let balance = WalletMainChildController()
+        let balanceView = BalanceInfoViewLayout()
+        balanceView.bind(viewModel: BalanceInfoViewModel(
+            dayChangeAttributedString: NSAttributedString(string: "+1 UNIT"), balanceString: "42 UNIT", infoButtonEnabled: false
+        ))
+        balance.view = balanceView
+        let f = try WalletMainScreenFixture(balance: balance)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        window.rootViewController = f.screen
+        window.isHidden = false
+        defer { window.isHidden = true; window.rootViewController = nil }
+        window.setNeedsLayout()
+        window.layoutIfNeeded()
         f.screen.view.setNeedsLayout()
         f.screen.view.layoutIfNeeded()
         let root = f.screen.rootView
@@ -123,11 +142,12 @@ final class WalletMainScreenTests: XCTestCase {
 @MainActor
 final class WalletMainScreenFixture {
     let output = WalletMainScreenOutput()
-    let balance = WalletMainChildController()
+    let balance: WalletMainChildController
     let pages = [UIViewController(), UIViewController()]
     let screen: WalletMainContainerViewController
-    init() throws {
-        screen = try WalletMainContainerViewController(balanceInfoViewController: balance, pageControllers: pages,
+    init(balance: WalletMainChildController? = nil) throws {
+        self.balance = balance ?? WalletMainChildController()
+        screen = try WalletMainContainerViewController(balanceInfoViewController: self.balance, pageControllers: pages,
                                                        output: output, localizationManager: XCTUnwrap(LocalizationManager(localization: "en")))
         screen.loadViewIfNeeded()
     }
