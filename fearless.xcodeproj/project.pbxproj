@@ -4110,6 +4110,12 @@
 		07EDE92E997AA89655D240CC /* ValidatorFilterScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E23C46231CFFC92AF69AB65 /* ValidatorFilterScreenFixture.swift */; };
 		77B3F0C8CA4ACFA8C4D90C65 /* MainNftScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 463805CABD2DA41E131AADF8 /* MainNftScreenContractTests.swift */; };
 		0679CBAEC42DD5E08B10C519 /* MainNftScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 355EBBC64E1419028E110868 /* MainNftScreenFixture.swift */; };
+		6B594681CD823A69792085DD /* WalletDetailsScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2528ABD7444472AA9F48786 /* WalletDetailsScreenContractTests.swift */; };
+		891CEEA8DF55567F4111A96E /* WalletDetailsScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A4700B29AD9005BB530D82A /* WalletDetailsScreenFixture.swift */; };
+		C7B903505D4F8F145E8BA962 /* UnbondConfirmationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C16544E950F9BD694631B390 /* UnbondConfirmationFixture.swift */; };
+		1C3DCF0CDF3FAAAB078CA3E4 /* UnbondConfirmationPoolParachainTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E6F54F71654E1B2C656535E /* UnbondConfirmationPoolParachainTests.swift */; };
+		9470D57EC8C198A097F9428B /* UnbondConfirmationRelayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BADBF0954D88374621D977E2 /* UnbondConfirmationRelayTests.swift */; };
+		E143B6EEEFD0428A4510915D /* UnbondConfirmationValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84CCF9CD26EE49E79417C884 /* UnbondConfirmationValidationTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8266,6 +8272,12 @@
 		4E23C46231CFFC92AF69AB65 /* ValidatorFilterScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/SelectValidatorsFlow/ValidatorListFilter/ValidatorFilterScreenFixture.swift; sourceTree = "<group>"; };
 		463805CABD2DA41E131AADF8 /* MainNftScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NFT/MainNftContainer/MainNftScreenContractTests.swift; sourceTree = "<group>"; };
 		355EBBC64E1419028E110868 /* MainNftScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NFT/MainNftContainer/MainNftScreenFixture.swift; sourceTree = "<group>"; };
+		F2528ABD7444472AA9F48786 /* WalletDetailsScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/WalletDetails/Screen/WalletDetailsScreenContractTests.swift; sourceTree = "<group>"; };
+		8A4700B29AD9005BB530D82A /* WalletDetailsScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/WalletDetails/Screen/WalletDetailsScreenFixture.swift; sourceTree = "<group>"; };
+		C16544E950F9BD694631B390 /* UnbondConfirmationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Contracts/UnbondConfirmationFixture.swift; sourceTree = "<group>"; };
+		6E6F54F71654E1B2C656535E /* UnbondConfirmationPoolParachainTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Contracts/UnbondConfirmationPoolParachainTests.swift; sourceTree = "<group>"; };
+		BADBF0954D88374621D977E2 /* UnbondConfirmationRelayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Contracts/UnbondConfirmationRelayTests.swift; sourceTree = "<group>"; };
+		84CCF9CD26EE49E79417C884 /* UnbondConfirmationValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Contracts/UnbondConfirmationValidationTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11266,6 +11278,12 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				84CCF9CD26EE49E79417C884 /* UnbondConfirmationValidationTests.swift */,
+				BADBF0954D88374621D977E2 /* UnbondConfirmationRelayTests.swift */,
+				6E6F54F71654E1B2C656535E /* UnbondConfirmationPoolParachainTests.swift */,
+				C16544E950F9BD694631B390 /* UnbondConfirmationFixture.swift */,
+				8A4700B29AD9005BB530D82A /* WalletDetailsScreenFixture.swift */,
+				F2528ABD7444472AA9F48786 /* WalletDetailsScreenContractTests.swift */,
 				355EBBC64E1419028E110868 /* MainNftScreenFixture.swift */,
 				463805CABD2DA41E131AADF8 /* MainNftScreenContractTests.swift */,
 				4E23C46231CFFC92AF69AB65 /* ValidatorFilterScreenFixture.swift */,
@@ -22228,6 +22246,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E143B6EEEFD0428A4510915D /* UnbondConfirmationValidationTests.swift in Sources */,
+				9470D57EC8C198A097F9428B /* UnbondConfirmationRelayTests.swift in Sources */,
+				1C3DCF0CDF3FAAAB078CA3E4 /* UnbondConfirmationPoolParachainTests.swift in Sources */,
+				C7B903505D4F8F145E8BA962 /* UnbondConfirmationFixture.swift in Sources */,
+				891CEEA8DF55567F4111A96E /* WalletDetailsScreenFixture.swift in Sources */,
+				6B594681CD823A69792085DD /* WalletDetailsScreenContractTests.swift in Sources */,
 				0679CBAEC42DD5E08B10C519 /* MainNftScreenFixture.swift in Sources */,
 				77B3F0C8CA4ACFA8C4D90C65 /* MainNftScreenContractTests.swift in Sources */,
 				07EDE92E997AA89655D240CC /* ValidatorFilterScreenFixture.swift in Sources */,
