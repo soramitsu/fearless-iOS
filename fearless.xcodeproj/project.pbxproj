@@ -4093,6 +4093,19 @@
 		196F1E7494C44D064C8279E5 /* StakingAmountPresenterFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 126915E04CB78D19A89E15B7 /* StakingAmountPresenterFixture.swift */; };
 		32236055ADEB515E8DEAE8C4 /* StakingAmountScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6BB4484BB2AAF4938465E78 /* StakingAmountScreenContractTests.swift */; };
 		47F78765C529CDEAFA100401 /* StakingAmountScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A91CA6F44CF796119A791BF /* StakingAmountScreenFixture.swift */; };
+		6CC9CDF0AE467DB737DA1F9D /* StakingAmountParachainContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E48AFDC2AA39803D9654C60B /* StakingAmountParachainContractTests.swift */; };
+		15D4998ED07CDFD9639BE178 /* StakingAmountParachainFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 568A2F2B4BC87B687F7C7668 /* StakingAmountParachainFixture.swift */; };
+		8A8F9F28304C741A21B21626 /* PinSetupScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C277AFFE664DDFB514B777F /* PinSetupScreenContractTests.swift */; };
+		6D8AC6021B8EFAC69A2E0EB8 /* PinSetupScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A59F350215C1D50F8BE7C7D /* PinSetupScreenFixture.swift */; };
+		02A68EBD73432497A288971A /* StakingAmountParachainOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F928A4DBA514235757FDE9F3 /* StakingAmountParachainOwnershipTests.swift */; };
+		9259136DAA43AA3E9C0ADA86 /* AccountExportPasswordScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F436B328B67CB1F38B9F328D /* AccountExportPasswordScreenContractTests.swift */; };
+		108439A3AF8C7D606D445A42 /* AccountExportPasswordScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FDB3767508470AC2E536B49 /* AccountExportPasswordScreenFixture.swift */; };
+		9C6119300BDB55AA24188FB8 /* PinSetupNativeInputContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C230E0332285A3155056F3D0 /* PinSetupNativeInputContractTests.swift */; };
+		2E1BE0C37F3735C0510731CB /* MnemonicDisplayRebindingContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDA6F95618C71A19A2B70EDF /* MnemonicDisplayRebindingContractTests.swift */; };
+		186CC69105BEB54DD63F9691 /* NetworkInfoScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF539C66FF77210A94EEFCB1 /* NetworkInfoScreenContractTests.swift */; };
+		E5BEFD85848631963CF315D4 /* NetworkInfoScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 856297571E15B4297C0B40C5 /* NetworkInfoScreenFixture.swift */; };
+		18C1E988B3613BB61B89D983 /* AccountCreateScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 489BB1D591FF24258B061DA4 /* AccountCreateScreenContractTests.swift */; };
+		911A04EE2B9CEFDC6F3ACFF9 /* AccountCreateScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72B9C2DFF7A236760ABF52F3 /* AccountCreateScreenFixture.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8232,6 +8245,19 @@
 		126915E04CB78D19A89E15B7 /* StakingAmountPresenterFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingAmountContracts/StakingAmountPresenterFixture.swift; sourceTree = "<group>"; };
 		D6BB4484BB2AAF4938465E78 /* StakingAmountScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingAmountContracts/StakingAmountScreenContractTests.swift; sourceTree = "<group>"; };
 		3A91CA6F44CF796119A791BF /* StakingAmountScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingAmountContracts/StakingAmountScreenFixture.swift; sourceTree = "<group>"; };
+		E48AFDC2AA39803D9654C60B /* StakingAmountParachainContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingAmountContracts/StakingAmountParachainContractTests.swift; sourceTree = "<group>"; };
+		568A2F2B4BC87B687F7C7668 /* StakingAmountParachainFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingAmountContracts/StakingAmountParachainFixture.swift; sourceTree = "<group>"; };
+		5C277AFFE664DDFB514B777F /* PinSetupScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Pincode/AuthContracts/PinSetupScreenContractTests.swift; sourceTree = "<group>"; };
+		6A59F350215C1D50F8BE7C7D /* PinSetupScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Pincode/AuthContracts/PinSetupScreenFixture.swift; sourceTree = "<group>"; };
+		F928A4DBA514235757FDE9F3 /* StakingAmountParachainOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingAmountContracts/StakingAmountParachainOwnershipTests.swift; sourceTree = "<group>"; };
+		F436B328B67CB1F38B9F328D /* AccountExportPasswordScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AccountExportPassword/AccountExportPasswordScreenContractTests.swift; sourceTree = "<group>"; };
+		1FDB3767508470AC2E536B49 /* AccountExportPasswordScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AccountExportPassword/AccountExportPasswordScreenFixture.swift; sourceTree = "<group>"; };
+		C230E0332285A3155056F3D0 /* PinSetupNativeInputContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Pincode/AuthContracts/PinSetupNativeInputContractTests.swift; sourceTree = "<group>"; };
+		DDA6F95618C71A19A2B70EDF /* MnemonicDisplayRebindingContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AccountCreate/MnemonicDisplayRebindingContractTests.swift; sourceTree = "<group>"; };
+		AF539C66FF77210A94EEFCB1 /* NetworkInfoScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NetworkInfo/NetworkInfoScreenContractTests.swift; sourceTree = "<group>"; };
+		856297571E15B4297C0B40C5 /* NetworkInfoScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NetworkInfo/NetworkInfoScreenFixture.swift; sourceTree = "<group>"; };
+		489BB1D591FF24258B061DA4 /* AccountCreateScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AccountCreate/AccountCreateScreenContractTests.swift; sourceTree = "<group>"; };
+		72B9C2DFF7A236760ABF52F3 /* AccountCreateScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AccountCreate/AccountCreateScreenFixture.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11232,6 +11258,19 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				72B9C2DFF7A236760ABF52F3 /* AccountCreateScreenFixture.swift */,
+				489BB1D591FF24258B061DA4 /* AccountCreateScreenContractTests.swift */,
+				856297571E15B4297C0B40C5 /* NetworkInfoScreenFixture.swift */,
+				AF539C66FF77210A94EEFCB1 /* NetworkInfoScreenContractTests.swift */,
+				DDA6F95618C71A19A2B70EDF /* MnemonicDisplayRebindingContractTests.swift */,
+				C230E0332285A3155056F3D0 /* PinSetupNativeInputContractTests.swift */,
+				1FDB3767508470AC2E536B49 /* AccountExportPasswordScreenFixture.swift */,
+				F436B328B67CB1F38B9F328D /* AccountExportPasswordScreenContractTests.swift */,
+				F928A4DBA514235757FDE9F3 /* StakingAmountParachainOwnershipTests.swift */,
+				6A59F350215C1D50F8BE7C7D /* PinSetupScreenFixture.swift */,
+				5C277AFFE664DDFB514B777F /* PinSetupScreenContractTests.swift */,
+				568A2F2B4BC87B687F7C7668 /* StakingAmountParachainFixture.swift */,
+				E48AFDC2AA39803D9654C60B /* StakingAmountParachainContractTests.swift */,
 				3A91CA6F44CF796119A791BF /* StakingAmountScreenFixture.swift */,
 				D6BB4484BB2AAF4938465E78 /* StakingAmountScreenContractTests.swift */,
 				126915E04CB78D19A89E15B7 /* StakingAmountPresenterFixture.swift */,
@@ -22177,6 +22216,19 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				911A04EE2B9CEFDC6F3ACFF9 /* AccountCreateScreenFixture.swift in Sources */,
+				18C1E988B3613BB61B89D983 /* AccountCreateScreenContractTests.swift in Sources */,
+				E5BEFD85848631963CF315D4 /* NetworkInfoScreenFixture.swift in Sources */,
+				186CC69105BEB54DD63F9691 /* NetworkInfoScreenContractTests.swift in Sources */,
+				2E1BE0C37F3735C0510731CB /* MnemonicDisplayRebindingContractTests.swift in Sources */,
+				9C6119300BDB55AA24188FB8 /* PinSetupNativeInputContractTests.swift in Sources */,
+				108439A3AF8C7D606D445A42 /* AccountExportPasswordScreenFixture.swift in Sources */,
+				9259136DAA43AA3E9C0ADA86 /* AccountExportPasswordScreenContractTests.swift in Sources */,
+				02A68EBD73432497A288971A /* StakingAmountParachainOwnershipTests.swift in Sources */,
+				6D8AC6021B8EFAC69A2E0EB8 /* PinSetupScreenFixture.swift in Sources */,
+				8A8F9F28304C741A21B21626 /* PinSetupScreenContractTests.swift in Sources */,
+				15D4998ED07CDFD9639BE178 /* StakingAmountParachainFixture.swift in Sources */,
+				6CC9CDF0AE467DB737DA1F9D /* StakingAmountParachainContractTests.swift in Sources */,
 				47F78765C529CDEAFA100401 /* StakingAmountScreenFixture.swift in Sources */,
 				32236055ADEB515E8DEAE8C4 /* StakingAmountScreenContractTests.swift in Sources */,
 				196F1E7494C44D064C8279E5 /* StakingAmountPresenterFixture.swift in Sources */,
