@@ -4119,6 +4119,7 @@
 		2429E02FFEDD34502F94D17E /* UnbondConfirmationFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4668A99BE04E124F126F6DE5 /* UnbondConfirmationFactoryTests.swift */; };
 		D679ED64F5A9FCA5A152211B /* UnbondConfirmationPresentationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC11D842F589256F0CD61BAE /* UnbondConfirmationPresentationFixture.swift */; };
 		851F0E022B7CC5582301AA29 /* UnbondConfirmationPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C4B338794A0D330A1EA46D5 /* UnbondConfirmationPresenterTests.swift */; };
+		C131963D5BB3E0DBF6A45959 /* UnbondConfirmationPendingOwnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE5434C32035089EEB27A711 /* UnbondConfirmationPendingOwnerTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8284,6 +8285,7 @@
 		4668A99BE04E124F126F6DE5 /* UnbondConfirmationFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Presentation/UnbondConfirmationFactoryTests.swift; sourceTree = "<group>"; };
 		AC11D842F589256F0CD61BAE /* UnbondConfirmationPresentationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Presentation/UnbondConfirmationPresentationFixture.swift; sourceTree = "<group>"; };
 		4C4B338794A0D330A1EA46D5 /* UnbondConfirmationPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Presentation/UnbondConfirmationPresenterTests.swift; sourceTree = "<group>"; };
+		AE5434C32035089EEB27A711 /* UnbondConfirmationPendingOwnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Presentation/UnbondConfirmationPendingOwnerTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11284,6 +11286,7 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				AE5434C32035089EEB27A711 /* UnbondConfirmationPendingOwnerTests.swift */,
 				4C4B338794A0D330A1EA46D5 /* UnbondConfirmationPresenterTests.swift */,
 				AC11D842F589256F0CD61BAE /* UnbondConfirmationPresentationFixture.swift */,
 				4668A99BE04E124F126F6DE5 /* UnbondConfirmationFactoryTests.swift */,
@@ -22255,6 +22258,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C131963D5BB3E0DBF6A45959 /* UnbondConfirmationPendingOwnerTests.swift in Sources */,
 				851F0E022B7CC5582301AA29 /* UnbondConfirmationPresenterTests.swift in Sources */,
 				D679ED64F5A9FCA5A152211B /* UnbondConfirmationPresentationFixture.swift in Sources */,
 				2429E02FFEDD34502F94D17E /* UnbondConfirmationFactoryTests.swift in Sources */,

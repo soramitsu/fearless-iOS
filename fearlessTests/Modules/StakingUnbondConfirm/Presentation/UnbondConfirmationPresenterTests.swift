@@ -1,3 +1,5 @@
+import SSFModels
+import UIKit
 import XCTest
 @testable import fearless
 
@@ -124,14 +126,37 @@ final class UnbondConfirmationPresenterTests: XCTestCase {
     }
 
     func testSelectingAccountUsesCurrentWalletAddressAndChain() throws {
-        let f = try UnbondConfirmationPresentationFixture()
+        let explorer = ChainModel.ExternalApiExplorer(type: .subscan, types: [.address], url: "https://synthetic.invalid/{type}/{value}")
+        let chain = ChainModel(
+            rank: nil,
+            disabled: false,
+            chainId: "reviewed-unbond-chain",
+            paraId: nil,
+            name: "Reviewed chain",
+            xcm: nil,
+            nodes: [],
+            addressPrefix: 42,
+            icon: nil,
+            externalApi: .init(explorers: [explorer]),
+            iosMinAppVersion: nil,
+            identityChain: nil
+        )
+        let f = try UnbondConfirmationPresentationFixture(presentationChain: chain)
+        defer { f.view.presentedControllers.removeAll() }
         f.presenter.selectAccount()
-        XCTAssertEqual(f.router.accounts.count, 1)
-        XCTAssertEqual(f.router.accounts.first?.address, f.state.accountAddress)
-        XCTAssertEqual(f.router.accounts.first?.chain, f.data.data.asset.chain.chainId)
+        XCTAssertEqual(f.view.presentedControllers.count, 1)
+        let alert = try XCTUnwrap(f.view.presentedControllers.first as? UIAlertController)
+        XCTAssertEqual(alert.preferredStyle, .actionSheet)
+        XCTAssertEqual(alert.title?.replacingOccurrences(of: "\n", with: ""), f.state.accountAddress)
+        XCTAssertEqual(alert.actions.map(\.title), [
+            R.string.localizable.commonCopyAddress(preferredLanguages: ["en"]),
+            explorer.type.actionTitle().value(for: Locale(identifier: "en")),
+            R.string.localizable.commonCancel(preferredLanguages: ["en"])
+        ])
+        XCTAssertEqual(alert.actions.last?.style, .cancel)
         f.presenter.view = nil
         f.presenter.selectAccount()
-        XCTAssertEqual(f.router.accounts.count, 1)
+        XCTAssertEqual(f.view.presentedControllers.count, 1)
     }
 
     func testBackActionDismissesWithoutSubmitting() throws {

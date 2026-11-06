@@ -15,14 +15,14 @@ final class UnbondConfirmationPresentationFixture {
     let factory: StakingUnbondConfirmPoolViewModelFactory
     let presenter: StakingUnbondConfirmPresenter
 
-    init(setup: Bool = true) throws {
+    init(setup: Bool = true, presentationChain: ChainModel? = nil) throws {
         state = try data.pool(amount: Decimal(1234) / 100)
         factory = StakingUnbondConfirmPoolViewModelFactory(asset: data.data.asset.asset, iconGenerator: icons)
         presenter = StakingUnbondConfirmPresenter(
             interactor: input, wireframe: router, confirmViewModelFactory: factory,
             balanceViewModelFactory: BalanceViewModelFactory(targetAssetInfo: data.data.asset.asset.displayInfo, selectedMetaAccount: data.data.wallet),
             viewModelState: state, dataValidatingFactory: data.data.validation.factory,
-            chainAsset: data.data.asset, wallet: data.data.wallet
+            chainAsset: ChainAsset(chain: presentationChain ?? data.data.asset.chain, asset: data.data.asset.asset), wallet: data.data.wallet
         )
         view.localizationManager = try XCTUnwrap(LocalizationManager(localization: "en"))
         presenter.view = view
@@ -55,6 +55,12 @@ final class UnbondConfirmationPresentationInput: StakingUnbondConfirmInteractorI
 }
 
 final class UnbondConfirmationPresentationView: UIViewController, StakingUnbondConfirmViewProtocol {
+    var presentedControllers: [UIViewController] = []
+    override func present(_ controller: UIViewController, animated _: Bool, completion: (() -> Void)? = nil) {
+        presentedControllers.append(controller)
+        completion?()
+    }
+
     var confirmations: [StakingUnbondConfirmViewModel] = []
     var assets: [AssetBalanceViewModelProtocol] = []
     var fees: [BalanceViewModelProtocol?] = []
@@ -90,15 +96,10 @@ final class UnbondConfirmationPresentationView: UIViewController, StakingUnbondC
 
 final class UnbondConfirmationPresentationRouter: StakingUnbondConfirmWireframeProtocol {
     var completions: [(hash: String, chain: String, asset: String)] = []
-    var accounts: [(address: String, chain: String)] = []
     var failures = 0
     var dismissals = 0
     func complete(on _: ControllerBackedProtocol?, hash: String, chainAsset: ChainAsset) {
         completions.append((hash, chainAsset.chain.chainId, chainAsset.asset.id))
-    }
-
-    func presentAccountOptions(from _: ControllerBackedProtocol, address: String, chain: ChainModel, locale _: Locale, exportClosure _: (() -> Void)?) {
-        accounts.append((address, chain.chainId))
     }
 
     func presentExtrinsicFailed(from _: ControllerBackedProtocol, locale _: Locale?) {
