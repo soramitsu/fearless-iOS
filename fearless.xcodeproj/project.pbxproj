@@ -4143,6 +4143,7 @@
 		EE760A83D57B401AA90C63D3 /* NetworkIssueModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5510C88D2D14298DDED84CB4 /* NetworkIssueModelTests.swift */; };
 		38479D5D7333CFC39160F85A /* NetworkIssuePresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04517790CC2764AD94098EAD /* NetworkIssuePresenterTests.swift */; };
 		6493E5F9C31440A0F26E790F /* NetworkIssueScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0321203A042D9EFD784DC98E /* NetworkIssueScreenTests.swift */; };
+		64536AB4424D0CAEF00D6C36 /* NetworkIssueIndexTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6639C89AEFB1B59F81AB8EF2 /* NetworkIssueIndexTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8332,6 +8333,7 @@
 		5510C88D2D14298DDED84CB4 /* NetworkIssueModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NetworkIssuesNotification/Contracts/NetworkIssueModelTests.swift; sourceTree = "<group>"; };
 		04517790CC2764AD94098EAD /* NetworkIssuePresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NetworkIssuesNotification/Contracts/NetworkIssuePresenterTests.swift; sourceTree = "<group>"; };
 		0321203A042D9EFD784DC98E /* NetworkIssueScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NetworkIssuesNotification/Contracts/NetworkIssueScreenTests.swift; sourceTree = "<group>"; };
+		6639C89AEFB1B59F81AB8EF2 /* NetworkIssueIndexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NetworkIssuesNotification/Contracts/NetworkIssueIndexTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11332,6 +11334,7 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				6639C89AEFB1B59F81AB8EF2 /* NetworkIssueIndexTests.swift */,
 				0321203A042D9EFD784DC98E /* NetworkIssueScreenTests.swift */,
 				04517790CC2764AD94098EAD /* NetworkIssuePresenterTests.swift */,
 				5510C88D2D14298DDED84CB4 /* NetworkIssueModelTests.swift */,
@@ -22327,6 +22330,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				64536AB4424D0CAEF00D6C36 /* NetworkIssueIndexTests.swift in Sources */,
 				6493E5F9C31440A0F26E790F /* NetworkIssueScreenTests.swift in Sources */,
 				38479D5D7333CFC39160F85A /* NetworkIssuePresenterTests.swift in Sources */,
 				EE760A83D57B401AA90C63D3 /* NetworkIssueModelTests.swift in Sources */,

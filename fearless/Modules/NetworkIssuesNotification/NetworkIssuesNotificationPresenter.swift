@@ -12,6 +12,7 @@ final class NetworkIssuesNotificationPresenter {
     private var wallet: MetaAccountModel
     private let viewModelFactory: NetworkIssuesNotificationViewModelFactoryProtocol
 
+    private let issueScope: [ChainIssue]
     private var issues: [ChainIssue]
     private var chainSettings: [ChainSettings]?
     private var viewModel: [NetworkIssuesNotificationCellViewModel] = []
@@ -27,6 +28,7 @@ final class NetworkIssuesNotificationPresenter {
         localizationManager: LocalizationManagerProtocol
     ) {
         self.wallet = wallet
+        issueScope = issues
         self.issues = issues
         self.viewModelFactory = viewModelFactory
         self.interactor = interactor
@@ -48,6 +50,8 @@ final class NetworkIssuesNotificationPresenter {
     }
 
     private func showMissingAccountOptions(chain: ChainModel) {
+        guard let view = view else { return }
+        let walletId = wallet.metaId
         let unused = (wallet.unusedChainIds ?? []).contains(chain.chainId)
         let usesWalletRootPhrase = UniversalWalletRegistry.bitcoinNetwork(for: chain.chainId) != nil ||
             UniversalWalletChainAccountSupport.chainId(
@@ -66,23 +70,27 @@ final class NetworkIssuesNotificationPresenter {
                 meta: wallet,
                 chain: chain
             )
-        ) { [weak self] chain in
-            self?.interactor.markUnused(chain: chain)
+        ) { [weak self, weak view] chain in
+            guard let self = self, let view = view, self.view === view, self.wallet.metaId == walletId else { return }
+            self.interactor.markUnused(chain: chain)
         }
     }
 
     private func showSheetAlert(for chain: ChainModel) {
+        guard let view = view else { return }
+        let walletId = wallet.metaId
         let title = [
             chain.name,
-            R.string.localizable.commonNetwork(preferredLanguages: selectedLocale.rLanguages)
+            R.string.localizable.commonNetwork(preferredLanguages: selectedLocale.rLanguages),
         ].joined(separator: " ")
 
         let subtitle = R.string.localizable.networkIssueUnavailable(preferredLanguages: selectedLocale.rLanguages)
         let muteAction = SheetAlertPresentableAction(
             title: R.string.localizable.networkIssuesHideActionTitle(preferredLanguages: selectedLocale.rLanguages),
             style: .pinkBackgroundWhiteText
-        ) { [weak self] in
-            self?.interactor.mute(chain: chain)
+        ) { [weak self, weak view] in
+            guard let self = self, let view = view, self.view === view, self.wallet.metaId == walletId else { return }
+            self.interactor.mute(chain: chain)
         }
         let sheetViewModel = SheetAlertPresentableViewModel(
             title: title,
@@ -95,23 +103,27 @@ final class NetworkIssuesNotificationPresenter {
     }
 
     private func showNodeSelectionAlert(viewModel: NetworkIssuesNotificationCellViewModel) {
+        guard let view = view else { return }
+        let walletId = wallet.metaId
         let title = [
             R.string.localizable.commonResolve(preferredLanguages: selectedLocale.rLanguages),
             "\n",
             viewModel.chain.name,
-            R.string.localizable.networkIssueStub(preferredLanguages: selectedLocale.rLanguages)
+            R.string.localizable.networkIssueStub(preferredLanguages: selectedLocale.rLanguages),
         ].joined(separator: " ")
-        let changeNodeAction = SheetAlertPresentableAction(title: R.string.localizable.switchNode(preferredLanguages: selectedLocale.rLanguages), style: .grayBackgroundWhiteText) {
+        let changeNodeAction = SheetAlertPresentableAction(title: R.string.localizable.switchNode(preferredLanguages: selectedLocale.rLanguages), style: .grayBackgroundWhiteText) { [weak self, weak view] in
+            guard let self = self, let view = view, self.view === view, self.wallet.metaId == walletId else { return }
             self.router.presentNodeSelection(
-                from: self.view,
+                from: view,
                 chain: viewModel.chain
             )
         }
         let muteAction = SheetAlertPresentableAction(
             title: R.string.localizable.networkIssuesHideActionTitle(preferredLanguages: selectedLocale.rLanguages),
             style: .pinkBackgroundWhiteText
-        ) { [weak self] in
-            self?.interactor.mute(chain: viewModel.chain)
+        ) { [weak self, weak view] in
+            guard let self = self, let view = view, self.view === view, self.wallet.metaId == walletId else { return }
+            self.interactor.mute(chain: viewModel.chain)
         }
         let sheetViewModel = SheetAlertPresentableViewModel(
             title: title,
@@ -128,11 +140,13 @@ final class NetworkIssuesNotificationPresenter {
 
 extension NetworkIssuesNotificationPresenter: NetworkIssuesNotificationViewOutput {
     func dissmis() {
-        router.dismiss(view: view)
+        let owner = view
+        view = nil
+        router.dismiss(view: owner)
     }
 
     func didTapCellAction(indexPath: IndexPath?) {
-        guard let indexPath = indexPath else {
+        guard let indexPath = indexPath, indexPath.section == 0, viewModel.indices.contains(indexPath.row) else {
             return
         }
 
@@ -160,13 +174,13 @@ extension NetworkIssuesNotificationPresenter: NetworkIssuesNotificationViewOutpu
 extension NetworkIssuesNotificationPresenter: NetworkIssuesNotificationInteractorOutput {
     func didReceiveChainsIssues(issues: [ChainIssue]) {
         self.issues = issues.compactMap { issue in
-            guard self.issues.isNotEmpty else {
+            guard issueScope.isNotEmpty else {
                 return issue
             }
             switch issue {
             case let .network(chains):
                 let filtered = chains.filter { chain in
-                    self.issues.contains(where: { issue in
+                    issueScope.contains(where: { issue in
                         if case let .network(chains) = issue {
                             return chains.contains(where: { $0.chainId == chain.chainId })
                         } else {
@@ -178,7 +192,7 @@ extension NetworkIssuesNotificationPresenter: NetworkIssuesNotificationInteracto
 
             case let .missingAccount(chains):
                 let filtered = chains.filter { chain in
-                    self.issues.contains(where: { issue in
+                    issueScope.contains(where: { issue in
                         if case let .missingAccount(chains) = issue {
                             return chains.contains(where: { $0.chainId == chain.chainId })
                         } else {
