@@ -4,7 +4,7 @@ import SSFUtils
 import SSFModels
 
 final class StakingUnbondConfirmParachainViewModelState: StakingUnbondConfirmViewModelState {
-    var stateListener: StakingUnbondConfirmModelStateListener?
+    weak var stateListener: StakingUnbondConfirmModelStateListener?
     let revoke: Bool
     let candidate: ParachainStakingCandidateInfo
     let delegation: ParachainStakingDelegation
@@ -146,6 +146,8 @@ extension StakingUnbondConfirmParachainViewModelState: StakingUnbondConfirmParac
 
             stateListener?.provideFeeViewModel()
         case let .failure(error):
+            fee = nil
+            stateListener?.provideFeeViewModel()
             stateListener?.didReceiveError(error: error)
         }
     }

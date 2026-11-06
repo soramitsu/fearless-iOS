@@ -4,7 +4,7 @@ import SSFUtils
 import SSFModels
 
 final class StakingUnbondConfirmRelaychainViewModelState: StakingUnbondConfirmViewModelState {
-    var stateListener: StakingUnbondConfirmModelStateListener?
+    weak var stateListener: StakingUnbondConfirmModelStateListener?
     let chainAsset: ChainAsset
     let wallet: MetaAccountModel
     let dataValidatingFactory: StakingDataValidatingFactory
@@ -40,7 +40,7 @@ final class StakingUnbondConfirmRelaychainViewModelState: StakingUnbondConfirmVi
     }
 
     var reuseIdentifier: String? {
-        inputAmount.description + shouldResetRewardDestination.description
+        inputAmount.description + shouldResetRewardDestination.description + shouldChill.description
     }
 
     var accountAddress: AccountAddress? {
@@ -175,6 +175,8 @@ extension StakingUnbondConfirmRelaychainViewModelState: StakingUnbondConfirmRela
 
             stateListener?.provideFeeViewModel()
         case let .failure(error):
+            fee = nil
+            stateListener?.provideFeeViewModel()
             stateListener?.didReceiveError(error: error)
         }
     }
@@ -197,9 +199,7 @@ extension StakingUnbondConfirmRelaychainViewModelState: StakingUnbondConfirmRela
     func didReceiveController(result: Result<ChainAccountResponse?, Error>) {
         switch result {
         case let .success(accountItem):
-            if let accountItem = accountItem {
-                controller = accountItem
-            }
+            controller = accountItem
 
             stateListener?.provideConfirmationViewModel()
             stateListener?.refreshFeeIfNeeded()

@@ -84,6 +84,7 @@ final class WalletDetailsViewLayout: UIView {
     }
 
     func bind(to viewModel: WalletDetailsViewModel) {
+        exportButton.isHidden = true
         navigationLabel.text = viewModel.navigationTitle
         walletView.title = viewModel.walletName
         walletView.isHidden = false
