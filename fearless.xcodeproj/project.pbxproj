@@ -4106,6 +4106,10 @@
 		E5BEFD85848631963CF315D4 /* NetworkInfoScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 856297571E15B4297C0B40C5 /* NetworkInfoScreenFixture.swift */; };
 		18C1E988B3613BB61B89D983 /* AccountCreateScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 489BB1D591FF24258B061DA4 /* AccountCreateScreenContractTests.swift */; };
 		911A04EE2B9CEFDC6F3ACFF9 /* AccountCreateScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72B9C2DFF7A236760ABF52F3 /* AccountCreateScreenFixture.swift */; };
+		FD798E26D31300F2E737DF65 /* ValidatorFilterScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BA2778CF7190AE62A6ED8EF /* ValidatorFilterScreenContractTests.swift */; };
+		07EDE92E997AA89655D240CC /* ValidatorFilterScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E23C46231CFFC92AF69AB65 /* ValidatorFilterScreenFixture.swift */; };
+		77B3F0C8CA4ACFA8C4D90C65 /* MainNftScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 463805CABD2DA41E131AADF8 /* MainNftScreenContractTests.swift */; };
+		0679CBAEC42DD5E08B10C519 /* MainNftScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 355EBBC64E1419028E110868 /* MainNftScreenFixture.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8258,6 +8262,10 @@
 		856297571E15B4297C0B40C5 /* NetworkInfoScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NetworkInfo/NetworkInfoScreenFixture.swift; sourceTree = "<group>"; };
 		489BB1D591FF24258B061DA4 /* AccountCreateScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AccountCreate/AccountCreateScreenContractTests.swift; sourceTree = "<group>"; };
 		72B9C2DFF7A236760ABF52F3 /* AccountCreateScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AccountCreate/AccountCreateScreenFixture.swift; sourceTree = "<group>"; };
+		9BA2778CF7190AE62A6ED8EF /* ValidatorFilterScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/SelectValidatorsFlow/ValidatorListFilter/ValidatorFilterScreenContractTests.swift; sourceTree = "<group>"; };
+		4E23C46231CFFC92AF69AB65 /* ValidatorFilterScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/SelectValidatorsFlow/ValidatorListFilter/ValidatorFilterScreenFixture.swift; sourceTree = "<group>"; };
+		463805CABD2DA41E131AADF8 /* MainNftScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NFT/MainNftContainer/MainNftScreenContractTests.swift; sourceTree = "<group>"; };
+		355EBBC64E1419028E110868 /* MainNftScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NFT/MainNftContainer/MainNftScreenFixture.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11258,6 +11266,10 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				355EBBC64E1419028E110868 /* MainNftScreenFixture.swift */,
+				463805CABD2DA41E131AADF8 /* MainNftScreenContractTests.swift */,
+				4E23C46231CFFC92AF69AB65 /* ValidatorFilterScreenFixture.swift */,
+				9BA2778CF7190AE62A6ED8EF /* ValidatorFilterScreenContractTests.swift */,
 				72B9C2DFF7A236760ABF52F3 /* AccountCreateScreenFixture.swift */,
 				489BB1D591FF24258B061DA4 /* AccountCreateScreenContractTests.swift */,
 				856297571E15B4297C0B40C5 /* NetworkInfoScreenFixture.swift */,
@@ -22216,6 +22228,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0679CBAEC42DD5E08B10C519 /* MainNftScreenFixture.swift in Sources */,
+				77B3F0C8CA4ACFA8C4D90C65 /* MainNftScreenContractTests.swift in Sources */,
+				07EDE92E997AA89655D240CC /* ValidatorFilterScreenFixture.swift in Sources */,
+				FD798E26D31300F2E737DF65 /* ValidatorFilterScreenContractTests.swift in Sources */,
 				911A04EE2B9CEFDC6F3ACFF9 /* AccountCreateScreenFixture.swift in Sources */,
 				18C1E988B3613BB61B89D983 /* AccountCreateScreenContractTests.swift in Sources */,
 				E5BEFD85848631963CF315D4 /* NetworkInfoScreenFixture.swift in Sources */,
