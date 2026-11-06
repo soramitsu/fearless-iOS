@@ -1550,3 +1550,13 @@
 "substrate.password.choice.nfkd" = "すべてのFearlessアプリ";
 "substrate.password.choice.nfc" = "以前のブラウザ拡張機能";
 "substrate.password.choice.asTyped" = "ブラウザ拡張機能 3.0（入力どおり）";
+
+/* One list: search and network filters */
+"portfolio.one_list.search" = "トークンとネットワークを検索";
+"portfolio.one_list.all" = "すべてのネットワーク";
+"portfolio.one_list.popular" = "人気";
+"portfolio.one_list.favourite" = "お気に入り";
+"portfolio.one_list.more" = "その他のネットワーク";
+"portfolio.one_list.note" = "すべての資産を一つのリストに表示します。検索またはネットワークを選択してトークンを探せます。";
+"portfolio.one_list.dismiss" = "了解";
+"portfolio.one_list.search_all" = "すべてのネットワークを検索";

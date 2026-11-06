@@ -100,7 +100,7 @@ final class ChainAssetListPresenter {
                 chainSettings: chainSettings,
                 networkFilter: self.networkFilter,
                 search: self.searchText,
-                lens: self.collapseStore.lens(walletId: self.wallet.metaId)
+                lens: .token
             )
 
             presentationScope.deliver(request) {
@@ -429,10 +429,31 @@ extension ChainAssetListPresenter: ChainAssetListViewOutput {
         )
     }
 
-    func didSelectLens(_ lens: PortfolioLens, walletId: String) {
+    /// Kept for callers migrating stored preferences; the screen always uses token rows.
+    func didSelectLens(_: PortfolioLens, walletId: String) {
         guard wallet.metaId == walletId else { return }
-        collapseStore.setLens(lens, walletId: walletId)
+        collapseStore.setLens(.token, walletId: walletId)
         provideViewModel()
+    }
+
+    func didSearch(_ query: String, walletId: String) {
+        guard wallet.metaId == walletId else { return }
+        searchText = query
+        displayType = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? (networkFilter?.isChainSelected == true ? .chain : .assetChains) : .search
+        provideViewModel()
+    }
+
+    func didSelectNetwork(_ identifier: String, walletId: String) {
+        guard wallet.metaId == walletId else { return }
+        let selected = networkFilter?.identifier ?? "all"
+        let filter = NetworkManagmentFilter(identifier: identifier == selected ? "all" : identifier)
+        interactor.selectNetworkFilter(filter, walletId: walletId)
+    }
+
+    func didTapMoreNetworks(walletId: String) {
+        guard wallet.metaId == walletId else { return }
+        router.showNetworkPicker(from: view, wallet: wallet)
     }
 
     func didTapTokenAction(actionType: SwipableCellButtonType, groupId: String, walletId: String) {
@@ -692,6 +713,10 @@ extension ChainAssetListPresenter {
 // MARK: - ChainAssetListInteractorOutput
 
 extension ChainAssetListPresenter: ChainAssetListInteractorOutput {
+    func didFailNetworkFilter(error: Error) {
+        _ = router.present(error: error, from: view, locale: selectedLocale)
+    }
+
     func updateViewModel(isInitSearchState _: Bool) {
         provideViewModel()
     }
@@ -700,6 +725,7 @@ extension ChainAssetListPresenter: ChainAssetListInteractorOutput {
         guard self.wallet.metaId == wallet.metaId else { return }
         lock.exclusivelyWrite { [weak self] in
             self?.wallet = wallet
+            self?.networkFilter = NetworkManagmentFilter(identifier: wallet.networkManagmentFilter)
         }
         provideViewModel()
     }
@@ -710,6 +736,9 @@ extension ChainAssetListPresenter: ChainAssetListInteractorOutput {
         let request = presentationScope.invalidate()
         lock.exclusivelyWrite { [weak self] in
             self?.wallet = wallet
+            self?.searchText = nil
+            self?.networkFilter = NetworkManagmentFilter(identifier: wallet.networkManagmentFilter)
+            self?.displayType = self?.networkFilter?.isChainSelected == true ? .chain : .assetChains
             self?.accountInfos = [:]
             self?.chainAssets = nil
             self?.chainsWithIssue = []
@@ -718,7 +747,7 @@ extension ChainAssetListPresenter: ChainAssetListInteractorOutput {
         presentationScope.deliver(request) { [weak self] in
             self?.view?.didReceive(viewModel: ChainAssetListViewModel(
                 displayState: .defaultList(cells: [], withAnimate: false), networkSections: [], walletId: wallet.metaId,
-                lens: self?.collapseStore.lens(walletId: wallet.metaId) ?? .token
+                lens: .token
             ))
         }
     }
@@ -820,13 +849,18 @@ extension ChainAssetListPresenter: ChainAssetListModuleInput {
         networkFilter: NetworkManagmentFilter?
     ) {
         self.networkFilter = networkFilter
-        searchText = filters.compactMap { filter -> String? in
+        let externalSearch = filters.compactMap { filter -> String? in
             if case let .search(text) = filter {
                 return text
             }
 
             return nil
         }.first
+        if let externalSearch {
+            searchText = externalSearch
+        } else if networkFilter == nil {
+            searchText = nil
+        }
 
         let filteredByChain: Bool
         if let networkFilter, case .chain = networkFilter {
@@ -835,13 +869,7 @@ extension ChainAssetListPresenter: ChainAssetListModuleInput {
             filteredByChain = false
         }
 
-        let searchIsActive = filters.contains(where: { filter in
-            if case ChainAssetsFetching.Filter.search = filter {
-                return true
-            }
-
-            return false
-        })
+        let searchIsActive = searchText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
 
         if searchIsActive {
             displayType = .search

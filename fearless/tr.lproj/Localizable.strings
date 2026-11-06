@@ -1529,3 +1529,13 @@ ait olduğundan emin olun.";
 "substrate.password.choice.nfkd" = "Tüm Fearless uygulamaları";
 "substrate.password.choice.nfc" = "Önceki tarayıcı uzantısı";
 "substrate.password.choice.asTyped" = "Tarayıcı uzantısı 3.0, yazıldığı gibi";
+
+/* One list: search and network filters */
+"portfolio.one_list.search" = "Token ve ağ ara";
+"portfolio.one_list.all" = "Tüm ağlar";
+"portfolio.one_list.popular" = "Popüler";
+"portfolio.one_list.favourite" = "Favoriler";
+"portfolio.one_list.more" = "Diğer ağlar";
+"portfolio.one_list.note" = "Tüm varlıklarınız tek listede. Token bulmak için arayın veya ağ seçin.";
+"portfolio.one_list.dismiss" = "Anladım";
+"portfolio.one_list.search_all" = "Tüm ağlarda ara";

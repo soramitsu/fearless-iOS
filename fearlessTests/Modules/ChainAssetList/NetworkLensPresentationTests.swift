@@ -4,10 +4,15 @@ import XCTest
 @testable import fearless
 
 final class NetworkLensPresentationTests: XCTestCase {
-    override func setUp() { super.setUp(); ExactAssetPriceCache.shared.clear() }
-    override func tearDown() { ExactAssetPriceCache.shared.clear(); super.tearDown() }
+    override func setUp() {
+        super.setUp(); ExactAssetPriceCache.shared.clear()
+    }
 
-    func testNetworkSearchDropsUnmatchedHeadersAndScopesSubtotalToVisibleRows() throws {
+    override func tearDown() {
+        ExactAssetPriceCache.shared.clear(); super.tearDown()
+    }
+
+    func testNetworkSearchDropsUnmatchedHeadersAndScopesSubtotalToVisibleRows() {
         let alpha = makeChain(name: "Álpha network")
         let beta = makeChain(name: "Beta network")
         let first = makeChainAsset(chain: alpha, id: "first", symbol: "ONE", price: 2)
@@ -42,7 +47,7 @@ final class NetworkLensPresentationTests: XCTestCase {
         XCTAssertTrue(build("no such network").networkSections.isEmpty)
     }
 
-    func testZeroDefaultNetworksAreGroupedButSingleNetworkStaysDirect() throws {
+    func testZeroDefaultNetworksAreGroupedButSingleNetworkStaysDirect() {
         let chain = makeChain(name: "Ranked", rank: 1)
         let asset = makeChainAsset(chain: chain, id: "zero", symbol: "ZERO", isUtility: true, isNative: true)
         let wallet = AccountGenerator.generateMetaAccount()
@@ -97,6 +102,39 @@ final class NetworkLensPresentationTests: XCTestCase {
         defaults.set("invalid", forKey: "portfolio.lens:first")
         XCTAssertTrue(reopened.identifiers(walletId: "first", kind: "network").isEmpty)
         XCTAssertEqual(reopened.lens(walletId: "first"), .token)
+    }
+
+    func testOneListNetworkChipsRankHoldingsAndRetainSelectedFilters() {
+        let alpha = makeChain(name: "Alpha")
+        let beta = makeChain(name: "Beta")
+        let zero = makeChain(name: "Zero")
+        let first = makeChainAsset(chain: alpha, id: "one", symbol: "ONE", price: 2)
+        let second = makeChainAsset(chain: beta, id: "two", symbol: "TWO", price: 3)
+        let third = makeChainAsset(chain: zero, id: "zero", symbol: "ZERO", price: 1)
+        let wallet = AccountGenerator.generateMetaAccount()
+        let infos = balances(wallet: wallet, values: [first: 10, second: 20, third: 0])
+        let factory = ChainAssetListViewModelFactory(assetBalanceFormatterFactory: AssetBalanceFormatterFactory())
+        let chips = factory.networkChips(
+            chainAssets: [first, second, third, second],
+            accountInfos: infos,
+            wallet: wallet,
+            filter: .all,
+            locale: Locale(identifier: "en")
+        )
+        XCTAssertEqual(chips.map(\.id), ["all", beta.chainId, alpha.chainId])
+        XCTAssertEqual(chips.first?.title, "All networks")
+        XCTAssertEqual(chips.filter(\.selected).map(\.id), ["all"])
+        for filter in [NetworkManagmentFilter.popular, .favourite, .chain(zero.chainId)] {
+            let filtered = factory.networkChips(
+                chainAssets: [first, second, third],
+                accountInfos: infos,
+                wallet: wallet,
+                filter: filter,
+                locale: Locale(identifier: "en")
+            )
+            XCTAssertEqual(filtered.filter(\.selected).map(\.id), [filter.identifier])
+            XCTAssertTrue(filtered.contains { $0.id == beta.chainId }, "Filters must not hide the other funded-network chips")
+        }
     }
 
     private func makeChain(

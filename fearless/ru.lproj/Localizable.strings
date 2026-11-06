@@ -1558,3 +1558,13 @@ Euro cash";
 "substrate.password.choice.nfkd" = "Все приложения Fearless";
 "substrate.password.choice.nfc" = "Прежнее расширение для браузера";
 "substrate.password.choice.asTyped" = "Расширение 3.0, как введено";
+
+/* One list: search and network filters */
+"portfolio.one_list.search" = "Поиск токенов и сетей";
+"portfolio.one_list.all" = "Все сети";
+"portfolio.one_list.popular" = "Популярные";
+"portfolio.one_list.favourite" = "Избранные";
+"portfolio.one_list.more" = "Другие сети";
+"portfolio.one_list.note" = "Все ваши активы в одном списке. Найдите токен через поиск или выберите сеть.";
+"portfolio.one_list.dismiss" = "Понятно";
+"portfolio.one_list.search_all" = "Искать во всех сетях";

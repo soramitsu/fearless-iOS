@@ -7,6 +7,9 @@ struct ChainAssetListViewModel {
     let networkSections: [AssetNetworkSectionViewModel]
     var walletId: String?
     var lens: PortfolioLens = .token
+    var searchText: String = ""
+    var networkChips: [PortfolioNetworkChip] = []
+    var canSearchAllNetworks = false
     var tokenRows: [TokenGroupRowViewModel] = []
     var zeroTokenRows: [TokenGroupRowViewModel] = []
     var tokenChildCells: [AssetKey: ChainAccountBalanceCellViewModel] = [:]
@@ -99,4 +102,11 @@ enum AssetListState {
         default: return false
         }
     }
+}
+
+/// Filter identities are shared with the wallet header's network picker.
+struct PortfolioNetworkChip: Equatable {
+    let id: String
+    let title: String
+    let selected: Bool
 }

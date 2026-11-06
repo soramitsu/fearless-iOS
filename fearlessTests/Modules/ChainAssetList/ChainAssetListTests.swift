@@ -5,7 +5,6 @@ import class SoraKeystore.InMemoryKeychain
 import enum SoraKeystore.KeystoreError
 import SSFModels
 import XCTest
-
 @testable import fearless
 
 final class ChainAssetListTests: XCTestCase {
@@ -451,7 +450,9 @@ final class ChainAssetListTests: XCTestCase {
         view.controller = controller
         window.rootViewController = controller
         window.makeKeyAndVisible()
-        if let model = view.models.last { controller.didReceive(viewModel: model) }
+        if let model = view.models.last {
+            controller.didReceive(viewModel: model)
+        }
         controller.view.layoutIfNeeded()
         await settleGroup { window.isKeyWindow && controller.view.window === window }
         await Task.yield()
@@ -486,8 +487,39 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertEqual(view.models.last?.lens, .token)
         presenter.didSelectLens(.network, walletId: wallet.metaId)
         drainPortfolioDeliveries()
-        XCTAssertEqual(view.models.last?.lens, .network)
-        XCTAssertEqual(PortfolioCollapseStore().lens(walletId: wallet.metaId), .network)
+        XCTAssertEqual(view.models.last?.lens, .token)
+        XCTAssertEqual(PortfolioCollapseStore().lens(walletId: wallet.metaId), .token)
+    }
+
+    @MainActor
+    func testOneListSearchAndChipsUseWalletFilterAndRejectStaleWalletActions() throws {
+        let (presenter, view, router, interactor, wallet) = try tokenPresenter(fundedCount: 1)
+        presenter.didSearch("not-a-token", walletId: "stale")
+        drainPortfolioDeliveries()
+        XCTAssertEqual(view.models.last?.searchText, "")
+        presenter.didSearch("not-a-token", walletId: wallet.metaId)
+        drainPortfolioDeliveries()
+        XCTAssertEqual(view.models.last?.searchText, "not-a-token")
+        XCTAssertTrue(view.models.last?.tokenRows.isEmpty == true)
+        presenter.didSelectNetwork("popular", walletId: "stale")
+        XCTAssertTrue(interactor.networkSelections.isEmpty)
+        presenter.didSelectNetwork("popular", walletId: wallet.metaId)
+        XCTAssertEqual(interactor.networkSelections, ["popular"])
+        presenter.updateChainAssets(using: [], sorts: [], networkFilter: .popular)
+        presenter.didReceiveWallet(wallet: wallet.replacingNetworkManagmentFilter("popular"))
+        drainPortfolioDeliveries()
+        XCTAssertEqual(view.models.last?.searchText, "not-a-token")
+        XCTAssertTrue(view.models.last?.canSearchAllNetworks == true)
+        presenter.didSelectNetwork("popular", walletId: wallet.metaId)
+        XCTAssertEqual(interactor.networkSelections, ["popular", "all"])
+        presenter.didTapMoreNetworks(walletId: "stale")
+        XCTAssertTrue(router.networkPickerWallets.isEmpty)
+        presenter.didTapMoreNetworks(walletId: wallet.metaId)
+        XCTAssertEqual(router.networkPickerWallets, [wallet.metaId])
+        presenter.didSearch("", walletId: wallet.metaId)
+        drainPortfolioDeliveries()
+        XCTAssertEqual(view.models.last?.searchText, "")
+        XCTAssertEqual(view.models.last?.lens, .token)
     }
 
     @MainActor
@@ -495,11 +527,13 @@ final class ChainAssetListTests: XCTestCase {
         let assets = try SendNetworkFixture.assets().filter { CanonicalTokenGroupCatalog.bundled.group(for: $0)?.id == "usdt" }.sorted { $0.chain.name < $1.chain.name }
         let wallet = AccountGenerator.generateMetaAccount()
         let interactor = ChainAssetListInteractorInputSpy(), router = ChainAssetListRouterSpy(), view = PortfolioViewSpy()
-        let presenter = ChainAssetListPresenter(interactor: interactor, router: router, localizationManager: try XCTUnwrap(LocalizationManager(localization: localeId)), wallet: wallet, viewModelFactory: makeFactory())
+        let presenter = try ChainAssetListPresenter(interactor: interactor, router: router, localizationManager: XCTUnwrap(LocalizationManager(localization: localeId)), wallet: wallet, viewModelFactory: makeFactory())
         presenter.didLoad(view: view)
         presenter.didReceiveChainAssets(result: .success(assets))
         assets.prefix(fundedCount).forEach { presenter.didReceiveAccountInfo(result: .success(AccountInfo(ethBalance: 1_000_000)), for: $0) }
-        if drainDeliveries { drainPortfolioDeliveries() }
+        if drainDeliveries {
+            drainPortfolioDeliveries()
+        }
         return (presenter, view, router, interactor, wallet)
     }
 
@@ -659,7 +693,7 @@ final class ChainAssetListTests: XCTestCase {
         XCTAssertEqual(adoptionCalls, 0)
     }
 
-    func testUniversalWalletSetupOffersOnlyTheWalletRootPhrase() throws {
+    func testUniversalWalletSetupOffersOnlyTheWalletRootPhrase() {
         var adoptionCalls = 0
         let viewModel = ChainAssetListPresenter.makeUniversalWalletSetupViewModel(
             locale: Locale(identifier: "en_US"),
@@ -932,6 +966,40 @@ final class ChainAssetListTests: XCTestCase {
                 for: UniversalWalletRegistry.taira.chainId
             )
         )
+    }
+
+    func testNetworkFilterPersistsLatestWalletAndRejectsChangedSelection() {
+        let storage = UserDataStorageTestFacade()
+        let queue = OperationQueue()
+        let settings = SelectedWalletSettings(storageFacade: storage, operationQueue: queue)
+        let wallet = AccountGenerator.generateMetaAccount()
+        let saved = expectation(description: "initial wallet")
+        settings.save(value: wallet, runningCompletionIn: .main) { _ in saved.fulfill() }
+        wait(for: [saved], timeout: Constants.defaultExpectationDuration)
+        let changed = expectation(description: "network selected")
+        ChainAssetListInteractor.persistNetworkFilter(.popular, walletId: wallet.metaId, settings: settings) { result in
+            XCTAssertEqual(try? result.get().networkManagmentFilter, "popular")
+            XCTAssertEqual(try? result.get().chainAccounts, wallet.chainAccounts)
+            changed.fulfill()
+        }
+        wait(for: [changed], timeout: Constants.defaultExpectationDuration)
+        XCTAssertEqual(settings.value?.networkManagmentFilter, "popular")
+        let reopened = SelectedWalletSettings(storageFacade: storage, operationQueue: queue)
+        let loaded = expectation(description: "persisted network")
+        reopened.setup(runningCompletionIn: .main) { result in
+            XCTAssertEqual(try? result.get()?.networkManagmentFilter, "popular")
+            loaded.fulfill()
+        }
+        wait(for: [loaded], timeout: Constants.defaultExpectationDuration)
+        let rejected = expectation(description: "stale wallet rejected")
+        ChainAssetListInteractor.persistNetworkFilter(.all, walletId: "stale", settings: settings) { result in
+            if case .success = result {
+                XCTFail("Stale wallet must not change selected filter")
+            }
+            rejected.fulfill()
+        }
+        wait(for: [rejected], timeout: Constants.defaultExpectationDuration)
+        XCTAssertEqual(settings.value?.networkManagmentFilter, "popular")
     }
 
     func testStoredSeedAdoptedAccountsPersistAcrossSettingsReload() throws {
@@ -1653,7 +1721,7 @@ final class ChainAssetListTests: XCTestCase {
         )
     }
 
-    func testLegacyZeroHiddenUtilityLeavesNoEmptyNetworkHeader() throws {
+    func testLegacyZeroHiddenUtilityLeavesNoEmptyNetworkHeader() {
         let chain = makeChain(name: "Ranked legacy", rank: 3)
         let native = makeChainAsset(chain: chain, id: "native", symbol: "NAT", isUtility: true, isNative: true)
         let wallet = AccountGenerator.generateMetaAccount().replacingAssetsVisibility([
@@ -2845,7 +2913,7 @@ final class ChainAssetListTests: XCTestCase {
     }
 
     @MainActor
-    func testEmptyFundingCardWaitsForBalancesAndNeverCallsHiddenFundsEmpty() throws {
+    func testEmptyFundingCardWaitsForBalancesAndNeverCallsHiddenFundsEmpty() {
         let asset = makeChainAsset(
             chain: makeChain(name: "Funding network", rank: 1),
             id: "native",
@@ -3261,9 +3329,12 @@ private final class DiscoveryAccountInfoRemoteStub: AccountInfoRemoteService, @u
 
 private final class PortfolioViewSpy: ChainAssetListViewInput {
     let isSetup = true
-    var controller: UIViewController = UIViewController()
+    var controller: UIViewController = .init()
     var models: [ChainAssetListViewModel] = []
-    func didReceive(viewModel: ChainAssetListViewModel) { models.append(viewModel) }
+    func didReceive(viewModel: ChainAssetListViewModel) {
+        models.append(viewModel)
+    }
+
     func reloadBanners() {}
 }
 
@@ -3293,6 +3364,11 @@ private enum StoredSeedAdoptionTestError: Error, Equatable {
 private final class ChainAssetListInteractorInputSpy: ChainAssetListInteractorInput {
     var shouldRunManageAssetAnimate = false
     private(set) var storedSeedAdoptionCalls = 0
+    var networkSelections: [String] = []
+    func selectNetworkFilter(_ filter: NetworkManagmentFilter, walletId _: String) {
+        networkSelections.append(filter.identifier)
+    }
+
     private(set) var hiddenAssets: [AssetKey] = []
 
     func setup(with _: ChainAssetListInteractorOutput) {}
@@ -3313,7 +3389,10 @@ private final class ChainAssetListInteractorInputSpy: ChainAssetListInteractorIn
         completion([])
     }
 
-    func hideChainAsset(_ asset: ChainAsset) { hiddenAssets.append(asset.assetKey) }
+    func hideChainAsset(_ asset: ChainAsset) {
+        hiddenAssets.append(asset.assetKey)
+    }
+
     func showChainAsset(_: ChainAsset) {}
     func retryConnection(for _: ChainModel.Id) {}
 
@@ -3324,6 +3403,11 @@ private final class ChainAssetListInteractorInputSpy: ChainAssetListInteractorIn
 
 private final class ChainAssetListRouterSpy: ChainAssetListRouterInput {
     var fundingOptions: [[PortfolioFundingOption]] = []
+    var networkPickerWallets: [String] = []
+    func showNetworkPicker(from _: ControllerBackedProtocol?, wallet: MetaAccountModel) {
+        networkPickerWallets.append(wallet.metaId)
+    }
+
     var purchases: [PurchaseAction] = []
     var groupHideViewModels: [SheetAlertPresentableViewModel] = []
     var presentsNativeGroupActions = false
@@ -3390,13 +3474,17 @@ private final class ChainAssetListRouterSpy: ChainAssetListRouterInput {
         from _: ControllerBackedProtocol?,
         chainAsset: ChainAsset,
         wallet _: MetaAccountModel
-    ) { sentAssets.append(chainAsset.assetKey) }
+    ) {
+        sentAssets.append(chainAsset.assetKey)
+    }
 
     func showReceiveFlow(
         from _: ControllerBackedProtocol?,
         chainAsset: ChainAsset,
         wallet _: MetaAccountModel
-    ) { receivedAssets.append(chainAsset.assetKey) }
+    ) {
+        receivedAssets.append(chainAsset.assetKey)
+    }
 
     func presentAccountOptions(
         from _: ControllerBackedProtocol?,
@@ -3493,7 +3581,9 @@ private final class ExactAssetSelectionOutputSpy: SelectAssetModuleOutput {
     var assets: [AssetKey] = []
     var contexts: [Int?] = []
     func assetSelection(didCompleteWith chainAsset: ChainAsset?, contextTag: Int?) {
-        if let chainAsset { assets.append(chainAsset.assetKey) }
+        if let chainAsset {
+            assets.append(chainAsset.assetKey)
+        }
         contexts.append(contextTag)
     }
 }

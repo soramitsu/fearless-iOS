@@ -1563,3 +1563,13 @@ belongs to the right network";
 "substrate.password.choice.nfkd" = "All Fearless apps";
 "substrate.password.choice.nfc" = "Earlier browser extension";
 "substrate.password.choice.asTyped" = "Browser extension 3.0, as typed";
+
+/* One list: search and network filters */
+"portfolio.one_list.search" = "Search tokens and networks";
+"portfolio.one_list.all" = "All networks";
+"portfolio.one_list.popular" = "Popular";
+"portfolio.one_list.favourite" = "Favorites";
+"portfolio.one_list.more" = "More networks";
+"portfolio.one_list.note" = "All your assets in one list. Search or choose a network to find a token.";
+"portfolio.one_list.dismiss" = "Got it";
+"portfolio.one_list.search_all" = "Search all networks";

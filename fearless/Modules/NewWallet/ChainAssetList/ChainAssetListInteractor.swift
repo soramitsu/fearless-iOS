@@ -40,9 +40,7 @@ final class ChainAssetListInteractor {
     private let mutex = NSLock()
     private var remoteFetchTimer: Timer?
 
-    private lazy var accountInfosDeliveryQueue = {
-        DispatchQueue(label: "co.jp.soramitsu.wallet.chainAssetList.deliveryQueue")
-    }()
+    private lazy var accountInfosDeliveryQueue = DispatchQueue(label: "co.jp.soramitsu.wallet.chainAssetList.deliveryQueue")
 
     weak var presenter: ChainAssetListInteractorOutput?
 
@@ -158,7 +156,9 @@ final class ChainAssetListInteractor {
                 UniversalWalletChainAccountSupport.chainId($0.chainId, matches: chainId)
             }) else { continue }
             if chainId == UniversalWalletRegistry.tonMainnetRegistryEntry.chainId,
-               currentWallet.legacyTonAccount != nil { continue }
+               currentWallet.legacyTonAccount != nil {
+                continue
+            }
             try mergeStoredSeedAccount(
                 chainId: chainId,
                 adoptedAccounts: adoptedWallet.chainAccounts,
@@ -435,7 +435,7 @@ final class ChainAssetListInteractor {
                 of: [(ChainAsset, AccountInfo?)].self,
                 returning: [(ChainAsset, AccountInfo?)].self
             ) { group in
-                chains.forEach { chain in
+                for chain in chains {
                     group.addTask {
                         await Self.remoteAccountInfos(
                             for: chain,
@@ -454,7 +454,7 @@ final class ChainAssetListInteractor {
 
             await MainActor.run {
                 guard self.walletScope.isCurrent(request) else { return }
-                results.forEach { chainAsset, accountInfo in
+                for (chainAsset, accountInfo) in results {
                     self.output?.didReceiveAccountInfo(result: .success(accountInfo), for: chainAsset)
                 }
             }
@@ -514,6 +514,37 @@ extension ChainAssetListInteractor {
 // MARK: - ChainAssetListInteractorInput
 
 extension ChainAssetListInteractor: ChainAssetListInteractorInput {
+    func selectNetworkFilter(_ filter: NetworkManagmentFilter, walletId: String) {
+        guard wallet.metaId == walletId else { return }
+        Self.persistNetworkFilter(filter, walletId: walletId, settings: walletSettings) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case let .success(saved):
+                self.eventCenter.notify(with: MetaAccountModelChangedEvent(account: saved))
+            case let .failure(error):
+                self.output?.didFailNetworkFilter(error: error)
+            }
+        }
+    }
+
+    /// Read the current wallet after queued saves so a chip cannot overwrite a wallet edit.
+    static func persistNetworkFilter(
+        _ filter: NetworkManagmentFilter, walletId: String, settings: SelectedWalletSettings,
+        completion: @escaping (Result<MetaAccountModel, Error>) -> Void
+    ) {
+        settings.performAfterPendingSaves {
+            guard let current = settings.value, current.metaId == walletId else {
+                DispatchQueue.main.async { completion(.failure(BaseOperationError.parentOperationCancelled)) }
+                return
+            }
+            settings.save(
+                value: current.replacingNetworkManagmentFilter(filter.identifier),
+                runningCompletionIn: .main,
+                completionClosure: completion
+            )
+        }
+    }
+
     var shouldRunManageAssetAnimate: Bool {
         get {
             userDefaultsStorage.shouldRunManageAssetAnimate
@@ -545,7 +576,9 @@ extension ChainAssetListInteractor: ChainAssetListInteractorInput {
         }
 
         self.filters = filters.map { filter in
-            if case .enabled = filter { return .enabled(wallet: wallet) }
+            if case .enabled = filter {
+                return .enabled(wallet: wallet)
+            }
             return filter
         }
         self.sorts = sorts

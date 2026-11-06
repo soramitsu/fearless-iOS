@@ -1531,3 +1531,13 @@ thuộc đúng mạng";
 "substrate.password.choice.nfkd" = "Tất cả ứng dụng Fearless";
 "substrate.password.choice.nfc" = "Tiện ích mở rộng trình duyệt trước đây";
 "substrate.password.choice.asTyped" = "Tiện ích mở rộng trình duyệt 3.0, đúng như đã nhập";
+
+/* One list: search and network filters */
+"portfolio.one_list.search" = "Tìm token và mạng";
+"portfolio.one_list.all" = "Tất cả mạng";
+"portfolio.one_list.popular" = "Phổ biến";
+"portfolio.one_list.favourite" = "Yêu thích";
+"portfolio.one_list.more" = "Mạng khác";
+"portfolio.one_list.note" = "Tất cả tài sản trong một danh sách. Tìm kiếm hoặc chọn mạng để tìm token.";
+"portfolio.one_list.dismiss" = "Đã hiểu";
+"portfolio.one_list.search_all" = "Tìm trên tất cả mạng";

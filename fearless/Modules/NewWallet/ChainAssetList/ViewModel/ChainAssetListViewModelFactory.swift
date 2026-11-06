@@ -21,7 +21,7 @@ protocol ChainAssetListViewModelFactoryProtocol {
 }
 
 final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtocol {
-    internal let assetBalanceFormatterFactory: AssetBalanceFormatterFactoryProtocol
+    let assetBalanceFormatterFactory: AssetBalanceFormatterFactoryProtocol
     private let zeroDefaults: PortfolioZeroDefaultList
     private let testnets: PortfolioTestnetChainList
     private let sendVetoedChainIds: () -> Set<ChainModel.Id>
@@ -125,7 +125,11 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             visibility: visibility,
             wallet: wallet,
             locale: locale,
-            collapseZeroNetworks: { if case .chain = networkFilter { return false }; return search?.isEmpty != false }()
+            collapseZeroNetworks: {
+                if case .chain = networkFilter {
+                    return false
+                }; return search?.isEmpty != false
+            }()
         )
 
         // Nothing is stored for Auto assets, so "cold" means no balance has
@@ -166,7 +170,11 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
                 fiatText: model.fiat > .zero ? fiatFormatter(for: wallet.selectedCurrency, locale: locale).stringFromDecimal(model.fiat) : nil
             )
         }
-        let shouldCollapseZero = { if case .chain = networkFilter { return false }; return search?.isEmpty != false }()
+        let shouldCollapseZero = {
+            if case .chain = networkFilter {
+                return false
+            }; return search?.isEmpty != false
+        }()
         let zeroRows = shouldCollapseZero ? tokenRows.filter { row in
             row.model.amount == .zero && row.model.allChildren.allSatisfy {
                 AssetVisibilityPreferenceStore.preference(walletId: wallet.metaId, assetKey: $0.chainAsset.assetKey) == .auto
@@ -181,11 +189,15 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             let info = wallet.fetch(for: asset.chain.accountRequest()).flatMap { accountInfos[asset.uniqueKey(accountId: $0.accountId)] ?? nil }
             return portfolioValue(for: asset, accountInfo: info, wallet: wallet, testnets: testnets).isFunded
         }
-        let viewModel = ChainAssetListViewModel(
+        return ChainAssetListViewModel(
             displayState: displayState,
             networkSections: networkSections,
             walletId: wallet.metaId,
             lens: lens,
+            searchText: search ?? "",
+            networkChips: networkChips(chainAssets: chainAssets, accountInfos: accountInfos, wallet: wallet, filter: networkFilter, locale: locale),
+            canSearchAllNetworks: search?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false &&
+                networkFilter?.isAllFilter == false && tokenRows.isEmpty && networkSections.isEmpty,
             tokenRows: tokenRows.filter { !zeroIds.contains($0.model.id) },
             zeroTokenRows: zeroRows,
             tokenChildCells: tokenCells,
@@ -197,7 +209,6 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             exclusions: Self.exclusionCaptions(for: exclusions),
             hiddenFundsNotice: Self.hiddenFundsNotice(for: exclusions, walletId: wallet.metaId)
         )
-        return viewModel
     }
 
     // MARK: - Private methods
@@ -239,6 +250,38 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         }
     }
 
+    func networkChips(
+        chainAssets: [ChainAsset], accountInfos: [ChainAssetKey: AccountInfo?], wallet: MetaAccountModel,
+        filter: NetworkManagmentFilter?, locale: Locale
+    ) -> [PortfolioNetworkChip] {
+        let selection = filter?.identifier ?? "all"
+        var totals: [String: (String, Decimal)] = [:]
+        var seen = Set<AssetKey>()
+        for asset in chainAssets where !asset.chain.disabled && seen.insert(asset.assetKey).inserted {
+            let info = wallet.fetch(for: asset.chain.accountRequest()).flatMap { accountInfos[asset.uniqueKey(accountId: $0.accountId)] ?? nil }
+            let value = portfolioValue(for: asset, accountInfo: info, wallet: wallet, testnets: testnets)
+            guard value.isFunded, value.role != .hidden, value.role != .unverified, value.role != .testnet else { continue }
+            let previous = totals[asset.chain.chainId]?.1 ?? .zero
+            totals[asset.chain.chainId] = (asset.chain.name, previous + (value.role == .counted ? value.fiat : .zero))
+        }
+        if case let .chain(id) = filter, totals[id] == nil,
+           let chain = chainAssets.first(where: { $0.chain.chainId == id })?.chain {
+            totals[id] = (chain.name, .zero)
+        }
+        var chips = [PortfolioNetworkChip(id: "all", title: PortfolioStrings.text("portfolio.one_list.all", locale: locale), selected: selection == "all")]
+        if selection == "popular" || selection == "favourite" {
+            chips.append(PortfolioNetworkChip(id: selection, title: PortfolioStrings.text("portfolio.one_list." + selection, locale: locale), selected: true))
+        }
+        chips += totals.sorted {
+            if $0.value.1 != $1.value.1 {
+                return $0.value.1 > $1.value.1
+            }
+            let order = $0.value.0.localizedCaseInsensitiveCompare($1.value.0)
+            return order == .orderedSame ? $0.key < $1.key : order == .orderedAscending
+        }.map { PortfolioNetworkChip(id: $0.key, title: $0.value.0, selected: selection == $0.key) }
+        return chips
+    }
+
     private func buildNetworkSections(
         cells: [ChainAccountBalanceCellViewModel],
         sectionChainAssets _: [ChainAsset],
@@ -262,9 +305,15 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
                 let left = value(lhs), right = value(rhs)
                 let leftFiat = left.role == .counted ? left.fiat : .zero
                 let rightFiat = right.role == .counted ? right.fiat : .zero
-                if leftFiat != rightFiat { return leftFiat > rightFiat }
-                if left.isFunded != right.isFunded { return left.isFunded }
-                if lhs.chainAsset.asset.isUtility != rhs.chainAsset.asset.isUtility { return lhs.chainAsset.asset.isUtility }
+                if leftFiat != rightFiat {
+                    return leftFiat > rightFiat
+                }
+                if left.isFunded != right.isFunded {
+                    return left.isFunded
+                }
+                if lhs.chainAsset.asset.isUtility != rhs.chainAsset.asset.isUtility {
+                    return lhs.chainAsset.asset.isUtility
+                }
                 return (lhs.chainAsset.asset.symbolUppercased, lhs.chainAsset.identifier) <
                     (rhs.chainAsset.asset.symbolUppercased, rhs.chainAsset.identifier)
             }
@@ -305,9 +354,15 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             ranked.append((subtotal, visible.contains { value($0).amount > .zero }, chain.rank ?? UInt16.max, chain.name, sections))
         }
         let sorted = ranked.sorted {
-            if $0.0 != $1.0 { return $0.0 > $1.0 }
-            if $0.1 != $1.1 { return $0.1 && !$1.1 }
-            if !$0.1, $0.2 != $1.2 { return $0.2 < $1.2 }
+            if $0.0 != $1.0 {
+                return $0.0 > $1.0
+            }
+            if $0.1 != $1.1 {
+                return $0.1 && !$1.1
+            }
+            if !$0.1, $0.2 != $1.2 {
+                return $0.2 < $1.2
+            }
             return $0.3.localizedCaseInsensitiveCompare($1.3) == .orderedAscending
         }.flatMap { $0.4 }
         guard collapseZeroNetworks else { return sorted }
@@ -438,8 +493,8 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             ? fiatFormatter(for: wallet.selectedCurrency, locale: locale).stringFromDecimal(value.fiat)
             : nil
 
-        var haveBalance: Bool = false
-        chainAssets.forEach { chainAsset in
+        var haveBalance = false
+        for chainAsset in chainAssets {
             if let accountId = wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId,
                accountInfos[chainAsset.uniqueKey(accountId: accountId)] != nil {
                 haveBalance = true
@@ -459,7 +514,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
         )
 
         var isColdBoot = !haveBalance
-        chainsWithIssue.forEach { issue in
+        for issue in chainsWithIssue {
             switch issue {
             case .network:
                 break
@@ -475,7 +530,7 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
             isColdBoot = false
         }
 
-        let viewModel = ChainAccountBalanceCellViewModel(
+        return ChainAccountBalanceCellViewModel(
             assetContainsChainAssets: chainAssets,
             chainIconViewViewModel: chainIconsViewModel,
             chainAsset: chainAsset,
@@ -504,8 +559,6 @@ final class ChainAssetListViewModelFactory: ChainAssetListViewModelFactoryProtoc
                 !isTaira(chainAsset.chain),
             transferableString: transferableString
         )
-
-        return viewModel
     }
 
     /// The amount as rows have always shown it: three decimals, or "0".

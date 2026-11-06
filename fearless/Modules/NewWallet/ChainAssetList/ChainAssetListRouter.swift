@@ -2,6 +2,13 @@ import UIKit
 import SSFModels
 
 final class ChainAssetListRouter: ChainAssetListRouterInput {
+    func showNetworkPicker(from view: ControllerBackedProtocol?, wallet: MetaAccountModel) {
+        guard let module = NetworkManagmentAssembly.configureModule(
+            wallet: wallet, chains: nil, contextTag: nil, moduleOutput: nil
+        ) else { return }
+        view?.controller.present(module.view.controller, animated: true)
+    }
+
     func showFundingOptions(from view: ControllerBackedProtocol?, title: String, options: [PortfolioFundingOption], locale: Locale) {
         guard let controller = view?.controller, controller.presentedViewController == nil, !options.isEmpty else { return }
         let picker = PortfolioFundingPickerViewController(title: title, options: options, locale: locale)

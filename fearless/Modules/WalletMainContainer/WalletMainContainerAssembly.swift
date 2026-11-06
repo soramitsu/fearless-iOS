@@ -107,7 +107,7 @@ final class WalletMainContainerAssembly {
     private static func configureAssetListModule(
         metaAccount: MetaAccountModel
     ) -> ChainAssetListModuleCreationResult? {
-        ChainAssetListAssembly.configureModule(wallet: metaAccount, keyboardAdoptable: false)
+        ChainAssetListAssembly.configureModule(wallet: metaAccount, keyboardAdoptable: true)
     }
 
     private static func configureNftModule(wallet: MetaAccountModel) -> MainNftContainerModuleCreationResult? {

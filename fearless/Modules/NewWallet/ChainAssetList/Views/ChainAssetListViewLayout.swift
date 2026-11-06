@@ -45,7 +45,9 @@ final class PortfolioActionButton: UIButton {
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
         super.traitCollectionDidChange(previousTraitCollection)
-        if #available(iOS 17.0, *) { return }
+        if #available(iOS 17.0, *) {
+            return
+        }
         if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
             setNeedsUpdateConfiguration()
             invalidateIntrinsicContentSize()
@@ -71,13 +73,12 @@ final class ChainAssetListViewLayout: UIView {
     var locale: Locale? {
         didSet {
             let locale = locale ?? .current
-            lensControl.setTitle(PortfolioStrings.text("portfolio.lens.tokens", locale: locale), forSegmentAt: 0)
-            lensControl.setTitle(PortfolioStrings.text("portfolio.lens.networks", locale: locale), forSegmentAt: 1)
+            discoveryView.locale = locale
             customOrderLabel.text = PortfolioStrings.text("portfolio.custom_order", locale: locale)
         }
     }
 
-    let lensControl = PortfolioLensControl()
+    let discoveryView = PortfolioDiscoveryView()
 
     let customOrderLabel: UILabel = {
         let label = UILabel()
@@ -319,11 +320,10 @@ final class ChainAssetListViewLayout: UIView {
     }
 
     private func setupLayout() {
-        headerViewContainer.addArrangedSubview(lensControl)
+        headerViewContainer.addArrangedSubview(discoveryView)
         headerViewContainer.addArrangedSubview(customOrderLabel)
-        lensControl.snp.makeConstraints { make in
+        discoveryView.snp.makeConstraints { make in
             make.width.equalToSuperview().inset(UIConstants.bigOffset)
-            make.height.greaterThanOrEqualTo(44)
         }
         customOrderLabel.snp.makeConstraints { make in
             make.width.equalToSuperview().inset(UIConstants.bigOffset)
@@ -621,7 +621,9 @@ final class PortfolioLensControl: UIControl {
     }
 
     @available(*, unavailable)
-    required init?(coder _: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
 
     func setTitle(_ title: String?, forSegmentAt index: Int) {
         guard segmentButtons.indices.contains(index) else { return }
@@ -663,5 +665,141 @@ final class PortfolioLensControl: UIControl {
     @objc private func didSelectLegacy() {
         selectedSegmentIndex = legacy.selectedSegmentIndex
         sendActions(for: .valueChanged)
+    }
+}
+
+/// Search and networks narrow the same token list; neither replaces its grouping.
+final class PortfolioDiscoveryView: UIView, UISearchBarDelegate {
+    let searchBar = UISearchBar()
+    let chipsScrollView = UIScrollView()
+    let chipsStack = UIStackView()
+    let migrationLabel = UILabel()
+    let dismissButton = UIButton(type: .system)
+    let searchAllButton = UIButton(type: .system)
+    private let migrationStack = UIStackView()
+    private let stack = UIStackView()
+    private(set) var chipButtons: [UIButton] = []
+    var onSearch: ((String) -> Void)?
+    var onSelectNetwork: ((String) -> Void)?
+    var onMoreNetworks: (() -> Void)?
+    var onDismissMigration: (() -> Void)?
+    var locale: Locale = .current {
+        didSet {
+            searchBar.placeholder = PortfolioStrings.text("portfolio.one_list.search", locale: locale)
+            migrationLabel.text = PortfolioStrings.text("portfolio.one_list.note", locale: locale)
+            dismissButton.setTitle(PortfolioStrings.text("portfolio.one_list.dismiss", locale: locale), for: .normal)
+            searchAllButton.setTitle(PortfolioStrings.text("portfolio.one_list.search_all", locale: locale), for: .normal)
+        }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        stack.axis = .vertical
+        stack.spacing = 8
+        addSubview(stack)
+        stack.snp.makeConstraints { $0.edges.equalToSuperview() }
+        searchBar.searchBarStyle = .minimal
+        searchBar.delegate = self
+        searchBar.autocapitalizationType = .none
+        searchBar.autocorrectionType = .no
+        searchBar.searchTextField.font = .preferredFont(forTextStyle: .body)
+        searchBar.searchTextField.adjustsFontForContentSizeCategory = true
+        searchBar.accessibilityIdentifier = "portfolioSearch"
+        stack.addArrangedSubview(searchBar)
+        searchBar.snp.makeConstraints { $0.height.greaterThanOrEqualTo(52) }
+        stack.addArrangedSubview(chipsScrollView)
+        chipsScrollView.showsHorizontalScrollIndicator = true
+        chipsScrollView.alwaysBounceHorizontal = true
+        chipsStack.axis = .horizontal
+        chipsStack.spacing = 8
+        chipsScrollView.addSubview(chipsStack)
+        chipsStack.snp.makeConstraints {
+            $0.edges.equalTo(chipsScrollView.contentLayoutGuide)
+            $0.height.equalTo(chipsScrollView.frameLayoutGuide)
+        }
+        chipsScrollView.snp.makeConstraints { $0.height.equalTo(48) }
+        migrationStack.axis = .vertical
+        migrationStack.spacing = 4
+        migrationLabel.numberOfLines = 0
+        migrationLabel.font = .preferredFont(forTextStyle: .subheadline)
+        migrationLabel.adjustsFontForContentSizeCategory = true
+        migrationLabel.textColor = UIColor(named: "fwTextSecondary")
+        migrationStack.addArrangedSubview(migrationLabel)
+        migrationStack.addArrangedSubview(dismissButton)
+        stack.addArrangedSubview(migrationStack)
+        stack.addArrangedSubview(searchAllButton)
+        for button in [dismissButton, searchAllButton] {
+            button.titleLabel?.numberOfLines = 0
+            button.titleLabel?.font = .preferredFont(forTextStyle: .body)
+            button.titleLabel?.adjustsFontForContentSizeCategory = true
+            button.snp.makeConstraints { $0.height.greaterThanOrEqualTo(44) }
+            button.setTitleColor(UIColor(named: "fwTextPrimary"), for: .normal)
+        }
+        dismissButton.accessibilityIdentifier = "portfolioDismissOneList"
+        searchAllButton.accessibilityIdentifier = "portfolioSearchAllNetworks"
+        dismissButton.addAction(UIAction { [weak self] _ in self?.onDismissMigration?() }, for: .touchUpInside)
+        searchAllButton.addAction(UIAction { [weak self] _ in self?.onSelectNetwork?("all") }, for: .touchUpInside)
+        migrationStack.isHidden = true
+        searchAllButton.isHidden = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func bind(search: String, chips: [PortfolioNetworkChip], showsMigration: Bool, searchAll: Bool) {
+        if searchBar.text != search {
+            searchBar.text = search
+        }
+        let chipHeight = max(48, ceil(UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traitCollection).lineHeight) + 24)
+        chipsScrollView.snp.updateConstraints { $0.height.equalTo(chipHeight) }
+        migrationStack.isHidden = !showsMigration
+        searchAllButton.isHidden = !searchAll
+        for view in chipsStack.arrangedSubviews {
+            view.removeFromSuperview()
+        }
+        chipButtons = []
+        for chip in chips + [PortfolioNetworkChip(id: "more", title: PortfolioStrings.text("portfolio.one_list.more", locale: locale), selected: false)] {
+            let button = UIButton(type: .system)
+            var configuration = UIButton.Configuration.plain()
+            configuration.title = chip.title
+            configuration.baseForegroundColor = UIColor(named: chip.selected ? "fwTextPrimary" : "fwTextSecondary")
+            configuration.background.backgroundColor = UIColor(named: chip.selected ? "fwSurfaceRaised2" : "fwSurfaceSunken")
+            configuration.background.cornerRadius = 12
+            configuration.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
+            configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                var attributes = attributes
+                attributes.font = UIFont.preferredFont(forTextStyle: .subheadline)
+                return attributes
+            }
+            button.configuration = configuration
+            button.accessibilityIdentifier = "portfolioNetwork:" + chip.id
+            button.accessibilityTraits = chip.selected ? [.button, .selected] : .button
+            button.addAction(UIAction { [weak self, weak button] _ in
+                guard let self, let button, button.superview === self.chipsStack else { return }
+                if chip.id == "more" {
+                    self.onMoreNetworks?()
+                } else {
+                    self.onSelectNetwork?(chip.id)
+                }
+            }, for: .touchUpInside)
+            chipsStack.addArrangedSubview(button)
+            button.snp.makeConstraints { $0.height.greaterThanOrEqualTo(44) }
+            chipButtons.append(button)
+        }
+        // Keep selected chips reachable even when selected from the full picker.
+        chipsStack.layoutIfNeeded()
+        if let selected = chipButtons.first(where: { $0.accessibilityTraits.contains(.selected) }) {
+            chipsScrollView.scrollRectToVisible(selected.frame, animated: false)
+        }
+    }
+
+    func searchBar(_: UISearchBar, textDidChange searchText: String) {
+        onSearch?(searchText)
+    }
+
+    func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
+        searchBar.resignFirstResponder()
     }
 }
