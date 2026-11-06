@@ -4148,6 +4148,10 @@
 		3B663BCBB7A61B4561C00CEA /* AssetNetworkModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E64674E7762C071FF7DB0059 /* AssetNetworkModelTests.swift */; };
 		838FBD8CB8BCB9A292A20F3A /* AssetNetworkPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 867DC0ECC63D48707461A75C /* AssetNetworkPresenterTests.swift */; };
 		CE38FCCEBA037D2B88FF8BFF /* AssetNetworkScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D5D4D4714E8BB3240D4E46D /* AssetNetworkScreenTests.swift */; };
+		92D59D8C85ACB62CDA8133E5 /* RewardPayoutContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A79EBECD521EC19DA279B2E /* RewardPayoutContractFixture.swift */; };
+		EB6498EF3BCF2B111E2A0E30 /* RewardPayoutModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A80723072D471EBB6492DFF4 /* RewardPayoutModelTests.swift */; };
+		C2B3BFEA75DE4A95DA4AFC88 /* RewardPayoutPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AEE1856C985937F266534CF /* RewardPayoutPresenterTests.swift */; };
+		C520832D6E39E33561DC7AB4 /* RewardPayoutScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 141D63BB7F703E4442CE0F3B /* RewardPayoutScreenTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8342,6 +8346,10 @@
 		E64674E7762C071FF7DB0059 /* AssetNetworkModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AssetNetworks/Contracts/AssetNetworkModelTests.swift; sourceTree = "<group>"; };
 		867DC0ECC63D48707461A75C /* AssetNetworkPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AssetNetworks/Contracts/AssetNetworkPresenterTests.swift; sourceTree = "<group>"; };
 		1D5D4D4714E8BB3240D4E46D /* AssetNetworkScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AssetNetworks/Contracts/AssetNetworkScreenTests.swift; sourceTree = "<group>"; };
+		8A79EBECD521EC19DA279B2E /* RewardPayoutContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardPayouts/Contracts/RewardPayoutContractFixture.swift; sourceTree = "<group>"; };
+		A80723072D471EBB6492DFF4 /* RewardPayoutModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardPayouts/Contracts/RewardPayoutModelTests.swift; sourceTree = "<group>"; };
+		2AEE1856C985937F266534CF /* RewardPayoutPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardPayouts/Contracts/RewardPayoutPresenterTests.swift; sourceTree = "<group>"; };
+		141D63BB7F703E4442CE0F3B /* RewardPayoutScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/StakingRewardPayouts/Contracts/RewardPayoutScreenTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11342,6 +11350,10 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				141D63BB7F703E4442CE0F3B /* RewardPayoutScreenTests.swift */,
+				2AEE1856C985937F266534CF /* RewardPayoutPresenterTests.swift */,
+				A80723072D471EBB6492DFF4 /* RewardPayoutModelTests.swift */,
+				8A79EBECD521EC19DA279B2E /* RewardPayoutContractFixture.swift */,
 				1D5D4D4714E8BB3240D4E46D /* AssetNetworkScreenTests.swift */,
 				867DC0ECC63D48707461A75C /* AssetNetworkPresenterTests.swift */,
 				E64674E7762C071FF7DB0059 /* AssetNetworkModelTests.swift */,
@@ -22342,6 +22354,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C520832D6E39E33561DC7AB4 /* RewardPayoutScreenTests.swift in Sources */,
+				C2B3BFEA75DE4A95DA4AFC88 /* RewardPayoutPresenterTests.swift in Sources */,
+				EB6498EF3BCF2B111E2A0E30 /* RewardPayoutModelTests.swift in Sources */,
+				92D59D8C85ACB62CDA8133E5 /* RewardPayoutContractFixture.swift in Sources */,
 				CE38FCCEBA037D2B88FF8BFF /* AssetNetworkScreenTests.swift in Sources */,
 				838FBD8CB8BCB9A292A20F3A /* AssetNetworkPresenterTests.swift in Sources */,
 				3B663BCBB7A61B4561C00CEA /* AssetNetworkModelTests.swift in Sources */,
