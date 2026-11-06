@@ -4138,6 +4138,11 @@
 		86D918C458164C9482290A22 /* WalletMainModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC635466A4E18F6CCD38D3A8 /* WalletMainModelTests.swift */; };
 		E12CC8FB1215F95BDB543577 /* WalletMainPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB7AE751213A56E3E23FDEFB /* WalletMainPresenterTests.swift */; };
 		E4C7AB3B316BEFEA7B7C36FA /* WalletMainScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6543E0DD4D13CCE26CA2D37C /* WalletMainScreenTests.swift */; };
+		84C7C326269E13DC2F153D3F /* NetworkIssueActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3E09C50C66A8E7FE702D8D1 /* NetworkIssueActionTests.swift */; };
+		EE0691D8E2E2650234E253AB /* NetworkIssueContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = D27FA1C4473D30E91DB3BF3D /* NetworkIssueContractFixture.swift */; };
+		EE760A83D57B401AA90C63D3 /* NetworkIssueModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5510C88D2D14298DDED84CB4 /* NetworkIssueModelTests.swift */; };
+		38479D5D7333CFC39160F85A /* NetworkIssuePresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04517790CC2764AD94098EAD /* NetworkIssuePresenterTests.swift */; };
+		6493E5F9C31440A0F26E790F /* NetworkIssueScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0321203A042D9EFD784DC98E /* NetworkIssueScreenTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8322,6 +8327,11 @@
 		DC635466A4E18F6CCD38D3A8 /* WalletMainModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/WalletMainContainer/Contracts/WalletMainModelTests.swift; sourceTree = "<group>"; };
 		EB7AE751213A56E3E23FDEFB /* WalletMainPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/WalletMainContainer/Contracts/WalletMainPresenterTests.swift; sourceTree = "<group>"; };
 		6543E0DD4D13CCE26CA2D37C /* WalletMainScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/WalletMainContainer/Contracts/WalletMainScreenTests.swift; sourceTree = "<group>"; };
+		E3E09C50C66A8E7FE702D8D1 /* NetworkIssueActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NetworkIssuesNotification/Contracts/NetworkIssueActionTests.swift; sourceTree = "<group>"; };
+		D27FA1C4473D30E91DB3BF3D /* NetworkIssueContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NetworkIssuesNotification/Contracts/NetworkIssueContractFixture.swift; sourceTree = "<group>"; };
+		5510C88D2D14298DDED84CB4 /* NetworkIssueModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NetworkIssuesNotification/Contracts/NetworkIssueModelTests.swift; sourceTree = "<group>"; };
+		04517790CC2764AD94098EAD /* NetworkIssuePresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NetworkIssuesNotification/Contracts/NetworkIssuePresenterTests.swift; sourceTree = "<group>"; };
+		0321203A042D9EFD784DC98E /* NetworkIssueScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/NetworkIssuesNotification/Contracts/NetworkIssueScreenTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11322,6 +11332,11 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				0321203A042D9EFD784DC98E /* NetworkIssueScreenTests.swift */,
+				04517790CC2764AD94098EAD /* NetworkIssuePresenterTests.swift */,
+				5510C88D2D14298DDED84CB4 /* NetworkIssueModelTests.swift */,
+				D27FA1C4473D30E91DB3BF3D /* NetworkIssueContractFixture.swift */,
+				E3E09C50C66A8E7FE702D8D1 /* NetworkIssueActionTests.swift */,
 				6543E0DD4D13CCE26CA2D37C /* WalletMainScreenTests.swift */,
 				EB7AE751213A56E3E23FDEFB /* WalletMainPresenterTests.swift */,
 				DC635466A4E18F6CCD38D3A8 /* WalletMainModelTests.swift */,
@@ -22312,6 +22327,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				6493E5F9C31440A0F26E790F /* NetworkIssueScreenTests.swift in Sources */,
+				38479D5D7333CFC39160F85A /* NetworkIssuePresenterTests.swift in Sources */,
+				EE760A83D57B401AA90C63D3 /* NetworkIssueModelTests.swift in Sources */,
+				EE0691D8E2E2650234E253AB /* NetworkIssueContractFixture.swift in Sources */,
+				84C7C326269E13DC2F153D3F /* NetworkIssueActionTests.swift in Sources */,
 				E4C7AB3B316BEFEA7B7C36FA /* WalletMainScreenTests.swift in Sources */,
 				E12CC8FB1215F95BDB543577 /* WalletMainPresenterTests.swift in Sources */,
 				86D918C458164C9482290A22 /* WalletMainModelTests.swift in Sources */,
