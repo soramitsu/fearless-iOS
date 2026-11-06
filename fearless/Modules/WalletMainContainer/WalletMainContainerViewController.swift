@@ -1,5 +1,5 @@
-import UIKit
 import SoraFoundation
+import UIKit
 
 final class WalletMainContainerViewController: UIViewController, ViewHolder, AllDonePresentable {
     typealias RootViewType = WalletMainContainerViewLayout
@@ -64,7 +64,7 @@ final class WalletMainContainerViewController: UIViewController, ViewHolder, All
         }
 
         rootView.addBalance(view)
-        controller.didMove(toParent: self)
+        balanceInfoViewController.didMove(toParent: self)
     }
 
     private func setupPageViewController() {
