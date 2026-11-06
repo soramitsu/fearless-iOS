@@ -149,15 +149,15 @@ final class StakingAmountScreenContractTests: XCTestCase {
 
     func testSelectingPayoutForwardsOnlyWhenItIsNotAlreadySelected() throws {
         let f = try StakingAmountScreenFixture(); f.bind(reward: f.reward())
-        try f.payout().sendActions(for: .touchUpInside)
-        f.bind(reward: f.reward(payout: true)); try f.payout().sendActions(for: .touchUpInside)
+        try f.payout().sendActions(for: .touchDown)
+        f.bind(reward: f.reward(payout: true)); try f.payout().sendActions(for: .touchDown)
         XCTAssertEqual(f.output.events, ["setup", "payout"])
     }
 
     func testSelectingRestakeForwardsOnlyWhenItIsNotAlreadySelected() throws {
         let f = try StakingAmountScreenFixture(); f.bind(reward: f.reward(payout: true))
-        try f.restake().sendActions(for: .touchUpInside)
-        f.bind(reward: f.reward()); try f.restake().sendActions(for: .touchUpInside)
+        try f.restake().sendActions(for: .touchDown)
+        f.bind(reward: f.reward()); try f.restake().sendActions(for: .touchDown)
         XCTAssertEqual(f.output.events, ["setup", "restake"])
     }
 

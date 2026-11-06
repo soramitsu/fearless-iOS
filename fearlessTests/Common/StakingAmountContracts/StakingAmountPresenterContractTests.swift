@@ -256,4 +256,22 @@ final class StakingAmountPresenterContractTests: XCTestCase {
         XCTAssertEqual(f.router.closes, 1)
         XCTAssertTrue(f.router.reviews.isEmpty)
     }
+
+    func testNegativePickerIndexDoesNotChangePayout() throws {
+        let f = StakingAmountPresenterFixture()
+        let account = try XCTUnwrap(f.data.state.payoutAccount)
+        f.presenter.didReceive(accounts: [account])
+        f.presenter.modalPickerDidSelectModelAtIndex(-1, context: f.router.selections[0].2)
+        XCTAssertEqual(f.data.state.payoutAccount?.accountId, account.accountId)
+        XCTAssertEqual(StakingAmountPresenterFixture.destination(f.data.state.rewardDestination), "restake")
+    }
+
+    func testPickerIndexBeyondAccountsDoesNotChangePayout() throws {
+        let f = StakingAmountPresenterFixture()
+        let account = try XCTUnwrap(f.data.state.payoutAccount)
+        f.presenter.didReceive(accounts: [account])
+        f.presenter.modalPickerDidSelectModelAtIndex(1, context: f.router.selections[0].2)
+        XCTAssertEqual(f.data.state.payoutAccount?.accountId, account.accountId)
+        XCTAssertEqual(StakingAmountPresenterFixture.destination(f.data.state.rewardDestination), "restake")
+    }
 }

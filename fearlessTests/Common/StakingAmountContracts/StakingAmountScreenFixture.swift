@@ -27,9 +27,9 @@ final class StakingAmountScreenFixture {
         return visit(screen.view).compactMap { $0 as? T }
     }
 
-    func control<T: UIControl>(_ type: T.Type, action: String) throws -> T {
+    func control<T: UIControl>(_ type: T.Type, action: String, event: UIControl.Event = .touchUpInside) throws -> T {
         try XCTUnwrap(descendants(type).first {
-            ($0.actions(forTarget: screen, forControlEvent: .touchUpInside) ?? []).contains(action)
+            ($0.actions(forTarget: screen, forControlEvent: event) ?? []).contains(action)
         })
     }
 
@@ -42,11 +42,11 @@ final class StakingAmountScreenFixture {
     }
 
     func restake() throws -> RewardSelectionView {
-        try control(RewardSelectionView.self, action: "actionRestake")
+        try control(RewardSelectionView.self, action: "actionRestake", event: .touchDown)
     }
 
     func payout() throws -> RewardSelectionView {
-        try control(RewardSelectionView.self, action: "actionPayout")
+        try control(RewardSelectionView.self, action: "actionPayout", event: .touchDown)
     }
 
     @discardableResult
