@@ -98,7 +98,11 @@ final class RedeemConfirmationScreenTests: XCTestCase {
         XCTAssertEqual(controller.rootView.amountView.valueTop.text, "5")
         XCTAssertTrue(try XCTUnwrap(controller.rootView.feeView.valueTop.text).contains("1.25"))
         controller.didReceiveFee(viewModel: nil)
-        XCTAssertFalse(controller.rootView.feeView.valueTop.text?.contains("1.25") ?? false)
+        XCTAssertEqual(controller.rootView.feeView.valueTop.alpha, 0)
+        XCTAssertEqual(controller.rootView.feeView.valueBottom.alpha, 0)
+        controller.didReceiveFee(viewModel: balance.balanceFromPrice(Decimal(250) / 100, priceData: nil, usageCase: .detailsCrypto))
+        XCTAssertEqual(controller.rootView.feeView.valueTop.alpha, 1)
+        XCTAssertTrue(try XCTUnwrap(controller.rootView.feeView.valueTop.text).contains("2.5"))
     }
 
     func testMountedLayoutKeepsConfirmationActionBelowScrollableContent() {
