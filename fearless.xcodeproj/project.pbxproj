@@ -4116,6 +4116,9 @@
 		1C3DCF0CDF3FAAAB078CA3E4 /* UnbondConfirmationPoolParachainTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E6F54F71654E1B2C656535E /* UnbondConfirmationPoolParachainTests.swift */; };
 		9470D57EC8C198A097F9428B /* UnbondConfirmationRelayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BADBF0954D88374621D977E2 /* UnbondConfirmationRelayTests.swift */; };
 		E143B6EEEFD0428A4510915D /* UnbondConfirmationValidationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84CCF9CD26EE49E79417C884 /* UnbondConfirmationValidationTests.swift */; };
+		2429E02FFEDD34502F94D17E /* UnbondConfirmationFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4668A99BE04E124F126F6DE5 /* UnbondConfirmationFactoryTests.swift */; };
+		D679ED64F5A9FCA5A152211B /* UnbondConfirmationPresentationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC11D842F589256F0CD61BAE /* UnbondConfirmationPresentationFixture.swift */; };
+		851F0E022B7CC5582301AA29 /* UnbondConfirmationPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C4B338794A0D330A1EA46D5 /* UnbondConfirmationPresenterTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8278,6 +8281,9 @@
 		6E6F54F71654E1B2C656535E /* UnbondConfirmationPoolParachainTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Contracts/UnbondConfirmationPoolParachainTests.swift; sourceTree = "<group>"; };
 		BADBF0954D88374621D977E2 /* UnbondConfirmationRelayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Contracts/UnbondConfirmationRelayTests.swift; sourceTree = "<group>"; };
 		84CCF9CD26EE49E79417C884 /* UnbondConfirmationValidationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Contracts/UnbondConfirmationValidationTests.swift; sourceTree = "<group>"; };
+		4668A99BE04E124F126F6DE5 /* UnbondConfirmationFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Presentation/UnbondConfirmationFactoryTests.swift; sourceTree = "<group>"; };
+		AC11D842F589256F0CD61BAE /* UnbondConfirmationPresentationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Presentation/UnbondConfirmationPresentationFixture.swift; sourceTree = "<group>"; };
+		4C4B338794A0D330A1EA46D5 /* UnbondConfirmationPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingUnbondConfirm/Presentation/UnbondConfirmationPresenterTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11278,6 +11284,9 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				4C4B338794A0D330A1EA46D5 /* UnbondConfirmationPresenterTests.swift */,
+				AC11D842F589256F0CD61BAE /* UnbondConfirmationPresentationFixture.swift */,
+				4668A99BE04E124F126F6DE5 /* UnbondConfirmationFactoryTests.swift */,
 				84CCF9CD26EE49E79417C884 /* UnbondConfirmationValidationTests.swift */,
 				BADBF0954D88374621D977E2 /* UnbondConfirmationRelayTests.swift */,
 				6E6F54F71654E1B2C656535E /* UnbondConfirmationPoolParachainTests.swift */,
@@ -22246,6 +22255,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				851F0E022B7CC5582301AA29 /* UnbondConfirmationPresenterTests.swift in Sources */,
+				D679ED64F5A9FCA5A152211B /* UnbondConfirmationPresentationFixture.swift in Sources */,
+				2429E02FFEDD34502F94D17E /* UnbondConfirmationFactoryTests.swift in Sources */,
 				E143B6EEEFD0428A4510915D /* UnbondConfirmationValidationTests.swift in Sources */,
 				9470D57EC8C198A097F9428B /* UnbondConfirmationRelayTests.swift in Sources */,
 				1C3DCF0CDF3FAAAB078CA3E4 /* UnbondConfirmationPoolParachainTests.swift in Sources */,
