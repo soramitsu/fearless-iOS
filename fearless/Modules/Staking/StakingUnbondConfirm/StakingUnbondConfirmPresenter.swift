@@ -15,6 +15,15 @@ final class StakingUnbondConfirmPresenter {
     let wallet: MetaAccountModel
     let logger: LoggerProtocol?
 
+    private enum SubmissionState {
+        case idle
+        case submitting
+        case closed
+    }
+
+    private var submissionState: SubmissionState = .idle
+    private weak var submittingView: StakingUnbondConfirmViewProtocol?
+
     private var priceData: PriceData? {
         chainAsset.asset.getPrice(for: wallet.selectedCurrency)
     }
@@ -44,6 +53,8 @@ final class StakingUnbondConfirmPresenter {
 
 extension StakingUnbondConfirmPresenter: StakingUnbondConfirmPresenterProtocol {
     func didTapBackButton() {
+        submissionState = .closed
+        submittingView = nil
         wireframe.dismiss(view: view)
     }
 
@@ -61,13 +72,19 @@ extension StakingUnbondConfirmPresenter: StakingUnbondConfirmPresenterProtocol {
     }
 
     func confirm() {
-        let locale = view?.localizationManager?.selectedLocale ?? Locale.current
-        DataValidationRunner(validators: viewModelState.validators(using: locale)).runValidation { [weak self] in
-            guard let strongSelf = self else {
+        guard let view = view, submissionState == .idle else { return }
+        let locale = view.localizationManager?.selectedLocale ?? Locale.current
+        DataValidationRunner(validators: viewModelState.validators(using: locale)).runValidation { [weak self, weak view] in
+            guard let strongSelf = self,
+                  let view = view,
+                  strongSelf.view === view,
+                  strongSelf.submissionState == .idle else {
                 return
             }
 
-            strongSelf.view?.didStartLoading()
+            strongSelf.submissionState = .submitting
+            strongSelf.submittingView = view
+            view.didStartLoading()
 
             strongSelf.interactor.submit(builderClosure: strongSelf.viewModelState.builderClosure)
         }
@@ -89,11 +106,19 @@ extension StakingUnbondConfirmPresenter: StakingUnbondConfirmModelStateListener 
     }
 
     func didSubmitUnbonding(result: Result<String, Error>) {
-        view?.didStopLoading()
-
-        guard let view = view else {
+        guard submissionState == .submitting else { return }
+        switch result {
+        case .success:
+            submissionState = .closed
+        case .failure:
+            submissionState = .idle
+        }
+        let originalView = submittingView
+        submittingView = nil
+        guard let view = view, originalView === view else {
             return
         }
+        view.didStopLoading()
 
         switch result {
         case let .success(result):
