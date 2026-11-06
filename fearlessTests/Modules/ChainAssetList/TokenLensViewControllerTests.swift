@@ -978,6 +978,11 @@ final class PortfolioListPresentationTests: XCTestCase {
                 discovery.onDismissMigration = { dismissed += 1 }
                 for button in discovery.chipButtons {
                     XCTAssertGreaterThanOrEqual(button.bounds.height, 44)
+                    XCTAssertEqual(
+                        try XCTUnwrap(button.titleLabel).font.pointSize,
+                        UIFont.fw(.labelM, compatibleWith: button.traitCollection).pointSize,
+                        accuracy: 0.5
+                    )
                     button.sendActions(for: .touchUpInside)
                 }
                 XCTAssertEqual(selected, ["all", "ethereum"])
@@ -1010,6 +1015,16 @@ final class PortfolioListPresentationTests: XCTestCase {
                 fixture.controller.rootView.setHeaderView()
                 await settle(fixture.window)
                 capture(fixture, name: "portfolio-one-list-" + language + "-" + category.rawValue)
+                if category == .large, #available(iOS 17.0, *) {
+                    fixture.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+                    await settle(fixture.window)
+                    let chip = try XCTUnwrap(discovery.chipButtons.first)
+                    let font = UIFont.fw(.labelM, compatibleWith: chip.traitCollection)
+                    XCTAssertEqual(try XCTUnwrap(chip.titleLabel).font.pointSize, font.pointSize, accuracy: 0.5)
+                    XCTAssertGreaterThanOrEqual(chip.bounds.height, ceil(font.lineHeight) + 20)
+                    XCTAssertEqual(discovery.searchBar.text, "Ethereum")
+                    capture(fixture, name: "portfolio-one-list-live-AX5-" + language)
+                }
             }
         }
     }

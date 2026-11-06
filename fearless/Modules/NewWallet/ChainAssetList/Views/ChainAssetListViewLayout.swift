@@ -741,6 +741,12 @@ final class PortfolioDiscoveryView: UIView, UISearchBarDelegate {
         searchAllButton.addAction(UIAction { [weak self] _ in self?.onSelectNetwork?("all") }, for: .touchUpInside)
         migrationStack.isHidden = true
         searchAllButton.isHidden = true
+        if #available(iOS 17.0, *) {
+            registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: PortfolioDiscoveryView, _: UITraitCollection) in
+                view.updateTypography()
+            }
+        }
+        updateTypography()
     }
 
     @available(*, unavailable)
@@ -748,12 +754,41 @@ final class PortfolioDiscoveryView: UIView, UISearchBarDelegate {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        updateTypography()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if #available(iOS 17.0, *) { return }
+        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+            updateTypography()
+        }
+    }
+
+    private func updateTypography() {
+        let chipFont = UIFont.fw(.labelM, compatibleWith: traitCollection)
+        chipsScrollView.snp.updateConstraints { $0.height.equalTo(max(48, ceil(chipFont.lineHeight) + 24)) }
+        let searchFont = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
+        searchBar.searchTextField.font = searchFont
+        searchBar.snp.updateConstraints { $0.height.greaterThanOrEqualTo(max(52, ceil(searchFont.lineHeight) + 24)) }
+        migrationLabel.font = .fw(.bodyS, compatibleWith: traitCollection)
+        for button in [dismissButton, searchAllButton] {
+            button.titleLabel?.font = .fw(.labelM, compatibleWith: traitCollection)
+            button.invalidateIntrinsicContentSize()
+        }
+        for button in chipButtons {
+            button.setNeedsUpdateConfiguration()
+            button.invalidateIntrinsicContentSize()
+        }
+        setNeedsLayout()
+    }
+
     func bind(search: String, chips: [PortfolioNetworkChip], showsMigration: Bool, searchAll: Bool) {
         if searchBar.text != search {
             searchBar.text = search
         }
-        let chipHeight = max(48, ceil(UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traitCollection).lineHeight) + 24)
-        chipsScrollView.snp.updateConstraints { $0.height.equalTo(chipHeight) }
         migrationStack.isHidden = !showsMigration
         searchAllButton.isHidden = !searchAll
         for view in chipsStack.arrangedSubviews {
@@ -768,12 +803,13 @@ final class PortfolioDiscoveryView: UIView, UISearchBarDelegate {
             configuration.background.backgroundColor = UIColor(named: chip.selected ? "fwSurfaceRaised2" : "fwSurfaceSunken")
             configuration.background.cornerRadius = 12
             configuration.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12)
-            configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            configuration.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { [weak button] attributes in
                 var attributes = attributes
-                attributes.font = UIFont.preferredFont(forTextStyle: .subheadline)
+                attributes.font = UIFont.fw(.labelM, compatibleWith: button?.traitCollection)
                 return attributes
             }
             button.configuration = configuration
+            button.titleLabel?.adjustsFontForContentSizeCategory = true
             button.accessibilityIdentifier = "portfolioNetwork:" + chip.id
             button.accessibilityTraits = chip.selected ? [.button, .selected] : .button
             button.addAction(UIAction { [weak self, weak button] _ in
@@ -788,6 +824,7 @@ final class PortfolioDiscoveryView: UIView, UISearchBarDelegate {
             button.snp.makeConstraints { $0.height.greaterThanOrEqualTo(44) }
             chipButtons.append(button)
         }
+        updateTypography()
         // Keep selected chips reachable even when selected from the full picker.
         chipsStack.layoutIfNeeded()
         if let selected = chipButtons.first(where: { $0.accessibilityTraits.contains(.selected) }) {
