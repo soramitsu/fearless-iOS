@@ -203,6 +203,12 @@ final class AssetNetworkScreenTests: XCTestCase {
 
     func testControllerLocalizationUpdatesVisibleNetworkChoices() throws {
         let f = try AssetNetworkScreenFixture(); defer { f.close() }
+        f.controller.rootView.locale = Locale(identifier: "en")
+        f.controller.view.layoutIfNeeded()
+        f.controller.rootView.networkSwitcher.layoutIfNeeded()
+        let initialTexts = labels(in: f.controller.rootView.networkSwitcher).compactMap(\.text)
+        XCTAssertTrue(initialTexts.contains(R.string.localizable.commonAvailableNetworks(preferredLanguages: ["en"])))
+        XCTAssertTrue(initialTexts.contains(R.string.localizable.commonMyNetworks(preferredLanguages: ["en"])))
         f.controller.localizationManager = try XCTUnwrap(LocalizationManager(localization: "ja"))
         f.controller.applyLocalization()
         f.controller.view.layoutIfNeeded()

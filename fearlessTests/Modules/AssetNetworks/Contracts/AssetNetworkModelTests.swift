@@ -74,7 +74,7 @@ final class AssetNetworkModelTests: XCTestCase {
         let balances = try AssetNetworkContractData.balances(wallet, [(many, 300), (valuable, 100)])
         let result = rows([many, valuable], wallet: wallet, balances: balances, sort: .fiat)
         XCTAssertEqual(result.map(\.chainAsset.chain.chainId), [valuable.chain.chainId, many.chain.chainId])
-        XCTAssertEqual(result.map(\.fiatBalanceLabelText), ["$4.00", "$3.00"])
+        XCTAssertEqual(result.map(\.fiatBalanceLabelText), ["$4", "$3"])
     }
 
     func testUnpricedBalanceCannotOutrankKnownFiatValue() throws {
@@ -83,7 +83,7 @@ final class AssetNetworkModelTests: XCTestCase {
         let balances = try AssetNetworkContractData.balances(wallet, [(unpriced, 9000), (priced, 100)])
         let result = rows([unpriced, priced], wallet: wallet, balances: balances, sort: .fiat)
         XCTAssertEqual(result.map(\.chainAsset.chain.chainId), [priced.chain.chainId, unpriced.chain.chainId])
-        XCTAssertEqual(result.first?.fiatBalanceLabelText, "$2.00")
+        XCTAssertEqual(result.first?.fiatBalanceLabelText, "$2")
     }
 
     func testIssueWarningIsScopedToTheExactChain() {
