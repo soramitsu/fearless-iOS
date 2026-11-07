@@ -168,13 +168,18 @@ final class StoriesViewController: UIViewController, ControllerBackedProtocol {
 
             moveView(to: touchPoint)
 
-        case .ended,
-             .cancelled:
+        case .ended:
             progressBar.resume()
             processSwipe(to: touchPoint)
 
             swipeDirection = .none
             initialTouchPoint = CGPoint(x: 0, y: 0)
+
+        case .cancelled:
+            restoreViewPosition()
+            swipeDirection = .none
+            initialTouchPoint = .zero
+            progressBar.resume()
 
         default:
             break
@@ -323,6 +328,7 @@ extension StoriesViewController: StoriesProgressBarDataSource {
 
 extension StoriesViewController: UIGestureRecognizerDelegate {
     func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        touch.view != learnMoreButton
+        touch.view != learnMoreButton &&
+            !(touch.view?.isDescendant(of: learnMoreButton) ?? false)
     }
 }
