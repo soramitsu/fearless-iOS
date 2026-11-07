@@ -613,7 +613,7 @@ final class StoriesProgressContractTests: XCTestCase {
         }
         for segment in segments {
             let heights = segment.constraints.filter { $0.isActive && $0.firstAttribute == .height && $0.secondItem == nil }
-            XCTAssertEqual(heights.count, 1)
+            XCTAssertEqual(heights.count, 1, "Active height constraints: \(heights)")
             XCTAssertEqual(heights.first?.constant, 2)
         }
     }
