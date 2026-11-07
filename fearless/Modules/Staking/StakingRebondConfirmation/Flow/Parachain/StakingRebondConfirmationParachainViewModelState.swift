@@ -3,7 +3,7 @@ import BigInt
 import SSFModels
 
 final class StakingRebondConfirmationParachainViewModelState: StakingRebondConfirmationViewModelState {
-    var stateListener: StakingRebondConfirmationModelStateListener?
+    weak var stateListener: StakingRebondConfirmationModelStateListener?
     let delegation: ParachainStakingDelegationInfo
     let request: ParachainStakingScheduledRequest
     let wallet: MetaAccountModel
@@ -100,8 +100,13 @@ final class StakingRebondConfirmationParachainViewModelState: StakingRebondConfi
         self.stateListener = stateListener
     }
 
-    func dataValidators(locale _: Locale) -> [DataValidating] {
-        []
+    func dataValidators(locale: Locale) -> [DataValidating] {
+        [
+            dataValidatingFactory.has(fee: fee, locale: locale, onError: { [weak self] in
+                self?.stateListener?.feeParametersDidChanged()
+            }),
+            dataValidatingFactory.canPayFee(balance: balance, fee: fee, locale: locale)
+        ]
     }
 }
 
@@ -133,6 +138,8 @@ extension StakingRebondConfirmationParachainViewModelState: StakingRebondConfirm
 
             stateListener?.provideFeeViewModel()
         case let .failure(error):
+            fee = nil
+            stateListener?.provideFeeViewModel()
             logger?.error("Did receive fee error: \(error)")
         }
     }
