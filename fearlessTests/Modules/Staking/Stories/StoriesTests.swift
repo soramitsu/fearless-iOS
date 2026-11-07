@@ -71,6 +71,15 @@ final class StoriesScreenContractTests: XCTestCase {
         window.rootViewController = controller
         window.isHidden = false
         controller.view.layoutIfNeeded()
+        // UIKit completes root-window appearance on the run loop. Wait for the
+        // real progress layer animation before delivering pause/resume gestures.
+        let appearance = XCTNSPredicateExpectation(predicate: NSPredicate { [weak self] _, _ in
+            guard let segment = self?.controller.progressBar.stackView.arrangedSubviews.first as? ProgressView else {
+                return false
+            }
+            return segment.progress == 1 && segment.layer.sublayers?.first?.animation(forKey: "path") != nil
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [appearance], timeout: 2), .completed)
         XCTAssertEqual(presenter.events, ["setup"], "Initial appearance must not navigate or close the story")
         presenter.events.removeAll()
     }
