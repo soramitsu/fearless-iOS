@@ -151,4 +151,33 @@ final class AnalyticsRewardsScreenTests: XCTestCase {
         XCTAssertEqual(root.tableView.frame.maxX, root.bounds.maxX, accuracy: 1)
         XCTAssertLessThanOrEqual(root.tableView.frame.maxY, root.bounds.maxY + 1)
     }
+
+    func testPeriodChangeAfterChartSelectionUnlocksScrollingAndResetsAnimation() throws {
+        receiveRewards(); controller.didSelectXValue(0)
+        let button = try XCTUnwrap(descendants(controller.rootView.headerView.periodView)
+            .compactMap { $0 as? AnalyticsPeriodView.Button }.first { $0.model == .month })
+        button.sendActions(for: .touchUpInside)
+        guard case let .loaded(model) = controller.viewState else { return XCTFail("Expected month model") }
+        XCTAssertEqual(model.selectedPeriod, .month)
+        XCTAssertFalse(model.chartData.amounts.contains(where: \.selected))
+        XCTAssertTrue(controller.rootView.tableView.isScrollEnabled)
+        XCTAssertTrue(controller.animateChartOnReload)
+    }
+
+    func testEmptyHistoryReplacementClearsChartInteractionLock() {
+        receiveRewards(); controller.didSelectXValue(0)
+        fixture.data.receive([])
+        guard case let .loaded(model) = controller.viewState else { return XCTFail("Expected empty model") }
+        XCTAssertTrue(model.isEmpty); XCTAssertTrue(model.chartData.amounts.isEmpty)
+        XCTAssertTrue(controller.rootView.tableView.isScrollEnabled)
+        XCTAssertTrue(controller.animateChartOnReload)
+    }
+
+    func testFailedRefreshAfterChartSelectionUnlocksTheRetryScreen() {
+        receiveRewards(); controller.didSelectXValue(0)
+        controller.reload(viewState: .error("Retry this request"))
+        XCTAssertTrue(controller.rootView.tableView.isScrollEnabled)
+        XCTAssertTrue(controller.animateChartOnReload)
+        XCTAssertTrue(controller.shouldDisplayEmptyState)
+    }
 }

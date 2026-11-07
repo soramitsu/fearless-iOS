@@ -2,7 +2,7 @@ import Foundation
 import SSFModels
 
 final class AnalyticsRewardsParachainViewModelState {
-    var stateListener: AnalyticsRewardsModelStateListener?
+    weak var stateListener: AnalyticsRewardsModelStateListener?
     private(set) var subqueryData: [SubqueryRewardItemData]?
     private let chainAsset: ChainAsset
     private let wallet: MetaAccountModel
