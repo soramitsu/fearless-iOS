@@ -4182,6 +4182,12 @@
 		46AD580BDB902FAFC38DA5A8 /* BondMoreSetupPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3142A6A35FA6C50066330131 /* BondMoreSetupPresenterTests.swift */; };
 		D442C267886614E20155B6BB /* BondMoreSetupScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 446FA715109E70A4EC545EED /* BondMoreSetupScreenTests.swift */; };
 		88FBA30D8865F5BDDAEB12C3 /* BondMoreSetupStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 889515E3D0542D261413FC65 /* BondMoreSetupStateTests.swift */; };
+		81A203495187574F28C72869 /* AnalyticsRewardsFlowFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54A388D98EF000FEF2D2CA86 /* AnalyticsRewardsFlowFactoryTests.swift */; };
+		DD7BE4158978734B753F23DE /* AnalyticsRewardsFlowFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = B799088AE091887CE5A6DABB /* AnalyticsRewardsFlowFixture.swift */; };
+		AC93138EE3EE3D34BD98DD23 /* AnalyticsRewardsFlowStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A1E2C471F4E28BC9EF04A40 /* AnalyticsRewardsFlowStateTests.swift */; };
+		3631540957DF50E9254FD61E /* AnalyticsRewardsPresentationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AD742FF09288270A88C76A4 /* AnalyticsRewardsPresentationFixture.swift */; };
+		67A0E951134BAC43F12A0829 /* AnalyticsRewardsPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7079577E8A08B9CED2471609 /* AnalyticsRewardsPresenterTests.swift */; };
+		887C84D866167CC462052C56 /* AnalyticsRewardsScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAEF4D17448923CBC1D7735B /* AnalyticsRewardsScreenTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8410,6 +8416,12 @@
 		3142A6A35FA6C50066330131 /* BondMoreSetupPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingBondMore/Contracts/BondMoreSetupPresenterTests.swift; sourceTree = "<group>"; };
 		446FA715109E70A4EC545EED /* BondMoreSetupScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingBondMore/Contracts/BondMoreSetupScreenTests.swift; sourceTree = "<group>"; };
 		889515E3D0542D261413FC65 /* BondMoreSetupStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingBondMore/Contracts/BondMoreSetupStateTests.swift; sourceTree = "<group>"; };
+		54A388D98EF000FEF2D2CA86 /* AnalyticsRewardsFlowFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AnalyticsRewards/Contracts/AnalyticsRewardsFlowFactoryTests.swift; sourceTree = "<group>"; };
+		B799088AE091887CE5A6DABB /* AnalyticsRewardsFlowFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AnalyticsRewards/Contracts/AnalyticsRewardsFlowFixture.swift; sourceTree = "<group>"; };
+		3A1E2C471F4E28BC9EF04A40 /* AnalyticsRewardsFlowStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AnalyticsRewards/Contracts/AnalyticsRewardsFlowStateTests.swift; sourceTree = "<group>"; };
+		7AD742FF09288270A88C76A4 /* AnalyticsRewardsPresentationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AnalyticsRewards/Contracts/AnalyticsRewardsPresentationFixture.swift; sourceTree = "<group>"; };
+		7079577E8A08B9CED2471609 /* AnalyticsRewardsPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AnalyticsRewards/Contracts/AnalyticsRewardsPresenterTests.swift; sourceTree = "<group>"; };
+		CAEF4D17448923CBC1D7735B /* AnalyticsRewardsScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AnalyticsRewards/Contracts/AnalyticsRewardsScreenTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11410,6 +11422,12 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				CAEF4D17448923CBC1D7735B /* AnalyticsRewardsScreenTests.swift */,
+				7079577E8A08B9CED2471609 /* AnalyticsRewardsPresenterTests.swift */,
+				7AD742FF09288270A88C76A4 /* AnalyticsRewardsPresentationFixture.swift */,
+				3A1E2C471F4E28BC9EF04A40 /* AnalyticsRewardsFlowStateTests.swift */,
+				B799088AE091887CE5A6DABB /* AnalyticsRewardsFlowFixture.swift */,
+				54A388D98EF000FEF2D2CA86 /* AnalyticsRewardsFlowFactoryTests.swift */,
 				889515E3D0542D261413FC65 /* BondMoreSetupStateTests.swift */,
 				446FA715109E70A4EC545EED /* BondMoreSetupScreenTests.swift */,
 				3142A6A35FA6C50066330131 /* BondMoreSetupPresenterTests.swift */,
@@ -22444,6 +22462,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				887C84D866167CC462052C56 /* AnalyticsRewardsScreenTests.swift in Sources */,
+				67A0E951134BAC43F12A0829 /* AnalyticsRewardsPresenterTests.swift in Sources */,
+				3631540957DF50E9254FD61E /* AnalyticsRewardsPresentationFixture.swift in Sources */,
+				AC93138EE3EE3D34BD98DD23 /* AnalyticsRewardsFlowStateTests.swift in Sources */,
+				DD7BE4158978734B753F23DE /* AnalyticsRewardsFlowFixture.swift in Sources */,
+				81A203495187574F28C72869 /* AnalyticsRewardsFlowFactoryTests.swift in Sources */,
 				88FBA30D8865F5BDDAEB12C3 /* BondMoreSetupStateTests.swift in Sources */,
 				D442C267886614E20155B6BB /* BondMoreSetupScreenTests.swift in Sources */,
 				46AD580BDB902FAFC38DA5A8 /* BondMoreSetupPresenterTests.swift in Sources */,
