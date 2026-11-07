@@ -9,7 +9,7 @@ final class SelectValidatorsConfirmRelaychainExistingViewModelState: SelectValid
         0.0
     }
 
-    var stateListener: SelectValidatorsConfirmModelStateListener?
+    weak var stateListener: SelectValidatorsConfirmModelStateListener?
     let targets: [SelectedValidatorInfo]
     let maxTargets: Int
     let existingBonding: ExistingBonding

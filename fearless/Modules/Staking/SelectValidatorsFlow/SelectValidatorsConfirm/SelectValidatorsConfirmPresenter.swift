@@ -1,10 +1,23 @@
 import Foundation
-
 import BigInt
 import SSFModels
 
 final class SelectValidatorsConfirmPresenter {
-    weak var view: SelectValidatorsConfirmViewProtocol?
+    weak var view: SelectValidatorsConfirmViewProtocol? {
+        didSet {
+            if oldValue !== view {
+                validationId = nil
+            }
+        }
+    }
+
+    private enum NominationPhase {
+        case idle, awaitingStart, loading, finishing, completed
+    }
+
+    private var nominationPhase: NominationPhase = .idle
+    private weak var nominationView: SelectValidatorsConfirmViewProtocol?
+    private var validationId: UUID?
     let wireframe: SelectValidatorsConfirmWireframeProtocol
     let interactor: SelectValidatorsConfirmInteractorInputProtocol
 
@@ -42,13 +55,13 @@ final class SelectValidatorsConfirmPresenter {
     }
 
     private func handle(error: Error) {
-        let locale = view?.localizationManager?.selectedLocale
+        guard let view = view else {
+            logger?.error("Did receive error: \(error)")
+            return
+        }
+        let locale = view.localizationManager?.selectedLocale
 
         if let confirmError = error as? SelectValidatorsConfirmError {
-            guard let view = view else {
-                return
-            }
-
             switch confirmError {
             case .notEnoughFunds:
                 wireframe.presentAmountTooHigh(from: view, locale: locale)
@@ -59,10 +72,8 @@ final class SelectValidatorsConfirmPresenter {
             case .extrinsicFailed:
                 wireframe.presentExtrinsicFailed(from: view, locale: locale)
             }
-        } else {
-            if !wireframe.present(error: error, from: view, locale: locale) {
-                logger?.error("Did receive error: \(error)")
-            }
+        } else if !wireframe.present(error: error, from: view, locale: locale) {
+            logger?.error("Did receive error: \(error)")
         }
     }
 }
@@ -128,7 +139,12 @@ extension SelectValidatorsConfirmPresenter: SelectValidatorsConfirmPresenterProt
     }
 
     func proceed() {
-        let locale = view?.localizationManager?.selectedLocale ?? Locale.current
+        guard nominationPhase == .idle, let view = view else {
+            return
+        }
+        let validation = UUID()
+        validationId = validation
+        let locale = view.localizationManager?.selectedLocale ?? Locale.current
 
         let customValidators: [DataValidating] = viewModelState.validators(using: locale)
         let commonValidators: [DataValidating] = [
@@ -137,8 +153,20 @@ extension SelectValidatorsConfirmPresenter: SelectValidatorsConfirmPresenterProt
             }
         ]
 
-        DataValidationRunner(validators: customValidators + commonValidators).runValidation { [weak self] in
-            self?.interactor.submitNomination(closure: self?.viewModelState.createExtrinsicBuilderClosure())
+        DataValidationRunner(validators: customValidators + commonValidators).runValidation { [weak self, weak view] in
+            guard let self = self, let view = view,
+                  self.validationId == validation, self.nominationPhase == .idle,
+                  self.view === view else {
+                return
+            }
+            self.validationId = nil
+            guard let builder = self.viewModelState.createExtrinsicBuilderClosure() else {
+                self.handle(error: SelectValidatorsConfirmError.extrinsicFailed)
+                return
+            }
+            self.nominationView = view
+            self.nominationPhase = .awaitingStart
+            self.interactor.submitNomination(closure: builder)
         }
     }
 }
@@ -215,20 +243,42 @@ extension SelectValidatorsConfirmPresenter: SelectValidatorsConfirmModelStateLis
     }
 
     func didStartNomination() {
-        view?.didStartLoading()
+        guard nominationPhase == .awaitingStart,
+              let owner = nominationView, view === owner else {
+            return
+        }
+        nominationPhase = .loading
+        owner.didStartLoading()
     }
 
     func didCompleteNomination(txHash: String) {
-        logger?.info("Did send nomination: \(txHash)")
-
-        view?.didStopLoading()
-
-        wireframe.complete(chainAsset: chainAsset, txHash: txHash, from: view)
+        finishNomination(succeeded: true) { owner in
+            logger?.info("Did send nomination: \(txHash)")
+            wireframe.complete(chainAsset: chainAsset, txHash: txHash, from: owner)
+        }
     }
 
     func didFailNomination(error: Error) {
-        view?.didStopLoading()
+        finishNomination(succeeded: false) { _ in
+            handle(error: error)
+        }
+    }
 
-        handle(error: error)
+    private func finishNomination(succeeded: Bool, _ completion: (SelectValidatorsConfirmViewProtocol) -> Void) {
+        guard nominationPhase == .awaitingStart || nominationPhase == .loading else {
+            return
+        }
+        let owner = nominationView
+        nominationView = nil
+        nominationPhase = .finishing
+        defer { nominationPhase = succeeded ? .completed : .idle }
+        guard let owner = owner, view === owner else {
+            return
+        }
+        owner.didStopLoading()
+        guard view === owner else {
+            return
+        }
+        completion(owner)
     }
 }

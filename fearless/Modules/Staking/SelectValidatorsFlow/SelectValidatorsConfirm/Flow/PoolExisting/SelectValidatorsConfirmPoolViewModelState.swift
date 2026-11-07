@@ -11,7 +11,7 @@ final class SelectValidatorsConfirmPoolExistingViewModelState: SelectValidatorsC
         0.0
     }
 
-    var stateListener: SelectValidatorsConfirmModelStateListener?
+    weak var stateListener: SelectValidatorsConfirmModelStateListener?
     let poolId: UInt32
     let targets: [SelectedValidatorInfo]
     let maxTargets: Int

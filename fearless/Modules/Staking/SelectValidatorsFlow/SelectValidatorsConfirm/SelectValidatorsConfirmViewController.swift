@@ -133,6 +133,7 @@ final class SelectValidatorsConfirmViewController: UIViewController, ViewHolder,
         }
 
         if let validatorsCount = viewModel.validatorsCount, let maxValidatorCount = viewModel.maxValidatorCount {
+            rootView.validatorsView.isHidden = false
             rootView.validatorsView.valueLabel.text = R.string.localizable.stakingValidatorInfoNominators(
                 quantityFormatter.string(from: NSNumber(value: validatorsCount)) ?? "",
                 quantityFormatter.string(from: NSNumber(value: maxValidatorCount)) ?? ""
@@ -141,6 +142,7 @@ final class SelectValidatorsConfirmViewController: UIViewController, ViewHolder,
             rootView.validatorsView.isHidden = true
         }
 
+        rootView.selectedCollatorTitle.isHidden = viewModel.selectedCollatorViewModel == nil
         rootView.selectedCollatorView.isHidden = viewModel.selectedCollatorViewModel == nil
         rootView.selectedCollatorView.titleLabel.text = viewModel.selectedCollatorViewModel?.name
         rootView.selectedCollatorView.valueTop.text = viewModel.selectedCollatorViewModel?.address

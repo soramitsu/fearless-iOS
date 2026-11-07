@@ -9,7 +9,7 @@ final class SelectValidatorsConfirmParachainViewModelState: SelectValidatorsConf
     let initiatedBonding: InitiatedBonding
     let chainAsset: ChainAsset
     let wallet: MetaAccountModel
-    var stateListener: SelectValidatorsConfirmModelStateListener?
+    weak var stateListener: SelectValidatorsConfirmModelStateListener?
     let dataValidatingFactory: StakingDataValidatingFactoryProtocol
     private let callFactory: SubstrateCallFactoryProtocol
 
