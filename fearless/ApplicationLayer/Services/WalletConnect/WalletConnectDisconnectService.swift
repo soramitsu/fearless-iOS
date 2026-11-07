@@ -1,6 +1,6 @@
 import Foundation
 import SSFModels
-import WalletConnectSign
+import FearlessWalletConnect
 
 protocol WalletConnectDisconnectService {
     func disconnect(wallet: MetaAccountModel) async throws

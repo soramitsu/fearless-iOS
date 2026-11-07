@@ -1,5 +1,5 @@
 import Foundation
-import WalletConnectSign
+import FearlessWalletConnect
 
 final class WalletConnectProposalCoordinator: DefaultCoordinator, CoordinatorFinishOutput {
     private let router: WalletConnectCoordinatorRouter

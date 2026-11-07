@@ -1,6 +1,6 @@
 import Foundation
 import SoraFoundation
-import WalletConnectSign
+import FearlessWalletConnect
 import UIKit
 
 final class WalletConnectCoordinator: DefaultCoordinator {

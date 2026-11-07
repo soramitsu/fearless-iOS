@@ -1,6 +1,6 @@
 import Foundation
 import SSFModels
-import WalletConnectSign
+import FearlessWalletConnect
 
 struct WalletConnectConfirmationInputData {
     let wallet: MetaAccountModel

@@ -1,6 +1,6 @@
 import Foundation
 import SSFModels
-import Commons
+import FearlessWalletConnect
 
 protocol WalletConnectPayloadSigner {
     func sign(params: AnyCodable) async throws -> AnyCodable

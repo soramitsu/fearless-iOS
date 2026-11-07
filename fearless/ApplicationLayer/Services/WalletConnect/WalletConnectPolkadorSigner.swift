@@ -1,5 +1,5 @@
 import Foundation
-import Commons
+import FearlessWalletConnect
 import SSFSigner
 import SSFUtils
 import SSFModels

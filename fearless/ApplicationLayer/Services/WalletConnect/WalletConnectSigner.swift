@@ -1,7 +1,5 @@
 import Foundation
-import WalletConnectSign
-import JSONRPC
-import Commons
+import FearlessWalletConnect
 import SoraKeystore
 import SSFModels
 import SSFSigner

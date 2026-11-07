@@ -1,9 +1,8 @@
 import Foundation
+import UIKit
 import SoraFoundation
 import Combine
-import WalletConnectSign
-import WalletConnectRelay
-import ReownWalletKit
+import FearlessWalletConnect
 
 /// WalletConnect signing stays off until its confirmation meets the wallet's signing
 /// rules: it shows what is actually signed (network, recipient, amount and fee), the
@@ -26,6 +25,11 @@ struct WalletConnectSigningPolicy: Equatable {
 }
 
 enum WalletConnectSigningError: Error {
+    case unavailable
+}
+
+enum WalletConnectServiceError: Error {
+    /// The app identity has no WalletConnect app group, or the service was not set up.
     case unavailable
 }
 
@@ -75,30 +79,45 @@ enum WalletConnectGroupIdentifierResolver {
     }
 }
 
+/// The app side of WalletConnect, on the app's own open-source client (`Packages/FearlessWalletConnect`).
+///
+/// Sessions, pairings and keys stay in the WalletConnect app group. On its first start the client carries over what
+/// the earlier SDKs saved (WalletConnectSwiftV2 in releases up to 4.1.0, Reown in 4.2.x) and leaves their records in
+/// place, so paired dApps keep working after the update and an earlier build still finds them.
 final class WalletConnectServiceImpl: WalletConnectService {
     static let shared = WalletConnectServiceImpl()
 
-    private let socketFactory: WebSocketFactory
+    typealias ClientFactory = (_ groupIdentifier: String) -> WalletConnectClient?
+    typealias Responder = (Request, RPCResult) async throws -> Void
+
     private let signingPolicy: WalletConnectSigningPolicy
-    private let respond: (Request, RPCResult) async throws -> Void
+    private let responder: Responder?
+    private let clientFactory: ClientFactory
+    private let notificationCenter: NotificationCenter
     private var listeners: [WeakWrapper] = []
     private var cancellablesBag = Set<AnyCancellable>()
+    private var lifecycleObservers: [NSObjectProtocol] = []
+    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    private var pendingSuspension: DispatchWorkItem?
     private var legacyStorageMigrator: WalletConnectLegacyStorageMigrator?
+    private(set) var client: WalletConnectClient?
+    /// The client's start: its stored sessions are loaded once this finishes.
+    private(set) var startTask: Task<Void, Never>?
 
     init(
-        socketFactory: WebSocketFactory = WalletConnectSocketFactory(),
         signingPolicy: WalletConnectSigningPolicy = .production,
-        respond: @escaping (Request, RPCResult) async throws -> Void = { request, response in
-            try await WalletKit.instance.respond(
-                topic: request.topic,
-                requestId: request.id,
-                response: response
-            )
-        }
+        respond: Responder? = nil,
+        clientFactory: @escaping ClientFactory = WalletConnectServiceImpl.makeClient,
+        notificationCenter: NotificationCenter = .default
     ) {
-        self.socketFactory = socketFactory
         self.signingPolicy = signingPolicy
-        self.respond = respond
+        responder = respond
+        self.clientFactory = clientFactory
+        self.notificationCenter = notificationCenter
+    }
+
+    deinit {
+        removeLifecycleObservers()
     }
 
     // MARK: - ApplicationServiceProtocol
@@ -115,42 +134,50 @@ final class WalletConnectServiceImpl: WalletConnectService {
             return
         }
 
-        // The SDK moves storage left outside the app group by earlier releases into the group once its stores
-        // are created below; remember the legacy sessions before that happens.
-        let legacyStorageMigrator = WalletConnectLegacyStorageMigrator(groupIdentifier: groupIdentifier)
-        legacyStorageMigrator.recordLegacySessionsIfNeeded()
-        self.legacyStorageMigrator = legacyStorageMigrator
+        // Releases up to 4.1.0 kept sessions outside the app group; remember them for the reconnect notice.
+        if legacyStorageMigrator == nil {
+            let legacyStorageMigrator = WalletConnectLegacyStorageMigrator(groupIdentifier: groupIdentifier)
+            legacyStorageMigrator.recordLegacySessionsIfNeeded()
+            self.legacyStorageMigrator = legacyStorageMigrator
+        }
 
-        #if canImport(FearlessKeys)
-            #if F_DEV
-                let projectId = WalletConnectDebug.projectId
-            #else
-                let projectId = WalletConnect.projectId
-            #endif
-        #else
-            let projectId = WalletConnect.projectId
-        #endif
-        Networking.configure(
-            groupIdentifier: groupIdentifier,
-            projectId: projectId,
-            socketFactory: socketFactory
-        )
-        // Reown reports SDK traces and errors to its own telemetry service by
-        // default. The wallet sends no analytics, so it is switched off.
-        Events.instance.setTelemetryEnabled(false)
-        WalletKit.configure(
-            metadata: AppMetadata.createFearlessMetadata(),
-            crypto: DefaultCryptoProvider()
-        )
-        setupSubscription()
-        legacyStorageMigrator.logContinuity(activeTopics: Set(getSessions().map(\.topic)))
+        if client == nil {
+            client = clientFactory(groupIdentifier)
+        }
+        guard let client = client else {
+            Logger.shared.error("WalletConnect storage is unavailable")
+            return
+        }
+
+        setupSubscription(client: client)
+        observeApplicationLifecycle(client: client)
+
+        let previousStart = startTask
+        startTask = Task { [weak self] in
+            await previousStart?.value
+            do {
+                try await client.start()
+            } catch {
+                Logger.shared.error("WalletConnect could not start: \(error)")
+            }
+            await MainActor.run {
+                self?.logContinuity()
+            }
+        }
     }
 
     func throttle() {
-        try? Networking.instance.disconnect(closeCode: .normalClosure)
-
         cancellablesBag.forEach {
             $0.cancel()
+        }
+        cancellablesBag.removeAll()
+        removeLifecycleObservers()
+
+        guard let client = client else {
+            return
+        }
+        Task {
+            await client.stop()
         }
     }
 
@@ -173,11 +200,15 @@ final class WalletConnectServiceImpl: WalletConnectService {
             throw ConvenienceContentError(title: title, message: message)
         }
 
-        try await WalletKit.instance.pair(uri: walletConnectUri)
+        guard let client = client else {
+            throw WalletConnectServiceError.unavailable
+        }
+        await startTask?.value
+        try await client.pair(uri: walletConnectUri)
     }
 
     func getSessions() -> [Session] {
-        WalletKit.instance.getSessions()
+        client?.currentSessions ?? []
     }
 
     func legacySessionsNeedingReconnect() -> [WalletConnectLegacySession] {
@@ -191,11 +222,15 @@ final class WalletConnectServiceImpl: WalletConnectService {
     }
 
     func submit(proposalDecision: WalletConnectProposalDecision) async throws {
+        guard let client = client else {
+            throw WalletConnectServiceError.unavailable
+        }
+
         switch proposalDecision {
         case let .approve(proposal, namespaces):
-            _ = try await WalletKit.instance.approve(proposalId: proposal.id, namespaces: namespaces)
+            _ = try await client.approve(proposalId: proposal.id, namespaces: namespaces)
         case let .reject(proposal):
-            try await WalletKit.instance.rejectSession(proposalId: proposal.id, reason: RejectionReason.userRejected)
+            try await client.reject(proposalId: proposal.id, reason: .userRejected)
         }
     }
 
@@ -216,9 +251,9 @@ final class WalletConnectServiceImpl: WalletConnectService {
     /// rejected it, no confirmation opens and no key is read.
     func handle(request: Request, session: Session?) {
         guard signingPolicy.isEnabled else {
-            Task { [respond] in
+            Task { [weak self] in
                 do {
-                    try await respond(request, .error(.userRejected))
+                    try await self?.respond(request, .error(.userRejected))
                 } catch {
                     Logger.shared.error("WalletConnect could not decline a request while signing is unavailable")
                 }
@@ -235,45 +270,190 @@ final class WalletConnectServiceImpl: WalletConnectService {
     }
 
     func disconnect(topic: String) async throws {
-        try await WalletKit.instance.disconnect(topic: topic)
+        guard let client = client else {
+            throw WalletConnectServiceError.unavailable
+        }
+        try await client.disconnect(topic: topic)
+    }
+
+    // MARK: - Client
+
+    static func makeClient(groupIdentifier: String) -> WalletConnectClient? {
+        guard let groupDefaults = UserDefaults(suiteName: groupIdentifier) else {
+            return nil
+        }
+
+        #if canImport(FearlessKeys)
+            #if F_DEV
+                let projectId = WalletConnectDebug.projectId
+            #else
+                let projectId = WalletConnect.projectId
+            #endif
+        #else
+            let projectId = WalletConnect.projectId
+        #endif
+
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
+        let configuration = WalletConnectClient.Configuration(
+            projectId: projectId,
+            metadata: AppMetadata.createFearlessMetadata(),
+            bundleId: Bundle.main.bundleIdentifier,
+            userAgent: "wc-2/fearless-wallet-ios-\(version)/iOS-\(UIDevice.current.systemVersion)"
+        )
+
+        return WalletConnectClient(
+            configuration: configuration,
+            stateStore: UserDefaultsStateStore(defaults: groupDefaults),
+            secretStore: KeychainSecretStore(accessGroup: groupIdentifier),
+            legacyStorage: SystemLegacyWalletConnectStorage(
+                groupIdentifier: groupIdentifier,
+                groupDefaults: groupDefaults
+            ),
+            logger: WalletConnectLoggerAdapter()
+        )
     }
 
     // MARK: - Private methods
 
-    private func setupSubscription() {
-        WalletKit.instance.sessionProposalPublisher
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] proposal, _ in
-                guard let self = self else {
-                    return
-                }
-                self.listeners.forEach {
-                    ($0.target as? WalletConnectServiceDelegate)?.session(proposal: proposal)
-                }
-            }
-            .store(in: &cancellablesBag)
+    private func respond(_ request: Request, _ response: RPCResult) async throws {
+        if let responder = responder {
+            try await responder(request, response)
+            return
+        }
+        guard let client = client else {
+            throw WalletConnectServiceError.unavailable
+        }
+        try await client.respond(topic: request.topic, requestId: request.id, response: response)
+    }
 
-        WalletKit.instance.sessionsPublisher
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] sessions in
-                guard let self = self else {
-                    return
-                }
-                self.listeners.forEach {
-                    ($0.target as? WalletConnectServiceDelegate)?.didChange(sessions: sessions)
-                }
-            }
-            .store(in: &cancellablesBag)
+    private func logContinuity() {
+        legacyStorageMigrator?.logContinuity(activeTopics: Set(getSessions().map(\.topic)))
+    }
 
-        WalletKit.instance.sessionRequestPublisher
+    private func setupSubscription(client: WalletConnectClient) {
+        guard cancellablesBag.isEmpty else {
+            return
+        }
+
+        client.events
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] request, _ in
+            .sink { [weak self] event in
                 guard let self = self else {
                     return
                 }
-                let session = WalletKit.instance.getSessions().first { $0.topic == request.topic }
-                self.handle(request: request, session: session)
+
+                switch event {
+                case let .sessionProposal(proposal, _):
+                    self.listeners.forEach {
+                        ($0.target as? WalletConnectServiceDelegate)?.session(proposal: proposal)
+                    }
+                case let .sessionsChanged(sessions):
+                    self.listeners.forEach {
+                        ($0.target as? WalletConnectServiceDelegate)?.didChange(sessions: sessions)
+                    }
+                case let .sessionRequest(request, _):
+                    let session = client.currentSessions.first { $0.topic == request.topic }
+                    self.handle(request: request, session: session)
+                case .sessionDeleted, .proposalExpired, .requestExpired, .sessionPinged:
+                    break
+                }
             }
             .store(in: &cancellablesBag)
+    }
+
+    /// The relay connection closes a little after the app goes to the background, so what is in flight (an
+    /// approval's settlement, an answer) still reaches the dApp when the person switches back to it at once. On
+    /// return the client reconnects and fetches what the relay held meanwhile.
+    private func observeApplicationLifecycle(client: WalletConnectClient) {
+        guard lifecycleObservers.isEmpty else {
+            return
+        }
+
+        lifecycleObservers = [
+            notificationCenter.addObserver(
+                forName: UIApplication.didEnterBackgroundNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.applicationDidEnterBackground(client: client)
+            },
+            notificationCenter.addObserver(
+                forName: UIApplication.willEnterForegroundNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                self?.applicationWillEnterForeground(client: client)
+            }
+        ]
+    }
+
+    private func applicationDidEnterBackground(client: WalletConnectClient) {
+        pendingSuspension?.cancel()
+        if backgroundTask == .invalid {
+            backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "WalletConnect relay") { [weak self] in
+                self?.suspend(client: client)
+            }
+        }
+        let suspension = DispatchWorkItem { [weak self] in
+            self?.suspend(client: client)
+        }
+        pendingSuspension = suspension
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.backgroundGrace, execute: suspension)
+    }
+
+    private func applicationWillEnterForeground(client: WalletConnectClient) {
+        pendingSuspension?.cancel()
+        pendingSuspension = nil
+        endBackgroundTask()
+        Task {
+            await client.resume()
+        }
+    }
+
+    private func suspend(client: WalletConnectClient) {
+        pendingSuspension?.cancel()
+        pendingSuspension = nil
+        Task {
+            await client.suspend()
+        }
+        endBackgroundTask()
+    }
+
+    private func endBackgroundTask() {
+        guard backgroundTask != .invalid else {
+            return
+        }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
+    }
+
+    private static let backgroundGrace: TimeInterval = 20
+
+    private func removeLifecycleObservers() {
+        lifecycleObservers.forEach {
+            notificationCenter.removeObserver($0)
+        }
+        lifecycleObservers.removeAll()
+        pendingSuspension?.cancel()
+        pendingSuspension = nil
+    }
+}
+
+/// The client's log lines in the app's log. The client never logs keys, topics or message contents.
+struct WalletConnectLoggerAdapter: WalletConnectLogging {
+    func debug(_ message: String) {
+        Logger.shared.debug(message)
+    }
+
+    func info(_ message: String) {
+        Logger.shared.info(message)
+    }
+
+    func warning(_ message: String) {
+        Logger.shared.warning(message)
+    }
+
+    func error(_ message: String) {
+        Logger.shared.error(message)
     }
 }

@@ -13,8 +13,8 @@ let package = Package(
         .library(name: "FearlessDependencies", targets: ["FearlessDependencies"])
     ],
     dependencies: [
-        // Reown (WalletConnect successor)
-        .package(url: "https://github.com/reown-com/reown-swift", from: "1.0.0"),
+        // The app's own WalletConnect v2 client (replaces reown-swift, which is not open source)
+        .package(path: "../FearlessWalletConnect"),
         // Web3
         .package(url: "https://github.com/soramitsu/web3-swift", exact: "7.7.7"),
         // Explicitly add BigInt to satisfy transitive usage in SSFModels under explicit module builds
@@ -38,11 +38,8 @@ let package = Package(
         .target(
             name: "FearlessDependencies",
             dependencies: [
-                // Reown products (module names are compatible with WalletConnect v2)
-                .product(name: "WalletConnect", package: "reown-swift"),
-                .product(name: "WalletConnectNetworking", package: "reown-swift"),
-                .product(name: "WalletConnectPairing", package: "reown-swift"),
-                .product(name: "ReownWalletKit", package: "reown-swift"),
+                // WalletConnect v2, wallet role
+                .product(name: "FearlessWalletConnect", package: "FearlessWalletConnect"),
                 // Web3 products
                 .product(name: "Web3", package: "web3-swift"),
                 .product(name: "Web3ContractABI", package: "web3-swift"),
