@@ -7,8 +7,14 @@ Three of the wallet's native binaries were already accounted for:
 - `libed25519` and `blake2lib` are now built from pinned C sources; see
   [ed25519-blake2-native-provenance.md](ed25519-blake2-native-provenance.md).
 
-Two prebuilt binaries remain. This record states what each is, where it came
-from, and what reproducing it would take. Neither has been rebuilt yet.
+One prebuilt binary remains, `sorawallet`. This record states what it is, where
+it came from, and what reproducing it would take. It has not been rebuilt yet.
+
+The other one, Reown's `yttrium`, left with `reown-swift` on 2026-11-07: the
+wallet now speaks WalletConnect with its own open-source client,
+`Packages/FearlessWalletConnect` (see `docs/walletconnect-protocol.md`), and no
+package in the app's graph downloads a binary any more. Its former record is
+kept below for audits of earlier builds.
 
 ## sorawallet.xcframework
 
@@ -49,9 +55,9 @@ To reproduce it:
    Kotlin/Native embeds absolute source paths in its debug info, and dynamic
    frameworks carry an ad hoc or developer signature.
 
-## yttrium (reown)
+## yttrium (reown), removed
 
-yttrium is not in this package. The wallet gets it through
+Builds up to 4.2.1 got yttrium through
 `reown-swift` 1.8.0, which depends on `https://github.com/reown-com/yttrium`
 exactly at 0.9.75 (`3c8222684e5164af98027494226071d720e6e1d1`). That revision's
 `Package.swift` declares two checksum-pinned binary targets. SwiftPM refuses a
