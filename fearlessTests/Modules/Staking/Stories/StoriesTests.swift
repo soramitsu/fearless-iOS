@@ -611,10 +611,16 @@ final class StoriesProgressContractTests: XCTestCase {
         for _ in 0 ..< 5 {
             bar.layoutSubviews()
         }
+        bar.stackView.layoutIfNeeded()
         for segment in segments {
-            let heights = segment.constraints.filter { $0.isActive && $0.firstAttribute == .height && $0.secondItem == nil }
-            XCTAssertEqual(heights.count, 1, "Active height constraints: \(heights)")
+            // UIKit adds a priority-25 ambiguity-suppression height for fitting.
+            let heights = segment.constraints.filter {
+                $0.isActive && $0.firstAttribute == .height && $0.secondItem == nil &&
+                    $0.priority.rawValue > UILayoutPriority.fittingSizeLevel.rawValue
+            }
+            XCTAssertEqual(heights.count, 1, "Active height constraints: \(segment.constraints)")
             XCTAssertEqual(heights.first?.constant, 2)
+            XCTAssertEqual(segment.bounds.height, 2, accuracy: 0.01)
         }
     }
 
