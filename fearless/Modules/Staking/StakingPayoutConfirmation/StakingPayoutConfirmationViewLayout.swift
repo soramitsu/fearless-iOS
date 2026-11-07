@@ -176,10 +176,8 @@ final class StakingPayoutConfirmationViewLayout: UIView {
         collatorView.isHidden = true
         networkFeeFooterView.networkFeeView?.isHidden = singleViewModel != nil
 
-        if let senderName = singleViewModel?.senderName {
-            accountView.valueTop.lineBreakMode = .byTruncatingTail
-            accountView.valueTop.text = senderName
-        }
+        accountView.valueTop.lineBreakMode = .byTruncatingTail
+        accountView.valueTop.text = singleViewModel?.senderName
 
         accountView.valueBottom.lineBreakMode = .byTruncatingMiddle
         accountView.valueBottom.text = singleViewModel?.senderAddress

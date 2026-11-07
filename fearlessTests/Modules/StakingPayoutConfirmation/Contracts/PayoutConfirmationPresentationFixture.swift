@@ -62,6 +62,7 @@ final class PayoutConfirmationPresentationView: UIViewController, StakingPayoutC
     var fees: [BalanceViewModelProtocol?] = []
     var starts = 0
     var stops = 0
+    var onStopLoading: (() -> Void)?
     func didRecieve(viewModel: [LocalizableResource<PayoutConfirmViewModel>]) {
         rows.append(viewModel.map { $0.value(for: Locale(identifier: "en_US")) })
     }
@@ -80,6 +81,7 @@ final class PayoutConfirmationPresentationView: UIViewController, StakingPayoutC
 
     func didStopLoading() {
         stops += 1
+        onStopLoading?()
     }
 
     func applyLocalization() {}

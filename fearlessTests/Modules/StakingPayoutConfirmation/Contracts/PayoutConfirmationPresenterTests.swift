@@ -207,4 +207,39 @@ final class PayoutConfirmationPresenterTests: XCTestCase {
         XCTAssertTrue(f.input.submissions.isEmpty); XCTAssertEqual(replacement.starts, 0)
         XCTAssertTrue(f.router.completed.isEmpty)
     }
+
+    func testCompletionDoesNotNavigateAfterLoadingCallbackReplacesOwner() throws {
+        let f = try PayoutConfirmationPresentationFixture(); f.ready(); f.presenter.proceed()
+        let replacement = PayoutConfirmationPresentationView()
+        f.view.onStopLoading = { [weak presenter = f.presenter] in presenter?.view = replacement }
+        defer { f.view.onStopLoading = nil }
+        f.state.didCompletePayout(result: .success("original-hash"))
+        XCTAssertEqual(f.view.stops, 1); XCTAssertEqual(replacement.stops, 0)
+        XCTAssertTrue(f.router.completed.isEmpty)
+    }
+
+    func testCompletionDoesNotNavigateAfterLoadingCallbackClosesReview() throws {
+        let f = try PayoutConfirmationPresentationFixture(); f.ready(); f.presenter.proceed()
+        f.view.onStopLoading = { [weak presenter = f.presenter] in presenter?.didTapBackButton() }
+        defer { f.view.onStopLoading = nil }
+        f.state.didCompletePayout(result: .success("closed-hash"))
+        XCTAssertEqual(f.view.stops, 1); XCTAssertEqual(f.router.dismissals, 1)
+        XCTAssertTrue(f.router.completed.isEmpty)
+        f.presenter.proceed(); XCTAssertEqual(f.input.submissions.count, 1)
+    }
+
+    func testOlderWarningCannotAuthorizeAReplacementProceedAttempt() throws {
+        let f = try PayoutConfirmationPresentationFixture(); f.ready()
+        defer { f.data.data.validation.presenter.actions.removeAll() }
+        f.state.didRecieve(account: f.data.data.validation.account(), rewardAmount: 1)
+        f.presenter.proceed()
+        let previous = try XCTUnwrap(f.data.data.validation.presenter.actions.first?.handler)
+        f.presenter.proceed()
+        XCTAssertEqual(f.data.data.validation.presenter.actions.count, 2)
+        let current = try XCTUnwrap(f.data.data.validation.presenter.actions.last?.handler)
+        previous(); XCTAssertTrue(f.input.submissions.isEmpty)
+        current(); XCTAssertEqual(f.input.submissions.count, 1)
+        f.state.didCompletePayout(result: .success("current-review"))
+        XCTAssertEqual(f.router.completed.count, 1); XCTAssertTrue(f.router.completed[0] === f.view)
+    }
 }
