@@ -17,6 +17,15 @@ final class StakingPoolJoinConfirmPresenter {
     private let balanceViewModelFactory: BalanceViewModelFactoryProtocol
     private let logger: LoggerProtocol?
 
+    private enum SubmissionState {
+        case ready
+        case submitting
+        case handlingFailure
+        case completed
+        case dismissed
+    }
+
+    private var submissionState: SubmissionState = .ready
     private var fee: Decimal?
     private var palletId: Data?
     private var nomination: Nomination?
@@ -117,17 +126,26 @@ extension StakingPoolJoinConfirmPresenter: StakingPoolJoinConfirmViewOutput {
         interactor.setup(with: self)
 
         provideViewModel()
-        interactor.estimateFee()
-
         view.didReceive(feeViewModel: nil)
+        interactor.estimateFee()
     }
 
     func didTapConfirmButton() {
+        guard submissionState == .ready else {
+            return
+        }
+
+        submissionState = .submitting
         view?.didStartLoading()
+        guard submissionState == .submitting else {
+            return
+        }
+
         interactor.submit()
     }
 
     func didTapBackButton() {
+        submissionState = .dismissed
         router.dismiss(view: view)
     }
 }
@@ -150,25 +168,44 @@ extension StakingPoolJoinConfirmPresenter: StakingPoolJoinConfirmInteractorOutpu
 
             provideFeeViewModel()
         case let .failure(error):
-            logger?.error("StakingPoolJoinConfigPresenter.didReceiveFee.error: \(error)")
+            fee = nil
+            provideFeeViewModel()
+            logger?.error("StakingPoolJoinConfirmPresenter.didReceiveFee.error: \(error)")
         }
     }
 
     func didReceive(extrinsicResult: SubmitExtrinsicResult) {
-        view?.didStopLoading()
+        guard submissionState == .submitting else {
+            return
+        }
 
         switch extrinsicResult {
         case .success:
+            submissionState = .completed
+            view?.didStopLoading()
+            guard submissionState == .completed else {
+                return
+            }
+
             let title = R.string.localizable
                 .commonTransactionSubmitted(preferredLanguages: selectedLocale.rLanguages)
 
             router.complete(on: view, title: title)
         case let .failure(error):
-            guard let view = view else {
+            submissionState = .handlingFailure
+            view?.didStopLoading()
+            defer {
+                if submissionState == .handlingFailure {
+                    submissionState = .ready
+                }
+            }
+
+            guard submissionState == .handlingFailure, let view = view else {
                 return
             }
 
-            if !router.present(error: error, from: view, locale: selectedLocale) {
+            if !router.present(error: error, from: view, locale: selectedLocale),
+               submissionState == .handlingFailure {
                 router.presentExtrinsicFailed(from: view, locale: selectedLocale)
             }
         }
@@ -194,7 +231,10 @@ extension StakingPoolJoinConfirmPresenter: StakingPoolJoinConfirmInteractorOutpu
 // MARK: - Localizable
 
 extension StakingPoolJoinConfirmPresenter: Localizable {
-    func applyLocalization() {}
+    func applyLocalization() {
+        provideViewModel()
+        provideFeeViewModel()
+    }
 }
 
 extension StakingPoolJoinConfirmPresenter: StakingPoolJoinConfirmModuleInput {}

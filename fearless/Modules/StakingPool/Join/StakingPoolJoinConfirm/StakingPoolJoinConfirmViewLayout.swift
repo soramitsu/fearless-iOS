@@ -184,7 +184,7 @@ final class StakingPoolJoinConfirmViewLayout: UIView {
         contentView.snp.makeConstraints { make in
             make.leading.trailing.equalToSuperview()
             make.top.equalTo(navigationBar.snp.bottom)
-            make.bottom.equalTo(hintView.snp.bottom).offset(UIConstants.bigOffset)
+            make.bottom.equalTo(hintView.snp.top).offset(-UIConstants.bigOffset)
         }
 
         hintView.snp.makeConstraints { make in
