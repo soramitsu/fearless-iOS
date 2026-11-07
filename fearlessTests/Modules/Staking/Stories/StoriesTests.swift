@@ -65,11 +65,12 @@ final class StoriesScreenContractTests: XCTestCase {
         controller.loadViewIfNeeded()
         window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
         controller.view.frame = window.bounds
-        window.addSubview(controller.view)
         controller.didRecieve(viewModel: Self.slides, startingFrom: .first)
+        // Let UIKit deliver the one real appearance; attaching a view to a
+        // window and manually invoking appearance duplicates viewWillAppear.
+        window.rootViewController = controller
+        window.isHidden = false
         controller.view.layoutIfNeeded()
-        controller.viewWillAppear(false)
-        controller.viewDidAppear(false)
         XCTAssertEqual(presenter.events, ["setup"], "Initial appearance must not navigate or close the story")
         presenter.events.removeAll()
     }
@@ -77,6 +78,8 @@ final class StoriesScreenContractTests: XCTestCase {
     override func tearDown() {
         controller.progressBar.pause()
         controller.progressBar.stop()
+        window.isHidden = true
+        window.rootViewController = nil
         controller.view.removeFromSuperview()
         controller = nil
         presenter = nil
