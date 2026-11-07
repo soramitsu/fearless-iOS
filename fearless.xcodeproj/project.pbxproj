@@ -4188,6 +4188,11 @@
 		3631540957DF50E9254FD61E /* AnalyticsRewardsPresentationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AD742FF09288270A88C76A4 /* AnalyticsRewardsPresentationFixture.swift */; };
 		67A0E951134BAC43F12A0829 /* AnalyticsRewardsPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7079577E8A08B9CED2471609 /* AnalyticsRewardsPresenterTests.swift */; };
 		887C84D866167CC462052C56 /* AnalyticsRewardsScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAEF4D17448923CBC1D7735B /* AnalyticsRewardsScreenTests.swift */; };
+		24CE05580826BA604173852F /* ValidatorConfirmationFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B92618ECAAC1975A5286E5B7 /* ValidatorConfirmationFactoryTests.swift */; };
+		A28CBF16753756701F978DA2 /* ValidatorConfirmationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 912AE49ACBBE966C7C0FA36A /* ValidatorConfirmationFixture.swift */; };
+		CF4A5E497F4560547F221217 /* ValidatorConfirmationPresentationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3AEF32F5406721BDADF685B /* ValidatorConfirmationPresentationFixture.swift */; };
+		5C0B3AC1D2983EB385738A5F /* ValidatorConfirmationPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19006AD712A016811D57F1BD /* ValidatorConfirmationPresenterTests.swift */; };
+		B7DF6E1BF34AFE4313A242EB /* ValidatorConfirmationScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48202FD2BBA6B5963FACB89F /* ValidatorConfirmationScreenTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8422,6 +8427,11 @@
 		7AD742FF09288270A88C76A4 /* AnalyticsRewardsPresentationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AnalyticsRewards/Contracts/AnalyticsRewardsPresentationFixture.swift; sourceTree = "<group>"; };
 		7079577E8A08B9CED2471609 /* AnalyticsRewardsPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AnalyticsRewards/Contracts/AnalyticsRewardsPresenterTests.swift; sourceTree = "<group>"; };
 		CAEF4D17448923CBC1D7735B /* AnalyticsRewardsScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/AnalyticsRewards/Contracts/AnalyticsRewardsScreenTests.swift; sourceTree = "<group>"; };
+		B92618ECAAC1975A5286E5B7 /* ValidatorConfirmationFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/SelectValidatorsFlow/ConfirmSelectValidators/Contracts/ValidatorConfirmationFactoryTests.swift; sourceTree = "<group>"; };
+		912AE49ACBBE966C7C0FA36A /* ValidatorConfirmationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/SelectValidatorsFlow/ConfirmSelectValidators/Contracts/ValidatorConfirmationFixture.swift; sourceTree = "<group>"; };
+		C3AEF32F5406721BDADF685B /* ValidatorConfirmationPresentationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/SelectValidatorsFlow/ConfirmSelectValidators/Contracts/ValidatorConfirmationPresentationFixture.swift; sourceTree = "<group>"; };
+		19006AD712A016811D57F1BD /* ValidatorConfirmationPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/SelectValidatorsFlow/ConfirmSelectValidators/Contracts/ValidatorConfirmationPresenterTests.swift; sourceTree = "<group>"; };
+		48202FD2BBA6B5963FACB89F /* ValidatorConfirmationScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/SelectValidatorsFlow/ConfirmSelectValidators/Contracts/ValidatorConfirmationScreenTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11422,6 +11432,11 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				48202FD2BBA6B5963FACB89F /* ValidatorConfirmationScreenTests.swift */,
+				19006AD712A016811D57F1BD /* ValidatorConfirmationPresenterTests.swift */,
+				C3AEF32F5406721BDADF685B /* ValidatorConfirmationPresentationFixture.swift */,
+				912AE49ACBBE966C7C0FA36A /* ValidatorConfirmationFixture.swift */,
+				B92618ECAAC1975A5286E5B7 /* ValidatorConfirmationFactoryTests.swift */,
 				CAEF4D17448923CBC1D7735B /* AnalyticsRewardsScreenTests.swift */,
 				7079577E8A08B9CED2471609 /* AnalyticsRewardsPresenterTests.swift */,
 				7AD742FF09288270A88C76A4 /* AnalyticsRewardsPresentationFixture.swift */,
@@ -22462,6 +22477,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B7DF6E1BF34AFE4313A242EB /* ValidatorConfirmationScreenTests.swift in Sources */,
+				5C0B3AC1D2983EB385738A5F /* ValidatorConfirmationPresenterTests.swift in Sources */,
+				CF4A5E497F4560547F221217 /* ValidatorConfirmationPresentationFixture.swift in Sources */,
+				A28CBF16753756701F978DA2 /* ValidatorConfirmationFixture.swift in Sources */,
+				24CE05580826BA604173852F /* ValidatorConfirmationFactoryTests.swift in Sources */,
 				887C84D866167CC462052C56 /* AnalyticsRewardsScreenTests.swift in Sources */,
 				67A0E951134BAC43F12A0829 /* AnalyticsRewardsPresenterTests.swift in Sources */,
 				3631540957DF50E9254FD61E /* AnalyticsRewardsPresentationFixture.swift in Sources */,
