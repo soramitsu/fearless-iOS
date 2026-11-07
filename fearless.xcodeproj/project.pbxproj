@@ -4195,6 +4195,14 @@
 		B7DF6E1BF34AFE4313A242EB /* ValidatorConfirmationScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48202FD2BBA6B5963FACB89F /* ValidatorConfirmationScreenTests.swift */; };
 		9D4FA5A5D45E6242DFA91C58 /* PoolJoinConfigContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB68F012D295FCF24F1ED0AE /* PoolJoinConfigContractTests.swift */; };
 		D00EE0791CB9DB8845C62687 /* PoolJoinConfirmContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4239F5B4FDF7A47459FB119 /* PoolJoinConfirmContractTests.swift */; };
+		78329D7B15A4626B3221EA09 /* ModalPickerExtendedContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF61721DA0460B4F882AEA03 /* ModalPickerExtendedContractTests.swift */; };
+		F547E921D5F4E83E581BB33D /* WalletHistoryFactoryContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 009F013BCC8D45204F8DED6F /* WalletHistoryFactoryContractTests.swift */; };
+		2BEF500EEAC2B2E16AEEEE1B /* DemeterBalanceProviderContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47110956D3665842A165442B /* DemeterBalanceProviderContractTests.swift */; };
+		5F910A43E18DAF23D3CF5444 /* DemeterCallBuilderContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFE421A96DEA0723B9B54AB9 /* DemeterCallBuilderContractTests.swift */; };
+		B91190379D6C9228C6D568D8 /* DemeterMutationBoundaryContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D9EBB087D8374114B62F20B /* DemeterMutationBoundaryContractTests.swift */; };
+		2FCB45A079FABB1B3026E16E /* DemeterMutationContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72DB65EC1CB49205F971AF88 /* DemeterMutationContractFixture.swift */; };
+		598CAAAB6F6A75BF4D8E1D09 /* PolkamarktMutationBuilderContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E777E30E5DBBB697C62D005 /* PolkamarktMutationBuilderContractTests.swift */; };
+		ED4F9C60C63BCF3B4555FD81 /* PolkamarktMutationContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C864EBCE5C3769A9EC4F768 /* PolkamarktMutationContractFixture.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8436,6 +8444,14 @@
 		48202FD2BBA6B5963FACB89F /* ValidatorConfirmationScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/Staking/SelectValidatorsFlow/ConfirmSelectValidators/Contracts/ValidatorConfirmationScreenTests.swift; sourceTree = "<group>"; };
 		CB68F012D295FCF24F1ED0AE /* PoolJoinConfigContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolJoinConfig/PoolJoinConfigContractTests.swift; sourceTree = "<group>"; };
 		F4239F5B4FDF7A47459FB119 /* PoolJoinConfirmContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPoolJoinConfirm/PoolJoinConfirmContractTests.swift; sourceTree = "<group>"; };
+		CF61721DA0460B4F882AEA03 /* ModalPickerExtendedContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ModalPickerExtendedContractTests.swift; sourceTree = "<group>"; };
+		009F013BCC8D45204F8DED6F /* WalletHistoryFactoryContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/WalletHistoryFactoryContractTests.swift; sourceTree = "<group>"; };
+		47110956D3665842A165442B /* DemeterBalanceProviderContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/MainTabBar/DemeterBalanceProviderContractTests.swift; sourceTree = "<group>"; };
+		FFE421A96DEA0723B9B54AB9 /* DemeterCallBuilderContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/MainTabBar/DemeterCallBuilderContractTests.swift; sourceTree = "<group>"; };
+		9D9EBB087D8374114B62F20B /* DemeterMutationBoundaryContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/MainTabBar/DemeterMutationBoundaryContractTests.swift; sourceTree = "<group>"; };
+		72DB65EC1CB49205F971AF88 /* DemeterMutationContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/MainTabBar/DemeterMutationContractFixture.swift; sourceTree = "<group>"; };
+		3E777E30E5DBBB697C62D005 /* PolkamarktMutationBuilderContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/MainTabBar/PolkamarktMutationBuilderContractTests.swift; sourceTree = "<group>"; };
+		6C864EBCE5C3769A9EC4F768 /* PolkamarktMutationContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/MainTabBar/PolkamarktMutationContractFixture.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11547,6 +11563,14 @@
 				CB0A92CE5A07EC79E8DFAE87 /* PoolInfoModelContractTests.swift */,
 				CB68F012D295FCF24F1ED0AE /* PoolJoinConfigContractTests.swift */,
 				F4239F5B4FDF7A47459FB119 /* PoolJoinConfirmContractTests.swift */,
+				CF61721DA0460B4F882AEA03 /* ModalPickerExtendedContractTests.swift */,
+				009F013BCC8D45204F8DED6F /* WalletHistoryFactoryContractTests.swift */,
+				47110956D3665842A165442B /* DemeterBalanceProviderContractTests.swift */,
+				FFE421A96DEA0723B9B54AB9 /* DemeterCallBuilderContractTests.swift */,
+				9D9EBB087D8374114B62F20B /* DemeterMutationBoundaryContractTests.swift */,
+				72DB65EC1CB49205F971AF88 /* DemeterMutationContractFixture.swift */,
+				3E777E30E5DBBB697C62D005 /* PolkamarktMutationBuilderContractTests.swift */,
+				6C864EBCE5C3769A9EC4F768 /* PolkamarktMutationContractFixture.swift */,
 				9CFE0D7A95D4AADE541BA5D2 /* PoolInfoFixture.swift */,
 				713204A4A75CCB6214A5B24C /* CrowdloanScreenFixture.swift */,
 				F22A4E6436673B5E372D1770 /* CrowdloanScreenContractTests.swift */,
@@ -22594,6 +22618,14 @@
 				EAC4E17F34D9EFE4D3951292 /* PoolInfoModelContractTests.swift in Sources */,
 				9D4FA5A5D45E6242DFA91C58 /* PoolJoinConfigContractTests.swift in Sources */,
 				D00EE0791CB9DB8845C62687 /* PoolJoinConfirmContractTests.swift in Sources */,
+				78329D7B15A4626B3221EA09 /* ModalPickerExtendedContractTests.swift in Sources */,
+				F547E921D5F4E83E581BB33D /* WalletHistoryFactoryContractTests.swift in Sources */,
+				2BEF500EEAC2B2E16AEEEE1B /* DemeterBalanceProviderContractTests.swift in Sources */,
+				5F910A43E18DAF23D3CF5444 /* DemeterCallBuilderContractTests.swift in Sources */,
+				B91190379D6C9228C6D568D8 /* DemeterMutationBoundaryContractTests.swift in Sources */,
+				2FCB45A079FABB1B3026E16E /* DemeterMutationContractFixture.swift in Sources */,
+				598CAAAB6F6A75BF4D8E1D09 /* PolkamarktMutationBuilderContractTests.swift in Sources */,
+				ED4F9C60C63BCF3B4555FD81 /* PolkamarktMutationContractFixture.swift in Sources */,
 				37F3CEE30AFE6EA831647D08 /* PoolInfoFixture.swift in Sources */,
 				7F613EB5367B1D50CA0F7650 /* CrowdloanScreenFixture.swift in Sources */,
 				E318143BF3CE3608D0613876 /* CrowdloanScreenContractTests.swift in Sources */,
