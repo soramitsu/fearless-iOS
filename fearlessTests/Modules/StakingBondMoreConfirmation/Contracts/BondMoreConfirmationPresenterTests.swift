@@ -144,4 +144,39 @@ final class BondMoreConfirmationPresenterTests: XCTestCase {
         XCTAssertEqual(alert.actions.last?.style, .cancel)
         f.presenter.view = nil; f.presenter.selectAccount(); XCTAssertEqual(f.view.presentedControllers.count, 1)
     }
+
+    func testLoadingStartCannotSubmitAfterItsCallbackReplacesTheOwner() throws {
+        let f = try BondMoreConfirmationPresentationFixture(); f.ready()
+        let replacement = BondMoreConfirmationPresentationView()
+        f.view.onStartLoading = { [weak presenter = f.presenter] in presenter?.view = replacement }
+        defer { f.view.onStartLoading = nil }
+        f.presenter.confirm()
+        XCTAssertEqual(f.view.starts, 1); XCTAssertEqual(replacement.starts, 0)
+        XCTAssertTrue(f.input.submissions.isEmpty); XCTAssertTrue(f.router.completions.isEmpty)
+        f.presenter.confirm()
+        XCTAssertEqual(replacement.starts, 1); XCTAssertEqual(f.input.submissions.count, 1)
+        f.presenter.didSubmitBonding(result: .success("replacement-review"))
+        XCTAssertEqual(f.router.completions.count, 1)
+        XCTAssertTrue(f.router.completions.first?.view === replacement)
+    }
+
+    func testLoadingStopCannotNavigateAfterItsCallbackClosesTheReview() throws {
+        let f = try BondMoreConfirmationPresentationFixture(); f.ready(); f.presenter.confirm()
+        f.view.onStopLoading = { [weak presenter = f.presenter] in presenter?.didTapBackButton() }
+        defer { f.view.onStopLoading = nil }
+        f.presenter.didSubmitBonding(result: .success("closed-review"))
+        XCTAssertEqual(f.view.stops, 1); XCTAssertEqual(f.router.dismissals, 1)
+        XCTAssertTrue(f.router.completions.isEmpty)
+        f.presenter.confirm(); XCTAssertEqual(f.input.submissions.count, 1)
+    }
+
+    func testLoadingStopCannotNavigateThroughItsReplacementOwner() throws {
+        let f = try BondMoreConfirmationPresentationFixture(); f.ready(); f.presenter.confirm()
+        let replacement = BondMoreConfirmationPresentationView()
+        f.view.onStopLoading = { [weak presenter = f.presenter] in presenter?.view = replacement }
+        defer { f.view.onStopLoading = nil }
+        f.presenter.didSubmitBonding(result: .success("old-owner"))
+        XCTAssertEqual(f.view.stops, 1); XCTAssertEqual(replacement.stops, 0)
+        XCTAssertTrue(f.router.completions.isEmpty)
+    }
 }

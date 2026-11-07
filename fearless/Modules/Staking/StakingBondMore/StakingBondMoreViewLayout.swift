@@ -132,7 +132,7 @@ final class StakingBondMoreViewLayout: UIView {
         contentView.snp.makeConstraints { make in
             make.top.equalTo(navigationBar.snp.bottom)
             make.leading.trailing.equalToSuperview()
-            make.bottom.equalTo(networkFeeFooterView.snp.top).inset(UIConstants.bigOffset)
+            make.bottom.equalTo(networkFeeFooterView.snp.top).offset(-UIConstants.bigOffset)
         }
 
         accountView.isHidden = true

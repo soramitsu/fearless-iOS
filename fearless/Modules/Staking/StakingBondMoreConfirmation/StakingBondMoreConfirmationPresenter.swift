@@ -15,6 +15,11 @@ final class StakingBondMoreConfirmationPresenter {
     let logger: LoggerProtocol?
     let wallet: MetaAccountModel
 
+    private enum SubmissionState { case idle, submitting, closed }
+    private var submissionState: SubmissionState = .idle
+    private weak var submittingView: StakingBondMoreConfirmationViewProtocol?
+    private var validationAttempt = UUID()
+
     private var priceData: PriceData? {
         chainAsset.asset.getPrice(for: wallet.selectedCurrency)
     }
@@ -44,6 +49,9 @@ final class StakingBondMoreConfirmationPresenter {
 
 extension StakingBondMoreConfirmationPresenter: StakingBondMoreConfirmationPresenterProtocol {
     func didTapBackButton() {
+        validationAttempt = UUID()
+        submissionState = .closed
+        submittingView = nil
         wireframe.dismiss(view: view)
     }
 
@@ -60,15 +68,28 @@ extension StakingBondMoreConfirmationPresenter: StakingBondMoreConfirmationPrese
     }
 
     func confirm() {
-        let locale = view?.localizationManager?.selectedLocale ?? Locale.current
-        DataValidationRunner(validators: viewModelState.validators(using: locale)).runValidation { [weak self] in
-            guard let strongSelf = self, let builderClosure = strongSelf.viewModelState.builderClosure else {
+        guard let view = view, submissionState == .idle else { return }
+        let attempt = UUID()
+        validationAttempt = attempt
+        let locale = view.localizationManager?.selectedLocale ?? Locale.current
+        DataValidationRunner(validators: viewModelState.validators(using: locale)).runValidation { [weak self, weak view] in
+            guard let self = self, let view = view,
+                  self.view === view, self.validationAttempt == attempt,
+                  self.submissionState == .idle,
+                  let builderClosure = self.viewModelState.builderClosure else { return }
+            self.submissionState = .submitting
+            self.submittingView = view
+            view.didStartLoading()
+            guard self.view === view, self.submittingView === view,
+                  self.validationAttempt == attempt, self.submissionState == .submitting else {
+                if self.validationAttempt == attempt, self.submissionState == .submitting,
+                   self.submittingView === view {
+                    self.submissionState = .idle
+                    self.submittingView = nil
+                }
                 return
             }
-
-            strongSelf.view?.didStartLoading()
-
-            strongSelf.interactor.submit(builderClosure: builderClosure)
+            self.interactor.submit(builderClosure: builderClosure)
         }
     }
 
@@ -82,12 +103,23 @@ extension StakingBondMoreConfirmationPresenter: StakingBondMoreConfirmationPrese
 
 extension StakingBondMoreConfirmationPresenter: StakingBondMoreConfirmationOutputProtocol {
     func didSubmitBonding(result: Result<String, Error>) {
-        view?.didStopLoading()
-
-        guard let view = view else {
+        guard submissionState == .submitting else { return }
+        let originalView = submittingView
+        submittingView = nil
+        guard let view = view, originalView === view else {
+            submissionState = .closed
             return
         }
-
+        let completedAttempt = validationAttempt
+        let completedState: SubmissionState
+        switch result {
+        case .success: completedState = .closed
+        case .failure: completedState = .idle
+        }
+        submissionState = completedState
+        view.didStopLoading()
+        guard self.view === view, validationAttempt == completedAttempt,
+              submissionState == completedState else { return }
         switch result {
         case let .success(hash):
             wireframe.complete(from: view, chainAsset: chainAsset, extrinsicHash: hash)
@@ -122,7 +154,8 @@ extension StakingBondMoreConfirmationPresenter: StakingBondMoreConfirmationModel
     }
 
     func provideConfirmationViewModel() {
-        let locale = view?.selectedLocale ?? Locale.current
+        guard let view = view, submissionState != .closed else { return }
+        let locale = view.selectedLocale
 
         do {
             guard let viewModel = try confirmViewModelFactory.createViewModel(
@@ -135,8 +168,10 @@ extension StakingBondMoreConfirmationPresenter: StakingBondMoreConfirmationModel
                 return
             }
 
-            DispatchQueue.main.async {
-                self.view?.didReceiveConfirmation(viewModel: viewModel)
+            DispatchQueue.main.async { [weak self, weak view] in
+                guard let self = self, let view = view,
+                      self.view === view, self.submissionState != .closed else { return }
+                view.didReceiveConfirmation(viewModel: viewModel)
             }
         } catch {
             logger?.error("Did receive view model factory error: \(error)")

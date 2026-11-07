@@ -1,5 +1,4 @@
 import Foundation
-
 import SoraFoundation
 import SSFUtils
 import SSFModels
@@ -43,7 +42,7 @@ final class StakingBondMoreConfirmParachainViewModelFactory: StakingBondMoreConf
             title: balanceViewModel.value(for: locale).amount,
             subtitle: balanceViewModel.value(for: locale).price
         )
-        let collatorViewModel = TitleMultiValueViewModel(title: state.candidate.identity?.name, subtitle: nil)
+        let collatorViewModel = TitleMultiValueViewModel(title: state.candidate.identity?.name ?? state.candidate.address, subtitle: nil)
 
         return StakingBondMoreConfirmViewModel(
             accountViewModel: accountViewModel,

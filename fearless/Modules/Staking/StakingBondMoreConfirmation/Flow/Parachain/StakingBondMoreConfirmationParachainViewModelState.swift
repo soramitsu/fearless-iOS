@@ -3,7 +3,7 @@ import BigInt
 import SSFModels
 
 final class StakingBondMoreConfirmationParachainViewModelState: StakingBondMoreConfirmationViewModelState {
-    var stateListener: StakingBondMoreConfirmationModelStateListener?
+    weak var stateListener: StakingBondMoreConfirmationModelStateListener?
     var stashAccount: ChainAccountResponse?
     var balance: Decimal?
     var fee: Decimal?
@@ -60,19 +60,18 @@ final class StakingBondMoreConfirmationParachainViewModelState: StakingBondMoreC
             return nil
         }
 
-        return { [weak self] builder in
-            guard let strongSelf = self else {
-                return builder
-            }
-
+        let callFactory = callFactory
+        let isCollator = isCollator
+        let candidateOwner = candidate.owner
+        return { builder in
             var newBuilder = builder
 
-            if strongSelf.isCollator {
-                let call = strongSelf.callFactory.candidateBondMore(amount: amount)
+            if isCollator {
+                let call = callFactory.candidateBondMore(amount: amount)
                 newBuilder = try newBuilder.adding(call: call)
             } else {
-                let call = strongSelf.callFactory.delegatorBondMore(
-                    candidate: strongSelf.candidate.owner,
+                let call = callFactory.delegatorBondMore(
+                    candidate: candidateOwner,
                     amount: amount
                 )
                 newBuilder = try newBuilder.adding(call: call)
@@ -136,6 +135,8 @@ extension StakingBondMoreConfirmationParachainViewModelState: StakingBondMoreCon
 
             stateListener?.provideFeeViewModel()
         case let .failure(error):
+            fee = nil
+            stateListener?.provideFeeViewModel()
             stateListener?.didReceiveError(error: error)
         }
     }

@@ -62,6 +62,8 @@ final class BondMoreConfirmationPresentationView: UIViewController, StakingBondM
     var fees: [BalanceViewModelProtocol?] = []
     var starts = 0
     var stops = 0
+    var onStartLoading: (() -> Void)?
+    var onStopLoading: (() -> Void)?
     var presentedControllers: [UIViewController] = []
     override func present(_ controller: UIViewController, animated _: Bool, completion: (() -> Void)? = nil) {
         presentedControllers.append(controller); completion?()
@@ -81,10 +83,12 @@ final class BondMoreConfirmationPresentationView: UIViewController, StakingBondM
 
     func didStartLoading() {
         starts += 1
+        onStartLoading?()
     }
 
     func didStopLoading() {
         stops += 1
+        onStopLoading?()
     }
 
     func applyLocalization() {}

@@ -18,21 +18,12 @@ extension StakingBondMorePoolViewModelFactory: StakingBondMoreViewModelFactoryPr
         }
     }
 
-    func buildCollatorViewModel(viewModelState: StakingBondMoreViewModelState, locale: Locale) -> AccountViewModel? {
-        guard let viewModelState = viewModelState as? StakingBondMoreParachainViewModelState else {
-            return nil
-        }
-
-        return accountViewModelFactory.buildViewModel(
-            title: R.string.localizable.parachainStakingCollator(preferredLanguages: locale.rLanguages),
-            address: viewModelState.candidate.address,
-            name: viewModelState.candidate.identity?.name,
-            locale: locale
-        )
+    func buildCollatorViewModel(viewModelState _: StakingBondMoreViewModelState, locale _: Locale) -> AccountViewModel? {
+        nil
     }
 
     func buildAccountViewModel(viewModelState: StakingBondMoreViewModelState, locale: Locale) -> AccountViewModel? {
-        guard let viewModelState = viewModelState as? StakingBondMoreParachainViewModelState,
+        guard let viewModelState = viewModelState as? StakingBondMorePoolViewModelState,
               let address = viewModelState.accountAddress else {
             return nil
         }

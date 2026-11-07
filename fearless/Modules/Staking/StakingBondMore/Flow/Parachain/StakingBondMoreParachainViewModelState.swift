@@ -3,7 +3,7 @@ import BigInt
 import SSFModels
 
 final class StakingBondMoreParachainViewModelState {
-    var stateListener: StakingBondMoreModelStateListener?
+    weak var stateListener: StakingBondMoreModelStateListener?
     private let callFactory: SubstrateCallFactoryProtocol
     let chainAsset: ChainAsset
     let wallet: MetaAccountModel
@@ -41,7 +41,7 @@ extension StakingBondMoreParachainViewModelState: StakingBondMoreViewModelState 
 
         return [
             dataValidatingFactory.has(fee: fee, locale: locale, onError: { [unowned self] in
-                self.stateListener?.feeParametersDidChanged(viewModelState: self)
+                stateListener?.feeParametersDidChanged(viewModelState: self)
             }),
             dataValidatingFactory.canPayFeeAndAmount(
                 balance: balance,
@@ -112,19 +112,18 @@ extension StakingBondMoreParachainViewModelState: StakingBondMoreViewModelState 
             return nil
         }
 
-        return { [weak self] builder in
-            guard let strongSelf = self else {
-                return builder
-            }
-
+        let callFactory = callFactory
+        let isCollator = isCollator
+        let candidateOwner = candidate.owner
+        return { builder in
             var newBuilder = builder
 
-            if strongSelf.isCollator {
-                let call = strongSelf.callFactory.candidateBondMore(amount: amount)
+            if isCollator {
+                let call = callFactory.candidateBondMore(amount: amount)
                 newBuilder = try newBuilder.adding(call: call)
             } else {
-                let call = strongSelf.callFactory.delegatorBondMore(
-                    candidate: strongSelf.candidate.owner,
+                let call = callFactory.delegatorBondMore(
+                    candidate: candidateOwner,
                     amount: amount
                 )
                 newBuilder = try newBuilder.adding(call: call)
@@ -182,6 +181,8 @@ extension StakingBondMoreParachainViewModelState: StakingBondMoreParachainStrate
 
             stateListener?.provideFee()
         case let .failure(error):
+            fee = nil
+            stateListener?.provideFee()
             stateListener?.didReceiveError(error: error)
         }
     }
