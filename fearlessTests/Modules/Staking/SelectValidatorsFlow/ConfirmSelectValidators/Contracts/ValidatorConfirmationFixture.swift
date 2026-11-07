@@ -1,9 +1,9 @@
+@testable import fearless
 import Foundation
 import SoraFoundation
 import SSFModels
 import UIKit
 import XCTest
-@testable import fearless
 
 final class ValidatorConfirmationFixture {
     let data = SelectConfirmStateFixture()
@@ -26,6 +26,8 @@ final class ValidatorConfirmationFixture {
     func ready(_ mode: SelectConfirmStateFixture.Mode) throws -> SelectConfirmHandle {
         let handle = try data.handle(mode)
         data.setup(handle.setup)
+        (handle.state as? SelectValidatorsConfirmParachainViewModelState)?
+            .didReceiveDelegatorState(state: nil)
         handle.fee(RuntimeDispatchInfo(feeValue: 125))
         handle.account(.success(data.account(free: 10000)))
         return handle

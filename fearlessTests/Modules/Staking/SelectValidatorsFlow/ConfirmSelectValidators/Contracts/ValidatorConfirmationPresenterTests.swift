@@ -232,4 +232,124 @@ final class ValidatorConfirmationPresenterTests: XCTestCase {
         f.presenter.proceed(); f.handle.started(); f.handle.completed("detached-during-stop")
         XCTAssertEqual(f.view.stops, 1); XCTAssertTrue(f.router.completions.isEmpty)
     }
+
+    func testDuplicateStartCallbackShowsLoadingOnlyOnce() throws {
+        let f = try ValidatorConfirmationPresentationFixture()
+        f.presenter.proceed(); f.handle.started(); f.handle.started()
+        XCTAssertEqual(f.input.submissions.count, 1)
+        XCTAssertEqual(f.view.starts, 1)
+        f.handle.completed("accepted-once")
+        XCTAssertEqual(f.view.stops, 1)
+        XCTAssertEqual(f.router.completions.map { $0.1 }, ["accepted-once"])
+    }
+
+    func testUnsolicitedStartDoesNotShowLoading() throws {
+        let f = try ValidatorConfirmationPresentationFixture()
+        f.handle.started()
+        XCTAssertEqual(f.view.starts, 0)
+        XCTAssertTrue(f.input.submissions.isEmpty)
+    }
+
+    func testReentrantStopCannotCompleteOrSubmitAnotherNomination() throws {
+        let f = try ValidatorConfirmationPresentationFixture()
+        f.view.onStop = {
+            f.view.onStop = nil
+            f.handle.completed("reentrant-hash")
+            f.presenter.proceed()
+        }
+        defer { f.view.onStop = nil }
+        f.presenter.proceed(); f.handle.started(); f.handle.completed("original-hash")
+        XCTAssertEqual(f.view.starts, 1); XCTAssertEqual(f.view.stops, 1)
+        XCTAssertEqual(f.input.submissions.count, 1)
+        XCTAssertEqual(f.router.completions.map { $0.1 }, ["original-hash"])
+    }
+
+    func testLateFailureCannotReachReplacementAndReplacementCanRetry() throws {
+        let f = try ValidatorConfirmationPresentationFixture()
+        let replacement = ValidatorConfirmationPresentationView()
+        f.presenter.proceed(); f.handle.started(); f.presenter.view = replacement
+        f.handle.failed(f.data.data.error)
+        XCTAssertTrue(f.router.errors.isEmpty)
+        XCTAssertTrue(f.router.typedErrors.isEmpty)
+        XCTAssertEqual(replacement.starts, 0); XCTAssertEqual(replacement.stops, 0)
+        f.presenter.proceed(); f.handle.started(); f.handle.completed("replacement-hash")
+        XCTAssertEqual(f.input.submissions.count, 2)
+        XCTAssertEqual(replacement.starts, 1); XCTAssertEqual(replacement.stops, 1)
+        XCTAssertEqual(f.router.completions.map { $0.1 }, ["replacement-hash"])
+        XCTAssertTrue(f.router.completions.first?.2 === replacement)
+    }
+
+    func testDetachedScreenDoesNotPresentGenericOrTypedErrors() throws {
+        let f = try ValidatorConfirmationPresentationFixture()
+        f.presenter.view = nil
+        f.presenter.didReceiveError(error: f.data.data.error)
+        f.presenter.didReceiveError(error: SelectValidatorsConfirmError.extrinsicFailed)
+        XCTAssertTrue(f.router.errors.isEmpty)
+        XCTAssertTrue(f.router.typedErrors.isEmpty)
+    }
+
+    func testSuccessfulNominationCannotBeSubmittedAgainWhileScreenRemainsAttached() throws {
+        let f = try ValidatorConfirmationPresentationFixture()
+        f.presenter.proceed(); f.handle.started(); f.handle.completed("completed-hash")
+        XCTAssertTrue(f.presenter.view === f.view)
+        f.presenter.proceed(); f.handle.started()
+        XCTAssertEqual(f.input.submissions.count, 1)
+        XCTAssertEqual(f.view.starts, 1); XCTAssertEqual(f.view.stops, 1)
+        XCTAssertEqual(f.router.completions.map { $0.1 }, ["completed-hash"])
+    }
+
+    func testMissingAccountNeverSubmitsNilBuilderAndDoesNotConsumeRetry() throws {
+        let f = ValidatorConfirmationFixture()
+        let missingAccount = fearless.MetaAccountModel(
+            metaId: "confirmation-missing-account", name: "No chain account",
+            substrateAccountId: nil, substrateCryptoType: 0, substratePublicKey: nil,
+            ethereumAddress: nil, ethereumPublicKey: nil, chainAccounts: [],
+            assetKeysOrder: nil, canExportEthereumMnemonic: false, unusedChainIds: nil,
+            selectedCurrency: Currency.defaultCurrency(), networkManagmentFilter: nil,
+            assetsVisibility: [], hasBackup: true, favouriteChainIds: []
+        )
+        let state = SelectValidatorsConfirmRelaychainInitiatedViewModelState(
+            targets: f.data.targets, maxTargets: 16, initiatedBonding: f.data.bonding(payout: false),
+            chainAsset: f.data.asset, wallet: missingAccount,
+            dataValidatingFactory: f.data.validation.factory, callFactory: f.data.calls
+        )
+        state.didReceive(paymentInfo: RuntimeDispatchInfo(feeValue: 125))
+        state.didReceiveAccountInfo(result: .success(f.data.account(free: 10000)))
+        for validator in state.validators(using: f.locale) {
+            XCTAssertNil(validator.validate(notifying: f.data.validation.delegate))
+        }
+        XCTAssertNil(state.createExtrinsicBuilderClosure())
+        let view = ValidatorConfirmationPresentationView()
+        let input = ValidatorConfirmationPresentationInput()
+        let router = ValidatorConfirmationPresentationRouter()
+        let presenter = SelectValidatorsConfirmPresenter(
+            interactor: input, wireframe: router, viewModelFactory: f.factory(.relayInitiated),
+            viewModelState: state, dataValidatingFactory: f.data.validation.factory,
+            chainAsset: f.data.asset, wallet: missingAccount
+        )
+        presenter.view = view; presenter.setup()
+        presenter.proceed(); presenter.proceed()
+        XCTAssertTrue(input.submissions.isEmpty)
+        XCTAssertEqual(router.typedErrors, ["extrinsic", "extrinsic"])
+        XCTAssertEqual(view.starts, 0); XCTAssertEqual(view.stops, 0)
+
+        let valid = try ValidatorConfirmationPresentationFixture(.relayInitiated)
+        valid.presenter.proceed()
+        XCTAssertEqual(valid.input.submissions.count, 1)
+        let builder = SelectConfirmBuilder()
+        _ = try XCTUnwrap(valid.input.submissions.first ?? nil)(builder)
+        XCTAssertEqual(builder.calls, ["bond", "nominate"])
+    }
+
+    func testSuccessForReplacedScreenClosesNominationWithoutRoutingToReplacement() throws {
+        let f = try ValidatorConfirmationPresentationFixture()
+        let replacement = ValidatorConfirmationPresentationView()
+        f.presenter.proceed(); f.handle.started(); f.presenter.view = replacement
+        f.handle.completed("old-owner-success")
+        XCTAssertTrue(f.router.completions.isEmpty)
+        f.presenter.proceed(); f.handle.started()
+        XCTAssertEqual(f.input.submissions.count, 1)
+        XCTAssertEqual(replacement.starts, 0); XCTAssertEqual(replacement.stops, 0)
+        XCTAssertTrue(f.router.completions.isEmpty)
+    }
 }

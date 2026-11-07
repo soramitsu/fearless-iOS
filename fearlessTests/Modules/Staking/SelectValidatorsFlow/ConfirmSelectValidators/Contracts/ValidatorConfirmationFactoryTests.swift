@@ -1,7 +1,7 @@
 import BigInt
+@testable import fearless
 import SoraFoundation
 import XCTest
-@testable import fearless
 
 @MainActor
 final class ValidatorConfirmationFactoryTests: XCTestCase {
@@ -19,6 +19,11 @@ final class ValidatorConfirmationFactoryTests: XCTestCase {
             let factory = f.factory(mode)
             for other in SelectConfirmStateFixture.Mode.allCases where other != mode {
                 let h = try f.ready(other)
+                if let relay = h.state as? SelectConfirmRelayState {
+                    relay.didReceiveStakingDuration(result: .success(StakingDuration(session: 3600, era: 21600, unlocking: 2_419_200)))
+                } else if let parachain = h.state as? SelectValidatorsConfirmParachainViewModelState {
+                    parachain.didReceiveNetworkStakingInfo(info: f.data.network(minimum: 100))
+                }
                 XCTAssertNil(try factory.buildViewModel(viewModelState: h.state))
                 XCTAssertNil(factory.buildHintsViewModel(viewModelState: h.state))
                 XCTAssertNil(factory.buildFeeViewModel(viewModelState: h.state, priceData: nil))
@@ -31,7 +36,7 @@ final class ValidatorConfirmationFactoryTests: XCTestCase {
         let f = ValidatorConfirmationFixture(); let h = try f.ready(.relayInitiated); let factory = f.factory(.relayInitiated)
         let m = try XCTUnwrap(factory.buildViewModel(viewModelState: h.state)).value(for: f.locale)
         XCTAssertEqual(m.senderAddress, f.data.wallet.fetch(for: f.data.asset.chain.accountRequest())?.toAddress())
-        XCTAssertEqual(m.senderName, f.data.wallet.name); XCTAssertEqual(m.amount?.amount, "12.34 TST")
+        XCTAssertEqual(m.senderName, f.data.wallet.name); XCTAssertEqual(m.amount?.amount, "12.340 TST")
         XCTAssertEqual(m.validatorsCount, 2); XCTAssertEqual(m.maxValidatorCount, 16)
         XCTAssertNil(m.poolName); XCTAssertNil(m.selectedCollatorViewModel)
         guard case .restake = m.rewardDestination else { return XCTFail("Expected restake") }
@@ -85,7 +90,7 @@ final class ValidatorConfirmationFactoryTests: XCTestCase {
         let f = ValidatorConfirmationFixture(); let h = try f.ready(.parachain); let factory = f.factory(.parachain)
         let m = try XCTUnwrap(factory.buildViewModel(viewModelState: h.state)).value(for: f.locale)
         XCTAssertEqual(m.selectedCollatorViewModel?.address, "collator"); XCTAssertNil(m.selectedCollatorViewModel?.name)
-        XCTAssertEqual(m.amount?.amount, "12.34 TST"); XCTAssertNil(m.validatorsCount); XCTAssertNil(m.maxValidatorCount)
+        XCTAssertEqual(m.amount?.amount, "12.340 TST"); XCTAssertNil(m.validatorsCount); XCTAssertNil(m.maxValidatorCount)
         XCTAssertNil(m.rewardDestination); XCTAssertNil(m.poolName)
         XCTAssertTrue(try XCTUnwrap(m.stakeAmountViewModel).value(for: f.locale).amountTitle.string.contains("12.34"))
     }
@@ -95,8 +100,8 @@ final class ValidatorConfirmationFactoryTests: XCTestCase {
         for mode in [SelectConfirmStateFixture.Mode.relayInitiated, .parachain] {
             let h = try f.ready(mode); let factory = f.factory(mode)
             let resource = try XCTUnwrap(factory.buildViewModel(viewModelState: h.state))
-            XCTAssertEqual(resource.value(for: Locale(identifier: "de_DE")).amount?.amount, "12,34 TST")
-            XCTAssertEqual(resource.value(for: f.locale).amount?.amount, "12.34 TST")
+            XCTAssertEqual(resource.value(for: Locale(identifier: "de_DE")).amount?.amount, "12,340 TST")
+            XCTAssertEqual(resource.value(for: f.locale).amount?.amount, "12.340 TST")
         }
         for mode in SelectConfirmStateFixture.Mode.allCases {
             let h = try f.ready(mode); let factory = f.factory(mode)
@@ -141,9 +146,10 @@ final class ValidatorConfirmationFactoryTests: XCTestCase {
             let h = try f.ready(mode); let s = try XCTUnwrap(h.state as? SelectConfirmRelayState)
             s.didReceiveStakingDuration(result: .success(StakingDuration(session: 3600, era: 21600, unlocking: 2_419_200)))
             let factory = f.factory(mode); let hints = try XCTUnwrap(factory.buildHintsViewModel(viewModelState: h.state))
-            let en = hints.value(for: f.locale); let de = hints.value(for: Locale(identifier: "de_DE"))
+            let en = hints.value(for: f.locale); let ja = hints.value(for: Locale(identifier: "ja"))
             XCTAssertEqual(en.count, 4); XCTAssertTrue(en[0].title.contains("6")); XCTAssertTrue(en[1].title.contains("28"))
-            XCTAssertNotEqual(en.map(\.title), de.map(\.title))
+            XCTAssertEqual(ja.count, 4); XCTAssertTrue(ja[0].title.contains("6")); XCTAssertTrue(ja[1].title.contains("28"))
+            XCTAssertNotEqual(en.map(\.title), ja.map(\.title))
         }
     }
 
