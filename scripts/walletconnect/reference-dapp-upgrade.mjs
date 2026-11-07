@@ -132,7 +132,7 @@ try {
   result.after = after;
   result.ok = before.code === 4001 && after.code === 4001 && deletion.topic === session.topic;
 } catch (error) {
-  step('failed', { error: String(error?.stack ?? error) });
+  step('failed', { error: error?.stack ?? error?.message ?? JSON.stringify(error) });
 } finally {
   await fs.writeFile(path.join(exchange, 'result.json'), JSON.stringify(result, null, 2));
   await client.core.relayer.transportClose().catch(() => undefined);

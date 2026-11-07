@@ -126,7 +126,7 @@ try {
   result.requestRefusal = refusal;
   result.ok = signature === '0xfearless-interop-signature' && refusal?.code === 4001 && result.refusal?.code === 5000;
 } catch (error) {
-  step('failed', { error: String(error?.stack ?? error) });
+  step('failed', { error: error?.stack ?? error?.message ?? JSON.stringify(error) });
 } finally {
   await fs.writeFile(path.join(exchange, 'result.json'), JSON.stringify(result, null, 2));
   await client.core.relayer.transportClose().catch(() => undefined);

@@ -115,3 +115,12 @@ cd Packages/FearlessWalletConnect && FEARLESS_WC_LIVE=1 WALLETCONNECT_PROJECT_ID
 
 `WALLETCONNECT_RELAY_URL` picks the relay for both sides (default `wss://relay.walletconnect.com`; the app uses
 `wss://relay.walletconnect.org`).
+
+The upgrade check runs the real earlier SDK. `scripts/walletconnect/reference-dapp-upgrade.mjs` pairs a dApp with a
+4.2.1 build (Reown 1.8.0) on a fresh simulator, keeps its session, and sends a request while no wallet runs. Then this
+branch's build is installed over the same app data and `WalletConnectReownUpgradeLiveTests` (skipped unless
+`FEARLESS_WC_UPGRADE_LIVE=1`; it reads `FEARLESS_WC_EXCHANGE` and `WALLETCONNECT_PROJECT_ID` through `TEST_RUNNER_`
+variables) checks that the session carried over with the relay identity, that the held request arrives and is
+declined, that pings work both ways, and that ending the session removes Reown's record of it. The 4.2.1 side needs a
+scratch test in a 4.2.1 checkout that pairs, approves and flushes the defaults before the test runner ends the app;
+the project id reaches that build as `FL_WALLET_CONNECT_PROJECT_ID` in `fearless/env-vars.sh`.
