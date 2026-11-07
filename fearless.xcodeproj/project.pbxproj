@@ -4164,6 +4164,12 @@
 		A797D897EF44890D777E89F9 /* RebondConfirmationPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9E8E7C7CEC9B1E2CD059C56 /* RebondConfirmationPresenterTests.swift */; };
 		84701BD2195DDC60E9F25F1B /* RebondConfirmationScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0582A01C295FF70F90F81F /* RebondConfirmationScreenTests.swift */; };
 		2A1BAEBF7276211ABC91875A /* RebondConfirmationStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38A88014F466D3E2316FC1D0 /* RebondConfirmationStateTests.swift */; };
+		F2C962F8E40B9099836AFE21 /* PayoutConfirmationFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 806F92B3F271B14848354A30 /* PayoutConfirmationFactoryTests.swift */; };
+		AC5E91E4F33735E4AF621720 /* PayoutConfirmationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = E559524AA99E305F17E442AB /* PayoutConfirmationFixture.swift */; };
+		61A7B9F61FF884EABBCE6E11 /* PayoutConfirmationPresentationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EFC7F424BF18D37072C04AF /* PayoutConfirmationPresentationFixture.swift */; };
+		31B43C18092112928F904F1B /* PayoutConfirmationPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EBD0A8056FAF346B8F0B05F /* PayoutConfirmationPresenterTests.swift */; };
+		C6FCE305A1122EC828A04F96 /* PayoutConfirmationScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80919121E4F932004980D2FE /* PayoutConfirmationScreenTests.swift */; };
+		AA20657B39134FD5BA4DE203 /* PayoutConfirmationStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7084B973F7B238DE7EF26D7 /* PayoutConfirmationStateTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8374,6 +8380,12 @@
 		E9E8E7C7CEC9B1E2CD059C56 /* RebondConfirmationPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingRebondConfirmation/Contracts/RebondConfirmationPresenterTests.swift; sourceTree = "<group>"; };
 		5A0582A01C295FF70F90F81F /* RebondConfirmationScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingRebondConfirmation/Contracts/RebondConfirmationScreenTests.swift; sourceTree = "<group>"; };
 		38A88014F466D3E2316FC1D0 /* RebondConfirmationStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingRebondConfirmation/Contracts/RebondConfirmationStateTests.swift; sourceTree = "<group>"; };
+		806F92B3F271B14848354A30 /* PayoutConfirmationFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPayoutConfirmation/Contracts/PayoutConfirmationFactoryTests.swift; sourceTree = "<group>"; };
+		E559524AA99E305F17E442AB /* PayoutConfirmationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPayoutConfirmation/Contracts/PayoutConfirmationFixture.swift; sourceTree = "<group>"; };
+		1EFC7F424BF18D37072C04AF /* PayoutConfirmationPresentationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPayoutConfirmation/Contracts/PayoutConfirmationPresentationFixture.swift; sourceTree = "<group>"; };
+		1EBD0A8056FAF346B8F0B05F /* PayoutConfirmationPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPayoutConfirmation/Contracts/PayoutConfirmationPresenterTests.swift; sourceTree = "<group>"; };
+		80919121E4F932004980D2FE /* PayoutConfirmationScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPayoutConfirmation/Contracts/PayoutConfirmationScreenTests.swift; sourceTree = "<group>"; };
+		C7084B973F7B238DE7EF26D7 /* PayoutConfirmationStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPayoutConfirmation/Contracts/PayoutConfirmationStateTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11374,6 +11386,12 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				C7084B973F7B238DE7EF26D7 /* PayoutConfirmationStateTests.swift */,
+				80919121E4F932004980D2FE /* PayoutConfirmationScreenTests.swift */,
+				1EBD0A8056FAF346B8F0B05F /* PayoutConfirmationPresenterTests.swift */,
+				1EFC7F424BF18D37072C04AF /* PayoutConfirmationPresentationFixture.swift */,
+				E559524AA99E305F17E442AB /* PayoutConfirmationFixture.swift */,
+				806F92B3F271B14848354A30 /* PayoutConfirmationFactoryTests.swift */,
 				38A88014F466D3E2316FC1D0 /* RebondConfirmationStateTests.swift */,
 				5A0582A01C295FF70F90F81F /* RebondConfirmationScreenTests.swift */,
 				E9E8E7C7CEC9B1E2CD059C56 /* RebondConfirmationPresenterTests.swift */,
@@ -22390,6 +22408,12 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA20657B39134FD5BA4DE203 /* PayoutConfirmationStateTests.swift in Sources */,
+				C6FCE305A1122EC828A04F96 /* PayoutConfirmationScreenTests.swift in Sources */,
+				31B43C18092112928F904F1B /* PayoutConfirmationPresenterTests.swift in Sources */,
+				61A7B9F61FF884EABBCE6E11 /* PayoutConfirmationPresentationFixture.swift in Sources */,
+				AC5E91E4F33735E4AF621720 /* PayoutConfirmationFixture.swift in Sources */,
+				F2C962F8E40B9099836AFE21 /* PayoutConfirmationFactoryTests.swift in Sources */,
 				2A1BAEBF7276211ABC91875A /* RebondConfirmationStateTests.swift in Sources */,
 				84701BD2195DDC60E9F25F1B /* RebondConfirmationScreenTests.swift in Sources */,
 				A797D897EF44890D777E89F9 /* RebondConfirmationPresenterTests.swift in Sources */,
