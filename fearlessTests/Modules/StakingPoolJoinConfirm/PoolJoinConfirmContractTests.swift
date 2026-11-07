@@ -86,6 +86,7 @@ private final class PoolJoinConfirmContractView: UIViewController, StakingPoolJo
     var fees: [BalanceViewModelProtocol?] = []
     var starts = 0
     var stops = 0
+    var startHandler: (() -> Void)?
     var stopHandler: (() -> Void)?
     var latestFee: BalanceViewModelProtocol? {
         fees.last ?? nil
@@ -101,6 +102,7 @@ private final class PoolJoinConfirmContractView: UIViewController, StakingPoolJo
 
     func didStartLoading() {
         starts += 1
+        startHandler?()
     }
 
     func didStopLoading() {
@@ -306,6 +308,23 @@ final class PoolJoinConfirmPresenterContractTests: XCTestCase {
         f.presenter.didTapConfirmButton()
         XCTAssertEqual(f.input.submissions, 1)
         XCTAssertEqual(f.view.starts, 1)
+        XCTAssertTrue(f.router.completions.isEmpty)
+    }
+
+    func testBackFromStartLoadingPreventsTheSubmissionAndFurtherAttempts() throws {
+        let f = try PoolJoinConfirmContractFixture()
+        f.fee()
+        f.view.startHandler = { [weak presenter = f.presenter] in
+            presenter?.didTapBackButton()
+        }
+        f.presenter.didTapConfirmButton()
+        XCTAssertEqual(f.view.starts, 1)
+        XCTAssertEqual(f.input.submissions, 0)
+        XCTAssertEqual(f.router.dismissals.count, 1)
+        XCTAssertTrue(try XCTUnwrap(f.router.dismissals.last ?? nil) === f.view)
+        f.presenter.didTapConfirmButton()
+        XCTAssertEqual(f.view.starts, 1)
+        XCTAssertEqual(f.input.submissions, 0)
         XCTAssertTrue(f.router.completions.isEmpty)
     }
 
