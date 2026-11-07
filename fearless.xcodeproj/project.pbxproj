@@ -4170,6 +4170,18 @@
 		31B43C18092112928F904F1B /* PayoutConfirmationPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EBD0A8056FAF346B8F0B05F /* PayoutConfirmationPresenterTests.swift */; };
 		C6FCE305A1122EC828A04F96 /* PayoutConfirmationScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80919121E4F932004980D2FE /* PayoutConfirmationScreenTests.swift */; };
 		AA20657B39134FD5BA4DE203 /* PayoutConfirmationStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7084B973F7B238DE7EF26D7 /* PayoutConfirmationStateTests.swift */; };
+		6A891E4B555397FB71644402 /* BondMoreConfirmationFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B6D370464E2296A75CA75B9 /* BondMoreConfirmationFactoryTests.swift */; };
+		F240A34E8A48D6503C00005F /* BondMoreConfirmationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 140A967B5303555DC99336E4 /* BondMoreConfirmationFixture.swift */; };
+		1F50FC6B6B9B03CC2D256A3E /* BondMoreConfirmationPresentationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C215A40C3447931EE87789 /* BondMoreConfirmationPresentationFixture.swift */; };
+		4F2C0FAFCB54AEB4A10B5ABD /* BondMoreConfirmationPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C9FF9A6DAAC676863CAB5C6 /* BondMoreConfirmationPresenterTests.swift */; };
+		DCA793671E3E36E0805C6539 /* BondMoreConfirmationScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72189CA06FFCB74B331D6F01 /* BondMoreConfirmationScreenTests.swift */; };
+		D01D4C75AF828A3287452CDB /* BondMoreConfirmationStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E8C25C3F8953EF4284B8189 /* BondMoreConfirmationStateTests.swift */; };
+		748475DF18B4232555E784B6 /* BondMoreSetupFactoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27F5C053CF4E7DE49730184D /* BondMoreSetupFactoryTests.swift */; };
+		D7E4FE67848426C7B6204D4D /* BondMoreSetupFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20DC535B13078740FC498EF /* BondMoreSetupFixture.swift */; };
+		006B16283D703FF0C9557BA0 /* BondMoreSetupPresentationFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DBBC577713D805152694FDF /* BondMoreSetupPresentationFixture.swift */; };
+		46AD580BDB902FAFC38DA5A8 /* BondMoreSetupPresenterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3142A6A35FA6C50066330131 /* BondMoreSetupPresenterTests.swift */; };
+		D442C267886614E20155B6BB /* BondMoreSetupScreenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 446FA715109E70A4EC545EED /* BondMoreSetupScreenTests.swift */; };
+		88FBA30D8865F5BDDAEB12C3 /* BondMoreSetupStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 889515E3D0542D261413FC65 /* BondMoreSetupStateTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8386,6 +8398,18 @@
 		1EBD0A8056FAF346B8F0B05F /* PayoutConfirmationPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPayoutConfirmation/Contracts/PayoutConfirmationPresenterTests.swift; sourceTree = "<group>"; };
 		80919121E4F932004980D2FE /* PayoutConfirmationScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPayoutConfirmation/Contracts/PayoutConfirmationScreenTests.swift; sourceTree = "<group>"; };
 		C7084B973F7B238DE7EF26D7 /* PayoutConfirmationStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingPayoutConfirmation/Contracts/PayoutConfirmationStateTests.swift; sourceTree = "<group>"; };
+		5B6D370464E2296A75CA75B9 /* BondMoreConfirmationFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingBondMoreConfirmation/Contracts/BondMoreConfirmationFactoryTests.swift; sourceTree = "<group>"; };
+		140A967B5303555DC99336E4 /* BondMoreConfirmationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingBondMoreConfirmation/Contracts/BondMoreConfirmationFixture.swift; sourceTree = "<group>"; };
+		B2C215A40C3447931EE87789 /* BondMoreConfirmationPresentationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingBondMoreConfirmation/Contracts/BondMoreConfirmationPresentationFixture.swift; sourceTree = "<group>"; };
+		1C9FF9A6DAAC676863CAB5C6 /* BondMoreConfirmationPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingBondMoreConfirmation/Contracts/BondMoreConfirmationPresenterTests.swift; sourceTree = "<group>"; };
+		72189CA06FFCB74B331D6F01 /* BondMoreConfirmationScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingBondMoreConfirmation/Contracts/BondMoreConfirmationScreenTests.swift; sourceTree = "<group>"; };
+		1E8C25C3F8953EF4284B8189 /* BondMoreConfirmationStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingBondMoreConfirmation/Contracts/BondMoreConfirmationStateTests.swift; sourceTree = "<group>"; };
+		27F5C053CF4E7DE49730184D /* BondMoreSetupFactoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingBondMore/Contracts/BondMoreSetupFactoryTests.swift; sourceTree = "<group>"; };
+		D20DC535B13078740FC498EF /* BondMoreSetupFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingBondMore/Contracts/BondMoreSetupFixture.swift; sourceTree = "<group>"; };
+		5DBBC577713D805152694FDF /* BondMoreSetupPresentationFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingBondMore/Contracts/BondMoreSetupPresentationFixture.swift; sourceTree = "<group>"; };
+		3142A6A35FA6C50066330131 /* BondMoreSetupPresenterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingBondMore/Contracts/BondMoreSetupPresenterTests.swift; sourceTree = "<group>"; };
+		446FA715109E70A4EC545EED /* BondMoreSetupScreenTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingBondMore/Contracts/BondMoreSetupScreenTests.swift; sourceTree = "<group>"; };
+		889515E3D0542D261413FC65 /* BondMoreSetupStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/StakingBondMore/Contracts/BondMoreSetupStateTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11386,6 +11410,18 @@
 		849013C124A80986008F705E /* fearlessTests */ = {
 			isa = PBXGroup;
 			children = (
+				889515E3D0542D261413FC65 /* BondMoreSetupStateTests.swift */,
+				446FA715109E70A4EC545EED /* BondMoreSetupScreenTests.swift */,
+				3142A6A35FA6C50066330131 /* BondMoreSetupPresenterTests.swift */,
+				5DBBC577713D805152694FDF /* BondMoreSetupPresentationFixture.swift */,
+				D20DC535B13078740FC498EF /* BondMoreSetupFixture.swift */,
+				27F5C053CF4E7DE49730184D /* BondMoreSetupFactoryTests.swift */,
+				1E8C25C3F8953EF4284B8189 /* BondMoreConfirmationStateTests.swift */,
+				72189CA06FFCB74B331D6F01 /* BondMoreConfirmationScreenTests.swift */,
+				1C9FF9A6DAAC676863CAB5C6 /* BondMoreConfirmationPresenterTests.swift */,
+				B2C215A40C3447931EE87789 /* BondMoreConfirmationPresentationFixture.swift */,
+				140A967B5303555DC99336E4 /* BondMoreConfirmationFixture.swift */,
+				5B6D370464E2296A75CA75B9 /* BondMoreConfirmationFactoryTests.swift */,
 				C7084B973F7B238DE7EF26D7 /* PayoutConfirmationStateTests.swift */,
 				80919121E4F932004980D2FE /* PayoutConfirmationScreenTests.swift */,
 				1EBD0A8056FAF346B8F0B05F /* PayoutConfirmationPresenterTests.swift */,
@@ -22408,6 +22444,18 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				88FBA30D8865F5BDDAEB12C3 /* BondMoreSetupStateTests.swift in Sources */,
+				D442C267886614E20155B6BB /* BondMoreSetupScreenTests.swift in Sources */,
+				46AD580BDB902FAFC38DA5A8 /* BondMoreSetupPresenterTests.swift in Sources */,
+				006B16283D703FF0C9557BA0 /* BondMoreSetupPresentationFixture.swift in Sources */,
+				D7E4FE67848426C7B6204D4D /* BondMoreSetupFixture.swift in Sources */,
+				748475DF18B4232555E784B6 /* BondMoreSetupFactoryTests.swift in Sources */,
+				D01D4C75AF828A3287452CDB /* BondMoreConfirmationStateTests.swift in Sources */,
+				DCA793671E3E36E0805C6539 /* BondMoreConfirmationScreenTests.swift in Sources */,
+				4F2C0FAFCB54AEB4A10B5ABD /* BondMoreConfirmationPresenterTests.swift in Sources */,
+				1F50FC6B6B9B03CC2D256A3E /* BondMoreConfirmationPresentationFixture.swift in Sources */,
+				F240A34E8A48D6503C00005F /* BondMoreConfirmationFixture.swift in Sources */,
+				6A891E4B555397FB71644402 /* BondMoreConfirmationFactoryTests.swift in Sources */,
 				AA20657B39134FD5BA4DE203 /* PayoutConfirmationStateTests.swift in Sources */,
 				C6FCE305A1122EC828A04F96 /* PayoutConfirmationScreenTests.swift in Sources */,
 				31B43C18092112928F904F1B /* PayoutConfirmationPresenterTests.swift in Sources */,
