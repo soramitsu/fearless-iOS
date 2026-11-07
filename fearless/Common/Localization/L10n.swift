@@ -69,7 +69,11 @@ public enum L10n {
         public static var error: String { localize("common.error") }
         /// %1$@ %2$@
         public static func fullName(_ p1: String, _ p2: String) -> String {
-            localize("common.full_name", p1, p2)
+            let name = localize("common.full_name", p1, p2)
+            guard !name.isEmpty, name != "common.full_name" else {
+                return [p1, p2].filter { !$0.isEmpty }.joined(separator: " ")
+            }
+            return name
         }
 
         /// Incoming
