@@ -4203,6 +4203,10 @@
 		2FCB45A079FABB1B3026E16E /* DemeterMutationContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72DB65EC1CB49205F971AF88 /* DemeterMutationContractFixture.swift */; };
 		598CAAAB6F6A75BF4D8E1D09 /* PolkamarktMutationBuilderContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E777E30E5DBBB697C62D005 /* PolkamarktMutationBuilderContractTests.swift */; };
 		ED4F9C60C63BCF3B4555FD81 /* PolkamarktMutationContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C864EBCE5C3769A9EC4F768 /* PolkamarktMutationContractFixture.swift */; };
+		F100D893D933AB4756B5C6F0 /* BackupWalletDisplayContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3B7BD2DFCE89F1B8AF9D7FA /* BackupWalletDisplayContractTests.swift */; };
+		E4EBEE878ACA970F681A405D /* StorageRequestContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A5CEF23FD00EE01415E7E9 /* StorageRequestContractFixture.swift */; };
+		38CDA90D75D13913E5520876 /* StorageRequestContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67119134725F4BA2D3547372 /* StorageRequestContractTests.swift */; };
+		39367FB487FB03BE00C0B163 /* WalletConnectSessionDisplayContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A486B9696E3251FEF1AB6C0 /* WalletConnectSessionDisplayContractTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8452,6 +8456,10 @@
 		72DB65EC1CB49205F971AF88 /* DemeterMutationContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/MainTabBar/DemeterMutationContractFixture.swift; sourceTree = "<group>"; };
 		3E777E30E5DBBB697C62D005 /* PolkamarktMutationBuilderContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/MainTabBar/PolkamarktMutationBuilderContractTests.swift; sourceTree = "<group>"; };
 		6C864EBCE5C3769A9EC4F768 /* PolkamarktMutationContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Modules/MainTabBar/PolkamarktMutationContractFixture.swift; sourceTree = "<group>"; };
+		E3B7BD2DFCE89F1B8AF9D7FA /* BackupWalletDisplayContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/BackupWalletDisplayContractTests.swift; sourceTree = "<group>"; };
+		E5A5CEF23FD00EE01415E7E9 /* StorageRequestContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StorageRequestContractFixture.swift; sourceTree = "<group>"; };
+		67119134725F4BA2D3547372 /* StorageRequestContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StorageRequestContractTests.swift; sourceTree = "<group>"; };
+		7A486B9696E3251FEF1AB6C0 /* WalletConnectSessionDisplayContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/WalletConnectSessionDisplayContractTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11571,6 +11579,10 @@
 				72DB65EC1CB49205F971AF88 /* DemeterMutationContractFixture.swift */,
 				3E777E30E5DBBB697C62D005 /* PolkamarktMutationBuilderContractTests.swift */,
 				6C864EBCE5C3769A9EC4F768 /* PolkamarktMutationContractFixture.swift */,
+				E3B7BD2DFCE89F1B8AF9D7FA /* BackupWalletDisplayContractTests.swift */,
+				E5A5CEF23FD00EE01415E7E9 /* StorageRequestContractFixture.swift */,
+				67119134725F4BA2D3547372 /* StorageRequestContractTests.swift */,
+				7A486B9696E3251FEF1AB6C0 /* WalletConnectSessionDisplayContractTests.swift */,
 				9CFE0D7A95D4AADE541BA5D2 /* PoolInfoFixture.swift */,
 				713204A4A75CCB6214A5B24C /* CrowdloanScreenFixture.swift */,
 				F22A4E6436673B5E372D1770 /* CrowdloanScreenContractTests.swift */,
@@ -22626,6 +22638,10 @@
 				2FCB45A079FABB1B3026E16E /* DemeterMutationContractFixture.swift in Sources */,
 				598CAAAB6F6A75BF4D8E1D09 /* PolkamarktMutationBuilderContractTests.swift in Sources */,
 				ED4F9C60C63BCF3B4555FD81 /* PolkamarktMutationContractFixture.swift in Sources */,
+				F100D893D933AB4756B5C6F0 /* BackupWalletDisplayContractTests.swift in Sources */,
+				E4EBEE878ACA970F681A405D /* StorageRequestContractFixture.swift in Sources */,
+				38CDA90D75D13913E5520876 /* StorageRequestContractTests.swift in Sources */,
+				39367FB487FB03BE00C0B163 /* WalletConnectSessionDisplayContractTests.swift in Sources */,
 				37F3CEE30AFE6EA831647D08 /* PoolInfoFixture.swift in Sources */,
 				7F613EB5367B1D50CA0F7650 /* CrowdloanScreenFixture.swift in Sources */,
 				E318143BF3CE3608D0613876 /* CrowdloanScreenContractTests.swift in Sources */,
