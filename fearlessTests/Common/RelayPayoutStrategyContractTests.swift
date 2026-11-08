@@ -360,4 +360,21 @@ final class RelayPayoutStrategyContractTests: XCTestCase {
         try assertFailure(XCTUnwrap(f.output.destinations.last), same: error)
         XCTAssertEqual(f.output.destinations.count, 2)
     }
+
+    func testEveryMalformedFeeComponentReportsItsExactDecodingKey() throws {
+        for key in ["baseFee", "lenFee", "adjustedWeightFee"] {
+            var fields = ["baseFee": "0x64", "lenFee": "0x14", "adjustedWeightFee": "0x05"]
+            fields[key] = "not-hex"
+            let wire = try JSONSerialization.data(withJSONObject: ["inclusionFee": fields])
+            do {
+                _ = try JSONDecoder().decode(RuntimeDispatchInfo.self, from: wire)
+                XCTFail("Malformed \(key) must not become a zero fee")
+            } catch DecodingError.dataCorrupted(let context) {
+                XCTAssertEqual(context.codingPath.map(\.stringValue), ["inclusionFee", key])
+            } catch {
+                XCTFail("Expected keyed corruption, received \(error)")
+            }
+        }
+    }
+
 }

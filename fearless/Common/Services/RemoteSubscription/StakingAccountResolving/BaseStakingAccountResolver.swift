@@ -10,6 +10,8 @@ class BaseStakingAccountResolver: StakingAccountResolver {
         let controller: StorageChildSubscribing
         let ledger: StorageChildSubscribing
         let subscriptionId: UInt16
+        let connection: JSONRPCEngine
+        let token: UUID
     }
 
     struct DecodedChanges {
@@ -69,16 +71,13 @@ class BaseStakingAccountResolver: StakingAccountResolver {
     func unsubscribe() {
         mutex.lock()
 
-        defer {
-            mutex.unlock()
-        }
+        let previous = subscription
+        subscription = nil
+        mutex.unlock()
 
-        guard let subscription = subscription else {
-            return
+        if let previous {
+            previous.connection.cancelForIdentifier(previous.subscriptionId)
         }
-
-        chainRegistry.getConnection(for: chainAsset.chain.chainId)?.cancelForIdentifier(subscription.subscriptionId)
-        self.subscription = nil
     }
 
     func subscribe(
@@ -86,9 +85,13 @@ class BaseStakingAccountResolver: StakingAccountResolver {
         ledgerKeys: SubscriptionStorageKeys
     ) {
         mutex.lock()
+        var retired: Subscription?
 
         defer {
             mutex.unlock()
+            if let retired {
+                retired.connection.cancelForIdentifier(retired.subscriptionId)
+            }
         }
 
         do {
@@ -108,8 +111,9 @@ class BaseStakingAccountResolver: StakingAccountResolver {
                 ledgerKeys.remote.toHex(includePrefix: true)
             ]
 
+            let token = UUID()
             let updateClosure: (StorageSubscriptionUpdate) -> Void = { [weak self] update in
-                self?.handleUpdate(update.params.result)
+                self?.handleUpdate(update.params.result, subscriptionToken: token)
             }
 
             let failureClosure: (Error, Bool) -> Void = { [weak self] error, unsubscribed in
@@ -123,17 +127,20 @@ class BaseStakingAccountResolver: StakingAccountResolver {
                 failureClosure: failureClosure
             )
 
+            retired = subscription
             subscription = Subscription(
                 controller: controllerSubscription,
                 ledger: ledgerSubscription,
-                subscriptionId: subscriptionId
+                subscriptionId: subscriptionId,
+                connection: connection,
+                token: token
             )
         } catch {
             logger?.error("Did receive error: \(error)")
         }
     }
 
-    func handleUpdate(_ update: StorageUpdate) {
+    func handleUpdate(_ update: StorageUpdate, subscriptionToken: UUID? = nil) {
         mutex.lock()
 
         defer {
@@ -142,6 +149,10 @@ class BaseStakingAccountResolver: StakingAccountResolver {
 
         guard let subscription = subscription else {
             logger?.warning("Staking update received but subscription is missing")
+            return
+        }
+
+        guard subscriptionToken == nil || subscriptionToken == subscription.token else {
             return
         }
 

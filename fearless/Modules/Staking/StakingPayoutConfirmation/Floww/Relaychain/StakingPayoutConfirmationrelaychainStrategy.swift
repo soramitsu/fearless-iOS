@@ -164,9 +164,12 @@ final class StakingPayoutConfirmationRelayachainStrategy: AccountFetching {
 
         let mergeOperation = ClosureOperation<Decimal> {
             let result = try feeOperation.targetOperation.extractNoCancellableResultData()
-            let feeValue = BigUInt(string: result.fee) ?? BigUInt.zero
-            let fee = Decimal.fromSubstrateAmount(feeValue, precision: precision)
-            return fee ?? .zero
+            guard let feeValue = BigUInt(string: result.fee),
+                  let fee = Decimal.fromSubstrateAmount(feeValue, precision: precision),
+                  !fee.isNaN else {
+                throw CommonError.undefined
+            }
+            return fee
         }
 
         mergeOperation.addDependency(feeOperation.targetOperation)

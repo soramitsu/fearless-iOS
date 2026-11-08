@@ -1268,3 +1268,11 @@ belongs to the right network";
 "portfolio.balance.update_failed" = "Balance update failed";
 "portfolio.balance.outdated" = "Balances may be outdated";
 "portfolio.balance.not_loaded" = "Balances not loaded";
+
+/* QR camera and photo permission explanations. */
+"invoice_scan.error.camera_restricted" = "Unfortunately, access to the camera is restricted.";
+"invoice_scan.error.camera_restricted_previously" = "Unfortunately, you denied access to camera previously. Would you like to allow access now?";
+"invoice_scan.error.camera_title" = "Camera Access";
+"invoice_scan.error.gallery_restricted" = "Unfortunately, access to the photos is restricted.";
+"invoice_scan.error.gallery_restricted_previously" = "Unfortunately, you denied access to photos previously. Would you like to allow access now?";
+"invoice_scan.error.gallery_title" = "Photos Access";

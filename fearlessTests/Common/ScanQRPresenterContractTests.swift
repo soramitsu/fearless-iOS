@@ -282,6 +282,19 @@ final class ScanQRPresenterContractTests: XCTestCase {
         DispatchQueue.main.async { drained.fulfill() }
         await fulfillment(of: [drained], timeout: 2)
     }
+
+    func testPermissionMessagesFallbackToEnglishForEverySupportedWalletLanguage() {
+        for language in WalletLanguage.allCases {
+            L10n.sharedLanguage = language
+            XCTAssertEqual(L10n.InvoiceScan.Error.cameraRestricted, "Unfortunately, access to the camera is restricted.", language.rawValue)
+            XCTAssertEqual(L10n.InvoiceScan.Error.cameraRestrictedPreviously, "Unfortunately, you denied access to camera previously. Would you like to allow access now?", language.rawValue)
+            XCTAssertEqual(L10n.InvoiceScan.Error.cameraTitle, "Camera Access", language.rawValue)
+            XCTAssertEqual(L10n.InvoiceScan.Error.galleryRestricted, "Unfortunately, access to the photos is restricted.", language.rawValue)
+            XCTAssertEqual(L10n.InvoiceScan.Error.galleryRestrictedPreviously, "Unfortunately, you denied access to photos previously. Would you like to allow access now?", language.rawValue)
+            XCTAssertEqual(L10n.InvoiceScan.Error.galleryTitle, "Photos Access", language.rawValue)
+        }
+    }
+
 }
 
 private enum ScanQRContractError: Error { case invalidImage }

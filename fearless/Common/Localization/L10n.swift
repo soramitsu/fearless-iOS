@@ -299,13 +299,19 @@ private extension L10n {
     static func getFormat(for key: String, localization: String) -> String {
         let bundle = Bundle(for: BundleLoadHelper.self)
 
-        guard
-            let path = bundle.path(forResource: localization, ofType: "lproj"),
-            let langBundle = Bundle(path: path) else {
-            return ""
+        if let path = bundle.path(forResource: localization, ofType: "lproj"),
+           let langBundle = Bundle(path: path) {
+            let translated = langBundle.localizedString(forKey: key, value: nil, table: nil)
+            if translated != key {
+                return translated
+            }
         }
 
-        return NSLocalizedString(key, tableName: nil, bundle: langBundle, value: "", comment: "")
+        guard let path = bundle.path(forResource: "en", ofType: "lproj"),
+              let englishBundle = Bundle(path: path) else {
+            return key
+        }
+        return englishBundle.localizedString(forKey: key, value: nil, table: nil)
     }
 }
 
