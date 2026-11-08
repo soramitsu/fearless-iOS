@@ -933,11 +933,13 @@ final class LegacyTonConnectViewTests: XCTestCase {
     func testRealWebKitBridgePublishesReleasedProviderAndHandlesStructuredReplies() async throws {
         let coordinator = LegacyTonConnectCoordinator(store: TonConnectFakeSessionStore(values: []), transport: TonConnectFakeTransport(),
                                                        replies: .init(keystore: TonConnectFixtureKeychain()), selectedWallet: { nil })
-        let controller = LegacyTonConnectBrowserViewController(url: URL(string: "https://example.org")!, coordinator: coordinator)
+        // Build the real browser without starting an external navigation before
+        // the local fixture. Its HTTPS base URL still supplies the JS origin.
+        let controller = LegacyTonConnectBrowserViewController(url: URL(string: "about:blank")!, coordinator: coordinator)
         controller.loadViewIfNeeded()
-        controller.webView.stopLoading()
         let loaded = expectation(description: "Synthetic WKWebView page")
         let delegate = TonConnectTestNavigationDelegate { loaded.fulfill() }
+        defer { withExtendedLifetime(delegate) {} }
         controller.webView.navigationDelegate = delegate
         controller.webView.loadHTMLString("<!doctype html><html><body>Public TonConnect fixture</body></html>", baseURL: URL(string: "https://example.org")!)
         await fulfillment(of: [loaded], timeout: 10)
@@ -959,7 +961,6 @@ final class LegacyTonConnectViewTests: XCTestCase {
         """, arguments: [:], in: nil, contentWorld: .page)
         let reply = try XCTUnwrap(answer as? String)
         XCTAssertTrue(reply.contains("fixture-boc"))
-        _ = delegate // Retain the weak WK navigation delegate until loading completes.
     }
 }
 
