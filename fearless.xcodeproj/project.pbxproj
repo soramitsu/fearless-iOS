@@ -4207,6 +4207,12 @@
 		E4EBEE878ACA970F681A405D /* StorageRequestContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A5CEF23FD00EE01415E7E9 /* StorageRequestContractFixture.swift */; };
 		38CDA90D75D13913E5520876 /* StorageRequestContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67119134725F4BA2D3547372 /* StorageRequestContractTests.swift */; };
 		39367FB487FB03BE00C0B163 /* WalletConnectSessionDisplayContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A486B9696E3251FEF1AB6C0 /* WalletConnectSessionDisplayContractTests.swift */; };
+		CBA8AC7ED44ECC76F902DB39 /* ScanQRPresenterContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 153C5A5B64AB7149647D5D2B /* ScanQRPresenterContractTests.swift */; };
+		10FAED6E29574A9FA44099D2 /* RelayPayoutStrategyContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D091D93F16B70699308C03F /* RelayPayoutStrategyContractTests.swift */; };
+		769700012B50CC027DEF3A04 /* RelayPayoutStrategyFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B9CBB239ABBE9D9A9E76FC0 /* RelayPayoutStrategyFixture.swift */; };
+		34484F3F2377655F5AEBAB3E /* RelayPayoutSubscriptionProbes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F3F369F7BDCCCAC19B49D50 /* RelayPayoutSubscriptionProbes.swift */; };
+		F8331AF6715D33203F0C5878 /* ResolverContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34B203375E637F8E4D38484C /* ResolverContractFixture.swift */; };
+		CBA89FF0B8BC900C4BC2C182 /* StakingResolverContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 224ACB2F870D02EA59DC7D99 /* StakingResolverContractTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8460,6 +8466,12 @@
 		E5A5CEF23FD00EE01415E7E9 /* StorageRequestContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StorageRequestContractFixture.swift; sourceTree = "<group>"; };
 		67119134725F4BA2D3547372 /* StorageRequestContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StorageRequestContractTests.swift; sourceTree = "<group>"; };
 		7A486B9696E3251FEF1AB6C0 /* WalletConnectSessionDisplayContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/WalletConnectSessionDisplayContractTests.swift; sourceTree = "<group>"; };
+		153C5A5B64AB7149647D5D2B /* ScanQRPresenterContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ScanQRPresenterContractTests.swift; sourceTree = "<group>"; };
+		3D091D93F16B70699308C03F /* RelayPayoutStrategyContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/RelayPayoutStrategyContractTests.swift; sourceTree = "<group>"; };
+		5B9CBB239ABBE9D9A9E76FC0 /* RelayPayoutStrategyFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/RelayPayoutStrategyFixture.swift; sourceTree = "<group>"; };
+		7F3F369F7BDCCCAC19B49D50 /* RelayPayoutSubscriptionProbes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/RelayPayoutSubscriptionProbes.swift; sourceTree = "<group>"; };
+		34B203375E637F8E4D38484C /* ResolverContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ResolverContractFixture.swift; sourceTree = "<group>"; };
+		224ACB2F870D02EA59DC7D99 /* StakingResolverContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingResolverContractTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11583,6 +11595,12 @@
 				E5A5CEF23FD00EE01415E7E9 /* StorageRequestContractFixture.swift */,
 				67119134725F4BA2D3547372 /* StorageRequestContractTests.swift */,
 				7A486B9696E3251FEF1AB6C0 /* WalletConnectSessionDisplayContractTests.swift */,
+				153C5A5B64AB7149647D5D2B /* ScanQRPresenterContractTests.swift */,
+				3D091D93F16B70699308C03F /* RelayPayoutStrategyContractTests.swift */,
+				5B9CBB239ABBE9D9A9E76FC0 /* RelayPayoutStrategyFixture.swift */,
+				7F3F369F7BDCCCAC19B49D50 /* RelayPayoutSubscriptionProbes.swift */,
+				34B203375E637F8E4D38484C /* ResolverContractFixture.swift */,
+				224ACB2F870D02EA59DC7D99 /* StakingResolverContractTests.swift */,
 				9CFE0D7A95D4AADE541BA5D2 /* PoolInfoFixture.swift */,
 				713204A4A75CCB6214A5B24C /* CrowdloanScreenFixture.swift */,
 				F22A4E6436673B5E372D1770 /* CrowdloanScreenContractTests.swift */,
@@ -22642,6 +22660,12 @@
 				E4EBEE878ACA970F681A405D /* StorageRequestContractFixture.swift in Sources */,
 				38CDA90D75D13913E5520876 /* StorageRequestContractTests.swift in Sources */,
 				39367FB487FB03BE00C0B163 /* WalletConnectSessionDisplayContractTests.swift in Sources */,
+				CBA8AC7ED44ECC76F902DB39 /* ScanQRPresenterContractTests.swift in Sources */,
+				10FAED6E29574A9FA44099D2 /* RelayPayoutStrategyContractTests.swift in Sources */,
+				769700012B50CC027DEF3A04 /* RelayPayoutStrategyFixture.swift in Sources */,
+				34484F3F2377655F5AEBAB3E /* RelayPayoutSubscriptionProbes.swift in Sources */,
+				F8331AF6715D33203F0C5878 /* ResolverContractFixture.swift in Sources */,
+				CBA89FF0B8BC900C4BC2C182 /* StakingResolverContractTests.swift in Sources */,
 				37F3CEE30AFE6EA831647D08 /* PoolInfoFixture.swift in Sources */,
 				7F613EB5367B1D50CA0F7650 /* CrowdloanScreenFixture.swift in Sources */,
 				E318143BF3CE3608D0613876 /* CrowdloanScreenContractTests.swift in Sources */,
