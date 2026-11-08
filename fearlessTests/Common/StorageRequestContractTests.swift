@@ -225,6 +225,85 @@ final class StorageRequestContractTests: XCTestCase {
         catch { XCTAssertEqual(f.engine.requests.map(\.method), ["state_getKeysPaged"]) }
     }
 
+    func testPrefixCompletesOnInjectedTwoSlotOperationQueue() async throws {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 2
+        let f = try StorageContractFixture(operationQueue: queue)
+        let key = StorageContractFixture.key(7)
+        f.put(key, value: 57)
+        let rows = try await runBounded(f.prefix([Data([0xa1])]), f, queue: queue)
+        XCTAssertEqual(queue.maxConcurrentOperationCount, 2)
+        XCTAssertEqual(rows.map(\.key), [key])
+        XCTAssertEqual(rows.map { $0.value?.wrappedValue }, [57])
+        XCTAssertEqual(f.engine.requests.map(\.method), ["state_getKeysPaged", "state_queryStorageAt"])
+        XCTAssertEqual(f.engine.requests.first?.parameters.first as? String, "0xa1")
+    }
+
+    func testMorePrefixesThanInjectedQueueWidthCompleteAndKeepEveryPrefixInOrder() async throws {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 2
+        let f = try StorageContractFixture(operationQueue: queue)
+        let prefixes: [UInt8] = [0xc3, 0xa1, 0xe5, 0xb2, 0xd4]
+        let keys = prefixes.map { StorageContractFixture.key(4, prefix: $0) }
+        for (index, key) in keys.enumerated() { f.put(key, value: UInt32(index + 70)) }
+        f.engine.reverseChanges = true
+        let rows = try await runBounded(f.prefix(prefixes.map { Data([$0]) }), f, queue: queue)
+        XCTAssertGreaterThan(prefixes.count, queue.maxConcurrentOperationCount)
+        XCTAssertEqual(rows.map(\.key), keys)
+        XCTAssertEqual(rows.map { $0.value?.wrappedValue }, [70, 71, 72, 73, 74])
+        let discovery = f.engine.requests.filter { $0.method == "state_getKeysPaged" }
+        XCTAssertEqual(discovery.count, prefixes.count)
+        XCTAssertEqual(Set(discovery.compactMap { $0.parameters.first as? String }), Set(["0xc3", "0xa1", "0xe5", "0xb2", "0xd4"]))
+        let reads = f.engine.requests.filter { $0.method == "state_queryStorageAt" }
+        XCTAssertEqual(reads.count, 1)
+        XCTAssertEqual(reads.first?.parameters.first as? [String], keys.map { $0.toHex(includePrefix: true) })
+    }
+
+    func testHistoricalMultiPagePrefixCompletesOnInjectedTwoSlotQueue() async throws {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 2
+        let f = try StorageContractFixture(operationQueue: queue)
+        let keys = (0 ..< 1001).map { StorageContractFixture.key($0) }
+        for (index, key) in keys.enumerated() { f.put(key, value: UInt32(index)) }
+        let rows = try await runBounded(f.prefix([Data([0xa1])], at: f.block), f, queue: queue)
+        XCTAssertEqual(rows.map(\.key), keys)
+        XCTAssertEqual(rows.map { $0.value?.wrappedValue }, (0 ..< 1001).map { UInt32($0) })
+        let discovery = f.engine.requests.filter { $0.method == "state_getKeysPaged" }
+        XCTAssertEqual(discovery.count, 2)
+        let first = try XCTUnwrap(discovery.first)
+        let last = try XCTUnwrap(discovery.last)
+        XCTAssertEqual(first.parameters.count, 4)
+        XCTAssertEqual(last.parameters.count, 4)
+        if first.parameters.count == 4, last.parameters.count == 4 {
+            XCTAssertTrue(first.parameters[2] is NSNull)
+            XCTAssertEqual(last.parameters[2] as? String, keys[999].toHex(includePrefix: true))
+        }
+        XCTAssertTrue(discovery.allSatisfy { $0.parameters.first as? String == "0xa1" })
+        XCTAssertTrue(discovery.allSatisfy { $0.parameters.last as? String == f.block.toHex(includePrefix: true) })
+        let reads = f.engine.requests.filter { $0.method == "state_queryStorageAt" }
+        XCTAssertEqual(reads.map { ($0.parameters.first as? [String])?.count }, [1000, 1])
+        XCTAssertTrue(reads.allSatisfy { $0.parameters.last as? String == f.block.toHex(includePrefix: true) })
+    }
+
+    private func runBounded<Value>(
+        _ wrapper: CompoundOperationWrapper<Value>, _ f: StorageContractFixture, queue: OperationQueue
+    ) async throws -> Value {
+        let done = XCTestExpectation(description: "Actual storage wrapper completes on bounded queue")
+        wrapper.targetOperation.completionBlock = { done.fulfill() }
+        f.manager.enqueue(operations: wrapper.allOperations, in: .transient)
+        let completion = await XCTWaiter.fulfillment(of: [done], timeout: 5)
+        let resultBeforeCleanup = wrapper.targetOperation.result
+        // Cleanup reaches nested operations too; no unbounded waitUntilAllOperationsAreFinished.
+        queue.operations.filter { !$0.isFinished }.forEach { $0.cancel() }
+        let drained = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in queue.operationCount == 0 }, object: nil
+        )
+        let cleanup = await XCTWaiter.fulfillment(of: [drained], timeout: 2)
+        XCTAssertEqual(cleanup, .completed, "Only this test's injected queue must drain after completion or cancellation")
+        XCTAssertEqual(completion, .completed, "Prefix coordinator and RPC leaves must make progress at queue width two")
+        return try XCTUnwrap(resultBeforeCleanup, "Completion must produce the actual storage result before cleanup").get()
+    }
+
     private func run<Value>(_ wrapper: CompoundOperationWrapper<Value>, _ f: StorageContractFixture) async throws -> Value {
         let done = expectation(description: "Storage operation completes")
         wrapper.targetOperation.completionBlock = { done.fulfill() }

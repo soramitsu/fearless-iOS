@@ -69,6 +69,25 @@ final class WalletConnectSessionDisplayContractTests: XCTestCase {
         XCTAssertEqual(model.wallet.metaId, f.first.metaId)
     }
 
+    func testEvmSubstrateHexAccountMatchesCaseDifferencesWithinPolkadotNamespace() async throws {
+        let f = WCSessionDisplayFixture(evmSubstrate: true)
+        XCTAssertEqual(f.chain.chainBaseType, .substrate)
+        XCTAssertTrue(f.chain.isEthereumBased)
+        XCTAssertEqual(f.blockchain, "polkadot:" + String(repeating: "a", count: 32))
+        let address = try f.address(f.second)
+        XCTAssertTrue(address.hasPrefix("0x"))
+        let upperDigits = "0x" + address.dropFirst(2).uppercased()
+        XCTAssertNotEqual(address, upperDigits)
+        let model = try await f.model(address: upperDigits, wallets: [f.first, f.second])
+        XCTAssertEqual(model.wallet.metaId, f.second.metaId)
+        XCTAssertEqual(model.payload.address, upperDigits)
+        XCTAssertEqual(f.payloadFactory.calls.count, 1)
+        let call = try XCTUnwrap(f.payloadFactory.calls.first)
+        XCTAssertEqual(call.method, .polkadotSignMessage)
+        XCTAssertEqual(call.chain, f.chain.chainId)
+        XCTAssertEqual(call.request.chainId.absoluteString, f.blockchain)
+    }
+
     func testUnknownMethodStopsBeforePayloadFactoryReceivesARequest() async throws {
         let f = WCSessionDisplayFixture()
         do { _ = try await f.model(address: f.address(f.first), method: "unsupported_method"); XCTFail("Unknown method") }
@@ -212,11 +231,11 @@ private final class WCSessionDisplayFixture {
     let settings = WCSessionDisplaySettings()
     let fetcher = WCSessionDisplayStatistics()
 
-    init(ethereum: Bool = false) {
+    init(ethereum: Bool = false, evmSubstrate: Bool = false) {
         chain = ChainModel(rank: nil, disabled: false, chainId: ethereum ? "1" : String(repeating: "a", count: 64),
             parentId: nil, paraId: nil, name: ethereum ? "Ethereum fixture" : "Substrate fixture", xcm: nil,
             nodes: [], addressPrefix: 42, types: nil, icon: URL(string: "https://example.invalid/icon.png")!,
-            options: ethereum ? [.ethereumBased] : nil, externalApi: nil, selectedNode: nil, customNodes: nil,
+            options: ethereum ? [.ethereum] : (evmSubstrate ? [.ethereumBased] : nil), externalApi: nil, selectedNode: nil, customNodes: nil,
             iosMinAppVersion: nil, identityChain: nil)
         blockchain = ethereum ? "eip155:1" : "polkadot:" + String(repeating: "a", count: 32)
         method = ethereum ? "personal_sign" : "polkadot_signMessage"

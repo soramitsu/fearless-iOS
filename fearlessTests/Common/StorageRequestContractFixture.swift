@@ -88,7 +88,7 @@ final class StorageContractEngine: JSONRPCEngine {
 
 final class StorageContractFixture {
     let engine = StorageContractEngine()
-    let manager = OperationManager()
+    let manager: OperationManager
     let coder: RuntimeCoderFactoryProtocol
     let path = fearless.StorageCodingPath.erasStakers
     let child = Data([0xca, 0xfe])
@@ -98,7 +98,8 @@ final class StorageContractFixture {
         StorageRequestFactory(remoteFactory: StorageKeyFactory(), operationManager: manager)
     }
 
-    init() throws {
+    init(operationQueue: OperationQueue = OperationQueue()) throws {
+        manager = OperationManager(operationQueue: operationQueue)
         let metadata = try RuntimeMetadata.v1(
             modules: [.init(name: "Staking", storage: .init(prefix: "Staking", entries: [
                 .init(name: "ErasStakers", modifier: .optional,
