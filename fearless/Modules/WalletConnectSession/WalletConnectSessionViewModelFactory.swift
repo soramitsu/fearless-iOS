@@ -93,10 +93,18 @@ final class WalletConnectSessionViewModelFactoryImpl: WalletConnectSessionViewMo
         let blockchain = request.chainId
         let chain = try walletConnectModelFactory.resolveChain(for: blockchain, chains: chains)
 
+        guard let address = address, !address.isEmpty else {
+            throw AutoNamespacesError.requiredAccountsNotSatisfied
+        }
         let wallet = wallets.first { wallet in
             let accountRequest = chain.accountRequest()
-            let walletAddress = wallet.fetch(for: accountRequest)?.toAddress()
-            return walletAddress?.lowercased() == address?.lowercased()
+            guard let walletAddress = wallet.fetch(for: accountRequest)?.toAddress() else {
+                return false
+            }
+            if chain.isEthereumBased {
+                return walletAddress.lowercased() == address.lowercased()
+            }
+            return walletAddress == address
         }
         guard let wallet = wallet else {
             throw AutoNamespacesError.requiredAccountsNotSatisfied
