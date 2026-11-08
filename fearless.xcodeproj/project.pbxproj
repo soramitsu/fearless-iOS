@@ -4213,6 +4213,12 @@
 		34484F3F2377655F5AEBAB3E /* RelayPayoutSubscriptionProbes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F3F369F7BDCCCAC19B49D50 /* RelayPayoutSubscriptionProbes.swift */; };
 		F8331AF6715D33203F0C5878 /* ResolverContractFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34B203375E637F8E4D38484C /* ResolverContractFixture.swift */; };
 		CBA89FF0B8BC900C4BC2C182 /* StakingResolverContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 224ACB2F870D02EA59DC7D99 /* StakingResolverContractTests.swift */; };
+		DCA7CC8282C2478DB6810E48 /* ParachainBalanceStrategyContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12F178A5B59A23B7D7316C3D /* ParachainBalanceStrategyContractTests.swift */; };
+		0D820522B061DA2C6334F8F7 /* ParachainBalanceStrategyFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32BFC5889F75B1B07CB0B115 /* ParachainBalanceStrategyFixture.swift */; };
+		51E2AD611B50BE85D4CD0860 /* AssetManagementScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09453CD62C94B20A042E84D9 /* AssetManagementScreenContractTests.swift */; };
+		D2AFCD2098AD2E6F69F354D1 /* AssetManagementScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A7405EB50BB83183B638FF0 /* AssetManagementScreenFixture.swift */; };
+		678EDD0B520B34508AB6CAF9 /* ValidatorSearchScreenContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A320BA04F61D19F625B03FB /* ValidatorSearchScreenContractTests.swift */; };
+		B7A4E3A8A80C038C5A491089 /* ValidatorSearchScreenFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3826D8F6D53D3D4866E1C49E /* ValidatorSearchScreenFixture.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -8472,6 +8478,12 @@
 		7F3F369F7BDCCCAC19B49D50 /* RelayPayoutSubscriptionProbes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/RelayPayoutSubscriptionProbes.swift; sourceTree = "<group>"; };
 		34B203375E637F8E4D38484C /* ResolverContractFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ResolverContractFixture.swift; sourceTree = "<group>"; };
 		224ACB2F870D02EA59DC7D99 /* StakingResolverContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/StakingResolverContractTests.swift; sourceTree = "<group>"; };
+		12F178A5B59A23B7D7316C3D /* ParachainBalanceStrategyContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ParachainBalanceStrategyContractTests.swift; sourceTree = "<group>"; };
+		32BFC5889F75B1B07CB0B115 /* ParachainBalanceStrategyFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ParachainBalanceStrategyFixture.swift; sourceTree = "<group>"; };
+		09453CD62C94B20A042E84D9 /* AssetManagementScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/AssetManagementScreenContractTests.swift; sourceTree = "<group>"; };
+		3A7405EB50BB83183B638FF0 /* AssetManagementScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/AssetManagementScreenFixture.swift; sourceTree = "<group>"; };
+		3A320BA04F61D19F625B03FB /* ValidatorSearchScreenContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ValidatorSearchScreenContractTests.swift; sourceTree = "<group>"; };
+		3826D8F6D53D3D4866E1C49E /* ValidatorSearchScreenFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Common/ValidatorSearchScreenFixture.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -11601,6 +11613,12 @@
 				7F3F369F7BDCCCAC19B49D50 /* RelayPayoutSubscriptionProbes.swift */,
 				34B203375E637F8E4D38484C /* ResolverContractFixture.swift */,
 				224ACB2F870D02EA59DC7D99 /* StakingResolverContractTests.swift */,
+				12F178A5B59A23B7D7316C3D /* ParachainBalanceStrategyContractTests.swift */,
+				32BFC5889F75B1B07CB0B115 /* ParachainBalanceStrategyFixture.swift */,
+				09453CD62C94B20A042E84D9 /* AssetManagementScreenContractTests.swift */,
+				3A7405EB50BB83183B638FF0 /* AssetManagementScreenFixture.swift */,
+				3A320BA04F61D19F625B03FB /* ValidatorSearchScreenContractTests.swift */,
+				3826D8F6D53D3D4866E1C49E /* ValidatorSearchScreenFixture.swift */,
 				9CFE0D7A95D4AADE541BA5D2 /* PoolInfoFixture.swift */,
 				713204A4A75CCB6214A5B24C /* CrowdloanScreenFixture.swift */,
 				F22A4E6436673B5E372D1770 /* CrowdloanScreenContractTests.swift */,
@@ -22666,6 +22684,12 @@
 				34484F3F2377655F5AEBAB3E /* RelayPayoutSubscriptionProbes.swift in Sources */,
 				F8331AF6715D33203F0C5878 /* ResolverContractFixture.swift in Sources */,
 				CBA89FF0B8BC900C4BC2C182 /* StakingResolverContractTests.swift in Sources */,
+				DCA7CC8282C2478DB6810E48 /* ParachainBalanceStrategyContractTests.swift in Sources */,
+				0D820522B061DA2C6334F8F7 /* ParachainBalanceStrategyFixture.swift in Sources */,
+				51E2AD611B50BE85D4CD0860 /* AssetManagementScreenContractTests.swift in Sources */,
+				D2AFCD2098AD2E6F69F354D1 /* AssetManagementScreenFixture.swift in Sources */,
+				678EDD0B520B34508AB6CAF9 /* ValidatorSearchScreenContractTests.swift in Sources */,
+				B7A4E3A8A80C038C5A491089 /* ValidatorSearchScreenFixture.swift in Sources */,
 				37F3CEE30AFE6EA831647D08 /* PoolInfoFixture.swift in Sources */,
 				7F613EB5367B1D50CA0F7650 /* CrowdloanScreenFixture.swift in Sources */,
 				E318143BF3CE3608D0613876 /* CrowdloanScreenContractTests.swift in Sources */,
