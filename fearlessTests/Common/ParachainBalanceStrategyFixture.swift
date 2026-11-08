@@ -26,6 +26,7 @@ final class ParachainBalanceStrategyFixture {
             staking: staking ? .paraChain : nil, purchaseProviders: nil, type: nil,
             ethereumType: nil, priceProvider: nil, coingeckoPriceId: nil
         )
+        operations.asset.chain.assets = [token]
         asset = ChainAsset(chain: operations.asset.chain, asset: token)
         wallet = fearless.MetaAccountModel(
             metaId: "parachain-balance-contract", name: "Synthetic", substrateAccountId: hasAccount ? account : nil,

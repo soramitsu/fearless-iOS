@@ -191,7 +191,7 @@ extension StakingBalanceParachainStrategy: ParachainStakingLocalStorageSubscribe
     ) {
         guard
             accountId == wallet.fetch(for: chainAsset.chain.accountRequest())?.accountId,
-            chainAsset.chain.chainId == chainAsset.chain.chainId
+            chainAsset.chain.chainId == self.chainAsset.chain.chainId
         else {
             return
         }
@@ -213,7 +213,7 @@ extension StakingBalanceParachainStrategy: ParachainStakingLocalStorageSubscribe
     ) {
         guard
             accountId == collator.owner,
-            chainAsset.chain.chainId == chainAsset.chain.chainId
+            chainAsset.chain.chainId == self.chainAsset.chain.chainId
         else {
             return
         }
