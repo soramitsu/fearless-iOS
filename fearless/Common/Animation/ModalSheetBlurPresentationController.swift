@@ -6,6 +6,8 @@ final class ModalSheetBlurPresentationController: UIPresentationController {
     private let shouldDissmissWhenTapOnBlurArea: Bool
     private let usesPreferredContentSize: Bool
     private let intrinsicLayout = AdaptiveSheetLayout()
+    /// Set once a phone sheet is placed by `intrinsicLayout` rather than its animator's constraints.
+    private var placesPhoneSheet = false
 
     var interactiveDismissal: UIPercentDrivenInteractiveTransition?
     private var initialTranslation: CGPoint = .zero
@@ -130,8 +132,15 @@ final class ModalSheetBlurPresentationController: UIPresentationController {
     func layoutPreferredContent(in container: UIView) {
         guard let view = presentedViewController.view else { return }
         if !usesPreferredContentSize {
-            // iPhone sheets keep the constraints their appearance animator installs.
-            if container.traitCollection.userInterfaceIdiom == .pad, view.superview === container {
+            // iPhone sheets keep the constraints their appearance animator installs, until a foldable's window
+            // becomes large: from then on the sheet is a card there and a bottom sheet when it folds again.
+            guard view.superview === container else { return }
+            let traits = container.traitCollection
+            if traits.userInterfaceIdiom != .pad, !placesPhoneSheet, AdaptiveLayout.isRegularWidth(traits) {
+                placesPhoneSheet = true
+                ModalSheetBlurPresentationAppearanceAnimator.unpinBottomSheet(view, in: container)
+            }
+            if traits.userInterfaceIdiom == .pad || placesPhoneSheet {
                 let scrolls = (presentedViewController as? SheetAletViewController)?.scrollableContent == true
                 intrinsicLayout.apply(to: view, in: container, fillsHeight: scrolls)
             }

@@ -4,6 +4,9 @@ final class WarningAlertViewController: UIViewController, ViewHolder {
     typealias RootViewType = WarningAlertViewLayout
 
     private let adaptiveLayout = AdaptiveSheetLayout()
+    /// Set once the alert is placed by `adaptiveLayout` in a foldable's large window rather than by the iPhone
+    /// animator's constraints; it then follows the window as it folds.
+    private var placesPhoneAlert = false
     private let presenter: WarningAlertPresenterProtocol
 
     init(presenter: WarningAlertPresenterProtocol) {
@@ -46,7 +49,13 @@ final class WarningAlertViewController: UIViewController, ViewHolder {
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         // iPhone keeps the constraints its presentation animator installs.
-        if let container = view.superview, container.traitCollection.userInterfaceIdiom == .pad {
+        guard let container = view.superview else { return }
+        let traits = container.traitCollection
+        if traits.userInterfaceIdiom != .pad, !placesPhoneAlert, AdaptiveLayout.isRegularWidth(traits) {
+            placesPhoneAlert = true
+            WarningAlertPresentAnimator.unpinBottomSheet(view, in: container)
+        }
+        if traits.userInterfaceIdiom == .pad || placesPhoneAlert {
             adaptiveLayout.apply(to: view, in: container)
         }
     }

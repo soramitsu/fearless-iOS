@@ -1243,3 +1243,104 @@ private final class ToggleFullWidthScreen: UIViewController, AdaptiveFullWidthCo
         fullWidth
     }
 }
+
+final class LargePhoneSheetTests: XCTestCase {
+    func testPhoneSheetBecomesACardWhenTheWindowGrowsAndABottomSheetWhenItFolds() {
+        let sheet = UIViewController()
+        sheet.view.layer.cornerRadius = 20
+        let presentation = ModalSheetBlurPresentationController(
+            presentedViewController: sheet, presenting: UIViewController(), configuration: .fearless
+        )
+        let container = LargePhoneContainer(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        container.addSubview(sheet.view)
+        sheet.view.frame = container.bounds
+        sheet.view.heightAnchor.constraint(equalToConstant: 260).isActive = true
+        ModalSheetBlurPresentationAppearanceAnimator.pinBottomSheet(sheet.view, in: container, fillsHeight: false)
+        let pins = container.constraints.filter {
+            $0.identifier == ModalSheetBlurPresentationAppearanceAnimator.bottomSheetConstraintLabel
+        }
+        XCTAssertEqual(pins.count, 3)
+
+        presentation.layoutPreferredContent(in: container)
+        container.layoutIfNeeded()
+        XCTAssertTrue(pins.allSatisfy(\.isActive), "a compact phone sheet keeps its animator's constraints")
+        XCTAssertEqual(sheet.view.frame.size, CGSize(width: 466, height: 260))
+        XCTAssertEqual(sheet.view.frame.maxY, 678)
+
+        container.frame = CGRect(x: 0, y: 0, width: 951, height: 669)
+        container.isLarge = true
+        presentation.layoutPreferredContent(in: container)
+        container.layoutIfNeeded()
+        XCTAssertFalse(pins.contains(where: \.isActive))
+        XCTAssertEqual(sheet.view.frame.width, AdaptiveLayout.sheetWidth)
+        XCTAssertEqual(sheet.view.center.x, 475.5, accuracy: 0.5)
+        XCTAssertEqual(sheet.view.center.y, 334.5, accuracy: 0.5)
+        XCTAssertEqual(sheet.view.layer.cornerRadius, AdaptiveLayout.sheetCornerRadius)
+
+        container.frame = CGRect(x: 0, y: 0, width: 466, height: 678)
+        container.isLarge = false
+        presentation.layoutPreferredContent(in: container)
+        container.layoutIfNeeded()
+        XCTAssertEqual(sheet.view.frame, CGRect(x: 0, y: 418, width: 466, height: 260))
+        XCTAssertEqual(sheet.view.layer.cornerRadius, 20)
+        XCTAssertTrue(sheet.view.superview === container)
+    }
+
+    func testSheetPresentedInALargePhoneWindowIsACardFromTheStart() {
+        let sheet = UIViewController()
+        let presentation = ModalSheetBlurPresentationController(
+            presentedViewController: sheet, presenting: UIViewController(), configuration: .fearless
+        )
+        let container = LargePhoneContainer(frame: CGRect(x: 0, y: 0, width: 669, height: 951))
+        container.isLarge = true
+        container.addSubview(sheet.view)
+        sheet.view.heightAnchor.constraint(equalToConstant: 300).isActive = true
+        presentation.layoutPreferredContent(in: container)
+        container.layoutIfNeeded()
+        XCTAssertEqual(sheet.view.frame.size, CGSize(width: 560, height: 300))
+        XCTAssertEqual(sheet.view.center.x, 334.5, accuracy: 0.5)
+        XCTAssertEqual(sheet.view.center.y, 475.5, accuracy: 0.5)
+    }
+
+    func testPickerIsACardInALargePhoneWindowAndABottomSheetWhenFolded() {
+        let picker = UIViewController()
+        picker.preferredContentSize = CGSize(width: 0, height: 300)
+        let presentation = ModalSheetBlurPresentationController(
+            presentedViewController: picker, presenting: UIViewController(),
+            configuration: .fearless, usesPreferredContentSize: true
+        )
+        let container = LargePhoneContainer(frame: CGRect(x: 0, y: 0, width: 951, height: 669))
+        container.isLarge = true
+        presentation.layoutPreferredContent(in: container)
+        XCTAssertEqual(picker.view.frame, CGRect(x: 195.5, y: 184.5, width: 560, height: 300))
+        XCTAssertEqual(picker.view.layer.cornerRadius, AdaptiveLayout.sheetCornerRadius)
+
+        container.frame = CGRect(x: 0, y: 0, width: 466, height: 678)
+        container.isLarge = false
+        presentation.layoutPreferredContent(in: container)
+        XCTAssertEqual(picker.view.frame, CGRect(x: 0, y: 378, width: 466, height: 300))
+        XCTAssertEqual(picker.view.layer.cornerRadius, 0)
+    }
+
+    func testWarningAlertBecomesACardWhenTheWindowGrows() throws {
+        let presenter = CovJMxWarningPresenterSpy()
+        let controller = WarningAlertViewController(presenter: presenter)
+        controller.loadViewIfNeeded()
+        let container = LargePhoneContainer(frame: CGRect(x: 0, y: 0, width: 466, height: 678))
+        let from = UIViewController()
+        container.addSubview(from.view)
+        let context = CovJMxTransitionContext(container: container, from: from, to: controller)
+        WarningAlertPresentAnimator().animateTransition(using: context)
+        let pins = container.constraints.filter { $0.identifier == WarningAlertPresentAnimator.bottomSheetConstraintLabel }
+        XCTAssertEqual(pins.count, 3)
+        controller.viewWillLayoutSubviews()
+        XCTAssertTrue(pins.allSatisfy(\.isActive))
+
+        container.frame.size = CGSize(width: 951, height: 669)
+        container.isLarge = true
+        controller.viewWillLayoutSubviews()
+        XCTAssertFalse(pins.contains(where: \.isActive))
+        XCTAssertEqual(controller.view.layer.cornerRadius, AdaptiveLayout.sheetCornerRadius)
+        XCTAssertTrue(CovJWait.until(timeout: 3) { context.completions == [true] })
+    }
+}
