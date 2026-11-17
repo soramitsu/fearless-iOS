@@ -25,6 +25,8 @@ final class AccountInfoUpdatingService {
     private var chains: [ChainModel.Id: ChainModel] = [:]
 
     private var subscribedChains: [ChainAssetKey: SubscriptionInfo] = [:]
+    /// How many times each chain was removed. An attach that a removal overtook is ended instead of stored.
+    private var chainRemovals: [ChainModel.Id: Int] = [:]
 
     // Created with the service: a lazily created lock can be created twice by two first callers.
     private let readLock = ReaderWriterLock()
@@ -98,6 +100,8 @@ final class AccountInfoUpdatingService {
     }
 
     private func addSubscriptionIfNeeded(for chainAsset: ChainAsset, closure: RemoteSubscriptionClosure? = nil) {
+        // Taken before the attach: a removal of the chain during the attach must still end what it attaches.
+        let removalsAtAttach = removalCount(of: chainAsset.chain.chainId)
         Task {
             guard let accountId = selectedMetaAccount.fetch(for: chainAsset.chain.accountRequest())?.accountId else {
                 logger?.error("Couldn't create account for chain \(chainAsset.chain.chainId)")
@@ -124,7 +128,35 @@ final class AccountInfoUpdatingService {
                     service: service
                 )
 
-                setSubscription(subscription, for: chainAsset.uniqueKey(accountId: accountId))
+                storeSubscription(
+                    subscription,
+                    for: chainAsset.uniqueKey(accountId: accountId),
+                    removalsAtAttach: removalsAtAttach
+                )
+            }
+        }
+    }
+
+    private func removalCount(of chainId: ChainModel.Id) -> Int {
+        readLock.concurrentlyRead { chainRemovals[chainId, default: 0] }
+    }
+
+    /// Stores an attached subscription, unless its chain was removed while it was being attached (or the service is
+    /// gone): nothing would ever end it then, so it is detached at once. Checked and stored under one write, so a
+    /// removal either finds the subscription or the subscription sees the removal.
+    private func storeSubscription(_ subscription: SubscriptionInfo, for key: ChainAssetKey, removalsAtAttach: Int) {
+        readLock.exclusivelyWrite { [weak self] in
+            if let self, self.chainRemovals[subscription.chainId, default: 0] == removalsAtAttach {
+                self.subscribedChains[key] = subscription
+                return
+            }
+            DispatchQueue.global(qos: .utility).async {
+                subscription.service.detachFromAccountInfo(
+                    for: subscription.subscriptionId,
+                    chainAssetKey: key,
+                    queue: nil,
+                    closure: nil
+                )
             }
         }
     }
@@ -172,7 +204,9 @@ final class AccountInfoUpdatingService {
     /// ends. A deletion carries the chain id, while subscriptions are stored by chain-asset key.
     private func removeChain(_ chainId: ChainModel.Id) {
         readLock.exclusivelyWrite { [weak self] in
-            self?.chains[chainId] = nil
+            guard let self else { return }
+            self.chains[chainId] = nil
+            self.chainRemovals[chainId, default: 0] += 1
         }
 
         let keys = readLock.concurrentlyRead {

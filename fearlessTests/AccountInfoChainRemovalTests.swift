@@ -62,6 +62,43 @@ final class AccountInfoChainRemovalTests: XCTestCase {
         XCTAssertEqual(attachedForNext, [kept.chainId], "only the chain still in the registry is attached")
     }
 
+    /// A chain removed while its subscription is still being attached: the removal finds nothing stored yet, so the
+    /// attach used to store a subscription nothing would end.
+    func testASubscriptionStillBeingAttachedWhenItsChainIsRemovedIsEnded() throws {
+        let gated = GatedAccountInfoSubscriptionStub()
+        let harness = CovFBalAccountInfoHarness()
+        let removed = CovFBalChains.chain(assets: [CovFBalChains.asset(id: "0")])
+        let service = AccountInfoUpdatingService(
+            selectedAccount: AccountGenerator.generateMetaAccount(),
+            chainRegistry: harness.registry,
+            remoteSubscriptionService: gated,
+            ethereumRemoteSubscriptionService: harness.ethereum,
+            logger: harness.logger,
+            eventCenter: harness.events
+        )
+        harness.registry.availableIds = [removed.chainId]
+        service.setup()
+
+        harness.registry.deliver([.insert(newItem: removed)])
+        XCTAssertTrue(covFBalEventually { gated.waitingAttaches == 1 }, "the attach is under way")
+        harness.registry.deliver([.delete(deletedIdentifier: removed.chainId)])
+        covFBalSettle()
+
+        let detached = expectation(description: "the late subscription is ended")
+        gated.onDetach = { detached.fulfill() }
+        gated.releaseAttaches()
+        wait(for: [detached], timeout: 5)
+        gated.onDetach = nil
+
+        XCTAssertEqual(gated.detachedIds, ["gated-1"])
+
+        // Nothing of the removed chain is left to end: a wallet change detaches nothing more.
+        service.update(selectedMetaAccount: AccountGenerator.generateMetaAccount())
+        covFBalSettle(0.5)
+        XCTAssertEqual(gated.detachedIds, ["gated-1"])
+        withExtendedLifetime(service) {}
+    }
+
     /// Sets the service up with `chains` available and waits until every asset's subscription is stored.
     private func attach(_ service: AccountInfoUpdatingService, harness: CovFBalAccountInfoHarness, chains: [ChainModel]) {
         harness.registry.availableIds = Set(chains.map(\.chainId))
@@ -73,5 +110,64 @@ final class AccountInfoChainRemovalTests: XCTestCase {
         wait(for: [attached], timeout: 5)
         harness.substrate.onAttach = nil
         covFBalSettle()
+    }
+}
+
+/// Holds every attach until `releaseAttaches()`, then answers `gated-1`, `gated-2`, …
+private final class GatedAccountInfoSubscriptionStub: WalletRemoteSubscriptionServiceProtocol {
+    var onDetach: (() -> Void)?
+
+    private let lock = NSLock()
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var released = false
+    private var attaches = 0
+    private var storedDetachedIds: [String] = []
+
+    var waitingAttaches: Int { lock.lock(); defer { lock.unlock() }; return waiting.count }
+    var detachedIds: [String] { lock.lock(); defer { lock.unlock() }; return storedDetachedIds }
+
+    func releaseAttaches() {
+        lock.lock()
+        released = true
+        let continuations = waiting
+        waiting = []
+        lock.unlock()
+        continuations.forEach { $0.resume() }
+    }
+
+    func attachToAccountInfo(
+        of _: AccountId,
+        chainAsset _: ChainAsset,
+        queue _: DispatchQueue?,
+        closure _: RemoteSubscriptionClosure?
+    ) async -> String? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let resumeNow: Bool = lock.withLock {
+                if released { return true }
+                waiting.append(continuation)
+                return false
+            }
+            if resumeNow {
+                continuation.resume()
+            }
+        }
+        return lock.withLock {
+            attaches += 1
+            return "gated-\(attaches)"
+        }
+    }
+
+    func detachFromAccountInfo(
+        for subscriptionId: String,
+        chainAssetKey _: ChainAssetKey,
+        queue _: DispatchQueue?,
+        closure: RemoteSubscriptionClosure?
+    ) {
+        lock.lock()
+        storedDetachedIds.append(subscriptionId)
+        let callback = onDetach
+        lock.unlock()
+        closure?(.success(()))
+        callback?()
     }
 }
