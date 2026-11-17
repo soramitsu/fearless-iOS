@@ -67,6 +67,11 @@ final class ProfileViewLayout: UIView {
             secondaryTableView.frame = CGRect(
                 x: tableView.frame.maxX + 24, y: frame.minY, width: width, height: frame.height
             )
+            // Half open, each list sits on its own side of the fold.
+            if let panes = AdaptiveLayout.panes(of: frame, avoiding: AdaptiveLayout.fold(in: self)) {
+                tableView.frame = panes.first
+                secondaryTableView.frame = panes.second
+            }
         } else {
             let inset = AdaptiveLayout.isRegularWidth(traitCollection)
                 ? AdaptiveLayout.columnInset(containerWidth: safeFrame.width) : 0

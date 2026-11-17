@@ -78,7 +78,8 @@ class FearlessNavigationController: UINavigationController, UINavigationControll
         viewController.applyAdaptiveContentColumn(
             containerWidth: view.bounds.width,
             containerSafeArea: view.safeAreaInsets,
-            traits: traitCollection
+            traits: traitCollection,
+            fold: AdaptiveLayout.fold(in: view)
         )
     }
 

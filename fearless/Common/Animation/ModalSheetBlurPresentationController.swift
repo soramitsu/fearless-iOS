@@ -142,7 +142,9 @@ final class ModalSheetBlurPresentationController: UIPresentationController {
             }
             if traits.userInterfaceIdiom == .pad || placesPhoneSheet {
                 let scrolls = (presentedViewController as? SheetAletViewController)?.scrollableContent == true
-                intrinsicLayout.apply(to: view, in: container, fillsHeight: scrolls)
+                intrinsicLayout.apply(
+                    to: view, in: container, fillsHeight: scrolls, fold: AdaptiveLayout.fold(in: container)
+                )
             }
             return
         }
@@ -160,6 +162,10 @@ final class ModalSheetBlurPresentationController: UIPresentationController {
             let width = AdaptiveLayout.sheetCardWidth(containerWidth: safeFrame.width)
             let availableHeight = max(0, safeFrame.height - 2 * AdaptiveLayout.sheetMargin)
             let height = min(preferredHeight > 0 ? preferredHeight : availableHeight, availableHeight)
+            let fold = AdaptiveLayout.fold(in: container)
+            if let frame = AdaptiveLayout.cardFrame(height: height, in: safeFrame, avoiding: fold) {
+                return frame
+            }
             return CGRect(
                 x: safeFrame.midX - width / 2,
                 y: safeFrame.midY - height / 2,

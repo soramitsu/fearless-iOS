@@ -56,7 +56,7 @@ final class WarningAlertViewController: UIViewController, ViewHolder {
             WarningAlertPresentAnimator.unpinBottomSheet(view, in: container)
         }
         if traits.userInterfaceIdiom == .pad || placesPhoneAlert {
-            adaptiveLayout.apply(to: view, in: container)
+            adaptiveLayout.apply(to: view, in: container, fold: AdaptiveLayout.fold(in: container))
         }
     }
 

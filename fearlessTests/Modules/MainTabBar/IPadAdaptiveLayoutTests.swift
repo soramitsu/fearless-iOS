@@ -1400,3 +1400,209 @@ final class LargePhoneTabBarTests: XCTestCase {
         }
     }
 }
+
+// MARK: - Half open (a foldable iPhone's hinge partly open)
+
+final class HalfOpenFoldLayoutTests: XCTestCase {
+    /// A book-style fold down the middle of a 951 x 669 inner screen, margins included.
+    private let bookFold = CGRect(x: 470, y: 0, width: 11, height: 669)
+    /// A laptop-style fold across a 669 x 951 inner screen.
+    private let laptopFold = CGRect(x: 0, y: 470, width: 669, height: 11)
+
+    func testOnlyAnActiveRegionDividesAndOnlyWhileHalfOpen() {
+        let bounds = CGRect(x: 0, y: 0, width: 951, height: 669)
+        let active = AdaptiveFoldRegion(frame: bookFold, isActive: true)
+        let inactive = AdaptiveFoldRegion(frame: bookFold, isActive: false)
+        XCTAssertEqual(AdaptiveFold.dividing(bounds, regions: [active], posture: .halfOpen), AdaptiveFold(frame: bookFold))
+        for posture in [AdaptiveHingePosture.unknown, .closed, .open] {
+            XCTAssertNil(AdaptiveFold.dividing(bounds, regions: [active], posture: posture), "\(posture)")
+        }
+        XCTAssertNil(AdaptiveFold.dividing(bounds, regions: [inactive], posture: .halfOpen))
+        XCTAssertNil(AdaptiveFold.dividing(bounds, regions: [], posture: .halfOpen))
+        let elsewhere = AdaptiveFoldRegion(frame: CGRect(x: 2000, y: 0, width: 11, height: 669), isActive: true)
+        XCTAssertNil(AdaptiveFold.dividing(bounds, regions: [elsewhere], posture: .halfOpen))
+        XCTAssertEqual(
+            AdaptiveFold.dividing(bounds, regions: [inactive, active], posture: .halfOpen),
+            AdaptiveFold(frame: bookFold)
+        )
+    }
+
+    func testFoldSidesAndTheSideOnePaneTakes() {
+        let book = AdaptiveFold(frame: bookFold)
+        let screen = CGRect(x: 0, y: 0, width: 951, height: 669)
+        XCTAssertTrue(book.isVertical)
+        XCTAssertTrue(book.crosses(screen))
+        XCTAssertFalse(book.crosses(CGRect(x: 500, y: 0, width: 400, height: 669)))
+        let sides = book.sides(of: screen)
+        XCTAssertEqual(sides.first, CGRect(x: 0, y: 0, width: 470, height: 669))
+        XCTAssertEqual(sides.second, CGRect(x: 481, y: 0, width: 470, height: 669))
+        XCTAssertEqual(book.contentSide(of: screen), sides.second, "equal sides: the trailing one")
+        XCTAssertEqual(book.contentSide(of: screen, layoutDirection: .rightToLeft), sides.first)
+        let offCentre = AdaptiveFold(frame: CGRect(x: 520, y: 0, width: 11, height: 669))
+        XCTAssertEqual(offCentre.contentSide(of: screen), CGRect(x: 0, y: 0, width: 520, height: 669))
+
+        let laptop = AdaptiveFold(frame: laptopFold)
+        let tall = CGRect(x: 0, y: 0, width: 669, height: 951)
+        XCTAssertFalse(laptop.isVertical)
+        XCTAssertEqual(laptop.contentSide(of: tall), CGRect(x: 0, y: 481, width: 669, height: 470))
+    }
+
+    func testColumnMovesBesideAVerticalFoldOnly() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Custom traits need iOS 17") }
+        let large = phoneTraits(large: true)
+        let screen = UIViewController()
+        screen.applyAdaptiveContentColumn(
+            containerWidth: 951, containerSafeArea: .zero, traits: large, fold: AdaptiveFold(frame: bookFold)
+        )
+        XCTAssertEqual(screen.additionalSafeAreaInsets.left, 481)
+        XCTAssertEqual(screen.additionalSafeAreaInsets.right, 0)
+
+        screen.applyAdaptiveContentColumn(
+            containerWidth: 951, containerSafeArea: .zero, traits: large,
+            fold: AdaptiveFold(frame: CGRect(x: 0, y: 330, width: 951, height: 11))
+        )
+        XCTAssertEqual(screen.additionalSafeAreaInsets.left, 115)
+        XCTAssertEqual(screen.additionalSafeAreaInsets.right, 115)
+
+        screen.applyAdaptiveContentColumn(containerWidth: 951, containerSafeArea: .zero, traits: large, fold: nil)
+        XCTAssertEqual(screen.additionalSafeAreaInsets.left, 115)
+
+        let wide = CGRect(x: 0, y: 0, width: 1400, height: 1)
+        let insets = AdaptiveLayout.columnInsets(
+            in: wide, avoiding: AdaptiveFold(frame: CGRect(x: 600, y: 0, width: 10, height: 900))
+        )
+        XCTAssertEqual(insets?.left, 645)
+        XCTAssertEqual(insets?.right, 35)
+    }
+
+    func testCardsSitOnOneSideOfTheFold() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Custom traits need iOS 17") }
+        let book = AdaptiveFold(frame: bookFold)
+        let card = try XCTUnwrap(AdaptiveLayout.cardFrame(
+            height: 300, in: CGRect(x: 0, y: 0, width: 951, height: 669), avoiding: book
+        ))
+        XCTAssertEqual(card, CGRect(x: 505, y: 184.5, width: 422, height: 300))
+        let laptop = AdaptiveFold(frame: laptopFold)
+        let tall = CGRect(x: 0, y: 0, width: 669, height: 951)
+        XCTAssertEqual(
+            AdaptiveLayout.cardFrame(height: 300, in: tall, avoiding: laptop),
+            CGRect(x: 54.5, y: 566, width: 560, height: 300)
+        )
+        XCTAssertNil(AdaptiveLayout.cardFrame(height: 600, in: tall, avoiding: laptop), "too tall for the lower half")
+        XCTAssertNil(AdaptiveLayout.cardFrame(height: 300, in: tall, avoiding: nil))
+
+        let sheet = UIView()
+        let container = LargePhoneContainer(frame: CGRect(x: 0, y: 0, width: 951, height: 669))
+        container.isLarge = true
+        container.addSubview(sheet)
+        sheet.heightAnchor.constraint(equalToConstant: 260).isActive = true
+        let layout = AdaptiveSheetLayout()
+        layout.apply(to: sheet, in: container, fold: book)
+        container.layoutIfNeeded()
+        XCTAssertGreaterThanOrEqual(sheet.frame.minX, bookFold.maxX)
+        XCTAssertEqual(sheet.frame.width, 422, accuracy: 0.5)
+        XCTAssertEqual(sheet.center.x, 716, accuracy: 0.5)
+
+        layout.apply(to: sheet, in: container, fold: nil)
+        container.layoutIfNeeded()
+        XCTAssertEqual(sheet.frame.width, AdaptiveLayout.sheetWidth)
+        XCTAssertEqual(sheet.center.x, 475.5, accuracy: 0.5)
+
+        container.frame = CGRect(x: 0, y: 0, width: 669, height: 951)
+        layout.apply(to: sheet, in: container, fold: laptop)
+        container.layoutIfNeeded()
+        XCTAssertGreaterThanOrEqual(sheet.frame.minY, laptopFold.maxY)
+        XCTAssertEqual(sheet.center.y, 716, accuracy: 0.5)
+    }
+
+    func testWindowDividesOnlyWhileTheHingeIsHalfOpen() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Custom traits need iOS 17") }
+        let window = try FearlessWindow(windowScene: liveWindowScene())
+        let screen = UIViewController()
+        let navigation = FearlessNavigationController(rootViewController: screen)
+        window.rootViewController = navigation
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        let fold = bookFold
+        window.divisionRegions = { view in
+            [AdaptiveFoldRegion(frame: window.convert(fold, to: view), isActive: true)]
+        }
+        func layOut() {
+            window.frame = CGRect(x: 0, y: 0, width: 951, height: 669)
+            window.setNeedsLayout()
+            window.layoutIfNeeded()
+            navigation.view.setNeedsLayout()
+            navigation.view.layoutIfNeeded()
+        }
+        layOut()
+        let safeArea = window.safeAreaInsets
+        let symmetric = AdaptiveLayout.columnInset(containerWidth: 951 - safeArea.left - safeArea.right)
+        XCTAssertEqual(screen.additionalSafeAreaInsets.left, symmetric)
+        XCTAssertNil(AdaptiveLayout.fold(in: screen.view))
+
+        window.hingePosture = .halfOpen
+        layOut()
+        XCTAssertEqual(AdaptiveLayout.fold(in: navigation.view), AdaptiveFold(frame: fold))
+        XCTAssertEqual(screen.additionalSafeAreaInsets.left, fold.maxX - safeArea.left)
+        XCTAssertEqual(screen.additionalSafeAreaInsets.right, 0)
+
+        window.hingePosture = .open
+        layOut()
+        XCTAssertEqual(screen.additionalSafeAreaInsets.left, symmetric)
+        XCTAssertEqual(screen.additionalSafeAreaInsets.right, symmetric)
+    }
+
+    func testSettingsAndWalletPanesMeetAtTheFold() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Custom traits need iOS 17") }
+        let fold = bookFold
+        let profile = ProfileViewController(
+            presenter: IPadProfilePresenterSpy(), iconGenerating: UniversalIconGenerator(),
+            localizationManager: LocalizationManager.shared
+        )
+        try withHalfOpenWindow(root: profile, fold: fold) {
+            profile.didReceive(state: .loaded(IPadProfileFixture.model()))
+            profile.rootView.layoutIfNeeded()
+            XCTAssertTrue(profile.rootView.usesColumns)
+            XCTAssertLessThanOrEqual(profile.rootView.tableView.frame.maxX, fold.minX)
+            XCTAssertGreaterThanOrEqual(profile.rootView.secondaryTableView.frame.minX, fold.maxX)
+            XCTAssertGreaterThan(profile.rootView.tableView.frame.width, 400)
+        }
+
+        let wallet = FullWidthWalletHost()
+        let layout = WalletMainContainerViewLayout(frame: .zero)
+        wallet.view = layout
+        try withHalfOpenWindow(root: wallet, fold: fold) {
+            let header = layout.headerScrollView.convert(layout.headerScrollView.bounds, to: layout)
+            let list = layout.pageViewControllerContainer.convert(layout.pageViewControllerContainer.bounds, to: layout)
+            XCTAssertEqual(header.maxX, fold.minX, accuracy: 0.5)
+            XCTAssertEqual(list.minX, fold.maxX, accuracy: 0.5)
+        }
+    }
+
+    private func withHalfOpenWindow(root: UIViewController, fold: CGRect, check: () throws -> Void) throws {
+        let window = try FearlessWindow(windowScene: liveWindowScene())
+        window.rootViewController = root
+        window.divisionRegions = { view in
+            [AdaptiveFoldRegion(frame: window.convert(fold, to: view), isActive: true)]
+        }
+        window.hingePosture = .halfOpen
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        window.frame = CGRect(x: 0, y: 0, width: 951, height: 669)
+        window.setNeedsLayout()
+        window.layoutIfNeeded()
+        root.view.frame = window.bounds
+        root.view.setNeedsLayout()
+        root.view.layoutIfNeeded()
+        root.view.layoutIfNeeded()
+        try check()
+    }
+}
+
+private final class FullWidthWalletHost: UIViewController, AdaptiveFullWidthContent {}

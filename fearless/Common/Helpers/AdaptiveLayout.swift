@@ -70,24 +70,33 @@ extension AdaptiveFullWidthContent {
 
 extension UIViewController {
     /// Centers this screen's safe area in a readable column when it is shown in a
-    /// regular-width iPad window, and restores the full width otherwise. Only the
-    /// horizontal additional safe area insets are changed.
+    /// regular-width iPad window or a large phone window, and restores the full width
+    /// otherwise. Beside a half-open fold (in the container's coordinates) the column
+    /// moves to one side of it. Only the horizontal additional safe area insets change.
     func applyAdaptiveContentColumn(
         containerWidth: CGFloat,
         containerSafeArea: UIEdgeInsets,
-        traits: UITraitCollection
+        traits: UITraitCollection,
+        fold: AdaptiveFold? = nil
     ) {
-        var inset: CGFloat = 0
+        var left: CGFloat = 0
+        var right: CGFloat = 0
         if AdaptiveLayout.isRegularWidth(traits), (self as? AdaptiveFullWidthContent)?.usesFullAdaptiveWidth != true {
             let availableWidth = containerWidth - containerSafeArea.left - containerSafeArea.right
-            inset = AdaptiveLayout.columnInset(containerWidth: availableWidth)
+            let available = CGRect(x: containerSafeArea.left, y: 0, width: availableWidth, height: 1)
+            if let insets = AdaptiveLayout.columnInsets(in: available, avoiding: fold) {
+                (left, right) = insets
+            } else {
+                left = AdaptiveLayout.columnInset(containerWidth: availableWidth)
+                right = left
+            }
         }
 
-        guard additionalSafeAreaInsets.left != inset || additionalSafeAreaInsets.right != inset else {
+        guard additionalSafeAreaInsets.left != left || additionalSafeAreaInsets.right != right else {
             return
         }
-        additionalSafeAreaInsets.left = inset
-        additionalSafeAreaInsets.right = inset
+        additionalSafeAreaInsets.left = left
+        additionalSafeAreaInsets.right = right
     }
 
     /// A full-screen presentation outside any navigation stack (the PIN pad over the
@@ -100,7 +109,8 @@ extension UIViewController {
         applyAdaptiveContentColumn(
             containerWidth: view.bounds.width,
             containerSafeArea: view.window?.safeAreaInsets ?? .zero,
-            traits: traitCollection
+            traits: traitCollection,
+            fold: AdaptiveLayout.fold(in: view)
         )
     }
 
@@ -142,17 +152,21 @@ final class AdaptiveSheetLayout {
     private weak var container: UIView?
     private var isCard: Bool?
     private var fillsHeight = false
+    private var foldSide: CGRect?
     private var constraints: [NSLayoutConstraint] = []
     private var originalCornerRadius: CGFloat = 0
     private var originalCornerCurve: CALayerCornerCurve = .circular
     private var originalClipsToBounds = false
 
     /// `fillsHeight` is for sheets whose content scrolls and so has no height of its
-    /// own: they reach from the top of the safe area, or fill a card's margins.
-    func apply(to view: UIView, in container: UIView, fillsHeight: Bool = false) {
+    /// own: they reach from the top of the safe area, or fill a card's margins. A card
+    /// stays on one side of a half-open `fold`, in the container's coordinates.
+    func apply(to view: UIView, in container: UIView, fillsHeight: Bool = false, fold: AdaptiveFold? = nil) {
         let card = AdaptiveLayout.isRegularWidth(container.traitCollection)
+        let side = card ? Self.cardSide(in: container, avoiding: fold, fillsHeight: fillsHeight) : nil
+        let sideChanged = foldSide != side
         guard self.container !== container || content !== view || isCard != card ||
-            self.fillsHeight != fillsHeight else { return }
+            self.fillsHeight != fillsHeight || sideChanged else { return }
         NSLayoutConstraint.deactivate(constraints)
         if content !== view {
             originalCornerRadius = view.layer.cornerRadius
@@ -163,27 +177,16 @@ final class AdaptiveSheetLayout {
         self.container = container
         isCard = card
         self.fillsHeight = fillsHeight
+        foldSide = side
         view.translatesAutoresizingMaskIntoConstraints = false
         view.layer.cornerRadius = card ? AdaptiveLayout.sheetCornerRadius : originalCornerRadius
         view.layer.cornerCurve = card ? .continuous : originalCornerCurve
         view.clipsToBounds = card || originalClipsToBounds
         let guide = AdaptiveLayout.contentLayoutGuide(in: container)
         if card {
-            let margin = AdaptiveLayout.sheetMargin
-            let center = view.centerYAnchor.constraint(equalTo: guide.centerYAnchor)
-            center.priority = .defaultHigh
-            let width = view.widthAnchor.constraint(equalToConstant: AdaptiveLayout.sheetWidth)
-            width.priority = .defaultHigh
-            constraints = [
-                view.centerXAnchor.constraint(equalTo: guide.centerXAnchor), center, width,
-                view.widthAnchor.constraint(lessThanOrEqualTo: guide.widthAnchor, constant: -2 * margin),
-                fillsHeight
-                    ? view.topAnchor.constraint(equalTo: guide.topAnchor, constant: margin)
-                    : view.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor, constant: margin),
-                fillsHeight
-                    ? view.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -margin)
-                    : view.bottomAnchor.constraint(lessThanOrEqualTo: guide.bottomAnchor, constant: -margin)
-            ]
+            constraints = Self.cardConstraints(
+                for: view, in: container, guide: guide, side: side, fillsHeight: fillsHeight
+            )
         } else {
             constraints = [
                 view.centerXAnchor.constraint(equalTo: guide.centerXAnchor),
@@ -195,6 +198,61 @@ final class AdaptiveSheetLayout {
             ]
         }
         NSLayoutConstraint.activate(constraints)
+        if sideChanged {
+            // A hinge can move the card without resizing the window.
+            container.setNeedsLayout()
+        }
+    }
+
+    /// A centered card, or one centered in `side` of a half-open fold.
+    private static func cardConstraints(
+        for view: UIView,
+        in container: UIView,
+        guide: UILayoutGuide,
+        side: CGRect?,
+        fillsHeight: Bool
+    ) -> [NSLayoutConstraint] {
+        let margin = AdaptiveLayout.sheetMargin
+        let center = side.map { view.centerYAnchor.constraint(equalTo: container.topAnchor, constant: $0.midY) }
+            ?? view.centerYAnchor.constraint(equalTo: guide.centerYAnchor)
+        center.priority = .defaultHigh
+        let width = view.widthAnchor.constraint(equalToConstant: AdaptiveLayout.sheetWidth)
+        width.priority = .defaultHigh
+        let foldSide = side.map { foldSideConstraints(for: view, in: container, side: $0) } ?? []
+        return foldSide + [
+            side.map { view.centerXAnchor.constraint(equalTo: container.leftAnchor, constant: $0.midX) }
+                ?? view.centerXAnchor.constraint(equalTo: guide.centerXAnchor), center, width,
+            view.widthAnchor.constraint(lessThanOrEqualTo: guide.widthAnchor, constant: -2 * margin),
+            fillsHeight
+                ? view.topAnchor.constraint(equalTo: guide.topAnchor, constant: margin)
+                : view.topAnchor.constraint(greaterThanOrEqualTo: guide.topAnchor, constant: margin),
+            fillsHeight
+                ? view.bottomAnchor.constraint(equalTo: guide.bottomAnchor, constant: -margin)
+                : view.bottomAnchor.constraint(lessThanOrEqualTo: guide.bottomAnchor, constant: -margin)
+        ]
+    }
+
+    /// The side of a half-open fold a card sits in: beside a vertical fold, or below a horizontal one unless the
+    /// card fills the height. Nil when the card can stay centered.
+    private static func cardSide(in container: UIView, avoiding fold: AdaptiveFold?, fillsHeight: Bool) -> CGRect? {
+        let safeFrame = container.bounds.inset(by: AdaptiveLayout.contentInsets(in: container))
+        guard let fold = fold, fold.crosses(safeFrame), fold.isVertical || !fillsHeight else {
+            return nil
+        }
+        return fold.contentSide(of: safeFrame)
+    }
+
+    /// Keeps a card within `side`: no wider than it, and below a horizontal fold when there is room.
+    private static func foldSideConstraints(
+        for view: UIView,
+        in container: UIView,
+        side: CGRect
+    ) -> [NSLayoutConstraint] {
+        let margin = AdaptiveLayout.sheetMargin
+        let width = view.widthAnchor.constraint(lessThanOrEqualToConstant: max(0, side.width - 2 * margin))
+        let top = view.topAnchor.constraint(greaterThanOrEqualTo: container.topAnchor, constant: side.minY + margin)
+        top.priority = UILayoutPriority(rawValue: UILayoutPriority.defaultHigh.rawValue + 10)
+        return [width, top]
     }
 }
 
