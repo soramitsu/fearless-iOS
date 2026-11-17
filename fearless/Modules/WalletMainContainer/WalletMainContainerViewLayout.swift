@@ -135,6 +135,7 @@ final class WalletMainContainerViewLayout: UIView {
         updatePlacement()
         super.layoutSubviews()
         updateNestedListScrolling()
+        updateScrollToTopTarget()
         updateSunPosition()
     }
 
@@ -241,6 +242,7 @@ final class WalletMainContainerViewLayout: UIView {
         pageOffsetObservation = headerScrollView.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in
             self?.chainScrolling(listMoved: false)
         }
+        headerScrollView.delegate = self
 
         setupNavigationViewLayout()
         setupWalletBalanceLayout()
@@ -572,6 +574,23 @@ private extension WalletMainContainerViewLayout {
         }
     }
 
+    /// A tap on the status bar scrolls only when exactly one scroll view on screen has `scrollsToTop`; the home has
+    /// several (the page, the list, the network chips, the banners, the page controller's own), so the tap did nothing.
+    /// On the page the page takes it, and brings the list back to its top first (`scrollViewShouldScrollToTop`);
+    /// side by side the shown list takes it.
+    func updateScrollToTopTarget() {
+        let target: UIScrollView? = placement == .split
+            ? Self.verticalScrollView(in: pageViewController.viewControllers?.first?.view)
+            : headerScrollView
+        var pending: [UIView] = [self]
+        while let view = pending.popLast() {
+            if let scrollView = view as? UIScrollView {
+                scrollView.scrollsToTop = scrollView === target
+            }
+            pending.append(contentsOf: view.subviews)
+        }
+    }
+
     /// The first vertically scrolling view of a page, searched level by level (the list itself before the network
     /// chips' row inside it).
     static func verticalScrollView(in root: UIView?) -> UIScrollView? {
@@ -616,6 +635,17 @@ private extension WalletMainContainerViewLayout {
             list.contentOffset.y = resolved.list + listTop
         }
         isChainingScroll = false
+    }
+}
+
+extension WalletMainContainerViewLayout: UIScrollViewDelegate {
+    /// While the list is in its rows the page waits for it (`WalletHomeScrollChain`), so a tap on the status bar first
+    /// returns the list to its top; then the page scrolls the header back.
+    func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+        if scrollView === headerScrollView, let list = headerScrollView.nestedScrollView {
+            list.setContentOffset(CGPoint(x: list.contentOffset.x, y: -list.adjustedContentInset.top), animated: false)
+        }
+        return true
     }
 }
 
