@@ -365,6 +365,61 @@ final class OneListWalletHomeTests: XCTestCase {
         XCTAssertEqual(Chain.resolve(.init(page: 0, list: 90), pageMax: 0, moved: .list), .init(page: 0, list: 90))
     }
 
+    /// UIKit scrolls to the top on a tap on the status bar only when exactly one scroll view on screen has
+    /// `scrollsToTop`. The home had several (the page, the list, the network chips, the page controller's own), so the
+    /// tap did nothing; and scrolling only the page would have been held by the list in its rows.
+    func testATapOnTheStatusBarBringsTheWholeHomeBackToItsTop() async throws {
+        let fixture = try hostWallet(width: 402, height: 874)
+        defer {
+            close(fixture.window)
+            fixture.defaults.removePersistentDomain(forName: fixture.suite)
+        }
+        let layout = fixture.controller.rootView
+        let page = layout.headerScrollView
+        fixture.list.didReceive(viewModel: model(walletId: "wallet-a", rows: 40))
+        bindHeader(fixture, oneNetwork: true)
+        await settle(fixture.window)
+        let table = fixture.list.rootView.tableView
+
+        let candidates = scrollsToTopViews(in: fixture.window)
+        XCTAssertEqual(candidates.count, 1, candidates.map { String(describing: type(of: $0)) }.joined(separator: ", "))
+        XCTAssertTrue(candidates.first === page, "the page takes the tap")
+
+        // The header is away and the list is in its rows.
+        table.setContentOffset(CGPoint(x: 0, y: 600 - table.adjustedContentInset.top), animated: false)
+        let pageMax = page.contentSize.height - page.bounds.height
+        XCTAssertGreaterThan(pageMax, 0)
+        XCTAssertEqual(page.contentOffset.y, pageMax, accuracy: 0.5)
+
+        // What UIKit does for the tap: ask the scroll view's delegate, then scroll it to its top.
+        XCTAssertTrue(page.delegate?.scrollViewShouldScrollToTop?(page) ?? true)
+        page.setContentOffset(CGPoint(x: 0, y: -page.adjustedContentInset.top), animated: false)
+
+        XCTAssertEqual(page.contentOffset.y, 0, accuracy: 0.5, "the header is back")
+        XCTAssertEqual(table.contentOffset.y, -table.adjustedContentInset.top, accuracy: 0.5, "the list shows its first rows")
+    }
+
+    /// Scroll views on screen that would take a tap on the status bar.
+    private func scrollsToTopViews(in window: UIWindow) -> [UIScrollView] {
+        func isShown(_ view: UIView) -> Bool {
+            var current: UIView? = view
+            while let shown = current {
+                if shown.isHidden || shown.alpha < 0.01 { return false }
+                current = shown.superview
+            }
+            return view.window === window
+        }
+        var found: [UIScrollView] = []
+        var pending: [UIView] = [window]
+        while let view = pending.popLast() {
+            if let scrollView = view as? UIScrollView, scrollView.scrollsToTop, isShown(scrollView) {
+                found.append(scrollView)
+            }
+            pending.append(contentsOf: view.subviews)
+        }
+        return found
+    }
+
     private func bindHeader(_ fixture: WalletFixture, oneNetwork: Bool) {
         fixture.balance.didReceiveViewModel(BalanceInfoViewModel(
             dayChangeAttributedString: NSAttributedString(string: "-1.07% ($0.000811324)"),
