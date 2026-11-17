@@ -1344,3 +1344,59 @@ final class LargePhoneSheetTests: XCTestCase {
         XCTAssertTrue(CovJWait.until(timeout: 3) { context.completions == [true] })
     }
 }
+
+final class LargePhoneTabBarTests: XCTestCase {
+    /// iOS 27 lays a phone's tab items out itself across the whole bar, whatever `itemPositioning` says, so in a large
+    /// phone window the capsule keeps its iPhone geometry and stays around the system's items.
+    func testLargePhoneWindowKeepsTheCapsuleAroundTheSystemItems() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Custom traits need iOS 17") }
+        let controllers = MainTabBarDestination.allCases.map { _ in
+            UINavigationController(rootViewController: UIViewController()) as UIViewController
+        }
+        let tabBar = MainTabBarViewController(
+            viewControllers: controllers, presenter: AdaptiveTabsPresenterStub(),
+            localizationManager: LocalizationManager.shared, idiom: .phone
+        )
+        let window = try FearlessWindow(windowScene: liveWindowScene())
+        window.rootViewController = tabBar
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        for size in [CGSize(width: 402, height: 874), CGSize(width: 951, height: 669), CGSize(width: 466, height: 678)] {
+            window.frame = CGRect(origin: .zero, size: size)
+            window.setNeedsLayout()
+            window.layoutIfNeeded()
+            tabBar.view.setNeedsLayout()
+            tabBar.view.layoutIfNeeded()
+            let bar = tabBar.tabBar
+            let background = try XCTUnwrap(bar.subviews.compactMap { $0 as? TabBarBackgroundView }.first)
+            background.layoutIfNeeded()
+            let capsule = background.surface.frame
+            XCTAssertEqual(capsule, TabBarBackgroundView.capsuleFrame(in: bar.bounds, bottomInset: bar.safeAreaInsets.bottom))
+            XCTAssertEqual(capsule.minX, 12, "\(size)")
+            XCTAssertEqual(window.traitCollection.isLargePhoneWindow, size.width == 951, "\(size)")
+            let systemViews = bar.subviews.filter {
+                !($0 is TabBarBackgroundView || $0 is FWTabWellView || $0 is TabBarMiddleButton) && !$0.isHidden
+            }
+            for view in systemViews where view.frame.width < bar.bounds.width {
+                XCTAssertGreaterThanOrEqual(view.frame.minX, capsule.minX, "\(size) \(type(of: view))")
+                XCTAssertLessThanOrEqual(view.frame.maxX, capsule.maxX, "\(size) \(type(of: view))")
+            }
+            // The drawn bar on this runtime, for the lane notes.
+            let drawn = describe(bar, in: bar)
+            print("large-phone tab bar", size, window.traitCollection.isLargePhoneWindow, drawn)
+        }
+    }
+
+    /// Class names, accessibility labels and frames of the bar's views three levels down.
+    private func describe(_ view: UIView, in bar: UIView, depth: Int = 0) -> [String] {
+        guard depth < 3 else { return [] }
+        return view.subviews.flatMap { subview -> [String] in
+            let frame = subview.convert(subview.bounds, to: bar).integral
+            let line = "\(depth) \(type(of: subview)) \(subview.accessibilityLabel ?? "-") \(frame)"
+            return [line] + describe(subview, in: bar, depth: depth + 1)
+        }
+    }
+}

@@ -311,6 +311,23 @@ final class MainTabBarViewController: UITabBarController {
     }
 }
 
+// MARK: - Vertical bar
+
+extension MainTabBarViewController {
+    /// The custom bar stays horizontal (`AdaptiveLayout.keepsHorizontalBars`); iPad keeps the system's choice.
+    @available(iOS 27.1, *)
+    override var preferredVerticalBarBehavior: UIVerticalBarBehavior {
+        AdaptiveLayout.keepsHorizontalBars(idiom: traitCollection.userInterfaceIdiom)
+            ? .disabled : super.preferredVerticalBarBehavior
+    }
+
+    @available(iOS 27.1, *)
+    override var childForPreferredVerticalBarBehavior: UIViewController? {
+        AdaptiveLayout.keepsHorizontalBars(idiom: traitCollection.userInterfaceIdiom)
+            ? nil : super.childForPreferredVerticalBarBehavior
+    }
+}
+
 extension MainTabBarViewController: UITabBarControllerDelegate {
     func tabBarController(
         _: UITabBarController,
