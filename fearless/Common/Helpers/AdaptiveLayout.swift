@@ -1,8 +1,8 @@
 import UIKit
 
-/// Layout rules for iPad windows with a regular horizontal size class. In compact
-/// width (iPhone, Slide Over, a narrow split view or Stage Manager window) every
-/// rule resolves to the iPhone layout.
+/// Layout rules for iPad windows with a regular horizontal size class and for large
+/// phone windows (see `isLargePhoneWindow`). In compact width (iPhone, Slide Over, a
+/// narrow split view or Stage Manager window) every rule resolves to the iPhone layout.
 enum AdaptiveLayout {
     /// Widest content column for phone-designed screens in a regular-width window.
     static let contentColumnWidth: CGFloat = 720
@@ -14,7 +14,7 @@ enum AdaptiveLayout {
     static let sheetCornerRadius: CGFloat = 24
 
     static func isRegularWidth(_ traits: UITraitCollection) -> Bool {
-        traits.userInterfaceIdiom == .pad && traits.horizontalSizeClass == .regular
+        (traits.userInterfaceIdiom == .pad && traits.horizontalSizeClass == .regular) || traits.isLargePhoneWindow
     }
 
     /// UIKit includes the floating window controls and rounded corners in this
@@ -57,7 +57,16 @@ enum AdaptiveLayout {
 
 /// A screen that lays out its own wide iPad design and keeps the full width of
 /// its container instead of the centered content column.
-protocol AdaptiveFullWidthContent: AnyObject {}
+protocol AdaptiveFullWidthContent: AnyObject {
+    /// False while the screen cannot show its wide design, so it takes the column.
+    var usesFullAdaptiveWidth: Bool { get }
+}
+
+extension AdaptiveFullWidthContent {
+    var usesFullAdaptiveWidth: Bool {
+        true
+    }
+}
 
 extension UIViewController {
     /// Centers this screen's safe area in a readable column when it is shown in a
@@ -69,7 +78,7 @@ extension UIViewController {
         traits: UITraitCollection
     ) {
         var inset: CGFloat = 0
-        if AdaptiveLayout.isRegularWidth(traits), !(self is AdaptiveFullWidthContent) {
+        if AdaptiveLayout.isRegularWidth(traits), (self as? AdaptiveFullWidthContent)?.usesFullAdaptiveWidth != true {
             let availableWidth = containerWidth - containerSafeArea.left - containerSafeArea.right
             inset = AdaptiveLayout.columnInset(containerWidth: availableWidth)
         }

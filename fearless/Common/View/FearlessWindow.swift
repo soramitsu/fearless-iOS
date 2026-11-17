@@ -26,6 +26,7 @@ final class FearlessWindow: UIWindow {
     private(set) weak var lastTouchedView: UIView?
 
     override func layoutSubviews() {
+        updateLargePhoneWindowTrait()
         super.layoutSubviews()
 
         // Navigation and tab containers center their own screens; a plain root
@@ -37,6 +38,21 @@ final class FearlessWindow: UIWindow {
                 traits: traitCollection
             )
         }
+    }
+
+    /// Publishes whether this window is a large phone window, from its own size, for everything in it. A foldable's
+    /// window crosses that size when it moves between its screens; the scene then reads its orientations again.
+    private func updateLargePhoneWindowTrait() {
+        guard #available(iOS 17.0, *) else {
+            return
+        }
+        let isLarge = AdaptiveLayout.isLargePhoneWindow(size: bounds.size, idiom: traitCollection.userInterfaceIdiom)
+        guard traitCollection.isLargePhoneWindow != isLarge else {
+            return
+        }
+        traitOverrides[LargePhoneWindowTrait.self] = isLarge
+        updateTraitsIfNeeded()
+        rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
     }
 
     override func sendEvent(_ event: UIEvent) {

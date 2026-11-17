@@ -958,3 +958,288 @@ final class IPadSheetAlertLayoutTests: XCTestCase {
         view.subviews.flatMap { [$0] + descendants($0) }
     }
 }
+
+// MARK: - Large phone windows (a foldable iPhone's inner screen)
+
+/// Phone traits for a window that is or is not a large phone window, with the size classes a test wants.
+@available(iOS 17.0, *)
+private func phoneTraits(
+    large: Bool,
+    horizontal: UIUserInterfaceSizeClass = .compact,
+    vertical: UIUserInterfaceSizeClass = .regular
+) -> UITraitCollection {
+    UITraitCollection { traits in
+        traits.userInterfaceIdiom = .phone
+        traits.horizontalSizeClass = horizontal
+        traits.verticalSizeClass = vertical
+        traits[LargePhoneWindowTrait.self] = large
+    }
+}
+
+/// Sets phone traits, large or not, on a controller the way `FearlessWindow` sets them on itself: as explicit
+/// overrides. (A merged `traitsFrom:` collection or an override trait collection drops the custom trait, and an
+/// override trait collection does not clear it again.)
+@available(iOS 17.0, *)
+private func applyPhoneTraits(to controller: UIViewController, large: Bool) {
+    controller.traitOverrides.userInterfaceIdiom = .phone
+    controller.traitOverrides.horizontalSizeClass = .compact
+    controller.traitOverrides[LargePhoneWindowTrait.self] = large
+    controller.updateTraitsIfNeeded()
+}
+
+/// A container reporting phone traits, large or not, without a foldable simulator.
+private final class LargePhoneContainer: UIView {
+    var isLarge = false
+    override var traitCollection: UITraitCollection {
+        guard #available(iOS 17.0, *) else { return super.traitCollection }
+        let large = isLarge
+        return super.traitCollection.modifyingTraits { traits in
+            traits.userInterfaceIdiom = .phone
+            traits.horizontalSizeClass = .compact
+            traits[LargePhoneWindowTrait.self] = large
+        }
+    }
+}
+
+private func liveWindowScene() throws -> UIWindowScene {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    return try XCTUnwrap(scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first)
+}
+
+final class LargePhoneWindowLayoutTests: XCTestCase {
+    private let regularPad = UITraitCollection(traitsFrom: [
+        UITraitCollection(userInterfaceIdiom: .pad), UITraitCollection(horizontalSizeClass: .regular)
+    ])
+    private let compactPad = UITraitCollection(traitsFrom: [
+        UITraitCollection(userInterfaceIdiom: .pad), UITraitCollection(horizontalSizeClass: .compact)
+    ])
+
+    func testOnlyAPhoneWindowAsLargeAsASmallIPadIsALargePhoneWindow() {
+        let slabIPhones: [CGSize] = [
+            CGSize(width: 320, height: 568), CGSize(width: 375, height: 667), CGSize(width: 390, height: 844),
+            CGSize(width: 402, height: 874), CGSize(width: 430, height: 932), CGSize(width: 440, height: 956)
+        ]
+        for size in slabIPhones {
+            XCTAssertFalse(AdaptiveLayout.isLargePhoneWindow(size: size, idiom: .phone), "portrait \(size)")
+            let landscape = CGSize(width: size.height, height: size.width)
+            XCTAssertFalse(AdaptiveLayout.isLargePhoneWindow(size: landscape, idiom: .phone), "landscape \(size)")
+        }
+        // A foldable's outer screen, its inner screen either way round, and half of the inner screen.
+        XCTAssertFalse(AdaptiveLayout.isLargePhoneWindow(size: CGSize(width: 466, height: 678), idiom: .phone))
+        XCTAssertFalse(AdaptiveLayout.isLargePhoneWindow(size: CGSize(width: 678, height: 466), idiom: .phone))
+        XCTAssertTrue(AdaptiveLayout.isLargePhoneWindow(size: CGSize(width: 669, height: 951), idiom: .phone))
+        XCTAssertTrue(AdaptiveLayout.isLargePhoneWindow(size: CGSize(width: 951, height: 669), idiom: .phone))
+        XCTAssertFalse(AdaptiveLayout.isLargePhoneWindow(size: CGSize(width: 465, height: 669), idiom: .phone))
+        // iPad windows keep their own rules whatever their size.
+        XCTAssertFalse(AdaptiveLayout.isLargePhoneWindow(size: CGSize(width: 1194, height: 834), idiom: .pad))
+        XCTAssertFalse(AdaptiveLayout.isLargePhoneWindow(size: CGSize(width: 744, height: 1133), idiom: .pad))
+    }
+
+    func testIPhoneAndIPadDecisionsAreUnchanged() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Custom traits need iOS 17") }
+        let portraitPhone = phoneTraits(large: false)
+        // A Plus or Pro Max in landscape is regular width with a compact height.
+        let landscapeProMax = phoneTraits(large: false, horizontal: .regular, vertical: .compact)
+        for traits in [portraitPhone, landscapeProMax, UITraitCollection(userInterfaceIdiom: .phone)] {
+            XCTAssertFalse(AdaptiveLayout.isRegularWidth(traits))
+            XCTAssertFalse(AdaptiveLayout.usesAdaptiveLayout(traits))
+            XCTAssertFalse(AdaptiveLayout.showsColumns(in: 956, traits: traits))
+            XCTAssertFalse(AdaptiveLayout.sheetHeightsGiveWay(idiom: .phone, windowTraits: traits))
+            XCTAssertTrue(
+                ModalSheetBlurPresentationFactory.forPicker(configuration: .fearless, idiom: .phone, windowTraits: traits)
+                    is ModalSheetPresentationFactory
+            )
+            let screen = UIViewController()
+            screen.applyAdaptiveContentColumn(containerWidth: 956, containerSafeArea: .zero, traits: traits)
+            XCTAssertEqual(screen.additionalSafeAreaInsets, .zero)
+        }
+        XCTAssertTrue(AdaptiveLayout.isRegularWidth(regularPad))
+        XCTAssertFalse(AdaptiveLayout.isRegularWidth(compactPad))
+        XCTAssertTrue(AdaptiveLayout.usesAdaptiveLayout(regularPad))
+        XCTAssertTrue(AdaptiveLayout.usesAdaptiveLayout(compactPad))
+        XCTAssertTrue(AdaptiveLayout.sheetHeightsGiveWay(idiom: .pad, windowTraits: compactPad))
+        XCTAssertTrue(
+            ModalSheetBlurPresentationFactory.forPicker(configuration: .fearless, idiom: .pad, windowTraits: compactPad)
+                is ModalSheetBlurPresentationFactory
+        )
+        XCTAssertFalse(AdaptiveLayout.keepsHorizontalBars(idiom: .pad))
+        XCTAssertTrue(AdaptiveLayout.keepsHorizontalBars(idiom: .phone))
+    }
+
+    func testALargePhoneWindowIsRegularWidthWhateverItsSizeClasses() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Custom traits need iOS 17") }
+        for horizontal in [UIUserInterfaceSizeClass.compact, .regular] {
+            for vertical in [UIUserInterfaceSizeClass.compact, .regular] {
+                let traits = phoneTraits(large: true, horizontal: horizontal, vertical: vertical)
+                XCTAssertTrue(AdaptiveLayout.isRegularWidth(traits))
+                XCTAssertTrue(AdaptiveLayout.usesAdaptiveLayout(traits))
+            }
+        }
+        let large = phoneTraits(large: true)
+        XCTAssertTrue(AdaptiveLayout.showsColumns(in: 951, traits: large))
+        XCTAssertFalse(AdaptiveLayout.showsColumns(in: 669, traits: large))
+        XCTAssertTrue(AdaptiveLayout.sheetHeightsGiveWay(idiom: .phone, windowTraits: large))
+        XCTAssertTrue(
+            ModalSheetBlurPresentationFactory.forPicker(configuration: .fearless, idiom: .phone, windowTraits: large)
+                is ModalSheetBlurPresentationFactory
+        )
+    }
+
+    func testPhoneScreensTakeTheContentColumnInALargePhoneWindow() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Custom traits need iOS 17") }
+        let large = phoneTraits(large: true)
+        let screen = UIViewController()
+        screen.applyAdaptiveContentColumn(containerWidth: 951, containerSafeArea: .zero, traits: large)
+        XCTAssertEqual(screen.additionalSafeAreaInsets.left, 115)
+        XCTAssertEqual(screen.additionalSafeAreaInsets.right, 115)
+        screen.applyAdaptiveContentColumn(containerWidth: 669, containerSafeArea: .zero, traits: large)
+        XCTAssertEqual(screen.additionalSafeAreaInsets, .zero)
+        screen.applyAdaptiveContentColumn(containerWidth: 951, containerSafeArea: .zero, traits: large)
+        screen.applyAdaptiveContentColumn(containerWidth: 466, containerSafeArea: .zero, traits: phoneTraits(large: false))
+        XCTAssertEqual(screen.additionalSafeAreaInsets, .zero)
+
+        let wide = ToggleFullWidthScreen()
+        wide.applyAdaptiveContentColumn(containerWidth: 951, containerSafeArea: .zero, traits: large)
+        XCTAssertEqual(wide.additionalSafeAreaInsets, .zero)
+        wide.fullWidth = false
+        wide.applyAdaptiveContentColumn(containerWidth: 951, containerSafeArea: .zero, traits: large)
+        XCTAssertEqual(wide.additionalSafeAreaInsets.left, 115)
+        XCTAssertEqual(AdaptiveLayout.sheetCardWidth(containerWidth: 669), AdaptiveLayout.sheetWidth)
+    }
+
+    func testWindowPublishesALargePhoneWindowFromItsOwnSize() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Custom traits need iOS 17") }
+        let window = try FearlessWindow(windowScene: liveWindowScene())
+        let root = UIViewController()
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        func layOut(width: CGFloat, height: CGFloat) -> Bool {
+            window.frame = CGRect(x: 0, y: 0, width: width, height: height)
+            window.setNeedsLayout()
+            window.layoutIfNeeded()
+            return root.traitCollection.isLargePhoneWindow
+        }
+        XCTAssertTrue(layOut(width: 951, height: 669))
+        XCTAssertTrue(window.traitCollection.isLargePhoneWindow)
+        XCTAssertTrue(AdaptiveLayout.isRegularWidth(root.view.traitCollection))
+        // A plain root such as the PIN pad centres itself in the column.
+        let horizontalSafeArea = window.safeAreaInsets.left + window.safeAreaInsets.right
+        XCTAssertEqual(
+            root.additionalSafeAreaInsets.left,
+            AdaptiveLayout.columnInset(containerWidth: 951 - horizontalSafeArea)
+        )
+        XCTAssertTrue(layOut(width: 669, height: 951))
+        XCTAssertFalse(layOut(width: 466, height: 678))
+        XCTAssertEqual(root.additionalSafeAreaInsets, .zero)
+        XCTAssertFalse(layOut(width: 402, height: 874))
+        XCTAssertFalse(layOut(width: 956, height: 440))
+        XCTAssertTrue(layOut(width: 951, height: 669))
+        window.traitOverrides.userInterfaceIdiom = .pad
+        XCTAssertFalse(layOut(width: 1194, height: 834))
+    }
+
+    func testSceneFollowsTheDeviceOnlyInALargePhoneWindow() {
+        let portraitOnly: [CGSize] = [
+            CGSize(width: 402, height: 874), CGSize(width: 440, height: 956), CGSize(width: 956, height: 440),
+            CGSize(width: 466, height: 678)
+        ]
+        for size in portraitOnly {
+            XCTAssertEqual(SceneDelegate.supportedOrientations(idiom: .phone, windowSize: size), .portrait, "\(size)")
+        }
+        XCTAssertEqual(SceneDelegate.supportedOrientations(idiom: .phone, windowSize: CGSize(width: 669, height: 951)), .all)
+        XCTAssertEqual(SceneDelegate.supportedOrientations(idiom: .phone, windowSize: CGSize(width: 951, height: 669)), .all)
+        XCTAssertEqual(SceneDelegate.supportedOrientations(idiom: .pad, windowSize: CGSize(width: 375, height: 600)), .all)
+        XCTAssertEqual(SceneDelegate.supportedOrientations(idiom: .pad, windowSize: CGSize(width: 1194, height: 834)), .all)
+    }
+
+    func testSettingsShowColumnsInALargePhoneWindowAndReturnToThePhoneList() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Custom traits need iOS 17") }
+        let presenter = IPadProfilePresenterSpy()
+        let controller = ProfileViewController(
+            presenter: presenter, iconGenerating: UniversalIconGenerator(),
+            localizationManager: LocalizationManager.shared
+        )
+        let host = host(controller, width: 951, height: 669, large: true)
+        controller.didReceive(state: .loaded(IPadProfileFixture.model()))
+        controller.rootView.layoutIfNeeded()
+        XCTAssertTrue(controller.rootView.usesColumns)
+        XCTAssertFalse(controller.rootView.secondaryTableView.isHidden)
+        XCTAssertEqual(controller.numberOfSections(in: controller.rootView.secondaryTableView), 5)
+
+        resize(controller, in: host, width: 466, height: 678, large: false)
+        XCTAssertFalse(controller.rootView.usesColumns)
+        XCTAssertTrue(controller.rootView.secondaryTableView.isHidden)
+        XCTAssertEqual(controller.rootView.tableView.frame, controller.rootView.bounds)
+        XCTAssertEqual(controller.rootView.tableView.contentInsetAdjustmentBehavior, .automatic)
+        XCTAssertEqual(controller.numberOfSections(in: controller.rootView.tableView), 9)
+        controller.tableView(controller.rootView.tableView, didSelectRowAt: IndexPath(row: 0, section: 5))
+        XCTAssertEqual(presenter.options, [.currency])
+
+        resize(controller, in: host, width: 669, height: 951, large: true)
+        XCTAssertFalse(controller.rootView.usesColumns)
+        XCTAssertEqual(controller.rootView.tableView.contentInsetAdjustmentBehavior, .never)
+        resize(controller, in: host, width: 466, height: 678, large: false)
+        XCTAssertEqual(controller.rootView.tableView.contentInsetAdjustmentBehavior, .automatic)
+    }
+
+    func testWalletSplitsBalanceAndListInALargePhoneWindow() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Custom traits need iOS 17") }
+        let controller = UIViewController()
+        let layout = WalletMainContainerViewLayout(frame: .zero)
+        controller.view = layout
+        let parent = host(controller, width: 951, height: 669, large: true)
+        let header = layout.headerScrollView
+        let list = layout.pageViewControllerContainer
+        XCTAssertTrue(list.superview === layout)
+        XCTAssertGreaterThanOrEqual(list.frame.minX, header.frame.maxX)
+
+        resize(controller, in: parent, width: 669, height: 951, large: true)
+        let content = layout.contentView
+        XCTAssertGreaterThanOrEqual(
+            list.convert(list.bounds, to: layout).minY,
+            content.convert(content.bounds, to: layout).maxY
+        )
+
+        XCTAssertTrue(list.superview === header, "in the column the list scrolls with the header as one page")
+
+        resize(controller, in: parent, width: 466, height: 678, large: false)
+        XCTAssertTrue(list.superview === header)
+        XCTAssertEqual(header.frame.width, layout.bounds.width)
+    }
+
+    @available(iOS 17.0, *)
+    private func host(_ child: UIViewController, width: CGFloat, height: CGFloat, large: Bool) -> UIViewController {
+        let host = UIViewController()
+        host.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
+        host.addChild(child)
+        child.view.frame = host.view.bounds
+        host.view.addSubview(child.view)
+        child.didMove(toParent: host)
+        applyPhoneTraits(to: child, large: large)
+        child.view.setNeedsLayout()
+        child.view.layoutIfNeeded()
+        child.view.layoutIfNeeded()
+        return host
+    }
+
+    @available(iOS 17.0, *)
+    private func resize(_ child: UIViewController, in host: UIViewController, width: CGFloat, height: CGFloat, large: Bool) {
+        host.view.frame.size = CGSize(width: width, height: height)
+        applyPhoneTraits(to: child, large: large)
+        child.view.frame = host.view.bounds
+        child.view.setNeedsLayout()
+        child.view.layoutIfNeeded()
+        child.view.layoutIfNeeded()
+    }
+}
+
+private final class ToggleFullWidthScreen: UIViewController, AdaptiveFullWidthContent {
+    var fullWidth = true
+    var usesFullAdaptiveWidth: Bool {
+        fullWidth
+    }
+}

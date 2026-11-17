@@ -584,6 +584,7 @@
 		240592207D5F67E9A856A49F /* AssetHubExtrinsicBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B80AB3AF8389121AE54288A0 /* AssetHubExtrinsicBuilder.swift */; };
 		BE0E1F65FD1C9E2C70F06984 /* IPadAdaptiveLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2D6069F531F6A7F96C215B6 /* IPadAdaptiveLayoutTests.swift */; };
 		BFCED379EB92EA70D07AF417 /* AdaptiveLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 542171F73095DC9513BA62C6 /* AdaptiveLayout.swift */; };
+		F4915D9D73B42212AABC80CC /* AdaptiveFoldLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3327FC3210645CDA47F4A1CB /* AdaptiveFoldLayout.swift */; };
 		9F85B1FB416AB5622C560377 /* ABIEventDecodingRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7B363EB6E16981B6A317BCB /* ABIEventDecodingRegressionTests.swift */; };
 		B8629766D501EF7F3DDE20F0 /* TonNFTPreviewRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 097174B5B1A158D1E9A237E5 /* TonNFTPreviewRegressionTests.swift */; };
 		A3619122B36347E2AE2E36B0 /* OperationCombiningLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DB1D73181D071035875D7AE /* OperationCombiningLifecycleTests.swift */; };
@@ -4417,6 +4418,7 @@
 		B80AB3AF8389121AE54288A0 /* AssetHubExtrinsicBuilder.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AssetHubExtrinsicBuilder.swift; sourceTree = "<group>"; };
 		F2D6069F531F6A7F96C215B6 /* IPadAdaptiveLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadAdaptiveLayoutTests.swift; sourceTree = "<group>"; };
 		542171F73095DC9513BA62C6 /* AdaptiveLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveLayout.swift; sourceTree = "<group>"; };
+		3327FC3210645CDA47F4A1CB /* AdaptiveFoldLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdaptiveFoldLayout.swift; sourceTree = "<group>"; };
 		D7B363EB6E16981B6A317BCB /* ABIEventDecodingRegressionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ABIEventDecodingRegressionTests.swift; sourceTree = "<group>"; };
 		097174B5B1A158D1E9A237E5 /* TonNFTPreviewRegressionTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TonNFTPreviewRegressionTests.swift; sourceTree = "<group>"; };
 		1DB1D73181D071035875D7AE /* OperationCombiningLifecycleTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OperationCombiningLifecycleTests.swift; sourceTree = "<group>"; };
@@ -11772,6 +11774,7 @@
 			isa = PBXGroup;
 			children = (
 				542171F73095DC9513BA62C6 /* AdaptiveLayout.swift */,
+				3327FC3210645CDA47F4A1CB /* AdaptiveFoldLayout.swift */,
 				FAD067982C2043FC0050291F /* ChainConnectionVisibilityHelper.swift */,
 				FAD067972C2043FC0050291F /* WalletAssetsObserver.swift */,
 				FA286AF42A3043C3008BD527 /* ConvenienceError.swift */,
@@ -18335,6 +18338,7 @@
 				286E143C1830A4D6C9BE1ACC /* FWLaunchIgnite.swift in Sources */,
 				291C4AC26D942D01B0C8620D /* FWFeedback.swift in Sources */,
 				BFCED379EB92EA70D07AF417 /* AdaptiveLayout.swift in Sources */,
+				F4915D9D73B42212AABC80CC /* AdaptiveFoldLayout.swift in Sources */,
 				1C0A34010000000000000001 /* IrohaConnectModels.swift in Sources */,
 				1C0A34010000000000000002 /* IrohaConnectWireCodec.swift in Sources */,
 				1C0A34010000000000000003 /* IrohaConnectCrypto.swift in Sources */,

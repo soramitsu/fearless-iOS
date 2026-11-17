@@ -7,6 +7,12 @@ final class WalletChainAccountDashboardViewController: ContainerViewController, 
         UIDevice.current.userInterfaceIdiom == .pad
     }
 
+    /// Without its own columns (on a phone, including a foldable's large window) the asset screen takes the
+    /// centered content column.
+    var usesFullAdaptiveWidth: Bool {
+        supportsAdaptiveColumns
+    }
+
     let presenter: WalletChainAccountDashboardPresenterProtocol
 
     init(presenter: WalletChainAccountDashboardPresenterProtocol) {

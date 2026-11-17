@@ -63,6 +63,23 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         rootPresenter = nil
         window = nil
     }
+
+    @available(iOS 27.0, *)
+    func supportedInterfaceOrientations(for windowScene: UIWindowScene) -> UIInterfaceOrientationMask {
+        Self.supportedOrientations(
+            idiom: windowScene.traitCollection.userInterfaceIdiom,
+            windowSize: window?.bounds.size ?? windowScene.coordinateSpace.bounds.size
+        )
+    }
+
+    /// The Info.plist orientations (all four on iPad, portrait on iPhone), except that a large phone window, such
+    /// as a foldable's inner screen, follows the device however it is held.
+    static func supportedOrientations(idiom: UIUserInterfaceIdiom, windowSize: CGSize) -> UIInterfaceOrientationMask {
+        if idiom == .pad || AdaptiveLayout.isLargePhoneWindow(size: windowSize, idiom: idiom) {
+            return .all
+        }
+        return .portrait
+    }
 }
 
 /// iOS shows, and saves to disk, a snapshot of the screen taken after the scene

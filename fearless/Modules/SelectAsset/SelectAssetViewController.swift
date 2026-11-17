@@ -60,8 +60,8 @@ final class SelectAssetViewController: SelectableListViewController<SelectAssetC
         if !isFullSize {
             rootView.contentStackView.snp.makeConstraints { make in
                 // An iPad card is bounded by its window; the list scrolls in the room it has.
-                let height = make.height.equalTo(UIScreen.main.bounds.height / 2)
-                if UIDevice.current.userInterfaceIdiom == .pad {
+                let height = make.height.equalTo(AdaptiveLayout.appWindowHeight / 2)
+                if AdaptiveLayout.sheetHeightsGiveWay {
                     height.priority(.high)
                 }
             }
