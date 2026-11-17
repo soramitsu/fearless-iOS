@@ -83,35 +83,43 @@ final class LegacyTonConnectStore: LegacyTonConnectSessionStoring {
     private static func read(_ row: NSManagedObject) throws -> LegacyTonConnectSession {
         var session: LegacyTonConnectSession?
         try SafeObjectiveCExceptionBoundary.perform {
-            guard let identifier = row.value(forKey: "identifier") as? String,
-                  let walletId = row.value(forKey: "walletId") as? String,
-                  let clientId = row.value(forKey: "clientId") as? String,
-                  let appUrl = row.value(forKey: "appUrl") as? URL,
-                  let publicKey = row.value(forKey: "publicKey") as? Data,
-                  let privateKey = row.value(forKey: "privateKey") as? Data else {
-                throw LegacyTonConnectError.invalidSession
-            }
-            // Before 4.0.4 the released model had no connectionType. HTTP peers
-            // used their 32-byte hex key; the JS presenter generated a UUID.
-            let connectionType: String
-            if let storedType = row.value(forKey: "connectionType") as? String {
-                connectionType = storedType
-            } else if LegacyTonConnectProtocol.clientKey(clientId) != nil {
-                connectionType = "http"
-            } else if UUID(uuidString: clientId) != nil {
-                connectionType = "js"
-            } else {
-                throw LegacyTonConnectError.invalidSession
-            }
-            let name = (row.value(forKey: "name") as? String) ?? appUrl.host ?? appUrl.absoluteString
-            session = LegacyTonConnectSession(
-                identifier: identifier, walletId: walletId, clientId: clientId, appUrl: appUrl,
-                name: name, iconUrl: row.value(forKey: "iconUrl") as? URL,
-                publicKey: publicKey, privateKey: privateKey, connectionType: connectionType
-            )
+            session = try Self.session(reading: { row.value(forKey: $0) })
         }
         guard let session else { throw LegacyTonConnectError.invalidSession }
         return session
+    }
+
+    /// Builds a session from stored values keyed by `CDTonConnectedApp`
+    /// attribute name. Shared with the retained-store salvage, which reads
+    /// rows of every shipped model with SQLite rather than Core Data.
+    static func session(reading value: (String) -> Any?) throws -> LegacyTonConnectSession {
+        guard let identifier = value("identifier") as? String,
+              let walletId = value("walletId") as? String,
+              let clientId = value("clientId") as? String,
+              let appUrl = value("appUrl") as? URL,
+              let publicKey = value("publicKey") as? Data,
+              let privateKey = value("privateKey") as? Data else {
+            throw LegacyTonConnectError.invalidSession
+        }
+        // Before 4.0.4 the released model had no connectionType. HTTP peers
+        // used their 32-byte hex key; the JS presenter generated a UUID.
+        let connectionType: String
+        if let storedType = value("connectionType") as? String {
+            connectionType = storedType
+        } else if LegacyTonConnectProtocol.clientKey(clientId) != nil {
+            connectionType = "http"
+        } else if UUID(uuidString: clientId) != nil {
+            connectionType = "js"
+        } else {
+            throw LegacyTonConnectError.invalidSession
+        }
+        // Early development models had no name either.
+        let name = (value("name") as? String) ?? appUrl.host ?? appUrl.absoluteString
+        return LegacyTonConnectSession(
+            identifier: identifier, walletId: walletId, clientId: clientId, appUrl: appUrl,
+            name: name, iconUrl: value("iconUrl") as? URL,
+            publicKey: publicKey, privateKey: privateKey, connectionType: connectionType
+        )
     }
 
     private func perform<T>(_ action: @escaping (NSManagedObjectContext) throws -> T) async throws -> T {
