@@ -6,6 +6,8 @@ enum NftCollectionAppearance {
 }
 
 final class MainNftContainerViewLayout: UIView {
+    var onScrollContentChange: (() -> Void)?
+
     let tableView: UITableView = {
         let tableView = UITableView()
         tableView.refreshControl = UIRefreshControl()
@@ -60,6 +62,7 @@ final class MainNftContainerViewLayout: UIView {
             collectionView.isHidden = true
             tableView.isHidden = false
         }
+        onScrollContentChange?()
     }
 
     private func setupConstraints() {

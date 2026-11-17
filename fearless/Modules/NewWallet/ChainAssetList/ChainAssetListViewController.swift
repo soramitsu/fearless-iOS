@@ -13,6 +13,8 @@ final class ChainAssetListViewController:
     var keyboardHandler: FearlessKeyboardHandler?
     /// The wallet header folds its balance card while the list's search field has the keyboard.
     var onInlineSearchActiveChange: ((Bool) -> Void)?
+    /// Empty-state delivery can replace the scroll view shown by the wallet page.
+    var onScrollContentChange: (() -> Void)?
 
     // MARK: Private properties
 
@@ -360,6 +362,7 @@ extension ChainAssetListViewController: ChainAssetListViewInput {
             rootView.tableView.reloadData()
         }
         reloadEmptyState(animated: false)
+        onScrollContentChange?()
     }
 }
 

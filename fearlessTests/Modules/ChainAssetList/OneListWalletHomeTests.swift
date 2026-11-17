@@ -191,10 +191,11 @@ final class OneListWalletHomeTests: XCTestCase {
             close(fixture.window)
             fixture.defaults.removePersistentDomain(forName: fixture.suite)
         }
+        await settle(fixture.window)
         let layout = fixture.controller.rootView
         let field = fixture.list.rootView.discoveryView.searchField
         let headerHeight = layout.headerScrollView.frame.height
-        let listTop = layout.pageViewControllerContainer.frame.minY
+        let listTop = frame(of: fixture.list.rootView.discoveryView, in: fixture.window).minY
         XCTAssertFalse(layout.isSearchFolded)
 
         layout.searchButton.sendActions(for: .touchUpInside)
@@ -202,16 +203,14 @@ final class OneListWalletHomeTests: XCTestCase {
         XCTAssertTrue(fixture.output.actions.isEmpty, "The list's own field, not the search screen")
         XCTAssertTrue(field.isFirstResponder)
         XCTAssertTrue(layout.isSearchFolded)
-        XCTAssertLessThanOrEqual(
-            layout.headerScrollView.contentSize.height,
-            layout.headerScrollView.bounds.height + 0.5,
-            "While folded the list fills the page under the top rows, and the page does not scroll"
-        )
-        XCTAssertLessThan(layout.pageViewControllerContainer.frame.minY, listTop - 200, "The matches get the page")
+        XCTAssertLessThan(frame(of: fixture.list.rootView.discoveryView, in: fixture.window).minY, listTop - 200, "The matches get the page")
+        XCTAssertTrue(layout.headerScrollView === fixture.list.rootView.tableView)
         XCTAssertEqual(layout.sunlit.heroSurface.alpha, 0)
         XCTAssertEqual(layout.sunlit.actionsStack.alpha, 0)
         XCTAssertTrue(layout.sunlit.heroSurface.accessibilityElementsHidden)
-        XCTAssertFalse(layout.headerScrollView.isScrollEnabled)
+        XCTAssertTrue(layout.headerScrollView.isScrollEnabled, "Search results retain native page scrolling")
+        XCTAssertEqual(scrollToTopViews(in: fixture.window).count, 1)
+        XCTAssertTrue(scrollToTopViews(in: fixture.window).first === fixture.list.rootView.tableView)
         // The wallet badge in the top row lights the page while the sun's card is folded away.
         layout.updateSunPosition()
         let badge = layout.switchWalletButton
@@ -224,16 +223,19 @@ final class OneListWalletHomeTests: XCTestCase {
         await settle(fixture.window)
         XCTAssertFalse(layout.isSearchFolded)
         XCTAssertEqual(layout.headerScrollView.frame.height, headerHeight, accuracy: 0.5)
-        XCTAssertEqual(layout.pageViewControllerContainer.frame.minY, listTop, accuracy: 0.5)
+        XCTAssertEqual(frame(of: fixture.list.rootView.discoveryView, in: fixture.window).minY, listTop, accuracy: 0.5)
         XCTAssertEqual(layout.sunlit.heroSurface.alpha, 1)
         XCTAssertFalse(layout.sunlit.heroSurface.accessibilityElementsHidden)
+        XCTAssertEqual(scrollToTopViews(in: fixture.window).count, 1)
+        XCTAssertTrue(scrollToTopViews(in: fixture.window).first === fixture.list.rootView.tableView)
         layout.updateSunPosition()
         let sunBadge = layout.sunBadgeView
         let back = try XCTUnwrap(FWSunAnchor.shared.centerInWindow)
         XCTAssertEqual(back.y, sunBadge.convert(CGPoint(x: sunBadge.bounds.midX, y: sunBadge.bounds.midY), to: nil).y, accuracy: 1)
 
         // Another page (NFTs) keeps the search screen.
-        layout.pageViewController.setViewControllers([fixture.other], direction: .forward, animated: false)
+        fixture.controller.didSelect(1)
+        await settle(fixture.window)
         layout.searchButton.sendActions(for: .touchUpInside)
         XCTAssertEqual(fixture.output.actions, ["search"])
     }
@@ -252,6 +254,7 @@ final class OneListWalletHomeTests: XCTestCase {
         }
         // The floating tab bar keeps the page 80 pt above the home indicator, as on an iPhone 17 Pro.
         fixture.controller.additionalSafeAreaInsets.bottom = 80
+        await settle(fixture.window)
         let layout = fixture.controller.rootView
         let page = layout.headerScrollView
         let categories: [UIContentSizeCategory] = [
@@ -262,10 +265,10 @@ final class OneListWalletHomeTests: XCTestCase {
                 let tag = "\(category.rawValue) \(oneNetwork ? "one network" : "all networks")"
                 fixture.window.traitOverrides.preferredContentSizeCategory = category
                 bindHeader(fixture, oneNetwork: oneNetwork)
-                page.setContentOffset(.zero, animated: false)
+                page.setContentOffset(CGPoint(x: 0, y: -page.adjustedContentInset.top), animated: false)
                 await settle(fixture.window)
 
-                let listTop = frame(of: layout.pageViewControllerContainer, in: fixture.window).minY
+                let listTop = frame(of: fixture.list.rootView.discoveryView, in: fixture.window).minY
                 for section in [layout.sunlit.heroSurface, layout.sunlit.actionsStack] {
                     XCTAssertLessThanOrEqual(frame(of: section, in: fixture.window).maxY, listTop + 0.5, tag)
                 }
@@ -290,7 +293,7 @@ final class OneListWalletHomeTests: XCTestCase {
                     XCTAssertTrue(hit === control || hit?.isDescendant(of: control) == true, tag)
                 }
 
-                // Scrolled all the way, the header is away and the list has the whole page.
+                // Scrolled all the way, the header is away and the native list keeps the whole viewport.
                 page.setContentOffset(
                     CGPoint(x: 0, y: max(0, page.contentSize.height - page.bounds.height)),
                     animated: false
@@ -304,45 +307,295 @@ final class OneListWalletHomeTests: XCTestCase {
         }
     }
 
-    func testAListScrolledByTheAppTakesThePageAndTheListsDragsWaitForTheHeader() async throws {
+    func testPageKeepsCellReuseAndRestoresHeaderWhenSwitchingPages() async throws {
         let fixture = try hostWallet(width: 402, height: 874)
         defer {
             close(fixture.window)
             fixture.defaults.removePersistentDomain(forName: fixture.suite)
         }
         let layout = fixture.controller.rootView
-        let page = layout.headerScrollView
-        fixture.list.didReceive(viewModel: model(walletId: "wallet-a", rows: 40))
-        bindHeader(fixture, oneNetwork: true)
+        fixture.list.didReceive(viewModel: model(walletId: "wallet-a", rows: 200))
         await settle(fixture.window)
         let table = fixture.list.rootView.tableView
-        XCTAssertTrue(page.nestedScrollView === table, "The page follows the list it shows")
-        XCTAssertTrue(
-            page.gestureRecognizer(page.panGestureRecognizer, shouldRecognizeSimultaneouslyWith: table.panGestureRecognizer)
-        )
-        let pageMax = page.contentSize.height - page.bounds.height
-        XCTAssertGreaterThan(pageMax, 0)
+        let nativeHeader = try XCTUnwrap(table.tableHeaderView)
+        XCTAssertTrue(layout.headerScrollView === table)
+        XCTAssertTrue(layout.contentView.isDescendant(of: nativeHeader))
+        XCTAssertTrue(fixture.balance.parent === fixture.list)
+        XCTAssertLessThan(table.visibleCells.count, 30, "The page must not expand the table to all 200 rows")
+        let originalInsets = table.contentInset
+        let nativeHeaderHeight = nativeHeader.bounds.height
+        XCTAssertEqual(originalInsets.top, 0)
+        XCTAssertGreaterThan(layout.contentView.bounds.height, 200)
+        table.setContentOffset(CGPoint(x: 0, y: layout.contentView.bounds.height + 8 + 300), animated: false)
+        await settle(fixture.window)
+        XCTAssertLessThan(frame(of: layout.contentView, in: fixture.window).maxY, frame(of: table, in: fixture.window).minY)
+        let visibleRow = try XCTUnwrap(table.indexPathsForVisibleRows?.sorted().first)
+        let rowPosition = table.rectForRow(at: visibleRow).minY - table.contentOffset.y
 
-        // The app shows rows further down (for example after Manage assets): the header makes way.
-        table.setContentOffset(CGPoint(x: 0, y: 300 - table.adjustedContentInset.top), animated: false)
-        XCTAssertEqual(page.contentOffset.y, pageMax, accuracy: 0.5)
-        // While the list is in its rows the page waits.
-        page.contentOffset.y = pageMax / 2
-        XCTAssertEqual(page.contentOffset.y, pageMax, accuracy: 0.5)
-        // Back at its top, the list lets the page bring the header back.
-        table.setContentOffset(CGPoint(x: 0, y: -table.adjustedContentInset.top), animated: false)
-        page.setContentOffset(.zero, animated: false)
-        XCTAssertEqual(page.contentOffset.y, 0, accuracy: 0.5)
-        XCTAssertEqual(table.contentOffset.y, -table.adjustedContentInset.top, accuracy: 0.5)
-
-        // A different page (NFTs) is followed instead; side by side nothing is chained.
-        layout.pageViewController.setViewControllers([fixture.other], direction: .forward, animated: false)
-        layout.setNeedsLayout()
-        layout.layoutIfNeeded()
-        XCTAssertFalse(page.nestedScrollView === table)
+        fixture.controller.didSelect(1)
+        await settle(fixture.window)
+        XCTAssertFalse(layout.headerScrollView === table)
+        XCTAssertFalse(layout.contentView.isDescendant(of: nativeHeader))
+        XCTAssertEqual(table.contentInset, originalInsets)
+        XCTAssertEqual(table.contentOffset.y, 300, accuracy: 0.5, "Detaching preserves the position within the token list")
+        XCTAssertEqual(table.rectForRow(at: visibleRow).minY - table.contentOffset.y, rowPosition, accuracy: 0.5)
+        XCTAssertTrue(layout.contentView.isDescendant(of: layout.headerScrollView))
+        XCTAssertTrue(fixture.balance.parent === fixture.controller)
+        XCTAssertEqual(scrollToTopViews(in: fixture.window).count, 1)
+        fixture.controller.didSelect(0)
+        await settle(fixture.window)
+        XCTAssertTrue(layout.headerScrollView === table)
+        XCTAssertTrue(try layout.contentView.isDescendant(of: XCTUnwrap(table.tableHeaderView)))
+        XCTAssertTrue(fixture.balance.parent === fixture.list)
+        XCTAssertEqual(table.contentInset, originalInsets)
+        XCTAssertEqual(table.tableHeaderView?.bounds.height ?? 0, nativeHeaderHeight, accuracy: 0.5)
+        XCTAssertEqual(table.indexPathsForVisibleRows?.sorted().first, visibleRow)
+        XCTAssertEqual(table.rectForRow(at: visibleRow).minY - table.contentOffset.y, rowPosition, accuracy: 0.5)
     }
 
-    func testOneDragMovesEitherTheHeaderOrTheListNeverBoth() {
+    func testCompactAndSplitLayoutsKeepNativeHeadersAndPreserveTheVisiblePosition() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Live size classes need trait overrides") }
+        let fixture = try hostWallet(width: 402, height: 874)
+        defer {
+            close(fixture.window)
+            fixture.defaults.removePersistentDomain(forName: fixture.suite)
+        }
+        fixture.window.traitOverrides.userInterfaceIdiom = .pad
+        fixture.window.traitOverrides.horizontalSizeClass = .compact
+        fixture.list.didReceive(viewModel: model(walletId: "wallet-a", rows: 40))
+        await settle(fixture.window)
+        let layout = fixture.controller.rootView
+        let table = fixture.list.rootView.tableView
+        let originalInsets = table.contentInset
+        let compactHeaderHeight = try XCTUnwrap(table.tableHeaderView).bounds.height
+        XCTAssertEqual(originalInsets.top, 0)
+        XCTAssertGreaterThan(layout.contentView.bounds.height, 200)
+        table.setContentOffset(CGPoint(x: 0, y: -table.adjustedContentInset.top), animated: false)
+
+        func resize(split: Bool) {
+            fixture.window.traitOverrides.horizontalSizeClass = split ? .regular : .compact
+            fixture.window.frame.size = split ? CGSize(width: 1194, height: 834) : CGSize(width: 402, height: 874)
+            fixture.controller.view.frame = fixture.window.bounds
+        }
+
+        for _ in 0 ..< 2 {
+            resize(split: true)
+            await settle(fixture.window)
+            XCTAssertFalse(layout.headerScrollView === table)
+            XCTAssertGreaterThanOrEqual(layout.pageViewControllerContainer.frame.minX, layout.headerScrollView.frame.maxX)
+            XCTAssertFalse(layout.contentView.isDescendant(of: table))
+            XCTAssertEqual(table.contentInset, originalInsets)
+            XCTAssertEqual(table.contentOffset.y, -table.adjustedContentInset.top, accuracy: 0.5)
+            XCTAssertEqual(scrollToTopViews(in: fixture.window).count, 1)
+            XCTAssertTrue(scrollToTopViews(in: fixture.window).first === table)
+
+            resize(split: false)
+            await settle(fixture.window)
+            XCTAssertTrue(layout.headerScrollView === table)
+            XCTAssertTrue(try layout.contentView.isDescendant(of: XCTUnwrap(table.tableHeaderView)))
+            XCTAssertEqual(table.contentInset, originalInsets)
+            XCTAssertEqual(table.tableHeaderView?.bounds.height ?? 0, compactHeaderHeight, accuracy: 0.5)
+            XCTAssertEqual(table.contentOffset.y, -table.adjustedContentInset.top, accuracy: 0.5)
+            XCTAssertEqual(scrollToTopViews(in: fixture.window).count, 1)
+            XCTAssertTrue(scrollToTopViews(in: fixture.window).first === table)
+        }
+
+        table.setContentOffset(CGPoint(x: 0, y: layout.contentView.bounds.height + 8 + 300), animated: false)
+        await settle(fixture.window)
+        let visibleRow = try XCTUnwrap(table.indexPathsForVisibleRows?.sorted().first)
+        resize(split: true)
+        await settle(fixture.window)
+        XCTAssertEqual(table.contentInset, originalInsets)
+        XCTAssertEqual(table.indexPathsForVisibleRows?.sorted().first, visibleRow, "Changing columns must preserve the visible token rows")
+        resize(split: false)
+        await settle(fixture.window)
+        XCTAssertEqual(table.contentInset, originalInsets)
+        XCTAssertEqual(table.tableHeaderView?.bounds.height ?? 0, compactHeaderHeight, accuracy: 0.5, "Returning must add the header exactly once")
+        XCTAssertEqual(table.indexPathsForVisibleRows?.sorted().first, visibleRow)
+        XCTAssertEqual(scrollToTopViews(in: fixture.window).count, 1)
+        XCTAssertTrue(scrollToTopViews(in: fixture.window).first === table)
+    }
+
+    func testPageReflowsHeaderAndKeepsTopAcrossTextSizeChanges() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Live text size needs trait overrides") }
+        let fixture = try hostWallet(width: 402, height: 874)
+        defer {
+            close(fixture.window)
+            fixture.defaults.removePersistentDomain(forName: fixture.suite)
+        }
+        let page = fixture.list.rootView.tableView
+        for category: UIContentSizeCategory in [.large, .accessibilityExtraExtraExtraLarge, .large] {
+            fixture.window.traitOverrides.preferredContentSizeCategory = category
+            await settle(fixture.window)
+            XCTAssertEqual(page.contentOffset.y, -page.adjustedContentInset.top, accuracy: 0.5)
+            let header = frame(of: fixture.controller.rootView.contentView, in: fixture.window)
+            XCTAssertEqual(header.minY, frame(of: page, in: fixture.window).minY, accuracy: 0.5)
+            let nativeHeader = try XCTUnwrap(page.tableHeaderView)
+            XCTAssertTrue(fixture.controller.rootView.contentView.isDescendant(of: nativeHeader))
+            XCTAssertGreaterThanOrEqual(nativeHeader.bounds.height, header.height + 8)
+            XCTAssertEqual(page.contentInset.top, 0)
+            XCTAssertLessThanOrEqual(
+                header.maxY,
+                frame(of: fixture.list.rootView.discoveryView, in: fixture.window).minY + 0.5
+            )
+            XCTAssertEqual(scrollToTopViews(in: fixture.window).count, 1)
+        }
+    }
+
+    func testLoadedBalanceCaptionReflowsThePageWithoutAnotherWalletModel() async throws {
+        let fixture = try hostWallet(width: 402, height: 874)
+        defer {
+            close(fixture.window)
+            fixture.defaults.removePersistentDomain(forName: fixture.suite)
+        }
+        bindHeader(fixture, oneNetwork: false)
+        await settle(fixture.window)
+        let page = fixture.list.rootView.tableView
+        let nativeHeader = try XCTUnwrap(page.tableHeaderView)
+        let initialHeaderHeight = nativeHeader.bounds.height
+        let initialWalletHeight = fixture.controller.rootView.contentView.bounds.height
+
+        fixture.balance.didReceiveViewModel(BalanceInfoViewModel(
+            dayChangeAttributedString: NSAttributedString(string: "-1.07% ($0.000811324)"),
+            balanceString: "$0.0756237",
+            infoButtonEnabled: false,
+            filteredPartString: String(repeating: "Showing a network with a long translated name and its available balance. ", count: 5)
+        ))
+        await settle(fixture.window)
+        XCTAssertGreaterThan(nativeHeader.bounds.height, initialHeaderHeight + 50)
+        XCTAssertGreaterThan(fixture.controller.rootView.contentView.bounds.height, initialWalletHeight + 50)
+        XCTAssertTrue(fixture.controller.rootView.contentView.isDescendant(of: nativeHeader))
+        XCTAssertGreaterThanOrEqual(nativeHeader.bounds.height, fixture.controller.rootView.contentView.bounds.height + 8)
+        XCTAssertEqual(page.contentInset.top, 0)
+        XCTAssertEqual(page.contentOffset.y, -page.adjustedContentInset.top, accuracy: 0.5)
+        XCTAssertEqual(scrollToTopViews(in: fixture.window).count, 1)
+
+        fixture.balance.didReceiveViewModel(BalanceInfoViewModel(
+            dayChangeAttributedString: NSAttributedString(string: "-1.07% ($0.000811324)"),
+            balanceString: "$0.0756237", infoButtonEnabled: false, filteredPartString: nil
+        ))
+        await settle(fixture.window)
+        XCTAssertEqual(nativeHeader.bounds.height, initialHeaderHeight, accuracy: 0.5)
+        XCTAssertEqual(page.contentInset.top, 0)
+        XCTAssertEqual(page.contentOffset.y, -page.adjustedContentInset.top, accuracy: 0.5)
+    }
+
+    func testHomeHasOneScrollToTopPageIncludingWalletHeader() throws {
+        let fixture = try hostWallet(width: 402, height: 874)
+        defer {
+            close(fixture.window)
+            fixture.defaults.removePersistentDomain(forName: fixture.suite)
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.45))
+        fixture.window.layoutIfNeeded()
+        let page = fixture.list.rootView.tableView
+        let candidates = scrollToTopViews(in: fixture.window)
+        XCTAssertEqual(candidates.count, 1, "Only the page may handle a status-bar tap")
+        XCTAssertTrue(candidates.first === page)
+        XCTAssertTrue(fixture.balance.parent === fixture.list)
+        XCTAssertTrue(fixture.controller.rootView.contentView.isDescendant(of: page), "The header and rows share one scroller")
+        XCTAssertTrue(try fixture.controller.rootView.contentView.isDescendant(of: XCTUnwrap(page.tableHeaderView)))
+        XCTAssertFalse(fixture.list.rootView.discoveryView.chipsScrollView.scrollsToTop)
+    }
+
+    func testScrollToTopRequestRevealsHeaderAfterDeepAssetScroll() async throws {
+        let fixture = try hostWallet(width: 402, height: 874)
+        defer {
+            close(fixture.window)
+            fixture.defaults.removePersistentDomain(forName: fixture.suite)
+        }
+        bindHeader(fixture, oneNetwork: true)
+        fixture.list.didReceive(viewModel: model(walletId: "wallet-a", rows: 40))
+        await settle(fixture.window)
+        let page = fixture.list.rootView.tableView
+        page.setContentOffset(CGPoint(x: 0, y: 1200), animated: false)
+        await settle(fixture.window)
+        capture(fixture.window, name: "home-scrolled")
+        XCTAssertLessThan(frame(of: fixture.controller.rootView.contentView, in: fixture.window).maxY, page.frame.height)
+        // UIKit chooses the sole opted-in scroll view, asks its delegate, then scrolls to its adjusted top.
+        let candidates = scrollToTopViews(in: fixture.window)
+        XCTAssertEqual(candidates.count, 1)
+        if candidates.count == 1, let target = candidates.first,
+           target.delegate?.scrollViewShouldScrollToTop?(target) ?? true {
+            target.setContentOffset(CGPoint(x: target.contentOffset.x, y: -target.adjustedContentInset.top), animated: false)
+        }
+        await settle(fixture.window)
+        capture(fixture.window, name: "home-after-scroll-to-top")
+        XCTAssertEqual(page.contentOffset.y, -page.adjustedContentInset.top, accuracy: 0.5)
+        let header = frame(of: fixture.controller.rootView.contentView, in: fixture.window)
+        let viewport = frame(of: page, in: fixture.window)
+        XCTAssertEqual(header.minY, viewport.minY, accuracy: 0.5)
+        XCTAssertLessThanOrEqual(header.maxY, viewport.maxY)
+    }
+
+    func testNativePageRefreshControlRemainsVisibleAndRestoresItsInset() async throws {
+        let output = OneListOutputSpy()
+        let fixture = try hostWallet(width: 402, height: 874, listOutput: output)
+        defer {
+            close(fixture.window)
+            fixture.defaults.removePersistentDomain(forName: fixture.suite)
+        }
+        bindHeader(fixture, oneNetwork: false)
+        await settle(fixture.window)
+        let page = fixture.list.rootView.tableView
+        let refresh = try XCTUnwrap(page.refreshControl)
+        let originalInsets = page.contentInset
+        XCTAssertEqual(originalInsets.top, 0)
+
+        page.setContentOffset(CGPoint(x: 0, y: -page.adjustedContentInset.top - 90), animated: false)
+        refresh.beginRefreshing()
+        await settle(fixture.window)
+        XCTAssertTrue(refresh.isRefreshing)
+        XCTAssertTrue(refresh.isDescendant(of: page))
+        XCTAssertTrue(fixture.controller.rootView.contentView.isDescendant(of: page))
+        XCTAssertFalse(refresh.isHidden)
+        XCTAssertGreaterThan(refresh.alpha, 0.01)
+        let refreshFrame = frame(of: refresh, in: fixture.window)
+        let viewport = frame(of: page, in: fixture.window)
+        XCTAssertGreaterThan(refreshFrame.height, 0)
+        XCTAssertTrue(viewport.contains(CGPoint(x: refreshFrame.midX, y: refreshFrame.midY)))
+        XCTAssertGreaterThan(viewport.intersection(refreshFrame).height, 0)
+        XCTAssertLessThanOrEqual(
+            refreshFrame.maxY,
+            frame(of: fixture.controller.rootView.contentView, in: fixture.window).minY + 0.5,
+            "The wallet header must not cover the refresh control"
+        )
+        capture(fixture.window, name: "native-page-refresh-spinner-and-header")
+
+        refresh.endRefreshing()
+        await settle(fixture.window)
+        XCTAssertFalse(refresh.isRefreshing)
+        XCTAssertEqual(page.contentInset, originalInsets)
+
+        refresh.beginRefreshing()
+        refresh.sendActions(for: .valueChanged)
+        await settle(fixture.window)
+        XCTAssertEqual(output.refreshes, 1, "The native control reaches the real list refresh handler")
+        XCTAssertFalse(refresh.isRefreshing, "The list handler ends the refresh control")
+        XCTAssertEqual(page.contentInset, originalInsets)
+        page.setContentOffset(CGPoint(x: 0, y: -page.adjustedContentInset.top), animated: false)
+        await settle(fixture.window)
+        XCTAssertEqual(scrollToTopViews(in: fixture.window).count, 1)
+        XCTAssertTrue(scrollToTopViews(in: fixture.window).first === page)
+        capture(fixture.window, name: "native-page-after-refresh")
+    }
+
+    private func scrollToTopViews(in view: UIView) -> [UIScrollView] {
+        guard !view.isHidden, view.alpha > 0.01 else { return [] }
+        let current = (view as? UIScrollView).map { $0.scrollsToTop ? [$0] : [] } ?? []
+        return current + view.subviews.flatMap { scrollToTopViews(in: $0) }
+    }
+
+    private func capture(_ window: UIWindow, name: String) {
+        let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
+        let image = renderer.image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testNftDragMovesEitherTheHeaderOrTheListNeverBoth() {
         typealias Chain = WalletHomeScrollChain
         let pageMax: CGFloat = 400
         // Dragging up with the header on screen: the page scrolls, the list stays at its top.
@@ -414,7 +667,7 @@ final class OneListWalletHomeTests: XCTestCase {
     }
 
     private func host(_ view: UIView) throws -> UIWindow {
-        let window = UIWindow(windowScene: try scene())
+        let window = try UIWindow(windowScene: scene())
         window.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
         window.overrideUserInterfaceStyle = .dark
         let controller = UIViewController()
@@ -443,7 +696,7 @@ final class OneListWalletHomeTests: XCTestCase {
             localizationManager: LocalizationManager.shared,
             collapseStore: PortfolioCollapseStore(userDefaults: defaults)
         )
-        let window = UIWindow(windowScene: try scene())
+        let window = try UIWindow(windowScene: scene())
         window.frame = CGRect(x: 0, y: 0, width: 390, height: 700)
         window.overrideUserInterfaceStyle = .dark
         let parent = UIViewController()
@@ -465,19 +718,18 @@ final class OneListWalletHomeTests: XCTestCase {
         let controller: WalletMainContainerViewController
         let balance: BalanceInfoViewController
         let list: ChainAssetListViewController
-        let other: UIViewController
         let output: OneListHeaderOutputSpy
         let defaults: UserDefaults
         let suite: String
     }
 
-    private func hostWallet(width: CGFloat, height: CGFloat) throws -> WalletFixture {
+    private func hostWallet(width: CGFloat, height: CGFloat, listOutput: OneListOutputSpy? = nil) throws -> WalletFixture {
         let suite = "one-list-wallet-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         let localization = LocalizationManager.shared
         let list = ChainAssetListViewController(
             bannersViewController: nil,
-            output: OneListOutputSpy(),
+            output: listOutput ?? OneListOutputSpy(),
             keyboardAdoptable: true,
             localizationManager: localization,
             collapseStore: PortfolioCollapseStore(userDefaults: defaults)
@@ -491,7 +743,7 @@ final class OneListWalletHomeTests: XCTestCase {
             output: output,
             localizationManager: localization
         )
-        let window = UIWindow(windowScene: try scene())
+        let window = try UIWindow(windowScene: scene())
         window.frame = CGRect(x: 0, y: 0, width: width, height: height)
         window.overrideUserInterfaceStyle = .dark
         window.rootViewController = controller
@@ -501,7 +753,7 @@ final class OneListWalletHomeTests: XCTestCase {
         list.didReceive(viewModel: model(walletId: "wallet-a", rows: 3))
         window.layoutIfNeeded()
         return WalletFixture(
-            window: window, controller: controller, balance: balance, list: list, other: other,
+            window: window, controller: controller, balance: balance, list: list,
             output: output, defaults: defaults, suite: suite
         )
     }
@@ -525,6 +777,7 @@ private extension PortfolioNetworkChip {
 }
 
 private final class OneListOutputSpy: ChainAssetListViewOutput {
+    var refreshes = 0
     var searches: [(String, String)] = []
     var networks: [(String, String)] = []
     var moreNetworks: [String] = []
@@ -536,12 +789,27 @@ private final class OneListOutputSpy: ChainAssetListViewOutput {
     }
 
     func didTapAction(actionType _: SwipableCellButtonType, viewModel _: ChainAccountBalanceCellViewModel) {}
-    func didSelectLens(_ lens: PortfolioLens, walletId _: String) { lenses.append(lens) }
-    func didSearch(_ query: String, walletId: String) { searches.append((query, walletId)) }
-    func didSelectNetwork(_ identifier: String, walletId: String) { networks.append((identifier, walletId)) }
-    func didTapMoreNetworks(walletId: String) { moreNetworks.append(walletId) }
+    func didSelectLens(_ lens: PortfolioLens, walletId _: String) {
+        lenses.append(lens)
+    }
+
+    func didSearch(_ query: String, walletId: String) {
+        searches.append((query, walletId))
+    }
+
+    func didSelectNetwork(_ identifier: String, walletId: String) {
+        networks.append((identifier, walletId))
+    }
+
+    func didTapMoreNetworks(walletId: String) {
+        moreNetworks.append(walletId)
+    }
+
     func didTapTokenAction(actionType _: SwipableCellButtonType, groupId _: String, walletId _: String) {}
-    func didPullToRefresh() {}
+    func didPullToRefresh() {
+        refreshes += 1
+    }
+
     func didTapManageAsset() {}
     func didTapHiddenAssetsNotIncluded() {}
     func didTapTestnetAssetsNotIncluded() {}
@@ -559,13 +827,33 @@ private final class OneListBalanceOutputSpy: BalanceInfoViewOutput {
 private final class OneListHeaderOutputSpy: WalletMainContainerViewOutput {
     var actions: [String] = []
     func didLoad(view _: WalletMainContainerViewInput) {}
-    func didTapOnSwitchWallet() { actions.append("wallet") }
-    func didTapOnQR() { actions.append("qr") }
-    func didTapSearch() { actions.append("search") }
-    func didTapSelectNetwork() { actions.append("network") }
-    func didTapOnBalance() { actions.append("balance") }
-    func addressDidCopied() { actions.append("copy") }
-    func didTapAccountScore() { actions.append("score") }
+    func didTapOnSwitchWallet() {
+        actions.append("wallet")
+    }
+
+    func didTapOnQR() {
+        actions.append("qr")
+    }
+
+    func didTapSearch() {
+        actions.append("search")
+    }
+
+    func didTapSelectNetwork() {
+        actions.append("network")
+    }
+
+    func didTapOnBalance() {
+        actions.append("balance")
+    }
+
+    func addressDidCopied() {
+        actions.append("copy")
+    }
+
+    func didTapAccountScore() {
+        actions.append("score")
+    }
 }
 
 /// Switching away from the wallet must leave each other root's vertical scroller eligible.
@@ -676,6 +964,194 @@ final class MainTabRootScrollToTopTests: XCTestCase {
             tabs.select(destination: .portfolio)
             await settle(window)
         }
+    }
+
+    private func visibleScrollToTopViews(in view: UIView, window: UIWindow) -> [UIScrollView] {
+        guard !view.isHidden, view.alpha > 0.01 else { return [] }
+        let own = (view as? UIScrollView).map { scroll -> [UIScrollView] in
+            scroll.scrollsToTop && !scroll.bounds.isEmpty && scroll.convert(scroll.bounds, to: window).intersects(window.bounds)
+                ? [scroll] : []
+        } ?? []
+        return own + view.subviews.flatMap { visibleScrollToTopViews(in: $0, window: window) }
+    }
+
+    private func settle(_ window: UIWindow) async {
+        try? await Task.sleep(nanoseconds: 450_000_000)
+        window.layoutIfNeeded()
+    }
+}
+
+@MainActor
+final class HomeEmptyStateScrollToTopTests: XCTestCase {
+    func testLoadedEmptyAndErrorStatesKeepWalletHeaderAboveDiscoveryAndOnePageScroller() async throws {
+        let suite = "home-empty-scroll-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let list = ChainAssetListViewController(
+            bannersViewController: nil, output: OneListOutputSpy(), keyboardAdoptable: true,
+            localizationManager: LocalizationManager.shared,
+            collapseStore: PortfolioCollapseStore(userDefaults: defaults)
+        )
+        let (wallet, window) = try host(page: list)
+        defer { CovDFixtures.tearDown(window) }
+        let chain = CovDFixtures.soraChain(nodeURL: nil)
+        let states: [(AssetListState, Int)] = [
+            (.defaultList(cells: [], withAnimate: false), 4),
+            (.chainHasNetworkIssue(chain: chain), 0),
+            (.chainHasAccountIssue(chain: chain), 0),
+            (.allIsHidden, 0),
+            (.defaultList(cells: [], withAnimate: false), 0),
+            (.defaultList(cells: [], withAnimate: false), 4),
+        ]
+
+        for (state, rows) in states {
+            list.didReceive(viewModel: model(state: state, rows: rows))
+            await settle(window)
+            let primary = try XCTUnwrap(scrollAncestor(of: list.rootView.discoveryView))
+            assertHeader(wallet, window: window, primary: primary)
+            let headerFrame = wallet.rootView.contentView.convert(wallet.rootView.contentView.bounds, to: window)
+            let discoveryFrame = list.rootView.discoveryView.convert(list.rootView.discoveryView.bounds, to: window)
+            XCTAssertLessThanOrEqual(headerFrame.maxY, discoveryFrame.minY + 0.5)
+            XCTAssertTrue(list.rootView.discoveryView.isDescendant(of: primary))
+        }
+        XCTAssertTrue(wallet.rootView.headerScrollView === list.rootView.tableView)
+    }
+
+    func testNftAppearanceChangesKeepHeaderBeforeContentControlsAndOneVisibleScroller() async throws {
+        let nftLayout = MainNftContainerViewLayout()
+        let page = UIViewController()
+        page.view = nftLayout
+        let (wallet, window) = try host(page: page)
+        defer { CovDFixtures.tearDown(window) }
+        wallet.didReceiveNftAvailability(isNftAvailable: true)
+
+        for appearance in [NftCollectionAppearance.collection, .table, .collection] {
+            nftLayout.bind(appearance: appearance)
+            await settle(window)
+            let activeList: UIScrollView
+            switch appearance {
+            case .collection: activeList = nftLayout.collectionView
+            case .table: activeList = nftLayout.tableView
+            }
+            let primary = wallet.rootView.headerScrollView
+            assertHeader(wallet, window: window, primary: primary)
+            XCTAssertFalse(activeList.scrollsToTop)
+            let headerFrame = wallet.rootView.contentView.convert(wallet.rootView.contentView.bounds, to: window)
+            let controlsFrame = nftLayout.nftContentControl.convert(nftLayout.nftContentControl.bounds, to: window)
+            XCTAssertGreaterThanOrEqual(
+                controlsFrame.minY,
+                headerFrame.maxY - 0.5,
+                "NFT controls belong below the wallet header, not above it"
+            )
+
+            primary.setContentOffset(CGPoint(x: 0, y: max(0, primary.contentSize.height - primary.bounds.height)), animated: false)
+            activeList.setContentOffset(CGPoint(x: 0, y: 120), animated: false)
+            if primary.delegate?.scrollViewShouldScrollToTop?(primary) ?? true {
+                primary.setContentOffset(CGPoint(x: 0, y: -primary.adjustedContentInset.top), animated: false)
+            }
+            XCTAssertEqual(activeList.contentOffset.y, -activeList.adjustedContentInset.top, accuracy: 0.5)
+            XCTAssertEqual(primary.contentOffset.y, -primary.adjustedContentInset.top, accuracy: 0.5)
+        }
+    }
+
+    func testNftPageClampsItsOffsetWhenDynamicTypeShrinksTheHeader() async throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Live text size needs trait overrides") }
+        let nftLayout = MainNftContainerViewLayout()
+        let controller = UIViewController()
+        controller.view = nftLayout
+        let (wallet, window) = try host(page: controller)
+        defer { CovDFixtures.tearDown(window) }
+        wallet.didReceiveNftAvailability(isNftAvailable: true)
+        window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        await settle(window)
+        let page = wallet.rootView.headerScrollView
+        let expandedMaximum = max(
+            -page.adjustedContentInset.top,
+            page.contentSize.height - page.bounds.height + page.adjustedContentInset.bottom
+        )
+        XCTAssertGreaterThan(expandedMaximum, 0)
+        page.setContentOffset(CGPoint(x: 0, y: expandedMaximum), animated: false)
+
+        window.traitOverrides.preferredContentSizeCategory = .large
+        await settle(window)
+        let compactMaximum = max(
+            -page.adjustedContentInset.top,
+            page.contentSize.height - page.bounds.height + page.adjustedContentInset.bottom
+        )
+        XCTAssertLessThan(compactMaximum, expandedMaximum)
+        XCTAssertLessThanOrEqual(page.contentOffset.y, compactMaximum + 0.5)
+        XCTAssertGreaterThanOrEqual(page.contentOffset.y, -page.adjustedContentInset.top - 0.5)
+        let eligible = visibleScrollToTopViews(in: window, window: window)
+        XCTAssertEqual(eligible.count, 1)
+        XCTAssertTrue(eligible.first === page)
+    }
+
+    private func model(state: AssetListState, rows: Int) -> ChainAssetListViewModel {
+        var model = ChainAssetListViewModel(displayState: state, networkSections: [])
+        model.walletId = "home-empty-scroll-wallet"
+        model.showsDiscovery = true
+        model.networkChips = [PortfolioNetworkChip(id: "all", title: "All networks", selected: true)]
+        model.tokenRows = (0 ..< rows).map { index in
+            TokenGroupRowViewModel(
+                model: TokenGroupRowModel(
+                    id: "empty-scroll:\(index)", symbol: "T\(index)", name: "Token \(index)", icon: nil,
+                    amount: 1, fiat: 0, unpricedNetworkCount: 0, children: [], zeroChildren: [], isSingleNetwork: false
+                ),
+                amountText: "1 T\(index)", fiatText: nil
+            )
+        }
+        return model
+    }
+
+    private func host(page: UIViewController) throws -> (WalletMainContainerViewController, UIWindow) {
+        let localization = LocalizationManager.shared
+        let balance = BalanceInfoViewController(output: OneListBalanceOutputSpy(), localizationManager: localization)
+        let wallet = WalletMainContainerViewController(
+            balanceInfoViewController: balance, pageControllers: [page],
+            output: OneListHeaderOutputSpy(), localizationManager: localization
+        )
+        let window = try CovDFixtures.host(wallet)
+        balance.didReceiveViewModel(BalanceInfoViewModel(
+            dayChangeAttributedString: NSAttributedString(string: "+0%"), balanceString: "$12.00",
+            infoButtonEnabled: false, filteredPartString: nil
+        ))
+        wallet.rootView.bind(viewModel: WalletMainContainerViewModel(
+            walletName: "Scroll test wallet", selectedFilter: "All networks", selectedFilterImage: nil,
+            address: nil, accountScoreViewModel: nil
+        ))
+        return (wallet, window)
+    }
+
+    private func assertHeader(
+        _ wallet: WalletMainContainerViewController, window: UIWindow, primary: UIScrollView,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let eligible = visibleScrollToTopViews(in: window, window: window)
+        XCTAssertEqual(eligible.count, 1, file: file, line: line)
+        XCTAssertTrue(eligible.first === primary, file: file, line: line)
+        XCTAssertTrue(wallet.rootView.headerScrollView === primary, file: file, line: line)
+        XCTAssertTrue(wallet.rootView.contentView.isDescendant(of: primary), file: file, line: line)
+        let button = wallet.rootView.switchWalletButton
+        let point = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: window)
+        XCTAssertTrue(window.bounds.contains(point), "The wallet header must remain on screen", file: file, line: line)
+        let hit = window.hitTest(point, with: nil)
+        XCTAssertTrue(
+            hit === button || hit?.isDescendant(of: button) == true,
+            "Empty content must not cover the wallet header",
+            file: file,
+            line: line
+        )
+    }
+
+    private func scrollAncestor(of view: UIView) -> UIScrollView? {
+        var ancestor = view.superview
+        while let current = ancestor {
+            if let scroll = current as? UIScrollView {
+                return scroll
+            }
+            ancestor = current.superview
+        }
+        return nil
     }
 
     private func visibleScrollToTopViews(in view: UIView, window: UIWindow) -> [UIScrollView] {

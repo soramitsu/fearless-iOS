@@ -11,7 +11,6 @@ final class WalletMainContainerViewController: UIViewController, ViewHolder, All
 
     private let balanceInfoViewController: UIViewController
     private let pageControllers: [UIViewController]
-    var accountScoreTapGesture: UITapGestureRecognizer?
 
     // MARK: - Constructor
 
@@ -41,7 +40,9 @@ final class WalletMainContainerViewController: UIViewController, ViewHolder, All
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        if FWAppearance.walletHeaderRestyled { applyLocalization() }
+        if FWAppearance.walletHeaderRestyled {
+            applyLocalization()
+        }
         output.didLoad(view: self)
         setup()
     }
@@ -51,6 +52,9 @@ final class WalletMainContainerViewController: UIViewController, ViewHolder, All
     private func setup() {
         rootView.segmentedControl.delegate = self
         setupEmbededBalanceView()
+        rootView.reparentHeader = { [weak self] parent, moveHeader in
+            self?.reparentBalance(to: parent, movingHeader: moveHeader)
+        }
         setupPageViewController()
         setupActions()
         rootView.addressCopyableLabel.onСopied = { [weak self] in
@@ -78,7 +82,26 @@ final class WalletMainContainerViewController: UIViewController, ViewHolder, All
             (page as? WalletInlineSearchHosting)?.onInlineSearchActiveChange = { [weak self] active in
                 self?.rootView.setSearchFocused(active, animated: true)
             }
+            (page as? ChainAssetListViewController)?.onScrollContentChange = { [weak self] in
+                self?.rootView.setNeedsLayout()
+            }
         }
+    }
+
+    private func reparentBalance(to parent: UIViewController?, movingHeader: () -> Void) {
+        let parent = parent ?? self
+        let balance = balanceInfoViewController
+        guard balance.parent !== parent else {
+            movingHeader()
+            return
+        }
+        balance.willMove(toParent: nil)
+        balance.view.removeFromSuperview()
+        balance.removeFromParent()
+        parent.addChild(balance)
+        movingHeader()
+        rootView.addBalance(balance.view)
+        balance.didMove(toParent: parent)
     }
 
     private func setupActions() {
@@ -148,6 +171,7 @@ extension WalletMainContainerViewController: WalletMainContainerViewInput {
 
     func didReceiveNftAvailability(isNftAvailable: Bool) {
         rootView.segmentContainer.isHidden = !isNftAvailable
+        rootView.setNeedsLayout()
     }
 
     func didReceive(syncUpdate: WalletSyncUpdate) {
@@ -159,7 +183,9 @@ extension WalletMainContainerViewController: WalletMainContainerViewInput {
 
 extension WalletMainContainerViewController: Localizable {
     func applyLocalization() {
-        if FWAppearance.walletHeaderRestyled, !isViewLoaded { return }
+        if FWAppearance.walletHeaderRestyled, !isViewLoaded {
+            return
+        }
         rootView.locale = selectedLocale
     }
 }
@@ -172,7 +198,9 @@ extension WalletMainContainerViewController: FWSegmentedControlDelegate {
             [pageControllers[segmentIndex]],
             direction: .init(from: segmentIndex) ?? .forward,
             animated: true
-        )
+        ) { [weak self] _ in
+            self?.rootView.setNeedsLayout()
+        }
     }
 }
 

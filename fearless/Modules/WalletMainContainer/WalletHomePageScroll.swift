@@ -1,12 +1,29 @@
 import UIKit
 
-/// The wallet home's page (iPhone, and the iPad column): the wallet header and, below it, the asset list scroll as
-/// one page, so no part of the header ever rests under the list, whatever the text size. The list keeps its own
-/// scrolling: a drag on it first scrolls the header away and then the list's rows; back down, the list returns to its
-/// top first and then the header comes back.
-final class WalletHomePageScrollView: UIScrollView, UIGestureRecognizerDelegate {
+/// The NFT page keeps its view-mode controls between the wallet header and its list. Their two viewports
+/// coordinate a drag, while the outer page alone handles a status-bar request. The asset home instead uses
+/// its native list as the page (see `WalletHomePageHeader`).
+final class WalletHomePageScrollView: UIScrollView, UIGestureRecognizerDelegate, UIScrollViewDelegate {
     /// The list that scrolls inside the page. Its drags also move the page.
     weak var nestedScrollView: UIScrollView?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        delegate = self
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func scrollViewShouldScrollToTop(_: UIScrollView) -> Bool {
+        // Reset the inner NFT list first so its scroll coordination does not hold the header off screen.
+        if let list = nestedScrollView {
+            list.setContentOffset(CGPoint(x: list.contentOffset.x, y: -list.adjustedContentInset.top), animated: false)
+        }
+        return true
+    }
 
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
@@ -62,5 +79,87 @@ enum WalletHomeScrollChain {
             }
         }
         return resolved
+    }
+}
+
+/// Adds the wallet header to the asset list's native header stack. The stack also moves into the existing
+/// empty-state scroller, keeping discovery and the wallet together without a second vertical gesture.
+final class WalletHomePageHeader {
+    private(set) weak var scrollView: UIScrollView?
+    private weak var header: UIView?
+    private weak var listLayout: ChainAssetListViewLayout?
+    private let container = UIView()
+    private var heightConstraint: NSLayoutConstraint?
+    private var reservedHeight: CGFloat = 0
+    var isAttached: Bool {
+        header != nil
+    }
+
+    func attach(_ header: UIView, to scrollView: UIScrollView, in listLayout: ChainAssetListViewLayout) {
+        self.scrollView = scrollView
+        self.header = header
+        self.listLayout = listLayout
+        let stack = listLayout.headerViewContainer
+        stack.insertArrangedSubview(container, at: 0)
+        stack.setCustomSpacing(8, after: container)
+        container.translatesAutoresizingMaskIntoConstraints = false
+        container.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        heightConstraint = container.heightAnchor.constraint(equalToConstant: 0)
+        heightConstraint?.isActive = true
+        container.addSubview(header)
+        header.translatesAutoresizingMaskIntoConstraints = true
+    }
+
+    func layoutHeader(foldedAt navigationView: UIView?) {
+        guard let scrollView, let header, let listLayout, scrollView.bounds.width > 0 else { return }
+        if scrollView === listLayout.tableView, listLayout.tableView.tableHeaderView == nil {
+            listLayout.setHeaderView()
+        }
+        let width = scrollView.bounds.width
+        let fullHeight = ceil(header.systemLayoutSizeFitting(
+            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+        ).height)
+        header.frame = CGRect(x: 0, y: 0, width: width, height: fullHeight)
+        header.layoutIfNeeded()
+        let height = navigationView?.frame.maxY ?? fullHeight
+        container.clipsToBounds = navigationView != nil
+        guard height + 8 != reservedHeight else { return }
+        let previousOffset = scrollView.contentOffset.y
+        let top = -scrollView.adjustedContentInset.top
+        let wasAtTop = abs(previousOffset - top) < 1
+        let wasInRows = previousOffset > top + reservedHeight
+        let delta = height + 8 - reservedHeight
+        heightConstraint?.constant = height
+        reservedHeight = height + 8
+        listLayout.invalidateHeaderSize()
+        listLayout.layoutIfNeeded()
+        if wasAtTop || wasInRows {
+            scrollView.setContentOffset(
+                CGPoint(x: scrollView.contentOffset.x, y: wasAtTop ? top : previousOffset + delta),
+                animated: false
+            )
+        }
+    }
+
+    func detach() {
+        let previousOffset = scrollView?.contentOffset.y ?? 0
+        heightConstraint?.isActive = false
+        heightConstraint = nil
+        header?.removeFromSuperview()
+        container.removeFromSuperview()
+        listLayout?.invalidateHeaderSize()
+        listLayout?.layoutIfNeeded()
+        if let scrollView {
+            let top = -scrollView.adjustedContentInset.top
+            scrollView.setContentOffset(
+                CGPoint(x: scrollView.contentOffset.x, y: max(top, previousOffset - reservedHeight)),
+                animated: false
+            )
+        }
+        reservedHeight = 0
+        scrollView = nil
+        header = nil
+        listLayout = nil
     }
 }

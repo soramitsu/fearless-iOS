@@ -136,6 +136,11 @@ final class ChainAssetListViewLayout: UIView {
         setNeedsLayout()
     }
 
+    func invalidateHeaderSize() {
+        headerNeedsSizing = true
+        setNeedsLayout()
+    }
+
     func removeHeaderView() {
         tableView.tableHeaderView = nil
     }

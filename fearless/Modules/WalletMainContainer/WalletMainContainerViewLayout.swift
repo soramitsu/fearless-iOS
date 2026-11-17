@@ -41,23 +41,25 @@ final class WalletMainContainerViewLayout: UIView {
         return view
     }()
 
-    /// On iPhone and in the iPad column the page: the header, then the asset list, scrolling as one. Side by side the
-    /// header alone, beside the list.
-    let headerScrollView = WalletHomePageScrollView()
+    /// Compact home uses the list itself as the page; the separate scroller is only for the iPad side column
+    /// or the NFT page, whose view-mode controls stay below the wallet header.
+    private let standaloneHeaderScrollView = WalletHomePageScrollView()
+    private let pageHeader = WalletHomePageHeader()
+    /// The balance controller follows its header into the asset page or back to the wallet container.
+    var reparentHeader: ((UIViewController?, () -> Void) -> Void)?
+    var headerScrollView: UIScrollView {
+        pageHeader.scrollView ?? standaloneHeaderScrollView
+    }
+
     private var headerHeightLimit: Constraint?
-    /// Side by side the header's content ends the scroll content; on the page the list does.
     private var contentBottom: Constraint?
-    /// On the page: the list sits under the whole header and is as tall as the page, so scrolling the header away
-    /// gives the list the page.
-    private var listBelowHeader: Constraint?
-    private var listFillsPage: Constraint?
-    /// One list: while the list's search field has the keyboard, the list sits under the header's top rows and the
-    /// page does not scroll.
-    private var listBelowNavigation: Constraint?
-    private var pageFitsWhileFolded: Constraint?
     private var listOffsetObservation: NSKeyValueObservation?
     private var pageOffsetObservation: NSKeyValueObservation?
     private var isChainingScroll = false
+    private var listBelowHeader: Constraint?
+    private var listFillsPage: Constraint?
+    private var listBelowNavigation: Constraint?
+    private var pageFitsWhileFolded: Constraint?
     private(set) var isSearchFocused = false
     private var appliedSearchFold = false
     private var accessibleNetworkWidth: Constraint?
@@ -133,8 +135,19 @@ final class WalletMainContainerViewLayout: UIView {
 
     override func layoutSubviews() {
         updatePlacement()
+        updatePageScrolling()
         super.layoutSubviews()
-        updateNestedListScrolling()
+        pageHeader.layoutHeader(foldedAt: isSearchFolded ? navigationContainerView : nil)
+        if pageHeader.scrollView == nil {
+            let page = standaloneHeaderScrollView
+            let maximumOffset = max(
+                -page.adjustedContentInset.top,
+                page.contentSize.height - page.bounds.height + page.adjustedContentInset.bottom
+            )
+            if page.contentOffset.y > maximumOffset {
+                page.setContentOffset(CGPoint(x: page.contentOffset.x, y: maximumOffset), animated: false)
+            }
+        }
         updateSunPosition()
     }
 
@@ -173,6 +186,7 @@ final class WalletMainContainerViewLayout: UIView {
         }
 
         accountScoreView.bind(viewModel: viewModel.accountScoreViewModel)
+        setNeedsLayout()
     }
 
     func addBalance(_ view: UIView) {
@@ -180,17 +194,19 @@ final class WalletMainContainerViewLayout: UIView {
             balance.configurePortfolioPresentation(locale: locale)
             balance.onLoadingChange = { [weak self] loading in
                 self?.setBalanceLoading(loading)
+                self?.setNeedsLayout()
             }
             setBalanceLoading(balance.isLoadingTotal)
         }
         walletBalanceViewContainer.addSubview(view)
-        view.snp.makeConstraints { make in
+        view.snp.remakeConstraints { make in
             make.edges.equalToSuperview()
         }
     }
 
     func bind(accountScoreViewModel: AccountScoreViewModel) {
         accountScoreView.bind(viewModel: accountScoreViewModel)
+        setNeedsLayout()
     }
 
     // MARK: - Private methods
@@ -202,6 +218,7 @@ final class WalletMainContainerViewLayout: UIView {
         ]
         segmentedControl.setSegmentItems(localizedItems)
         localizeActions()
+        setNeedsLayout()
         guard FWAppearance.walletHeaderRestyled else { return }
         switchWalletButton.accessibilityLabel = PortfolioHeaderText.string("ux.switch_wallet", locale: locale)
         selectNetworkButton.accessibilityLabel = PortfolioHeaderText.string("ux.choose_network", locale: locale)
@@ -230,15 +247,12 @@ final class WalletMainContainerViewLayout: UIView {
     private func setupLayout() {
         installSunlitPage()
 
-        headerScrollView.contentInsetAdjustmentBehavior = .never
-        addSubview(headerScrollView)
-        headerScrollView.addSubview(contentView)
-        contentView.snp.makeConstraints { make in
-            make.top.leading.trailing.equalTo(headerScrollView.contentLayoutGuide)
-            make.width.equalTo(headerScrollView.frameLayoutGuide)
-            contentBottom = make.bottom.equalTo(headerScrollView.contentLayoutGuide).constraint
-        }
-        pageOffsetObservation = headerScrollView.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in
+        standaloneHeaderScrollView.contentInsetAdjustmentBehavior = .never
+        addSubview(standaloneHeaderScrollView)
+        placeStandaloneHeader()
+        pageOffsetObservation = standaloneHeaderScrollView.observe(
+            \.contentOffset, options: [.new]
+        ) { [weak self] _, _ in
             self?.chainScrolling(listMoved: false)
         }
 
@@ -358,7 +372,7 @@ final class WalletMainContainerViewLayout: UIView {
     }
 
     private func setupListLayout() {
-        headerScrollView.addSubview(pageViewControllerContainer)
+        standaloneHeaderScrollView.addSubview(pageViewControllerContainer)
         pageViewControllerContainer.addSubview(pageViewController.view)
         pageViewController.view.snp.makeConstraints { make in
             make.edges.equalToSuperview()
@@ -419,7 +433,8 @@ extension WalletMainContainerViewLayout {
 
     private func applySearchFold() {
         let folded = isSearchFolded
-        if folded {
+        let foldChanged = appliedSearchFold != folded
+        if folded, pageHeader.scrollView == nil {
             listBelowHeader?.deactivate()
             listFillsPage?.deactivate()
             listBelowNavigation?.activate()
@@ -431,9 +446,9 @@ extension WalletMainContainerViewLayout {
             listBelowHeader?.activate()
             listFillsPage?.activate()
         }
-        headerScrollView.isScrollEnabled = !folded
+        standaloneHeaderScrollView.isScrollEnabled = !folded
         // Only a change of fold touches the folding views, so a launch flight's opacity is never overridden.
-        if appliedSearchFold != folded {
+        if foldChanged {
             appliedSearchFold = folded
             for view in foldingViews {
                 view.accessibilityElementsHidden = folded
@@ -441,6 +456,10 @@ extension WalletMainContainerViewLayout {
             }
         }
         setNeedsLayout()
+        layoutIfNeeded()
+        if foldChanged, let page = pageHeader.scrollView {
+            page.setContentOffset(CGPoint(x: page.contentOffset.x, y: -page.adjustedContentInset.top), animated: false)
+        }
     }
 }
 
@@ -482,16 +501,21 @@ private extension WalletMainContainerViewLayout {
     }
 
     func placeHeaderAndList() {
+        standaloneHeaderScrollView.isHidden = pageHeader.scrollView != nil
+        if pageHeader.scrollView != nil {
+            placeNativePage()
+            return
+        }
         switch placement {
         case .compact:
-            headerScrollView.snp.remakeConstraints { make in
+            standaloneHeaderScrollView.snp.remakeConstraints { make in
                 make.top.equalTo(AdaptiveLayout.contentLayoutGuide(in: self).snp.top).offset(5)
                 make.leading.trailing.equalToSuperview()
                 make.bottom.equalTo(safeAreaLayoutGuide)
             }
             placeListInPage()
         case .column:
-            headerScrollView.snp.remakeConstraints { make in
+            standaloneHeaderScrollView.snp.remakeConstraints { make in
                 make.top.equalTo(AdaptiveLayout.contentLayoutGuide(in: self).snp.top).offset(5)
                 make.centerX.equalTo(safeAreaLayoutGuide)
                 make.width.equalTo(safeAreaLayoutGuide).priority(.high)
@@ -500,7 +524,7 @@ private extension WalletMainContainerViewLayout {
             }
             placeListInPage()
         case .split:
-            headerScrollView.snp.remakeConstraints { make in
+            standaloneHeaderScrollView.snp.remakeConstraints { make in
                 make.top.equalTo(AdaptiveLayout.contentLayoutGuide(in: self).snp.top).offset(5)
                 make.leading.equalTo(safeAreaLayoutGuide).offset(Constants.splitSpacing)
                 make.width.equalTo(Constants.splitHeaderWidth)
@@ -508,8 +532,8 @@ private extension WalletMainContainerViewLayout {
                 headerHeightLimit = make.height.lessThanOrEqualTo(safeAreaLayoutGuide.snp.height)
                     .offset(-5).constraint
             }
-            headerScrollView.contentLayoutGuide.snp.removeConstraints()
-            headerScrollView.bounces = true
+            standaloneHeaderScrollView.contentLayoutGuide.snp.removeConstraints()
+            standaloneHeaderScrollView.bounces = true
             contentBottom?.activate()
             // Side by side, the list has the window's height already; nothing folds.
             listBelowHeader = nil
@@ -519,9 +543,30 @@ private extension WalletMainContainerViewLayout {
             addSubview(pageViewControllerContainer)
             pageViewControllerContainer.snp.remakeConstraints { make in
                 make.top.equalTo(AdaptiveLayout.contentLayoutGuide(in: self).snp.top).offset(5)
-                make.leading.equalTo(headerScrollView.snp.trailing).offset(Constants.splitSpacing)
+                make.leading.equalTo(standaloneHeaderScrollView.snp.trailing).offset(Constants.splitSpacing)
                 make.trailing.equalTo(safeAreaLayoutGuide).offset(-Constants.splitSpacing)
                 make.bottom.equalTo(safeAreaLayoutGuide)
+            }
+        }
+    }
+
+    func placeNativePage() {
+        contentBottom = nil
+        listBelowHeader = nil
+        listFillsPage = nil
+        listBelowNavigation = nil
+        pageFitsWhileFolded = nil
+        standaloneHeaderScrollView.contentLayoutGuide.snp.removeConstraints()
+        addSubview(pageViewControllerContainer)
+        pageViewControllerContainer.snp.remakeConstraints { make in
+            make.top.equalTo(AdaptiveLayout.contentLayoutGuide(in: self).snp.top).offset(5)
+            make.bottom.equalTo(safeAreaLayoutGuide)
+            if placement == .column {
+                make.centerX.equalTo(safeAreaLayoutGuide)
+                make.width.equalTo(safeAreaLayoutGuide).priority(.high)
+                make.width.lessThanOrEqualTo(AdaptiveLayout.contentColumnWidth)
+            } else {
+                make.leading.trailing.equalToSuperview()
             }
         }
     }
@@ -531,7 +576,7 @@ private extension WalletMainContainerViewLayout {
     func placeListInPage() {
         headerHeightLimit = nil
         contentBottom?.deactivate()
-        let page = headerScrollView
+        let page = standaloneHeaderScrollView
         // A drag on the list moves the page too: a page that bounced would move the list's rows twice as far, and
         // at the top it would take the pull that refreshes the list.
         page.bounces = false
@@ -555,45 +600,83 @@ private extension WalletMainContainerViewLayout {
 // MARK: - One page: the header and the list
 
 private extension WalletMainContainerViewLayout {
-    /// Follows the list the page shows (another page, such as NFTs, has its own) and keeps the page's offset within
-    /// its content after a layout change.
-    func updateNestedListScrolling() {
-        let shown = pageViewController.viewControllers?.first?.view
-        let nested = placement == .split ? nil : Self.verticalScrollView(in: shown)
-        if nested !== headerScrollView.nestedScrollView {
-            headerScrollView.nestedScrollView = nested
+    func placeStandaloneHeader() {
+        standaloneHeaderScrollView.addSubview(contentView)
+        contentView.snp.remakeConstraints { make in
+            make.top.leading.trailing.equalTo(standaloneHeaderScrollView.contentLayoutGuide)
+            make.width.equalTo(standaloneHeaderScrollView.frameLayoutGuide)
+            contentBottom = make.bottom.equalTo(standaloneHeaderScrollView.contentLayoutGuide).constraint
+        }
+    }
+
+    func updatePageScrolling() {
+        let controller = pageViewController.viewControllers?.first
+        (controller?.view as? MainNftContainerViewLayout)?.onScrollContentChange = { [weak self] in
+            self?.setNeedsLayout()
+        }
+        let list = Self.verticalScrollView(in: controller?.view)
+        let page = placement != .split && controller is ChainAssetListViewController ? list : nil
+        if page !== pageHeader.scrollView || (page == nil && pageHeader.isAttached) {
+            let moveHeader = {
+                self.pageHeader.detach()
+                if let page, let listLayout = controller?.view as? ChainAssetListViewLayout {
+                    self.contentView.snp.removeConstraints()
+                    self.pageHeader.attach(self.contentView, to: page, in: listLayout)
+                } else {
+                    self.placeStandaloneHeader()
+                }
+                self.placeHeaderAndList()
+            }
+            if let reparentHeader {
+                reparentHeader(page == nil ? nil : controller, moveHeader)
+            } else {
+                moveHeader()
+            }
+            sunlit.offsetObservation = headerScrollView.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in
+                self?.updateSunPosition()
+            }
+        }
+        // The policy is local to this home: horizontal paging, chips, banners, hidden lists and text views
+        // cannot compete with the page. The iPad side-by-side list remains the primary destination.
+        let nested = page == nil && placement != .split ? list : nil
+        if nested !== standaloneHeaderScrollView.nestedScrollView {
+            standaloneHeaderScrollView.nestedScrollView = nested
             listOffsetObservation = nested?.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in
                 self?.chainScrolling(listMoved: true)
             }
         }
-        let pageMax = max(0, headerScrollView.contentSize.height - headerScrollView.bounds.height)
-        if headerScrollView.contentOffset.y > pageMax {
-            headerScrollView.contentOffset.y = pageMax
+        let primary = page ?? (placement == .split ? list : nil) ?? standaloneHeaderScrollView
+        var pending: [UIView] = [self]
+        while let view = pending.popLast() {
+            if let scroll = view as? UIScrollView {
+                scroll.scrollsToTop = scroll === primary
+            }
+            pending.append(contentsOf: view.subviews)
         }
     }
 
-    /// The first vertically scrolling view of a page, searched level by level (the list itself before the network
-    /// chips' row inside it).
+    /// Front to back: an empty-state overlay owns scrolling instead of the covered table below it.
     static func verticalScrollView(in root: UIView?) -> UIScrollView? {
-        var level = [root].compactMap { $0 }
-        while !level.isEmpty {
-            let match = level.compactMap { $0 as? UIScrollView }.first { scroll in
-                !scroll.isHidden && scroll.alpha > 0.01 && scroll.isScrollEnabled && !scroll.isPagingEnabled
-                    && !(scroll is UITextView)
-                    && (scroll.alwaysBounceVertical || scroll is UITableView || scroll is UICollectionView)
+        guard let root, !root.isHidden, root.alpha > 0.01 else { return nil }
+        if let scroll = root as? UIScrollView, scroll.isScrollEnabled, !scroll.isPagingEnabled,
+           !(scroll is UITextView),
+           scroll.alwaysBounceVertical || scroll is UITableView || scroll is UICollectionView
+           || scroll.superview is ScrollableContainerView {
+            return scroll
+        }
+        for child in root.subviews.reversed() {
+            if let scroll = verticalScrollView(in: child) {
+                return scroll
             }
-            if let match {
-                return match
-            }
-            level = level.flatMap(\.subviews)
         }
         return nil
     }
 
     /// One drag moves the page and the list together; this holds the one that must wait (see `WalletHomeScrollChain`).
     func chainScrolling(listMoved: Bool) {
-        guard !isChainingScroll, placement != .split, let list = headerScrollView.nestedScrollView else { return }
-        let page = headerScrollView
+        guard !isChainingScroll, placement != .split,
+              let list = standaloneHeaderScrollView.nestedScrollView else { return }
+        let page = standaloneHeaderScrollView
         let listTop = -list.adjustedContentInset.top
         let move: WalletHomeScrollChain.Move
         if listMoved {

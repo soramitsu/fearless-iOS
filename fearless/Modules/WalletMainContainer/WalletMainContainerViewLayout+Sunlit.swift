@@ -183,7 +183,7 @@ extension WalletMainContainerViewLayout {
         let card = sunlit.skyCard
         card.sunCenter = sun.convert(CGPoint(x: sun.bounds.midX, y: sun.bounds.midY), to: card)
         card.textTop = walletBalanceViewContainer.convert(CGPoint.zero, to: card).y
-        card.drift = -headerScrollView.contentOffset.y * 0.12
+        card.drift = -(headerScrollView.contentOffset.y + headerScrollView.adjustedContentInset.top) * 0.12
     }
 
     /// The sunset sky fills the hero card, under the badge and the balance. Added (not inserted at index 0) so its

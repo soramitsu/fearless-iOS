@@ -1,9 +1,8 @@
 import SnapKit
 import UIKit
 
-/// The one list's discovery controls (one-list wallet home): a search field that is always on screen and a row of
-/// network chips. Both narrow the same token list; neither regroups it. Sun-lit: the field is an inset well, the
-/// chips are raised-1 pills and the chosen chip is pressed in with brand text.
+/// The wallet's search field and network chips narrow one token list without regrouping it.
+/// The field uses an inset well; raised chips press in and use brand text when selected.
 final class PortfolioDiscoveryView: UIView {
     private enum Constants {
         /// Room around the chips for their key-light shadows inside the clipping scroll view.
@@ -43,6 +42,7 @@ final class PortfolioDiscoveryView: UIView {
         let view = UIScrollView()
         view.showsHorizontalScrollIndicator = false
         view.alwaysBounceHorizontal = true
+        view.scrollsToTop = false
         return view
     }()
 
