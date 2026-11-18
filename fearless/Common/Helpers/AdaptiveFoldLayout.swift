@@ -39,6 +39,26 @@ extension AdaptiveLayout {
         )
     }
 
+    /// Keep a system bar's title, artwork and accessible controls on the same side as the content column.
+    static func layoutHorizontalBar(_ bar: UIView, in view: UIView, wasUsingPane: Bool) -> Bool {
+        guard let container = bar.superview else { return wasUsingPane }
+        let bounds = view.bounds
+        let book = fold(in: view).flatMap { $0.isVertical && $0.crosses(bounds) ? $0 : nil }
+        guard book != nil || wasUsingPane else { return false }
+
+        let pane = book?.contentSide(of: bounds, layoutDirection: view.effectiveUserInterfaceLayoutDirection) ?? bounds
+        let span = view.convert(pane, to: container)
+        var frame = bar.frame
+        frame.origin.x = span.minX
+        frame.size.width = span.width
+        if bar.frame != frame {
+            bar.frame = frame
+            bar.setNeedsLayout()
+            bar.layoutIfNeeded()
+        }
+        return book != nil
+    }
+
     /// The height of the app's window, for sheets sized as a share of it. On an iPhone it is the screen's height;
     /// a foldable's window follows the display it is on.
     static var appWindowHeight: CGFloat {

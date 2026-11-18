@@ -68,7 +68,7 @@ final class MainTabBarViewController: UITabBarController {
             return
         }
 
-        layoutTabBarAroundFold()
+        tabBarUsesFoldPane = AdaptiveLayout.layoutHorizontalBar(tabBar, in: view, wasUsingPane: tabBarUsesFoldPane)
         tabBar.sendSubviewToBack(tabBarBackgroundView)
         tabWell.keep(in: tabBar, above: tabBarBackgroundView)
         tabWell.update(in: tabBar, selectedIndex: selectedIndex, animated: false)
@@ -193,26 +193,6 @@ final class MainTabBarViewController: UITabBarController {
             current = ancestor.superview
         }
         return true
-    }
-
-    /// Keep UIKit's tab items, the raised artwork and its accessibility targets together on one panel.
-    private func layoutTabBarAroundFold() {
-        guard let container = tabBar.superview else { return }
-        let bounds = view.bounds
-        let fold = AdaptiveLayout.fold(in: view)
-        let book = fold.flatMap { $0.isVertical && $0.crosses(bounds) ? $0 : nil }
-        guard book != nil || tabBarUsesFoldPane else { return }
-        let pane = book?.contentSide(of: bounds, layoutDirection: view.effectiveUserInterfaceLayoutDirection) ?? bounds
-        let span = view.convert(pane, to: container)
-        var frame = tabBar.frame
-        frame.origin.x = span.minX
-        frame.size.width = span.width
-        if tabBar.frame != frame {
-            tabBar.frame = frame
-            tabBar.setNeedsLayout()
-            tabBar.layoutIfNeeded()
-        }
-        tabBarUsesFoldPane = book != nil
     }
 
     private func layoutMiddleButtonTouchTarget() {

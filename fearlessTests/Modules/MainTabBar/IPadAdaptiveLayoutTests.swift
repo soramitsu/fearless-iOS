@@ -1488,6 +1488,32 @@ final class HalfOpenFoldLayoutTests: XCTestCase {
         XCTAssertEqual(laptop.contentSide(of: tall), CGRect(x: 0, y: 481, width: 669, height: 470))
     }
 
+    func testNavigationTitleAndBackButtonStayOnOnePaneAndRestoreOnOpening() throws {
+        let parent = UIViewController()
+        parent.title = "Wallet"
+        let swap = UIViewController()
+        swap.title = "Swap"
+        let navigation = FearlessNavigationController(rootViewController: parent)
+        navigation.setViewControllers([parent, swap], animated: false)
+
+        try withHalfOpenWindow(root: navigation, fold: bookFold) {
+            let window = try XCTUnwrap(navigation.view.window as? FearlessWindow)
+            let bar = navigation.navigationBar
+            let folded = bar.convert(bar.bounds, to: window)
+            XCTAssertGreaterThanOrEqual(folded.minX, bookFold.maxX)
+            XCTAssertGreaterThanOrEqual(folded.width, 460)
+            XCTAssertTrue(bar.topItem === swap.navigationItem)
+            XCTAssertTrue(bar.backItem === parent.navigationItem)
+
+            window.hingePosture = .open
+            window.layoutIfNeeded()
+            navigation.view.setNeedsLayout()
+            navigation.view.layoutIfNeeded()
+            XCTAssertEqual(bar.bounds.width, navigation.view.bounds.width, accuracy: 1)
+            XCTAssertTrue(navigation.topViewController === swap)
+        }
+    }
+
     func testColumnMovesBesideAVerticalFoldOnly() throws {
         guard #available(iOS 17.0, *) else { throw XCTSkip("Custom traits need iOS 17") }
         let large = phoneTraits(large: true)

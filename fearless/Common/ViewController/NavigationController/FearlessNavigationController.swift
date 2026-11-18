@@ -13,6 +13,8 @@ protocol NavigationControlling: AnyObject {
 }
 
 class FearlessNavigationController: UINavigationController, UINavigationControllerDelegate {
+    private var navigationBarUsesFoldPane = false
+
     override func viewDidLoad() {
         super.viewDidLoad()
 
@@ -46,6 +48,10 @@ class FearlessNavigationController: UINavigationController, UINavigationControll
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+
+        navigationBarUsesFoldPane = AdaptiveLayout.layoutHorizontalBar(
+            navigationBar, in: view, wasUsingPane: navigationBarUsesFoldPane
+        )
 
         // Rotation, split view and window resizing all lay the stack out again.
         viewControllers.forEach { applyContentColumn(to: $0) }
