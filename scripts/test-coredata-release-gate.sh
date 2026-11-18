@@ -343,7 +343,7 @@ PY
     fi
     previous="$argument"
   done
-  default_total=495
+  default_total=505
   if [[ "$result_path" == *"/copied-phone.xcresult" ]]; then
     default_total=2
   fi
@@ -396,7 +396,7 @@ if ! run_gate "valid-core"; then
   fail "valid core gate was rejected"
 fi
 assert_output_contains "PASSED requested Core Data Release gate" "$RUN_DIRECTORY/stdout"
-assert_output_contains "exactly 495 Release -O tests" "$RUN_DIRECTORY/stdout"
+assert_output_contains "exactly 505 Release -O tests" "$RUN_DIRECTORY/stdout"
 assert_argument_once "-workspace"
 assert_argument_once "$CANONICAL_WORKSPACE"
 assert_argument_once "-scheme"
@@ -412,8 +412,8 @@ assert_argument_once "-skipPackageUpdates"
 assert_argument_once "-clonedSourcePackagesDirPath"
 assert_argument_once "$CANONICAL_SOURCE_PACKAGES"
 assert_argument_once "platform=iOS Simulator,id=$SIMULATOR_UDID"
-[[ "$(grep -c '^-only-testing:' "$RUN_DIRECTORY/arguments")" == "13" ]] ||
-  fail "core gate did not select exactly 13 test classes"
+[[ "$(grep -c '^-only-testing:' "$RUN_DIRECTORY/arguments")" == "16" ]] ||
+  fail "core gate did not select exactly 16 test classes"
 [[ "$(grep -c '^-skip-testing:' "$RUN_DIRECTORY/arguments")" == "2" ]] ||
   fail "core gate did not exclude exactly the two copied-phone tests"
 assert_argument_once "-only-testing:fearlessTests/SingleToMultiassetUserMigrationTests"
@@ -429,6 +429,9 @@ assert_argument_once "-only-testing:fearlessTests/ChainSyncServiceCompatibilityT
 assert_argument_once "-only-testing:fearlessTests/ChainRegistryTests"
 assert_argument_once "-only-testing:fearlessTests/ConnectionPoolTests"
 assert_argument_once "-only-testing:fearlessTests/CrashConsistentStoreReplacerResourceLimitTests"
+assert_argument_once "-only-testing:fearlessTests/RetainedSubstrateContactSalvageTests"
+assert_argument_once "-only-testing:fearlessTests/RetainedSubstrateStoreSalvagerTests"
+assert_argument_once "-only-testing:fearlessTests/RetainedNodePreferenceApplierTests"
 assert_output_contains "inherited=unset" "$RUN_DIRECTORY/environment"
 assert_output_contains "build-setting-count=0" "$RUN_DIRECTORY/environment"
 printf '%s\n' "[coredata-release-gate-test] PASS: canonical core contract"
@@ -714,7 +717,7 @@ GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
 expect_failure "unreadable-test-inventory" "could not read the executed test identities"
 
 CASE_ENV=(
-  "FAKE_TOTAL_TESTS=495"
+  "FAKE_TOTAL_TESTS=505"
   "FAKE_PASSED_TESTS=242"
   "FAKE_FAILED_TESTS=1"
   "FAKE_RESULT=Failed"
@@ -724,7 +727,7 @@ GATE_ARGS=(--stage core --simulator-udid "$SIMULATOR_UDID")
 expect_failure "failed-summary" "zero-failure/zero-skip"
 
 CASE_ENV=(
-  "FAKE_TOTAL_TESTS=495"
+  "FAKE_TOTAL_TESTS=505"
   "FAKE_PASSED_TESTS=242"
   "FAKE_EXPECTED_FAILURES=1"
 )

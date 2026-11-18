@@ -549,9 +549,9 @@ run_stage() {
 
   if [[ "$stage" == "core" ]]; then
     result_name="core"
-    # The simulator core cohort must execute exactly 495 tests. Copied-phone
+    # The simulator core cohort must execute exactly 505 tests. Copied-phone
     # fixtures are intentionally verified by the separate device/store stage.
-    expected_total="495"
+    expected_total="505"
     expected_manifest="$MANIFEST_DIR/coredata-release-core-tests.txt"
     selectors=(
       "-only-testing:fearlessTests/SingleToMultiassetUserMigrationTests"
@@ -567,6 +567,9 @@ run_stage() {
       "-only-testing:fearlessTests/ChainRegistryTests"
       "-only-testing:fearlessTests/ConnectionPoolTests"
       "-only-testing:fearlessTests/CrashConsistentStoreReplacerResourceLimitTests"
+      "-only-testing:fearlessTests/RetainedSubstrateContactSalvageTests"
+      "-only-testing:fearlessTests/RetainedSubstrateStoreSalvagerTests"
+      "-only-testing:fearlessTests/RetainedNodePreferenceApplierTests"
       "-skip-testing:fearlessTests/SubstrateStorageClassResolutionTests/testCopiedPhoneV8Store_whenAvailable_thenAllRowsHaveExpectedClassesAndStoreIsUnchanged"
       "-skip-testing:fearlessTests/SubstrateStorageClassResolutionTests/testCopiedPhoneV8Store_whenFetchedThroughProductionRepositories_thenMapsEveryRuntimeAndChain"
     )
@@ -649,7 +652,7 @@ run_stage() {
   if [[ "$stage" == "copied-phone" ]]; then
     log "PASSED copied-phone fixture stage: exactly 2 tests, source fixture unchanged"
   else
-    log "PASSED core stage: exactly 495 Release -O tests, zero failures, skips, or expected failures"
+    log "PASSED core stage: exactly 505 Release -O tests, zero failures, skips, or expected failures"
   fi
 }
 
