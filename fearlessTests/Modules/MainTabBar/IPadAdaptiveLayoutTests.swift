@@ -1415,6 +1415,10 @@ final class LargePhoneTabBarTests: XCTestCase {
         tabs.view.layoutIfNeeded()
         let button = try XCTUnwrap(tabs.tabBar.accessibilityElements?[safe: 2] as? UIButton)
         let frame = button.convert(button.bounds, to: window)
+        let foldedBar = tabs.tabBar.convert(tabs.tabBar.bounds, to: window)
+        XCTAssertFalse(crease.intersects(foldedBar))
+        XCTAssertGreaterThanOrEqual(foldedBar.width, 450)
+        XCTAssertTrue(foldedBar.contains(CGPoint(x: frame.midX, y: foldedBar.midY)))
         XCTAssertFalse(crease.intersects(frame))
         XCTAssertEqual(button.accessibilityLabel, "Polkaswap")
         let touch = try XCTUnwrap(window.hitTest(CGPoint(x: frame.midX, y: frame.minY + 8), with: nil) as? UIControl)
@@ -1423,6 +1427,7 @@ final class LargePhoneTabBarTests: XCTestCase {
         window.hingePosture = .open
         window.layoutIfNeeded()
         tabs.view.layoutIfNeeded()
+        XCTAssertEqual(tabs.tabBar.bounds.width, window.bounds.width, accuracy: 1)
         XCTAssertEqual(button.center.x, tabs.tabBar.bounds.midX, accuracy: 1)
     }
 
