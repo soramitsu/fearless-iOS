@@ -583,13 +583,13 @@ final class WalletHeaderPresentationTests: XCTestCase {
                     let tag = "\(language)-\(category.rawValue)-\(filtered ? "filtered" : "all")"
                     layout.headerScrollView.setContentOffset(.zero, animated: false)
                     await settle(fixture.window)
+                    let amount = try await settledAmount(in: fixture.balance.view, showing: model.balanceString)
                     capture(fixture.window, name: tag + "-top")
                     XCTAssertGreaterThanOrEqual(
                         layout.pageViewControllerContainer.bounds.height,
                         FWAppearance.walletHeaderRestyled || category.isAccessibilityCategory ? 200 : 1,
                         "Restyled and accessibility headers preserve the asset viewport; legacy normal may leave only131pt"
                     )
-                    let amount = try XCTUnwrap(labels(fixture.balance.view).first { $0.text == model.balanceString })
                     let expectedAmountFont = FWAppearance.walletHeaderRestyled
                         ? UIFont.fw(.displayXL, compatibleWith: fixture.controller.traitCollection)
                         : UIFont.legacySora(
@@ -814,7 +814,7 @@ final class WalletHeaderPresentationTests: XCTestCase {
         let model = makeBalance(language: "ru", filtered: true)
         fixture.balance.didReceiveViewModel(model)
         await settle(fixture.window)
-        let amount = try XCTUnwrap(labels(fixture.balance.view).first { $0.text == model.balanceString })
+        let amount = try await settledAmount(in: fixture.balance.view, showing: model.balanceString)
         let price = try XCTUnwrap(
             labels(fixture.balance.view)
                 .first { $0.text == model.dayChangeAttributedString?.string }
@@ -905,6 +905,19 @@ final class WalletHeaderPresentationTests: XCTestCase {
     }
 
     private func labels(_ view: UIView) -> [UILabel] { descendants(view).compactMap { $0 as? UILabel } }
+
+    private func settledAmount(in view: UIView, showing value: String?) async throws -> UILabel {
+        let expected = try XCTUnwrap(value)
+        let label = try XCTUnwrap(labels(view).compactMap { $0 as? FWRollingLabel }.first)
+        if label.text != expected {
+            let predicate = NSPredicate(format: "text == %@", expected)
+            let finished = XCTNSPredicateExpectation(predicate: predicate, object: label)
+            await fulfillment(of: [finished], timeout: 5)
+        }
+        XCTAssertEqual(label.text, expected)
+        return label
+    }
+
     private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap { descendants($0) } }
     private func close(_ window: UIWindow) { window.isHidden = true; window.rootViewController = nil }
     private func settle(_ window: UIWindow) async {
