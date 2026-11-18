@@ -9,6 +9,7 @@ final class MainTabBarViewController: UITabBarController {
     private let tabBarBackgroundView = TabBarBackgroundView()
     private let tabWell = TabBarSunlitWell()
     private let middleButton = TabBarMiddleButton(frame: .zero)
+    private var middleButtonCenterX: NSLayoutConstraint?
     private let middleButtonTouchTarget = TabBarMiddleButtonTouchTarget()
     private var accessibleTabs: [MainTabBarDestination: TabBarAccessibilityElement] = [:]
     /// The root controller of every destination, kept for both tab modes.
@@ -142,9 +143,10 @@ final class MainTabBarViewController: UITabBarController {
         tabBar.addSubview(middleButton)
         middleButton.snp.makeConstraints { make in
             make.size.equalTo(56)
-            make.centerX.equalToSuperview()
             make.centerY.equalTo(tabBar.snp.top)
         }
+        middleButtonCenterX = middleButton.centerXAnchor.constraint(equalTo: tabBar.centerXAnchor)
+        middleButtonCenterX?.isActive = true
         middleButton.addAction { [weak self] in
             self?.select(destination: .polkaswap)
         }
@@ -193,6 +195,24 @@ final class MainTabBarViewController: UITabBarController {
         return true
     }
 
+    /// Keep the raised action in its tab slot, beside the division on a half-open screen.
+    private func middleButtonOffset() -> CGFloat {
+        guard let fold = AdaptiveLayout.fold(in: view), fold.isVertical else { return 0 }
+        let bar = tabBar.convert(tabBar.bounds, to: view)
+        let radius = middleButton.bounds.width / 2
+        guard radius > 0, fold.frame.minY < bar.maxY, fold.frame.maxY > bar.minY - radius,
+              fold.frame.minX < bar.midX + radius, fold.frame.maxX > bar.midX - radius else { return 0 }
+
+        // Leave room for the selected artwork's scale and its touch target.
+        let clearance = radius + 8
+        let left = fold.frame.minX - clearance - bar.midX
+        let right = fold.frame.maxX + clearance - bar.midX
+        if abs(abs(left) - abs(right)) < 1 {
+            return view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? left : right
+        }
+        return abs(left) < abs(right) ? left : right
+    }
+
     private func layoutMiddleButtonTouchTarget() {
         guard isMiddleButtonOnScreen else {
             middleButtonTouchTarget.isHidden = true
@@ -201,6 +221,11 @@ final class MainTabBarViewController: UITabBarController {
 
         // Resolve the artwork's constraints before reading its geometry.
         tabBar.layoutIfNeeded()
+        let offset = middleButtonOffset()
+        if let constraint = middleButtonCenterX, constraint.constant != offset {
+            constraint.constant = offset
+            tabBar.layoutIfNeeded()
+        }
         // Use bounds and center so the selected 1.05 transform never inflates the target.
         let centerInWindow = middleButton.convert(
             CGPoint(x: middleButton.bounds.midX, y: middleButton.bounds.midY),

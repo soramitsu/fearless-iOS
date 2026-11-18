@@ -1390,6 +1390,42 @@ final class LargePhoneTabBarTests: XCTestCase {
         }
     }
 
+    func testRaisedTabAndItsTouchTargetAvoidTheHingeAndRecenterWhenOpened() throws {
+        guard #available(iOS 17.0, *) else { throw XCTSkip("Custom traits need iOS 17") }
+        let controllers = MainTabBarDestination.allCases.map { _ in UIViewController() }
+        let tabs = MainTabBarViewController(
+            viewControllers: controllers, presenter: AdaptiveTabsPresenterStub(),
+            localizationManager: LocalizationManager.shared, idiom: .phone
+        )
+        let window = try FearlessWindow(windowScene: liveWindowScene())
+        window.rootViewController = tabs
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        window.frame = CGRect(x: 0, y: 0, width: 951, height: 669)
+        let crease = CGRect(x: 455.5, y: 0, width: 40, height: 669)
+        window.divisionRegions = { [weak window] view in
+            [AdaptiveFoldRegion(frame: view.convert(crease, from: window), isActive: true)]
+        }
+        window.hingePosture = .halfOpen
+        window.setNeedsLayout()
+        window.layoutIfNeeded()
+        tabs.view.layoutIfNeeded()
+        let button = try XCTUnwrap(tabs.tabBar.accessibilityElements?[safe: 2] as? UIButton)
+        let frame = button.convert(button.bounds, to: window)
+        XCTAssertFalse(crease.intersects(frame))
+        XCTAssertEqual(button.accessibilityLabel, "Polkaswap")
+        let touch = try XCTUnwrap(window.hitTest(CGPoint(x: frame.midX, y: frame.minY + 8), with: nil) as? UIControl)
+        touch.sendActions(for: .touchUpInside)
+        XCTAssertEqual(tabs.selectedIndex, MainTabBarDestination.polkaswap.rawValue)
+        window.hingePosture = .open
+        window.layoutIfNeeded()
+        tabs.view.layoutIfNeeded()
+        XCTAssertEqual(button.center.x, tabs.tabBar.bounds.midX, accuracy: 1)
+    }
+
     /// Class names, accessibility labels and frames of the bar's views three levels down.
     private func describe(_ view: UIView, in bar: UIView, depth: Int = 0) -> [String] {
         guard depth < 3 else { return [] }
