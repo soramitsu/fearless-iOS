@@ -37,7 +37,7 @@ final class ViscanHistoryOperationFactory {
         let resultFactory = AnyNetworkResultFactory<ViscanHistoryResponse> { data, response, error in
 
             if let error { return .failure(error) }
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), let data else {
+            guard let http = response as? HTTPURLResponse, (200 ..< 300).contains(http.statusCode), let data else {
                 return .failure(SubqueryHistoryOperationFactoryError.incorrectInputData)
             }
             return Result { try GithubJSONDecoder().decode(ViscanHistoryResponse.self, from: data) }
@@ -87,7 +87,7 @@ extension ViscanHistoryOperationFactory: HistoryOperationFactoryProtocol {
         }
 
         let offsetValue = pagination.context?["offset"] ?? "0"
-        guard asset.isUtility, let offset = Int(offsetValue), offset >= 0, pagination.count > 0,
+        guard asset.isUtility, let offset = Int(offsetValue), offset >= 0, !pagination.isEmpty,
               offset <= Int.max - pagination.count else {
             return CompoundOperationWrapper.createWithError(SubqueryHistoryOperationFactoryError.incorrectInputData)
         }
