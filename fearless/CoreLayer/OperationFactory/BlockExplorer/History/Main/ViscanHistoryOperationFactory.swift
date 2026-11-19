@@ -5,7 +5,9 @@ import RobinHood
 final class ViscanHistoryOperationFactory {
     private func createOperation(
         address: String,
-        url: URL
+        url: URL,
+        offset: Int,
+        limit: Int
     ) -> BaseOperation<ViscanHistoryResponse> {
         let requestFactory = BlockNetworkRequestFactory {
             var url = url
@@ -13,7 +15,11 @@ final class ViscanHistoryOperationFactory {
                 .appendingPathComponent("list")
 
             var urlComponents = URLComponents(string: url.absoluteString)
-            let queryItems = [URLQueryItem(name: "account", value: address)]
+            let queryItems = [
+                URLQueryItem(name: "account", value: address),
+                URLQueryItem(name: "offset", value: String(offset)),
+                URLQueryItem(name: "limit", value: String(limit))
+            ]
             urlComponents?.queryItems = queryItems
 
             guard let urlWithParameters = urlComponents?.url else {
@@ -30,22 +36,11 @@ final class ViscanHistoryOperationFactory {
 
         let resultFactory = AnyNetworkResultFactory<ViscanHistoryResponse> { data, response, error in
 
-            do {
-                if let data = data {
-                    let response = try GithubJSONDecoder().decode(
-                        ViscanHistoryResponse.self,
-                        from: data
-                    )
-
-                    return .success(response)
-                } else if let error = error {
-                    return .failure(error)
-                } else {
-                    return .failure(SubqueryHistoryOperationFactoryError.incorrectInputData)
-                }
-            } catch {
-                return .failure(error)
+            if let error { return .failure(error) }
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode), let data else {
+                return .failure(SubqueryHistoryOperationFactoryError.incorrectInputData)
             }
+            return Result { try GithubJSONDecoder().decode(ViscanHistoryResponse.self, from: data) }
         }
 
         let operation = NetworkOperation(
@@ -60,18 +55,21 @@ final class ViscanHistoryOperationFactory {
         dependingOn remoteOperation: BaseOperation<ViscanHistoryResponse>,
         address: String,
         asset: AssetModel,
-        chain: ChainModel
+        chain: ChainModel,
+        offset: Int
     ) -> BaseOperation<AssetTransactionPageData?> {
         ClosureOperation {
-            let remoteTransactions = try remoteOperation.extractNoCancellableResultData().data
+            let page = try remoteOperation.extractNoCancellableResultData()
 
-            let transactions = remoteTransactions?
-                .compactMap {
+            let transactions = page.data
+                .map {
                     AssetTransactionData.createTransaction(from: $0, address: address, chain: chain, asset: asset)
-                }.filter { $0.amount.decimalValue > 0 }
-                .sorted(by: { $0.timestamp > $1.timestamp }) ?? []
+                }
+                .sorted(by: { $0.timestamp > $1.timestamp })
 
-            return AssetTransactionPageData(transactions: transactions)
+            let nextOffset = offset + transactions.count
+            let context = !transactions.isEmpty && nextOffset < page.total ? ["offset": String(nextOffset)] : nil
+            return AssetTransactionPageData(transactions: transactions, context: context)
         }
     }
 }
@@ -82,22 +80,30 @@ extension ViscanHistoryOperationFactory: HistoryOperationFactoryProtocol {
         chain: ChainModel,
         address: String,
         filters _: [WalletTransactionHistoryFilter],
-        pagination _: Pagination
+        pagination: Pagination
     ) -> CompoundOperationWrapper<AssetTransactionPageData?> {
         guard let baseUrl = chain.externalApi?.history?.url else {
             return CompoundOperationWrapper.createWithError(SubqueryHistoryOperationFactoryError.urlMissing)
         }
 
+        let offsetValue = pagination.context?["offset"] ?? "0"
+        guard asset.isUtility, let offset = Int(offsetValue), offset >= 0, pagination.count > 0,
+              offset <= Int.max - pagination.count else {
+            return CompoundOperationWrapper.createWithError(SubqueryHistoryOperationFactoryError.incorrectInputData)
+        }
         let remoteOperation = createOperation(
             address: address,
-            url: baseUrl
+            url: baseUrl,
+            offset: offset,
+            limit: pagination.count
         )
 
         let mapOperation = createMapOperation(
             dependingOn: remoteOperation,
             address: address,
             asset: asset,
-            chain: chain
+            chain: chain,
+            offset: offset
         )
 
         mapOperation.addDependency(remoteOperation)

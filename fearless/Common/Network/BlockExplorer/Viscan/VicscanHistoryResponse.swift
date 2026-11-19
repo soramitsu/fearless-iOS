@@ -3,13 +3,19 @@ import BigInt
 import SSFUtils
 
 struct ViscanHistoryResponse: Decodable {
-    let data: [ViscanHistoryElement]?
+    let data: [ViscanHistoryElement]
+    let total: Int
 }
 
 struct ViscanHistoryElement: Decodable {
+    enum Status: String, Decodable {
+        case success, fail, error
+    }
+
+    let status: Status
     let blockNumber: UInt64?
     let timestamp: UInt64?
-    let hash: String?
+    let hash: String
     let nonce: UInt32?
     let blockHash: String?
     let from: String?
