@@ -87,7 +87,7 @@ extension ViscanHistoryOperationFactory: HistoryOperationFactoryProtocol {
         }
 
         let offsetValue = pagination.context?["offset"] ?? "0"
-        guard asset.isUtility, let offset = Int(offsetValue), offset >= 0, !pagination.isEmpty,
+        guard asset.isUtility, let offset = Int(offsetValue), offset >= 0, pagination.count >= 1,
               offset <= Int.max - pagination.count else {
             return CompoundOperationWrapper.createWithError(SubqueryHistoryOperationFactoryError.incorrectInputData)
         }
