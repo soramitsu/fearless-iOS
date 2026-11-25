@@ -210,6 +210,32 @@ public enum PreviewSampleData {
         return "0x" + String(repeating: pattern, count: 16)
     }
 
+    /// Older entries of the main wallet, one every 31 hours before the standard
+    /// ones, so a long history spans several pages.
+    static func olderActivity(count: Int, now: Date) -> [ActivityItem] {
+        let c = PreviewCatalog.self
+        let start: TimeInterval = 25 * 86_400
+        return (0 ..< max(count, 0)).map { index in
+            let seed = 5_001 + index
+            let hash = fakeHash(seed)
+            let (asset, direction, units, counterparty): (Asset, ActivityDirection, String, String?) = switch index % 4 {
+            case 0: (c.dot, .incoming, "\(12 + index % 9).5", charlie.polkadot)
+            case 1: (c.ksm, .outgoing, "0.\(25 + index % 50)", bob.kusama)
+            case 2: (c.dot, .other, "1.\(1_000 + index)", nil)
+            default: (c.dot, .outgoing, "\(3 + index % 7)", bob.polkadot)
+            }
+            return ActivityItem(
+                id: "preview-older-\(index)", walletID: mainWalletID, assetID: asset.id, direction: direction,
+                counterparty: counterparty, amount: c.amount(units, asset.decimals),
+                fee: direction == .outgoing ? c.amount(asset.id == c.ksm.id ? "0.000533" : "0.0157", asset.decimals) : nil,
+                timestamp: now.addingTimeInterval(-(start + Double(index) * 31 * 3_600)),
+                status: index % 23 == 7 ? .failed : .success,
+                hash: hash, explorerURL: c.chain(asset.chainID)?.explorer?.transactionURL(hash: hash),
+                title: direction == .other ? "Staking reward" : nil
+            )
+        }
+    }
+
     static func standardActivity(now: Date) -> [ActivityItem] {
         let c = PreviewCatalog.self
         let minute: TimeInterval = 60

@@ -378,9 +378,9 @@ struct PreviewPriceService: PriceServicing {
 struct PreviewActivityService: ActivityServicing {
     let store: PreviewStore
 
-    func activity(of walletID: WalletID, assets: [AssetID]?) async throws -> ActivityPage {
+    func activity(of walletID: WalletID, assets: [AssetID]?, before cursor: ActivityCursor?, limit: Int) async throws -> ActivityPage {
         await store.pause(scale: 1.2)
         _ = try await store.stored(walletID)
-        return await store.history(of: walletID, assets: assets)
+        return try await store.history(of: walletID, assets: assets, before: cursor, limit: limit)
     }
 }

@@ -263,7 +263,7 @@ extension TransferReviewTests {
         try EngineFiles(directory: directory).write([item], "activity.json")
         EngineStubURLProtocol.install { request in
             let body = try EngineStubURLProtocol.body(request)
-            XCTAssertEqual((body["variables"] as? [String: String])?["hash"], "0x02")
+            XCTAssertEqual((body["variables"] as? [String: Any])?["hash"] as? String, "0x02")
             return try JSONSerialization.jsonObject(with: Data(contentsOf: XCTUnwrap(Bundle.module.url(forResource: "failed-history", withExtension: "json"))))
         }
         await network.reconcileAfterUnlock()

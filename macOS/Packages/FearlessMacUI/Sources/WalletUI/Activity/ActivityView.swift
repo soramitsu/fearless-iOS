@@ -36,9 +36,16 @@ struct ActivityView: View {
             filterBar(count: rows.count)
             Divider()
             ForEach(unavailable, id: \.id) { entry in
-                InlineMessage("\(entry.name): \(entry.message)", kind: .warning) {
-                    Button("Retry") { Task { await app.refresh() } }
-                        .controlSize(.small)
+                InlineMessage(entry.text, kind: .warning) {
+                    if entry.older {
+                        // Older history failed: Load Older asks that network again where it stopped.
+                        Button("Retry") { Task { await app.activity.loadOlder() } }
+                            .controlSize(.small)
+                            .disabled(!app.activity.canLoadOlder)
+                    } else {
+                        Button("Retry") { Task { await app.refresh() } }
+                            .controlSize(.small)
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 7)
@@ -48,6 +55,7 @@ struct ActivityView: View {
                 .overlay {
                     if rows.isEmpty { emptyState }
                 }
+            olderFooter
         }
         // The pane beside an inspector is measured on its own: without an explicit
         // minimum, wrapping text in a banner would inflate its minimum height.
@@ -58,10 +66,57 @@ struct ActivityView: View {
         }
     }
 
-    private var unavailable: [(id: String, name: String, message: String)] {
-        app.activity.unavailable
-            .map { (id: $0.key.rawValue, name: app.portfolio.chain($0.key)?.name ?? "A network", message: $0.value) }
+    private var unavailable: [(id: String, name: String, text: String, older: Bool)] {
+        let activity = app.activity
+        return activity.unavailable
+            .map { entry in
+                let name = app.portfolio.chain(entry.key)?.name ?? "A network"
+                let older = activity.firstPageUnavailable[entry.key] == nil
+                let text = older ? "\(name): older activity could not be loaded. \(entry.value)" : "\(name): \(entry.value)"
+                return (id: entry.key.rawValue, name: name, text: text, older: older)
+            }
             .sorted { $0.name < $1.name }
+    }
+
+    /// Below the table: how far back the list goes and Load Older, like the
+    /// bottom bar of a Mac list. Hidden until the newest page has loaded and
+    /// when the whole history fits in it.
+    @ViewBuilder private var olderFooter: some View {
+        let activity = app.activity
+        if activity.state == .loaded, activity.hasOlder || activity.olderState != .idle {
+            Divider()
+            HStack(spacing: 8) {
+                if activity.olderState.isLoading {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityHidden(true)
+                    Text("Loading older activity…")
+                        .foregroundStyle(.secondary)
+                } else if let message = activity.olderState.errorMessage {
+                    InlineMessage("Older activity could not be loaded. \(message)", kind: .warning) { EmptyView() }
+                } else if !activity.hasOlder {
+                    Text("All activity is shown.")
+                        .foregroundStyle(.secondary)
+                } else if let oldest = activity.oldestLoaded {
+                    Text("Showing activity since \(oldest.formatted(date: .abbreviated, time: .omitted))")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if activity.hasOlder {
+                    Button(activity.olderState.errorMessage == nil ? "Load Older" : "Try Again") {
+                        Task { await activity.loadOlder() }
+                    }
+                    .disabled(!activity.canLoadOlder)
+                    .help("Load the next \(activity.pageSize) older entries")
+                }
+            }
+            .font(.callout)
+            .controlSize(.small)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+        }
     }
 
     private func filterBar(count: Int) -> some View {

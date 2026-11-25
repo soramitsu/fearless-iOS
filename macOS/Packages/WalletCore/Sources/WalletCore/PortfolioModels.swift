@@ -126,13 +126,38 @@ public struct ActivityItem: Identifiable, Hashable, Codable, Sendable {
     }
 }
 
-public struct ActivityPage: Hashable, Sendable {
-    public var items: [ActivityItem]
-    /// Chains whose history could not be loaded, with a short user-facing reason.
-    public var unavailable: [ChainID: String]
+/// Where the next, older page of a wallet's history starts.
+///
+/// Opaque: only the service that returned it reads `state`. The UI keeps it
+/// and passes it back unchanged with the same wallet and asset filter.
+public struct ActivityCursor: Hashable, Sendable {
+    /// The service's own encoding of the position. Never read or built by the UI.
+    public let state: Data
 
-    public init(items: [ActivityItem], unavailable: [ChainID: String] = [:]) {
+    public init(state: Data) {
+        self.state = state
+    }
+}
+
+public struct ActivityPage: Hashable, Sendable {
+    /// Rows the page asks for when the caller does not say.
+    public static let defaultLimit = 100
+
+    /// Newest first. A later page can repeat the `id` of an item returned on
+    /// an earlier page when that item changed (a pending transfer sent from
+    /// this Mac that an older indexer row resolved); the newer copy replaces
+    /// the earlier one.
+    public var items: [ActivityItem]
+    /// Chains whose history could not be loaded for this page, with a short
+    /// user-facing reason.
+    public var unavailable: [ChainID: String]
+    /// Pass to `ActivityServicing.activity(of:assets:before:limit:)` for the
+    /// next, older page; nil when no network has older rows.
+    public var nextCursor: ActivityCursor?
+
+    public init(items: [ActivityItem], unavailable: [ChainID: String] = [:], nextCursor: ActivityCursor? = nil) {
         self.items = items
         self.unavailable = unavailable
+        self.nextCursor = nextCursor
     }
 }
