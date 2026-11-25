@@ -8,7 +8,7 @@ umask 077
 
 readonly LOG_PREFIX="[ios-release-archive]"
 readonly EXPECTED_BUNDLE="jp.co.soramitsu.fearlesswallet"
-readonly EXPECTED_VERSION="4.2.4"
+readonly EXPECTED_VERSION="4.2.5"
 readonly EXPECTED_BASE_SOURCE_COMMIT="2e45e55dc03ad904598e730cfb5994fb5c1072dc"
 # master took the 4.2.0 line as one squash commit (#1305), which drops that
 # ancestry. Its tree is exactly the tree of the pull request head, which
@@ -101,7 +101,9 @@ readonly EXPECTED_PROFILE_UUID="0d51265e-4b53-4a1f-814a-436dc9ca087b"
 # 4.2.3 keeps that fix and ships the Yatagarasu redesign and Ignite launch.
 # 4.2.4 includes the November 16–17 fixes, unified wallet home and NFT safety fixes, and (from
 # 2026.11.18) the Substrate migration startup fix. 2026.11.17 was uploaded without it and is consumed.
-readonly EXPECTED_BUILD="2026.11.18"
+# 4.2.5 adds the secret-field keyboard settings, re-lock and TON Connect key hardening and the
+# user-presence keychain code with its flag compiled off.
+readonly EXPECTED_BUILD="2026.11.25"
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd -P)"
 
@@ -122,7 +124,7 @@ Preconditions:
     distributed 4.2.0 (2026.7.28) source commit, directly or through its
     squash into master (#1305); a fresh clone gets that pull request's head
     with `git fetch origin refs/pull/1305/head`;
-  - App Store Connect read-only uniqueness check for 4.2.4 (2026.11.18);
+  - App Store Connect read-only uniqueness check for 4.2.5 (2026.11.25);
   - App Store distribution profile for the production App ID, with
     group.jp.co.soramitsu.fearlesswallet and Apple default keychain groups.
 

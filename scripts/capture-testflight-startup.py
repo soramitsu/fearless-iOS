@@ -72,6 +72,8 @@ BRANDED_RELEASE_BUILD_NUMBER = "2026.11.13"
 # 2026.11.17 was uploaded without the Substrate migration startup fix and replaced by 2026.11.18.
 UNSUBMITTED_SAFE_UPGRADE_BUILD_NUMBER = "2026.11.17"
 SAFE_UPGRADE_BUILD_NUMBER = "2026.11.18"
+# 4.2.5: secret-field keyboard settings, re-lock and TON Connect key hardening, user-presence code (flag off).
+EXPLOIT_HARDENING_BUILD_NUMBER = "2026.11.25"
 SUPPORTED_CAPTURE_BUILD_NUMBERS = (
     EXPECTED_BUILD_NUMBER,
     FAILED_HOTFIX_BUILD_NUMBER,
@@ -111,10 +113,13 @@ SUPPORTED_CAPTURE_BUILD_NUMBERS = (
     BRANDED_RELEASE_BUILD_NUMBER,
     UNSUBMITTED_SAFE_UPGRADE_BUILD_NUMBER,
     SAFE_UPGRADE_BUILD_NUMBER,
+    EXPLOIT_HARDENING_BUILD_NUMBER,
 )
 
 
 def marketing_version_for(build_number: str) -> str:
+    if build_number == EXPLOIT_HARDENING_BUILD_NUMBER:
+        return "4.2.5"
     if build_number in (SAFE_UPGRADE_BUILD_NUMBER, UNSUBMITTED_SAFE_UPGRADE_BUILD_NUMBER):
         return "4.2.4"
     if build_number == BRANDED_RELEASE_BUILD_NUMBER:
