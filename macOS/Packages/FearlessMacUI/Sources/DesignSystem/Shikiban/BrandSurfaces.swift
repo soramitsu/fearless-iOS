@@ -81,12 +81,22 @@ public struct RegistrationMarks: View {
 
 /// The full-window brand surface behind the welcome and lock screens: ink
 /// with the icon's sunrise glow from the top, the lattice at low strength
-/// and two soft drifting glows. Nothing moves under Reduce Motion.
+/// and two soft drifting glows. Nothing moves under Reduce Motion, and the
+/// glows hold still while the window is not in use.
 public struct BrandBackdrop: View {
+    /// The glows cross in 30 seconds, easing in and out, and come back.
+    static let driftSeconds: TimeInterval = 30
+    /// The glows move a few points a second behind a heavy blur, so a few
+    /// frames a second look the same as the display's full rate.
+    static let driftFrameInterval: TimeInterval = 1.0 / 15.0
+
     @MotionAllowed private var motionAllowed
-    @State private var drift = false
+    @WindowInUse private var windowInUse
+    @State private var clock = AmbientClock()
 
     public init() {}
+
+    private var drifting: Bool { motionAllowed && windowInUse }
 
     public var body: some View {
         GeometryReader { proxy in
@@ -104,16 +114,13 @@ public struct BrandBackdrop: View {
                     startRadius: 0,
                     endRadius: side * 0.82
                 )
-                Circle()
-                    .fill(BrandPalette.pink.opacity(0.16))
-                    .frame(width: side * 0.55)
-                    .blur(radius: side * 0.12)
-                    .offset(x: drift ? side * 0.22 : -side * 0.2, y: side * 0.24)
-                Circle()
-                    .fill(BrandPalette.ember.opacity(0.11))
-                    .frame(width: side * 0.45)
-                    .blur(radius: side * 0.12)
-                    .offset(x: drift ? -side * 0.26 : side * 0.24, y: -side * 0.1)
+                if motionAllowed {
+                    TimelineView(.animation(minimumInterval: Self.driftFrameInterval, paused: !drifting)) { timeline in
+                        glows(side: side, drift: Self.drift(at: clock.seconds(at: timeline.date)))
+                    }
+                } else {
+                    glows(side: side, drift: 0)
+                }
                 AsanohaPattern(cell: 30, color: .white, lineWidth: 0.5)
                     .opacity(0.045)
             }
@@ -121,32 +128,58 @@ public struct BrandBackdrop: View {
             .clipped()
         }
         .ignoresSafeArea()
-        .onAppear {
-            guard motionAllowed else { return }
-            withAnimation(.easeInOut(duration: 30).repeatForever(autoreverses: true)) {
-                drift = true
-            }
+        .onChange(of: drifting, initial: true) { _, running in
+            clock.setRunning(running, at: Date())
         }
         .accessibilityHidden(true)
+    }
+
+    /// Where the glows are, from 0 (start) to 1 (far side), after `seconds`
+    /// of drifting: the same ease-in-out, autoreversing path as before.
+    static func drift(at seconds: TimeInterval) -> CGFloat {
+        let cycle = max(0, seconds).truncatingRemainder(dividingBy: driftSeconds * 2) / driftSeconds
+        let progress = cycle <= 1 ? cycle : 2 - cycle
+        return CGFloat(UnitCurve.easeInOut.value(at: progress))
+    }
+
+    private func glows(side: CGFloat, drift: CGFloat) -> some View {
+        ZStack {
+            Circle()
+                .fill(BrandPalette.pink.opacity(0.16))
+                .frame(width: side * 0.55)
+                .blur(radius: side * 0.12)
+                .offset(x: -side * 0.2 + side * 0.42 * drift, y: side * 0.24)
+            Circle()
+                .fill(BrandPalette.ember.opacity(0.11))
+                .frame(width: side * 0.45)
+                .blur(radius: side * 0.12)
+                .offset(x: side * 0.24 - side * 0.5 * drift, y: -side * 0.1)
+        }
     }
 }
 
 /// A slowly turning ring of ticks with the solar rings, for brand moments.
+/// The ring holds still while the window is not in use.
 public struct SolarHalo: View {
     private let size: CGFloat
 
     @MotionAllowed private var motionAllowed
+    @WindowInUse private var windowInUse
+    @State private var clock = AmbientClock()
 
     public init(size: CGFloat) {
         self.size = size
     }
 
+    private var turning: Bool { motionAllowed && windowInUse }
+
     public var body: some View {
         Group {
             if motionAllowed {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !turning)) { timeline in
+                    let seconds = clock.seconds(at: timeline.date)
                     Canvas { context, canvasSize in
-                        draw(in: &context, size: canvasSize, seconds: timeline.date.timeIntervalSinceReferenceDate)
+                        draw(in: &context, size: canvasSize, seconds: seconds)
                     }
                 }
             } else {
@@ -156,6 +189,9 @@ public struct SolarHalo: View {
             }
         }
         .frame(width: size, height: size)
+        .onChange(of: turning, initial: true) { _, running in
+            clock.setRunning(running, at: Date())
+        }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

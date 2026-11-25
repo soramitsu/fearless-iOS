@@ -61,3 +61,49 @@ public struct MotionAllowed: DynamicProperty {
 
     public var wrappedValue: Bool { !reduceMotion && !staticRendering }
 }
+
+/// True while the window is in use: the app is active. Ambient brand motion
+/// (the backdrop glows, the solar halo) pauses in a background window and
+/// keeps its last frame, instead of redrawing a decoration nobody is
+/// looking at many times a second for as long as the app stays open.
+@propertyWrapper
+public struct WindowInUse: DynamicProperty {
+    @Environment(\.controlActiveState) private var controlActiveState
+
+    public init() {}
+
+    public var wrappedValue: Bool { controlActiveState != .inactive }
+}
+
+/// Time for ambient motion that advances only while the motion runs, so a
+/// paused decoration resumes where it stopped instead of jumping ahead.
+@MainActor
+final class AmbientClock {
+    private var banked: TimeInterval = 0
+    private var runningSince: Date?
+
+    /// Starts or stops the clock at `now`; repeating the current state does nothing.
+    func setRunning(_ running: Bool, at now: Date) {
+        if running {
+            if runningSince == nil { runningSince = now }
+        } else if let start = runningSince {
+            banked += max(0, now.timeIntervalSince(start))
+            runningSince = nil
+        }
+    }
+
+    #if DEBUG
+    /// Frames of ambient motion drawn in this process (each frame reads the
+    /// clock once), so tests can tell a paused decoration from a running one.
+    static var framesDrawn = 0
+    #endif
+
+    /// Seconds of motion shown by `date`.
+    func seconds(at date: Date) -> TimeInterval {
+        #if DEBUG
+        Self.framesDrawn += 1
+        #endif
+        guard let start = runningSince else { return banked }
+        return banked + max(0, date.timeIntervalSince(start))
+    }
+}

@@ -1,0 +1,96 @@
+import AppKit
+import Foundation
+import SwiftUI
+import Testing
+@testable import DesignSystem
+
+/// The welcome, launch and lock screens draw a drifting backdrop and a
+/// turning halo. They used to redraw at the display's rate for as long as
+/// the screen stayed open, even in a background window: about 7 % of a core
+/// for a locked app left open behind other windows.
+@MainActor
+@Suite("Ambient motion", .serialized)
+struct AmbientMotionTests {
+    @Test func theBackdropDriftsOnTheSameEasedAutoreversingPath() {
+        #expect(BrandBackdrop.drift(at: 0) == 0)
+        #expect(abs(BrandBackdrop.drift(at: 15) - 0.5) < 0.000_1)
+        #expect(abs(BrandBackdrop.drift(at: 30) - 1) < 0.000_1)
+        #expect(abs(BrandBackdrop.drift(at: 45) - 0.5) < 0.000_1)
+        #expect(abs(BrandBackdrop.drift(at: 60)) < 0.000_1)
+        // Ease in and out: slow near the ends, fastest in the middle.
+        let start = BrandBackdrop.drift(at: 1) - BrandBackdrop.drift(at: 0)
+        let middle = BrandBackdrop.drift(at: 15.5) - BrandBackdrop.drift(at: 14.5)
+        #expect(middle > start * 5)
+        for second in stride(from: 0.0, through: 30, by: 0.5) {
+            #expect(abs(BrandBackdrop.drift(at: second) - BrandBackdrop.drift(at: 60 - second)) < 0.000_1)
+        }
+    }
+
+    @Test func theClockHoldsWhilePausedAndResumesWithoutAJump() {
+        let clock = AmbientClock()
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        #expect(clock.seconds(at: start) == 0)
+        clock.setRunning(true, at: start)
+        #expect(clock.seconds(at: start.addingTimeInterval(4)) == 4)
+        clock.setRunning(false, at: start.addingTimeInterval(4))
+        // Paused for an hour: still where it stopped.
+        #expect(clock.seconds(at: start.addingTimeInterval(3_604)) == 4)
+        clock.setRunning(true, at: start.addingTimeInterval(3_604))
+        clock.setRunning(true, at: start.addingTimeInterval(3_605))
+        #expect(clock.seconds(at: start.addingTimeInterval(3_606)) == 6)
+        clock.setRunning(false, at: start.addingTimeInterval(3_606))
+        clock.setRunning(false, at: start.addingTimeInterval(3_700))
+        #expect(clock.seconds(at: start.addingTimeInterval(3_800)) == 6)
+    }
+
+    @Test func brandScreensDrawNoFramesInABackgroundWindow() async {
+        let active = await framesDrawn(controlActiveState: .key, seconds: 1.5)
+        let background = await framesDrawn(controlActiveState: .inactive, seconds: 1.5)
+        // The positive control: the halo and the glows animate in a window in use.
+        #expect(active > 5, "frames in an active window: \(active)")
+        #expect(background == 0, "frames in a background window: \(background)")
+    }
+
+    /// Hosts the lock screen's decoration far outside every display and
+    /// counts the frames it draws after the first layout.
+    private func framesDrawn(controlActiveState: ControlActiveState, seconds: TimeInterval) async -> Int {
+        _ = NSApplication.shared
+        let size = NSSize(width: 900, height: 600)
+        let window = NSWindow(
+            contentRect: NSRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let content = ZStack {
+            BrandBackdrop()
+            SolarHalo(size: 176)
+        }
+        .environment(\.controlActiveState, controlActiveState)
+        window.contentView = NSHostingView(rootView: content)
+        window.setFrame(NSRect(origin: CGPoint(x: -20_000, y: -20_000), size: size), display: true)
+        window.orderFrontRegardless()
+        defer {
+            window.orderOut(nil)
+            window.contentView = nil
+            window.close()
+        }
+        await pump(for: 0.5)
+        let before = AmbientClock.framesDrawn
+        await pump(for: seconds)
+        return AmbientClock.framesDrawn - before
+    }
+
+    private func pump(for seconds: TimeInterval) async {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            spin()
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    private func spin() {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+    }
+}
