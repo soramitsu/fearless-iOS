@@ -138,9 +138,10 @@ actor PreviewStore {
     }
 
     func add(_ candidate: StoredWallet) throws -> Wallet {
+        // Like the engine: a duplicate adds no account an existing wallet lacks.
         if let existing = wallets.first(where: { existing in
-            (candidate.substrateAccount != nil && existing.substrateAccount == candidate.substrateAccount)
-                || (candidate.evmAddress != nil && existing.evmAddress?.lowercased() == candidate.evmAddress?.lowercased())
+            (candidate.substrateAccount == nil || existing.substrateAccount == candidate.substrateAccount)
+                && (candidate.evmAddress == nil || existing.evmAddress?.lowercased() == candidate.evmAddress?.lowercased())
         }) {
             throw WalletError.duplicateWallet(existing: existing.wallet.id)
         }

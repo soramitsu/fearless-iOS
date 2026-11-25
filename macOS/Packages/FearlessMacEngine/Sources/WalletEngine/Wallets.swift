@@ -70,14 +70,16 @@ extension EngineStore: WalletServicing {
         }
         let material = try WalletKeys.importSource(source)
         var records = try wallets()
-        for account in material.accounts {
-            let address = try WalletKeys.address(account, prefix: 0)
-            if let existing = try records.first(where: { wallet in
-                try wallet.account(for: account.ecosystem)
-                    .map { try WalletKeys.address($0, prefix: 0) == address } ?? false
-            }) {
-                throw WalletError.duplicateWallet(existing: existing.id)
+        // A duplicate adds no account: an existing wallet already holds every
+        // one. The same phrase under another Substrate path or password rule
+        // shares the EVM account but opens a new Polkadot one, so it is allowed.
+        let addresses = try material.accounts.map { try ($0.ecosystem, WalletKeys.address($0, prefix: 0)) }
+        if let existing = try records.first(where: { wallet in
+            try addresses.allSatisfy { ecosystem, address in
+                try wallet.account(for: ecosystem).map { try WalletKeys.address($0, prefix: 0) == address } ?? false
             }
+        }) {
+            throw WalletError.duplicateWallet(existing: existing.id)
         }
         // A phrase generated on this Mac waits for the backup check; any other
         // source already exists outside the app.

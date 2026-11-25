@@ -1,4 +1,6 @@
 import Foundation
+import Observation
+import os
 import Testing
 import WalletCore
 @testable import WalletPreviewSupport
@@ -44,6 +46,41 @@ struct PasswordRuleChoiceTests {
         #expect(backup.options.substrateDerivationPath.utf8.elementsEqual(decomposedPath.utf8), "the path stays byte for byte")
         #expect(backup.needsDerivationDetails)
         #expect(model.accountChoices.isEmpty, "finishing wipes the choices with the other secrets")
+    }
+
+    @Test func choosingAnAccountIsObserved() async {
+        let (model, _, _) = await importModel(path: decomposedPath)
+        let changed = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking { _ = model.selectedPasswordRule } onChange: { changed.withLock { $0 = true } }
+        model.chooseAccount(.asTyped)
+        #expect(changed.withLock { $0 }, "the radio marks follow the choice")
+        #expect(model.selectedPasswordRule == .asTyped)
+    }
+
+    @Test func backShowsTheCurrentAccountsPreviewAgain() async {
+        let (model, _, _) = await importModel(path: decomposedPath)
+        let current = model.accountChoices[0].preview
+        model.chooseAccount(.nfc)
+        #expect(model.addressPreview != current)
+        model.back()
+        #expect(model.livePreview == current, "the phrase step previews the options on screen")
+    }
+
+    @Test func theEarlierAccountCanBeAddedBesideTheCurrentOne() async throws {
+        let (first, services, finished) = await importModel(path: decomposedPath)
+        await first.finish()
+        let current = try #require(finished.value)
+        let second = OnboardingModel(mode: .addWallet, services: services, existingWalletCount: 1) { finished.value = $0 }
+        await second.choose(.importPhrase)
+        second.derivation.substrateDerivationPath = decomposedPath
+        second.phraseEntry.setText(PreviewWalletServices.samplePhrase(.words12).joined(separator: " "), at: 0)
+        await second.phraseEntry.revalidate()
+        await second.continueImport()
+        second.chooseAccount(.nfc)
+        await second.finish()
+        let earlier = try #require(finished.value)
+        #expect(earlier.id != current.id)
+        #expect(second.errorMessage == nil)
     }
 
     @Test func theCurrentAccountIsImportedWhenNothingIsChosen() async throws {

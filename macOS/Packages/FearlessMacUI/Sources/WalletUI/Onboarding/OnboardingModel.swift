@@ -137,6 +137,10 @@ final class OnboardingModel: Identifiable {
     /// clients read its Substrate `///password` differently (review L8):
     /// empty unless there is a choice; the current rule first.
     private(set) var accountChoices: [WalletImportCandidate] = []
+    /// The password rule of the account that will be imported; nil until a
+    /// source is confirmed. Stored (and so observed) because `pendingSource`
+    /// is not.
+    private(set) var selectedPasswordRule: SubstratePasswordRule?
     @ObservationIgnored private var pendingSource: WalletImportSource?
     /// Bumped by every preview request and by Continue, so a preview that
     /// finishes late never replaces a newer one or the confirmation's.
@@ -221,11 +225,6 @@ final class OnboardingModel: Identifiable {
         step == .confirm && !walletName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pendingSource != nil && !isWorking
     }
 
-    /// The password rule of the account that will be imported.
-    var selectedPasswordRule: SubstratePasswordRule? {
-        pendingSource?.derivationOptions?.substratePasswordRule
-    }
-
     /// Picks which of `accountChoices` to import. The words, paths and key
     /// type stay exactly as confirmed; only the password rule changes.
     func chooseAccount(_ rule: SubstratePasswordRule) {
@@ -234,6 +233,7 @@ final class OnboardingModel: Identifiable {
               let candidate = accountChoices.first(where: { $0.passwordRule == rule }) else { return }
         options.substratePasswordRule = rule
         pendingSource = source.replacingOptions(options)
+        selectedPasswordRule = rule
         addressPreview = candidate.preview
         errorMessage = nil
     }
@@ -252,7 +252,10 @@ final class OnboardingModel: Identifiable {
         // the source confirmed is dropped with the Confirm step.
         confirmationGeneration += 1
         if step == .confirm {
+            // The phrase step's preview is of the options on screen, the first candidate's.
+            if let first = accountChoices.first { addressPreview = first.preview }
             pendingSource = nil
+            selectedPasswordRule = nil
             accountChoices = []
         }
         // Leaving the phrase hides it again; leaving the Touch ID offer declines it.
@@ -277,6 +280,7 @@ final class OnboardingModel: Identifiable {
         addressPreview = nil
         addressPreviewKey = nil
         pendingSource = nil
+        selectedPasswordRule = nil
         accountChoices = []
         errorMessage = nil
         if !vaultInitialized {
@@ -573,6 +577,7 @@ final class OnboardingModel: Identifiable {
                 accountChoices = []
             }
             pendingSource = source
+            selectedPasswordRule = source.derivationOptions?.substratePasswordRule
             go(to: .confirm)
         } catch {
             guard confirmationIsCurrent(generation, source: source, startStep: startStep, current: current) else { return }
@@ -645,6 +650,7 @@ final class OnboardingModel: Identifiable {
         addressPreview = nil
         addressPreviewKey = nil
         accountChoices = []
+        selectedPasswordRule = nil
     }
 
     func wipeSecrets() {

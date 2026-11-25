@@ -153,6 +153,46 @@ final class PasswordRuleTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(checked, 4)
     }
 
+    func testEachRuleOfOnePhraseIsItsOwnWalletButNeverTwice() async throws {
+        let row = try XCTUnwrap(vectors().first { $0.id == "default24-unicode-decomposed-input" })
+        let store = EngineStore(configuration: configuration)
+        try await store.initialize(password: password)
+        var added: [Wallet] = []
+        for rule in try row.distinctRules() {
+            let options = DerivationOptions(substrateDerivationPath: row.derivationPath, substratePasswordRule: rule)
+            try await added.append(store.addWallet(name: rule.rawValue, source: .mnemonic(words: row.words, options: options)))
+        }
+        XCTAssertEqual(added.count, 3, "the current account is on this Mac; the earlier ones can still be added")
+        for (rule, wallet) in zip(try row.distinctRules(), added) {
+            let options = DerivationOptions(substrateDerivationPath: row.derivationPath, substratePasswordRule: rule)
+            do {
+                _ = try await store.addWallet(name: "again", source: .mnemonic(words: row.words, options: options))
+                XCTFail("\(rule) added twice")
+            } catch { XCTAssertEqual(error as? WalletError, .duplicateWallet(existing: wallet.id)) }
+        }
+        let evm = try XCTUnwrap(added[0].account(for: .evm))
+        do {
+            _ = try await store.addWallet(
+                name: "watch", source: .watchOnly(substrateAddress: nil, evmAddress: WalletKeys.address(evm, prefix: nil))
+            )
+            XCTFail("an address every wallet already holds was added")
+        } catch { XCTAssertEqual(error as? WalletError, .duplicateWallet(existing: added[0].id)) }
+    }
+
+    func testARuleFromALaterVersionStillOpensAndSignsButRefusesABackup() throws {
+        let row = try XCTUnwrap(vectors().first { !$0.rulesAgree })
+        let secret = try XCTUnwrap(WalletKeys.importSource(.mnemonic(
+            words: row.words, options: DerivationOptions(substrateDerivationPath: row.derivationPath, substratePasswordRule: .nfc)
+        )).secret)
+        let json = try XCTUnwrap(String(data: JSONEncoder().encode(secret), encoding: .utf8))
+        XCTAssertTrue(json.contains(#""passwordRule":"nfc""#))
+        let future = json.replacingOccurrences(of: #""passwordRule":"nfc""#, with: #""passwordRule":"nfd2031""#)
+        let decoded = try JSONDecoder().decode(WalletSecret.self, from: Data(future.utf8))
+        XCTAssertEqual(try decoded.accounts(), try secret.accounts())
+        XCTAssertNoThrow(try decoded.sign(Data("payload".utf8), ecosystem: .substrate))
+        XCTAssertThrowsError(try decoded.mnemonicBackup())
+    }
+
     func testSecretsWrittenBeforeTheRuleExistedReadAsNFKD() throws {
         let row = try XCTUnwrap(vectors().first { !$0.rulesAgree })
         let options = DerivationOptions(substrateDerivationPath: row.derivationPath)

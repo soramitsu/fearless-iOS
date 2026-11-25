@@ -45,7 +45,9 @@ public protocol WalletServicing: Sendable {
     /// `source.replacingOptions(candidate.options)`. Stores nothing.
     func importCandidates(for source: WalletImportSource) async throws -> [WalletImportCandidate]
     /// Stores a new wallet. Needs an unlocked vault (except watch-only).
-    /// Throws `.duplicateWallet` if the same accounts already exist.
+    /// Throws `.duplicateWallet` if an existing wallet already holds every
+    /// account of the source (a new Substrate path or password rule of a
+    /// phrase on this Mac is a new wallet, though it shares the EVM account).
     /// `.created` wallets start with `isBackedUp == false`; every other
     /// source is stored as backed up (the user already holds the backup).
     func addWallet(name: String, source: WalletImportSource) async throws -> Wallet

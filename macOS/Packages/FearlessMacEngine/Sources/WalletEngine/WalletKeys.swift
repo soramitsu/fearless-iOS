@@ -30,9 +30,15 @@ struct WalletSecret: Codable {
         let path: String?
         let publicKey: Data
         let secretKey: Data
-        /// How the path's `///password` salted a Substrate phrase account.
-        /// Nil means `.nfkd`, which records written before the rule existed used.
-        var passwordRule: WalletCore.SubstratePasswordRule?
+        /// How the path's `///password` salted a Substrate phrase account, as
+        /// the rule's raw value. Nil means `.nfkd`, which records written
+        /// before the rule existed used. Kept as text so a rule a later version
+        /// adds reads as unknown instead of failing the whole vault decode.
+        var passwordRule: String?
+
+        var rule: WalletCore.SubstratePasswordRule? {
+            passwordRule.flatMap(WalletCore.SubstratePasswordRule.init(rawValue:))
+        }
 
         func account() throws -> WalletAccount {
             let identifier = ecosystem == .evm ? try publicKey.ethereumAddressFromPublicKey() : publicKey
@@ -54,11 +60,15 @@ struct WalletSecret: Codable {
               let evm = keys.first(where: { $0.ecosystem == .evm }), let evmPath = evm.path else {
             throw WalletError.invalidMnemonic
         }
+        // A rule from a later version: the words alone would restore another account.
+        if substrate.passwordRule != nil, substrate.rule == nil {
+            throw WalletError.unknown("A newer version of Fearless imported this wallet. Update Fearless to view its backup.")
+        }
         return try MnemonicBackup(
             words: IRMnemonicCreator().mnemonic(fromEntropy: entropy).allWords(),
             options: DerivationOptions(
                 substrateCryptoType: substrate.type, substrateDerivationPath: substrate.path ?? "",
-                evmDerivationPath: evmPath, substratePasswordRule: substrate.passwordRule ?? .nfkd
+                evmDerivationPath: evmPath, substratePasswordRule: substrate.rule ?? .nfkd
             )
         )
     }
@@ -146,7 +156,7 @@ enum WalletKeys {
             )
             // Only a rule that changes the salt is worth recording.
             if saltPassword(password, rule: rule) != saltPassword(password, rule: .nfkd) {
-                substrate.passwordRule = rule
+                substrate.passwordRule = rule.rawValue
             }
             let evmJunctions = try junctions(options.evmDerivationPath, ethereum: true)
             let evmSeed = try BIP32SeedFactory().deriveSeed(from: phrase, password: evmJunctions.password ?? "").seed
@@ -216,7 +226,9 @@ enum WalletKeys {
     /// opens a different Substrate account (recovery phrases only).
     static func candidates(_ source: WalletImportSource) throws -> [(options: DerivationOptions, accounts: [WalletAccount])] {
         guard case let .mnemonic(words, options) = source else {
-            return try [(source.derivationOptions ?? .standard, importSource(source).accounts)]
+            var own = source.derivationOptions ?? .standard
+            if case .created = source { own.substratePasswordRule = .nfkd }
+            return try [(own, importSource(source).accounts)]
         }
         let password: String
         do { password = try junctions(options.substrateDerivationPath, ethereum: false).password ?? "" }
