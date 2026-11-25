@@ -45,12 +45,34 @@ struct CovM2Element {
     /// Presses the control, as VoiceOver or a click would.
     @discardableResult
     func press() -> Bool {
+        // AppKit-backed controls are driven through AppKit: an accessibility press on
+        // a segment starts click tracking that can later stop the main run loop and
+        // end the test process silently.
+        if let control = Self.segmentedControl(for: object) {
+            guard let index = (0..<control.segmentCount).first(where: { control.label(forSegment: $0) == label }) else { return false }
+            control.selectedSegment = index
+            return control.sendAction(control.action, to: control.target)
+        }
+        if let button = (object as? NSButton) ?? ((object as? NSCell)?.controlView as? NSButton) {
+            button.performClick(nil)
+            return true
+        }
         if let node = object as? NSAccessibilityProtocol { return node.accessibilityPerformPress() }
         let selector = NSSelectorFromString("accessibilityPerformPress")
         guard object.responds(to: selector) else { return false }
         typealias Press = @convention(c) (NSObject, Selector) -> Bool
         let press = unsafeBitCast(object.method(for: selector), to: Press.self)
         return press(object, selector)
+    }
+}
+
+extension CovM2Element {
+    /// The segmented control a segment element belongs to, if it is one.
+    static func segmentedControl(for object: NSObject) -> NSSegmentedControl? {
+        guard String(describing: type(of: object)).contains("Segment"),
+              object.responds(to: NSSelectorFromString("accessibilityParent")),
+              let parent = object.value(forKey: "accessibilityParent") as? NSObject else { return nil }
+        return (parent as? NSSegmentedControl) ?? ((parent as? NSCell)?.controlView as? NSSegmentedControl)
     }
 }
 
