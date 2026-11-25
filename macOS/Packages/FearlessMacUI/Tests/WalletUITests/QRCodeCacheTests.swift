@@ -8,7 +8,8 @@ import Testing
 /// A QR code view is rebuilt whenever its parent's body runs (the asset
 /// inspector on every balance update, the Receive sheet on Copy). Each
 /// rebuild used to create a Core Image context and draw the code again:
-/// about 12.7 ms on the main thread per rebuild.
+/// about 12.7 ms on the main thread per rebuild. The suite stays on the main
+/// actor so a lock in another suite cannot forget codes in the middle of a test.
 @MainActor
 @Suite("QR codes", .serialized)
 struct QRCodeCacheTests {
@@ -34,14 +35,14 @@ struct QRCodeCacheTests {
 
     @Test func onlyRecentCodesAreKept() {
         QRCode.forgetDrawnCodes()
-        for index in 0..<40 {
+        for index in 0..<24 {
             _ = QRCode.image(for: "payload-\(index)")
         }
         #expect(QRCode.keptCodeCount == 16)
-        #expect(QRCode.isKept("payload-39"))
-        #expect(!QRCode.isKept("payload-23"), "the oldest codes go first")
+        #expect(QRCode.isKept("payload-23"))
+        #expect(!QRCode.isKept("payload-7"), "the oldest codes go first")
         QRCode.forgetDrawnCodes()
-        #expect(!QRCode.isKept("payload-39"))
+        #expect(!QRCode.isKept("payload-23"))
     }
 
     @Test func lockingForgetsTheDrawnCodes() async {

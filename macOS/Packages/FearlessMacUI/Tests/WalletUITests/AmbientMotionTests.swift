@@ -57,7 +57,8 @@ struct AmbientMotionTests {
     /// until `enough` frames are drawn.
     private func framesDrawn(controlActiveState: ControlActiveState, seconds: TimeInterval, enough: Int = .max) async -> Int {
         _ = NSApplication.shared
-        let size = NSSize(width: 900, height: 600)
+        // Small, so each frame is cheap: the blur scales with the window.
+        let size = NSSize(width: 320, height: 240)
         let window = NSWindow(
             contentRect: NSRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
             styleMask: [.titled],
@@ -84,15 +85,17 @@ struct AmbientMotionTests {
         return AmbientClock.framesDrawn - before
     }
 
+    /// Runs the main run loop in short turns with long gaps, so suites that
+    /// run alongside on the main actor are not starved while this one waits.
     private func pump(for seconds: TimeInterval, until done: () -> Bool = { false }) async {
         let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline, !done() {
             spin()
-            try? await Task.sleep(for: .milliseconds(5))
+            try? await Task.sleep(for: .milliseconds(25))
         }
     }
 
     private func spin() {
-        RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.002))
     }
 }
