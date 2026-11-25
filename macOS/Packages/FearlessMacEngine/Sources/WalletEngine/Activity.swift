@@ -153,7 +153,9 @@ extension NetworkServices: ActivityServicing {
         }
     }
 
-    func activity(of walletID: WalletID, assets: [AssetID]?) async throws -> ActivityPage {
+    func activity(of walletID: WalletID, assets: [AssetID]?, before cursor: ActivityCursor?, limit: Int) async throws -> ActivityPage {
+        // Older pages need the indexer keyset queries; until then the newest page is the whole answer.
+        guard cursor == nil else { return ActivityPage(items: []) }
         let wallet = try await store.wallet(walletID)
         let filter = assets.map(Set.init)
         let pending = try await store.localTransfers().filter { $0.item.walletID == walletID && filter?.contains($0.item.assetID) != false }

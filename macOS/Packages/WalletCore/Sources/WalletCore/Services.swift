@@ -93,9 +93,29 @@ public protocol TransferServicing: Sendable {
 }
 
 public protocol ActivityServicing: Sendable {
-    /// History of the wallet, newest first, optionally limited to some assets.
-    /// Not paged yet: the engine returns at most a recent window per chain.
-    func activity(of walletID: WalletID, assets: [AssetID]?) async throws -> ActivityPage
+    /// One page of the wallet's history, newest first, optionally limited to
+    /// some assets.
+    ///
+    /// `cursor` nil asks for the newest page; pass the previous page's
+    /// `nextCursor` (with the same wallet and assets) for the next older one.
+    /// The service throws when a cursor belongs to another wallet or filter.
+    /// `limit` caps the indexer rows of a page (at least 1); the first page
+    /// also holds every transfer sent from this Mac, so it can be longer. A
+    /// page can be empty while `nextCursor` is not nil.
+    ///
+    /// Pages continue exactly where the previous one stopped, across every
+    /// network, with no row repeated or skipped (except the replacements
+    /// described on `ActivityPage.items`). A network that fails on a later
+    /// page is reported in `unavailable` and retried with the next page, so
+    /// its rows can arrive after older rows of other networks.
+    func activity(of walletID: WalletID, assets: [AssetID]?, before cursor: ActivityCursor?, limit: Int) async throws -> ActivityPage
+}
+
+public extension ActivityServicing {
+    /// The newest page of the wallet's history (`ActivityPage.defaultLimit` rows).
+    func activity(of walletID: WalletID, assets: [AssetID]?) async throws -> ActivityPage {
+        try await activity(of: walletID, assets: assets, before: nil, limit: ActivityPage.defaultLimit)
+    }
 }
 
 /// Everything the UI needs, injected at the app's composition root.
