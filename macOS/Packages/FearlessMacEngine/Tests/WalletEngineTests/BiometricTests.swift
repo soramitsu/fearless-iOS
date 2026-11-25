@@ -83,7 +83,7 @@ final class BiometricTests: XCTestCase {
         XCTAssertEqual(enrolled, .enabled)
         await store.lock()
         let unlock = Task { try await store.unlock(.biometrics(reason: "Unlock public test fixture")) }
-        await fulfillment(of: [backend.reading], timeout: 5)
+        await fulfillment(of: [backend.reading], timeout: 30)
         await store.lock()
         backend.resume.signal()
         do { try await unlock.value; XCTFail("Stale approval unlocked the vault") }

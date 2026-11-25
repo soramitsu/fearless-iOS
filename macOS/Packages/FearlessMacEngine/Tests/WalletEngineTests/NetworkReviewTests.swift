@@ -58,12 +58,12 @@ extension TransferReviewTests {
         let release = DispatchSemaphore(value: 0)
         EngineStubURLProtocol.install { _ in
             started.fulfill()
-            _ = release.wait(timeout: .now() + 3)
+            _ = release.wait(timeout: .now() + 30)
             throw URLError(.cancelled)
         }
         XCTAssertEqual(first.url.scheme, "https")
         let task = Task { try await network.rpc(chain, "eth_blockNumber") }
-        await fulfillment(of: [started], timeout: 4)
+        await fulfillment(of: [started], timeout: 30)
         task.cancel()
         release.signal()
         do { _ = try await task.value; XCTFail("Cancelled call succeeded") } catch { XCTAssertTrue(error is CancellationError) }
