@@ -121,6 +121,16 @@ public final class GalleryHost {
             await model.continueImport()
             return model.step == .confirm
 
+        case .onboardingAccountChoice:
+            guard let model = app.onboarding else { return false }
+            await model.choose(.importPhrase)
+            model.phraseEntry.setText(inputs.importWords.joined(separator: " "), at: 0)
+            await model.phraseEntry.revalidate()
+            // "pässwörd ＦＷ" typed decomposed: three rules, three accounts.
+            model.derivation.substrateDerivationPath = "//polkadot///pa\u{0308}sswo\u{0308}rd \u{FF26}\u{FF37}"
+            await model.continueImport()
+            return model.step == .confirm && model.accountChoices.count > 1
+
         case .assets:
             app.section = .assets
             app.settings.inspectorVisible = true
@@ -250,7 +260,8 @@ public final class GalleryHost {
         let base: AnyView
         switch screen {
         case .onboardingWelcome, .onboardingPassword, .onboardingTouchID, .onboardingPhraseReveal, .onboardingPhraseVerify,
-             .onboardingPhraseImport, .onboardingJSONImport, .onboardingConfirm, .lock, .portfolio, .assets, .activity, .networks:
+             .onboardingPhraseImport, .onboardingJSONImport, .onboardingConfirm, .onboardingAccountChoice, .lock, .portfolio, .assets,
+             .activity, .networks:
             base = AnyView(RootView(app: app).frame(minWidth: 900, minHeight: 600))
         case .addWallet:
             base = AnyView(Group {

@@ -124,10 +124,6 @@ assets: native tokens plus USDT/USDC on Asset Hub and Ethereum.
 
 ## Known gaps (first release)
 
-- Importing a phrase whose Substrate derivation password was created under
-  an older Fearless normalisation rule (NFC / as typed, non-ASCII passwords
-  only) restores the NFKD account only. Needs a `DerivationOptions` rule field;
-  request in `build/reports/macos-desktop/codex-engine-fixes/L8-contract-request.md`.
 - History is not paged; chains without a working indexer show only transfers
   sent from this Mac.
 - Touch ID needs a build signed with the team's provisioning profile

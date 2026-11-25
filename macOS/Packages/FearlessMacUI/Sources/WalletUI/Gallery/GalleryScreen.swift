@@ -12,6 +12,8 @@ public enum GalleryScreen: String, CaseIterable, Sendable, Identifiable {
     case onboardingPhraseImport
     case onboardingJSONImport
     case onboardingConfirm
+    /// Confirm step of a phrase whose `///password` earlier extensions read differently.
+    case onboardingAccountChoice
     case lock
     case portfolio
     case assets
@@ -51,7 +53,8 @@ public enum GalleryScreen: String, CaseIterable, Sendable, Identifiable {
     public var presentation: Presentation {
         switch self {
         case .onboardingWelcome, .onboardingPassword, .onboardingTouchID, .onboardingPhraseReveal, .onboardingPhraseVerify,
-             .onboardingPhraseImport, .onboardingJSONImport, .onboardingConfirm, .lock, .portfolio, .assets, .activity, .networks:
+             .onboardingPhraseImport, .onboardingJSONImport, .onboardingConfirm, .onboardingAccountChoice, .lock, .portfolio, .assets,
+             .activity, .networks:
             return .mainWindow
         case .addWallet, .sendForm, .sendFormIssue, .sendReview, .sendProgress, .sendFinalized, .sendFailed, .sendOutcomeUnknown,
              .receive, .backupPhrase, .backupDerivation:
@@ -89,7 +92,7 @@ public enum GalleryScreen: String, CaseIterable, Sendable, Identifiable {
         switch self {
         case .onboardingWelcome, .onboardingPassword, .onboardingTouchID, .onboardingPhraseReveal, .onboardingPhraseVerify:
             return .firstRun
-        case .onboardingPhraseImport, .onboardingJSONImport, .onboardingConfirm:
+        case .onboardingPhraseImport, .onboardingJSONImport, .onboardingConfirm, .onboardingAccountChoice:
             return .unlockedEmpty
         case .lock:
             return .locked

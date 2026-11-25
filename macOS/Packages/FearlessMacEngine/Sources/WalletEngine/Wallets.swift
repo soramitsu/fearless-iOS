@@ -50,6 +50,20 @@ extension EngineStore: WalletServicing {
         )
     }
 
+    func importCandidates(for source: WalletImportSource) throws -> [WalletImportCandidate] {
+        try WalletKeys.candidates(source).map { candidate in
+            try WalletImportCandidate(
+                options: candidate.options,
+                preview: WalletAddressPreview(
+                    substrate: candidate.accounts.first(where: { $0.ecosystem == .substrate })
+                        .map { try WalletKeys.address($0, prefix: 0) },
+                    evm: candidate.accounts.first(where: { $0.ecosystem == .evm })
+                        .map { try WalletKeys.address($0, prefix: nil) }
+                )
+            )
+        }
+    }
+
     func addWallet(name: String, source: WalletImportSource) throws -> Wallet {
         if case .watchOnly = source {} else if key == nil {
             throw WalletError.vaultLocked

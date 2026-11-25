@@ -362,6 +362,15 @@ struct DerivationDetailsView: View {
                 row("Polkadot key type", options.substrateCryptoType.displayName)
                 row("Polkadot derivation path", options.substrateDerivationPath.isEmpty ? "None" : options.substrateDerivationPath)
                 row("Ethereum derivation path", options.evmDerivationPath)
+                if options.substratePasswordRule != .nfkd {
+                    GridRow {
+                        Text("Polkadot password read by")
+                        Text(options.substratePasswordRule.title)
+                            .font(.callout)
+                            .accessibilityLabel("Polkadot password read by")
+                            .accessibilityValue(options.substratePasswordRule.title)
+                    }
+                }
             }
         }
         .padding(12)

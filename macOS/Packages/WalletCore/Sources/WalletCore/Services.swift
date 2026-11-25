@@ -37,6 +37,13 @@ public protocol WalletServicing: Sendable {
     func validateMnemonic(_ words: [String]) async -> MnemonicValidation
     /// Addresses an import would produce; does not store anything.
     func previewAddresses(for source: WalletImportSource) async throws -> WalletAddressPreview
+    /// Every account the source can open, the source's own options first.
+    /// A recovery phrase whose Substrate `///password` reads differently
+    /// under the earlier Fearless rules gives one candidate per distinct
+    /// rule (`.nfkd`, then `.nfc`, then `.asTyped`); every other source gives
+    /// exactly one. Import the chosen candidate with
+    /// `source.replacingOptions(candidate.options)`. Stores nothing.
+    func importCandidates(for source: WalletImportSource) async throws -> [WalletImportCandidate]
     /// Stores a new wallet. Needs an unlocked vault (except watch-only).
     /// Throws `.duplicateWallet` if the same accounts already exist.
     /// `.created` wallets start with `isBackedUp == false`; every other
@@ -96,6 +103,14 @@ public protocol ActivityServicing: Sendable {
     /// History of the wallet, newest first, optionally limited to some assets.
     /// Not paged yet: the engine returns at most a recent window per chain.
     func activity(of walletID: WalletID, assets: [AssetID]?) async throws -> ActivityPage
+}
+
+extension WalletServicing {
+    /// One candidate: the source as given.
+    public func importCandidates(for source: WalletImportSource) async throws -> [WalletImportCandidate] {
+        let preview = try await previewAddresses(for: source)
+        return [WalletImportCandidate(options: source.derivationOptions ?? .standard, preview: preview)]
+    }
 }
 
 /// Everything the UI needs, injected at the app's composition root.

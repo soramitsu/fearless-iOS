@@ -48,8 +48,11 @@ Window "Fearless Wallet" (one window, min 900 × 600, default 1180 × 760)
 │  ├─ Check backup      3 positions for 12 words, 4 for longer phrases; or Back Up Later
 │  ├─ Import phrase     12–24 fields, autocomplete, paste of a whole phrase, Advanced, address preview
 │  ├─ Import seed / JSON (file importer and drag and drop) / Watch-only
-│  └─ Name and confirm  addresses the wallet will have, then it is stored
-├─ Lock                 password, Touch ID when enabled, Forgot password → typed ERASE
+│  └─ Name and confirm  addresses the wallet will have, then it is stored; a phrase whose
+│                       ///password earlier extensions read differently lists each Polkadot
+│                       account ("All Fearless apps" first and preselected)
+├─ Lock                 password, Touch ID when enabled (asked for once per lock when the
+│                       window is key; never in snapshots), Forgot password → typed ERASE
 └─ Main                 NavigationSplitView
    ├─ Sidebar           wallet switcher (menu), Portfolio, Assets, Activity, Networks, sync dial, Lock
    ├─ Portfolio         backup banner, total with 24 h change, allocation, top holdings, networks, recent activity
@@ -57,7 +60,7 @@ Window "Fearless Wallet" (one window, min 900 × 600, default 1180 × 760)
    ├─ Activity          sortable table (Date, Type, Asset, Amount, From / To, Status) + inspector
    ├─ Networks          table of networks with sync state + inspector with the node editor
    └─ Sheets            Send (form → review → progress: final, failed or "sent, confirmation pending"),
-                        Receive, Add Wallet, Back Up (words, plus key type and paths when the wallet needs them)
+                        Receive, Add Wallet, Back Up (words, plus key type, paths and password rule when the wallet needs them)
 Settings (⌘,)           General · Security · Wallets · Networks
 Menu bar extra          total, copy address, Receive, Open, Lock (off by default)
 Acknowledgements        Help ▸ Acknowledgements: font licence, icon credits
@@ -226,12 +229,8 @@ Windows are placed far outside every display; nothing appears on screen.
 ## Known gaps
 
 - English only. No string catalog yet.
-- Sidebar selection is the system accent (blue by default) until the app
-  target ships an `AccentColor`.
 - The welcome and launch use the crest and the solar figure. The kit's
   video hero, launch flight and sounds are not ported.
-- Touch ID is not requested automatically when the lock screen appears; the
-  user presses its button.
 - The About panel shows the version of the bundle that hosts it, so the
   demo (no bundle) shows none.
 - Numeric table columns are right-aligned but their headers are not:

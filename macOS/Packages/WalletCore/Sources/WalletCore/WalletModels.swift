@@ -106,6 +106,37 @@ public enum MnemonicValidation: Hashable, Sendable {
     case invalidChecksum
 }
 
+/// How a Fearless client turned the `///password` of a Substrate derivation
+/// path into the salt of the account's mini secret. The rules agree for
+/// ASCII passwords; a non-ASCII password can open a different account under
+/// each (`docs/substrate-password-vectors.json` in the repository).
+public enum SubstratePasswordRule: String, Codable, Sendable, CaseIterable, Hashable {
+    /// NFKD(password), as BIP-39 specifies and every Fearless app now does.
+    /// New wallets always use it.
+    case nfkd
+    /// NFC(password), as the Fearless browser extension 4.2 did.
+    case nfc
+    /// The password exactly as typed, as the browser extension 3.0 and earlier did.
+    case asTyped
+
+    /// The choice shown when an import can open more than one account.
+    public var title: String {
+        switch self {
+        case .nfkd: return "All Fearless apps"
+        case .nfc: return "Earlier browser extension"
+        case .asTyped: return "Browser extension 3.0, as typed"
+        }
+    }
+
+    public var detail: String {
+        switch self {
+        case .nfkd: return "The account Fearless on iPhone, Android, Mac and the current browser extension open."
+        case .nfc: return "The account the Fearless browser extension 4.2 opened for this password."
+        case .asTyped: return "The account the Fearless browser extension 3.0 and earlier opened for this password."
+        }
+    }
+}
+
 /// Key derivation choices for an import. The defaults match the Fearless
 /// iOS and Android apps, so the same phrase gives the same addresses.
 public struct DerivationOptions: Hashable, Codable, Sendable {
@@ -114,15 +145,34 @@ public struct DerivationOptions: Hashable, Codable, Sendable {
     public var substrateDerivationPath: String
     /// BIP-44 path for the EVM account.
     public var evmDerivationPath: String
+    /// How the `///password` of `substrateDerivationPath` salts the Substrate
+    /// account. Matters only for a recovery phrase with a non-ASCII password;
+    /// `.nfkd` otherwise, and always for a wallet created on this Mac.
+    public var substratePasswordRule: SubstratePasswordRule
 
     public init(
         substrateCryptoType: CryptoType = .sr25519,
         substrateDerivationPath: String = "",
-        evmDerivationPath: String = DerivationOptions.defaultEVMPath
+        evmDerivationPath: String = DerivationOptions.defaultEVMPath,
+        substratePasswordRule: SubstratePasswordRule = .nfkd
     ) {
         self.substrateCryptoType = substrateCryptoType
         self.substrateDerivationPath = substrateDerivationPath
         self.evmDerivationPath = evmDerivationPath
+        self.substratePasswordRule = substratePasswordRule
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case substrateCryptoType, substrateDerivationPath, evmDerivationPath, substratePasswordRule
+    }
+
+    /// Options written before the password rule existed decode as `.nfkd`.
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        substrateCryptoType = try fields.decode(CryptoType.self, forKey: .substrateCryptoType)
+        substrateDerivationPath = try fields.decode(String.self, forKey: .substrateDerivationPath)
+        evmDerivationPath = try fields.decode(String.self, forKey: .evmDerivationPath)
+        substratePasswordRule = try fields.decodeIfPresent(SubstratePasswordRule.self, forKey: .substratePasswordRule) ?? .nfkd
     }
 
     public static let defaultEVMPath = "m/44'/60'/0'/0/0"
@@ -170,5 +220,39 @@ public struct WalletAddressPreview: Hashable, Sendable {
     public init(substrate: String?, evm: String?) {
         self.substrate = substrate
         self.evm = evm
+    }
+}
+
+/// One account an import can open, with the exact options that open it.
+public struct WalletImportCandidate: Hashable, Sendable {
+    /// The source's options with the password rule of this account.
+    public var options: DerivationOptions
+    public var preview: WalletAddressPreview
+
+    public init(options: DerivationOptions, preview: WalletAddressPreview) {
+        self.options = options
+        self.preview = preview
+    }
+
+    public var passwordRule: SubstratePasswordRule { options.substratePasswordRule }
+}
+
+extension WalletImportSource {
+    /// The same source with `options` in place of its own; unchanged when it has none.
+    public func replacingOptions(_ options: DerivationOptions) -> WalletImportSource {
+        switch self {
+        case let .created(words, _): return .created(words: words, options: options)
+        case let .mnemonic(words, _): return .mnemonic(words: words, options: options)
+        case let .seed(hex, ecosystem, _): return .seed(hex: hex, ecosystem: ecosystem, options: options)
+        case .json, .watchOnly: return self
+        }
+    }
+
+    /// The derivation options the source carries, if any.
+    public var derivationOptions: DerivationOptions? {
+        switch self {
+        case let .created(_, options), let .mnemonic(_, options), let .seed(_, _, options): return options
+        case .json, .watchOnly: return nil
+        }
     }
 }

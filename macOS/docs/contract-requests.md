@@ -113,4 +113,4 @@ public var tokenIconName: String?
 - ui token icon: DONE — `Asset.tokenIconName`.
 - review M1 outcome unknown: DONE — `TransferProgress.outcomeUnknown(reason:)`.
 - review L7 backup details: DONE — `exportMnemonic` returns `MnemonicBackup`; `WalletAccount.derivationPath` never holds the password part.
-- review L8 legacy password rules: OPEN — see `build/reports/macos-desktop/codex-engine-fixes/L8-contract-request.md` (known gap in ARCHITECTURE.md).
+- review L8 legacy password rules: DONE (2026-11-25, 1.0.1) — `SubstratePasswordRule` (`nfkd`, `nfc`, `asTyped`), `DerivationOptions.substratePasswordRule` (decodes as `.nfkd` when absent), `WalletImportCandidate` and `WalletServicing.importCandidates(for:)`. The Confirm step of a phrase import lists one account per rule that salts the password differently, `.nfkd` first and preselected; a created wallet always uses `.nfkd`; `exportMnemonic` returns the rule the wallet was imported with.

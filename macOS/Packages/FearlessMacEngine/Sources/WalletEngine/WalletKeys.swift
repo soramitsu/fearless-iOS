@@ -30,6 +30,9 @@ struct WalletSecret: Codable {
         let path: String?
         let publicKey: Data
         let secretKey: Data
+        /// How the path's `///password` salted a Substrate phrase account.
+        /// Nil means `.nfkd`, which records written before the rule existed used.
+        var passwordRule: WalletCore.SubstratePasswordRule?
 
         func account() throws -> WalletAccount {
             let identifier = ecosystem == .evm ? try publicKey.ethereumAddressFromPublicKey() : publicKey
@@ -55,7 +58,7 @@ struct WalletSecret: Codable {
             words: IRMnemonicCreator().mnemonic(fromEntropy: entropy).allWords(),
             options: DerivationOptions(
                 substrateCryptoType: substrate.type, substrateDerivationPath: substrate.path ?? "",
-                evmDerivationPath: evmPath
+                evmDerivationPath: evmPath, substratePasswordRule: substrate.passwordRule ?? .nfkd
             )
         )
     }
@@ -119,7 +122,10 @@ enum WalletKeys {
     private static func resolve(_ source: WalletImportSource) throws -> Imported {
         switch source {
         case let .created(words, options):
-            let restored = try resolve(.mnemonic(words: words, options: options))
+            // A phrase made on this Mac always salts its password by NFKD.
+            var current = options
+            current.substratePasswordRule = .nfkd
+            let restored = try resolve(.mnemonic(words: words, options: current))
             return (restored.accounts, restored.secret, .created)
         case let .mnemonic(words, options):
             let phrase = words.joined(separator: " ")
@@ -129,14 +135,19 @@ enum WalletKeys {
             }
             let path = options.substrateDerivationPath
             let substrateJunctions = try junctions(path, ethereum: false)
-            let subSeed = try SeedFactory().deriveSeed(from: phrase, password: substrateJunctions.password ?? "").seed
-                .miniSeed
-            let substrate = try substrateKey(
+            let password = substrateJunctions.password ?? ""
+            let rule = options.substratePasswordRule
+            let subSeed = try miniSeed(phrase: phrase, entropy: mnemonic.entropy(), password: password, rule: rule)
+            var substrate = try substrateKey(
                 seed: subSeed,
                 type: options.substrateCryptoType,
                 junctions: substrateJunctions,
                 path: path
             )
+            // Only a rule that changes the salt is worth recording.
+            if saltPassword(password, rule: rule) != saltPassword(password, rule: .nfkd) {
+                substrate.passwordRule = rule
+            }
             let evmJunctions = try junctions(options.evmDerivationPath, ethereum: true)
             let evmSeed = try BIP32SeedFactory().deriveSeed(from: phrase, password: evmJunctions.password ?? "").seed
             let ethPair = try BIP32KeypairFactory().createKeypairFromSeed(
@@ -199,6 +210,66 @@ enum WalletKeys {
             guard !accounts.isEmpty else { throw WalletError.invalidAddress("Enter at least one address.") }
             return (accounts, nil, .watchOnly)
         }
+    }
+
+    /// The source's own options first, then each earlier password rule that
+    /// opens a different Substrate account (recovery phrases only).
+    static func candidates(_ source: WalletImportSource) throws -> [(options: DerivationOptions, accounts: [WalletAccount])] {
+        guard case let .mnemonic(words, options) = source else {
+            return try [(source.derivationOptions ?? .standard, importSource(source).accounts)]
+        }
+        let password: String
+        do { password = try junctions(options.substrateDerivationPath, ethereum: false).password ?? "" }
+        catch { return try [(options, importSource(source).accounts)] }
+        var rules = distinctRules(password: password)
+        // A rule that reads the password like an earlier one counts as that one.
+        if let own = rules.firstIndex(of: options.substratePasswordRule), own != 0 {
+            rules.insert(rules.remove(at: own), at: 0)
+        }
+        return try rules.map { rule in
+            var ruled = options
+            ruled.substratePasswordRule = rule
+            return try (ruled, importSource(.mnemonic(words: words, options: ruled)).accounts)
+        }
+    }
+
+    /// The rules that salt `password` differently, in the order nfkd, nfc,
+    /// as typed. Salts are compared as UTF-8 bytes: Swift `==` treats
+    /// canonically equivalent strings as equal.
+    static func distinctRules(password: String) -> [WalletCore.SubstratePasswordRule] {
+        guard !password.isEmpty else { return [.nfkd] }
+        var salts: [Data] = []
+        return WalletCore.SubstratePasswordRule.allCases.filter { rule in
+            let salt = saltPassword(password, rule: rule)
+            guard !salts.contains(salt) else { return false }
+            salts.append(salt)
+            return true
+        }
+    }
+
+    private static func saltPassword(_ password: String, rule: WalletCore.SubstratePasswordRule) -> Data {
+        switch rule {
+        case .nfkd: return Data(password.decomposedStringWithCompatibilityMapping.utf8)
+        case .nfc: return Data(password.precomposedStringWithCanonicalMapping.utf8)
+        case .asTyped: return Data(password.utf8)
+        }
+    }
+
+    /// The 32-byte Substrate mini secret. `.nfkd` is the derivation Fearless
+    /// has always used (`SeedFactory`); the others salt with the bytes as read.
+    /// Follows fearless/Common/Model/SubstratePasswordRule.swift.
+    private static func miniSeed(
+        phrase: String,
+        entropy: Data,
+        password: String,
+        rule: WalletCore.SubstratePasswordRule
+    ) throws -> Data {
+        let salted = saltPassword(password, rule: rule)
+        if salted == saltPassword(password, rule: .nfkd) {
+            return try SeedFactory().deriveSeed(from: phrase, password: password).seed.miniSeed
+        }
+        let salt = Data("mnemonic".utf8) + salted
+        return try IRBIP39KeyDeriviation().deriveKey(from: entropy, salt: salt, length: 64).miniSeed
     }
 
     private static func imported(

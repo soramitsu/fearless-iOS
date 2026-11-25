@@ -90,6 +90,43 @@ struct PreviewWalletService: WalletServicing {
         )
     }
 
+    /// Like the engine: a phrase whose Substrate password reads differently
+    /// under NFC or as typed offers one made-up account per distinct rule.
+    func importCandidates(for source: WalletImportSource) async throws -> [WalletImportCandidate] {
+        guard case let .mnemonic(words, options) = source else {
+            return try await [WalletImportCandidate(options: source.derivationOptions ?? .standard, preview: previewAddresses(for: source))]
+        }
+        var candidates: [WalletImportCandidate] = []
+        for rule in Self.distinctPasswordRules(options.substrateDerivationPath) {
+            var ruled = options
+            ruled.substratePasswordRule = rule
+            try await candidates.append(WalletImportCandidate(options: ruled, preview: previewAddresses(for: .mnemonic(words: words, options: ruled))))
+        }
+        if let own = candidates.firstIndex(where: { $0.passwordRule == options.substratePasswordRule }), own != 0 {
+            candidates.insert(candidates.remove(at: own), at: 0)
+        }
+        return candidates
+    }
+
+    /// The rules that read the `///password` of `path` to different bytes.
+    static func distinctPasswordRules(_ path: String) -> [SubstratePasswordRule] {
+        guard let range = path.range(of: "///") else { return [.nfkd] }
+        let password = String(path[range.upperBound...])
+        guard !password.isEmpty else { return [.nfkd] }
+        var salts: [[UInt8]] = []
+        return SubstratePasswordRule.allCases.filter { rule in
+            let salt: [UInt8]
+            switch rule {
+            case .nfkd: salt = Array(password.decomposedStringWithCompatibilityMapping.utf8)
+            case .nfc: salt = Array(password.precomposedStringWithCanonicalMapping.utf8)
+            case .asTyped: salt = Array(password.utf8)
+            }
+            guard !salts.contains(salt) else { return false }
+            salts.append(salt)
+            return true
+        }
+    }
+
     func addWallet(name: String, source: WalletImportSource) async throws -> Wallet {
         await store.pause()
         if case .watchOnly = source {} else { try await store.requireUnlocked() }
@@ -164,7 +201,8 @@ struct PreviewWalletService: WalletServicing {
         case let .created(words, options), let .mnemonic(words, options):
             guard PreviewBIP39.validate(words) == .valid else { throw WalletError.invalidMnemonic }
             let normalized = words.map { $0.lowercased() }.joined(separator: " ")
-            let seed = Data((normalized + "|" + options.substrateCryptoType.rawValue + "|" + options.substrateDerivationPath).utf8)
+            let rule = options.substratePasswordRule == .nfkd ? "" : "|" + options.substratePasswordRule.rawValue
+            let seed = Data((normalized + "|" + options.substrateCryptoType.rawValue + "|" + options.substrateDerivationPath + rule).utf8)
             let evmSeed = Data((normalized + "|" + options.evmDerivationPath).utf8)
             let account = Array(SHA256.hash(data: seed))
             let evm = PreviewAddressCodec.fakeEVMAddress(seed: evmSeed)
