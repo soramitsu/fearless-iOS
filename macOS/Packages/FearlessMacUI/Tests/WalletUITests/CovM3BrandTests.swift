@@ -4,36 +4,37 @@ import Testing
 import WalletCore
 @testable import DesignSystem
 
+extension CovM3UI {
 @MainActor
 @Suite("CovM3 brand marks", .serialized)
 struct CovM3BrandMarkTests {
-    @Test func marksKeepTheirProportions() throws {
-        let wordmark = try #require(CovM3Render.pixels(Wordmark(height: 20).foregroundStyle(.white), size: CGSize(width: 300, height: 20), scale: 2))
+    @Test func marksKeepTheirProportions() async throws {
+        let wordmark = try #require(await CovM3Render.pixels(Wordmark(height: 20).foregroundStyle(.white), size: CGSize(width: 300, height: 20), scale: 2))
         let wordWidth = try #require(wordmark.inkBounds()).width / 2
         #expect(abs(wordWidth - 20 * 675.5 / 102) < 14, "the wordmark is \(wordWidth) points wide")
 
-        let stacked = try #require(CovM3Render.pixels(StackedLockup(width: 100).foregroundStyle(.white), size: CGSize(width: 100, height: 200), scale: 2))
+        let stacked = try #require(await CovM3Render.pixels(StackedLockup(width: 100).foregroundStyle(.white), size: CGSize(width: 100, height: 200), scale: 2))
         let stackedHeight = try #require(stacked.inkBounds()).height / 2
         #expect(abs(stackedHeight - 100 * 505.3 / 640) < 10, "the stacked lockup is \(stackedHeight) points tall")
 
-        let horizontal = try #require(CovM3Render.pixels(HorizontalLockup(height: 30).foregroundStyle(.white), size: CGSize(width: 300, height: 30), scale: 2))
+        let horizontal = try #require(await CovM3Render.pixels(HorizontalLockup(height: 30).foregroundStyle(.white), size: CGSize(width: 300, height: 30), scale: 2))
         let horizontalWidth = try #require(horizontal.inkBounds()).width / 2
         #expect(abs(horizontalWidth - 30 * 694.31 / 150) < 14, "the horizontal lockup is \(horizontalWidth) points wide")
     }
 
-    @Test func theCrestTakesTheForegroundAndSwitchesToTheSmallMaster() throws {
-        let small = try #require(CovM3Render.pixels(CrestMark(size: 48).foregroundStyle(Color(hex: 0xFF0000)), size: CGSize(width: 48, height: 48)))
-        let large = try #require(CovM3Render.pixels(CrestMark(size: 96).foregroundStyle(Color(hex: 0xFF0000)), size: CGSize(width: 96, height: 96)))
-        let largeAtSmall = try #require(CovM3Render.pixels(CrestMark(size: 96).foregroundStyle(Color(hex: 0xFF0000)).frame(width: 48, height: 48).scaleEffect(0.5), size: CGSize(width: 48, height: 48)))
+    @Test func theCrestTakesTheForegroundAndSwitchesToTheSmallMaster() async throws {
+        let small = try #require(await CovM3Render.pixels(CrestMark(size: 48).foregroundStyle(Color(hex: 0xFF0000)), size: CGSize(width: 48, height: 48)))
+        let large = try #require(await CovM3Render.pixels(CrestMark(size: 96).foregroundStyle(Color(hex: 0xFF0000)), size: CGSize(width: 96, height: 96)))
+        let largeAtSmall = try #require(await CovM3Render.pixels(CrestMark(size: 96).foregroundStyle(Color(hex: 0xFF0000)).frame(width: 48, height: 48).scaleEffect(0.5), size: CGSize(width: 48, height: 48)))
         #expect(small.near(0xFF0000) > 50, "the crest is a template image")
         #expect(large.near(0xFF0000) > small.near(0xFF0000))
         #expect(small.differs(from: largeAtSmall), "below 64 points the small master is used")
 
-        let badge = try #require(CovM3Render.pixels(CrestBadge(size: 80), size: CGSize(width: 80, height: 80)))
+        let badge = try #require(await CovM3Render.pixels(CrestBadge(size: 80), size: CGSize(width: 80, height: 80)))
         #expect(badge.white() > 100, "a white crest")
         #expect(badge.warm() > 500, "on the icon's sunrise gradient")
         #expect(badge.inked(in: CGRect(x: 0, y: 0, width: 6, height: 6)) == 0, "inside a circle")
-        let smallBadge = try #require(CovM3Render.pixels(CrestBadge(size: 32), size: CGSize(width: 32, height: 32)))
+        let smallBadge = try #require(await CovM3Render.pixels(CrestBadge(size: 32), size: CGSize(width: 32, height: 32)))
         #expect(smallBadge.white() > 10)
     }
 
@@ -52,7 +53,7 @@ struct CovM3BrandMarkTests {
         #expect(marks.allSatisfy { $0.role == NSAccessibility.Role.image.rawValue })
     }
 
-    @Test func theMenuBarCrestAndToolIconAreTemplatesAndBitmaps() throws {
+    @Test func theMenuBarCrestAndToolIconAreTemplatesAndBitmaps() async throws {
         let crest = try #require(NSImage.fearlessMenuBarCrest(pointSize: 22))
         #expect(crest.size == NSSize(width: 22, height: 22))
         #expect(crest.isTemplate)
@@ -70,7 +71,7 @@ struct CovM3BrandMarkTests {
         #expect(pixels.white() > 100, "the crest is white")
     }
 
-    @Test func toolsGetThePinkAccentOnlyWhenNoneIsChosen() {
+    @Test func toolsGetThePinkAccentOnlyWhenNoneIsChosen() async {
         let defaults = UserDefaults.standard
         let key = "AppleAccentColor"
         let saved = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
@@ -91,7 +92,7 @@ struct CovM3BrandMarkTests {
 @MainActor
 @Suite("CovM3 palette, fonts and formats", .serialized)
 struct CovM3PaletteTests {
-    @Test func hexColoursParseOnlySixDigits() {
+    @Test func hexColoursParseOnlySixDigits() async {
         #expect(CovM3Render.hex(Color(hex: 0x123456)) == 0x123456)
         #expect(Color(hexString: "#E6007A").flatMap { CovM3Render.hex($0) } == 0xE6007A)
         #expect(Color(hexString: " e6007a \n").flatMap { CovM3Render.hex($0) } == 0xE6007A)
@@ -103,7 +104,7 @@ struct CovM3PaletteTests {
         #expect(abs((faded?.alphaComponent ?? 0) - 0.25) < 0.01)
     }
 
-    @Test func windowColoursFollowLightAndDark() {
+    @Test func windowColoursFollowLightAndDark() async {
         let pairs: [(Color, UInt32, UInt32)] = [
             (BrandColor.accent, 0xC2005F, 0xFF4FA3), (BrandColor.gain, 0x00706C, 0x38E8E0), (BrandColor.loss, 0xB93A0B, 0xFF8A3D),
             (BrandColor.final, 0x8A5A00, 0xFFC24A), (BrandColor.warning, 0x9A5B00, 0xFFB13D), (BrandColor.failure, 0xC2261A, 0xFF6A5E),
@@ -122,15 +123,15 @@ struct CovM3PaletteTests {
         #expect(CovM3Render.components(BrandColor.hairline) != nil)
     }
 
-    @Test func theIconGradientRunsFromEmberToInk() throws {
-        let disc = try #require(CovM3Render.pixels(Circle().fill(BrandPalette.iconGradient(diameter: 100)), size: CGSize(width: 100, height: 100)))
+    @Test func theIconGradientRunsFromEmberToInk() async throws {
+        let disc = try #require(await CovM3Render.pixels(Circle().fill(BrandPalette.iconGradient(diameter: 100)), size: CGSize(width: 100, height: 100)))
         let centre = disc.at(50, 42)
         let edge = disc.at(50, 99)
         #expect(centre.r > 220 && centre.b < 90, "ember at the centre")
         #expect(edge.r < centre.r && edge.b >= edge.g, "violet ink towards the rim")
     }
 
-    @Test func theDisplayFaceIsBundledForEveryWeight() {
+    @Test func theDisplayFaceIsBundledForEveryWeight() async {
         BrandFont.registerIfNeeded()
         BrandFont.registerIfNeeded()
         for weight in BrandFont.Weight.allCases {
@@ -146,7 +147,7 @@ struct CovM3PaletteTests {
         #expect(NSFontManager.shared.availableFontFamilies.contains { $0.lowercased().contains("figtree") })
     }
 
-    @Test func approximateAndCompactFiatValues() {
+    @Test func approximateAndCompactFiatValues() async {
         let us = Locale(identifier: "en_US")
         #expect(Money.fiatApproximate(Decimal(string: "0.06")!, currency: .usd, locale: us) == "$0.06")
         #expect(Money.fiatApproximate(Decimal(string: "0.001")!, currency: .usd, locale: us) == "< $0.01")
@@ -164,7 +165,7 @@ struct CovM3PaletteTests {
         #expect(AddressFormat.grouped("") == "")
     }
 
-    @Test func theSharedClipboardAndResourcesAreAvailable() throws {
+    @Test func theSharedClipboardAndResourcesAreAvailable() async throws {
         #expect(Clipboard.shared === Clipboard.shared)
         #expect(Clipboard.concealedType.rawValue == "org.nspasteboard.ConcealedType")
         #expect(Clipboard.defaultClearDelay == 60)
@@ -176,4 +177,5 @@ struct CovM3PaletteTests {
         #expect(DesignSystemResources.index(of: "Nope", withExtension: "svg").isEmpty)
         #expect(DesignSystemResources.bundle.bundleURL.lastPathComponent.contains("DesignSystem"))
     }
+}
 }

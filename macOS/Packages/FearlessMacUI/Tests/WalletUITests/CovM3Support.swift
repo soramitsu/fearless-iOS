@@ -4,6 +4,11 @@ import SwiftUI
 import Testing
 @testable import DesignSystem
 
+/// Every M3 suite runs inside this one, one test at a time, so the lane's
+/// rendering never crowds other suites off the main actor.
+@Suite(.serialized)
+struct CovM3UI {}
+
 /// One element of a hosted view's accessibility tree.
 @MainActor
 struct CovM3Node {
@@ -304,7 +309,9 @@ enum CovM3Render {
         size: CGSize,
         scale: CGFloat = 1,
         scheme: ColorScheme = .light
-    ) -> CovM3Pixels? {
+    ) async -> CovM3Pixels? {
+        // Let other main-actor tests run between renders.
+        await Task.yield()
         let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height).environment(\.colorScheme, scheme))
         renderer.scale = scale
         renderer.isOpaque = false
@@ -312,8 +319,8 @@ enum CovM3Render {
     }
 
     /// Draws straight into a canvas the size given.
-    static func canvas(size: CGSize, scale: CGFloat = 1, _ draw: @escaping (inout GraphicsContext, CGSize) -> Void) -> CovM3Pixels? {
-        pixels(Canvas { context, canvasSize in draw(&context, canvasSize) }, size: size, scale: scale)
+    static func canvas(size: CGSize, scale: CGFloat = 1, _ draw: @escaping (inout GraphicsContext, CGSize) -> Void) async -> CovM3Pixels? {
+        await pixels(Canvas { context, canvasSize in draw(&context, canvasSize) }, size: size, scale: scale)
     }
 
     /// Resolves a SwiftUI colour to sRGB components under an appearance.

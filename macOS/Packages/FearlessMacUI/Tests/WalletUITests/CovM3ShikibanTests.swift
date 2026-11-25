@@ -25,6 +25,7 @@ struct CovM3SealHarness: View {
     }
 }
 
+extension CovM3UI {
 @MainActor
 @Suite("CovM3 seal", .serialized)
 struct CovM3SealTests {
@@ -45,15 +46,15 @@ struct CovM3SealTests {
         clock: SealClock? = nil,
         now: Date = .distantFuture,
         animated: Bool = false
-    ) throws -> CovM3Pixels {
+    ) async throws -> CovM3Pixels {
         let clock = clock ?? reachedClock(stage, failed: failed)
-        return try #require(CovM3Render.canvas(size: CGSize(width: side, height: side)) { context, size in
+        return try #require(await CovM3Render.canvas(size: CGSize(width: side, height: side)) { context, size in
             SealRenderer(stage: stage, failed: failed, uncertain: uncertain, clock: clock, now: now, animated: animated)
                 .draw(in: &context, size: size)
         })
     }
 
-    @Test func theClockRecordsEachStageOnceAndStaggersStagesThatArriveTogether() {
+    @Test func theClockRecordsEachStageOnceAndStaggersStagesThatArriveTogether() async {
         var clock = SealClock()
         clock.adopt(stage: .idle, failed: false, at: t0, alreadyReached: false)
         #expect(clock.reachedAt.isEmpty, "idle is never a reached stage")
@@ -84,19 +85,19 @@ struct CovM3SealTests {
         #expect(appeared != clock)
     }
 
-    @Test func anIdleSealDrawsNothing() throws {
-        let idle = try frame(.idle)
+    @Test func anIdleSealDrawsNothing() async throws {
+        let idle = try await frame(.idle)
         #expect(idle.inked() == 0)
-        let animatedIdle = try frame(.idle, now: t0, animated: true)
+        let animatedIdle = try await frame(.idle, now: t0, animated: true)
         #expect(animatedIdle.inked() == 0)
     }
 
-    @Test func eachStageAddsStrokesAndOnlyTheFinalFigureIsWithoutAComet() throws {
-        let ready = try frame(.ready)
-        let signed = try frame(.signed)
-        let sent = try frame(.sent)
-        let accepted = try frame(.accepted)
-        let finalized = try frame(.finalized)
+    @Test func eachStageAddsStrokesAndOnlyTheFinalFigureIsWithoutAComet() async throws {
+        let ready = try await frame(.ready)
+        let signed = try await frame(.signed)
+        let sent = try await frame(.sent)
+        let accepted = try await frame(.accepted)
+        let finalized = try await frame(.finalized)
         #expect(ready.inked() > 0)
         #expect(signed.inked() > ready.inked())
         #expect(sent.inked() > signed.inked())
@@ -110,100 +111,100 @@ struct CovM3SealTests {
         #expect(ready.gold() > 0, "the rings are drawn in the seal's gold")
     }
 
-    @Test func aFailedSealTurnsEmberWithoutStarsOrGold() throws {
-        let failed = try frame(.sent, failed: true)
-        let healthy = try frame(.sent)
+    @Test func aFailedSealTurnsEmberWithoutStarsOrGold() async throws {
+        let failed = try await frame(.sent, failed: true)
+        let healthy = try await frame(.sent)
         #expect(failed.red() > 100)
         #expect(failed.gold() * 10 < failed.red())
         #expect(failed.cyan() == 0, "a failed transfer waits for nothing")
         #expect(healthy.red() < failed.red(), "only the orange glow of a healthy seal comes near ember")
     }
 
-    @Test func anUnconfirmedSealIsNeutralAndStill() throws {
-        let unknown = try frame(.accepted, uncertain: true)
+    @Test func anUnconfirmedSealIsNeutralAndStill() async throws {
+        let unknown = try await frame(.accepted, uncertain: true)
         #expect(unknown.inked() > 0)
         #expect(unknown.gold() == 0, "neither final gold")
         #expect(unknown.red() == 0, "nor failed ember")
         #expect(unknown.cyan() == 0, "and no comet")
         // Even a final stage drawn as unconfirmed keeps no comet trace.
-        let finalUnknown = try frame(.finalized, uncertain: true)
+        let finalUnknown = try await frame(.finalized, uncertain: true)
         #expect(finalUnknown.cyan() == 0)
         #expect(finalUnknown.inked() > unknown.inked())
     }
 
-    @Test func strokesDrawOverTheirOwnTime() throws {
+    @Test func strokesDrawOverTheirOwnTime() async throws {
         var clock = SealClock()
         clock.adopt(stage: .ready, failed: false, at: t0, alreadyReached: false)
-        let early = try frame(.ready, clock: clock, now: t0.addingTimeInterval(0.04), animated: true)
-        let done = try frame(.ready, clock: clock, now: t0.addingTimeInterval(5), animated: true)
+        let early = try await frame(.ready, clock: clock, now: t0.addingTimeInterval(0.04), animated: true)
+        let done = try await frame(.ready, clock: clock, now: t0.addingTimeInterval(5), animated: true)
         #expect(early.inked() > 0)
         #expect(early.inked() < done.inked(), "the rings are still being drawn")
-        let before = try frame(.ready, clock: clock, now: t0.addingTimeInterval(-1), animated: true)
+        let before = try await frame(.ready, clock: clock, now: t0.addingTimeInterval(-1), animated: true)
         #expect(before.inked() < early.inked(), "nothing of a stroke shows before its stage")
     }
 
-    @Test func theFinalIgniteSpreadsOverTime() throws {
+    @Test func theFinalIgniteSpreadsOverTime() async throws {
         var clock = reachedClock(.accepted)
         clock.adopt(stage: .finalized, failed: false, at: t0, alreadyReached: false)
-        let igniting = try frame(.finalized, clock: clock, now: t0, animated: true)
-        let ignited = try frame(.finalized, clock: clock, now: t0.addingTimeInterval(ShikibanTokens.sealIgniteSeconds), animated: true)
-        let resting = try frame(.finalized, clock: clock, now: t0.addingTimeInterval(10), animated: true)
-        let glowing = try frame(.finalized, clock: clock, now: t0.addingTimeInterval(0.9), animated: true)
+        let igniting = try await frame(.finalized, clock: clock, now: t0, animated: true)
+        let ignited = try await frame(.finalized, clock: clock, now: t0.addingTimeInterval(ShikibanTokens.sealIgniteSeconds), animated: true)
+        let resting = try await frame(.finalized, clock: clock, now: t0.addingTimeInterval(10), animated: true)
+        let glowing = try await frame(.finalized, clock: clock, now: t0.addingTimeInterval(0.9), animated: true)
         #expect(igniting.inked() < ignited.inked(), "the lattice ignites after the hexagram")
         #expect(resting.changedPixels(from: ignited) > 100, "the glow eases back once the figure rests")
         #expect(igniting.cyan() == 0)
         #expect(glowing.gold() > 0)
         // Without a recorded time the figure is drawn whole.
-        let unrecorded = try frame(.finalized, clock: SealClock(), now: t0, animated: true)
+        let unrecorded = try await frame(.finalized, clock: SealClock(), now: t0, animated: true)
         #expect(unrecorded.inked() >= resting.inked() - resting.inked() / 20)
     }
 
-    @Test func aBreakingSealFallsApart() throws {
+    @Test func aBreakingSealFallsApart() async throws {
         var clock = reachedClock(.sent)
         clock.adopt(stage: .sent, failed: true, at: t0, alreadyReached: false)
-        let intact = try frame(.sent, failed: true, clock: clock, now: t0, animated: true)
-        let broken = try frame(.sent, failed: true, clock: clock, now: t0.addingTimeInterval(5), animated: true)
+        let intact = try await frame(.sent, failed: true, clock: clock, now: t0, animated: true)
+        let broken = try await frame(.sent, failed: true, clock: clock, now: t0.addingTimeInterval(5), animated: true)
         let intactY = try #require(intact.centroidY())
         let brokenY = try #require(broken.centroidY())
         #expect(brokenY > intactY + 1, "the strokes drop as the figure breaks")
         // A failure with no recorded time is drawn fully broken.
-        let unrecorded = try frame(.sent, failed: true, clock: reachedClock(.sent), now: t0, animated: true)
+        let unrecorded = try await frame(.sent, failed: true, clock: reachedClock(.sent), now: t0, animated: true)
         #expect(try #require(unrecorded.centroidY()) > intactY + 1)
     }
 
-    @Test func theCometRunsAlongTheAwaitedStroke() throws {
+    @Test func theCometRunsAlongTheAwaitedStroke() async throws {
         let clock = reachedClock(.signed)
         let period = ShikibanTokens.sealCometSeconds
         let base = (t0.timeIntervalSinceReferenceDate / period).rounded(.down) * period
-        let still = try frame(.signed, clock: clock, now: .distantFuture, animated: false)
-        let midway = try frame(.signed, clock: clock, now: Date(timeIntervalSinceReferenceDate: base + period * 0.5), animated: true)
-        let starting = try frame(.signed, clock: clock, now: Date(timeIntervalSinceReferenceDate: base + period * 0.02), animated: true)
-        let leaving = try frame(.signed, clock: clock, now: Date(timeIntervalSinceReferenceDate: base + period * 0.97), animated: true)
+        let still = try await frame(.signed, clock: clock, now: .distantFuture, animated: false)
+        let midway = try await frame(.signed, clock: clock, now: Date(timeIntervalSinceReferenceDate: base + period * 0.5), animated: true)
+        let starting = try await frame(.signed, clock: clock, now: Date(timeIntervalSinceReferenceDate: base + period * 0.02), animated: true)
+        let leaving = try await frame(.signed, clock: clock, now: Date(timeIntervalSinceReferenceDate: base + period * 0.97), animated: true)
         #expect(midway.cyan() > still.cyan(), "the comet adds to the dashed trace")
         #expect(midway.cyan() > starting.cyan(), "a comet entering the stroke shows only its head")
         #expect(leaving.cyan() >= still.cyan())
         for stage in [SealStage.ready, .sent, .accepted] {
-            let moving = try frame(stage, clock: reachedClock(stage), now: Date(timeIntervalSinceReferenceDate: base + period * 0.5), animated: true)
+            let moving = try await frame(stage, clock: reachedClock(stage), now: Date(timeIntervalSinceReferenceDate: base + period * 0.5), animated: true)
             #expect(moving.cyan() > 0, "\(stage) awaits a stroke")
         }
         // An unconfirmed seal keeps a still trace even when motion is allowed.
-        let unknown = try frame(.signed, uncertain: true, clock: clock, now: Date(timeIntervalSinceReferenceDate: base + period * 0.5), animated: true)
+        let unknown = try await frame(.signed, uncertain: true, clock: clock, now: Date(timeIntervalSinceReferenceDate: base + period * 0.5), animated: true)
         #expect(unknown.cyan() == 0)
     }
 
-    @Test func theViewDrawsTheSameFigureWithAndWithoutMotion() throws {
+    @Test func theViewDrawsTheSameFigureWithAndWithoutMotion() async throws {
         let size = CGSize(width: 120, height: 120)
-        let moving = try #require(CovM3Render.pixels(SealView(stage: .accepted, size: 120), size: size))
-        let still = try #require(CovM3Render.pixels(SealView(stage: .accepted, size: 120).environment(\.staticRendering, true), size: size))
-        let reduced = try #require(CovM3Render.pixels(SealView(stage: .accepted, size: 120).environment(\._accessibilityReduceMotion, true), size: size))
+        let moving = try #require(await CovM3Render.pixels(SealView(stage: .accepted, size: 120), size: size))
+        let still = try #require(await CovM3Render.pixels(SealView(stage: .accepted, size: 120).environment(\.staticRendering, true), size: size))
+        let reduced = try #require(await CovM3Render.pixels(SealView(stage: .accepted, size: 120).environment(\._accessibilityReduceMotion, true), size: size))
         for image in [moving, still, reduced] {
             #expect(image.inked() > 120 * 120 / 2, "the disc fills the frame")
             #expect(image.gold() > 0)
         }
-        let failed = try #require(CovM3Render.pixels(SealView(stage: .accepted, failed: true, size: 120).environment(\.staticRendering, true), size: size))
+        let failed = try #require(await CovM3Render.pixels(SealView(stage: .accepted, failed: true, size: 120).environment(\.staticRendering, true), size: size))
         #expect(failed.red() > 0)
         #expect(failed.red() > still.red())
-        let unknownButFailed = try #require(CovM3Render.pixels(SealView(stage: .accepted, failed: true, uncertain: true, size: 120).environment(\.staticRendering, true), size: size))
+        let unknownButFailed = try #require(await CovM3Render.pixels(SealView(stage: .accepted, failed: true, uncertain: true, size: 120).environment(\.staticRendering, true), size: size))
         #expect(unknownButFailed.changedPixels(from: failed) < 120 * 120 / 100, "a failure outranks an unknown outcome")
         #expect(unknownButFailed.red() > 0)
     }
@@ -268,9 +269,9 @@ struct CovM3SealTests {
 struct CovM3DialLoaderTests {
     private let size = CGSize(width: 80, height: 80)
 
-    private func dial(_ done: Int, _ failed: Int, _ total: Int, still: Bool = true) throws -> CovM3Pixels {
+    private func dial(_ done: Int, _ failed: Int, _ total: Int, still: Bool = true) async throws -> CovM3Pixels {
         let view = SyncDial(done: done, failed: failed, total: total, size: 80)
-        return try #require(CovM3Render.pixels(still ? AnyView(view.environment(\.staticRendering, true)) : AnyView(view), size: size, scale: 1))
+        return try #require(await CovM3Render.pixels(still ? AnyView(view.environment(\.staticRendering, true)) : AnyView(view), size: size, scale: 1))
     }
 
     private let centre = CGRect(x: 32, y: 32, width: 16, height: 16)
@@ -278,34 +279,34 @@ struct CovM3DialLoaderTests {
     private let leftHalf = CGRect(x: 0, y: 0, width: 36, height: 80)
     private let topLeft = CGRect(x: 0, y: 0, width: 36, height: 36)
 
-    @Test func aFinishedSyncFillsTheCentre() throws {
-        let finished = try dial(8, 0, 8)
+    @Test func aFinishedSyncFillsTheCentre() async throws {
+        let finished = try await dial(8, 0, 8)
         #expect(finished.warm(in: centre) > 50, "a gold dot marks a finished sync")
         #expect(finished.red() == 0)
-        let halfway = try dial(4, 0, 8)
+        let halfway = try await dial(4, 0, 8)
         #expect(halfway.warm(in: centre) == 0, "no dot while networks are outstanding")
         #expect(halfway.warm(in: rightHalf) > halfway.warm(in: leftHalf) + 20, "shares light clockwise from 12 o'clock")
     }
 
-    @Test func networksThatGaveUpAreEmberAtTheEnd() throws {
-        let partly = try dial(6, 2, 8)
+    @Test func networksThatGaveUpAreEmberAtTheEnd() async throws {
+        let partly = try await dial(6, 2, 8)
         #expect(partly.red(in: topLeft) > 20, "the last share is ember")
         #expect(partly.red(in: rightHalf) == 0)
         #expect(partly.warm(in: centre) > 50, "everything answered or gave up")
     }
 
-    @Test func aCometCirclesOnlyWhileNetworksAreOutstanding() throws {
-        let moving = try dial(0, 0, 8, still: false)
-        let still = try dial(0, 0, 8, still: true)
+    @Test func aCometCirclesOnlyWhileNetworksAreOutstanding() async throws {
+        let moving = try await dial(0, 0, 8, still: false)
+        let still = try await dial(0, 0, 8, still: true)
         #expect(moving.cyan() > 0)
         #expect(still.cyan() == 0, "nothing moves in a still render")
-        let finishedMoving = try dial(8, 0, 8, still: false)
+        let finishedMoving = try await dial(8, 0, 8, still: false)
         #expect(finishedMoving.cyan() == 0, "the comet stops when everything has answered")
     }
 
     @Test func invalidCountsAreClampedAndNoNetworksIsNotASync() async throws {
-        let none = try dial(0, 0, 0)
-        let negative = try dial(-3, -1, -5)
+        let none = try await dial(0, 0, 0)
+        let negative = try await dial(-3, -1, -5)
         #expect(!negative.differs(from: none))
         #expect(none.warm(in: centre) == 0, "no dot without networks")
         #expect(none.inked() > 0, "the unlit ring is still drawn")
@@ -326,9 +327,9 @@ struct CovM3DialLoaderTests {
 
     @Test func theLoaderDrawsThreeCometsAndBrightensOneUnderReduceMotion() async throws {
         let loaderSize = CGSize(width: 60, height: 60)
-        let still = try #require(CovM3Render.pixels(CometLoader(size: 60).environment(\.staticRendering, true), size: loaderSize))
-        let reduced = try #require(CovM3Render.pixels(CometLoader(size: 60).environment(\._accessibilityReduceMotion, true), size: loaderSize))
-        let moving = try #require(CovM3Render.pixels(CometLoader(size: 60), size: loaderSize))
+        let still = try #require(await CovM3Render.pixels(CometLoader(size: 60).environment(\.staticRendering, true), size: loaderSize))
+        let reduced = try #require(await CovM3Render.pixels(CometLoader(size: 60).environment(\._accessibilityReduceMotion, true), size: loaderSize))
+        let moving = try #require(await CovM3Render.pixels(CometLoader(size: 60), size: loaderSize))
         #expect(still.cyan() > 0)
         #expect(reduced.cyan() > 0)
         #expect(reduced.cyan() < still.cyan(), "two of the three comets rest dimmed")
@@ -345,32 +346,32 @@ struct CovM3DialLoaderTests {
 @MainActor
 @Suite("CovM3 brand surfaces", .serialized)
 struct CovM3BrandSurfaceTests {
-    @Test func theLatticeTilesTheSurfaceInItsColour() throws {
+    @Test func theLatticeTilesTheSurfaceInItsColour() async throws {
         let size = CGSize(width: 120, height: 120)
-        let fine = try #require(CovM3Render.pixels(AsanohaPattern(cell: 12, color: .red, lineWidth: 1), size: size))
-        let coarse = try #require(CovM3Render.pixels(AsanohaPattern(cell: 48, color: .red, lineWidth: 1), size: size))
-        let standard = try #require(CovM3Render.pixels(AsanohaPattern(), size: size, scheme: .dark))
+        let fine = try #require(await CovM3Render.pixels(AsanohaPattern(cell: 12, color: .red, lineWidth: 1), size: size))
+        let coarse = try #require(await CovM3Render.pixels(AsanohaPattern(cell: 48, color: .red, lineWidth: 1), size: size))
+        let standard = try #require(await CovM3Render.pixels(AsanohaPattern(), size: size, scheme: .dark))
         #expect(fine.red() > coarse.red(), "a smaller cell draws more lines")
         #expect(coarse.red() > 0)
         #expect(fine.cyan() == 0)
         #expect(standard.inked(alpha: 10) > 0, "the default lattice is thin white")
     }
 
-    @Test func registrationMarksSitInTheCornersAndOnTheEdges() throws {
-        let marks = try #require(CovM3Render.pixels(RegistrationMarks(), size: CGSize(width: 200, height: 120), scale: 1))
+    @Test func registrationMarksSitInTheCornersAndOnTheEdges() async throws {
+        let marks = try #require(await CovM3Render.pixels(RegistrationMarks(), size: CGSize(width: 200, height: 120), scale: 1))
         for corner in [CGRect(x: 0, y: 0, width: 24, height: 24), CGRect(x: 176, y: 0, width: 24, height: 24),
                        CGRect(x: 0, y: 96, width: 24, height: 24), CGRect(x: 176, y: 96, width: 24, height: 24)] {
             #expect(marks.warm(in: corner) > 0, "a bracket in \(corner)")
         }
         #expect(marks.warm(in: CGRect(x: 95, y: 0, width: 10, height: 12)) > 0, "a tick at the top centre")
         #expect(marks.inked(in: CGRect(x: 40, y: 30, width: 120, height: 60)) == 0, "the middle stays clear")
-        let tight = try #require(CovM3Render.pixels(RegistrationMarks(inset: 30, arm: 4), size: CGSize(width: 200, height: 120), scale: 1))
+        let tight = try #require(await CovM3Render.pixels(RegistrationMarks(inset: 30, arm: 4), size: CGSize(width: 200, height: 120), scale: 1))
         #expect(tight.warm(in: CGRect(x: 0, y: 0, width: 20, height: 20)) == 0, "a larger inset moves the brackets in")
     }
 
     @Test func theBackdropIsInkWithASunriseFromTheTop() async throws {
         let size = CGSize(width: 300, height: 200)
-        let still = try #require(CovM3Render.pixels(BrandBackdrop().environment(\.staticRendering, true), size: size, scale: 1))
+        let still = try #require(await CovM3Render.pixels(BrandBackdrop().environment(\.staticRendering, true), size: size, scale: 1))
         #expect(still.inked() == 300 * 200, "the backdrop is opaque")
         let topCentre = still.at(150, 2)
         let bottomCorner = still.at(2, 198)
@@ -388,11 +389,11 @@ struct CovM3BrandSurfaceTests {
         }
     }
 
-    @Test func theHaloDrawsTheRingsAndTicksAtRestWithoutMotion() throws {
+    @Test func theHaloDrawsTheRingsAndTicksAtRestWithoutMotion() async throws {
         let size = CGSize(width: 100, height: 100)
-        let still = try #require(CovM3Render.pixels(SolarHalo(size: 100).environment(\.staticRendering, true), size: size))
-        let again = try #require(CovM3Render.pixels(SolarHalo(size: 100).environment(\.staticRendering, true), size: size))
-        let moving = try #require(CovM3Render.pixels(SolarHalo(size: 100), size: size))
+        let still = try #require(await CovM3Render.pixels(SolarHalo(size: 100).environment(\.staticRendering, true), size: size))
+        let again = try #require(await CovM3Render.pixels(SolarHalo(size: 100).environment(\.staticRendering, true), size: size))
+        let moving = try #require(await CovM3Render.pixels(SolarHalo(size: 100), size: size))
         #expect(still.gold() > 0)
         #expect(!still.differs(from: again), "a still halo always rests in the same place")
         #expect(moving.gold() > 0)
@@ -404,12 +405,12 @@ struct CovM3BrandSurfaceTests {
 struct CovM3GeometryTests {
     private let centre = CGPoint(x: 50, y: 40)
 
-    @Test func unitPointsMapIntoTheView() {
+    @Test func unitPointsMapIntoTheView() async {
         #expect(ShikibanGeometry.point(0, 0, centre: centre, scale: 10) == centre)
         #expect(ShikibanGeometry.point(1, -1, centre: centre, scale: 10) == CGPoint(x: 60, y: 30))
     }
 
-    @Test func strokesBecomePathsOfTheirShape() {
+    @Test func strokesBecomePathsOfTheirShape() async {
         let line = SolarStroke(shape: .line(x1: -1, y1: 0, x2: 1, y2: 0), group: .ray, weight: 1, revealStart: 0, revealEnd: 1)
         let linePath = ShikibanGeometry.path(for: line, centre: centre, scale: 20)
         #expect(linePath.boundingRect.width == 40)
@@ -426,7 +427,7 @@ struct CovM3GeometryTests {
         #expect(clockwise.trimmedPath(from: 0, to: 0.25).boundingRect.minX >= centre.x - 0.5)
     }
 
-    @Test func arcsRunClockwiseAndEmptySpansCollapse() {
+    @Test func arcsRunClockwiseAndEmptySpansCollapse() async {
         let quarter = ShikibanGeometry.arc(radius: 1, fromTurn: 0, toTurn: 0.25, centre: centre, scale: 10)
         #expect(abs(quarter.currentPoint!.x - 60) < 0.01, "a quarter turn ends at 3 o'clock")
         #expect(abs(quarter.currentPoint!.y - 40) < 0.01)
@@ -435,7 +436,7 @@ struct CovM3GeometryTests {
         #expect(backwards.boundingRect.height < 0.001)
     }
 
-    @Test func theMirrorRimIsClosedAndWithinTheFigure() {
+    @Test func theMirrorRimIsClosedAndWithinTheFigure() async {
         let rim = ShikibanGeometry.mirrorRim(centre: centre, scale: 10)
         #expect(!rim.isEmpty)
         #expect(rim.boundingRect.width <= 20.01)
@@ -443,14 +444,14 @@ struct CovM3GeometryTests {
         #expect(abs(rim.boundingRect.midX - centre.x) < 0.1)
     }
 
-    @Test func trimsWrapPastTheEnd() {
+    @Test func trimsWrapPastTheEnd() async {
         let rim = ShikibanGeometry.mirrorRim(centre: centre, scale: 10)
         #expect(ShikibanGeometry.wrappedTrim(rim, from: 0.95, length: 0.1).count == 2)
         #expect(ShikibanGeometry.wrappedTrim(rim, from: 1.2, length: 0.1).count == 1, "whole turns are dropped")
         #expect(ShikibanGeometry.wrappedTrim(rim, from: -0.3, length: 0.1).count == 1)
     }
 
-    @Test func settleEasesFromZeroToOne() {
+    @Test func settleEasesFromZeroToOne() async {
         #expect(ShikibanGeometry.settle(-1) == 0)
         #expect(ShikibanGeometry.settle(0) == 0)
         #expect(ShikibanGeometry.settle(1) == 1)
@@ -459,7 +460,7 @@ struct CovM3GeometryTests {
         #expect(half > 0.85 && half < 1, "a fast start and a long settle")
     }
 
-    @Test func motionUsesTheKitLadderAndEasings() {
+    @Test func motionUsesTheKitLadderAndEasings() async {
         #expect([BrandMotion.d90, BrandMotion.d128, BrandMotion.d180, BrandMotion.d255, BrandMotion.d360, BrandMotion.d510, BrandMotion.d720, BrandMotion.d1020] == ShikibanTokens.durations)
         #expect(BrandMotion.settle() == BrandMotion.settle(BrandMotion.d360))
         #expect(BrandMotion.settle() != BrandMotion.settle(BrandMotion.d180))
@@ -469,7 +470,7 @@ struct CovM3GeometryTests {
         #expect(BrandMotion.depart(BrandMotion.d360) != BrandMotion.settle(BrandMotion.d360))
     }
 
-    @Test func theSnapshotAndPrivacyFlagsLiveInTheEnvironment() {
+    @Test func theSnapshotAndPrivacyFlagsLiveInTheEnvironment() async {
         var environment = EnvironmentValues()
         #expect(!environment.staticRendering)
         #expect(!environment.balancesHidden)
@@ -478,4 +479,5 @@ struct CovM3GeometryTests {
         #expect(environment.staticRendering)
         #expect(environment.balancesHidden)
     }
+}
 }

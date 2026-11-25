@@ -18,33 +18,34 @@ final class CovM3Flag {
     var count = 0
 }
 
+extension CovM3UI {
 @MainActor
 @Suite("CovM3 amounts", .serialized)
 struct CovM3AmountTests {
     private let size = CGSize(width: 220, height: 30)
 
-    private func same(_ view: some View, as reference: some View) throws -> Bool {
-        let a = try #require(CovM3Render.pixels(view.environment(\.locale, us), size: size))
-        let b = try #require(CovM3Render.pixels(reference.environment(\.locale, us), size: size))
+    private func same(_ view: some View, as reference: some View) async throws -> Bool {
+        let a = try #require(await CovM3Render.pixels(view.environment(\.locale, us), size: size))
+        let b = try #require(await CovM3Render.pixels(reference.environment(\.locale, us), size: size))
         #expect(a.inked() > 0)
         return !a.differs(from: b)
     }
 
-    @Test func amountsShowTheirSignSymbolAndDigits() throws {
-        #expect(try same(AmountText(amount("12.5", 10), symbol: "DOT", sign: .plus), as: Text("+12.5 DOT").monospacedDigit()))
-        #expect(try same(AmountText(amount("3", 12), symbol: "KSM", sign: .minus), as: Text("−3 KSM").monospacedDigit()))
-        #expect(try same(AmountText(amount("7.1", 6), minimumFractionDigits: 2), as: Text("7.10").monospacedDigit()))
-        #expect(try same(AmountText(amount("1.234567", 10), symbol: "DOT", maximumFractionDigits: 2), as: Text("1.23 DOT").monospacedDigit()))
-        #expect(try !same(AmountText(amount("12.5", 10), symbol: "DOT"), as: Text("+12.5 DOT").monospacedDigit()), "no sign unless asked")
-        #expect(try same(AmountText(amount("12.5", 10), symbol: "DOT", sign: .plus).environment(\.balancesHidden, true), as: Text(Money.mask).monospacedDigit()))
+    @Test func amountsShowTheirSignSymbolAndDigits() async throws {
+        #expect(try await same(AmountText(amount("12.5", 10), symbol: "DOT", sign: .plus), as: Text("+12.5 DOT").monospacedDigit()))
+        #expect(try await same(AmountText(amount("3", 12), symbol: "KSM", sign: .minus), as: Text("−3 KSM").monospacedDigit()))
+        #expect(try await same(AmountText(amount("7.1", 6), minimumFractionDigits: 2), as: Text("7.10").monospacedDigit()))
+        #expect(try await same(AmountText(amount("1.234567", 10), symbol: "DOT", maximumFractionDigits: 2), as: Text("1.23 DOT").monospacedDigit()))
+        #expect(try await same(AmountText(amount("12.5", 10), symbol: "DOT"), as: Text("+12.5 DOT").monospacedDigit()) == false, "no sign unless asked")
+        #expect(try await same(AmountText(amount("12.5", 10), symbol: "DOT", sign: .plus).environment(\.balancesHidden, true), as: Text(Money.mask).monospacedDigit()))
     }
 
-    @Test func fiatValuesFormatMaskAndFallBack() throws {
-        #expect(try same(FiatText(Decimal(string: "1234.5"), currency: .usd), as: Text("$1,234.50").monospacedDigit()))
-        #expect(try same(FiatText(nil, currency: .usd), as: Text("—").monospacedDigit()))
-        #expect(try same(FiatText(nil, currency: .usd, placeholder: "n/a"), as: Text("n/a").monospacedDigit()))
-        #expect(try same(FiatText(Decimal(string: "1234.5"), currency: .usd).environment(\.balancesHidden, true), as: Text(Money.mask).monospacedDigit()))
-        #expect(try same(FiatText(Decimal(string: "1234.5"), currency: .usd, isPrivate: false).environment(\.balancesHidden, true), as: Text("$1,234.50").monospacedDigit()), "market prices are never masked")
+    @Test func fiatValuesFormatMaskAndFallBack() async throws {
+        #expect(try await same(FiatText(Decimal(string: "1234.5"), currency: .usd), as: Text("$1,234.50").monospacedDigit()))
+        #expect(try await same(FiatText(nil, currency: .usd), as: Text("—").monospacedDigit()))
+        #expect(try await same(FiatText(nil, currency: .usd, placeholder: "n/a"), as: Text("n/a").monospacedDigit()))
+        #expect(try await same(FiatText(Decimal(string: "1234.5"), currency: .usd).environment(\.balancesHidden, true), as: Text(Money.mask).monospacedDigit()))
+        #expect(try await same(FiatText(Decimal(string: "1234.5"), currency: .usd, isPrivate: false).environment(\.balancesHidden, true), as: Text("$1,234.50").monospacedDigit()), "market prices are never masked")
     }
 
     @Test func voiceOverReadsAmountsInWords() async throws {
@@ -79,9 +80,9 @@ struct CovM3AmountTests {
 
     @Test func changesCarryDirectionInColourAndWords() async throws {
         let size = CGSize(width: 120, height: 24)
-        let down = try #require(CovM3Render.pixels(ChangeText(percent: Decimal(string: "-1.2")).environment(\.locale, us), size: size, scale: 2))
-        let up = try #require(CovM3Render.pixels(ChangeText(percent: Decimal(string: "2.34")).environment(\.locale, us), size: size, scale: 2))
-        let flat = try #require(CovM3Render.pixels(ChangeText(percent: 0).environment(\.locale, us), size: size, scale: 2))
+        let down = try #require(await CovM3Render.pixels(ChangeText(percent: Decimal(string: "-1.2")).environment(\.locale, us), size: size, scale: 2))
+        let up = try #require(await CovM3Render.pixels(ChangeText(percent: Decimal(string: "2.34")).environment(\.locale, us), size: size, scale: 2))
+        let flat = try #require(await CovM3Render.pixels(ChangeText(percent: 0).environment(\.locale, us), size: size, scale: 2))
         let loss: UInt32 = 0xB93A0B, gain: UInt32 = 0x00706C
         #expect(down.near(loss) > 10)
         #expect(down.near(gain) == 0)
@@ -140,60 +141,60 @@ struct CovM3StateViewTests {
 struct CovM3IconTests {
     private let size = CGSize(width: 48, height: 48)
 
-    private func icon(_ view: some View) throws -> CovM3Pixels {
-        try #require(CovM3Render.pixels(view, size: size, scale: 1))
+    private func icon(_ view: some View) async throws -> CovM3Pixels {
+        try #require(await CovM3Render.pixels(view, size: size, scale: 1))
     }
 
-    @Test func assetIconsPreferTheTokenIconThenTheGlyphThenAMonogram() throws {
-        let byName = try icon(AssetIconView(symbol: "XYZ", tokenIconName: "DOT", size: 48))
-        let bySymbol = try icon(AssetIconView(symbol: "dot", size: 48))
+    @Test func assetIconsPreferTheTokenIconThenTheGlyphThenAMonogram() async throws {
+        let byName = try await icon(AssetIconView(symbol: "XYZ", tokenIconName: "DOT", size: 48))
+        let bySymbol = try await icon(AssetIconView(symbol: "dot", size: 48))
         #expect(byName.inked() > 500)
         #expect(!byName.differs(from: bySymbol), "the ticker finds the same bundled icon")
 
-        let glyph = try icon(AssetIconView(symbol: "ZZZQ", iconName: "polkadot", accentHex: "#E6007A", size: 48))
-        let monogram = try icon(AssetIconView(symbol: "ZZZQ", accentHex: "#E6007A", size: 48))
+        let glyph = try await icon(AssetIconView(symbol: "ZZZQ", iconName: "polkadot", accentHex: "#E6007A", size: 48))
+        let monogram = try await icon(AssetIconView(symbol: "ZZZQ", accentHex: "#E6007A", size: 48))
         #expect(glyph.near(0xE6007A) > 300)
         #expect(monogram.near(0xE6007A) > 300)
         #expect(glyph.differs(from: monogram))
 
-        let red = try icon(AssetIconView(symbol: "ZZZQ", accentHex: "#FF0000", size: 48))
+        let red = try await icon(AssetIconView(symbol: "ZZZQ", accentHex: "#FF0000", size: 48))
         #expect(red.near(0xFF0000) > 600, "the catalog colour fills the disc")
-        let pale = try icon(AssetIconView(symbol: "ZZZQ", accentHex: "#FFFFFF", size: 48))
+        let pale = try await icon(AssetIconView(symbol: "ZZZQ", accentHex: "#FFFFFF", size: 48))
         #expect(pale.dark() > 5, "a pale disc gets an ink monogram")
-        let unnamed = try icon(AssetIconView(symbol: "ZZZQ", size: 48))
+        let unnamed = try await icon(AssetIconView(symbol: "ZZZQ", size: 48))
         #expect(unnamed.near(0xFFFFFF, tolerance: 20) > 5, "a monogram on the derived colour is white")
     }
 
-    @Test func catalogAssetsCanShowTheirNetwork() throws {
-        let plain = try icon(AssetIconView(asset: PreviewCatalog.dot, chain: PreviewCatalog.polkadot, size: 40))
-        let badged = try icon(AssetIconView(asset: PreviewCatalog.dot, chain: PreviewCatalog.polkadot, size: 40, showsNetworkBadge: true))
+    @Test func catalogAssetsCanShowTheirNetwork() async throws {
+        let plain = try await icon(AssetIconView(asset: PreviewCatalog.dot, chain: PreviewCatalog.polkadot, size: 40))
+        let badged = try await icon(AssetIconView(asset: PreviewCatalog.dot, chain: PreviewCatalog.polkadot, size: 40, showsNetworkBadge: true))
         #expect(badged.differs(from: plain))
         #expect(badged.inked(in: CGRect(x: 38, y: 38, width: 10, height: 10)) > 0, "the badge hangs past the corner")
         #expect(plain.inked(in: CGRect(x: 41, y: 41, width: 7, height: 7)) == 0)
-        let missing = try icon(AssetIconView(asset: nil, chain: nil, fallbackSymbol: "?", size: 40))
-        let question = try icon(AssetIconView(symbol: "?", size: 40))
+        let missing = try await icon(AssetIconView(asset: nil, chain: nil, fallbackSymbol: "?", size: 40))
+        let question = try await icon(AssetIconView(symbol: "?", size: 40))
         #expect(!missing.differs(from: question))
         #expect(missing.inked() > 0)
     }
 
-    @Test func chainIconsUseGlyphsDiscsAndMonograms() throws {
-        let disc = try icon(ChainIconView(name: "Ethereum", iconName: "ethereum", accentHex: "#627EEA", size: 48))
-        let glyph = try icon(ChainIconView(name: "Polkadot", iconName: "polkadot", accentHex: "#E6007A", size: 48))
-        let monogram = try icon(ChainIconView(name: "Avail", iconName: nil, accentHex: "#E6007A", size: 48))
+    @Test func chainIconsUseGlyphsDiscsAndMonograms() async throws {
+        let disc = try await icon(ChainIconView(name: "Ethereum", iconName: "ethereum", accentHex: "#627EEA", size: 48))
+        let glyph = try await icon(ChainIconView(name: "Polkadot", iconName: "polkadot", accentHex: "#E6007A", size: 48))
+        let monogram = try await icon(ChainIconView(name: "Avail", iconName: nil, accentHex: "#E6007A", size: 48))
         #expect(disc.near(0x627EEA) > 200)
         #expect(disc.white() > 20, "the cut-out mark is drawn in white")
         #expect(glyph.white() > 20)
         #expect(glyph.differs(from: monogram))
-        let paleDisc = try icon(ChainIconView(name: "Ethereum", iconName: "ethereum", accentHex: "#FFFFFF", size: 48))
+        let paleDisc = try await icon(ChainIconView(name: "Ethereum", iconName: "ethereum", accentHex: "#FFFFFF", size: 48))
         #expect(paleDisc.dark() > 20, "on a pale disc the mark is ink")
-        let fallback = try icon(ChainIconView(name: "Polkadot", iconName: nil, accentHex: nil, size: 48))
+        let fallback = try await icon(ChainIconView(name: "Polkadot", iconName: nil, accentHex: nil, size: 48))
         #expect(fallback.near(0xE6007A, tolerance: 12) > 300, "a known network keeps its brand colour")
-        let longName = try icon(ChainIconView(name: "Moonbeam", iconName: nil, accentHex: "#000000", size: 48))
-        let shortName = try icon(ChainIconView(name: "Mo", iconName: nil, accentHex: "#000000", size: 48))
+        let longName = try await icon(ChainIconView(name: "Moonbeam", iconName: nil, accentHex: "#000000", size: 48))
+        let shortName = try await icon(ChainIconView(name: "Mo", iconName: nil, accentHex: "#000000", size: 48))
         #expect(longName.differs(from: shortName), "long names show two letters")
     }
 
-    @Test func theLibraryFallsBackToBrandColoursAndCachesImages() throws {
+    @Test func theLibraryFallsBackToBrandColoursAndCachesImages() async throws {
         let expected: [(String?, String, UInt32)] = [
             ("polkadot", "x", 0xE6007A), ("kusama", "x", 0x26262B), ("westend", "x", 0xDA68A7),
             ("assethub", "x", 0x4B2A7B), ("statemine", "x", 0x4B2A7B), ("ethereum", "x", 0x627EEA),
@@ -223,7 +224,7 @@ struct CovM3IconTests {
 @MainActor
 @Suite("CovM3 charts, codes and meters", .serialized)
 struct CovM3ChartTests {
-    @Test func chartSlotsFollowTheAppearance() {
+    @Test func chartSlotsFollowTheAppearance() async {
         #expect(CovM3Render.hex(ChartPalette.color(slot: 0)!, appearance: .aqua) == 0xD6006A)
         #expect(CovM3Render.hex(ChartPalette.color(slot: 0)!, appearance: .darkAqua) == 0xE6006F)
         #expect(CovM3Render.hex(ChartPalette.color(slot: 6)!, appearance: .aqua) == 0x008300)
@@ -237,12 +238,12 @@ struct CovM3ChartTests {
             SegmentedShareBar.Part(id: "ksm", fraction: 0.25, color: Color(hex: 0x0000FF), summary: "KSM, 25%"),
             SegmentedShareBar.Part(id: "none", fraction: 0, color: Color(hex: 0x00FF00), summary: "Empty, 0%")
         ]
-        let bar = try #require(CovM3Render.pixels(SegmentedShareBar(parts: parts, height: 10), size: CGSize(width: 200, height: 10)))
+        let bar = try #require(await CovM3Render.pixels(SegmentedShareBar(parts: parts, height: 10), size: CGSize(width: 200, height: 10)))
         let red = bar.near(0xFF0000), blue = bar.near(0x0000FF)
         #expect(blue > 0)
         #expect(Double(red) / Double(blue) > 2.5 && Double(red) / Double(blue) < 3.5)
         #expect(bar.near(0x00FF00) == 0, "empty parts are left out")
-        let empty = try #require(CovM3Render.pixels(SegmentedShareBar(parts: [parts[2]]), size: CGSize(width: 200, height: 10)))
+        let empty = try #require(await CovM3Render.pixels(SegmentedShareBar(parts: [parts[2]]), size: CGSize(width: 200, height: 10)))
         #expect(empty.near(0x00FF00) == 0, "a bar of empty parts draws no part")
 
         let window = CovM3Window(SegmentedShareBar(parts: parts), size: CGSize(width: 240, height: 20))
@@ -258,11 +259,11 @@ struct CovM3ChartTests {
         let address = PreviewSampleData.alice.polkadot
         #expect(QRCode.moduleCount(for: address) == QRCode.image(for: address)?.width)
         #expect(QRCode.moduleCount(for: "") == nil)
-        let code = try #require(CovM3Render.pixels(QRCodeView(address), size: CGSize(width: 200, height: 200)))
+        let code = try #require(await CovM3Render.pixels(QRCodeView(address), size: CGSize(width: 200, height: 200)))
         #expect(code.dark() > 2_000)
         #expect(code.white() > 2_000)
         #expect(code.dark(in: CGRect(x: 0, y: 0, width: 200, height: 10)) == 0, "a quiet zone surrounds the modules")
-        let none = try #require(CovM3Render.pixels(QRCodeView(""), size: CGSize(width: 200, height: 200)))
+        let none = try #require(await CovM3Render.pixels(QRCodeView(""), size: CGSize(width: 200, height: 200)))
         #expect(none.dark() < code.dark() / 10, "no payload, no modules")
         #expect(none.white() > 10_000)
 
@@ -274,25 +275,25 @@ struct CovM3ChartTests {
 
     @Test func theStrengthMeterLightsOneSegmentPerLevel() async throws {
         // 240 points wide: the bar takes the left 160 points, the word sits from 172.
-        func meter(_ strength: PasswordStrength, empty: Bool = false) throws -> CovM3Pixels {
-            try #require(CovM3Render.pixels(PasswordStrengthMeter(strength: strength, isEmpty: empty), size: CGSize(width: 240, height: 20), scale: 2))
+        func meter(_ strength: PasswordStrength, empty: Bool = false) async throws -> CovM3Pixels {
+            try #require(await CovM3Render.pixels(PasswordStrengthMeter(strength: strength, isEmpty: empty), size: CGSize(width: 240, height: 20), scale: 2))
         }
         let bar = CGRect(x: 0, y: 0, width: 330, height: 40)
         let word = CGRect(x: 340, y: 0, width: 140, height: 40)
         let failure: UInt32 = 0xC2261A, warning: UInt32 = 0x9A5B00, gain: UInt32 = 0x00706C
-        let tooShort = try meter(.tooShort).near(failure, tolerance: 12, alpha: 250, in: bar)
-        let weak = try meter(.weak).near(failure, tolerance: 12, alpha: 250, in: bar)
-        let fair = try meter(.fair).near(warning, tolerance: 12, alpha: 250, in: bar)
-        let strong = try meter(.strong).near(gain, tolerance: 12, alpha: 250, in: bar)
+        let tooShort = try await meter(.tooShort).near(failure, tolerance: 12, alpha: 250, in: bar)
+        let weak = try await meter(.weak).near(failure, tolerance: 12, alpha: 250, in: bar)
+        let fair = try await meter(.fair).near(warning, tolerance: 12, alpha: 250, in: bar)
+        let strong = try await meter(.strong).near(gain, tolerance: 12, alpha: 250, in: bar)
         #expect(tooShort > 100)
         let ratios = [Double(weak) / Double(tooShort), Double(fair) / Double(tooShort), Double(strong) / Double(tooShort)]
         #expect(abs(ratios[0] - 2) < 0.3)
         #expect(abs(ratios[1] - 3) < 0.4)
         #expect(abs(ratios[2] - 4) < 0.5)
-        let empty = try meter(.strong, empty: true)
+        let empty = try await meter(.strong, empty: true)
         #expect(empty.near(gain, tolerance: 12, alpha: 120) == 0, "nothing is lit before a password is typed")
         #expect(empty.inked(in: word) == 0, "and no word is shown")
-        #expect(try meter(.strong).near(gain, alpha: 120, in: word) > 0, "the word is in the level's colour")
+        #expect(try await meter(.strong).near(gain, alpha: 120, in: word) > 0, "the word is in the level's colour")
 
         let window = CovM3Window(VStack {
             PasswordStrengthMeter(strength: .fair, isEmpty: false)
@@ -316,7 +317,7 @@ struct CovM3PillTests {
         ]
         var images: [CovM3Pixels] = []
         for (kind, hex) in expected {
-            let pill = try #require(CovM3Render.pixels(StatusPill("Status", kind: kind), size: size, scale: 2))
+            let pill = try #require(await CovM3Render.pixels(StatusPill("Status", kind: kind), size: size, scale: 2))
             images.append(pill)
             if let hex {
                 #expect(pill.near(hex, tolerance: 30) > 20, "\(kind) uses its colour")
@@ -327,9 +328,9 @@ struct CovM3PillTests {
             }
         }
         #expect(images[3].differs(from: images[4]), "testnet and warning share a colour but not an icon")
-        let bare = try #require(CovM3Render.pixels(StatusPill("Status", kind: .success, showsIcon: false), size: size, scale: 2))
+        let bare = try #require(await CovM3Render.pixels(StatusPill("Status", kind: .success, showsIcon: false), size: size, scale: 2))
         #expect(bare.inked() < images[0].inked())
-        let contrast = try #require(CovM3Render.pixels(StatusPill("Status", kind: .success).environment(\._colorSchemeContrast, .increased), size: size, scale: 2))
+        let contrast = try #require(await CovM3Render.pixels(StatusPill("Status", kind: .success).environment(\._colorSchemeContrast, .increased), size: size, scale: 2))
         #expect(contrast.differs(from: images[0]), "Increase Contrast draws a solid rim without a fill")
 
         let window = CovM3Window(HStack { StatusPill("Final", kind: .success); StatusPill("Testnet", kind: .testnet) }, size: CGSize(width: 240, height: 30))
@@ -353,21 +354,21 @@ struct CovM3PillTests {
         }
         #expect(window.button("Retry") != nil)
 
-        let plain = try #require(CovM3Render.pixels(InlineMessage("Keep your phrase safe.", kind: .warning), size: CGSize(width: 300, height: 44), scale: 1))
-        let boxed = try #require(CovM3Render.pixels(InlineMessage("Keep your phrase safe.", kind: .warning, boxed: true), size: CGSize(width: 300, height: 44), scale: 1))
+        let plain = try #require(await CovM3Render.pixels(InlineMessage("Keep your phrase safe.", kind: .warning), size: CGSize(width: 300, height: 44), scale: 1))
+        let boxed = try #require(await CovM3Render.pixels(InlineMessage("Keep your phrase safe.", kind: .warning, boxed: true), size: CGSize(width: 300, height: 44), scale: 1))
         #expect(boxed.inked(alpha: 10) > plain.inked(alpha: 10) * 2, "a boxed message has a tinted background")
-        let error = try #require(CovM3Render.pixels(InlineMessage("Failed.", kind: .error), size: CGSize(width: 300, height: 44), scale: 2))
+        let error = try #require(await CovM3Render.pixels(InlineMessage("Failed.", kind: .error), size: CGSize(width: 300, height: 44), scale: 2))
         #expect(error.near(0xC2261A, tolerance: 30) > 10)
     }
 
     @Test func cardsDrawASurfaceAndHeadersCarryAccessories() async throws {
-        let card = try #require(CovM3Render.pixels(Text("Inside").card().padding(10).background(Color(hex: 0x808080)), size: CGSize(width: 160, height: 80)))
+        let card = try #require(await CovM3Render.pixels(Text("Inside").card().padding(10).background(Color(hex: 0x808080)), size: CGSize(width: 160, height: 80)))
         #expect(card.white() > 2_000, "the card is white in light appearance")
-        let tight = try #require(CovM3Render.pixels(Text("Inside").card(padding: 2).padding(10).background(Color(hex: 0x808080)), size: CGSize(width: 160, height: 80)))
+        let tight = try #require(await CovM3Render.pixels(Text("Inside").card(padding: 2).padding(10).background(Color(hex: 0x808080)), size: CGSize(width: 160, height: 80)))
         #expect(tight.white() < card.white(), "less padding, a smaller card")
-        let contrast = try #require(CovM3Render.pixels(Text("Inside").card().padding(10).background(Color(hex: 0x808080)).environment(\._colorSchemeContrast, .increased), size: CGSize(width: 160, height: 80)))
+        let contrast = try #require(await CovM3Render.pixels(Text("Inside").card().padding(10).background(Color(hex: 0x808080)).environment(\._colorSchemeContrast, .increased), size: CGSize(width: 160, height: 80)))
         #expect(contrast.differs(from: card), "Increase Contrast strengthens the rim")
-        let dark = try #require(CovM3Render.pixels(Text("Inside").card().padding(10).background(Color(hex: 0x808080)), size: CGSize(width: 160, height: 80), scheme: .dark))
+        let dark = try #require(await CovM3Render.pixels(Text("Inside").card().padding(10).background(Color(hex: 0x808080)), size: CGSize(width: 160, height: 80), scheme: .dark))
         #expect(dark.near(0x25242B, tolerance: 6) > 2_000, "the dark card surface")
 
         let tapped = CovM3Flag()
@@ -393,10 +394,10 @@ struct CovM3ButtonTests {
         func card(prominent: Bool) -> some View {
             Button {} label: { Text("Create") }.buttonStyle(ChoiceCardButtonStyle(prominent: prominent))
         }
-        let prominent = try #require(CovM3Render.pixels(card(prominent: true), size: size))
-        let quiet = try #require(CovM3Render.pixels(card(prominent: false), size: size, scheme: .dark))
-        let opaque = try #require(CovM3Render.pixels(card(prominent: false).environment(\._accessibilityReduceTransparency, true), size: size))
-        let disabled = try #require(CovM3Render.pixels(card(prominent: true).disabled(true), size: size))
+        let prominent = try #require(await CovM3Render.pixels(card(prominent: true), size: size))
+        let quiet = try #require(await CovM3Render.pixels(card(prominent: false), size: size, scheme: .dark))
+        let opaque = try #require(await CovM3Render.pixels(card(prominent: false).environment(\._accessibilityReduceTransparency, true), size: size))
+        let disabled = try #require(await CovM3Render.pixels(card(prominent: true).disabled(true), size: size))
         #expect(prominent.near(0xD6006A, tolerance: 10) > 8_000, "the prominent card is brand pink")
         #expect(quiet.near(0xD6006A, tolerance: 10) == 0)
         #expect(quiet.inked(alpha: 10) > 0, "a faint glass fill")
@@ -469,8 +470,9 @@ struct CovM3ButtonTests {
         #expect(descendants(window.host).contains { String(describing: type(of: $0)).contains("TextInteraction") }, "the full address is selectable text")
         #expect(window.nodes().filter { $0.isButton && $0.label == "Copy Address" }.count == 1, "only the first chip offers a copy button")
 
-        let short = try #require(CovM3Render.pixels(AddressChip(address, showsCopyButton: false), size: CGSize(width: 300, height: 24)))
-        let reference = try #require(CovM3Render.pixels(Text(AddressFormat.truncated(address)).font(.system(.body, design: .monospaced)).lineLimit(1), size: CGSize(width: 300, height: 24)))
+        let short = try #require(await CovM3Render.pixels(AddressChip(address, showsCopyButton: false), size: CGSize(width: 300, height: 24)))
+        let reference = try #require(await CovM3Render.pixels(Text(AddressFormat.truncated(address)).font(.system(.body, design: .monospaced)).lineLimit(1), size: CGSize(width: 300, height: 24)))
         #expect(!short.differs(from: reference), "the chip shows the shortened address")
     }
+}
 }
