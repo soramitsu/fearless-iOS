@@ -90,50 +90,122 @@ struct ActivityFilter: Equatable {
     }
 }
 
-/// The selected wallet's history.
+/// The selected wallet's history, loaded a page at a time: the newest page on
+/// refresh, older pages on request.
 @MainActor
 @Observable
 final class ActivityStore {
     @ObservationIgnored private let services: WalletServices
+    @ObservationIgnored let pageSize: Int
 
+    /// Every loaded entry, newest first, each id once.
     private(set) var items: [ActivityItem] = []
-    /// Networks whose history could not be loaded, with the reason.
-    private(set) var unavailable: [ChainID: String] = [:]
+    /// The newest page: `.loading` during a refresh.
     private(set) var state: LoadState = .idle
+    /// Older pages: `.loading` while one is on its way, `.failed` when the
+    /// last one failed (Load Older tries it again), `.loaded` after one arrived.
+    private(set) var olderState: LoadState = .idle
     private(set) var walletID: WalletID?
+    /// Networks whose newest history could not be loaded (Refresh retries them).
+    private(set) var firstPageUnavailable: [ChainID: String] = [:]
+    /// Networks whose older history failed on the last older page (Load Older retries them).
+    private(set) var olderPageUnavailable: [ChainID: String] = [:]
+    private var nextCursor: ActivityCursor?
     @ObservationIgnored private var generation = 0
 
-    init(services: WalletServices) {
+    init(services: WalletServices, pageSize: Int = ActivityPage.defaultLimit) {
         self.services = services
+        self.pageSize = pageSize
+    }
+
+    /// Networks whose history could not be loaded, with the reason.
+    var unavailable: [ChainID: String] {
+        firstPageUnavailable.merging(olderPageUnavailable) { first, _ in first }
+    }
+
+    /// True while some network has entries older than the loaded ones.
+    var hasOlder: Bool { nextCursor != nil }
+
+    var canLoadOlder: Bool {
+        hasOlder && state == .loaded && !olderState.isLoading
     }
 
     func reset() {
         generation += 1
         items = []
-        unavailable = [:]
+        firstPageUnavailable = [:]
+        olderPageUnavailable = [:]
+        nextCursor = nil
         state = .idle
+        olderState = .idle
         walletID = nil
     }
 
+    /// Loads the newest page again; pages loaded before and older pages still
+    /// on their way are dropped.
     func refresh(wallet: Wallet) async {
         generation += 1
         let current = generation
         if walletID != wallet.id {
             items = []
-            unavailable = [:]
+            firstPageUnavailable = [:]
             walletID = wallet.id
         }
+        nextCursor = nil
+        olderState = .idle
+        olderPageUnavailable = [:]
         state = .loading
         do {
-            let page = try await services.activity.activity(of: wallet.id, assets: nil)
+            let page = try await services.activity.activity(of: wallet.id, assets: nil, before: nil, limit: pageSize)
             guard current == generation else { return }
-            items = page.items.sorted { $0.timestamp > $1.timestamp }
-            unavailable = page.unavailable
+            items = Self.merge(page.items, into: [])
+            firstPageUnavailable = page.unavailable
+            nextCursor = page.nextCursor
             state = .loaded
         } catch {
             guard current == generation else { return }
             state = .failed(ErrorText.message(for: error))
         }
+    }
+
+    /// Appends the next older page. Does nothing while a page is loading or
+    /// when everything is loaded.
+    func loadOlder() async {
+        guard canLoadOlder, let cursor = nextCursor, let walletID else { return }
+        let current = generation
+        olderState = .loading
+        do {
+            let page = try await services.activity.activity(of: walletID, assets: nil, before: cursor, limit: pageSize)
+            guard current == generation else { return }
+            items = Self.merge(page.items, into: items)
+            olderPageUnavailable = page.unavailable
+            nextCursor = page.nextCursor
+            olderState = .loaded
+        } catch {
+            guard current == generation else { return }
+            olderState = .failed(ErrorText.message(for: error))
+        }
+    }
+
+    /// Adds a page to the loaded entries. An entry with an id already loaded
+    /// replaces it (a pending transfer resolved on a later page).
+    private static func merge(_ page: [ActivityItem], into loaded: [ActivityItem]) -> [ActivityItem] {
+        var merged = loaded
+        var positions = Dictionary(merged.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for item in page {
+            if let position = positions[item.id] {
+                merged[position] = item
+            } else {
+                positions[item.id] = merged.count
+                merged.append(item)
+            }
+        }
+        return merged.sorted { $0.timestamp > $1.timestamp }
+    }
+
+    /// The oldest loaded entry's time.
+    var oldestLoaded: Date? {
+        items.last?.timestamp
     }
 
     func rows(assets: [Asset], chains: [Chain]) -> [ActivityRow] {
