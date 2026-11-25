@@ -65,17 +65,40 @@ extension NetworkServices: BalanceServicing {
         return amount
     }
 
-    func funds(_ asset: AssetID, address: String, at fixedBlock: String? = nil) async throws -> Funds {
+    /// A finalized block and the runtime verified at it, shared by every
+    /// asset of one network in a balance refresh.
+    struct BlockContext {
+        let block: String
+        let runtime: SubstrateRuntime
+    }
+
+    func blockContext(_ id: ChainID) async throws -> BlockContext {
+        let block = try await blockHash(id)
+        return try await BlockContext(block: block, runtime: runtime(id, block: block))
+    }
+
+    func funds(
+        _ asset: AssetID,
+        address: String,
+        at fixedBlock: String? = nil,
+        context: BlockContext? = nil
+    ) async throws -> Funds {
         let chain = try Catalog.chain(asset.chainID)
         guard chain.assets.contains(where: { $0.key == asset.key }) else { throw WalletError.unsupportedAsset }
         if let prefix = chain.prefix {
             let block: String
-            if let fixedBlock {
-                block = fixedBlock
+            let rt: SubstrateRuntime
+            if let context {
+                block = context.block
+                rt = context.runtime
             } else {
-                block = try await blockHash(chain.id)
+                if let fixedBlock {
+                    block = fixedBlock
+                } else {
+                    block = try await blockHash(chain.id)
+                }
+                rt = try await runtime(chain.id, block: block)
             }
-            let rt = try await runtime(chain.id, block: block)
             let key = try SS58AddressFactory().accountId(fromAddress: address, type: prefix)
             if asset.isNative {
                 return try await Funds.system(
@@ -151,8 +174,22 @@ extension NetworkServices: BalanceServicing {
     }
 
     func balances(of walletID: WalletID, assets: [AssetID]) async -> [AssetID: Result<AssetBalance, WalletError>] {
-        await withTaskGroup(of: (AssetID, Result<AssetBalance, WalletError>).self) { group in
-            for id in Set(assets) {
+        let ids = Set(assets)
+        // The assets of one Substrate network read one finalized block, so the head,
+        // the runtime version and the code hash are fetched once for all of them.
+        var contexts: [ChainID: Task<BlockContext, Error>] = [:]
+        for (chainID, members) in Dictionary(grouping: ids, by: \.chainID) where members.count > 1 {
+            guard (try? Catalog.chain(chainID))?.prefix != nil else { continue }
+            contexts[chainID] = Task { try await self.blockContext(chainID) }
+        }
+        defer {
+            for context in contexts.values {
+                context.cancel()
+            }
+        }
+        return await withTaskGroup(of: (AssetID, Result<AssetBalance, WalletError>).self) { group in
+            for id in ids {
+                let context = contexts[id.chainID]
                 group.addTask {
                     do {
                         guard let token = try Catalog.chain(id.chainID).assets.first(where: { $0.key == id.key })
@@ -160,7 +197,7 @@ extension NetworkServices: BalanceServicing {
                         let funds = try await Self.boundedFunds {
                             let address = try await self.store.address(of: walletID, on: id.chainID)
                             try Task.checkCancellation()
-                            return try await self.funds(id, address: address)
+                            return try await self.funds(id, address: address, context: context?.value)
                         }
                         return try (id, .success(AssetBalance(
                             assetID: id,
