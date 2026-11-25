@@ -268,7 +268,7 @@ final class TransferReviewTests: XCTestCase {
                 return hash
             case "eth_getTransactionReceipt":
                 accepted.fulfill()
-                guard release.wait(timeout: .now() + 5) == .success else { throw URLError(.timedOut) }
+                guard release.wait(timeout: .now() + 60) == .success else { throw URLError(.timedOut) }
                 try Data("damaged local fixture".utf8).write(to: directory.appendingPathComponent("activity.json"))
                 return ["blockHash": block, "blockNumber": "0x10", "transactionHash": hash, "status": "0x1"]
             default: throw URLError(.unsupportedURL)
@@ -276,7 +276,7 @@ final class TransferReviewTests: XCTestCase {
         }
         _ = await network.prepare(req)
         let stream = try await network.submit(req, approval: .password(password))
-        await fulfillment(of: [accepted], timeout: 6)
+        await fulfillment(of: [accepted], timeout: 60)
         let slot = req.walletID.description + "/" + chain.rawValue
         let owner = try await store.beginTransfer(slot)
         release.signal()

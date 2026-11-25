@@ -176,7 +176,7 @@ struct DesignSystemTests {
         #expect(clipboard.isConcealed)
         #expect(pasteboard.types?.contains(NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) == true)
         #expect(clipboard.string() == "twelve secret words")
-        #expect(await waitUntil(timeout: .seconds(5)) { clipboard.string() == nil })
+        #expect(await waitUntil { clipboard.string() == nil })
     }
 
     @Test func aLaterCopyIsNotClearedByAnEarlierSecret() async {

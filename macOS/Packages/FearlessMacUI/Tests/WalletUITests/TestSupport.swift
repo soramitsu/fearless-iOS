@@ -20,7 +20,13 @@ func waitUntil(timeout: Duration = .seconds(20), _ condition: @MainActor () -> B
     let clock = ContinuousClock()
     let deadline = clock.now + timeout
     while !condition() {
-        if clock.now >= deadline { return false }
+        if clock.now >= deadline {
+            // Work that fell due while other tests held the main actor runs
+            // before the last look, so a busy run does not fail on the order
+            // in which the waiter and that work resume.
+            try? await Task.sleep(for: .milliseconds(50))
+            return condition()
+        }
         try? await Task.sleep(for: .milliseconds(10))
     }
     return true

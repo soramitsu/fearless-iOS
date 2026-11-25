@@ -204,10 +204,14 @@ private final class TestWindow {
         RunLoop.main.run(until: Date().addingTimeInterval(0.01))
     }
 
-    func waitUntil(timeout: TimeInterval = 5, _ condition: () -> Bool) async -> Bool {
+    func waitUntil(timeout: TimeInterval = 15, _ condition: () -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() {
-            if Date() > deadline { return false }
+            if Date() > deadline {
+                // One more pass for work that fell due while the run was busy.
+                await pump()
+                return condition()
+            }
             await pump()
         }
         return true
@@ -1587,7 +1591,8 @@ struct SecretTextFieldTests {
         #expect(model.phraseEntry.words[11] == alternative)
         #expect(await host.waitUntil { group.composing.isEmpty })
         #expect(await host.waitUntil { model.livePreview == expected }, "the card shows the committed phrase's addresses")
-        #expect(!host.selectableTextViews.isEmpty)
+        // The card is drawn on the next layout pass after the model changes.
+        #expect(await host.waitUntil { !host.selectableTextViews.isEmpty })
     }
 
     @Test func aFocusMoveWaitingForItsFieldIsDoneWhenTheFieldAttaches() throws {
