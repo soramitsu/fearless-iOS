@@ -152,6 +152,8 @@ public final class AppModel {
     private func clearSensitiveState() {
         // Every lock path, including ones the vault starts: a copied phrase goes too.
         clipboard.clearConcealed()
+        // Address codes are public, but nothing of the wallet stays drawn after a lock.
+        QRCode.forgetDrawnCodes()
         if case .send(let model) = sheet { model.cancelObservation() }
         if case .addWallet(let model) = sheet { model.wipeSecrets() }
         onboarding?.wipeSecrets()
