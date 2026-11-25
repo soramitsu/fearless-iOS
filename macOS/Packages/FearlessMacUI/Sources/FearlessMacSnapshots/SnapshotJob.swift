@@ -36,6 +36,7 @@ struct SnapshotJob {
         jobs.append(SnapshotJob(name: "portfolio-privacy", screen: .portfolio, scenario: PreviewScenario.standard.instant(), balancesHidden: true))
         jobs.append(SnapshotJob(name: "assets-network-failure", screen: .assets, scenario: PreviewScenario.balanceFailure.instant(), showTestnets: true))
         jobs.append(SnapshotJob(name: "send-included", screen: .sendProgress, scenario: PreviewScenario(transferOutcome: .stallsAfterInclusion).instant()))
+        jobs.append(SnapshotJob(name: "activity-long-history", screen: .activity, scenario: PreviewScenario.longHistory.instant()))
         return jobs
     }()
 

@@ -42,6 +42,7 @@ actor PreviewStore {
             wallets = scenario.vault == .uninitialized ? [] : PreviewSampleData.standardWallets(now: now)
             balances = scenario.vault == .uninitialized ? [:] : PreviewSampleData.standardBalances()
             activity = scenario.vault == .uninitialized ? [] : PreviewSampleData.standardActivity(now: now)
+                + PreviewSampleData.olderActivity(count: scenario.olderHistoryCount, now: now)
         }
     }
 

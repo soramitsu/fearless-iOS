@@ -9,7 +9,8 @@ import WalletUI
 /// engine: `swift run FearlessMacDemo [--scenario <name>] [--slow]`.
 ///
 /// Scenarios: `standard` (default: unlocked, three wallets), `first-run`,
-/// `locked`, `empty`, `balance-failure`, `transfer-fails`. The sample app
+/// `locked`, `empty`, `balance-failure`, `transfer-fails`, `long-history`
+/// (three pages of activity). The sample app
 /// password is printed at launch. Nothing here is real: the accounts are
 /// public development accounts and the recovery phrases are published test
 /// vectors.
@@ -83,6 +84,7 @@ enum DemoArguments {
         case "empty": scenario = .emptyWalletList
         case "balance-failure": scenario = .balanceFailure
         case "transfer-fails": scenario = .transferFailsAtInclusion
+        case "long-history": scenario = .longHistory
         default: scenario = .standard
         }
         if arguments.contains("--slow") { scenario.latency = .slow }
