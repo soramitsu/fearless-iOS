@@ -88,6 +88,25 @@ func activity(of walletID: WalletID, assets: [AssetID]?, before cursor: String?,
 
 The UI loads everything in one call until this exists.
 
+Applied 2026-11-24 with an opaque cursor instead of a string:
+
+```swift
+public struct ActivityCursor: Hashable, Sendable {
+    public let state: Data
+    public init(state: Data)
+}
+// ActivityPage gains: public var nextCursor: ActivityCursor?  (nil = no older rows)
+//                     public static let defaultLimit = 100
+func activity(of walletID: WalletID, assets: [AssetID]?, before cursor: ActivityCursor?, limit: Int) async throws -> ActivityPage
+// Protocol extension, for existing callers: the newest page.
+func activity(of walletID: WalletID, assets: [AssetID]?) async throws -> ActivityPage
+```
+
+`limit` caps the indexer rows of a page; the first page also holds every
+transfer sent from this Mac. A later page can repeat the id of an item it
+resolved (a pending local transfer); the newer copy replaces the older one.
+A cursor works only with the wallet and asset filter that produced it.
+
 ## 2026-11-22 ui: icon for assets that are not a network's own token
 
 What: an icon name for tokens such as USDT and USDC.
@@ -109,7 +128,7 @@ public var tokenIconName: String?
 - engine `.created` / ui backup state: DONE — `WalletImportSource.created`; created wallets start not backed up, every other source backed up.
 - engine versioned macOS framework: DONE — slice tracked, `verify-native-source.py` inventories symlinks (`nativeBinarySymlinks`), tests added.
 - ui fee and maximum for an incomplete draft: DONE — `prepare` doc guarantee, engine quotes against the sender's own address.
-- ui history in pages: DEFERRED — documented as not paged.
+- ui history in pages: DONE (2026-11-24) — `activity(of:assets:before:limit:)`, `ActivityCursor`, `ActivityPage.nextCursor`; `activity(of:assets:)` remains as the newest page.
 - ui token icon: DONE — `Asset.tokenIconName`.
 - review M1 outcome unknown: DONE — `TransferProgress.outcomeUnknown(reason:)`.
 - review L7 backup details: DONE — `exportMnemonic` returns `MnemonicBackup`; `WalletAccount.derivationPath` never holds the password part.

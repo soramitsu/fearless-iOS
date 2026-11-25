@@ -19,7 +19,7 @@ only through `WalletCore.WalletServices` and never imports the engine.
 cd macOS/Packages/FearlessMacUI
 swift build --scratch-path .build-fable
 swift test --scratch-path .build-fable
-swift run --scratch-path .build-fable FearlessMacDemo [--scenario first-run|locked|empty|balance-failure|transfer-fails] [--slow] [--touch-id]
+swift run --scratch-path .build-fable FearlessMacDemo [--scenario first-run|locked|empty|balance-failure|transfer-fails|long-history] [--slow] [--touch-id]
 swift run --scratch-path .build-fable FearlessMacSnapshots <folder> [--only portfolio,send-review] [--sizes 1280x820] [--appearance dark] -AppleLanguages "(en)" -AppleLocale en_US
 ```
 
@@ -54,7 +54,8 @@ Window "Fearless Wallet" (one window, min 900 × 600, default 1180 × 760)
    ├─ Sidebar           wallet switcher (menu), Portfolio, Assets, Activity, Networks, sync dial, Lock
    ├─ Portfolio         backup banner, total with 24 h change, allocation, top holdings, networks, recent activity
    ├─ Assets            sortable table (Asset, Network, Price, 24h, Balance, Value) + inspector
-   ├─ Activity          sortable table (Date, Type, Asset, Amount, From / To, Status) + inspector
+   ├─ Activity          sortable table (Date, Type, Asset, Amount, From / To, Status) + inspector,
+   │                    Load Older in a bottom bar while older pages exist
    ├─ Networks          table of networks with sync state + inspector with the node editor
    └─ Sheets            Send (form → review → progress: final, failed or "sent, confirmation pending"),
                         Receive, Add Wallet, Back Up (words, plus key type and paths when the wallet needs them)
@@ -147,6 +148,19 @@ check before sending again. A stream that ends without any verdict is shown
 the same way. The seal is never gold or ember for something the app does
 not know.
 
+**History in pages.** Activity loads the newest page (100 entries) and
+shows a bottom bar under the table, like a Mac list's footer: how far back
+the list goes ("Showing activity since …") and a Load Older button that
+appends the next page. Loading is explicit, not triggered by scrolling: the
+table sorts by any column, so its last row is not always the oldest, and a
+narrow filter would otherwise page through a whole history on its own.
+Filters, search and sorting apply to every loaded page. Refresh (⌘R, a
+sent transfer, a settings change) starts from the newest page again, and a
+page that arrives after a refresh or a wallet switch is dropped. A network
+that fails on an older page gets its own banner whose Retry loads the next
+page again; a failure on the newest page keeps the Retry that refreshes.
+When the last page has loaded the bar says "All activity is shown."
+
 **Sync dial.** Balances are fetched per network (one `balances` call per
 chain, in parallel), so the dial can show real answers out of real totals
 and a failing network is reported inline without delaying the others.
@@ -238,8 +252,8 @@ Windows are placed far outside every display; nothing appears on screen.
   `TableColumn.alignment` needs macOS 15.
 - Passwords and phrases are Swift strings while they are on screen; they are
   cleared from the models as soon as they are used but cannot be zeroed.
-- The history is loaded in one call and filtered in memory (see the
-  contract request for paging).
+- Search and filters cover the loaded pages only; older entries need Load
+  Older first. Pages do not load on scroll.
 - No hardware wallet, staking, swap, NFT or WalletConnect screens.
 - VoiceOver was reviewed in code, not in a full audit with the screen
   reader running.
@@ -257,7 +271,13 @@ the coordinator the same day:
    check passes, and the reminder reads `wallet.isBackedUp` alone.
 2. **Fee and maximum for an incomplete draft.** Guaranteed by the doc
    comment of `prepare`; "Max" calls it with the draft as it stands.
-3. **History in pages.** Deferred; the UI loads everything in one call.
+3. **History in pages.** Applied on 2026-11-24 as
+   `activity(of:assets:before:limit:)` with an opaque `ActivityCursor` and
+   `ActivityPage.nextCursor`. `ActivityStore` keeps the loaded pages, merges
+   a later page by id (a resolved transfer replaces its pending copy) and
+   drops stale pages by generation. The preview services page too
+   (`PreviewScenario.longHistory`: 254 entries, three pages; demo
+   `--scenario long-history`, snapshot `activity-long-history`).
 4. **Icon name for tokens.** Applied as `Asset.tokenIconName`. The asset
    icon uses it first, then a bundled token icon matching the ticker, then
    the chain glyph, then a monogram.
