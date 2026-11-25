@@ -213,24 +213,27 @@ struct CovM3SealTests {
         let window = CovM3Window(CovM3SealHarness(model: model).environment(\.staticRendering, true), size: CGSize(width: 120, height: 120))
         defer { window.close() }
         await window.pump(0.05)
-        #expect(window.node(label: "Transfer progress") != nil)
+        #expect(window.node(label: "Transfer progress")?.value == "Preparing to sign")
         let ready = try #require(window.snapshot())
 
         model.stage = .accepted
         await window.pump(0.05)
         let accepted = try #require(window.snapshot())
         #expect(accepted.gold() > ready.gold(), "new stages draw new strokes")
+        #expect(window.node(label: "Transfer progress")?.value == "Included in a block")
 
         model.failed = true
         await window.pump(0.05)
         let failed = try #require(window.snapshot())
         #expect(failed.red() > accepted.red())
+        #expect(window.node(label: "Transfer progress")?.value == "Failed")
 
         model.failed = false
         model.uncertain = true
         await window.pump(0.05)
         let unknown = try #require(window.snapshot())
         #expect(unknown.red() < failed.red())
+        #expect(window.node(label: "Transfer progress")?.value == "Sent, confirmation unknown")
 
         model.uncertain = false
         model.stage = .finalized
@@ -239,7 +242,7 @@ struct CovM3SealTests {
         await window.pump(0.05)
         let final = try #require(window.snapshot())
         #expect(final.gold() > accepted.gold())
-        #expect(window.node(label: "Transfer progress") != nil)
+        #expect(window.node(label: "Transfer progress")?.value == "Final")
     }
 
     @Test func theAnimatedHostedSealSettles() async throws {
@@ -317,6 +320,8 @@ struct CovM3DialLoaderTests {
         let labels = window.labels()
         #expect(labels.filter { $0 == "Syncing networks" }.count == 1)
         #expect(labels.filter { $0 == "Networks synced" }.count == 2)
+        let values = Set(window.nodes().filter { $0.label.hasPrefix("Syncing") || $0.label.hasPrefix("Networks") }.map(\.value))
+        #expect(values == ["2 of 8 answered", "No networks", "6 of 8 answered, 2 unavailable"])
     }
 
     @Test func theLoaderDrawsThreeCometsAndBrightensOneUnderReduceMotion() async throws {

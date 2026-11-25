@@ -294,10 +294,14 @@ struct CovM3ChartTests {
         #expect(empty.inked(in: word) == 0, "and no word is shown")
         #expect(try meter(.strong).near(gain, alpha: 120, in: word) > 0, "the word is in the level's colour")
 
-        let window = CovM3Window(PasswordStrengthMeter(strength: .fair, isEmpty: false), size: CGSize(width: 240, height: 30))
+        let window = CovM3Window(VStack {
+            PasswordStrengthMeter(strength: .fair, isEmpty: false)
+            PasswordStrengthMeter(strength: .strong, isEmpty: true)
+        }, size: CGSize(width: 240, height: 60))
         defer { window.close() }
         await window.pump(0.05)
-        #expect(window.node(label: "Password strength") != nil)
+        let values = Set(window.nodes().filter { $0.label == "Password strength" }.map(\.value))
+        #expect(values == ["Fair", "No password entered"])
     }
 }
 
@@ -461,7 +465,8 @@ struct CovM3ButtonTests {
         await window.pump(0.05)
         #expect(window.contains(AddressFormat.grouped(address)), "VoiceOver reads the whole address in groups")
         #expect(window.contains(AddressFormat.grouped(PreviewSampleData.bob.polkadot)))
-        #expect(window.contains(AddressFormat.grouped(PreviewSampleData.charlie.polkadot)))
+        func descendants(_ view: NSView) -> [NSView] { view.subviews.flatMap { [$0] + descendants($0) } }
+        #expect(descendants(window.host).contains { String(describing: type(of: $0)).contains("TextInteraction") }, "the full address is selectable text")
         #expect(window.nodes().filter { $0.isButton && $0.label == "Copy Address" }.count == 1, "only the first chip offers a copy button")
 
         let short = try #require(CovM3Render.pixels(AddressChip(address, showsCopyButton: false), size: CGSize(width: 300, height: 24)))

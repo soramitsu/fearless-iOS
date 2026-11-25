@@ -136,11 +136,15 @@ enum CovM3AX {
             guard depth < 60 else { return }
             for child in children {
                 guard let object = child as? NSObject, seen.insert(ObjectIdentifier(object)).inserted else { continue }
+                // Selectable text's interaction view recurses forever when its
+                // children are asked for their label; its text is read elsewhere.
+                if let view = object as? NSView, String(describing: type(of: view)).contains("TextInteraction") { continue }
                 if object.responds(to: NSSelectorFromString("accessibilityRole")) {
+                    let value = string(read(object, "accessibilityValue"))
                     result.append(CovM3Node(
                         role: string(read(object, "accessibilityRole")),
                         label: string(read(object, "accessibilityLabel")),
-                        value: string(read(object, "accessibilityValue")),
+                        value: value.isEmpty ? string(read(object, "accessibilityValueDescription")) : value,
                         title: string(read(object, "accessibilityTitle")),
                         help: string(read(object, "accessibilityHelp")),
                         object: object
