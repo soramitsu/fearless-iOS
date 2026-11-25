@@ -44,16 +44,18 @@ struct AmbientMotionTests {
     }
 
     @Test func brandScreensDrawNoFramesInABackgroundWindow() async {
-        let active = await framesDrawn(controlActiveState: .key, seconds: 1.5)
-        let background = await framesDrawn(controlActiveState: .inactive, seconds: 1.5)
         // The positive control: the halo and the glows animate in a window in use.
-        #expect(active > 5, "frames in an active window: \(active)")
+        // A loaded machine draws fewer frames, so wait up to 20 s for a few.
+        let active = await framesDrawn(controlActiveState: .key, seconds: 20, enough: 6)
+        let background = await framesDrawn(controlActiveState: .inactive, seconds: 1.5)
+        #expect(active >= 6, "frames in an active window: \(active)")
         #expect(background == 0, "frames in a background window: \(background)")
     }
 
     /// Hosts the lock screen's decoration far outside every display and
-    /// counts the frames it draws after the first layout.
-    private func framesDrawn(controlActiveState: ControlActiveState, seconds: TimeInterval) async -> Int {
+    /// counts the frames it draws after the first layout, for `seconds` or
+    /// until `enough` frames are drawn.
+    private func framesDrawn(controlActiveState: ControlActiveState, seconds: TimeInterval, enough: Int = .max) async -> Int {
         _ = NSApplication.shared
         let size = NSSize(width: 900, height: 600)
         let window = NSWindow(
@@ -78,13 +80,13 @@ struct AmbientMotionTests {
         }
         await pump(for: 0.5)
         let before = AmbientClock.framesDrawn
-        await pump(for: seconds)
+        await pump(for: seconds) { AmbientClock.framesDrawn - before >= enough }
         return AmbientClock.framesDrawn - before
     }
 
-    private func pump(for seconds: TimeInterval) async {
+    private func pump(for seconds: TimeInterval, until done: () -> Bool = { false }) async {
         let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline {
+        while Date() < deadline, !done() {
             spin()
             try? await Task.sleep(for: .milliseconds(5))
         }
