@@ -8,6 +8,8 @@ struct LockView: View {
 
     @FocusState private var passwordFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.controlActiveState) private var controlActiveState
+    @Environment(\.staticRendering) private var staticRendering
 
     var body: some View {
         ZStack {
@@ -90,6 +92,11 @@ struct LockView: View {
         .environment(\.colorScheme, .dark)
         .tint(BrandPalette.pinkText)
         .task { await model.load() }
+        // Pictures of the lock screen (snapshots, LiveGallery) never prompt.
+        .task(id: controlActiveState == .key) {
+            guard !staticRendering else { return }
+            await model.offerTouchIDIfFrontmost(controlActiveState == .key)
+        }
         .onAppear { passwordFocused = true }
         .onChange(of: model.failedAttempts) { _, _ in passwordFocused = true }
         .sheet(isPresented: $model.isShowingErase) {
