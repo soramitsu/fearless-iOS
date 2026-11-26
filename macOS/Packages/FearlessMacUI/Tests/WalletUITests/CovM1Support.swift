@@ -473,18 +473,19 @@ struct CovM1Prices: PriceServicing {
     }
 }
 
-/// History that fails, waits, or is replaced.
+/// History that fails, waits, or is replaced. A replacement is the whole
+/// history: it is the newest page, and nothing is older.
 struct CovM1Activity: ActivityServicing {
     let base: any ActivityServicing
     var fail: WalletError?
     var gate: CovM1Gate?
     var page: ActivityPage?
 
-    func activity(of walletID: WalletID, assets: [AssetID]?) async throws -> ActivityPage {
+    func activity(of walletID: WalletID, assets: [AssetID]?, before cursor: ActivityCursor?, limit: Int) async throws -> ActivityPage {
         if let gate { await gate.wait() }
         if let fail { throw fail }
-        if let page { return page }
-        return try await base.activity(of: walletID, assets: assets)
+        if let page { return cursor == nil ? page : ActivityPage(items: []) }
+        return try await base.activity(of: walletID, assets: assets, before: cursor, limit: limit)
     }
 }
 
