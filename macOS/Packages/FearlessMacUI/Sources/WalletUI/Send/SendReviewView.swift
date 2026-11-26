@@ -62,7 +62,7 @@ struct SendReviewView: View {
                                 isWorking: model.isSubmitting,
                                 error: model.approvalError,
                                 actionTitle: "Approve",
-                                canSubmit: !model.isSubmitting,
+                                canSubmit: model.canApprove,
                                 submitPassword: { Task { await model.approveWithPassword() } },
                                 submitBiometrics: { Task { await model.approveWithBiometrics() } }
                             )

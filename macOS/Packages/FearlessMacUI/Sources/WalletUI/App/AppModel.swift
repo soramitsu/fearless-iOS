@@ -30,7 +30,20 @@ public final class AppModel {
 
     var section: SidebarSection = .portfolio
     var searchText = ""
-    var sheet: SheetRoute?
+    var sheet: SheetRoute? {
+        // However a sheet goes (closed, locked away, or replaced because a
+        // menu command opened another), what it held goes with it: typed
+        // secrets, a revealed phrase, an approval that is still running.
+        didSet {
+            guard let oldValue, oldValue.id != sheet?.id else { return }
+            switch oldValue {
+            case .send(let model): model.cancelObservation()
+            case .addWallet(let model): model.wipeSecrets()
+            case .backup(let model): model.finishSecretAction()
+            case .receive: break
+            }
+        }
+    }
     var selectedAssetID: AssetID?
     var selectedActivityID: String?
     var selectedNetworkID: ChainID?
@@ -154,8 +167,6 @@ public final class AppModel {
         clipboard.clearConcealed()
         // Address codes are public, but nothing of the wallet stays drawn after a lock.
         QRCode.forgetDrawnCodes()
-        if case .send(let model) = sheet { model.cancelObservation() }
-        if case .addWallet(let model) = sheet { model.wipeSecrets() }
         onboarding?.wipeSecrets()
         sheet = nil
         portfolio.reset()
@@ -364,9 +375,6 @@ public final class AppModel {
     }
 
     func dismissSheet() {
-        if case .send(let model) = sheet { model.cancelObservation() }
-        if case .addWallet(let model) = sheet { model.wipeSecrets() }
-        if case .backup(let model) = sheet { model.finishSecretAction() }
         sheet = nil
     }
 

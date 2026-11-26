@@ -77,7 +77,9 @@ private struct WalletsSettingsContent: View {
         }
         .frame(height: 440)
         .task { await model.load() }
-        .sheet(item: Binding(get: { model.secretAction }, set: { if $0 == nil { model.finishSecretAction() } })) { _ in
+        // One sheet for whatever the secret action is: going from the phrase
+        // to the encrypted backup of the same wallet changes its content in place.
+        .sheet(isPresented: Binding(get: { model.secretAction != nil }, set: { if !$0 { model.finishSecretAction() } })) {
             WalletSecretSheet(model: model) { model.finishSecretAction() }
         }
         .confirmationDialog(
@@ -231,7 +233,11 @@ struct WalletSecretSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 PhraseRevealPanel(words: model.revealedPhrase, isRevealed: $model.isPhraseVisible)
                 if let derivation = model.revealedDerivation {
-                    DerivationDetailsView(options: derivation, isRevealed: model.isPhraseVisible)
+                    DerivationDetailsView(
+                        options: derivation,
+                        isRevealed: model.isPhraseVisible,
+                        exportAccount: { model.begin(.exportJSON(wallet)) }
+                    )
                 }
                 footer {
                     if model.needsBackup(wallet) {
@@ -335,9 +341,12 @@ struct WalletSecretSheet: View {
         panel.allowedContentTypes = [.json]
         panel.canCreateDirectories = true
         panel.title = "Save Wallet Backup"
+        // The panel is not modal: the sheet behind it can close, or go on to
+        // another export, before Save is pressed.
+        let ticket = model.exportTicket
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            MainActor.assumeIsolated { model.writeExport(to: url) }
+            MainActor.assumeIsolated { model.writeExport(to: url, ticket: ticket) }
         }
     }
 }
@@ -346,18 +355,32 @@ struct WalletSecretSheet: View {
 /// restore it. Either path may end in a `///password` part, so the values
 /// follow the same reveal rule as the words: hidden until the user reveals
 /// the phrase, hidden again when it is hidden.
+///
+/// When a written copy cannot record the Polkadot path exactly
+/// (`PaperBackup`), the view does not ask for one: it says so and offers the
+/// encrypted backup of that account instead.
 struct DerivationDetailsView: View {
     let options: DerivationOptions
     let isRevealed: Bool
     /// For tests; nil copies to the shared clipboard.
     var clipboard: Clipboard?
+    /// Opens the encrypted backup of the Polkadot account.
+    var exportAccount: (() -> Void)?
+
+    static let writeDownAdvice = "This wallet also needs these settings to be restored. Write them down with the words."
+    static let paperWarning = "The words and these settings may not restore this wallet's Polkadot account: its derivation path has "
+        + "characters that look the same on paper but are stored differently. Keep an encrypted backup file of that account as well."
 
     var body: some View {
+        let paperRestores = PaperBackup.restoresPolkadotAccount(options)
         VStack(alignment: .leading, spacing: 8) {
-            Label("This wallet also needs these settings to be restored. Write them down with the words.", systemImage: "exclamationmark.triangle.fill")
+            Label(paperRestores ? Self.writeDownAdvice : Self.paperWarning, systemImage: "exclamationmark.triangle.fill")
                 .font(.callout)
                 .foregroundStyle(BrandColor.warning)
                 .fixedSize(horizontal: false, vertical: true)
+            if !paperRestores, let exportAccount {
+                Button("Export JSON Backup…", action: exportAccount)
+            }
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
                 row("Polkadot key type", options.substrateCryptoType.displayName)
                 row("Polkadot derivation path", options.substrateDerivationPath.isEmpty ? "None" : options.substrateDerivationPath)

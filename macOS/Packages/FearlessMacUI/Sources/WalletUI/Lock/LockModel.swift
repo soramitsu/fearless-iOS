@@ -21,6 +21,8 @@ final class LockModel {
     @ObservationIgnored private var hasLoaded = false
     /// True once this lock screen asked for Touch ID without a click.
     @ObservationIgnored private(set) var offeredTouchIDAutomatically = false
+    /// Whether the lock screen was frontmost when the view last said.
+    @ObservationIgnored private var isFrontmost = false
 
     var isShowingErase = false
     var eraseConfirmation = ""
@@ -44,9 +46,19 @@ final class LockModel {
     /// key window of the active app: a Mac that wakes, or a window brought
     /// forward, opens with one touch. A dismissed prompt is not repeated;
     /// the button and the password stay. A new lock makes a new model.
+    ///
+    /// The view calls this on every change of focus, from a task it cancels
+    /// at the next change. The offer is spent only when a prompt really
+    /// starts: if the window lost focus, the task was cancelled or the erase
+    /// sheet opened while Touch ID availability was loading, it is kept for
+    /// the next time the lock screen is frontmost.
     func offerTouchIDIfFrontmost(_ isFrontmost: Bool) async {
+        self.isFrontmost = isFrontmost
         guard isFrontmost, !offeredTouchIDAutomatically, !isShowingErase else { return }
-        if !hasLoaded { await load() }
+        if !hasLoaded {
+            await load()
+            guard !Task.isCancelled, self.isFrontmost, !isShowingErase else { return }
+        }
         guard canUseBiometrics, !isWorking, !offeredTouchIDAutomatically else { return }
         offeredTouchIDAutomatically = true
         await unlockWithBiometrics()
