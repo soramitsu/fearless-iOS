@@ -49,7 +49,7 @@ actor EngineStore: VaultServicing {
 
     func beginTransfer(_ account: String) throws -> UUID {
         guard transfersInProgress[account] == nil else {
-            throw WalletError.transferRejected("Another transfer from this wallet is awaiting node acceptance on this network.")
+            throw WalletError.transferRejected("Another transfer from this account is awaiting node acceptance on this network.")
         }
         let owner = UUID()
         transfersInProgress[account] = owner

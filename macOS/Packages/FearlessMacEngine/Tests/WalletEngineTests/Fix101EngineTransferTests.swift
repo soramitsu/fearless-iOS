@@ -174,7 +174,7 @@ final class Fix101EngineTransferTests: XCTestCase {
         } catch {
             XCTAssertEqual(
                 error as? WalletError,
-                .transferRejected("Another transfer from this wallet is awaiting node acceptance on this network.")
+                .transferRejected("Another transfer from this account is awaiting node acceptance on this network.")
             )
         }
         if siblingStream != nil {
