@@ -106,7 +106,9 @@ final class CovM3EngineEdgeTests: XCTestCase {
         let page = try await network.activity(of: wallet.id, assets: [.native(polkadot.id), .native(assetHub.id)])
         XCTAssertTrue(page.items.isEmpty)
         XCTAssertEqual(page.unavailable[polkadot.id], WalletError.network("The history indexer is unavailable.").localizedDescription)
-        XCTAssertEqual(page.unavailable[assetHub.id], WalletError.network("The configured history indexer is unavailable.").localizedDescription)
+        // The engine does not read the Asset Hub's giantsquid feed: asking again would fail the same way.
+        XCTAssertNil(page.unavailable[assetHub.id])
+        XCTAssertEqual(page.localOnly, [assetHub.id])
     }
 
     // MARK: Prices

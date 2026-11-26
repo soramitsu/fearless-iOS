@@ -36,8 +36,46 @@ extension EngineStore {
         try files.read([LocalTransfer].self, "activity.json") ?? []
     }
 
+    /// The transfers sent from this Mac that a wallet's Activity lists: every
+    /// one its own account sent on that network, whichever wallet signed it.
+    /// Wallets that share an account (one phrase imported with two Substrate
+    /// password rules shares its Ethereum account) list each other's sends
+    /// there. A record keeps the wallet that signed it, which updates and
+    /// reconciliation use; its sender is that wallet's account on the record's
+    /// network, so records written by 1.0.0 need no new field. A record whose
+    /// wallet was removed is listed nowhere, as before.
+    func localTransfers(shownIn id: WalletID) throws -> [LocalTransfer] {
+        let records = try localTransfers()
+        let wallets = try wallets()
+        guard let viewer = wallets.first(where: { $0.id == id }) else { throw WalletError.walletNotFound }
+        let signers = Dictionary(wallets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var accounts: [String: String?] = [:]
+        func account(_ wallet: Wallet, on chainID: ChainID) -> String? {
+            let key = wallet.id.description + "/" + chainID.rawValue
+            if let known = accounts[key] { return known }
+            var address: String?
+            if let chain = try? Catalog.chain(chainID), let held = wallet.account(for: chain.evmID == nil ? .substrate : .evm) {
+                address = try? WalletKeys.address(held, prefix: chain.prefix)
+            }
+            accounts[key] = .some(address)
+            return address
+        }
+        // A transaction two wallets recorded (the same signed bytes) is listed once, as the viewer's own.
+        let own = Set(records.filter { $0.item.walletID == id }.map(\.item.id))
+        var listed = Set<String>()
+        return records.filter { record in
+            let item = record.item
+            if item.walletID != id {
+                guard !own.contains(item.id), let signer = signers[item.walletID],
+                      let sender = account(signer, on: item.assetID.chainID),
+                      account(viewer, on: item.assetID.chainID) == sender else { return false }
+            }
+            return listed.insert(item.id).inserted
+        }
+    }
+
     func localActivity(_ id: WalletID) throws -> [ActivityItem] {
-        try localTransfers().map(\.item).filter { $0.walletID == id }
+        try localTransfers(shownIn: id).map(\.item)
     }
 
     func record(_ item: ActivityItem, mortality: MortalTransfer? = nil) throws {
@@ -93,6 +131,13 @@ extension EngineStore {
 struct HistoryBoundary: Codable, Hashable, Sendable {
     let timestamp: Int64
     let id: String
+
+    /// The position before every row at or older than `head`'s timestamp, so
+    /// `head` is the first row after it. Rows that share a timestamp come from
+    /// one block, which the indexer adds at once.
+    static func through(_ head: HistoryBoundary) -> HistoryBoundary {
+        HistoryBoundary(timestamp: head.timestamp == .max ? .max : head.timestamp + 1, id: "")
+    }
 }
 
 /// One indexer row: its position and the item it maps to (nil when the row is
@@ -109,11 +154,13 @@ struct HistoryBatch: Sendable {
 }
 
 /// What an `ActivityCursor` holds for the engine: for every network that still
-/// has rows to return, the oldest row returned so far.
+/// has rows to return, where its next page starts.
 struct HistoryPosition: Codable, Equatable {
     struct Network: Codable, Equatable {
         let chain: ChainID
-        /// Nil while the network has not returned a row yet: it starts at its newest.
+        /// After the oldest row the network returned, or, when none of its rows
+        /// made a page yet, through its newest row then: rows the indexer adds
+        /// later are newer than every page and wait for Refresh.
         let after: HistoryBoundary?
     }
 
@@ -174,6 +221,15 @@ extension NetworkServices: ActivityServicing {
     private enum HistoryOutcome: Sendable {
         case rows(HistoryBatch)
         case failed(String)
+    }
+
+    /// Whether the engine reads the network's history feed. Without one the
+    /// network's Activity holds only transfers sent from this Mac, and asking
+    /// again gives the same answer: none configured (Westend, Sepolia), OKLink
+    /// without an API key, or an indexer type the engine does not read.
+    static func readsHistory(of chain: Catalog.Network) -> Bool {
+        guard let source = chain.history else { return false }
+        return source.type == "subsquid" && URL(string: source.url) != nil && !chain.assets.isEmpty
     }
 
     /// The newest transfer rows of the account (or those of one extrinsic hash).
@@ -292,20 +348,22 @@ extension NetworkServices: ActivityServicing {
         let position = try cursor.map { try HistoryPosition(cursor: $0, wallet: walletID, filter: filter) }
         let firstPage = position == nil
         if firstPage {
-            let pending = try await store.localTransfers().filter { $0.item.walletID == walletID && filter?.contains($0.item.assetID) != false }
+            let pending = try await store.localTransfers(shownIn: walletID).filter { filter?.contains($0.item.assetID) != false }
             await reconcile(pending)
         }
         let localItems = try await store.localActivity(walletID).filter { filter?.contains($0.assetID) != false }
+        let chains = Catalog.networks.filter { chain in
+            wallet.ecosystems.contains(chain.prefix == nil ? .evm : .substrate) &&
+                (filter?.contains(where: { $0.chainID == chain.id }) ?? true)
+        }
+        let localOnly = Set(chains.filter { !Self.readsHistory(of: $0) }.map(\.id))
         let requests: [(chain: Catalog.Network, after: HistoryBoundary?)]
         if let position {
             requests = Catalog.networks.compactMap { chain in
                 position.networks.first { $0.chain == chain.id }.map { (chain, $0.after) }
             }
         } else {
-            requests = Catalog.networks.filter { chain in
-                wallet.ecosystems.contains(chain.prefix == nil ? .evm : .substrate) &&
-                    (filter?.contains(where: { $0.chainID == chain.id }) ?? true)
-            }.map { ($0, nil) }
+            requests = chains.filter { !localOnly.contains($0.id) }.map { ($0, nil) }
         }
         let outcomes = await withTaskGroup(of: (ChainID, HistoryOutcome).self) { group in
             for request in requests {
@@ -340,7 +398,11 @@ extension NetworkServices: ActivityServicing {
             case let .rows(batch)?:
                 let used = merged.taken[request.chain.id] ?? 0
                 if batch.hasMore || used < batch.rows.count {
-                    networks.append(.init(chain: request.chain.id, after: used > 0 ? batch.rows[used - 1].key : request.after))
+                    // A network none of whose rows made the page keeps its first page's newest row
+                    // as the limit, so a row it indexes later never follows older pages.
+                    let after: HistoryBoundary? = used > 0 ? batch.rows[used - 1].key
+                        : request.after ?? batch.rows.first.map { HistoryBoundary.through($0.key) }
+                    networks.append(.init(chain: request.chain.id, after: after))
                 }
             case let .failed(reason)?:
                 unavailable[request.chain.id] = reason
@@ -353,29 +415,25 @@ extension NetworkServices: ActivityServicing {
             }
         }
 
-        // Transfers sent from this Mac belong to the first page. An indexer row of one of
-        // them (on any page) resolves it when pending and is never listed twice.
-        var locals = localItems
-        var items = firstPage ? localItems : []
+        // Every page holds the current record of each transfer sent from this Mac that the
+        // wallet lists, and the newest copy replaces earlier ones: a record can turn final or
+        // be added between pages, and a page that meets its indexer row must still deliver it.
+        // That row is never listed on its own; a pending record takes the row's outcome.
+        var items = localItems
         for row in merged.rows {
             guard let item = row.item, filter?.contains(item.assetID) != false else { continue }
-            guard let hash = item.hash, let index = locals.firstIndex(where: {
-                $0.hash?.lowercased() == hash.lowercased() && $0.assetID == item.assetID && $0.direction == item.direction &&
-                    $0.amount == item.amount
+            guard let hash = item.hash, let index = localItems.indices.first(where: {
+                items[$0].hash?.lowercased() == hash.lowercased() && items[$0].assetID == item.assetID &&
+                    items[$0].direction == item.direction && items[$0].amount == item.amount
             }) else {
                 items.append(item)
                 continue
             }
-            guard locals[index].status == .pending,
-                  let resolved = try? await store.update(locals[index], status: item.status, actualFee: item.fee) else { continue }
-            locals[index] = resolved
-            if let listed = items.firstIndex(where: { $0.id == resolved.id }) {
-                items[listed] = resolved
-            } else {
-                items.append(resolved)
-            }
+            guard items[index].status == .pending,
+                  let resolved = try? await store.update(items[index], status: item.status, actualFee: item.fee) else { continue }
+            items[index] = resolved
         }
         let next = try networks.isEmpty ? nil : HistoryPosition(wallet: walletID, filter: filter, networks: networks).cursor()
-        return ActivityPage(items: items.sorted { $0.timestamp > $1.timestamp }, unavailable: unavailable, nextCursor: next)
+        return ActivityPage(items: items.sorted { $0.timestamp > $1.timestamp }, unavailable: unavailable, localOnly: localOnly, nextCursor: next)
     }
 }

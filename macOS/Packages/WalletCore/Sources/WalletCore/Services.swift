@@ -110,15 +110,21 @@ public protocol ActivityServicing: Sendable {
     /// `cursor` nil asks for the newest page; pass the previous page's
     /// `nextCursor` (with the same wallet and assets) for the next older one.
     /// The service throws when a cursor belongs to another wallet or filter.
-    /// `limit` caps the indexer rows of a page (at least 1); the first page
-    /// also holds every transfer sent from this Mac, so it can be longer. A
-    /// page can be empty while `nextCursor` is not nil.
+    /// `limit` caps the indexer rows of a page (at least 1); every page also
+    /// holds every transfer sent from this Mac that the wallet lists, so it
+    /// can be longer. Those are the transfers its own account sent on their
+    /// network, also from another wallet that holds the same account (one
+    /// phrase imported with two Substrate password rules shares its Ethereum
+    /// account). A page can be empty while `nextCursor` is not nil.
     ///
     /// Pages continue exactly where the previous one stopped, across every
-    /// network, with no row repeated or skipped (except the replacements
-    /// described on `ActivityPage.items`). A network that fails on a later
-    /// page is reported in `unavailable` and retried with the next page, so
-    /// its rows can arrive after older rows of other networks.
+    /// network, with no row repeated or skipped (except the transfers sent
+    /// from this Mac, described on `ActivityPage.items`). A row indexed after
+    /// the first page appears only on a new first page, never on an older one.
+    /// A network that fails on a later page is reported in `unavailable` and
+    /// retried with the next page, so its rows can arrive after older rows of
+    /// other networks. A network without a history feed is named in
+    /// `ActivityPage.localOnly` instead.
     func activity(of walletID: WalletID, assets: [AssetID]?, before cursor: ActivityCursor?, limit: Int) async throws -> ActivityPage
 }
 

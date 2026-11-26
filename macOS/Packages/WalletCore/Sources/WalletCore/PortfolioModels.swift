@@ -143,21 +143,33 @@ public struct ActivityPage: Hashable, Sendable {
     /// Rows the page asks for when the caller does not say.
     public static let defaultLimit = 100
 
-    /// Newest first. A later page can repeat the `id` of an item returned on
-    /// an earlier page when that item changed (a pending transfer sent from
-    /// this Mac that an older indexer row resolved); the newer copy replaces
-    /// the earlier one.
+    /// Newest first. Every page holds the current record of each transfer
+    /// sent from this Mac that the wallet lists, so a later page repeats the
+    /// `id` of such an item returned on an earlier page; the copy on the later
+    /// page replaces the earlier one (a pending transfer that turned final
+    /// between pages, for example).
     public var items: [ActivityItem]
     /// Chains whose history could not be loaded for this page, with a short
-    /// user-facing reason.
+    /// user-facing reason. Asking again can work.
     public var unavailable: [ChainID: String]
+    /// Chains of the wallet and asset filter that have no history feed the
+    /// service can read. Their history holds only transfers sent from this
+    /// Mac, and asking again gives the same answer, so they are not in
+    /// `unavailable`.
+    public var localOnly: Set<ChainID>
     /// Pass to `ActivityServicing.activity(of:assets:before:limit:)` for the
     /// next, older page; nil when no network has older rows.
     public var nextCursor: ActivityCursor?
 
-    public init(items: [ActivityItem], unavailable: [ChainID: String] = [:], nextCursor: ActivityCursor? = nil) {
+    public init(
+        items: [ActivityItem],
+        unavailable: [ChainID: String] = [:],
+        localOnly: Set<ChainID> = [],
+        nextCursor: ActivityCursor? = nil
+    ) {
         self.items = items
         self.unavailable = unavailable
+        self.localOnly = localOnly
         self.nextCursor = nextCursor
     }
 }
