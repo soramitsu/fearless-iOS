@@ -7,14 +7,29 @@ struct NodePreferences: Codable {
 }
 
 extension EngineStore {
+    /// The user's node choices. Every RPC consults them, so nodes.json is read
+    /// once and kept until it changes here. A failed read is not kept: the
+    /// next call reads the file again, as before.
     func preferences() -> NodePreferences {
-        (try? files.read(NodePreferences.self, "nodes.json")) ?? NodePreferences()
+        if let nodePreferences {
+            return nodePreferences
+        }
+        nodePreferenceReads += 1
+        do {
+            let value = try files.read(NodePreferences.self, "nodes.json") ?? NodePreferences()
+            nodePreferences = value
+            return value
+        } catch {
+            return NodePreferences()
+        }
     }
 
     func editPreferences(_ edit: (inout NodePreferences) -> Void) throws {
         var value = try files.read(NodePreferences.self, "nodes.json") ?? NodePreferences()
         edit(&value)
+        nodePreferences = nil
         try files.write(value, "nodes.json")
+        nodePreferences = value
     }
 }
 
@@ -40,13 +55,21 @@ actor NetworkServices: NodeServicing {
     }
 
     func nodes(for chainID: ChainID) async -> [ChainNode] {
-        guard let network = try? Catalog.chain(chainID) else { return [] }
-        return network.nodes + (await store.preferences().custom[chainID.rawValue] ?? [])
+        await endpoints(chainID).all
     }
 
     func selectedNode(for chainID: ChainID) async -> ChainNode? {
-        let url = await store.preferences().selected[chainID.rawValue]
-        return await nodes(for: chainID).first { $0.url == url }
+        await endpoints(chainID).selected
+    }
+
+    /// The network's nodes and the user's pick among them, from one look at
+    /// the preferences.
+    private func endpoints(_ chainID: ChainID) async -> (all: [ChainNode], selected: ChainNode?) {
+        guard let network = try? Catalog.chain(chainID) else { return ([], nil) }
+        let preferences = await store.preferences()
+        let all = network.nodes + (preferences.custom[chainID.rawValue] ?? [])
+        let url = preferences.selected[chainID.rawValue]
+        return (all, all.first { $0.url == url })
     }
 
     func selectNode(_ node: ChainNode?, for chainID: ChainID) async {
@@ -85,16 +108,16 @@ actor NetworkServices: NodeServicing {
         await sockets.removeValue(forKey: chainID)?.close()
     }
 
-    private func ordered(_ id: ChainID) async -> [ChainNode] {
-        let all = await nodes(for: id)
-        let selected = await selectedNode(for: id)
+    /// The nodes to try, in order, and whether the user pinned one.
+    private func ordered(_ id: ChainID) async -> (nodes: [ChainNode], pinned: Bool) {
+        let (all, selected) = await endpoints(id)
         if let selected {
-            return [selected]
+            return ([selected], true)
         }
         let priority = all
         let cooling = coolingDown[id] ?? [:]
-        return priority.filter { (cooling[$0.url] ?? .distantPast) < Date() } +
-            priority.filter { (cooling[$0.url] ?? .distantPast) >= Date() }
+        return (priority.filter { (cooling[$0.url] ?? .distantPast) < Date() } +
+            priority.filter { (cooling[$0.url] ?? .distantPast) >= Date() }, false)
     }
 
     func socket(_ url: URL, _ chain: ChainID, forWatch: Bool = false) async -> RPCSocket {
@@ -165,10 +188,11 @@ actor NetworkServices: NodeServicing {
     func rpc(_ id: ChainID, _ method: String, _ params: [Any] = [], write: Bool = false) async throws -> Any {
         let chain = try Catalog.chain(id)
         let deadline = Date().addingTimeInterval(15)
-        var endpoints = await ordered(id)
+        let route = await ordered(id)
+        var endpoints = route.nodes
         // HTTPS supports compression for the large metadata response. Keep multiplexed
         // WebSockets for interactive calls and honor an explicitly selected endpoint.
-        if method == "state_getMetadata", await selectedNode(for: id) == nil {
+        if method == "state_getMetadata", !route.pinned {
             endpoints = endpoints.filter { $0.url.scheme == "https" } + endpoints.filter { $0.url.scheme != "https" }
         }
         for (index, node) in endpoints.enumerated() {
@@ -219,7 +243,7 @@ actor NetworkServices: NodeServicing {
 
     func watch(_ id: ChainID, extrinsic: String) async throws -> RPCSocket.Subscription {
         _ = try Catalog.chain(id)
-        let endpoints = await ordered(id)
+        let endpoints = await ordered(id).nodes
         if endpoints.count == 1, endpoints.first?.url.scheme != "wss" {
             throw SubmissionNotSent(reason: .network("Select a secure WebSocket node to submit on this network."))
         }

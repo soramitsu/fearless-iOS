@@ -42,6 +42,10 @@ actor EngineStore: VaultServicing {
     let mnemonicGenerator: (IRMnemonicStrength) throws -> [String]
     private var missingEntitlement = false
     private var transfersInProgress: [String: UUID] = [:]
+    /// nodes.json as last read or written here (see `preferences()`).
+    var nodePreferences: NodePreferences?
+    /// How many times `preferences()` had to read nodes.json.
+    var nodePreferenceReads = 0
 
     func beginTransfer(_ account: String) throws -> UUID {
         guard transfersInProgress[account] == nil else {
@@ -449,6 +453,7 @@ actor EngineStore: VaultServicing {
         verifiedWallets = nil
         let old = try? document()
         let allowMissing = old?.biometrics != true && old?.biometricRekeyPending != true
+        nodePreferences = nil
         for name in ["wallet-update.json", "wallets.json", "nodes.json", "activity.json", "vault.json"] {
             try files.remove(name)
         }
