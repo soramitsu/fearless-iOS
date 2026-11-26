@@ -84,8 +84,9 @@ final class CovM1Window {
         host.layoutSubtreeIfNeeded()
     }
 
-    /// Pumps until the condition holds or the time is up.
-    func settle(timeout: TimeInterval = 10, _ condition: () -> Bool) async -> Bool {
+    /// Pumps until the condition holds or the time is up. The default is the
+    /// bound `waitUntil` uses, for the same busy machines.
+    func settle(timeout: TimeInterval = 20, _ condition: () -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() {
             if Date() > deadline { return false }
@@ -96,7 +97,7 @@ final class CovM1Window {
 
     /// Pumps until some element says `text`.
     @discardableResult
-    func waitFor(_ text: String, timeout: TimeInterval = 10) async -> Bool {
+    func waitFor(_ text: String, timeout: TimeInterval = 20) async -> Bool {
         await settle(timeout: timeout) { self.contains(text) }
     }
 
@@ -188,6 +189,28 @@ final class CovM1Window {
         return false
     }
 
+    /// The context menu a table builds for one of its rows, as a secondary
+    /// click on the row asks for it. The menu is built, never shown.
+    func contextMenu(forRow row: Int, in table: NSTableView) -> NSMenu? {
+        let rect = table.rect(ofRow: row)
+        let point = table.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
+        guard let event = NSEvent.mouseEvent(
+            with: .rightMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ) else { return nil }
+        return table.menu(for: event)
+    }
+
+    /// Chooses the enabled item titled `title`, as a click on it does.
+    @discardableResult
+    func choose(_ title: String, in menu: NSMenu) async -> Bool {
+        let index = menu.indexOfItem(withTitle: title)
+        guard index >= 0, menu.item(at: index)?.isEnabled == true else { return false }
+        menu.performActionForItem(at: index)
+        await pump()
+        return true
+    }
+
     /// Windows of finished tests. They are kept, emptied, for the rest of the
     /// run: accessibility work that AppKit queued for their elements must
     /// never meet a freed view graph.
@@ -205,20 +228,25 @@ final class CovM1Window {
 @MainActor
 enum CovM1AX {
     /// SwiftUI builds its accessibility elements only while an assistive
-    /// client is attached; this in-process flag on the test's own application
-    /// object is what such a client sets. It is on only while a tree is read:
-    /// with it on, AppKit's accessibility work once stopped the main run loop
-    /// between tests, which ends the test process.
+    /// client is attached; these in-process attributes on the test's own
+    /// application object are what such a client sets. They are set before
+    /// every read and left on. The other lanes' suites run beside M1's in the
+    /// same process and set them once, so switching them off after a read
+    /// emptied those suites' trees. (The run-loop stop that once ended the
+    /// test process came from accessibility presses on segmented-picker
+    /// segments, which `selectSegment` avoids, not from these attributes.)
     static func withTree<T>(_ body: () -> T) -> T {
-        setEnhancedInterface(true)
+        enableTree()
         RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-        defer { setEnhancedInterface(false) }
         return body()
     }
 
-    private static func setEnhancedInterface(_ on: Bool) {
+    private static func enableTree() {
         // The attribute setter is the old informal protocol; called by name to keep the build free of deprecation warnings.
-        _ = NSApplication.shared.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: NSNumber(value: on), with: "AXEnhancedUserInterface" as NSString)
+        let selector = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+        for attribute in ["AXEnhancedUserInterface", "AXManualAccessibility"] {
+            _ = NSApplication.shared.perform(selector, with: NSNumber(value: true), with: attribute as NSString)
+        }
     }
 
     /// Reads an accessibility getter through Key-Value Coding, only when the
@@ -230,8 +258,8 @@ enum CovM1AX {
 
     static func children(of object: NSObject) -> [Any] {
         // The text view behind `.textSelection(.enabled)` recurses without end
-        // when its children are asked for their labels; its own element is enough.
-        if NSStringFromClass(type(of: object)).contains("TextInteraction") { return [] }
+        // when its children are asked for their labels (found by lane M2).
+        if isDressedPlatformView(object) { return [] }
         if let view = object as? NSView { return view.accessibilityChildren() ?? [] }
         return read(object, "accessibilityChildren") as? [Any] ?? []
     }
@@ -253,8 +281,18 @@ enum CovM1AX {
         return value.isEmpty ? string(read(object, "accessibilityValueDescription")) : value
     }
 
+    /// AppKit views that SwiftUI dresses with its own accessibility values.
+    /// Asking them for a label sends SwiftUI back to the view for its role,
+    /// and the two recurse until the stack overflows; they are listed by role only.
+    static func isDressedPlatformView(_ object: NSObject) -> Bool {
+        object is NSProgressIndicator || NSStringFromClass(type(of: object)).contains("TextInteraction")
+    }
+
     static func node(_ object: NSObject) -> CovM1Node? {
         guard object.responds(to: NSSelectorFromString("accessibilityRole")) else { return nil }
+        if isDressedPlatformView(object) {
+            return CovM1Node(role: string(read(object, "accessibilityRole")), label: "", value: "", title: "", help: "", enabled: true, object: object)
+        }
         return CovM1Node(
             role: string(read(object, "accessibilityRole")),
             label: string(read(object, "accessibilityLabel")),
