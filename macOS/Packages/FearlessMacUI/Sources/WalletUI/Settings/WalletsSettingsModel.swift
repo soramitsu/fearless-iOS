@@ -21,6 +21,35 @@ enum WalletSecretAction: Identifiable, Equatable {
     }
 }
 
+/// Whether a written copy of a wallet's words and settings restores it.
+///
+/// Derivation reads the Polkadot path byte for byte, and one visible spelling
+/// can have several encodings (ä as one code point, or as a + ◌̈). Someone
+/// restoring from paper types the spelling a keyboard produces (NFC), and the
+/// import derives that text's account under each password rule. So paper
+/// works only when the wallet's bytes come out of that again:
+/// - junctions (`//hard/soft`) are used as typed: they must already be NFC;
+/// - a `///password` read by `.nfkd` or `.nfc` is normalised first, so every
+///   spelling gives the same bytes;
+/// - a `///password` read `.asTyped` must equal its own NFC or NFKD form,
+///   the two readings the import can still derive from retyped text.
+///
+/// `docs/substrate-password-vectors.json` has the failing case: the as-typed
+/// account of "default24-unicode-decomposed-input" is in no candidate of the
+/// composed spelling of the same password.
+enum PaperBackup {
+    static func restoresPolkadotAccount(_ options: DerivationOptions) -> Bool {
+        let path = options.substrateDerivationPath
+        let split = path.range(of: "///")
+        let junctions = String(path[..<(split?.lowerBound ?? path.endIndex)])
+        guard ExactText.same(junctions, junctions.precomposedStringWithCanonicalMapping) else { return false }
+        guard options.substratePasswordRule == .asTyped, let split else { return true }
+        let password = String(path[split.upperBound...])
+        return ExactText.same(password, password.precomposedStringWithCanonicalMapping)
+            || ExactText.same(password, password.decomposedStringWithCompatibilityMapping)
+    }
+}
+
 /// Settings ▸ Wallets: rename, back up, export and delete.
 @MainActor
 @Observable
@@ -34,10 +63,21 @@ final class WalletsSettingsModel {
 
     var renameText = ""
     private(set) var actionError: String?
-    private(set) var isWorking = false
+    /// A rename, delete or backup mark is running.
+    private var isPerforming = false
+    /// An approval of the current secret action is running.
+    private var isApproving = false
+    var isWorking: Bool { isPerforming || isApproving }
 
     // Approval for reveal and export.
-    var secretAction: WalletSecretAction?
+    /// Set by `begin` and cleared by `finishSecretAction` only, so every
+    /// change of action also disowns an approval that is still running.
+    private(set) var secretAction: WalletSecretAction?
+    /// Counts what an approval in flight cannot outlive: the action ending
+    /// (cancel, done, lock), another one starting, the export account
+    /// changing. An approval that returns under a later count is stale, and
+    /// what it brings (a phrase, a keystore, an error) is dropped unseen.
+    @ObservationIgnored private var approvalGeneration = 0
     var approvalPassword = ""
     private(set) var approvalError: String?
     private(set) var biometrics: BiometricsAvailability = .unavailable(reason: "")
@@ -49,7 +89,10 @@ final class WalletsSettingsModel {
     private(set) var verification: PhraseVerification?
 
     // Export.
-    var exportEcosystem: Ecosystem = .substrate
+    var exportEcosystem: Ecosystem = .substrate {
+        // An export still being approved is of the account chosen before.
+        didSet { if exportEcosystem != oldValue { disownApprovals() } }
+    }
     var exportPassword = ""
     var exportPasswordConfirmation = ""
     /// The exported keystore, waiting for the save panel.
@@ -123,8 +166,8 @@ final class WalletsSettingsModel {
     }
 
     private func perform(_ work: () async throws -> Void) async {
-        isWorking = true
-        defer { isWorking = false }
+        isPerforming = true
+        defer { isPerforming = false }
         do {
             try await work()
             actionError = nil
@@ -162,24 +205,47 @@ final class WalletsSettingsModel {
 
     func approve(with approval: UserApproval) async {
         guard canApprove, let action = secretAction else { return }
-        isWorking = true
+        let generation = approvalGeneration
+        isApproving = true
         approvalError = nil
-        defer { isWorking = false }
+        // A disowned approval leaves the flag to whatever runs now.
+        defer { if generation == approvalGeneration { isApproving = false } }
         do {
             switch action {
             case .revealPhrase(let wallet):
-                revealedBackup = try await services.wallets.exportMnemonic(wallet.id, approval: approval)
+                let backup = try await services.wallets.exportMnemonic(wallet.id, approval: approval)
+                // Strings cannot be zeroed; a stale phrase is released here without being stored or shown.
+                guard owns(generation, action) else { return }
+                revealedBackup = backup
                 isPhraseVisible = false
             case .exportJSON(let wallet):
-                exportedJSON = try await services.wallets.exportJSON(wallet.id, ecosystem: exportEcosystem, approval: approval, exportPassword: exportPassword)
+                var keystore = try await services.wallets.exportJSON(wallet.id, ecosystem: exportEcosystem, approval: approval, exportPassword: exportPassword)
+                guard owns(generation, action) else {
+                    Self.wipe(&keystore)
+                    return
+                }
+                exportedJSON = keystore
             }
             approvalPassword = ""
         } catch WalletError.biometricsCancelled {
             // Dismissed Touch ID; nothing to report.
         } catch {
+            guard owns(generation, action) else { return }
             approvalPassword = ""
             approvalError = ErrorText.message(for: error)
         }
+    }
+
+    /// True while an approval that began under `generation` for `action`
+    /// may still publish: nothing was cancelled, locked or replaced since,
+    /// and the sheet is still that wallet's.
+    private func owns(_ generation: Int, _ action: WalletSecretAction) -> Bool {
+        generation == approvalGeneration && secretAction?.id == action.id
+    }
+
+    private func disownApprovals() {
+        approvalGeneration &+= 1
+        isApproving = false
     }
 
     func beginVerification() {
@@ -190,7 +256,10 @@ final class WalletsSettingsModel {
 
     func completeVerification() async {
         guard verification?.isComplete == true, let wallet = secretAction?.wallet else { return }
+        let generation = approvalGeneration
         await markBackedUp(wallet)
+        // The sheet may be another wallet's by now; that one is not this backup's to close.
+        guard generation == approvalGeneration else { return }
         finishSecretAction()
     }
 
@@ -201,9 +270,14 @@ final class WalletsSettingsModel {
         return "fearless-\(String(safe).lowercased())-\(exportEcosystem.rawValue).json"
     }
 
-    /// Writes the exported keystore where the save panel pointed.
-    func writeExport(to url: URL) {
-        guard let exportedJSON else { return }
+    /// Names the export that is ready now. The save panel keeps it, so a
+    /// panel left open cannot save a later export under this one's file name.
+    var exportTicket: Int { approvalGeneration }
+
+    /// Writes the exported keystore where the save panel pointed. A `ticket`
+    /// from an export that was since closed or replaced writes nothing.
+    func writeExport(to url: URL, ticket: Int? = nil) {
+        guard ticket == nil || ticket == approvalGeneration, let exportedJSON else { return }
         do {
             try exportedJSON.write(to: url, options: [.atomic])
             finishSecretAction()
@@ -217,8 +291,10 @@ final class WalletsSettingsModel {
         secretAction = nil
     }
 
-    /// Drops every secret this model holds.
+    /// Drops every secret this model holds and disowns an approval that is
+    /// still running, so what it brings later is dropped too.
     func clearSecrets() {
+        disownApprovals()
         approvalPassword = ""
         approvalError = nil
         revealedBackup = nil
@@ -226,7 +302,16 @@ final class WalletsSettingsModel {
         verification = nil
         exportPassword = ""
         exportPasswordConfirmation = ""
-        exportedJSON = nil
+        if var keystore = exportedJSON {
+            exportedJSON = nil
+            Self.wipe(&keystore)
+        }
+    }
+
+    /// Overwrites a keystore's bytes before it is released. Best effort:
+    /// a copy made elsewhere is not reached.
+    private static func wipe(_ keystore: inout Data) {
+        keystore.resetBytes(in: keystore.startIndex..<keystore.endIndex)
     }
 
     func reset() {

@@ -52,7 +52,9 @@ Window "Fearless Wallet" (one window, min 900 × 600, default 1180 × 760)
 │                       ///password earlier extensions read differently lists each Polkadot
 │                       account ("All Fearless apps" first and preselected)
 ├─ Lock                 password, Touch ID when enabled (asked for once per lock when the
-│                       window is key; never in snapshots), Forgot password → typed ERASE
+│                       window is key; never in snapshots), Forgot password → typed ERASE.
+│                       The one automatic offer is spent only when a prompt starts: losing
+│                       focus or opening the erase sheet while availability loads keeps it
 └─ Main                 NavigationSplitView
    ├─ Sidebar           wallet switcher (menu), Portfolio, Assets, Activity, Networks, sync dial, Lock
    ├─ Portfolio         backup banner, total with 24 h change, allocation, top holdings, networks, recent activity
@@ -61,7 +63,8 @@ Window "Fearless Wallet" (one window, min 900 × 600, default 1180 × 760)
    │                    Load Older in a bottom bar while older pages exist
    ├─ Networks          table of networks with sync state + inspector with the node editor
    └─ Sheets            Send (form → review → progress: final, failed or "sent, confirmation pending"),
-                        Receive, Add Wallet, Back Up (words, plus key type, paths and password rule when the wallet needs them)
+                        Receive, Add Wallet, Back Up (words, plus key type, paths and password rule when the wallet needs them;
+                        when paper cannot record the Polkadot path exactly, a warning and Export JSON Backup instead)
 Settings (⌘,)           General · Security · Wallets · Networks
 Menu bar extra          total, copy address, Receive, Open, Lock (off by default)
 Acknowledgements        Help ▸ Acknowledgements: font licence, icon credits
@@ -209,6 +212,33 @@ import steps ask macOS to keep their window out of screen capture (best
 effort; not every recorder honours it) and tell the user to stop sharing. Locking
 drops wallets, balances, history, open sheets and typed passwords at once,
 before the vault confirms.
+
+**A late approval publishes nothing.** Revealing a phrase and exporting a
+keystore wait for the vault (a password check, a Touch ID prompt). The
+sheet can be cancelled, locked away, pointed at another wallet or replaced
+by another sheet meanwhile. `WalletsSettingsModel` counts those events; an
+approval that returns under a later count is stale, and its phrase,
+keystore or error is dropped without being stored or shown. The app model
+ends a sheet's secrets however the sheet goes, including when a menu
+command opens another sheet over it. A save panel left open cannot save a
+later export under its own file name.
+
+**Paper is not always enough.** Derivation reads the Polkadot path byte for
+byte, and one spelling can have several encodings (ä as one code point, or
+a + ◌̈). A restore from paper retypes the keyboard's spelling (NFC), and the
+import derives that text's account under each password rule. The backup
+sheet therefore asks for a written copy of the settings only when that
+gives the wallet's bytes again (`PaperBackup`): junctions already NFC, and a
+`///password` that is either read by a normalising rule or, when read as
+typed, equal to its own NFC or NFKD form. Otherwise it says the words and
+settings may not restore the Polkadot account and offers Export JSON
+Backup, which opens the encrypted export of that account in the same sheet
+(`docs/substrate-password-vectors.json`, "default24-unicode-decomposed-input").
+
+**The fee is always in view.** A fee can be paid in a token the user has
+hidden in Settings (ETH under a USDC transfer). Send looks the fee token up
+among its rows and, failing that, in the whole catalog. A transfer whose fee
+cannot be shown cannot be reviewed or approved; the form says so.
 
 **Snapshots use the window server's picture.** The brief asked for
 `bitmapImageRepForCachingDisplay` / `cacheDisplay`. On this macOS the
