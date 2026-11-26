@@ -225,7 +225,10 @@ final class ServicesTests: XCTestCase {
             case "eth_getTransactionCount": result = "0x1"
             case "eth_getBlockByNumber": result = ["baseFeePerGas": "0xa"]
             case "eth_maxPriorityFeePerGas": result = "0x2"
-            case "eth_getBalance": result = "0x200000"
+            case "eth_blockNumber": result = "0x10"
+            case "eth_getBalance":
+                XCTAssertEqual(params.last as? String, "0x10", "the fee balance is read at the token balance's block")
+                result = "0x200000"
             default: throw URLError(.unsupportedURL)
             }
             return ["id": 1, "jsonrpc": "2.0", "result": result] as [String: Any]

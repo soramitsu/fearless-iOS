@@ -277,7 +277,7 @@ final class TransferReviewTests: XCTestCase {
         _ = await network.prepare(req)
         let stream = try await network.submit(req, approval: .password(password))
         await fulfillment(of: [accepted], timeout: 60)
-        let slot = req.walletID.description + "/" + chain.rawValue
+        let slot = try await network.transferSlot(req)
         let owner = try await store.beginTransfer(slot)
         release.signal()
         var stages: [TransferProgress] = []

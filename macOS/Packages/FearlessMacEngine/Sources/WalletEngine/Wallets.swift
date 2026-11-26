@@ -70,15 +70,16 @@ extension EngineStore: WalletServicing {
         }
         let material = try WalletKeys.importSource(source)
         var records = try wallets()
-        // A duplicate adds no account: an existing wallet already holds every
-        // one. The same phrase under another Substrate path or password rule
-        // shares the EVM account but opens a new Polkadot one, so it is allowed.
-        let addresses = try material.accounts.map { try ($0.ecosystem, WalletKeys.address($0, prefix: 0)) }
-        if let existing = try records.first(where: { wallet in
-            try addresses.allSatisfy { ecosystem, address in
-                try wallet.account(for: ecosystem).map { try WalletKeys.address($0, prefix: 0) == address } ?? false
-            }
-        }) {
+        // A duplicate adds no account: every one is already held, by one
+        // wallet or spread over several. The same phrase under another
+        // Substrate path or password rule shares the EVM account but opens a
+        // new Polkadot one, so it is allowed.
+        let wanted = try Set(material.accounts.map(Self.heldAccount))
+        let holdings = try records.map { try (id: $0.id, accounts: Set($0.accounts.map(Self.heldAccount))) }
+        let held = holdings.reduce(into: Set<String>()) { $0.formUnion($1.accounts) }
+        // Name a wallet that holds them all when one does.
+        if wanted.isSubset(of: held), let existing = holdings.first(where: { wanted.isSubset(of: $0.accounts) })
+            ?? holdings.first(where: { !$0.accounts.isDisjoint(with: wanted) }) {
             throw WalletError.duplicateWallet(existing: existing.id)
         }
         // A phrase generated on this Mac waits for the backup check; any other
@@ -97,6 +98,11 @@ extension EngineStore: WalletServicing {
             try saveMetadata(records)
         }
         return wallet
+    }
+
+    /// An account as the duplicate rule compares it: ecosystem and address.
+    private static func heldAccount(_ account: WalletAccount) throws -> String {
+        try account.ecosystem.rawValue + " " + WalletKeys.address(account, prefix: 0)
     }
 
     private func saveMetadata(_ records: [Wallet]) throws {
