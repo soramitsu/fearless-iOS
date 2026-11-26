@@ -77,6 +77,15 @@ extension NetworkServices: BalanceServicing {
         return try await BlockContext(block: block, runtime: runtime(id, block: block))
     }
 
+    /// The current head of an EVM network as a block number, for every
+    /// balance read of one refresh or preparation, so ETH and token balances
+    /// come from one block. ("finalized" lags about 13 minutes on Ethereum.)
+    func evmHead(_ id: ChainID) async throws -> String {
+        try await "0x" + String(Self.quantity(rpc(id, "eth_blockNumber")), radix: 16)
+    }
+
+    /// `fixedBlock` is a Substrate block hash or an EVM block number; without
+    /// it a Substrate read takes the finalized head and an EVM read "latest".
     func funds(
         _ asset: AssetID,
         address: String,
@@ -131,14 +140,15 @@ extension NetworkServices: BalanceServicing {
             return try await Funds.asset(holder, details: record, frozen: frozen, held: held)
         }
         let result: Any
+        let block = fixedBlock ?? "latest"
         if asset.isNative {
-            result = try await rpc(chain.id, "eth_getBalance", [address, "latest"])
+            result = try await rpc(chain.id, "eth_getBalance", [address, block])
         } else {
             let input = "0x70a08231" + String(repeating: "0", count: 24) + address.dropFirst(2)
             result = try await rpc(
                 chain.id,
                 "eth_call",
-                [["to": String(asset.key.dropFirst(6)), "data": input], "latest"]
+                [["to": String(asset.key.dropFirst(6)), "data": input], block]
             )
             guard (result as? String)?.count == 66 else { throw WalletError.network("Invalid ERC-20 balance.") }
         }
@@ -177,19 +187,29 @@ extension NetworkServices: BalanceServicing {
         let ids = Set(assets)
         // The assets of one Substrate network read one finalized block, so the head,
         // the runtime version and the code hash are fetched once for all of them.
+        // Those of one EVM network read one head block, so ETH and its tokens agree.
         var contexts: [ChainID: Task<BlockContext, Error>] = [:]
+        var heads: [ChainID: Task<String, Error>] = [:]
         for (chainID, members) in Dictionary(grouping: ids, by: \.chainID) where members.count > 1 {
-            guard (try? Catalog.chain(chainID))?.prefix != nil else { continue }
-            contexts[chainID] = Task { try await self.blockContext(chainID) }
+            guard let chain = try? Catalog.chain(chainID) else { continue }
+            if chain.prefix != nil {
+                contexts[chainID] = Task { try await self.blockContext(chainID) }
+            } else if chain.evmID != nil {
+                heads[chainID] = Task { try await self.evmHead(chainID) }
+            }
         }
         defer {
             for context in contexts.values {
                 context.cancel()
             }
+            for head in heads.values {
+                head.cancel()
+            }
         }
         return await withTaskGroup(of: (AssetID, Result<AssetBalance, WalletError>).self) { group in
             for id in ids {
                 let context = contexts[id.chainID]
+                let head = heads[id.chainID]
                 group.addTask {
                     do {
                         guard let token = try Catalog.chain(id.chainID).assets.first(where: { $0.key == id.key })
@@ -197,7 +217,7 @@ extension NetworkServices: BalanceServicing {
                         let funds = try await Self.boundedFunds {
                             let address = try await self.store.address(of: walletID, on: id.chainID)
                             try Task.checkCancellation()
-                            return try await self.funds(id, address: address, context: context?.value)
+                            return try await self.funds(id, address: address, at: head?.value, context: context?.value)
                         }
                         return try (id, .success(AssetBalance(
                             assetID: id,

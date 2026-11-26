@@ -37,16 +37,18 @@ public protocol WalletServicing: Sendable {
     func validateMnemonic(_ words: [String]) async -> MnemonicValidation
     /// Addresses an import would produce; does not store anything.
     func previewAddresses(for source: WalletImportSource) async throws -> WalletAddressPreview
-    /// Every account the source can open, the source's own options first.
-    /// A recovery phrase whose Substrate `///password` reads differently
-    /// under the earlier Fearless rules gives one candidate per distinct
-    /// rule (`.nfkd`, then `.nfc`, then `.asTyped`); every other source gives
-    /// exactly one. Import the chosen candidate with
+    /// Every account the source can open, the source's own options first
+    /// (exactly the account `addWallet` stores for the source). A recovery
+    /// phrase whose Substrate path reads differently under the earlier
+    /// Fearless rules also gives one candidate per other rule that opens a
+    /// different account (in the order `.nfkd`, `.nfc`, `.asTyped`); every
+    /// other source gives exactly one. Import the chosen candidate with
     /// `source.replacingOptions(candidate.options)`. Stores nothing.
     func importCandidates(for source: WalletImportSource) async throws -> [WalletImportCandidate]
     /// Stores a new wallet. Needs an unlocked vault (except watch-only).
-    /// Throws `.duplicateWallet` if an existing wallet already holds every
-    /// account of the source (a new Substrate path or password rule of a
+    /// Throws `.duplicateWallet` if every account of the source is already
+    /// held, by one wallet or spread over several, naming a wallet that holds
+    /// all of them when one does (a new Substrate path or password rule of a
     /// phrase on this Mac is a new wallet, though it shares the EVM account).
     /// `.created` wallets start with `isBackedUp == false`; every other
     /// source is stored as backed up (the user already holds the backup).

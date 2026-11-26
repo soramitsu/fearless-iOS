@@ -144,18 +144,17 @@ enum WalletKeys {
                 throw WalletError.invalidMnemonic
             }
             let path = options.substrateDerivationPath
-            let substrateJunctions = try junctions(path, ethereum: false)
-            let password = substrateJunctions.password ?? ""
             let rule = options.substratePasswordRule
-            let subSeed = try miniSeed(phrase: phrase, entropy: mnemonic.entropy(), password: password, rule: rule)
+            let reading = try SubstrateReading(path, rule: rule)
+            let subSeed = try miniSeed(phrase: phrase, entropy: mnemonic.entropy(), password: reading.password, rule: rule)
             var substrate = try substrateKey(
                 seed: subSeed,
                 type: options.substrateCryptoType,
-                junctions: substrateJunctions,
+                junctions: reading.junctions,
                 path: path
             )
-            // Only a rule that changes the salt is worth recording.
-            if saltPassword(password, rule: rule) != saltPassword(password, rule: .nfkd) {
+            // Only a rule that reads the junctions or the salt differently is worth recording.
+            if try !reading.derivesLike(SubstrateReading(path, rule: .nfkd)) {
                 substrate.passwordRule = rule.rawValue
             }
             let evmJunctions = try junctions(options.evmDerivationPath, ethereum: true)
@@ -222,40 +221,60 @@ enum WalletKeys {
         }
     }
 
-    /// The source's own options first, then each earlier password rule that
-    /// opens a different Substrate account (recovery phrases only).
+    /// The source's own options first, which is exactly what importing the
+    /// source stores, then each other rule (in the order nfkd, nfc, as typed)
+    /// that opens a different Substrate account (recovery phrases only).
     static func candidates(_ source: WalletImportSource) throws -> [(options: DerivationOptions, accounts: [WalletAccount])] {
         guard case let .mnemonic(words, options) = source else {
             var own = source.derivationOptions ?? .standard
             if case .created = source { own.substratePasswordRule = .nfkd }
             return try [(own, importSource(source).accounts)]
         }
-        let password: String
-        do { password = try junctions(options.substrateDerivationPath, ethereum: false).password ?? "" }
-        catch { return try [(options, importSource(source).accounts)] }
-        var rules = distinctRules(password: password)
-        // A rule that reads the password like an earlier one counts as that one.
-        if let own = rules.firstIndex(of: options.substratePasswordRule), own != 0 {
-            rules.insert(rules.remove(at: own), at: 0)
-        }
-        return try rules.map { rule in
+        let path = options.substrateDerivationPath
+        var listed = try [(options: options, accounts: importSource(source).accounts)]
+        var readings = try [SubstrateReading(path, rule: options.substratePasswordRule)]
+        for rule in WalletCore.SubstratePasswordRule.allCases where rule != options.substratePasswordRule {
+            // A rule that reads the path like a listed one opens that one's account.
+            guard let reading = try? SubstrateReading(path, rule: rule),
+                  !readings.contains(where: reading.derivesLike) else { continue }
+            readings.append(reading)
             var ruled = options
             ruled.substratePasswordRule = rule
-            return try (ruled, importSource(.mnemonic(words: words, options: ruled)).accounts)
+            guard let accounts = try? importSource(.mnemonic(words: words, options: ruled)).accounts,
+                  !listed.contains(where: { substrateKey(of: $0.accounts) == substrateKey(of: accounts) })
+            else { continue }
+            listed.append((ruled, accounts))
         }
+        return listed
     }
 
-    /// The rules that salt `password` differently, in the order nfkd, nfc,
-    /// as typed. Salts are compared as UTF-8 bytes: Swift `==` treats
-    /// canonically equivalent strings as equal.
-    static func distinctRules(password: String) -> [WalletCore.SubstratePasswordRule] {
-        guard !password.isEmpty else { return [.nfkd] }
-        var salts: [Data] = []
-        return WalletCore.SubstratePasswordRule.allCases.filter { rule in
-            let salt = saltPassword(password, rule: rule)
-            guard !salts.contains(salt) else { return false }
-            salts.append(salt)
-            return true
+    private static func substrateKey(of accounts: [WalletAccount]) -> Data? {
+        accounts.first { $0.ecosystem == .substrate }?.publicKey
+    }
+
+    /// How a password rule reads a Substrate derivation path. The browser
+    /// extension 4.2 (@polkadot/util-crypto 14 `keyExtractSuri`) normalised
+    /// the whole secret URI to NFC, so `.nfc` reads the junctions from the
+    /// NFC path too; `.nfkd` (iOS, Android) and `.asTyped` (extension 3.0)
+    /// read them exactly as typed.
+    private struct SubstrateReading {
+        let junctions: JunctionResult
+        /// Compared as bytes: Swift `==` treats canonically equivalent strings as equal.
+        let salt: Data
+
+        var password: String {
+            junctions.password ?? ""
+        }
+
+        init(_ path: String, rule: WalletCore.SubstratePasswordRule) throws {
+            let read = rule == .nfc ? path.precomposedStringWithCanonicalMapping : path
+            junctions = try WalletKeys.junctions(read, ethereum: false)
+            salt = WalletKeys.saltPassword(junctions.password ?? "", rule: rule)
+        }
+
+        /// The same chain codes and salt open the same account under every signing scheme.
+        func derivesLike(_ other: SubstrateReading) -> Bool {
+            junctions.chaincodes == other.junctions.chaincodes && salt == other.salt
         }
     }
 

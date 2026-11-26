@@ -143,7 +143,12 @@ extension NetworkServices: TransferServicing {
             var normalized = req
             normalized.recipient = dest
             let block = chain.prefix != nil ? try await blockHash(chain.id) : nil
-            let balance = try await funds(req.assetID, address: sender, at: block)
+            // A token transfer also reads the native fee balance: both at one EVM head.
+            var balanceBlock = block
+            if chain.evmID != nil, !req.assetID.isNative {
+                balanceBlock = try await evmHead(chain.id)
+            }
+            let balance = try await funds(req.assetID, address: sender, at: balanceBlock)
             result.maxSendable = try Self.amount(balance.transferable, decimals: token.decimals)
             if amount > balance.transferable, let available = result.maxSendable {
                 result.issues.append(.insufficientBalance(available: available))
@@ -189,7 +194,7 @@ extension NetworkServices: TransferServicing {
             let feeBalance = req.assetID.isNative ? balance : try await funds(
                 .native(chain.id),
                 address: sender,
-                at: block
+                at: balanceBlock
             )
             let keep = chain.prefix != nil && (req.keepAlive || !req.assetID.isNative)
             let capacity = TransferCapacity(
@@ -247,12 +252,21 @@ extension NetworkServices: TransferServicing {
         return result
     }
 
+    /// What a submission holds from before it reads the nonce until the node
+    /// accepts it: the sender account on the network, since the node counts
+    /// nonces per account and several wallets can hold one account (the
+    /// Substrate paths and password rules of one phrase share its EVM account).
+    func transferSlot(_ request: TransferRequest) async throws -> String {
+        let id = request.assetID.chainID
+        return try await id.rawValue + "/" + store.address(of: request.walletID, on: id)
+    }
+
     func submit(
         _ request: TransferRequest,
         approval: UserApproval
     ) async throws -> AsyncThrowingStream<TransferProgress, Error> {
         let id = request.assetID.chainID
-        let slot = request.walletID.description + "/" + id.rawValue
+        let slot = try await transferSlot(request)
         let owner = try await store.beginTransfer(slot)
         do {
             guard let reviewed = reviewedFees[request], reviewed.expires > .now else {
