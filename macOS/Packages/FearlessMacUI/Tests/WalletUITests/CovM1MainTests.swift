@@ -45,10 +45,14 @@ extension CovM1Tests {
 
             app.lock()
             #expect(await waitUntil { app.route == .locked })
-            // The title bar goes transparent again. Whether the title itself
-            // hides after a lock is left out here; the lane's result.md has why.
+            // The title bar goes transparent again and the last section's
+            // title goes with it (SwiftUI's title bridge used to write it
+            // back as visible after the chrome hid it).
             #expect(await window.settle { window.window.titlebarAppearsTransparent })
             #expect(window.window.isMovableByWindowBackground)
+            #expect(await window.settle { window.window.titleVisibility == .hidden }, "the lock screen shows no section title")
+            await window.pump(0.5)
+            #expect(window.window.titleVisibility == .hidden, "and nothing writes it back afterwards")
             #expect(await window.waitFor("Fearless Is Locked"))
         }
 
