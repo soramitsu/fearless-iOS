@@ -480,11 +480,11 @@ struct CovM1Activity: ActivityServicing {
     var gate: CovM1Gate?
     var page: ActivityPage?
 
-    func activity(of walletID: WalletID, assets: [AssetID]?) async throws -> ActivityPage {
+    func activity(of walletID: WalletID, assets: [AssetID]?, before cursor: ActivityCursor?, limit: Int) async throws -> ActivityPage {
         if let gate { await gate.wait() }
         if let fail { throw fail }
         if let page { return page }
-        return try await base.activity(of: walletID, assets: assets)
+        return try await base.activity(of: walletID, assets: assets, before: cursor, limit: limit)
     }
 }
 

@@ -163,6 +163,12 @@ page that arrives after a refresh or a wallet switch is dropped. A network
 that fails on an older page gets its own banner whose Retry loads the next
 page again; a failure on the newest page keeps the Retry that refreshes.
 When the last page has loaded the bar says "All activity is shown."
+A refresh that fails while entries are shown keeps them and their place
+for Load Older, and says so in a banner above the table with its own
+Retry; the table's error state is only for a failure with nothing loaded.
+Networks without a history feed get one calm note that names them ("…:
+Activity lists only transfers sent from this Mac."), testnets only while
+they are shown, and no Retry: asking again would not change the answer.
 
 **Sync dial.** Balances are fetched per network (one `balances` call per
 chain, in parallel), so the dial can show real answers out of real totals
@@ -273,7 +279,8 @@ the coordinator the same day:
 3. **History in pages.** Applied on 2026-11-24 as
    `activity(of:assets:before:limit:)` with an opaque `ActivityCursor` and
    `ActivityPage.nextCursor`. `ActivityStore` keeps the loaded pages, merges
-   a later page by id (a resolved transfer replaces its pending copy) and
+   a later page by id (every page carries the current copy of the transfers
+   sent from this Mac, so a resolved one replaces its pending copy) and
    drops stale pages by generation. The preview services page too
    (`PreviewScenario.longHistory`: 254 entries, three pages; demo
    `--scenario long-history`, snapshot `activity-long-history`).

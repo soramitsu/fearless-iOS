@@ -190,7 +190,8 @@ final class ServicesTests: XCTestCase {
         XCTAssertEqual(activity.items.first?.hash, acceptedHash)
         XCTAssertEqual(activity.items.first?.status, .success)
         XCTAssertEqual(activity.items.first?.fee?.units, "10500000000000")
-        XCTAssertNotNil(activity.unavailable[bsc])
+        XCTAssertNil(activity.unavailable[bsc], "an OKLink feed without an API key is not a failure to retry")
+        XCTAssertEqual(activity.localOnly, [bsc])
     }
 
     func testERC20FeeQuoteUsesTokenCalldataAndNativeGas() async throws {

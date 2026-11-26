@@ -107,6 +107,35 @@ transfer sent from this Mac. A later page can repeat the id of an item it
 resolved (a pending local transfer); the newer copy replaces the older one.
 A cursor works only with the wallet and asset filter that produced it.
 
+Changed 2026-11-25 (1.0.1 review findings 7 to 9), same signatures: every
+page, not only the first, holds the current record of each transfer sent
+from this Mac that the wallet lists, and the UI replaces its copy by id, so
+a record that turns final or is recorded between pages is never lost. A
+wallet lists the transfers its own account sent on that network, also those
+another wallet holding the same account signed. A row indexed after the
+first page appears only on a new first page.
+
+## 2026-11-25 activity: networks without a history feed
+
+What: name the networks that have no history feed apart from the networks
+whose feed failed.
+
+Why: Westend and Sepolia have no indexer, OKLink's feeds need an API key and
+the engine does not read the Asset Hubs' giantsquid indexers. They failed
+every page the same way, and Activity offered a Retry per network that
+refreshed the whole wallet to no effect.
+
+Applied 2026-11-25 (1.0.1), additive:
+
+```swift
+// ActivityPage gains (the init parameter defaults to []):
+public var localOnly: Set<ChainID>
+```
+
+The chains of the wallet and asset filter without a feed the service reads.
+Their history holds only transfers sent from this Mac. They are not in
+`unavailable`, which keeps the failures that asking again can fix.
+
 ## 2026-11-22 ui: icon for assets that are not a network's own token
 
 What: an icon name for tokens such as USDT and USDC.
@@ -132,4 +161,5 @@ public var tokenIconName: String?
 - ui token icon: DONE — `Asset.tokenIconName`.
 - review M1 outcome unknown: DONE — `TransferProgress.outcomeUnknown(reason:)`.
 - review L7 backup details: DONE — `exportMnemonic` returns `MnemonicBackup`; `WalletAccount.derivationPath` never holds the password part.
+- 1.0.1 activity fixes: DONE (2026-11-25) — `ActivityPage.localOnly`; every page carries the wallet's transfers sent from this Mac; those are listed by sender account; a network that added no row to a page never returns newer rows later.
 - review L8 legacy password rules: DONE (2026-11-25, 1.0.1) — `SubstratePasswordRule` (`nfkd`, `nfc`, `asTyped`), `DerivationOptions.substratePasswordRule` (decodes as `.nfkd` when absent), `WalletImportCandidate` and `WalletServicing.importCandidates(for:)`. The Confirm step of a phrase import lists one account per rule that salts the password differently, `.nfkd` first and preselected; a created wallet always uses `.nfkd`; `exportMnemonic` returns the rule the wallet was imported with.

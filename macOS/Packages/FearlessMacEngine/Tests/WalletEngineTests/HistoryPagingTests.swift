@@ -267,10 +267,11 @@ final class HistoryPagingTests: XCTestCase {
         XCTAssertNil(second.nextCursor)
         let stored = try await store.localActivity(wallet)
         XCTAssertEqual(stored.map(\.status), [.success])
-        // Once resolved, the first page shows the record once, and the row never appears as its own entry.
+        // Once resolved, every page carries the record (the table keeps one copy per id),
+        // and the row never appears as its own entry.
         let again = try await allPages([.native(dot)], limit: 2).flatMap(\.items)
-        XCTAssertEqual(again.filter { $0.hash?.lowercased() == "0xbeef" }.map(\.id), ["local-transfer"])
-        XCTAssertEqual(again.count, 3)
+        XCTAssertEqual(Set(again.filter { $0.hash?.lowercased() == "0xbeef" }.map(\.id)), ["local-transfer"])
+        XCTAssertEqual(Set(again.map(\.id)).count, 3)
     }
 
     func testCursorBelongsToItsWalletAndFilter() async throws {

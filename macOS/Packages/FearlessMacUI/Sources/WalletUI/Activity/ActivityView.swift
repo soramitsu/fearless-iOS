@@ -35,6 +35,16 @@ struct ActivityView: View {
         VStack(spacing: 0) {
             filterBar(count: rows.count)
             Divider()
+            if let message = app.activity.refreshFailure {
+                // The entries below are from the last refresh that worked; Load Older still continues them.
+                InlineMessage("Activity could not be refreshed. \(message)", kind: .warning) {
+                    Button("Retry") { Task { await app.refresh() } }
+                        .controlSize(.small)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 7)
+                Divider()
+            }
             ForEach(unavailable, id: \.id) { entry in
                 InlineMessage(entry.text, kind: .warning) {
                     if entry.older {
@@ -49,6 +59,13 @@ struct ActivityView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 7)
+                Divider()
+            }
+            if let note = localOnlyNote {
+                // Retrying would not help: these networks have no history feed the app reads.
+                InlineMessage(note, kind: .info) { EmptyView() }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 7)
                 Divider()
             }
             table(rows)
@@ -78,12 +95,25 @@ struct ActivityView: View {
             .sorted { $0.name < $1.name }
     }
 
+    /// One line for the networks whose entries can only be the transfers sent
+    /// from this Mac, in catalog order; testnets only when they are shown.
+    private var localOnlyNote: String? {
+        let localOnly = app.activity.localOnly
+        let names = app.portfolio.chains
+            .filter { localOnly.contains($0.id) && (app.settings.showTestnets || !$0.isTestnet) }
+            .map(\.name)
+        guard let last = names.last else { return nil }
+        let list = names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
+        return "\(list): Activity lists only transfers sent from this Mac."
+    }
+
     /// Below the table: how far back the list goes and Load Older, like the
-    /// bottom bar of a Mac list. Hidden until the newest page has loaded and
-    /// when the whole history fits in it.
+    /// bottom bar of a Mac list. Hidden while the newest page loads and when
+    /// the whole history fits in it. After a failed refresh it continues the
+    /// entries still shown.
     @ViewBuilder private var olderFooter: some View {
         let activity = app.activity
-        if activity.state == .loaded, activity.hasOlder || activity.olderState != .idle {
+        if !activity.state.isLoading, activity.state != .idle, activity.hasOlder || activity.olderState != .idle {
             Divider()
             HStack(spacing: 8) {
                 if activity.olderState.isLoading {
@@ -224,7 +254,7 @@ struct ActivityView: View {
 
     @ViewBuilder private var emptyState: some View {
         Group {
-            if case .failed(let message) = app.activity.state {
+            if case .failed(let message) = app.activity.state, app.activity.items.isEmpty {
                 ErrorStateView("Activity could not be loaded", message: message) {
                     Task { await app.refresh() }
                 }
