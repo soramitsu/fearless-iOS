@@ -94,6 +94,15 @@ struct CovM2Tree: CustomStringConvertible {
         elements = collected
     }
 
+    /// The trees under several nodes (table rows, which AppKit keeps out of
+    /// the window's tree offscreen), the nodes included.
+    init(roots: [NSObject]) {
+        var collected: [CovM2Element] = []
+        var visited = Set<ObjectIdentifier>()
+        Self.collect(roots, into: &collected, visited: &visited, depth: 0)
+        elements = collected
+    }
+
     private static func collect(_ children: [Any], into result: inout [CovM2Element], visited: inout Set<ObjectIdentifier>, depth: Int) {
         guard depth < 80 else { return }
         for child in children {
@@ -192,8 +201,12 @@ final class CovM2Host {
     let window: CovM2Window
     let hosting: NSHostingView<AnyView>
 
+    /// Windows that existed before this host, so the sheets it presents can be told apart.
+    private let windowsAtStart: Set<ObjectIdentifier>
+
     init(_ view: some View, size: CGSize = CGSize(width: 1100, height: 760), fixedFrame: Bool = true) {
         Self.enableAccessibilityTree()
+        windowsAtStart = Set(NSApplication.shared.windows.map(ObjectIdentifier.init))
         window = CovM2Window(
             contentRect: NSRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
             styleMask: [.titled, .closable, .resizable],
@@ -208,15 +221,13 @@ final class CovM2Host {
         spin()
     }
 
-    private static var accessibilityEnabled = false
-
     /// SwiftUI builds its accessibility tree only once an assistive client
     /// asks for it; these app attributes are what such a client sets. They
-    /// change nothing outside this test process.
+    /// change nothing outside this test process. Set again before every
+    /// read: lane M1's reader, running beside these suites in the same
+    /// process, turns `AXEnhancedUserInterface` off after each of its reads.
     static func enableAccessibilityTree() {
         let app = NSApplication.shared
-        guard !accessibilityEnabled else { return }
-        accessibilityEnabled = true
         let selector = NSSelectorFromString("accessibilitySetValue:forAttribute:")
         _ = app.perform(selector, with: NSNumber(value: true), with: "AXEnhancedUserInterface")
         _ = app.perform(selector, with: NSNumber(value: true), with: "AXManualAccessibility")
@@ -248,11 +259,22 @@ final class CovM2Host {
             window.makeFirstResponder(nil)
             spin()
         }
+        // A rendered view always exposes something; an empty tree means the
+        // accessibility attributes were turned off meanwhile (see
+        // `enableAccessibilityTree`), so they are set again and the tree rebuilt.
+        for _ in 0..<5 {
+            Self.enableAccessibilityTree()
+            let tree = CovM2Tree(root: hosting)
+            if !tree.elements.isEmpty { return tree }
+            spin(0.02)
+        }
+        Self.enableAccessibilityTree()
         return CovM2Tree(root: hosting)
     }
 
-    /// Waits until the rendered tree satisfies the condition.
-    func waitFor(timeout: TimeInterval = 10, _ condition: (CovM2Tree) -> Bool) async -> Bool {
+    /// Waits until the rendered tree satisfies the condition, as long as the
+    /// shared `waitUntil` bound (20 s): a loaded host renders slowly.
+    func waitFor(timeout: TimeInterval = 20, _ condition: (CovM2Tree) -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while true {
             await settle(2)
@@ -264,7 +286,7 @@ final class CovM2Host {
     /// Presses the button with this title once it is shown and enabled,
     /// and lets the result settle.
     @discardableResult
-    func press(_ title: String, timeout: TimeInterval = 8) async -> Bool {
+    func press(_ title: String, timeout: TimeInterval = 20) async -> Bool {
         guard await waitFor(timeout: timeout, { $0.button(title)?.enabled == true }), let button = tree.button(title) else { return false }
         let pressed = button.press()
         await settle()
@@ -272,9 +294,109 @@ final class CovM2Host {
     }
 
     func close() {
+        if let sheet = window.attachedSheet { window.endSheet(sheet) }
         window.makeFirstResponder(nil)
         window.contentView = nil
         window.close()
+    }
+
+    // MARK: Table rows
+
+    /// The rows of every table and list in the view. They are laid out
+    /// offscreen, but not part of the window's accessibility tree.
+    var rowsTree: CovM2Tree {
+        if resignsFocusBeforeReading, window.firstResponder !== window {
+            window.makeFirstResponder(nil)
+            spin()
+        }
+        Self.enableAccessibilityTree()
+        hosting.layoutSubtreeIfNeeded()
+        var rows: [NSObject] = []
+        for table in Self.tables(in: hosting) {
+            let visible = table.rows(in: table.visibleRect)
+            for row in visible.location..<(visible.location + visible.length) {
+                if let view = table.rowView(atRow: row, makeIfNecessary: false) { rows.append(view) }
+            }
+        }
+        return CovM2Tree(roots: rows)
+    }
+
+    /// Every table and list in the view.
+    var tables: [NSTableView] { Self.tables(in: hosting) }
+
+    static func tables(in view: NSView) -> [NSTableView] {
+        var result: [NSTableView] = []
+        if let table = view as? NSTableView { result.append(table) }
+        for subview in view.subviews { result += tables(in: subview) }
+        return result
+    }
+
+    /// Waits until the table rows satisfy the condition.
+    func waitForRows(timeout: TimeInterval = 20, _ condition: (CovM2Tree) -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while true {
+            await settle(2)
+            if condition(rowsTree) { return true }
+            if Date() > deadline { return false }
+        }
+    }
+
+    // MARK: Sheets
+
+    /// Windows that SwiftUI or AppKit presented for this window: an attached
+    /// sheet (alerts and confirmation dialogs), and the windows SwiftUI makes
+    /// for `.sheet` content, which it does not attach to a window that is
+    /// never on screen. Newest first. A dismissed SwiftUI sheet window keeps
+    /// its last content, so tests check dismissal on the model.
+    var presentedWindows: [NSWindow] {
+        var result: [NSWindow] = []
+        if let sheet = window.attachedSheet { result.append(sheet) }
+        for other in NSApplication.shared.windows.reversed()
+        where other !== window && !windowsAtStart.contains(ObjectIdentifier(other))
+            && String(describing: type(of: other)).contains("SheetPresentation") {
+            result.append(other)
+        }
+        return result
+    }
+
+    /// The accessibility tree of each presented window, newest first.
+    var sheetTrees: [CovM2Tree] {
+        presentedWindows.compactMap { presented in
+            guard let content = presented.contentView else { return nil }
+            for _ in 0..<5 {
+                Self.enableAccessibilityTree()
+                let tree = CovM2Tree(root: content)
+                if !tree.elements.isEmpty { return tree }
+                spin(0.02)
+            }
+            return CovM2Tree(root: content)
+        }
+    }
+
+    /// The newest presented window's tree that satisfies the condition.
+    func sheetTree(where condition: (CovM2Tree) -> Bool) -> CovM2Tree? {
+        sheetTrees.first(where: condition)
+    }
+
+    /// Waits until a presented window's tree satisfies the condition.
+    func waitForSheet(timeout: TimeInterval = 20, _ condition: (CovM2Tree) -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while true {
+            await settle(2)
+            if sheetTree(where: condition) != nil { return true }
+            if Date() > deadline { return false }
+        }
+    }
+
+    /// Presses a button of the newest presented window that shows it enabled.
+    @discardableResult
+    func pressInSheet(_ title: String, timeout: TimeInterval = 20) async -> Bool {
+        let enabled: (CovM2Tree) -> Bool = { $0.button(title)?.enabled == true }
+        guard await waitForSheet(timeout: timeout, enabled),
+              let button = sheetTree(where: enabled)?.button(title) else { return false }
+        let pressed = button.press()
+        await settle()
+        return pressed
     }
 }
 
