@@ -26,7 +26,7 @@ extension NetworkServices {
         if let inclusive { signatures.insert(inclusive, at: 0) }
         var rows: [HistoryRow] = []
         for signature in signatures.prefix(count) {
-            let options: [String: Any] = ["encoding": "jsonParsed", "commitment": "finalized", "maxSupportedTransactionVersion": 0]
+            let options: [String: Any] = ["encoding": "jsonParsed", "commitment": "finalized", "maxSupportedTransactionVersion": 1]
             let body = try await rpc(chain.id, "getTransaction", [signature, options]) as? [String: Any]
             rows.append(try Self.solanaHistoryRow(body, signature: signature, address: address, wallet: wallet, chain: chain))
         }

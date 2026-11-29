@@ -15,6 +15,7 @@ final class SolanaTransferTests: XCTestCase {
         var signature: String?
         var blockhash = "3ARMH9zfVCnU2TKiphU4xcEyWdA45fc1sjKEtYMdf3gr"
         var feeMessage: Data?
+        var senderOwner = String(repeating: "1", count: 32)
         var recipientOwner: String?
         var executable = false
         var submissions = 0
@@ -44,11 +45,12 @@ final class SolanaTransferTests: XCTestCase {
             let result: Any
             switch method {
             case "getGenesisHash": result = node.value.genesis
-            case "getBalance": result = ["context": ["slot": node.value.height], "value": 1_000_000_000] as [String: Any]
             case "getAccountInfo":
                 let value: Any
-                if let owner = node.value.recipientOwner {
-                    value = ["owner": owner, "executable": node.value.executable, "lamports": 890_880] as [String: Any]
+                if params.first as? String == "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk" {
+                    value = ["owner": node.value.senderOwner, "executable": false, "space": 0, "lamports": 1_000_000_000] as [String: Any]
+                } else if let owner = node.value.recipientOwner {
+                    value = ["owner": owner, "executable": node.value.executable, "space": 0, "lamports": 890_880] as [String: Any]
                 } else {
                     value = NSNull()
                 }
@@ -141,6 +143,24 @@ final class SolanaTransferTests: XCTestCase {
         XCTAssertEqual(rows.first?.status, .success)
         XCTAssertEqual(rows.first?.amount.units, "123456789")
         XCTAssertEqual(rows.first?.fee?.units, "5000")
+    }
+
+    func testProgramOwnedSenderShowsItsBalanceButCannotSpendIt() async throws {
+        let req = try await request()
+        node.mutate { $0.senderOwner = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" }
+        let result = await network.balances(of: req.walletID, assets: [req.assetID])
+        let balance = try XCTUnwrap(result[req.assetID]).get()
+        XCTAssertEqual(balance.total.units, "1000000000")
+        XCTAssertEqual(balance.transferable.units, "0")
+        let prepared = await network.prepare(req)
+        XCTAssertFalse(prepared.canSubmit)
+        XCTAssertEqual(prepared.maxSendable?.units, "0")
+        do {
+            _ = try await network.submit(req, approval: .password(password))
+            XCTFail("Submitted from a program-owned account")
+        } catch { guard case WalletError.transferRejected = error else { return XCTFail("\(error)") } }
+        XCTAssertNil(node.value.signature)
+        XCTAssertEqual(node.value.submissions, 0)
     }
 
     func testPayingTokenAccountOrExecutableProgramIsBlockedBeforeSigning() async throws {

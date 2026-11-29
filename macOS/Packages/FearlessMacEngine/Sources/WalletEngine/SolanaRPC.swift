@@ -9,6 +9,17 @@ struct SolanaBlockhashValidity: Codable {
     let sender: String?
 }
 
+struct SolanaRPCAccount {
+    let lamports: UInt64
+    let owner: String
+    let space: UInt64
+    let executable: Bool
+
+    var canTransferSOL: Bool {
+        owner == "11111111111111111111111111111111" && !executable && space == 0
+    }
+}
+
 extension NetworkServices {
     static let solanaMainnetGenesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"
 
@@ -36,19 +47,25 @@ extension NetworkServices {
         return try .solana(message: message, fee: Self.solanaInteger(response?["value"]), validity: validity)
     }
 
-    func solanaRecipientBalance(_ address: String, on chain: ChainID) async throws -> BigUInt {
+    func solanaAccount(_ address: String, on chain: ChainID) async throws -> SolanaRPCAccount? {
         let options: [String: Any] = ["encoding": "base64", "commitment": "confirmed", "dataSlice": ["offset": 0, "length": 0]]
         let result = try await rpc(chain, "getAccountInfo", [address, options]) as? [String: Any]
-        if result?["value"] is NSNull { return 0 }
+        if result?["value"] is NSNull { return nil }
         guard let account = result?["value"] as? [String: Any], let executable = account["executable"] as? Bool,
               let owner = account["owner"] as? String, SolanaWire.decode(owner) != nil else {
-            throw WalletError.network("Invalid Solana recipient account information.")
+            throw WalletError.network("Invalid Solana account information.")
         }
-        guard !executable, owner != "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-              owner != "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" else {
+        return try SolanaRPCAccount(lamports: Self.solanaInteger(account["lamports"]), owner: owner,
+                                    space: Self.solanaInteger(account["space"]), executable: executable)
+    }
+
+    func solanaRecipientBalance(_ address: String, on chain: ChainID) async throws -> BigUInt {
+        guard let account = try await solanaAccount(address, on: chain) else { return 0 }
+        guard !account.executable, account.owner != "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              account.owner != "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" else {
             throw WalletError.invalidAddress("Enter the recipient’s Solana wallet address. This address belongs to a program or token account.")
         }
-        return try BigUInt(Self.solanaInteger(account["lamports"]))
+        return BigUInt(account.lamports)
     }
 
     func submitSolana(_ bytes: Data, hash: String, on chain: ChainID) async throws {

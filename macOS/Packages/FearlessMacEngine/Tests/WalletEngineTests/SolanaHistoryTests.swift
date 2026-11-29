@@ -27,7 +27,7 @@ final class SolanaHistoryTests: XCTestCase {
         let message: [String: Any] = ["accountKeys": keys, "instructions": [instruction]]
         let error: Any = failed ? "AccountInUse" as Any : NSNull()
         return [
-            "blockTime": 1_795_926_447,
+            "version": 1, "blockTime": 1_795_926_447,
             "transaction": ["signatures": [signature], "message": message] as [String: Any],
             "meta": ["preBalances": [UInt64.max, 0, 1], "postBalances": [UInt64.max - 5_000 - amount, amount, 1],
                      "fee": 5_000, "err": error] as [String: Any]
@@ -50,6 +50,8 @@ final class SolanaHistoryTests: XCTestCase {
                 if let before { XCTAssertEqual(before, signatures[0]) }
                 result = (before == nil ? signatures : [signatures[1]]).map { ["signature": $0] }
             case "getTransaction":
+                let options = try XCTUnwrap(params.last as? [String: Any])
+                XCTAssertEqual(options["maxSupportedTransactionVersion"] as? Int, 1)
                 let signature = try XCTUnwrap(params.first as? String)
                 result = self.transaction(signature, amount: amount, failed: signature == signatures[1])
             default: throw WalletError.network("Unexpected RPC.")
