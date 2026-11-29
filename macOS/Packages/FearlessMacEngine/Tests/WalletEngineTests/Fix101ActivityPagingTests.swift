@@ -50,6 +50,8 @@ private final class Fix101Indexer: @unchecked Sendable {
 
     func respond(_ request: URLRequest) throws -> Any {
         let unavailable = EngineStubURLProtocol.Response(status: 503, body: ["errors": [["message": "unavailable"]]])
+        if request.url?.host == "pi.soramitsu.io" { return SoraHistoryFixture.emptyPi }
+        if request.url?.host == "sorametrics.org" { return ["data": []] as [String: [String]] }
         if request.url?.host == "explorers.api.live.ledger.com" { return ["data": []] as [String: [String]] }
         if request.url?.host?.hasSuffix(".blockscout.com") == true { return ["items": []] as [String: [String]] }
         guard let chain = request.url.flatMap({ names[$0.absoluteString] }) else { return unavailable }
@@ -327,7 +329,7 @@ final class Fix101ActivityPagingTests: XCTestCase {
 
     // MARK: history feed availability
 
-    func testIndexedNetworksReportFailedFeedsAndSoraUsesLocalActivity() async throws {
+    func testIndexedNetworksReportFailedFeedsAndRetainLocalActivity() async throws {
         let both = try await store.addWallet(name: "Both", source: .watchOnly(
             substrateAddress: recipient, evmAddress: "0x" + String(repeating: "11", count: 20)
         )).id
@@ -336,9 +338,9 @@ final class Fix101ActivityPagingTests: XCTestCase {
         indexer.setFailing("Kusama", true)
         let page = try await network.activity(of: both, assets: nil, before: nil, limit: 10)
 
-        XCTAssertEqual(Catalog.networks.filter { !NetworkServices.readsHistory(of: $0) }.map(\.id), [.soraMainnet])
+        XCTAssertTrue(Catalog.networks.allSatisfy(NetworkServices.readsHistory))
         XCTAssertEqual(Set(page.unavailable.keys), [ksm])
-        XCTAssertEqual(page.localOnly, [.soraMainnet])
+        XCTAssertTrue(page.localOnly.isEmpty)
         XCTAssertEqual(Set(indexer.requests.map(\.chain)), ["Polkadot", "Kusama", "Polkadot Asset Hub", "Kusama Asset Hub", "Westend"])
         XCTAssertEqual(page.items.map(\.id), [ethSend.id], "transfers sent from this Mac are still listed")
 

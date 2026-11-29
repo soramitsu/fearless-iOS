@@ -132,12 +132,15 @@ struct HistoryBoundary: Codable, Hashable, Sendable {
     let timestamp: Int64
     let id: String
     var block: Int64? = nil
+    var sora: SoraHistoryPosition? = nil
+    var soraBefore: SoraFeedPosition? = nil
+    var soraAfter: SoraFeedPosition? = nil
 
     /// The position before every row at or older than `head`'s timestamp, so
     /// `head` is the first row after it. Rows that share a timestamp come from
     /// one block, which the indexer adds at once.
     static func through(_ head: HistoryBoundary) -> HistoryBoundary {
-        HistoryBoundary(timestamp: head.timestamp == .max ? .max : head.timestamp + 1, id: "", block: head.block)
+        HistoryBoundary(timestamp: head.timestamp == .max ? .max : head.timestamp + 1, id: "", block: head.block, sora: head.sora, soraAfter: head.soraBefore)
     }
 
     func precedes(_ other: HistoryBoundary) -> Bool {
@@ -150,12 +153,14 @@ struct HistoryBoundary: Codable, Hashable, Sendable {
 struct HistoryRow: Sendable {
     let key: HistoryBoundary
     let item: ActivityItem?
+    var soraIndexedSend = false
 }
 
 /// A network's rows for one page, newest first, and whether it has older ones.
 struct HistoryBatch: Sendable {
     let rows: [HistoryRow]
     let hasMore: Bool
+    var warning: String? = nil
 }
 
 /// What an `ActivityCursor` holds for the engine: for every network that still
@@ -202,6 +207,31 @@ struct HistoryPosition: Codable, Equatable {
 }
 
 extension NetworkServices: ActivityServicing {
+    func historyHTTPData(at url: URL, query: [URLQueryItem] = [], retryRateLimit: Bool = false) async throws -> Data {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw WalletError.unsupportedChain }
+        components.queryItems = query.isEmpty ? nil : query
+        // A continuation token is opaque. Preserve literal plus signs when
+        // the server decodes the query as form data.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        guard let requestURL = components.url else { throw WalletError.unsupportedChain }
+        var request = URLRequest(url: requestURL, timeoutInterval: 12)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("Fearless Wallet", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await session.data(for: request)
+        if let http = response as? HTTPURLResponse, http.statusCode == 429, retryRateLimit {
+            // SoraMetrics replenishes per-route quotas every minute. An abandoned Activity request can cancel the wait.
+            let seconds = Int(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 61
+            if (0...61).contains(seconds) {
+                try await Task.sleep(for: .seconds(seconds))
+                return try await historyHTTPData(at: url, query: query)
+            }
+        }
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            throw WalletError.network("The history indexer is unavailable.")
+        }
+        return data
+    }
+
     /// Largest page the engine asks an indexer for.
     static let historyPageMaximum = 500
 
@@ -232,7 +262,7 @@ extension NetworkServices: ActivityServicing {
     static func readsHistory(of chain: Catalog.Network) -> Bool {
         guard let source = chain.history, let url = URL(string: source.url),
               url.scheme == "https", url.host != nil, !chain.assets.isEmpty else { return false }
-        return ["subsquid", "subquery", "blockscout", "ledger"].contains(source.type)
+        return ["subsquid", "subquery", "blockscout", "ledger", "sora"].contains(source.type)
     }
 
     /// The newest transfer rows of the account (or those of one extrinsic hash).
@@ -244,6 +274,10 @@ extension NetworkServices: ActivityServicing {
     private func historyBatch(
         _ chain: Catalog.Network, wallet: WalletID, address: String, assets: Set<AssetID>?, after: HistoryBoundary?, limit: Int
     ) async throws -> HistoryBatch {
+        if chain.history?.type == "sora" {
+            guard assets?.contains(.native(chain.id)) != false else { return HistoryBatch(rows: [], hasMore: false) }
+            return try await soraActivityBatch(chain, wallet: wallet, address: address, after: after, limit: min(limit, 20))
+        }
         // One row more than the page tells whether another page exists without an empty last request.
         let rows = try await historyRows(chain, wallet: wallet, address: address, hash: nil, assets: assets, after: after, limit: limit + 1)
         return HistoryBatch(rows: Array(rows.prefix(limit)), hasMore: rows.count > limit)
@@ -261,6 +295,13 @@ extension NetworkServices: ActivityServicing {
         guard Self.readsHistory(of: chain), let source = chain.history, let url = URL(string: source.url),
               let native = chain.assets.first else {
             throw WalletError.network("The configured history indexer is unavailable.")
+        }
+        if source.type == "sora" {
+            guard assets?.contains(.native(chain.id)) != false else { return [] }
+            if let hash {
+                return try await soraHistoryByHash(hash, chain: chain, wallet: wallet, address: address)
+            }
+            return try await soraActivityBatch(chain, wallet: wallet, address: address, after: after, limit: limit).rows
         }
         if source.type == "subquery" {
             return try await subqueryHistoryRows(chain, url: url, wallet: wallet, address: address, hash: hash, after: after, limit: limit)
@@ -408,6 +449,7 @@ extension NetworkServices: ActivityServicing {
         for request in requests {
             switch outcomes[request.chain.id] {
             case let .rows(batch)?:
+                if let warning = batch.warning { unavailable[request.chain.id] = warning }
                 let used = merged.taken[request.chain.id] ?? 0
                 if batch.hasMore || used < batch.rows.count {
                     // A network none of whose rows made the page keeps its first page's newest row

@@ -390,7 +390,7 @@ struct ReceiveTests {
         #expect(model.chain?.id == PreviewCatalog.sora.id)
         await model.load()
         #expect(model.address == PreviewSampleData.alice.sora)
-        #expect(model.explorerURL?.absoluteString == "https://sora.subscan.io/account/\(PreviewSampleData.alice.sora)")
+        #expect(model.explorerURL?.absoluteString == "https://sorametrics.org/sorav2?tab=balance&address=\(PreviewSampleData.alice.sora)")
         #expect(model.warning == "Send only XOR on the SORA 2 network to this address. Anything sent from another network may be lost.")
 
         await model.select(PreviewCatalog.kusama.id)

@@ -234,19 +234,7 @@ extension NetworkServices {
     }
 
     private func evmHistoryResponse<Value: Decodable>(at url: URL, query: [URLQueryItem]) async throws -> Value {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw WalletError.unsupportedChain }
-        components.queryItems = query.isEmpty ? nil : query
-        // A continuation token is opaque. Preserve literal plus signs when
-        // the server decodes the query as form data.
-        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        guard let requestURL = components.url else { throw WalletError.unsupportedChain }
-        var request = URLRequest(url: requestURL, timeoutInterval: 12)
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("Fearless Wallet", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            throw WalletError.network("The history indexer is unavailable.")
-        }
+        let data = try await historyHTTPData(at: url, query: query)
         return try JSONDecoder().decode(Value.self, from: data)
     }
 }

@@ -28,7 +28,10 @@ public enum PreviewCatalog {
 
     public static let sora = Chain(
         id: .soraMainnet, name: "SORA 2", ecosystem: .substrate, isTestnet: false, ss58Prefix: 69,
-        nativeAssetID: .native(.soraMainnet), explorer: subscan("sora"),
+        nativeAssetID: .native(.soraMainnet), explorer: Explorer(
+            name: "SoraMetrics", transactionURLTemplate: "https://sorametrics.org/sorav2?tab=extrinsics&q={hash}",
+            accountURLTemplate: "https://sorametrics.org/sorav2?tab=balance&address={address}"
+        ),
         iconName: "SORA", accentHex: "#EE2233", sortOrder: 0
     )
     public static let polkadot = Chain(
