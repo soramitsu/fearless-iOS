@@ -6,6 +6,7 @@ import WalletCore
 struct SolanaBlockhashValidity: Codable {
     let slot: UInt64
     let lastValidBlockHeight: UInt64
+    let sender: String?
 }
 
 extension NetworkServices {
@@ -31,7 +32,7 @@ extension NetworkServices {
         let response = try await rpc(chain, "getFeeForMessage", [message.base64EncodedString(), commitment]) as? [String: Any]
         let context = latest?["context"] as? [String: Any]
         let validity = try SolanaBlockhashValidity(slot: Self.solanaInteger(context?["slot"]),
-                                                 lastValidBlockHeight: Self.solanaInteger(value["lastValidBlockHeight"]))
+                                                 lastValidBlockHeight: Self.solanaInteger(value["lastValidBlockHeight"]), sender: sender)
         return try .solana(message: message, fee: Self.solanaInteger(response?["value"]), validity: validity)
     }
 

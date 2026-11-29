@@ -207,6 +207,43 @@ final class SolanaTransferTests: XCTestCase {
         XCTAssertEqual(node.value.submissions, 1)
     }
 
+    func testDeletingAndRestoringSignerPreservesPendingPaymentAndPreventsDuplicate() async throws {
+        var req = try await request()
+        let originalID = req.walletID
+        node.mutate { $0.replyLost = true; $0.finalized = false }
+        _ = await network.prepare(req)
+        let stream = try await network.submit(req, approval: .password(password))
+        for try await _ in stream {}
+        try await store.deleteWallet(originalID)
+
+        let other = try await store.addWallet(name: "Other signer", source: .seed(
+            hex: String(repeating: "01", count: 32), ecosystem: .solana, options: .standard
+        ))
+        let unrelated = try await store.localActivity(other.id)
+        XCTAssertTrue(unrelated.isEmpty)
+        let restored = try await store.addWallet(name: "Restored signer", source: .mnemonic(
+            words: Array(repeating: "abandon", count: 11) + ["about"], options: .standard
+        ))
+        XCTAssertNotEqual(restored.id, originalID)
+        let awaiting = try await store.localActivity(restored.id)
+        XCTAssertEqual(awaiting.map(\.status), [.pending])
+        XCTAssertEqual(awaiting.first?.hash, node.value.signature)
+
+        req.walletID = restored.id
+        node.mutate { $0.blockhash = SolanaWire.base58(Data(repeating: 88, count: 32)) }
+        _ = await network.prepare(req)
+        do {
+            let retry = try await network.submit(req, approval: .password(password))
+            for try await _ in retry {}
+            XCTFail("The restored wallet repeated its pending payment")
+        } catch { guard case WalletError.transferRejected = error else { return XCTFail("\(error)") } }
+        XCTAssertEqual(node.value.submissions, 1)
+        node.mutate { $0.finalized = true }
+        await network.reconcileAfterUnlock()
+        let finalized = try await store.localActivity(restored.id)
+        XCTAssertEqual(finalized.map(\.status), [.success])
+    }
+
     func testExpiredUnseenTransferRequiresAvailableHistoryBeforeRetry() async throws {
         let req = try await request()
         node.mutate { $0.replyLost = true; $0.finalized = false }

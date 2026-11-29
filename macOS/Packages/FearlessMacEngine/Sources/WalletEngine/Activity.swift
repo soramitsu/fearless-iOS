@@ -45,9 +45,9 @@ extension EngineStore {
     /// Wallets that share an account (one phrase imported with two Substrate
     /// password rules shares its Ethereum account) list each other's sends
     /// there. A record keeps the wallet that signed it, which updates and
-    /// reconciliation use; its sender is that wallet's account on the record's
-    /// network, so records written by 1.0.0 need no new field. A record whose
-    /// wallet was removed is listed nowhere, as before.
+    /// reconciliation use. Solana records also retain the sender so a restored
+    /// account sees payments still awaiting confirmation after its original
+    /// wallet was deleted. Older records resolve the signer from the wallet list.
     func localTransfers(shownIn id: WalletID) throws -> [LocalTransfer] {
         let records = try localTransfers()
         let wallets = try wallets()
@@ -70,9 +70,11 @@ extension EngineStore {
         return records.filter { record in
             let item = record.item
             if item.walletID != id {
-                guard !own.contains(item.id), let signer = signers[item.walletID],
-                      let sender = account(signer, on: item.assetID.chainID),
-                      account(viewer, on: item.assetID.chainID) == sender else { return false }
+                let chainID = item.assetID.chainID
+                let recordedSender = chainID == .solanaMainnet ? record.solanaValidity?.sender : nil
+                guard !own.contains(item.id),
+                      let sender = recordedSender ?? signers[item.walletID].flatMap({ account($0, on: chainID) }),
+                      account(viewer, on: chainID) == sender else { return false }
             }
             return listed.insert(item.id).inserted
         }
