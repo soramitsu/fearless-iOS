@@ -116,7 +116,7 @@ private struct WalletsSettingsContent: View {
                 Section("About") {
                     LabeledContent("Kind", value: wallet.origin.displayName)
                     LabeledContent("Added", value: wallet.createdAt.formatted(date: .abbreviated, time: .omitted))
-                    LabeledContent("Accounts", value: wallet.accounts.map { $0.ecosystem == .substrate ? "Polkadot ecosystem" : "Ethereum & EVM" }.joined(separator: ", "))
+                    LabeledContent("Accounts", value: wallet.accounts.map(\.ecosystem.displayName).joined(separator: ", "))
                 }
                 if wallet.hasRecoveryPhrase {
                     Section {
@@ -140,7 +140,7 @@ private struct WalletsSettingsContent: View {
                         FormFootnote("Showing the phrase asks for your app password or Touch ID.")
                     }
                 }
-                if !wallet.isWatchOnly {
+                if !model.exportEcosystems(for: wallet).isEmpty {
                     Section("Export") {
                         LabeledContent("JSON backup file") {
                             Button("Export JSON…") { model.begin(.exportJSON(wallet)) }
@@ -264,9 +264,10 @@ struct WalletSecretSheet: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if wallet.accounts.count > 1 {
+                let ecosystems = model.exportEcosystems(for: wallet)
+                if ecosystems.count > 1 {
                     Picker("Account", selection: $model.exportEcosystem) {
-                        ForEach(wallet.accounts.map(\.ecosystem), id: \.self) { ecosystem in
+                        ForEach(ecosystems, id: \.self) { ecosystem in
                             Text(ecosystem.displayName).tag(ecosystem)
                         }
                     }

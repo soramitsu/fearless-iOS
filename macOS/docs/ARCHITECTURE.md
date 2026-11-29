@@ -127,4 +127,4 @@ assets: native tokens plus USDT/USDC on Asset Hub and Ethereum.
 - Chains without a working indexer show only transfers sent from this Mac.
 - Touch ID needs a build signed with the team's provisioning profile
   (data-protection keychain); ad-hoc builds offer the password only.
-- No staking, swaps, dApp connections or TON/Bitcoin yet.
+- Staking, swaps, dApp connections and TON are still pending.

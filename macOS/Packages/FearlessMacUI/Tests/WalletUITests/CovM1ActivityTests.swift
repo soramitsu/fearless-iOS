@@ -133,7 +133,8 @@ extension CovM1Tests {
 
         @Test func datesFromAnotherYearShowTheYear() {
             let old = Date(timeIntervalSince1970: 1_600_000_000)
-            let format = ActivityView.dateFormat(for: old)
+            var format = ActivityView.dateFormat(for: old).locale(Locale(identifier: "en_US_POSIX"))
+            format.calendar = Calendar(identifier: .gregorian)
             #expect(old.formatted(format).contains("2020"))
             let now = Date()
             #expect(ActivityView.dateFormat(for: now) == Date.FormatStyle().month(.abbreviated).day().hour().minute())

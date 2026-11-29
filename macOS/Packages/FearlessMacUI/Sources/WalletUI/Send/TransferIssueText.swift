@@ -23,7 +23,7 @@ struct IssueMessage: Identifiable, Equatable {
 enum TransferIssueText {
     static func message(for issue: TransferIssue, asset: Asset, feeSymbol: String, chain: Chain, locale: Locale = .current) -> IssueMessage {
         func amount(_ value: TokenAmount, _ symbol: String) -> String {
-            Money.token(value, symbol: symbol, maximumFractionDigits: 6, locale: locale)
+            Money.token(value, symbol: symbol, maximumFractionDigits: chain.ecosystem == .bitcoin ? 8 : 6, locale: locale)
         }
         switch issue {
         case .watchOnlyWallet:
@@ -40,6 +40,8 @@ enum TransferIssueText {
             return IssueMessage(field: .amount, text: "You can send at most \(amount(available, asset.symbol)) before fees.")
         case .insufficientBalanceForFee(let fee):
             return IssueMessage(field: .amount, text: "Not enough \(feeSymbol) for the network fee of \(amount(fee, feeSymbol)).")
+        case .belowMinimumAmount(let minimum):
+            return IssueMessage(field: .amount, text: "Send at least \(amount(minimum, asset.symbol)) to this address.")
         case .belowExistentialDeposit(let minimum):
             return IssueMessage(field: .amount, text: "A new \(chain.name) account must receive at least \(amount(minimum, asset.symbol)). Send more, or the funds would be lost.")
         case .wouldReapSender(let minimumRemaining):

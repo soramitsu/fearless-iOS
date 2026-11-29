@@ -33,23 +33,32 @@ public enum WalletOrigin: String, Codable, Sendable, Hashable {
     }
 }
 
-/// One signing account of a wallet. A wallet usually has one Substrate and
-/// one EVM account.
+/// One account of a wallet. A phrase wallet has Substrate, EVM and Bitcoin accounts.
 public struct WalletAccount: Hashable, Codable, Sendable {
     public var ecosystem: Ecosystem
     public var cryptoType: CryptoType
     /// Substrate: the account public key (32 bytes, 33 for ECDSA).
     /// EVM: the 20-byte account address.
+    /// Bitcoin: the 33-byte compressed BIP84 account public key.
     public var publicKey: Data
     /// Hard/soft derivation path (e.g. `//polkadot`); never contains the
     /// `///password` part. Nil when empty.
     public var derivationPath: String?
+    /// Public BIP32 chain code of a Bitcoin account. Absent on other ecosystems.
+    public var bitcoinChainCode: Data?
 
-    public init(ecosystem: Ecosystem, cryptoType: CryptoType, publicKey: Data, derivationPath: String?) {
+    public init(
+        ecosystem: Ecosystem,
+        cryptoType: CryptoType,
+        publicKey: Data,
+        derivationPath: String?,
+        bitcoinChainCode: Data? = nil
+    ) {
         self.ecosystem = ecosystem
         self.cryptoType = cryptoType
         self.publicKey = publicKey
         self.derivationPath = derivationPath
+        self.bitcoinChainCode = bitcoinChainCode
     }
 }
 
@@ -183,7 +192,7 @@ public enum WalletImportSource: Sendable, Hashable {
     /// A phrase this Mac just generated with `generateMnemonic`. Stored with
     /// origin `.created` and `isBackedUp == false` until `markBackedUp`.
     case created(words: [String], options: DerivationOptions)
-    /// An existing BIP-39 phrase; gives a Substrate and an EVM account.
+    /// An existing BIP-39 phrase; gives Substrate, EVM and Bitcoin accounts.
     /// Stored with origin `.mnemonic` and counted as backed up.
     case mnemonic(words: [String], options: DerivationOptions)
     /// Raw 32-byte seed (Substrate) or private key (EVM), hex with or without `0x`.
@@ -216,10 +225,13 @@ public struct WalletAddressPreview: Hashable, Sendable {
     public var substrate: String?
     /// EIP-55 checksummed EVM address.
     public var evm: String?
+    /// First Bitcoin mainnet receive address.
+    public var bitcoin: String?
 
-    public init(substrate: String?, evm: String?) {
+    public init(substrate: String?, evm: String?, bitcoin: String? = nil) {
         self.substrate = substrate
         self.evm = evm
+        self.bitcoin = bitcoin
     }
 }
 

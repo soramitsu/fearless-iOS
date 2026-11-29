@@ -14,7 +14,9 @@ extension NetworkServices {
             let item = record.item
             do {
                 let chain = try Catalog.chain(item.assetID.chainID)
-                if chain.evmID != nil {
+                if chain.ecosystem == .bitcoin {
+                    try await reconcileBitcoin(record)
+                } else if chain.evmID != nil {
                     if case let .confirmed(fee) = try await receipt(item, chain: chain, included: { _ in }) {
                         try await store.update(item, status: .success, actualFee: fee)
                     }

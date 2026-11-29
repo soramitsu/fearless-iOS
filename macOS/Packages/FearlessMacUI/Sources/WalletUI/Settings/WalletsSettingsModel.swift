@@ -180,10 +180,19 @@ final class WalletsSettingsModel {
 
     // MARK: Reveal and export
 
+    func exportEcosystems(for wallet: Wallet) -> [Ecosystem] {
+        guard !wallet.isWatchOnly else { return [] }
+        return [Ecosystem.substrate, .evm].filter { wallet.account(for: $0) != nil }
+    }
+
     func begin(_ action: WalletSecretAction) {
         clearSecrets()
         if case .exportJSON(let wallet) = action {
-            exportEcosystem = wallet.account(for: .substrate) != nil ? .substrate : .evm
+            guard let ecosystem = exportEcosystems(for: wallet).first else {
+                secretAction = nil
+                return
+            }
+            exportEcosystem = ecosystem
         }
         secretAction = action
     }
@@ -197,8 +206,9 @@ final class WalletsSettingsModel {
 
     var canApprove: Bool {
         guard !isWorking, let secretAction else { return false }
-        if case .exportJSON = secretAction {
-            return PasswordPolicy.isAcceptable(exportPassword) && exportPassword == exportPasswordConfirmation
+        if case .exportJSON(let wallet) = secretAction {
+            return exportEcosystems(for: wallet).contains(exportEcosystem)
+                && PasswordPolicy.isAcceptable(exportPassword) && exportPassword == exportPasswordConfirmation
         }
         return true
     }

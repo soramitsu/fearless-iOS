@@ -14,6 +14,7 @@ struct VaultDocument: Codable {
     var wrappedKey: Data
     var secrets: Data
     var metadataTag: Data?
+    var bitcoinJournalKey: Data?
     var biometricRekeyPending: Bool?
     var failures = 0
     var retryAfter: Date?
@@ -21,6 +22,7 @@ struct VaultDocument: Codable {
 
     enum CodingKeys: String, CodingKey {
         case version, salt, wrappedKey, secrets, failures, retryAfter, biometrics, metadataTag, biometricRekeyPending
+        case bitcoinJournalKey
         case cost = "n"
         case blockSize = "r"
         case parallelism = "p"
@@ -36,6 +38,7 @@ struct WalletTransaction: Codable {
 actor EngineStore: VaultServicing {
     let files: EngineFiles
     private let session: URLSession
+    nonisolated let bitcoin: BitcoinNetworkService
     private let clock: @Sendable () -> Date
     private(set) var verifiedWallets: [Wallet]?
     let biometricKey: any BiometricKeyAccessing
@@ -75,6 +78,7 @@ actor EngineStore: VaultServicing {
             -> [String] = { try IRMnemonicCreator().randomMnemonic($0).allWords() }
     ) {
         session = configuration.urlSession
+        bitcoin = BitcoinNetworkService(session: configuration.urlSession)
         self.clock = clock
         files = EngineFiles(directory: configuration.directoryURL)
         biometricKey = biometrics ?? BiometricKey(
@@ -161,7 +165,7 @@ actor EngineStore: VaultServicing {
         return data
     }
 
-    private func open(_ data: Data, key: SymmetricKey, domain: String) throws -> Data {
+    func open(_ data: Data, key: SymmetricKey, domain: String) throws -> Data {
         try AES.GCM.open(AES.GCM.SealedBox(combined: data), using: key, authenticating: Data(domain.utf8))
     }
 
@@ -230,6 +234,41 @@ actor EngineStore: VaultServicing {
             records[i].accounts = accounts
         }
         return (records, entries)
+    }
+
+    private func provisionBitcoinAccounts(
+        _ records: inout [Wallet], entries: inout [String: WalletSecret]
+    ) throws -> Bool {
+        var changed = false
+        for index in records.indices where records[index].hasRecoveryPhrase && records[index].account(for: .bitcoin) == nil {
+            let id = records[index].id.description
+            guard var secret = entries[id], try secret.accounts() == records[index].accounts else {
+                throw WalletError.storage("Wallet account metadata failed verification.")
+            }
+            try secret.provisionBitcoinAccount()
+            records[index].accounts = try secret.accounts()
+            entries[id] = secret
+            changed = true
+        }
+        return changed
+    }
+
+    private static let bitcoinJournalKeyDomain = "Fearless.bitcoin.journal-key.v1"
+
+    /// The vault wraps the journal key so its pending transactions survive password rotation.
+    func bitcoinJournalKey(create: Bool) throws -> SymmetricKey? {
+        guard let key else { throw WalletError.vaultLocked }
+        var doc = try document()
+        if let wrapped = doc.bitcoinJournalKey {
+            let bytes = try open(wrapped, key: key, domain: Self.bitcoinJournalKeyDomain)
+            return SymmetricKey(data: bytes)
+        }
+        guard create else { return nil }
+        let journalKey = SymmetricKey(size: .bits256)
+        let bytes = journalKey.withUnsafeBytes { Data($0) }
+        doc.bitcoinJournalKey = try seal(bytes, key: key, domain: Self.bitcoinJournalKeyDomain)
+        try files.write(doc, "vault.json")
+        return journalKey
     }
 
     private func wrap(_ key: SymmetricKey, password: String, doc: inout VaultDocument) throws {
@@ -330,17 +369,20 @@ actor EngineStore: VaultServicing {
         guard epoch == generation else { throw WalletError.vaultLocked }
         let wasLocked = key == nil
         var doc = try document()
-        let (records, entries) = try validatedContents(doc, key: verified)
-        let migrating = doc.version == 1
-        if migrating {
+        var (records, entries) = try validatedContents(doc, key: verified)
+        let bitcoinAccountsAdded = try provisionBitcoinAccounts(&records, entries: &entries)
+        let migratingFormat = doc.version == 1
+        if migratingFormat {
             doc.version = 2
             doc.biometricRekeyPending = nil
+        }
+        if migratingFormat || bitcoinAccountsAdded {
             doc.secrets = try seal(JSONEncoder().encode(entries), key: verified, domain: "Fearless.wallets.v2")
         }
         if case let .password(password) = approval, doc.cost < VaultDocument.currentCost {
             try wrap(verified, password: password, doc: &doc)
             try commit(records, document: doc, using: verified)
-        } else if migrating {
+        } else if migratingFormat || bitcoinAccountsAdded {
             // A biometric unlock cannot rewrap the password key. Upgrade its cost at the next password unlock.
             try commit(records, document: doc, using: verified)
         }
@@ -373,6 +415,10 @@ actor EngineStore: VaultServicing {
         var doc = try document()
         let (records, entries) = try validatedContents(doc, key: verified)
         let newKey = SymmetricKey(size: .bits256)
+        if let wrapped = doc.bitcoinJournalKey {
+            let bytes = try open(wrapped, key: verified, domain: Self.bitcoinJournalKeyDomain)
+            doc.bitcoinJournalKey = try seal(bytes, key: newKey, domain: Self.bitcoinJournalKeyDomain)
+        }
         try wrap(newKey, password: new, doc: &doc)
         let rotateBiometrics = doc.biometrics || (doc.version == 2 && doc.biometricRekeyPending == true)
         doc.version = 2

@@ -176,6 +176,7 @@ final class PhraseEntryModel {
         let candidate = normalizedWords
         isValidating = true
         Task {
+            guard current == generation else { return }
             let verdict = await validate(candidate)
             guard current == generation else { return }
             validation = verdict

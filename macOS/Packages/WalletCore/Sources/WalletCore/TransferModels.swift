@@ -45,6 +45,8 @@ public enum TransferIssue: Hashable, Sendable {
     case amountIsZero
     case insufficientBalance(available: TokenAmount)
     case insufficientBalanceForFee(fee: TokenAmount)
+    /// The recipient output needs at least this amount.
+    case belowMinimumAmount(minimum: TokenAmount)
     /// A new account on a Substrate chain must receive at least this much.
     case belowExistentialDeposit(minimum: TokenAmount)
     /// The send would leave the sender below the existential deposit.

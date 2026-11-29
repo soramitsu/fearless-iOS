@@ -212,6 +212,16 @@ extension NetworkServices: BalanceServicing {
                 let head = heads[id.chainID]
                 group.addTask {
                     do {
+                        if id.chainID == Catalog.bitcoinID {
+                            guard id == BitcoinNetworkService.assetID else { throw WalletError.unsupportedAsset }
+                            let descriptor = try await self.store.bitcoinDescriptor(of: walletID)
+                            let reserved = try await self.store.reservedBitcoinInputs()
+                            let balance = try await self.bitcoin.balance(descriptor, excluding: reserved)
+                            guard try await self.store.bitcoinDescriptor(of: walletID) == descriptor else {
+                                throw WalletError.walletNotFound
+                            }
+                            return (id, .success(balance))
+                        }
                         guard let token = try Catalog.chain(id.chainID).assets.first(where: { $0.key == id.key })
                         else { throw WalletError.unsupportedAsset }
                         let funds = try await Self.boundedFunds {

@@ -262,10 +262,10 @@ final class Fix101ActivityPagingTests: XCTestCase {
 
     func testWalletsSharingAnEthereumAccountShowEachOthersTransfersSentFromThisMac() async throws {
         let shared = "0x" + String(repeating: "11", count: 20)
-        let variantA = try await store.addWallet(name: "Variant A", source: .watchOnly(substrateAddress: recipient, evmAddress: shared)).id
         let variantB = try await store.addWallet(name: "Variant B", source: .watchOnly(
             substrateAddress: "165GUHN1DS7cSeJWA6VPQNnVcKGuyBB7F48PaEb2bcSLnYur", evmAddress: shared
         )).id
+        let variantA = try await store.addWallet(name: "Variant A", source: .watchOnly(substrateAddress: recipient, evmAddress: shared)).id
         let stranger = try await store.addWallet(name: "Other", source: .watchOnly(
             substrateAddress: nil, evmAddress: "0x" + String(repeating: "22", count: 20)
         )).id
@@ -331,7 +331,7 @@ final class Fix101ActivityPagingTests: XCTestCase {
         indexer.setFailing("Kusama", true)
         let page = try await network.activity(of: both, assets: nil, before: nil, limit: 10)
 
-        let permanent = Set(Catalog.networks.filter { $0.history?.type != "subsquid" }.map(\.id))
+        let permanent = Set(Catalog.networks.filter { !NetworkServices.readsHistory(of: $0) }.map(\.id))
         XCTAssertEqual(permanent.count, 7, "both Asset Hubs, Westend, Ethereum, BNB Smart Chain, Polygon, Sepolia")
         XCTAssertEqual(Set(page.unavailable.keys), [ksm], "only a network that can answer next time is unavailable")
         XCTAssertEqual(page.localOnly, permanent)

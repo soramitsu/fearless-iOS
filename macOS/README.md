@@ -10,6 +10,20 @@ It shares the iOS app's open-source native modules in `../Native`
 recovery phrase gives the same addresses on the Mac as on iPhone, Android and
 the browser extension.
 
+## Bitcoin
+
+BTC mainnet is available in Portfolio and Assets for wallets created or restored
+from a recovery phrase. Unlocking an existing phrase wallet adds its Bitcoin
+account. The app uses BIP84 account 0 and scans both its receive and change
+addresses. Receive offers the next unused address and Send spends confirmed,
+mature outputs after fee review and wallet approval. Activity includes indexed
+payments and tracks locally submitted transactions. When an indexer loses a
+submission reply, Fearless can retry the same signed transaction after unlock.
+
+The Mac uses the public Blockstream and mempool.space Esplora endpoints for
+Bitcoin. Balance and history requests send individual public addresses.
+Recovery phrases and private keys stay in the wallet engine.
+
 ## Build and run
 
 Requirements: Xcode 26 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen).

@@ -112,6 +112,8 @@ enum PreviewAddressCodec {
                 return .valid(normalized: reencode(address, prefix: chain.ss58Prefix ?? 42) ?? address)
             }
             return .wrongNetwork(reason: "This is a \(networkName(forPrefix: prefix)) address. Sending it to \(chain.name) could lose the funds.")
+        case .bitcoin:
+            return .invalid(reason: "Bitcoin addresses are unavailable in this preview.")
         }
     }
 }

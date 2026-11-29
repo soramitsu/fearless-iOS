@@ -24,8 +24,13 @@ struct TransferCapacity {
 enum Quote {
     case substrate(SubstrateRuntime, ExtrinsicBuilder, WalletCore.CryptoType, BigUInt, MortalTransfer)
     case evm(EVMTransfer)
+    case bitcoin(BitcoinQuote)
     var cost: BigUInt {
-        switch self { case let .substrate(_, _, _, fee, _): return fee; case let .evm(tx): return tx.cost }
+        switch self {
+        case let .substrate(_, _, _, fee, _): return fee
+        case let .evm(tx): return tx.cost
+        case let .bitcoin(tx): return BigUInt(tx.selection.feeSats)
+        }
     }
 }
 
@@ -38,6 +43,7 @@ struct FeeReview {
 extension NetworkServices: TransferServicing {
     func validateRecipient(_ address: String, on chainID: ChainID) -> RecipientValidation {
         guard let chain = try? Catalog.chain(chainID) else { return .invalid(reason: "Unknown network.") }
+        if chain.ecosystem == .bitcoin { return Self.validateBitcoinRecipient(address) }
         return WalletKeys.validate(address, on: chain)
     }
 
@@ -106,6 +112,9 @@ extension NetworkServices: TransferServicing {
     }
 
     private func evaluate(_ req: TransferRequest, review: FeeReview? = nil) async -> (TransferPreparation, Result<Quote, WalletError>) {
+        if req.assetID.chainID == Catalog.bitcoinID {
+            return await evaluateBitcoin(req, review: review)
+        }
         var result = TransferPreparation(request: req, fee: nil, issues: [], maxSendable: nil)
         do {
             let chain = try Catalog.chain(req.assetID.chainID)
@@ -272,6 +281,16 @@ extension NetworkServices: TransferServicing {
             guard let reviewed = reviewedFees[request], reviewed.expires > .now else {
                 throw WalletError.transferRejected("Review this transfer for a current fee quote.")
             }
+            if id == Catalog.bitcoinID,
+               case let .bitcoin(reviewedBitcoin) = reviewed.quote {
+                let previous = try await store.localTransfers(shownIn: request.walletID)
+                guard !previous.contains(where: { record in
+                    record.item.assetID == request.assetID && record.item.status == .pending &&
+                        record.item.amount == request.amount && record.item.counterparty == reviewedBitcoin.recipient
+                }) else {
+                    throw WalletError.transferRejected("This Bitcoin payment is already pending. Check Activity before sending again.")
+                }
+            }
             let (prepared, result) = await evaluate(request, review: reviewed)
             let quote = try result.get()
             guard prepared.canSubmit else {
@@ -281,6 +300,7 @@ extension NetworkServices: TransferServicing {
                 throw WalletError.network("Select a secure WebSocket node to submit on this network.")
             }
             let mortality: MortalTransfer?
+            var bitcoinQuote: BitcoinQuote?
             let bytes: Data
             let hash: String
             switch quote {
@@ -304,6 +324,12 @@ extension NetworkServices: TransferServicing {
                 )
                 bytes = try tx.encode(signature: sig)
                 hash = try bytes.keccak256().toHex(includePrefix: true)
+            case let .bitcoin(transaction):
+                mortality = nil
+                bitcoinQuote = transaction
+                let signed = try await store.signBitcoin(transaction, walletID: request.walletID, approval: approval)
+                bytes = try Data(hexStringSSF: signed.txHex)
+                hash = signed.txid
             }
             let chain = try Catalog.chain(id)
             let item = ActivityItem(
@@ -311,7 +337,7 @@ extension NetworkServices: TransferServicing {
                 walletID: request.walletID,
                 assetID: request.assetID,
                 direction: .outgoing,
-                counterparty: request.recipient,
+                counterparty: bitcoinQuote?.recipient ?? request.recipient,
                 amount: request.amount,
                 fee: prepared.fee?.amount,
                 timestamp: Date(),
@@ -323,14 +349,26 @@ extension NetworkServices: TransferServicing {
                 throw WalletError.transferRejected("The fee review expired or changed. Review the transfer again.")
             }
             reviewedFees[request] = nil
-            try await store.record(item, mortality: mortality)
+            try await store.record(
+                item, mortality: mortality, bitcoinInputs: bitcoinQuote?.inputs,
+                bitcoinBytes: bitcoinQuote == nil ? nil : bytes
+            )
+            let bitcoinDescriptor = bitcoinQuote?.descriptor
             let pair = AsyncThrowingStream<TransferProgress, Error>.makeStream()
             pair.continuation.yield(.signed)
             // Finish tracking even if the view that requested the send is dismissed.
             Task {
                 do {
-                    let fee = try await broadcast(bytes, item: item, chain: chain, updates: pair.continuation) {
-                        await self.store.endTransfer(slot, owner: owner)
+                    let fee: TokenAmount?
+                    if let bitcoinDescriptor {
+                        fee = try await broadcastBitcoin(bytes.toHex(includePrefix: false), item: item, updates: pair.continuation) {
+                            await self.bitcoin.invalidate(bitcoinDescriptor)
+                            await self.store.endTransfer(slot, owner: owner)
+                        }
+                    } else {
+                        fee = try await broadcast(bytes, item: item, chain: chain, updates: pair.continuation) {
+                            await self.store.endTransfer(slot, owner: owner)
+                        }
                     }
                     _ = try? await store.update(item, status: .success, actualFee: fee)
                     pair.continuation.yield(.finalized)

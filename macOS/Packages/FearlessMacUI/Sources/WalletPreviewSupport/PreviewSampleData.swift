@@ -23,6 +23,8 @@ struct StoredWallet: Sendable {
             let prefix = chain.ss58Prefix ?? 42
             if let known = substrateAddresses[prefix] { return known }
             return PreviewAddressCodec.base58Encode([UInt8(truncatingIfNeeded: prefix)] + substrateAccount + [0x50, 0x56])
+        case .bitcoin:
+            return nil
         }
     }
 }

@@ -88,13 +88,20 @@ final class ServicesTests: XCTestCase {
     func testCatalogAndNetworkPreferences() async throws {
         let svc = services(), bsc = ChainID("eip155:56")
         let chains = await svc.catalog.chains(), assets = await svc.catalog.assets()
-        XCTAssertEqual(Set(chains.map(\.id)).count, 9)
-        XCTAssertEqual(Set(assets.map(\.id)).count, 13)
+        XCTAssertEqual(Set(chains.map(\.id)).count, 10)
+        XCTAssertEqual(Set(assets.map(\.id)).count, 14)
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
         for chain in chains {
             let nodes = await svc.nodes.nodes(for: chain.id)
+            if chain.ecosystem == .bitcoin {
+                XCTAssertTrue(nodes.isEmpty)
+                let bitcoin = try XCTUnwrap(assets.first { $0.id == chain.nativeAssetID })
+                XCTAssertEqual(bitcoin.symbol, "BTC")
+                XCTAssertEqual(bitcoin.decimals, 8)
+                continue
+            }
             XCTAssertFalse(nodes.isEmpty)
             let icon = try XCTUnwrap(chain.iconName)
             XCTAssertTrue(FileManager.default

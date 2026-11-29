@@ -389,12 +389,14 @@ public final class AppModel {
     }
 
     func copyAddress(on chain: Chain) async {
-        guard let wallet = selectedWallet else { return }
+        guard isUnlocked, let wallet = selectedWallet else { return }
         do {
-            let address = try await services.wallets.address(of: wallet.id, on: chain.id)
+            let address = try await services.wallets.receiveAddress(of: wallet.id, on: chain.id)
+            guard isUnlocked, selectedWalletID == wallet.id else { return }
             clipboard.copy(address)
             showToast("\(chain.name) address copied", symbol: "doc.on.doc")
         } catch {
+            guard isUnlocked, selectedWalletID == wallet.id else { return }
             showToast(ErrorText.message(for: error), symbol: "exclamationmark.triangle")
         }
     }

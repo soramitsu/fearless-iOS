@@ -169,6 +169,7 @@ struct PreviewWalletService: WalletServicing {
         try await store.check(approval)
         let wallet = try await store.stored(id)
         guard !wallet.wallet.isWatchOnly else { throw WalletError.watchOnly }
+        guard ecosystem != .bitcoin else { throw WalletError.unsupportedChain }
         let chain = ecosystem == .substrate ? PreviewCatalog.polkadot : PreviewCatalog.ethereum
         guard let address = wallet.address(on: chain) else { throw WalletError.unsupportedChain }
         let object: [String: Any] = [
@@ -245,6 +246,8 @@ struct PreviewWalletService: WalletServicing {
                     ),
                     substrateAccount: nil, substrateAddresses: [:], evmAddress: evm, phrase: nil
                 )
+            case .bitcoin:
+                throw WalletError.invalidSeed
             }
         case let .json(data, password):
             guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {

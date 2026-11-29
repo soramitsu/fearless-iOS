@@ -12,22 +12,36 @@ struct MortalTransfer: Codable {
 struct LocalTransfer: Codable {
     var item: ActivityItem
     var mortality: MortalTransfer?
-    enum CodingKeys: String, CodingKey { case mortality }
+    let bitcoinInputs: [BitcoinOutpoint]?
+    var bitcoinBroadcast: Data?
+    enum CodingKeys: String, CodingKey { case mortality, bitcoinInputs, bitcoinBroadcast }
 
-    init(item: ActivityItem, mortality: MortalTransfer?) {
+    init(
+        item: ActivityItem,
+        mortality: MortalTransfer?,
+        bitcoinInputs: [BitcoinOutpoint]? = nil,
+        bitcoinBroadcast: Data? = nil
+    ) {
         self.item = item
         self.mortality = mortality
+        self.bitcoinInputs = bitcoinInputs
+        self.bitcoinBroadcast = bitcoinBroadcast
     }
 
     init(from decoder: Decoder) throws {
         item = try ActivityItem(from: decoder)
-        mortality = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(MortalTransfer.self, forKey: .mortality)
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        mortality = try fields.decodeIfPresent(MortalTransfer.self, forKey: .mortality)
+        bitcoinInputs = try fields.decodeIfPresent([BitcoinOutpoint].self, forKey: .bitcoinInputs)
+        bitcoinBroadcast = try fields.decodeIfPresent(Data.self, forKey: .bitcoinBroadcast)
     }
 
     func encode(to encoder: Encoder) throws {
         try item.encode(to: encoder)
         var fields = encoder.container(keyedBy: CodingKeys.self)
         try fields.encodeIfPresent(mortality, forKey: .mortality)
+        try fields.encodeIfPresent(bitcoinInputs, forKey: .bitcoinInputs)
+        try fields.encodeIfPresent(bitcoinBroadcast, forKey: .bitcoinBroadcast)
     }
 }
 
@@ -54,7 +68,7 @@ extension EngineStore {
             let key = wallet.id.description + "/" + chainID.rawValue
             if let known = accounts[key] { return known }
             var address: String?
-            if let chain = try? Catalog.chain(chainID), let held = wallet.account(for: chain.evmID == nil ? .substrate : .evm) {
+            if let chain = try? Catalog.chain(chainID), let held = wallet.account(for: chain.ecosystem) {
                 address = try? WalletKeys.address(held, prefix: chain.prefix)
             }
             accounts[key] = .some(address)
@@ -78,10 +92,28 @@ extension EngineStore {
         try localTransfers(shownIn: id).map(\.item)
     }
 
-    func record(_ item: ActivityItem, mortality: MortalTransfer? = nil) throws {
+    func record(
+        _ item: ActivityItem,
+        mortality: MortalTransfer? = nil,
+        bitcoinInputs: [BitcoinOutpoint]? = nil,
+        bitcoinBytes: Data? = nil
+    ) throws {
         _ = try wallet(item.walletID)
         var all = try localTransfers()
-        let entry = LocalTransfer(item: item, mortality: mortality)
+        var encrypted: Data?
+        if let bitcoinInputs, let bitcoinBytes {
+            let reserved = Set(all.lazy.filter { $0.item.status == .pending }.flatMap { $0.bitcoinInputs ?? [] })
+            guard Set(bitcoinInputs).isDisjoint(with: reserved) else {
+                throw WalletError.transferRejected("An input is reserved by a pending Bitcoin transfer. Review again.")
+            }
+            guard let journalKey = try bitcoinJournalKey(create: true) else {
+                throw WalletError.storage("Unable to protect a pending Bitcoin transaction.")
+            }
+            encrypted = try seal(bitcoinBytes, key: journalKey, domain: Self.bitcoinBroadcastDomain(item))
+        }
+        let entry = LocalTransfer(
+            item: item, mortality: mortality, bitcoinInputs: bitcoinInputs, bitcoinBroadcast: encrypted
+        )
         if let index = all.firstIndex(where: { $0.item.walletID == item.walletID && $0.item.id == item.id }) {
             guard all[index].item.status == .failed else {
                 throw WalletError.transferRejected("This signed transaction is already in Activity.")
@@ -91,6 +123,21 @@ extension EngineStore {
             all.append(entry)
         }
         try files.write(all, "activity.json")
+    }
+
+    private static func bitcoinBroadcastDomain(_ item: ActivityItem) -> String {
+        "Fearless.bitcoin.broadcast.v1/" + item.walletID.description + "/" + item.id
+    }
+
+    func bitcoinBroadcastBytes(_ item: ActivityItem) throws -> Data? {
+        _ = try wallet(item.walletID)
+        guard let current = try localTransfers().first(where: {
+            $0.item.id == item.id && $0.item.walletID == item.walletID && $0.item.status == .pending
+        }), let sealed = current.bitcoinBroadcast else { return nil }
+        guard let journalKey = try bitcoinJournalKey(create: false) else {
+            throw WalletError.storage("The pending Bitcoin transaction key is missing.")
+        }
+        return try open(sealed, key: journalKey, domain: Self.bitcoinBroadcastDomain(current.item))
     }
 
     func discardUnsent(_ item: ActivityItem) throws {
@@ -111,6 +158,7 @@ extension EngineStore {
         guard let index = all.firstIndex(where: { $0.item.id == item.id && $0.item.walletID == item.walletID }) else { return nil }
         guard all[index].item.status == .pending || status == .failed else { return all[index].item }
         all[index].item.status = status
+        if status != .pending { all[index].bitcoinBroadcast = nil }
         if let actualFee {
             all[index].item.fee = actualFee
         }
@@ -228,6 +276,7 @@ extension NetworkServices: ActivityServicing {
     /// again gives the same answer: none configured (Westend, Sepolia), OKLink
     /// without an API key, or an indexer type the engine does not read.
     static func readsHistory(of chain: Catalog.Network) -> Bool {
+        if chain.ecosystem == .bitcoin { return true }
         guard let source = chain.history else { return false }
         return source.type == "subsquid" && URL(string: source.url) != nil && !chain.assets.isEmpty
     }
@@ -353,7 +402,7 @@ extension NetworkServices: ActivityServicing {
         }
         let localItems = try await store.localActivity(walletID).filter { filter?.contains($0.assetID) != false }
         let chains = Catalog.networks.filter { chain in
-            wallet.ecosystems.contains(chain.prefix == nil ? .evm : .substrate) &&
+            wallet.ecosystems.contains(chain.ecosystem) &&
                 (filter?.contains(where: { $0.chainID == chain.id }) ?? true)
         }
         let localOnly = Set(chains.filter { !Self.readsHistory(of: $0) }.map(\.id))
@@ -369,10 +418,19 @@ extension NetworkServices: ActivityServicing {
             for request in requests {
                 group.addTask {
                     do {
-                        let address = try await self.store.address(of: walletID, on: request.chain.id)
-                        let batch = try await self.historyBatch(
-                            request.chain, wallet: walletID, address: address, after: request.after, limit: pageSize
-                        )
+                        let batch: HistoryBatch
+                        if request.chain.ecosystem == .bitcoin {
+                            let descriptor = try await self.store.bitcoinDescriptor(of: walletID)
+                            batch = try await self.bitcoin.history(
+                                descriptor: descriptor, chain: request.chain,
+                                wallet: walletID, after: request.after, limit: pageSize
+                            )
+                        } else {
+                            let address = try await self.store.address(of: walletID, on: request.chain.id)
+                            batch = try await self.historyBatch(
+                                request.chain, wallet: walletID, address: address, after: request.after, limit: pageSize
+                            )
+                        }
                         return (request.chain.id, .rows(batch))
                     } catch {
                         return (request.chain.id, .failed((error as? WalletError)?.localizedDescription ?? "History indexer unavailable."))
@@ -424,7 +482,8 @@ extension NetworkServices: ActivityServicing {
             guard let item = row.item, filter?.contains(item.assetID) != false else { continue }
             guard let hash = item.hash, let index = localItems.indices.first(where: {
                 items[$0].hash?.lowercased() == hash.lowercased() && items[$0].assetID == item.assetID &&
-                    items[$0].direction == item.direction && items[$0].amount == item.amount
+                    (item.assetID.chainID == Catalog.bitcoinID ||
+                     (items[$0].direction == item.direction && items[$0].amount == item.amount))
             }) else {
                 items.append(item)
                 continue
