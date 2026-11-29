@@ -15,6 +15,7 @@ struct ActivityRow: Identifiable, Equatable {
         case .outgoing: return "Sent"
         case .incoming: return "Received"
         case .selfTransfer: return "To Self"
+        case .swap: return item.title ?? "Swap"
         case .other: return item.title ?? "Other"
         }
     }
@@ -24,6 +25,7 @@ struct ActivityRow: Identifiable, Equatable {
         case .outgoing: return "arrow.up.right"
         case .incoming: return "arrow.down.left"
         case .selfTransfer: return "arrow.triangle.2.circlepath"
+        case .swap: return "arrow.left.arrow.right"
         case .other: return "sparkles"
         }
     }
@@ -36,7 +38,9 @@ struct ActivityRow: Identifiable, Equatable {
         }
     }
 
-    var symbol: String { asset?.symbol ?? "?" }
+    var symbol: String {
+        asset?.symbol ?? PolkaswapAsset.allCases.first { $0.assetID == item.assetID }?.rawValue ?? "?"
+    }
 
     // Sort keys.
     var sortDate: Date { item.timestamp }
@@ -82,7 +86,7 @@ struct ActivityFilter: Equatable {
             case .all: break
             case .sent: if row.item.direction != .outgoing { return false }
             case .received: if row.item.direction != .incoming { return false }
-            case .other: if row.item.direction != .other && row.item.direction != .selfTransfer { return false }
+            case .other: if ![.other, .selfTransfer, .swap].contains(row.item.direction) { return false }
             }
             if let status, row.item.status != status { return false }
             return row.matches(search)

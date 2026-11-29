@@ -56,11 +56,21 @@ extension NetworkServices: TransferServicing {
     ) async throws -> Quote {
         guard let prefix = chain.prefix, amount.bitWidth <= 128 else { throw WalletError.unsupportedAsset }
         let rt = try await runtime(chain.id, block: block)
-        guard let header = try await rpc(chain.id, "chain_getHeader", [block]) as? [String: Any],
+        let context = try await signingContext(chain.id, sender: sender, prefix: prefix, block: block)
+        let builder = try rt.builder(
+            dest: SS58AddressFactory().accountId(fromAddress: req.recipient, type: prefix),
+            asset: req.assetID, amount: amount, keepAlive: req.keepAlive, context: context
+        )
+        let fee = try await substrateFee(rt, builder: builder, type: type, id: chain.id, block: block)
+        return .substrate(rt, builder, type, fee, MortalTransfer(nonce: context.nonce, birth: context.height))
+    }
+
+    func signingContext(_ id: ChainID, sender: String, prefix: UInt16, block: String) async throws -> SubstrateRuntime.SigningContext {
+        guard let header = try await rpc(id, "chain_getHeader", [block]) as? [String: Any],
               let number = header["number"], let height = try UInt64(exactly: Self.quantity(number)) else {
             throw WalletError.network("Missing block height.")
         }
-        let index = try await rpc(chain.id, "system_accountNextIndex", [sender])
+        let index = try await rpc(id, "system_accountNextIndex", [sender])
         let nonce: UInt32?
         if let text = index as? String, text.hasPrefix("0x") {
             nonce = UInt32(text.dropFirst(2), radix: 16)
@@ -68,23 +78,16 @@ extension NetworkServices: TransferServicing {
             nonce = index as? UInt32
         }
         guard let nonce else { throw WalletError.network("Invalid account nonce.") }
-        let ss58 = SS58AddressFactory()
-        let builder = try rt.builder(
-            dest: ss58.accountId(fromAddress: req.recipient, type: prefix),
-            asset: req.assetID,
-            amount: amount,
-            keepAlive: req.keepAlive,
-            context: .init(
-                sender: ss58.accountId(fromAddress: sender, type: prefix),
-                nonce: nonce,
-                height: height,
-                block: block
-            )
-        )
+        return try .init(sender: SS58AddressFactory().accountId(fromAddress: sender, type: prefix),
+                         nonce: nonce, height: height, block: block)
+    }
+
+    func substrateFee(_ rt: SubstrateRuntime, builder: ExtrinsicBuilder, type: WalletCore.CryptoType,
+                      id: ChainID, block: String) async throws -> BigUInt {
         let tx = try rt.encode(builder, crypto: type, signature: Data(repeating: 0, count: type == .ecdsa ? 65 : 64))
         let hex = tx.toHex(includePrefix: true)
         let fee: BigUInt
-        if let info = try? await rpc(chain.id, "payment_queryInfo", [hex, block]) as? [String: Any],
+        if let info = try? await rpc(id, "payment_queryInfo", [hex, block]) as? [String: Any],
            let str = info["partialFee"] as? String, let result = BigUInt(str) {
             fee = result
         } else {
@@ -93,7 +96,7 @@ extension NetworkServices: TransferServicing {
             var length = UInt32(tx.count).littleEndian
             let input = tx + withUnsafeBytes(of: &length) { Data($0) }
             guard let raw = try await rpc(
-                chain.id,
+                id,
                 "state_call",
                 ["TransactionPaymentApi_query_info", input.toHex(includePrefix: true), block]
             ) as? String else {
@@ -107,7 +110,7 @@ extension NetworkServices: TransferServicing {
             guard dispatch <= 2, decoder.remained == 16 else { throw WalletError.network("Unexpected fee format.") }
             fee = BigUInt(Data(data.suffix(16).reversed()))
         }
-        return .substrate(rt, builder, type, fee, MortalTransfer(nonce: nonce, birth: height))
+        return fee
     }
 
     private func evaluate(_ req: TransferRequest, review: FeeReview? = nil) async -> (TransferPreparation, Result<Quote, WalletError>) {
@@ -370,34 +373,41 @@ extension NetworkServices: TransferServicing {
                 throw WalletError.transferRejected("The fee review expired or changed. Review the transfer again.")
             }
             reviewedFees[request] = nil
-            try await store.record(item, mortality: mortality, solanaValidity: solanaValidity)
-            let pair = AsyncThrowingStream<TransferProgress, Error>.makeStream()
-            pair.continuation.yield(.signed)
-            // Finish tracking even if the view that requested the send is dismissed.
-            Task {
-                do {
-                    let fee = try await broadcast(bytes, item: item, chain: chain, updates: pair.continuation, solanaValidity: solanaValidity) {
-                        await self.store.endTransfer(slot, owner: owner)
-                    }
-                    _ = try? await store.update(item, status: .success, actualFee: fee)
-                    pair.continuation.yield(.finalized)
-                } catch let unsent as SubmissionNotSent {
-                    try? await store.discardUnsent(item)
-                    await store.endTransfer(slot, owner: owner)
-                    pair.continuation.finish(throwing: unsent.reason)
-                    return
-                } catch {
-                    if case WalletError.transferRejected = error {
-                        _ = try? await store.update(item, status: .failed)
-                        pair.continuation.yield(.failed(reason: error.localizedDescription))
-                    } else {
-                        pair.continuation.yield(.outcomeUnknown(reason: error.localizedDescription))
-                    }
-                }
-                await store.endTransfer(slot, owner: owner)
-                pair.continuation.finish()
-            }
-            return pair.stream
+            return try await trackSubmission(bytes, item: item, chain: chain, slot: slot, owner: owner,
+                                             mortality: mortality, solanaValidity: solanaValidity)
         } catch { await store.endTransfer(slot, owner: owner); throw error }
+    }
+
+    func trackSubmission(_ bytes: Data, item: ActivityItem, chain: Catalog.Network, slot: String, owner: UUID,
+                         mortality: MortalTransfer?, solanaValidity: SolanaBlockhashValidity? = nil, approvedGeneration: UInt64? = nil) async throws
+        -> AsyncThrowingStream<TransferProgress, Error> {
+        try await store.record(item, mortality: mortality, solanaValidity: solanaValidity, approvedGeneration: approvedGeneration)
+        let pair = AsyncThrowingStream<TransferProgress, Error>.makeStream()
+        pair.continuation.yield(.signed)
+        // Finish tracking even if the view that requested the send is dismissed.
+        Task {
+            do {
+                let fee = try await broadcast(bytes, item: item, chain: chain, updates: pair.continuation, solanaValidity: solanaValidity) {
+                    await self.store.endTransfer(slot, owner: owner)
+                }
+                _ = try? await store.update(item, status: .success, actualFee: fee)
+                pair.continuation.yield(.finalized)
+            } catch let unsent as SubmissionNotSent {
+                try? await store.discardUnsent(item)
+                await store.endTransfer(slot, owner: owner)
+                pair.continuation.finish(throwing: unsent.reason)
+                return
+            } catch {
+                if case WalletError.transferRejected = error {
+                    _ = try? await store.update(item, status: .failed)
+                    pair.continuation.yield(.failed(reason: error.localizedDescription))
+                } else {
+                    pair.continuation.yield(.outcomeUnknown(reason: error.localizedDescription))
+                }
+            }
+            await store.endTransfer(slot, owner: owner)
+            pair.continuation.finish()
+        }
+        return pair.stream
     }
 }

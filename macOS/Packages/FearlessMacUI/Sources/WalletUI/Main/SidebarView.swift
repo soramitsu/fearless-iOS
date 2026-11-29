@@ -16,6 +16,7 @@ struct SidebarView: View {
                 row(.portfolio)
                 row(.assets)
                 row(.activity, count: app.activity.pendingCount)
+                row(.polkaswap)
             }
             Section("Manage") {
                 row(.networks, count: app.portfolio.failedChains.count)

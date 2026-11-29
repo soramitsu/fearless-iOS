@@ -127,4 +127,5 @@ assets: native tokens plus USDT/USDC on Asset Hub and Ethereum.
 - Chains without a working indexer show only transfers sent from this Mac.
 - Touch ID needs a build signed with the team's provisioning profile
   (data-protection keychain); ad-hoc builds offer the password only.
-- No staking, swaps, dApp connections or TON/Bitcoin yet.
+- Polkaswap uses the SORA 2 XOR DEX. The engine quotes exact-input swaps and signs the reviewed minimum output using the same account lock and finality tracking as transfers.
+- No staking, dApp connections or TON/Bitcoin yet.

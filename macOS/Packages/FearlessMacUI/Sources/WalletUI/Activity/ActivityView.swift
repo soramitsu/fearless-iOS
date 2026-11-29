@@ -299,7 +299,7 @@ struct ActivityTypeIcon: View {
         if row.item.status == .failed { return BrandColor.failure }
         switch row.item.direction {
         case .incoming, .other: return BrandColor.gain
-        case .outgoing: return BrandColor.accent
+        case .outgoing, .swap: return BrandColor.accent
         case .selfTransfer: return .secondary
         }
     }
@@ -323,7 +323,7 @@ struct ActivityAmountText: View {
     private var sign: AmountText.Sign {
         switch row.item.direction {
         case .incoming, .other: return .plus
-        case .outgoing: return .minus
+        case .outgoing, .swap: return .minus
         case .selfTransfer: return .none
         }
     }
@@ -348,8 +348,10 @@ struct ActivityContextMenu: View {
             }
         }
         Divider()
-        Button("Send \(row.symbol)…") { app.presentSend(assetID: row.item.assetID) }
-            .disabled(app.selectedWallet?.isWatchOnly ?? true)
+        if row.item.direction != .swap || row.asset != nil {
+            Button("Send \(row.symbol)…") { app.presentSend(assetID: row.item.assetID) }
+                .disabled(app.selectedWallet?.isWatchOnly ?? true)
+        }
         if let chain = row.chain {
             Button("Receive on \(chain.name)…") { app.presentReceive(chainID: chain.id) }
         }

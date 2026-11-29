@@ -6,6 +6,7 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
     case portfolio
     case assets
     case activity
+    case polkaswap
     case networks
 
     var id: String { rawValue }
@@ -14,6 +15,7 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .portfolio: return "Portfolio"
         case .assets: return "Assets"
+        case .polkaswap: return "Polkaswap"
         case .activity: return "Activity"
         case .networks: return "Networks"
         }
@@ -23,6 +25,7 @@ enum SidebarSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .portfolio: return "chart.pie"
         case .assets: return "circle.hexagongrid"
+        case .polkaswap: return "arrow.left.arrow.right"
         case .activity: return "clock.arrow.circlepath"
         case .networks: return "point.3.connected.trianglepath.dotted"
         }

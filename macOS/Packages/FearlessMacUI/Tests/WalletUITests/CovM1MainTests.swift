@@ -355,7 +355,7 @@ extension CovM1Tests {
             let window = await renderRoot(app)
             defer { window.close() }
             let snapshot = window.snapshot()
-            for title in ["Portfolio", "Assets", "Activity", "Networks", "Wallet", "Manage"] {
+            for title in ["Portfolio", "Assets", "Activity", "Polkaswap", "Networks", "Wallet", "Manage"] {
                 #expect(snapshot.has(title), "\(title) is missing from the sidebar")
             }
             #expect(app.activity.pendingCount == 1)
@@ -367,10 +367,13 @@ extension CovM1Tests {
             let (app, _) = try await CovM1Make.unlockedApp()
             let window = await renderRoot(app)
             defer { window.close() }
-            let sidebar = try #require(CovM1AX.tables(in: window.host).first { $0.numberOfRows == 6 })
+            let sidebar = try #require(CovM1AX.tables(in: window.host).first { $0.numberOfRows == 7 })
             sidebar.selectRowIndexes(IndexSet(integer: 3), byExtendingSelection: false)
             #expect(await window.settle { app.section == .activity })
-            sidebar.selectRowIndexes(IndexSet(integer: 5), byExtendingSelection: false)
+            sidebar.selectRowIndexes(IndexSet(integer: 4), byExtendingSelection: false)
+            #expect(await window.settle { app.section == .polkaswap })
+            #expect(await window.waitFor("Polkaswap unavailable"))
+            sidebar.selectRowIndexes(IndexSet(integer: 6), byExtendingSelection: false)
             #expect(await window.settle { app.section == .networks })
         }
 

@@ -56,11 +56,12 @@ Window "Fearless Wallet" (one window, min 900 × 600, default 1180 × 760)
 │                       The one automatic offer is spent only when a prompt starts: losing
 │                       focus or opening the erase sheet while availability loads keeps it
 └─ Main                 NavigationSplitView
-   ├─ Sidebar           wallet switcher (menu), Portfolio, Assets, Activity, Networks, sync dial, Lock
+   ├─ Sidebar           wallet switcher (menu), Portfolio, Assets, Activity, Polkaswap, Networks, sync dial, Lock
    ├─ Portfolio         backup banner, total with 24 h change, allocation, top holdings, networks, recent activity
    ├─ Assets            sortable table (Asset, Network, Price, 24h, Balance, Value) + inspector
    ├─ Activity          sortable table (Date, Type, Asset, Amount, From / To, Status) + inspector,
    │                    Load Older in a bottom bar while older pages exist
+   ├─ Polkaswap         SORA 2 swap quote, review, approval and transaction status
    ├─ Networks          table of networks with sync state + inspector with the node editor
    └─ Sheets            Send (form → review → progress: final, failed or "sent, confirmation pending"),
                         Receive, Add Wallet, Back Up (words, plus key type, paths and password rule when the wallet needs them;
@@ -86,7 +87,7 @@ About                   standard About panel
 | ⇧⌘H | Hide Balances | View |
 | ⌃⌘S | Show or hide the sidebar | View |
 | ⌃⌘I | Show or hide the inspector | View |
-| ⌥⌘1 … ⌥⌘4 | Portfolio, Assets, Activity, Networks | View |
+| ⌥⌘1 … ⌥⌘5 | Portfolio, Assets, Activity, Networks, Polkaswap | View |
 | ⌘F | Search | Edit |
 | ⌘, | Settings | App |
 | ⏎ / ⎋ | Default / cancel button of a step or sheet | |
@@ -289,9 +290,20 @@ Windows are placed far outside every display; nothing appears on screen.
   cleared from the models as soon as they are used but cannot be zeroed.
 - Search and filters cover the loaded pages only; older entries need Load
   Older first. Pages do not load on scroll.
-- No hardware wallet, staking, swap, NFT or WalletConnect screens.
+- No hardware wallet, staking, NFT or WalletConnect screens.
 - VoiceOver was reviewed in code, not in a full audit with the screen
   reader running.
+
+## Polkaswap
+
+Open **Wallet → Polkaswap** in the sidebar or **View → Polkaswap** (⌥⌘5).
+Select a SORA 2 pair from XOR, VAL and PSWAP, enter the amount to pay and
+choose the maximum slippage. **Get quote** shows the expected and minimum
+return, the estimated XOR network fee and when that quote expires.
+A wallet with a Substrate account can request a quote. Signing wallets can
+approve it with the app password or enabled Touch ID. The result shows the
+transaction hash when broadcast and follows it through finality. Open
+**Activity** to find a submitted swap again.
 
 ## Contract requests and updates
 

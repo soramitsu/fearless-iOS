@@ -121,6 +121,16 @@ extension NetworkServices: BalanceServicing {
                     minimum: rt.existentialDeposit
                 )
             }
+            if let token = PolkaswapAsset(id: asset) {
+                let record = try await value(rt, chain.id, block: block, module: "Tokens", name: "Accounts",
+                                             keys: [key, token.currencyID])
+                guard let record else { return Funds(free: 0, total: 0, transferable: 0, minimum: 0, exists: false) }
+                let free = try SubstrateRuntime.number(record["free"])
+                let frozen = try SubstrateRuntime.number(record["frozen"])
+                let reserved = try SubstrateRuntime.number(record["reserved"])
+                return Funds(free: free, total: free + reserved, transferable: free > frozen ? free - frozen : 0,
+                             minimum: 0, exists: true)
+            }
             guard var index = UInt32(asset.key.dropFirst(6))?.littleEndian else { throw WalletError.unsupportedAsset }
             let encoded = withUnsafeBytes(of: &index) { Data($0) }
             let keys = [encoded, key]

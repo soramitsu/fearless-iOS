@@ -273,6 +273,19 @@ extension CovM1Tests {
             #expect(snapshot.has("Minimum balance, 0.01 USDT"))
         }
 
+        @Test func aSoraAssetIsLabeledAsASoraToken() async throws {
+            let (app, _) = try await CovM1Make.unlockedApp()
+            let id = "0x020004" + String(repeating: "00", count: 29)
+            let token = Asset(id: PolkaswapAsset.val.assetID, symbol: "VAL", name: "Validator Token",
+                              decimals: 18, kind: .substrateAsset(id: id))
+            let row = AssetRow(asset: token, chain: PreviewCatalog.sora, balance: .loading, price: nil)
+            let window = await renderInspector(app, row: row)
+            defer { window.close() }
+            let snapshot = window.snapshot()
+            #expect(snapshot.has("Type, SORA token"))
+            #expect(snapshot.has("Asset ID, " + id))
+        }
+
         @Test func aTestnetAssetHasNoPriceFeed() async throws {
             let settings = makeSettings()
             settings.showTestnets = true

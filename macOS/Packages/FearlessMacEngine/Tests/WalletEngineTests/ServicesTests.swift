@@ -94,7 +94,7 @@ final class ServicesTests: XCTestCase {
         let chains = await svc.catalog.chains(), assets = await svc.catalog.assets()
         XCTAssertEqual(chains.first?.id, .soraMainnet)
         XCTAssertEqual(Set(chains.map(\.id)).count, 11)
-        XCTAssertEqual(Set(assets.map(\.id)).count, 15)
+        XCTAssertEqual(Set(assets.map(\.id)).count, 17)
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()

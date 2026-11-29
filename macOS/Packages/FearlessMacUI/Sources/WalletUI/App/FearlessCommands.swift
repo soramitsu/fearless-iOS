@@ -67,7 +67,7 @@ struct SearchMenuItem: View {
     var body: some View {
         Button("Search") { SearchFieldFocus.focus() }
             .keyboardShortcut("f", modifiers: .command)
-            .disabled(app.route != .main)
+            .disabled(app.route != .main || app.section == .polkaswap)
     }
 }
 
@@ -82,6 +82,7 @@ struct ViewMenuItems: View {
         SectionMenuItem(app: app, section: .assets, key: "2")
         SectionMenuItem(app: app, section: .activity, key: "3")
         SectionMenuItem(app: app, section: .networks, key: "4")
+        SectionMenuItem(app: app, section: .polkaswap, key: "5")
         Divider()
         Toggle("Hide Balances", isOn: hideBalances)
             .keyboardShortcut("h", modifiers: [.command, .shift])

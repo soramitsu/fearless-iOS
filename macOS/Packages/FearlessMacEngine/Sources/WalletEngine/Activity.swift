@@ -13,7 +13,7 @@ struct LocalTransfer: Codable {
     var item: ActivityItem
     var mortality: MortalTransfer?
     var solanaValidity: SolanaBlockhashValidity?
-    enum CodingKeys: String, CodingKey { case mortality, solanaValidity }
+    enum CodingKeys: String, CodingKey { case mortality, solanaValidity, polkaswap }
 
     init(item: ActivityItem, mortality: MortalTransfer?, solanaValidity: SolanaBlockhashValidity? = nil) {
         self.item = item
@@ -23,13 +23,23 @@ struct LocalTransfer: Codable {
 
     init(from decoder: Decoder) throws {
         item = try ActivityItem(from: decoder)
-        solanaValidity = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(SolanaBlockhashValidity.self, forKey: .solanaValidity)
-        mortality = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(MortalTransfer.self, forKey: .mortality)
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        if item.direction == .other, try fields.decodeIfPresent(Bool.self, forKey: .polkaswap) == true {
+            item.direction = .swap
+        }
+        solanaValidity = try fields.decodeIfPresent(SolanaBlockhashValidity.self, forKey: .solanaValidity)
+        mortality = try fields.decodeIfPresent(MortalTransfer.self, forKey: .mortality)
     }
 
     func encode(to encoder: Encoder) throws {
-        try item.encode(to: encoder)
+        var stored = item
         var fields = encoder.container(keyedBy: CodingKeys.self)
+        if item.direction == .swap {
+            // Older Mac builds share this vault and understand the existing "other" direction.
+            stored.direction = .other
+            try fields.encode(true, forKey: .polkaswap)
+        }
+        try stored.encode(to: encoder)
         try fields.encodeIfPresent(solanaValidity, forKey: .solanaValidity)
         try fields.encodeIfPresent(mortality, forKey: .mortality)
     }
@@ -84,7 +94,12 @@ extension EngineStore {
         try localTransfers(shownIn: id).map(\.item)
     }
 
-    func record(_ item: ActivityItem, mortality: MortalTransfer? = nil, solanaValidity: SolanaBlockhashValidity? = nil) throws {
+    func record(_ item: ActivityItem, mortality: MortalTransfer? = nil, solanaValidity: SolanaBlockhashValidity? = nil,
+                approvedGeneration: UInt64? = nil) throws {
+        if let approvedGeneration {
+            try Task.checkCancellation()
+            guard key != nil, generation == approvedGeneration else { throw WalletError.vaultLocked }
+        }
         _ = try wallet(item.walletID)
         var all = try localTransfers()
         let entry = LocalTransfer(item: item, mortality: mortality, solanaValidity: solanaValidity)
