@@ -28,11 +28,11 @@ struct PreviewSupportTests {
         for account in [PreviewSampleData.alice, PreviewSampleData.bob, PreviewSampleData.charlie] {
             for (prefix, address) in account.addresses {
                 let bytes = PreviewAddressCodec.base58Decode(address)
-                #expect(bytes?.count == 35)
-                #expect(bytes?.first == UInt8(prefix))
-                #expect(bytes.map { Array($0[1..<33]) } == account.publicKey)
+                let header: [UInt8] = prefix == 69 ? [0x51, 0x40] : [UInt8(prefix)]
+                #expect(bytes.map { Array($0.dropLast(2)) } == header + account.publicKey)
                 #expect(bytes.map(PreviewAddressCodec.base58Encode) == address)
             }
+            #expect(PreviewAddressCodec.validate(account.sora, on: PreviewCatalog.sora) == .valid(normalized: account.sora))
             #expect(PreviewAddressCodec.validate(account.polkadot, on: PreviewCatalog.polkadot) == .valid(normalized: account.polkadot))
             #expect(PreviewAddressCodec.validate(account.kusama, on: PreviewCatalog.kusama) == .valid(normalized: account.kusama))
             if case .wrongNetwork = PreviewAddressCodec.validate(account.kusama, on: PreviewCatalog.polkadot) {} else {
@@ -49,7 +49,7 @@ struct PreviewSupportTests {
     @Test func theCatalogListsTheShippedNetworks() async {
         let services = PreviewWalletServices.make(scenario: PreviewScenario.standard.instant())
         let chains = await services.catalog.chains()
-        #expect(chains.map(\.name) == ["Polkadot", "Polkadot Asset Hub", "Kusama", "Kusama Asset Hub", "Westend", "Ethereum", "BNB Smart Chain", "Polygon", "Sepolia"])
+        #expect(chains.map(\.name) == ["SORA 2", "Polkadot", "Polkadot Asset Hub", "Kusama", "Kusama Asset Hub", "Westend", "Ethereum", "BNB Smart Chain", "Polygon", "Sepolia"])
         #expect(chains.filter { $0.isTestnet }.map { $0.name } == ["Westend", "Sepolia"])
         let assets = await services.catalog.assets()
         #expect(Set(assets.map(\.id)).count == assets.count)

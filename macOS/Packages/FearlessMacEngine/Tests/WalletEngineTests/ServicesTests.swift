@@ -88,8 +88,9 @@ final class ServicesTests: XCTestCase {
     func testCatalogAndNetworkPreferences() async throws {
         let svc = services(), bsc = ChainID("eip155:56")
         let chains = await svc.catalog.chains(), assets = await svc.catalog.assets()
-        XCTAssertEqual(Set(chains.map(\.id)).count, 9)
-        XCTAssertEqual(Set(assets.map(\.id)).count, 13)
+        XCTAssertEqual(chains.first?.id, .soraMainnet)
+        XCTAssertEqual(Set(chains.map(\.id)).count, 10)
+        XCTAssertEqual(Set(assets.map(\.id)).count, 14)
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()

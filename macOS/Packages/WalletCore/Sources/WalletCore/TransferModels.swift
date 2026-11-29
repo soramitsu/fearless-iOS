@@ -9,12 +9,12 @@ public struct TransferRequest: Hashable, Sendable {
     /// (`transfer_keep_alive`). Ignored on EVM chains.
     public var keepAlive: Bool
 
-    public init(walletID: WalletID, assetID: AssetID, recipient: String, amount: TokenAmount, keepAlive: Bool = true) {
+    public init(walletID: WalletID, assetID: AssetID, recipient: String, amount: TokenAmount, keepAlive: Bool? = nil) {
         self.walletID = walletID
         self.assetID = assetID
         self.recipient = recipient
         self.amount = amount
-        self.keepAlive = keepAlive
+        self.keepAlive = keepAlive ?? (assetID.chainID != .soraMainnet)
     }
 }
 

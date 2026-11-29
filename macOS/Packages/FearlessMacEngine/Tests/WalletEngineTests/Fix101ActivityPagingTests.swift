@@ -327,7 +327,7 @@ final class Fix101ActivityPagingTests: XCTestCase {
 
     // MARK: history feed availability
 
-    func testEveryBundledNetworkReadsHistoryAndReportsOnlyFailedFeeds() async throws {
+    func testIndexedNetworksReportFailedFeedsAndSoraUsesLocalActivity() async throws {
         let both = try await store.addWallet(name: "Both", source: .watchOnly(
             substrateAddress: recipient, evmAddress: "0x" + String(repeating: "11", count: 20)
         )).id
@@ -336,9 +336,9 @@ final class Fix101ActivityPagingTests: XCTestCase {
         indexer.setFailing("Kusama", true)
         let page = try await network.activity(of: both, assets: nil, before: nil, limit: 10)
 
-        XCTAssertTrue(Catalog.networks.allSatisfy(NetworkServices.readsHistory(of:)))
+        XCTAssertEqual(Catalog.networks.filter { !NetworkServices.readsHistory(of: $0) }.map(\.id), [.soraMainnet])
         XCTAssertEqual(Set(page.unavailable.keys), [ksm])
-        XCTAssertTrue(page.localOnly.isEmpty)
+        XCTAssertEqual(page.localOnly, [.soraMainnet])
         XCTAssertEqual(Set(indexer.requests.map(\.chain)), ["Polkadot", "Kusama", "Polkadot Asset Hub", "Kusama Asset Hub", "Westend"])
         XCTAssertEqual(page.items.map(\.id), [ethSend.id], "transfers sent from this Mac are still listed")
 

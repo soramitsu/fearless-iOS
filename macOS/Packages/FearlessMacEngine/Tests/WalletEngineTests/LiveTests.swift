@@ -35,7 +35,7 @@ final class LiveTests: XCTestCase {
             let refreshed = await svc.balances.balances(of: wallet.id, assets: retry)
             balances.merge(refreshed) { _, latest in latest }
         }
-        XCTAssertEqual(balances.count, 13)
+        XCTAssertEqual(balances.count, 14)
         for asset in assets {
             do {
                 let balance = try XCTUnwrap(balances[asset.id]).get()

@@ -49,6 +49,9 @@ public struct Chain: Identifiable, Hashable, Codable, Sendable {
     public var ss58Prefix: UInt16?
     /// EIP-155 chain id (EVM chains only).
     public var evmChainID: UInt64?
+    /// SORA transfers XOR through Assets.transfer, which has no keep-alive variant.
+    public var supportsKeepAlive: Bool { ecosystem == .substrate && id != .soraMainnet }
+
     public var nativeAssetID: AssetID
     public var explorer: Explorer?
     /// File stem of the chain icon in the repository's

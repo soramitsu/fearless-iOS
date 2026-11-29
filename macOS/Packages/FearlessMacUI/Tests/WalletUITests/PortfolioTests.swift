@@ -71,7 +71,7 @@ struct PortfolioTests {
 
         let mainnet = AssetFilter().apply(to: all)
         #expect(!mainnet.contains { $0.chain.isTestnet })
-        #expect(mainnet.count == 11)
+        #expect(mainnet.count == 12)
 
         let nonZero = AssetFilter(hideZeroBalances: true).apply(to: all)
         #expect(nonZero.count == 10)
@@ -104,9 +104,9 @@ struct PortfolioTests {
         #expect(store.chainSync[PreviewCatalog.polkadot.id] == .synced)
         #expect(store.failedChains.map(\.chain.id) == [PreviewCatalog.kusama.id])
         let counts = store.syncCounts
-        #expect(counts.total == 9)
+        #expect(counts.total == 10)
         #expect(counts.failed == 1)
-        #expect(counts.done == 8)
+        #expect(counts.done == 9)
         #expect(!store.isRefreshing)
 
         let ksm = try fixture.row(PreviewCatalog.ksm)
@@ -150,7 +150,7 @@ struct PortfolioTests {
     @Test func aWatchOnlyWalletOnlyListsItsEcosystem() async throws {
         let fixture = try await Fixture.make(walletID: PreviewSampleData.watchWalletID)
         #expect(fixture.rows.allSatisfy { $0.chain.ecosystem == .substrate })
-        #expect(fixture.store.syncCounts.total == 5)
+        #expect(fixture.store.syncCounts.total == 6)
     }
 }
 

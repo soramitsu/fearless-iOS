@@ -10,8 +10,8 @@ struct Catalog: ChainCatalogServicing {
 
     struct History: Decodable { let type, url: String }
     struct SigningPins: Decodable {
-        let balances, keepAlive, allowDeath: UInt8
-        let assets, assetKeepAlive: UInt8?
+        let balances, keepAlive, allowDeath: UInt8?
+        let assets, assetKeepAlive, soraTransfer: UInt8?
         let extensions: [String]
     }
 
@@ -29,7 +29,7 @@ struct Catalog: ChainCatalogServicing {
     }
 
     /// Tokens with a coloured icon in `remote-config/production/icons/tokens/coloured/`.
-    static let colouredTokenIcons: Set<String> = ["DOT", "KSM", "WND", "ETH", "BNB", "POL", "USDT", "USDC"]
+    static let colouredTokenIcons: Set<String> = ["XOR", "DOT", "KSM", "WND", "ETH", "BNB", "POL", "USDT", "USDC"]
 
     static let networks: [Network] = {
         guard let url = Bundle.module.url(forResource: "catalog", withExtension: "json"),

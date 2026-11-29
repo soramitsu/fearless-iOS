@@ -72,17 +72,17 @@ extension CovM1Tests {
             #expect(snapshot.has("Change in 24 hours"))
             #expect(snapshot.button("Send")?.enabled == true)
             #expect(snapshot.button("Receive") != nil)
-            // Allocation by asset names each priced asset with its value and share.
-            for symbol in ["DOT", "USDT", "USDC", "KSM", "ETH", "BNB", "POL"] {
+            // The first seven catalog slots have named colours. XOR has no demo holdings.
+            for symbol in ["DOT", "USDT", "USDC", "KSM", "ETH", "BNB"] {
                 #expect(snapshot.has("\(symbol): $"), "\(symbol) is missing from the allocation")
             }
-            #expect(!snapshot.has("Other:"))
+            #expect(snapshot.has("Other: $321.75"), "POL is in the eighth slot")
             // Top holdings: the five largest, the largest first.
             #expect(snapshot.button("DOT, Polkadot,")?.help == "Show DOT on Polkadot in Assets")
             #expect(snapshot.button("ETH, Ethereum,") != nil)
             #expect(snapshot.button("POL, Polygon,") == nil, "only five holdings are listed")
             // Every main network is synced; testnets stay out.
-            for chain in ["Polkadot", "Polkadot Asset Hub", "Kusama", "Kusama Asset Hub", "Ethereum", "BNB Smart Chain", "Polygon"] {
+            for chain in ["SORA 2", "Polkadot", "Polkadot Asset Hub", "Kusama", "Kusama Asset Hub", "Ethereum", "BNB Smart Chain", "Polygon"] {
                 #expect(snapshot.has("\(chain), Synced"), "\(chain) is not shown as synced")
             }
             #expect(!snapshot.has("Westend"))
@@ -186,9 +186,9 @@ extension CovM1Tests {
             let snapshot = window.snapshot()
             #expect(snapshot.nodes.contains { $0.role == "AXHeading" && $0.label == "Receive" })
             #expect(snapshot.has("To Main Wallet"))
-            #expect(snapshot.nodes.contains { $0.role == "AXPopUpButton" && $0.value == "Polkadot" })
-            #expect(snapshot.has("Your Polkadot address"))
-            #expect(snapshot.has("Send only DOT on the Polkadot network to this address."))
+            #expect(snapshot.nodes.contains { $0.role == "AXPopUpButton" && $0.value == "SORA 2" })
+            #expect(snapshot.has("Your SORA 2 address"))
+            #expect(snapshot.has("Send only XOR on the SORA 2 network to this address."))
             #expect(snapshot.button("Copy Address") != nil)
             #expect(snapshot.button("Share") != nil)
             #expect(snapshot.button("Done") != nil)
@@ -204,7 +204,7 @@ extension CovM1Tests {
             #expect(snapshot.has("Unlocked"))
             #expect(snapshot.labeled("Total balance")?.value == host.app.totalValueText)
             #expect(snapshot.button("Hide balances") != nil)
-            #expect(snapshot.button("Copy Polkadot Address") != nil)
+            #expect(snapshot.button("Copy SORA 2 Address") != nil)
             #expect(snapshot.button("Copy Ethereum Address") != nil)
             #expect(snapshot.button("Receive…") != nil)
             #expect(snapshot.button("Open Fearless") != nil)
@@ -216,7 +216,7 @@ extension CovM1Tests {
             let view = GalleryView(screen: .menuBarExtra, services: PreviewWalletServices.make(scenario: PreviewScenario.standard.instant()), settings: makeSettings(), inputs: CovM1Make.inputs)
             let window = CovM1Window(view, size: CGSize(width: 340, height: 420))
             defer { window.close() }
-            #expect(await window.waitFor("Copy Polkadot Address", timeout: 30))
+            #expect(await window.waitFor("Copy SORA 2 Address", timeout: 30))
             #expect(!window.contains("Preparing…"))
         }
 

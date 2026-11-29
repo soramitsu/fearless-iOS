@@ -90,7 +90,7 @@ extension CovM1Tests {
             let snapshot = window.snapshot()
             #expect(snapshot.has("Watch-only"))
             #expect(snapshot.has("Treasury (watch)"))
-            #expect(snapshot.button("Copy Polkadot Address") != nil)
+            #expect(snapshot.button("Copy SORA 2 Address") != nil)
             #expect(snapshot.button("Copy Ethereum Address") == nil)
         }
 

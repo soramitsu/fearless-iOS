@@ -84,7 +84,7 @@ extension NetworkServices: TransferServicing {
             fee = result
         } else {
             // Modern nodes expose TransactionPaymentApi through state_call. SCALE query_info returns
-            // WeightV2, DispatchClass, then Balance (u128 on the five supported Substrate networks).
+            // WeightV2, DispatchClass, then the native u128 Balance.
             var length = UInt32(tx.count).littleEndian
             let input = tx + withUnsafeBytes(of: &length) { Data($0) }
             guard let raw = try await rpc(

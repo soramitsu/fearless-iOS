@@ -94,10 +94,10 @@ So the two public entry points are fixed:
   source-available licences count as closed). Every dependency must name its
   source and licence.
 
-## Supported networks (first release)
+## Supported networks
 
 Curated from `remote-config/production/chains/v13/chains.json`, keeping only
-nodes that answer: Polkadot, Polkadot Asset Hub, Kusama, Kusama Asset Hub,
+nodes that answer: SORA 2 (XOR), Polkadot, Polkadot Asset Hub, Kusama, Kusama Asset Hub,
 Westend (testnet), Ethereum, BNB Smart Chain, Polygon, Sepolia (testnet);
 assets: native tokens plus USDT/USDC on Asset Hub and Ethereum.
 

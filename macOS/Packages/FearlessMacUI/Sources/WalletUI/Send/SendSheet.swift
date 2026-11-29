@@ -96,7 +96,7 @@ struct SendFormView: View {
                     assetSection
                     recipientSection
                     amountSection
-                    if model.isSubstrate { keepAliveSection }
+                    if model.chain?.supportsKeepAlive == true { keepAliveSection }
                     feeSection
                     ForEach(model.generalMessages) { message in
                         InlineMessage(message.text, kind: .error, boxed: true) {

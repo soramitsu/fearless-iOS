@@ -257,7 +257,7 @@ struct AppModelTests {
         #expect(app.toast?.text == "Ethereum address copied")
         app.section = .portfolio
         await app.copyAddress()
-        #expect(pasteboard.string(forType: .string) == PreviewSampleData.alice.polkadot)
+        #expect(pasteboard.string(forType: .string) == PreviewSampleData.alice.sora)
     }
 
     @Test func lockingClearsACopiedPhrase() async throws {

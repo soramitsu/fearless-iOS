@@ -38,7 +38,7 @@ final class VaultTests: XCTestCase {
         let before = try await store.wallets()
         XCTAssertTrue(before.isEmpty)
         let wallet = try await store.addWallet(name: "Test", source: source)
-        let dot = try XCTUnwrap(Catalog.networks.first)
+        let dot = try XCTUnwrap(Catalog.networks.first { $0.name == "Polkadot" })
         let address = try await store.address(of: wallet.id, on: dot.id)
         XCTAssertEqual(address, preview.substrate)
         do { _ = try await store.addWallet(name: "Duplicate", source: source); XCTFail("Duplicate accepted") }

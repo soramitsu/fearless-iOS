@@ -43,5 +43,14 @@
     "blockHash": "0x70ca357ff5f290f2ec98cca7729093a249c83479845786cd9480b685f34ddac6",
     "file": "metadata-westend.scale.deflate",
     "sha256": "1398f10c2f7af56223e4ca7a79012a072db740af17572dcc9f4afd3ad5e53326"
+  },
+  {
+    "genesis": "7e4e32d0feafd4f9c9414b0be86373f9a1efa904809b683453a9af6856d38ad5",
+    "specVersion": 142,
+    "transactionVersion": 134,
+    "codeHash": "0xd601b781566850086b9341552bcde75b43902665a01fc94897da2adf3cac9a26",
+    "blockHash": "0xe20743e095688b3727345afa3921096841b2fb06c4c6e461178ff428966a8ae7",
+    "file": "metadata-sora.scale.deflate",
+    "sha256": "d25b8a1a50b520fa3f8820db1dfbeaffcf7e8b5f581c8d6f63929607b6912a38"
   }
 ]

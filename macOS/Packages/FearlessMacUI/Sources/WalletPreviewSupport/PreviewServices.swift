@@ -264,10 +264,9 @@ struct PreviewWalletService: WalletServicing {
                     substrateAccount: nil, substrateAddresses: [:], evmAddress: address, phrase: nil
                 )
             }
-            guard let bytes = PreviewAddressCodec.base58Decode(address), bytes.count == 35 else {
+            guard let account = PreviewAddressCodec.substrateParts(address)?.account else {
                 throw WalletError.invalidJSON("its address is not valid.")
             }
-            let account = Array(bytes[1..<33])
             return StoredWallet(
                 wallet: Wallet(
                     name: name, origin: .json,
@@ -282,11 +281,11 @@ struct PreviewWalletService: WalletServicing {
             var accounts: [WalletAccount] = []
             var account: [UInt8]?
             if let substrate, !substrate.isEmpty {
-                guard let bytes = PreviewAddressCodec.base58Decode(substrate), bytes.count == 35, (46...49).contains(substrate.count) else {
+                guard let decoded = PreviewAddressCodec.substrateParts(substrate) else {
                     throw WalletError.invalidAddress("That is not a valid Polkadot-ecosystem address.")
                 }
-                account = Array(bytes[1..<33])
-                accounts.append(WalletAccount(ecosystem: .substrate, cryptoType: .sr25519, publicKey: Data(bytes[1..<33]), derivationPath: nil))
+                account = decoded.account
+                accounts.append(WalletAccount(ecosystem: .substrate, cryptoType: .sr25519, publicKey: Data(decoded.account), derivationPath: nil))
             }
             var evmValue: String?
             if let evm, !evm.isEmpty {

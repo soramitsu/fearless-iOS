@@ -54,10 +54,30 @@ enum PreviewAddressCodec {
         return Array(repeating: UInt8(0), count: leadingOnes) + bytes.reversed().map { UInt8($0) }
     }
 
-    /// SS58 network prefix of an address-shaped string, or nil.
+    /// Format-only decoding; preview addresses carry placeholder checksum bytes.
+    static func substrateParts(_ address: String) -> (prefix: UInt16, account: [UInt8])? {
+        guard address.utf8.count <= 50, let bytes = base58Decode(address), let first = bytes.first,
+              first < 128, bytes.count == (first < 64 ? 35 : 36) else { return nil }
+        let prefix: UInt16
+        if first < 64 {
+            prefix = UInt16(first)
+        } else {
+            let second = UInt16(bytes[1])
+            prefix = UInt16(first & 63) << 2 | second >> 6 | (second & 63) << 8
+            guard prefix >= 64 else { return nil }
+        }
+        return (prefix, Array(bytes.dropLast(2).suffix(32)))
+    }
+
     static func ss58Prefix(of address: String) -> UInt16? {
-        guard (46...49).contains(address.count), let bytes = base58Decode(address), bytes.count == 35 else { return nil }
-        return UInt16(bytes[0])
+        substrateParts(address)?.prefix
+    }
+
+    static func substrateAddress(account: [UInt8], prefix: UInt16) -> String {
+        let header: [UInt8] = prefix < 64 ? [UInt8(prefix)] : [
+            UInt8((prefix >> 2) & 63) | 64, UInt8((prefix & 3) << 6 | (prefix >> 8))
+        ]
+        return base58Encode(header + account + [0x50, 0x56])
     }
 
     static func isEVMAddress(_ address: String) -> Bool {
@@ -68,13 +88,13 @@ enum PreviewAddressCodec {
     /// A made-up Substrate address with the right prefix for a network.
     static func fakeSubstrateAddress(seed: Data, prefix: UInt16) -> String {
         let key = Array(SHA256.hash(data: seed))
-        return base58Encode([UInt8(truncatingIfNeeded: prefix)] + key + [0x50, 0x56])
+        return substrateAddress(account: key, prefix: prefix)
     }
 
     /// The same 32 bytes shown for another network prefix.
     static func reencode(_ address: String, prefix: UInt16) -> String? {
-        guard let bytes = base58Decode(address), bytes.count == 35 else { return nil }
-        return base58Encode([UInt8(truncatingIfNeeded: prefix)] + bytes[1...])
+        guard let parts = substrateParts(address) else { return nil }
+        return parts.prefix == prefix ? address : substrateAddress(account: parts.account, prefix: prefix)
     }
 
     static func fakeEVMAddress(seed: Data) -> String {
@@ -87,6 +107,7 @@ enum PreviewAddressCodec {
         case 0: return "Polkadot"
         case 2: return "Kusama"
         case 42: return "Westend or generic Substrate"
+        case 69: return "SORA 2"
         default: return "another Substrate network"
         }
     }

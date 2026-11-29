@@ -1,5 +1,43 @@
 [
   {
+    "id": "7e4e32d0feafd4f9c9414b0be86373f9a1efa904809b683453a9af6856d38ad5",
+    "name": "SORA 2",
+    "signing": {"assets": 21, "soraTransfer": 1, "extensions": ["CheckSpecVersion", "CheckTxVersion", "CheckGenesis", "CheckMortality", "CheckNonce", "ChargeTransactionPayment"]},
+    "prefix": 69,
+    "evmID": null,
+    "testnet": false,
+    "icon": "SORA",
+    "accent": "#EE2233",
+    "assets": [
+      {
+        "key": "native",
+        "name": "SORA",
+        "symbol": "XOR",
+        "decimals": 18,
+        "priceID": "sora",
+        "minimum": "0"
+      }
+    ],
+    "nodes": [
+      {
+        "name": "SORA Ministry of Finance",
+        "url": "wss://ws.mof.sora.org",
+        "isCustom": false
+      },
+      {
+        "name": "SORA Ministry of Finance 2",
+        "url": "wss://mof2.sora.org",
+        "isCustom": false
+      }
+    ],
+    "history": null,
+    "explorer": {
+      "name": "Subscan",
+      "transactionURLTemplate": "https://sora.subscan.io/extrinsic/{hash}",
+      "accountURLTemplate": "https://sora.subscan.io/account/{address}"
+    }
+  },
+  {
     "id": "91b171bb158e2d3848fa23a9f1c25182fb8e20313b2c1eb49219da7a70ce90c3",
     "name": "Polkadot",
     "signing": {"balances": 5, "keepAlive": 3, "allowDeath": 0, "extensions": ["CheckSpecVersion", "CheckTxVersion", "CheckGenesis", "CheckMortality", "CheckNonce", "ChargeTransactionPayment", "CheckMetadataHash"]},

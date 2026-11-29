@@ -22,7 +22,7 @@ struct StoredWallet: Sendable {
             guard let substrateAccount else { return nil }
             let prefix = chain.ss58Prefix ?? 42
             if let known = substrateAddresses[prefix] { return known }
-            return PreviewAddressCodec.base58Encode([UInt8(truncatingIfNeeded: prefix)] + substrateAccount + [0x50, 0x56])
+            return PreviewAddressCodec.substrateAddress(account: substrateAccount, prefix: prefix)
         }
     }
 }
@@ -46,28 +46,32 @@ public enum PreviewSampleData {
     /// Substrate development accounts: public key and address per SS58 prefix.
     struct DevAccount: Sendable {
         let publicKeyHex: String
+        let sora: String
         let polkadot: String
         let kusama: String
         let generic: String
 
-        var addresses: [UInt16: String] { [0: polkadot, 2: kusama, 42: generic] }
+        var addresses: [UInt16: String] { [69: sora, 0: polkadot, 2: kusama, 42: generic] }
         var publicKey: [UInt8] { PreviewBIP39.bytes(fromHex: publicKeyHex) }
     }
 
     static let alice = DevAccount(
         publicKeyHex: "d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+        sora: "cnWHXYTKQwMV96ZuTKbqTA23FuPcmWjrDyLNzCXYL92G9tmtm",
         polkadot: "15oF4uVJwmo4TdGW7VfQxNLavjCXviqxT9S1MgbjMNHr6Sp5",
         kusama: "HNZata7iMYWmk5RvZRTiAsSDhV8366zq2YGb3tLH5Upf74F",
         generic: "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY"
     )
     static let bob = DevAccount(
         publicKeyHex: "8eaf04151687736326c9fea17e25fc5287613693c912909cb226aa4794f26a48",
+        sora: "cnUiNGP9GodVEwZQwtfsWQg8HoYbt4CStUWEf9AQf53Lv7nRs",
         polkadot: "14E5nqKAp3oAJcmzgZhUD2RcptBeUBScxKHgJKU4HPNcKVf3",
         kusama: "FoQJpPyadYccjavVdTWxpxU7rUEaYhfLCPwXgkfD6Zat9QP",
         generic: "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty"
     )
     static let charlie = DevAccount(
         publicKeyHex: "90b5ab205c6974c9ea841be688864633dc9ca8a357843eeacf2314649965fe22",
+        sora: "cnUm2LZHK8dNsaApcRTTqQLaadgHG3WKjuHVzgAhmMSXSRCLv",
         polkadot: "14Gjs1TD93gnwEBfDMHoCgsuf1s2TVKUP6Z1qKmAZnZ8cW5q",
         kusama: "Fr4NzY1udSFFLzb2R3qxVQkwz9cZraWkyfH4h3mVVk7BK7P",
         generic: "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y"

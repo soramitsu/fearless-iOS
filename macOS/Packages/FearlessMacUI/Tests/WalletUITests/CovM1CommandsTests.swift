@@ -78,7 +78,7 @@ extension CovM1Tests {
             #expect(await window.press("Refresh"))
             #expect(await waitUntil { (app.portfolio.lastUpdated ?? before) > before })
             #expect(await window.press("Copy Address"))
-            #expect(await waitUntil { pasteboard.string(forType: .string) == PreviewSampleData.alice.polkadot })
+            #expect(await waitUntil { pasteboard.string(forType: .string) == PreviewSampleData.alice.sora })
         }
 
         @Test func newAndImportOpenAddWallet() async throws {

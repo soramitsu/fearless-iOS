@@ -15,6 +15,8 @@ public struct WalletID: Hashable, Codable, Sendable, CustomStringConvertible {
 /// (for Substrate chains the genesis hash in lowercase hex without `0x`,
 /// for EVM chains `eip155:<chain id>`). The UI must treat it as opaque.
 public struct ChainID: Hashable, Codable, Sendable, RawRepresentable, ExpressibleByStringLiteral, CustomStringConvertible {
+    public static let soraMainnet: ChainID = "7e4e32d0feafd4f9c9414b0be86373f9a1efa904809b683453a9af6856d38ad5"
+
     public let rawValue: String
 
     public init(rawValue: String) {

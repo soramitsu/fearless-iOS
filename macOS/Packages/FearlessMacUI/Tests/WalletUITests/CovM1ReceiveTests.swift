@@ -31,14 +31,18 @@ extension CovM1Tests {
 
         @Test func theExplorerAndDoneButtonsReportToTheOwner() async throws {
             let services = PreviewWalletServices.make(scenario: PreviewScenario.standard.instant())
-            let model = ReceiveModel(wallet: try await wallet(services), chains: [PreviewCatalog.polkadot, PreviewCatalog.kusama], assets: [PreviewCatalog.dot, PreviewCatalog.ksm], initialChainID: nil, services: services)
+            let model = ReceiveModel(
+                wallet: try await wallet(services), chains: await services.catalog.chains(),
+                assets: await services.catalog.assets(), initialChainID: nil, services: services
+            )
             let calls = CovM1Calls()
             let window = await render(model, calls: calls)
             defer { window.close() }
-            #expect(await window.waitFor("Your Polkadot address"))
+            #expect(await window.waitFor("Your SORA 2 address"))
+            #expect(window.snapshot().has("Send only XOR on the SORA 2 network to this address."))
             #expect(await window.press("Subscan"))
             #expect(calls.explorer == [try #require(model.explorerURL)])
-            #expect(calls.explorer.first?.absoluteString.contains(PreviewSampleData.alice.polkadot) == true)
+            #expect(calls.explorer.first?.absoluteString == "https://sora.subscan.io/account/\(PreviewSampleData.alice.sora)")
             #expect(await window.press("Done"))
             #expect(calls.closed == 1)
 

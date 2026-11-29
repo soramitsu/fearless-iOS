@@ -41,7 +41,7 @@ struct SendReviewView: View {
                             ReviewRow("Total") {
                                 Text(totalText(request, row)).fontWeight(.semibold).monospacedDigit()
                             }
-                            if model.isSubstrate {
+                            if row.chain.supportsKeepAlive {
                                 Divider()
                                 ReviewRow("Account") {
                                     Text(request.keepAlive ? "Kept open after the transfer" : "May be closed by this transfer")

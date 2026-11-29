@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 const sourceURL = new URL("../../../../remote-config/production/chains/v13/chains.json", import.meta.url);
 const source = JSON.parse(readFileSync(sourceURL, "utf8"));
-const names = ["Polkadot", "Polkadot AssetHub", "Kusama", "Kusama AssetHub", "Westend", "Ethereum", "BNB Smart Chain", "Polygon"];
+const names = ["SORA Mainnet", "Polkadot", "Polkadot AssetHub", "Kusama", "Kusama AssetHub", "Westend", "Ethereum", "BNB Smart Chain", "Polygon"];
 const chains = names.map(name => {
     const chain = source.find(candidate => candidate.name === name);
     if (!chain) throw new Error("Missing source chain: " + name);

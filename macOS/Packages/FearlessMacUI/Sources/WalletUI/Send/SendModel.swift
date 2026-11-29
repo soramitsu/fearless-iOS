@@ -113,13 +113,9 @@ final class SendModel: Identifiable {
 
     /// Rows grouped by network for the asset picker.
     var rowsByChain: [(chain: Chain, rows: [AssetRow])] {
-        var order: [ChainID] = []
-        var groups: [ChainID: (chain: Chain, rows: [AssetRow])] = [:]
-        for row in rows {
-            if groups[row.chain.id] == nil { order.append(row.chain.id) }
-            groups[row.chain.id, default: (row.chain, [])].rows.append(row)
-        }
-        return order.compactMap { groups[$0] }
+        Dictionary(grouping: rows, by: \.chain)
+            .map { (chain: $0.key, rows: $0.value) }
+            .sorted { $0.chain.sortOrder < $1.chain.sortOrder }
     }
 
     func selectAsset(_ id: AssetID) {
@@ -296,7 +292,7 @@ final class SendModel: Identifiable {
             assetID: assetID,
             recipient: recipient,
             amount: parsedAmount ?? .zero(decimals: asset.decimals),
-            keepAlive: isSubstrate ? keepAlive : true
+            keepAlive: chain?.supportsKeepAlive == true ? keepAlive : nil
         )
     }
 
