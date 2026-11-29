@@ -71,7 +71,8 @@ struct PortfolioTests {
 
         let mainnet = AssetFilter().apply(to: all)
         #expect(!mainnet.contains { $0.chain.isTestnet })
-        #expect(mainnet.count == 12)
+        #expect(mainnet.count == 13)
+        #expect(mainnet.contains { $0.id == PreviewCatalog.sol.id })
 
         let nonZero = AssetFilter(hideZeroBalances: true).apply(to: all)
         #expect(nonZero.count == 10)

@@ -27,7 +27,7 @@ final class SolanaCustodyTests: XCTestCase {
         XCTAssertEqual(signed, Data([1]) + signature + message)
         let publicKey = try XCTUnwrap(SolanaWire.decode(address))
         XCTAssertTrue(try EDSignatureVerifier().verify(EDSignature(rawData: signature), forOriginalData: message,
-                                                       using: EDPublicKey(rawData: publicKey)))
+                                                       usingPublicKey: EDPublicKey(rawData: publicKey)))
         XCTAssertEqual(SolanaWire.decode(SolanaWire.base58(signature), byteCount: 64), signature)
 
         var changed = message
