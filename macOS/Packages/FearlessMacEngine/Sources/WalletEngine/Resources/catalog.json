@@ -30,11 +30,11 @@
         "isCustom": false
       }
     ],
-    "history": null,
+    "history": {"type": "sorametrics", "url": "https://sorametrics.org", "detailsURL": "https://pi.soramitsu.io/graphql"},
     "explorer": {
-      "name": "Subscan",
-      "transactionURLTemplate": "https://sora.subscan.io/extrinsic/{hash}",
-      "accountURLTemplate": "https://sora.subscan.io/account/{address}"
+      "name": "SoraMetrics",
+      "transactionURLTemplate": "https://sorametrics.org/sorav2?tab=extrinsics&q={hash}",
+      "accountURLTemplate": "https://sorametrics.org/sorav2?tab=balance&address={address}"
     }
   },
   {

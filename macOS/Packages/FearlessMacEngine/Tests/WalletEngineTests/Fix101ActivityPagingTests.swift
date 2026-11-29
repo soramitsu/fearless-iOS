@@ -52,6 +52,10 @@ private final class Fix101Indexer: @unchecked Sendable {
         let unavailable = EngineStubURLProtocol.Response(status: 503, body: ["errors": [["message": "unavailable"]]])
         if request.url?.host == "explorers.api.live.ledger.com" { return ["data": []] as [String: [String]] }
         if request.url?.host?.hasSuffix(".blockscout.com") == true { return ["items": []] as [String: [String]] }
+        if request.url?.host == "sorametrics.org" {
+            lock.withLock { log.append(Request(chain: "SORA 2", variables: [:])) }
+            return ["data": []] as [String: [String]]
+        }
         guard let chain = request.url.flatMap({ names[$0.absoluteString] }) else { return unavailable }
         let body = try EngineStubURLProtocol.body(request)
         let variables = body["variables"] as? [String: Any] ?? [:]
@@ -327,7 +331,7 @@ final class Fix101ActivityPagingTests: XCTestCase {
 
     // MARK: history feed availability
 
-    func testIndexedNetworksReportFailedFeedsAndSoraUsesLocalActivity() async throws {
+    func testAllBundledNetworksHaveHistoryAndReportFailedFeeds() async throws {
         let both = try await store.addWallet(name: "Both", source: .watchOnly(
             substrateAddress: recipient, evmAddress: "0x" + String(repeating: "11", count: 20)
         )).id
@@ -336,10 +340,10 @@ final class Fix101ActivityPagingTests: XCTestCase {
         indexer.setFailing("Kusama", true)
         let page = try await network.activity(of: both, assets: nil, before: nil, limit: 10)
 
-        XCTAssertEqual(Catalog.networks.filter { !NetworkServices.readsHistory(of: $0) }.map(\.id), [.soraMainnet])
+        XCTAssertTrue(Catalog.networks.allSatisfy(NetworkServices.readsHistory(of:)))
         XCTAssertEqual(Set(page.unavailable.keys), [ksm])
-        XCTAssertEqual(page.localOnly, [.soraMainnet])
-        XCTAssertEqual(Set(indexer.requests.map(\.chain)), ["Polkadot", "Kusama", "Polkadot Asset Hub", "Kusama Asset Hub", "Westend"])
+        XCTAssertTrue(page.localOnly.isEmpty)
+        XCTAssertEqual(Set(indexer.requests.map(\.chain)), ["SORA 2", "Polkadot", "Kusama", "Polkadot Asset Hub", "Kusama Asset Hub", "Westend"])
         XCTAssertEqual(page.items.map(\.id), [ethSend.id], "transfers sent from this Mac are still listed")
 
         let polkadotOnly = try await network.activity(of: both, assets: [.native(dot)], before: nil, limit: 10)

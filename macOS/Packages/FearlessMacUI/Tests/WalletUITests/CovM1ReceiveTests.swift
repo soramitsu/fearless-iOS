@@ -42,7 +42,7 @@ extension CovM1Tests {
             #expect(window.snapshot().has("Send only XOR on the SORA 2 network to this address."))
             #expect(await window.press("Subscan"))
             #expect(calls.explorer == [try #require(model.explorerURL)])
-            #expect(calls.explorer.first?.absoluteString == "https://sora.subscan.io/account/\(PreviewSampleData.alice.sora)")
+            #expect(calls.explorer.first?.absoluteString == "https://sorametrics.org/sorav2?tab=balance&address=\(PreviewSampleData.alice.sora)")
             #expect(await window.press("Done"))
             #expect(calls.closed == 1)
 

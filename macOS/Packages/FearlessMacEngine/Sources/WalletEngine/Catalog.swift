@@ -8,7 +8,10 @@ struct Catalog: ChainCatalogServicing {
         let priceID, minimum: String?
     }
 
-    struct History: Decodable { let type, url: String }
+    struct History: Decodable {
+        let type, url: String
+        let detailsURL: URL?
+    }
     struct SigningPins: Decodable {
         let balances, keepAlive, allowDeath: UInt8?
         let assets, assetKeepAlive, soraTransfer: UInt8?

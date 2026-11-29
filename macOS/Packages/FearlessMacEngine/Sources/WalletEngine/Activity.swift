@@ -232,7 +232,7 @@ extension NetworkServices: ActivityServicing {
     static func readsHistory(of chain: Catalog.Network) -> Bool {
         guard let source = chain.history, let url = URL(string: source.url),
               url.scheme == "https", url.host != nil, !chain.assets.isEmpty else { return false }
-        return ["subsquid", "subquery", "blockscout", "ledger"].contains(source.type)
+        return ["subsquid", "subquery", "sorametrics", "blockscout", "ledger"].contains(source.type)
     }
 
     /// The newest transfer rows of the account (or those of one extrinsic hash).
@@ -245,8 +245,10 @@ extension NetworkServices: ActivityServicing {
         _ chain: Catalog.Network, wallet: WalletID, address: String, assets: Set<AssetID>?, after: HistoryBoundary?, limit: Int
     ) async throws -> HistoryBatch {
         // One row more than the page tells whether another page exists without an empty last request.
-        let rows = try await historyRows(chain, wallet: wallet, address: address, hash: nil, assets: assets, after: after, limit: limit + 1)
-        return HistoryBatch(rows: Array(rows.prefix(limit)), hasMore: rows.count > limit)
+        // SORA archive gaps can require one detail request per extrinsic. Bound that work per page.
+        let count = chain.history?.type == "sorametrics" ? min(limit, 12) : limit
+        let rows = try await historyRows(chain, wallet: wallet, address: address, hash: nil, assets: assets, after: after, limit: count + 1)
+        return HistoryBatch(rows: Array(rows.prefix(count)), hasMore: rows.count > count)
     }
 
     private func historyRows(
@@ -261,6 +263,10 @@ extension NetworkServices: ActivityServicing {
         guard Self.readsHistory(of: chain), let source = chain.history, let url = URL(string: source.url),
               let native = chain.assets.first else {
             throw WalletError.network("The configured history indexer is unavailable.")
+        }
+        if source.type == "sorametrics" {
+            guard assets?.contains(.native(chain.id)) != false else { return [] }
+            return try await soraHistoryRows(chain, url: url, wallet: wallet, address: address, hash: hash, after: after, limit: limit)
         }
         if source.type == "subquery" {
             return try await subqueryHistoryRows(chain, url: url, wallet: wallet, address: address, hash: hash, after: after, limit: limit)
@@ -321,6 +327,29 @@ extension NetworkServices: ActivityServicing {
                 )
             }())
         }
+    }
+
+    func historyResponse<Value: Decodable>(at url: URL, query: [URLQueryItem], retryRateLimit: Bool = false) async throws -> Value {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw WalletError.unsupportedChain }
+        components.queryItems = query.isEmpty ? nil : query
+        // A continuation token is opaque. Preserve literal plus signs when
+        // the server decodes the query as form data.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        guard let requestURL = components.url else { throw WalletError.unsupportedChain }
+        var request = URLRequest(url: requestURL, timeoutInterval: 12)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("Fearless Wallet", forHTTPHeaderField: "User-Agent")
+        var (data, response) = try await session.data(for: request)
+        if retryRateLimit, let http = response as? HTTPURLResponse, http.statusCode == 429 {
+            let delay = UInt64(http.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 60
+            guard delay <= 60 else { throw WalletError.network("The history indexer is busy. Try again later.") }
+            try await Task.sleep(nanoseconds: delay * 1_000_000_000)
+            (data, response) = try await session.data(for: request)
+        }
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            throw WalletError.network("The history indexer is unavailable.")
+        }
+        return try JSONDecoder().decode(Value.self, from: data)
     }
 
     /// Cuts one page out of the networks' batches (given in catalog order).
