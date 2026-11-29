@@ -191,7 +191,15 @@ extension NetworkServices {
                 return result
             }
         } else {
-            legs = try Self.soraTransferDetails(detail, hash: hash, block: block, address: address, legacySearch: searchedByHash)
+            let parsed = try Self.soraTransferDetails(detail, hash: hash, block: block, address: address, legacySearch: searchedByHash)
+            if searchedByHash && parsed.isEmpty {
+                // Hash search omits events for some batches. Wait for the detail quota when the call alone cannot resolve them.
+                let full = try await historyHTTPData(at: endpoint, query: query, retryRateLimit: true)
+                legs = try Self.soraTransferDetails(full, hash: hash, block: block, address: address, legacySearch: false)
+                soraDetailCache.setObject(full as NSData, forKey: cacheKey, cost: full.count)
+            } else {
+                legs = parsed
+            }
         }
         if !searchedByHash { soraDetailCache.setObject(detail as NSData, forKey: cacheKey, cost: detail.count) }
         // The explorer's wall-clock times use Europe/Madrid, including the historical summer-time rules.

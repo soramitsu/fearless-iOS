@@ -22,6 +22,13 @@ struct SoraFeedPosition: Codable, Hashable, Sendable {
     var piEnded = false
     var archive: Archive?
     var archiveEnded = false
+    // A source recovering on a later page starts at its tip. Resume it on Refresh so it cannot
+    // reinsert previously displayed transfers ahead of the current page.
+    var piUnavailable = false
+    var archiveUnavailable = false
+    // Pi sorts same-block sends by hash, and the explorer sorts by event position.
+    var overlapBlock: Int64?
+    var unpairedPiHashes: Set<String> = []
 }
 
 extension NetworkServices {
@@ -36,7 +43,7 @@ extension NetworkServices {
             archive: after.map { .init($0) }
         )
         var rows: [HistoryRow] = []
-        var piAvailable = true, archiveAvailable = true
+        var piAvailable = !state.piUnavailable, archiveAvailable = !state.archiveUnavailable
         while rows.count <= limit {
             try Task.checkCancellation()
             let take = min(100, limit + 1)
@@ -50,8 +57,14 @@ extension NetworkServices {
             )
             let (piResult, archiveResult) = await (piPage, archivePage)
             try Task.checkCancellation()
-            if piResult == nil { piAvailable = false }
-            if archiveResult == nil { archiveAvailable = false }
+            if piResult == nil {
+                piAvailable = false
+                state.piUnavailable = true
+            }
+            if archiveResult == nil {
+                archiveAvailable = false
+                state.archiveUnavailable = true
+            }
             let calls = piResult ?? []
             let transfers = archiveResult ?? []
             if piAvailable && calls.isEmpty { state.piEnded = true }
@@ -66,12 +79,21 @@ extension NetworkServices {
                 if p == take || a == take { break }
                 let call = p < calls.count ? calls[p].call : nil
                 let indexed = a < transfers.count ? transfers[a] : nil
-                let same = call != nil && call?.hash == indexed?.item?.hash && indexed?.soraIndexedSend == true
-                let usePi = call.map { $0.timestamp >= (indexed?.key.timestamp ?? .min) } ?? false
+                let fromPi = call?.historyRow(chain: chain, wallet: wallet, address: address)
+                let same = fromPi?.item != nil && fromPi?.item?.id == indexed?.item?.id &&
+                    fromPi?.item?.amount == indexed?.item?.amount && fromPi?.item?.counterparty == indexed?.item?.counterparty
+                let usePi = call.map { Int64($0.block) >= (indexed?.key.block ?? .min) } ?? false
                 let before = state
                 var selected: HistoryRow?
                 if usePi || same {
-                    selected = calls[p].call.historyRow(chain: chain, wallet: wallet, address: address)
+                    selected = fromPi
+                    if !same, let call, let height = indexed?.key.block, Int64(call.block) == height {
+                        if state.overlapBlock != height {
+                            state.unpairedPiHashes = []
+                            state.overlapBlock = height
+                        }
+                        state.unpairedPiHashes.insert(call.hash)
+                    }
                     state.piCursor = calls[p].cursor
                     p += 1
                     if p == calls.count && p < take { state.piEnded = true }
@@ -82,7 +104,12 @@ extension NetworkServices {
                     if a == transfers.count && a < take { state.archiveEnded = true }
                     // Direct sends found by hash in Pi also belong to its signer feed. Archive-only
                     // sends, batched legs and receipts always come through the account-wide listing.
-                    if !same && (!indexed.soraIndexedSend || !piAvailable) { selected = indexed }
+                    if state.overlapBlock != nil, state.overlapBlock != indexed.key.block {
+                        state.overlapBlock = nil
+                        state.unpairedPiHashes = []
+                    }
+                    let alreadyShown = indexed.item?.hash.flatMap { state.unpairedPiHashes.remove($0) } != nil
+                    if !same && !alreadyShown && (!indexed.soraIndexedSend || !piAvailable) { selected = indexed }
                 }
                 if let selected {
                     var key = selected.key
@@ -97,8 +124,8 @@ extension NetworkServices {
         let warning: String?
         switch (piAvailable, archiveAvailable) {
         case (true, true): warning = nil
-        case (false, true): warning = "The SORA indexer is unavailable. Showing the account’s archived transfers."
-        case (true, false): warning = "The SORA transfer archive is unavailable. Showing the sends indexed by Pi."
+        case (false, true): warning = "The SORA indexer is unavailable. Showing the account’s archived transfers. Refresh Activity to retry."
+        case (true, false): warning = "The SORA transfer archive is unavailable. Showing the sends indexed by Pi. Refresh Activity to retry."
         case (false, false): throw WalletError.network("SORA transaction history is unavailable.")
         }
         return HistoryBatch(rows: Array(rows.prefix(limit)), hasMore: rows.count > limit, warning: warning)

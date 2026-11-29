@@ -47,12 +47,13 @@ struct ActivityView: View {
             }
             ForEach(unavailable, id: \.id) { entry in
                 InlineMessage(entry.text, kind: .warning) {
-                    if entry.older {
+                    if entry.older && entry.id != ChainID.soraMainnet.rawValue {
                         // Older history failed: Load Older asks that network again where it stopped.
                         Button("Retry") { Task { await app.activity.loadOlder() } }
                             .controlSize(.small)
                             .disabled(!app.activity.canLoadOlder)
                     } else {
+                        // A SORA refresh restarts both sources together after either was unavailable.
                         Button("Retry") { Task { await app.refresh() } }
                             .controlSize(.small)
                     }
