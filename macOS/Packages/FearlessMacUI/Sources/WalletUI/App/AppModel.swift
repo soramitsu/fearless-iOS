@@ -25,18 +25,35 @@ public final class AppModel {
     private(set) var wallets: [Wallet] = []
     private(set) var walletsLoaded = false
     private(set) var walletsError: String?
-    private(set) var selectedWalletID: WalletID?
+    private(set) var polkaswap: PolkaswapModel?
+    private(set) var selectedWalletID: WalletID? {
+        didSet {
+            guard oldValue != selectedWalletID else { return }
+            polkaswap?.invalidate()
+            polkaswap = selectedWallet.map { wallet in
+                PolkaswapModel(wallet: wallet, services: services) { [weak self] in
+                    guard let self, self.selectedWalletID == wallet.id, self.isUnlocked else { return }
+                    await self.refresh()
+                }
+            }
+        }
+    }
     private(set) var onboarding: OnboardingModel?
     private(set) var lockModel: LockModel
     private(set) var toast: Toast?
 
-    var section: SidebarSection = .portfolio
+    var section: SidebarSection = .portfolio {
+        didSet {
+            if oldValue == .polkaswap, section != .polkaswap { polkaswap?.leaveReview() }
+        }
+    }
     var searchText = ""
     var sheet: SheetRoute? {
         // However a sheet goes (closed, locked away, or replaced because a
         // menu command opened another), what it held goes with it: typed
         // secrets, a revealed phrase, an approval that is still running.
         didSet {
+            if sheet != nil, section == .polkaswap { polkaswap?.leaveReview() }
             guard let oldValue, oldValue.id != sheet?.id else { return }
             switch oldValue {
             case .send(let model): model.cancelObservation()

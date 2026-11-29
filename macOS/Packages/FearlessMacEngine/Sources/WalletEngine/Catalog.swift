@@ -37,7 +37,7 @@ struct Catalog: ChainCatalogServicing {
     }
 
     /// Tokens with a coloured icon in `remote-config/production/icons/tokens/coloured/`.
-    static let colouredTokenIcons: Set<String> = ["XOR", "DOT", "KSM", "WND", "ETH", "BNB", "POL", "USDT", "USDC", "SOL"]
+    static let colouredTokenIcons: Set<String> = ["XOR", "VAL", "PSWAP", "DOT", "KSM", "WND", "ETH", "BNB", "POL", "USDT", "USDC", "SOL"]
 
     static let networks: [Network] = {
         guard let url = Bundle.module.url(forResource: "catalog", withExtension: "json"),
@@ -72,8 +72,16 @@ struct Catalog: ChainCatalogServicing {
     func assets() async -> [Asset] {
         Self.networks.flatMap { network in network.assets.map { token in
             let id = AssetID(chainID: network.id, key: token.key)
-            let kind: AssetKind = id.isNative ? .native : token.key.hasPrefix("asset:") ?
-                .substrateAsset(id: String(token.key.dropFirst(6))) : .erc20(contract: String(token.key.dropFirst(6)))
+            let kind: AssetKind
+            if id.isNative {
+                kind = .native
+            } else if let sora = PolkaswapAsset(id: id) {
+                kind = .substrateAsset(id: sora.currencyID.toHex(includePrefix: true))
+            } else if token.key.hasPrefix("asset:") {
+                kind = .substrateAsset(id: String(token.key.dropFirst(6)))
+            } else {
+                kind = .erc20(contract: String(token.key.dropFirst(6)))
+            }
             return Asset(
                 id: id,
                 symbol: token.symbol,
@@ -83,7 +91,7 @@ struct Catalog: ChainCatalogServicing {
                 priceID: token.priceID,
                 existentialDeposit: token.minimum.flatMap { TokenAmount(units: $0, decimals: token.decimals) },
                 iconName: id.isNative ? network.icon : nil,
-                isStablecoin: !id.isNative,
+                isStablecoin: !id.isNative && network.id != .soraMainnet,
                 tokenIconName: Self.colouredTokenIcons.contains(token.symbol) ? token.symbol : nil
             )
         } }

@@ -164,8 +164,8 @@ extension CovM1Tests {
         // MARK: Routes
 
         @Test func sectionsHaveTitlesAndSymbols() {
-            #expect(SidebarSection.allCases.map(\.title) == ["Portfolio", "Assets", "Activity", "Networks"])
-            #expect(Set(SidebarSection.allCases.map(\.symbol)).count == 4)
+            #expect(SidebarSection.allCases.map(\.title) == ["Portfolio", "Assets", "Activity", "Polkaswap", "Networks"])
+            #expect(Set(SidebarSection.allCases.map(\.symbol)).count == 5)
             #expect(SidebarSection.networks.id == "networks")
             let toast = Toast(text: "a", symbol: "b")
             #expect(toast != Toast(text: "a", symbol: "b"), "every toast is a new one")

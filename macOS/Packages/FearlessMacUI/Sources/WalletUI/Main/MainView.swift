@@ -15,7 +15,7 @@ struct MainView: View {
                 .frame(minHeight: 320)
                 .navigationSplitViewColumnWidth(min: 200, ideal: 224, max: 320)
         } detail: {
-            detail
+            searchableDetail
                 // An explicit minimum keeps wrapping text from inflating the
                 // column's (and so the window's) minimum height.
                 .frame(minWidth: 440, minHeight: 320)
@@ -23,7 +23,6 @@ struct MainView: View {
                 .navigationSubtitle(app.selectedWallet?.name ?? "")
                 .toolbar { MainToolbar(app: app) }
         }
-        .searchable(text: $app.searchText, placement: .toolbar, prompt: searchPrompt)
         .sheet(item: $app.sheet) { route in
             sheetContent(route)
         }
@@ -38,9 +37,18 @@ struct MainView: View {
         .onChange(of: app.settings.showTestnets) { _, _ in Task { await app.refresh() } }
     }
 
-    private var searchPrompt: String {
+    @ViewBuilder private var searchableDetail: some View {
+        if let searchPrompt {
+            detail.searchable(text: $app.searchText, placement: .toolbar, prompt: searchPrompt)
+        } else {
+            detail
+        }
+    }
+
+    private var searchPrompt: String? {
         switch app.section {
         case .portfolio, .assets: return "Search assets"
+        case .polkaswap: return nil
         case .activity: return "Search activity"
         case .networks: return "Search networks"
         }
@@ -57,6 +65,15 @@ struct MainView: View {
             switch app.section {
             case .portfolio: PortfolioView(app: app)
             case .assets: AssetsView(app: app)
+            case .polkaswap:
+                if let model = app.polkaswap {
+                    PolkaswapView(
+                        model: model,
+                        availableInput: app.portfolio.balances[model.input.assetID]?.balance?.transferable,
+                        openExplorer: app.openExplorer
+                    )
+                    .onDisappear { model.leaveReview() }
+                }
             case .activity: ActivityView(app: app)
             case .networks: NetworksView(app: app)
             }
@@ -137,7 +154,7 @@ struct MainToolbar: ToolbarContent {
             }
             .help(app.settings.balancesHidden ? "Show balances (⇧⌘H)" : "Hide balances (⇧⌘H)")
 
-            if app.section != .portfolio {
+            if app.section != .portfolio && app.section != .polkaswap {
                 Toggle(isOn: Binding(get: { app.settings.inspectorVisible }, set: { app.settings.inspectorVisible = $0 })) {
                     Label("Inspector", systemImage: "sidebar.trailing")
                 }

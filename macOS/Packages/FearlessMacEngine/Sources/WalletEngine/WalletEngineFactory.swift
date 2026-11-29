@@ -72,6 +72,7 @@ public enum WalletEngineFactory {
             prices: network,
             transfers: network,
             activity: network,
+            polkaswap: network,
             solanaDApps: store
         )
     }

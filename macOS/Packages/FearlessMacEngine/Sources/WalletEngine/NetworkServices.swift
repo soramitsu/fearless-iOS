@@ -46,6 +46,7 @@ actor NetworkServices: NodeServicing {
     private var sockets: [ChainID: RPCSocket] = [:]
     private var verified: [ChainID: [URL: Date]] = [:]
     private var coolingDown: [ChainID: [URL: Date]] = [:]
+    var swapReviews: [UUID: PolkaswapReview] = [:]
     var reviewedFees: [TransferRequest: FeeReview] = [:]
     var priceCache: [String: AssetPrice] = [:]
     var runtimes: [ChainID: SubstrateRuntime] = [:]

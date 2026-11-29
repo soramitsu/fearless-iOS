@@ -72,6 +72,7 @@ public enum ActivityDirection: String, Codable, Sendable, Hashable {
     case outgoing
     case incoming
     case selfTransfer
+    case swap
     case other
 }
 

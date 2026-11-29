@@ -211,7 +211,7 @@ private struct AssetInspectorContent: View {
         switch row.asset.kind {
         case .native: return "Native token"
         case .erc20: return "ERC-20 token"
-        case .substrateAsset: return "Asset Hub token"
+        case .substrateAsset: return row.chain.id == .soraMainnet ? "SORA token" : "Asset Hub token"
         }
     }
 

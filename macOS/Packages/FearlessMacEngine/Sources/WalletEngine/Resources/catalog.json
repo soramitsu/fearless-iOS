@@ -16,6 +16,22 @@
         "decimals": 18,
         "priceID": "sora",
         "minimum": "0"
+      },
+      {
+        "key": "sora:VAL",
+        "name": "SORA Validator Token",
+        "symbol": "VAL",
+        "decimals": 18,
+        "priceID": "sora-validator-token",
+        "minimum": "0"
+      },
+      {
+        "key": "sora:PSWAP",
+        "name": "Polkaswap",
+        "symbol": "PSWAP",
+        "decimals": 18,
+        "priceID": "polkaswap",
+        "minimum": "0"
       }
     ],
     "nodes": [
