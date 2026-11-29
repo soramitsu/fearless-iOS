@@ -131,12 +131,17 @@ extension EngineStore {
 struct HistoryBoundary: Codable, Hashable, Sendable {
     let timestamp: Int64
     let id: String
+    var block: Int64? = nil
 
     /// The position before every row at or older than `head`'s timestamp, so
     /// `head` is the first row after it. Rows that share a timestamp come from
     /// one block, which the indexer adds at once.
     static func through(_ head: HistoryBoundary) -> HistoryBoundary {
-        HistoryBoundary(timestamp: head.timestamp == .max ? .max : head.timestamp + 1, id: "")
+        HistoryBoundary(timestamp: head.timestamp == .max ? .max : head.timestamp + 1, id: "", block: head.block)
+    }
+
+    func precedes(_ other: HistoryBoundary) -> Bool {
+        timestamp > other.timestamp || (timestamp == other.timestamp && id > other.id)
     }
 }
 
@@ -223,13 +228,11 @@ extension NetworkServices: ActivityServicing {
         case failed(String)
     }
 
-    /// Whether the engine reads the network's history feed. Without one the
-    /// network's Activity holds only transfers sent from this Mac, and asking
-    /// again gives the same answer: none configured (Westend, Sepolia), OKLink
-    /// without an API key, or an indexer type the engine does not read.
+    /// Whether the engine can read the network's configured history feed.
     static func readsHistory(of chain: Catalog.Network) -> Bool {
-        guard let source = chain.history else { return false }
-        return source.type == "subsquid" && URL(string: source.url) != nil && !chain.assets.isEmpty
+        guard let source = chain.history, let url = URL(string: source.url),
+              url.scheme == "https", url.host != nil, !chain.assets.isEmpty else { return false }
+        return ["subsquid", "subquery", "blockscout", "ledger"].contains(source.type)
     }
 
     /// The newest transfer rows of the account (or those of one extrinsic hash).
@@ -238,9 +241,11 @@ extension NetworkServices: ActivityServicing {
     }
 
     /// Up to `limit` rows older than `after`, and whether the indexer has more.
-    func historyBatch(_ chain: Catalog.Network, wallet: WalletID, address: String, after: HistoryBoundary?, limit: Int) async throws -> HistoryBatch {
+    private func historyBatch(
+        _ chain: Catalog.Network, wallet: WalletID, address: String, assets: Set<AssetID>?, after: HistoryBoundary?, limit: Int
+    ) async throws -> HistoryBatch {
         // One row more than the page tells whether another page exists without an empty last request.
-        let rows = try await historyRows(chain, wallet: wallet, address: address, hash: nil, after: after, limit: limit + 1)
+        let rows = try await historyRows(chain, wallet: wallet, address: address, hash: nil, assets: assets, after: after, limit: limit + 1)
         return HistoryBatch(rows: Array(rows.prefix(limit)), hasMore: rows.count > limit)
     }
 
@@ -249,13 +254,20 @@ extension NetworkServices: ActivityServicing {
         wallet: WalletID,
         address: String,
         hash: String?,
+        assets: Set<AssetID>? = nil,
         after: HistoryBoundary?,
         limit: Int
     ) async throws -> [HistoryRow] {
-        guard let source = chain.history else { throw WalletError.network("No history indexer is configured.") }
-        guard source.type != "oklink" else { throw WalletError.network("The history indexer requires an API key.") }
-        guard source.type == "subsquid", let url = URL(string: source.url), let native = chain.assets.first else {
+        guard Self.readsHistory(of: chain), let source = chain.history, let url = URL(string: source.url),
+              let native = chain.assets.first else {
             throw WalletError.network("The configured history indexer is unavailable.")
+        }
+        if source.type == "subquery" {
+            return try await subqueryHistoryRows(chain, url: url, wallet: wallet, address: address, hash: hash, after: after, limit: limit)
+        }
+        if source.type == "blockscout" || source.type == "ledger" {
+            return try await evmHistoryRows(chain, source: source.type, url: url, wallet: wallet, address: address,
+                                            assets: assets, after: after, limit: limit).filter { hash == nil || $0.item?.hash == hash }
         }
         var variables: [String: Any] = ["account": address, "limit": limit]
         var declarations = "$account: String!, $limit: Int!"
@@ -371,7 +383,7 @@ extension NetworkServices: ActivityServicing {
                     do {
                         let address = try await self.store.address(of: walletID, on: request.chain.id)
                         let batch = try await self.historyBatch(
-                            request.chain, wallet: walletID, address: address, after: request.after, limit: pageSize
+                            request.chain, wallet: walletID, address: address, assets: filter, after: request.after, limit: pageSize
                         )
                         return (request.chain.id, .rows(batch))
                     } catch {

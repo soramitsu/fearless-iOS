@@ -131,12 +131,12 @@ extension CovM1Tests {
             #expect(window.snapshot().has("\(visible(app).count) entries"))
         }
 
-        @Test func datesFromAnotherYearShowTheYear() {
-            let old = Date(timeIntervalSince1970: 1_600_000_000)
-            let format = ActivityView.dateFormat(for: old)
-            #expect(old.formatted(format).contains("2020"))
+        @Test func datesFromAnotherYearShowTheYear() throws {
             let now = Date()
-            #expect(ActivityView.dateFormat(for: now) == Date.FormatStyle().month(.abbreviated).day().hour().minute())
+            let previousYear = try #require(Calendar.current.date(byAdding: .year, value: -1, to: now))
+            let monthDayAndTime = Date.FormatStyle().month(.abbreviated).day().hour().minute()
+            #expect(ActivityView.dateFormat(for: previousYear) == monthDayAndTime.year())
+            #expect(ActivityView.dateFormat(for: now) == monthDayAndTime)
         }
 
         // MARK: Inspector

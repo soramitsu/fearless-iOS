@@ -51,6 +51,7 @@ final class TransferReviewTests: XCTestCase {
 
     func install(_ handler: @escaping (String, [Any]) throws -> Any) {
         EngineStubURLProtocol.install { req in
+            if req.url?.host == "eth.blockscout.com" { return ["items": []] as [String: [String]] }
             let body = try EngineStubURLProtocol.body(req)
             do {
                 let value = try handler(XCTUnwrap(body["method"] as? String), XCTUnwrap(body["params"] as? [Any]))
@@ -226,9 +227,11 @@ final class TransferReviewTests: XCTestCase {
         XCTAssertTrue(waiting.contains(.included(blockHash: block)))
         canonical = true
         var page = try await network.activity(of: req.walletID, assets: [req.assetID])
+        XCTAssertTrue(page.unavailable.isEmpty)
         XCTAssertEqual(page.items.first?.status, .pending) // malformed receipt status
         status = "0x0"
         page = try await network.activity(of: req.walletID, assets: [req.assetID])
+        XCTAssertTrue(page.unavailable.isEmpty)
         XCTAssertEqual(page.items.map(\.status), [.failed, .failed])
         nonce += 1
         canonical = false

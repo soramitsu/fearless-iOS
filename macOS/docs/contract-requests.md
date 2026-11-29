@@ -120,10 +120,9 @@ first page appears only on a new first page.
 What: name the networks that have no history feed apart from the networks
 whose feed failed.
 
-Why: Westend and Sepolia have no indexer, OKLink's feeds need an API key and
-the engine does not read the Asset Hubs' giantsquid indexers. They failed
-every page the same way, and Activity offered a Retry per network that
-refreshed the whole wallet to no effect.
+At the time, Westend and Sepolia had no configured indexer, OKLink required
+credentials and the engine could not read the Asset Hubs' Giant Squid
+indexers. Activity offered a retry for each of these configuration failures.
 
 Applied 2026-11-25 (1.0.1), additive:
 
@@ -135,6 +134,12 @@ public var localOnly: Set<ChainID>
 The chains of the wallet and asset filter without a feed the service reads.
 Their history holds only transfers sent from this Mac. They are not in
 `unavailable`, which keeps the failures that asking again can fix.
+
+On 29 November 2026, the catalog gained active history sources for all seven
+affected networks. Nova SubQuery serves both Asset Hubs and Westend. Blockscout
+serves Ethereum and Sepolia. Ledger explorer serves BNB Smart Chain and Polygon.
+All three providers work without per-user keys. The Activity contract and its
+wallet-scoped cursor still apply to every network.
 
 ## 2026-11-22 ui: icon for assets that are not a network's own token
 

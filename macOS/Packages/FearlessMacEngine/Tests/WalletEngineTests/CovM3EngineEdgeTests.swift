@@ -97,7 +97,7 @@ final class CovM3EngineEdgeTests: XCTestCase {
         XCTAssertEqual(items.first?.status, .pending)
     }
 
-    func testHistoryIndexersThatAreMissingOrDownAreReportedPerNetwork() async throws {
+    func testHistoryIndexersThatAreDownAreReportedPerNetwork() async throws {
         let (store, network) = stubbedNetwork()
         let polkadot = try XCTUnwrap(Catalog.networks.first { $0.name == "Polkadot" })
         let assetHub = try XCTUnwrap(Catalog.networks.first { $0.name == "Polkadot Asset Hub" })
@@ -106,9 +106,8 @@ final class CovM3EngineEdgeTests: XCTestCase {
         let page = try await network.activity(of: wallet.id, assets: [.native(polkadot.id), .native(assetHub.id)])
         XCTAssertTrue(page.items.isEmpty)
         XCTAssertEqual(page.unavailable[polkadot.id], WalletError.network("The history indexer is unavailable.").localizedDescription)
-        // The engine does not read the Asset Hub's giantsquid feed: asking again would fail the same way.
-        XCTAssertNil(page.unavailable[assetHub.id])
-        XCTAssertEqual(page.localOnly, [assetHub.id])
+        XCTAssertEqual(page.unavailable[assetHub.id], WalletError.network("The history indexer is unavailable.").localizedDescription)
+        XCTAssertTrue(page.localOnly.isEmpty)
     }
 
     // MARK: Prices

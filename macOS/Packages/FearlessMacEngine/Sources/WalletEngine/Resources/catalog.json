@@ -103,8 +103,8 @@
       }
     ],
     "history": {
-      "type": "giantsquid",
-      "url": "https://squid.subsquid.io/gs-main-statemint/graphql"
+      "type": "subquery",
+      "url": "https://subquery-history-polkadot-ah-prod.novasama-tech.org/"
     },
     "explorer": {
       "name": "Subscan",
@@ -200,8 +200,8 @@
       }
     ],
     "history": {
-      "type": "giantsquid",
-      "url": "https://squid-statemine-api.squid.tachi.soramitsu.co.jp/graphql"
+      "type": "subquery",
+      "url": "https://subquery-history-kusama-ah-prod.novasama-tech.org/"
     },
     "explorer": {
       "name": "Subscan",
@@ -250,7 +250,10 @@
         "isCustom": false
       }
     ],
-    "history": null,
+    "history": {
+      "type": "subquery",
+      "url": "https://subquery-history-westend-prod.novasama-tech.org/"
+    },
     "explorer": {
       "name": "Subscan",
       "transactionURLTemplate": "https://westend.subscan.io/extrinsic/{hash}",
@@ -309,8 +312,8 @@
       }
     ],
     "history": {
-      "type": "oklink",
-      "url": "https://www.oklink.com/api/v5/explorer/address/transaction-list?chainShortName=ETH"
+      "type": "blockscout",
+      "url": "https://eth.blockscout.com/api/v2/addresses"
     },
     "explorer": {
       "name": "Oklink",
@@ -359,8 +362,8 @@
       }
     ],
     "history": {
-      "type": "oklink",
-      "url": "https://www.oklink.com/api/v5/explorer/address/transaction-list?chainShortName=BSC"
+      "type": "ledger",
+      "url": "https://explorers.api.live.ledger.com/blockchain/v4/bnb/address"
     },
     "explorer": {
       "name": "Oklink",
@@ -399,8 +402,8 @@
       }
     ],
     "history": {
-      "type": "oklink",
-      "url": "https://www.oklink.com/api/v5/explorer/address/transaction-list?chainShortName=POLYGON"
+      "type": "ledger",
+      "url": "https://explorers.api.live.ledger.com/blockchain/v4/matic/address"
     },
     "explorer": {
       "name": "Oklink",
@@ -433,7 +436,10 @@
         "isCustom": false
       }
     ],
-    "history": null,
+    "history": {
+      "type": "blockscout",
+      "url": "https://eth-sepolia.blockscout.com/api/v2/addresses"
+    },
     "explorer": {
       "name": "Etherscan",
       "transactionURLTemplate": "https://sepolia.etherscan.io/tx/{hash}",

@@ -50,6 +50,8 @@ private final class Fix101Indexer: @unchecked Sendable {
 
     func respond(_ request: URLRequest) throws -> Any {
         let unavailable = EngineStubURLProtocol.Response(status: 503, body: ["errors": [["message": "unavailable"]]])
+        if request.url?.host == "explorers.api.live.ledger.com" { return ["data": []] as [String: [String]] }
+        if request.url?.host?.hasSuffix(".blockscout.com") == true { return ["items": []] as [String: [String]] }
         guard let chain = request.url.flatMap({ names[$0.absoluteString] }) else { return unavailable }
         let body = try EngineStubURLProtocol.body(request)
         let variables = body["variables"] as? [String: Any] ?? [:]
@@ -68,6 +70,9 @@ private final class Fix101Indexer: @unchecked Sendable {
                 var element: [String: Any] = ["id": row.id, "timestamp": row.timestamp, "success": true, "transfer": transfer]
                 element["extrinsicHash"] = row.hash
                 return element
+            }
+            if request.url?.host?.hasSuffix(".novasama-tech.org") == true {
+                return ["data": ["historyElements": ["nodes": elements]]]
             }
             return ["data": ["historyElements": elements]]
         }
@@ -262,10 +267,10 @@ final class Fix101ActivityPagingTests: XCTestCase {
 
     func testWalletsSharingAnEthereumAccountShowEachOthersTransfersSentFromThisMac() async throws {
         let shared = "0x" + String(repeating: "11", count: 20)
-        let variantA = try await store.addWallet(name: "Variant A", source: .watchOnly(substrateAddress: recipient, evmAddress: shared)).id
         let variantB = try await store.addWallet(name: "Variant B", source: .watchOnly(
             substrateAddress: "165GUHN1DS7cSeJWA6VPQNnVcKGuyBB7F48PaEb2bcSLnYur", evmAddress: shared
         )).id
+        let variantA = try await store.addWallet(name: "Variant A", source: .watchOnly(substrateAddress: recipient, evmAddress: shared)).id
         let stranger = try await store.addWallet(name: "Other", source: .watchOnly(
             substrateAddress: nil, evmAddress: "0x" + String(repeating: "22", count: 20)
         )).id
@@ -320,9 +325,9 @@ final class Fix101ActivityPagingTests: XCTestCase {
         XCTAssertEqual(String(decoding: bytes, as: UTF8.self), legacy, "reading never rewrites the 1.0.0 file")
     }
 
-    // MARK: networks without a history feed the engine can read
+    // MARK: history feed availability
 
-    func testNetworksWithoutAReadableFeedAreLocalOnlyAndNeverRetried() async throws {
+    func testEveryBundledNetworkReadsHistoryAndReportsOnlyFailedFeeds() async throws {
         let both = try await store.addWallet(name: "Both", source: .watchOnly(
             substrateAddress: recipient, evmAddress: "0x" + String(repeating: "11", count: 20)
         )).id
@@ -331,11 +336,10 @@ final class Fix101ActivityPagingTests: XCTestCase {
         indexer.setFailing("Kusama", true)
         let page = try await network.activity(of: both, assets: nil, before: nil, limit: 10)
 
-        let permanent = Set(Catalog.networks.filter { $0.history?.type != "subsquid" }.map(\.id))
-        XCTAssertEqual(permanent.count, 7, "both Asset Hubs, Westend, Ethereum, BNB Smart Chain, Polygon, Sepolia")
-        XCTAssertEqual(Set(page.unavailable.keys), [ksm], "only a network that can answer next time is unavailable")
-        XCTAssertEqual(page.localOnly, permanent)
-        XCTAssertEqual(Set(indexer.requests.map(\.chain)), ["Polkadot", "Kusama"], "no request goes to a feed that cannot answer")
+        XCTAssertTrue(Catalog.networks.allSatisfy(NetworkServices.readsHistory(of:)))
+        XCTAssertEqual(Set(page.unavailable.keys), [ksm])
+        XCTAssertTrue(page.localOnly.isEmpty)
+        XCTAssertEqual(Set(indexer.requests.map(\.chain)), ["Polkadot", "Kusama", "Polkadot Asset Hub", "Kusama Asset Hub", "Westend"])
         XCTAssertEqual(page.items.map(\.id), [ethSend.id], "transfers sent from this Mac are still listed")
 
         let polkadotOnly = try await network.activity(of: both, assets: [.native(dot)], before: nil, limit: 10)

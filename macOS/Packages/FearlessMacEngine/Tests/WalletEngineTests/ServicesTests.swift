@@ -129,6 +129,7 @@ final class ServicesTests: XCTestCase {
         let releaseReceipt = DispatchSemaphore(value: 0)
         var acceptedHash: String?
         EngineStubURLProtocol.install { req in
+            if req.url?.host == "explorers.api.live.ledger.com" { return ["data": []] as [String: [String]] }
             let body = try EngineStubURLProtocol.body(req)
             let value: Any
             switch body["method"] as? String {
@@ -190,8 +191,8 @@ final class ServicesTests: XCTestCase {
         XCTAssertEqual(activity.items.first?.hash, acceptedHash)
         XCTAssertEqual(activity.items.first?.status, .success)
         XCTAssertEqual(activity.items.first?.fee?.units, "10500000000000")
-        XCTAssertNil(activity.unavailable[bsc], "an OKLink feed without an API key is not a failure to retry")
-        XCTAssertEqual(activity.localOnly, [bsc])
+        XCTAssertTrue(activity.unavailable.isEmpty)
+        XCTAssertTrue(activity.localOnly.isEmpty)
     }
 
     func testERC20FeeQuoteUsesTokenCalldataAndNativeGas() async throws {
