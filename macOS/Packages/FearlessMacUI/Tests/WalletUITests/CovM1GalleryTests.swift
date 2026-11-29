@@ -192,7 +192,7 @@ extension CovM1Tests {
             #expect(snapshot.button("Copy Address") != nil)
             #expect(snapshot.button("Share") != nil)
             #expect(snapshot.button("Done") != nil)
-            #expect(snapshot.button("Subscan")?.help == "Show this address in the block explorer")
+            #expect(snapshot.button("SoraMetrics")?.help == "Show this address in the block explorer")
         }
 
         @Test func menuBarPanelShowsTheTotalAndQuickActions() async throws {

@@ -233,7 +233,9 @@ extension CovM2 {
             let verification = try #require(model.verification)
             let last = try #require(verification.challenges.last)
             let right = model.phrase[last.position]
-            let button = try #require(gallery.tree.buttons.first { $0.matches(right) })
+            // A distractor in another question can use the same word.
+            let question = try #require(gallery.tree.elements.first { $0.label == "Which word is number \(last.position + 1)?" })
+            let button = try #require(CovM2Tree(roots: [question.object]).buttons.first { $0.matches(right) })
             #expect(button.press())
             #expect(await waitUntil { verification.challenges.last?.selection == right })
             #expect(await gallery.window.press("Back"))
