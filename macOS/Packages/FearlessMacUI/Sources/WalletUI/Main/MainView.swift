@@ -72,6 +72,7 @@ struct MainView: View {
                         availableInput: app.portfolio.balances[model.input.assetID]?.balance?.transferable,
                         openExplorer: app.openExplorer
                     )
+                    .onDisappear { model.leaveReview() }
                 }
             case .activity: ActivityView(app: app)
             case .networks: NetworksView(app: app)

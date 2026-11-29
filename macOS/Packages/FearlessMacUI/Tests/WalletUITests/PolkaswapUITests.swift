@@ -182,6 +182,18 @@ import WalletCore
         #expect(await window.waitFor("Swap tokens"))
     }
 
+    @Test func closingTheSwapPaneClearsTheReviewedPassword() async throws {
+        let (app, _) = try await CovM1Make.startedApp(services: services(SwapService()))
+        app.section = .polkaswap
+        let model = try #require(app.polkaswap)
+        let window = CovM1Window(MainView(app: app))
+        _ = try await review(model)
+        try #require(await window.waitFor("Review swap"))
+        model.password = "typed"
+        window.close()
+        #expect(await waitUntil { model.password.isEmpty && model.quote == nil })
+    }
+
     @Test func activityResolvesSwapInputsOutsideTheTransferCatalog() async throws {
         let item = ActivityItem(id: "swap", walletID: WalletID(), assetID: PolkaswapAsset.val.assetID,
                                 direction: .swap, counterparty: nil, amount: amount("1.5", 18), fee: nil, timestamp: .now,
