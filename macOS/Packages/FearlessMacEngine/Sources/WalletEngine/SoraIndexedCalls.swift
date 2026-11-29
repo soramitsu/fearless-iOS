@@ -21,12 +21,12 @@ struct SoraIndexedCall: Sendable {
         return TokenAmount(units: units, decimals: 18)
     }
 
-    fileprivate init?(row: JSON, indexedBlock: UInt32) {
+    init?(row: JSON, indexedBlock: UInt32) {
         guard row.type?.stringValue == "CALL", row.module?.stringValue == "assets", row.method?.stringValue == "transfer",
               let id = row.id?.stringValue, let height = row.blockHeight?.unsignedIntValue.flatMap(UInt32.init(exactly:)),
               height > 0, height <= indexedBlock,
               let time = row.timestamp?.unsignedIntValue.flatMap(Int64.init(exactly:)), time > 0,
-              let data = row.data, data.assetId?.stringValue == soraXORAssetID,
+              let data = row.data, data.assetId?.stringValue == NetworkServices.soraXorAssetID,
               let sender = data.from?.stringValue, !sender.isEmpty, row.address?.stringValue == sender,
               let receiver = data.to?.stringValue, !receiver.isEmpty,
               let value = data.amount?.stringValue, let amount = Self.amount(decimal: value),
@@ -63,6 +63,23 @@ extension NetworkServices {
         return calls
     }
 
+    func soraPiHistory(_ query: String, variables: [String: Any], chain: Catalog.Network, url: URL) async throws -> (JSON, UInt32) {
+        var request = URLRequest(url: url, timeoutInterval: 12)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["query": query, "variables": variables])
+        let (body, response) = try await session.data(for: request)
+        let unavailable = WalletError.network("The SORA history index is unavailable.")
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw unavailable }
+        let result = try JSONDecoder().decode(JSON.self, from: body)
+        guard result.errors == nil || result.errors?.arrayValue?.isEmpty == true,
+              let data = result.data, let capabilities = data.indexerCapabilities,
+              capabilities.genesisHash?.stringValue == "0x" + chain.id.rawValue, capabilities.historyReady?.boolValue == true,
+              let indexed = capabilities.indexedBlock?.unsignedIntValue.flatMap(UInt32.init(exactly:)), indexed > 0,
+              let page = data.historyElements else { throw unavailable }
+        return (page, indexed)
+    }
+
     private func fetchSoraIndexedCalls(_ requested: Set<String>, chain: Catalog.Network, url: URL) async throws -> [String: SoraIndexedCall] {
         let query = """
         query WalletXorCalls($filter: HistoryElementFilter!, $first: Int!) {
@@ -72,26 +89,45 @@ extension NetworkServices {
           }
         }
         """
-        var request = URLRequest(url: url, timeoutInterval: 12)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let variables: [String: Any] = ["filter": ["id": ["in": requested.sorted()]], "first": requested.count]
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["query": query, "variables": variables])
-        let (body, response) = try await session.data(for: request)
+        let (page, indexed) = try await soraPiHistory(query, variables: variables, chain: chain, url: url)
         let unavailable = WalletError.network("The SORA call index is unavailable.")
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw unavailable }
-        let result = try JSONDecoder().decode(JSON.self, from: body)
-        guard result.errors == nil || result.errors?.arrayValue?.isEmpty == true,
-              let data = result.data, let capabilities = data.indexerCapabilities,
-              capabilities.genesisHash?.stringValue == "0x" + chain.id.rawValue,
-              capabilities.historyReady?.boolValue == true,
-              let indexed = capabilities.indexedBlock?.unsignedIntValue.flatMap(UInt32.init(exactly:)), indexed > 0,
-              let rows = data.historyElements?.nodes?.arrayValue else { throw unavailable }
+        guard let rows = page.nodes?.arrayValue else { throw unavailable }
         var calls: [String: SoraIndexedCall] = [:]
         for row in rows {
             guard let call = SoraIndexedCall(row: row, indexedBlock: indexed), requested.contains(call.hash) else { continue }
             guard calls.updateValue(call, forKey: call.hash) == nil else { throw unavailable }
         }
         return calls
+    }
+}
+
+extension SoraIndexedCall {
+    func historyRow(chain: Catalog.Network, wallet: WalletID, address: String, position: SoraHistoryPosition? = nil) -> HistoryRow {
+        let outgoing = from == address
+        let item = ActivityItem(
+            id: "\(chain.id.rawValue)/\(hash)/0", walletID: wallet, assetID: .native(chain.id),
+            direction: outgoing && to == address ? .selfTransfer : outgoing ? .outgoing : .incoming,
+            counterparty: outgoing ? to : from, amount: amount, fee: outgoing ? fee : nil,
+            timestamp: Date(timeIntervalSince1970: Double(timestamp)), status: success ? .success : .failed,
+            hash: hash, explorerURL: chain.explorer?.transactionURL(hash: hash)
+        )
+        return HistoryRow(key: .init(timestamp: timestamp, id: hash + "/0000000000", block: Int64(block), sora: position), item: item)
+    }
+}
+
+extension NetworkServices {
+    func soraCallsIfAvailable(_ hashes: [String], chain: Catalog.Network) async throws -> [String: SoraIndexedCall] {
+        guard !hashes.isEmpty, let primary = chain.history.flatMap({ URL(string: $0.url) }) else { return [:] }
+        do { return try await soraIndexedCalls(hashes, chain: chain, url: primary) }
+        catch { try Task.checkCancellation(); return [:] }
+    }
+
+    func soraHistoryByHash(_ hash: String, chain: Catalog.Network, wallet: WalletID, address: String) async throws -> [HistoryRow] {
+        if let call = try await soraCallsIfAvailable([hash], chain: chain)[hash] {
+            return call.from == address || call.to == address ? [call.historyRow(chain: chain, wallet: wallet, address: address)] : []
+        }
+        guard let archive = chain.history?.archiveURL else { throw WalletError.unsupportedChain }
+        return try await soraExplorerRows(chain, url: archive, wallet: wallet, address: address, hash: hash, after: nil, limit: 1)
     }
 }

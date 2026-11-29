@@ -202,6 +202,19 @@ extension CovM1Tests {
             #expect(await window.settle { !window.contains("older activity could not be loaded") })
         }
 
+        @Test func retryRefreshesBothSoraFeedsWhenTheSurvivingFeedHasEnded() async throws {
+            let (app, history) = try await longHistoryApp()
+            history.answerNext { _ in
+                ActivityPage(items: [], unavailable: [.soraMainnet: "The transfer archive is unavailable."], nextCursor: nil)
+            }
+            let window = await render(app)
+            defer { window.close() }
+            #expect(await window.press("Load Older"))
+            #expect(await waitUntil { !app.activity.hasOlder && app.activity.olderPageUnavailable[.soraMainnet] != nil })
+            #expect(await window.press("Retry"))
+            #expect(await waitUntil { app.activity.olderPageUnavailable.isEmpty && app.activity.hasOlder })
+        }
+
         @Test func withNothingOlderLeftTheFailedNetworksRetryIsOff() async throws {
             let (app, history) = try await longHistoryApp()
             // The last page: one network did not answer and no network has more.

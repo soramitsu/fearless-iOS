@@ -3,185 +3,196 @@ import WalletCore
 import XCTest
 @testable import WalletEngine
 
+enum SoraHistoryFixture {
+    static let emptyPi: [String: Any] = ["data": [
+        "indexerCapabilities": ["genesisHash": "0x" + ChainID.soraMainnet.rawValue, "indexedBlock": 30_000_000, "historyReady": true],
+        "historyElements": ["edges": [], "nodes": [], "pageInfo": ["hasNextPage": false]]
+    ]]
+}
+
 final class SoraHistoryTests: XCTestCase {
-    private let address = "cnRm35c1p1rzHxchmXV3QnCcyxdRLDqVqkomgYYwqmQSWP1pQ"
+    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private let account = "cnRm35c1p1rzHxchmXV3QnCcyxdRLDqVqkomgYYwqmQSWP1pQ"
     private let peer = "cnVRpXiJtnyJwwpK1XUjVdCPjEiT7ZS37P13VG5ko1CmjtfY3"
-    private let xor = "0x02" + String(repeating: "00", count: 31)
-    private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private let xor = AssetID.native(.soraMainnet)
 
     override func tearDownWithError() throws {
-        if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
+        if FileManager.default.fileExists(atPath: root.path) { try FileManager.default.removeItem(at: root) }
     }
 
-    private func network() -> (EngineStore, NetworkServices) {
+    private func watch(live: Bool = false) async throws -> (EngineStore, NetworkServices, WalletID) {
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [EngineStubURLProtocol.self]
+        if !live { configuration.protocolClasses = [EngineStubURLProtocol.self] }
         let session = URLSession(configuration: configuration)
-        let store = EngineStore(configuration: .init(storageDirectory: directory, keychainService: directory.lastPathComponent, urlSession: session))
-        return (store, NetworkServices(store: store, session: session))
+        let store = EngineStore(configuration: .init(storageDirectory: root, keychainService: root.lastPathComponent, urlSession: session))
+        let wallet = try await store.addWallet(name: "Watch", source: .watchOnly(substrateAddress: account, evmAddress: nil))
+        return (store, NetworkServices(store: store, session: session), wallet.id)
     }
 
-    private func listing(block: Int, id: String, hash: String, from: String, to: String) -> [String: Any] {
-        ["block": block, "extrinsic_id": id, "hash": hash, "from": from, "to": to, "amount": "0.0000", "assetId": xor]
-    }
-
-    private func detail(block: Int, hash: String, args: [String: Any], events: [[String: Any]] = []) throws -> [String: Any] {
-        func json(_ object: Any) throws -> String {
-            try String(decoding: JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+    func testBatchedIncomingAndExternalSendsContinueWithinABlockAndMatchLocalActivity() async throws {
+        let (store, service, wallet) = try await watch()
+        let outgoing = "0x" + String(repeating: "a", count: 64)
+        let batch = "0x" + String(repeating: "b", count: 64)
+        let legacy = "0x" + String(repeating: "d", count: 64)
+        let time = "29/11/2026 19:38:12", summer = "27/04/2021 22:15:24"
+        func listing(_ hash: String, _ id: String, from: String, to: String, block: Int, date: String) -> [String: Any] {
+            ["hash": hash, "block": block, "extrinsic_id": id, "assetId": NetworkServices.soraXorAssetID,
+             "time": date, "from": from, "to": to, "amount": "0.0000"]
         }
-        return try ["block": block, "hash": hash, "time": block == 10 ? "04/04/2026 19:07:06" : "23/03/2026 22:05:18",
-                    "extrinsic_index": "1", "section": "assets", "method": "transfer", "signer": address, "success": 1,
-                    "args_json": json(args), "events_json": json(events)]
-    }
-
-    func testActivityPagesThroughSplitBatchAndArchivedTransferAtFullPrecision() async throws {
-        let (store, network) = network()
-        let wallet = try await store.addWallet(name: "Public", source: .watchOnly(substrateAddress: address, evmAddress: nil))
-        let modern = listing(block: 10, id: "10-1", hash: "modern", from: address, to: peer)
-        let archived = listing(block: 9, id: "archived", hash: "archived", from: peer, to: address)
-        let transfer: [String: Any] = ["from": address, "to": peer, "amount": "409,660,926,289,176,532"]
-        let events: [[String: Any]] = [
-            ["s": "balances", "m": "Transfer", "d": transfer],
-            ["s": "assets", "m": "Transfer", "d": [address, peer, ["code": xor], "409,660,926,289,176,532"] as [Any]],
-            ["s": "balances", "m": "Transfer", "d": ["from": address, "to": peer, "amount": "1"]],
-            ["s": "transactionPayment", "m": "TransactionFeePaid", "d": ["actualFee": "123"]]
-        ]
-        let detail = try detail(block: 10, hash: "modern", args: [:], events: events)
-        let old = try self.detail(block: 9, hash: "archived", args: [
-            "assetId": xor, "from": peer, "to": address, "amount": "123456789.000000000000000001"
-        ])
-        EngineStubURLProtocol.install { request in
+        let sent = listing(outgoing, "10-1", from: account, to: peer, block: 10, date: time)
+        let received = listing(batch, "10-2", from: peer, to: account, block: 10, date: time)
+        let old = listing(legacy, legacy, from: peer, to: account, block: 5, date: summer)
+        let indexed = [received, received, sent, old]
+        EngineStubURLProtocol.install { [self] request in
             let url = try XCTUnwrap(request.url)
-            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            switch url.path {
-            case "/history/transfers/" + self.address:
-                XCTAssertTrue(query.contains(URLQueryItem(name: "symbol", value: "XOR")))
-                switch query.first(where: { $0.name == "before" })?.value {
-                case nil, "11-0-0": return ["data": [modern], "next_before": "10-3-1"] as [String: Any]
-                case "10-3-1": return ["data": [modern, archived]] as [String: Any]
-                default: throw URLError(.badURL)
+            if url.host == "pi.soramitsu.io" { return SoraHistoryFixture.emptyPi }
+            let params = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)).queryItems ?? []
+            let query = Dictionary(uniqueKeysWithValues: params.map { ($0.name, $0.value ?? "") })
+            if url.path == "/history/transfers/" + account {
+                XCTAssertEqual(query["symbol"], "XOR")
+                let start: Int
+                switch query["before"] {
+                case nil, "11-0-0": start = 0
+                case "6-0-0": start = 3
+                case let token?: start = try XCTUnwrap(Int(token.dropFirst("position".count)))
                 }
-            case "/history/extrinsic/10/1": return detail
-            case "/search":
-                XCTAssertEqual(query.first?.value, "archived")
-                return ["type": "extrinsic", "data": old] as [String: Any]
-            default: throw URLError(.badURL)
+                let end = min(start + (Int(query["limit"] ?? "") ?? 0), indexed.count)
+                var page: [String: Any] = ["data": Array(indexed[start..<end])]
+                if end < indexed.count { page["next_before"] = "position\(end)" }
+                return page
             }
-        }
-        let asset = AssetID.native(.soraMainnet)
-        let first = try await network.activity(of: wallet.id, assets: [asset], before: nil, limit: 1)
-        XCTAssertTrue(first.unavailable.isEmpty)
-        XCTAssertEqual(first.items.map(\.amount.units), ["1"])
-        let next = try await network.activity(of: wallet.id, assets: [asset], before: XCTUnwrap(first.nextCursor), limit: 10)
-        XCTAssertTrue(next.unavailable.isEmpty)
-        XCTAssertNil(next.nextCursor)
-        XCTAssertEqual(next.items.map(\.direction), [.outgoing, .incoming])
-        XCTAssertEqual(next.items.map(\.amount.units), ["409660926289176532", "123456789000000000000000001"])
-        XCTAssertEqual(next.items.first?.fee?.units, "123")
-        XCTAssertEqual(next.items.first?.explorerURL?.absoluteString, "https://sorametrics.org/sorav2?tab=extrinsics&q=modern")
-        XCTAssertEqual(next.items.last?.timestamp.timeIntervalSince1970, 1_774_299_918)
-        XCTAssertEqual(Set((first.items + next.items).map(\.id)).count, 3)
-        let chain = try Catalog.chain(.soraMainnet)
-        let byHash = try await network.history(chain, wallet: wallet.id, address: address, hash: "archived")
-        XCTAssertEqual(byHash, [next.items[1]])
-    }
-
-    func testArchivedBatchSearchResolvesTransferEventsFromItsBlockAndExtrinsicIndex() async throws {
-        let (store, network) = network()
-        let wallet = try await store.addWallet(name: "Public", source: .watchOnly(substrateAddress: address, evmAddress: nil))
-        let listed = listing(block: 10, id: "archivedBatch", hash: "archivedBatch", from: peer, to: address)
-        var detail = try detail(block: 10, hash: "archivedBatch", args: [:], events: [
-            ["s": "balances", "m": "Transfer", "d": ["from": peer, "to": address, "amount": "7"]]
-        ])
-        detail["section"] = "utility"
-        detail["method"] = "batchAll"
-        var hit = detail
-        hit["events_json"] = NSNull()
-        EngineStubURLProtocol.install { request in
-            switch request.url?.path {
-            case "/history/transfers/" + self.address: return ["data": [listed]]
-            case "/search": return ["type": "extrinsic", "data": hit] as [String: Any]
-            case "/history/extrinsic/10/1": return detail
-            default: throw URLError(.unsupportedURL)
+            if url.path == "/search" {
+                XCTAssertEqual(query["q"], legacy)
+                let args = ["from": peer, "to": account, "amount": "0.000000000000000007", "assetId": NetworkServices.soraXorAssetID]
+                let detail: [String: Any] = ["block": 5, "hash": legacy, "section": "assets", "method": "transfer", "success": 1,
+                                             "args_json": String(decoding: try JSONEncoder().encode(args), as: UTF8.self)]
+                return ["type": "extrinsic", "data": detail] as [String: Any]
             }
+            let isBatch = url.path == "/history/extrinsic/10/2"
+            XCTAssertTrue(isBatch || url.path == "/history/extrinsic/10/1")
+            let move: [String: Any] = ["s": "balances", "m": "Transfer", "d": [
+                "from": isBatch ? peer : account, "to": isBatch ? account : peer, "amount": isBatch ? "9" : "1,234"
+            ]]
+            let events = try JSONSerialization.data(withJSONObject: isBatch ? [move, move] : [move])
+            return ["hash": isBatch ? batch : outgoing, "block": 10, "section": isBatch ? "utility" : "assets",
+                    "method": isBatch ? "batch" : "transfer", "success": 1, "events_json": String(decoding: events, as: UTF8.self)] as [String: Any]
         }
-        let page = try await network.activity(of: wallet.id, assets: [.native(.soraMainnet)], before: nil, limit: 2)
-        XCTAssertTrue(page.unavailable.isEmpty)
-        XCTAssertEqual(page.items.map(\.amount.units), ["7"])
-        XCTAssertEqual(page.items.map(\.direction), [.incoming])
-    }
-
-    func testRateLimitedListRetriesAndResolvesDirectTransferByHashWhenDetailIsBusy() async throws {
-        let (store, network) = network()
-        let wallet = try await store.addWallet(name: "Public", source: .watchOnly(substrateAddress: address, evmAddress: nil))
-        let transfer = listing(block: 10, id: "10-1", hash: "payment", from: address, to: peer)
-        let call = try detail(block: 10, hash: "payment", args: [
-            "assetId": ["code": xor], "to": peer, "amount": "1,000,000,000,000,000,001"
-        ])
-        var listRequests = 0
-        EngineStubURLProtocol.install { request in
-            switch request.url?.path {
-            case "/history/transfers/" + self.address:
-                listRequests += 1
-                if listRequests == 1 { return EngineStubURLProtocol.Response(status: 429, body: [:], headers: ["Retry-After": "0"]) }
-                return ["data": [transfer]]
-            case "/history/extrinsic/10/1": return EngineStubURLProtocol.Response(status: 429, body: [:])
-            case "/search": return ["type": "extrinsic", "data": call] as [String: Any]
-            default: throw URLError(.cannotConnectToHost)
-            }
-        }
-        let page = try await network.activity(of: wallet.id, assets: [.native(.soraMainnet)], before: nil, limit: 2)
-        XCTAssertTrue(page.unavailable.isEmpty)
-        XCTAssertEqual(listRequests, 2)
-        XCTAssertEqual(page.items.map(\.amount.units), ["1000000000000000001"])
-        XCTAssertEqual(page.items.map(\.direction), [.outgoing])
-    }
-
-    func testLiveSoraActivityPagesAndPreservesAmountsSmallerThanTheExplorerDisplayPrecision() async throws {
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["FEARLESS_LIVE_TESTS"] == "1")
-        var configuration = WalletEngineConfiguration.default
-        configuration.storageDirectory = directory
-        configuration.keychainService = directory.lastPathComponent
-        let live = WalletEngineFactory.makeLiveServices(configuration: configuration)
-        let wallet = try await live.wallets.addWallet(name: "Public", source: .watchOnly(substrateAddress: peer, evmAddress: nil))
-        let hash = "0x9cca972282da7c9b20f0eadcf6562b6d508bfd1800a629e34f719af013b6fef5"
-        let archive = "0x59d41b0ec179a8a971246f6002dd746fe75d405632f6002958a0236717693611"
-        var items: [ActivityItem] = []
         var cursor: ActivityCursor?
+        var rows: [ActivityItem] = []
         repeat {
-            let page = try await live.activity.activity(of: wallet.id, assets: [.native(.soraMainnet)], before: cursor, limit: 2)
+            let page = try await service.activity(of: wallet, assets: [xor], before: cursor, limit: 1)
             XCTAssertTrue(page.unavailable.isEmpty, "\(page.unavailable)")
             XCTAssertTrue(page.localOnly.isEmpty)
-            XCTAssertTrue(Set(items.map(\.id)).isDisjoint(with: page.items.map(\.id)))
-            items += page.items
+            rows += page.items
             cursor = page.nextCursor
-        } while cursor != nil && items.count < 20 && !items.contains(where: { $0.hash == archive })
-        let precise = try XCTUnwrap(items.first { $0.hash == hash })
-        XCTAssertEqual(precise.direction, .incoming)
-        XCTAssertEqual(precise.amount.units, "409660926289176532")
-        let old = try XCTUnwrap(items.first { $0.hash == archive })
-        XCTAssertEqual(old.direction, .outgoing)
-        XCTAssertEqual(old.amount.units, "350000000000000000000000000")
-        print("SORA 2 paginated \(items.count) indexed transfers, including \(precise.amount.plainString) XOR and the archived 350000000 XOR transfer.")
+        } while cursor != nil && rows.count <= 4
+        XCTAssertNil(cursor)
+        XCTAssertEqual(rows.map(\.direction), [.incoming, .incoming, .outgoing, .incoming])
+        XCTAssertEqual(rows.map(\.amount.units), ["9", "9", "1234", "7"])
+        XCTAssertEqual(Set(rows.map(\.id)).count, 4)
+        XCTAssertEqual(rows.last?.timestamp, ISO8601DateFormatter().date(from: "2021-04-27T20:15:24Z"))
+        var local = try XCTUnwrap(rows.first { $0.hash == outgoing })
+        local = ActivityItem(id: "local-send", walletID: wallet, assetID: xor, direction: local.direction,
+                             counterparty: peer, amount: local.amount, fee: nil, timestamp: local.timestamp,
+                             status: .success, hash: outgoing, explorerURL: nil)
+        try await store.record(local)
+        let refreshed = try await service.activity(of: wallet, assets: [xor], before: nil, limit: 10)
+        XCTAssertTrue(refreshed.unavailable.isEmpty)
+        XCTAssertEqual(refreshed.items.filter { $0.hash == outgoing }.map(\.id), [local.id])
+        XCTAssertEqual(refreshed.items.count, 4)
+        EngineStubURLProtocol.install { _ in EngineStubURLProtocol.Response(status: 503, body: [:] as [String: String]) }
+        let offline = try await service.activity(of: wallet, assets: [xor], before: nil, limit: 10)
+        XCTAssertNotNil(offline.unavailable[.soraMainnet])
+        XCTAssertTrue(offline.localOnly.isEmpty)
+        XCTAssertEqual(offline.items, [local])
     }
 
-    func testRejectsInconsistentDetailsAndIgnoresOtherAssetsAndAccounts() async throws {
-        let (store, network) = network()
-        let wallet = try await store.addWallet(name: "Public", source: .watchOnly(substrateAddress: address, evmAddress: nil))
-        var other = listing(block: 9, id: "9-1", hash: "other", from: address, to: peer)
-        other["assetId"] = "not-xor"
-        let foreign = listing(block: 9, id: "9-1", hash: "foreign", from: "foreign", to: peer)
-        let valid = listing(block: 10, id: "10-1", hash: "payment", from: address, to: peer)
-        let wrong = try detail(block: 10, hash: "fork", args: [:])
-        EngineStubURLProtocol.install { request in
-            if request.url?.path.hasPrefix("/history/transfers/") == true { return ["data": [other, foreign, valid]] }
-            if request.url?.host == "pi.soramitsu.io" { throw URLError(.cannotConnectToHost) }
-            XCTAssertEqual(request.url?.path, "/history/extrinsic/10/1")
-            return wrong
+    func testPiOnlySendAndSharedSendMergeWithIncomingPiLookupAcrossPages() async throws {
+        let (_, service, wallet) = try await watch()
+        let failed = "0x" + String(repeating: "f", count: 64)
+        let sent = "0x" + String(repeating: "e", count: 64)
+        let receipt = "0x" + String(repeating: "d", count: 64)
+        let ids = [failed, sent, receipt]
+        func piNode(_ id: String) -> [String: Any] {
+            let index = ids.firstIndex(of: id)!
+            let sender = id == receipt ? peer : account
+            return ["id": id, "type": "CALL", "module": "assets", "method": "transfer", "blockHeight": 100 - index,
+                    "timestamp": 1795977492 - index * 6, "execution": ["success": id != failed], "address": sender,
+                    "networkFee": "13", "data": ["from": sender, "to": id == receipt ? account : peer,
+                                                "assetId": NetworkServices.soraXorAssetID, "amount": "0.000000000000000111"]]
         }
-        let page = try await network.activity(of: wallet.id, assets: [.native(.soraMainnet)], before: nil, limit: 5)
-        XCTAssertNotNil(page.unavailable[.soraMainnet])
-        XCTAssertTrue(page.localOnly.isEmpty)
-        XCTAssertTrue(page.items.isEmpty)
+        func respond(_ request: URLRequest, offlineArchive: Bool) throws -> Any {
+            let url = try XCTUnwrap(request.url)
+            if url.host == "pi.soramitsu.io" {
+                let body = try EngineStubURLProtocol.body(request)
+                let vars = try XCTUnwrap(body["variables"] as? [String: Any])
+                let content: [String: Any]
+                if (body["query"] as? String)?.contains("WalletXorAccount") == true {
+                    let start = (vars["after"] as? String).flatMap(Int.init) ?? 0
+                    let count = min(2, start + (vars["first"] as? Int ?? 0))
+                    let edges: [[String: Any]] = (start..<count).map { ["cursor": String($0 + 1), "node": piNode(ids[$0])] }
+                    content = ["edges": edges, "pageInfo": ["hasNextPage": count < 2]]
+                } else {
+                    let filter = try XCTUnwrap(vars["filter"] as? [String: [String: [String]]])
+                    content = ["nodes": (filter["id"]?["in"] ?? []).map(piNode)]
+                }
+                return ["data": ["historyElements": content, "indexerCapabilities": [
+                    "genesisHash": "0x" + ChainID.soraMainnet.rawValue, "historyReady": true, "indexedBlock": 101
+                ]]]
+            }
+            if offlineArchive { return EngineStubURLProtocol.Response(status: 503, body: [:] as [String: String]) }
+            XCTAssertEqual(url.path, "/history/transfers/" + account, "Pi supplies the exact amounts; no explorer detail requests are needed.")
+            let data: [[String: Any]] = [sent, receipt].enumerated().map { index, hash in
+                ["block": 99 - index, "hash": hash, "extrinsic_id": "\(99 - index)-1", "assetId": NetworkServices.soraXorAssetID,
+                 "time": "29/11/2026 19:38:06", "amount": "0.0000", "from": index == 0 ? account : peer, "to": index == 0 ? peer : account]
+            }
+            return ["data": data]
+        }
+        EngineStubURLProtocol.install { try respond($0, offlineArchive: false) }
+        var cursor: ActivityCursor?, items: [ActivityItem] = []
+        repeat {
+            let page = try await service.activity(of: wallet, assets: [xor], before: cursor, limit: 1)
+            XCTAssertTrue(page.unavailable.isEmpty, "\(page.unavailable)")
+            items += page.items
+            cursor = page.nextCursor
+        } while cursor != nil && items.count <= 3
+        XCTAssertNil(cursor)
+        XCTAssertEqual(items.map(\.hash), ids)
+        XCTAssertEqual(items.map(\.status), [.failed, .success, .success])
+        XCTAssertEqual(items.map(\.amount.units), ["111", "111", "111"])
+        XCTAssertEqual(items.map(\.direction), [.outgoing, .outgoing, .incoming])
+        XCTAssertEqual(items.map { $0.fee?.units }, ["13", "13", nil])
+        EngineStubURLProtocol.install { try respond($0, offlineArchive: true) }
+        let justPi = try await service.activity(of: wallet, assets: [xor], before: nil, limit: 10)
+        XCTAssertNotNil(justPi.unavailable[.soraMainnet])
+        XCTAssertEqual(justPi.items.map(\.hash), [failed, sent])
+    }
+
+    func testLiveWatchOnlyAccountShowsIncomingAndExternalSendWithExactAmounts() async throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["FEARLESS_LIVE_TESTS"] == "1")
+        let (_, service, wallet) = try await watch(live: true)
+        let latest = try await service.activity(of: wallet, assets: [xor], before: nil, limit: 1)
+        XCTAssertTrue(latest.unavailable.isEmpty, "\(latest.unavailable)")
+        XCTAssertFalse(latest.items.isEmpty)
+        // Anchor this pair of historical transfers so future activity of the public account cannot displace the fixture.
+        let boundary = HistoryBoundary(timestamp: 1_796_000_000, id: "", block: 28_552_227)
+        let start = try HistoryPosition(wallet: wallet, filter: [xor], networks: [.init(chain: .soraMainnet, after: boundary)]).cursor()
+        let sent = try await service.activity(of: wallet, assets: [xor], before: start, limit: 1)
+        XCTAssertTrue(sent.unavailable.isEmpty, "\(sent.unavailable)")
+        let next = try XCTUnwrap(sent.nextCursor)
+        let received = try await service.activity(of: wallet, assets: [xor], before: next, limit: 1)
+        XCTAssertTrue(received.unavailable.isEmpty, "\(received.unavailable)")
+        let rows = sent.items + received.items
+        XCTAssertEqual(rows.map(\.hash), [
+            "0x6dde2d4bb09cf297a550cb9a14ab4fef3da78b1085c4a5bc70959a24c1606c15",
+            "0x1357fb314d2b2b32a4879d0c38dad246259d5711ec045eda007464627a5dea8c"
+        ])
+        XCTAssertEqual(rows.map(\.direction), [.outgoing, .incoming])
+        XCTAssertEqual(rows.map(\.amount.plainString), ["1", "3"])
+        XCTAssertEqual(rows.map(\.counterparty), [peer, peer])
+        XCTAssertEqual(rows.first?.fee?.units, "100018412589707326")
+        XCTAssertEqual(rows.first?.timestamp, ISO8601DateFormatter().date(from: "2026-11-29T18:38:12Z"))
+        XCTAssertNil(rows.last?.fee)
+        print("Mainnet XOR Activity: \(rows.map { "\($0.direction) \($0.amount) XOR \($0.hash ?? "")" })")
     }
 }

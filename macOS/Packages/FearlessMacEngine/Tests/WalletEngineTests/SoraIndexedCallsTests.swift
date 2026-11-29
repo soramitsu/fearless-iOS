@@ -21,7 +21,7 @@ final class SoraIndexedCallsTests: XCTestCase {
         return NetworkServices(store: store, session: session)
     }
 
-    private func row(hash: String, amount: String = "5261.353029006782141470", asset: String = soraXORAssetID) -> [String: Any] {
+    private func row(hash: String, amount: String = "5261.353029006782141470", asset: String = NetworkServices.soraXorAssetID) -> [String: Any] {
         ["id": hash, "type": "CALL", "module": "assets", "method": "transfer", "blockHeight": 120,
          "timestamp": 1_795_977_492, "execution": ["success": true], "address": "sender", "networkFee": "41",
          "data": ["from": "sender", "to": "recipient", "assetId": asset, "amount": amount]]

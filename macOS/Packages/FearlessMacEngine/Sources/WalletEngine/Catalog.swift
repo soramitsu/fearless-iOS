@@ -10,7 +10,7 @@ struct Catalog: ChainCatalogServicing {
 
     struct History: Decodable {
         let type, url: String
-        let detailsURL: URL?
+        var archiveURL: URL? = nil
     }
     struct SigningPins: Decodable {
         let balances, keepAlive, allowDeath: UInt8?

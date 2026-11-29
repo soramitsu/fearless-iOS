@@ -5,6 +5,9 @@ import SSFUtils
 import WalletCore
 
 struct SubstrateRuntime {
+    // SORA predefined asset 0 starts with the AssetId32 predefined-asset tag 2.
+    static let soraXor = Data([2]) + Data(repeating: 0, count: 31)
+
     let metadata: RuntimeMetadata
     let registry: TypeRegistryCatalog
     let spec, transaction: UInt32
@@ -112,8 +115,7 @@ struct SubstrateRuntime {
                 throw WalletError.transferRejected("SORA 2 transfers do not have a keep-alive option.")
             }
             try validateSoraExtrinsic(ext)
-            // XOR is SORA's predefined asset 0. Its AssetId32 starts with the predefined-asset tag 2.
-            let xor = Data([2]) + Data(repeating: 0, count: 31)
+            let xor = Self.soraXor
             call = try RuntimeCall(
                 moduleName: "Assets", callName: "transfer",
                 args: ["asset_id": CurrencyId.soraAsset(id: xor.toHex()).toScaleCompatibleJSON(),

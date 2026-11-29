@@ -30,7 +30,11 @@
         "isCustom": false
       }
     ],
-    "history": {"type": "sorametrics", "url": "https://sorametrics.org", "detailsURL": "https://pi.soramitsu.io/graphql"},
+    "history": {
+      "type": "sora",
+      "url": "https://pi.soramitsu.io/graphql",
+      "archiveURL": "https://sorametrics.org"
+    },
     "explorer": {
       "name": "SoraMetrics",
       "transactionURLTemplate": "https://sorametrics.org/sorav2?tab=extrinsics&q={hash}",

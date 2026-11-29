@@ -170,7 +170,7 @@ extension NetworkServices {
                 query.append(URLQueryItem(name: "block_number", value: String(pagePosition.block_number)))
                 query.append(URLQueryItem(name: "index", value: String(pagePosition.index)))
             }
-            let page: BlockscoutPage<Row> = try await historyResponse(at: url, query: query)
+            let page: BlockscoutPage<Row> = try await evmHistoryResponse(at: url, query: query)
             for row in try page.items.compactMap(map) where after?.precedes(row.key) != false {
                 rows.append(row)
             }
@@ -200,7 +200,7 @@ extension NetworkServices {
         var rows: [HistoryRow] = []
         while true {
             let parameters = token.map { query + [URLQueryItem(name: "token", value: $0)] } ?? query
-            let page: LedgerHistoryPage = try await historyResponse(at: url, query: parameters)
+            let page: LedgerHistoryPage = try await evmHistoryResponse(at: url, query: parameters)
             for transaction in page.data {
                 guard let row = try Self.ledgerRow(transaction, chain: chain, wallet: wallet, address: address, native: native),
                       after?.precedes(row.key) != false, seen.insert(row.key).inserted else { continue }
@@ -231,5 +231,10 @@ extension NetworkServices {
         let transfer = EVMHistoryTransfer(hash: transaction.hash, from: transaction.from ?? "", to: transaction.to ?? "",
                                           value: transaction.value, fee: fee, success: status == 1)
         return HistoryRow(key: key, item: transfer.item(chain: chain, wallet: wallet, address: address, token: native, key: key))
+    }
+
+    private func evmHistoryResponse<Value: Decodable>(at url: URL, query: [URLQueryItem]) async throws -> Value {
+        let data = try await historyHTTPData(at: url, query: query)
+        return try JSONDecoder().decode(Value.self, from: data)
     }
 }
