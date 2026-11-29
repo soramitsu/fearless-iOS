@@ -50,6 +50,27 @@ extension CovM2 {
             #expect(await vault.state() == .unlocked)
         }
 
+        @Test func theAutomaticPromptSurvivesTakingKeyFocus() async throws {
+            let vault = Fix101UIVault(base: lockedVault())
+            vault.biometricPrompt.close()
+            let model = LockModel(vault: vault)
+            let active = CovM2Flag(true)
+            let host = CovM2Host(CovM2KeyFollowingLock(model: model, isKey: active))
+            defer {
+                vault.biometricPrompt.open()
+                host.close()
+            }
+            try #require(await waitUntil { vault.biometricPrompt.waiting == 1 })
+
+            active.value = false
+            await host.settle()
+            vault.biometricPrompt.open()
+
+            try #require(await waitUntil { !model.isWorking })
+            #expect(await vault.state() == .unlocked)
+            #expect(vault.unlockAttempts == 1)
+        }
+
         @Test func aPictureOfTheLockScreenNeverPrompts() async throws {
             let vault = lockedVault()
             let model = LockModel(vault: vault)

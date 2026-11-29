@@ -128,6 +128,7 @@ final class Fix101UIVault: VaultServicing, @unchecked Sendable {
     private let mutex = NSLock()
     private var unlocks = 0
     let availabilityGate = Fix101UIGate()
+    let biometricPrompt = Fix101UIGate()
 
     init(base: any VaultServicing) {
         self.base = base
@@ -146,6 +147,11 @@ final class Fix101UIVault: VaultServicing, @unchecked Sendable {
 
     func unlock(_ approval: UserApproval) async throws {
         mutex.withLock { unlocks += 1 }
+        if case .biometrics = approval {
+            await biometricPrompt.pass()
+            // The engine invalidates the native prompt when its task is cancelled.
+            guard !Task.isCancelled else { throw WalletError.biometricsCancelled }
+        }
         try await base.unlock(approval)
     }
 

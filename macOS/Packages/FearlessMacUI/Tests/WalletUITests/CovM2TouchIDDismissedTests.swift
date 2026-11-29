@@ -28,17 +28,28 @@ extension CovM2 {
         }
 
         @Test func theLockScreenStaysQuietAndLocked() async throws {
-            let services = services(.locked)
-            let model = LockModel(vault: services.vault)
-            let host = CovM2Host(LockView(model: model), size: CGSize(width: 900, height: 640))
+            let vault = Fix101UIVault(base: services(.locked).vault)
+            let model = LockModel(vault: vault)
+            let active = CovM2Flag(true)
+            let host = CovM2Host(CovM2KeyFollowingLock(model: model, isKey: active))
             defer { host.close() }
-            #expect(await host.press("Unlock with Touch ID"))
-            #expect(await waitUntil { !model.isWorking })
+            try #require(await waitUntil { vault.unlockAttempts == 1 && !model.isWorking })
+
+            active.value = false
+            await host.settle()
+            active.value = true
+            await host.settle()
+            #expect(vault.unlockAttempts == 1, "returning focus after dismissal does not reopen the prompt")
             #expect(model.errorMessage == nil, "a dismissed prompt is not reported")
             #expect(model.failedAttempts == 0)
-            #expect(await services.vault.state() == .locked)
-            #expect(host.tree.button("Unlock with Touch ID")?.enabled == true, "Touch ID can be tried again")
+            #expect(await vault.state() == .locked)
             #expect(!host.tree.elements.contains { $0.label.hasPrefix("Error:") })
+
+            #expect(await host.press("Unlock with Touch ID"))
+            #expect(await waitUntil { vault.unlockAttempts == 2 && !model.isWorking })
+            model.password = PreviewWalletServices.samplePassword
+            #expect(await host.press("Unlock"))
+            #expect(await vault.state() == .unlocked)
         }
 
         @Test func theSecretSheetKeepsThePasswordAndShowsNoError() async throws {

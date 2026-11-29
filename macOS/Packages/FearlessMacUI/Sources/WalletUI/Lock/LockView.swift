@@ -25,7 +25,9 @@ struct LockView: View {
                     .foregroundStyle(BrandPalette.text)
                     .padding(.top, 20)
                     .accessibilityAddTraits(.isHeader)
-                Text("Enter your app password to open your wallets.")
+                Text(model.canUseBiometrics
+                    ? "Use Touch ID or enter your app password."
+                    : "Enter your app password to open your wallets.")
                     .font(.callout)
                     .foregroundStyle(BrandPalette.textMuted)
                     .padding(.top, 6)
@@ -92,8 +94,9 @@ struct LockView: View {
         .environment(\.colorScheme, .dark)
         .tint(BrandPalette.pinkText)
         .task { await model.load() }
-        // Pictures of the lock screen (snapshots, LiveGallery) never prompt.
-        .task(id: controlActiveState == .key) {
+        // Require the key window to start. Once Touch ID takes focus, keep the
+        // request alive until it finishes or this lock screen disappears.
+        .task(id: controlActiveState == .key || model.offeredTouchIDAutomatically) {
             guard !staticRendering else { return }
             await model.offerTouchIDIfFrontmost(controlActiveState == .key)
         }

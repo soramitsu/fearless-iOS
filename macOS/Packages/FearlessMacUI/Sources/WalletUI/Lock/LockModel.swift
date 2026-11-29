@@ -20,7 +20,7 @@ final class LockModel {
     private(set) var biometrics: BiometricsAvailability = .unavailable(reason: "")
     @ObservationIgnored private var hasLoaded = false
     /// True once this lock screen asked for Touch ID without a click.
-    @ObservationIgnored private(set) var offeredTouchIDAutomatically = false
+    private(set) var offeredTouchIDAutomatically = false
     /// Whether the lock screen was frontmost when the view last said.
     @ObservationIgnored private var isFrontmost = false
 
@@ -47,19 +47,16 @@ final class LockModel {
     /// forward, opens with one touch. A dismissed prompt is not repeated;
     /// the button and the password stay. A new lock makes a new model.
     ///
-    /// The view calls this on every change of focus, from a task it cancels
-    /// at the next change. The offer is spent only when a prompt really
-    /// starts: if the window lost focus, the task was cancelled or the erase
-    /// sheet opened while Touch ID availability was loading, it is kept for
-    /// the next time the lock screen is frontmost.
+    /// A focus change can cancel the availability check. After the prompt
+    /// starts, focus belongs to macOS until the user answers.
     func offerTouchIDIfFrontmost(_ isFrontmost: Bool) async {
         self.isFrontmost = isFrontmost
         guard isFrontmost, !offeredTouchIDAutomatically, !isShowingErase else { return }
         if !hasLoaded {
             await load()
-            guard !Task.isCancelled, self.isFrontmost, !isShowingErase else { return }
         }
-        guard canUseBiometrics, !isWorking, !offeredTouchIDAutomatically else { return }
+        guard !Task.isCancelled, self.isFrontmost, !isShowingErase,
+              canUseBiometrics, !isWorking, !offeredTouchIDAutomatically else { return }
         offeredTouchIDAutomatically = true
         await unlockWithBiometrics()
     }
