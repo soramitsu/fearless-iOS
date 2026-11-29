@@ -5,6 +5,7 @@ import WalletCore
 /// The sidebar: wallet switcher, sections and the sync status.
 struct SidebarView: View {
     @Bindable var app: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     private var sectionSelection: Binding<SidebarSection?> {
         Binding(get: { app.section }, set: { if let value = $0 { app.section = value } })
@@ -19,6 +20,11 @@ struct SidebarView: View {
             }
             Section("Manage") {
                 row(.networks, count: app.portfolio.failedChains.count)
+                if app.connections != nil {
+                    Button { openWindow(id: FearlessScenes.connectionsWindowID) } label: {
+                        Label("Solana Websites", systemImage: "qrcode.viewfinder")
+                    }.buttonStyle(.plain)
+                }
             }
         }
         .listStyle(.sidebar)

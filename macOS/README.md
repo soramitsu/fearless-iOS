@@ -14,6 +14,18 @@ Solana mainnet supports native SOL balances, receive addresses, transfer history
 and payments. Phrase wallets use `m/44'/501'/0'/0'` and gain a Solana account
 on unlock. You can also import a 32-byte Ed25519 seed or watch a public address.
 
+## Connect a Solana website
+
+Choose **WalletConnect** in the website’s **Connect Wallet** menu. In Fearless, open
+**Solana Websites** in the sidebar. **Scan a Window** reads the code from the browser
+window you select in the macOS picker. **Open QR Image** reads a saved QR code.
+You can also paste the pairing link or open a website’s `fearless://wc?uri=…`
+link directly in the installed app. A `wc:` link opens the Mac’s registered handler.
+
+Review the website and account and choose **Allow Connection**. Fearless supports
+text signatures and individual native SOL transfers on Solana mainnet. Each signature
+requires your password or Touch ID. Disconnect websites from the same window.
+
 ## Build and run
 
 Requirements: Xcode 26 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen).
@@ -23,6 +35,16 @@ cd macOS
 xcodegen
 open FearlessMac.xcodeproj
 ```
+
+For Solana website connections, set the Fearless WalletConnect project ID in
+`macOS/Config/WalletConnect.local.xcconfig` as
+`FL_WALLET_CONNECT_PROJECT_ID = <your project ID>`. The file is gitignored.
+Release builds check that the identifier is configured. A build can also pass
+`FL_WALLET_CONNECT_PROJECT_ID` directly as an Xcode build setting.
+
+For WalletConnect, supply the Fearless relay project ID through the
+`FL_WALLET_CONNECT_PROJECT_ID` Xcode build setting or the gitignored
+`macOS/Config/WalletConnect.local.xcconfig`.
 
 Command line:
 

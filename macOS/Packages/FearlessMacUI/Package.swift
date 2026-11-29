@@ -15,7 +15,8 @@ let package = Package(
         .executable(name: "FearlessMacSnapshots", targets: ["FearlessMacSnapshots"])
     ],
     dependencies: [
-        .package(path: "../WalletCore")
+        .package(path: "../WalletCore"),
+        .package(path: "../FearlessMacConnect")
     ],
     targets: [
         // Brand tokens, typography and reusable components.
@@ -31,7 +32,7 @@ let package = Package(
         // Screens, view models, navigation, commands and scenes.
         .target(
             name: "WalletUI",
-            dependencies: ["WalletCore", "DesignSystem"]
+            dependencies: ["WalletCore", "DesignSystem", .product(name: "SolanaConnect", package: "FearlessMacConnect")]
         ),
         // In-memory services with sample data for previews, the demo app,
         // snapshots and tests. Never linked into the shipping app.

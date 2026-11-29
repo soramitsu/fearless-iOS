@@ -1,5 +1,6 @@
 import DesignSystem
 import SwiftUI
+import SolanaConnect
 import WalletCore
 
 /// Every scene of Fearless Wallet for macOS: the main window, Settings, the
@@ -13,13 +14,15 @@ public struct FearlessScenes: Scene {
     static let acknowledgementsWindowID = "acknowledgements"
 
     @State private var store: SceneModelStore
+    @Environment(\.openWindow) private var openWindow
+    static let connectionsWindowID = "solana-websites"
 
     /// Creating the scenes is free of side effects: the app model (which
     /// reads UserDefaults) is built once, when the first scene needs it.
     /// SwiftUI calls this initializer again whenever the app's body is
     /// re-evaluated; building a model each time made launch loop.
-    public init(services: WalletServices) {
-        _store = State(initialValue: SceneModelStore { AppModel(services: services) })
+    public init(services: WalletServices, connections: SolanaConnectModel? = nil) {
+        _store = State(initialValue: SceneModelStore { AppModel(services: services, connections: connections) })
     }
 
     /// For the demo and tests: scenes over an existing model.
@@ -34,12 +37,27 @@ public struct FearlessScenes: Scene {
             RootView(app: app)
                 .frame(minWidth: 900, minHeight: 600)
                 .onAppear { app.start() }
+                .onOpenURL { url in
+                    guard let connections = app.connections else { return }
+                    openWindow(id: Self.connectionsWindowID)
+                    Task { await connections.open(url.absoluteString) }
+                }
+                .onChange(of: app.connections?.presentation) { _, _ in
+                    openWindow(id: Self.connectionsWindowID)
+                    NSApp.activate(ignoringOtherApps: true)
+                }
         }
+        .handlesExternalEvents(matching: ["*"])
         .defaultSize(width: 1180, height: 760)
         .windowResizability(.contentMinSize)
         .commands {
             FearlessCommands(app: app)
         }
+
+        Window("Solana Websites", id: Self.connectionsWindowID) {
+            if let connections = app.connections { SolanaWebsitesView(app: app, model: connections) }
+        }
+        .defaultSize(width: 560, height: 540)
 
         Settings {
             SettingsView(app: app)

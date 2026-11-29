@@ -153,6 +153,7 @@ public struct WalletServices: Sendable {
     public let prices: any PriceServicing
     public let transfers: any TransferServicing
     public let activity: any ActivityServicing
+    public let solanaDApps: (any SolanaDAppSigning)?
 
     public init(
         vault: any VaultServicing,
@@ -162,7 +163,8 @@ public struct WalletServices: Sendable {
         balances: any BalanceServicing,
         prices: any PriceServicing,
         transfers: any TransferServicing,
-        activity: any ActivityServicing
+        activity: any ActivityServicing,
+        solanaDApps: (any SolanaDAppSigning)? = nil
     ) {
         self.vault = vault
         self.wallets = wallets
@@ -172,5 +174,6 @@ public struct WalletServices: Sendable {
         self.prices = prices
         self.transfers = transfers
         self.activity = activity
+        self.solanaDApps = solanaDApps
     }
 }

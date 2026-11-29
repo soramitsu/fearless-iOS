@@ -8,13 +8,14 @@
 
 /* Begin PBXBuildFile section */
 		4437C0BD07249EAD1BE35B0F /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9E731D72C3EFE111594F6EA /* AppEnvironment.swift */; };
-		5E7029CAC8D6741E8ADB6791 /* WalletCore in Frameworks */ = {isa = PBXBuildFile; productRef = AC835030C9CFD825B7DC5074 /* WalletCore */; };
+		5E7029CAC8D6741E8ADB6791 /* SolanaConnect in Frameworks */ = {isa = PBXBuildFile; productRef = C6A24D19D634D65BD91F3C33 /* SolanaConnect */; };
 		6A0D85F74312873E63AEA264 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = EC4F95A241AA35E8EE7FD759 /* PrivacyInfo.xcprivacy */; };
 		7689FEE56F16913115A87E54 /* FearlessMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2DD85A12631EB432EC09199 /* FearlessMacApp.swift */; };
+		7EB3119CE1A7014B8A4E1B82 /* WalletEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 1A146D8D32D704FDE7CB6747 /* WalletEngine */; };
 		9D7EC62BB91F0B1011D18F43 /* FearlessMacLaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E386C977536793C058726CC6 /* FearlessMacLaunchTests.swift */; };
 		AD305C9BC87480B333AF32A6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0471B5B420F72D65C0DA9498 /* Assets.xcassets */; };
-		B0871F19B48E54D7AA4DCC25 /* WalletUI in Frameworks */ = {isa = PBXBuildFile; productRef = 45D9BE4FDDF94A389E18F20B /* WalletUI */; };
-		DCC2D99C3B521689B3BD9FB1 /* WalletEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 1A146D8D32D704FDE7CB6747 /* WalletEngine */; };
+		B0871F19B48E54D7AA4DCC25 /* WalletCore in Frameworks */ = {isa = PBXBuildFile; productRef = AC835030C9CFD825B7DC5074 /* WalletCore */; };
+		DCC2D99C3B521689B3BD9FB1 /* WalletUI in Frameworks */ = {isa = PBXBuildFile; productRef = 45D9BE4FDDF94A389E18F20B /* WalletUI */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -32,7 +33,9 @@
 		22FA376F8E2EBC6652F98A72 /* FearlessMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FearlessMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3A00B6CF71CC2FDBCCA06915 /* FearlessMacEngine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FearlessMacEngine; path = Packages/FearlessMacEngine; sourceTree = SOURCE_ROOT; };
 		A2DD85A12631EB432EC09199 /* FearlessMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FearlessMacApp.swift; sourceTree = "<group>"; };
+		C2549C2D2B43AA8AFCCD0BEC /* WalletConnect.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = WalletConnect.xcconfig; sourceTree = "<group>"; };
 		C6B95A442D12142E1B17B654 /* WalletCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = WalletCore; path = Packages/WalletCore; sourceTree = SOURCE_ROOT; };
+		CC6D183E1FA9A12273D5C9CC /* FearlessMacConnect */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FearlessMacConnect; path = Packages/FearlessMacConnect; sourceTree = SOURCE_ROOT; };
 		D36B64559EA5FC623F32D2CB /* FearlessMacUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FearlessMacUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E06B7BBB24CDD0BBFC911853 /* FearlessMacUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FearlessMacUI; path = Packages/FearlessMacUI; sourceTree = SOURCE_ROOT; };
 		E386C977536793C058726CC6 /* FearlessMacLaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FearlessMacLaunchTests.swift; sourceTree = "<group>"; };
@@ -45,9 +48,10 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				5E7029CAC8D6741E8ADB6791 /* WalletCore in Frameworks */,
-				B0871F19B48E54D7AA4DCC25 /* WalletUI in Frameworks */,
-				DCC2D99C3B521689B3BD9FB1 /* WalletEngine in Frameworks */,
+				5E7029CAC8D6741E8ADB6791 /* SolanaConnect in Frameworks */,
+				B0871F19B48E54D7AA4DCC25 /* WalletCore in Frameworks */,
+				DCC2D99C3B521689B3BD9FB1 /* WalletUI in Frameworks */,
+				7EB3119CE1A7014B8A4E1B82 /* WalletEngine in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -60,6 +64,14 @@
 				E386C977536793C058726CC6 /* FearlessMacLaunchTests.swift */,
 			);
 			path = UITests;
+			sourceTree = "<group>";
+		};
+		277FCF43C134EE0458FE037A /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				C2549C2D2B43AA8AFCCD0BEC /* WalletConnect.xcconfig */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		48FED6E1493B214D3DC9F098 /* App */ = {
@@ -77,6 +89,7 @@
 			isa = PBXGroup;
 			children = (
 				48FED6E1493B214D3DC9F098 /* App */,
+				277FCF43C134EE0458FE037A /* Config */,
 				9BD20F63BFDC35F92B1FB489 /* Packages */,
 				02583EA9646922C1FB8CB2D7 /* UITests */,
 				918608F0A788B3B5FC11969C /* Products */,
@@ -95,6 +108,7 @@
 		9BD20F63BFDC35F92B1FB489 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
+				CC6D183E1FA9A12273D5C9CC /* FearlessMacConnect */,
 				3A00B6CF71CC2FDBCCA06915 /* FearlessMacEngine */,
 				E06B7BBB24CDD0BBFC911853 /* FearlessMacUI */,
 				C6B95A442D12142E1B17B654 /* WalletCore */,
@@ -109,6 +123,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = D41F8936610909D3372755B2 /* Build configuration list for PBXNativeTarget "FearlessMac" */;
 			buildPhases = (
+				A6CC9B29E39AC6E6200A4F8B /* Verify WalletConnect release configuration */,
 				91AAE7326F4C368B69CF58F5 /* Sources */,
 				B39025343E2C5742FF322EE1 /* Resources */,
 				369FA1CE744BE38A304C8D0B /* Frameworks */,
@@ -119,6 +134,7 @@
 			);
 			name = FearlessMac;
 			packageProductDependencies = (
+				C6A24D19D634D65BD91F3C33 /* SolanaConnect */,
 				AC835030C9CFD825B7DC5074 /* WalletCore */,
 				45D9BE4FDDF94A389E18F20B /* WalletUI */,
 				1A146D8D32D704FDE7CB6747 /* WalletEngine */,
@@ -171,6 +187,7 @@
 			mainGroup = 5DEED4933FC3F628F1FFC82C;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				87B2E8D45D4C578BB2F6C410 /* XCLocalSwiftPackageReference "Packages/FearlessMacConnect" */,
 				D206152C23F798A192F94E34 /* XCLocalSwiftPackageReference "Packages/FearlessMacEngine" */,
 				EE239954F326E13289CD17CB /* XCLocalSwiftPackageReference "Packages/FearlessMacUI" */,
 				475EB583C49320A9D3B29EC0 /* XCLocalSwiftPackageReference "Packages/WalletCore" */,
@@ -197,6 +214,28 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		A6CC9B29E39AC6E6200A4F8B /* Verify WalletConnect release configuration */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Verify WalletConnect release configuration";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "if [[ \"$CONFIGURATION\" == Release && ! \"${FL_WALLET_CONNECT_PROJECT_ID:-}\" =~ ^[[:xdigit:]]{32}$ ]]; then\n  echo \"error: Set FL_WALLET_CONNECT_PROJECT_ID for the WalletConnect relay in Config/WalletConnect.local.xcconfig or the build settings.\" >&2\n  exit 1\nfi\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		25D7A855B870A1522324EF8C /* Sources */ = {
@@ -296,6 +335,7 @@
 		};
 		4464C0FB6CA7EEC6EF3D8B73 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = C2549C2D2B43AA8AFCCD0BEC /* WalletConnect.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -319,6 +359,7 @@
 		};
 		64C5623D59EA63696A954CFE /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = C2549C2D2B43AA8AFCCD0BEC /* WalletConnect.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -477,6 +518,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/WalletCore;
 		};
+		87B2E8D45D4C578BB2F6C410 /* XCLocalSwiftPackageReference "Packages/FearlessMacConnect" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/FearlessMacConnect;
+		};
 		D206152C23F798A192F94E34 /* XCLocalSwiftPackageReference "Packages/FearlessMacEngine" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/FearlessMacEngine;
@@ -499,6 +544,10 @@
 		AC835030C9CFD825B7DC5074 /* WalletCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = WalletCore;
+		};
+		C6A24D19D634D65BD91F3C33 /* SolanaConnect */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SolanaConnect;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

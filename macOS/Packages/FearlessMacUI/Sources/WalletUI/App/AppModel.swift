@@ -2,6 +2,7 @@ import AppKit
 import DesignSystem
 import Foundation
 import Observation
+import SolanaConnect
 import WalletCore
 
 /// The app's state: vault phase, wallets, the selected wallet's data,
@@ -11,6 +12,7 @@ import WalletCore
 public final class AppModel {
     public let services: WalletServices
     public let settings: AppSettings
+    public let connections: SolanaConnectModel?
 
     let portfolio: PortfolioStore
     let activity: ActivityStore
@@ -57,7 +59,8 @@ public final class AppModel {
 
     /// - Parameter clipboard: where "Copy Address" writes; the general
     ///   pasteboard unless a test supplies its own.
-    public init(services: WalletServices, settings: AppSettings? = nil, clipboard: Clipboard? = nil) {
+    public init(services: WalletServices, settings: AppSettings? = nil, clipboard: Clipboard? = nil, connections: SolanaConnectModel? = nil) {
+        self.connections = connections
         let settings = settings ?? AppSettings()
         self.services = services
         self.settings = settings
@@ -119,6 +122,7 @@ public final class AppModel {
     func handle(_ state: VaultState) async {
         let previous = vaultState
         vaultState = state
+        if let connections { Task { await connections.vaultChanged(state) } }
         switch state {
         case .uninitialized:
             clearSensitiveState()
@@ -227,6 +231,7 @@ public final class AppModel {
     private func walletsChanged() async {
         let before = selectedWalletID
         await loadWallets()
+        await connections?.reconcileAccounts()
         if selectedWallet == nil {
             selectedWalletID = wallets.first?.id
         }
