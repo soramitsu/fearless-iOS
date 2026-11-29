@@ -46,7 +46,7 @@ private struct SoraExtrinsic: Decodable {
         return TokenAmount(units: groups.joined(), decimals: 18)
     }
 
-    private func transferCall() -> Transfer? {
+    fileprivate func transferCall() -> Transfer? {
         guard let args_json, let args = try? JSONDecoder().decode(JSON.self, from: Data(args_json.utf8)) else { return nil }
         if section == "assets", method == "transfer",
            (args.assetId?.code?.stringValue ?? args.assetId?.stringValue) == soraXORAssetID,
@@ -149,6 +149,14 @@ extension NetworkServices {
             return nil
         }
         guard found.hash == hash, listed.map({ $0.block == found.block }) != false else { throw invalidHistory }
+        // Hash search omits events. A batch, proxy or multisig can only be
+        // resolved from the events at the block/index that search identified.
+        if found.events_json == nil, found.transferCall() == nil, let index = UInt32(found.extrinsic_index) {
+            let endpoint = url.appendingPathComponent("history/extrinsic/\(found.block)/\(index)")
+            let full: SoraExtrinsic = try await historyResponse(at: endpoint, query: [], retryRateLimit: true)
+            guard full.hash == hash, full.block == found.block, UInt32(full.extrinsic_index) == index else { throw invalidHistory }
+            return full
+        }
         return found
     }
 

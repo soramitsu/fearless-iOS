@@ -86,6 +86,31 @@ final class SoraHistoryTests: XCTestCase {
         XCTAssertEqual(byHash, [next.items[1]])
     }
 
+    func testArchivedBatchSearchResolvesTransferEventsFromItsBlockAndExtrinsicIndex() async throws {
+        let (store, network) = network()
+        let wallet = try await store.addWallet(name: "Public", source: .watchOnly(substrateAddress: address, evmAddress: nil))
+        let listed = listing(block: 10, id: "archivedBatch", hash: "archivedBatch", from: peer, to: address)
+        var detail = try detail(block: 10, hash: "archivedBatch", args: [:], events: [
+            ["s": "balances", "m": "Transfer", "d": ["from": peer, "to": address, "amount": "7"]]
+        ])
+        detail["section"] = "utility"
+        detail["method"] = "batchAll"
+        var hit = detail
+        hit["events_json"] = NSNull()
+        EngineStubURLProtocol.install { request in
+            switch request.url?.path {
+            case "/history/transfers/" + self.address: return ["data": [listed]]
+            case "/search": return ["type": "extrinsic", "data": hit] as [String: Any]
+            case "/history/extrinsic/10/1": return detail
+            default: throw URLError(.unsupportedURL)
+            }
+        }
+        let page = try await network.activity(of: wallet.id, assets: [.native(.soraMainnet)], before: nil, limit: 2)
+        XCTAssertTrue(page.unavailable.isEmpty)
+        XCTAssertEqual(page.items.map(\.amount.units), ["7"])
+        XCTAssertEqual(page.items.map(\.direction), [.incoming])
+    }
+
     func testRateLimitedListRetriesAndResolvesDirectTransferByHashWhenDetailIsBusy() async throws {
         let (store, network) = network()
         let wallet = try await store.addWallet(name: "Public", source: .watchOnly(substrateAddress: address, evmAddress: nil))
