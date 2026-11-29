@@ -18,7 +18,7 @@ extension CovM2 {
             #expect(await gallery.window.waitFor { $0.button("Unlock with Touch ID") != nil })
             let tree = gallery.tree
             #expect(tree.hasFragment("Fearless Is Locked"))
-            #expect(tree.hasFragment("Enter your app password to open your wallets."))
+            #expect(tree.hasFragment("Use Touch ID or enter your app password."))
             #expect(tree.elements.contains { $0.label == "App password" })
             #expect(tree.button("Unlock")?.enabled == false)
             #expect(tree.button("Forgot password?") != nil)
@@ -55,6 +55,7 @@ extension CovM2 {
             await gallery.window.settle()
             #expect(gallery.tree.hasFragment("Fearless Is Locked"))
             #expect(gallery.tree.button("Unlock with Touch ID") == nil)
+            #expect(gallery.tree.hasFragment("Enter your app password to open your wallets."))
         }
 
         @Test func forgotPasswordOpensTheEraseConfirmation() async throws {

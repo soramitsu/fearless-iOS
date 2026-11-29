@@ -3,6 +3,22 @@ import WalletCore
 import XCTest
 @testable import WalletEngine
 
+private final class HistoryRequestObserver: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [URL] = []
+
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        guard let url = task.originalRequest?.url else { return }
+        lock.withLock { urls.append(url) }
+    }
+
+    func sawRequest(to endpoint: URL) -> Bool {
+        lock.withLock {
+            urls.contains { $0.host == endpoint.host && $0.pathComponents.starts(with: endpoint.pathComponents) }
+        }
+    }
+}
+
 final class EVMHistoryTests: XCTestCase {
     private let account = "0x1111111111111111111111111111111111111111"
     private let recipient = "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd"
@@ -14,11 +30,14 @@ final class EVMHistoryTests: XCTestCase {
         }
     }
 
-    private func services(live: Bool = false) -> WalletServices {
+    private func services(live: Bool = false, observer: HistoryRequestObserver? = nil) -> WalletServices {
         var configuration = WalletEngineConfiguration.default
         configuration.storageDirectory = directory
         configuration.keychainService = directory.lastPathComponent
-        if !live {
+        if let observer {
+            configuration.urlSession = URLSession(configuration: configuration.urlSession.configuration,
+                                                  delegate: observer, delegateQueue: nil)
+        } else if !live {
             let session = URLSessionConfiguration.ephemeral
             session.protocolClasses = [EngineStubURLProtocol.self]
             configuration.urlSession = URLSession(configuration: session)
@@ -154,15 +173,43 @@ final class EVMHistoryTests: XCTestCase {
 
     func testLiveActivityCanRefreshAllBundledNetworksTogether() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["FEARLESS_LIVE_TESTS"] == "1")
-        let live = services(live: true)
+        let observer = HistoryRequestObserver()
+        let live = services(live: true, observer: observer)
+        let address = "cnRm35c1p1rzHxchmXV3QnCcyxdRLDqVqkomgYYwqmQSWP1pQ"
+        let peer = "cnVRpXiJtnyJwwpK1XUjVdCPjEiT7ZS37P13VG5ko1CmjtfY3"
+        // Use a quiet EVM address so unrelated EVM traffic doesn't displace the historical XOR witnesses.
+        // This is the last 20 bytes of SHA-256("Fearless macOS ten-network Activity read-only fixture").
         let wallet = try await live.wallets.addWallet(name: "Public accounts", source: .watchOnly(
-            substrateAddress: "165GUHN1DS7cSeJWA6VPQNnVcKGuyBB7F48PaEb2bcSLnYur",
-            evmAddress: "0x1e459ceb323152f1f5d6a7639f46e287ce8423b3"
+            substrateAddress: address, evmAddress: "0x9c23a157ce630cc1bfb1110626ed0c2b6d9656c5"
         ))
         let page = try await live.activity.activity(of: wallet.id, assets: nil)
         XCTAssertTrue(page.unavailable.isEmpty, "\(page.unavailable)")
         XCTAssertTrue(page.localOnly.isEmpty, "\(page.localOnly)")
-        XCTAssertFalse(page.items.isEmpty)
-        print("Live Activity: \(Catalog.networks.count) bundled networks queried together.")
+
+        let expectedNetworks: Set<String> = ["SORA 2", "Polkadot", "Polkadot Asset Hub", "Kusama", "Kusama Asset Hub",
+                                             "Westend", "Ethereum", "BNB Smart Chain", "Polygon", "Sepolia"]
+        let queriedNetworks = try Catalog.networks.filter { network in
+            let url = try XCTUnwrap(network.history.flatMap { URL(string: $0.url) }, network.name)
+            return observer.sawRequest(to: url)
+        }.map(\.name)
+        XCTAssertEqual(Set(queriedNetworks), expectedNetworks)
+        print("Live Activity queried \(queriedNetworks.count) networks together: \(queriedNetworks.joined(separator: ", ")).")
+
+        let sora = try XCTUnwrap(Catalog.networks.first { $0.name == "SORA 2" })
+        let witnesses: [(String, ActivityDirection, String, TimeInterval)] = [
+            ("0x6dde2d4bb09cf297a550cb9a14ab4fef3da78b1085c4a5bc70959a24c1606c15", .outgoing, "1000000000000000000", 1795977492),
+            ("0x1357fb314d2b2b32a4879d0c38dad246259d5711ec045eda007464627a5dea8c", .incoming, "3000000000000000000", 1774299918)
+        ]
+        for (hash, direction, units, timestamp) in witnesses {
+            let matches = page.items.filter { $0.assetID == .native(sora.id) && $0.hash == hash }
+            XCTAssertEqual(matches.count, 1, hash)
+            let item = try XCTUnwrap(matches.first)
+            XCTAssertEqual(item.direction, direction)
+            XCTAssertEqual(item.counterparty, peer)
+            XCTAssertEqual(item.amount, TokenAmount(units: units, decimals: 18))
+            XCTAssertEqual(item.status, .success)
+            XCTAssertEqual(item.timestamp.timeIntervalSince1970, timestamp, accuracy: 1)
+            print("SORA 2 \(item.direction.rawValue): \(item.amount.units) XOR base units, hash \(hash).")
+        }
     }
 }

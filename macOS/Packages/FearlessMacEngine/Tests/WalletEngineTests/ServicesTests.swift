@@ -6,7 +6,11 @@ import XCTest
 @testable import WalletEngine
 
 final class EngineStubURLProtocol: URLProtocol {
-    struct Response { let status: Int; let body: Any }
+    struct Response {
+        let status: Int
+        let body: Any
+        var headers: [String: String]? = nil
+    }
     private static let lock = NSLock()
     private static var responder: ((URLRequest) throws -> Any)?
     static func install(_ respond: @escaping (URLRequest) throws -> Any) {
@@ -31,7 +35,7 @@ final class EngineStubURLProtocol: URLProtocol {
                 url: XCTUnwrap(request.url),
                 statusCode: custom?.status ?? 200,
                 httpVersion: "HTTP/1.1",
-                headerFields: nil
+                headerFields: custom?.headers
             ))
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: data)

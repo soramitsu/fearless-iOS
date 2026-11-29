@@ -159,10 +159,18 @@ extension NetworkServices {
         }
         let cacheKey = "\(endpoint.absoluteString)/\(hash)" as NSString
         let detail: Data
+        var searchedByHash = false
         if let cached = soraDetailCache.object(forKey: cacheKey) {
             detail = cached as Data
         } else {
-            detail = try await historyHTTPData(at: endpoint, query: query, retryRateLimit: true)
+            do {
+                detail = try await historyHTTPData(at: endpoint, query: query, retryRateLimit: legacy)
+            } catch where !legacy {
+                try Task.checkCancellation()
+                // The archive's lookup by hash has a separate quota from its extrinsic detail route.
+                detail = try await historyHTTPData(at: url.appending(path: "search"), query: [.init(name: "q", value: hash)], retryRateLimit: true)
+                searchedByHash = true
+            }
         }
         let legs: [SoraTransferLeg]
         if legacy {
@@ -183,9 +191,9 @@ extension NetworkServices {
                 return result
             }
         } else {
-            legs = try Self.soraTransferDetails(detail, hash: hash, block: block, address: address, legacySearch: false)
+            legs = try Self.soraTransferDetails(detail, hash: hash, block: block, address: address, legacySearch: searchedByHash)
         }
-        soraDetailCache.setObject(detail as NSData, forKey: cacheKey, cost: detail.count)
+        if !searchedByHash { soraDetailCache.setObject(detail as NSData, forKey: cacheKey, cost: detail.count) }
         // The explorer's wall-clock times use Europe/Madrid, including the historical summer-time rules.
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")

@@ -184,8 +184,13 @@ extension NetworkServices {
             guard let asset = assetID(args["assetId"] ?? args["asset_id"]) else { throw invalidDetail }
             guard asset == soraXorAssetID else { return nil }
         }
-        guard let movement = SoraMovement(from: args["from"] ?? detail.signer, to: args["to"] ?? args["dest"],
-                                          amount: args["amount"] ?? args["value"]) else { throw invalidDetail }
+        let destination = args["to"] ?? (args["dest"] as? [String: Any])?["id"] ?? args["dest"]
+        var value = args["amount"] ?? args["value"]
+        if pallet == "assets", (args["assetId"] ?? args["asset_id"]) is String, let decimal = value as? String {
+            guard let amount = SoraIndexedCall.amount(decimal: decimal) else { throw invalidDetail }
+            value = amount.units
+        }
+        guard let movement = SoraMovement(from: args["from"] ?? detail.signer, to: destination, amount: value) else { throw invalidDetail }
         return movement
     }
 }
