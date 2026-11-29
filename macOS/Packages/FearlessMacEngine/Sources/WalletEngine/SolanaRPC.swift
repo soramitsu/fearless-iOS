@@ -45,7 +45,7 @@ extension NetworkServices {
         }
         guard !executable, owner != "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
               owner != "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" else {
-            throw WalletError.transferRejected("Enter the recipient’s Solana wallet address. This address belongs to a program or token account.")
+            throw WalletError.invalidAddress("Enter the recipient’s Solana wallet address. This address belongs to a program or token account.")
         }
         return try BigUInt(Self.solanaInteger(account["lamports"]))
     }

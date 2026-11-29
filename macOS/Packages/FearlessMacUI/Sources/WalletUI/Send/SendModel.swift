@@ -404,7 +404,8 @@ final class SendModel: Identifiable {
 
     var feeText: String? {
         guard let fee = preparation?.fee, let feeAsset else { return nil }
-        return Money.token(fee.amount, symbol: feeAsset.symbol, maximumFractionDigits: 8, locale: locale)
+        let precision = feeAsset.chainID == .solanaMainnet ? feeAsset.decimals : 8
+        return Money.token(fee.amount, symbol: feeAsset.symbol, maximumFractionDigits: precision, locale: locale)
     }
 
     /// True when the engine quoted a fee in a token the catalog does not

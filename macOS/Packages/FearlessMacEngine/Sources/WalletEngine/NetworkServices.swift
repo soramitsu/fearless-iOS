@@ -157,6 +157,10 @@ actor NetworkServices: NodeServicing {
             "params": params
         ])
         let (data, response) = try await session.data(for: req)
+        if chain == .solanaMainnet, let http = response as? HTTPURLResponse,
+           http.statusCode == 429 || (500 ... 599).contains(http.statusCode) {
+            throw WalletError.network("Solana RPC endpoint is temporarily unavailable.")
+        }
         guard let http = response as? HTTPURLResponse,
               let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any], obj["id"] as? Int == 1 else {
             throw WalletError.network("Invalid response from the RPC endpoint.")

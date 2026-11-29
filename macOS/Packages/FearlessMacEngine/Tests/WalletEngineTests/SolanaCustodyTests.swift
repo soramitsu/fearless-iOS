@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import IrohaCrypto
 import WalletCore
 import XCTest
 @testable import WalletEngine
@@ -17,7 +18,16 @@ final class SolanaCustodyTests: XCTestCase {
         let message = try SolanaWire.transferMessage(sender: address, recipient: recipient, lamports: 123_456_789, blockhash: blockhash)
         let signature = try XCTUnwrap(source.secret).sign(message, ecosystem: .solana)
         let signed = try SolanaWire.transaction(message: message, signature: signature)
-        XCTAssertEqual(signed.base64EncodedString(), expected)
+        let sdk = try XCTUnwrap(Data(base64Encoded: expected))
+        XCTAssertEqual(message, sdk.dropFirst(65))
+        // macOS may randomize its Ed25519 nonce. Check the SDK signature in CryptoKit
+        // and our signature with the independent IrohaCrypto verifier.
+        let sdkSignature = Data(sdk.dropFirst().prefix(64))
+        XCTAssertEqual(try SolanaWire.transaction(message: message, signature: sdkSignature), sdk)
+        XCTAssertEqual(signed, Data([1]) + signature + message)
+        let publicKey = try XCTUnwrap(SolanaWire.decode(address))
+        XCTAssertTrue(try EDSignatureVerifier().verify(EDSignature(rawData: signature), forOriginalData: message,
+                                                       using: EDPublicKey(rawData: publicKey)))
         XCTAssertEqual(SolanaWire.decode(SolanaWire.base58(signature), byteCount: 64), signature)
 
         var changed = message

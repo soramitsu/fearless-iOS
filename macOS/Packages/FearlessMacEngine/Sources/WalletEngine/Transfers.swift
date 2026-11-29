@@ -223,7 +223,7 @@ extension NetworkServices: TransferServicing {
                 let minimum = try await BigUInt(Self.solanaInteger(rpc(chain.id, "getMinimumBalanceForRentExemption", [0])))
                 let remainder = capacity.maximum - amount
                 if remainder > 0, remainder < minimum {
-                    result.issues.append(.network("Send the full available balance or leave enough SOL for rent exemption."))
+                    result.issues.append(.wouldReapSender(minimumRemaining: try Self.amount(minimum, decimals: token.decimals)))
                 }
                 let recipientBalance = try await solanaRecipientBalance(dest, on: chain.id)
                 if recipientBalance + amount < minimum {
@@ -257,7 +257,11 @@ extension NetworkServices: TransferServicing {
             return (result, .success(quote))
         } catch {
             let failure = error as? WalletError ?? .network("Could not prepare transfer.")
-            result.issues.append(failure == .unsupportedAsset ? .unsupportedAsset : .network(failure.localizedDescription))
+            switch failure {
+            case let .invalidAddress(reason): result.issues.append(.invalidRecipient(reason))
+            case .unsupportedAsset: result.issues.append(.unsupportedAsset)
+            default: result.issues.append(.network(failure.localizedDescription))
+            }
             result.maxSendable = nil
             return (result, .failure(failure))
         }

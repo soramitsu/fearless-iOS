@@ -41,8 +41,14 @@ enum TransferIssueText {
         case .insufficientBalanceForFee(let fee):
             return IssueMessage(field: .amount, text: "Not enough \(feeSymbol) for the network fee of \(amount(fee, feeSymbol)).")
         case .belowExistentialDeposit(let minimum):
+            if chain.ecosystem == .solana {
+                return IssueMessage(field: .amount, text: "A new Solana account needs at least \(amount(minimum, asset.symbol)) for rent exemption.")
+            }
             return IssueMessage(field: .amount, text: "A new \(chain.name) account must receive at least \(amount(minimum, asset.symbol)). Send more, or the funds would be lost.")
         case .wouldReapSender(let minimumRemaining):
+            if chain.ecosystem == .solana {
+                return IssueMessage(field: .amount, text: "Send the full available balance or leave at least \(amount(minimumRemaining, asset.symbol)) for rent exemption.")
+            }
             return IssueMessage(field: .amount, text: "This would leave less than \(amount(minimumRemaining, asset.symbol)), the minimum \(chain.name) keeps an account open with. Send less, or turn off \u{201C}Keep my account open\u{201D}.")
         case .network(let reason):
             return IssueMessage(field: .general, text: reason.isEmpty ? "The network did not answer. Try again." : reason, isRetryable: true)
