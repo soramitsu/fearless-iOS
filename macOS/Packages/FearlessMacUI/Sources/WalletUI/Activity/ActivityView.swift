@@ -310,7 +310,8 @@ struct ActivityAmountText: View {
 
     var body: some View {
         let digits = Money.displayDigits(isStablecoin: row.asset?.isStablecoin ?? false, decimals: row.item.amount.decimals)
-        AmountText(row.item.amount, symbol: row.symbol, minimumFractionDigits: digits.minimum, maximumFractionDigits: max(digits.maximum, 4), sign: sign)
+        let precision = row.chain?.ecosystem == .bitcoin ? 8 : max(digits.maximum, 4)
+        AmountText(row.item.amount, symbol: row.symbol, minimumFractionDigits: digits.minimum, maximumFractionDigits: precision, sign: sign)
             .foregroundStyle(row.item.status == .failed ? AnyShapeStyle(.secondary) : (isIncoming ? AnyShapeStyle(BrandColor.gain) : AnyShapeStyle(.primary)))
             .strikethrough(row.item.status == .failed)
     }

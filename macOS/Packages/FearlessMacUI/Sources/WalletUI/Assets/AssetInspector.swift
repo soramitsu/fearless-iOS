@@ -29,6 +29,10 @@ private struct AssetInspectorContent: View {
                 header
                 actions
                 balanceSection
+                if row.chain.ecosystem == .bitcoin, row.id == row.chain.nativeAssetID, let wallet = app.selectedWallet {
+                    BitcoinHistorySection(app: app, asset: row, wallet: wallet)
+                        .id(wallet.id)
+                }
                 priceSection
                 addressSection
                 detailsSection
