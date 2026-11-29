@@ -74,9 +74,18 @@ extension NetworkServices {
         item: ActivityItem,
         chain: Catalog.Network,
         updates: AsyncThrowingStream<TransferProgress, Error>.Continuation,
+        solanaValidity: SolanaBlockhashValidity? = nil,
         accepted: () async -> Void
     ) async throws -> TokenAmount? {
         guard let hash = item.hash else { throw WalletError.storage("Missing transaction hash.") }
+        if chain.ecosystem == .solana {
+            try await submitSolana(bytes, hash: hash, on: chain.id)
+            await accepted()
+            updates.yield(.broadcast(hash: hash, explorerURL: item.explorerURL))
+            return try await pollFinality(until: Date().addingTimeInterval(tracking.evmDeadline)) {
+                try await self.solanaFinality(hash, on: chain.id, validity: solanaValidity)
+            }
+        }
         let hex = bytes.toHex(includePrefix: true)
         if chain.evmID != nil {
             do {

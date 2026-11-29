@@ -127,6 +127,26 @@ struct OnboardingTests {
         #expect(model.step == .importJSON, "the vault exists, so the password step is skipped")
     }
 
+    @Test func solanaWatchOnlyAddressReachesReceive() async throws {
+        let (model, services, finished) = makeModel(.emptyWalletList, mode: .firstWallet)
+        let address = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"
+        await model.choose(.watchOnly)
+        model.watchSolanaAddress = address
+        #expect(model.canContinueImport)
+        await model.continueImport()
+        #expect(model.addressPreview?.solana == address)
+        await model.finish()
+        let wallet = try #require(finished.value)
+        #expect(wallet.isWatchOnly)
+        #expect(wallet.ecosystems == [.solana])
+        let receive = ReceiveModel(wallet: wallet, chains: [PreviewCatalog.solana], assets: [PreviewCatalog.sol],
+                                   initialChainID: .solanaMainnet, services: services)
+        await receive.load()
+        #expect(receive.address == address)
+        #expect(receive.assetSymbols == ["SOL"])
+        #expect(receive.explorerURL?.lastPathComponent == address)
+    }
+
     @Test func importingAPhraseStoresABackedUpWallet() async throws {
         let (model, services, finished) = makeModel(.emptyWalletList, mode: .firstWallet)
         await model.choose(.importPhrase)

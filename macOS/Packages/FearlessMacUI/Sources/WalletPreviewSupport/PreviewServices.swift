@@ -86,7 +86,8 @@ struct PreviewWalletService: WalletServicing {
         let candidate = try Self.candidate(name: "Preview", source: source, now: Date())
         return WalletAddressPreview(
             substrate: candidate.address(on: PreviewCatalog.polkadot),
-            evm: candidate.evmAddress
+            evm: candidate.evmAddress,
+            solana: candidate.address(on: PreviewCatalog.solana)
         )
     }
 
@@ -169,6 +170,7 @@ struct PreviewWalletService: WalletServicing {
         try await store.check(approval)
         let wallet = try await store.stored(id)
         guard !wallet.wallet.isWatchOnly else { throw WalletError.watchOnly }
+        guard ecosystem != .solana else { throw WalletError.unsupportedChain }
         let chain = ecosystem == .substrate ? PreviewCatalog.polkadot : PreviewCatalog.ethereum
         guard let address = wallet.address(on: chain) else { throw WalletError.unsupportedChain }
         let object: [String: Any] = [
@@ -211,7 +213,8 @@ struct PreviewWalletService: WalletServicing {
                     name: name, origin: phraseOrigin,
                     accounts: [
                         WalletAccount(ecosystem: .substrate, cryptoType: options.substrateCryptoType, publicKey: Data(account), derivationPath: publicDerivationPath(options.substrateDerivationPath)),
-                        WalletAccount(ecosystem: .evm, cryptoType: .ecdsa, publicKey: Data(PreviewBIP39.bytes(fromHex: String(evm.dropFirst(2)))), derivationPath: options.evmDerivationPath)
+                        WalletAccount(ecosystem: .evm, cryptoType: .ecdsa, publicKey: Data(PreviewBIP39.bytes(fromHex: String(evm.dropFirst(2)))), derivationPath: options.evmDerivationPath),
+                        WalletAccount(ecosystem: .solana, cryptoType: .ed25519, publicKey: Data(SHA256.hash(data: Data((normalized + "|solana").utf8))), derivationPath: "m/44'/501'/0'/0'")
                     ],
                     // A phrase made on this Mac is not backed up yet; an imported one is.
                     createdAt: now, isBackedUp: phraseOrigin == .mnemonic
@@ -225,6 +228,14 @@ struct PreviewWalletService: WalletServicing {
             guard digits.count == 64, digits.allSatisfy(\.isHexDigit) else { throw WalletError.invalidSeed }
             let seed = Data((digits + "|" + options.substrateCryptoType.rawValue).utf8)
             switch ecosystem {
+            case .solana:
+                let publicKey = Data(SHA256.hash(data: Data((digits + "|solana").utf8)))
+                return StoredWallet(
+                    wallet: Wallet(name: name, origin: .seed,
+                                   accounts: [WalletAccount(ecosystem: .solana, cryptoType: .ed25519, publicKey: publicKey, derivationPath: nil)],
+                                   createdAt: now, isBackedUp: true),
+                    substrateAccount: nil, substrateAddresses: [:], evmAddress: nil, phrase: nil
+                )
             case .substrate:
                 let account = Array(SHA256.hash(data: seed))
                 return StoredWallet(
@@ -275,7 +286,7 @@ struct PreviewWalletService: WalletServicing {
                 ),
                 substrateAccount: account, substrateAddresses: [:], evmAddress: nil, phrase: nil
             )
-        case let .watchOnly(substrateAddress, evmAddress):
+        case let .watchOnly(substrateAddress, evmAddress, solanaAddress):
             let substrate = substrateAddress?.trimmingCharacters(in: .whitespacesAndNewlines)
             let evm = evmAddress?.trimmingCharacters(in: .whitespacesAndNewlines)
             var accounts: [WalletAccount] = []
@@ -294,6 +305,12 @@ struct PreviewWalletService: WalletServicing {
                 }
                 evmValue = evm
                 accounts.append(WalletAccount(ecosystem: .evm, cryptoType: .ecdsa, publicKey: Data(PreviewBIP39.bytes(fromHex: String(evm.dropFirst(2)))), derivationPath: nil))
+            }
+            if let address = solanaAddress, !address.isEmpty {
+                guard address.utf8.count <= 44, let key = PreviewAddressCodec.base58Decode(address), key.count == 32 else {
+                    throw WalletError.invalidAddress("Enter a valid Solana address.")
+                }
+                accounts.append(WalletAccount(ecosystem: .solana, cryptoType: .ed25519, publicKey: Data(key), derivationPath: nil))
             }
             guard !accounts.isEmpty else { throw WalletError.invalidAddress("Enter at least one address to watch.") }
             return StoredWallet(

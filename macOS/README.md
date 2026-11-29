@@ -10,6 +10,10 @@ It shares the iOS app's open-source native modules in `../Native`
 recovery phrase gives the same addresses on the Mac as on iPhone, Android and
 the browser extension.
 
+Solana mainnet supports native SOL balances, receive addresses, transfer history
+and payments. Phrase wallets use `m/44'/501'/0'/0'` and gain a Solana account
+on unlock. You can also import a 32-byte Ed25519 seed or watch a public address.
+
 ## Build and run
 
 Requirements: Xcode 26 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen).

@@ -37,7 +37,7 @@ final class OnboardingModel: Identifiable {
 
         var detail: String {
             switch self {
-            case .create: return "Get a new recovery phrase for Polkadot and Ethereum accounts."
+            case .create: return "Get a new recovery phrase for Polkadot, Ethereum and Solana accounts."
             case .importPhrase: return "12 to 24 words from Fearless or another wallet."
             case .importSeed: return "A 32-byte seed or private key as hex."
             case .importJSON: return "A keystore file exported from Polkadot.js or Fearless."
@@ -128,6 +128,7 @@ final class OnboardingModel: Identifiable {
     var jsonPassword = ""
     var watchSubstrateAddress = ""
     var watchEVMAddress = ""
+    var watchSolanaAddress = ""
     var derivation = DerivationOptions.standard
 
     // Confirm
@@ -212,6 +213,7 @@ final class OnboardingModel: Identifiable {
         case .watchOnly:
             return !watchSubstrateAddress.trimmingCharacters(in: .whitespaces).isEmpty
                 || !watchEVMAddress.trimmingCharacters(in: .whitespaces).isEmpty
+                || !watchSolanaAddress.trimmingCharacters(in: .whitespaces).isEmpty
         default: return false
         }
     }
@@ -453,7 +455,9 @@ final class OnboardingModel: Identifiable {
         case .watchOnly:
             let substrate = watchSubstrateAddress.trimmingCharacters(in: .whitespacesAndNewlines)
             let evm = watchEVMAddress.trimmingCharacters(in: .whitespacesAndNewlines)
-            return .watchOnly(substrateAddress: substrate.isEmpty ? nil : substrate, evmAddress: evm.isEmpty ? nil : evm)
+            let solana = watchSolanaAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+            return .watchOnly(substrateAddress: substrate.isEmpty ? nil : substrate, evmAddress: evm.isEmpty ? nil : evm,
+                              solanaAddress: solana.isEmpty ? nil : solana)
         default:
             return nil
         }
@@ -530,8 +534,8 @@ final class OnboardingModel: Identifiable {
             return ExactText.same(hex1, hex2) && ecosystem1 == ecosystem2 && sameOptions(options1, options2)
         case let (.json(data1, password1), .json(data2, password2)):
             return data1 == data2 && ExactText.same(password1, password2)
-        case let (.watchOnly(substrate1, evm1), .watchOnly(substrate2, evm2)):
-            return sameOptional(substrate1, substrate2) && sameOptional(evm1, evm2)
+        case let (.watchOnly(substrate1, evm1, solana1), .watchOnly(substrate2, evm2, solana2)):
+            return sameOptional(substrate1, substrate2) && sameOptional(evm1, evm2) && sameOptional(solana1, solana2)
         default:
             return false
         }

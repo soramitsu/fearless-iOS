@@ -273,7 +273,7 @@ actor PreviewStore {
         guard let chain = PreviewCatalog.chain(chainID) else { throw WalletError.unsupportedChain }
         let scheme = url.scheme?.lowercased() ?? ""
         let allowed: Set<String> = chain.ecosystem == .substrate ? ["wss", "ws"] : ["https", "http", "wss", "ws"]
-        guard allowed.contains(scheme), url.host != nil else {
+        guard (chain.ecosystem != .solana || url.scheme == "https"), allowed.contains(scheme), url.host != nil else {
             let schemes = allowed.sorted().map { $0 + "://" }.joined(separator: " or ")
             throw WalletError.network("The address must start with " + schemes + ".")
         }

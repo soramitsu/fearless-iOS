@@ -85,8 +85,14 @@ public enum PreviewCatalog {
         explorer: etherscan("Etherscan", "sepolia.etherscan.io"), iconName: "Ethereum", accentHex: "#8A93B2", sortOrder: 9
     )
 
+    public static let solana = Chain(
+        id: .solanaMainnet, name: "Solana", ecosystem: .solana, isTestnet: false,
+        nativeAssetID: .native(.solanaMainnet),
+        explorer: etherscan("Solana Explorer", "explorer.solana.com"), iconName: "Solana", accentHex: "#9945FF", sortOrder: 10
+    )
+
     public static let chains: [Chain] = [
-        sora, polkadot, polkadotAssetHub, kusama, kusamaAssetHub, westend, ethereum, bnbSmartChain, polygon, sepolia
+        sora, polkadot, polkadotAssetHub, kusama, kusamaAssetHub, westend, ethereum, bnbSmartChain, polygon, sepolia, solana
     ]
 
     // MARK: Assets
@@ -152,9 +158,14 @@ public enum PreviewCatalog {
         priceID: nil, iconName: "Ethereum", tokenIconName: "ETH"
     )
 
+    public static let sol = Asset(
+        id: solana.nativeAssetID, symbol: "SOL", name: "Solana", decimals: 9, kind: .native,
+        priceID: "solana", iconName: "Solana", tokenIconName: "SOL"
+    )
+
     public static let assets: [Asset] = [
         xor, dot, dotAssetHub, usdtAssetHub, usdcAssetHub, ksm, ksmAssetHub, wnd,
-        eth, usdtEthereum, usdcEthereum, bnb, pol, sepoliaETH
+        eth, usdtEthereum, usdcEthereum, bnb, pol, sepoliaETH, sol
     ]
 
     static func chain(_ id: ChainID) -> Chain? {
@@ -192,6 +203,8 @@ public enum PreviewCatalog {
             list = [node("BNB Chain", "https://bsc-dataseed.bnbchain.org"), node("PublicNode", "https://bsc-rpc.publicnode.com")]
         case polygon.id:
             list = [node("PublicNode", "https://polygon-bor-rpc.publicnode.com"), node("Polygon", "https://polygon-rpc.com")]
+        case solana.id:
+            list = [node("Solana Mainnet Beta", "https://api.mainnet-beta.solana.com"), node("PublicNode", "https://solana-rpc.publicnode.com")]
         case sepolia.id:
             list = [node("PublicNode", "https://ethereum-sepolia-rpc.publicnode.com")]
         default:

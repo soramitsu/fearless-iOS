@@ -70,7 +70,8 @@ final class NodesModel {
     }
 
     nonisolated static func allowedSchemes(for chain: Chain) -> [String] {
-        chain.ecosystem == .substrate ? ["wss", "ws"] : ["https", "http", "wss", "ws"]
+        if chain.ecosystem == .solana { return ["https"] }
+        return chain.ecosystem == .substrate ? ["wss", "ws"] : ["https", "http", "wss", "ws"]
     }
 
     nonisolated static func example(for chain: Chain) -> String {

@@ -24,8 +24,13 @@ struct TransferCapacity {
 enum Quote {
     case substrate(SubstrateRuntime, ExtrinsicBuilder, WalletCore.CryptoType, BigUInt, MortalTransfer)
     case evm(EVMTransfer)
+    case solana(message: Data, fee: UInt64, validity: SolanaBlockhashValidity)
     var cost: BigUInt {
-        switch self { case let .substrate(_, _, _, fee, _): return fee; case let .evm(tx): return tx.cost }
+        switch self {
+        case let .substrate(_, _, _, fee, _): return fee
+        case let .evm(tx): return tx.cost
+        case let .solana(_, fee, _): return BigUInt(fee)
+        }
     }
 }
 
@@ -178,6 +183,10 @@ extension NetworkServices: TransferServicing {
                         block: block
                     )
                 }
+                if chain.ecosystem == .solana {
+                    guard let lamports = UInt64(exactly: quantity) else { throw WalletError.unsupportedAsset }
+                    return try await solanaQuote(chain.id, sender: sender, recipient: dest, lamports: lamports)
+                }
                 return try await .evm(evmQuote(normalized, chain: chain, sender: sender, amount: quantity))
             }
 
@@ -208,7 +217,20 @@ extension NetworkServices: TransferServicing {
                 result.issues.append(.insufficientBalanceForFee(fee: fee))
             }
             let cost = req.assetID.isNative ? quote.cost : 0
-            if review == nil, capacity.maximum > 0 {
+            if chain.ecosystem == .solana, recipientIsValid, !amount.isZero, amount <= capacity.maximum {
+                // A system account may close at zero, but a transfer must not
+                // leave either account with a new rent-paying balance.
+                let minimum = try await BigUInt(Self.solanaInteger(rpc(chain.id, "getMinimumBalanceForRentExemption", [0])))
+                let remainder = capacity.maximum - amount
+                if remainder > 0, remainder < minimum {
+                    result.issues.append(.network("Send the full available balance or leave enough SOL for rent exemption."))
+                }
+                let recipientBalance = try await solanaRecipientBalance(dest, on: chain.id)
+                if recipientBalance + amount < minimum {
+                    result.issues.append(.belowExistentialDeposit(minimum: try Self.amount(minimum, decimals: token.decimals)))
+                }
+            }
+            if review == nil, capacity.maximum > 0, chain.ecosystem != .solana {
                 let candidateFee = capacity.maximum == quotedAmount ? quote.cost : try? await freshQuote(capacity.maximum).cost
                 if let candidateFee {
                     let bufferedFee = candidateFee + (candidateFee + 19) / 20
@@ -280,6 +302,7 @@ extension NetworkServices: TransferServicing {
             if case .substrate = quote, let selected = await selectedNode(for: id), selected.url.scheme != "wss" {
                 throw WalletError.network("Select a secure WebSocket node to submit on this network.")
             }
+            var solanaValidity: SolanaBlockhashValidity?
             let mortality: MortalTransfer?
             let bytes: Data
             let hash: String
@@ -294,6 +317,26 @@ extension NetworkServices: TransferServicing {
                 )
                 bytes = try rt.encode(builder, crypto: type, signature: sig)
                 hash = try bytes.blake2b32().toHex(includePrefix: true)
+            case let .solana(message, _, validity):
+                let recipient = request.recipient.trimmingCharacters(in: .whitespacesAndNewlines)
+                let pending = try await store.localTransfers(shownIn: request.walletID).filter {
+                    $0.item.status == .pending && $0.item.assetID == request.assetID &&
+                        $0.item.counterparty?.trimmingCharacters(in: .whitespacesAndNewlines) == recipient && $0.item.amount == request.amount
+                }
+                if !pending.isEmpty {
+                    await reconcile(pending)
+                    let pendingIDs = Set(pending.map { $0.item.id })
+                    if try await store.localTransfers(shownIn: request.walletID).contains(where: {
+                        pendingIDs.contains($0.item.id) && $0.item.status != .failed
+                    }) {
+                        throw WalletError.transferRejected("A matching Solana payment is in Activity. Check its status before sending again.")
+                    }
+                }
+                solanaValidity = validity
+                mortality = nil
+                let signature = try await store.sign(message, walletID: request.walletID, ecosystem: .solana, approval: approval)
+                bytes = try SolanaWire.transaction(message: message, signature: signature)
+                hash = SolanaWire.base58(signature)
             case let .evm(tx):
                 mortality = nil
                 let sig = try await store.sign(
@@ -323,13 +366,13 @@ extension NetworkServices: TransferServicing {
                 throw WalletError.transferRejected("The fee review expired or changed. Review the transfer again.")
             }
             reviewedFees[request] = nil
-            try await store.record(item, mortality: mortality)
+            try await store.record(item, mortality: mortality, solanaValidity: solanaValidity)
             let pair = AsyncThrowingStream<TransferProgress, Error>.makeStream()
             pair.continuation.yield(.signed)
             // Finish tracking even if the view that requested the send is dismissed.
             Task {
                 do {
-                    let fee = try await broadcast(bytes, item: item, chain: chain, updates: pair.continuation) {
+                    let fee = try await broadcast(bytes, item: item, chain: chain, updates: pair.continuation, solanaValidity: solanaValidity) {
                         await self.store.endTransfer(slot, owner: owner)
                     }
                     _ = try? await store.update(item, status: .success, actualFee: fee)

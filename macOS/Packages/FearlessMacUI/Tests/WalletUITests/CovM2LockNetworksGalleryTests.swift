@@ -209,7 +209,7 @@ extension CovM2 {
             #expect(await waitUntil { model.step == .importSeed })
             #expect(await gallery.window.waitFor { $0.hasFragment("Import a Raw Seed") })
             var tree = gallery.tree
-            #expect(tree.elements(role: .radioButton).count == 2, "the account type is a two-segment choice")
+            #expect(tree.elements(role: .radioButton).count == Ecosystem.allCases.count)
             #expect(tree.elements.contains { $0.label == "Show seed" })
             #expect(tree.button("Continue")?.enabled == false)
             #expect(tree.hasFragment("Stop any screen sharing or recording"))
@@ -245,7 +245,8 @@ extension CovM2 {
             let tree = gallery.tree
             #expect(tree.elements.contains { $0.label == "Polkadot-ecosystem address" })
             #expect(tree.elements.contains { $0.label == "Ethereum address" })
-            #expect(tree.hasFragment("Enter one or both."))
+            #expect(tree.elements.contains { $0.label == "Solana address" })
+            #expect(tree.hasFragment("Enter at least one address."))
             #expect(tree.button("Continue")?.enabled == false)
 
             model.watchEVMAddress = PreviewSampleData.sampleRecipientEVM

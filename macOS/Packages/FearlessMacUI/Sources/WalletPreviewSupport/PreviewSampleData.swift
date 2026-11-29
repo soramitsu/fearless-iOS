@@ -16,6 +16,8 @@ struct StoredWallet: Sendable {
 
     func address(on chain: Chain) -> String? {
         switch chain.ecosystem {
+        case .solana:
+            return wallet.account(for: .solana).map { PreviewAddressCodec.base58Encode(Array($0.publicKey)) }
         case .evm:
             return evmAddress
         case .substrate:
@@ -100,7 +102,8 @@ public enum PreviewSampleData {
                     id: mainWalletID, name: "Main Wallet", origin: .mnemonic,
                     accounts: [
                         WalletAccount(ecosystem: .substrate, cryptoType: .sr25519, publicKey: Data(alice.publicKey), derivationPath: "//polkadot"),
-                        WalletAccount(ecosystem: .evm, cryptoType: .ecdsa, publicKey: evmBytes(evmAccount0), derivationPath: "m/44'/60'/0'/0/1")
+                        WalletAccount(ecosystem: .evm, cryptoType: .ecdsa, publicKey: evmBytes(evmAccount0), derivationPath: "m/44'/60'/0'/0/1"),
+                        WalletAccount(ecosystem: .solana, cryptoType: .ed25519, publicKey: Data(repeating: 1, count: 32), derivationPath: "m/44'/501'/0'/0'")
                     ],
                     createdAt: now.addingTimeInterval(-210 * day), isBackedUp: true
                 ),
@@ -114,7 +117,8 @@ public enum PreviewSampleData {
                     id: savingsWalletID, name: "Savings", origin: .created,
                     accounts: [
                         WalletAccount(ecosystem: .substrate, cryptoType: .sr25519, publicKey: Data(bob.publicKey), derivationPath: nil),
-                        WalletAccount(ecosystem: .evm, cryptoType: .ecdsa, publicKey: evmBytes(evmAccount1), derivationPath: DerivationOptions.defaultEVMPath)
+                        WalletAccount(ecosystem: .evm, cryptoType: .ecdsa, publicKey: evmBytes(evmAccount1), derivationPath: DerivationOptions.defaultEVMPath),
+                        WalletAccount(ecosystem: .solana, cryptoType: .ed25519, publicKey: Data(repeating: 2, count: 32), derivationPath: "m/44'/501'/0'/0'")
                     ],
                     createdAt: now.addingTimeInterval(-12 * day), isBackedUp: false
                 ),

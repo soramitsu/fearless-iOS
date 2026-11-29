@@ -94,6 +94,12 @@ extension NetworkServices: BalanceServicing {
     ) async throws -> Funds {
         let chain = try Catalog.chain(asset.chainID)
         guard chain.assets.contains(where: { $0.key == asset.key }) else { throw WalletError.unsupportedAsset }
+        if chain.ecosystem == .solana {
+            let response = try await rpc(chain.id, "getBalance", [address, ["commitment": "confirmed"]])
+            let amount = try Self.solanaInteger((response as? [String: Any])?["value"])
+            let lamports = BigUInt(amount)
+            return Funds(free: lamports, total: lamports, transferable: lamports, minimum: 0, exists: amount > 0)
+        }
         if let prefix = chain.prefix {
             let block: String
             let rt: SubstrateRuntime

@@ -116,6 +116,11 @@ enum PreviewAddressCodec {
         let address = rawAddress.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !address.isEmpty else { return .empty }
         switch chain.ecosystem {
+        case .solana:
+            guard address.utf8.count <= 44, base58Decode(address)?.count == 32 else {
+                return .invalid(reason: "Enter a 32-byte Solana address in base58.")
+            }
+            return .valid(normalized: address)
         case .evm:
             if isEVMAddress(address) { return .valid(normalized: address) }
             if ss58Prefix(of: address) != nil {

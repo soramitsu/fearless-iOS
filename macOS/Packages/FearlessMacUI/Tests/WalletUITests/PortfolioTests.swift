@@ -104,9 +104,9 @@ struct PortfolioTests {
         #expect(store.chainSync[PreviewCatalog.polkadot.id] == .synced)
         #expect(store.failedChains.map(\.chain.id) == [PreviewCatalog.kusama.id])
         let counts = store.syncCounts
-        #expect(counts.total == 10)
+        #expect(counts.total == PreviewCatalog.chains.count)
         #expect(counts.failed == 1)
-        #expect(counts.done == 9)
+        #expect(counts.done == PreviewCatalog.chains.count - 1)
         #expect(!store.isRefreshing)
 
         let ksm = try fixture.row(PreviewCatalog.ksm)

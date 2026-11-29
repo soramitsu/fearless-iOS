@@ -49,7 +49,7 @@ struct PreviewSupportTests {
     @Test func theCatalogListsTheShippedNetworks() async {
         let services = PreviewWalletServices.make(scenario: PreviewScenario.standard.instant())
         let chains = await services.catalog.chains()
-        #expect(chains.map(\.name) == ["SORA 2", "Polkadot", "Polkadot Asset Hub", "Kusama", "Kusama Asset Hub", "Westend", "Ethereum", "BNB Smart Chain", "Polygon", "Sepolia"])
+        #expect(chains.map(\.name) == ["SORA 2", "Polkadot", "Polkadot Asset Hub", "Kusama", "Kusama Asset Hub", "Westend", "Ethereum", "BNB Smart Chain", "Polygon", "Sepolia", "Solana"])
         #expect(chains.filter { $0.isTestnet }.map { $0.name } == ["Westend", "Sepolia"])
         let assets = await services.catalog.assets()
         #expect(Set(assets.map(\.id)).count == assets.count)

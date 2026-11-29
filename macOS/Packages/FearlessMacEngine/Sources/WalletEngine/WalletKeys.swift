@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import IrohaCrypto
 import SSFCrypto
@@ -54,6 +55,22 @@ struct WalletSecret: Codable {
         try keys.map { try $0.account() }
     }
 
+    mutating func provisionSolanaAccount() throws {
+        guard !keys.contains(where: { $0.ecosystem == .solana }) else { return }
+        guard let entropy else { throw WalletError.invalidMnemonic }
+        let phrase = try IRMnemonicCreator().mnemonic(fromEntropy: entropy).allWords().joined(separator: " ")
+        // The Substrate password rule affects only Substrate. Solana applies
+        // BIP39 to the password as typed, taking the Substrate path's before the EVM path's.
+        let substratePath = keys.first { $0.ecosystem == .substrate }?.path ?? ""
+        let evmPath = keys.first { $0.ecosystem == .evm }?.path ?? ""
+        let substratePassword = try WalletKeys.junctions(substratePath, ethereum: false).password
+        let evmPassword = try WalletKeys.junctions(evmPath, ethereum: true).password
+        let password = [substratePassword, evmPassword].compactMap { $0 }.first { !$0.isEmpty } ?? ""
+        let derived = try SolanaKeys.derive(mnemonic: phrase, passphrase: password)
+        keys.append(Key(ecosystem: .solana, type: .ed25519, path: SolanaKeys.path,
+                        publicKey: derived.publicKey.rawRepresentation, secretKey: derived.rawRepresentation))
+    }
+
     func mnemonicBackup() throws -> MnemonicBackup {
         guard let entropy,
               let substrate = keys.first(where: { $0.ecosystem == .substrate }),
@@ -75,6 +92,7 @@ struct WalletSecret: Codable {
 
     func exportJSON(ecosystem: Ecosystem, name: String, password: String) throws -> Data {
         guard PasswordPolicy.isAcceptable(password) else { throw WalletError.passwordTooWeak }
+        guard ecosystem != .solana else { throw WalletError.unsupportedChain }
         guard let key = keys.first(where: { $0.ecosystem == ecosystem }) else { throw WalletError.unsupportedChain }
         let address = try WalletKeys.address(key.account(), prefix: 42)
         // Polkadot.js writes the NaCl Ed25519 secret as seed || public key.
@@ -97,6 +115,13 @@ struct WalletSecret: Codable {
     /// For Substrate, the extrinsic encoder owns the >256-byte payload rule.
     func sign(_ payload: Data, ecosystem: Ecosystem) throws -> Data {
         guard let key = keys.first(where: { $0.ecosystem == ecosystem }) else { throw WalletError.unsupportedChain }
+        if ecosystem == .solana {
+            let privateKey = try Curve25519.Signing.PrivateKey(rawRepresentation: key.secretKey)
+            guard privateKey.publicKey.rawRepresentation == key.publicKey else {
+                throw WalletError.storage("The Solana signing key does not match this account.")
+            }
+            return try privateKey.signature(for: payload)
+        }
         if ecosystem == .substrate, key.type == .ecdsa {
             // Match fearless/Common/Crypto/SigningWrapperProtocol.signEcdsa exactly.
             let privateKey = try SECPrivateKey(rawData: key.secretKey)
@@ -174,7 +199,11 @@ enum WalletKeys {
         case let .seed(hex, ecosystem, options):
             guard let seed = strictHex(hex, bytes: 32) else { throw WalletError.invalidSeed }
             let key: Key
-            if ecosystem == .evm {
+            if ecosystem == .solana {
+                let privateKey = try Curve25519.Signing.PrivateKey(rawRepresentation: seed)
+                key = Key(ecosystem: .solana, type: .ed25519, path: nil,
+                          publicKey: privateKey.publicKey.rawRepresentation, secretKey: seed)
+            } else if ecosystem == .evm {
                 let pair = try SECKeyFactory().derive(fromPrivateKey: SECPrivateKey(rawData: seed))
                 key = Key(
                     ecosystem: .evm,
@@ -195,7 +224,7 @@ enum WalletKeys {
             return try imported(keys: [key], rawSeed: seed, origin: .seed)
         case let .json(data, password):
             return try imported(keys: [readJSON(data, password: password)], origin: .json)
-        case let .watchOnly(substrate, evm):
+        case let .watchOnly(substrate, evm, solana):
             var accounts: [WalletAccount] = []
             if let substrate {
                 let decoded = try decodeSS58(substrate)
@@ -215,6 +244,13 @@ enum WalletKeys {
                     publicKey: identifier,
                     derivationPath: nil
                 ))
+            }
+            if let solana {
+                guard let publicKey = SolanaWire.decode(solana) else {
+                    throw WalletError.invalidAddress("Enter a valid Solana address.")
+                }
+                accounts.append(WalletAccount(ecosystem: .solana, cryptoType: .ed25519,
+                                              publicKey: publicKey, derivationPath: nil))
             }
             guard !accounts.isEmpty else { throw WalletError.invalidAddress("Enter at least one address.") }
             return (accounts, nil, .watchOnly)
@@ -309,11 +345,12 @@ enum WalletKeys {
         rawSeed: Data? = nil,
         origin: WalletOrigin
     ) throws -> Imported {
-        let secret = WalletSecret(entropy: entropy, rawSeed: rawSeed, keys: keys)
+        var secret = WalletSecret(entropy: entropy, rawSeed: rawSeed, keys: keys)
+        if entropy != nil { try secret.provisionSolanaAccount() }
         return try (secret.accounts(), secret, origin)
     }
 
-    private static func junctions(_ path: String, ethereum: Bool) throws -> JunctionResult {
+    fileprivate static func junctions(_ path: String, ethereum: Bool) throws -> JunctionResult {
         var nativePath = path
         if ethereum, path == "m" {
             nativePath = ""
@@ -481,6 +518,10 @@ enum WalletKeys {
     }
 
     static func address(_ account: WalletAccount, prefix: UInt16?) throws -> String {
+        if account.ecosystem == .solana {
+            guard account.publicKey.count == 32 else { throw WalletError.invalidAddress("Invalid Solana public key.") }
+            return SolanaWire.base58(account.publicKey)
+        }
         if account.ecosystem == .evm {
             return try checksum(account.publicKey)
         }
@@ -491,6 +532,9 @@ enum WalletKeys {
     static func validate(_ address: String, on chain: Catalog.Network) -> RecipientValidation {
         if address.isEmpty {
             return .empty
+        }
+        if chain.ecosystem == .solana {
+            return SolanaWire.decode(address) == nil ? .invalid(reason: "Enter a valid Solana address.") : .valid(normalized: address)
         }
         do {
             if chain.evmID != nil {

@@ -430,7 +430,10 @@ struct AddressPreviewCard: View {
             if let evm = preview.evm {
                 row(name: "Ethereum", iconName: "Ethereum", accent: "#627EEA", address: evm)
             }
-            if preview.substrate == nil, preview.evm == nil {
+            if let solana = preview.solana {
+                row(name: "Solana", iconName: "Solana", accent: "#9945FF", address: solana)
+            }
+            if preview.substrate == nil, preview.evm == nil, preview.solana == nil {
                 Text("No address could be derived.").foregroundStyle(.secondary)
             }
         }
@@ -485,7 +488,7 @@ struct ImportSeedStep: View {
     var body: some View {
         StepScaffold(
             title: "Import a Raw Seed",
-            subtitle: "A raw seed (Polkadot ecosystem) or private key (Ethereum) is 32 bytes written as 64 hexadecimal characters. A seed gives one account, not both.",
+            subtitle: "Choose the network and enter its 32-byte seed or private key as 64 hexadecimal characters.",
             compact: compact
         ) {
             VStack(alignment: .leading, spacing: 14) {
@@ -723,7 +726,15 @@ struct WatchOnlyStep: View {
                         .autocorrectionDisabled()
                         .accessibilityLabel("Ethereum address")
                 }
-                Text("Enter one or both.")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Solana address").font(.callout.weight(.medium))
+                    TextField("Base58 address", text: $model.watchSolanaAddress)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(.body, design: .monospaced))
+                        .autocorrectionDisabled()
+                        .accessibilityLabel("Solana address")
+                }
+                Text("Enter at least one address.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if let error = model.errorMessage {

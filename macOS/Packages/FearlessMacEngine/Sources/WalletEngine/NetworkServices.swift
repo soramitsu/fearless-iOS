@@ -84,6 +84,9 @@ actor NetworkServices: NodeServicing {
         let chain = try Catalog.chain(chainID)
         guard ["wss", "https"].contains(url.scheme?.lowercased()), url.host != nil, url.user == nil,
               url.password == nil else { throw WalletError.network("Enter a secure RPC endpoint for this network.") }
+        guard chain.ecosystem != .solana || url.scheme == "https" else {
+            throw WalletError.network("Enter an HTTPS Solana RPC endpoint.")
+        }
         try await check(url, chain, isolated: true)
         if let existing = await nodes(for: chainID).first(where: { $0.url == url }) {
             return existing
@@ -168,9 +171,13 @@ actor NetworkServices: NodeServicing {
     }
 
     private func check(_ url: URL, _ chain: Catalog.Network, isolated: Bool = false) async throws {
-        let evm = chain.evmID != nil
-        let method = evm ? "eth_chainId" : "chain_getBlockHash"
-        let params: [Any] = evm ? [] : [0]
+        let method: String
+        let params: [Any]
+        switch chain.ecosystem {
+        case .solana: (method, params) = ("getGenesisHash", [])
+        case .evm: (method, params) = ("eth_chainId", [])
+        case .substrate: (method, params) = ("chain_getBlockHash", [0])
+        }
         let value: Any
         if isolated, url.scheme == "wss" {
             // Probing a candidate must leave an active transfer subscription on the selected node intact.
@@ -179,6 +186,12 @@ actor NetworkServices: NodeServicing {
             value = try await probe.request(method, params, timeout: 6)
         } else {
             value = try await call(url, chain.id, method, params, 6)
+        }
+        if chain.ecosystem == .solana {
+            guard value as? String == Self.solanaMainnetGenesis else {
+                throw WalletError.network("Endpoint belongs to a different Solana cluster.")
+            }
+            return
         }
         let expected = chain.evmID.map { "0x" + String($0, radix: 16) } ?? ("0x" + chain.id.rawValue)
         guard (value as? String)?.lowercased() == expected
@@ -218,7 +231,7 @@ actor NetworkServices: NodeServicing {
             } catch is CancellationError { throw CancellationError() }
             catch let error as URLError where error.code == .cancelled { throw CancellationError() }
             catch let fault as RPCFault where startedRequest {
-                if write, method == "eth_sendRawTransaction" {
+                if write, method == "eth_sendRawTransaction" || method == "sendTransaction" {
                     throw fault
                 }
                 throw WalletError.network(fault.message)

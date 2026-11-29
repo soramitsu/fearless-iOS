@@ -235,7 +235,7 @@ struct HelpMenuItems: View {
 enum AboutPanel {
     static func show() {
         let credits = NSMutableAttributedString(
-            string: "A non-custodial wallet for the Polkadot ecosystem and Ethereum.\nYour keys stay on this Mac.\n\n",
+            string: "A non-custodial wallet for Polkadot, Ethereum and Solana.\nYour keys stay on this Mac.\n\n",
             attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor]
         )
         credits.append(NSAttributedString(

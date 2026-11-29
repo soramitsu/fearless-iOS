@@ -187,11 +187,12 @@ actor RPCSocket {
 
 struct RPCFault: Error {
     let message: String
+    var code: Int? = nil
     static func error(in reply: [String: Any]) -> Error {
         guard let error = reply["error"] as? [String: Any], error["code"] is NSNumber,
               let message = error["message"] as? String else {
             return WalletError.network("Malformed JSON-RPC reply.")
         }
-        return RPCFault(message: String(message.prefix(240)))
+        return RPCFault(message: String(message.prefix(240)), code: error["code"] as? Int)
     }
 }

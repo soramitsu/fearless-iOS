@@ -12,21 +12,25 @@ struct MortalTransfer: Codable {
 struct LocalTransfer: Codable {
     var item: ActivityItem
     var mortality: MortalTransfer?
-    enum CodingKeys: String, CodingKey { case mortality }
+    var solanaValidity: SolanaBlockhashValidity?
+    enum CodingKeys: String, CodingKey { case mortality, solanaValidity }
 
-    init(item: ActivityItem, mortality: MortalTransfer?) {
+    init(item: ActivityItem, mortality: MortalTransfer?, solanaValidity: SolanaBlockhashValidity? = nil) {
         self.item = item
         self.mortality = mortality
+        self.solanaValidity = solanaValidity
     }
 
     init(from decoder: Decoder) throws {
         item = try ActivityItem(from: decoder)
+        solanaValidity = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(SolanaBlockhashValidity.self, forKey: .solanaValidity)
         mortality = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(MortalTransfer.self, forKey: .mortality)
     }
 
     func encode(to encoder: Encoder) throws {
         try item.encode(to: encoder)
         var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encodeIfPresent(solanaValidity, forKey: .solanaValidity)
         try fields.encodeIfPresent(mortality, forKey: .mortality)
     }
 }
@@ -54,7 +58,7 @@ extension EngineStore {
             let key = wallet.id.description + "/" + chainID.rawValue
             if let known = accounts[key] { return known }
             var address: String?
-            if let chain = try? Catalog.chain(chainID), let held = wallet.account(for: chain.evmID == nil ? .substrate : .evm) {
+            if let chain = try? Catalog.chain(chainID), let held = wallet.account(for: chain.ecosystem) {
                 address = try? WalletKeys.address(held, prefix: chain.prefix)
             }
             accounts[key] = .some(address)
@@ -78,10 +82,10 @@ extension EngineStore {
         try localTransfers(shownIn: id).map(\.item)
     }
 
-    func record(_ item: ActivityItem, mortality: MortalTransfer? = nil) throws {
+    func record(_ item: ActivityItem, mortality: MortalTransfer? = nil, solanaValidity: SolanaBlockhashValidity? = nil) throws {
         _ = try wallet(item.walletID)
         var all = try localTransfers()
-        let entry = LocalTransfer(item: item, mortality: mortality)
+        let entry = LocalTransfer(item: item, mortality: mortality, solanaValidity: solanaValidity)
         if let index = all.firstIndex(where: { $0.item.walletID == item.walletID && $0.item.id == item.id }) {
             guard all[index].item.status == .failed else {
                 throw WalletError.transferRejected("This signed transaction is already in Activity.")
@@ -132,12 +136,13 @@ struct HistoryBoundary: Codable, Hashable, Sendable {
     let timestamp: Int64
     let id: String
     var block: Int64? = nil
+    var inclusiveSignature: String? = nil
 
     /// The position before every row at or older than `head`'s timestamp, so
     /// `head` is the first row after it. Rows that share a timestamp come from
     /// one block, which the indexer adds at once.
     static func through(_ head: HistoryBoundary) -> HistoryBoundary {
-        HistoryBoundary(timestamp: head.timestamp == .max ? .max : head.timestamp + 1, id: "", block: head.block)
+        HistoryBoundary(timestamp: head.timestamp == .max ? .max : head.timestamp + 1, id: "", block: head.block, inclusiveSignature: head.inclusiveSignature)
     }
 
     func precedes(_ other: HistoryBoundary) -> Bool {
@@ -232,6 +237,7 @@ extension NetworkServices: ActivityServicing {
     static func readsHistory(of chain: Catalog.Network) -> Bool {
         guard let source = chain.history, let url = URL(string: source.url),
               url.scheme == "https", url.host != nil, !chain.assets.isEmpty else { return false }
+        if chain.ecosystem == .solana { return source.type == "solana-rpc" }
         return ["subsquid", "subquery", "sorametrics", "blockscout", "ledger"].contains(source.type)
     }
 
@@ -244,6 +250,9 @@ extension NetworkServices: ActivityServicing {
     private func historyBatch(
         _ chain: Catalog.Network, wallet: WalletID, address: String, assets: Set<AssetID>?, after: HistoryBoundary?, limit: Int
     ) async throws -> HistoryBatch {
+        if chain.ecosystem == .solana {
+            return try await solanaHistory(chain, wallet: wallet, address: address, after: after, limit: limit)
+        }
         // One row more than the page tells whether another page exists without an empty last request.
         // SORA archive gaps can require one detail request per extrinsic. Bound that work per page.
         let count = chain.history?.type == "sorametrics" ? min(limit, 12) : limit
@@ -394,7 +403,7 @@ extension NetworkServices: ActivityServicing {
         }
         let localItems = try await store.localActivity(walletID).filter { filter?.contains($0.assetID) != false }
         let chains = Catalog.networks.filter { chain in
-            wallet.ecosystems.contains(chain.prefix == nil ? .evm : .substrate) &&
+            wallet.ecosystems.contains(chain.ecosystem) &&
                 (filter?.contains(where: { $0.chainID == chain.id }) ?? true)
         }
         let localOnly = Set(chains.filter { !Self.readsHistory(of: $0) }.map(\.id))
@@ -464,7 +473,8 @@ extension NetworkServices: ActivityServicing {
         for row in merged.rows {
             guard let item = row.item, filter?.contains(item.assetID) != false else { continue }
             guard let hash = item.hash, let index = localItems.indices.first(where: {
-                items[$0].hash?.lowercased() == hash.lowercased() && items[$0].assetID == item.assetID &&
+                (item.assetID.chainID == .solanaMainnet ? items[$0].hash == hash : items[$0].hash?.lowercased() == hash.lowercased()) &&
+                    items[$0].assetID == item.assetID &&
                     items[$0].direction == item.direction && items[$0].amount == item.amount
             }) else {
                 items.append(item)

@@ -330,17 +330,30 @@ actor EngineStore: VaultServicing {
         guard epoch == generation else { throw WalletError.vaultLocked }
         let wasLocked = key == nil
         var doc = try document()
-        let (records, entries) = try validatedContents(doc, key: verified)
+        var (records, entries) = try validatedContents(doc, key: verified)
+        var addedSolana = false
+        for index in records.indices where records[index].hasRecoveryPhrase && records[index].account(for: .solana) == nil {
+            let id = records[index].id.description
+            guard var secret = entries[id], try secret.accounts() == records[index].accounts else {
+                throw WalletError.storage("Wallet account metadata failed verification.")
+            }
+            try secret.provisionSolanaAccount()
+            records[index].accounts = try secret.accounts()
+            entries[id] = secret
+            addedSolana = true
+        }
         let migrating = doc.version == 1
         if migrating {
             doc.version = 2
             doc.biometricRekeyPending = nil
+        }
+        if migrating || addedSolana {
             doc.secrets = try seal(JSONEncoder().encode(entries), key: verified, domain: "Fearless.wallets.v2")
         }
         if case let .password(password) = approval, doc.cost < VaultDocument.currentCost {
             try wrap(verified, password: password, doc: &doc)
             try commit(records, document: doc, using: verified)
-        } else if migrating {
+        } else if migrating || addedSolana {
             // A biometric unlock cannot rewrap the password key. Upgrade its cost at the next password unlock.
             try commit(records, document: doc, using: verified)
         }

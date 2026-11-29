@@ -483,5 +483,42 @@
       "transactionURLTemplate": "https://sepolia.etherscan.io/tx/{hash}",
       "accountURLTemplate": "https://sepolia.etherscan.io/address/{address}"
     }
+  },
+  {
+    "id": "solana:mainnet",
+    "name": "Solana",
+    "testnet": false,
+    "icon": "Solana",
+    "accent": "#9945FF",
+    "assets": [
+      {
+        "key": "native",
+        "name": "Solana",
+        "symbol": "SOL",
+        "decimals": 9,
+        "priceID": "solana"
+      }
+    ],
+    "nodes": [
+      {
+        "name": "Solana Mainnet Beta",
+        "url": "https://api.mainnet-beta.solana.com",
+        "isCustom": false
+      },
+      {
+        "name": "PublicNode",
+        "url": "https://solana-rpc.publicnode.com",
+        "isCustom": false
+      }
+    ],
+    "history": {
+      "type": "solana-rpc",
+      "url": "https://api.mainnet-beta.solana.com"
+    },
+    "explorer": {
+      "name": "Solana Explorer",
+      "transactionURLTemplate": "https://explorer.solana.com/tx/{hash}",
+      "accountURLTemplate": "https://explorer.solana.com/address/{address}"
+    }
   }
 ]

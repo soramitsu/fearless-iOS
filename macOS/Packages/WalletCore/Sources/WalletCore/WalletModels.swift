@@ -33,13 +33,13 @@ public enum WalletOrigin: String, Codable, Sendable, Hashable {
     }
 }
 
-/// One signing account of a wallet. A wallet usually has one Substrate and
-/// one EVM account.
+/// One signing account of a wallet. A wallet usually has a Substrate, an EVM and
+/// a Solana account.
 public struct WalletAccount: Hashable, Codable, Sendable {
     public var ecosystem: Ecosystem
     public var cryptoType: CryptoType
     /// Substrate: the account public key (32 bytes, 33 for ECDSA).
-    /// EVM: the 20-byte account address.
+    /// EVM: the 20-byte account address. Solana: the 32-byte Ed25519 public key.
     public var publicKey: Data
     /// Hard/soft derivation path (e.g. `//polkadot`); never contains the
     /// `///password` part. Nil when empty.
@@ -183,15 +183,15 @@ public enum WalletImportSource: Sendable, Hashable {
     /// A phrase this Mac just generated with `generateMnemonic`. Stored with
     /// origin `.created` and `isBackedUp == false` until `markBackedUp`.
     case created(words: [String], options: DerivationOptions)
-    /// An existing BIP-39 phrase; gives a Substrate and an EVM account.
+    /// An existing BIP-39 phrase; gives Substrate, EVM and Solana accounts.
     /// Stored with origin `.mnemonic` and counted as backed up.
     case mnemonic(words: [String], options: DerivationOptions)
-    /// Raw 32-byte seed (Substrate) or private key (EVM), hex with or without `0x`.
+    /// Raw 32-byte seed (Substrate or Solana) or private key (EVM), hex with or without `0x`.
     case seed(hex: String, ecosystem: Ecosystem, options: DerivationOptions)
     /// Polkadot.js / Fearless JSON keystore with its password.
     case json(data: Data, password: String)
     /// Addresses only; cannot sign.
-    case watchOnly(substrateAddress: String?, evmAddress: String?)
+    case watchOnly(substrateAddress: String?, evmAddress: String?, solanaAddress: String? = nil)
 }
 
 /// A recovery phrase with everything needed to restore the same accounts.
@@ -217,9 +217,13 @@ public struct WalletAddressPreview: Hashable, Sendable {
     /// EIP-55 checksummed EVM address.
     public var evm: String?
 
-    public init(substrate: String?, evm: String?) {
+    /// Base58 Solana account address.
+    public var solana: String?
+
+    public init(substrate: String?, evm: String?, solana: String? = nil) {
         self.substrate = substrate
         self.evm = evm
+        self.solana = solana
     }
 }
 

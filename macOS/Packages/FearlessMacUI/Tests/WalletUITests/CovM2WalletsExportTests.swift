@@ -128,7 +128,7 @@ extension CovM2 {
             defer { sheet.close() }
             #expect(await sheet.waitFor { $0.elements(role: .radioButton).count == 2 })
             let segments = sheet.tree.elements(role: .radioButton)
-            #expect(segments.map(\.label) == wallet.accounts.map(\.ecosystem.displayName))
+            #expect(segments.map(\.label) == wallet.accounts.filter { $0.ecosystem != .solana }.map(\.ecosystem.displayName))
 
             let evm = try #require(segments.first { $0.label == Ecosystem.evm.displayName })
             #expect(evm.press())

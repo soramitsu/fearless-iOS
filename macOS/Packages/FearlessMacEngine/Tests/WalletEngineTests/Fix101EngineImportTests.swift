@@ -152,7 +152,7 @@ final class Fix101EngineImportTests: XCTestCase {
 
     // MARK: #12 Accounts already held across two wallets
 
-    func testAPhraseWhoseAccountsAreHeldByTwoWalletsAddsNoWallet() async throws {
+    func testAPhraseWhoseAccountsAreHeldByOtherWalletsAddsNoWallet() async throws {
         let store = try await unlockedStore()
         // import12-ascii in substrate-password-vectors.json: the mini secret of this phrase with
         // the password TREZOR, and the phrase's published BIP-44 Ethereum key m/44'/60'/0'/0/0.
@@ -166,16 +166,20 @@ final class Fix101EngineImportTests: XCTestCase {
             ecosystem: .evm,
             options: .standard
         ))
+        let solana = try await store.addWallet(name: "Solana address", source: .watchOnly(
+            substrateAddress: nil, evmAddress: nil, solanaAddress: "7zSmbu6gKkb6HB7UDPtHYjwCWuBHU1D4TpNZFm4sndQe"
+        ))
         let source = WalletImportSource.mnemonic(words: words, options: DerivationOptions(substrateDerivationPath: "//polkadot///TREZOR"))
         let accounts = try WalletKeys.importSource(source).accounts
         XCTAssertEqual(accounts.first { $0.ecosystem == .substrate }, substrate.account(for: .substrate), "fixture precondition")
         XCTAssertEqual(accounts.first { $0.ecosystem == .evm }?.publicKey, evm.account(for: .evm)?.publicKey, "fixture precondition")
+        XCTAssertEqual(accounts.first { $0.ecosystem == .solana }?.publicKey, solana.account(for: .solana)?.publicKey)
         do {
             _ = try await store.addWallet(name: "Phrase", source: source)
             XCTFail("a phrase whose every account is already held was added")
         } catch { XCTAssertEqual(error as? WalletError, .duplicateWallet(existing: substrate.id)) }
         let stored = try await store.wallets()
-        XCTAssertEqual(stored.map(\.id), [substrate.id, evm.id])
+        XCTAssertEqual(stored.map(\.id), [substrate.id, evm.id, solana.id])
 
         // A path that opens a new Polkadot account is still a new wallet.
         let kusama = try await store.addWallet(

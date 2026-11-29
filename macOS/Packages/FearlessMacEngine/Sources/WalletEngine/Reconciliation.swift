@@ -14,7 +14,11 @@ extension NetworkServices {
             let item = record.item
             do {
                 let chain = try Catalog.chain(item.assetID.chainID)
-                if chain.evmID != nil {
+                if chain.ecosystem == .solana, let signature = item.hash {
+                    if case .confirmed = try await solanaFinality(signature, on: chain.id, validity: record.solanaValidity) {
+                        try await store.update(item, status: .success)
+                    }
+                } else if chain.evmID != nil {
                     if case let .confirmed(fee) = try await receipt(item, chain: chain, included: { _ in }) {
                         try await store.update(item, status: .success, actualFee: fee)
                     }

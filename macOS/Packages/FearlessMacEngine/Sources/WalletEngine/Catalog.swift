@@ -19,6 +19,11 @@ struct Catalog: ChainCatalogServicing {
     }
 
     struct Network: Decodable {
+        var ecosystem: Ecosystem {
+            if id == .solanaMainnet { return .solana }
+            return evmID == nil ? .substrate : .evm
+        }
+
         let id: ChainID
         let name, icon, accent: String
         let prefix: UInt16?
@@ -32,7 +37,7 @@ struct Catalog: ChainCatalogServicing {
     }
 
     /// Tokens with a coloured icon in `remote-config/production/icons/tokens/coloured/`.
-    static let colouredTokenIcons: Set<String> = ["XOR", "DOT", "KSM", "WND", "ETH", "BNB", "POL", "USDT", "USDC"]
+    static let colouredTokenIcons: Set<String> = ["XOR", "DOT", "KSM", "WND", "ETH", "BNB", "POL", "USDT", "USDC", "SOL"]
 
     static let networks: [Network] = {
         guard let url = Bundle.module.url(forResource: "catalog", withExtension: "json"),
@@ -51,7 +56,7 @@ struct Catalog: ChainCatalogServicing {
             Chain(
                 id: network.id,
                 name: network.name,
-                ecosystem: network.evmID == nil ? .substrate : .evm,
+                ecosystem: network.ecosystem,
                 isTestnet: network.testnet,
                 ss58Prefix: network.prefix,
                 evmChainID: network.evmID,
