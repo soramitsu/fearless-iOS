@@ -50,7 +50,14 @@ final class PolkaswapTests: XCTestCase {
                 case "state_getRuntimeVersion": return reply(["specVersion": snapshot.specVersion, "transactionVersion": snapshot.transactionVersion])
                 case "state_getStorageHash": return reply(snapshot.codeHash)
                 case "system_accountNextIndex": return reply(1)
-                case "liquidityProxy_quote": return reply(["amount": amount])
+                case "dexManager_listDEXIds": return reply([1, 2, 0, 3])
+                case "assets_getAssetInfo":
+                    let token = PolkaswapAsset.builtIns.first { $0.id == params.first as? String }
+                    guard let token else { return reply(NSNull()) }
+                    return reply(["asset_id": token.id, "symbol": token.symbol, "name": token.name, "precision": String(token.decimals)])
+                case "liquidityProxy_quote":
+                    guard params.first as? Int == 0 else { return reply(NSNull()) }
+                    return reply(["amount": amount])
                 case "payment_queryInfo": return reply(["partialFee": fee])
                 case "assets_usableBalance": return reply(["balance": balance])
                 case "author_submitAndWatchExtrinsic":
@@ -82,7 +89,8 @@ final class PolkaswapTests: XCTestCase {
                                                                              ecosystem: .substrate, options: .init(substrateCryptoType: .ed25519)))
         let request = try request(wallet.id)
         let tokens = await Catalog().assets().filter { $0.chainID == .soraMainnet }
-        XCTAssertEqual(tokens.map(\.symbol), ["XOR", "VAL", "PSWAP"])
+        XCTAssertEqual(tokens.prefix(3).map(\.symbol), ["XOR", "VAL", "PSWAP"])
+        XCTAssertEqual(tokens.count, SoraAssetRegistry.bundled.tokens.count)
         let val = try XCTUnwrap(tokens.first(where: { $0.symbol == "VAL" }))
         XCTAssertFalse(val.isStablecoin)
         XCTAssertEqual(val.kind, .substrateAsset(id: PolkaswapAsset.val.currencyID.toHex(includePrefix: true)))
@@ -102,7 +110,7 @@ final class PolkaswapTests: XCTestCase {
         XCTAssertEqual(quote.expectedOutput.units, "199")
         XCTAssertEqual(quote.minimumOutput.units, "199") // ceil(199 * 99.5%)
         XCTAssertEqual(quote.networkFee.units, "7")
-        let params = try XCTUnwrap(server.params(of: "liquidityProxy_quote").first)
+        let params = try XCTUnwrap(server.params(of: "liquidityProxy_quote").first { $0.first as? Int == 0 })
         XCTAssertEqual(params[0] as? Int, 0)
         XCTAssertEqual(params[1] as? String, request.input.currencyID.toHex(includePrefix: true))
         XCTAssertEqual(params[2] as? String, request.output.currencyID.toHex(includePrefix: true))
@@ -170,6 +178,19 @@ final class PolkaswapTests: XCTestCase {
         let network = NetworkServices(store: store, session: .shared)
         let block = try await network.blockHash(.soraMainnet)
         let address = try await store.address(of: wallet.id, on: .soraMainnet)
+        let assets = try await network.assets()
+        XCTAssertTrue(assets.contains { $0.symbol == "CERES" })
+        let allBalances = await network.balances(of: wallet.id, assets: assets.map(\.assetID))
+        XCTAssertEqual(allBalances.count, assets.count)
+        for token in assets {
+            let balance = try XCTUnwrap(allBalances[token.assetID]).get()
+            XCTAssertEqual(balance.total.decimals, token.decimals)
+        }
+        let syntheticUSD = try XCTUnwrap(assets.first { $0.id == "0x020008" + String(repeating: "00", count: 29) })
+        let synthetic = try XCTUnwrap(assets.first { $0.id == "0x020009" + String(repeating: "00", count: 29) })
+        let expanded = try await network.quote(request(wallet.id, input: syntheticUSD, output: synthetic, units: "1000000000000000000"))
+        print("Live Polkaswap whitelist: " + String(assets.count) + " distinct token IDs and balances. XSTUSD → XST quote on DEX " + String(expanded.dexID))
+        XCTAssertFalse(expanded.expectedOutput.isZero)
         for token in [PolkaswapAsset.val, .pswap] {
             let balance = try await network.funds(token.assetID, address: address, at: block)
             let expected = try await network.rpc(.soraMainnet, "assets_totalBalance", [address, token.currencyID.toHex(includePrefix: true), block])

@@ -127,5 +127,5 @@ assets: native tokens plus USDT/USDC on Asset Hub and Ethereum.
 - Chains without a working indexer show only transfers sent from this Mac.
 - Touch ID needs a build signed with the team's provisioning profile
   (data-protection keychain); ad-hoc builds offer the password only.
-- Polkaswap uses the SORA 2 XOR DEX. The engine quotes exact-input swaps and signs the reviewed minimum output using the same account lock and finality tracking as transfers.
+- The SORA portfolio and swap selectors use the public Polkaswap whitelist. A bundled snapshot supports offline use. Refresh matches the public list against finalized SORA asset IDs and decimal precision, then replaces the cached snapshot. Polkaswap supplies the display names and symbols. The bundled snapshot uses whitelist commit `aac95ad873dce1797ff018ffc537afcc08569cab`. [Upstream whitelist](https://github.com/sora-xor/polkaswap-token-whitelist-config/blob/master/whitelist.json). Wallet balance sync pages the holder’s Tokens.Accounts keys. Polkaswap compares exact-input quotes across registered DEXes, binds the chosen DEX and minimum output to approval, and uses the same account lock and finality tracking as transfers.
 - No staking, dApp connections or TON/Bitcoin yet.

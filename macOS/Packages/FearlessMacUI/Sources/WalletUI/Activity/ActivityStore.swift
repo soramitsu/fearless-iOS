@@ -39,7 +39,7 @@ struct ActivityRow: Identifiable, Equatable {
     }
 
     var symbol: String {
-        asset?.symbol ?? PolkaswapAsset.allCases.first { $0.assetID == item.assetID }?.rawValue ?? "?"
+        asset?.symbol ?? item.assetSymbol ?? PolkaswapAsset.builtIns.first { $0.assetID == item.assetID }?.symbol ?? "?"
     }
 
     // Sort keys.
