@@ -194,3 +194,71 @@ extension NetworkServices {
         return movement
     }
 }
+
+enum SoraSignerDetailError: Error { case missingArgumentsOrEvents }
+
+extension NetworkServices {
+    /// The signer listing includes failed calls with no transfer event. Their arguments still
+    /// identify the intended transfer. Successful old records can instead carry the exact
+    /// movement in the event payload. A missing payload cannot prove that a call was non-XOR.
+    static func soraDirectCall(_ data: Data, hash: String, block: UInt32, signer: String, succeeded: Bool,
+                               timestamp: Int64, search: Bool) throws -> SoraIndexedCall? {
+        let detail: SoraExtrinsicDetail
+        if search {
+            let result = try JSONDecoder().decode(SoraSearchDetail.self, from: data)
+            guard result.type == "extrinsic" else { throw invalidDetail }
+            detail = result.data
+        } else {
+            detail = try JSONDecoder().decode(SoraExtrinsicDetail.self, from: data)
+        }
+        guard detail.hash.lowercased() == hash, detail.block == Int64(block), detail.signer == signer,
+              detail.section.lowercased() == "assets", detail.method.lowercased() == "transfer",
+              detail.success == (succeeded ? 1 : 0) else { throw invalidDetail }
+
+        var argumentAsset: String?, argumentMovement: SoraMovement?
+        if let json = detail.args_json {
+            guard let args = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { throw invalidDetail }
+            if let raw = args["assetId"] ?? args["asset_id"] {
+                guard let id = assetID(raw), validSoraHash(id) else { throw invalidDetail }
+                argumentAsset = id
+                if id == soraXorAssetID {
+                    argumentMovement = try historicalCall(detail)
+                    guard argumentMovement?.from == signer else { throw invalidDetail }
+                }
+            }
+        }
+
+        var fee: TokenAmount?, movements = Set<SoraMovement>(), eventAssets = Set<String>()
+        if let json = detail.events_json {
+            guard let records = try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]] else { throw invalidDetail }
+            for record in records {
+                let event = try SoraEvent(record)
+                if let charged = event.chargedFee(for: signer) { fee = charged }
+                guard succeeded, ["transfer", "transferred"].contains(event.method) else { continue }
+                if ["assets", "currencies", "tokens"].contains(event.section) {
+                    let id: Any? = event.tuple.count == 4 ? event.tuple[event.section == "assets" ? 2 : 0] :
+                        event.fields["assetId"] ?? event.fields["asset_id"] ?? event.fields["currencyId"] ?? event.fields["currency_id"]
+                    if let id {
+                        guard let decoded = assetID(id), validSoraHash(decoded) else { throw invalidDetail }
+                        eventAssets.insert(decoded)
+                    }
+                }
+                if let movement = try event.transfer(xor: soraXorAssetID), movement.from == signer { movements.insert(movement) }
+            }
+        }
+        // A direct call has one asset and one intended movement. Both sources must agree when present.
+        let assets = eventAssets.union(argumentAsset.map { [$0] } ?? [])
+        guard !assets.isEmpty else { throw SoraSignerDetailError.missingArgumentsOrEvents }
+        guard assets.count == 1, let asset = assets.first else { throw invalidDetail }
+        guard asset == soraXorAssetID else { return nil }
+        if let argumentMovement { movements.insert(argumentMovement) }
+        guard !movements.isEmpty else { throw SoraSignerDetailError.missingArgumentsOrEvents }
+        guard movements.count == 1, let movement = movements.first else { throw invalidDetail }
+        return SoraIndexedCall(block: block, hash: hash, timestamp: timestamp, from: signer, to: movement.to,
+                               amount: movement.amount, fee: fee, success: succeeded)
+    }
+
+    static func validSoraHash(_ hash: String) -> Bool {
+        hash.utf8.count == 66 && hash.hasPrefix("0x") && hash.dropFirst(2).allSatisfy { $0.isASCII && $0.isHexDigit }
+    }
+}
