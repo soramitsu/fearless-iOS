@@ -496,7 +496,7 @@ struct ImportSeedStep: View {
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 Picker("Account type", selection: $model.seedEcosystem) {
-                    ForEach([Ecosystem.substrate, .evm], id: \.self) { ecosystem in
+                    ForEach([Ecosystem.substrate, .evm, .solana], id: \.self) { ecosystem in
                         Text(ecosystem.displayName).tag(ecosystem)
                     }
                 }
