@@ -12,6 +12,10 @@ public final class TonWebsitesModel {
     private var generation = 0
     private var selectionVersion = 0
 
+    private(set) var transaction: TonTransactionRequest?
+    private(set) var transferReview: TonWebsiteTransferReview?
+    private var transferTask: Task<Void, Never>?
+
     private(set) var proposal: TonConnectProposal?
     private(set) var network: TonNetwork = .mainnet
     private(set) var sessions: [TonConnectSession] = []
@@ -23,6 +27,7 @@ public final class TonWebsitesModel {
     public init(services: WalletServices, profile: String? = nil) {
         self.services = services
         transport = TonConnectTransport(profile: profile)
+        transport.onTransactionChanged = { [weak self] request in self?.transactionChanged(request) }
         transport.onSessionsChanged = { [weak self] value in
             guard let self, self.state == .unlocked else { return }
             self.sessions = value
@@ -82,13 +87,24 @@ public final class TonWebsitesModel {
     // Present after Launch Services finishes activating the main window for this URL.
     func openFromBrowser(_ url: URL) async {
         presentation += 1
+        // The SDK reopens an already connected desktop wallet with only its session id.
+        // Incoming requests still arrive authenticated through the encrypted bridge.
+        if let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+           parts.scheme?.lowercased() == "fearless-tc", parts.host?.isEmpty != false, parts.path.isEmpty,
+           parts.user == nil, parts.password == nil, parts.fragment == nil, parts.port == nil,
+           let query = parts.queryItems,
+           query.allSatisfy({ ["id", "trace_id", "ret"].contains($0.name) }),
+           query.filter({ $0.name == "id" }).count == 1, let id = query.first(where: { $0.name == "id" })?.value,
+           id.utf8.count == 64, id.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) {
+            return
+        }
         await open(url.absoluteString)
     }
 
     func open(_ input: String) async {
         do {
             let request = try TonConnectRequest.parse(input)
-            guard !busy, proposal == nil else {
+            guard !busy, proposal == nil, transaction == nil else {
                 failure = "Finish reviewing the current website first."
                 return
             }
@@ -171,6 +187,68 @@ public final class TonWebsitesModel {
             try await transport.disconnect(id)
             if generation == version { failure = nil; notice = "Website disconnected." }
         } catch { if version == generation { failure = error.localizedDescription } }
+    }
+
+    private func transactionChanged(_ request: TonTransactionRequest?) {
+        transferTask?.cancel()
+        transferTask = nil
+        transferReview = nil
+        transaction = request
+        guard let request else { return }
+        guard state == .unlocked, !busy, proposal == nil, let signer = services.tonAccounts else {
+            transferTask = Task { try? await transport.finish(request, outcome: .invalid("Wallet is busy.")) }
+            return
+        }
+        failure = nil
+        notice = nil
+        presentation += 1
+        transferTask = Task {
+            do {
+                let review = try await signer.reviewTonTransaction(walletID: request.session.walletID,
+                    address: request.session.address, network: request.session.network,
+                    requestID: request.session.id + "/" + request.rpcID, parameters: request.parameters)
+                guard !Task.isCancelled, transaction == request else { return }
+                transferReview = review
+            } catch {
+                guard !Task.isCancelled, transaction == request else { return }
+                failure = error.localizedDescription
+                try? await transport.finish(request, outcome: .invalid(error.localizedDescription))
+            }
+        }
+    }
+
+    func sendTransaction(_ approval: UserApproval) {
+        guard state == .unlocked, !busy, let request = transaction, let review = transferReview,
+              let signer = services.tonAccounts else { return }
+        let version = generation
+        busy = true
+        failure = nil
+        transferTask = Task {
+            defer { if generation == version { busy = false } }
+            do {
+                let boc = try await signer.sendTonTransaction(walletID: request.session.walletID, review: review, approval: approval)
+                guard !Task.isCancelled, transaction == request, generation == version else { return }
+                try await transport.finish(request, outcome: .sent(boc: boc))
+                if generation == version { notice = "TON transaction submitted." }
+            } catch {
+                guard !Task.isCancelled, generation == version else { return }
+                failure = error.localizedDescription
+                if transaction == request, (error as? WalletError) != .wrongPassword {
+                    try? await transport.finish(request, outcome: .failed(error.localizedDescription))
+                }
+            }
+        }
+    }
+
+    func declineTransaction() async {
+        guard !busy, let request = transaction else { return }
+        let version = generation
+        busy = true
+        defer { if generation == version { busy = false } }
+        do {
+            try await transport.finish(request, outcome: .declined)
+            if generation == version { notice = "Transaction declined." }
+        } catch { if generation == version { failure = error.localizedDescription } }
     }
 
     nonisolated static func selectQR(_ values: [String]) throws -> String {

@@ -148,7 +148,7 @@ extension EngineStore: WalletServicing {
         try edit(id) { $0.isBackedUp = true }
     }
 
-    private func approvedSecret(_ id: WalletID, _ approval: UserApproval) async throws -> WalletSecret {
+    func approvedSecret(_ id: WalletID, _ approval: UserApproval) async throws -> WalletSecret {
         guard key != nil else { throw WalletError.vaultLocked }
         let record = try wallet(id)
         guard !record.isWatchOnly else { throw WalletError.watchOnly }

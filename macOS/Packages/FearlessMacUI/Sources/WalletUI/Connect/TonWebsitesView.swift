@@ -16,7 +16,9 @@ struct TonWebsitesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if app.route == .main, let proposal = model.proposal {
+                if app.route == .main, let request = model.transaction {
+                    transactionConfirmation(request)
+                } else if app.route == .main, let proposal = model.proposal {
                     confirmation(proposal)
                 } else {
                     pairing
@@ -47,6 +49,7 @@ struct TonWebsitesView: View {
         }
         .frame(minWidth: 460, minHeight: 360)
         .onChange(of: model.proposal?.request.clientID) { password = "" }
+        .onChange(of: model.transaction?.id) { password = "" }
         .onChange(of: app.selectedWalletID) { password = "" }
         .onChange(of: app.isUnlocked) { if !app.isUnlocked { clear() } }
         .onDisappear { clear() }
@@ -119,6 +122,66 @@ struct TonWebsitesView: View {
                 biometrics = availability == .enabled
             } catch { if !Task.isCancelled { identityError = error.localizedDescription } }
         }
+    }
+
+    private func transactionConfirmation(_ request: TonTransactionRequest) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Review TON transaction").font(.title2.bold())
+            Text(verbatim: request.session.site).font(.headline).textSelection(.enabled)
+            LabeledContent("Network", value: request.session.network.displayName)
+            if let name = app.wallets.first(where: { $0.id == request.session.walletID })?.name {
+                LabeledContent("Wallet", value: name)
+            }
+            Text("From").font(.headline)
+            Text(verbatim: request.session.address).font(.callout.monospaced()).textSelection(.enabled)
+            if let review = model.transferReview {
+                Text("To").font(.headline)
+                Text(verbatim: review.destination).font(.callout.monospaced()).textSelection(.enabled)
+                LabeledContent("Amount", value: Self.tonAmount(review.nanoTON))
+                LabeledContent("Estimated fee", value: Self.tonAmount(String(review.estimatedFee)))
+                LabeledContent("Bounce on failure", value: review.bounce ? "Yes" : "No")
+                LabeledContent("Expires", value: Date(timeIntervalSince1970: Double(review.expires)).formatted())
+                Text("Estimated effects").font(.headline)
+                ForEach(review.effects.indices, id: \.self) { index in
+                    Text(verbatim: review.effects[index])
+                }
+                if let hash = review.payloadHash, let boc = review.payload {
+                    Text("Contract payload hash").font(.headline)
+                    Text(verbatim: hash).font(.caption.monospaced()).textSelection(.enabled)
+                    DisclosureGroup("Show base64 BoC") {
+                        Text(verbatim: boc).font(.caption.monospaced()).textSelection(.enabled)
+                    }
+                }
+                if let hash = review.stateInitHash, let boc = review.stateInit {
+                    Text("Deploy contract · StateInit hash").font(.headline)
+                    Text(verbatim: hash).font(.caption.monospaced()).textSelection(.enabled)
+                    DisclosureGroup("Show base64 BoC") {
+                        Text(verbatim: boc).font(.caption.monospaced()).textSelection(.enabled)
+                    }
+                }
+                ApprovalField(password: $password, canUseBiometrics: biometrics, isWorking: model.busy, error: nil,
+                              actionTitle: "Send transaction", canSubmit: !model.busy,
+                              submitPassword: { send(.password(password)) },
+                              submitBiometrics: { send(.biometrics(reason: "Send the reviewed TON transaction for " + request.session.site)) })
+                Button("Send Transaction") { send(.password(password)) }
+                    .buttonStyle(.borderedProminent).disabled(password.isEmpty || model.busy)
+            } else {
+                ProgressView("Simulating TON transaction…")
+            }
+            Button("Decline Transaction", role: .cancel) { Task { await model.declineTransaction() } }.disabled(model.busy)
+        }
+        .task(id: request.id) { biometrics = await app.services.vault.biometricsAvailability() == .enabled }
+    }
+
+    static func tonAmount(_ nanoTON: String) -> String {
+        let digits = String(repeating: "0", count: max(0, 10 - nanoTON.count)) + nanoTON
+        let fraction = digits.suffix(9).reversed().drop(while: { $0 == "0" })
+        return String(digits.dropLast(9)) + (fraction.isEmpty ? "" : "." + String(fraction.reversed())) + " TON"
+    }
+
+    private func send(_ approval: UserApproval) {
+        password = ""
+        model.sendTransaction(approval)
     }
 
     private func allow(_ approval: UserApproval?) {

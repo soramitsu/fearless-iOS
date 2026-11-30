@@ -34,8 +34,11 @@ On [TONSWAP Testnet](https://test.tonswap.org), choose **Connect Wallet** and th
 **Tonkeeper Pro** to display a QR code on the shared TON Connect bridge. Scan that
 code or open its image in Fearless and choose **Testnet** before approving. The
 website receives the Fearless wallet identity and testnet address.
-This version supports address sharing and sign-in proofs. Transactions and arbitrary
-data signing are outside the capabilities it advertises.
+Fearless Wallet for Mac identifies itself as `fearless-macos`. For a website
+transaction, review the sender, recipient, amount, simulated effects, estimated
+fee and any contract payload or deployment data. **Send Transaction** requires
+your app password or Touch ID. The wallet sends one reviewed message at a time.
+Choose **Decline Transaction** to cancel.
 
 On EVAA, use the general QR and approve the sign-in proof. On DeDust, refresh the
 page if it still shows **Connect wallet** after approving the general QR. For

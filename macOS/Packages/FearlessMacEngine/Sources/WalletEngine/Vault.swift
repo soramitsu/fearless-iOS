@@ -35,7 +35,7 @@ struct WalletTransaction: Codable {
 
 actor EngineStore: VaultServicing {
     let files: EngineFiles
-    private let session: URLSession
+    let session: URLSession
     private let clock: @Sendable () -> Date
     private(set) var verifiedWallets: [Wallet]?
     let biometricKey: any BiometricKeyAccessing
@@ -467,7 +467,7 @@ actor EngineStore: VaultServicing {
         let old = try? document()
         let allowMissing = old?.biometrics != true && old?.biometricRekeyPending != true
         nodePreferences = nil
-        for name in ["wallet-update.json", "wallets.json", "nodes.json", "activity.json", "vault.json"] {
+        for name in ["wallet-update.json", "wallets.json", "nodes.json", "activity.json", "ton-submissions.json", "vault.json"] {
             try files.remove(name)
         }
         try files.removeInterruptedWrites()

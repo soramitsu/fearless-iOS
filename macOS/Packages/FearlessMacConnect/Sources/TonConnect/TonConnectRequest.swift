@@ -59,7 +59,8 @@ public struct TonConnectRequest: Equatable, Sendable {
         case "https":
             // These wallet-specific QR wrappers use the same public TonAPI bridge as Fearless.
             switch (host, path) {
-            case ("fearlesswallet.io", "/ton-connect"), ("app.tonkeeper.com", "/ton-connect"),
+            case ("fearlesswallet.io", "/ton-connect"), ("fearlesswallet.io", "/ton-connect/mac"),
+                 ("fearlesswallet.io", "/ton-connect/mac/"), ("app.tonkeeper.com", "/ton-connect"),
                  ("app.tonkeeper.com", "/pro/ton-connect"): break
             default: throw TonConnectError.invalidLink
             }

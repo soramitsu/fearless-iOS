@@ -37,10 +37,10 @@ private actor TestBridge: TonBridge {
         try await Task.sleep(for: .seconds(60))
     }
 
-    func invoke(_ method: String, id: String, cursor: String) async throws {
+    func invoke(_ method: String, id: String, cursor: String, params: [String] = []) async throws {
         for _ in 0..<100 where receive == nil { try await Task.sleep(for: .milliseconds(10)) }
         let callback = try XCTUnwrap(receive)
-        let data = try JSONSerialization.data(withJSONObject: ["id": id, "method": method, "params": []])
+        let data = try JSONSerialization.data(withJSONObject: ["id": id, "method": method, "params": params])
         try await callback(data, cursor)
     }
 
@@ -66,7 +66,7 @@ final class TonConnectTransportTests: XCTestCase {
         let wire = try await bridge.reply("sendTransaction")
         let reply = try XCTUnwrap(JSONSerialization.jsonObject(with: wire) as? [String: Any])
         XCTAssertEqual(reply["id"] as? String, "0")
-        XCTAssertEqual((reply["error"] as? [String: Any])?["code"] as? Int, 400)
+        XCTAssertEqual((reply["error"] as? [String: Any])?["code"] as? Int, 1)
         try await bridge.invoke("disconnect", id: "0", cursor: "11")
         XCTAssertEqual(transport.sessions.count, 1, "A repeated request id cannot revoke the grant")
         transport.stop()
@@ -86,6 +86,70 @@ final class TonConnectTransportTests: XCTestCase {
         restored.stop()
         try restored.start()
         XCTAssertTrue(restored.sessions.isEmpty)
+    }
+
+    func testTransactionRequiresReviewAndReplaysOnlyTheSavedResult() async throws {
+        let bridge = TestBridge(), store = InMemoryWalletConnectStore()
+        let transport = TonConnectTransport(bridge: bridge, store: store)
+        var reviews = 0
+        transport.onTransactionChanged = { if $0 != nil { reviews += 1 } }
+        try transport.start()
+        let proposal = try await transport.prepare(TonConnectRequest.parse(link()))
+        try await transport.approve(proposal, walletID: WalletID(), address: testAddress, publicKey: peerID, stateInit: "AQ==")
+        let rpc = ["transaction parameters"]
+        try await bridge.invoke("sendTransaction", id: "1", cursor: "10", params: rpc)
+        let first = try XCTUnwrap(transport.transaction)
+        XCTAssertEqual(first.parameters, rpc.first)
+        try await bridge.invoke("sendTransaction", id: "1", cursor: "10", params: rpc)
+        XCTAssertEqual(reviews, 1)
+        let before = await bridge.posts
+        XCTAssertEqual(before.map(\.topic), ["connect"])
+        try await transport.finish(first, outcome: .declined)
+        let decline = try await bridge.reply("sendTransaction")
+        let declineJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: decline) as? [String: Any])
+        XCTAssertEqual((declineJSON["error"] as? [String: Any])?["code"] as? Int, 300)
+        try await bridge.invoke("sendTransaction", id: "2", cursor: "12", params: rpc)
+        try await transport.finish(XCTUnwrap(transport.transaction), outcome: .sent(boc: "AQ=="))
+        let sent = try await bridge.reply("sendTransaction")
+        let result = try XCTUnwrap(JSONSerialization.jsonObject(with: sent) as? [String: String])
+        XCTAssertEqual(result, ["id": "2", "result": "AQ=="])
+        transport.stop()
+        let otherBridge = TestBridge()
+        let reopened = TonConnectTransport(bridge: otherBridge, store: store)
+        reopened.onTransactionChanged = { if $0 != nil { XCTFail("Replayed a spend approval") } }
+        try reopened.start()
+        try await otherBridge.invoke("sendTransaction", id: "2", cursor: "13", params: rpc)
+        let replay = try await otherBridge.reply("sendTransaction")
+        XCTAssertEqual(replay, sent)
+        XCTAssertNil(reopened.transaction)
+        reopened.stop()
+    }
+
+    func testLockDuringReviewNeverRevivesApprovalAndDisconnectCancelsIt() async throws {
+        let bridge = TestBridge(), store = InMemoryWalletConnectStore()
+        let transport = TonConnectTransport(bridge: bridge, store: store)
+        transport.onTransactionChanged = { _ in }
+        try transport.start()
+        let proposal = try await transport.prepare(TonConnectRequest.parse(link()))
+        try await transport.approve(proposal, walletID: WalletID(), address: testAddress, publicKey: peerID, stateInit: "AQ==")
+        try await bridge.invoke("sendTransaction", id: "0", cursor: "1", params: ["tx"])
+        let stale = try XCTUnwrap(transport.transaction)
+        transport.stop()
+        XCTAssertNil(transport.transaction)
+        let otherBridge = TestBridge()
+        let reopened = TonConnectTransport(bridge: otherBridge, store: store)
+        reopened.onTransactionChanged = { _ in }
+        try reopened.start()
+        let bytes = try await otherBridge.reply("sendTransaction")
+        let reply = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        XCTAssertEqual((reply["error"] as? [String: Any])?["code"] as? Int, 0)
+        do { try await reopened.finish(stale, outcome: .sent(boc: "AQ==")); XCTFail("Used stale review") }
+        catch TonConnectError.unavailableSession {}
+        try await otherBridge.invoke("sendTransaction", id: "1", cursor: "2", params: ["tx"])
+        XCTAssertNotNil(reopened.transaction)
+        try await otherBridge.invoke("disconnect", id: "2", cursor: "3")
+        XCTAssertNil(reopened.transaction)
+        XCTAssertTrue(reopened.sessions.isEmpty)
     }
 
     func testSelectedOrRequestedTestnetIsSentAndRestored() async throws {
@@ -112,7 +176,7 @@ final class TonConnectTransportTests: XCTestCase {
             let items = try XCTUnwrap(payload["items"] as? [[String: String]])
             XCTAssertEqual(items.first?["network"], "-3")
             XCTAssertEqual(items.first?["address"], testAddress)
-            XCTAssertEqual((payload["device"] as? [String: Any])?["appName"] as? String, "fearless")
+            XCTAssertEqual((payload["device"] as? [String: Any])?["appName"] as? String, "fearless-macos")
             transport.stop()
             let restored = TonConnectTransport(bridge: TestBridge(), store: store)
             try restored.start()

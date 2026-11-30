@@ -28,6 +28,13 @@ public struct TonConnectSession: Equatable, Codable, Identifiable, Sendable {
     }
 }
 
+public struct TonTransactionRequest: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public let session: TonConnectSession
+    public let rpcID: String
+    public let parameters: String
+}
+
 @MainActor
 public final class TonConnectTransport {
     struct Record: Codable {
@@ -35,8 +42,14 @@ public final class TonConnectTransport {
         let channel: TonChannel
         var cursor: String?
         var lastRequest: UInt64?
+        var transactionReply: Data?
+        var needsDelivery: Bool?
     }
 
+    public private(set) var transaction: TonTransactionRequest? {
+        didSet { onTransactionChanged?(transaction) }
+    }
+    public var onTransactionChanged: ((TonTransactionRequest?) -> Void)?
     public var onSessionsChanged: (([TonConnectSession]) -> Void)?
     public var sessions: [TonConnectSession] { records.map(\.grant) }
 
@@ -45,6 +58,7 @@ public final class TonConnectTransport {
     private var records: [Record] = []
     private var listeners: [String: Task<Void, Never>] = [:]
     private var approvals: [String: (token: UUID, walletID: WalletID, post: Task<Void, Error>)] = [:]
+    private var finishingTransaction: UUID?
     private var generation: UUID?
 
     public convenience init(profile: String? = nil) {
@@ -80,6 +94,7 @@ public final class TonConnectTransport {
 
     public func stop() {
         generation = nil
+        transaction = nil
         for approval in approvals.values { approval.post.cancel() }
         approvals.removeAll()
         for task in listeners.values { task.cancel() }
@@ -103,6 +118,7 @@ public final class TonConnectTransport {
         let removed = records.filter { !walletIDs.contains($0.grant.walletID) }
         guard !removed.isEmpty else { return }
         try persist(records.filter { walletIDs.contains($0.grant.walletID) })
+        if let transaction, !walletIDs.contains(transaction.session.walletID) { self.transaction = nil }
         for record in removed {
             listeners.removeValue(forKey: record.grant.id)?.cancel()
             notifyDisconnect(channel: record.channel)
@@ -186,6 +202,7 @@ public final class TonConnectTransport {
 
     private func remove(_ id: String) throws {
         try persist(records.filter { $0.grant.id != id })
+        if transaction?.session.id == id { transaction = nil }
         listeners.removeValue(forKey: id)?.cancel()
     }
 
@@ -218,7 +235,7 @@ public final class TonConnectTransport {
         }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         return try JSONSerialization.data(withJSONObject: ["event": "connect", "id": 0, "payload": ["items": items,
-            "device": ["platform": "mac", "appName": "fearless", "appVersion": version, "maxProtocolVersion": 2, "features": []]]])
+            "device": ["platform": "mac", "appName": "fearless-macos", "appVersion": version, "maxProtocolVersion": 2, "features": [["name": "SendTransaction", "maxMessages": 1, "extraCurrencySupported": false]]]]])
     }
 
     private func listen(_ id: String) {
@@ -228,6 +245,9 @@ public final class TonConnectTransport {
             while !Task.isCancelled, self?.generation == generation,
                   let record = self?.records.first(where: { $0.grant.id == id }) {
                 do {
+                    if record.needsDelivery == true, self?.transaction?.session.id != id {
+                        try await self?.deliverTransactionReply(record)
+                    }
                     try await bridge.listen(channel: record.channel, after: record.cursor) { [weak self] message, cursor in
                         try await self?.receive(message, cursor: cursor, for: id, generation: generation)
                     }
@@ -243,11 +263,36 @@ public final class TonConnectTransport {
         struct RPC: Decodable { let id: String; let method: String; let params: [String] }
         guard self.generation == generation, let record = records.first(where: { $0.grant.id == id }),
               let rpc = try? JSONDecoder().decode(RPC.self, from: data),
-              let number = UInt64(rpc.id), String(number) == rpc.id,
-              record.lastRequest.map({ number > $0 }) ?? true else { return }
+              let number = UInt64(rpc.id), String(number) == rpc.id else { return }
+        if record.lastRequest == number, rpc.method == "sendTransaction", record.transactionReply != nil,
+           transaction?.session.id != id {
+            try await deliverTransactionReply(record)
+            return
+        }
+        guard record.lastRequest.map({ number > $0 }) ?? true else { return }
+        if rpc.method == "sendTransaction", rpc.params.count == 1 {
+            if transaction != nil || onTransactionChanged == nil || record.needsDelivery == true {
+                let busy = try Self.rpcError(rpc.id, code: 1, message: "Finish the current wallet request first.")
+                try await bridge.send(busy, channel: record.channel, topic: rpc.method, traceID: nil)
+                return
+            }
+            guard let index = records.firstIndex(where: { $0.channel == record.channel }) else { return }
+            var updated = records
+            updated[index].lastRequest = number
+            updated[index].cursor = cursor ?? record.cursor
+            // Reserve this id before any signing or broadcast. After a restart a replay can
+            // return the recorded result, but it must never prompt or submit the transfer twice.
+            updated[index].transactionReply = try Self.rpcError(rpc.id, code: 0,
+                message: "Wallet interrupted. Check account activity before submitting another transaction.")
+            updated[index].needsDelivery = true
+            try persist(updated)
+            transaction = TonTransactionRequest(id: UUID(), session: record.grant, rpcID: rpc.id, parameters: rpc.params[0])
+            return
+        }
         let disconnect = rpc.method == "disconnect" && rpc.params.isEmpty
         let response: [String: Any]
         if disconnect { response = ["id": rpc.id, "result": [:]] }
+        else if rpc.method == "sendTransaction" { response = ["id": rpc.id, "error": ["code": 1, "message": "Invalid transaction request."]] }
         else if rpc.method == "disconnect" { response = ["id": rpc.id, "error": ["code": 1, "message": "Invalid disconnect request."]] }
         else { response = ["id": rpc.id, "error": ["code": 400, "message": "Method not supported."]] }
         let wire = try JSONSerialization.data(withJSONObject: response)
@@ -260,10 +305,63 @@ public final class TonConnectTransport {
         } else {
             try await bridge.send(wire, channel: record.channel, topic: topic, traceID: nil)
             guard self.generation == generation, let index = records.firstIndex(where: { $0.channel == record.channel }) else { return }
+            // Other calls cannot overwrite the transaction's reserved id while its reply is pending.
+            guard records[index].needsDelivery != true else { return }
             var updated = records
+            updated[index].transactionReply = nil
             updated[index].lastRequest = number
             if let cursor { updated[index].cursor = cursor }
             try persist(updated)
         }
+    }
+
+    public enum TransactionOutcome: Sendable {
+        case sent(boc: String)
+        case declined
+        case failed(String)
+        case invalid(String)
+    }
+
+    public func finish(_ request: TonTransactionRequest, outcome: TransactionOutcome) async throws {
+        guard transaction == request, finishingTransaction != request.id,
+              let index = records.firstIndex(where: { $0.grant == request.session }) else {
+            throw TonConnectError.unavailableSession
+        }
+        finishingTransaction = request.id
+        defer { if finishingTransaction == request.id { finishingTransaction = nil } }
+        let data: Data
+        switch outcome {
+        case .sent(let boc):
+            data = try JSONSerialization.data(withJSONObject: ["id": request.rpcID, "result": boc])
+        case .declined: data = try Self.rpcError(request.rpcID, code: 300, message: "User declined the transaction.")
+        case .failed(let text): data = try Self.rpcError(request.rpcID, code: 0, message: text)
+        case .invalid(let text): data = try Self.rpcError(request.rpcID, code: 1, message: text)
+        }
+        var updated = records
+        updated[index].transactionReply = data
+        updated[index].needsDelivery = true
+        defer { if transaction == request { transaction = nil } }
+        try persist(updated)
+        do { try await deliverTransactionReply(updated[index]) }
+        catch {
+            // Reconnect and retry only delivery of the saved result.
+            listeners.removeValue(forKey: request.session.id)?.cancel()
+            if generation != nil { listen(request.session.id) }
+            throw error
+        }
+    }
+
+    private func deliverTransactionReply(_ record: Record) async throws {
+        guard let wire = record.transactionReply else { return }
+        try await bridge.send(wire, channel: record.channel, topic: "sendTransaction", traceID: nil)
+        guard let index = records.firstIndex(where: { $0.channel == record.channel }),
+              records[index].transactionReply == wire, records[index].needsDelivery == true else { return }
+        var updated = records
+        updated[index].needsDelivery = false
+        try persist(updated)
+    }
+
+    private static func rpcError(_ id: String, code: Int, message: String) throws -> Data {
+        try JSONSerialization.data(withJSONObject: ["id": id, "error": ["code": code, "message": message]])
     }
 }

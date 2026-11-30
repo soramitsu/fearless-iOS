@@ -38,6 +38,16 @@ struct TonWebsiteTests {
         #expect(pairing.failure?.contains("TON Connect v2") == true)
     }
 
+    @Test @MainActor func sdkSessionReturnAndTransactionAmounts() async throws {
+        let model = TonWebsitesModel(services: PreviewWalletServices.make(scenario: .firstRun), profile: "ton-test-" + UUID().uuidString)
+        let url = try #require(URL(string: "fearless-tc://?id=" + String(repeating: "a", count: 64) + "&ret=none"))
+        await model.openFromBrowser(url)
+        #expect(model.failure == nil && model.pending == nil && model.presentation == 1)
+        #expect(TonWebsitesView.tonAmount("10000001") == "0.010000001 TON")
+        #expect(TonWebsitesView.tonAmount("1000000000") == "1 TON")
+        #expect(TonWebsitesView.tonAmount("0") == "0 TON")
+    }
+
     @Test @MainActor func browserPairingWaitsForAnAccountDuringSetup() async throws {
         for scenario: PreviewScenario in [.firstRun, .emptyWalletList] {
             let services = PreviewWalletServices.make(scenario: scenario)

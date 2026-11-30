@@ -37,7 +37,8 @@ final class TonConnectTests: XCTestCase {
 
     func testBrowserAndUniversalLinksParseTheSameAddressRequest() throws {
         for base in ["tc://", "fearless-tc://", "fearless://ton-connect", "fearless:///ton-connect",
-                     "https://fearlesswallet.io/ton-connect", "https://app.tonkeeper.com/ton-connect",
+                     "https://fearlesswallet.io/ton-connect", "https://fearlesswallet.io/ton-connect/mac/",
+                     "https://fearlesswallet.io/ton-connect/mac", "https://app.tonkeeper.com/ton-connect",
                      "https://app.tonkeeper.com/pro/ton-connect"] {
             let input = try link(base, proof: "one two+three").replacingOccurrences(of: "+", with: "%2B")
                 .replacingOccurrences(of: "%20", with: "+")
@@ -76,7 +77,12 @@ final class TonConnectTests: XCTestCase {
         let payload = try XCTUnwrap(json["payload"] as? [String: Any])
         let device = try XCTUnwrap(payload["device"] as? [String: Any])
         XCTAssertEqual(device["platform"] as? String, "mac")
-        XCTAssertEqual((device["features"] as? [String])?.count, 0)
+        XCTAssertEqual(device["appName"] as? String, "fearless-macos")
+        let features = try XCTUnwrap(device["features"] as? [[String: Any]])
+        XCTAssertEqual(features.count, 1)
+        XCTAssertEqual(features[0]["name"] as? String, "SendTransaction")
+        XCTAssertEqual(features[0]["maxMessages"] as? Int, 1)
+        XCTAssertEqual(features[0]["extraCurrencySupported"] as? Bool, false)
         let items = try XCTUnwrap(payload["items"] as? [[String: Any]])
         XCTAssertEqual(items.first?["address"] as? String, testAddress)
         XCTAssertEqual(items.first?["network"] as? String, "-239")

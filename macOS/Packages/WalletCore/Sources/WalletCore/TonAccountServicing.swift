@@ -32,7 +32,46 @@ public struct TonWebsiteAccount: Sendable {
     }
 }
 
+public struct TonWebsiteTransferReview: Sendable, Equatable {
+    public let request: Data
+    public let network: TonNetwork
+    public let address: String
+    public let destination: String
+    public let nanoTON: String
+    public let bounce: Bool
+    public let payload: String?
+    public let stateInit: String?
+    public let payloadHash: String?
+    public let stateInitHash: String?
+    public let expires: UInt64
+    public let seqno: UInt32
+    public let estimatedFee: UInt64
+    public let effects: [String]
+
+    public init(request: Data, network: TonNetwork, address: String, destination: String, nanoTON: String,
+                bounce: Bool, payload: String?, stateInit: String?, payloadHash: String?, stateInitHash: String?, expires: UInt64,
+                seqno: UInt32, estimatedFee: UInt64, effects: [String]) {
+        self.request = request
+        self.network = network
+        self.address = address
+        self.destination = destination
+        self.nanoTON = nanoTON
+        self.bounce = bounce
+        self.payload = payload
+        self.stateInit = stateInit
+        self.payloadHash = payloadHash
+        self.stateInitHash = stateInitHash
+        self.expires = expires
+        self.seqno = seqno
+        self.estimatedFee = estimatedFee
+        self.effects = effects
+    }
+}
+
 public protocol TonAccountServicing: Sendable {
+    func reviewTonTransaction(walletID: WalletID, address: String, network: TonNetwork,
+                              requestID: String, parameters: String) async throws -> TonWebsiteTransferReview
+    func sendTonTransaction(walletID: WalletID, review: TonWebsiteTransferReview, approval: UserApproval) async throws -> String
     func tonAccount(for id: WalletID) async throws -> TonWebsiteAccount
     func signTonProof(walletID: WalletID, address: String, domain: String, payload: String,
                       timestamp: UInt64, approval: UserApproval) async throws -> Data
