@@ -112,6 +112,8 @@ private struct ABI {
 
 private struct EthereumCallDecoder {
     typealias Field = EthereumCallReview.Field
+    static let routerBalance = BigUInt(1) << 255
+    static let zeroAddress = "0x" + String(repeating: "0", count: 40)
     let sender, target, nativeSymbol: String
     let assets: [Asset]
 
@@ -180,16 +182,24 @@ private struct EthereumCallDecoder {
             let out = ["0xdb3e2198", "0x5023b4df"].contains(selector), i = deadline ? 5 : 4
             guard args.bytes.count == (i + 3) * 32 else { throw ABIError.invalid }
             let path = try [args.address(0), args.address(1)]
-            var fields = try swap(path: path, recipient: args.address(3))
-            fields += try [Field(out ? "Maximum input" : "Input", amount(args.uint(out ? i+1 : i), token: path[0])),
-                           Field(out ? "Output" : "Minimum output", amount(args.uint(out ? i : i+1), token: path[1])),
+            let encodedRecipient = try args.address(3)
+            let destination = deadline ? (encodedRecipient == Self.zeroAddress ? target + " (router)" : encodedRecipient) : recipient(encodedRecipient)
+            var fields = swap(path: path, recipient: destination)
+            let input = try args.uint(out ? i + 1 : i)
+            let displayedInput = !deadline && !out && input.isZero ? "Entire router token balance" : amount(input, token: path[0])
+            let priceLimit = try args.uint(i + 2)
+            let partial = out && !priceLimit.isZero
+            fields += try [Field(out ? "Maximum input" : "Input", displayedInput),
+                           Field(out ? (partial ? "Requested output (may partially fill)" : "Output") : "Minimum output", amount(args.uint(out ? i : i+1), token: path[1])),
                            Field("Pool fee (millionths)", String(args.uint(2))), Field("Price limit (sqrtPriceX96)", String(args.uint(i+2)))]
             if deadline { fields.append(try Field("Deadline", String(args.uint(4)))) }
             return .init(title: "Swap · V3 router", fields: fields)
         case "0x07ed2379", "0x12aa3caf": // AggregationRouter swap, with opaque executor instructions
             let source = try args.address(1), destination = try args.address(2)
-            var rows = try swap(path: [source, destination], recipient: args.address(4))
-            rows += try [Field("Maximum input", amount(args.uint(5), token: source)), Field("Minimum output", amount(args.uint(6), token: destination)),
+            let rawRecipient = try args.address(4), flags = try args.uint(7)
+            var rows = swap(path: [source, destination], recipient: rawRecipient == Self.zeroAddress ? sender : rawRecipient)
+            let label = flags & 1 == 1 ? "Minimum output for full input" : "Minimum output"
+            rows += try [Field("Maximum input", amount(args.uint(5), token: source)), Field(label, amount(args.uint(6), token: destination)),
                          Field("Input receiver", args.address(3)), Field("Executor", args.address(0)), Field("Flags", String(args.uint(7)))]
             let tail = selector == "0x12aa3caf" ? 9 : 8
             _ = try args.blob(tail, head: tail + 1)
@@ -255,9 +265,10 @@ private struct EthereumCallDecoder {
             let slot = legacy ? 8 : 9
             guard tuple.bytes.count == (slot + 2) * 32,
                   try tuple.uint(slot) == BigUInt((slot + 1) * 32), try tuple.blob(slot, head: slot + 1).isEmpty else { throw ABIError.invalid }
+            let inputAmount = try tuple.uint(out ? 7 : 6), outputAmount = try tuple.uint(out ? 6 : 7)
             var rows = try [Field("Action", "V4 single-pool swap"), Field("Input token", input), Field("Output token", output),
-                            Field(out ? "Maximum input" : "Input", amount(tuple.uint(out ? 7 : 6), token: input)),
-                            Field(out ? "Output" : "Minimum output", amount(tuple.uint(out ? 6 : 7), token: output)),
+                            Field(out ? "Maximum input" : "Input", !out && inputAmount.isZero ? "Entire available pool credit" : amount(inputAmount, token: input)),
+                            Field(out ? "Output" : "Minimum output", out && outputAmount.isZero ? "Entire outstanding pool debt" : amount(outputAmount, token: output)),
                             Field("Pool fee (millionths)", String(tuple.uint(2)))]
             if !legacy { rows.append(try Field("Minimum hop price (×10³⁶)", String(tuple.uint(8)))) }
             return rows
@@ -271,7 +282,8 @@ private struct EthereumCallDecoder {
             let who = try pay ? (args.integer(2, max: 1) == 1 ? sender : target) : recipient(args.address(1))
             let value = try args.uint(pay ? 1 : 2)
             return [Field("Action", pay ? "Settle pool payment" : "Receive from pool"), Field("Token", token),
-                    Field(pay ? "Paid by" : "Recipient", who), Field("Amount", value.isZero ? "Full outstanding balance" : amount(value, token: token))]
+                    Field(pay ? "Paid by" : "Recipient", who), Field("Amount", value.isZero ? (pay ? "Entire outstanding pool debt" : "Entire available pool credit") :
+                        pay && value == Self.routerBalance ? "Entire router token balance" : amount(value, token: token))]
         default: throw ABIError.invalid
         }
     }
@@ -288,9 +300,12 @@ private struct EthereumCallDecoder {
                 path = out ? Array(tokens.reversed()) : tokens
             } else { path = try args.path(3, head: 5) }
             var rows = try swap(path: path, recipient: recipient(args.address(0)))
-            rows += try [Field(out ? "Maximum input" : "Input", amount(args.uint(out ? 2 : 1), token: path[0])),
+            let input = try args.uint(out ? 2 : 1), paidIn = !v3 && !out && input.isZero
+            let displayed = paidIn ? "Tokens already paid into the pair" : v3 && !out && input == Self.routerBalance ? "Entire router token balance" : amount(input, token: path[0])
+            let payer = try args.integer(4, max: 1) == 1 ? sender : target + " (router)"
+            rows += try [Field(out ? "Maximum input" : "Input", displayed),
                          Field(out ? "Output" : "Minimum output", amount(args.uint(out ? 1 : 2), token: path[path.count-1])),
-                         Field("Paid by", args.integer(4, max: 1) == 1 ? sender : target + " (router)")]
+                         Field("Paid by", paidIn ? "Prepaid pair balance" : payer)]
             return rows
         case 0x02: // Permit2 transferFrom
             let token = try args.address(0)
@@ -310,12 +325,15 @@ private struct EthereumCallDecoder {
             return try zip(actions, inputs).flatMap { try v4($0, ABI($1)) }
         case 0x04, 0x05, 0x06:
             let token = try args.address(0), qty = try args.uint(2)
+            let entire = command == 5 && token != Self.zeroAddress && qty == Self.routerBalance
             return try [Field("Action", command == 4 ? "Sweep remaining tokens" : command == 5 ? "Transfer tokens" : "Pay portion of balance"),
                         Field("Token", token), Field("Recipient", recipient(args.address(1))),
-                        Field(command == 4 ? "Minimum received" : command == 5 ? "Amount" : "Basis points", command == 6 ? String(qty) : amount(qty, token: token))]
+                        Field(command == 4 ? "Minimum received" : command == 5 ? "Amount" : "Basis points", command == 6 ? String(qty) : entire ? "Entire router token balance" : amount(qty, token: token))]
         case 0x0b, 0x0c:
-            return try [Field("Action", command == 0x0b ? "Wrap native currency" : "Unwrap wrapped native currency"),
-                        Field("Recipient", recipient(args.address(0))), Field(command == 0x0b ? "Amount (base units)" : "Minimum amount (base units)", String(args.uint(1)))]
+            let qty = try args.uint(1)
+            return try [Field("Action", command == 0x0b ? "Wrap native currency" : "Unwrap entire router wrapped balance"),
+                        Field("Recipient", recipient(args.address(0))), Field(command == 0x0b ? "Amount (base units)" : "Minimum amount (base units)",
+                            command == 0x0b && qty == Self.routerBalance ? "Entire router native balance" : String(qty))]
         default: throw ABIError.invalid
         }
     }

@@ -30,6 +30,16 @@ final class EthereumWebsiteReviewTests: XCTestCase {
         XCTAssertTrue(try review("universal").fields.contains { $0.label == "Spender" && $0.value == b })
         XCTAssertTrue(try review("v4HopPrice").fields.contains { $0.value == "173" })
         XCTAssertTrue(try review("unknownNested").isOpaque)
+        let dynamic = try review("routerBalance")
+        XCTAssertTrue(dynamic.fields.contains { $0.label == "Recipient" && $0.value == b + " (router)" })
+        XCTAssertTrue(dynamic.fields.contains { $0.label == "Input" && $0.value == "Entire router token balance" })
+        let partial = try review("partial")
+        XCTAssertTrue(partial.fields.contains { $0.label == "Recipient" && $0.value == a })
+        XCTAssertTrue(partial.fields.contains { $0.label == "Requested output (may partially fill)" })
+        let prepaid = try review("prepaid").fields.map(\.value)
+        for sentinel in ["Tokens already paid into the pair", "Entire router native balance", "Entire router token balance"] { XCTAssertTrue(prepaid.contains(sentinel)) }
+        let delta = try review("delta").fields.map(\.value)
+        for sentinel in ["Entire available pool credit", "Entire outstanding pool debt", "Entire router token balance"] { XCTAssertTrue(delta.contains(sentinel)) }
         let submit = try XCTUnwrap(vectors["submitPermit"])
         XCTAssertTrue(details(submit).isOpaque)
         let permit = details(submit, to: EVMPermit2Allowance.verifyingContract)
