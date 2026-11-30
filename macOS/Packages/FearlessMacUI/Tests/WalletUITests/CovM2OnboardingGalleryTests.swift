@@ -26,6 +26,7 @@ extension CovM2 {
             let choices = gallery.tree
             #expect(choices.hasFragment("Recovery Phrase"))
             #expect(choices.hasFragment("JSON Backup File"))
+            #expect(choices.hasFragment("Encrypted Wallet Backup"))
             #expect(choices.hasFragment("Watch-Only Address"))
             #expect(!choices.hasFragment("Create a New Wallet"))
 

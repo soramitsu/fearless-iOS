@@ -95,6 +95,21 @@ final class WalletsSettingsModel {
     private(set) var approvalError: String?
     private(set) var biometrics: BiometricsAvailability = .unavailable(reason: "")
 
+    private(set) var fileBackup: WalletFileBackupModel?
+
+    func beginFileBackup(_ wallet: Wallet) {
+        finishSecretAction()
+        fileBackup = WalletFileBackupModel(wallet: wallet, services: services) { [weak self] in
+            await self?.load()
+            await self?.onChanged()
+        }
+    }
+
+    func closeFileBackup() {
+        fileBackup?.close()
+        fileBackup = nil
+    }
+
     // Reveal.
     /// The phrase with its derivation options, after approval.
     private(set) var revealedBackup: MnemonicBackup?
@@ -351,6 +366,7 @@ final class WalletsSettingsModel {
     /// Drops every secret this model holds and disowns an approval that is
     /// still running, so what it brings later is dropped too.
     func clearSecrets() {
+        closeFileBackup()
         disownApprovals()
         approvalPassword = ""
         approvalError = nil

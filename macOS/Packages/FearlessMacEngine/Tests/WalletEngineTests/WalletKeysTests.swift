@@ -28,6 +28,28 @@ final class WalletKeysTests: XCTestCase {
         let expected: Expected
     }
 
+    func testFileBackupPreservesEveryAccountAcrossImportTypes() throws {
+        let vector = try XCTUnwrap(JSONDecoder().decode(VectorSet<Universal>.self,
+                                                        from: fixture("universal-wallet-v2-vectors")).vectors.first)
+        var options = DerivationOptions(substrateDerivationPath: "//hard///Café")
+        options.substratePasswordRule = .asTyped
+        let seed = String(repeating: "1a", count: 32)
+        var sources: [WalletImportSource] = [.mnemonic(words: vector.mnemonic.components(separatedBy: " "), options: options)]
+        for ecosystem in [Ecosystem.substrate, .evm, .solana] {
+            sources.append(.seed(hex: seed, ecosystem: ecosystem, options: .standard))
+        }
+        for (file, password) in [("validSrKeystore", "test5"), ("validEd25519Keystore", "test2"),
+                                 ("validEcdsaKeystore", "test3"), ("validEthereumKeystore", "123")] {
+            sources.append(try .json(data: fixture(file), password: password))
+        }
+        for source in sources {
+            let wallet = try WalletKeys.importSource(source)
+            let material = try XCTUnwrap(wallet.secret).fileMaterial(name: "Recovery fixture")
+            let recovered = try JSONDecoder().decode(WalletFileMaterial.self, from: JSONEncoder().encode(material))
+            XCTAssertEqual(try WalletKeys.importSource(recovered.source).accounts, wallet.accounts)
+        }
+    }
+
     func testCrossPlatform12And24WordVectors() throws {
         let cases = try JSONDecoder().decode(VectorSet<Universal>.self, from: fixture("universal-wallet-v2-vectors"))
         XCTAssertEqual(cases.vectors.count, 2)

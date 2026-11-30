@@ -111,7 +111,7 @@ struct WelcomeView: View {
             Button {
                 showingImport = true
             } label: {
-                ChoiceLabel(title: "I Already Have a Wallet", detail: "Import a phrase, a seed, a JSON backup or watch an address.", symbol: "arrow.down.circle.fill", onBrand: true)
+                ChoiceLabel(title: "I Already Have a Wallet", detail: "Restore an encrypted backup, import keys or watch an address.", symbol: "arrow.down.circle.fill", onBrand: true)
             }
             .buttonStyle(ChoiceCardButtonStyle(prominent: false))
         }

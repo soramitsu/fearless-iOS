@@ -58,6 +58,8 @@ public protocol WalletServicing: Sendable {
     func markBackedUp(_ id: WalletID) async throws
     /// Re-verifies the user, then returns the phrase with its derivation options.
     func exportMnemonic(_ id: WalletID, approval: UserApproval) async throws -> MnemonicBackup
+    /// Complete, re-importable signing material after fresh approval.
+    func backupMaterial(_ id: WalletID, approval: UserApproval) async throws -> WalletFileMaterial
     /// Polkadot.js-compatible JSON keystore of the wallet's account for `ecosystem`.
     func exportJSON(_ id: WalletID, ecosystem: Ecosystem, approval: UserApproval, exportPassword: String) async throws -> Data
     /// The wallet's address on `chainID`, formatted for that chain.

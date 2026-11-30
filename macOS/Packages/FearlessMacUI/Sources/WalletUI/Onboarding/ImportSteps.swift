@@ -792,7 +792,7 @@ struct ConfirmStep: View {
                     AddressPreviewCard(preview: preview)
                 }
                 if model.path == .create, !model.backupVerified {
-                    InlineMessage("This wallet is not backed up yet. Fearless will remind you until you confirm the recovery phrase.", kind: .warning, boxed: true)
+                    InlineMessage("After creating this wallet, open Settings → Wallets to save an encrypted backup or verify the recovery phrase.", kind: .warning, boxed: true)
                 }
                 if let error = model.errorMessage {
                     InlineMessage(error, kind: .error)

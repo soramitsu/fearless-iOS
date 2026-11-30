@@ -152,6 +152,24 @@ final class VaultReviewTests: XCTestCase {
         XCTAssertEqual(recovered.accounts, wallet.accounts)
     }
 
+    func testWalletFileBackupRequiresFreshApprovalAndImportsInANewVault() async throws {
+        let store = EngineStore(configuration: configuration)
+        try await store.initialize(password: password)
+        let source = WalletImportSource.mnemonic(words: words, options: .standard)
+        let original = try await store.addWallet(name: "Source", source: source)
+        let destination = EngineStore(configuration: .init(storageDirectory: root.appendingPathComponent("replacement"),
+                                                          keychainService: UUID().uuidString, urlSession: .shared))
+        try await destination.initialize(password: "Replacement-Password-42")
+        let service: any WalletServicing = store
+        let material = try await service.backupMaterial(original.id, approval: .password(password))
+        let restored = try await destination.addWallet(name: "Recovered", source: material.source)
+        XCTAssertEqual(restored.accounts, original.accounts)
+        do {
+            _ = try await service.backupMaterial(original.id, approval: .password("Incorrect-password"))
+            XCTFail("An unlocked wallet still requires fresh approval to export")
+        } catch { XCTAssertEqual(error as? WalletError, .wrongPassword) }
+    }
+
     func testJSONExportRejectsEmptyAndWeakPasswords() async throws {
         let store = EngineStore(configuration: configuration)
         try await store.initialize(password: password)

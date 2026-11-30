@@ -169,6 +169,10 @@ extension EngineStore: WalletServicing {
         return secret
     }
 
+    func backupMaterial(_ id: WalletID, approval: UserApproval) async throws -> WalletFileMaterial {
+        try await approvedSecret(id, approval).fileMaterial(name: wallet(id).name)
+    }
+
     func exportMnemonic(_ id: WalletID, approval: UserApproval) async throws -> MnemonicBackup {
         try await approvedSecret(id, approval).mnemonicBackup()
     }

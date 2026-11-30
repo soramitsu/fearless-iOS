@@ -211,7 +211,7 @@ public struct MnemonicBackup: Hashable, Sendable {
 }
 
 /// Addresses a source would produce, shown before the user commits an import.
-public struct WalletAddressPreview: Hashable, Sendable {
+public struct WalletAddressPreview: Hashable, Codable, Sendable {
     /// Substrate address formatted for Polkadot (SS58 prefix 0).
     public var substrate: String?
     /// EIP-55 checksummed EVM address.

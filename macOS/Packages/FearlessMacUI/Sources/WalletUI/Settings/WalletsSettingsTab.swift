@@ -82,6 +82,9 @@ private struct WalletsSettingsContent: View {
         .sheet(isPresented: Binding(get: { model.secretAction != nil }, set: { if !$0 { model.finishSecretAction() } })) {
             WalletSecretSheet(model: model) { model.finishSecretAction() }
         }
+        .sheet(item: Binding(get: { model.fileBackup }, set: { if $0 == nil { model.closeFileBackup() } })) { backup in
+            WalletFileBackupSheet(model: backup, biometrics: model.canUseBiometrics) { model.closeFileBackup() }
+        }
         .confirmationDialog(
             "Delete “\(model.walletPendingDeletion?.name ?? "")”?",
             isPresented: Binding(get: { model.walletPendingDeletion != nil }, set: { if !$0 { model.walletPendingDeletion = nil } }),
@@ -138,6 +141,13 @@ private struct WalletsSettingsContent: View {
                         Text("Backup")
                     } footer: {
                         FormFootnote("Showing the phrase asks for your app password or Touch ID.")
+                    }
+                }
+                if !wallet.isWatchOnly {
+                    Section("Encrypted wallet backup") {
+                        LabeledContent("YubiKey or backup passphrase") {
+                            Button("Back Up Wallet…") { model.beginFileBackup(wallet) }
+                        }
                     }
                 }
                 if !wallet.isWatchOnly, wallet.accounts.contains(where: { $0.ecosystem != .solana }) {

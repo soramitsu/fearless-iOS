@@ -104,6 +104,28 @@ struct WalletSecret: Codable {
         )
     }
 
+    func fileMaterial(name: String) throws -> WalletFileMaterial {
+        let material: WalletFileMaterial
+        if entropy != nil {
+            let phrase = try mnemonicBackup()
+            material = .phrase(words: phrase.words, options: phrase.options)
+        } else if let rawSeed, let account = keys.first, keys.count == 1 {
+            material = .seed(hex: rawSeed.map { String(format: "%02x", $0) }.joined(), ecosystem: account.ecosystem,
+                             options: DerivationOptions(substrateCryptoType: account.type, substrateDerivationPath: account.path ?? ""))
+        } else if keys.count == 1, let account = keys.first {
+            // JSON-imported signers do not necessarily retain a 32-byte seed. Preserve the original
+            // signing scheme using the same verified keystore importer as a standalone JSON export.
+            let password = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0).base64EncodedString() }
+            material = try .keystore(data: exportJSON(ecosystem: account.ecosystem, name: name, password: password), password: password)
+        } else {
+            throw WalletError.storage("This wallet’s signing accounts cannot be backed up together.")
+        }
+        guard try WalletKeys.importSource(material.source).accounts == accounts() else {
+            throw WalletError.storage("The backup does not reproduce every signing account.")
+        }
+        return material
+    }
+
     func exportJSON(ecosystem: Ecosystem, name: String, password: String) throws -> Data {
         guard PasswordPolicy.isAcceptable(password) else { throw WalletError.passwordTooWeak }
         guard ecosystem != .solana else { throw WalletError.unsupportedChain }
