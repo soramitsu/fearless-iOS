@@ -9,7 +9,7 @@ protocol ConnectionTransport: AnyObject {
     var sessions: [Session] { get }
     func start() async throws
     func pair(_ uri: String) async throws
-    func approve(_ proposal: Session.Proposal, address: String) async throws
+    func approve(_ proposal: Session.Proposal, namespaces: [String: SessionNamespace]) async throws
     func reject(_ proposal: Session.Proposal) async throws
     func reject(_ proposal: Session.Proposal, reason: RejectionReason) async throws
     func respond(_ request: Request, result: RPCResult) async throws
@@ -19,6 +19,11 @@ protocol ConnectionTransport: AnyObject {
 }
 
 extension SolanaConnectTransport: ConnectionTransport {}
+
+public enum ReviewedWebsiteRequest: Equatable {
+    case solana([ReviewedWebsiteOperation])
+    case personalMessage(hex: String, text: String)
+}
 
 public struct ReviewedWebsiteOperation: Equatable {
     public let payload: SolanaDAppPayload
@@ -32,7 +37,7 @@ private struct WebsiteRequestID: Hashable {
 
 public enum WebsitePrompt: Equatable {
     case connect(Session.Proposal, VerifyContext)
-    case sign(Request, VerifyContext, AppMetadata, String, [ReviewedWebsiteOperation])
+    case sign(Request, VerifyContext, AppMetadata, String, ReviewedWebsiteRequest)
 
     public var site: String {
         let metadata: AppMetadata
@@ -64,6 +69,7 @@ public final class SolanaConnectModel {
     public var notice: String?
     public var failure: String?
 
+    private var networks = WebsiteNetworks()
     private let transport: any ConnectionTransport
     private let services: WalletServices
     private var pendingLink: String?
@@ -86,8 +92,11 @@ public final class SolanaConnectModel {
         guard previous != newState else { return }
         state = newState
         epoch += 1
-        failure = nil
-        notice = nil
+        // A browser can deliver its URL before the vault publishes its initial state.
+        if previous != nil {
+            failure = nil
+            notice = nil
+        }
         if newState == .uninitialized {
             for task in preparing.values { task.cancel() }
             preparing.removeAll()
@@ -99,7 +108,7 @@ public final class SolanaConnectModel {
         guard newState == .unlocked else { return }
         let generation = epoch
         do {
-            try await transport.start()
+            try await startTransport()
             guard epoch == generation else { return }
             sessions = transport.sessions
             await reconcileAccounts()
@@ -108,13 +117,16 @@ public final class SolanaConnectModel {
                 await pair(pendingLink)
             }
             if !prompts.isEmpty { presentation += 1 }
-        } catch { failure = error.localizedDescription }
+        } catch { if epoch == generation { failure = error.localizedDescription } }
     }
 
     public func open(_ input: String) async {
         presentation += 1
         do {
-            guard let link = try PairingInput.link(input) else { return }
+            guard let link = try PairingInput.link(input) else {
+                failure = nil
+                return
+            }
             guard state == .unlocked else {
                 pendingLink = link
                 failure = nil
@@ -125,15 +137,26 @@ public final class SolanaConnectModel {
         } catch { failure = error.localizedDescription }
     }
 
+    private func startTransport() async throws {
+        let generation = epoch
+        let catalog = await services.catalog.chains()
+        guard state == .unlocked, generation == epoch else { throw CancellationError() }
+        networks = WebsiteNetworks(catalog: catalog)
+        try await transport.start()
+    }
+
     private func pair(_ link: String) async {
         failure = nil
         notice = "Connecting to the website…"
+        let generation = epoch
         do {
-            try await transport.start()
-            guard state == .unlocked else { return }
+            try await startTransport()
+            guard state == .unlocked, epoch == generation else { return }
             try await transport.pair(link)
             if prompts.isEmpty { notice = "Waiting for the website’s connection request…" }
-        } catch { notice = nil; failure = error.localizedDescription }
+        } catch {
+            if epoch == generation { notice = nil; failure = error.localizedDescription }
+        }
     }
 
     private func receive(_ event: WalletConnectClient.Event) {
@@ -147,7 +170,8 @@ public final class SolanaConnectModel {
             // Negotiating methods and chains is independent of the selected account.
             // The actual grant is rebuilt with the user's chosen address on approval.
             do {
-                _ = try SolanaConnectTransport.namespaces(for: proposal, address: String(repeating: "1", count: 32))
+                _ = try networks.namespaces(for: proposal, addresses: [.solana: String(repeating: "1", count: 32),
+                                                                      .evm: "0x" + String(repeating: "0", count: 40)])
                 enqueue(.connect(proposal, context))
             } catch {
                 failure = error.localizedDescription
@@ -157,35 +181,18 @@ public final class SolanaConnectModel {
             }
         case let .sessionRequest(request, context):
             do {
-                guard [SolanaConnectTransport.mainnet, SolanaConnectTransport.legacyMainnet].contains(request.chainId.absoluteString),
-                      !context.isScam, context.validation != .scam, context.validation != .invalid,
+                guard !context.isScam, context.validation != .scam, context.validation != .invalid,
                       let session = transport.sessions.first(where: { $0.topic == request.topic && $0.expiryDate > Date() }),
-                      let grant = session.namespaces.values.first(where: { $0.methods.contains(request.method) && $0.accounts.contains { $0.blockchain == request.chainId } }),
-                      let address = grant.accounts.first(where: { $0.blockchain == request.chainId })?.address,
-                      let signer = services.solanaDApps else { throw JSONRPCError.invalidRequest }
-                if request.method == "solana_signMessage" {
-                    guard request.params.value["pubkey"]?.stringValue == address,
-                          let text = request.params.value["message"]?.stringValue else { throw JSONRPCError.invalidParams }
-                    let payload = SolanaDAppPayload.message(base58: text)
-                    let operation = ReviewedWebsiteOperation(payload: payload, review: try signer.review(payload, address: address))
-                    enqueue(.sign(request, context, session.peer, address, [operation]))
-                } else {
-                    let transactions: [String]
-                    switch request.method {
-                    case "solana_signTransaction", "solana_signAndSendTransaction":
-                        guard let wire = request.params.value["transaction"]?.stringValue else { throw JSONRPCError.invalidParams }
-                        transactions = [wire]
-                    case "solana_signAllTransactions":
-                        guard let values = request.params.value["transactions"]?.arrayValue, (1...32).contains(values.count) else {
-                            throw JSONRPCError.invalidParams
-                        }
-                        transactions = try values.map {
-                            guard let wire = $0.stringValue else { throw JSONRPCError.invalidParams }
-                            return wire
-                        }
-                    default: throw JSONRPCError.methodNotFound
-                    }
-                    prepare(transactions, request: request, context: context, peer: session.peer, address: address, signer: signer)
+                      let grant = session.namespaces[request.chainId.namespace] ?? session.namespaces[request.chainId.absoluteString],
+                      grant.methods.contains(request.method),
+                      let account = grant.accounts.first(where: { $0.blockchain == request.chainId })
+                else { throw JSONRPCError.invalidRequest }
+                switch request.chainId.namespace {
+                case "eip155":
+                    try receiveEthereum(request, context: context, peer: session.peer, address: account.address)
+                case "solana":
+                    try receiveSolana(request, context: context, peer: session.peer, address: account.address)
+                default: throw JSONRPCError.methodNotFound
                 }
             } catch { reject(request, error: error) }
         case let .sessionsChanged(updated): sessions = updated
@@ -223,7 +230,7 @@ public final class SolanaConnectModel {
                     operations.append(.init(payload: payload, review: review))
                 }
                 guard await transport.isPending(request), !Task.isCancelled else { return }
-                enqueue(.sign(request, context, peer, address, operations))
+                enqueue(.sign(request, context, peer, address, .solana(operations)))
             } catch {
                 if !Task.isCancelled { reject(request, error: error) }
             }
@@ -239,59 +246,135 @@ public final class SolanaConnectModel {
         notice = nil
     }
 
-    public func approve(_ prompt: WebsitePrompt, walletID: WalletID, address: String, approval: UserApproval? = nil) async {
+    private func receiveEthereum(_ request: Request, context: VerifyContext, peer: AppMetadata, address: String) throws {
+        switch request.method {
+        case "eth_accounts", "eth_chainId":
+            guard state == .unlocked, let id = UInt64(request.chainId.reference),
+                  request.params.value.arrayValue?.isEmpty == true else { throw JSONRPCError.invalidRequest }
+            let value = request.method == "eth_accounts" ? AnyCodable([address]) : AnyCodable("0x" + String(id, radix: 16))
+            Task { try? await transport.respond(request, result: .response(value)) }
+        case "personal_sign":
+            guard let signer = services.evmDApps else { throw JSONRPCError.methodNotFound }
+            guard let params = request.params.value.arrayValue, params.count == 2,
+                  let message = params[0].stringValue, let requested = params[1].stringValue,
+                  requested.lowercased() == address.lowercased() else { throw JSONRPCError.invalidParams }
+            let review = ReviewedWebsiteRequest.personalMessage(hex: message, text: try signer.review(message: message))
+            enqueue(.sign(request, context, peer, address, review))
+        default: throw JSONRPCError.methodNotFound
+        }
+    }
+
+    private func receiveSolana(_ request: Request, context: VerifyContext, peer: AppMetadata, address: String) throws {
+        guard [WebsiteNetworks.solanaMainnet, WebsiteNetworks.legacySolanaMainnet].contains(request.chainId.absoluteString),
+              let signer = services.solanaDApps else { throw JSONRPCError.invalidRequest }
+        if request.method == "solana_signMessage" {
+            guard request.params.value["pubkey"]?.stringValue == address,
+                  let text = request.params.value["message"]?.stringValue else { throw JSONRPCError.invalidParams }
+            let payload = SolanaDAppPayload.message(base58: text)
+            let operation = ReviewedWebsiteOperation(payload: payload, review: try signer.review(payload, address: address))
+            enqueue(.sign(request, context, peer, address, .solana([operation])))
+        } else {
+            let transactions: [String]
+            switch request.method {
+            case "solana_signTransaction", "solana_signAndSendTransaction":
+                guard let wire = request.params.value["transaction"]?.stringValue else { throw JSONRPCError.invalidParams }
+                transactions = [wire]
+            case "solana_signAllTransactions":
+                guard let values = request.params.value["transactions"]?.arrayValue, (1...32).contains(values.count) else {
+                    throw JSONRPCError.invalidParams
+                }
+                transactions = try values.map {
+                    guard let wire = $0.stringValue else { throw JSONRPCError.invalidParams }
+                    return wire
+                }
+            default: throw JSONRPCError.methodNotFound
+            }
+            prepare(transactions, request: request, context: context, peer: peer, address: address, signer: signer)
+        }
+    }
+
+    public func networkName(for chain: Blockchain) -> String { networks.name(for: chain) }
+
+    public func addresses(for wallet: Wallet) async throws -> [Ecosystem: String] {
+        guard !wallet.isWatchOnly else { return [:] }
+        var values = [Ecosystem: String]()
+        if wallet.account(for: .solana) != nil {
+            values[.solana] = try await services.wallets.address(of: wallet.id, on: .solanaMainnet)
+        }
+        if wallet.account(for: .evm) != nil, let chain = networks.evmChains.first {
+            values[.evm] = try await services.wallets.address(of: wallet.id, on: chain.id)
+        }
+        return values
+    }
+
+    public func grants(for proposal: Session.Proposal, addresses: [Ecosystem: String]) throws -> [String: SessionNamespace] {
+        try networks.namespaces(for: proposal, addresses: addresses)
+    }
+
+    public func approve(_ prompt: WebsitePrompt, walletID: WalletID, addresses reviewed: [Ecosystem: String], approval: UserApproval? = nil) async {
         guard prompts.first == prompt, state == .unlocked, !busy else { return }
         busy = true
         failure = nil
         defer { busy = false }
         let generation = epoch
         do {
-            let wallets = try await services.wallets.wallets()
-            guard wallets.contains(where: { $0.id == walletID && !$0.isWatchOnly }),
-                  try await services.wallets.address(of: walletID, on: .solanaMainnet) == address,
-                  generation == epoch, prompts.first == prompt, await services.vault.state() == .unlocked
-            else { throw WalletError.transferRejected("Select the Solana wallet for this request.") }
+            guard let wallet = try await services.wallets.wallets().first(where: { $0.id == walletID && !$0.isWatchOnly }),
+                  try await addresses(for: wallet) == reviewed, await services.vault.state() == .unlocked,
+                  generation == epoch, prompts.first == prompt else {
+                throw WalletError.transferRejected("Select the wallet for this request.")
+            }
             switch prompt {
             case let .connect(proposal, _):
                 guard proposal.expiryDate > Date() else { throw PairingInputError.expired }
-                try await transport.approve(proposal, address: address)
+                try await transport.approve(proposal, namespaces: grants(for: proposal, addresses: reviewed))
                 notice = "Website connected."
-            case let .sign(request, _, _, granted, operations):
-                guard granted == address, let approval, let signer = services.solanaDApps else { throw JSONRPCError.invalidRequest }
+            case let .sign(request, _, _, granted, payload):
+                guard let approval, reviewed[request.chainId.namespace == "eip155" ? .evm : .solana] == granted else {
+                    throw JSONRPCError.invalidRequest
+                }
                 func requirePendingApproval() async throws {
                     guard await transport.isPending(request), await services.vault.state() == .unlocked,
                           generation == epoch, prompts.first == prompt else { throw JSONRPCError.invalidRequest }
                 }
-                var signatures: [SolanaDAppSignature] = []
-                for operation in operations {
-                    try await requirePendingApproval()
-                    signatures.append(try await signer.sign(operation.payload, address: address, walletID: walletID,
-                                                            approval: approval, review: operation.review))
-                }
-                try await requirePendingApproval()
-                guard let first = signatures.first else { throw JSONRPCError.invalidRequest }
                 let result: AnyCodable
-                switch request.method {
-                case "solana_signAllTransactions":
-                    let wires = signatures.compactMap(\.transaction)
-                    guard signatures.count == wires.count else { throw JSONRPCError.internalError }
-                    result = AnyCodable(["transactions": wires])
-                case "solana_signAndSendTransaction":
-                    // Once submission starts, a lost RPC or relay reply must never turn the same prompt into a retry.
-                    prompts.removeAll { $0 == prompt }
-                    do {
-                        let transactionID = try await signer.broadcast(first)
-                        result = AnyCodable(["signature": transactionID])
-                        notice = "Transaction submitted to Solana."
-                    } catch {
-                        reject(request, error: JSONRPCError(code: -32000, message: error.localizedDescription))
-                        return
+                switch payload {
+                case let .personalMessage(message, _):
+                    guard let signer = services.evmDApps else { throw JSONRPCError.methodNotFound }
+                    try await requirePendingApproval()
+                    result = AnyCodable(try await signer.sign(message: message, address: granted, walletID: walletID, approval: approval))
+                    try await requirePendingApproval()
+                case let .solana(operations):
+                    guard let signer = services.solanaDApps else { throw JSONRPCError.methodNotFound }
+                    var signatures: [SolanaDAppSignature] = []
+                    for operation in operations {
+                        try await requirePendingApproval()
+                        signatures.append(try await signer.sign(operation.payload, address: granted, walletID: walletID,
+                                                                approval: approval, review: operation.review))
                     }
-                case "solana_signTransaction", "solana_signMessage":
-                    var fields = ["signature": first.signature]
-                    fields["transaction"] = first.transaction
-                    result = AnyCodable(fields)
-                default: throw JSONRPCError.methodNotFound
+                    try await requirePendingApproval()
+                    guard let first = signatures.first else { throw JSONRPCError.invalidRequest }
+                    switch request.method {
+                    case "solana_signAllTransactions":
+                        let wires = signatures.compactMap(\.transaction)
+                        guard signatures.count == wires.count else { throw JSONRPCError.internalError }
+                        result = AnyCodable(["transactions": wires])
+                    case "solana_signAndSendTransaction":
+                        // Once submission starts, a lost RPC or relay reply must never turn the same prompt into a retry.
+                        prompts.removeAll { $0 == prompt }
+                        do {
+                            let transactionID = try await signer.broadcast(first)
+                            result = AnyCodable(["signature": transactionID])
+                            notice = "Transaction submitted to Solana."
+                        } catch {
+                            reject(request, error: JSONRPCError(code: -32000, message: error.localizedDescription))
+                            return
+                        }
+                    case "solana_signTransaction", "solana_signMessage":
+                        var fields = ["signature": first.signature]
+                        fields["transaction"] = first.transaction
+                        result = AnyCodable(fields)
+                    default: throw JSONRPCError.methodNotFound
+                    }
                 }
                 try await transport.respond(request, result: .response(result))
                 if request.method != "solana_signAndSendTransaction" { notice = "Signature sent to the website." }
@@ -323,13 +406,22 @@ public final class SolanaConnectModel {
 
     public func reconcileAccounts() async {
         guard state == .unlocked, !transport.sessions.isEmpty, let wallets = try? await services.wallets.wallets() else { return }
-        var addresses = Set<String>()
-        for wallet in wallets where !wallet.isWatchOnly && wallet.account(for: .solana) != nil {
-            guard let address = try? await services.wallets.address(of: wallet.id, on: .solanaMainnet) else { return }
-            addresses.insert(address)
+        var owned = [Ecosystem: Set<String>]()
+        let generation = epoch
+        for wallet in wallets where !wallet.isWatchOnly {
+            guard let values = try? await addresses(for: wallet) else { return }
+            for (family, address) in values { owned[family, default: []].insert(address) }
         }
-        for session in transport.sessions where !session.accounts.allSatisfy({ addresses.contains($0.address) }) {
-            await disconnect(session.topic)
+        for session in transport.sessions {
+            guard generation == epoch else { return }
+            let retained = session.accounts.allSatisfy { account in
+                switch account.namespace {
+                case "solana": return owned[.solana]?.contains(account.address) == true
+                case "eip155": return owned[.evm]?.contains(account.address) == true
+                default: return false
+                }
+            }
+            if !retained { await disconnect(session.topic) }
         }
     }
 }

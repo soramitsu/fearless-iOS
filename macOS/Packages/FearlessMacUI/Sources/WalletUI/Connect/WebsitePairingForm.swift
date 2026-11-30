@@ -22,13 +22,13 @@ struct WebsitePairingForm: View {
             HStack {
                 Button {
                     scanning = true
-                    scanner.chooseWindow { result in
+                    scanner.chooseSource { result in
                         scanning = false
                         guard let result else { return }
                         do { pair(try selectQR(result.get())) }
                         catch { reportError(error.localizedDescription) }
                     }
-                } label: { Label("Scan a Window…", systemImage: "viewfinder") }.disabled(scanning)
+                } label: { Label("Scan Screen…", systemImage: "viewfinder") }.disabled(scanning)
                 Button { importing = true } label: { Label("Open QR Image…", systemImage: "photo") }
             }
             HStack {

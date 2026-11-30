@@ -2,25 +2,25 @@ import Foundation
 @preconcurrency import ScreenCaptureKit
 import WebsiteQR
 
-/// Take one frame of the window the person selects in the macOS sharing picker.
+/// Take one frame of the display or window the person selects in the macOS sharing picker.
 @MainActor
 final class WebsiteQRScanner: NSObject, SCContentSharingPickerObserver {
     private static weak var active: WebsiteQRScanner?
     private var completion: ((Result<[String], Error>?) -> Void)?
     private var capture: Task<Void, Never>?
 
-    func chooseWindow(completion: @escaping (Result<[String], Error>?) -> Void) {
+    func chooseSource(completion: @escaping (Result<[String], Error>?) -> Void) {
         Self.active?.cancel()
         Self.active = self
         self.completion = completion
         let picker = SCContentSharingPicker.shared
         var configuration = SCContentSharingPickerConfiguration()
-        configuration.allowedPickerModes = [.singleWindow]
+        configuration.allowedPickerModes = [.singleWindow, .singleDisplay]
         if let bundle = Bundle.main.bundleIdentifier { configuration.excludedBundleIDs = [bundle] }
         picker.defaultConfiguration = configuration
         picker.add(self)
         picker.isActive = true
-        picker.present(using: .window)
+        picker.present()
     }
 
     func cancel() { finish(nil) }
@@ -66,6 +66,7 @@ final class WebsiteQRScanner: NSObject, SCContentSharingPickerObserver {
     nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter, for stream: SCStream?) {
         Task { @MainActor in
             guard self.completion != nil else { return }
+            self.capture?.cancel()
             self.capture = Task {
                 do {
                     let config = SCStreamConfiguration()

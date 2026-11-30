@@ -30,6 +30,13 @@ struct TonWebsiteTests {
         #expect(model.notice == nil && model.sessions.isEmpty)
     }
 
+    @Test @MainActor func coldBrowserHandoffKeepsInvalidRequestFeedbackDuringStartup() async throws {
+        let pairing = TonWebsitesModel(services: PreviewWalletServices.make(scenario: .firstRun), profile: "ton-test-" + UUID().uuidString)
+        await pairing.openFromBrowser(try #require(URL(string: "fearless-tc://?v=1")))
+        pairing.vaultChanged(.uninitialized)
+        #expect(pairing.failure?.contains("TON Connect v2") == true)
+    }
+
     @Test @MainActor func browserPairingWaitsForAnAccountDuringSetup() async throws {
         for scenario: PreviewScenario in [.firstRun, .emptyWalletList] {
             let services = PreviewWalletServices.make(scenario: scenario)

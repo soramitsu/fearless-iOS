@@ -92,8 +92,8 @@ public struct FearlessScenes: Scene {
         }
         .defaultSize(width: 560, height: 500)
 
-        Window("Solana Websites", id: Self.connectionsWindowID) {
-            if let connections = app.connections { SolanaWebsitesView(app: app, model: connections) }
+        Window("WalletConnect", id: Self.connectionsWindowID) {
+            if let connections = app.connections { WalletConnectView(app: app, model: connections) }
         }
         .defaultSize(width: 560, height: 540)
 

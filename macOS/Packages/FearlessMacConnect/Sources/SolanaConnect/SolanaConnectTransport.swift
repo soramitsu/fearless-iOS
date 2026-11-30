@@ -6,8 +6,6 @@ import Foundation
 /// stay with its topic in the client's persistent store.
 @MainActor
 public final class SolanaConnectTransport {
-    public static let mainnet = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"
-    public static let legacyMainnet = "solana:4sGjMW1sUnHzSxGspuhpqLDx6wiyjNtZ"
     public var onEvent: ((WalletConnectClient.Event) -> Void)?
     public var sessions: [Session] { client.currentSessions }
 
@@ -21,7 +19,7 @@ public final class SolanaConnectTransport {
         let suffix = profile.map { ".profile.\($0)" } ?? ""
         let metadata = AppMetadata(
             name: "Fearless Wallet",
-            description: "Native Solana wallet for Mac",
+            description: "Fearless Wallet for macOS",
             url: "https://fearlesswallet.io",
             icons: ["https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/production/icons/FW%20icon%20128.png"],
             redirect: AppMetadata.Redirect(native: "fearless://", universal: nil)
@@ -87,18 +85,7 @@ public final class SolanaConnectTransport {
         try await client.pair(uri: pairing)
     }
 
-    public static func namespaces(for proposal: Session.Proposal, address: String) throws -> [String: SessionNamespace] {
-        let chains = [mainnet, legacyMainnet].compactMap { Blockchain($0) }
-        let accounts = chains.compactMap { Account(blockchain: $0, address: address) }
-        guard accounts.count == chains.count else { throw AutoNamespacesError.requiredAccountsNotSatisfied }
-        return try AutoNamespaces.build(
-            sessionProposal: proposal, chains: chains, methods: ["solana_signTransaction", "solana_signAllTransactions", "solana_signAndSendTransaction", "solana_signMessage"],
-            events: [], accounts: accounts
-        )
-    }
-
-    public func approve(_ proposal: Session.Proposal, address: String) async throws {
-        let namespaces = try Self.namespaces(for: proposal, address: address)
+    public func approve(_ proposal: Session.Proposal, namespaces: [String: SessionNamespace]) async throws {
         try await client.approve(proposalId: proposal.id, namespaces: namespaces)
     }
 

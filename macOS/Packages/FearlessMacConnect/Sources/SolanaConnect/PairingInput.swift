@@ -22,7 +22,7 @@ public enum PairingInput {
     public static func link(_ input: String, now: Date = Date()) throws -> String? {
         var raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard raw.utf8.count <= 8192 else { throw PairingInputError.link }
-        if raw.lowercased() == "fearless://wc" { return nil }
+        if ["fearless://", "fearless://wc"].contains(raw.lowercased()) { return nil }
         if raw.lowercased().hasPrefix("fearless://wc?uri=") {
             guard let decoded = String(raw.dropFirst("fearless://wc?uri=".count)).removingPercentEncoding else {
                 throw PairingInputError.link

@@ -19,10 +19,10 @@ final class FearlessMacLaunchTests: XCTestCase {
     }
 
     @MainActor
-    func testSolanaWebsiteWindowAcceptsBrowserHandoffAndImportedQR() async throws {
+    func testWalletConnectWindowAcceptsBrowserHandoffAndImportedQR() async throws {
         let uri = "wc:" + String(repeating: "a", count: 64) + "@2?relay-protocol=irn&symKey=" + String(repeating: "b", count: 64) + "&expiryTimestamp=1"
         let browserURL = try XCTUnwrap(URL(string: "fearless://wc?uri=" + XCTUnwrap(uri.addingPercentEncoding(withAllowedCharacters: .alphanumerics))))
-        try await checkWebsiteHandoff(title: "Solana Websites", browserURL: browserURL, expectedError: "This code expired",
+        try await checkWebsiteHandoff(title: "WalletConnect", browserURL: browserURL, expectedError: "This code expired",
                                       qrLink: uri.replacingOccurrences(of: "&expiryTimestamp=1", with: ""), expectedNotice: "Pairing link ready")
     }
 
@@ -43,12 +43,29 @@ final class FearlessMacLaunchTests: XCTestCase {
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
         let window = app.windows[title]
 
+        if title == "WalletConnect" {
+            app.menuBars.menuBarItems["Wallet"].click()
+            app.menuItems["WalletConnect…"].click()
+            XCTAssertTrue(window.waitForExistence(timeout: 10))
+            window.buttons[XCUIIdentifierCloseWindow].click()
+        }
         // Target the built app without changing the Mac’s preferred link handler.
         let instance = try runningTestApplication()
-        _ = try await NSWorkspace.shared.open([browserURL], withApplicationAt: instance, configuration: .init())
-        XCTAssertTrue(window.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", expectedError, expectedError)).firstMatch.waitForExistence(timeout: 20))
+        // Browsers can hand off a Fearless link even when another wallet handles generic wc: links.
+        let handlers = NSWorkspace.shared.urlsForApplications(toOpen: browserURL)
+        XCTAssertTrue(handlers.contains { Bundle(url: $0)?.bundleIdentifier == "jp.co.soramitsu.fearlesswallet" })
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.allowsRunningApplicationSubstitution = false
+        configuration.environment = app.launchEnvironment
+        configuration.arguments = app.launchArguments
+        _ = try await NSWorkspace.shared.open([browserURL], withApplicationAt: instance, configuration: configuration)
+        let feedback = window.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", expectedError, expectedError)).firstMatch
+        XCTAssertTrue(feedback.waitForExistence(timeout: 20))
 
-        XCTAssertTrue(window.buttons["Scan a Window…"].exists)
+        app.terminate()
+        _ = try await NSWorkspace.shared.open([browserURL], withApplicationAt: instance, configuration: configuration)
+        XCTAssertTrue(feedback.waitForExistence(timeout: 30), "A browser link must also reach the wallet on cold launch")
+        XCTAssertTrue(window.buttons["Scan Screen…"].exists)
         XCTAssertTrue(window.buttons["Open Fearless Wallet"].exists)
         app.activate()
 
@@ -159,7 +176,7 @@ final class FearlessMacLaunchTests: XCTestCase {
             XCTAssertTrue(window.buttons["Cancel Pairing"].waitForExistence(timeout: 15))
             window.buttons["Cancel Pairing"].click()
         }
-        XCTAssertTrue(window.buttons["Scan a Window…"].exists)
+        XCTAssertTrue(window.buttons["Scan Screen…"].exists)
         XCTAssertTrue(window.buttons["Open Fearless Wallet"].exists)
 
         let generator = CIFilter.qrCodeGenerator()

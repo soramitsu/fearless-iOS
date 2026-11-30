@@ -34,7 +34,8 @@ public final class TonWebsitesModel {
         state = newState
         generation += 1
         busy = false
-        failure = nil
+        // The browser may deliver a malformed link before the initial vault state arrives.
+        if previous != nil { failure = nil }
         if newState != .unlocked {
             proposal = nil
             sessions = []

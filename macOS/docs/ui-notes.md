@@ -290,7 +290,7 @@ Windows are placed far outside every display; nothing appears on screen.
   cleared from the models as soon as they are used but cannot be zeroed.
 - Search and filters cover the loaded pages only; older entries need Load
   Older first. Pages do not load on scroll.
-- No hardware wallet, staking, NFT or WalletConnect screens.
+- WalletConnect has a dedicated window for pairing, website approvals and session management. Hardware wallet, staking and NFT screens are outside this UI.
 - VoiceOver was reviewed in code, not in a full audit with the screen
   reader running.
 

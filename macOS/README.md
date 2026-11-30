@@ -19,8 +19,8 @@ Open **Polkaswap** in the sidebar to search the public Polkaswap whitelist for t
 ## Connect a TON website
 
 On the website, open **Connect Wallet** and display the general TON Connect QR code.
-In the Mac sidebar choose **TON Connect**. Use **Scan a Window** to select the browser
-window, **Open QR Image** for a saved screenshot, or paste the TON Connect link.
+In the Mac sidebar choose **TON Connect**. Use **Scan Screen** to select the browser
+window or display, **Open QR Image** for a saved screenshot, or paste the TON Connect link.
 Fearless reads the QR image on your Mac.
 
 Review the website domain and TON address before choosing **Allow Connection**. If the
@@ -53,7 +53,7 @@ link can launch Fearless on the Mac through `irohaconnect://connect` or
 registered with Torii. To target Fearless directly, set the Iroha Connect web
 widget’s `launch-protocol="fearless"`. This opens `fearless://connect` with
 the same session parameters. To use a QR code, open **Iroha Connect** in the Fearless
-sidebar and choose **Scan a Window** or **Open QR Image**. You can also paste
+sidebar and choose **Scan Screen** or **Open QR Image**. You can also paste
 the wallet URI there.
 
 Review the website, choose a recovery phrase wallet, and approve with the app
@@ -61,15 +61,17 @@ password or Touch ID. Fearless shares the wallet’s Taira address and a signed
 proof of account control. The session grants no transaction or message signing
 permissions. Use **Disconnect** in the same window to end the session.
 
-## Connect a Solana website
+## Connect a website with WalletConnect
 
-Choose **WalletConnect** in the website’s **Connect Wallet** menu. In Fearless, open
-**Solana Websites** in the sidebar. **Scan a Window** reads the code from the browser
-window you select in the macOS picker. **Open QR Image** reads a saved QR code.
-You can also paste the pairing link or open a website’s `fearless://wc?uri=…`
-link directly in the installed app. A `wc:` link opens the Mac’s registered handler.
+From the website’s **Connect Wallet** menu, choose **WalletConnect**. If the website offers **Open Fearless Wallet**, select it to open the installed Mac app. For a QR code or pairing link, open **WalletConnect** in the Fearless sidebar and choose one of these options.
 
-Review the website and account and choose **Allow Connection**. Fearless supports
+- **Scan Screen…** reads a single frame of the display or window you select in the macOS picker.
+- **Open QR Image…** reads a saved QR image locally.
+- Paste the website’s pairing link and choose **Connect**.
+
+Unlock the wallet, review the website, networks and addresses, then choose **Allow Connection**. Ethereum, BNB Smart Chain, Polygon and Sepolia support account access and `personal_sign` for readable messages. Each signature requires a separate approval with your password or Touch ID.
+
+Fearless supports
 mainnet spot swaps through Jupiter, Raydium and Orca Whirlpools, as well as
 text signatures and native SOL transfers. In Jupiter choose **Connect → View More
 Wallets → QR**. In Orca and Raydium choose **WalletConnect** in the wallet picker.
@@ -79,7 +81,18 @@ minimum output with their token mints, the network fee and any account rent
 deposit. Each approval requires your password or Touch ID. **Sign** returns
 the signed transaction to the site. **Sign and Submit** sends it to Solana.
 A batch lists each transaction before you approve. Routes containing instructions
-the wallet cannot explain are declined. Disconnect sites from **Solana Websites**.
+the wallet cannot explain are declined. Disconnect sites from **WalletConnect**.
+
+
+### Browser integration
+
+A website can open Fearless from a user click using its WalletConnect v2 pairing URI.
+
+```js
+openFearlessLink.href = `fearless://wc?uri=${encodeURIComponent(pairingUri)}`
+```
+
+Use `fearless://` to reopen the wallet for an existing session. A plain `wc:` link opens the Mac’s preferred WalletConnect handler. For websites using an AppKit wallet picker, the desktop native link in the wallet listing is `fearless://`. Appearance in that picker depends on the website’s configuration and the published listing. [WalletConnect Explorer submission guide](https://docs.walletconnect.com/wallets/ios/cloud/explorer-submission)
 
 ## Build and run
 
@@ -91,15 +104,11 @@ xcodegen
 open FearlessMac.xcodeproj
 ```
 
-For Solana website connections, set the Fearless WalletConnect project ID in
+For website connections, set the Fearless WalletConnect project ID in
 `macOS/Config/WalletConnect.local.xcconfig` as
 `FL_WALLET_CONNECT_PROJECT_ID = <your project ID>`. The file is gitignored.
 Release builds check that the identifier is configured. A build can also pass
 `FL_WALLET_CONNECT_PROJECT_ID` directly as an Xcode build setting.
-
-For WalletConnect, supply the Fearless relay project ID through the
-`FL_WALLET_CONNECT_PROJECT_ID` Xcode build setting or the gitignored
-`macOS/Config/WalletConnect.local.xcconfig`.
 
 Command line:
 
