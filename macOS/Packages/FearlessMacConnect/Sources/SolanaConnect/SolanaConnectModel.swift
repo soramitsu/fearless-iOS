@@ -20,12 +20,19 @@ protocol ConnectionTransport: AnyObject {
 
 extension SolanaConnectTransport: ConnectionTransport {}
 
-public enum ReviewedWebsiteRequest: Equatable {
+public enum ReviewedWebsiteRequest: Equatable, Sendable {
     case solana([ReviewedWebsiteOperation])
     case personalMessage(hex: String, text: String)
+    case ethereumTransaction(EVMWebsiteTransactionReview, EthereumCallReview)
+    case permit2(EVMPermit2Allowance, tokenAmount: String)
+
+    public var requiresCalldataReview: Bool {
+        if case let .ethereumTransaction(_, details) = self { return details.isOpaque }
+        return false
+    }
 }
 
-public struct ReviewedWebsiteOperation: Equatable {
+public struct ReviewedWebsiteOperation: Equatable, Sendable {
     public let payload: SolanaDAppPayload
     public let review: SolanaDAppReview
 }
@@ -35,7 +42,7 @@ private struct WebsiteRequestID: Hashable {
     let id: Int64
 }
 
-public enum WebsitePrompt: Equatable {
+public enum WebsitePrompt: Equatable, Sendable {
     case connect(Session.Proposal, VerifyContext)
     case sign(Request, VerifyContext, AppMetadata, String, ReviewedWebsiteRequest)
 
@@ -76,6 +83,8 @@ public final class SolanaConnectModel {
     private var state: VaultState?
     private var epoch = 0
     private var preparing: [WebsiteRequestID: Task<Void, Never>] = [:]
+    private var ethereumChecks: [WebsiteRequestID: (Request, VerifyContext)] = [:]
+    private var executingEthereum: WebsiteRequestID?
 
     public convenience init(services: WalletServices, profile: String? = nil) {
         self.init(services: services, transport: SolanaConnectTransport(profile: profile))
@@ -97,7 +106,19 @@ public final class SolanaConnectModel {
             failure = nil
             notice = nil
         }
+        if newState == .locked {
+            // Gas, nonce and the signing wallet must be checked against the unlocked vault.
+            for prompt in prompts {
+                if case let .sign(request, context, _, _, .ethereumTransaction) = prompt {
+                    let key = WebsiteRequestID(topic: request.topic, id: request.id)
+                    if key != executingEthereum { ethereumChecks[key] = (request, context) }
+                }
+            }
+            prompts.removeAll { if case .sign(_, _, _, _, .ethereumTransaction) = $0 { true } else { false } }
+            for key in ethereumChecks.keys { preparing.removeValue(forKey: key)?.cancel() }
+        }
         if newState == .uninitialized {
+            ethereumChecks.removeAll()
             for task in preparing.values { task.cancel() }
             preparing.removeAll()
             prompts = []
@@ -112,6 +133,11 @@ public final class SolanaConnectModel {
             guard epoch == generation else { return }
             sessions = transport.sessions
             await reconcileAccounts()
+            for (key, (request, context)) in ethereumChecks where preparing[key] == nil {
+                guard generation == epoch else { return }
+                if await transport.isPending(request) { receive(.sessionRequest(request, context)) }
+                else { ethereumChecks.removeValue(forKey: key) }
+            }
             if let pendingLink {
                 self.pendingLink = nil
                 await pair(pendingLink)
@@ -170,7 +196,7 @@ public final class SolanaConnectModel {
             // Negotiating methods and chains is independent of the selected account.
             // The actual grant is rebuilt with the user's chosen address on approval.
             do {
-                _ = try networks.namespaces(for: proposal, addresses: [.solana: String(repeating: "1", count: 32),
+                _ = try grants(for: proposal, addresses: [.solana: String(repeating: "1", count: 32),
                                                                       .evm: "0x" + String(repeating: "0", count: 40)])
                 enqueue(.connect(proposal, context))
             } catch {
@@ -197,6 +223,7 @@ public final class SolanaConnectModel {
             } catch { reject(request, error: error) }
         case let .sessionsChanged(updated): sessions = updated
         case let .sessionDeleted(topic):
+            ethereumChecks = ethereumChecks.filter { $0.key.topic != topic }
             for key in preparing.keys.filter({ $0.topic == topic }) { preparing.removeValue(forKey: key)?.cancel() }
             sessions.removeAll { $0.topic == topic }
             prompts.removeAll { if case let .sign(r, _, _, _, _) = $0 { r.topic == topic } else { false } }
@@ -207,6 +234,7 @@ public final class SolanaConnectModel {
                 notice = "The website closed this request. Scan its current WalletConnect QR code to try again."
             }
         case let .requestExpired(id, topic):
+            ethereumChecks.removeValue(forKey: WebsiteRequestID(topic: topic, id: id))
             preparing.removeValue(forKey: WebsiteRequestID(topic: topic, id: id))?.cancel()
             prompts.removeAll { if case let .sign(r, _, _, _, _) = $0 { r.id == id && r.topic == topic } else { false } }
         case .sessionPinged: break
@@ -257,6 +285,65 @@ public final class SolanaConnectModel {
                   request.params.value.arrayValue?.isEmpty == true else { throw JSONRPCError.invalidRequest }
             let value = request.method == "eth_accounts" ? AnyCodable([address]) : AnyCodable("0x" + String(id, radix: 16))
             Task { try? await transport.respond(request, result: .response(value)) }
+        case "eth_sendTransaction", "eth_signTransaction", "eth_signTypedData_v4":
+            let chain = ChainID(request.chainId.absoluteString)
+            guard networks.evmChains.contains(where: { $0.id == chain }) else { throw JSONRPCError.invalidParams }
+            let key = WebsiteRequestID(topic: request.topic, id: request.id)
+            guard preparing[key] == nil, key != executingEthereum,
+                  !prompts.contains(where: { if case let .sign(r, _, _, _, _) = $0 { return r.id == key.id && r.topic == key.topic }; return false })
+            else { return }
+            ethereumChecks[key] = (request, context)
+            guard state == .unlocked else {
+                notice = "Unlock Fearless to review the website request."
+                presentation += 1
+                return
+            }
+            preparing[key] = Task {
+                defer {
+                    if !Task.isCancelled {
+                        preparing.removeValue(forKey: key)
+                        ethereumChecks.removeValue(forKey: key)
+                    }
+                }
+                do {
+                    let assets = await services.catalog.assets().filter { $0.id.chainID == chain }
+                    let payload: ReviewedWebsiteRequest
+                    if request.method == "eth_signTypedData_v4" {
+                        guard services.evmDApps != nil else { throw JSONRPCError.methodNotFound }
+                        let permit = try EthereumWebsiteParameters.permit2(request.params.value, address: address, chain: request.chainId.reference)
+                        payload = .permit2(permit, tokenAmount: EthereumCallReview.amount(permit.amount, token: permit.token, assets: assets))
+                    } else {
+                        guard let service = services.evmTransactions else { throw JSONRPCError.methodNotFound }
+                        let fields = try EthereumWebsiteParameters.transaction(request.params.value, address: address)
+                        let wallets = try await services.wallets.wallets()
+                        var owner: WalletID?
+                        for wallet in wallets where !wallet.isWatchOnly && wallet.account(for: .evm) != nil {
+                            if try await services.wallets.address(of: wallet.id, on: chain).lowercased() == address.lowercased() {
+                                owner = wallet.id
+                                break
+                            }
+                        }
+                        guard let owner else { throw JSONRPCError(code: 4100, message: "The connected account is unavailable.") }
+                        try Task.checkCancellation()
+                        let tx = try await service.prepare(fields: fields, chainID: chain, address: address, walletID: owner)
+                        payload = .ethereumTransaction(tx, EthereumCallReview(tx, assets: assets))
+                    }
+                    guard await transport.isPending(request), !Task.isCancelled else { return }
+                    enqueue(.sign(request, context, peer, address, payload))
+                } catch {
+                    if !Task.isCancelled {
+                        let reason: JSONRPCError
+                        switch error {
+                        case let rpc as JSONRPCError: reason = rpc
+                        case WalletError.invalidAddress, is JSONParseError: reason = .invalidParams
+                        case WalletError.watchOnly, WalletError.walletNotFound, WalletError.vaultLocked:
+                            reason = JSONRPCError(code: 4100, message: error.localizedDescription)
+                        default: reason = JSONRPCError(code: -32000, message: error.localizedDescription)
+                        }
+                        reject(request, error: reason)
+                    }
+                }
+            }
         case "personal_sign":
             guard let signer = services.evmDApps else { throw JSONRPCError.methodNotFound }
             guard let params = request.params.value.arrayValue, params.count == 2,
@@ -314,14 +401,14 @@ public final class SolanaConnectModel {
     }
 
     public func grants(for proposal: Session.Proposal, addresses: [Ecosystem: String]) throws -> [String: SessionNamespace] {
-        try networks.namespaces(for: proposal, addresses: addresses)
+        try networks.namespaces(for: proposal, addresses: addresses, transactions: services.evmTransactions != nil, permits: services.evmDApps != nil)
     }
 
     public func approve(_ prompt: WebsitePrompt, walletID: WalletID, addresses reviewed: [Ecosystem: String], approval: UserApproval? = nil) async {
         guard prompts.first == prompt, state == .unlocked, !busy else { return }
         busy = true
         failure = nil
-        defer { busy = false }
+        defer { busy = false; executingEthereum = nil }
         let generation = epoch
         do {
             guard let wallet = try await services.wallets.wallets().first(where: { $0.id == walletID && !$0.isWatchOnly }),
@@ -338,9 +425,13 @@ public final class SolanaConnectModel {
                 guard let approval, reviewed[request.chainId.namespace == "eip155" ? .evm : .solana] == granted else {
                     throw JSONRPCError.invalidRequest
                 }
-                func requirePendingApproval() async throws {
-                    guard await transport.isPending(request), await services.vault.state() == .unlocked,
-                          generation == epoch, prompts.first == prompt else { throw JSONRPCError.invalidRequest }
+                @Sendable @MainActor func requirePendingApproval() async throws {
+                    guard await self.transport.isPending(request), await self.services.vault.state() == .unlocked,
+                          generation == self.epoch, self.prompts.first == prompt,
+                          let session = self.transport.sessions.first(where: { $0.topic == request.topic && $0.expiryDate > Date() }),
+                          let grant = session.namespaces[request.chainId.namespace] ?? session.namespaces[request.chainId.absoluteString],
+                          grant.methods.contains(request.method), grant.accounts.contains(where: { $0.blockchain == request.chainId && $0.address == granted })
+                    else { throw JSONRPCError.invalidRequest }
                 }
                 let result: AnyCodable
                 switch payload {
@@ -359,6 +450,40 @@ public final class SolanaConnectModel {
                     result = AnyCodable(try await signer.sign(message: message, address: granted, walletID: walletID, approval: approval))
                     try await requirePendingApproval()
                     try validateSignIn()
+                case let .permit2(permit, _):
+                    guard let signer = services.evmDApps else { throw JSONRPCError.methodNotFound }
+                    try await requirePendingApproval()
+                    do {
+                        try EthereumWebsiteParameters.requireCurrent(permit)
+                        let signature = try await signer.sign(permit: permit, address: granted, walletID: walletID, approval: approval)
+                        try await requirePendingApproval()
+                        try EthereumWebsiteParameters.requireCurrent(permit)
+                        result = AnyCodable(signature)
+                    } catch let error as JSONRPCError {
+                        prompts.removeAll { $0 == prompt }
+                        reject(request, error: error)
+                        return
+                    }
+                case let .ethereumTransaction(tx, _):
+                    guard let service = services.evmTransactions else { throw JSONRPCError.methodNotFound }
+                    let send = request.method == "eth_sendTransaction"
+                    executingEthereum = WebsiteRequestID(topic: request.topic, id: request.id)
+                    try await requirePendingApproval()
+                    do {
+                        let response = try await service.execute(tx, walletID: walletID, approval: approval, broadcast: send,
+                                                                 validate: { try await requirePendingApproval() })
+                        if !send { try await requirePendingApproval() }
+                        result = AnyCodable(response)
+                        // The envelope is single-use, including if the relay loses the reply.
+                        prompts.removeAll { $0 == prompt }
+                        if send { notice = "Transaction submitted. " + response }
+                    } catch let error as WalletError where error == .wrongPassword || error == .biometricsCancelled || error == .biometricsUnavailable {
+                        throw error
+                    } catch {
+                        prompts.removeAll { $0 == prompt }
+                        reject(request, error: JSONRPCError(code: -32000, message: error.localizedDescription))
+                        return
+                    }
                 case let .solana(operations):
                     guard let signer = services.solanaDApps else { throw JSONRPCError.methodNotFound }
                     var signatures: [SolanaDAppSignature] = []
@@ -393,7 +518,7 @@ public final class SolanaConnectModel {
                     }
                 }
                 try await transport.respond(request, result: .response(result))
-                if request.method != "solana_signAndSendTransaction" { notice = "Signature sent to the website." }
+                if !["solana_signAndSendTransaction", "eth_sendTransaction"].contains(request.method) { notice = "Signature sent to the website." }
             }
             prompts.removeAll { $0 == prompt }
         } catch { handleResponseError(error, prompt: prompt) }

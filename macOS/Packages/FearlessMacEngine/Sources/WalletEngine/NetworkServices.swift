@@ -49,6 +49,7 @@ actor NetworkServices: NodeServicing {
     var soraRegistry: SoraAssetRegistry?
     var soraRegistryTask: Task<SoraAssetRegistry, Error>?
     var soraRegistryUntil = ContinuousClock.now
+    var websiteTransactionReviews: [UUID: PreparedWebsiteTransaction] = [:]
     var swapReviews: [UUID: PolkaswapReview] = [:]
     var reviewedFees: [TransferRequest: FeeReview] = [:]
     var priceCache: [String: AssetPrice] = [:]
@@ -209,7 +210,8 @@ actor NetworkServices: NodeServicing {
         else { throw WalletError.network("Endpoint belongs to a different network.") }
     }
 
-    func rpc(_ id: ChainID, _ method: String, _ params: [Any] = [], write: Bool = false) async throws -> Any {
+    func rpc(_ id: ChainID, _ method: String, _ params: [Any] = [], write: Bool = false,
+             beforeWrite: (@Sendable () async throws -> Void)? = nil) async throws -> Any {
         let chain = try Catalog.chain(id)
         let deadline = Date().addingTimeInterval(15)
         let route = await ordered(id)
@@ -228,6 +230,10 @@ actor NetworkServices: NodeServicing {
                     try await check(node.url, chain)
                     verified[id, default: [:]][node.url] = Date().addingTimeInterval(60)
                 }
+                if let beforeWrite {
+                    do { try await beforeWrite() }
+                    catch { throw SubmissionNotSent(reason: .transferRejected("The website request is no longer approved.")) }
+                }
                 startedRequest = true
                 return try await call(
                     node.url,
@@ -239,7 +245,8 @@ actor NetworkServices: NodeServicing {
                         index == endpoints.count - 1 || method == "state_getMetadata" ? 15 : 6
                     )
                 )
-            } catch is CancellationError { throw CancellationError() }
+            } catch let unsent as SubmissionNotSent { throw unsent }
+            catch is CancellationError { throw CancellationError() }
             catch let error as URLError where error.code == .cancelled { throw CancellationError() }
             catch let fault as RPCFault where startedRequest {
                 if write, method == "eth_sendRawTransaction" || method == "sendTransaction" {

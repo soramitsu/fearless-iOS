@@ -382,7 +382,8 @@ extension NetworkServices: TransferServicing {
     }
 
     func trackSubmission(_ bytes: Data, item: ActivityItem, chain: Catalog.Network, slot: String, owner: UUID,
-                         mortality: MortalTransfer?, solanaValidity: SolanaBlockhashValidity? = nil, approvedGeneration: UInt64? = nil) async throws
+                         mortality: MortalTransfer?, solanaValidity: SolanaBlockhashValidity? = nil, approvedGeneration: UInt64? = nil,
+                         beforeWrite: (@Sendable () async throws -> Void)? = nil) async throws
         -> AsyncThrowingStream<TransferProgress, Error> {
         try await store.record(item, mortality: mortality, solanaValidity: solanaValidity, approvedGeneration: approvedGeneration)
         let pair = AsyncThrowingStream<TransferProgress, Error>.makeStream()
@@ -390,7 +391,7 @@ extension NetworkServices: TransferServicing {
         // Finish tracking even if the view that requested the send is dismissed.
         Task {
             do {
-                let fee = try await broadcast(bytes, item: item, chain: chain, updates: pair.continuation, solanaValidity: solanaValidity) {
+                let fee = try await broadcast(bytes, item: item, chain: chain, updates: pair.continuation, solanaValidity: solanaValidity, beforeWrite: beforeWrite) {
                     await self.store.endTransfer(slot, owner: owner)
                 }
                 _ = try? await store.update(item, status: .success, actualFee: fee)

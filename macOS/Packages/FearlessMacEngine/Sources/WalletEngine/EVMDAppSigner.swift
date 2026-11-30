@@ -16,14 +16,23 @@ extension EngineStore: EVMDAppSigning {
     }
 
     func sign(message: String, address: String, walletID: WalletID, approval: UserApproval) async throws -> String {
-        let owner = try self.address(of: walletID, on: "eip155:1")
-        guard address.utf8.count == owner.utf8.count, owner.lowercased() == address.lowercased() else {
-            throw WalletError.transferRejected("This wallet does not own the account approved for the website.")
-        }
         let reviewed = try review(message: message)
         // The existing EVM signer hashes the preimage with Keccak-256. EIP-191 counts UTF-8 bytes.
         let prefix = Data("\u{19}Ethereum Signed Message:\n\(reviewed.utf8.count)".utf8)
-        var signature = try await sign(prefix + Data(reviewed.utf8), walletID: walletID, ecosystem: .evm, approval: approval)
+        return try await signWebsiteMessage(prefix + Data(reviewed.utf8), chainID: "eip155:1", address: address, walletID: walletID, approval: approval)
+    }
+
+    func sign(permit: EVMPermit2Allowance, address: String, walletID: WalletID, approval: UserApproval) async throws -> String {
+        try await signWebsiteMessage(permit.signingPreimage(), chainID: ChainID(rawValue: "eip155:\(permit.chainID)"),
+                                     address: address, walletID: walletID, approval: approval)
+    }
+
+    private func signWebsiteMessage(_ bytes: Data, chainID: ChainID, address: String, walletID: WalletID, approval: UserApproval) async throws -> String {
+        let owner = try self.address(of: walletID, on: chainID)
+        guard address.utf8.count == owner.utf8.count, owner.lowercased() == address.lowercased() else {
+            throw WalletError.transferRejected("This wallet does not own the account approved for the website.")
+        }
+        var signature = try await sign(bytes, walletID: walletID, ecosystem: .evm, approval: approval)
         guard signature.count == 65, let parity = signature.last, parity <= 1 else {
             throw WalletError.transferRejected("Invalid Ethereum signature.")
         }
