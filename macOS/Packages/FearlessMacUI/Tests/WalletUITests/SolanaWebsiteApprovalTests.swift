@@ -134,6 +134,65 @@ final class SolanaWebsiteApprovalTests: XCTestCase {
         XCTAssertTrue(model.sessions.isEmpty)
     }
 
+    func testEVMTransactionWaitsForUnlockAndRequiresTheGrantedWalletAtSubmission() async throws {
+        let base = PreviewWalletServices.make(scenario: .standard.instant())
+        let service = ExampleTransactionService()
+        let services = WalletServices(vault: base.vault, wallets: base.wallets, catalog: base.catalog, nodes: base.nodes,
+                                      balances: base.balances, prices: base.prices, transfers: base.transfers,
+                                      activity: base.activity, evmTransactions: service)
+        let wallet = try await services.wallets.addWallet(name: "Transaction review", source: .seed(hex: String(repeating: "04", count: 32), ecosystem: .evm, options: .standard))
+        let relay = WebsiteTestTransport()
+        let model = SolanaConnectModel(services: services, transport: relay)
+        await model.vaultChanged(.unlocked)
+        let addresses = try await model.addresses(for: wallet)
+        let address = try XCTUnwrap(addresses[.evm])
+        let chain = try XCTUnwrap(Blockchain("eip155:1"))
+        let proposal = Session.Proposal(id: 17, pairingTopic: "pair", proposer: peer,
+                                       requiredNamespaces: ["eip155": .init(chains: [chain], methods: ["eth_sendTransaction"], events: [])],
+                                       optionalNamespaces: nil, sessionProperties: nil, expiryDate: .distantFuture)
+        relay.onEvent?(.sessionProposal(proposal, verification))
+        let connect = try XCTUnwrap(model.prompts.first)
+        await model.approve(connect, walletID: wallet.id, addresses: addresses)
+        let params = AnyCodable([["from": address, "to": address]])
+        func request(_ id: Int64, method: String = "eth_sendTransaction") -> Request {
+            Request(id: id, topic: "session", method: method, params: params, chainId: chain)
+        }
+        func waitForReview() async throws -> WebsitePrompt {
+            for _ in 0..<100 {
+                if let prompt = model.prompts.first { return prompt }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            return try XCTUnwrap(model.prompts.first)
+        }
+        await model.vaultChanged(.locked)
+        relay.onEvent?(.sessionRequest(request(1), verification))
+        XCTAssertTrue(model.prompts.isEmpty)
+        await model.vaultChanged(.unlocked)
+        let first = try await waitForReview()
+        guard case let .sign(_, _, _, granted, .ethereumTransaction(review, details)) = first else { return XCTFail("Expected transaction details") }
+        XCTAssertEqual(review.from, granted)
+        XCTAssertEqual(details.title, "Send native currency")
+        await model.approve(first, walletID: wallet.id, addresses: addresses)
+        await model.approve(first, walletID: wallet.id, addresses: addresses, approval: .password("wrong"))
+        XCTAssertTrue(relay.answers.isEmpty)
+        await model.decline(first)
+        XCTAssertEqual(relay.answers.count, 1)
+        let n = await service.submissions
+        XCTAssertEqual(n, 0)
+
+        relay.onEvent?(.sessionRequest(request(2), verification))
+        let second = try await waitForReview()
+        await model.approve(second, walletID: wallet.id, addresses: addresses, approval: .password("fixture"))
+        await model.approve(second, walletID: wallet.id, addresses: addresses, approval: .password("fixture"))
+        XCTAssertEqual(relay.answers.last, .response(AnyCodable("0xaccepted")))
+        let count = await service.submissions
+        XCTAssertEqual(count, 1)
+        relay.onEvent?(.sessionRequest(request(3, method: "eth_signTransaction"), verification))
+        await Task.yield()
+        XCTAssertTrue(model.prompts.isEmpty)
+        XCTAssertEqual(relay.answers.last, .error(.invalidRequest))
+    }
+
     func testBatchReviewAndSignAndSendUseDifferentWalletConnectResponses() async throws {
         let base = PreviewWalletServices.make(scenario: .standard.instant())
         let services = WalletServices(vault: base.vault, wallets: base.wallets, catalog: base.catalog, nodes: base.nodes,
@@ -227,6 +286,23 @@ private struct ExampleEVMSigner: EVMDAppSigning {
     func sign(message: String, address: String, walletID: WalletID, approval: UserApproval) async throws -> String {
         guard approval == .password("fixture") else { throw WalletError.wrongPassword }
         return "0xsigned"
+    }
+}
+
+private actor ExampleTransactionService: EVMWebsiteTransactionServicing {
+    var submissions = 0
+
+    func prepare(fields: [String: String], chainID: ChainID, address: String, walletID: WalletID) async throws -> EVMWebsiteTransactionReview {
+        .init(chainID: chainID, from: address, to: address, data: "0x", valueWei: "2", nonce: "0", gasLimit: "21000",
+              maxFeePerGasWei: "1", maxNetworkFeeWei: "21000", nativeSymbol: "ETH", maxPriorityFeePerGasWei: nil, nativeDecimals: 18)
+    }
+
+    func execute(_ review: EVMWebsiteTransactionReview, walletID: WalletID, approval: UserApproval, broadcast: Bool,
+                 validate: @escaping @Sendable () async throws -> Void) async throws -> String {
+        guard approval == .password("fixture") else { throw WalletError.wrongPassword }
+        try await validate()
+        submissions += 1
+        return "0xaccepted"
     }
 }
 

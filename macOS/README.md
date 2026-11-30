@@ -85,7 +85,9 @@ From the website’s **Connect Wallet** menu, choose **WalletConnect**. If the w
 - **Open QR Image…** reads a saved QR image locally.
 - Paste the website’s pairing link and choose **Connect**.
 
-Unlock the wallet, review the website, networks and addresses, then choose **Allow Connection**. Ethereum, BNB Smart Chain, Polygon and Sepolia support account access and `personal_sign` for readable messages. Each signature requires a separate approval with your password or Touch ID.
+Unlock the wallet, review the website, networks and addresses, then choose **Allow Connection**. On Ethereum, BNB Smart Chain, Polygon and Sepolia, a website can request account access, readable messages, EVM transactions and Permit2 single-token allowances. Reconnect an older session to grant newly requested methods.
+
+For EVM transactions, review the destination contract, native value and maximum network fee. Token approvals show the spender and allowance. Recognized router calls show the input, output limit and recipient encoded in the call. You can expand the full calldata. A Permit2 signature has a separate review showing the spending limit, spender and expiry. **Sign and Submit** sends the reviewed transaction through the selected network node. **Sign** gives the signed transaction to the website for later submission. Each signature requires your password or Touch ID.
 
 Fearless supports
 mainnet spot swaps through Jupiter, Raydium and Orca Whirlpools, as well as

@@ -17,7 +17,7 @@ struct WebsiteNetworks {
         return evmChains.first { $0.id.rawValue == chain.absoluteString }?.name ?? chain.absoluteString
     }
 
-    func namespaces(for proposal: Session.Proposal, addresses: [Ecosystem: String]) throws -> [String: SessionNamespace] {
+    func namespaces(for proposal: Session.Proposal, addresses: [Ecosystem: String], transactions: Bool = true, permits: Bool = true) throws -> [String: SessionNamespace] {
         func namespace(_ key: String) -> String { Blockchain(key)?.namespace ?? key }
         let supported = ["eip155", "solana"]
         guard proposal.requiredNamespaces.keys.allSatisfy({ supported.contains(namespace($0)) }) else {
@@ -41,10 +41,13 @@ struct WebsiteNetworks {
             let subset = Session.Proposal(id: proposal.id, pairingTopic: proposal.pairingTopic, proposer: proposal.proposer,
                                           requiredNamespaces: required, optionalNamespaces: optional,
                                           sessionProperties: proposal.sessionProperties, expiryDate: proposal.expiryDate)
+            var methods = solana ? ["solana_signTransaction", "solana_signAllTransactions", "solana_signAndSendTransaction", "solana_signMessage"] : ["personal_sign", "eth_accounts", "eth_chainId"]
+            if !solana, transactions { methods += ["eth_sendTransaction", "eth_signTransaction"] }
+            if !solana, permits { methods.append("eth_signTypedData_v4") }
             do {
                 grants[family] = try AutoNamespaces.build(
                     sessionProposal: subset, chains: chains,
-                    methods: solana ? ["solana_signTransaction", "solana_signAllTransactions", "solana_signAndSendTransaction", "solana_signMessage"] : ["personal_sign", "eth_accounts", "eth_chainId"],
+                    methods: methods,
                     events: solana ? [] : ["accountsChanged", "chainChanged"], accounts: accounts
                 )[family]
             } catch AutoNamespacesError.emptySessionNamespacesForbidden where required.isEmpty { continue }
