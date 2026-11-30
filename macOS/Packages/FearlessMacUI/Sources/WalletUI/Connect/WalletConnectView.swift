@@ -17,6 +17,7 @@ struct WalletConnectView: View {
     @State private var addresses: [Ecosystem: String] = [:]
     @State private var biometric = false
     @State private var reviewedCalldata = false
+    @State private var selectedEVMNetwork: ChainID?
 
     var body: some View {
         ScrollView {
@@ -41,6 +42,7 @@ struct WalletConnectView: View {
         .frame(minWidth: 460, minHeight: 360)
         .task(id: Selection(wallet: app.selectedWallet, prompt: model.prompts.first, unlocked: app.isUnlocked)) {
             addresses = [:]
+            selectedEVMNetwork = nil
             biometric = false
             guard app.isUnlocked, let prompt = model.prompts.first, let wallet = app.selectedWallet else { return }
             do {
@@ -79,7 +81,17 @@ struct WalletConnectView: View {
             case let .connect(proposal, _):
                 Text("Choose the wallet to share with this website.")
                 walletPicker
-                if let grants = try? model.grants(for: proposal, addresses: addresses) {
+                let options = model.selectableEVMNetworks(for: proposal, addresses: addresses)
+                if !options.isEmpty {
+                    Picker("Ethereum-compatible networks", selection: $selectedEVMNetwork) {
+                        Text("All requested EVM networks").tag(ChainID?.none)
+                        ForEach(options) { chain in Text(verbatim: chain.name).tag(Optional(chain.id)) }
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("walletconnect-evm-networks")
+                    .disabled(model.busy)
+                }
+                if let grants = try? model.grants(for: proposal, addresses: addresses, evmNetwork: selectedEVMNetwork) {
                     ForEach(grants.keys.sorted(), id: \.self) { key in
                         if let grant = grants[key] {
                             let names = Set(grant.accounts.map { model.networkName(for: $0.blockchain) })
@@ -99,7 +111,7 @@ struct WalletConnectView: View {
                             }
                         }
                     }
-                    Button("Allow Connection") { approve(prompt) }
+                    Button("Allow Connection") { approve(prompt, evmNetwork: selectedEVMNetwork) }
                         .buttonStyle(.borderedProminent).disabled(model.busy)
                 } else {
                     Text("Select a signing wallet that supports the website’s requested networks.").foregroundStyle(.secondary)
@@ -222,11 +234,11 @@ struct WalletConnectView: View {
         }
     }
 
-    private func approve(_ prompt: WebsitePrompt, approval: UserApproval? = nil) {
+    private func approve(_ prompt: WebsitePrompt, evmNetwork: ChainID? = nil, approval: UserApproval? = nil) {
         guard let wallet = app.selectedWalletID else { return }
         password = ""
         let reviewed = addresses
-        Task { await model.approve(prompt, walletID: wallet, addresses: reviewed, approval: approval) }
+        Task { await model.approve(prompt, walletID: wallet, addresses: reviewed, evmNetwork: evmNetwork, approval: approval) }
     }
 
 }

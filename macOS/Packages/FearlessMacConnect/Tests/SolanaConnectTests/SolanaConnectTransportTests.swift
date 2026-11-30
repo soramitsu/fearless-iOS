@@ -63,6 +63,40 @@ final class SolanaConnectTransportTests: XCTestCase {
         XCTAssertEqual(networks.name(for: evm), "Ethereum")
     }
 
+    func testSingleEVMNetworkRestrictsOptionalGrantsAndPreservesRequiredGrants() throws {
+        let ethereum = try XCTUnwrap(Blockchain("eip155:1"))
+        let sepolia = try XCTUnwrap(Blockchain("eip155:11155111"))
+        let polygon = try XCTUnwrap(Blockchain("eip155:137"))
+        let solana = try XCTUnwrap(Blockchain(WebsiteNetworks.solanaMainnet))
+        let networks = WebsiteNetworks(catalog: [ethereum, sepolia, polygon].map {
+            let id = ChainID(rawValue: $0.absoluteString)
+            return Chain(id: id, name: $0.reference, ecosystem: .evm, isTestnet: $0 == sepolia, evmChainID: UInt64($0.reference),
+                         nativeAssetID: .native(id), explorer: nil, sortOrder: 0)
+        })
+        let addresses: [Ecosystem: String] = [.evm: "0x" + String(repeating: "ab", count: 20), .solana: address]
+        let eth = ProposalNamespace(chains: [ethereum], methods: ["personal_sign"], events: [])
+        let test = ProposalNamespace(chains: [sepolia], methods: ["eth_sendTransaction"], events: ["chainChanged"])
+        let sol = ProposalNamespace(chains: [solana], methods: ["solana_signMessage"], events: [])
+        let mixed = proposal(required: ["solana": sol], optional: ["eip155:1": eth, "eip155:11155111": test])
+        let all = try networks.namespaces(for: mixed, addresses: addresses)
+        XCTAssertEqual(all["eip155"]?.accounts.map(\.blockchain), [ethereum, sepolia])
+        let scoped = try networks.namespaces(for: mixed, addresses: addresses, evmNetwork: "eip155:11155111")
+        XCTAssertEqual(scoped["solana"], all["solana"])
+        XCTAssertEqual(scoped["eip155"]?.accounts.map(\.absoluteString), [sepolia.absoluteString + ":" + (try XCTUnwrap(addresses[.evm]))])
+        XCTAssertEqual(scoped["eip155"]?.chains, [sepolia])
+        XCTAssertEqual(scoped["eip155"]?.methods, test.methods)
+        XCTAssertEqual(scoped["eip155"]?.events, test.events)
+        for invalid: ChainID in ["eip155:137", "eip155:42431", "solana:invalid"] {
+            XCTAssertThrowsError(try networks.namespaces(for: mixed, addresses: addresses, evmNetwork: invalid))
+        }
+        XCTAssertThrowsError(try networks.namespaces(for: mixed, addresses: [.solana: address], evmNetwork: "eip155:11155111"))
+        let requiresEthereum = proposal(required: ["eip155:1": eth], optional: ["eip155:11155111": test])
+        XCTAssertThrowsError(try networks.namespaces(for: requiresEthereum, addresses: addresses, evmNetwork: "eip155:11155111"))
+        XCTAssertEqual(try networks.namespaces(for: requiresEthereum, addresses: addresses, evmNetwork: "eip155:1")["eip155"]?.methods, eth.methods)
+        let bothRequired = proposal(required: ["eip155": ProposalNamespace(chains: [ethereum, sepolia], methods: ["personal_sign"], events: [])])
+        XCTAssertThrowsError(try networks.namespaces(for: bothRequired, addresses: addresses, evmNetwork: "eip155:1"))
+    }
+
     func testMissingProjectIDIsReportedBeforePairing() async {
         let store = InMemoryWalletConnectStore()
         let sdk = WalletConnectClient(configuration: .init(projectId: "", metadata: proposal().proposer,

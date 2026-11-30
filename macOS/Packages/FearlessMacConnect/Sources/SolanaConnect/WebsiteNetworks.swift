@@ -17,7 +17,8 @@ struct WebsiteNetworks {
         return evmChains.first { $0.id.rawValue == chain.absoluteString }?.name ?? chain.absoluteString
     }
 
-    func namespaces(for proposal: Session.Proposal, addresses: [Ecosystem: String], transactions: Bool = true, permits: Bool = true) throws -> [String: SessionNamespace] {
+    func namespaces(for proposal: Session.Proposal, addresses: [Ecosystem: String], evmNetwork: ChainID? = nil,
+                    transactions: Bool = true, permits: Bool = true) throws -> [String: SessionNamespace] {
         func namespace(_ key: String) -> String { Blockchain(key)?.namespace ?? key }
         let supported = ["eip155", "solana"]
         guard proposal.requiredNamespaces.keys.allSatisfy({ supported.contains(namespace($0)) }) else {
@@ -33,7 +34,8 @@ struct WebsiteNetworks {
                 if required.isEmpty { continue }
                 throw AutoNamespacesError.requiredAccountsNotSatisfied
             }
-            let identifiers = solana ? [Self.solanaMainnet, Self.legacySolanaMainnet] : evmChains.map(\.id.rawValue)
+            let identifiers = solana ? [Self.solanaMainnet, Self.legacySolanaMainnet] :
+                evmChains.filter { evmNetwork == nil || $0.id == evmNetwork }.map(\.id.rawValue)
             let chains = identifiers.compactMap(Blockchain.init(_:))
             let accounts = chains.compactMap { Account(blockchain: $0, address: address) }
             guard accounts.count == chains.count else { throw AutoNamespacesError.requiredAccountsNotSatisfied }
@@ -51,6 +53,12 @@ struct WebsiteNetworks {
                     events: solana ? [] : ["accountsChanged", "chainChanged"], accounts: accounts
                 )[family]
             } catch AutoNamespacesError.emptySessionNamespacesForbidden where required.isEmpty { continue }
+        }
+        if let evmNetwork {
+            // An optional, unsupported EVM entry may have been omitted while Solana succeeded.
+            guard grants["eip155"]?.accounts.map(\.blockchain.absoluteString) == [evmNetwork.rawValue] else {
+                throw AutoNamespacesError.requiredChainsNotSatisfied
+            }
         }
         guard !grants.isEmpty else { throw AutoNamespacesError.emptySessionNamespacesForbidden }
         return grants

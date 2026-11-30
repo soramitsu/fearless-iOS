@@ -400,11 +400,18 @@ public final class SolanaConnectModel {
         return values
     }
 
-    public func grants(for proposal: Session.Proposal, addresses: [Ecosystem: String]) throws -> [String: SessionNamespace] {
-        try networks.namespaces(for: proposal, addresses: addresses, transactions: services.evmTransactions != nil, permits: services.evmDApps != nil)
+    public func grants(for proposal: Session.Proposal, addresses: [Ecosystem: String], evmNetwork: ChainID? = nil) throws -> [String: SessionNamespace] {
+        try networks.namespaces(for: proposal, addresses: addresses, evmNetwork: evmNetwork,
+                                transactions: services.evmTransactions != nil, permits: services.evmDApps != nil)
     }
 
-    public func approve(_ prompt: WebsitePrompt, walletID: WalletID, addresses reviewed: [Ecosystem: String], approval: UserApproval? = nil) async {
+    public func selectableEVMNetworks(for proposal: Session.Proposal, addresses: [Ecosystem: String]) -> [Chain] {
+        guard let all = try? grants(for: proposal, addresses: addresses), let grant = all["eip155"], grant.accounts.count > 1 else { return [] }
+        return networks.evmChains.filter { (try? grants(for: proposal, addresses: addresses, evmNetwork: $0.id)) != nil }
+    }
+
+    public func approve(_ prompt: WebsitePrompt, walletID: WalletID, addresses reviewed: [Ecosystem: String],
+                        evmNetwork: ChainID? = nil, approval: UserApproval? = nil) async {
         guard prompts.first == prompt, state == .unlocked, !busy else { return }
         busy = true
         failure = nil
@@ -419,10 +426,10 @@ public final class SolanaConnectModel {
             switch prompt {
             case let .connect(proposal, _):
                 guard proposal.expiryDate > Date() else { throw PairingInputError.expired }
-                try await transport.approve(proposal, namespaces: grants(for: proposal, addresses: reviewed))
+                try await transport.approve(proposal, namespaces: grants(for: proposal, addresses: reviewed, evmNetwork: evmNetwork))
                 notice = "Website connected."
             case let .sign(request, context, _, granted, payload):
-                guard let approval, reviewed[request.chainId.namespace == "eip155" ? .evm : .solana] == granted else {
+                guard evmNetwork == nil, let approval, reviewed[request.chainId.namespace == "eip155" ? .evm : .solana] == granted else {
                     throw JSONRPCError.invalidRequest
                 }
                 @Sendable @MainActor func requirePendingApproval() async throws {
