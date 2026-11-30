@@ -40,7 +40,8 @@ public struct EthereumCallReview: Equatable, Sendable {
                 self.init(title: "Send native currency", fields: [.init("Recipient", tx.to)])
                 return
             }
-            let decoder = EthereumCallDecoder(sender: tx.from, target: tx.to, nativeSymbol: tx.nativeSymbol, assets: catalog)
+            let decoder = EthereumCallDecoder(sender: tx.from, target: tx.to, nativeSymbol: tx.nativeSymbol,
+                                              nativeDecimals: tx.nativeDecimals, assets: catalog)
             self = try decoder.decode(tx.data)
         } catch {
             self.init(title: "Contract interaction", fields: [.init("Function selector", String(tx.data.prefix(10)))],
@@ -153,6 +154,7 @@ private struct EthereumCallDecoder {
     static var routerBalance: BigUInt { BigUInt(1) << 255 }
     static let zeroAddress = "0x" + String(repeating: "0", count: 40)
     let sender, target, nativeSymbol: String
+    let nativeDecimals: Int
     let assets: [Asset]
 
     func decode(_ hex: String) throws -> EthereumCallReview {
@@ -289,8 +291,66 @@ private struct EthereumCallDecoder {
         }
     }
 
+    private func v4Currency(_ address: String) -> String {
+        address == Self.zeroAddress ? nativeSymbol + " (native currency)" : address
+    }
+
+    private func v4Amount(_ n: BigUInt, currency: String) -> String {
+        if currency == Self.zeroAddress, let value = TokenAmount(units: String(n), decimals: nativeDecimals) {
+            return value.plainString + " " + nativeSymbol
+        }
+        return amount(n, token: currency)
+    }
+
+    /// Uniswap V4 ExactInputParams. Each PathKey occupies six words when hooks and
+    /// hook data are empty. Accept only offsets matching that canonical layout.
+    private func v4ExactInput(_ args: ABI) throws -> [Field] {
+        guard try args.uint(0) == 32 else { throw ABIError.invalid }
+        let tuple = try args.tail(32)
+        let start = try tuple.integer(1, max: 160)
+        guard start == 128 || start == 160 else { throw ABIError.invalid }
+        let hasPrices = start == 160
+        let path = try tuple.tail(start)
+        let count = try path.integer(0, max: 8)
+        guard count > 0 else { throw ABIError.invalid }
+        let entries = try path.tail(32)
+        let pathEnd = start + (1 + count * 7) * 32
+        var prices = [BigUInt]()
+        if hasPrices {
+            guard try tuple.uint(2) == BigUInt(pathEnd) else { throw ABIError.invalid }
+            let array = try tuple.tail(pathEnd)
+            let n = try array.integer(0, max: count)
+            guard (n == 0 || n == count), array.bytes.count == (n + 1) * 32 else { throw ABIError.invalid }
+            prices = try (0..<n).map { try array.uint($0 + 1) }
+        } else {
+            guard tuple.bytes.count == pathEnd else { throw ABIError.invalid }
+        }
+        let input = try tuple.address(0)
+        var currency = input
+        var hops = [Field]()
+        for i in 0..<count {
+            let offset = (count + i * 6) * 32
+            guard try entries.uint(i) == BigUInt(offset) else { throw ABIError.invalid }
+            let key = try entries.tail(offset)
+            let next = try key.address(0), fee = try key.integer(1, max: 1_000_000)
+            guard next != currency, try key.integer(2, max: 32_767) > 0, try key.address(3) == Self.zeroAddress,
+                  try key.uint(4) == 160, try key.uint(5) == 0 else { throw ABIError.invalid }
+            hops.append(Field("Hop \(i + 1)", v4Currency(currency) + " → " + v4Currency(next)))
+            hops.append(Field("Pool fee (millionths)", String(fee)))
+            if !prices.isEmpty { hops.append(Field("Minimum hop price (×10³⁶)", String(prices[i]))) }
+            currency = next
+        }
+        let inputAmount = try tuple.uint(hasPrices ? 3 : 2), minimum = try tuple.uint(hasPrices ? 4 : 3)
+        guard inputAmount.bitWidth <= 128, minimum.bitWidth <= 128 else { throw ABIError.invalid }
+        return [Field("Action", "V4 exact-input swap"), Field("Input token", v4Currency(input)), Field("Output token", v4Currency(currency)),
+                Field("Input", inputAmount.isZero ? "Entire available pool credit" : v4Amount(inputAmount, currency: input)),
+                Field("Minimum output", v4Amount(minimum, currency: currency))] + hops
+    }
+
     private func v4(_ action: UInt8, _ args: ABI) throws -> [Field] {
         switch action {
+        case 0x07:
+            return try v4ExactInput(args)
         case 0x06, 0x08: // SWAP_EXACT_IN_SINGLE / SWAP_EXACT_OUT_SINGLE
             let tuple = try args.dynamic(0, head: 1)
             let zeroForOne = try tuple.integer(5, max: 1) == 1
@@ -311,17 +371,20 @@ private struct EthereumCallDecoder {
             if !legacy { rows.append(try Field("Minimum hop price (×10³⁶)", String(tuple.uint(8)))) }
             return rows
         case 0x0c, 0x0f: // SETTLE_ALL / TAKE_ALL
+            guard args.bytes.count == 64 else { throw ABIError.invalid }
             let token = try args.address(0)
             return try [Field("Action", action == 0x0c ? "Pay outstanding pool balance" : "Receive remaining pool balance"),
-                        Field("Token", token), Field(action == 0x0c ? "Maximum payment" : "Minimum received", amount(args.uint(1), token: token)),
-                        Field("Account", sender)]
+                        Field("Token", v4Currency(token)), Field(action == 0x0c ? "Maximum payment" : "Minimum received", v4Amount(args.uint(1), currency: token)),
+                        Field(action == 0x0c ? "Paid by" : "Recipient", action == 0x0c && token == Self.zeroAddress ? target + " (router native balance)" : sender)]
         case 0x0b, 0x0e: // SETTLE / TAKE
+            guard args.bytes.count == 96 else { throw ABIError.invalid }
             let token = try args.address(0), pay = action == 0x0b
             let who = try pay ? (args.integer(2, max: 1) == 1 ? sender : target) : recipient(args.address(1))
             let value = try args.uint(pay ? 1 : 2)
-            return [Field("Action", pay ? "Settle pool payment" : "Receive from pool"), Field("Token", token),
-                    Field(pay ? "Paid by" : "Recipient", who), Field("Amount", value.isZero ? (pay ? "Entire outstanding pool debt" : "Entire available pool credit") :
-                        pay && value == Self.routerBalance ? "Entire router token balance" : amount(value, token: token))]
+            return [Field("Action", pay ? "Settle pool payment" : "Receive from pool"), Field("Token", v4Currency(token)),
+                    Field(pay ? "Paid by" : "Recipient", pay && token == Self.zeroAddress ? target + " (router native balance)" : who),
+                    Field("Amount", value.isZero ? (pay ? "Entire outstanding pool debt" : "Entire available pool credit") :
+                        pay && value == Self.routerBalance ? "Entire router token balance" : v4Amount(value, currency: token))]
         default: throw ABIError.invalid
         }
     }

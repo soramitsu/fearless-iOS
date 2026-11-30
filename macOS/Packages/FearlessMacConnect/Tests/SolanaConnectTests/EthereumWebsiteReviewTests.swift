@@ -89,10 +89,46 @@ final class EthereumWebsiteReviewTests: XCTestCase {
         for target in [b, wrapper] { XCTAssertTrue(details(nested, to: target, chain: sepolia, value: "7").isOpaque) }
     }
 
+    func testHostedUniswapV4SplitAndPerHopMinimums() throws {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "UniswapV4ExactInput", withExtension: "json", subdirectory: "Fixtures"))
+        let vectors = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: url))
+        let live = try XCTUnwrap(vectors["hostedSepolia"])
+        let usdc = "0x1c7d4b196cb0c7b01d743fbc6116a902379c7238"
+        let weth = "0xfff9976782d46cc05630d1f6ebab18b2324d6b14"
+        let network: ChainID = "eip155:11155111"
+        let token = Asset(id: .init(chainID: network, key: usdc), symbol: "USDC", name: "USD Coin", decimals: 6, kind: .erc20(contract: usdc))
+        let review = details(live, chain: network, assets: [token])
+        XCTAssertFalse(review.isOpaque)
+        func values(_ label: String) -> [String] { review.fields.filter { $0.label == label }.map(\.value) }
+        XCTAssertEqual(values("Input"), ["0.0003 ETH", "0.0007 ETH"])
+        XCTAssertEqual(values("Minimum output"), ["19.267127 USDC", "40.744784 USDC"])
+        XCTAssertEqual(values("Hop 1"), ["ETH (native currency) → " + weth, "ETH (native currency) → " + usdc])
+        XCTAssertEqual(values("Hop 2"), [weth + " → " + usdc])
+        XCTAssertEqual(values("Recipient"), Array(repeating: "0xa029e526ce3a45404de09c6cd32543c9fa626103", count: 2))
+        XCTAssertEqual(values("Paid by"), Array(repeating: b + " (router native balance)", count: 2))
+        XCTAssertTrue(values("Minimum hop price (×10³⁶)").isEmpty)
+
+        // A separate ethers-encoded route has one enforced hop price and the allow-revert command flag.
+        let guarded = try XCTUnwrap(vectors["hopMinimum"])
+        let limited = details(guarded)
+        XCTAssertTrue(limited.fields.contains(.init("Minimum hop price (×10³⁶)", "123")))
+        XCTAssertTrue(limited.fields.contains { $0.label == "Failure handling" })
+        func word(_ hex: String) -> String { String(repeating: "0", count: 64 - hex.count) + hex }
+        let key = word(String(usdc.dropFirst(2))) + word("1f4") + word("a")
+        // A hook, a nonempty hook payload or a mismatched price array requires opaque calldata review.
+        let badHook = guarded.replacingOccurrences(of: key + word("0"), with: key + word("1"))
+        let badData = guarded.replacingOccurrences(of: key + word("0") + word("a0") + word("0"), with: key + word("0") + word("a0") + word("1"))
+        let badCount = guarded.replacingOccurrences(of: word("1") + word("7b"), with: word("2") + word("7b"))
+        for rejected in [badHook, badData, badCount] {
+            XCTAssertNotEqual(rejected, guarded)
+            XCTAssertTrue(details(rejected).isOpaque)
+        }
+    }
+
     private func details(_ data: String, to target: String? = nil, chain: ChainID = "eip155:1",
-                         nativeSymbol: String = "ETH", value: String = "0") -> EthereumCallReview {
+                         nativeSymbol: String = "ETH", value: String = "0", assets: [Asset] = []) -> EthereumCallReview {
         .init(.init(chainID: chain, from: a, to: target ?? b, data: data, valueWei: value, nonce: "0", gasLimit: "21000", maxFeePerGasWei: "1",
-                    maxNetworkFeeWei: "21000", nativeSymbol: nativeSymbol, maxPriorityFeePerGasWei: nil, nativeDecimals: 18), assets: [])
+                    maxNetworkFeeWei: "21000", nativeSymbol: nativeSymbol, maxPriorityFeePerGasWei: nil, nativeDecimals: 18), assets: assets)
     }
 
     func testTransactionParametersBindAccountAndDoNotDropUnknownData() throws {
