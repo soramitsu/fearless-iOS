@@ -1,6 +1,7 @@
 import AppKit
 import DesignSystem
 import Foundation
+import IrohaConnect
 import Observation
 import SolanaConnect
 import WalletCore
@@ -12,6 +13,7 @@ import WalletCore
 public final class AppModel {
     public let services: WalletServices
     public let settings: AppSettings
+    public let iroha: IrohaConnectModel?
     public let connections: SolanaConnectModel?
 
     let portfolio: PortfolioStore
@@ -76,7 +78,9 @@ public final class AppModel {
 
     /// - Parameter clipboard: where "Copy Address" writes; the general
     ///   pasteboard unless a test supplies its own.
-    public init(services: WalletServices, settings: AppSettings? = nil, clipboard: Clipboard? = nil, connections: SolanaConnectModel? = nil) {
+    public init(services: WalletServices, settings: AppSettings? = nil, clipboard: Clipboard? = nil,
+                connections: SolanaConnectModel? = nil, iroha: IrohaConnectModel? = nil) {
+        self.iroha = iroha
         self.connections = connections
         let settings = settings ?? AppSettings()
         self.services = services
@@ -140,6 +144,7 @@ public final class AppModel {
         let previous = vaultState
         vaultState = state
         if let connections { Task { await connections.vaultChanged(state) } }
+        await iroha?.vaultChanged(state)
         switch state {
         case .uninitialized:
             clearSensitiveState()
@@ -213,6 +218,7 @@ public final class AppModel {
     func loadWallets() async {
         do {
             let loaded = try await services.wallets.wallets()
+            iroha?.walletsChanged(Set(loaded.map(\.id)))
             wallets = loaded
             walletsLoaded = true
             walletsError = nil

@@ -32,7 +32,12 @@ let package = Package(
         // Screens, view models, navigation, commands and scenes.
         .target(
             name: "WalletUI",
-            dependencies: ["WalletCore", "DesignSystem", .product(name: "SolanaConnect", package: "FearlessMacConnect")]
+            dependencies: [
+                "WalletCore", "DesignSystem",
+                .product(name: "SolanaConnect", package: "FearlessMacConnect"),
+                .product(name: "IrohaConnect", package: "FearlessMacConnect"),
+                .product(name: "WebsiteQR", package: "FearlessMacConnect")
+            ]
         ),
         // In-memory services with sample data for previews, the demo app,
         // snapshots and tests. Never linked into the shipping app.

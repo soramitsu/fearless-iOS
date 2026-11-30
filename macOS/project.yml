@@ -48,6 +48,8 @@ targets:
     dependencies:
       - package: FearlessMacConnect
         product: SolanaConnect
+      - package: FearlessMacConnect
+        product: IrohaConnect
       - package: WalletCore
       - package: FearlessMacUI
         product: WalletUI

@@ -1,18 +1,13 @@
 import DesignSystem
 import SolanaConnect
 import SwiftUI
-import UniformTypeIdentifiers
 import WalletCore
 
 struct SolanaWebsitesView: View {
     let app: AppModel
     @Bindable var model: SolanaConnectModel
     @Environment(\.openWindow) private var openWindow
-    @State private var link = ""
     @State private var password = ""
-    @State private var importing = false
-    @State private var scanning = false
-    @State private var scanner = WebsiteQRScanner()
     @State private var address: String?
     @State private var biometric = false
 
@@ -43,40 +38,18 @@ struct SolanaWebsitesView: View {
         }
         .onChange(of: model.prompts.first) { password = "" }
         .onChange(of: app.selectedWalletID) { password = "" }
-        .onChange(of: app.isUnlocked) { if !app.isUnlocked { clear() } }
-        .onDisappear { clear() }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
-            guard case let .success(file) = result else { return }
-            Task {
-                do { let uri = try await Task.detached { try PairingInput.qr(file: file) }.value; await model.open(uri) }
-                catch { model.failure = error.localizedDescription }
-            }
-        }
+        .onChange(of: app.isUnlocked) { if !app.isUnlocked { password = "" } }
+        .onDisappear { password = "" }
     }
 
     private var pairing: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Connect a website").font(.title2.bold())
-            Text("On the website, choose Connect Wallet, then WalletConnect. Scan its QR code or paste its pairing link.").foregroundStyle(.secondary)
-            HStack {
-                Button {
-                    scanning = true
-                    scanner.chooseWindow { result in
-                        scanning = false
-                        switch result {
-                        case let .success(uri): Task { await model.open(uri) }
-                        case let .failure(error): model.failure = error.localizedDescription
-                        case nil: break
-                        }
-                    }
-                } label: { Label("Scan a Window…", systemImage: "viewfinder") }.disabled(scanning)
-                Button { importing = true } label: { Label("Open QR Image…", systemImage: "photo") }
-            }
-            HStack {
-                SecureField("WalletConnect pairing link", text: $link).textFieldStyle(.roundedBorder).onSubmit(pair)
-                Button("Connect", action: pair).disabled(link.isEmpty)
-            }
-        }
+        WebsitePairingForm(
+            instructions: "On the website, choose Connect Wallet, then WalletConnect. Scan its QR code or paste its pairing link.",
+            placeholder: "WalletConnect pairing link",
+            selectQR: PairingInput.selectQR,
+            connect: model.open,
+            reportError: { model.failure = $0 }
+        ).id(app.isUnlocked)
     }
 
     @ViewBuilder private func confirmation(_ prompt: WebsitePrompt) -> some View {
@@ -154,12 +127,4 @@ struct SolanaWebsitesView: View {
         Task { await model.approve(prompt, walletID: wallet, address: address, approval: approval) }
     }
 
-    private func pair() {
-        guard !link.isEmpty else { return }
-        let uri = link
-        link = ""
-        Task { await model.open(uri) }
-    }
-
-    private func clear() { password = ""; link = ""; scanner.cancel() }
 }

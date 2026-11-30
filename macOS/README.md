@@ -16,6 +16,22 @@ on unlock. You can also import a 32-byte Ed25519 seed or watch a public address.
 
 Open **Polkaswap** in the sidebar to swap XOR, VAL, and PSWAP on SORA 2. The review shows the estimated return, guaranteed minimum on success, and estimated network fee in XOR. Watch-only wallets can request quotes.
 
+## Connect an Iroha website
+
+Choose **Iroha Connect** on a website that supports Taira. Its **Open Wallet**
+link can launch Fearless on the Mac through `irohaconnect://connect` or
+`iroha://connect`. Websites should link to the wallet URI for the session
+registered with Torii. To target Fearless directly, set the Iroha Connect web
+widget’s `launch-protocol="fearless"`. This opens `fearless://connect` with
+the same session parameters. To use a QR code, open **Iroha Connect** in the Fearless
+sidebar and choose **Scan a Window** or **Open QR Image**. You can also paste
+the wallet URI there.
+
+Review the website, choose a recovery phrase wallet, and approve with the app
+password or Touch ID. Fearless shares the wallet’s Taira address and a signed
+proof of account control. The session grants no transaction or message signing
+permissions. Use **Disconnect** in the same window to end the session.
+
 ## Connect a Solana website
 
 Choose **WalletConnect** in the website’s **Connect Wallet** menu. In Fearless, open

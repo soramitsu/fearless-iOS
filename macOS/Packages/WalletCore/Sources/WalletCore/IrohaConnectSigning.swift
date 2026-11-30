@@ -1,0 +1,76 @@
+import Foundation
+
+public enum IrohaConnectionApprovalError: LocalizedError, Equatable {
+    case invalidChallenge
+    case requiresRecoveryPhrase
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidChallenge: "Invalid Iroha Connect approval challenge."
+        case .requiresRecoveryPhrase: "Choose a recovery phrase wallet to connect to Taira."
+        }
+    }
+}
+
+/// The only message a website connection may ask the vault to sign.
+public struct IrohaConnectionChallenge: Sendable {
+    private let networkID: Data
+    private let constraintsHash: Data
+    private let sessionID: Data
+    private let appPublicKey: Data
+    private let walletPublicKey: Data
+    private let permissionsHash: Data
+    private let relayHash: Data
+
+    public init(networkID: Data, constraintsHash: Data, sessionID: Data, appPublicKey: Data,
+                walletPublicKey: Data, permissionsHash: Data, relayHash: Data) {
+        self.networkID = networkID
+        self.constraintsHash = constraintsHash
+        self.sessionID = sessionID
+        self.appPublicKey = appPublicKey
+        self.walletPublicKey = walletPublicKey
+        self.permissionsHash = permissionsHash
+        self.relayHash = relayHash
+    }
+
+    public func preimage(accountID: String) throws -> Data {
+        guard !accountID.isEmpty, accountID.utf8.count <= 512,
+              [networkID, constraintsHash, sessionID, appPublicKey, walletPublicKey, permissionsHash, relayHash]
+                .allSatisfy({ $0.count == 32 }) else {
+            throw IrohaConnectionApprovalError.invalidChallenge
+        }
+
+        // Connect v1 signs tagged fields, each prefixed by its little-endian byte length.
+        let fields = [
+            ("domain", Data("iroha-connect|approve|v1".utf8)), ("network_id", networkID),
+            ("constraints", constraintsHash), ("sid", sessionID), ("app_pk", appPublicKey),
+            ("wallet_pk", walletPublicKey), ("account_id", Data(accountID.utf8)),
+            ("permissions", permissionsHash), ("relay_auth", relayHash)
+        ]
+        var result = Data()
+        for (tag, value) in fields {
+            withUnsafeBytes(of: UInt16(tag.utf8.count).littleEndian) { result.append(contentsOf: $0) }
+            result.append(contentsOf: tag.utf8)
+            withUnsafeBytes(of: UInt64(value.count).littleEndian) { result.append(contentsOf: $0) }
+            result.append(value)
+        }
+        return result
+    }
+}
+
+public struct IrohaConnectionProof: Sendable {
+    public let accountID: String
+    public let publicKey: Data
+    public let signature: Data
+
+    public init(accountID: String, publicKey: Data, signature: Data) {
+        self.accountID = accountID
+        self.publicKey = publicKey
+        self.signature = signature
+    }
+}
+
+public protocol IrohaConnectSigning: Sendable {
+    func approveConnection(walletID: WalletID, approval: UserApproval,
+                           challenge: IrohaConnectionChallenge) async throws -> IrohaConnectionProof
+}

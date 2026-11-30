@@ -21,6 +21,11 @@ struct SidebarView: View {
             }
             Section("Manage") {
                 row(.networks, count: app.portfolio.failedChains.count)
+                if app.iroha != nil {
+                    Button { openWindow(id: FearlessScenes.irohaWindowID) } label: {
+                        Label("Iroha Connect", systemImage: "link")
+                    }.buttonStyle(.plain)
+                }
                 if app.connections != nil {
                     Button { openWindow(id: FearlessScenes.connectionsWindowID) } label: {
                         Label("Solana Websites", systemImage: "qrcode.viewfinder")
