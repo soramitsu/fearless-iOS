@@ -171,7 +171,7 @@ final class FearlessMacLaunchTests: XCTestCase {
             let addressText = web.staticTexts.matching(NSPredicate(format: "value MATCHES %@ OR label MATCHES %@", "0:[0-9a-fA-F]{64}", "0:[0-9a-fA-F]{64}")).firstMatch
             XCTAssertTrue(addressText.waitForExistence(timeout: 8), site.id)
             let address = (addressText.value as? String) ?? addressText.label
-            try Data(address.utf8).write(to: folder.appending(path: site.id + ".approved"), options: .atomic)
+            NSLog("TON_NATIVE_APPROVED %@ %@", site.id, address)
             let result = folder.appending(path: site.id + ".observed")
             let deadline = Date.now.addingTimeInterval(70)
             while !FileManager.default.fileExists(atPath: result.path), Date.now < deadline {
@@ -180,7 +180,7 @@ final class FearlessMacLaunchTests: XCTestCase {
             disconnect.click()
             XCTAssertTrue(web.staticTexts["Website disconnected."].waitForExistence(timeout: 35), site.id)
             XCTAssertTrue(FileManager.default.fileExists(atPath: result.path), "The browser did not recognize the wallet on " + site.domain)
-            try Data().write(to: folder.appending(path: site.id + ".disconnected"), options: .atomic)
+            NSLog("TON_NATIVE_DISCONNECTED %@", site.id)
         }
     }
 
