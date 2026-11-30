@@ -2,6 +2,7 @@ import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
 @preconcurrency import ScreenCaptureKit
+import IrohaConnect
 import WebsiteQR
 import XCTest
 @testable import WalletUI
@@ -17,10 +18,13 @@ final class IrohaWebsiteQRTests: XCTestCase {
         "relay=REREREREREREREREREREREREREREREREREREREREREQ"
 
     func testSelectOnlyOneIrohaWalletHandoff() throws {
-        let select = IrohaWebsitesView.selectQR
+        let select = IrohaPairingInput.selectQR
         let canonical = walletURI.replacingOccurrences(of: "irohaconnect:", with: "iroha:")
         XCTAssertEqual(try select(["https://example.org", canonical]), canonical)
         XCTAssertEqual(try select([walletURI, walletURI]), walletURI)
+        XCTAssertEqual(try select(["iroha://pay?amount=1", canonical, walletURI]), canonical)
+        let targeted = walletURI.replacingOccurrences(of: "irohaconnect:", with: "fearless:")
+        XCTAssertEqual(try select([targeted, walletURI]), targeted)
         XCTAssertThrowsError(try select([]))
         XCTAssertThrowsError(try select(["https://example.org"]))
         XCTAssertThrowsError(try select([walletURI, canonical.replacingOccurrences(of: "IiIiIi", with: "JiIiIi")]))
@@ -37,7 +41,7 @@ final class IrohaWebsiteQRTests: XCTestCase {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
         defer { try? FileManager.default.removeItem(at: file) }
         try context.writePNGRepresentation(of: canvas, to: file, format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
-        XCTAssertEqual(try IrohaWebsitesView.selectQR(WebsiteQRCode.payloads(file: file)), walletURI)
+        XCTAssertEqual(try IrohaPairingInput.selectQR(WebsiteQRCode.payloads(file: file)), walletURI)
 
         guard #available(macOS 14.4, *), NSScreen.main != nil else { throw XCTSkip("Window capture requires WindowServer and macOS 14.4.") }
         _ = NSApplication.shared
@@ -59,6 +63,6 @@ final class IrohaWebsiteQRTests: XCTestCase {
         config.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))
         config.showsCursor = false
         let captured = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-        XCTAssertEqual(try IrohaWebsitesView.selectQR(WebsiteQRCode.payloads(in: captured)), walletURI)
+        XCTAssertEqual(try IrohaPairingInput.selectQR(WebsiteQRCode.payloads(in: captured)), walletURI)
     }
 }

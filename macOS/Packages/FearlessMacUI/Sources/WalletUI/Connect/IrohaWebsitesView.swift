@@ -56,7 +56,7 @@ struct IrohaWebsitesView: View {
         WebsitePairingForm(
             instructions: "Choose Iroha Connect on the website. Open its wallet link, scan the code in a browser window, or choose a saved QR image.",
             placeholder: "Iroha Connect pairing link",
-            selectQR: Self.selectQR,
+            selectQR: IrohaPairingInput.selectQR,
             connect: model.open,
             reportError: { model.failure = $0 }
         ).id(app.isUnlocked)
@@ -91,26 +91,5 @@ struct IrohaWebsitesView: View {
         guard let wallet = app.selectedWallet, wallet.hasRecoveryPhrase, !model.busy else { return }
         password = ""
         Task { await model.approve(walletID: wallet.id, approval: approval) }
-    }
-
-    nonisolated static func selectQR(_ values: [String]) throws -> String {
-        let links = Set(values.filter {
-            let scheme = $0.prefix(while: { $0 != ":" }).lowercased()
-            return scheme == "iroha" || scheme == "irohaconnect" || $0.lowercased().hasPrefix("fearless://connect?")
-        })
-        guard !links.isEmpty else { throw QRSelectionError.missing }
-        guard links.count == 1, let value = links.first else { throw QRSelectionError.multiple }
-        return try IrohaPairingInput.link(value)
-    }
-
-    private enum QRSelectionError: LocalizedError {
-        case missing, multiple
-
-        var errorDescription: String? {
-            switch self {
-            case .missing: "No Iroha Connect code was found. Show the entire code or paste the wallet link."
-            case .multiple: "Several Iroha Connect codes were found. Choose an image containing only the website’s code."
-            }
-        }
     }
 }

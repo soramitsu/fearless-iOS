@@ -10,6 +10,37 @@ public enum IrohaPairingInput {
         return text
     }
 
+    public static func selectQR(_ values: [String]) throws -> String {
+        var selected: (link: IrohaConnectWalletURI, value: String)?
+        var failure: Error = QRSelectionError.missing
+        for value in values {
+            guard let components = URLComponents(string: value),
+                  let scheme = components.scheme?.lowercased(), ["iroha", "irohaconnect", "fearless"].contains(scheme),
+                  components.host?.lowercased() == "connect" else { continue }
+            let link: IrohaConnectWalletURI
+            do { link = try handoff(value) }
+            catch { failure = error; continue }
+            if let selected {
+                guard selected.link == link else { throw QRSelectionError.multiple }
+            } else {
+                selected = (link, value)
+            }
+        }
+        guard let selected else { throw failure }
+        return selected.value
+    }
+
+    private enum QRSelectionError: LocalizedError {
+        case missing, multiple
+
+        var errorDescription: String? {
+            switch self {
+            case .missing: "No Iroha Connect code was found. Show the entire code or paste the wallet link."
+            case .multiple: "Several Iroha Connect codes were found. Choose an image containing only the website’s code."
+            }
+        }
+    }
+
     static func handoff(_ input: String) throws -> IrohaConnectWalletURI {
         let prefix = "fearless://connect?"
         let canonical = input.prefix(prefix.count).lowercased() == prefix
