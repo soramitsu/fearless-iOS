@@ -7,6 +7,8 @@ import SSFModels
 @testable import fearless
 
 final class CovJBkBackupWalletOutput: BackupWalletViewOutput {
+    private(set) var encryptedBackups = 0
+    func didTapEncryptedBackup() { encryptedBackups += 1 }
     private(set) var loads = 0
     private(set) var backs = 0
     private(set) var appears = 0
@@ -101,7 +103,11 @@ final class CovJBkBackupWalletControllerTests: XCTestCase {
         XCTAssertEqual(controller.tableView(table, heightForFooterInSection: 1), UITableView.automaticDimension)
         let footer = try XCTUnwrap(controller.tableView(table, viewForFooterInSection: 1))
         let footerTexts = CovJViewFixture.descendants(UILabel.self, in: footer).compactMap(\.text)
-        XCTAssertEqual(footerTexts, [R.string.localizable.backupWalletFooterViewText(preferredLanguages: languages)])
+        XCTAssertTrue(footerTexts.contains(R.string.localizable.backupWalletFooterViewText(preferredLanguages: languages)))
+        let encrypted = try XCTUnwrap(CovJViewFixture.descendants(UIButton.self, in: footer).first)
+        XCTAssertEqual(encrypted.title(for: .normal), "Create encrypted iOS backup")
+        encrypted.sendActions(for: .touchUpInside)
+        XCTAssertEqual(output.encryptedBackups, 1)
     }
 
     func testRowsBackButtonAndAppearanceAreForwarded() throws {

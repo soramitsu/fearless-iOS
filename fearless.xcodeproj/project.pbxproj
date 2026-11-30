@@ -3365,6 +3365,8 @@
 		FAD428A52A865636001D6A16 /* BackupRiskWarningsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD4289C2A865635001D6A16 /* BackupRiskWarningsTests.swift */; };
 		FAD428A62A865636001D6A16 /* BackupWalletNameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD4289E2A865635001D6A16 /* BackupWalletNameTests.swift */; };
 		FAD428A72A865636001D6A16 /* BackupSelectWalletTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428A02A865635001D6A16 /* BackupSelectWalletTests.swift */; };
+		71FE636E94612A4DA034F58D /* WalletBackupMaterialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE18EB77B8F90DF17C6748D7 /* WalletBackupMaterialTests.swift */; };
+		0447B66508A9D0182DF671FB /* WalletBackupSecurityKeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3F746F92983A8914086B1BB /* WalletBackupSecurityKeyTests.swift */; };
 		FAD428A82A865636001D6A16 /* BackupPasswordTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428A22A865635001D6A16 /* BackupPasswordTests.swift */; };
 		DFA79F126A13D87E6E99A401 /* GoogleDriveWalletBackupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE4C58A1C1F281A86BF1B311 /* GoogleDriveWalletBackupTests.swift */; };
 		FAD428A92A865636001D6A16 /* BackupWalletImportedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428A42A865635001D6A16 /* BackupWalletImportedTests.swift */; };
@@ -3424,6 +3426,13 @@
 		FAD429262A865680001D6A16 /* BackupWalletViewModelFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428E72A86567F001D6A16 /* BackupWalletViewModelFactory.swift */; };
 		FAD429272A865680001D6A16 /* BackupWalletRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428E82A86567F001D6A16 /* BackupWalletRouter.swift */; };
 		FAD429282A865680001D6A16 /* BackupWalletInteractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428E92A86567F001D6A16 /* BackupWalletInteractor.swift */; };
+		64A769021E6650D17C784EA0 /* WalletBackupMaterial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32DEC22234CE0A2FFBFC3E27 /* WalletBackupMaterial.swift */; };
+		9B1E22C15F94470004A024FF /* WalletBackupForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9ADC667BE096F80C78F32BC /* WalletBackupForm.swift */; };
+		7544AC00A4B97B5A7377BC93 /* WalletBackupViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34E51664EB27941B8C0DECA6 /* WalletBackupViewController.swift */; };
+		C43BFBD7A392512C7E047A8C /* WalletBackupFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D92432A6B4EAA1171E8368C2 /* WalletBackupFile.swift */; };
+		2536040F96227F06BEB496C8 /* WalletBackupDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DEA92A1AE09F9684A113D21 /* WalletBackupDocument.swift */; };
+		F176BD6F652CA5E93B9CE93A /* WalletBackupPassphraseStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BACC99972027801AFAE8C183 /* WalletBackupPassphraseStore.swift */; };
+		2B60BA619AE90ADE467FFB5B /* WalletBackupSecurityKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = A630148F48112C6058200C27 /* WalletBackupSecurityKey.swift */; };
 		FAD429292A865680001D6A16 /* BackupWalletViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428EA2A86567F001D6A16 /* BackupWalletViewController.swift */; };
 		FAD4292A2A865680001D6A16 /* BackupWalletImportedViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428EC2A86567F001D6A16 /* BackupWalletImportedViewController.swift */; };
 		FAD4292B2A865680001D6A16 /* BackupWalletImportedViewLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD428ED2A86567F001D6A16 /* BackupWalletImportedViewLayout.swift */; };
@@ -7194,6 +7203,8 @@
 		FAD4289C2A865635001D6A16 /* BackupRiskWarningsTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupRiskWarningsTests.swift; sourceTree = "<group>"; };
 		FAD4289E2A865635001D6A16 /* BackupWalletNameTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupWalletNameTests.swift; sourceTree = "<group>"; };
 		FAD428A02A865635001D6A16 /* BackupSelectWalletTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupSelectWalletTests.swift; sourceTree = "<group>"; };
+		CE18EB77B8F90DF17C6748D7 /* WalletBackupMaterialTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WalletBackupMaterialTests.swift; sourceTree = "<group>"; };
+		D3F746F92983A8914086B1BB /* WalletBackupSecurityKeyTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = WalletBackupSecurityKeyTests.swift; path = Packages/FearlessWalletBackup/Tests/FearlessWalletBackupTests/WalletBackupSecurityKeyTests.swift; sourceTree = SOURCE_ROOT; };
 		FAD428A22A865635001D6A16 /* BackupPasswordTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupPasswordTests.swift; sourceTree = "<group>"; };
 		AE4C58A1C1F281A86BF1B311 /* GoogleDriveWalletBackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleDriveWalletBackupTests.swift; sourceTree = "<group>"; };
 		FAD428A42A865635001D6A16 /* BackupWalletImportedTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupWalletImportedTests.swift; sourceTree = "<group>"; };
@@ -7253,6 +7264,13 @@
 		FAD428E72A86567F001D6A16 /* BackupWalletViewModelFactory.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupWalletViewModelFactory.swift; sourceTree = "<group>"; };
 		FAD428E82A86567F001D6A16 /* BackupWalletRouter.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupWalletRouter.swift; sourceTree = "<group>"; };
 		FAD428E92A86567F001D6A16 /* BackupWalletInteractor.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupWalletInteractor.swift; sourceTree = "<group>"; };
+		32DEC22234CE0A2FFBFC3E27 /* WalletBackupMaterial.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WalletBackupMaterial.swift; sourceTree = "<group>"; };
+		A9ADC667BE096F80C78F32BC /* WalletBackupForm.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WalletBackupForm.swift; sourceTree = "<group>"; };
+		34E51664EB27941B8C0DECA6 /* WalletBackupViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WalletBackupViewController.swift; sourceTree = "<group>"; };
+		D92432A6B4EAA1171E8368C2 /* WalletBackupFile.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = WalletBackupFile.swift; path = Packages/FearlessWalletBackup/Sources/FearlessWalletBackup/WalletBackupFile.swift; sourceTree = SOURCE_ROOT; };
+		9DEA92A1AE09F9684A113D21 /* WalletBackupDocument.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = WalletBackupDocument.swift; path = Packages/FearlessWalletBackup/Sources/FearlessWalletBackup/WalletBackupDocument.swift; sourceTree = SOURCE_ROOT; };
+		BACC99972027801AFAE8C183 /* WalletBackupPassphraseStore.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = WalletBackupPassphraseStore.swift; path = Packages/FearlessWalletBackup/Sources/FearlessWalletBackup/WalletBackupPassphraseStore.swift; sourceTree = SOURCE_ROOT; };
+		A630148F48112C6058200C27 /* WalletBackupSecurityKey.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = WalletBackupSecurityKey.swift; path = Packages/FearlessWalletBackup/Sources/FearlessWalletBackup/WalletBackupSecurityKey.swift; sourceTree = SOURCE_ROOT; };
 		FAD428EA2A86567F001D6A16 /* BackupWalletViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupWalletViewController.swift; sourceTree = "<group>"; };
 		FAD428EC2A86567F001D6A16 /* BackupWalletImportedViewController.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupWalletImportedViewController.swift; sourceTree = "<group>"; };
 		FAD428ED2A86567F001D6A16 /* BackupWalletImportedViewLayout.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BackupWalletImportedViewLayout.swift; sourceTree = "<group>"; };
@@ -16795,6 +16813,8 @@
 		FAD428A12A865635001D6A16 /* BackupPassword */ = {
 			isa = PBXGroup;
 			children = (
+				CE18EB77B8F90DF17C6748D7 /* WalletBackupMaterialTests.swift */,
+				D3F746F92983A8914086B1BB /* WalletBackupSecurityKeyTests.swift */,
 				FAD428A22A865635001D6A16 /* BackupPasswordTests.swift */,
 				AE4C58A1C1F281A86BF1B311 /* GoogleDriveWalletBackupTests.swift */,
 			);
@@ -16917,6 +16937,13 @@
 				FAD428E72A86567F001D6A16 /* BackupWalletViewModelFactory.swift */,
 				FAD428E82A86567F001D6A16 /* BackupWalletRouter.swift */,
 				FAD428E92A86567F001D6A16 /* BackupWalletInteractor.swift */,
+				32DEC22234CE0A2FFBFC3E27 /* WalletBackupMaterial.swift */,
+				A9ADC667BE096F80C78F32BC /* WalletBackupForm.swift */,
+				34E51664EB27941B8C0DECA6 /* WalletBackupViewController.swift */,
+				D92432A6B4EAA1171E8368C2 /* WalletBackupFile.swift */,
+				9DEA92A1AE09F9684A113D21 /* WalletBackupDocument.swift */,
+				BACC99972027801AFAE8C183 /* WalletBackupPassphraseStore.swift */,
+				A630148F48112C6058200C27 /* WalletBackupSecurityKey.swift */,
 				FAD428EA2A86567F001D6A16 /* BackupWalletViewController.swift */,
 			);
 			path = BackupWallet;
@@ -20251,6 +20278,13 @@
 				AB5E2A2B4CC823E6F6515ADD /* StakingRewardPayoutsPresenter.swift in Sources */,
 				84100F3C26A60E4C00A5054E /* YourValidatorListWarningSectionView.swift in Sources */,
 				FAADC1A729261F7000DA9903 /* PoolRolesConfirmViewModel.swift in Sources */,
+				64A769021E6650D17C784EA0 /* WalletBackupMaterial.swift in Sources */,
+				9B1E22C15F94470004A024FF /* WalletBackupForm.swift in Sources */,
+				7544AC00A4B97B5A7377BC93 /* WalletBackupViewController.swift in Sources */,
+				C43BFBD7A392512C7E047A8C /* WalletBackupFile.swift in Sources */,
+				2536040F96227F06BEB496C8 /* WalletBackupDocument.swift in Sources */,
+				F176BD6F652CA5E93B9CE93A /* WalletBackupPassphraseStore.swift in Sources */,
+				2B60BA619AE90ADE467FFB5B /* WalletBackupSecurityKey.swift in Sources */,
 				FAD429292A865680001D6A16 /* BackupWalletViewController.swift in Sources */,
 				FA054A9C2BCD1FAF007B8F6D /* AvailableLiquidityPoolsListViewModelFactory.swift in Sources */,
 				FA2E9BB527A133A20023FAD2 /* SwitchFilterItem.swift in Sources */,
@@ -21522,6 +21556,8 @@
 				FAE6020E2ECA710100000001 /* TonPendingIntentJournalTests.swift in Sources */,
 				8467FD3924EACE08005D486C /* AccountCreationHelper.swift in Sources */,
 				8476CA0625EFB072003EEAE1 /* SingleValueProviderFactoryStub.swift in Sources */,
+				71FE636E94612A4DA034F58D /* WalletBackupMaterialTests.swift in Sources */,
+				0447B66508A9D0182DF671FB /* WalletBackupSecurityKeyTests.swift in Sources */,
 				FAD428A82A865636001D6A16 /* BackupPasswordTests.swift in Sources */,
 				DFA79F126A13D87E6E99A401 /* GoogleDriveWalletBackupTests.swift in Sources */,
 				8454C2832632FC2500657DAD /* ExtrinsicProcessingTests.swift in Sources */,

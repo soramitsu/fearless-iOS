@@ -159,6 +159,7 @@ final class CovJMxWalletsManagmentPresenterTests: XCTestCase {
             R.string.localizable.googleBackupChoiceRaw(preferredLanguages: languages),
             R.string.localizable.googleBackupChoiceJson(preferredLanguages: languages),
             R.string.localizable.googleBackupChoiceGoogle(preferredLanguages: languages),
+            "Encrypted iOS backup file",
             R.string.localizable.commonCancel(preferredLanguages: languages)
         ])
         XCTAssertNil(sheet.actions.last?.handler)

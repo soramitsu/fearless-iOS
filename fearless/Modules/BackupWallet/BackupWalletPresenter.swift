@@ -293,6 +293,10 @@ final class BackupWalletPresenter {
 // MARK: - BackupWalletViewOutput
 
 extension BackupWalletPresenter: BackupWalletViewOutput {
+    func didTapEncryptedBackup() {
+        WalletBackupNavigation.present(from: view, wallet: wallet)
+    }
+
     func viewDidAppear() {
         if backupIsCompleted {
             let text = R.string.localizable
