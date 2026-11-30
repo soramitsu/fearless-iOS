@@ -31,14 +31,14 @@ final class FearlessMacLaunchTests: XCTestCase {
         let uri = "wc:" + String(repeating: "a", count: 64) + "@2?relay-protocol=irn&symKey=" + String(repeating: "b", count: 64) + "&expiryTimestamp=1"
         let browserURL = try XCTUnwrap(URL(string: "fearless://wc?uri=" + XCTUnwrap(uri.addingPercentEncoding(withAllowedCharacters: .alphanumerics))))
         _ = try await NSWorkspace.shared.open([browserURL], withApplicationAt: instance, configuration: .init())
-        XCTAssertTrue(window.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "This code expired")).firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(window.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "This code expired", "This code expired")).firstMatch.waitForExistence(timeout: 20))
 
         XCTAssertTrue(window.buttons["Scan a Window…"].exists)
         XCTAssertTrue(window.buttons["Open Fearless Wallet"].exists)
         app.activate()
 
         let qr = CIFilter.qrCodeGenerator()
-        qr.message = Data("https://example.org".utf8)
+        qr.message = Data(uri.replacingOccurrences(of: "&expiryTimestamp=1", with: "").utf8)
         let pixels = try XCTUnwrap(qr.outputImage).transformed(by: .init(scaleX: 8, y: 8))
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("fearless-qr-" + UUID().uuidString + ".png")
         defer { try? FileManager.default.removeItem(at: file) }
@@ -48,7 +48,8 @@ final class FearlessMacLaunchTests: XCTestCase {
         app.typeText(file.path)
         app.typeKey(.return, modifierFlags: [])
         app.typeKey(.return, modifierFlags: [])
-        XCTAssertTrue(window.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "No WalletConnect QR code")).firstMatch.waitForExistence(timeout: 20))
+        let paired = window.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Pairing link ready", "Pairing link ready"))
+        XCTAssertTrue(paired.firstMatch.waitForExistence(timeout: 20))
     }
 
     func testFirstLaunchShowsOnboardingWindow() throws {

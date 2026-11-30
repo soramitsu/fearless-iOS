@@ -11,7 +11,7 @@ final class SolanaWebsiteApprovalTests: XCTestCase {
     private let verification = VerifyContext(origin: "https://example.org", validation: .valid, verifyUrl: "")
 
     func testHandoffWhileLockedApprovesOneAccountAndSignsOnlyAfterConsent() async throws {
-        let base = PreviewWalletServices.make()
+        let base = PreviewWalletServices.make(scenario: .standard.instant())
         let services = WalletServices(vault: base.vault, wallets: base.wallets, catalog: base.catalog, nodes: base.nodes,
                                       balances: base.balances, prices: base.prices, transfers: base.transfers,
                                       activity: base.activity, solanaDApps: ExampleWebsiteSigner())

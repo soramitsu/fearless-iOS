@@ -143,6 +143,7 @@ actor PreviewStore {
         if let existing = wallets.first(where: { existing in
             (candidate.substrateAccount == nil || existing.substrateAccount == candidate.substrateAccount)
                 && (candidate.evmAddress == nil || existing.evmAddress?.lowercased() == candidate.evmAddress?.lowercased())
+                && (candidate.wallet.account(for: .solana) == nil || existing.wallet.account(for: .solana)?.publicKey == candidate.wallet.account(for: .solana)?.publicKey)
         }) {
             throw WalletError.duplicateWallet(existing: existing.wallet.id)
         }

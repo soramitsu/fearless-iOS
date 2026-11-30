@@ -1,6 +1,8 @@
+import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import ImageIO
+@preconcurrency import ScreenCaptureKit
 import UniformTypeIdentifiers
 import XCTest
 @testable import SolanaConnect
@@ -20,6 +22,36 @@ final class PairingInputTests: XCTestCase {
         for input in [uri + "&expiryTimestamp=1", uri + "#broken", uri + "%xx", "https://example.org", "wc:\(topic)@1", "fearless://other", String(repeating: "a", count: 8193)] {
             XCTAssertThrowsError(try PairingInput.link(input))
         }
+    }
+
+    @MainActor
+    func testCaptureReadsPairingCodeFromARealMacWindow() async throws {
+        guard #available(macOS 14.4, *), NSScreen.main != nil else { throw XCTSkip("Requires a macOS WindowServer and the current-process capture API") }
+        _ = NSApplication.shared
+        let generator = CIFilter.qrCodeGenerator()
+        generator.message = Data(uri.utf8)
+        let qr = try XCTUnwrap(generator.outputImage).transformed(by: CGAffineTransform(scaleX: 6, y: 6))
+        let canvas = qr.composited(over: CIImage(color: .white).cropped(to: qr.extent.insetBy(dx: -24, dy: -24)))
+        let pixels = try XCTUnwrap(CIContext().createCGImage(canvas, from: canvas.extent))
+        let frame = NSRect(origin: .zero, size: canvas.extent.size)
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let view = NSImageView(frame: frame)
+        view.image = NSImage(cgImage: pixels, size: frame.size)
+        window.contentView = view
+        window.orderBack(nil)
+        window.display()
+        defer { window.close() }
+        // Resolve only this test process's synthetic QR window, including when it is occluded.
+        let content = try await SCShareableContent.currentProcess
+        let source = try XCTUnwrap(content.windows.first { $0.windowID == CGWindowID(window.windowNumber) })
+        let filter = SCContentFilter(desktopIndependentWindow: source)
+        let config = SCStreamConfiguration()
+        config.width = Int(filter.contentRect.width * CGFloat(filter.pointPixelScale))
+        config.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))
+        config.showsCursor = false
+        let captured = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        XCTAssertEqual(try PairingInput.qr(in: captured), uri)
     }
 
     func testDesktopPixelsAndImportedImageUseTheSameWalletConnectQR() throws {
