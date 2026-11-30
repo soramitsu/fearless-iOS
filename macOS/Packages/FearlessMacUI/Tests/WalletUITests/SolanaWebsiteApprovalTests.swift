@@ -113,7 +113,7 @@ final class SolanaWebsiteApprovalTests: XCTestCase {
         relay.onEvent?(.sessionRequest(login, .init(origin: peer.url, validation: .unknown, verifyUrl: "")))
         await Task.yield()
         XCTAssertTrue(model.prompts.isEmpty)
-        guard case .error = relay.answers.last else { return XCTFail("Expected unverified sign-in to be refused") }
+        XCTAssertEqual(relay.answers.last, .error(.init(code: 4100, message: "The sign-in domain must match the website verified by WalletConnect.")))
         relay.onEvent?(.sessionRequest(login, verification))
         let loginPrompt = try XCTUnwrap(model.prompts.first)
         await model.approve(loginPrompt, walletID: wallet.id, addresses: addresses, approval: .password("fixture"))
