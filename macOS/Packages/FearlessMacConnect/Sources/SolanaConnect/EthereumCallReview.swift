@@ -112,7 +112,7 @@ private struct ABI {
 
 private struct EthereumCallDecoder {
     typealias Field = EthereumCallReview.Field
-    static let routerBalance = BigUInt(1) << 255
+    static var routerBalance: BigUInt { BigUInt(1) << 255 }
     static let zeroAddress = "0x" + String(repeating: "0", count: 40)
     let sender, target, nativeSymbol: String
     let assets: [Asset]
