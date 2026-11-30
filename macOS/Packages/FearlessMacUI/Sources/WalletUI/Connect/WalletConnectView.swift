@@ -1,19 +1,13 @@
 import DesignSystem
-import FearlessWalletConnect
 import SolanaConnect
 import SwiftUI
-import UniformTypeIdentifiers
 import WalletCore
 
 struct WalletConnectView: View {
     let app: AppModel
     @Bindable var model: SolanaConnectModel
     @Environment(\.openWindow) private var openWindow
-    @State private var link = ""
     @State private var password = ""
-    @State private var importing = false
-    @State private var scanning = false
-    @State private var scanner = WebsiteQRScanner()
     private struct Selection: Equatable {
         let wallet: Wallet?
         let prompt: WebsitePrompt?
@@ -36,6 +30,9 @@ struct WalletConnectView: View {
                         Button("Open Fearless Wallet") { openWindow(id: FearlessScenes.mainWindowID) }
                     } else if !model.sessions.isEmpty { websites }
                 }
+                if app.route == .main && model.isReviewingTransaction && model.prompts.isEmpty {
+                    ProgressView("Checking transaction details on Solana…").controlSize(.small)
+                }
                 if let failure = model.failure { InlineMessage(failure, kind: .error) }
                 else if let notice = model.notice { Text(notice).foregroundStyle(.secondary) }
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
@@ -54,43 +51,18 @@ struct WalletConnectView: View {
         }
         .onChange(of: model.prompts.first) { password = "" }
         .onChange(of: app.selectedWalletID) { password = "" }
-        .onChange(of: app.isUnlocked) { if !app.isUnlocked { clear() } }
-        .onDisappear { clear() }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
-            Task {
-                do {
-                    let file = try result.get()
-                    let uri = try await Task.detached { try PairingInput.qr(file: file) }.value
-                    await model.open(uri)
-                } catch CocoaError.userCancelled { return }
-                catch { model.failure = error.localizedDescription }
-            }
-        }
+        .onChange(of: app.isUnlocked) { if !app.isUnlocked { password = "" } }
+        .onDisappear { password = "" }
     }
 
     private var pairing: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Connect a website").font(.title2.bold())
-            Text("Choose WalletConnect on the website. Open Fearless directly if offered, scan the code on your screen, or open a saved QR image.").foregroundStyle(.secondary)
-            HStack {
-                Button {
-                    scanning = true
-                    scanner.chooseSource { result in
-                        scanning = false
-                        switch result {
-                        case let .success(uri): Task { await model.open(uri) }
-                        case let .failure(error): model.failure = error.localizedDescription
-                        case nil: break
-                        }
-                    }
-                } label: { Label("Scan Screen…", systemImage: "viewfinder") }.disabled(scanning)
-                Button { importing = true } label: { Label("Open QR Image…", systemImage: "photo") }
-            }
-            HStack {
-                SecureField("WalletConnect pairing link", text: $link).textFieldStyle(.roundedBorder).onSubmit(pair)
-                Button("Connect", action: pair).disabled(link.isEmpty)
-            }
-        }
+        WebsitePairingForm(
+            instructions: "Choose WalletConnect on the website. Open Fearless directly if offered, scan the code on your screen, or open a saved QR image.",
+            placeholder: "WalletConnect pairing link",
+            selectQR: PairingInput.selectQR,
+            connect: model.open,
+            reportError: { model.failure = $0 }
+        ).id(app.isUnlocked)
     }
 
     @ViewBuilder private func confirmation(_ prompt: WebsitePrompt) -> some View {
@@ -108,8 +80,8 @@ struct WalletConnectView: View {
                             let names = Set(grant.accounts.map { model.networkName(for: $0.blockchain) })
                             Text(verbatim: names.sorted().joined(separator: ", ")).font(.headline)
                             Text(verbatim: grant.accounts.first?.address ?? "").font(.callout.monospaced()).textSelection(.enabled)
-                            if grant.methods.contains("solana_signTransaction") {
-                                Text("May request approval for a SOL transfer.").font(.callout)
+                            if !grant.methods.isDisjoint(with: ["solana_signTransaction", "solana_signAndSendTransaction", "solana_signAllTransactions"]) {
+                                Text("May request approval for Solana transactions.").font(.callout)
                             }
                             if !grant.methods.isDisjoint(with: ["personal_sign", "solana_signMessage"]) {
                                 Text("May request approval to sign a message.").font(.callout)
@@ -121,32 +93,83 @@ struct WalletConnectView: View {
                 } else {
                     Text("Select a signing wallet that supports the website’s requested networks.").foregroundStyle(.secondary)
                 }
-            case let .sign(request, _, _, granted, review):
+            case let .sign(request, _, _, granted, payload):
+                let willSubmit = request.method == "solana_signAndSendTransaction"
+                let action = willSubmit ? "Sign and Submit" : "Sign"
                 Text(verbatim: model.networkName(for: request.chainId)).foregroundStyle(.secondary)
-                switch review {
-                case let .personalMessage(_, text), let .solana(_, .message(text)):
-                    Text("Sign message").font(.headline)
-                    Text(verbatim: text).font(.body.monospaced()).textSelection(.enabled).padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-                case let .solana(_, .transfer(recipient, lamports)):
-                    Text("Authorize SOL transfer").font(.headline)
-                    Text("Amount: \(TokenAmount(units: String(lamports), decimals: 9)?.plainString ?? String(lamports)) SOL")
-                    Text("Recipient: \(recipient)").font(.body.monospaced())
-                    Text("The website can submit this signed transfer. Your account pays the network fee.").foregroundStyle(.secondary)
+                switch payload {
+                case let .personalMessage(_, text):
+                    review(.message(text))
+                case let .solana(operations):
+                    ForEach(operations.indices, id: \.self) { index in
+                        if operations.count > 1 {
+                            Divider()
+                            Text("Transaction \(index + 1) of \(operations.count)").font(.headline)
+                        }
+                        review(operations[index].review)
+                    }
+                    if willSubmit {
+                        Text("Fearless will submit this transaction to Solana when you approve.").foregroundStyle(.secondary)
+                    } else if request.method != "solana_signMessage" {
+                        Text("The website can submit the signed transaction.").foregroundStyle(.secondary)
+                    }
                 }
                 Text("Connected account: \(granted)").font(.callout.monospaced()).textSelection(.enabled)
                 walletPicker
                 if addresses[request.chainId.namespace == "eip155" ? .evm : .solana] == granted {
                     ApprovalField(password: $password, canUseBiometrics: biometric, isWorking: model.busy, error: nil,
-                                  actionTitle: "Sign", canSubmit: !model.busy,
+                                  actionTitle: action, canSubmit: !model.busy,
                                   submitPassword: { approve(prompt, approval: .password(password)) },
                                   submitBiometrics: { approve(prompt, approval: .biometrics(reason: "Sign the reviewed website request")) })
-                    Button("Sign") { approve(prompt, approval: .password(password)) }
+                    Button(action) { approve(prompt, approval: .password(password)) }
                         .buttonStyle(.borderedProminent).disabled(password.isEmpty || model.busy)
                 } else { Text("Select the wallet for the connected account to sign.").foregroundStyle(.secondary) }
             }
             Button("Decline", role: .cancel) { Task { await model.decline(prompt) } }.disabled(model.busy)
         }
+    }
+
+    @ViewBuilder private func review(_ details: SolanaDAppReview) -> some View {
+        switch details {
+        case let .message(text):
+            Text("Sign message").font(.headline)
+            Text(verbatim: text).font(.body.monospaced()).textSelection(.enabled).padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+        case let .transfer(recipient, lamports):
+            Text("Authorize SOL transfer").font(.headline)
+            Text("Amount: \(sol(lamports)) SOL")
+            Text("Recipient: \(recipient)").font(.body.monospaced())
+            Text("Your account pays the network fee.").foregroundStyle(.secondary)
+        case let .swap(swap):
+            Text("Swap through \(swap.venue)").font(.headline)
+            token("Maximum spend", amount: swap.maximumInput, mint: swap.inputMint)
+            token("Minimum received", amount: swap.minimumOutput, mint: swap.outputMint)
+            if swap.platformFeeBasisPoints > 0 {
+                let side = swap.platformFeeMint == swap.inputMint ? "input" : "output"
+                Text("Swap fee: \(swap.platformFeeBasisPoints) bps of the \(side) amount, included above")
+            }
+            Text("Network fee: \(sol(swap.networkFeeLamports)) SOL")
+            if swap.additionalRentLamports > 0 {
+                Text("Account rent deposit up to \(sol(swap.additionalRentLamports)) SOL")
+            }
+        }
+    }
+
+    private func token(_ label: String, amount: String, mint: String) -> some View {
+        let symbol: String
+        switch mint {
+        case "So11111111111111111111111111111111111111112": symbol = "WSOL (wrapped SOL)"
+        case "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": symbol = "USDC"
+        default: symbol = "tokens"
+        }
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: "\(label): \(amount) \(symbol)")
+            Text(verbatim: mint).font(.caption.monospaced()).foregroundStyle(.secondary)
+        }
+    }
+
+    private func sol(_ lamports: UInt64) -> String {
+        TokenAmount(units: String(lamports), decimals: 9)?.plainString ?? String(lamports)
     }
 
     private var walletPicker: some View {
@@ -187,12 +210,4 @@ struct WalletConnectView: View {
         Task { await model.approve(prompt, walletID: wallet, addresses: reviewed, approval: approval) }
     }
 
-    private func pair() {
-        guard !link.isEmpty else { return }
-        let uri = link
-        link = ""
-        Task { await model.open(uri) }
-    }
-
-    private func clear() { password = ""; link = ""; scanner.cancel() }
 }

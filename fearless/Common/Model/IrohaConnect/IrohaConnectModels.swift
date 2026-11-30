@@ -1,5 +1,5 @@
 import Foundation
-import SSFUtils
+import IrohaCrypto
 
 enum IrohaConnectError: LocalizedError, Equatable {
     case invalidURI
@@ -151,7 +151,9 @@ struct IrohaConnectWalletURI: Equatable {
         try parse(url.absoluteString)
     }
 
-    static func parse(_ literal: String) throws -> IrohaConnectWalletURI {
+    // The mobile release pins its reviewed deployment. macOS independently verifies the
+    // network against the canonical Taira node before presenting a credential.
+    static func parse(_ literal: String, expectedNetwork: IrohaConnectNetworkID? = .taira) throws -> IrohaConnectWalletURI {
         guard literal.utf8.count <= maximumURILength else {
             throw IrohaConnectError.uriTooLarge
         }
@@ -189,7 +191,7 @@ struct IrohaConnectWalletURI: Equatable {
         let appPublicKey = try decodeBase64URL(try required("app_pk", in: query), expectedCount: 32)
         let nonce = try decodeBase64URL(try required("nonce", in: query), expectedCount: 16)
         let networkID = try IrohaConnectNetworkID.parse(try required("network_id", in: query))
-        guard networkID == .taira else {
+        if let expectedNetwork, networkID != expectedNetwork {
             throw IrohaConnectError.unsupportedNetwork
         }
 
@@ -206,9 +208,8 @@ struct IrohaConnectWalletURI: Equatable {
 
         let expectedSessionID: Data
         do {
-            expectedSessionID = try (
-                Data("iroha-connect|sid|".utf8) + networkID.bytes + appPublicKey + nonce
-            ).blake2b32()
+            let binding = Data("iroha-connect|sid|".utf8) + networkID.bytes + appPublicKey + nonce
+            expectedSessionID = try (binding as NSData).blake2b(32)
         } catch {
             throw IrohaConnectError.cryptographyFailed
         }

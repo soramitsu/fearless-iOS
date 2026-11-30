@@ -191,3 +191,16 @@ extension EngineStore: WalletServicing {
         return try WalletKeys.address(account, prefix: chain.prefix)
     }
 }
+
+extension EngineStore: IrohaConnectSigning {
+    func approveConnection(
+        walletID: WalletID,
+        approval: UserApproval,
+        challenge: IrohaConnectionChallenge
+    ) async throws -> IrohaConnectionProof {
+        guard try wallet(walletID).hasRecoveryPhrase else {
+            throw IrohaConnectionApprovalError.requiresRecoveryPhrase
+        }
+        return try await approvedSecret(walletID, approval).proveIrohaConnection(challenge)
+    }
+}

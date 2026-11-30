@@ -16,6 +16,22 @@ on unlock. You can also import a 32-byte Ed25519 seed or watch a public address.
 
 Open **Polkaswap** in the sidebar to search the public Polkaswap whitelist for tokens registered on SORA 2 and swap pairs with available liquidity. The wallet compares exact-input quotes across registered DEXes. The review shows the estimated return, guaranteed minimum on success, and estimated network fee in XOR. Watch-only wallets can request quotes.
 
+## Connect an Iroha website
+
+Choose **Iroha Connect** on a website that supports Taira. Its **Open Wallet**
+link can launch Fearless on the Mac through `irohaconnect://connect` or
+`iroha://connect`. Websites should link to the wallet URI for the session
+registered with Torii. To target Fearless directly, set the Iroha Connect web
+widget’s `launch-protocol="fearless"`. This opens `fearless://connect` with
+the same session parameters. To use a QR code, open **Iroha Connect** in the Fearless
+sidebar and choose **Scan Screen** or **Open QR Image**. You can also paste
+the wallet URI there.
+
+Review the website, choose a recovery phrase wallet, and approve with the app
+password or Touch ID. Fearless shares the wallet’s Taira address and a signed
+proof of account control. The session grants no transaction or message signing
+permissions. Use **Disconnect** in the same window to end the session.
+
 ## Connect a website with WalletConnect
 
 From the website’s **Connect Wallet** menu, choose **WalletConnect**. If the website offers **Open Fearless Wallet**, select it to open the installed Mac app. For a QR code or pairing link, open **WalletConnect** in the Fearless sidebar and choose one of these options.
@@ -24,7 +40,20 @@ From the website’s **Connect Wallet** menu, choose **WalletConnect**. If the w
 - **Open QR Image…** reads a saved QR image locally.
 - Paste the website’s pairing link and choose **Connect**.
 
-Unlock the wallet, review the website, networks and addresses, then choose **Allow Connection**. Ethereum, BNB Smart Chain, Polygon and Sepolia support account access and `personal_sign` for readable messages. Solana mainnet supports text signatures and individual native SOL transfers. Each signature requires a separate approval with your password or Touch ID. You can disconnect a website from the WalletConnect window.
+Unlock the wallet, review the website, networks and addresses, then choose **Allow Connection**. Ethereum, BNB Smart Chain, Polygon and Sepolia support account access and `personal_sign` for readable messages. Each signature requires a separate approval with your password or Touch ID.
+
+Fearless supports
+mainnet spot swaps through Jupiter, Raydium and Orca Whirlpools, as well as
+text signatures and native SOL transfers. In Jupiter choose **Connect → View More
+Wallets → QR**. In Orca and Raydium choose **WalletConnect** in the wallet picker.
+
+For a supported swap, Fearless shows the on-chain route, the maximum input and
+minimum output with their token mints, the network fee and any account rent
+deposit. Each approval requires your password or Touch ID. **Sign** returns
+the signed transaction to the site. **Sign and Submit** sends it to Solana.
+A batch lists each transaction before you approve. Routes containing instructions
+the wallet cannot explain are declined. Disconnect sites from **WalletConnect**.
+
 
 ### Browser integration
 

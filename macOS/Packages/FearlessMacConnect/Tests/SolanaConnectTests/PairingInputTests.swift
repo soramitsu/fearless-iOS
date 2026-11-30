@@ -2,7 +2,6 @@ import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import ImageIO
-@preconcurrency import ScreenCaptureKit
 import UniformTypeIdentifiers
 import XCTest
 @testable import SolanaConnect
@@ -16,7 +15,7 @@ final class PairingInputTests: XCTestCase {
         for input in [uri, "fearless://wc?uri=" + uri, "fearless://wc?uri=" + encoded, "  " + uri + "\n"] {
             XCTAssertEqual(try PairingInput.link(input), uri)
         }
-        for input in ["wc:\(topic)@2", "fearless://", "fearless://wc", "fearless://wc?uri=wc:\(topic)@2"] {
+        for input in ["fearless://", "wc:\(topic)@2", "fearless://wc", "fearless://wc?uri=wc:\(topic)@2"] {
             XCTAssertNil(try PairingInput.link(input))
         }
         for input in [uri + "&expiryTimestamp=1", uri + "#broken", uri + "%xx", "https://example.org", "wc:\(topic)@1", "fearless://other", String(repeating: "a", count: 8193)] {
@@ -42,12 +41,8 @@ final class PairingInputTests: XCTestCase {
         window.orderBack(nil)
         window.display()
         defer { window.close() }
-        // Resolve only this test process's synthetic QR window, including when it is occluded.
-        let content = try await SCShareableContent.currentProcess
-        let source = try XCTUnwrap(content.windows.first { $0.windowID == CGWindowID(window.windowNumber) })
-        let filter = SCContentFilter(desktopIndependentWindow: source)
-        let value = try await PairingInput.qr(from: filter)
-        XCTAssertEqual(value, uri)
+        let captured = try await TestWindowCapture.image(of: window)
+        XCTAssertEqual(try PairingInput.qr(in: captured), uri)
     }
 
     func testScreenWithTwoDifferentPairingCodesRequiresChoosingOne() throws {

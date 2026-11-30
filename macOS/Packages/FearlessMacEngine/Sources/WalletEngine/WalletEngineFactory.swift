@@ -73,8 +73,9 @@ public enum WalletEngineFactory {
             transfers: network,
             activity: network,
             polkaswap: network,
-            solanaDApps: store,
-            evmDApps: store
+            solanaDApps: network,
+            evmDApps: store,
+            irohaConnect: store
         )
     }
 }

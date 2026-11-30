@@ -228,7 +228,7 @@ enum IrohaConnectWireCodec {
         )
     }
 
-    private static func decodeAppMetadata(_ data: Data) throws -> IrohaConnectAppMetadata? {
+    static func decodeAppMetadata(_ data: Data) throws -> IrohaConnectAppMetadata? {
         guard let value = try decodeOption(data, maximumLength: 2048) else {
             return nil
         }
@@ -281,7 +281,7 @@ enum IrohaConnectWireCodec {
         return string
     }
 
-    private static func decodePermissionsOption(_ data: Data) throws -> IrohaConnectPermissions? {
+    static func decodePermissionsOption(_ data: Data) throws -> IrohaConnectPermissions? {
         guard let value = try decodeOption(data, maximumLength: maximumControlSize) else {
             return nil
         }
@@ -372,7 +372,7 @@ enum IrohaConnectWireCodec {
         }
     }
 
-    private static func encodeString(_ value: String) -> Data {
+    static func encodeString(_ value: String) -> Data {
         encodeBytes(Data(value.utf8))
     }
 
@@ -380,24 +380,24 @@ enum IrohaConnectWireCodec {
         encodeField(value)
     }
 
-    private static func encodeOption(_ value: Data?) -> Data {
+    static func encodeOption(_ value: Data?) -> Data {
         guard let value else {
             return Data([0])
         }
         return Data([1]) + encodeField(value)
     }
 
-    private static func encodeStruct(_ fields: [Data]) -> Data {
+    static func encodeStruct(_ fields: [Data]) -> Data {
         fields.reduce(into: Data()) { result, field in
             result.append(encodeField(field))
         }
     }
 
-    private static func encodeField(_ value: Data) -> Data {
+    static func encodeField(_ value: Data) -> Data {
         encodeUInt64(UInt64(value.count)) + value
     }
 
-    private static func decodeDirection(_ data: Data) throws -> IrohaConnectDirection {
+    static func decodeDirection(_ data: Data) throws -> IrohaConnectDirection {
         guard let direction = IrohaConnectDirection(rawValue: try decodeUInt32(data)) else {
             throw IrohaConnectError.invalidDirection
         }
@@ -411,14 +411,14 @@ enum IrohaConnectWireCodec {
         return value
     }
 
-    private static func decodeUInt64(_ data: Data) throws -> UInt64 {
+    static func decodeUInt64(_ data: Data) throws -> UInt64 {
         var cursor = IrohaConnectCursor(data)
         let value = try cursor.readUInt64()
         try cursor.expectEnd()
         return value
     }
 
-    private static func decodeNestedBytes(_ data: Data, maximumLength: Int) throws -> Data {
+    static func decodeNestedBytes(_ data: Data, maximumLength: Int) throws -> Data {
         var cursor = IrohaConnectCursor(data)
         let value = try cursor.readField(maximumLength: maximumLength)
         try cursor.expectEnd()
@@ -448,7 +448,7 @@ enum IrohaConnectWireCodec {
         return value
     }
 
-    private static func encodeNoritoFrame(_ payload: Data) -> Data {
+    static func encodeNoritoFrame(_ payload: Data) -> Data {
         Data("NRT0".utf8) +
             Data([0, 0]) +
             noritoSchemaHash() +
@@ -459,7 +459,7 @@ enum IrohaConnectWireCodec {
             payload
     }
 
-    private static func decodeNoritoFrame(_ data: Data) throws -> Data {
+    static func decodeNoritoFrame(_ data: Data) throws -> Data {
         guard data.count >= 40,
               data.prefix(4) == Data("NRT0".utf8),
               data[4] == 0,
@@ -501,18 +501,18 @@ enum IrohaConnectWireCodec {
         return crc ^ UInt64.max
     }
 
-    private static func encodeUInt32(_ value: UInt32) -> Data {
+    static func encodeUInt32(_ value: UInt32) -> Data {
         var littleEndian = value.littleEndian
         return Data(bytes: &littleEndian, count: MemoryLayout<UInt32>.size)
     }
 
-    private static func encodeUInt64(_ value: UInt64) -> Data {
+    static func encodeUInt64(_ value: UInt64) -> Data {
         var littleEndian = value.littleEndian
         return Data(bytes: &littleEndian, count: MemoryLayout<UInt64>.size)
     }
 }
 
-private struct IrohaConnectCursor {
+struct IrohaConnectCursor {
     private let data: Data
     private var offset = 0
 

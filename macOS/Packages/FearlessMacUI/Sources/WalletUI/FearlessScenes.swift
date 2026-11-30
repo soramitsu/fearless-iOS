@@ -1,4 +1,5 @@
 import DesignSystem
+import IrohaConnect
 import SwiftUI
 import SolanaConnect
 import WalletCore
@@ -13,22 +14,26 @@ public struct FearlessScenes: Scene {
     public static let mainWindowID = "main"
     static let acknowledgementsWindowID = "acknowledgements"
 
+    private let iroha: IrohaConnectModel?
     private let connections: SolanaConnectModel?
     @State private var store: SceneModelStore
     @Environment(\.openWindow) private var openWindow
+    static let irohaWindowID = "iroha-connect"
     static let connectionsWindowID = "solana-websites"
 
     /// Creating the scenes is free of side effects: the app model (which
     /// reads UserDefaults) is built once, when the first scene needs it.
     /// SwiftUI calls this initializer again whenever the app's body is
     /// re-evaluated; building a model each time made launch loop.
-    public init(services: WalletServices, connections: SolanaConnectModel? = nil) {
+    public init(services: WalletServices, connections: SolanaConnectModel? = nil, iroha: IrohaConnectModel? = nil) {
+        self.iroha = iroha
         self.connections = connections
-        _store = State(initialValue: SceneModelStore { AppModel(services: services, connections: connections) })
+        _store = State(initialValue: SceneModelStore { AppModel(services: services, connections: connections, iroha: iroha) })
     }
 
     /// For the demo and tests: scenes over an existing model.
     public init(model: AppModel) {
+        iroha = model.iroha
         connections = model.connections
         _store = State(initialValue: SceneModelStore { model })
     }
@@ -41,12 +46,24 @@ public struct FearlessScenes: Scene {
                 .frame(minWidth: 900, minHeight: 600)
                 .onAppear { app.start() }
                 .onOpenURL { url in
-                    guard let connections = app.connections else { return }
-                    openWindow(id: Self.connectionsWindowID)
-                    Task { await connections.open(url.absoluteString) }
+                    switch (url.scheme?.lowercased(), url.host?.lowercased()) {
+                    case ("iroha", _), ("irohaconnect", _), ("fearless", "connect"):
+                        guard let iroha = app.iroha else { return }
+                        openWindow(id: Self.irohaWindowID)
+                        Task { await iroha.open(url.absoluteString) }
+                    case ("fearless", _), ("wc", _):
+                        guard let connections = app.connections else { return }
+                        openWindow(id: Self.connectionsWindowID)
+                        Task { await connections.open(url.absoluteString) }
+                    default: break
+                    }
                 }
         }
         .handlesExternalEvents(matching: ["*"])
+        .onChange(of: iroha?.presentation) { _, _ in
+            openWindow(id: Self.irohaWindowID)
+            NSApp.activate(ignoringOtherApps: true)
+        }
         .onChange(of: connections?.presentation) { _, _ in
             openWindow(id: Self.connectionsWindowID)
             NSApp.activate(ignoringOtherApps: true)
@@ -61,6 +78,11 @@ public struct FearlessScenes: Scene {
             if let connections = app.connections { WalletConnectView(app: app, model: connections) }
         }
         .defaultSize(width: 560, height: 540)
+
+        Window("Iroha Connect", id: Self.irohaWindowID) {
+            if let iroha = app.iroha { IrohaWebsitesView(app: app, model: iroha) }
+        }
+        .defaultSize(width: 560, height: 430)
 
         Settings {
             SettingsView(app: app)

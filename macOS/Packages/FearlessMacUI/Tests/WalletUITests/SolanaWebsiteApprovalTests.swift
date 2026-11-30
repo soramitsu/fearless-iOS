@@ -123,6 +123,62 @@ final class SolanaWebsiteApprovalTests: XCTestCase {
         XCTAssertTrue(model.sessions.isEmpty)
     }
 
+    func testBatchReviewAndSignAndSendUseDifferentWalletConnectResponses() async throws {
+        let base = PreviewWalletServices.make(scenario: .standard.instant())
+        let services = WalletServices(vault: base.vault, wallets: base.wallets, catalog: base.catalog, nodes: base.nodes,
+                                      balances: base.balances, prices: base.prices, transfers: base.transfers,
+                                      activity: base.activity, solanaDApps: ExampleWebsiteSigner())
+        let wallet = try await services.wallets.addWallet(name: "DEX", source: .seed(hex: String(repeating: "03", count: 32), ecosystem: .solana, options: .standard))
+        let address = try await services.wallets.address(of: wallet.id, on: .solanaMainnet)
+        let relay = WebsiteTestTransport()
+        let model = SolanaConnectModel(services: services, transport: relay)
+        await model.vaultChanged(.unlocked)
+        let chain = try XCTUnwrap(Blockchain(WebsiteNetworks.solanaMainnet))
+        let methods = ["solana_signTransaction", "solana_signAllTransactions", "solana_signAndSendTransaction"]
+        let proposal = Session.Proposal(id: 1, pairingTopic: "pair", proposer: peer,
+                                       requiredNamespaces: ["solana": .init(chains: [chain], methods: Set(methods), events: [])],
+                                       optionalNamespaces: nil, sessionProperties: nil, expiryDate: Date().addingTimeInterval(300))
+        relay.onEvent?(.sessionProposal(proposal, verification))
+        let connect = try XCTUnwrap(model.prompts.first)
+        await model.approve(connect, walletID: wallet.id, addresses: [.solana: address])
+
+        func request(_ method: String, _ params: AnyCodable) {
+            relay.onEvent?(.sessionRequest(Request(topic: "session", method: method, params: params, chainId: chain), verification))
+        }
+        func waitFor(_ condition: () -> Bool) async throws {
+            let deadline = Date.now.addingTimeInterval(3)
+            while !condition(), Date.now < deadline { try await Task.sleep(for: .milliseconds(2)) }
+            XCTAssertTrue(condition())
+        }
+        request(methods[1], AnyCodable(["transactions": ["one", "two"]]))
+        try await waitFor { !model.prompts.isEmpty }
+        let batch = try XCTUnwrap(model.prompts.first)
+        guard case let .sign(_, _, _, _, .solana(operations)) = batch else { return XCTFail("Expected batch") }
+        XCTAssertEqual(operations.map(\.review), [.message("one"), .message("two")])
+        XCTAssertTrue(relay.answers.isEmpty)
+        await model.approve(batch, walletID: wallet.id, addresses: [.solana: address], approval: .password("fixture"))
+        XCTAssertEqual(relay.answers, [.response(AnyCodable(["transactions": ["signed-one", "signed-two"]]))])
+
+        request(methods[1], AnyCodable(["transactions": ["one", "unreviewable"]]))
+        try await waitFor { relay.answers.count == 2 }
+        XCTAssertTrue(model.prompts.isEmpty)
+        guard case .error = relay.answers.last else { return XCTFail("Expected rejection of entire batch") }
+
+        request(methods[2], AnyCodable(["transaction": "one"]))
+        try await waitFor { !model.prompts.isEmpty }
+        let send = try XCTUnwrap(model.prompts.first)
+        await model.approve(send, walletID: wallet.id, addresses: [.solana: address], approval: .password("wrong"))
+        XCTAssertEqual(relay.answers.count, 2)
+        await model.approve(send, walletID: wallet.id, addresses: [.solana: address], approval: .password("fixture"))
+        XCTAssertEqual(relay.answers.last, .response(AnyCodable(["signature": "network-txid"])))
+        XCTAssertTrue(model.prompts.isEmpty)
+
+        request(methods[0], AnyCodable(["transaction": "late"]))
+        await model.disconnect("session")
+        try await Task.sleep(for: .milliseconds(15))
+        XCTAssertTrue(model.prompts.isEmpty)
+    }
+
     func testDeclinesMismatchedOriginsAndUnsupportedNamespacesAndClearsExpiredProposals() async throws {
         let relay = WebsiteTestTransport()
         let model = SolanaConnectModel(services: PreviewWalletServices.make(), transport: relay)
@@ -158,9 +214,17 @@ private struct ExampleEVMSigner: EVMDAppSigning {
 }
 
 private struct ExampleWebsiteSigner: SolanaDAppSigning {
-    func review(_ payload: SolanaDAppPayload, address: String) throws -> SolanaDAppReview { .message("Test message") }
+    func review(_ payload: SolanaDAppPayload, address: String) throws -> SolanaDAppReview {
+        if case let .transaction(wire) = payload {
+            guard wire != "unreviewable" else { throw WalletError.unsupportedChain }
+            return .message(wire)
+        }
+        return .message("Test message")
+    }
+    func broadcast(_ signed: SolanaDAppSignature) async throws -> String { "network-txid" }
     func sign(_ payload: SolanaDAppPayload, address: String, walletID: WalletID, approval: UserApproval) async throws -> SolanaDAppSignature {
         guard approval == .password("fixture") else { throw WalletError.wrongPassword }
+        if case let .transaction(wire) = payload { return .init(signature: "approved", transaction: "signed-" + wire) }
         return .init(signature: "approved")
     }
 }

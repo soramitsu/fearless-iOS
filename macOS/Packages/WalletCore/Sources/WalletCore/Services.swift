@@ -154,6 +154,7 @@ public struct WalletServices: Sendable {
     public let transfers: any TransferServicing
     public let polkaswap: (any PolkaswapServicing)?
     public let activity: any ActivityServicing
+    public let irohaConnect: (any IrohaConnectSigning)?
     public let solanaDApps: (any SolanaDAppSigning)?
     public let evmDApps: (any EVMDAppSigning)?
 
@@ -168,7 +169,8 @@ public struct WalletServices: Sendable {
         activity: any ActivityServicing,
         polkaswap: (any PolkaswapServicing)? = nil,
         solanaDApps: (any SolanaDAppSigning)? = nil,
-        evmDApps: (any EVMDAppSigning)? = nil
+        evmDApps: (any EVMDAppSigning)? = nil,
+        irohaConnect: (any IrohaConnectSigning)? = nil
     ) {
         self.vault = vault
         self.wallets = wallets
@@ -179,6 +181,7 @@ public struct WalletServices: Sendable {
         self.transfers = transfers
         self.polkaswap = polkaswap
         self.activity = activity
+        self.irohaConnect = irohaConnect
         self.solanaDApps = solanaDApps
         self.evmDApps = evmDApps
     }

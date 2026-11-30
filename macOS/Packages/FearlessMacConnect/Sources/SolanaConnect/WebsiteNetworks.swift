@@ -44,7 +44,7 @@ struct WebsiteNetworks {
             do {
                 grants[family] = try AutoNamespaces.build(
                     sessionProposal: subset, chains: chains,
-                    methods: solana ? ["solana_signTransaction", "solana_signMessage"] : ["personal_sign", "eth_accounts", "eth_chainId"],
+                    methods: solana ? ["solana_signTransaction", "solana_signAllTransactions", "solana_signAndSendTransaction", "solana_signMessage"] : ["personal_sign", "eth_accounts", "eth_chainId"],
                     events: solana ? [] : ["accountsChanged", "chainChanged"], accounts: accounts
                 )[family]
             } catch AutoNamespacesError.emptySessionNamespacesForbidden where required.isEmpty { continue }
