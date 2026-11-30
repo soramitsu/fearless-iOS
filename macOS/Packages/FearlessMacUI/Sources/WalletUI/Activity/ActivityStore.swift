@@ -100,6 +100,7 @@ struct ActivityFilter: Equatable {
 @Observable
 final class ActivityStore {
     @ObservationIgnored private let services: WalletServices
+    private let assetFilter: [AssetID]?
     @ObservationIgnored let pageSize: Int
 
     /// Every loaded entry, newest first, each id once.
@@ -120,8 +121,9 @@ final class ActivityStore {
     private var nextCursor: ActivityCursor?
     @ObservationIgnored private var generation = 0
 
-    init(services: WalletServices, pageSize: Int = ActivityPage.defaultLimit) {
+    init(services: WalletServices, assetID: AssetID? = nil, pageSize: Int = ActivityPage.defaultLimit) {
         self.services = services
+        assetFilter = assetID.map { [$0] }
         self.pageSize = pageSize
     }
 
@@ -175,13 +177,19 @@ final class ActivityStore {
         olderState = .idle
         state = .loading
         do {
-            let page = try await services.activity.activity(of: wallet.id, assets: nil, before: nil, limit: pageSize)
+            let page = try await services.activity.activity(of: wallet.id, assets: assetFilter, before: nil, limit: pageSize)
             guard current == generation else { return }
-            items = Self.merge(page.items, into: [])
+            if let asset = assetFilter?.first, page.unavailable[asset.chainID] != nil {
+                // Only local transfers came back. Update them while keeping the
+                // last indexed rows and the cursor that continues those rows.
+                items = Self.merge(page.items, into: items)
+            } else {
+                items = Self.merge(page.items, into: [])
+                nextCursor = page.nextCursor
+            }
             firstPageUnavailable = page.unavailable
             olderPageUnavailable = [:]
             localOnly = page.localOnly
-            nextCursor = page.nextCursor
             state = .loaded
         } catch {
             guard current == generation else { return }
@@ -196,7 +204,7 @@ final class ActivityStore {
         let current = generation
         olderState = .loading
         do {
-            let page = try await services.activity.activity(of: walletID, assets: nil, before: cursor, limit: pageSize)
+            let page = try await services.activity.activity(of: walletID, assets: assetFilter, before: cursor, limit: pageSize)
             guard current == generation else { return }
             items = Self.merge(page.items, into: items)
             olderPageUnavailable = page.unavailable

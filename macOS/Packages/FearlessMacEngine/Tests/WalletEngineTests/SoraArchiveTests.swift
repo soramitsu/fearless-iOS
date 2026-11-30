@@ -182,7 +182,9 @@ final class SoraArchiveTests: XCTestCase {
         let wrong = try detail(block: 10, hash: "fork", args: [:])
         EngineStubURLProtocol.install { request in
             if request.url?.path.hasPrefix("/history/transfers/") == true { return ["data": [other, foreign, valid]] }
-            if request.url?.host == "pi.soramitsu.io" { throw URLError(.cannotConnectToHost) }
+            if request.url?.host == "pi.soramitsu.io" || request.url?.path.hasPrefix("/history/extrinsics/") == true {
+                throw URLError(.cannotConnectToHost)
+            }
             XCTAssertEqual(request.url?.path, "/history/extrinsic/10/1")
             return wrong
         }

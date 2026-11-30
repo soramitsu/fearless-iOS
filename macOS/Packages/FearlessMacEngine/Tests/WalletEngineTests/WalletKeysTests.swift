@@ -20,8 +20,13 @@ final class WalletKeysTests: XCTestCase {
             struct EVM: Decodable { let address: String }
             struct Solana: Decodable { let publicKeyHex, address, derivationPath: String }
             let solana: Solana
+            struct Bitcoin: Decodable {
+                struct Mainnet: Decodable { let accountPath, firstReceiveAddress: String }
+                let mainnet: Mainnet
+            }
             let substrate: Substrate
             let evm: EVM
+            let bitcoin: Bitcoin
         }
 
         let mnemonic: String
@@ -58,6 +63,7 @@ final class WalletKeysTests: XCTestCase {
             let wallet = try WalletKeys.importSource(.mnemonic(words: words, options: .standard))
             let substrate = try XCTUnwrap(wallet.accounts.first { $0.ecosystem == .substrate })
             let evm = try XCTUnwrap(wallet.accounts.first { $0.ecosystem == .evm })
+            let bitcoin = try XCTUnwrap(wallet.accounts.first { $0.ecosystem == .bitcoin })
             XCTAssertEqual(substrate.publicKey.toHex(), test.expected.substrate.publicKeyHex)
             XCTAssertEqual(try WalletKeys.address(substrate, prefix: 0), test.expected.substrate.polkadotAddress)
             XCTAssertEqual(try WalletKeys.address(evm, prefix: nil), test.expected.evm.address)
@@ -65,6 +71,8 @@ final class WalletKeysTests: XCTestCase {
             XCTAssertEqual(solana.publicKey.toHex(), test.expected.solana.publicKeyHex)
             XCTAssertEqual(try WalletKeys.address(solana, prefix: nil), test.expected.solana.address)
             XCTAssertEqual(solana.derivationPath, test.expected.solana.derivationPath)
+            XCTAssertEqual(try WalletKeys.address(bitcoin, prefix: nil), test.expected.bitcoin.mainnet.firstReceiveAddress)
+            XCTAssertEqual(bitcoin.derivationPath, test.expected.bitcoin.mainnet.accountPath)
             XCTAssertNil(substrate.derivationPath)
             XCTAssertEqual(evm.derivationPath, DerivationOptions.defaultEVMPath)
             let entropy = try XCTUnwrap(wallet.secret?.entropy)

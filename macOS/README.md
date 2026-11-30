@@ -38,6 +38,12 @@ On TONSWAP Testnet, choose **Connect Wallet → Fearless Wallet for Mac**. If th
 browser asks, allow it to open Fearless. The wallet shows **Testnet** automatically.
 The same picker also displays a QR code for the connection. [Open TONSWAP Testnet](https://test.tonswap.org/)
 
+In Telegram on this Mac, open a Mini App’s **Connect Wallet** picker and choose
+**Fearless Wallet for Mac** when available. If Telegram opens a handoff page,
+choose **Open Fearless Wallet**, review the requesting domain in Fearless, then
+return to the same Mini App. If its picker does not list Fearless yet, use its
+general TON Connect QR code. The shared listing is [under review](https://github.com/ton-connect/wallets-list/pull/373).
+
 To use a QR code, open **TON Connect** in the Mac sidebar. Choose **Scan Screen…**
 and select the browser window or display, choose **Open QR Image…** for a saved
 screenshot, or paste the pairing link. Fearless reads the image on your Mac.
@@ -129,6 +135,20 @@ openFearlessLink.href = `fearless://wc?uri=${encodeURIComponent(pairingUri)}`
 ```
 
 Use `fearless://` to reopen the wallet for an existing session. A plain `wc:` link opens the Mac’s preferred WalletConnect handler. For websites using an AppKit wallet picker, the desktop native link in the wallet listing is `fearless://`. Appearance in that picker depends on the website’s configuration and the published listing. [WalletConnect Explorer submission guide](https://docs.walletconnect.com/wallets/ios/cloud/explorer-submission)
+
+## Bitcoin
+
+BTC mainnet is available in Portfolio and Assets for wallets created or restored
+from a recovery phrase. Unlocking an existing phrase wallet adds its Bitcoin
+account. The app uses BIP84 account 0 and scans both its receive and change
+addresses. Receive offers the next unused address and Send spends confirmed,
+mature outputs after fee review and wallet approval. Activity includes indexed
+payments and tracks locally submitted transactions. When an indexer loses a
+submission reply, Fearless can retry the same signed transaction after unlock.
+
+The Mac uses the public Blockstream and mempool.space Esplora endpoints for
+Bitcoin. Balance and history requests send individual public addresses.
+Recovery phrases and private keys stay in the wallet engine.
 
 ## Build and run
 

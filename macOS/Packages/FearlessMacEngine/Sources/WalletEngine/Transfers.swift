@@ -25,11 +25,13 @@ enum Quote {
     case substrate(SubstrateRuntime, ExtrinsicBuilder, WalletCore.CryptoType, BigUInt, MortalTransfer)
     case evm(EVMTransfer)
     case solana(message: Data, fee: UInt64, validity: SolanaBlockhashValidity)
+    case bitcoin(BitcoinQuote)
     var cost: BigUInt {
         switch self {
         case let .substrate(_, _, _, fee, _): return fee
         case let .evm(tx): return tx.cost
         case let .solana(_, fee, _): return BigUInt(fee)
+        case let .bitcoin(tx): return BigUInt(tx.selection.feeSats)
         }
     }
 }
@@ -43,6 +45,7 @@ struct FeeReview {
 extension NetworkServices: TransferServicing {
     func validateRecipient(_ address: String, on chainID: ChainID) -> RecipientValidation {
         guard let chain = try? Catalog.chain(chainID) else { return .invalid(reason: "Unknown network.") }
+        if chain.ecosystem == .bitcoin { return Self.validateBitcoinRecipient(address) }
         return WalletKeys.validate(address, on: chain)
     }
 
@@ -114,6 +117,9 @@ extension NetworkServices: TransferServicing {
     }
 
     private func evaluate(_ req: TransferRequest, review: FeeReview? = nil) async -> (TransferPreparation, Result<Quote, WalletError>) {
+        if req.assetID.chainID == Catalog.bitcoinID {
+            return await evaluateBitcoin(req, review: review)
+        }
         var result = TransferPreparation(request: req, fee: nil, issues: [], maxSendable: nil)
         do {
             let chain = try Catalog.chain(req.assetID.chainID)
@@ -303,6 +309,16 @@ extension NetworkServices: TransferServicing {
             guard let reviewed = reviewedFees[request], reviewed.expires > .now else {
                 throw WalletError.transferRejected("Review this transfer for a current fee quote.")
             }
+            if id == Catalog.bitcoinID,
+               case let .bitcoin(reviewedBitcoin) = reviewed.quote {
+                let previous = try await store.localTransfers(shownIn: request.walletID)
+                guard !previous.contains(where: { record in
+                    record.item.assetID == request.assetID && record.item.status == .pending &&
+                        record.item.amount == request.amount && record.item.counterparty == reviewedBitcoin.recipient
+                }) else {
+                    throw WalletError.transferRejected("This Bitcoin payment is already pending. Check Activity before sending again.")
+                }
+            }
             let (prepared, result) = await evaluate(request, review: reviewed)
             let quote = try result.get()
             guard prepared.canSubmit else {
@@ -313,6 +329,7 @@ extension NetworkServices: TransferServicing {
             }
             var solanaValidity: SolanaBlockhashValidity?
             let mortality: MortalTransfer?
+            var bitcoinQuote: BitcoinQuote?
             let bytes: Data
             let hash: String
             switch quote {
@@ -356,6 +373,12 @@ extension NetworkServices: TransferServicing {
                 )
                 bytes = try tx.encode(signature: sig)
                 hash = try bytes.keccak256().toHex(includePrefix: true)
+            case let .bitcoin(transaction):
+                mortality = nil
+                bitcoinQuote = transaction
+                let signed = try await store.signBitcoin(transaction, walletID: request.walletID, approval: approval)
+                bytes = try Data(hexStringSSF: signed.txHex)
+                hash = signed.txid
             }
             let chain = try Catalog.chain(id)
             let item = ActivityItem(
@@ -363,7 +386,7 @@ extension NetworkServices: TransferServicing {
                 walletID: request.walletID,
                 assetID: request.assetID,
                 direction: .outgoing,
-                counterparty: request.recipient,
+                counterparty: bitcoinQuote?.recipient ?? request.recipient,
                 amount: request.amount,
                 fee: prepared.fee?.amount,
                 timestamp: Date(),
@@ -377,22 +400,33 @@ extension NetworkServices: TransferServicing {
             }
             reviewedFees[request] = nil
             return try await trackSubmission(bytes, item: item, chain: chain, slot: slot, owner: owner,
-                                             mortality: mortality, solanaValidity: solanaValidity)
+                                             mortality: mortality, solanaValidity: solanaValidity, bitcoinQuote: bitcoinQuote)
         } catch { await store.endTransfer(slot, owner: owner); throw error }
     }
 
     func trackSubmission(_ bytes: Data, item: ActivityItem, chain: Catalog.Network, slot: String, owner: UUID,
-                         mortality: MortalTransfer?, solanaValidity: SolanaBlockhashValidity? = nil, approvedGeneration: UInt64? = nil,
+                         mortality: MortalTransfer?, solanaValidity: SolanaBlockhashValidity? = nil,
+                         bitcoinQuote: BitcoinQuote? = nil, approvedGeneration: UInt64? = nil,
                          beforeWrite: (@Sendable () async throws -> Void)? = nil) async throws
         -> AsyncThrowingStream<TransferProgress, Error> {
-        try await store.record(item, mortality: mortality, solanaValidity: solanaValidity, approvedGeneration: approvedGeneration)
+        try await store.record(item, mortality: mortality, solanaValidity: solanaValidity,
+                               bitcoinInputs: bitcoinQuote?.inputs, bitcoinBytes: bitcoinQuote == nil ? nil : bytes,
+                               approvedGeneration: approvedGeneration)
         let pair = AsyncThrowingStream<TransferProgress, Error>.makeStream()
         pair.continuation.yield(.signed)
         // Finish tracking even if the view that requested the send is dismissed.
         Task {
             do {
-                let fee = try await broadcast(bytes, item: item, chain: chain, updates: pair.continuation, solanaValidity: solanaValidity, beforeWrite: beforeWrite) {
-                    await self.store.endTransfer(slot, owner: owner)
+                let fee: TokenAmount?
+                if let descriptor = bitcoinQuote?.descriptor {
+                    fee = try await broadcastBitcoin(bytes.toHex(includePrefix: false), item: item, updates: pair.continuation) {
+                        await self.bitcoin.invalidate(descriptor)
+                        await self.store.endTransfer(slot, owner: owner)
+                    }
+                } else {
+                    fee = try await broadcast(bytes, item: item, chain: chain, updates: pair.continuation, solanaValidity: solanaValidity, beforeWrite: beforeWrite) {
+                        await self.store.endTransfer(slot, owner: owner)
+                    }
                 }
                 _ = try? await store.update(item, status: .success, actualFee: fee)
                 pair.continuation.yield(.finalized)

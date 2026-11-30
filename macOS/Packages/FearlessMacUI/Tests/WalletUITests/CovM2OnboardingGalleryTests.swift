@@ -178,7 +178,7 @@ extension CovM2 {
             defer { fresh.close() }
             #expect(await fresh.waitFor { $0.hasFragment("Name Your Wallet") })
             let tree = fresh.tree
-            #expect(tree.hasFragment("This wallet is not backed up yet."))
+            #expect(tree.hasFragment("Settings → Wallets to save an encrypted backup or verify the recovery phrase."))
             #expect(tree.button("Create Wallet") != nil)
             #expect(tree.elements.contains { $0.label == "Step 4: Your Wallet" && $0.value == "Current step" })
         }
@@ -224,7 +224,7 @@ extension CovM2 {
             let fresh = CovM2Host(OnboardingView(model: model))
             defer { fresh.close() }
             #expect(await fresh.waitFor { $0.hasFragment("Name Your Wallet") })
-            #expect(!fresh.tree.hasFragment("This wallet is not backed up yet."))
+            #expect(!fresh.tree.hasFragment("Settings → Wallets to save an encrypted backup or verify the recovery phrase."))
         }
 
         @Test func phraseVerifyChoosingAWordButtonSelectsIt() async throws {
@@ -302,7 +302,7 @@ extension CovM2 {
             #expect(tree.hasFragment("Name Your Wallet"))
             #expect(tree.elements.contains { $0.label == "Wallet name" })
             #expect(tree.button("Import Wallet") != nil)
-            #expect(!tree.hasFragment("This wallet is not backed up yet."))
+            #expect(!tree.hasFragment("Settings → Wallets to save an encrypted backup or verify the recovery phrase."))
             #expect(model.addressPreview != nil)
 
             model.walletName = "   "

@@ -167,7 +167,7 @@ extension CovM2 {
             defer { host.close() }
             await host.settle()
             #expect(host.tree.button("Add Wallet") != nil)
-            #expect(!host.tree.hasFragment("This wallet is not backed up yet."))
+            #expect(!host.tree.hasFragment("Settings → Wallets to save an encrypted backup or verify the recovery phrase."))
 
             // A finishing error is shown under the name.
             watch.errorMessage = "The wallet could not be saved."

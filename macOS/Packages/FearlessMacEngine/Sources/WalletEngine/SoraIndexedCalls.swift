@@ -21,6 +21,9 @@ struct SoraIndexedCall: Sendable {
         return TokenAmount(units: units, decimals: 18)
     }
 
+}
+
+extension SoraIndexedCall {
     init?(row: JSON, indexedBlock: UInt32) {
         guard row.type?.stringValue == "CALL", row.module?.stringValue == "assets", row.method?.stringValue == "transfer",
               let id = row.id?.stringValue, let height = row.blockHeight?.unsignedIntValue.flatMap(UInt32.init(exactly:)),

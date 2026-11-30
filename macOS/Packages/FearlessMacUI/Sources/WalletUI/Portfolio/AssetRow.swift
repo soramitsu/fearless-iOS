@@ -54,7 +54,7 @@ struct AssetRow: Identifiable, Equatable {
     /// Fraction digits to show for this asset's amounts.
     var displayDigits: (minimum: Int, maximum: Int) {
         if asset.isStablecoin { return (min(2, asset.decimals), min(2, asset.decimals)) }
-        return (0, min(4, asset.decimals))
+        return (0, min(chain.ecosystem == .bitcoin ? 8 : 4, asset.decimals))
     }
 
     var soraCurrencyID: String? {

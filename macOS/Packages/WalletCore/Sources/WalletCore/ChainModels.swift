@@ -5,12 +5,14 @@ public enum Ecosystem: String, Codable, Sendable, CaseIterable, Hashable {
     case substrate
     case evm
     case solana
+    case bitcoin
 
     public var displayName: String {
         switch self {
         case .substrate: return "Polkadot ecosystem"
         case .solana: return "Solana"
         case .evm: return "Ethereum & EVM"
+        case .bitcoin: return "Bitcoin"
         }
     }
 }

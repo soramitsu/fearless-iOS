@@ -19,6 +19,8 @@ public final class AppModel {
 
     let portfolio: PortfolioStore
     let activity: ActivityStore
+    /// Visible asset history follows the same refreshes as the wallet, including after a send.
+    private(set) var refreshRevision = 0
     let securitySettings: SecuritySettingsModel
     let walletsSettings: WalletsSettingsModel
     let networkNodes: NodesModel
@@ -299,6 +301,7 @@ public final class AppModel {
     /// Reloads balances, prices and history of the selected wallet.
     func refresh() async {
         guard isUnlocked, let wallet = selectedWallet else { return }
+        refreshRevision += 1
         let fiat = settings.fiat
         let testnets = settings.showTestnets
         let portfolio = portfolio
@@ -433,12 +436,14 @@ public final class AppModel {
     }
 
     func copyAddress(on chain: Chain) async {
-        guard let wallet = selectedWallet else { return }
+        guard isUnlocked, let wallet = selectedWallet else { return }
         do {
-            let address = try await services.wallets.address(of: wallet.id, on: chain.id)
+            let address = try await services.wallets.receiveAddress(of: wallet.id, on: chain.id)
+            guard isUnlocked, selectedWalletID == wallet.id else { return }
             clipboard.copy(address)
             showToast("\(chain.name) address copied", symbol: "doc.on.doc")
         } catch {
+            guard isUnlocked, selectedWalletID == wallet.id else { return }
             showToast(ErrorText.message(for: error), symbol: "exclamationmark.triangle")
         }
     }
