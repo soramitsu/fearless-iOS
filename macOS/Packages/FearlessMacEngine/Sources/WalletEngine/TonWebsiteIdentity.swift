@@ -17,6 +17,7 @@ struct TonWebsiteIdentity {
         let builder = Builder()
         try contract.stateInit.storeTo(builder: builder)
         account = try TonWebsiteAccount(rawAddress: address.toRaw(), displayAddress: address.toString(bounceable: false),
+                                        testnetDisplayAddress: address.toString(testOnly: true, bounceable: false),
                                         publicKey: publicKey.map { String(format: "%02x", $0) }.joined(),
                                         stateInit: builder.endCell().toBoc().base64EncodedString())
     }

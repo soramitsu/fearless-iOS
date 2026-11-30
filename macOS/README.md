@@ -23,10 +23,17 @@ In the Mac sidebar choose **TON Connect**. Use **Scan Screen** to select the bro
 window or display, **Open QR Image** for a saved screenshot, or paste the TON Connect link.
 Fearless reads the QR image on your Mac.
 
-Review the website domain and TON address before choosing **Allow Connection**. If the
-site requests a sign-in proof, choose **Sign In and Connect** and use your app password
-or Touch ID. The Mac uses the TON mainnet V4R2 account of the selected Fearless
-recovery-phrase wallet. Manage and disconnect sites in the same window.
+Review the website domain, network and TON address before choosing **Allow Connection**.
+When the website specifies a network, Fearless shows it. Otherwise choose **Mainnet**
+(the default) or **Testnet**. Fearless shows the matching V4R2 address for your
+recovery-phrase wallet and remembers the network for each connection. If the site
+requests a sign-in proof, choose **Sign In and Connect** and use your app password
+or Touch ID. Manage and disconnect sites in the same window.
+
+On [TONSWAP Testnet](https://test.tonswap.org), choose **Connect Wallet** and then
+**Tonkeeper Pro** to display a QR code on the shared TON Connect bridge. Scan that
+code or open its image in Fearless and choose **Testnet** before approving. The
+website receives the Fearless wallet identity and testnet address.
 This version supports address sharing and sign-in proofs. Transactions and arbitrary
 data signing are outside the capabilities it advertises.
 

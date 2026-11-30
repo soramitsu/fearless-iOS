@@ -15,6 +15,9 @@ final class TonWebsiteIdentityTests: XCTestCase {
         XCTAssertEqual(identity.account.rawAddress, raw)
         XCTAssertEqual(identity.account.publicKey, "3b5dd9de5a5a4f6b17ecec17135772bea6b132ecaa9413d930aa0dcc75d29fa6")
         XCTAssertEqual(identity.account.displayAddress, "UQDxAUFadQXDd3EXGa3TLF_EF66gMc9h3_aZ0j0zXNoIYUCc")
+        // Corresponding test-only friendly address from @ton/core for the same V4R2 StateInit.
+        XCTAssertEqual(identity.account.displayAddress(on: .testnet), "0QDxAUFadQXDd3EXGa3TLF_EF66gMc9h3_aZ0j0zXNoIYfsW")
+        XCTAssertEqual(identity.account.displayAddress(on: .mainnet), identity.account.displayAddress)
         let signature = try identity.signProof(address: raw, domain: "example.org", payload: "nonce123", timestamp: 1_800_000_000)
         let publicKey = try Curve25519.Signing.PublicKey(rawRepresentation: XCTUnwrap(Data(base64Encoded: "O13Z3lpaT2sX7OwXE1dyvqaxMuyqlBPZMKoNzHXSn6Y=")))
         // SHA256 of the double-prefixed message, encoded independently with Python struct.pack.

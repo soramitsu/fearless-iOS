@@ -88,6 +88,63 @@ final class TonConnectTransportTests: XCTestCase {
         XCTAssertTrue(restored.sessions.isEmpty)
     }
 
+    func testSelectedOrRequestedTestnetIsSentAndRestored() async throws {
+        for requested in [nil, "-3"] {
+            let bridge = TestBridge()
+            let store = InMemoryWalletConnectStore()
+            let transport = TonConnectTransport(bridge: bridge, store: store)
+            try transport.start()
+            let proposal = try await transport.prepare(TonConnectRequest.parse(link(network: requested)))
+            if requested != nil {
+                do {
+                    try await transport.approve(proposal, walletID: WalletID(), address: testAddress, publicKey: peerID,
+                                                stateInit: "AQ==", network: .mainnet)
+                    XCTFail("A network fixed by the website must match its response.")
+                } catch TonConnectError.unsupportedNetwork {}
+                XCTAssertTrue(transport.sessions.isEmpty)
+            }
+            let wallet = WalletID()
+            try await transport.approve(proposal, walletID: wallet, address: testAddress, publicKey: peerID,
+                                        stateInit: "AQ==", network: requested == nil ? .testnet : nil)
+            let event = try await bridge.reply("connect")
+            let message = try XCTUnwrap(JSONSerialization.jsonObject(with: event) as? [String: Any])
+            let payload = try XCTUnwrap(message["payload"] as? [String: Any])
+            let items = try XCTUnwrap(payload["items"] as? [[String: String]])
+            XCTAssertEqual(items.first?["network"], "-3")
+            XCTAssertEqual(items.first?["address"], testAddress)
+            XCTAssertEqual((payload["device"] as? [String: Any])?["appName"] as? String, "fearless")
+            transport.stop()
+            let restored = TonConnectTransport(bridge: TestBridge(), store: store)
+            try restored.start()
+            XCTAssertEqual(restored.sessions.first?.network, .testnet)
+            XCTAssertEqual(restored.sessions.first?.walletID, wallet)
+            restored.stop()
+        }
+    }
+
+    func testLegacySessionWithoutNetworkRestoresAsMainnet() async throws {
+        let store = InMemoryWalletConnectStore()
+        let transport = TonConnectTransport(bridge: TestBridge(), store: store)
+        try transport.start()
+        let proposal = try await transport.prepare(TonConnectRequest.parse(link()))
+        let wallet = WalletID()
+        try await transport.approve(proposal, walletID: wallet, address: testAddress, publicKey: peerID, stateInit: "AQ==")
+        XCTAssertEqual(transport.sessions.first?.network, .mainnet)
+        transport.stop()
+        let bytes = try XCTUnwrap(store.loadSecrets())
+        var records = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [[String: Any]])
+        var grant = try XCTUnwrap(records[0]["grant"] as? [String: Any])
+        grant.removeValue(forKey: "network")
+        records[0]["grant"] = grant
+        try store.saveSecrets(JSONSerialization.data(withJSONObject: records))
+        try transport.start()
+        let session = try XCTUnwrap(transport.sessions.first)
+        XCTAssertEqual(session.walletID, wallet)
+        XCTAssertEqual(session.address, testAddress)
+        XCTAssertEqual(session.network, .mainnet)
+        transport.stop()
+    }
+
     func testRejectAndManifestErrorsAreReportedToThePeer() async throws {
         let bridge = TestBridge()
         let transport = TonConnectTransport(bridge: bridge, store: InMemoryWalletConnectStore())

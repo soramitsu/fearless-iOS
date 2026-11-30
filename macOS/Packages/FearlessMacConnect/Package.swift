@@ -21,8 +21,8 @@ let package = Package(
         .testTarget(name: "IrohaConnectTests", dependencies: ["IrohaConnect"], resources: [.copy("Fixtures")]),
         .target(name: "TonConnect", dependencies: ["WalletCore", "FearlessWalletConnect",
             .product(name: "TweetNacl", package: "tweetnacl-swiftwrap")]),
-        .testTarget(name: "TonConnectTests", dependencies: ["TonConnect", "FearlessWalletConnect",
-            .product(name: "TweetNacl", package: "tweetnacl-swiftwrap")]),
+        .testTarget(name: "TonConnectTests", dependencies: ["TonConnect", "WebsiteQR", "FearlessWalletConnect",
+            .product(name: "TweetNacl", package: "tweetnacl-swiftwrap")], resources: [.copy("Fixtures")]),
         .target(name: "WebsiteQR"),
         .target(name: "SolanaConnect", dependencies: ["WebsiteQR", "WalletCore", "FearlessWalletConnect"]),
         .testTarget(name: "SolanaConnectTests", dependencies: ["SolanaConnect", "FearlessWalletConnect"])

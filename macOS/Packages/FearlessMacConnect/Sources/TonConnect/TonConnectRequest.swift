@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import WalletCore
 
 enum TonConnectError: LocalizedError {
     case invalidLink, invalidManifest, unavailableManifest, unsupportedNetwork
@@ -10,7 +11,7 @@ enum TonConnectError: LocalizedError {
         case .invalidLink: "Use a TON Connect v2 pairing link from the website."
         case .invalidManifest: "The website’s TON Connect manifest could not be verified."
         case .unavailableManifest: "Fearless could not load the website’s TON Connect manifest."
-        case .unsupportedNetwork: "This website requested a network other than TON mainnet."
+        case .unsupportedNetwork: "This website requested an unsupported TON network."
         case .transport: "The TON Connect bridge could not be reached. Try again."
         case .locked: "Unlock your wallet to connect."
         case .unavailableSession: "The TON Connect session could not be restored."
@@ -23,6 +24,7 @@ enum TonConnectError: LocalizedError {
 public struct TonConnectRequest: Equatable, Sendable {
     public let clientID: String
     public let manifestURL: URL
+    public let requestedNetwork: TonNetwork?
     public let proofPayload: String?
     let unsupportedItems: [String]
     let traceID: UUID?
@@ -55,7 +57,12 @@ public struct TonConnectRequest: Equatable, Sendable {
                 throw TonConnectError.invalidLink
             }
         case "https":
-            guard host == "fearlesswallet.io" && path == "/ton-connect" else { throw TonConnectError.invalidLink }
+            // These wallet-specific QR wrappers use the same public TonAPI bridge as Fearless.
+            switch (host, path) {
+            case ("fearlesswallet.io", "/ton-connect"), ("app.tonkeeper.com", "/ton-connect"),
+                 ("app.tonkeeper.com", "/pro/ton-connect"): break
+            default: throw TonConnectError.invalidLink
+            }
         default: throw TonConnectError.invalidLink
         }
         // The SDK serializes its links with URLSearchParams (form URL encoding).
@@ -77,12 +84,15 @@ public struct TonConnectRequest: Equatable, Sendable {
               Set(wire.items.map(\.name)).count == wire.items.count,
               wire.items.allSatisfy({ !$0.name.isEmpty && $0.name.utf8.count <= 128 }),
               let address = wire.items.first(where: { $0.name == "ton_addr" }) else { throw TonConnectError.invalidLink }
-        guard address.network == nil || address.network == "-239" else { throw TonConnectError.unsupportedNetwork }
+        let network = try address.network.map { value in
+            guard let network = TonNetwork(rawValue: value) else { throw TonConnectError.unsupportedNetwork }
+            return network
+        }
         let proof = wire.items.first { $0.name == "ton_proof" }
         if let proof {
             guard let payload = proof.payload, !payload.isEmpty, payload.utf8.count <= 1024 else { throw TonConnectError.invalidLink }
         }
-        return Self(clientID: clientID, manifestURL: wire.manifestUrl, proofPayload: proof?.payload,
+        return Self(clientID: clientID, manifestURL: wire.manifestUrl, requestedNetwork: network, proofPayload: proof?.payload,
                     unsupportedItems: wire.items.map(\.name).filter { $0 != "ton_addr" && $0 != "ton_proof" },
                     traceID: query.first { $0.name == "trace_id" }?.value.flatMap(UUID.init(uuidString:)))
     }

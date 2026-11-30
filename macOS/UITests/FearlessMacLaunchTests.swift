@@ -95,29 +95,9 @@ final class FearlessMacLaunchTests: XCTestCase {
         XCTAssertEqual(uri.scheme, "fearless-tc")
         XCTAssertEqual(wire["manifestUrl"] as? String, "https://ton-connect.github.io/demo-dapp-with-react-ui/tonconnect-manifest.json")
 
-        let password = "Test-" + UUID().uuidString
-        app.launch()
+        let password = try createDisposablePhraseWallet()
         let main = app.windows["main"]
-        let create = main.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR title CONTAINS %@", "Create a New Wallet", "Create a New Wallet")).firstMatch
-        XCTAssertTrue(create.waitForExistence(timeout: 30))
-        create.click()
-        for label in ["Password", "Confirm password"] {
-            let field = main.secureTextFields[label]
-            XCTAssertTrue(field.waitForExistence(timeout: 10))
-            field.click()
-            field.typeText(password)
-        }
-        main.buttons["Continue"].click()
-        let skip = main.buttons["Back Up Later"]
-        if !skip.waitForExistence(timeout: 4), main.buttons["Not Now"].exists { main.buttons["Not Now"].click() }
-        XCTAssertTrue(skip.waitForExistence(timeout: 20))
-        skip.click()
-        let finish = main.buttons["Create Wallet"]
-        XCTAssertTrue(finish.waitForExistence(timeout: 20))
-        finish.click()
         let sidebar = main.buttons["TON Connect"]
-        XCTAssertTrue(sidebar.waitForExistence(timeout: 30))
-
         let instance = try runningTestApplication()
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.allowsRunningApplicationSubstitution = false
@@ -147,6 +127,97 @@ final class FearlessMacLaunchTests: XCTestCase {
         XCTAssertTrue(disconnect.waitForExistence(timeout: 20))
         disconnect.click()
         XCTAssertTrue(web.staticTexts["Website disconnected."].waitForExistence(timeout: 30))
+    }
+
+    /// Browser fixtures contain unmodified screenshots of the sites' live wallet pickers.
+    /// A browser observer acknowledges each address and network before the wallet disconnects.
+    @MainActor
+    func testTonWebsiteQRWithLiveBrowsers() async throws {
+        guard let path = ProcessInfo.processInfo.environment["FEARLESS_TON_BROWSER_FIXTURES"] else {
+            throw XCTSkip("Requires live browser QR images and an independent browser observer.")
+        }
+        struct Website: Decodable {
+            let id: String
+            let domain: String
+            let network: String
+            let proof: Bool
+        }
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        let websites = try JSONDecoder().decode([Website].self, from: Data(contentsOf: folder.appending(path: "sites.json")))
+        XCTAssertFalse(websites.isEmpty)
+        if let option = app.launchArguments.firstIndex(of: "-NSNavLastRootDirectory") {
+            app.launchArguments[option + 1] = folder.path
+        }
+        let password = try createDisposablePhraseWallet()
+        let web = app.windows["TON Connect"]
+        app.windows["main"].buttons["TON Connect"].click()
+        for site in websites {
+            let image = folder.appending(path: site.id + ".png")
+            NSLog("TON_NATIVE_READY %@", site.id)
+            let readyDeadline = Date.now.addingTimeInterval(60)
+            while !FileManager.default.fileExists(atPath: image.path), Date.now < readyDeadline {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            XCTAssertTrue(FileManager.default.fileExists(atPath: image.path), "The browser did not display a fresh QR for " + site.domain)
+            chooseQRImage(image, in: web)
+            let domain = web.staticTexts.matching(NSPredicate(format: "value == %@ OR label == %@", site.domain, site.domain)).firstMatch
+            XCTAssertTrue(domain.waitForExistence(timeout: 30), site.id)
+            if site.network == "-3" {
+                let testnet = web.radioButtons["Testnet"]
+                XCTAssertTrue(testnet.waitForExistence(timeout: 8))
+                testnet.click()
+            }
+            let allow = web.buttons[site.proof ? "Sign In and Connect" : "Allow Connection"]
+            XCTAssertTrue(allow.waitForExistence(timeout: 15), site.id)
+            if site.proof {
+                let field = web.secureTextFields["App password"]
+                field.click()
+                field.typeText(password)
+            }
+            allow.click()
+            let disconnect = web.buttons["Disconnect"]
+            XCTAssertTrue(disconnect.waitForExistence(timeout: 45), site.id)
+            let addressText = web.staticTexts.matching(NSPredicate(format: "value MATCHES %@ OR label MATCHES %@", "0:[0-9a-fA-F]{64}", "0:[0-9a-fA-F]{64}")).firstMatch
+            XCTAssertTrue(addressText.waitForExistence(timeout: 8), site.id)
+            let address = (addressText.value as? String) ?? addressText.label
+            NSLog("TON_NATIVE_APPROVED %@ %@", site.id, address)
+            let result = folder.appending(path: site.id + ".observed")
+            let deadline = Date.now.addingTimeInterval(70)
+            while !FileManager.default.fileExists(atPath: result.path), Date.now < deadline {
+                try await Task.sleep(for: .milliseconds(250))
+            }
+            disconnect.click()
+            XCTAssertTrue(web.staticTexts["Website disconnected."].waitForExistence(timeout: 35), site.id)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: result.path), "The browser did not recognize the wallet on " + site.domain)
+            NSLog("TON_NATIVE_DISCONNECTED %@", site.id)
+        }
+    }
+
+    @MainActor
+    private func createDisposablePhraseWallet() throws -> String {
+        let password = "Test-" + UUID().uuidString
+        app.launch()
+        let main = app.windows["main"]
+        let create = main.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR title CONTAINS %@", "Create a New Wallet", "Create a New Wallet")).firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 30))
+        create.click()
+        for label in ["Password", "Confirm password"] {
+            let field = main.secureTextFields[label]
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            field.click()
+            field.typeText(password)
+        }
+        main.buttons["Continue"].click()
+        let skip = main.buttons["Back Up Later"]
+        if !skip.waitForExistence(timeout: 4), main.buttons["Not Now"].exists { main.buttons["Not Now"].click() }
+        XCTAssertTrue(skip.waitForExistence(timeout: 20))
+        skip.click()
+        let finish = main.buttons["Create Wallet"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 20))
+        finish.click()
+        let sidebar = main.buttons["TON Connect"]
+        XCTAssertTrue(sidebar.waitForExistence(timeout: 30))
+        return password
     }
 
     @MainActor

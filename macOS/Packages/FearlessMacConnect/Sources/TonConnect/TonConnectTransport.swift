@@ -7,6 +7,25 @@ public struct TonConnectSession: Equatable, Codable, Identifiable, Sendable {
     public let site: String
     public let walletID: WalletID
     public let address: String
+    public let network: TonNetwork
+
+    init(id: String, site: String, walletID: WalletID, address: String, network: TonNetwork) {
+        self.id = id
+        self.site = site
+        self.walletID = walletID
+        self.address = address
+        self.network = network
+    }
+
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        id = try fields.decode(String.self, forKey: .id)
+        site = try fields.decode(String.self, forKey: .site)
+        walletID = try fields.decode(WalletID.self, forKey: .walletID)
+        address = try fields.decode(String.self, forKey: .address)
+        // Versions before testnet support stored only mainnet sessions.
+        network = fields.contains(.network) ? try fields.decode(TonNetwork.self, forKey: .network) : .mainnet
+    }
 }
 
 @MainActor
@@ -106,15 +125,17 @@ public final class TonConnectTransport {
     }
 
     public func approve(_ proposal: TonConnectProposal, walletID: WalletID, address: String,
-                        publicKey: String, stateInit: String, proof: TonConnectProof? = nil) async throws {
+                        publicKey: String, stateInit: String, network: TonNetwork? = nil, proof: TonConnectProof? = nil) async throws {
         guard proposal.generation == generation else { throw TonConnectError.locked }
         let request = proposal.request
         guard !sessions.contains(where: { $0.id == request.clientID }), approvals[request.clientID] == nil else {
             throw TonConnectError.duplicate
         }
-        let message = try Self.connectEvent(proposal, address: address, publicKey: publicKey, stateInit: stateInit, proof: proof)
+        let selectedNetwork = network ?? request.requestedNetwork ?? .mainnet
+        let message = try Self.connectEvent(proposal, address: address, publicKey: publicKey, stateInit: stateInit,
+                                            network: selectedNetwork, proof: proof)
         let channel = try TonChannel(clientID: request.clientID)
-        let grant = TonConnectSession(id: request.clientID, site: proposal.site, walletID: walletID, address: address)
+        let grant = TonConnectSession(id: request.clientID, site: proposal.site, walletID: walletID, address: address, network: selectedNetwork)
         let token = UUID()
         let post = Task { try await bridge.send(message, channel: channel, topic: "connect", traceID: request.traceID) }
         approvals[grant.id] = (token, walletID, post)
@@ -177,12 +198,15 @@ public final class TonConnectTransport {
     }
 
     nonisolated static func connectEvent(_ proposal: TonConnectProposal, address: String, publicKey: String,
-                             stateInit: String, proof: TonConnectProof?) throws -> Data {
+                             stateInit: String, network: TonNetwork, proof: TonConnectProof?) throws -> Data {
+        if let requested = proposal.request.requestedNetwork, requested != network {
+            throw TonConnectError.unsupportedNetwork
+        }
         guard address.hasPrefix("0:"), Data(tonHex: String(address.dropFirst(2)))?.count == 32,
               Data(tonHex: publicKey)?.count == 32, let boc = Data(base64Encoded: stateInit), !boc.isEmpty else {
             throw TonConnectError.invalidAccount
         }
-        var items: [[String: Any]] = [["name": "ton_addr", "network": "-239", "address": address,
+        var items: [[String: Any]] = [["name": "ton_addr", "network": network.rawValue, "address": address,
                                        "publicKey": publicKey, "walletStateInit": stateInit]]
         if let payload = proposal.request.proofPayload {
             guard let proof, Data(base64Encoded: proof.signature)?.count == 64 else { throw TonConnectError.invalidAccount }

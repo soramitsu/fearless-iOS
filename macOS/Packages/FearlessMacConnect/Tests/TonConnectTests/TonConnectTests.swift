@@ -1,4 +1,6 @@
 import Foundation
+import ImageIO
+import WebsiteQR
 import TweetNacl
 import XCTest
 @testable import TonConnect
@@ -19,9 +21,24 @@ func link(_ base: String = "tc://", peer: String = peerID, proof: String? = nil,
 }
 
 final class TonConnectTests: XCTestCase {
+    func testDenseWebsiteQRFromARealBrowserScreenshot() throws {
+        // Original TONSWAP testnet pixels and position, with the surrounding website removed.
+        let file = try XCTUnwrap(Bundle.module.url(forResource: "tonswap-testnet", withExtension: "png",
+                                                   subdirectory: "Fixtures"))
+        let source = try XCTUnwrap(CGImageSourceCreateWithURL(file as CFURL, nil))
+        let pixels = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let fileCodes = try WebsiteQRCode.payloads(file: file)
+        XCTAssertEqual(fileCodes.count, 1)
+        XCTAssertEqual(try WebsiteQRCode.payloads(in: pixels), fileCodes)
+        let request = try TonConnectRequest.parse(XCTUnwrap(fileCodes.first))
+        XCTAssertEqual(request.manifestURL.absoluteString, "https://test.tonswap.org/tonconnect-manifest.json")
+        XCTAssertNil(request.requestedNetwork)
+    }
+
     func testBrowserAndUniversalLinksParseTheSameAddressRequest() throws {
         for base in ["tc://", "fearless-tc://", "fearless://ton-connect", "fearless:///ton-connect",
-                     "https://fearlesswallet.io/ton-connect"] {
+                     "https://fearlesswallet.io/ton-connect", "https://app.tonkeeper.com/ton-connect",
+                     "https://app.tonkeeper.com/pro/ton-connect"] {
             let input = try link(base, proof: "one two+three").replacingOccurrences(of: "+", with: "%2B")
                 .replacingOccurrences(of: "%20", with: "+")
             let request = try TonConnectRequest.parse(input)
@@ -29,14 +46,19 @@ final class TonConnectTests: XCTestCase {
             XCTAssertEqual(request.proofPayload, "one two+three")
             XCTAssertEqual(request.manifestURL.absoluteString, "https://shop.example/manifest.json")
         }
-        for base in ["https://someone.example/ton-connect", "tc://misleading.example", "fearless://wc"] {
+        for base in ["https://someone.example/ton-connect", "tc://misleading.example", "fearless://wc",
+                     "https://app.tonkeeper.com.evil.example/pro/ton-connect", "https://app.tonkeeper.com/other/ton-connect",
+                     "https://app.tonkeeper.com:444/pro/ton-connect"] {
             XCTAssertThrowsError(try TonConnectRequest.parse(link(base)))
         }
         let normal = try TonConnectRequest.parse(link())
         XCTAssertEqual(try TonConnectRequest.parse(link() + "&e=eyJtIjoic3QifQ"), normal)
         XCTAssertThrowsError(try TonConnectRequest.parse(link() + "&v=2"))
         XCTAssertThrowsError(try TonConnectRequest.parse(link(peer: String(repeating: "00", count: 32))))
-        XCTAssertThrowsError(try TonConnectRequest.parse(link(network: "-3")))
+        XCTAssertNil(normal.requestedNetwork)
+        XCTAssertEqual(try TonConnectRequest.parse(link(network: "-3")).requestedNetwork, .testnet)
+        XCTAssertEqual(try TonConnectRequest.parse(link(network: "-239")).requestedNetwork, .mainnet)
+        XCTAssertThrowsError(try TonConnectRequest.parse(link(network: "-999")))
         XCTAssertThrowsError(try TonConnectRequest.parse(link(manifest: "https://user@shop.example")))
         XCTAssertThrowsError(try TonConnectRequest.parse(link(manifest: "http://shop.example")))
     }
@@ -49,7 +71,7 @@ final class TonConnectTests: XCTestCase {
         XCTAssertEqual(proposal.domain, "shop.example")
         let proof = TonConnectProof(timestamp: 1740000000, signature: Data(repeating: 1, count: 64).base64EncodedString())
         let message = try TonConnectTransport.connectEvent(proposal, address: testAddress, publicKey: peerID,
-                                                            stateInit: "AQ==", proof: proof)
+                                                            stateInit: "AQ==", network: .mainnet, proof: proof)
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: message) as? [String: Any])
         let payload = try XCTUnwrap(json["payload"] as? [String: Any])
         let device = try XCTUnwrap(payload["device"] as? [String: Any])
@@ -57,6 +79,7 @@ final class TonConnectTests: XCTestCase {
         XCTAssertEqual((device["features"] as? [String])?.count, 0)
         let items = try XCTUnwrap(payload["items"] as? [[String: Any]])
         XCTAssertEqual(items.first?["address"] as? String, testAddress)
+        XCTAssertEqual(items.first?["network"] as? String, "-239")
         let item = try XCTUnwrap(items.last?["proof"] as? [String: Any])
         XCTAssertEqual(item["payload"] as? String, "nonce")
         XCTAssertEqual((item["domain"] as? [String: Any])?["lengthBytes"] as? Int, 12)
@@ -64,7 +87,7 @@ final class TonConnectTests: XCTestCase {
         let spoof = Data(#"{"name":"Spoof","url":"https://other.example"}"#.utf8)
         XCTAssertThrowsError(try TonConnectProposal(request: request, data: spoof, generation: UUID()))
         XCTAssertThrowsError(try TonConnectTransport.connectEvent(proposal, address: testAddress, publicKey: peerID,
-                                                                  stateInit: "AQ==", proof: nil))
+                                                                  stateInit: "AQ==", network: .mainnet, proof: nil))
     }
 
     func testReadsEncryptedOfficialSDKFixtureAndRejectsTampering() throws {
