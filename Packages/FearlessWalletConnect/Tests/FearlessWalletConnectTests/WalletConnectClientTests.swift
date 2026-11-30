@@ -339,6 +339,26 @@ final class WalletConnectClientTests: XCTestCase {
         await dapp.close()
     }
 
+    func testClosingAPairingWithdrawsItsPendingApproval() async throws {
+        let relay = FakeRelay()
+        let wallet = try await makeWallet(relay: relay)
+        let events = EventRecorder(wallet)
+        let dapp = TestDApp(relay: relay)
+        let uri = try await dapp.propose()
+        try await wallet.pair(uri: uri)
+        let pending = try await events.waitForProposal()
+
+        try await dapp.send(.request(id: 77, method: "wc_pairingDelete", params: .object([
+            "code": .int(6000), "message": .string("Disconnected")
+        ])), on: uri.topic, tag: 1000)
+        try await waitUntil {
+            events.contains { if case .proposalExpired(let id) = $0 { return id == pending.id }; return false }
+        }
+        let state = await wallet.storedState()
+        XCTAssertFalse(state.proposals.contains { $0.id == pending.id })
+        await dapp.close()
+    }
+
     func testProposalsRequestsAndSessionsExpire() async throws {
         let relay = FakeRelay()
         let testClock = TestClock()

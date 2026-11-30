@@ -392,7 +392,7 @@ public final class SolanaConnectModel {
                 if request.method != "solana_signAndSendTransaction" { notice = "Signature sent to the website." }
             }
             prompts.removeAll { $0 == prompt }
-        } catch { failure = (error as? JSONRPCError)?.message ?? error.localizedDescription }
+        } catch { handleResponseError(error, prompt: prompt) }
     }
 
     public func decline(_ prompt: WebsitePrompt) async {
@@ -408,7 +408,18 @@ public final class SolanaConnectModel {
             prompts.removeAll { $0 == prompt }
             failure = nil
             notice = "Request declined."
-        } catch { failure = error.localizedDescription }
+        } catch { handleResponseError(error, prompt: prompt) }
+    }
+
+    private func handleResponseError(_ error: Error, prompt: WebsitePrompt) {
+        if case .connect = prompt, let error = error as? WalletConnectClient.ClientError,
+           error == .proposalNotFound || error == .proposalExpired {
+            prompts.removeAll { $0 == prompt }
+            notice = nil
+            failure = "This connection request is no longer active. Open a new WalletConnect QR code on the website."
+        } else {
+            failure = (error as? JSONRPCError)?.message ?? error.localizedDescription
+        }
     }
 
     public func disconnect(_ topic: String) async {

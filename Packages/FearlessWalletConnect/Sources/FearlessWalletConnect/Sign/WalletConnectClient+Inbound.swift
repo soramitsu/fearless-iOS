@@ -181,7 +181,10 @@ extension WalletConnectClient {
 
         state.proposals.append(proposal)
         if state.proposals.count > Self.maxPendingProposals {
-            state.proposals.removeFirst(state.proposals.count - Self.maxPendingProposals)
+            let excess = state.proposals.count - Self.maxPendingProposals
+            let evicted = state.proposals.prefix(excess)
+            state.proposals.removeFirst(excess)
+            for item in evicted { emit(.proposalExpired(id: item.id)) }
         }
         if let index = state.pairings.firstIndex(where: { $0.topic == pairingTopic }) {
             state.pairings[index].peerMetadata = proposal.proposer.metadata
