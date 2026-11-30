@@ -236,7 +236,7 @@ extension NetworkServices {
                 if let charged = event.chargedFee(for: signer) { fee = charged }
                 guard succeeded, ["transfer", "transferred"].contains(event.method) else { continue }
                 if ["assets", "currencies", "tokens"].contains(event.section) {
-                    let id = event.tuple.count == 4 ? event.tuple[event.section == "assets" ? 2 : 0] :
+                    let id: Any? = event.tuple.count == 4 ? event.tuple[event.section == "assets" ? 2 : 0] :
                         event.fields["assetId"] ?? event.fields["asset_id"] ?? event.fields["currencyId"] ?? event.fields["currency_id"]
                     if let id {
                         guard let decoded = assetID(id), validSoraHash(decoded) else { throw invalidDetail }
