@@ -4,16 +4,42 @@ import Foundation
 import WalletCore
 
 enum EthereumWebsiteParameters {
+    private static let quantityFields: Set<String> = [
+        "chainId", "type", "nonce", "value", "gas", "gasLimit", "gasPrice", "maxPriorityFeePerGas", "maxFeePerGas"
+    ]
+
     static func transaction(_ params: JSONValue, address: String) throws -> [String: String] {
         guard let args = params.arrayValue, args.count == 1, let object = args[0].objectValue,
               object["from"]?.stringValue?.lowercased() == address.lowercased() else { throw JSONRPCError.invalidParams }
         var fields = [String: String]()
         for (key, value) in object {
             if key == "accessList", value == .array([]) { continue }
-            guard let text = value.stringValue else { throw JSONRPCError.invalidParams }
-            fields[key] = text
+            if (key == "chainId" || key == "type"), let number = value.numberValue {
+                // Dapps may leave these identifiers as JavaScript numbers. Require an exact safe integer.
+                guard let id = number.uint64Value, id <= 9_007_199_254_740_991, String(id) == number.text else {
+                    throw JSONRPCError.invalidParams
+                }
+                fields[key] = "0x" + String(id, radix: 16)
+            } else {
+                guard let text = value.stringValue else { throw JSONRPCError.invalidParams }
+                fields[key] = Self.quantityFields.contains(key) ? try transactionQuantity(text) : text
+            }
         }
         return fields
+    }
+
+    /// ethers BigNumber.toHexString() pads an odd number of digits to one whole byte.
+    /// Normalize this representation only on quantities; addresses and calldata retain every byte.
+    private static func transactionQuantity(_ value: String) throws -> String {
+        let digits = value.dropFirst(2)
+        guard value.hasPrefix("0x"), (1...64).contains(digits.utf8.count), digits.utf8.allSatisfy(isHexDigit) else {
+            throw JSONRPCError.invalidParams
+        }
+        guard digits.count > 1, digits.first == "0" else { return value }
+        guard digits.count.isMultiple(of: 2), digits == "00" || digits.dropFirst().first != "0" else {
+            throw JSONRPCError.invalidParams
+        }
+        return "0x" + digits.dropFirst()
     }
 
     // The signature commits to this exact EIP-712 schema, including field order and widths.

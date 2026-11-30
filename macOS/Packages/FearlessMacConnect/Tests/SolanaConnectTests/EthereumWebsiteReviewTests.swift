@@ -106,6 +106,45 @@ final class EthereumWebsiteReviewTests: XCTestCase {
         XCTAssertThrowsError(try EthereumWebsiteParameters.transaction(.array([]), address: a))
     }
 
+    func testUniswapTransactionPreservesCalldataAndNormalizesOnlyQuantities() throws {
+        // The hosted Sepolia swap sends a numeric chainId and ethers-style byte-padded quantities.
+        let data = "0x00359356" + String(repeating: "00", count: 2614)
+        let from = "0x0012345678901234567890123456789012345678"
+        let params: JSONValue = .array([.object([
+            "chainId": .number(.init(11_155_111)), "type": .number(.init(2)), "from": .string(from), "to": .string(b),
+            "data": .string(data), "value": .string("0x038d7ea4c68000"), "gasLimit": .string("0x06abce"),
+            "maxFeePerGas": .string("0x045678ab"), "maxPriorityFeePerGas": .string("0x02345678"),
+            "nonce": .string("0x00")
+        ])])
+        let fields = try EthereumWebsiteParameters.transaction(params, address: from)
+        XCTAssertEqual(fields, ["chainId": "0xaa36a7", "type": "0x2", "from": from, "to": b, "data": data,
+                                "value": "0x38d7ea4c68000", "gasLimit": "0x6abce", "maxFeePerGas": "0x45678ab",
+                                "maxPriorityFeePerGas": "0x2345678", "nonce": "0x0"])
+        let aliases: JSONValue = .array([.object(["from": .string(a), "input": .string("0x0001"),
+                                                 "gas": .string("0x01"), "gasLimit": .string("0x02"), "gasPrice": .string("0x00")])])
+        // Preserve both aliases so the engine still detects conflicting values.
+        XCTAssertEqual(try EthereumWebsiteParameters.transaction(aliases, address: a),
+                       ["from": a, "input": "0x0001", "gas": "0x1", "gasLimit": "0x2", "gasPrice": "0x0"])
+    }
+
+    func testUniswapFormattingDoesNotAcceptLossyOrAmbiguousNumbers() throws {
+        func parse(_ key: String, _ value: JSONValue) throws -> [String: String] {
+            try EthereumWebsiteParameters.transaction(.array([.object(["from": .string(a), key: value])]), address: a)
+        }
+        for key in ["chainId", "type"] {
+            for raw in ["-1", "-0", "2.0", "1e3", "9007199254740992", "18446744073709551616"] {
+                let number = try XCTUnwrap(JSONNumber(text: raw))
+                XCTAssertThrowsError(try parse(key, .number(number)), "\(key) = \(raw)")
+            }
+        }
+        for key in ["value", "nonce", "gas", "gasLimit", "gasPrice", "maxPriorityFeePerGas", "maxFeePerGas", "data"] {
+            XCTAssertThrowsError(try parse(key, .number(.init(0))), key)
+        }
+        for bad in ["0x", "0x0001", "0x000", "0x0z", "0x-1", "-1", "0.5", "42", "0x" + String(repeating: "a", count: 65)] {
+            XCTAssertThrowsError(try parse("value", .string(bad)), bad)
+        }
+    }
+
     func testPermit2SchemaChainSignerWidthsAndExpiryAreBound() throws {
         let doc = """
         {"primaryType":"PermitSingle","types":{
