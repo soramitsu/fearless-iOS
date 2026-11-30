@@ -48,13 +48,33 @@ final class PortfolioStore {
 
     func loadCatalogIfNeeded() async {
         guard !catalogLoaded else { return }
+        await loadCatalog()
+    }
+
+    private func loadCatalog() async {
+        let current = generation
         let catalog = services.catalog
         async let chainList = catalog.chains()
-        async let assetList = catalog.assets()
+        async let assetList = listedWalletAssets()
         let (loadedChains, loadedAssets) = await (chainList, assetList)
+        guard current == generation else { return }
         chains = loadedChains.sorted { $0.sortOrder == $1.sortOrder ? $0.name < $1.name : $0.sortOrder < $1.sortOrder }
-        assets = loadedAssets
+        if assets != loadedAssets {
+            let decimals = Dictionary(loadedAssets.map { ($0.id, $0.decimals) }, uniquingKeysWith: { first, _ in first })
+            balances = balances.filter { id, state in
+                guard let precision = decimals[id] else { return false }
+                return state.balance.map { $0.total.decimals == precision } ?? true
+            }
+            assets = loadedAssets
+        }
         catalogLoaded = true
+    }
+
+    private func listedWalletAssets() async -> [Asset] {
+        async let catalog = services.catalog.assets()
+        let listed = await services.polkaswap?.cachedAssets() ?? PolkaswapAsset.builtIns
+        let precisionByID = Dictionary(listed.map { ($0.assetID, $0.decimals) }, uniquingKeysWith: { first, _ in first })
+        return await catalog.filter { $0.chainID != .soraMainnet || precisionByID[$0.id] == $0.decimals }
     }
 
     func chain(_ id: ChainID) -> Chain? {
@@ -72,7 +92,14 @@ final class PortfolioStore {
 
     /// Fetches balances network by network and prices alongside. Values
     /// already on screen stay until their replacement arrives.
-    func refresh(wallet: Wallet, fiat: FiatCurrency, includeTestnets: Bool) async {
+    func refreshIfCatalogChanged(wallet: Wallet, fiat: FiatCurrency, includeTestnets: Bool) async {
+        let current = generation
+        let latest = await listedWalletAssets()
+        guard current == generation, self.walletID == wallet.id, latest != assets else { return }
+        await refresh(wallet: wallet, fiat: fiat, includeTestnets: includeTestnets, discoverSora: false)
+    }
+
+    func refresh(wallet: Wallet, fiat: FiatCurrency, includeTestnets: Bool, discoverSora: Bool = true) async {
         generation += 1
         let current = generation
         if walletID != wallet.id {
@@ -86,8 +113,16 @@ final class PortfolioStore {
             priceCurrency = fiat
         }
         isRefreshing = true
-        await loadCatalogIfNeeded()
+        await loadCatalog()
         guard current == generation else { return }
+
+        // Refresh the Polkaswap whitelist alongside balances from the cached catalog.
+        if discoverSora, wallet.account(for: .substrate) != nil, let service = services.polkaswap {
+            Task { [weak self] in
+                guard (try? await service.assets()) != nil, let self, current == self.generation else { return }
+                await self.refreshIfCatalogChanged(wallet: wallet, fiat: fiat, includeTestnets: includeTestnets)
+            }
+        }
 
         let wanted = chains(for: wallet, includeTestnets: includeTestnets)
         let wantedIDs = Set(wanted.map(\.id))
@@ -167,8 +202,9 @@ final class PortfolioStore {
     func rows(for wallet: Wallet?) -> [AssetRow] {
         guard let wallet else { return [] }
         let chainByID = Dictionary(chains.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let ecosystems = wallet.ecosystems
         return assets.compactMap { asset in
-            guard let chain = chainByID[asset.chainID], wallet.ecosystems.contains(chain.ecosystem) else { return nil }
+            guard let chain = chainByID[asset.chainID], ecosystems.contains(chain.ecosystem) else { return nil }
             return AssetRow(
                 asset: asset,
                 chain: chain,

@@ -93,7 +93,8 @@ extension NetworkServices: BalanceServicing {
         context: BlockContext? = nil
     ) async throws -> Funds {
         let chain = try Catalog.chain(asset.chainID)
-        guard chain.assets.contains(where: { $0.key == asset.key }) else { throw WalletError.unsupportedAsset }
+        let soraToken = chain.id == .soraMainnet ? await catalogRegistry().byWalletID[asset] : nil
+        guard chain.id == .soraMainnet ? soraToken != nil : chain.assets.contains(where: { $0.key == asset.key }) else { throw WalletError.unsupportedAsset }
         if chain.ecosystem == .solana {
             let account = try await solanaAccount(address, on: chain.id)
             let total = BigUInt(account?.lamports ?? 0)
@@ -121,15 +122,10 @@ extension NetworkServices: BalanceServicing {
                     minimum: rt.existentialDeposit
                 )
             }
-            if let token = PolkaswapAsset(id: asset) {
+            if let token = soraToken {
                 let record = try await value(rt, chain.id, block: block, module: "Tokens", name: "Accounts",
                                              keys: [key, token.currencyID])
-                guard let record else { return Funds(free: 0, total: 0, transferable: 0, minimum: 0, exists: false) }
-                let free = try SubstrateRuntime.number(record["free"])
-                let frozen = try SubstrateRuntime.number(record["frozen"])
-                let reserved = try SubstrateRuntime.number(record["reserved"])
-                return Funds(free: free, total: free + reserved, transferable: free > frozen ? free - frozen : 0,
-                             minimum: 0, exists: true)
+                return try Funds.soraToken(record)
             }
             guard var index = UInt32(asset.key.dropFirst(6))?.littleEndian else { throw WalletError.unsupportedAsset }
             let encoded = withUnsafeBytes(of: &index) { Data($0) }
@@ -222,13 +218,19 @@ extension NetworkServices: BalanceServicing {
                 head.cancel()
             }
         }
-        return await withTaskGroup(of: (AssetID, Result<AssetBalance, WalletError>).self) { group in
-            for id in ids {
+        let soraIDs = ids.filter { $0.chainID == .soraMainnet && !$0.isNative }
+        let batched = soraIDs.count > 4 ? soraIDs : []
+        let soraRegistry = ids.contains { $0.chainID == .soraMainnet } ? await catalogRegistry() : nil
+        let soraContext = contexts[.soraMainnet]
+        async let soraBalances = accountTokenBalances(batched, wallet: walletID, registry: soraRegistry, context: soraContext)
+        var results = await withTaskGroup(of: (AssetID, Result<AssetBalance, WalletError>).self) { group in
+            for id in ids.subtracting(batched) {
                 let context = contexts[id.chainID]
                 let head = heads[id.chainID]
                 group.addTask {
                     do {
-                        guard let token = try Catalog.chain(id.chainID).assets.first(where: { $0.key == id.key })
+                        let chain = try Catalog.chain(id.chainID)
+                        guard let decimals = chain.id == .soraMainnet ? soraRegistry?.byWalletID[id]?.decimals : chain.assets.first(where: { $0.key == id.key })?.decimals
                         else { throw WalletError.unsupportedAsset }
                         let funds = try await Self.boundedFunds {
                             let address = try await self.store.address(of: walletID, on: id.chainID)
@@ -237,9 +239,9 @@ extension NetworkServices: BalanceServicing {
                         }
                         return try (id, .success(AssetBalance(
                             assetID: id,
-                            total: Self.amount(funds.total, decimals: token.decimals),
-                            transferable: Self.amount(funds.transferable, decimals: token.decimals),
-                            locked: Self.amount(funds.total - funds.transferable, decimals: token.decimals)
+                            total: Self.amount(funds.total, decimals: decimals),
+                            transferable: Self.amount(funds.transferable, decimals: decimals),
+                            locked: Self.amount(funds.total - funds.transferable, decimals: decimals)
                         )))
                     } catch { return (id, .failure(error as? WalletError ?? .network("Could not decode the balance.")))
                     }
@@ -251,5 +253,7 @@ extension NetworkServices: BalanceServicing {
             }
             return results
         }
+        results.merge(await soraBalances) { existing, _ in existing }
+        return results
     }
 }

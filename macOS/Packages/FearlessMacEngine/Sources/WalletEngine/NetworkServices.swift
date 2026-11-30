@@ -46,6 +46,9 @@ actor NetworkServices: NodeServicing {
     private var sockets: [ChainID: RPCSocket] = [:]
     private var verified: [ChainID: [URL: Date]] = [:]
     private var coolingDown: [ChainID: [URL: Date]] = [:]
+    var soraRegistry: SoraAssetRegistry?
+    var soraRegistryTask: Task<SoraAssetRegistry, Error>?
+    var soraRegistryUntil = ContinuousClock.now
     var swapReviews: [UUID: PolkaswapReview] = [:]
     var reviewedFees: [TransferRequest: FeeReview] = [:]
     var priceCache: [String: AssetPrice] = [:]

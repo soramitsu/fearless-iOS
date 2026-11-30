@@ -33,7 +33,11 @@ public final class AppModel {
             tonWebsites?.selectionChanged()
             polkaswap?.invalidate()
             polkaswap = selectedWallet.map { wallet in
-                PolkaswapModel(wallet: wallet, services: services) { [weak self] in
+                PolkaswapModel(wallet: wallet, services: services, onWhitelistUpdate: { [weak self] in
+                    guard let self, self.selectedWalletID == wallet.id, self.isUnlocked else { return }
+                    await self.portfolio.refreshIfCatalogChanged(wallet: wallet, fiat: self.settings.fiat,
+                                                                 includeTestnets: self.settings.showTestnets)
+                }) { [weak self] in
                     guard let self, self.selectedWalletID == wallet.id, self.isUnlocked else { return }
                     await self.refresh()
                 }

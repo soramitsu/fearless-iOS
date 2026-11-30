@@ -297,9 +297,14 @@ Windows are placed far outside every display; nothing appears on screen.
 ## Polkaswap
 
 Open **Wallet → Polkaswap** in the sidebar or **View → Polkaswap** (⌥⌘5).
-Select a SORA 2 pair from XOR, VAL and PSWAP, enter the amount to pay and
-choose the maximum slippage. **Get quote** shows the expected and minimum
-return, the estimated XOR network fee and when that quote expires.
+Search either token selector by name, symbol or SORA asset ID. The selectors
+use Polkaswap’s public token whitelist. A token appears when its listed ID
+and decimal precision match the SORA 2 registry. The wallet can read its
+last verified list offline. Use **Refresh whitelist** to check for changes.
+The Assets table uses the same list for SORA 2. Enter the amount to pay
+and choose the maximum slippage. **Get quote** checks whether a route exists for that
+pair and amount. Review both asset IDs, the DEX ID, expected and minimum
+return, estimated XOR network fee and expiry before approving.
 A wallet with a Substrate account can request a quote. Signing wallets can
 approve it with the app password or enabled Touch ID. The result shows the
 transaction hash when broadcast and follows it through finality. Open

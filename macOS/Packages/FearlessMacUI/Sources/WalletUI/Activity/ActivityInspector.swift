@@ -12,7 +12,7 @@ struct ActivityInspector: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header(row)
-                    InspectorSection("Transfer") {
+                    InspectorSection(row.item.direction == .swap ? "Swap" : "Transfer") {
                         InspectorRow("Status") {
                             StatusPill(row.statusName, kind: row.item.status == .success ? .success : (row.item.status == .failed ? .failed : .pending))
                         }
@@ -32,6 +32,12 @@ struct ActivityInspector: View {
                             InspectorRow("Network fee") {
                                 AmountText(fee, symbol: feeSymbol(for: row), maximumFractionDigits: 8)
                             }
+                        }
+                    }
+                    if row.item.direction == .swap {
+                        assetIDSection("Input asset ID", row.item.assetID)
+                        if let output = row.item.swapOutputAssetID {
+                            assetIDSection("Output asset ID", output)
                         }
                     }
                     if let counterparty = row.item.counterparty {
@@ -69,6 +75,15 @@ struct ActivityInspector: View {
             }
         } else {
             ContentUnavailableView("No Entry Selected", systemImage: "clock.arrow.circlepath", description: Text("Select a transfer to see its addresses, fee and transaction hash."))
+        }
+    }
+
+    @ViewBuilder private func assetIDSection(_ title: String, _ assetID: AssetID) -> some View {
+        if let id = PolkaswapAsset.currencyID(for: assetID) {
+            InspectorSection(title) {
+                SoraAssetIDText(id: id)
+                CopyButtonRow(title: "Copy ID", value: id)
+            }
         }
     }
 

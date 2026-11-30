@@ -5,7 +5,7 @@ import WalletCore
 import XCTest
 @testable import WalletEngine
 
-final class EngineStubURLProtocol: URLProtocol {
+class EngineStubURLProtocol: URLProtocol {
     struct Response {
         let status: Int
         let body: Any
@@ -94,7 +94,7 @@ final class ServicesTests: XCTestCase {
         let chains = await svc.catalog.chains(), assets = await svc.catalog.assets()
         XCTAssertEqual(chains.first?.id, .soraMainnet)
         XCTAssertEqual(Set(chains.map(\.id)).count, 11)
-        XCTAssertEqual(Set(assets.map(\.id)).count, 17)
+        XCTAssertEqual(Set(assets.map(\.id)).count, 14 + SoraAssetRegistry.bundled.tokens.count)
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()

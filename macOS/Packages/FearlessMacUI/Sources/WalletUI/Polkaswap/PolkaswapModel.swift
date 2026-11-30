@@ -12,13 +12,16 @@ final class PolkaswapModel {
 
     let wallet: Wallet
     private let services: WalletServices
+    private let onWhitelistUpdate: @MainActor () async -> Void
     private let onCompletion: @MainActor () async -> Void
     @ObservationIgnored private var operation: Task<Void, Never>?
     private var active = true
+    private(set) var assets: [PolkaswapAsset] = []
+    private(set) var whitelistState = LoadState.idle
 
     var input: PolkaswapAsset = .xor {
         didSet {
-            if output == input { output = oldValue }
+            if output.id == input.id { output = oldValue }
             clearQuote()
         }
     }
@@ -34,9 +37,11 @@ final class PolkaswapModel {
     private(set) var hash: String?
     private(set) var explorerURL: URL?
 
-    init(wallet: Wallet, services: WalletServices, onCompletion: @escaping @MainActor () async -> Void) {
+    init(wallet: Wallet, services: WalletServices, onWhitelistUpdate: @escaping @MainActor () async -> Void = {},
+         onCompletion: @escaping @MainActor () async -> Void) {
         self.wallet = wallet
         self.services = services
+        self.onWhitelistUpdate = onWhitelistUpdate
         self.onCompletion = onCompletion
     }
 
@@ -46,9 +51,68 @@ final class PolkaswapModel {
         return nil
     }
 
+    func loadAssets(refresh: Bool = false) async {
+        guard active, unavailableReason == nil, let service = services.polkaswap,
+              whitelistState != .loading else { return }
+        whitelistState = .loading
+        // Only an approved offline list can populate the selectors while the public list refreshes.
+        let cached = await service.cachedAssets()
+        guard active, !Task.isCancelled else {
+            whitelistState = .idle
+            return
+        }
+        install(cached)
+        do {
+            let listed = try await service.assets(refresh: refresh)
+            guard active, !Task.isCancelled else {
+                whitelistState = .idle
+                return
+            }
+            install(listed)
+            whitelistState = .loaded
+            await onWhitelistUpdate()
+        } catch {
+            guard active, !Task.isCancelled else {
+                whitelistState = .idle
+                return
+            }
+            whitelistState = .failed(ErrorText.message(for: error))
+        }
+    }
+
+    private func install(_ listed: [PolkaswapAsset]) {
+        let byID = Dictionary(listed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let sorted = byID.values.sorted {
+            let order = $0.symbol.localizedStandardCompare($1.symbol)
+            return order == .orderedSame ? $0.id < $1.id : order == .orderedAscending
+        }
+        assets = sorted
+        guard stage != .submitted else { return }
+        guard let nextInput = byID[input.id] ?? byID[PolkaswapAsset.xor.id] ?? sorted.first,
+              let nextOutput = [byID[output.id], byID[PolkaswapAsset.val.id]].compactMap({ $0 }).first(where: { $0.id != nextInput.id })
+                ?? sorted.first(where: { $0.id != nextInput.id }) else {
+            clearQuote()
+            return
+        }
+        if nextInput != input { input = nextInput }
+        if nextOutput != output { output = nextOutput }
+    }
+
+    var pairIssue: String? {
+        if input.decimals == 0 || output.decimals == 0 {
+            return "SORA 2 supports transfers of indivisible tokens. Polkaswap requires both tokens to have decimal places."
+        }
+        return nil
+    }
+
+    var parsedAmount: TokenAmount? {
+        guard let amount = TokenAmount(decimalString: amountText, decimals: input.decimals), !amount.isZero else { return nil }
+        return amount
+    }
+
     var request: PolkaswapRequest? {
-        guard unavailableReason == nil, active, input != output,
-              let amount = TokenAmount(decimalString: amountText, decimals: input.decimals), !amount.isZero
+        guard unavailableReason == nil, pairIssue == nil, active, input.id != output.id,
+              assets.contains(input), assets.contains(output), let amount = parsedAmount
         else { return nil }
         return PolkaswapRequest(walletID: wallet.id, input: input, output: output, amount: amount, slippageBps: slippageBps)
     }
@@ -64,7 +128,8 @@ final class PolkaswapModel {
                 let result = try await service.quote(request)
                 let biometrics = await availability
                 guard !Task.isCancelled, self.request == request else { return }
-                guard result.request == request, !result.minimumOutput.isZero,
+                guard result.request == request, result.expectedOutput.decimals == output.decimals,
+                      result.minimumOutput.decimals == output.decimals, !result.minimumOutput.isZero,
                       result.minimumOutput <= result.expectedOutput, result.expiresAt > Date() else {
                     stage = .form
                     error = "The quote could not be used. Request another quote."
@@ -148,6 +213,7 @@ final class PolkaswapModel {
         hash = nil
         explorerURL = nil
         amountText = ""
+        install(assets)
     }
 
     /// Drop unsubmitted approvals when navigating away, but continue watching a submitted swap.
