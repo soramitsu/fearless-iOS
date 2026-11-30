@@ -38,6 +38,12 @@ On TONSWAP Testnet, choose **Connect Wallet → Fearless Wallet for Mac**. If th
 browser asks, allow it to open Fearless. The wallet shows **Testnet** automatically.
 The same picker also displays a QR code for the connection. [Open TONSWAP Testnet](https://test.tonswap.org/)
 
+In Telegram on this Mac, open a Mini App’s **Connect Wallet** picker and choose
+**Fearless Wallet for Mac** when available. If Telegram opens a handoff page,
+choose **Open Fearless Wallet**, review the requesting domain in Fearless, then
+return to the same Mini App. If its picker does not list Fearless yet, use its
+general TON Connect QR code. The shared listing is [under review](https://github.com/ton-connect/wallets-list/pull/373).
+
 To use a QR code, open **TON Connect** in the Mac sidebar. Choose **Scan Screen…**
 and select the browser window or display, choose **Open QR Image…** for a saved
 screenshot, or paste the pairing link. Fearless reads the image on your Mac.
