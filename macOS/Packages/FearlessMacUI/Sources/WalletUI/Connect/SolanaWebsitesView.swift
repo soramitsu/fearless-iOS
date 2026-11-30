@@ -153,7 +153,7 @@ struct SolanaWebsitesView: View {
     private func token(_ label: String, amount: String, mint: String) -> some View {
         let symbol: String
         switch mint {
-        case "So11111111111111111111111111111111111111112": symbol = "WSOL"
+        case "So11111111111111111111111111111111111111112": symbol = "WSOL (wrapped SOL)"
         case "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": symbol = "USDC"
         default: symbol = "tokens"
         }

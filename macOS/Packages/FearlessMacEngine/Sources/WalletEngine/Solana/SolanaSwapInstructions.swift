@@ -47,7 +47,7 @@ struct SolanaSwapInstruction {
         var r = SolanaReader(data)
         if program == P.ray {
             let op = try r.byte()
-            guard op <= 1, a.count >= 12, Array(a.prefix(5)) == [P.token, P.token2022, P.associated, P.system, wallet],
+            guard op == 0, a.count >= 12, Array(a.prefix(5)) == [P.token, P.token2022, P.associated, P.system, wallet],
                   P.poolPrograms.contains(a[7]), a[8] == a[6] else { throw SolanaSwapError.unsupported }
             // The router infers additional hops from subsequent executable accounts.
             // Bind the account boundary of this hop before applying its amount fields.
@@ -61,6 +61,16 @@ struct SolanaSwapInstruction {
             let maximum = try r.number(8), minimum = try r.number(8)
             guard r.remaining == 0 || (a[7] == P.clmm && r.remaining == 16) else { throw SolanaSwapError.unsupported }
             return Self(venue: "Raydium", source: a[5], destination: a[6], inputMint: a[9], outputMint: a[10], maximum: maximum, minimum: minimum)
+        }
+
+        if program == P.amm {
+            // Raydium AMM v4's orderbook-free SwapBaseInV2 and SwapBaseOutV2.
+            let op = try r.byte()
+            guard op == 16 || op == 17, a.count == 8, a[0] == P.token, a[7] == wallet else { throw SolanaSwapError.unsupported }
+            let maximum = try r.number(8), minimum = try r.number(8)
+            guard r.remaining == 0 else { throw SolanaSwapError.malformed }
+            return Self(venue: "Raydium", source: a[5], destination: a[6], inputMint: nil, outputMint: nil,
+                        maximum: maximum, minimum: minimum)
         }
 
         let id = Data(try r.take(8))
