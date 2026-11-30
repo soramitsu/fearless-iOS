@@ -18,10 +18,13 @@ Open **Polkaswap** in the sidebar to search the public Polkaswap whitelist for t
 
 ## Connect a TON website
 
-On the website, open **Connect Wallet** and display the general TON Connect QR code.
-In the Mac sidebar choose **TON Connect**. Use **Scan Screen** to select the browser
-window or display, **Open QR Image** for a saved screenshot, or paste the TON Connect link.
-Fearless reads the QR image on your Mac.
+On TONSWAP Testnet, choose **Connect Wallet → Fearless Wallet for Mac**. If the
+browser asks, allow it to open Fearless. The wallet shows **Testnet** automatically.
+The same picker also displays a QR code for the connection. [Open TONSWAP Testnet](https://test.tonswap.org/)
+
+To use a QR code, open **TON Connect** in the Mac sidebar. Choose **Scan Screen…**
+and select the browser window or display, choose **Open QR Image…** for a saved
+screenshot, or paste the pairing link. Fearless reads the image on your Mac.
 
 Review the website domain, network and TON address before choosing **Allow Connection**.
 When the website specifies a network, Fearless shows it. Otherwise choose **Mainnet**
@@ -30,21 +33,16 @@ recovery-phrase wallet and remembers the network for each connection. If the sit
 requests a sign-in proof, choose **Sign In and Connect** and use your app password
 or Touch ID. Manage and disconnect sites in the same window.
 
-On [TONSWAP Testnet](https://test.tonswap.org), choose **Connect Wallet** and then
-**Tonkeeper Pro** to display a QR code on the shared TON Connect bridge. Scan that
-code or open its image in Fearless and choose **Testnet** before approving. The
-website receives the Fearless wallet identity and testnet address.
 Fearless Wallet for Mac identifies itself as `fearless-macos`. For a website
 transaction, review the sender, recipient, amount, simulated effects, estimated
 fee and any contract payload or deployment data. **Send Transaction** requires
 your app password or Touch ID. The wallet sends one reviewed message at a time.
 Choose **Decline Transaction** to cancel.
 
-On EVAA, use the general QR and approve the sign-in proof. On DeDust, refresh the
-page if it still shows **Connect wallet** after approving the general QR. For
-Tonstakers and bemo, use **View all wallets → Tonkeeper Pro** to display a QR on
-the same relay, then scan it in Fearless. The connection shares the Fearless
-wallet identity and address with the site.
+Other dApps can offer Fearless directly when their wallet list includes the Mac
+entry and their picker supports desktop-only wallets. For a dApp offering a
+general TON Connect QR code, open it in Fearless and approve the domain and
+network shown. [Registry submission](https://github.com/ton-connect/wallets-list/pull/373) · [Desktop picker fix](https://github.com/ton-connect/sdk/pull/626)
 
 Websites can open the installed app from a user-clicked link. In the TON Connect SDK,
 use the following connection source, then present the returned link to the user:
