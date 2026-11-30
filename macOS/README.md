@@ -85,6 +85,8 @@ From the website’s **Connect Wallet** menu, choose **WalletConnect**. If the w
 
 Unlock the wallet, review the website, networks and addresses, then choose **Allow Connection**. On Ethereum, BNB Smart Chain, Polygon and Sepolia, a website can request account access, readable messages, EVM transactions and Permit2 single-token allowances. Reconnect an older session to grant newly requested methods.
 
+When a website requests several optional EVM networks, use **Ethereum-compatible networks** to share only the network shown on its swap screen. For example, choose **Sepolia** when testing a Sepolia swap. Each transaction review displays the network that the website actually requested.
+
 For EVM transactions, review the destination contract, native value and maximum network fee. Token approvals show the spender and allowance. Recognized router calls show the input, output limit and recipient encoded in the call. You can expand the full calldata. A Permit2 signature has a separate review showing the spending limit, spender and expiry. **Sign and Submit** sends the reviewed transaction through the selected network node. **Sign** gives the signed transaction to the website for later submission. Each signature requires your password or Touch ID.
 
 Fearless supports
