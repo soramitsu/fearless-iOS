@@ -1,3 +1,4 @@
+import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import WebsiteQR
@@ -50,7 +51,7 @@ struct TonWebsiteTests {
         }
     }
 
-    @Test func importedQRAndWindowPixelsSelectTheSameUnambiguousLink() throws {
+    @Test @MainActor func importedQRAndWindowPixelsSelectTheSameUnambiguousLink() async throws {
         let uri = try link()
         #expect(try TonWebsitesModel.selectQR(["https://example.org", uri, uri]) == uri)
         #expect(throws: (any Error).self) { try TonWebsitesModel.selectQR([uri, try link(id: "b")]) }
@@ -66,5 +67,19 @@ struct TonWebsiteTests {
         defer { try? FileManager.default.removeItem(at: file) }
         try context.writePNGRepresentation(of: canvas, to: file, format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
         #expect(try TonWebsitesModel.selectQR(WebsiteQRCode.payloads(file: file)) == uri)
+
+        guard #available(macOS 14.4, *), NSScreen.main != nil else { return }
+        _ = NSApplication.shared
+        let frame = NSRect(origin: .zero, size: canvas.extent.size)
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let view = NSImageView(frame: frame)
+        view.image = NSImage(cgImage: image, size: frame.size)
+        window.contentView = view
+        window.orderBack(nil)
+        window.display()
+        let capture = try await TestWindowCapture.image(of: window)
+        #expect(try TonWebsitesModel.selectQR(WebsiteQRCode.payloads(in: capture)) == uri)
     }
 }

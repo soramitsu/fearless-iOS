@@ -82,11 +82,11 @@ public struct FullAddressText: View {
     }
 
     public var body: some View {
-        Text(AddressFormat.grouped(address))
+        Text(verbatim: AddressFormat.grouped(address))
+            .speechSpellsOutCharacters()
             .font(.system(.callout, design: .monospaced))
             .textSelection(.enabled)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel(Text(AddressFormat.grouped(address)).speechSpellsOutCharacters())
     }
 }
