@@ -52,14 +52,14 @@ extension NetworkServices: TransferServicing {
         sender: String,
         type: WalletCore.CryptoType,
         amount: BigUInt,
-        block: String
+        block: String, soraAsset: PolkaswapAsset?
     ) async throws -> Quote {
         guard let prefix = chain.prefix, amount.bitWidth <= 128 else { throw WalletError.unsupportedAsset }
         let rt = try await runtime(chain.id, block: block)
         let context = try await signingContext(chain.id, sender: sender, prefix: prefix, block: block)
         let builder = try rt.builder(
             dest: SS58AddressFactory().accountId(fromAddress: req.recipient, type: prefix),
-            asset: req.assetID, amount: amount, keepAlive: req.keepAlive, context: context
+            asset: req.assetID, amount: amount, keepAlive: req.keepAlive, context: context, soraAsset: soraAsset
         )
         let fee = try await substrateFee(rt, builder: builder, type: type, id: chain.id, block: block)
         return .substrate(rt, builder, type, fee, MortalTransfer(nonce: context.nonce, birth: context.height))
@@ -117,8 +117,9 @@ extension NetworkServices: TransferServicing {
         var result = TransferPreparation(request: req, fee: nil, issues: [], maxSendable: nil)
         do {
             let chain = try Catalog.chain(req.assetID.chainID)
-            guard let token = chain.assets.first(where: { $0.key == req.assetID.key }), let native = chain.assets.first,
-                  req.amount.decimals == token.decimals,
+            let soraAsset = chain.id == .soraMainnet ? await catalogRegistry().byWalletID[req.assetID] : nil
+            guard let decimals = chain.id == .soraMainnet ? soraAsset?.decimals : chain.assets.first(where: { $0.key == req.assetID.key })?.decimals,
+                  let native = chain.assets.first, req.amount.decimals == decimals,
                   let amount = BigUInt(req.amount.units) else { throw WalletError.unsupportedAsset }
             let wallet = try await store.wallet(req.walletID)
             if wallet.isWatchOnly {
@@ -151,13 +152,14 @@ extension NetworkServices: TransferServicing {
             var normalized = req
             normalized.recipient = dest
             let block = chain.prefix != nil ? try await blockHash(chain.id) : nil
+            if let soraAsset, !req.assetID.isNative, let block { try await verifyAsset(soraAsset, at: block) }
             // A token transfer also reads the native fee balance: both at one EVM head.
             var balanceBlock = block
             if chain.evmID != nil, !req.assetID.isNative {
                 balanceBlock = try await evmHead(chain.id)
             }
             let balance = try await funds(req.assetID, address: sender, at: balanceBlock)
-            result.maxSendable = try Self.amount(balance.transferable, decimals: token.decimals)
+            result.maxSendable = try Self.amount(balance.transferable, decimals: decimals)
             if amount > balance.transferable, let available = result.maxSendable {
                 result.issues.append(.insufficientBalance(available: available))
             }
@@ -170,7 +172,7 @@ extension NetworkServices: TransferServicing {
                    req.assetID.isNative ? recipient.free + amount < balance.minimum : !recipient.exists {
                     try result.issues.append(.belowExistentialDeposit(minimum: Self.amount(
                         balance.minimum,
-                        decimals: token.decimals
+                        decimals: decimals
                     )))
                 }
             }
@@ -183,7 +185,7 @@ extension NetworkServices: TransferServicing {
                         sender: sender,
                         type: account.cryptoType,
                         amount: quantity,
-                        block: block
+                        block: block, soraAsset: soraAsset
                     )
                 }
                 if chain.ecosystem == .solana {
@@ -226,11 +228,11 @@ extension NetworkServices: TransferServicing {
                 let minimum = try await BigUInt(Self.solanaInteger(rpc(chain.id, "getMinimumBalanceForRentExemption", [0])))
                 let remainder = capacity.maximum - amount
                 if remainder > 0, remainder < minimum {
-                    result.issues.append(.wouldReapSender(minimumRemaining: try Self.amount(minimum, decimals: token.decimals)))
+                    result.issues.append(.wouldReapSender(minimumRemaining: try Self.amount(minimum, decimals: decimals)))
                 }
                 let recipientBalance = try await solanaRecipientBalance(dest, on: chain.id)
                 if recipientBalance + amount < minimum {
-                    result.issues.append(.belowExistentialDeposit(minimum: try Self.amount(minimum, decimals: token.decimals)))
+                    result.issues.append(.belowExistentialDeposit(minimum: try Self.amount(minimum, decimals: decimals)))
                 }
             }
             if review == nil, capacity.maximum > 0, chain.ecosystem != .solana {
@@ -244,17 +246,17 @@ extension NetworkServices: TransferServicing {
                         request: req,
                         preserveAsset: keep
                     )
-                    result.maxSendable = try Self.amount(min(capacity.maximum, conservative.maximum), decimals: token.decimals)
+                    result.maxSendable = try Self.amount(min(capacity.maximum, conservative.maximum), decimals: decimals)
                 } else {
                     result.maxSendable = nil
                 }
             } else {
-                result.maxSendable = try Self.amount(capacity.maximum, decimals: token.decimals)
+                result.maxSendable = try Self.amount(capacity.maximum, decimals: decimals)
             }
             if keep, amount + cost > balance.preserved, amount + cost <= balance.transferable {
                 try result.issues.append(.wouldReapSender(minimumRemaining: Self.amount(
                     balance.minimum,
-                    decimals: token.decimals
+                    decimals: decimals
                 )))
             }
             return (result, .success(quote))
@@ -367,7 +369,8 @@ extension NetworkServices: TransferServicing {
                 timestamp: Date(),
                 status: .pending,
                 hash: hash,
-                explorerURL: chain.explorer?.transactionURL(hash: hash)
+                explorerURL: chain.explorer?.transactionURL(hash: hash),
+                assetSymbol: id == .soraMainnet ? await catalogRegistry().byWalletID[request.assetID]?.symbol : nil
             )
             guard reviewed.expires > .now, reviewedFees[request]?.id == reviewed.id else {
                 throw WalletError.transferRejected("The fee review expired or changed. Review the transfer again.")

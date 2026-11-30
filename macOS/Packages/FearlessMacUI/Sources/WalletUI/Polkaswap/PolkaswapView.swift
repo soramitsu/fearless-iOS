@@ -27,60 +27,78 @@ struct PolkaswapView: View {
                 .padding(24)
                 .frame(maxWidth: .infinity)
             }
+            .onAppear { Task { await model.loadAssets() } }
         }
     }
 
     private var form: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Swap tokens").font(.title2.bold())
-            VStack(alignment: .leading, spacing: 10) {
-                Picker("You pay", selection: $model.input) {
-                    ForEach(PolkaswapAsset.allCases, id: \.self) { asset in
-                        Text(asset.rawValue).tag(asset)
-                    }
-                }
-                TextField("Amount in \(model.input.rawValue)", text: $model.amountText)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.large)
-                    .onSubmit { model.requestQuote() }
-                if !model.amountText.isEmpty, model.request == nil {
-                    InlineMessage("Enter a positive amount with up to \(model.input.decimals) decimal places.", kind: .error)
-                }
-                if let availableInput {
-                    HStack(spacing: 4) {
-                        Text("Available")
-                        AmountText(availableInput, symbol: model.input.rawValue, maximumFractionDigits: model.input.decimals)
-                    }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityElement(children: .combine)
-                }
-                Divider()
-                Picker("You receive", selection: $model.output) {
-                    ForEach(PolkaswapAsset.allCases.filter { $0 != model.input }, id: \.self) { asset in
-                        Text(asset.rawValue).tag(asset)
-                    }
-                }
-            }
-            .card(padding: 16)
-
-            Picker("Slippage tolerance", selection: $model.slippageBps) {
-                Text("0.1%").tag(UInt16(10))
-                Text("0.5%").tag(UInt16(50))
-                Text("1%").tag(UInt16(100))
-            }
-            .pickerStyle(.segmented)
-            .help("Sets the minimum amount you will accept if the price changes.")
-            if let error = model.error {
-                InlineMessage(error, kind: .error)
-            }
             HStack {
-                Button("Get quote", action: model.requestQuote)
-                    .brandProminentButton()
-                    .disabled(model.request == nil || model.stage == .quoting)
-                if model.stage == .quoting {
-                    ProgressView().controlSize(.small).accessibilityLabel("Getting quote")
+                Text("\(model.assets.count) SORA tokens from the Polkaswap whitelist").foregroundStyle(.secondary)
+                Spacer()
+                if model.whitelistState == .loading {
+                    ProgressView().controlSize(.small).accessibilityLabel("Loading tokens")
                 }
+                Button("Refresh whitelist") { Task { await model.loadAssets(refresh: true) } }
+                    .disabled(model.whitelistState == .loading)
+            }
+            .font(.callout)
+            if let error = model.whitelistState.errorMessage {
+                InlineMessage("Could not refresh the Polkaswap whitelist. " + error, kind: .warning)
+            }
+            if model.assets.count >= 2 {
+                tokenForm
+            } else if model.whitelistState != .loading && model.whitelistState != .idle {
+                Text("At least two SORA tokens from the Polkaswap whitelist are required for a swap.").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder private var tokenForm: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            PolkaswapAssetPicker(title: "You pay", selection: $model.input, assets: model.assets)
+            TextField("Amount in \(model.input.symbol)", text: $model.amountText)
+                .textFieldStyle(.roundedBorder)
+                .controlSize(.large)
+                .onSubmit { model.requestQuote() }
+            if !model.amountText.isEmpty, model.parsedAmount == nil {
+                InlineMessage("Enter a positive amount with up to \(model.input.decimals) decimal places.", kind: .error)
+            }
+            if let availableInput {
+                HStack(spacing: 4) {
+                    Text("Available")
+                    AmountText(availableInput, symbol: model.input.symbol, maximumFractionDigits: model.input.decimals)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityElement(children: .combine)
+            }
+            Divider()
+            PolkaswapAssetPicker(title: "You receive", selection: $model.output,
+                                 assets: model.assets.filter { $0.id != model.input.id })
+        }
+        .card(padding: 16)
+
+        Picker("Slippage tolerance", selection: $model.slippageBps) {
+            Text("0.1%").tag(UInt16(10))
+            Text("0.5%").tag(UInt16(50))
+            Text("1%").tag(UInt16(100))
+        }
+        .pickerStyle(.segmented)
+        .help("Sets the minimum amount you will accept if the price changes.")
+        if let issue = model.pairIssue {
+            InlineMessage(issue, kind: .info)
+        }
+        if let error = model.error {
+            InlineMessage(error, kind: .error)
+        }
+        HStack {
+            Button("Get quote", action: model.requestQuote)
+                .brandProminentButton()
+                .disabled(model.request == nil || model.stage == .quoting)
+            if model.stage == .quoting {
+                ProgressView().controlSize(.small).accessibilityLabel("Getting quote")
             }
         }
     }
@@ -91,9 +109,12 @@ struct PolkaswapView: View {
             ReviewRow("Wallet") { Text(model.wallet.name) }
             Divider()
             ReviewRow("You pay") { amount(quote.request.amount, quote.request.input) }
+            tokenIdentity(quote.request.input)
             ReviewRow("Estimated return") { amount(quote.expectedOutput, quote.request.output) }
             ReviewRow("Minimum received") { amount(quote.minimumOutput, quote.request.output) }
+            tokenIdentity(quote.request.output)
             Divider()
+            ReviewRow("DEX ID") { Text(verbatim: String(quote.dexID)) }
             ReviewRow("Slippage") {
                 Text((Double(quote.request.slippageBps) / 10_000).formatted(.percent.precision(.fractionLength(0...2))))
             }
@@ -133,8 +154,16 @@ struct PolkaswapView: View {
         }
     }
 
+    private func tokenIdentity(_ asset: PolkaswapAsset) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: asset.name).font(.caption)
+            SoraAssetIDText(id: asset.id)
+        }
+        .foregroundStyle(.secondary)
+    }
+
     private func amount(_ value: TokenAmount, _ asset: PolkaswapAsset) -> some View {
-        let text = "\(value.formatted(maximumFractionDigits: asset.decimals)) \(asset.rawValue)"
+        let text = "\(value.formatted(maximumFractionDigits: asset.decimals)) \(asset.symbol)"
         return Text(text)
             .monospacedDigit()
             .accessibilityLabel(text)

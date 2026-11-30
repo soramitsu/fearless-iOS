@@ -97,6 +97,8 @@ public struct ActivityItem: Identifiable, Hashable, Codable, Sendable {
     public var explorerURL: URL?
     /// Short label for `.other` items (e.g. "Staking reward").
     public var title: String?
+    public var assetSymbol: String?
+    public var swapOutputAssetID: AssetID?
 
     public init(
         id: String,
@@ -110,7 +112,9 @@ public struct ActivityItem: Identifiable, Hashable, Codable, Sendable {
         status: ActivityStatus,
         hash: String?,
         explorerURL: URL?,
-        title: String? = nil
+        title: String? = nil,
+        assetSymbol: String? = nil,
+        swapOutputAssetID: AssetID? = nil
     ) {
         self.id = id
         self.walletID = walletID
@@ -124,6 +128,8 @@ public struct ActivityItem: Identifiable, Hashable, Codable, Sendable {
         self.hash = hash
         self.explorerURL = explorerURL
         self.title = title
+        self.assetSymbol = assetSymbol
+        self.swapOutputAssetID = swapOutputAssetID
     }
 }
 

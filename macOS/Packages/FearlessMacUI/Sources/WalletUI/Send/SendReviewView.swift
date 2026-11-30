@@ -29,6 +29,12 @@ struct SendReviewView: View {
                                 }
                             }
                             Divider()
+                            if let id = row.soraCurrencyID {
+                                ReviewRow("Asset ID") {
+                                    SoraAssetIDText(id: id)
+                                }
+                                Divider()
+                            }
                             ReviewRow("Network fee") {
                                 VStack(alignment: .trailing, spacing: 1) {
                                     Text(model.feeText ?? "—").monospacedDigit()

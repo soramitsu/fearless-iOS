@@ -74,7 +74,7 @@ struct SubstrateRuntime {
 
     func builder(
         dest: Data, asset: AssetID, amount: BigUInt, keepAlive: Bool,
-        context: SigningContext
+        context: SigningContext, soraAsset: PolkaswapAsset? = nil
     ) throws -> ExtrinsicBuilder {
         guard dest.count == 32, let pins = try Catalog.chain(asset.chainID).signing else {
             throw WalletError.transferRejected("Unsupported transfer encoding.")
@@ -84,7 +84,7 @@ struct SubstrateRuntime {
         let call: RuntimeCall<[String: JSON]>
         let expected = ScaleEncoder()
         if let variant = pins.soraTransfer, let pallet = pins.assets {
-            guard let token = PolkaswapAsset(id: asset), amount.bitWidth <= 128 else { throw WalletError.unsupportedAsset }
+            guard let token = soraAsset ?? SoraAssetRegistry.bundled.byWalletID[asset], token.assetID == asset, amount.bitWidth <= 128 else { throw WalletError.unsupportedAsset }
             guard !keepAlive else {
                 throw WalletError.transferRejected("SORA 2 transfers do not have a keep-alive option.")
             }
