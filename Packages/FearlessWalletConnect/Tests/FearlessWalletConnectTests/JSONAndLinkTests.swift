@@ -189,6 +189,22 @@ final class NamespacesTests: XCTestCase {
         XCTAssertEqual(built["polkadot"]?.accounts.map(\.address), [dotAddress])
     }
 
+    func testGrantedAccountsFollowRequestedChainOrderForRequiredAndOptionalNamespaces() throws {
+        let bnb = try XCTUnwrap(Blockchain("eip155:56"))
+        let ethereumAccount = try XCTUnwrap(Account(blockchain: ethereum, address: evmAddress))
+        let bnbAccount = try XCTUnwrap(Account(blockchain: bnb, address: evmAddress))
+        let otherBnbAccount = try XCTUnwrap(Account(blockchain: bnb, address: "0x1111111111111111111111111111111111111111"))
+        let requested = ["eip155": ProposalNamespace(chains: [bnb, ethereum], methods: ["personal_sign"], events: [])]
+        for request in [proposal(required: requested), proposal(optional: requested)] {
+            let grant = try AutoNamespaces.build(
+                sessionProposal: request, chains: [ethereum, bnb], methods: ["personal_sign"], events: [],
+                accounts: [ethereumAccount, bnbAccount, otherBnbAccount, bnbAccount]
+            )
+            XCTAssertEqual(grant["eip155"]?.chains, [bnb, ethereum])
+            XCTAssertEqual(grant["eip155"]?.accounts, [bnbAccount, otherBnbAccount, ethereumAccount])
+        }
+    }
+
     func testRequiredEntriesMustBeMetInFull() {
         let required = ["eip155": ProposalNamespace(chains: [ethereum, polygon], methods: ["personal_sign"], events: [])]
         let accounts = [Account(blockchain: ethereum, address: evmAddress)!]

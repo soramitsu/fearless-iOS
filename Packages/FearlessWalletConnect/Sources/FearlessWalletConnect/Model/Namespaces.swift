@@ -98,7 +98,12 @@ public enum AutoNamespaces {
         let supportedChains = Set(chains)
         let supportedMethods = Set(methods)
         let supportedEvents = Set(events)
-        let uniqueAccounts = accounts.orderedUnique()
+        let accountsByChain = Dictionary(grouping: accounts.orderedUnique(), by: \.blockchain)
+        // Some providers select their initial network from the first CAIP-10 account.
+        // Keep both grant arrays in proposal order, preserving the wallet order within each chain.
+        func grantedAccounts(on requested: [Blockchain]) -> [Account] {
+            requested.orderedUnique().flatMap { accountsByChain[$0] ?? [] }
+        }
         var result: [String: SessionNamespace] = [:]
 
         for key in sessionProposal.requiredNamespaces.keys.sorted() {
@@ -115,8 +120,8 @@ public enum AutoNamespaces {
             guard entry.events.isSubset(of: supportedEvents) else {
                 throw AutoNamespacesError.requiredEventsNotSatisfied
             }
-            let grantedAccounts = uniqueAccounts.filter { entryChains.contains($0.blockchain) }
-            guard !grantedAccounts.isEmpty else {
+            let entryAccounts = grantedAccounts(on: entryChains)
+            guard !entryAccounts.isEmpty else {
                 throw AutoNamespacesError.requiredAccountsNotSatisfied
             }
 
@@ -125,7 +130,7 @@ public enum AutoNamespaces {
                 key: namespaceKey(for: key),
                 SessionNamespace(
                     chains: entryChains,
-                    accounts: grantedAccounts,
+                    accounts: entryAccounts,
                     methods: entry.methods,
                     events: entry.events
                 )
@@ -147,7 +152,7 @@ public enum AutoNamespaces {
                 key: namespaceKey(for: key),
                 SessionNamespace(
                     chains: entryChains,
-                    accounts: uniqueAccounts.filter { entryChains.contains($0.blockchain) },
+                    accounts: grantedAccounts(on: entryChains),
                     methods: grantedMethods,
                     events: entry.events.intersection(supportedEvents)
                 )
