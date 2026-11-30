@@ -236,7 +236,7 @@ struct WalletSecretSheet: View {
                     DerivationDetailsView(
                         options: derivation,
                         isRevealed: model.isPhraseVisible,
-                        exportAccount: { model.begin(.exportJSON(wallet)) }
+                        exportAccount: { model.begin(.exportJSON(wallet), account: $0) }
                     )
                 }
                 footer {
@@ -356,30 +356,39 @@ struct WalletSecretSheet: View {
 /// follow the same reveal rule as the words: hidden until the user reveals
 /// the phrase, hidden again when it is hidden.
 ///
-/// When a written copy cannot record the Polkadot path exactly
-/// (`PaperBackup`), the view does not ask for one: it says so and offers the
-/// encrypted backup of that account instead.
+/// When a written copy cannot record a path exactly (`PaperBackup`), the
+/// view does not ask for one: it gives one warning naming the account and
+/// one action, the encrypted backup of that account (the Polkadot one first
+/// when both are at risk; the export sheet can switch accounts).
 struct DerivationDetailsView: View {
     let options: DerivationOptions
     let isRevealed: Bool
     /// For tests; nil copies to the shared clipboard.
     var clipboard: Clipboard?
-    /// Opens the encrypted backup of the Polkadot account.
-    var exportAccount: (() -> Void)?
+    /// Opens the encrypted backup of the given account.
+    var exportAccount: ((Ecosystem) -> Void)?
 
     static let writeDownAdvice = "This wallet also needs these settings to be restored. Write them down with the words."
-    static let paperWarning = "The words and these settings may not restore this wallet's Polkadot account: its derivation path has "
-        + "characters that look the same on paper but are stored differently. Keep an encrypted backup file of that account as well."
+
+    /// The warning for paths paper may not record, naming `accounts`.
+    static func paperWarning(for accounts: [Ecosystem]) -> String {
+        let both = accounts.count > 1
+        let names = both ? "Polkadot and Ethereum accounts" : "\(accounts.first == .evm ? "Ethereum" : "Polkadot") account"
+        return "The words and these settings may not restore this wallet's \(names): "
+            + (both ? "their derivation paths have " : "its derivation path has ")
+            + "characters that may not be typed back exactly from paper, such as accents, spaces or invisible characters. "
+            + "Keep an encrypted backup file of \(both ? "each" : "that account") as well."
+    }
 
     var body: some View {
-        let paperRestores = PaperBackup.restoresPolkadotAccount(options)
+        let atRisk = PaperBackup.accountsAtRisk(options)
         VStack(alignment: .leading, spacing: 8) {
-            Label(paperRestores ? Self.writeDownAdvice : Self.paperWarning, systemImage: "exclamationmark.triangle.fill")
+            Label(atRisk.isEmpty ? Self.writeDownAdvice : Self.paperWarning(for: atRisk), systemImage: "exclamationmark.triangle.fill")
                 .font(.callout)
                 .foregroundStyle(BrandColor.warning)
                 .fixedSize(horizontal: false, vertical: true)
-            if !paperRestores, let exportAccount {
-                Button("Export JSON Backup…", action: exportAccount)
+            if let account = atRisk.first, let exportAccount {
+                Button("Export JSON Backup…") { exportAccount(account) }
             }
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
                 row("Polkadot key type", options.substrateCryptoType.displayName)

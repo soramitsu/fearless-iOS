@@ -332,7 +332,7 @@ extension CovM2 {
 
             model.exportPassword = "File-Password-2026"
             model.exportPasswordConfirmation = "File-Password-202"
-            #expect(await sheet.waitFor { $0.hasFragment("do not match") })
+            #expect(await sheet.waitFor { $0.hasFragment("must match exactly") })
 
             model.exportPasswordConfirmation = model.exportPassword
             model.approvalPassword = PreviewWalletServices.samplePassword
