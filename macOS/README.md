@@ -25,8 +25,16 @@ You can also paste the pairing link or open a website’s `fearless://wc?uri=…
 link directly in the installed app. A `wc:` link opens the Mac’s registered handler.
 
 Review the website and account and choose **Allow Connection**. Fearless supports
-text signatures and individual native SOL transfers on Solana mainnet. Each signature
-requires your password or Touch ID. Disconnect websites from the same window.
+mainnet spot swaps through Jupiter, Raydium and Orca Whirlpools, as well as
+text signatures and native SOL transfers. In Jupiter choose **Connect → View More
+Wallets → QR**. In Orca and Raydium choose **WalletConnect** in the wallet picker.
+
+For a supported swap, Fearless shows the on-chain route, the maximum input and
+minimum output with their token mints, the network fee and any account rent
+deposit. Each approval requires your password or Touch ID. **Sign** returns
+the signed transaction to the site. **Sign and Submit** sends it to Solana.
+A batch lists each transaction before you approve. Routes containing instructions
+the wallet cannot explain are declined. Disconnect sites from **Solana Websites**.
 
 ## Build and run
 

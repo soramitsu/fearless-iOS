@@ -17,12 +17,12 @@ final class SolanaConnectTransportTests: XCTestCase {
     func testWalletConnectSolanaAdapterNegotiatesBothMainnetIDsAndOnlySupportedMethods() throws {
         let chains = [SolanaConnectTransport.mainnet, SolanaConnectTransport.legacyMainnet].compactMap(Blockchain.init(_:))
         let entry = ProposalNamespace(chains: chains,
-                                      methods: ["solana_signMessage", "solana_signTransaction", "solana_signAndSendTransaction"],
+                                      methods: ["solana_signMessage", "solana_signTransaction", "solana_signAndSendTransaction", "solana_signAllTransactions", "unknown"],
                                       events: [])
         let namespaces = try SolanaConnectTransport.namespaces(for: proposal(optional: ["solana": entry]), address: address)
         let granted = try XCTUnwrap(namespaces["solana"])
         XCTAssertEqual(granted.accounts.map(\.absoluteString), chains.map { "\($0.absoluteString):\(address)" })
-        XCTAssertEqual(granted.methods, ["solana_signMessage", "solana_signTransaction"])
+        XCTAssertEqual(Set(granted.methods), ["solana_signMessage", "solana_signTransaction", "solana_signAndSendTransaction", "solana_signAllTransactions"])
         XCTAssertTrue(granted.events.isEmpty)
     }
 
@@ -31,7 +31,7 @@ final class SolanaConnectTransportTests: XCTestCase {
         let devnet = try XCTUnwrap(Blockchain("solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"))
         let entries = [
             ProposalNamespace(chains: [devnet], methods: ["solana_signMessage"], events: []),
-            ProposalNamespace(chains: [chain], methods: ["solana_signAndSendTransaction"], events: [])
+            ProposalNamespace(chains: [chain], methods: ["solana_signTypedData"], events: [])
         ]
         for entry in entries {
             XCTAssertThrowsError(try SolanaConnectTransport.namespaces(for: proposal(required: ["solana": entry]), address: address))

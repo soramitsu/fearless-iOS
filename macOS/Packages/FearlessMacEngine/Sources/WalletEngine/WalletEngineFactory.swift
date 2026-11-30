@@ -73,7 +73,7 @@ public enum WalletEngineFactory {
             transfers: network,
             activity: network,
             polkaswap: network,
-            solanaDApps: store
+            solanaDApps: network
         )
     }
 }

@@ -29,6 +29,9 @@ struct SolanaWebsitesView: View {
                         Button("Open Fearless Wallet") { openWindow(id: FearlessScenes.mainWindowID) }
                     } else if !model.sessions.isEmpty { websites }
                 }
+                if app.route == .main && model.isReviewingTransaction && model.prompts.isEmpty {
+                    ProgressView("Checking transaction details on Solana…").controlSize(.small)
+                }
                 if let failure = model.failure { InlineMessage(failure, kind: .error) }
                 else if let notice = model.notice { Text(notice).foregroundStyle(.secondary) }
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
@@ -91,31 +94,77 @@ struct SolanaWebsitesView: View {
                 walletPicker
                 Button("Allow Connection") { approve(prompt) }
                     .buttonStyle(.borderedProminent).disabled(address == nil || model.busy)
-            case let .sign(_, _, _, granted, _, review):
-                switch review {
-                case let .message(text):
-                    Text("Sign message").font(.headline)
-                    Text(verbatim: text).font(.body.monospaced()).padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-                case let .transfer(recipient, lamports):
-                    Text("Authorize SOL transfer").font(.headline)
-                    Text("Amount: \(TokenAmount(units: String(lamports), decimals: 9)?.plainString ?? String(lamports)) SOL")
-                    Text("Recipient: \(recipient)").font(.body.monospaced())
-                    Text("The website can submit this signed transfer. Your account pays the network fee.").foregroundStyle(.secondary)
+            case let .sign(request, _, _, granted, operations):
+                let willSubmit = request.method == "solana_signAndSendTransaction"
+                let action = willSubmit ? "Sign and Submit" : "Sign"
+                ForEach(operations.indices, id: \.self) { index in
+                    if operations.count > 1 {
+                        Divider()
+                        Text("Transaction \(index + 1) of \(operations.count)").font(.headline)
+                    }
+                    review(operations[index].review)
+                }
+                if willSubmit {
+                    Text("Fearless will submit this transaction to Solana when you approve.").foregroundStyle(.secondary)
+                } else if request.method != "solana_signMessage" {
+                    Text("The website can submit the signed transaction.").foregroundStyle(.secondary)
                 }
                 Text("Connected account: \(granted)").font(.callout.monospaced())
                 walletPicker
                 if address == granted {
                     ApprovalField(password: $password, canUseBiometrics: biometric, isWorking: model.busy, error: nil,
-                                  actionTitle: "Sign", canSubmit: !model.busy,
+                                  actionTitle: action, canSubmit: !model.busy,
                                   submitPassword: { approve(prompt, approval: .password(password)) },
                                   submitBiometrics: { approve(prompt, approval: .biometrics(reason: "Sign the reviewed Solana website request")) })
-                    Button("Sign") { approve(prompt, approval: .password(password)) }
+                    Button(action) { approve(prompt, approval: .password(password)) }
                         .buttonStyle(.borderedProminent).disabled(password.isEmpty || model.busy)
                 } else { Text("Select the wallet for the connected account to sign.").foregroundStyle(.secondary) }
             }
             Button("Decline", role: .cancel) { Task { await model.decline(prompt) } }.disabled(model.busy)
         }
+    }
+
+    @ViewBuilder private func review(_ details: SolanaDAppReview) -> some View {
+        switch details {
+        case let .message(text):
+            Text("Sign message").font(.headline)
+            Text(verbatim: text).font(.body.monospaced()).padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+        case let .transfer(recipient, lamports):
+            Text("Authorize SOL transfer").font(.headline)
+            Text("Amount: \(sol(lamports)) SOL")
+            Text("Recipient: \(recipient)").font(.body.monospaced())
+            Text("Your account pays the network fee.").foregroundStyle(.secondary)
+        case let .swap(swap):
+            Text("Swap through \(swap.venue)").font(.headline)
+            token("Maximum spend", amount: swap.maximumInput, mint: swap.inputMint)
+            token("Minimum received", amount: swap.minimumOutput, mint: swap.outputMint)
+            if swap.platformFeeBasisPoints > 0 {
+                let side = swap.platformFeeMint == swap.inputMint ? "input" : "output"
+                Text("Swap fee: \(swap.platformFeeBasisPoints) bps of the \(side) amount, included above")
+            }
+            Text("Network fee: \(sol(swap.networkFeeLamports)) SOL")
+            if swap.additionalRentLamports > 0 {
+                Text("Account rent deposit up to \(sol(swap.additionalRentLamports)) SOL")
+            }
+        }
+    }
+
+    private func token(_ label: String, amount: String, mint: String) -> some View {
+        let symbol: String
+        switch mint {
+        case "So11111111111111111111111111111111111111112": symbol = "WSOL"
+        case "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v": symbol = "USDC"
+        default: symbol = "tokens"
+        }
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: "\(label): \(amount) \(symbol)")
+            Text(verbatim: mint).font(.caption.monospaced()).foregroundStyle(.secondary)
+        }
+    }
+
+    private func sol(_ lamports: UInt64) -> String {
+        TokenAmount(units: String(lamports), decimals: 9)?.plainString ?? String(lamports)
     }
 
     private var walletPicker: some View {

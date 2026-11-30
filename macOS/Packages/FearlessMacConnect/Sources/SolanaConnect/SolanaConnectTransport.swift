@@ -92,7 +92,7 @@ public final class SolanaConnectTransport {
         let accounts = chains.compactMap { Account(blockchain: $0, address: address) }
         guard accounts.count == chains.count else { throw AutoNamespacesError.requiredAccountsNotSatisfied }
         return try AutoNamespaces.build(
-            sessionProposal: proposal, chains: chains, methods: ["solana_signTransaction", "solana_signMessage"],
+            sessionProposal: proposal, chains: chains, methods: ["solana_signTransaction", "solana_signAllTransactions", "solana_signAndSendTransaction", "solana_signMessage"],
             events: [], accounts: accounts
         )
     }
