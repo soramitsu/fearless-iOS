@@ -38,9 +38,17 @@ final class FearlessMacLaunchTests: XCTestCase {
         // Browsers can hand off a Fearless link even when another wallet handles generic wc: links.
         let handlers = NSWorkspace.shared.urlsForApplications(toOpen: browserURL)
         XCTAssertTrue(handlers.contains { Bundle(url: $0)?.bundleIdentifier == "jp.co.soramitsu.fearlesswallet" })
-        _ = try await NSWorkspace.shared.open([browserURL], withApplicationAt: instance, configuration: .init())
-        XCTAssertTrue(window.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "This code expired", "This code expired")).firstMatch.waitForExistence(timeout: 20))
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.allowsRunningApplicationSubstitution = false
+        configuration.environment = app.launchEnvironment
+        configuration.arguments = app.launchArguments
+        _ = try await NSWorkspace.shared.open([browserURL], withApplicationAt: instance, configuration: configuration)
+        let expired = window.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "This code expired", "This code expired")).firstMatch
+        XCTAssertTrue(expired.waitForExistence(timeout: 20))
 
+        app.terminate()
+        _ = try await NSWorkspace.shared.open([browserURL], withApplicationAt: instance, configuration: configuration)
+        XCTAssertTrue(expired.waitForExistence(timeout: 30), "A browser link must also reach the wallet on cold launch")
         XCTAssertTrue(window.buttons["Scan Screen…"].exists)
         XCTAssertTrue(window.buttons["Open Fearless Wallet"].exists)
         app.activate()
