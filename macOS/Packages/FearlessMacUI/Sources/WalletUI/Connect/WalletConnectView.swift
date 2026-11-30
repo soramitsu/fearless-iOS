@@ -41,7 +41,6 @@ struct WalletConnectView: View {
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minWidth: 460, minHeight: 360)
-        .textSelection(.enabled)
         .task(id: Selection(wallet: app.selectedWallet, prompt: model.prompts.first, unlocked: app.isUnlocked)) {
             addresses = [:]
             guard app.isUnlocked, model.prompts.first != nil, let wallet = app.selectedWallet else { return }
@@ -108,7 +107,7 @@ struct WalletConnectView: View {
                         if let grant = grants[key] {
                             let names = Set(grant.accounts.map { model.networkName(for: $0.blockchain) })
                             Text(verbatim: names.sorted().joined(separator: ", ")).font(.headline)
-                            Text(verbatim: grant.accounts.first?.address ?? "").font(.callout.monospaced())
+                            Text(verbatim: grant.accounts.first?.address ?? "").font(.callout.monospaced()).textSelection(.enabled)
                             if grant.methods.contains("solana_signTransaction") {
                                 Text("May request approval for a SOL transfer.").font(.callout)
                             }
@@ -127,7 +126,7 @@ struct WalletConnectView: View {
                 switch review {
                 case let .personalMessage(_, text), let .solana(_, .message(text)):
                     Text("Sign message").font(.headline)
-                    Text(verbatim: text).font(.body.monospaced()).padding(10)
+                    Text(verbatim: text).font(.body.monospaced()).textSelection(.enabled).padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
                 case let .solana(_, .transfer(recipient, lamports)):
                     Text("Authorize SOL transfer").font(.headline)
@@ -135,7 +134,7 @@ struct WalletConnectView: View {
                     Text("Recipient: \(recipient)").font(.body.monospaced())
                     Text("The website can submit this signed transfer. Your account pays the network fee.").foregroundStyle(.secondary)
                 }
-                Text("Connected account: \(granted)").font(.callout.monospaced())
+                Text("Connected account: \(granted)").font(.callout.monospaced()).textSelection(.enabled)
                 walletPicker
                 if addresses[request.chainId.namespace == "eip155" ? .evm : .solana] == granted {
                     ApprovalField(password: $password, canUseBiometrics: biometric, isWorking: model.busy, error: nil,
@@ -171,7 +170,7 @@ struct WalletConnectView: View {
                     VStack(alignment: .leading) {
                         Text(verbatim: URL(string: session.peer.url)?.host(percentEncoded: true) ?? "Unknown website")
                         ForEach(Array(Set(session.accounts.map(\.address))).sorted(), id: \.self) { address in
-                            Text(verbatim: address).font(.caption.monospaced())
+                            Text(verbatim: address).font(.caption.monospaced()).textSelection(.enabled)
                         }
                     }
                     Spacer()
