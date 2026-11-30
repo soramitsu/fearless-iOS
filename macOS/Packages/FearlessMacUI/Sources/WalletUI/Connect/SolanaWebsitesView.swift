@@ -17,28 +17,21 @@ struct SolanaWebsitesView: View {
     @State private var biometric = false
 
     var body: some View {
-        Group {
-            if app.route == .main {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        if let prompt = model.prompts.first { confirmation(prompt) }
-                        else {
-                            pairing
-                            if !model.sessions.isEmpty { websites }
-                        }
-                        if let failure = model.failure { InlineMessage(failure, kind: .error) }
-                        else if let notice = model.notice { Text(notice).foregroundStyle(.secondary) }
-                    }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if app.route == .main, let prompt = model.prompts.first {
+                    confirmation(prompt)
+                } else {
+                    pairing
+                    if app.route != .main {
+                        Divider()
+                        Text("Unlock Fearless or finish setting up a Solana wallet to approve a website.")
+                        Button("Open Fearless Wallet") { openWindow(id: FearlessScenes.mainWindowID) }
+                    } else if !model.sessions.isEmpty { websites }
                 }
-            } else {
-                ContentUnavailableView {
-                    Label("Open your wallet", systemImage: "lock")
-                } description: {
-                    Text("Unlock Fearless or finish setting up a Solana wallet to connect a website.")
-                } actions: {
-                    Button("Open Fearless Wallet") { openWindow(id: FearlessScenes.mainWindowID) }
-                }
-            }
+                if let failure = model.failure { InlineMessage(failure, kind: .error) }
+                else if let notice = model.notice { Text(notice).foregroundStyle(.secondary) }
+            }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minWidth: 460, minHeight: 360)
         .textSelection(.enabled)

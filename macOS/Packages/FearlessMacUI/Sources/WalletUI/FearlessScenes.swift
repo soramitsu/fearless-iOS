@@ -13,6 +13,7 @@ public struct FearlessScenes: Scene {
     public static let mainWindowID = "main"
     static let acknowledgementsWindowID = "acknowledgements"
 
+    private let connections: SolanaConnectModel?
     @State private var store: SceneModelStore
     @Environment(\.openWindow) private var openWindow
     static let connectionsWindowID = "solana-websites"
@@ -22,11 +23,13 @@ public struct FearlessScenes: Scene {
     /// SwiftUI calls this initializer again whenever the app's body is
     /// re-evaluated; building a model each time made launch loop.
     public init(services: WalletServices, connections: SolanaConnectModel? = nil) {
+        self.connections = connections
         _store = State(initialValue: SceneModelStore { AppModel(services: services, connections: connections) })
     }
 
     /// For the demo and tests: scenes over an existing model.
     public init(model: AppModel) {
+        connections = model.connections
         _store = State(initialValue: SceneModelStore { model })
     }
 
@@ -42,12 +45,12 @@ public struct FearlessScenes: Scene {
                     openWindow(id: Self.connectionsWindowID)
                     Task { await connections.open(url.absoluteString) }
                 }
-                .onChange(of: app.connections?.presentation) { _, _ in
-                    openWindow(id: Self.connectionsWindowID)
-                    NSApp.activate(ignoringOtherApps: true)
-                }
         }
         .handlesExternalEvents(matching: ["*"])
+        .onChange(of: connections?.presentation) { _, _ in
+            openWindow(id: Self.connectionsWindowID)
+            NSApp.activate(ignoringOtherApps: true)
+        }
         .defaultSize(width: 1180, height: 760)
         .windowResizability(.contentMinSize)
         .commands {

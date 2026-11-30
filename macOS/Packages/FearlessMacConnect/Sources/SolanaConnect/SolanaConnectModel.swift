@@ -101,7 +101,12 @@ public final class SolanaConnectModel {
         presentation += 1
         do {
             guard let link = try PairingInput.link(input) else { return }
-            guard state == .unlocked else { pendingLink = link; return }
+            guard state == .unlocked else {
+                pendingLink = link
+                failure = nil
+                notice = "Pairing link ready. Unlock your wallet to continue."
+                return
+            }
             await pair(link)
         } catch { failure = error.localizedDescription }
     }

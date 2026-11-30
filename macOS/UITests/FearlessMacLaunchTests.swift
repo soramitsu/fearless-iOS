@@ -21,38 +21,21 @@ final class FearlessMacLaunchTests: XCTestCase {
     @MainActor
     func testSolanaWebsiteWindowAcceptsBrowserHandoffAndImportedQR() async throws {
         app.launch()
-        let create = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Create a New Wallet")).firstMatch
-        XCTAssertTrue(create.waitForExistence(timeout: 30))
-        create.click()
-        let fields = app.secureTextFields
-        XCTAssertTrue(fields.firstMatch.waitForExistence(timeout: 10))
-        for index in 0..<2 {
-            fields.element(boundBy: index).click()
-            fields.element(boundBy: index).typeText("Orbit-Test-Password-2026")
-        }
-        app.buttons["Continue"].click()
-        if app.buttons["Not Now"].waitForExistence(timeout: 3) { app.buttons["Not Now"].click() }
-        let later = app.buttons["Back Up Later"]
-        XCTAssertTrue(later.waitForExistence(timeout: 30))
-        let enabled = NSPredicate(format: "enabled == true")
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: enabled, object: later)], timeout: 30), .completed)
-        later.click()
-        let finish = app.buttons["Create Wallet"]
-        XCTAssertTrue(finish.waitForExistence(timeout: 30))
-        finish.click()
-        let button = app.buttons["Solana Websites"]
-        XCTAssertTrue(button.waitForExistence(timeout: 30))
-        button.click()
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
         let window = app.windows["Solana Websites"]
-        XCTAssertTrue(window.buttons["Scan a Window…"].waitForExistence(timeout: 15))
-        window.buttons[XCUIIdentifierCloseWindow].click()
 
         // Target the built app without changing the Mac's preferred wc: handler.
-        let instance = try XCTUnwrap(NSRunningApplication(processIdentifier: app.processID)?.bundleURL)
+        let testBundle = Bundle(for: Self.self).bundleURL
+        let instance = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "jp.co.soramitsu.fearlesswallet")
+            .compactMap(\.bundleURL).first { testBundle.path.hasPrefix($0.deletingLastPathComponent().path + "/") })
         let uri = "wc:" + String(repeating: "a", count: 64) + "@2?relay-protocol=irn&symKey=" + String(repeating: "b", count: 64) + "&expiryTimestamp=1"
         let browserURL = try XCTUnwrap(URL(string: "fearless://wc?uri=" + XCTUnwrap(uri.addingPercentEncoding(withAllowedCharacters: .alphanumerics))))
         _ = try await NSWorkspace.shared.open([browserURL], withApplicationAt: instance, configuration: .init())
         XCTAssertTrue(window.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "This code expired")).firstMatch.waitForExistence(timeout: 15))
+
+        XCTAssertTrue(window.buttons["Scan a Window…"].exists)
+        XCTAssertTrue(window.buttons["Open Fearless Wallet"].exists)
+        app.activate()
 
         let qr = CIFilter.qrCodeGenerator()
         qr.message = Data("https://example.org".utf8)
