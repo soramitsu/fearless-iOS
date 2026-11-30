@@ -94,7 +94,10 @@ final class ServicesTests: XCTestCase {
         let chains = await svc.catalog.chains(), assets = await svc.catalog.assets()
         XCTAssertEqual(chains.first?.id, .soraMainnet)
         XCTAssertEqual(Set(chains.map(\.id)).count, 11)
-        XCTAssertEqual(Set(assets.map(\.id)).count, 14 + SoraAssetRegistry.bundled.tokens.count)
+        XCTAssertEqual(Set(assets.map(\.id)).count, 16 + SoraAssetRegistry.bundled.tokens.count)
+        let sepoliaAssets = assets.filter { $0.id.chainID == ChainID("eip155:11155111") }
+        XCTAssertEqual(sepoliaAssets.first { $0.symbol == "USDC" }?.decimals, 6)
+        XCTAssertEqual(sepoliaAssets.first { $0.symbol == "WETH" }?.decimals, 18)
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
