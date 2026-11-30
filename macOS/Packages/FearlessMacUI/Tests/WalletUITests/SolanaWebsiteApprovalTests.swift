@@ -107,6 +107,17 @@ final class SolanaWebsiteApprovalTests: XCTestCase {
         XCTAssertTrue(relay.answers.isEmpty)
         await model.approve(prompt, walletID: wallet.id, addresses: addresses, approval: .password("fixture"))
         XCTAssertEqual(relay.answers.last, .response(AnyCodable("0xsigned")))
+        let signIn = "example.org wants you to sign in with your Ethereum account:\n\(address)\n\n\nURI: https://example.org/auth\nVersion: 1\nChain ID: 1\nNonce: nonce1234\nIssued At: 2025-01-01T00:00:00Z"
+        let encoded = "0x" + signIn.utf8.map { String(format: "%02x", $0) }.joined()
+        let login = Request(id: 10, topic: "session", method: "personal_sign", params: AnyCodable([encoded, address]), chainId: chain)
+        relay.onEvent?(.sessionRequest(login, .init(origin: peer.url, validation: .unknown, verifyUrl: "")))
+        await Task.yield()
+        XCTAssertTrue(model.prompts.isEmpty)
+        guard case .error = relay.answers.last else { return XCTFail("Expected unverified sign-in to be refused") }
+        relay.onEvent?(.sessionRequest(login, verification))
+        let loginPrompt = try XCTUnwrap(model.prompts.first)
+        await model.approve(loginPrompt, walletID: wallet.id, addresses: addresses, approval: .password("fixture"))
+        XCTAssertEqual(relay.answers.last, .response(AnyCodable("0xsigned")))
         for (method, expected) in [("eth_accounts", AnyCodable([address])), ("eth_chainId", AnyCodable("0x1"))] {
             let query = Request(topic: "session", method: method, params: AnyCodable([String]()), chainId: chain)
             relay.onEvent?(.sessionRequest(query, verification))
@@ -204,8 +215,14 @@ final class SolanaWebsiteApprovalTests: XCTestCase {
 
 private struct ExampleEVMSigner: EVMDAppSigning {
     func review(message: String) throws -> String {
-        guard message == "0x4869" else { throw WalletError.transferRejected("Unexpected message") }
-        return "Hi"
+        var bytes = [UInt8]()
+        var hex = message.dropFirst(2)
+        while hex.count >= 2, let byte = UInt8(hex.prefix(2), radix: 16) {
+            bytes.append(byte)
+            hex = hex.dropFirst(2)
+        }
+        guard hex.isEmpty, let text = String(bytes: bytes, encoding: .utf8) else { throw WalletError.transferRejected("Unexpected message") }
+        return text
     }
     func sign(message: String, address: String, walletID: WalletID, approval: UserApproval) async throws -> String {
         guard approval == .password("fixture") else { throw WalletError.wrongPassword }

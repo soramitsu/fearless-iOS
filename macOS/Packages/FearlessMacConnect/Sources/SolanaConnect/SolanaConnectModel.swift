@@ -258,7 +258,9 @@ public final class SolanaConnectModel {
             guard let params = request.params.value.arrayValue, params.count == 2,
                   let message = params[0].stringValue, let requested = params[1].stringValue,
                   requested.lowercased() == address.lowercased() else { throw JSONRPCError.invalidParams }
-            let review = ReviewedWebsiteRequest.personalMessage(hex: message, text: try signer.review(message: message))
+            let text = try signer.review(message: message)
+            try EthereumSignIn.validate(text, context: context, address: address, chainID: request.chainId.reference)
+            let review = ReviewedWebsiteRequest.personalMessage(hex: message, text: text)
             enqueue(.sign(request, context, peer, address, review))
         default: throw JSONRPCError.methodNotFound
         }
@@ -328,7 +330,7 @@ public final class SolanaConnectModel {
                 guard proposal.expiryDate > Date() else { throw PairingInputError.expired }
                 try await transport.approve(proposal, namespaces: grants(for: proposal, addresses: reviewed))
                 notice = "Website connected."
-            case let .sign(request, _, _, granted, payload):
+            case let .sign(request, context, _, granted, payload):
                 guard let approval, reviewed[request.chainId.namespace == "eip155" ? .evm : .solana] == granted else {
                     throw JSONRPCError.invalidRequest
                 }
@@ -338,11 +340,21 @@ public final class SolanaConnectModel {
                 }
                 let result: AnyCodable
                 switch payload {
-                case let .personalMessage(message, _):
+                case let .personalMessage(message, text):
                     guard let signer = services.evmDApps else { throw JSONRPCError.methodNotFound }
+                    func validateSignIn() throws {
+                        do { try EthereumSignIn.validate(text, context: context, address: granted, chainID: request.chainId.reference) }
+                        catch {
+                            prompts.removeAll { $0 == prompt }
+                            reject(request, error: error)
+                            throw error
+                        }
+                    }
                     try await requirePendingApproval()
+                    try validateSignIn()
                     result = AnyCodable(try await signer.sign(message: message, address: granted, walletID: walletID, approval: approval))
                     try await requirePendingApproval()
+                    try validateSignIn()
                 case let .solana(operations):
                     guard let signer = services.solanaDApps else { throw JSONRPCError.methodNotFound }
                     var signatures: [SolanaDAppSignature] = []
