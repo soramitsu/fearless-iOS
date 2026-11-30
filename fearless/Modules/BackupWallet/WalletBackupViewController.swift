@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 /// Both entry points operate on one user-selected file. The picker only ever receives ciphertext.
 final class WalletBackupViewController: UITableViewController, UIDocumentPickerDelegate, AuthorizationPresentable,
     ControllerBackedProtocol {
+    let filePicker = WalletBackupForm.FilePicker()
     private let wallet: MetaAccountModel?
     private let onboarding: Bool
     private let onRestored: (() -> Void)?
@@ -92,10 +93,7 @@ final class WalletBackupViewController: UITableViewController, UIDocumentPickerD
             alert.textFields?.forEach { $0.text = nil }
             alert.dismiss(animated: false)
         }
-        if let picker = presentedViewController as? UIDocumentPickerViewController {
-            picker.delegate = nil
-            picker.dismiss(animated: false)
-        }
+        filePicker.dismiss()
         clearStaging()
         if wallet != nil {
             resetDraft()
@@ -154,8 +152,7 @@ final class WalletBackupViewController: UITableViewController, UIDocumentPickerD
         switch actions[indexPath.row].0 {
         case .choose:
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: false)
-            picker.delegate = self
-            present(picker, animated: true)
+            filePicker.present(picker, from: self)
         case .addKey, .unlockKey:
             useKey(enrolling: actions[indexPath.row].0 == .addKey)
         case .passphrase, .unlockPassphrase:
@@ -295,8 +292,7 @@ extension WalletBackupViewController {
             // Move our disposable ciphertext. The moved file's security-scoped URL lets
             // providers grant readback access after the user selects a destination.
             let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: false)
-            picker.delegate = self
-            self.present(picker, animated: true)
+            self.filePicker.present(picker, from: self)
         }
     }
 
@@ -308,11 +304,13 @@ extension WalletBackupViewController {
         expectedDigest = nil
     }
 
-    func documentPickerWasCancelled(_: UIDocumentPickerViewController) {
+    func documentPickerWasCancelled(_ picker: UIDocumentPickerViewController) {
+        guard filePicker.finish(picker) else { return }
         clearStaging(); refresh()
     }
 
-    func documentPicker(_: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    func documentPicker(_ picker: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard filePicker.finish(picker) else { return }
         guard let url = urls.first else { clearStaging(); return }
         let digest = expectedDigest
         clearStaging()

@@ -133,3 +133,30 @@ struct WalletBackupForm {
         NSLocalizedString(text, comment: "")
     }
 }
+
+extension WalletBackupForm {
+    /// Files can present out of process. Retain the delegate's current picker independently of UIKit's view hierarchy.
+    @MainActor
+    final class FilePicker {
+        private(set) var active: UIDocumentPickerViewController?
+
+        func present(_ picker: UIDocumentPickerViewController, from host: UIViewController & UIDocumentPickerDelegate) {
+            guard active == nil else { return }
+            active = picker
+            picker.delegate = host
+            host.present(picker, animated: true)
+        }
+
+        func finish(_ picker: UIDocumentPickerViewController) -> Bool {
+            guard picker === active else { return false }
+            picker.delegate = nil
+            active = nil
+            return true
+        }
+
+        func dismiss() {
+            guard let active, finish(active) else { return }
+            active.dismiss(animated: false)
+        }
+    }
+}

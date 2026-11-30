@@ -5,7 +5,6 @@ import Security
 import SoraKeystore
 import SSFModels
 import UIKit
-import UniformTypeIdentifiers
 import XCTest
 @testable import fearless
 
@@ -223,7 +222,8 @@ final class WalletBackupFileScreenTests: XCTestCase {
         let controller = WalletBackupViewController(onboarding: true)
         let window = try CovJViewFixture.host(UINavigationController(rootViewController: controller))
         defer { window.isHidden = true }
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.data])
+        controller.tableView(controller.tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+        let picker = try XCTUnwrap(controller.filePicker.active)
         controller.documentPicker(picker, didPickDocumentsAt: [url])
         let table = try XCTUnwrap(controller.tableView)
         XCTAssertTrue(CovJWait.until(timeout: 10) { controller.tableView(table, numberOfRowsInSection: 0) == 3 })
@@ -246,12 +246,29 @@ final class WalletBackupFileScreenTests: XCTestCase {
             "Choose backup file"
         )
         controller.tableView(controller.tableView, didSelectRowAt: first)
-        let picker = try XCTUnwrap(controller.presentedViewController as? UIDocumentPickerViewController)
+        let picker = try XCTUnwrap(controller.filePicker.active)
+        XCTAssertTrue(picker.delegate === controller)
+        XCTAssertTrue(CovJWait.until(timeout: 15) {
+            picker.viewIfLoaded?.window != nil && picker.presentingViewController != nil
+        })
         controller.documentPicker(picker, didPickDocumentsAt: [URL(fileURLWithPath: "/unread.fearlessmacbackup")])
         XCTAssertTrue(
             controller.tableView(controller.tableView, titleForFooterInSection: 0)?
                 .contains("Fearless for Mac") == true
         )
+    }
+
+    func testBackgroundingInvalidatesThePickerAndIgnoresLateSelection() throws {
+        let controller = WalletBackupViewController(onboarding: true)
+        let window = try CovJViewFixture.host(UINavigationController(rootViewController: controller))
+        defer { window.isHidden = true }
+        controller.tableView(controller.tableView, didSelectRowAt: IndexPath(row: 0, section: 0))
+        let picker = try XCTUnwrap(controller.filePicker.active)
+        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        XCTAssertNil(picker.delegate)
+        XCTAssertNil(controller.filePicker.active)
+        controller.documentPicker(picker, didPickDocumentsAt: [URL(fileURLWithPath: "/late.fearlessmacbackup")])
+        XCTAssertTrue(controller.tableView(controller.tableView, titleForFooterInSection: 0)?.contains("Backup locked") == true)
     }
 
     func testKeyRowsAndPasswordPromptOnSupportedOSVersions() throws {
