@@ -201,7 +201,11 @@ public final class SolanaConnectModel {
             sessions.removeAll { $0.topic == topic }
             prompts.removeAll { if case let .sign(r, _, _, _, _) = $0 { r.topic == topic } else { false } }
         case let .proposalExpired(id):
+            let count = prompts.count
             prompts.removeAll { if case let .connect(p, _) = $0 { p.id == id } else { false } }
+            if count != prompts.count, prompts.isEmpty {
+                notice = "The website closed this request. Scan its current WalletConnect QR code to try again."
+            }
         case let .requestExpired(id, topic):
             preparing.removeValue(forKey: WebsiteRequestID(topic: topic, id: id))?.cancel()
             prompts.removeAll { if case let .sign(r, _, _, _, _) = $0 { r.id == id && r.topic == topic } else { false } }

@@ -40,13 +40,17 @@ struct WalletConnectView: View {
         .frame(minWidth: 460, minHeight: 360)
         .task(id: Selection(wallet: app.selectedWallet, prompt: model.prompts.first, unlocked: app.isUnlocked)) {
             addresses = [:]
-            guard app.isUnlocked, model.prompts.first != nil, let wallet = app.selectedWallet else { return }
+            biometric = false
+            guard app.isUnlocked, let prompt = model.prompts.first, let wallet = app.selectedWallet else { return }
             do {
                 let values = try await model.addresses(for: wallet)
-                let available = await app.services.vault.biometricsAvailability()
                 guard !Task.isCancelled else { return }
                 addresses = values
-                biometric = available == .enabled
+                if case .sign = prompt {
+                    let available = await app.services.vault.biometricsAvailability()
+                    guard !Task.isCancelled else { return }
+                    biometric = available == .enabled
+                }
             } catch { if !Task.isCancelled { model.failure = error.localizedDescription } }
         }
         .onChange(of: model.prompts.first) { password = "" }
