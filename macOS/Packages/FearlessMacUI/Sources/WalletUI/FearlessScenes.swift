@@ -1,4 +1,5 @@
 import DesignSystem
+import IrohaConnect
 import SwiftUI
 import SolanaConnect
 import WalletCore
@@ -13,25 +14,29 @@ public struct FearlessScenes: Scene {
     public static let mainWindowID = "main"
     static let acknowledgementsWindowID = "acknowledgements"
 
+    private let iroha: IrohaConnectModel?
     private let connections: SolanaConnectModel?
     private let tonWebsites: TonWebsitesModel?
     @State private var store: SceneModelStore
     @Environment(\.openWindow) private var openWindow
     static let tonWindowID = "ton-connect"
+    static let irohaWindowID = "iroha-connect"
     static let connectionsWindowID = "solana-websites"
 
     /// Creating the scenes is free of side effects: the app model (which
     /// reads UserDefaults) is built once, when the first scene needs it.
     /// SwiftUI calls this initializer again whenever the app's body is
     /// re-evaluated; building a model each time made launch loop.
-    public init(services: WalletServices, connections: SolanaConnectModel? = nil, tonWebsites: TonWebsitesModel? = nil) {
-        self.connections = connections
+    public init(services: WalletServices, connections: SolanaConnectModel? = nil, iroha: IrohaConnectModel? = nil, tonWebsites: TonWebsitesModel? = nil) {
+        self.iroha = iroha
         self.tonWebsites = tonWebsites
-        _store = State(initialValue: SceneModelStore { AppModel(services: services, connections: connections, tonWebsites: tonWebsites) })
+        self.connections = connections
+        _store = State(initialValue: SceneModelStore { AppModel(services: services, connections: connections, iroha: iroha, tonWebsites: tonWebsites) })
     }
 
     /// For the demo and tests: scenes over an existing model.
     public init(model: AppModel) {
+        iroha = model.iroha
         connections = model.connections
         tonWebsites = model.tonWebsites
         _store = State(initialValue: SceneModelStore { model })
@@ -49,9 +54,17 @@ public struct FearlessScenes: Scene {
                         Task { await ton.openFromBrowser(url) }
                         return
                     }
-                    guard let connections = app.connections else { return }
-                    openWindow(id: Self.connectionsWindowID)
-                    Task { await connections.open(url.absoluteString) }
+                    switch (url.scheme?.lowercased(), url.host?.lowercased()) {
+                    case ("iroha", _), ("irohaconnect", _), ("fearless", "connect"):
+                        guard let iroha = app.iroha else { return }
+                        openWindow(id: Self.irohaWindowID)
+                        Task { await iroha.open(url.absoluteString) }
+                    case ("fearless", _), ("wc", _):
+                        guard let connections = app.connections else { return }
+                        openWindow(id: Self.connectionsWindowID)
+                        Task { await connections.open(url.absoluteString) }
+                    default: break
+                    }
                 }
         }
         .handlesExternalEvents(matching: ["*"])
@@ -59,6 +72,10 @@ public struct FearlessScenes: Scene {
             openWindow(id: Self.tonWindowID)
             NSApp.activate(ignoringOtherApps: true)
             NSApp.windows.first { $0.identifier?.rawValue == Self.tonWindowID }?.makeKeyAndOrderFront(nil)
+        }
+        .onChange(of: iroha?.presentation) { _, _ in
+            openWindow(id: Self.irohaWindowID)
+            NSApp.activate(ignoringOtherApps: true)
         }
         .onChange(of: connections?.presentation) { _, _ in
             openWindow(id: Self.connectionsWindowID)
@@ -79,6 +96,11 @@ public struct FearlessScenes: Scene {
             if let connections = app.connections { SolanaWebsitesView(app: app, model: connections) }
         }
         .defaultSize(width: 560, height: 540)
+
+        Window("Iroha Connect", id: Self.irohaWindowID) {
+            if let iroha = app.iroha { IrohaWebsitesView(app: app, model: iroha) }
+        }
+        .defaultSize(width: 560, height: 430)
 
         Settings {
             SettingsView(app: app)

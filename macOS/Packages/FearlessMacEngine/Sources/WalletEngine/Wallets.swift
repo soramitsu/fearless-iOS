@@ -212,3 +212,16 @@ extension EngineStore: TonAccountServicing {
                                                                payload: payload, timestamp: timestamp)
     }
 }
+
+extension EngineStore: IrohaConnectSigning {
+    func approveConnection(
+        walletID: WalletID,
+        approval: UserApproval,
+        challenge: IrohaConnectionChallenge
+    ) async throws -> IrohaConnectionProof {
+        guard try wallet(walletID).hasRecoveryPhrase else {
+            throw IrohaConnectionApprovalError.requiresRecoveryPhrase
+        }
+        return try await approvedSecret(walletID, approval).proveIrohaConnection(challenge)
+    }
+}

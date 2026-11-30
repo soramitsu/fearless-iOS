@@ -5,9 +5,40 @@ public enum SolanaDAppPayload: Hashable, Sendable {
     case transaction(base64: String)
 }
 
+/// Quantities use exact decimal strings denominated in the respective mint.
+public struct SolanaSwapReview: Hashable, Sendable {
+    public let venue: String
+    public let inputMint: String
+    public let outputMint: String
+    public let maximumInput: String
+    public let minimumOutput: String
+    public let networkFeeLamports: UInt64
+    public let platformFeeBasisPoints: UInt16
+    public let platformFeeMint: String?
+    public let transactionDigest: Data?
+    /// Maximum additional SOL tied up in account creation, before any rent refund.
+    public let additionalRentLamports: UInt64
+
+    public init(venue: String, inputMint: String, outputMint: String, maximumInput: String,
+                minimumOutput: String, networkFeeLamports: UInt64, additionalRentLamports: UInt64,
+                platformFeeBasisPoints: UInt16 = 0, platformFeeMint: String? = nil, transactionDigest: Data? = nil) {
+        self.platformFeeBasisPoints = platformFeeBasisPoints
+        self.platformFeeMint = platformFeeMint
+        self.transactionDigest = transactionDigest
+        self.venue = venue
+        self.inputMint = inputMint
+        self.outputMint = outputMint
+        self.maximumInput = maximumInput
+        self.minimumOutput = minimumOutput
+        self.networkFeeLamports = networkFeeLamports
+        self.additionalRentLamports = additionalRentLamports
+    }
+}
+
 public enum SolanaDAppReview: Hashable, Sendable {
     case message(String)
     case transfer(recipient: String, lamports: UInt64)
+    case swap(SolanaSwapReview)
 }
 
 public struct SolanaDAppSignature: Sendable {
@@ -22,5 +53,23 @@ public struct SolanaDAppSignature: Sendable {
 
 public protocol SolanaDAppSigning: Sendable {
     func review(_ payload: SolanaDAppPayload, address: String) throws -> SolanaDAppReview
+    func prepareReview(_ payload: SolanaDAppPayload, address: String) async throws -> SolanaDAppReview
     func sign(_ payload: SolanaDAppPayload, address: String, walletID: WalletID, approval: UserApproval) async throws -> SolanaDAppSignature
+    func sign(_ payload: SolanaDAppPayload, address: String, walletID: WalletID, approval: UserApproval, review: SolanaDAppReview) async throws -> SolanaDAppSignature
+    func broadcast(_ signed: SolanaDAppSignature) async throws -> String
+}
+
+public extension SolanaDAppSigning {
+    func prepareReview(_ payload: SolanaDAppPayload, address: String) async throws -> SolanaDAppReview {
+        try review(payload, address: address)
+    }
+
+    func sign(_ payload: SolanaDAppPayload, address: String, walletID: WalletID, approval: UserApproval, review: SolanaDAppReview) async throws -> SolanaDAppSignature {
+        guard try await prepareReview(payload, address: address) == review else {
+            throw WalletError.transferRejected("The transaction details changed. Request a fresh signature.")
+        }
+        return try await sign(payload, address: address, walletID: walletID, approval: approval)
+    }
+
+    func broadcast(_ signed: SolanaDAppSignature) async throws -> String { throw WalletError.unsupportedChain }
 }

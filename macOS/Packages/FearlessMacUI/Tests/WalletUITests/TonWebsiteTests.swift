@@ -1,6 +1,6 @@
 import CoreImage
 import CoreImage.CIFilterBuiltins
-import SolanaConnect
+import WebsiteQR
 import Testing
 import WalletPreviewSupport
 @testable import WalletUI
@@ -30,6 +30,19 @@ struct TonWebsiteTests {
         #expect(model.notice == nil && model.sessions.isEmpty)
     }
 
+    @Test @MainActor func browserPairingWaitsForAnAccountDuringSetup() async throws {
+        for scenario: PreviewScenario in [.firstRun, .emptyWalletList] {
+            let services = PreviewWalletServices.make(scenario: scenario)
+            let pairing = TonWebsitesModel(services: services, profile: "ton-test-" + UUID().uuidString)
+            let app = AppModel(services: services, settings: makeSettings(), tonWebsites: pairing)
+            await pairing.openFromBrowser(try #require(URL(string: link())))
+            if scenario.vault == .uninitialized { await app.handle(.uninitialized) }
+            await app.handle(.unlocked)
+            #expect(pairing.pending?.clientID == String(repeating: "a", count: 64))
+            #expect(pairing.proposal == nil && pairing.sessions.isEmpty)
+        }
+    }
+
     @Test func importedQRAndWindowPixelsSelectTheSameUnambiguousLink() throws {
         let uri = try link()
         #expect(try TonWebsitesModel.selectQR(["https://example.org", uri, uri]) == uri)
@@ -41,10 +54,10 @@ struct TonWebsiteTests {
         let canvas = qr.composited(over: CIImage(color: .white).cropped(to: qr.extent.insetBy(dx: -24, dy: -24)))
         let context = CIContext()
         let image = try #require(context.createCGImage(canvas, from: canvas.extent))
-        #expect(try WebsiteQRInput.read(image: image, selecting: TonWebsitesModel.selectQR) == uri)
+        #expect(try TonWebsitesModel.selectQR(WebsiteQRCode.payloads(in: image)) == uri)
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
         defer { try? FileManager.default.removeItem(at: file) }
         try context.writePNGRepresentation(of: canvas, to: file, format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
-        #expect(try WebsiteQRInput.read(file: file, selecting: TonWebsitesModel.selectQR) == uri)
+        #expect(try TonWebsitesModel.selectQR(WebsiteQRCode.payloads(file: file)) == uri)
     }
 }

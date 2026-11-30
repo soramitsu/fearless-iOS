@@ -1,6 +1,7 @@
 import AppKit
 import DesignSystem
 import Foundation
+import IrohaConnect
 import Observation
 import SolanaConnect
 import WalletCore
@@ -13,6 +14,7 @@ public final class AppModel {
     public let services: WalletServices
     public let settings: AppSettings
     public let tonWebsites: TonWebsitesModel?
+    public let iroha: IrohaConnectModel?
     public let connections: SolanaConnectModel?
 
     let portfolio: PortfolioStore
@@ -83,7 +85,8 @@ public final class AppModel {
     /// - Parameter clipboard: where "Copy Address" writes; the general
     ///   pasteboard unless a test supplies its own.
     public init(services: WalletServices, settings: AppSettings? = nil, clipboard: Clipboard? = nil,
-                connections: SolanaConnectModel? = nil, tonWebsites: TonWebsitesModel? = nil) {
+                connections: SolanaConnectModel? = nil, iroha: IrohaConnectModel? = nil, tonWebsites: TonWebsitesModel? = nil) {
+        self.iroha = iroha
         self.tonWebsites = tonWebsites
         self.connections = connections
         let settings = settings ?? AppSettings()
@@ -147,8 +150,9 @@ public final class AppModel {
     func handle(_ state: VaultState) async {
         let previous = vaultState
         vaultState = state
-        tonWebsites?.vaultChanged(state)
+        if state != .unlocked { tonWebsites?.vaultChanged(state) }
         if let connections { Task { await connections.vaultChanged(state) } }
+        if state != .unlocked { await iroha?.vaultChanged(state) }
         switch state {
         case .uninitialized:
             clearSensitiveState()
@@ -222,12 +226,21 @@ public final class AppModel {
     func loadWallets() async {
         do {
             let loaded = try await services.wallets.wallets()
+            iroha?.walletsChanged(Set(loaded.map(\.id)))
             wallets = loaded
             walletsLoaded = true
             walletsError = nil
             if selectedWallet == nil {
                 let remembered = loaded.first { $0.id.description == settings.selectedWalletID }
                 selectedWalletID = (remembered ?? loaded.first)?.id
+            }
+            // Setup unlocks the vault before it creates the first wallet. Keep a cold-launch
+            // link queued until an account can be chosen in the main interface.
+            if isUnlocked {
+                let websiteState: VaultState = loaded.isEmpty || onboarding != nil ? .locked : .unlocked
+                tonWebsites?.walletsChanged(Set(loaded.filter(\.hasRecoveryPhrase).map(\.id)))
+                tonWebsites?.vaultChanged(websiteState)
+                await iroha?.vaultChanged(websiteState)
             }
         } catch {
             walletsError = ErrorText.message(for: error)
@@ -257,7 +270,6 @@ public final class AppModel {
     private func walletsChanged() async {
         let before = selectedWalletID
         await loadWallets()
-        await tonWebsites?.reconcileAccounts()
         await connections?.reconcileAccounts()
         if selectedWallet == nil {
             selectedWalletID = wallets.first?.id

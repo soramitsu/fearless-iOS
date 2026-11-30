@@ -7,7 +7,7 @@ import WalletCore
 public final class TonWebsitesModel {
     private let services: WalletServices
     private let transport: TonConnectTransport
-    private var pending: TonConnectRequest?
+    private(set) var pending: TonConnectRequest?
     private var state: VaultState?
     private var generation = 0
     private var selectionVersion = 0
@@ -67,8 +67,14 @@ public final class TonWebsitesModel {
         do {
             let wallets = try await services.wallets.wallets()
             guard version == generation else { return }
-            try transport.removeSessions(except: Set(wallets.filter(\.hasRecoveryPhrase).map(\.id)))
+            walletsChanged(Set(wallets.filter(\.hasRecoveryPhrase).map(\.id)))
         } catch { if version == generation { failure = error.localizedDescription } }
+    }
+
+    func walletsChanged(_ eligible: Set<WalletID>) {
+        guard state == .unlocked else { return }
+        do { try transport.removeSessions(except: eligible) }
+        catch { failure = error.localizedDescription }
     }
 
     // Present after Launch Services finishes activating the main window for this URL.

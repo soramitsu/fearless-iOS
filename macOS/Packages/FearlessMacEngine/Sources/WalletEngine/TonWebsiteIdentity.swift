@@ -10,8 +10,7 @@ struct TonWebsiteIdentity {
     private let address: TonSwift.Address
 
     init(secret: WalletSecret) throws {
-        let mnemonic = try secret.universalMnemonic()
-        key = try HardenedEd25519.derive(mnemonic: mnemonic.phrase, passphrase: mnemonic.passphrase, children: [44, 607, 0, 0, 0])
+        key = try secret.universalWalletKey(children: [44, 607, 0, 0, 0])
         let publicKey = key.publicKey.rawRepresentation
         let contract = WalletV4R2(publicKey: publicKey)
         address = try contract.address()

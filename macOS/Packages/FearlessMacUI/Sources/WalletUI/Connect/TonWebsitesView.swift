@@ -1,19 +1,13 @@
 import DesignSystem
-import SolanaConnect
 import SwiftUI
 import TonConnect
 import WalletCore
-import UniformTypeIdentifiers
 
 struct TonWebsitesView: View {
     let app: AppModel
     @Bindable var model: TonWebsitesModel
     @Environment(\.openWindow) private var openWindow
-    @State private var link = ""
     @State private var password = ""
-    @State private var importing = false
-    @State private var scanning = false
-    @State private var scanner = WebsiteQRScanner()
     @State private var identity: TonWebsiteAccount?
     @State private var identityWallet: WalletID?
     @State private var biometrics = false
@@ -56,40 +50,17 @@ struct TonWebsitesView: View {
         .onChange(of: app.selectedWalletID) { password = "" }
         .onChange(of: app.isUnlocked) { if !app.isUnlocked { clear() } }
         .onDisappear { clear() }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
-            guard case let .success(file) = result else { return }
-            Task {
-                do {
-                    let link = try await Task.detached { try WebsiteQRInput.read(file: file, selecting: TonWebsitesModel.selectQR) }.value
-                    await model.open(link)
-                } catch { model.failure = error.localizedDescription }
-            }
-        }
     }
 
     private var pairing: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Connect a TON website").font(.title2.bold())
-            Text("Choose Connect Wallet on the website and show its TON Connect QR code.").foregroundStyle(.secondary)
-            HStack {
-                Button {
-                    scanning = true
-                    scanner.chooseWindow(decode: { try WebsiteQRInput.read(image: $0, selecting: TonWebsitesModel.selectQR) }) { result in
-                        scanning = false
-                        switch result {
-                        case let .success(value): Task { await model.open(value) }
-                        case let .failure(error): model.failure = error.localizedDescription
-                        case nil: break
-                        }
-                    }
-                } label: { Label("Scan a Window…", systemImage: "viewfinder") }.disabled(scanning)
-                Button { importing = true } label: { Label("Open QR Image…", systemImage: "photo") }
-            }
-            HStack {
-                SecureField("TON Connect link", text: $link).textFieldStyle(.roundedBorder).onSubmit(pair)
-                Button("Connect", action: pair).disabled(link.isEmpty)
-            }
-        }.disabled(model.busy)
+        WebsitePairingForm(
+            title: "Connect a TON website",
+            instructions: "Choose Connect Wallet on the website and show its TON Connect QR code.",
+            placeholder: "TON Connect link",
+            selectQR: TonWebsitesModel.selectQR,
+            connect: model.open,
+            reportError: { model.failure = $0 }
+        ).disabled(model.busy).id(app.isUnlocked)
     }
 
     private func confirmation(_ proposal: TonConnectProposal) -> some View {
@@ -140,17 +111,11 @@ struct TonWebsitesView: View {
         }
     }
 
-    private func pair() {
-        let value = link
-        link = ""
-        Task { await model.open(value) }
-    }
-
     private func allow(_ approval: UserApproval?) {
         guard let identity, let id = identityWallet, id == app.selectedWalletID else { return }
         password = ""
         Task { await model.approve(walletID: id, account: identity, approval: approval) }
     }
 
-    private func clear() { password = ""; link = ""; identity = nil; identityWallet = nil; scanner.cancel() }
+    private func clear() { password = ""; identity = nil; identityWallet = nil }
 }

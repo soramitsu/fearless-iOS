@@ -1,4 +1,5 @@
 import SwiftUI
+import IrohaConnect
 import SolanaConnect
 import WalletCore
 import WalletEngine
@@ -9,6 +10,7 @@ import WalletUI
 struct FearlessMacApp: App {
     private let services: WalletServices
     private let tonWebsites: TonWebsitesModel
+    private let iroha: IrohaConnectModel
     private let connections: SolanaConnectModel
 
     init() {
@@ -20,10 +22,11 @@ struct FearlessMacApp: App {
         let profile: String? = nil
         #endif
         tonWebsites = TonWebsitesModel(services: services, profile: profile)
+        iroha = IrohaConnectModel(services: services)
         connections = SolanaConnectModel(services: services, profile: profile)
     }
 
     var body: some Scene {
-        FearlessScenes(services: services, connections: connections, tonWebsites: tonWebsites)
+        FearlessScenes(services: services, connections: connections, iroha: iroha, tonWebsites: tonWebsites)
     }
 }

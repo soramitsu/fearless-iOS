@@ -26,6 +26,11 @@ struct SidebarView: View {
                         Label("TON Connect", systemImage: "qrcode.viewfinder")
                     }.buttonStyle(.plain)
                 }
+                if app.iroha != nil {
+                    Button { openWindow(id: FearlessScenes.irohaWindowID) } label: {
+                        Label("Iroha Connect", systemImage: "link")
+                    }.buttonStyle(.plain)
+                }
                 if app.connections != nil {
                     Button { openWindow(id: FearlessScenes.connectionsWindowID) } label: {
                         Label("Solana Websites", systemImage: "qrcode.viewfinder")

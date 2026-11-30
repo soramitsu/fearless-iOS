@@ -55,25 +55,34 @@ struct WalletSecret: Codable {
         try keys.map { try $0.account() }
     }
 
-    mutating func provisionSolanaAccount() throws {
-        guard !keys.contains(where: { $0.ecosystem == .solana }) else { return }
-        let material = try universalMnemonic()
-        let derived = try SolanaKeys.derive(mnemonic: material.phrase, passphrase: material.passphrase)
-        keys.append(Key(ecosystem: .solana, type: .ed25519, path: SolanaKeys.path,
-                        publicKey: derived.publicKey.rawRepresentation, secretKey: derived.rawRepresentation))
-    }
-
-    func universalMnemonic() throws -> (phrase: String, passphrase: String) {
+    func universalWalletKey(children: [UInt32]) throws -> Curve25519.Signing.PrivateKey {
         guard let entropy else { throw WalletError.invalidMnemonic }
         let phrase = try IRMnemonicCreator().mnemonic(fromEntropy: entropy).allWords().joined(separator: " ")
-        // The Substrate password rule affects only Substrate. Universal accounts apply
-        // BIP39 to the password as typed, taking the Substrate path's before the EVM path's.
+        // Universal accounts use BIP39 with the Substrate path password, falling back to EVM.
         let substratePath = keys.first { $0.ecosystem == .substrate }?.path ?? ""
         let evmPath = keys.first { $0.ecosystem == .evm }?.path ?? ""
         let substratePassword = try WalletKeys.junctions(substratePath, ethereum: false).password
         let evmPassword = try WalletKeys.junctions(evmPath, ethereum: true).password
         let password = [substratePassword, evmPassword].compactMap { $0 }.first { !$0.isEmpty } ?? ""
-        return (phrase, password)
+        return try HardenedEd25519.derive(mnemonic: phrase, passphrase: password, children: children)
+    }
+
+    mutating func provisionSolanaAccount() throws {
+        guard !keys.contains(where: { $0.ecosystem == .solana }) else { return }
+        let derived = try universalWalletKey(children: [44, 501, 0, 0])
+        keys.append(Key(ecosystem: .solana, type: .ed25519, path: "m/44'/501'/0'/0'",
+                        publicKey: derived.publicKey.rawRepresentation, secretKey: derived.rawRepresentation))
+    }
+
+    func proveIrohaConnection(_ challenge: IrohaConnectionChallenge) throws -> IrohaConnectionProof {
+        let key = try universalWalletKey(children: [44, 617, 0, 0])
+        let publicKey = key.publicKey.rawRepresentation
+        let accountID = try IrohaAddressCodec.encode(
+            publicKeyHex: publicKey.map { String(format: "%02x", $0) }.joined(),
+            chainDiscriminant: IrohaAddressCodec.tairaDiscriminant
+        )
+        let signature = try key.signature(for: challenge.preimage(accountID: accountID))
+        return IrohaConnectionProof(accountID: accountID, publicKey: publicKey, signature: signature)
     }
 
     func mnemonicBackup() throws -> MnemonicBackup {

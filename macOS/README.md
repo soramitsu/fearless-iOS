@@ -45,6 +45,22 @@ the dApp must listen on the shared bridge above. The official wallet picker uses
 the [TON wallet registry](https://github.com/ton-blockchain/wallets-list). Sites can
 provide their own Fearless link independently of that listing.
 
+## Connect an Iroha website
+
+Choose **Iroha Connect** on a website that supports Taira. Its **Open Wallet**
+link can launch Fearless on the Mac through `irohaconnect://connect` or
+`iroha://connect`. Websites should link to the wallet URI for the session
+registered with Torii. To target Fearless directly, set the Iroha Connect web
+widget’s `launch-protocol="fearless"`. This opens `fearless://connect` with
+the same session parameters. To use a QR code, open **Iroha Connect** in the Fearless
+sidebar and choose **Scan a Window** or **Open QR Image**. You can also paste
+the wallet URI there.
+
+Review the website, choose a recovery phrase wallet, and approve with the app
+password or Touch ID. Fearless shares the wallet’s Taira address and a signed
+proof of account control. The session grants no transaction or message signing
+permissions. Use **Disconnect** in the same window to end the session.
+
 ## Connect a Solana website
 
 Choose **WalletConnect** in the website’s **Connect Wallet** menu. In Fearless, open
@@ -54,8 +70,16 @@ You can also paste the pairing link or open a website’s `fearless://wc?uri=…
 link directly in the installed app. A `wc:` link opens the Mac’s registered handler.
 
 Review the website and account and choose **Allow Connection**. Fearless supports
-text signatures and individual native SOL transfers on Solana mainnet. Each signature
-requires your password or Touch ID. Disconnect websites from the same window.
+mainnet spot swaps through Jupiter, Raydium and Orca Whirlpools, as well as
+text signatures and native SOL transfers. In Jupiter choose **Connect → View More
+Wallets → QR**. In Orca and Raydium choose **WalletConnect** in the wallet picker.
+
+For a supported swap, Fearless shows the on-chain route, the maximum input and
+minimum output with their token mints, the network fee and any account rent
+deposit. Each approval requires your password or Touch ID. **Sign** returns
+the signed transaction to the site. **Sign and Submit** sends it to Solana.
+A batch lists each transaction before you approve. Routes containing instructions
+the wallet cannot explain are declined. Disconnect sites from **Solana Websites**.
 
 ## Build and run
 

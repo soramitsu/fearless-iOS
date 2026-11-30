@@ -1,7 +1,7 @@
 import FearlessWalletConnect
 import Foundation
-import ImageIO
-import Vision
+import CoreGraphics
+import WebsiteQR
 
 public enum PairingInputError: LocalizedError {
     case link, image, missing, multiple, expired
@@ -47,14 +47,10 @@ public enum PairingInput {
     }
 
     public static func qr(in image: CGImage) throws -> String {
-        try WebsiteQRInput.read(image: image, selecting: selectLink)
+        try selectQR(WebsiteQRCode.payloads(in: image))
     }
 
-    public static func qr(file: URL) throws -> String {
-        try WebsiteQRInput.read(file: file, selecting: selectLink)
-    }
-
-    private static func selectLink(_ values: [String]) throws -> String {
+    public static func selectQR(_ values: [String]) throws -> String {
         var links = Set<String>()
         var failure = PairingInputError.missing
         for value in values {
@@ -67,27 +63,9 @@ public enum PairingInput {
         guard links.count == 1, let link = links.first else { throw PairingInputError.multiple }
         return link
     }
-}
 
-/// The selected screenshot or file is decoded locally. Each protocol selects only its own pairing links.
-public enum WebsiteQRInput {
-    public static func read(image: CGImage, selecting: ([String]) throws -> String) throws -> String {
-        let request = VNDetectBarcodesRequest()
-        request.symbologies = [.qr]
-        try VNImageRequestHandler(cgImage: image).perform([request])
-        let values = request.results?.compactMap(\.payloadStringValue) ?? []
-        return try selecting(values)
-    }
-
-    public static func read(file: URL, selecting: ([String]) throws -> String) throws -> String {
-        let accessed = file.startAccessingSecurityScopedResource()
-        defer { if accessed { file.stopAccessingSecurityScopedResource() } }
-        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 4096
-              ] as CFDictionary) else { throw PairingInputError.image }
-        return try read(image: image, selecting: selecting)
+    public static func qr(file: URL) throws -> String {
+        do { return try selectQR(WebsiteQRCode.payloads(file: file)) }
+        catch let error as CocoaError where error.code == .fileReadCorruptFile { throw PairingInputError.image }
     }
 }
