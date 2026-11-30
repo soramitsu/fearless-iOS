@@ -122,6 +122,8 @@ final class FWWelcomeView: UIView {
         for label in [titleLabel, bodyLabel] {
             label.numberOfLines = 0
             label.textAlignment = .center
+            // Extra space belongs above the content. Both labels keep their measured multiline heights.
+            label.setContentHuggingPriority(.required, for: .vertical)
             label.setContentCompressionResistancePriority(.required, for: .vertical)
         }
         titleLabel.accessibilityTraits = .header
