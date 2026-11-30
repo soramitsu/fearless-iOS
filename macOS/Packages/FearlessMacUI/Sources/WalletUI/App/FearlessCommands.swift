@@ -120,6 +120,7 @@ struct SectionMenuItem: View {
 
 struct WalletMenuItems: View {
     let app: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     private var hasWallet: Bool { app.route == .main && app.selectedWallet != nil }
     private var canSend: Bool { hasWallet && app.selectedWallet?.isWatchOnly == false }
@@ -131,6 +132,9 @@ struct WalletMenuItems: View {
         Button("Receive…") { app.presentReceive() }
             .keyboardShortcut("r", modifiers: [.command, .shift])
             .disabled(!hasWallet)
+        if app.connections != nil {
+            Button("WalletConnect…") { openWindow(id: FearlessScenes.connectionsWindowID) }
+        }
         Divider()
         Button("Refresh") { Task { await app.refresh() } }
             .keyboardShortcut("r", modifiers: .command)

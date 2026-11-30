@@ -131,6 +131,22 @@ final class BiometricTests: XCTestCase {
         XCTAssertEqual(disabled, .available)
     }
 
+    func testLockCancelsWebsiteMessageWaitingForTouchID() async throws {
+        let backend = BiometricFixture(), store = EngineStore(configuration: cfg, biometrics: backend)
+        try await store.initialize(password: password)
+        let wallet = try await store.addWallet(name: "Test", source: .seed(hex: String(repeating: "46", count: 32), ecosystem: .evm, options: .standard))
+        let address = try await store.address(of: wallet.id, on: "eip155:1")
+        try await store.setBiometricsEnabled(true, password: password)
+        let sign = Task { try await store.sign(message: "0x4142", address: address, walletID: wallet.id, approval: .biometrics(reason: "Sign the website message")) }
+        await fulfillment(of: [backend.reading], timeout: 30)
+        await store.lock()
+        backend.resume.signal()
+        do {
+            _ = try await sign.value
+            XCTFail("Website signature was produced after locking the vault")
+        } catch { XCTAssertEqual(error as? WalletError, .biometricsCancelled) }
+    }
+
     func testPasswordChangeRekeysSecretsAndResumesBiometricRotationAfterJournalReplay() async throws {
         let backend = BiometricFixture(), store = EngineStore(configuration: cfg, biometrics: backend)
         let next = "Next-Example-Password-48"

@@ -1,4 +1,5 @@
 import FearlessWalletConnect
+import WalletCore
 import XCTest
 @testable import SolanaConnect
 
@@ -15,11 +16,11 @@ final class SolanaConnectTransportTests: XCTestCase {
     }
 
     func testWalletConnectSolanaAdapterNegotiatesBothMainnetIDsAndOnlySupportedMethods() throws {
-        let chains = [SolanaConnectTransport.mainnet, SolanaConnectTransport.legacyMainnet].compactMap(Blockchain.init(_:))
+        let chains = [WebsiteNetworks.solanaMainnet, WebsiteNetworks.legacySolanaMainnet].compactMap(Blockchain.init(_:))
         let entry = ProposalNamespace(chains: chains,
                                       methods: ["solana_signMessage", "solana_signTransaction", "solana_signAndSendTransaction"],
                                       events: [])
-        let namespaces = try SolanaConnectTransport.namespaces(for: proposal(optional: ["solana": entry]), address: address)
+        let namespaces = try WebsiteNetworks().namespaces(for: proposal(optional: ["solana": entry]), addresses: [.solana: address])
         let granted = try XCTUnwrap(namespaces["solana"])
         XCTAssertEqual(granted.accounts.map(\.absoluteString), chains.map { "\($0.absoluteString):\(address)" })
         XCTAssertEqual(granted.methods, ["solana_signMessage", "solana_signTransaction"])
@@ -27,17 +28,39 @@ final class SolanaConnectTransportTests: XCTestCase {
     }
 
     func testUnsupportedRequiredChainsMethodsAndMissingAccountCannotSettle() throws {
-        let chain = try XCTUnwrap(Blockchain(SolanaConnectTransport.mainnet))
+        let chain = try XCTUnwrap(Blockchain(WebsiteNetworks.solanaMainnet))
         let devnet = try XCTUnwrap(Blockchain("solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"))
         let entries = [
             ProposalNamespace(chains: [devnet], methods: ["solana_signMessage"], events: []),
             ProposalNamespace(chains: [chain], methods: ["solana_signAndSendTransaction"], events: [])
         ]
         for entry in entries {
-            XCTAssertThrowsError(try SolanaConnectTransport.namespaces(for: proposal(required: ["solana": entry]), address: address))
+            XCTAssertThrowsError(try WebsiteNetworks().namespaces(for: proposal(required: ["solana": entry]), addresses: [.solana: address]))
         }
         let valid = ProposalNamespace(chains: [chain], methods: ["solana_signMessage"], events: [])
-        XCTAssertThrowsError(try SolanaConnectTransport.namespaces(for: proposal(required: ["solana": valid]), address: ""))
+        XCTAssertThrowsError(try WebsiteNetworks().namespaces(for: proposal(required: ["solana": valid]), addresses: [.solana: ""]))
+    }
+
+    func testMixedProposalsBindEachMethodToItsOwnNetworkAndAccount() throws {
+        let evm = try XCTUnwrap(Blockchain("eip155:1"))
+        let eth = Chain(id: "eip155:1", name: "Ethereum", ecosystem: .evm, isTestnet: false, evmChainID: 1,
+                        nativeAssetID: .native("eip155:1"), explorer: nil, sortOrder: 0)
+        let networks = WebsiteNetworks(catalog: [eth])
+        let sol = try XCTUnwrap(Blockchain(WebsiteNetworks.solanaMainnet))
+        let ethAddress = "0x" + String(repeating: "cd", count: 20)
+        let ethEntry = ProposalNamespace(chains: [evm], methods: ["personal_sign", "eth_accounts", "eth_chainId"], events: ["chainChanged", "accountsChanged"])
+        let solEntry = ProposalNamespace(chains: [sol], methods: ["solana_signMessage", "personal_sign"], events: [])
+        let both = proposal(required: ["eip155:1": ethEntry], optional: ["solana": solEntry])
+        let result = try networks.namespaces(for: both, addresses: [.evm: ethAddress, .solana: address])
+        XCTAssertEqual(result["eip155"]?.accounts.map(\.absoluteString), ["eip155:1:" + ethAddress])
+        XCTAssertEqual(result["eip155"]?.methods, ethEntry.methods)
+        XCTAssertEqual(result["solana"]?.methods, ["solana_signMessage"])
+        XCTAssertEqual(result["solana"]?.accounts.map(\.address), [address])
+        XCTAssertEqual(try networks.namespaces(for: both, addresses: [.evm: ethAddress]).keys.sorted(), ["eip155"])
+        XCTAssertThrowsError(try networks.namespaces(for: both, addresses: [.solana: address]))
+        let invalid = ProposalNamespace(chains: [evm], methods: ["solana_signMessage"], events: [])
+        XCTAssertThrowsError(try networks.namespaces(for: proposal(required: ["eip155": invalid]), addresses: [.evm: ethAddress]))
+        XCTAssertEqual(networks.name(for: evm), "Ethereum")
     }
 
     func testMissingProjectIDIsReportedBeforePairing() async {

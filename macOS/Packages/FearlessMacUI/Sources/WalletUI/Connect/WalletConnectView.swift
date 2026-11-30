@@ -1,10 +1,11 @@
 import DesignSystem
+import FearlessWalletConnect
 import SolanaConnect
 import SwiftUI
 import UniformTypeIdentifiers
 import WalletCore
 
-struct SolanaWebsitesView: View {
+struct WalletConnectView: View {
     let app: AppModel
     @Bindable var model: SolanaConnectModel
     @Environment(\.openWindow) private var openWindow
@@ -13,7 +14,13 @@ struct SolanaWebsitesView: View {
     @State private var importing = false
     @State private var scanning = false
     @State private var scanner = WebsiteQRScanner()
-    @State private var address: String?
+    private struct Selection: Equatable {
+        let wallet: Wallet?
+        let prompt: WebsitePrompt?
+        let unlocked: Bool
+    }
+
+    @State private var addresses: [Ecosystem: String] = [:]
     @State private var biometric = false
 
     var body: some View {
@@ -25,7 +32,7 @@ struct SolanaWebsitesView: View {
                     pairing
                     if app.route != .main {
                         Divider()
-                        Text("Unlock Fearless or finish setting up a Solana wallet to approve a website.")
+                        Text("Unlock Fearless or finish setting up your wallet to approve a website.")
                         Button("Open Fearless Wallet") { openWindow(id: FearlessScenes.mainWindowID) }
                     } else if !model.sessions.isEmpty { websites }
                 }
@@ -35,20 +42,28 @@ struct SolanaWebsitesView: View {
         }
         .frame(minWidth: 460, minHeight: 360)
         .textSelection(.enabled)
-        .task(id: app.selectedWalletID) {
-            address = nil
-            guard let wallet = app.selectedWallet, !wallet.isWatchOnly, wallet.account(for: .solana) != nil else { return }
-            let value = try? await app.services.wallets.address(of: wallet.id, on: .solanaMainnet)
-            if !Task.isCancelled { address = value; biometric = await app.services.vault.biometricsAvailability() == .enabled }
+        .task(id: Selection(wallet: app.selectedWallet, prompt: model.prompts.first, unlocked: app.isUnlocked)) {
+            addresses = [:]
+            guard app.isUnlocked, model.prompts.first != nil, let wallet = app.selectedWallet else { return }
+            do {
+                let values = try await model.addresses(for: wallet)
+                let available = await app.services.vault.biometricsAvailability()
+                guard !Task.isCancelled else { return }
+                addresses = values
+                biometric = available == .enabled
+            } catch { if !Task.isCancelled { model.failure = error.localizedDescription } }
         }
         .onChange(of: model.prompts.first) { password = "" }
         .onChange(of: app.selectedWalletID) { password = "" }
         .onChange(of: app.isUnlocked) { if !app.isUnlocked { clear() } }
         .onDisappear { clear() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
-            guard case let .success(file) = result else { return }
             Task {
-                do { let uri = try await Task.detached { try PairingInput.qr(file: file) }.value; await model.open(uri) }
+                do {
+                    let file = try result.get()
+                    let uri = try await Task.detached { try PairingInput.qr(file: file) }.value
+                    await model.open(uri)
+                } catch CocoaError.userCancelled { return }
                 catch { model.failure = error.localizedDescription }
             }
         }
@@ -57,11 +72,11 @@ struct SolanaWebsitesView: View {
     private var pairing: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Connect a website").font(.title2.bold())
-            Text("On the website, choose Connect Wallet, then WalletConnect. Scan its QR code or paste its pairing link.").foregroundStyle(.secondary)
+            Text("Choose WalletConnect on the website. Open Fearless directly if offered, scan the code on your screen, or open a saved QR image.").foregroundStyle(.secondary)
             HStack {
                 Button {
                     scanning = true
-                    scanner.chooseWindow { result in
+                    scanner.chooseSource { result in
                         scanning = false
                         switch result {
                         case let .success(uri): Task { await model.open(uri) }
@@ -69,7 +84,7 @@ struct SolanaWebsitesView: View {
                         case nil: break
                         }
                     }
-                } label: { Label("Scan a Window…", systemImage: "viewfinder") }.disabled(scanning)
+                } label: { Label("Scan Screen…", systemImage: "viewfinder") }.disabled(scanning)
                 Button { importing = true } label: { Label("Open QR Image…", systemImage: "photo") }
             }
             HStack {
@@ -84,20 +99,37 @@ struct SolanaWebsitesView: View {
             Text("Website request").font(.title2.bold())
             Text(verbatim: prompt.site).font(.headline)
             if !prompt.verified { Label("Website domain unverified", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
-            Text("Solana Mainnet").foregroundStyle(.secondary)
             switch prompt {
-            case .connect:
-                Text("Share this account address with the website? Each signature requires your approval.")
+            case let .connect(proposal, _):
+                Text("Choose the wallet to share with this website.")
                 walletPicker
-                Button("Allow Connection") { approve(prompt) }
-                    .buttonStyle(.borderedProminent).disabled(address == nil || model.busy)
-            case let .sign(_, _, _, granted, _, review):
+                if let grants = try? model.grants(for: proposal, addresses: addresses) {
+                    ForEach(grants.keys.sorted(), id: \.self) { key in
+                        if let grant = grants[key] {
+                            let names = Set(grant.accounts.map { model.networkName(for: $0.blockchain) })
+                            Text(verbatim: names.sorted().joined(separator: ", ")).font(.headline)
+                            Text(verbatim: grant.accounts.first?.address ?? "").font(.callout.monospaced())
+                            if grant.methods.contains("solana_signTransaction") {
+                                Text("May request approval for a SOL transfer.").font(.callout)
+                            }
+                            if !grant.methods.isDisjoint(with: ["personal_sign", "solana_signMessage"]) {
+                                Text("May request approval to sign a message.").font(.callout)
+                            }
+                        }
+                    }
+                    Button("Allow Connection") { approve(prompt) }
+                        .buttonStyle(.borderedProminent).disabled(model.busy)
+                } else {
+                    Text("Select a signing wallet that supports the website’s requested networks.").foregroundStyle(.secondary)
+                }
+            case let .sign(request, _, _, granted, review):
+                Text(verbatim: model.networkName(for: request.chainId)).foregroundStyle(.secondary)
                 switch review {
-                case let .message(text):
+                case let .personalMessage(_, text), let .solana(_, .message(text)):
                     Text("Sign message").font(.headline)
                     Text(verbatim: text).font(.body.monospaced()).padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-                case let .transfer(recipient, lamports):
+                case let .solana(_, .transfer(recipient, lamports)):
                     Text("Authorize SOL transfer").font(.headline)
                     Text("Amount: \(TokenAmount(units: String(lamports), decimals: 9)?.plainString ?? String(lamports)) SOL")
                     Text("Recipient: \(recipient)").font(.body.monospaced())
@@ -105,11 +137,11 @@ struct SolanaWebsitesView: View {
                 }
                 Text("Connected account: \(granted)").font(.callout.monospaced())
                 walletPicker
-                if address == granted {
+                if addresses[request.chainId.namespace == "eip155" ? .evm : .solana] == granted {
                     ApprovalField(password: $password, canUseBiometrics: biometric, isWorking: model.busy, error: nil,
                                   actionTitle: "Sign", canSubmit: !model.busy,
                                   submitPassword: { approve(prompt, approval: .password(password)) },
-                                  submitBiometrics: { approve(prompt, approval: .biometrics(reason: "Sign the reviewed Solana website request")) })
+                                  submitBiometrics: { approve(prompt, approval: .biometrics(reason: "Sign the reviewed website request")) })
                     Button("Sign") { approve(prompt, approval: .password(password)) }
                         .buttonStyle(.borderedProminent).disabled(password.isEmpty || model.busy)
                 } else { Text("Select the wallet for the connected account to sign.").foregroundStyle(.secondary) }
@@ -122,12 +154,11 @@ struct SolanaWebsitesView: View {
         VStack(alignment: .leading) {
             Picker("Wallet", selection: Binding(get: { app.selectedWalletID }, set: { id in
                 guard let id, id != app.selectedWalletID else { return }
-                address = nil
+                addresses = [:]
                 Task { await app.selectWallet(id) }
             })) {
                 ForEach(app.wallets) { wallet in Text(wallet.name).tag(Optional(wallet.id)) }
             }
-            Text(verbatim: address ?? "Select a wallet with a Solana signing account.").font(.callout.monospaced())
         }
     }
 
@@ -139,7 +170,9 @@ struct SolanaWebsitesView: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text(verbatim: URL(string: session.peer.url)?.host(percentEncoded: true) ?? "Unknown website")
-                        Text(verbatim: session.accounts.first?.address ?? "").font(.caption.monospaced())
+                        ForEach(Array(Set(session.accounts.map(\.address))).sorted(), id: \.self) { address in
+                            Text(verbatim: address).font(.caption.monospaced())
+                        }
                     }
                     Spacer()
                     Button("Disconnect") { Task { await model.disconnect(session.topic) } }
@@ -149,9 +182,10 @@ struct SolanaWebsitesView: View {
     }
 
     private func approve(_ prompt: WebsitePrompt, approval: UserApproval? = nil) {
-        guard let wallet = app.selectedWalletID, let address else { return }
+        guard let wallet = app.selectedWalletID else { return }
         password = ""
-        Task { await model.approve(prompt, walletID: wallet, address: address, approval: approval) }
+        let reviewed = addresses
+        Task { await model.approve(prompt, walletID: wallet, addresses: reviewed, approval: approval) }
     }
 
     private func pair() {

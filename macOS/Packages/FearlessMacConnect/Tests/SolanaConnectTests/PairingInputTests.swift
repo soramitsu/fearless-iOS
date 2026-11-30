@@ -16,7 +16,7 @@ final class PairingInputTests: XCTestCase {
         for input in [uri, "fearless://wc?uri=" + uri, "fearless://wc?uri=" + encoded, "  " + uri + "\n"] {
             XCTAssertEqual(try PairingInput.link(input), uri)
         }
-        for input in ["wc:\(topic)@2", "fearless://wc", "fearless://wc?uri=wc:\(topic)@2"] {
+        for input in ["wc:\(topic)@2", "fearless://", "fearless://wc", "fearless://wc?uri=wc:\(topic)@2"] {
             XCTAssertNil(try PairingInput.link(input))
         }
         for input in [uri + "&expiryTimestamp=1", uri + "#broken", uri + "%xx", "https://example.org", "wc:\(topic)@1", "fearless://other", String(repeating: "a", count: 8193)] {
@@ -46,12 +46,25 @@ final class PairingInputTests: XCTestCase {
         let content = try await SCShareableContent.currentProcess
         let source = try XCTUnwrap(content.windows.first { $0.windowID == CGWindowID(window.windowNumber) })
         let filter = SCContentFilter(desktopIndependentWindow: source)
-        let config = SCStreamConfiguration()
-        config.width = Int(filter.contentRect.width * CGFloat(filter.pointPixelScale))
-        config.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))
-        config.showsCursor = false
-        let captured = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-        XCTAssertEqual(try PairingInput.qr(in: captured), uri)
+        let value = try await PairingInput.qr(from: filter)
+        XCTAssertEqual(value, uri)
+    }
+
+    func testScreenWithTwoDifferentPairingCodesRequiresChoosingOne() throws {
+        func symbol(_ text: String) throws -> CIImage {
+            let generator = CIFilter.qrCodeGenerator()
+            generator.message = Data(text.utf8)
+            return try XCTUnwrap(generator.outputImage).transformed(by: .init(scaleX: 6, y: 6))
+        }
+        let left = try symbol(uri)
+        let right = try symbol(uri.replacingOccurrences(of: topic, with: String(repeating: "c", count: 64)))
+            .transformed(by: .init(translationX: left.extent.width + 90, y: 0))
+        let background = CIImage(color: .white).cropped(to: left.extent.union(right.extent).insetBy(dx: -36, dy: -36))
+        let screen = left.composited(over: right.composited(over: background))
+        let pixels = try XCTUnwrap(CIContext().createCGImage(screen, from: screen.extent))
+        XCTAssertThrowsError(try PairingInput.qr(in: pixels)) { error in
+            XCTAssertEqual(error as? PairingInputError, .multiple)
+        }
     }
 
     func testDesktopPixelsAndImportedImageUseTheSameWalletConnectQR() throws {

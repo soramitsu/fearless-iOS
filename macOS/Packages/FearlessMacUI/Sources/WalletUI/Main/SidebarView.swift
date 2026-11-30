@@ -23,7 +23,7 @@ struct SidebarView: View {
                 row(.networks, count: app.portfolio.failedChains.count)
                 if app.connections != nil {
                     Button { openWindow(id: FearlessScenes.connectionsWindowID) } label: {
-                        Label("Solana Websites", systemImage: "qrcode.viewfinder")
+                        Label("WalletConnect", systemImage: "qrcode.viewfinder")
                     }.buttonStyle(.plain)
                 }
             }

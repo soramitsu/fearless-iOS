@@ -24,7 +24,7 @@ final class SolanaWebsiteApprovalTests: XCTestCase {
         XCTAssertTrue(relay.pairings.isEmpty)
         await model.vaultChanged(.unlocked)
         XCTAssertEqual(relay.pairings, [uri])
-        let chain = try XCTUnwrap(Blockchain(SolanaConnectTransport.mainnet))
+        let chain = try XCTUnwrap(Blockchain("solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"))
         let proposal = Session.Proposal(id: 1, pairingTopic: "pair", proposer: peer,
                                        requiredNamespaces: ["solana": .init(chains: [chain], methods: ["solana_signMessage"], events: [])],
                                        optionalNamespaces: nil, sessionProperties: nil, expiryDate: Date().addingTimeInterval(300))
@@ -33,7 +33,7 @@ final class SolanaWebsiteApprovalTests: XCTestCase {
         XCTAssertEqual(prompt.site, "example.org")
         XCTAssertTrue(prompt.verified)
         XCTAssertTrue(relay.sessions.isEmpty)
-        await model.approve(prompt, walletID: wallet.id, address: address)
+        await model.approve(prompt, walletID: wallet.id, addresses: [.solana: address])
         XCTAssertTrue(model.prompts.isEmpty)
         XCTAssertEqual(model.sessions.first?.accounts.first?.address, address)
 
@@ -41,9 +41,9 @@ final class SolanaWebsiteApprovalTests: XCTestCase {
                               params: AnyCodable(["message": "text", "pubkey": address]), chainId: chain)
         relay.onEvent?(.sessionRequest(request, verification))
         let signature = try XCTUnwrap(model.prompts.first)
-        await model.approve(signature, walletID: wallet.id, address: address)
+        await model.approve(signature, walletID: wallet.id, addresses: [.solana: address])
         XCTAssertTrue(relay.answers.isEmpty)
-        await model.approve(signature, walletID: wallet.id, address: address, approval: .password("fixture"))
+        await model.approve(signature, walletID: wallet.id, addresses: [.solana: address], approval: .password("fixture"))
         XCTAssertEqual(relay.answers, [.response(AnyCodable(["signature": "approved"]))])
 
         relay.onEvent?(.sessionRequest(request, verification))
@@ -56,10 +56,60 @@ final class SolanaWebsiteApprovalTests: XCTestCase {
         XCTAssertTrue(model.sessions.isEmpty)
     }
 
+    func testEthereumWebsiteOnlyReceivesApprovedAccountAndReviewedSignature() async throws {
+        let base = PreviewWalletServices.make(scenario: .standard.instant())
+        let services = WalletServices(vault: base.vault, wallets: base.wallets, catalog: base.catalog, nodes: base.nodes,
+                                      balances: base.balances, prices: base.prices, transfers: base.transfers,
+                                      activity: base.activity, evmDApps: ExampleEVMSigner())
+        let wallet = try await services.wallets.addWallet(name: "EVM", source: .seed(hex: String(repeating: "02", count: 32), ecosystem: .evm, options: .standard))
+        let relay = WebsiteTestTransport()
+        let model = SolanaConnectModel(services: services, transport: relay)
+        await model.vaultChanged(.unlocked)
+        let addresses = try await model.addresses(for: wallet)
+        let address = try XCTUnwrap(addresses[.evm])
+        let chain = try XCTUnwrap(Blockchain("eip155:1"))
+        let proposal = Session.Proposal(id: 17, pairingTopic: "pair", proposer: peer,
+                                       requiredNamespaces: ["eip155": .init(chains: [chain], methods: ["personal_sign", "eth_accounts", "eth_chainId"], events: ["accountsChanged", "chainChanged"])],
+                                       optionalNamespaces: nil, sessionProperties: nil, expiryDate: .distantFuture)
+        relay.onEvent?(.sessionProposal(proposal, verification))
+        let connect = try XCTUnwrap(model.prompts.first)
+        XCTAssertTrue(relay.sessions.isEmpty)
+        await model.approve(connect, walletID: wallet.id, addresses: [.evm: "wrong wallet"])
+        XCTAssertTrue(relay.sessions.isEmpty)
+        await model.approve(connect, walletID: wallet.id, addresses: addresses)
+        await model.reconcileAccounts()
+        XCTAssertEqual(model.sessions.first?.accounts.first?.address, address)
+        let request = Request(id: 9, topic: "session", method: "personal_sign", params: AnyCodable(["0x4869", address.lowercased()]), chainId: chain)
+        relay.onEvent?(.sessionRequest(request, verification))
+        let prompt = try XCTUnwrap(model.prompts.first)
+        guard case let .sign(_, _, _, approved, .personalMessage(hex, text)) = prompt else { return XCTFail("Expected message review") }
+        XCTAssertEqual(text, "Hi")
+        XCTAssertEqual(hex, "0x4869")
+        XCTAssertEqual(approved, address)
+        await model.approve(prompt, walletID: wallet.id, addresses: addresses)
+        XCTAssertTrue(relay.answers.isEmpty)
+        await model.approve(prompt, walletID: wallet.id, addresses: addresses, approval: .password("fixture"))
+        XCTAssertEqual(relay.answers.last, .response(AnyCodable("0xsigned")))
+        for (method, expected) in [("eth_accounts", AnyCodable([address])), ("eth_chainId", AnyCodable("0x1"))] {
+            let query = Request(topic: "session", method: method, params: AnyCodable([String]()), chainId: chain)
+            relay.onEvent?(.sessionRequest(query, verification))
+            await Task.yield()
+            XCTAssertEqual(relay.answers.last, .response(expected))
+        }
+        let other = Request(topic: "session", method: "personal_sign", params: AnyCodable(["0x4869", "0x99"]), chainId: chain)
+        relay.onEvent?(.sessionRequest(other, verification))
+        await Task.yield()
+        XCTAssertTrue(model.prompts.isEmpty)
+        XCTAssertEqual(relay.answers.last, .error(.invalidParams))
+        try await services.wallets.deleteWallet(wallet.id)
+        await model.reconcileAccounts()
+        XCTAssertTrue(model.sessions.isEmpty)
+    }
+
     func testDeclinesMismatchedOriginsAndUnsupportedNamespacesAndClearsExpiredProposals() async throws {
         let relay = WebsiteTestTransport()
         let model = SolanaConnectModel(services: PreviewWalletServices.make(), transport: relay)
-        let chain = try XCTUnwrap(Blockchain(SolanaConnectTransport.mainnet))
+        let chain = try XCTUnwrap(Blockchain("solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp"))
         func proposal(_ method: String) -> Session.Proposal {
             .init(id: 7, pairingTopic: "pair", proposer: peer, requiredNamespaces: ["solana": .init(chains: [chain], methods: [method], events: [])],
                   optionalNamespaces: nil, sessionProperties: nil, expiryDate: Date().addingTimeInterval(300))
@@ -76,6 +126,17 @@ final class SolanaWebsiteApprovalTests: XCTestCase {
         XCTAssertEqual(Set(relay.refusals.map(\.code)), [5000, 5101])
         await model.vaultChanged(.uninitialized)
         XCTAssertTrue(relay.forgot)
+    }
+}
+
+private struct ExampleEVMSigner: EVMDAppSigning {
+    func review(message: String) throws -> String {
+        guard message == "0x4869" else { throw WalletError.transferRejected("Unexpected message") }
+        return "Hi"
+    }
+    func sign(message: String, address: String, walletID: WalletID, approval: UserApproval) async throws -> String {
+        guard approval == .password("fixture") else { throw WalletError.wrongPassword }
+        return "0xsigned"
     }
 }
 
@@ -97,10 +158,10 @@ private final class WebsiteTestTransport: ConnectionTransport {
     var forgot = false
     func start() async throws {}
     func pair(_ uri: String) async throws { pairings.append(uri) }
-    func approve(_ proposal: Session.Proposal, address: String) async throws {
+    func approve(_ proposal: Session.Proposal, namespaces: [String: SessionNamespace]) async throws {
         sessions = [Session(topic: "session", pairingTopic: proposal.pairingTopic, peer: proposal.proposer,
                             requiredNamespaces: proposal.requiredNamespaces, optionalNamespaces: nil,
-                            namespaces: try SolanaConnectTransport.namespaces(for: proposal, address: address), sessionProperties: nil,
+                            namespaces: namespaces, sessionProperties: nil,
                             expiryDate: Date().addingTimeInterval(300))]
         onEvent?(.sessionsChanged(sessions))
     }

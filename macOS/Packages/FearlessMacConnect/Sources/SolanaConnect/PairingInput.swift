@@ -1,6 +1,7 @@
 import FearlessWalletConnect
 import Foundation
 import ImageIO
+@preconcurrency import ScreenCaptureKit
 import Vision
 
 public enum PairingInputError: LocalizedError {
@@ -22,7 +23,7 @@ public enum PairingInput {
     public static func link(_ input: String, now: Date = Date()) throws -> String? {
         var raw = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard raw.utf8.count <= 8192 else { throw PairingInputError.link }
-        if raw.lowercased() == "fearless://wc" { return nil }
+        if ["fearless://", "fearless://wc"].contains(raw.lowercased()) { return nil }
         if raw.lowercased().hasPrefix("fearless://wc?uri=") {
             guard let decoded = String(raw.dropFirst("fearless://wc?uri=".count)).removingPercentEncoding else {
                 throw PairingInputError.link
@@ -44,6 +45,20 @@ public enum PairingInput {
             throw PairingInputError.expired
         }
         return parsed.absoluteString
+    }
+
+    /// Read a single frame at native scale, capped for large Retina displays.
+    public static func qr(from filter: SCContentFilter) async throws -> String {
+        let config = SCStreamConfiguration()
+        let width = filter.contentRect.width * CGFloat(filter.pointPixelScale)
+        let height = filter.contentRect.height * CGFloat(filter.pointPixelScale)
+        let scale = min(1, 4096 / max(width, height, 1))
+        config.width = max(Int(width * scale), 1)
+        config.height = max(Int(height * scale), 1)
+        config.showsCursor = false
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        try Task.checkCancellation()
+        return try qr(in: image)
     }
 
     public static func qr(in image: CGImage) throws -> String {

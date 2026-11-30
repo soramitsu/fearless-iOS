@@ -2,23 +2,23 @@ import Foundation
 @preconcurrency import ScreenCaptureKit
 import SolanaConnect
 
-/// Take one frame of the window the person selects in the macOS sharing picker.
+/// Take one frame of the display or window the person selects in the macOS sharing picker.
 @MainActor
 final class WebsiteQRScanner: NSObject, SCContentSharingPickerObserver {
     private var completion: ((Result<String, Error>?) -> Void)?
     private var capture: Task<Void, Never>?
 
-    func chooseWindow(completion: @escaping (Result<String, Error>?) -> Void) {
+    func chooseSource(completion: @escaping (Result<String, Error>?) -> Void) {
         cancel()
         self.completion = completion
         let picker = SCContentSharingPicker.shared
         var configuration = SCContentSharingPickerConfiguration()
-        configuration.allowedPickerModes = [.singleWindow]
+        configuration.allowedPickerModes = [.singleWindow, .singleDisplay]
         if let bundle = Bundle.main.bundleIdentifier { configuration.excludedBundleIDs = [bundle] }
         picker.defaultConfiguration = configuration
         picker.add(self)
         picker.isActive = true
-        picker.present(using: .window)
+        picker.present()
     }
 
     func cancel() { finish(nil) }
@@ -45,17 +45,10 @@ final class WebsiteQRScanner: NSObject, SCContentSharingPickerObserver {
     nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter, for stream: SCStream?) {
         Task { @MainActor in
             guard self.completion != nil else { return }
+            self.capture?.cancel()
             self.capture = Task {
                 do {
-                    let config = SCStreamConfiguration()
-                    let width = filter.contentRect.width * CGFloat(filter.pointPixelScale)
-                    let height = filter.contentRect.height * CGFloat(filter.pointPixelScale)
-                    let scale = min(1, 4096 / max(width, height, 1))
-                    config.width = max(Int(width * scale), 1)
-                    config.height = max(Int(height * scale), 1)
-                    config.showsCursor = false
-                    let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-                    let value = try await Task.detached { try PairingInput.qr(in: image) }.value
+                    let value = try await PairingInput.qr(from: filter)
                     if !Task.isCancelled { self.finish(.success(value)) }
                 } catch { if !Task.isCancelled { self.finish(.failure(error)) } }
             }
