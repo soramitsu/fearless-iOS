@@ -37,6 +37,12 @@ website receives the Fearless wallet identity and testnet address.
 This version supports address sharing and sign-in proofs. Transactions and arbitrary
 data signing are outside the capabilities it advertises.
 
+On EVAA, use the general QR and approve the sign-in proof. On DeDust, refresh the
+page if it still shows **Connect wallet** after approving the general QR. For
+Tonstakers and bemo, use **View all wallets → Tonkeeper Pro** to display a QR on
+the same relay, then scan it in Fearless. The connection shares the Fearless
+wallet identity and address with the site.
+
 Websites can open the installed app from a user-clicked link. In the TON Connect SDK,
 use the following connection source, then present the returned link to the user:
 
