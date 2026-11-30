@@ -97,7 +97,7 @@ final class FearlessMacLaunchTests: XCTestCase {
 
         let password = "Test-" + UUID().uuidString
         app.launch()
-        let main = app.windows["Fearless Wallet"]
+        let main = app.windows["main"]
         let create = main.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR title CONTAINS %@", "Create a New Wallet", "Create a New Wallet")).firstMatch
         XCTAssertTrue(create.waitForExistence(timeout: 30))
         create.click()
