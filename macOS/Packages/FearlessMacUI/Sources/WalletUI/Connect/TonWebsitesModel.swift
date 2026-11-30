@@ -13,6 +13,7 @@ public final class TonWebsitesModel {
     private var selectionVersion = 0
 
     private(set) var proposal: TonConnectProposal?
+    private(set) var network: TonNetwork = .mainnet
     private(set) var sessions: [TonConnectSession] = []
     private(set) var busy = false
     private(set) var presentation = 0
@@ -110,8 +111,14 @@ public final class TonWebsitesModel {
         do {
             let details = try await transport.prepare(request)
             guard version == generation else { return }
+            network = request.requestedNetwork ?? .mainnet
             proposal = details
         } catch { if version == generation { failure = error.localizedDescription } }
+    }
+
+    func selectNetwork(_ network: TonNetwork) {
+        guard !busy, let proposal, proposal.request.requestedNetwork == nil else { return }
+        self.network = network
     }
 
     func approve(walletID: WalletID, account: TonWebsiteAccount, approval: UserApproval?) async {
@@ -136,7 +143,7 @@ public final class TonWebsitesModel {
             }
             guard await services.vault.state() == .unlocked, selection == selectionVersion, version == generation else { return }
             try await transport.approve(proposal, walletID: walletID, address: account.rawAddress, publicKey: account.publicKey,
-                                        stateInit: current.stateInit, proof: proof)
+                                        stateInit: current.stateInit, network: network, proof: proof)
             guard version == generation else { return }
             self.proposal = nil
             notice = "Connected to \(proposal.site). You can return to the website."

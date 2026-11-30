@@ -31,6 +31,7 @@ struct TonWebsitesView: View {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(verbatim: session.site)
+                                    Text("TON \(session.network.displayName)").font(.caption)
                                     Text(verbatim: session.address).font(.caption.monospaced())
                                 }
                                 Spacer()
@@ -68,15 +69,24 @@ struct TonWebsitesView: View {
             Text(proposal.request.proofPayload == nil ? "Share your TON address?" : "Sign in with your TON wallet?").font(.title2.bold())
             Text(verbatim: proposal.site).font(.headline)
             Text(proposal.request.proofPayload == nil
-                 ? "This website will receive your TON mainnet address and public key."
-                 : "This website will receive your TON mainnet address and a signed proof that you control it.").foregroundStyle(.secondary)
+                 ? "This website will receive your TON address and public key."
+                 : "This website will receive your TON address and a signed proof that you control it.").foregroundStyle(.secondary)
+            if let requested = proposal.request.requestedNetwork {
+                LabeledContent("Network", value: requested.displayName)
+            } else {
+                Picker("Network", selection: Binding(get: { model.network }, set: model.selectNetwork)) {
+                    ForEach(TonNetwork.allCases, id: \.self) { network in
+                        Text(verbatim: network.displayName).tag(network)
+                    }
+                }.pickerStyle(.segmented).disabled(model.busy)
+            }
             Picker("Wallet", selection: Binding(get: { app.selectedWalletID }, set: { id in
                 if let id { Task { await app.selectWallet(id) } }
             })) {
                 ForEach(app.wallets) { Text($0.name).tag(Optional($0.id)) }
             }.disabled(model.busy)
             if identityWallet == app.selectedWalletID, let identity {
-                Text(verbatim: identity.displayAddress).font(.callout.monospaced())
+                Text(verbatim: identity.displayAddress(on: model.network)).font(.callout.monospaced())
                 if proposal.request.proofPayload != nil {
                     ApprovalField(password: $password, canUseBiometrics: biometrics, isWorking: model.busy, error: nil,
                                   actionTitle: "Sign in", canSubmit: !model.busy,
