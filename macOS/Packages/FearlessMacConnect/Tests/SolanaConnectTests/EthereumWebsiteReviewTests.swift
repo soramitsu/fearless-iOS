@@ -8,7 +8,6 @@ final class EthereumWebsiteReviewTests: XCTestCase {
     let a = "0x" + String(repeating: "1", count: 40)
     let b = "0x" + String(repeating: "2", count: 40)
     let c = "0x" + String(repeating: "3", count: 40)
-    let chain: ChainID = "eip155:1"
 
     // ABI vectors are encoded independently by ethers using the router interfaces.
     func testERC20ApprovalSwapsAndEmbeddedPermissions() throws {
@@ -49,9 +48,51 @@ final class EthereumWebsiteReviewTests: XCTestCase {
         XCTAssertEqual(details("0x").title, "Send native currency")
     }
 
-    private func details(_ data: String, to target: String? = nil) -> EthereumCallReview {
-        .init(.init(chainID: chain, from: a, to: target ?? b, data: data, valueWei: "0", nonce: "0", gasLimit: "21000", maxFeePerGasWei: "1",
-                    maxNetworkFeeWei: "21000", nativeSymbol: "ETH", maxPriorityFeePerGasWei: nil, nativeDecimals: 18), assets: [])
+    func testNativeWrapperReviewBindsNetworkTargetValueAndRecipient() {
+        let deployments: [(ChainID, String, String, String)] = [
+            ("eip155:1", "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2", "ETH", "WETH"),
+            ("eip155:56", "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c", "BNB", "WBNB"),
+            ("eip155:137", "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270", "POL", "WPOL"),
+            ("eip155:11155111", "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14", "ETH", "WETH")
+        ]
+        for (network, contract, native, wrapped) in deployments {
+            for deposit in ["0xd0e30db0", "0x"] {
+                let review = details(deposit, to: contract, chain: network, nativeSymbol: native, value: "1500000000000000000")
+                XCTAssertFalse(review.isOpaque)
+                XCTAssertEqual(review.title, "Wrap " + native)
+                XCTAssertEqual(review.fields, [.init("You spend", "1.5 " + native), .init("You receive", "1.5 " + wrapped),
+                                              .init("Recipient", a), .init("Wrapper contract", contract)])
+            }
+            let withdraw = "0x2e1a7d4d" + String(repeating: "0", count: 48) + "14D1120D7B160000"
+            let review = details(withdraw, to: contract, chain: network, nativeSymbol: native)
+            XCTAssertFalse(review.isOpaque)
+            XCTAssertEqual(review.title, "Unwrap " + wrapped)
+            XCTAssertEqual(review.fields, [.init("You spend", "1.5 " + wrapped), .init("You receive", "1.5 " + native),
+                                          .init("Recipient", a), .init("Wrapper contract", contract)])
+            XCTAssertTrue(details(withdraw, to: contract, chain: network, value: "1").isOpaque)
+        }
+    }
+
+    func testUnknownOrNestedCallsCannotClaimToWrap() {
+        let wrapper = "0xfff9976782d46cc05630d1f6ebab18b2324d6b14"
+        let sepolia: ChainID = "eip155:11155111"
+        let deposit = "0xd0e30db0"
+        let withdraw = "0x2e1a7d4d" + String(repeating: "0", count: 63) + "1"
+        for call in [deposit, withdraw] {
+            XCTAssertTrue(details(call, to: b, chain: sepolia).isOpaque)
+            XCTAssertTrue(details(call, to: wrapper, chain: "eip155:1").isOpaque)
+            XCTAssertTrue(details(call + "00", to: wrapper, chain: sepolia).isOpaque)
+        }
+        XCTAssertTrue(details("0x2e1a7d4d", to: wrapper, chain: sepolia).isOpaque)
+        func word(_ hex: String) -> String { String(repeating: "0", count: 64 - hex.count) + hex }
+        let nested = "0xac9650d8" + word("20") + word("1") + word("20") + word("4") + "d0e30db0" + String(repeating: "0", count: 56)
+        for target in [b, wrapper] { XCTAssertTrue(details(nested, to: target, chain: sepolia, value: "7").isOpaque) }
+    }
+
+    private func details(_ data: String, to target: String? = nil, chain: ChainID = "eip155:1",
+                         nativeSymbol: String = "ETH", value: String = "0") -> EthereumCallReview {
+        .init(.init(chainID: chain, from: a, to: target ?? b, data: data, valueWei: value, nonce: "0", gasLimit: "21000", maxFeePerGasWei: "1",
+                    maxNetworkFeeWei: "21000", nativeSymbol: nativeSymbol, maxPriorityFeePerGasWei: nil, nativeDecimals: 18), assets: [])
     }
 
     func testTransactionParametersBindAccountAndDoNotDropUnknownData() throws {

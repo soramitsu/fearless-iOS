@@ -25,18 +25,56 @@ public struct EthereumCallReview: Equatable, Sendable {
     }
 
     init(_ tx: EVMWebsiteTransactionReview, assets: [Asset]) {
-        if tx.data == "0x" {
-            self.init(title: "Send native currency", fields: [.init("Recipient", tx.to)], caution: nil)
-            return
-        }
         let catalog = assets.filter { $0.id.chainID == tx.chainID }
         do {
+            if let wrapped = Self.nativeWrappers[tx.chainID], tx.to.lowercased() == wrapped.contract {
+                let selector = tx.data.prefix(10).lowercased()
+                if selector == "0x095ea7b3" || selector == "0xa9059cbb" {
+                    guard tx.valueWei == "0" else { throw ABIError.invalid }
+                } else {
+                    self = try Self.wrappedNative(tx, symbol: wrapped.symbol, selector: selector)
+                    return
+                }
+            }
+            if tx.data == "0x" {
+                self.init(title: "Send native currency", fields: [.init("Recipient", tx.to)])
+                return
+            }
             let decoder = EthereumCallDecoder(sender: tx.from, target: tx.to, nativeSymbol: tx.nativeSymbol, assets: catalog)
             self = try decoder.decode(tx.data)
         } catch {
             self.init(title: "Contract interaction", fields: [.init("Function selector", String(tx.data.prefix(10)))],
                       caution: "Fearless could not decode all actions. This contract can move assets or change permissions. Inspect the contract and calldata before signing.", isOpaque: true)
         }
+    }
+
+    // WETH9 deployments used by the Uniswap SDK on the EVM networks in the Mac catalog.
+    private static let nativeWrappers: [ChainID: (contract: String, symbol: String)] = [
+        "eip155:1": ("0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2", "WETH"),
+        "eip155:56": ("0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c", "WBNB"),
+        "eip155:137": ("0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270", "WPOL"),
+        "eip155:11155111": ("0xfff9976782d46cc05630d1f6ebab18b2324d6b14", "WETH")
+    ]
+
+    // Only a direct call binds the wrapper, msg.value and recipient to this envelope.
+    private static func wrappedNative(_ tx: EVMWebsiteTransactionReview, symbol: String, selector: String) throws -> Self {
+        let withdraw = selector == "0x2e1a7d4d"
+        let units: String
+        if withdraw {
+            guard tx.valueWei == "0", tx.data.utf8.count == 74,
+                  let amount = BigUInt(String(tx.data.dropFirst(10)), radix: 16) else { throw ABIError.invalid }
+            units = String(amount)
+        } else {
+            guard tx.data == "0x" || (selector == "0xd0e30db0" && tx.data.utf8.count == 10) else { throw ABIError.invalid }
+            units = tx.valueWei
+        }
+        guard let amount = TokenAmount(units: units, decimals: 18) else { throw ABIError.invalid }
+        let spend = withdraw ? symbol : tx.nativeSymbol
+        let receive = withdraw ? tx.nativeSymbol : symbol
+        return .init(title: withdraw ? "Unwrap " + symbol : "Wrap " + tx.nativeSymbol,
+                     fields: [.init("You spend", amount.plainString + " " + spend),
+                              .init("You receive", amount.plainString + " " + receive),
+                              .init("Recipient", tx.from), .init("Wrapper contract", tx.to)])
     }
 
     init(title: String, fields: [Field], caution: String? = nil, isOpaque: Bool = false) {
