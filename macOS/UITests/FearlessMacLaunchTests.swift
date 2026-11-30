@@ -20,25 +20,42 @@ final class FearlessMacLaunchTests: XCTestCase {
 
     @MainActor
     func testSolanaWebsiteWindowAcceptsBrowserHandoffAndImportedQR() async throws {
+        let uri = "wc:" + String(repeating: "a", count: 64) + "@2?relay-protocol=irn&symKey=" + String(repeating: "b", count: 64) + "&expiryTimestamp=1"
+        let browserURL = try XCTUnwrap(URL(string: "fearless://wc?uri=" + XCTUnwrap(uri.addingPercentEncoding(withAllowedCharacters: .alphanumerics))))
+        try await checkWebsiteHandoff(title: "Solana Websites", browserURL: browserURL, expectedError: "This code expired",
+                                      qrLink: uri.replacingOccurrences(of: "&expiryTimestamp=1", with: ""), expectedNotice: "Pairing link ready")
+    }
+
+    @MainActor
+    func testTonConnectWindowAcceptsBrowserHandoffAndImportedQR() async throws {
+        let browserURL = try XCTUnwrap(URL(string: "fearless-tc://?v=1"))
+        var parts = try XCTUnwrap(URLComponents(string: "tc://"))
+        let request = #"{"manifestUrl":"https://example.org/tonconnect-manifest.json","items":[{"name":"ton_addr"}]}"#
+        parts.queryItems = [.init(name: "v", value: "2"), .init(name: "id", value: String(repeating: "a", count: 64)),
+                            .init(name: "r", value: request)]
+        try await checkWebsiteHandoff(title: "TON Connect", browserURL: browserURL, expectedError: "TON Connect v2",
+                                      qrLink: XCTUnwrap(parts.string), expectedNotice: "TON Connect link ready")
+    }
+
+    @MainActor
+    private func checkWebsiteHandoff(title: String, browserURL: URL, expectedError: String, qrLink: String, expectedNotice: String) async throws {
         app.launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
-        let window = app.windows["Solana Websites"]
+        let window = app.windows[title]
 
-        // Target the built app without changing the Mac's preferred wc: handler.
+        // Target the built app without changing the Mac's preferred link handler.
         let testBundle = Bundle(for: Self.self).bundleURL
         let instance = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "jp.co.soramitsu.fearlesswallet")
             .compactMap(\.bundleURL).first { testBundle.path.hasPrefix($0.deletingLastPathComponent().path + "/") })
-        let uri = "wc:" + String(repeating: "a", count: 64) + "@2?relay-protocol=irn&symKey=" + String(repeating: "b", count: 64) + "&expiryTimestamp=1"
-        let browserURL = try XCTUnwrap(URL(string: "fearless://wc?uri=" + XCTUnwrap(uri.addingPercentEncoding(withAllowedCharacters: .alphanumerics))))
         _ = try await NSWorkspace.shared.open([browserURL], withApplicationAt: instance, configuration: .init())
-        XCTAssertTrue(window.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "This code expired", "This code expired")).firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(window.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", expectedError, expectedError)).firstMatch.waitForExistence(timeout: 20))
 
         XCTAssertTrue(window.buttons["Scan a Window…"].exists)
         XCTAssertTrue(window.buttons["Open Fearless Wallet"].exists)
         app.activate()
 
         let qr = CIFilter.qrCodeGenerator()
-        qr.message = Data(uri.replacingOccurrences(of: "&expiryTimestamp=1", with: "").utf8)
+        qr.message = Data(qrLink.utf8)
         let pixels = try XCTUnwrap(qr.outputImage).transformed(by: .init(scaleX: 8, y: 8))
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("fearless-qr-" + UUID().uuidString + ".png")
         defer { try? FileManager.default.removeItem(at: file) }
@@ -48,8 +65,74 @@ final class FearlessMacLaunchTests: XCTestCase {
         app.typeText(file.path)
         app.typeKey(.return, modifierFlags: [])
         app.typeKey(.return, modifierFlags: [])
-        let paired = window.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Pairing link ready", "Pairing link ready"))
+        let paired = window.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", expectedNotice, expectedNotice))
         XCTAssertTrue(paired.firstMatch.waitForExistence(timeout: 20))
+    }
+
+    /// Optional end-to-end check against the public TON demo manifest and an independently running SDK peer.
+    @MainActor
+    func testTonProofWithLiveSDKPeer() async throws {
+        guard let path = ProcessInfo.processInfo.environment["FEARLESS_TON_SDK_LINK_FILE"] else {
+            throw XCTSkip("Requires a disposable TON Connect SDK peer")
+        }
+        let link = try String(contentsOfFile: path, encoding: .utf8)
+        let uri = try XCTUnwrap(URL(string: link))
+        let query = try XCTUnwrap(URLComponents(url: uri, resolvingAgainstBaseURL: false)?.queryItems)
+        let payload = try XCTUnwrap(query.first { $0.name == "r" }?.value)
+        let wire = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any])
+        XCTAssertEqual(uri.scheme, "fearless-tc")
+        XCTAssertEqual(wire["manifestUrl"] as? String, "https://ton-connect.github.io/demo-dapp-with-react-ui/tonconnect-manifest.json")
+
+        let password = "Test-" + UUID().uuidString
+        app.launch()
+        let main = app.windows["Fearless Wallet"]
+        let create = main.buttons.matching(NSPredicate(format: "label CONTAINS %@ OR title CONTAINS %@", "Create a New Wallet", "Create a New Wallet")).firstMatch
+        XCTAssertTrue(create.waitForExistence(timeout: 30))
+        create.click()
+        for label in ["Password", "Confirm password"] {
+            let field = main.secureTextFields[label]
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            field.click()
+            field.typeText(password)
+        }
+        main.buttons["Continue"].click()
+        let skip = main.buttons["Back Up Later"]
+        if !skip.waitForExistence(timeout: 4), main.buttons["Not Now"].exists { main.buttons["Not Now"].click() }
+        XCTAssertTrue(skip.waitForExistence(timeout: 20))
+        skip.click()
+        let finish = main.buttons["Create Wallet"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 20))
+        finish.click()
+        let sidebar = main.buttons["TON Connect"]
+        XCTAssertTrue(sidebar.waitForExistence(timeout: 30))
+
+        let testBundle = Bundle(for: Self.self).bundleURL
+        let instance = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "jp.co.soramitsu.fearlesswallet")
+            .compactMap(\.bundleURL).first { testBundle.path.hasPrefix($0.deletingLastPathComponent().path + "/") })
+        _ = try await NSWorkspace.shared.open([uri], withApplicationAt: instance, configuration: .init())
+        let web = app.windows["TON Connect"]
+        let sign = web.buttons["Sign In and Connect"]
+        XCTAssertTrue(sign.waitForExistence(timeout: 45))
+        XCTAssertTrue(web.staticTexts["ton-connect.github.io"].exists)
+        web.secureTextFields["App password"].click()
+        web.secureTextFields["App password"].typeText(password)
+        sign.click()
+        XCTAssertTrue(web.buttons["Disconnect"].waitForExistence(timeout: 45))
+
+        // Restart and unlock the same isolated profile before ending the persisted session.
+        app.terminate()
+        app.launch()
+        let unlock = main.secureTextFields["App password"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 25))
+        unlock.click()
+        unlock.typeText(password)
+        main.buttons["Unlock"].click()
+        XCTAssertTrue(sidebar.waitForExistence(timeout: 30))
+        sidebar.click()
+        let disconnect = web.buttons["Disconnect"]
+        XCTAssertTrue(disconnect.waitForExistence(timeout: 20))
+        disconnect.click()
+        XCTAssertTrue(web.staticTexts["Website disconnected."].waitForExistence(timeout: 30))
     }
 
     func testFirstLaunchShowsOnboardingWindow() throws {

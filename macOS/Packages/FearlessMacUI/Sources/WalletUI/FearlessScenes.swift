@@ -16,15 +16,16 @@ public struct FearlessScenes: Scene {
     private let connections: SolanaConnectModel?
     @State private var store: SceneModelStore
     @Environment(\.openWindow) private var openWindow
+    static let tonWindowID = "ton-connect"
     static let connectionsWindowID = "solana-websites"
 
     /// Creating the scenes is free of side effects: the app model (which
     /// reads UserDefaults) is built once, when the first scene needs it.
     /// SwiftUI calls this initializer again whenever the app's body is
     /// re-evaluated; building a model each time made launch loop.
-    public init(services: WalletServices, connections: SolanaConnectModel? = nil) {
+    public init(services: WalletServices, connections: SolanaConnectModel? = nil, tonWebsites: TonWebsitesModel? = nil) {
         self.connections = connections
-        _store = State(initialValue: SceneModelStore { AppModel(services: services, connections: connections) })
+        _store = State(initialValue: SceneModelStore { AppModel(services: services, connections: connections, tonWebsites: tonWebsites) })
     }
 
     /// For the demo and tests: scenes over an existing model.
@@ -41,6 +42,12 @@ public struct FearlessScenes: Scene {
                 .frame(minWidth: 900, minHeight: 600)
                 .onAppear { app.start() }
                 .onOpenURL { url in
+                    if Self.isTonLink(url), let ton = app.tonWebsites {
+                        openWindow(id: Self.tonWindowID)
+                        NSApp.activate(ignoringOtherApps: true)
+                        Task { await ton.open(url.absoluteString) }
+                        return
+                    }
                     guard let connections = app.connections else { return }
                     openWindow(id: Self.connectionsWindowID)
                     Task { await connections.open(url.absoluteString) }
@@ -56,6 +63,11 @@ public struct FearlessScenes: Scene {
         .commands {
             FearlessCommands(app: app)
         }
+
+        Window("TON Connect", id: Self.tonWindowID) {
+            if let model = app.tonWebsites { TonWebsitesView(app: app, model: model) }
+        }
+        .defaultSize(width: 560, height: 500)
 
         Window("Solana Websites", id: Self.connectionsWindowID) {
             if let connections = app.connections { SolanaWebsitesView(app: app, model: connections) }
@@ -78,6 +90,14 @@ public struct FearlessScenes: Scene {
         }
         .defaultSize(width: 560, height: 520)
         .windowResizability(.contentSize)
+    }
+
+    static func isTonLink(_ url: URL) -> Bool {
+        switch url.scheme?.lowercased() {
+        case "tc", "fearless-tc": return true
+        case "fearless": return url.host?.lowercased() == "ton-connect" || url.path == "/ton-connect"
+        default: return false
+        }
     }
 
     private var menuBarExtraInserted: Binding<Bool> {

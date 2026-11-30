@@ -57,18 +57,23 @@ struct WalletSecret: Codable {
 
     mutating func provisionSolanaAccount() throws {
         guard !keys.contains(where: { $0.ecosystem == .solana }) else { return }
+        let material = try universalMnemonic()
+        let derived = try SolanaKeys.derive(mnemonic: material.phrase, passphrase: material.passphrase)
+        keys.append(Key(ecosystem: .solana, type: .ed25519, path: SolanaKeys.path,
+                        publicKey: derived.publicKey.rawRepresentation, secretKey: derived.rawRepresentation))
+    }
+
+    func universalMnemonic() throws -> (phrase: String, passphrase: String) {
         guard let entropy else { throw WalletError.invalidMnemonic }
         let phrase = try IRMnemonicCreator().mnemonic(fromEntropy: entropy).allWords().joined(separator: " ")
-        // The Substrate password rule affects only Substrate. Solana applies
+        // The Substrate password rule affects only Substrate. Universal accounts apply
         // BIP39 to the password as typed, taking the Substrate path's before the EVM path's.
         let substratePath = keys.first { $0.ecosystem == .substrate }?.path ?? ""
         let evmPath = keys.first { $0.ecosystem == .evm }?.path ?? ""
         let substratePassword = try WalletKeys.junctions(substratePath, ethereum: false).password
         let evmPassword = try WalletKeys.junctions(evmPath, ethereum: true).password
         let password = [substratePassword, evmPassword].compactMap { $0 }.first { !$0.isEmpty } ?? ""
-        let derived = try SolanaKeys.derive(mnemonic: phrase, passphrase: password)
-        keys.append(Key(ecosystem: .solana, type: .ed25519, path: SolanaKeys.path,
-                        publicKey: derived.publicKey.rawRepresentation, secretKey: derived.rawRepresentation))
+        return (phrase, password)
     }
 
     func mnemonicBackup() throws -> MnemonicBackup {

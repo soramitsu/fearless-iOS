@@ -5,11 +5,16 @@ import SolanaConnect
 /// Take one frame of the window the person selects in the macOS sharing picker.
 @MainActor
 final class WebsiteQRScanner: NSObject, SCContentSharingPickerObserver {
+    private static weak var active: WebsiteQRScanner?
+    private var decode: @Sendable (CGImage) throws -> String = { try PairingInput.qr(in: $0) }
     private var completion: ((Result<String, Error>?) -> Void)?
     private var capture: Task<Void, Never>?
 
-    func chooseWindow(completion: @escaping (Result<String, Error>?) -> Void) {
-        cancel()
+    func chooseWindow(decode: @escaping @Sendable (CGImage) throws -> String = { try PairingInput.qr(in: $0) },
+                      completion: @escaping (Result<String, Error>?) -> Void) {
+        Self.active?.cancel()
+        Self.active = self
+        self.decode = decode
         self.completion = completion
         let picker = SCContentSharingPicker.shared
         var configuration = SCContentSharingPickerConfiguration()
@@ -26,6 +31,7 @@ final class WebsiteQRScanner: NSObject, SCContentSharingPickerObserver {
     private func finish(_ result: Result<String, Error>?) {
         guard let completion else { return }
         self.completion = nil
+        Self.active = nil
         capture?.cancel()
         capture = nil
         let picker = SCContentSharingPicker.shared
@@ -55,7 +61,8 @@ final class WebsiteQRScanner: NSObject, SCContentSharingPickerObserver {
                     config.height = max(Int(height * scale), 1)
                     config.showsCursor = false
                     let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-                    let value = try await Task.detached { try PairingInput.qr(in: image) }.value
+                    let decode = self.decode
+                    let value = try await Task.detached { try decode(image) }.value
                     if !Task.isCancelled { self.finish(.success(value)) }
                 } catch { if !Task.isCancelled { self.finish(.failure(error)) } }
             }

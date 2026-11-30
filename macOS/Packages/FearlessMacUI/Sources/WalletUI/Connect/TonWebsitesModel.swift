@@ -1,0 +1,171 @@
+import Foundation
+import Observation
+import TonConnect
+import WalletCore
+
+@Observable @MainActor
+public final class TonWebsitesModel {
+    private let services: WalletServices
+    private let transport: TonConnectTransport
+    private var pending: TonConnectRequest?
+    private var state: VaultState?
+    private var generation = 0
+    private var selectionVersion = 0
+
+    private(set) var proposal: TonConnectProposal?
+    private(set) var sessions: [TonConnectSession] = []
+    private(set) var busy = false
+    var notice: String?
+    var failure: String?
+
+    public init(services: WalletServices, profile: String? = nil) {
+        self.services = services
+        transport = TonConnectTransport(profile: profile)
+        transport.onSessionsChanged = { [weak self] value in
+            guard let self, self.state == .unlocked else { return }
+            self.sessions = value
+        }
+    }
+
+    func vaultChanged(_ newState: VaultState) {
+        guard newState != state else { return }
+        let previous = state
+        state = newState
+        generation += 1
+        busy = false
+        failure = nil
+        if newState != .unlocked {
+            proposal = nil
+            sessions = []
+            transport.stop()
+            if previous == .unlocked || (newState == .uninitialized && previous != nil) {
+                pending = nil
+                notice = nil
+            }
+            if newState == .uninitialized {
+                do { try transport.forgetAll() } catch { failure = error.localizedDescription }
+            }
+            return
+        }
+        do {
+            try transport.start()
+            sessions = transport.sessions
+        } catch { failure = error.localizedDescription; return }
+        Task { await reconcileAccounts() }
+        if let request = pending {
+            pending = nil
+            Task { await prepare(request) }
+        }
+    }
+
+    func selectionChanged() { selectionVersion += 1 }
+
+    func reconcileAccounts() async {
+        guard state == .unlocked else { return }
+        let version = generation
+        do {
+            let wallets = try await services.wallets.wallets()
+            guard version == generation else { return }
+            try transport.removeSessions(except: Set(wallets.filter(\.hasRecoveryPhrase).map(\.id)))
+        } catch { if version == generation { failure = error.localizedDescription } }
+    }
+
+    func open(_ input: String) async {
+        do {
+            let request = try TonConnectRequest.parse(input)
+            guard !busy, proposal == nil else {
+                failure = "Finish reviewing the current website first."
+                return
+            }
+            failure = nil
+            guard state == .unlocked else {
+                pending = request
+                notice = "TON Connect link ready. Unlock your wallet to review the website."
+                return
+            }
+            await prepare(request)
+        } catch { failure = error.localizedDescription }
+    }
+
+    private func prepare(_ request: TonConnectRequest) async {
+        guard !busy, proposal == nil, state == .unlocked else { return }
+        busy = true
+        notice = "Loading website details…"
+        let version = generation
+        defer { if generation == version { busy = false; notice = nil } }
+        do {
+            let details = try await transport.prepare(request)
+            guard version == generation else { return }
+            proposal = details
+        } catch { if version == generation { failure = error.localizedDescription } }
+    }
+
+    func approve(walletID: WalletID, account: TonWebsiteAccount, approval: UserApproval?) async {
+        guard !busy, state == .unlocked, let proposal, let signer = services.tonAccounts else { return }
+        let version = generation
+        let selection = selectionVersion
+        busy = true
+        failure = nil
+        defer { if generation == version { busy = false } }
+        do {
+            let current = try await signer.tonAccount(for: walletID)
+            // Equivalent StateInit bags can serialize their cells in a different order.
+            guard account.rawAddress == current.rawAddress, account.publicKey == current.publicKey,
+                  selection == selectionVersion, version == generation else { return }
+            var proof: TonConnectProof?
+            if let payload = proposal.request.proofPayload {
+                guard let approval else { return }
+                let timestamp = UInt64(Date().timeIntervalSince1970)
+                let bytes = try await signer.signTonProof(walletID: walletID, address: account.rawAddress, domain: proposal.domain,
+                                                          payload: payload, timestamp: timestamp, approval: approval)
+                proof = TonConnectProof(timestamp: timestamp, signature: bytes.base64EncodedString())
+            }
+            guard await services.vault.state() == .unlocked, selection == selectionVersion, version == generation else { return }
+            try await transport.approve(proposal, walletID: walletID, address: account.rawAddress, publicKey: account.publicKey,
+                                        stateInit: current.stateInit, proof: proof)
+            guard version == generation else { return }
+            self.proposal = nil
+            notice = "Connected to \(proposal.site). You can return to the website."
+        } catch { if version == generation { failure = error.localizedDescription } }
+    }
+
+    func decline() async {
+        guard !busy, let proposal else { return }
+        let version = generation
+        busy = true
+        defer { if generation == version { busy = false } }
+        self.proposal = nil
+        failure = nil
+        notice = "Connection declined."
+        do { try await transport.reject(proposal) }
+        catch { if version == generation { failure = error.localizedDescription } }
+    }
+
+    func disconnect(_ id: String) async {
+        guard !busy, state == .unlocked else { return }
+        let version = generation
+        busy = true
+        defer { if generation == version { busy = false } }
+        do {
+            try await transport.disconnect(id)
+            if generation == version { failure = nil; notice = "Website disconnected." }
+        } catch { if version == generation { failure = error.localizedDescription } }
+    }
+
+    nonisolated static func selectQR(_ values: [String]) throws -> String {
+        let links = Set(values.filter { (try? TonConnectRequest.parse($0)) != nil })
+        guard let link = links.first else { throw TonWebsiteQRError.missing }
+        guard links.count == 1 else { throw TonWebsiteQRError.multiple }
+        return link
+    }
+}
+
+private enum TonWebsiteQRError: LocalizedError {
+    case missing, multiple
+    var errorDescription: String? {
+        switch self {
+        case .missing: "No TON Connect QR code was found. Show the website’s full wallet connection code."
+        case .multiple: "Several TON Connect codes were found. Choose an image containing just the website you want."
+        }
+    }
+}

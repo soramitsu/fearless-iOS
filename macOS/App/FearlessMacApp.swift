@@ -8,6 +8,7 @@ import WalletUI
 @main
 struct FearlessMacApp: App {
     private let services: WalletServices
+    private let tonWebsites: TonWebsitesModel
     private let connections: SolanaConnectModel
 
     init() {
@@ -18,10 +19,11 @@ struct FearlessMacApp: App {
         #else
         let profile: String? = nil
         #endif
+        tonWebsites = TonWebsitesModel(services: services, profile: profile)
         connections = SolanaConnectModel(services: services, profile: profile)
     }
 
     var body: some Scene {
-        FearlessScenes(services: services, connections: connections)
+        FearlessScenes(services: services, connections: connections, tonWebsites: tonWebsites)
     }
 }

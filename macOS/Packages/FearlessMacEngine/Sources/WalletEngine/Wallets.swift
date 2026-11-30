@@ -154,7 +154,14 @@ extension EngineStore: WalletServicing {
         guard !record.isWatchOnly else { throw WalletError.watchOnly }
         let epoch = generation
         try await verify(approval)
-        guard epoch == generation, let key else { throw WalletError.vaultLocked }
+        guard epoch == generation else { throw WalletError.vaultLocked }
+        return try unlockedSecret(id)
+    }
+
+    private func unlockedSecret(_ id: WalletID) throws -> WalletSecret {
+        guard let key else { throw WalletError.vaultLocked }
+        let record = try wallet(id)
+        guard !record.isWatchOnly else { throw WalletError.watchOnly }
         guard let secret = try secrets(document(), using: key)[id.description]
         else { throw WalletError.storage("Wallet key is missing.") }
         guard try secret.accounts() == record.accounts
@@ -189,5 +196,19 @@ extension EngineStore: WalletServicing {
         guard let account = record.account(for: chain.ecosystem)
         else { throw WalletError.unsupportedChain }
         return try WalletKeys.address(account, prefix: chain.prefix)
+    }
+}
+
+extension EngineStore: TonAccountServicing {
+    func tonAccount(for id: WalletID) throws -> TonWebsiteAccount {
+        guard try wallet(id).hasRecoveryPhrase else { throw WalletError.unsupportedChain }
+        return try TonWebsiteIdentity(secret: unlockedSecret(id)).account
+    }
+
+    func signTonProof(walletID: WalletID, address: String, domain: String, payload: String,
+                      timestamp: UInt64, approval: UserApproval) async throws -> Data {
+        let secret = try await approvedSecret(walletID, approval)
+        return try TonWebsiteIdentity(secret: secret).signProof(address: address, domain: domain,
+                                                               payload: payload, timestamp: timestamp)
     }
 }

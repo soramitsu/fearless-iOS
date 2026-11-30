@@ -1,0 +1,15 @@
+{
+  "originHash" : "739b2b0b9b2b4204026f9a2d95acf5dc8e02b531983cff7519b77cbfd0643d49",
+  "pins" : [
+    {
+      "identity" : "tweetnacl-swiftwrap",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/bitmark-inc/tweetnacl-swiftwrap",
+      "state" : {
+        "revision" : "f8fd111642bf2336b11ef9ea828510693106e954",
+        "version" : "1.1.0"
+      }
+    }
+  ],
+  "version" : 3
+}

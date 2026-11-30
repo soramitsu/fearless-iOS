@@ -16,6 +16,35 @@ on unlock. You can also import a 32-byte Ed25519 seed or watch a public address.
 
 Open **Polkaswap** in the sidebar to swap XOR, VAL, and PSWAP on SORA 2. The review shows the estimated return, guaranteed minimum on success, and estimated network fee in XOR. Watch-only wallets can request quotes.
 
+## Connect a TON website
+
+On the website, open **Connect Wallet** and display the general TON Connect QR code.
+In the Mac sidebar choose **TON Connect**. Use **Scan a Window** to select the browser
+window, **Open QR Image** for a saved screenshot, or paste the TON Connect link.
+Fearless reads the QR image on your Mac.
+
+Review the website domain and TON address before choosing **Allow Connection**. If the
+site requests a sign-in proof, choose **Sign In and Connect** and use your app password
+or Touch ID. The Mac uses the TON mainnet V4R2 account of the selected Fearless
+recovery-phrase wallet. Manage and disconnect sites in the same window.
+This version supports address sharing and sign-in proofs. Transactions and arbitrary
+data signing are outside the capabilities it advertises.
+
+Websites can open the installed app from a user-clicked link. In the TON Connect SDK,
+use the following connection source, then present the returned link to the user:
+
+```js
+const link = connector.connect({
+  universalLink: 'fearless-tc://',
+  bridgeUrl: 'https://bridge.tonapi.io/bridge'
+})
+```
+
+The standard `tc://` scheme uses the Mac's registered handler. For a generic QR,
+the dApp must listen on the shared bridge above. The official wallet picker uses
+the [TON wallet registry](https://github.com/ton-blockchain/wallets-list). Sites can
+provide their own Fearless link independently of that listing.
+
 ## Connect a Solana website
 
 Choose **WalletConnect** in the website’s **Connect Wallet** menu. In Fearless, open
@@ -53,6 +82,17 @@ Command line:
 ```bash
 macOS/scripts/verify.sh            # package tests + app build, logs under macOS/build/reports
 macOS/scripts/verify.sh --ui-tests # also runs the XCUITest launch tests
+```
+
+To exercise a live TON sign-in and disconnect with a disposable wallet, run the SDK
+peer in one terminal with `@tonconnect/sdk` and `@ton/core` installed. Run the UI test
+in a second terminal. Both commands below run from the repository root.
+
+```bash
+node macOS/scripts/ton-connect-sdk-peer.cjs /tmp/fearless-ton-sdk-link
+TEST_RUNNER_FEARLESS_TON_SDK_LINK_FILE=/tmp/fearless-ton-sdk-link xcodebuild \
+  -project macOS/FearlessMac.xcodeproj -scheme FearlessMac -destination 'platform=macOS' \
+  -only-testing:FearlessMacUITests/FearlessMacLaunchTests/testTonProofWithLiveSDKPeer test
 ```
 
 Run the interface alone with sample data (no network, no keys):

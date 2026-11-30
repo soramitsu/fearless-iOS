@@ -12,6 +12,7 @@ import WalletCore
 public final class AppModel {
     public let services: WalletServices
     public let settings: AppSettings
+    public let tonWebsites: TonWebsitesModel?
     public let connections: SolanaConnectModel?
 
     let portfolio: PortfolioStore
@@ -29,6 +30,7 @@ public final class AppModel {
     private(set) var selectedWalletID: WalletID? {
         didSet {
             guard oldValue != selectedWalletID else { return }
+            tonWebsites?.selectionChanged()
             polkaswap?.invalidate()
             polkaswap = selectedWallet.map { wallet in
                 PolkaswapModel(wallet: wallet, services: services) { [weak self] in
@@ -76,7 +78,9 @@ public final class AppModel {
 
     /// - Parameter clipboard: where "Copy Address" writes; the general
     ///   pasteboard unless a test supplies its own.
-    public init(services: WalletServices, settings: AppSettings? = nil, clipboard: Clipboard? = nil, connections: SolanaConnectModel? = nil) {
+    public init(services: WalletServices, settings: AppSettings? = nil, clipboard: Clipboard? = nil,
+                connections: SolanaConnectModel? = nil, tonWebsites: TonWebsitesModel? = nil) {
+        self.tonWebsites = tonWebsites
         self.connections = connections
         let settings = settings ?? AppSettings()
         self.services = services
@@ -139,6 +143,7 @@ public final class AppModel {
     func handle(_ state: VaultState) async {
         let previous = vaultState
         vaultState = state
+        tonWebsites?.vaultChanged(state)
         if let connections { Task { await connections.vaultChanged(state) } }
         switch state {
         case .uninitialized:
@@ -248,6 +253,7 @@ public final class AppModel {
     private func walletsChanged() async {
         let before = selectedWalletID
         await loadWallets()
+        await tonWebsites?.reconcileAccounts()
         await connections?.reconcileAccounts()
         if selectedWallet == nil {
             selectedWalletID = wallets.first?.id

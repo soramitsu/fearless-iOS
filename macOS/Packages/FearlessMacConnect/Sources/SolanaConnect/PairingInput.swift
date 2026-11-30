@@ -47,10 +47,14 @@ public enum PairingInput {
     }
 
     public static func qr(in image: CGImage) throws -> String {
-        let request = VNDetectBarcodesRequest()
-        request.symbologies = [.qr]
-        try VNImageRequestHandler(cgImage: image).perform([request])
-        let values = request.results?.compactMap(\.payloadStringValue) ?? []
+        try WebsiteQRInput.read(image: image, selecting: selectLink)
+    }
+
+    public static func qr(file: URL) throws -> String {
+        try WebsiteQRInput.read(file: file, selecting: selectLink)
+    }
+
+    private static func selectLink(_ values: [String]) throws -> String {
         var links = Set<String>()
         var failure = PairingInputError.missing
         for value in values {
@@ -63,8 +67,19 @@ public enum PairingInput {
         guard links.count == 1, let link = links.first else { throw PairingInputError.multiple }
         return link
     }
+}
 
-    public static func qr(file: URL) throws -> String {
+/// The selected screenshot or file is decoded locally. Each protocol selects only its own pairing links.
+public enum WebsiteQRInput {
+    public static func read(image: CGImage, selecting: ([String]) throws -> String) throws -> String {
+        let request = VNDetectBarcodesRequest()
+        request.symbologies = [.qr]
+        try VNImageRequestHandler(cgImage: image).perform([request])
+        let values = request.results?.compactMap(\.payloadStringValue) ?? []
+        return try selecting(values)
+    }
+
+    public static func read(file: URL, selecting: ([String]) throws -> String) throws -> String {
         let accessed = file.startAccessingSecurityScopedResource()
         defer { if accessed { file.stopAccessingSecurityScopedResource() } }
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
@@ -73,6 +88,6 @@ public enum PairingInput {
                   kCGImageSourceCreateThumbnailWithTransform: true,
                   kCGImageSourceThumbnailMaxPixelSize: 4096
               ] as CFDictionary) else { throw PairingInputError.image }
-        return try qr(in: image)
+        return try read(image: image, selecting: selecting)
     }
 }
