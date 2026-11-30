@@ -11,7 +11,8 @@ final class FearlessMacLaunchTests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchEnvironment["FEARLESS_STORAGE_PROFILE"] = "uitest-" + UUID().uuidString.prefix(8)
-        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES", "-AppleLanguages", "(en)"]
+        app.launchArguments += ["-ApplePersistenceIgnoreState", "YES", "-AppleLanguages", "(en)",
+                                "-NSNavLastRootDirectory", FileManager.default.temporaryDirectory.path]
     }
 
     override func tearDownWithError() throws {
@@ -54,16 +55,37 @@ final class FearlessMacLaunchTests: XCTestCase {
         let qr = CIFilter.qrCodeGenerator()
         qr.message = Data(uri.replacingOccurrences(of: "&expiryTimestamp=1", with: "").utf8)
         let pixels = try XCTUnwrap(qr.outputImage).transformed(by: .init(scaleX: 8, y: 8))
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("fearless-qr-" + UUID().uuidString + ".png")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(String(UUID().uuidString.prefix(8)) + ".png")
         defer { try? FileManager.default.removeItem(at: file) }
         try CIContext().writePNGRepresentation(of: pixels, to: file, format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
-        window.buttons["Open QR Image…"].click()
-        app.typeKey("g", modifierFlags: [.command, .shift])
-        app.typeText(file.path)
-        app.typeKey(.return, modifierFlags: [])
-        app.typeKey(.return, modifierFlags: [])
+        chooseQRImage(file, in: window)
         let paired = window.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Pairing link ready", "Pairing link ready"))
         XCTAssertTrue(paired.firstMatch.waitForExistence(timeout: 20))
+    }
+
+    @MainActor
+    private func chooseQRImage(_ file: URL, in window: XCUIElement) {
+        app.activate()
+        window.buttons["Open QR Image…"].click()
+        let panel = app.sheets["open-panel"].firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 15))
+        let filename = file.deletingPathExtension().lastPathComponent
+        let row = panel.textFields.matching(NSPredicate(format: "value == %@ OR value == %@", filename, file.lastPathComponent)).firstMatch
+        if row.waitForExistence(timeout: 3) {
+            row.click()
+        } else {
+            panel.typeKey("g", modifierFlags: [.command, .shift])
+            let path = panel.textFields["PathTextField"]
+            XCTAssertTrue(path.waitForExistence(timeout: 10))
+            path.typeKey("a", modifierFlags: .command)
+            path.typeText(file.path)
+            path.typeKey(.return, modifierFlags: [])
+            XCTAssertTrue(path.waitForNonExistence(timeout: 10))
+        }
+        let open = panel.buttons["OKButton"]
+        XCTAssertTrue(open.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        open.click()
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 15))
     }
 
     @MainActor
@@ -101,14 +123,10 @@ final class FearlessMacLaunchTests: XCTestCase {
         generator.message = Data(fixture.utf8)
         let qr = try XCTUnwrap(generator.outputImage).transformed(by: .init(scaleX: 6, y: 6))
         let canvas = qr.composited(over: CIImage(color: .white).cropped(to: qr.extent.insetBy(dx: -24, dy: -24)))
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("iroha-qr-" + UUID().uuidString + ".png")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(String(UUID().uuidString.prefix(8)) + ".png")
         defer { try? FileManager.default.removeItem(at: file) }
         try CIContext().writePNGRepresentation(of: canvas, to: file, format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
-        window.buttons["Open QR Image…"].click()
-        app.typeKey("g", modifierFlags: [.command, .shift])
-        app.typeText(file.path)
-        app.typeKey(.return, modifierFlags: [])
-        app.typeKey(.return, modifierFlags: [])
+        chooseQRImage(file, in: window)
         XCTAssertTrue(window.buttons["Cancel Pairing"].waitForExistence(timeout: 15))
     }
 
