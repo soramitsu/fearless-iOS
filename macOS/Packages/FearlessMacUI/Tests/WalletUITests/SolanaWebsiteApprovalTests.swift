@@ -56,6 +56,23 @@ final class SolanaWebsiteApprovalTests: XCTestCase {
         XCTAssertTrue(model.sessions.isEmpty)
     }
 
+    func testColdHandoffSurvivesInitialVaultState() async {
+        let relay = WebsiteTestTransport()
+        let model = SolanaConnectModel(services: PreviewWalletServices.make(), transport: relay)
+        await model.open(uri)
+        let pending = model.notice
+        XCTAssertNotNil(pending)
+        await model.vaultChanged(.uninitialized)
+        XCTAssertEqual(model.notice, pending)
+        await model.vaultChanged(.unlocked)
+        XCTAssertEqual(relay.pairings, [uri])
+
+        let locked = SolanaConnectModel(services: PreviewWalletServices.make(), transport: WebsiteTestTransport())
+        await locked.open(uri + "&expiryTimestamp=1")
+        await locked.vaultChanged(.locked)
+        XCTAssertEqual(locked.failure, PairingInputError.expired.localizedDescription)
+    }
+
     func testEthereumWebsiteOnlyReceivesApprovedAccountAndReviewedSignature() async throws {
         let base = PreviewWalletServices.make(scenario: .standard.instant())
         let services = WalletServices(vault: base.vault, wallets: base.wallets, catalog: base.catalog, nodes: base.nodes,

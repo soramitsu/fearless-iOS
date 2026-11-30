@@ -80,8 +80,11 @@ public final class SolanaConnectModel {
         guard previous != newState else { return }
         state = newState
         epoch += 1
-        failure = nil
-        notice = nil
+        // A browser can deliver its URL before the vault publishes its initial state.
+        if previous != nil {
+            failure = nil
+            notice = nil
+        }
         if newState == .uninitialized {
             prompts = []
             sessions = []
