@@ -66,7 +66,7 @@ public enum WalletEngineFactory {
         return WalletServices(
             vault: store,
             wallets: store,
-            catalog: Catalog(),
+            catalog: Catalog(network: network),
             nodes: network,
             balances: network,
             prices: network,
