@@ -552,5 +552,28 @@
       "transactionURLTemplate": "https://explorer.solana.com/tx/{hash}",
       "accountURLTemplate": "https://explorer.solana.com/address/{address}"
     }
+  },
+  {
+    "id": "bitcoin:mainnet",
+    "name": "Bitcoin",
+    "testnet": false,
+    "icon": "Bitcoin",
+    "accent": "#F7931A",
+    "assets": [
+      {
+        "key": "native",
+        "name": "Bitcoin",
+        "symbol": "BTC",
+        "decimals": 8,
+        "priceID": "bitcoin",
+        "minimum": null
+      }
+    ],
+    "nodes": [],
+    "explorer": {
+      "name": "Blockstream Explorer",
+      "transactionURLTemplate": "https://blockstream.info/tx/{hash}",
+      "accountURLTemplate": "https://blockstream.info/address/{address}"
+    }
   }
 ]

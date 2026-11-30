@@ -136,6 +136,20 @@ openFearlessLink.href = `fearless://wc?uri=${encodeURIComponent(pairingUri)}`
 
 Use `fearless://` to reopen the wallet for an existing session. A plain `wc:` link opens the Mac’s preferred WalletConnect handler. For websites using an AppKit wallet picker, the desktop native link in the wallet listing is `fearless://`. Appearance in that picker depends on the website’s configuration and the published listing. [WalletConnect Explorer submission guide](https://docs.walletconnect.com/wallets/ios/cloud/explorer-submission)
 
+## Bitcoin
+
+BTC mainnet is available in Portfolio and Assets for wallets created or restored
+from a recovery phrase. Unlocking an existing phrase wallet adds its Bitcoin
+account. The app uses BIP84 account 0 and scans both its receive and change
+addresses. Receive offers the next unused address and Send spends confirmed,
+mature outputs after fee review and wallet approval. Activity includes indexed
+payments and tracks locally submitted transactions. When an indexer loses a
+submission reply, Fearless can retry the same signed transaction after unlock.
+
+The Mac uses the public Blockstream and mempool.space Esplora endpoints for
+Bitcoin. Balance and history requests send individual public addresses.
+Recovery phrases and private keys stay in the wallet engine.
+
 ## Build and run
 
 Requirements: Xcode 26.4 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen).

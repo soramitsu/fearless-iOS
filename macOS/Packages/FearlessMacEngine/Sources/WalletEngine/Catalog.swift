@@ -2,6 +2,8 @@ import Foundation
 import WalletCore
 
 struct Catalog: ChainCatalogServicing {
+    static let bitcoinID = ChainID("bitcoin:mainnet")
+
     var network: NetworkServices? = nil
     struct Token: Decodable {
         let key, name, symbol: String
@@ -22,6 +24,7 @@ struct Catalog: ChainCatalogServicing {
     struct Network: Decodable {
         var ecosystem: Ecosystem {
             if id == .solanaMainnet { return .solana }
+            if id == Catalog.bitcoinID { return .bitcoin }
             return evmID == nil ? .substrate : .evm
         }
 
@@ -38,7 +41,7 @@ struct Catalog: ChainCatalogServicing {
     }
 
     /// Tokens with a coloured icon in `remote-config/production/icons/tokens/coloured/`.
-    static let colouredTokenIcons: Set<String> = ["XOR", "VAL", "PSWAP", "DOT", "KSM", "WND", "ETH", "BNB", "POL", "USDT", "USDC", "SOL"]
+    static let colouredTokenIcons: Set<String> = ["XOR", "VAL", "PSWAP", "DOT", "KSM", "WND", "ETH", "BNB", "POL", "USDT", "USDC", "SOL", "BTC"]
 
     static let networks: [Network] = {
         guard let url = Bundle.module.url(forResource: "catalog", withExtension: "json"),

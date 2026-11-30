@@ -224,16 +224,22 @@ final class WalletsSettingsModel {
 
     // MARK: Reveal and export
 
+    func exportEcosystems(for wallet: Wallet) -> [Ecosystem] {
+        guard !wallet.isWatchOnly else { return [] }
+        return [Ecosystem.substrate, .evm].filter { wallet.account(for: $0) != nil }
+    }
+
     /// Starts `action`. An export starts with `account` when the wallet has
     /// it, else with the Polkadot account if there is one.
     func begin(_ action: WalletSecretAction, account: Ecosystem? = nil) {
         clearSecrets()
         if case .exportJSON(let wallet) = action {
-            if let account, wallet.account(for: account) != nil {
-                exportEcosystem = account
-            } else {
-                exportEcosystem = wallet.account(for: .substrate) != nil ? .substrate : .evm
+            let ecosystems = exportEcosystems(for: wallet)
+            guard let first = ecosystems.first else {
+                secretAction = nil
+                return
             }
+            exportEcosystem = account.flatMap { ecosystems.contains($0) ? $0 : nil } ?? first
         }
         secretAction = action
     }
@@ -250,8 +256,9 @@ final class WalletsSettingsModel {
 
     var canApprove: Bool {
         guard !isWorking, let secretAction else { return false }
-        if case .exportJSON = secretAction {
-            return PasswordPolicy.isAcceptable(exportPassword) && ExactText.same(exportPassword, exportPasswordConfirmation)
+        if case .exportJSON(let wallet) = secretAction {
+            return exportEcosystems(for: wallet).contains(exportEcosystem)
+                && PasswordPolicy.isAcceptable(exportPassword) && ExactText.same(exportPassword, exportPasswordConfirmation)
         }
         return true
     }

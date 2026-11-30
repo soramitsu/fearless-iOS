@@ -57,6 +57,7 @@ public enum IconLibrary {
         case "ethereum", "eth": return Color(hex: 0x627EEA)
         case "bnbchain": return Color(hex: 0xC99400)
         case "polygon": return Color(hex: 0x8247E5)
+        case "bitcoin", "btc": return Color(hex: 0xF7931A)
         default: return monogramColor(for: name)
         }
     }
