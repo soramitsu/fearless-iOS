@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import SSFUtils
+import IrohaCrypto
 
 struct IrohaConnectCryptoContext {
     let walletPublicKey: Data
@@ -33,9 +33,8 @@ struct IrohaConnectCryptoContext {
                 sharedInfo: Data("iroha:x25519:session-key".utf8),
                 outputByteCount: 32
             )
-            let directionSalt = try (
-                Data("iroha-connect|salt|".utf8) + handoff.sessionID
-            ).blake2b32()
+            let saltInput = Data("iroha-connect|salt|".utf8) + handoff.sessionID
+            let directionSalt = try (saltInput as NSData).blake2b(32)
             appKey = HKDF<SHA256>.deriveKey(
                 inputKeyMaterial: sessionKey,
                 salt: directionSalt,

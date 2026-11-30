@@ -1,5 +1,5 @@
 import Foundation
-import SSFUtils
+import IrohaCrypto
 
 enum IrohaConnectError: LocalizedError, Equatable {
     case invalidURI
@@ -43,11 +43,11 @@ enum IrohaConnectError: LocalizedError, Equatable {
              .unsupportedNetwork,
              .unsupportedNode,
              .sessionIDMismatch:
-            return "This IrohaConnect pairing request is invalid or is not for the canonical Taira network."
+            return "This Iroha Connect pairing request is invalid or uses an unsupported network or relay."
         case .invalidPermissions, .unsupportedRequest:
             return "This dApp requested an IrohaConnect capability that Fearless does not allow."
         case .invalidAccount:
-            return "The selected wallet does not contain a compatible Taira signing account."
+            return "The selected wallet does not contain a compatible Iroha account."
         case .messageTooLarge:
             return "The dApp sent an IrohaConnect signing request that is too large."
         case .authenticationFailed, .invalidSignature, .cryptographyFailed:
@@ -151,7 +151,13 @@ struct IrohaConnectWalletURI: Equatable {
         try parse(url.absoluteString)
     }
 
-    static func parse(_ literal: String) throws -> IrohaConnectWalletURI {
+    // The mobile release pins its reviewed deployment. macOS independently verifies the
+    // network against the selected canonical node before presenting a credential.
+    static func parse(
+        _ literal: String,
+        expectedNetwork: IrohaConnectNetworkID? = .taira,
+        allowedNodes: [String] = [tairaNodeLiteral]
+    ) throws -> IrohaConnectWalletURI {
         guard literal.utf8.count <= maximumURILength else {
             throw IrohaConnectError.uriTooLarge
         }
@@ -189,13 +195,13 @@ struct IrohaConnectWalletURI: Equatable {
         let appPublicKey = try decodeBase64URL(try required("app_pk", in: query), expectedCount: 32)
         let nonce = try decodeBase64URL(try required("nonce", in: query), expectedCount: 16)
         let networkID = try IrohaConnectNetworkID.parse(try required("network_id", in: query))
-        guard networkID == .taira else {
+        if let expectedNetwork, networkID != expectedNetwork {
             throw IrohaConnectError.unsupportedNetwork
         }
 
         let nodeLiteral = try required("node", in: query)
-        guard nodeLiteral == tairaNodeLiteral,
-              let nodeURL = URL(string: tairaNodeLiteral) else {
+        guard let knownNode = allowedNodes.first(where: { $0 == nodeLiteral }),
+              let nodeURL = URL(string: knownNode), nodeURL.scheme == "https", let host = nodeURL.host else {
             throw IrohaConnectError.unsupportedNode
         }
 
@@ -206,9 +212,8 @@ struct IrohaConnectWalletURI: Equatable {
 
         let expectedSessionID: Data
         do {
-            expectedSessionID = try (
-                Data("iroha-connect|sid|".utf8) + networkID.bytes + appPublicKey + nonce
-            ).blake2b32()
+            let binding = Data("iroha-connect|sid|".utf8) + networkID.bytes + appPublicKey + nonce
+            expectedSessionID = try (binding as NSData).blake2b(32)
         } catch {
             throw IrohaConnectError.cryptographyFailed
         }
@@ -218,7 +223,7 @@ struct IrohaConnectWalletURI: Equatable {
 
         var webSocket = URLComponents()
         webSocket.scheme = "wss"
-        webSocket.host = "taira.sora.org"
+        webSocket.host = host
         webSocket.path = "/v1/connect/ws"
         webSocket.queryItems = [
             URLQueryItem(name: "sid", value: sessionIDLiteral),

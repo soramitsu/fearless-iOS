@@ -2,17 +2,21 @@
 
 Since the app took its configuration into this repository (#1305), release builds read the chain lists and chain types
 from `remote-config/` here, through `https://raw.githubusercontent.com/soramitsu/fearless-iOS/master/remote-config/`
-(`ApplicationConfig.chainsSourceUrl`, `chainTypesSourceUrl`). Values as of 2026-11-28:
+(`ApplicationConfig.chainsSourceUrl`, `chainTypesSourceUrl`). Values as of 2026-11-30:
 
 | Artifact | Path | Size (bytes) | SHA256 |
 | --- | --- | ---: | --- |
-| Prod chains list | `remote-config/production/chains/v13/chains.json` | 175,695 | `3177ecb1b0bd57821cf87a072c6e6ebc2e1aca0685b0b8919195ec054fa5a26e` |
-| Dev chains list | `remote-config/development/chains/v13/chains_dev.json` | 232,635 | `08b5f95e93db9697330fa99c338fec39ab17301e3b420ec9216aa974aaacfd9c` |
-| Prod chain types | `remote-config/production/chains/all_chains_types.json` | 415,606 | `ced6c59d8fb198dada4f43994fb5c3d9ea7109a5f691cc278ead97bcc7fcb90e` |
+| Prod chains list | `remote-config/production/chains/v13/chains.json` | 175,795 | `95c06c8a25586c14bf44eba3476910db771e271acf1f5134da23eedf9b74f6cb` |
+| Dev chains list | `remote-config/development/chains/v13/chains_dev.json` | 230,329 | `e3be2285df099305f81ae2a7627a849b849d4f28154b362e510b4cd64649fa11` |
+| Prod chain types | `remote-config/production/chains/all_chains_types.json` | 414,933 | `cbef0d2dd3816305020e9f850cccf9a325857fe2e50340fea39680fd78512e7c` |
 | Dev chain types | `remote-config/development/chains/all_chains_types.json` | 408,802 | `d270d62d4f9a0f1c0bacea7bb7909df513d083ee600ec76fbd41b04f55893d2d` |
 
 `CrossChainOwnedRemoteConfigTests` checks the production chain list and XCM files against the compiled cross-chain
-route registry, and `config/remote-config-imports.json` records each file's import and every later correction.
+route registry, and `config/remote-config-imports.json` records each file's import, its SHA-256 (`ownedSha256`) and
+every later correction. `scripts/verify-remote-config.py` fails when a pinned file is missing or no longer matches its
+pin, and when a chain list, a chain types file or the bundled fallback (`chains.json`, `types.json` in
+`LiquidityPoolDetails/Resources`) repeats a chainId: `ChainSyncService` refuses such a chain list as a whole, so the
+build keeps only its app-owned chains, and the chain types readers keep the last entry without a word.
 
 ### Upstream snapshots (Polkadot stable2503)
 
