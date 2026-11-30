@@ -1,7 +1,6 @@
 import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
-@preconcurrency import ScreenCaptureKit
 import IrohaConnect
 import WalletPreviewSupport
 import WebsiteQR
@@ -9,6 +8,16 @@ import XCTest
 @testable import WalletUI
 
 final class IrohaWebsiteQRTests: XCTestCase {
+    @MainActor
+    func testCaptureRejectsMissingWindowGeometryAndScalesLargeWindows() throws {
+        for invalid in [CGSize.zero, CGSize(width: CGFloat.infinity, height: 20), CGSize(width: 20, height: CGFloat.nan)] {
+            XCTAssertThrowsError(try WebsiteQRScanner.captureDimensions(size: invalid, pixelScale: 2))
+        }
+        let size = try WebsiteQRScanner.captureDimensions(size: CGSize(width: 4096, height: 2048), pixelScale: 2)
+        XCTAssertEqual(size.width, 4096)
+        XCTAssertEqual(size.height, 2048)
+    }
+
     private let walletURI = "irohaconnect://connect?" +
         "sid=yjnfVXnZeSYGYZRtmaP7falZC6w04-qu9eQ-9dBsDvQ&" +
         "network_id=hash%3A82531CE8EAE8BFF6BEECA4698BFD13A3BC8BEC5F0EE0D23D428C97FC17AB0F3B%233E94&" +
@@ -71,14 +80,7 @@ final class IrohaWebsiteQRTests: XCTestCase {
         window.orderBack(nil)
         window.display()
         defer { window.close() }
-        let content = try await SCShareableContent.currentProcess
-        let source = try XCTUnwrap(content.windows.first { $0.windowID == CGWindowID(window.windowNumber) })
-        let filter = SCContentFilter(desktopIndependentWindow: source)
-        let config = SCStreamConfiguration()
-        config.width = Int(filter.contentRect.width * CGFloat(filter.pointPixelScale))
-        config.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))
-        config.showsCursor = false
-        let captured = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        let captured = try await TestWindowCapture.image(of: window)
         XCTAssertEqual(try IrohaPairingInput.selectQR(WebsiteQRCode.payloads(in: captured)), walletURI)
     }
 }

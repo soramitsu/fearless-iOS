@@ -25,6 +25,24 @@ final class WebsiteQRScanner: NSObject, SCContentSharingPickerObserver {
 
     func cancel() { finish(nil) }
 
+    enum CaptureError: LocalizedError {
+        case unavailableWindow
+
+        var errorDescription: String? {
+            "This window is unavailable for capture. Show the window containing the QR code and choose it again."
+        }
+    }
+
+    static func captureDimensions(size: CGSize, pixelScale: CGFloat) throws -> (width: Int, height: Int) {
+        let width = size.width * pixelScale
+        let height = size.height * pixelScale
+        guard pixelScale > 0, width.isFinite, height.isFinite, width >= 1, height >= 1 else {
+            throw CaptureError.unavailableWindow
+        }
+        let scale = min(1, 4096 / max(width, height))
+        return (max(Int(width * scale), 1), max(Int(height * scale), 1))
+    }
+
     private func finish(_ result: Result<[String], Error>?) {
         guard let completion else { return }
         self.completion = nil
@@ -51,11 +69,9 @@ final class WebsiteQRScanner: NSObject, SCContentSharingPickerObserver {
             self.capture = Task {
                 do {
                     let config = SCStreamConfiguration()
-                    let width = filter.contentRect.width * CGFloat(filter.pointPixelScale)
-                    let height = filter.contentRect.height * CGFloat(filter.pointPixelScale)
-                    let scale = min(1, 4096 / max(width, height, 1))
-                    config.width = max(Int(width * scale), 1)
-                    config.height = max(Int(height * scale), 1)
+                    let dimensions = try Self.captureDimensions(size: filter.contentRect.size, pixelScale: CGFloat(filter.pointPixelScale))
+                    config.width = dimensions.width
+                    config.height = dimensions.height
                     config.showsCursor = false
                     let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
                     let value = try await Task.detached { try WebsiteQRCode.payloads(in: image) }.value
