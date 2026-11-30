@@ -264,9 +264,10 @@ final class FearlessMacLaunchTests: XCTestCase {
 
     @MainActor
     private func runningTestApplication() throws -> URL {
-        let testBundle = Bundle(for: Self.self).bundleURL
-        return try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "jp.co.soramitsu.fearlesswallet")
-            .compactMap(\.bundleURL).first { testBundle.path.hasPrefix($0.deletingLastPathComponent().path + "/") })
+        let products = Bundle.main.bundleURL.resolvingSymlinksInPath().deletingLastPathComponent()
+        let target = products.appendingPathComponent("Fearless.app", isDirectory: true)
+        XCTAssertEqual(Bundle(url: target)?.bundleIdentifier, "jp.co.soramitsu.fearlesswallet")
+        return target
     }
 
     @MainActor
