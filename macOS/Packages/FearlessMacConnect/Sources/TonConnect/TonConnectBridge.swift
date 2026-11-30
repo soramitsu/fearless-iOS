@@ -97,8 +97,11 @@ final class TonHTTPBridge: NSObject, TonBridge, URLSessionTaskDelegate {
     }
 
     private let configuration: URLSessionConfiguration
+    private let wait: @Sendable (Duration) async throws -> Void
 
-    init(configuration: URLSessionConfiguration = .ephemeral) {
+    init(configuration: URLSessionConfiguration = .ephemeral,
+         wait: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+        self.wait = wait
         let copy = configuration.copy() as? URLSessionConfiguration ?? .ephemeral
         copy.timeoutIntervalForRequest = 35
         copy.timeoutIntervalForResource = 600
@@ -121,9 +124,20 @@ final class TonHTTPBridge: NSObject, TonBridge, URLSessionTaskDelegate {
         if let traceID { query.append(.init(name: "trace_id", value: traceID.uuidString.lowercased())) }
         var request = URLRequest(url: try endpoint("message", query: query))
         request.httpMethod = "POST"
+        request.timeoutInterval = 12
+        // Retry the same authenticated envelope, including nonce, event/request id and trace id.
         request.httpBody = try channel.box(data).base64EncodedData()
         request.setValue("text/plain", forHTTPHeaderField: "Content-Type")
-        _ = try await fetch(request, limit: 8192)
+        for attempt in 0...2 {
+            try Task.checkCancellation()
+            do {
+                _ = try await fetch(request, limit: 8192)
+                return
+            } catch {
+                guard attempt < 2, let delay = Self.retryDelay(for: error, attempt: attempt) else { throw error }
+                try await wait(delay)
+            }
+        }
     }
 
     func listen(channel: TonChannel, after cursor: String?,
@@ -145,12 +159,48 @@ final class TonHTTPBridge: NSObject, TonBridge, URLSessionTaskDelegate {
         }
     }
 
+    struct HTTPFailure: LocalizedError {
+        let status: Int
+        let retryAfter: String?
+
+        var errorDescription: String? { "The TON Connect relay returned HTTP \(status)." }
+
+        var requestedDelay: TimeInterval? {
+            guard let retryAfter else { return nil }
+            if let seconds = UInt64(retryAfter) { return TimeInterval(seconds) }
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = TimeZone(secondsFromGMT: 0)
+            formatter.dateFormat = "EEE',' dd MMM yyyy HH':'mm':'ss 'GMT'"
+            return formatter.date(from: retryAfter).map { max(0, $0.timeIntervalSinceNow) }
+        }
+    }
+
+    static func retryDelay(for error: any Error, attempt: Int) -> Duration? {
+        if let failure = error as? HTTPFailure {
+            guard [408, 429, 500, 502, 503, 504].contains(failure.status) else { return nil }
+            let requested = failure.requestedDelay ?? 0
+            // Leave longer server-directed cooldowns to the caller instead of retrying early.
+            guard requested <= 15 else { return nil }
+            // The public relay throttles rapid posts to the same recipient and may omit Retry-After.
+            let fallback = failure.status == 429 ? 6 : 1
+            return .seconds(max(requested, Double(fallback * (attempt + 1))))
+        }
+        if let error = error as? URLError, [.timedOut, .networkConnectionLost, .cannotConnectToHost].contains(error.code) {
+            return .seconds(attempt + 1)
+        }
+        return nil
+    }
+
     private func fetch(_ request: URLRequest, limit: Int) async throws -> Data {
         let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         let (bytes, response) = try await session.bytes(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              response.expectedContentLength <= limit else { throw TonConnectError.transport }
+        guard let http = response as? HTTPURLResponse else { throw TonConnectError.transport }
+        guard (200..<300).contains(http.statusCode) else {
+            throw HTTPFailure(status: http.statusCode, retryAfter: http.value(forHTTPHeaderField: "Retry-After"))
+        }
+        guard response.expectedContentLength <= limit else { throw TonConnectError.transport }
         var data = Data()
         for try await byte in bytes {
             guard data.count < limit else { throw TonConnectError.transport }
