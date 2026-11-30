@@ -67,7 +67,7 @@ struct SearchMenuItem: View {
     var body: some View {
         Button("Search") { SearchFieldFocus.focus() }
             .keyboardShortcut("f", modifiers: .command)
-            .disabled(app.route != .main)
+            .disabled(app.route != .main || app.section == .polkaswap)
     }
 }
 
@@ -82,6 +82,7 @@ struct ViewMenuItems: View {
         SectionMenuItem(app: app, section: .assets, key: "2")
         SectionMenuItem(app: app, section: .activity, key: "3")
         SectionMenuItem(app: app, section: .networks, key: "4")
+        SectionMenuItem(app: app, section: .polkaswap, key: "5")
         Divider()
         Toggle("Hide Balances", isOn: hideBalances)
             .keyboardShortcut("h", modifiers: [.command, .shift])
@@ -119,6 +120,7 @@ struct SectionMenuItem: View {
 
 struct WalletMenuItems: View {
     let app: AppModel
+    @Environment(\.openWindow) private var openWindow
 
     private var hasWallet: Bool { app.route == .main && app.selectedWallet != nil }
     private var canSend: Bool { hasWallet && app.selectedWallet?.isWatchOnly == false }
@@ -130,6 +132,9 @@ struct WalletMenuItems: View {
         Button("Receive…") { app.presentReceive() }
             .keyboardShortcut("r", modifiers: [.command, .shift])
             .disabled(!hasWallet)
+        if app.connections != nil {
+            Button("WalletConnect…") { openWindow(id: FearlessScenes.connectionsWindowID) }
+        }
         Divider()
         Button("Refresh") { Task { await app.refresh() } }
             .keyboardShortcut("r", modifiers: .command)
@@ -235,7 +240,7 @@ struct HelpMenuItems: View {
 enum AboutPanel {
     static func show() {
         let credits = NSMutableAttributedString(
-            string: "A non-custodial wallet for the Polkadot ecosystem and Ethereum.\nYour keys stay on this Mac.\n\n",
+            string: "A non-custodial wallet for Polkadot, Ethereum and Solana.\nYour keys stay on this Mac.\n\n",
             attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.labelColor]
         )
         credits.append(NSAttributedString(

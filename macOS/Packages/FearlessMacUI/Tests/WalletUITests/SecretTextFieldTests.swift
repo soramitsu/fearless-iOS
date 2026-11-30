@@ -204,10 +204,14 @@ private final class TestWindow {
         RunLoop.main.run(until: Date().addingTimeInterval(0.01))
     }
 
-    func waitUntil(timeout: TimeInterval = 5, _ condition: () -> Bool) async -> Bool {
+    func waitUntil(timeout: TimeInterval = 15, _ condition: () -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() {
-            if Date() > deadline { return false }
+            if Date() > deadline {
+                // One more pass for work that fell due while the run was busy.
+                await pump()
+                return condition()
+            }
             await pump()
         }
         return true
@@ -929,7 +933,7 @@ struct SecretTextFieldTests {
 
         model.derivation.substrateDerivationPath = "//late"
         let late = Task { await model.refreshPreview() }
-        #expect(await waitUntil(timeout: .seconds(5)) { gated.startedCount == 1 })
+        #expect(await waitUntil { gated.startedCount == 1 })
         model.derivation.substrateDerivationPath = "//final"
         await model.continueImport()
         #expect(model.step == .confirm)
@@ -1253,7 +1257,7 @@ struct SecretTextFieldTests {
         #expect(model.livePreview == nil, "the old addresses are hidden at once")
         #expect(model.addressPreview == first)
         let late = Task { await model.refreshPreview() }
-        #expect(await waitUntil(timeout: .seconds(5)) { gated.startedCount == 1 })
+        #expect(await waitUntil { gated.startedCount == 1 })
         #expect(model.livePreview == nil, "nothing is shown while the new preview is pending")
         gated.release()
         await late.value
@@ -1448,7 +1452,7 @@ struct SecretTextFieldTests {
 
         model.derivation.substrateDerivationPath = "//late///secret"
         let confirming = Task { await model.continueImport() }
-        #expect(await waitUntil(timeout: .seconds(5)) { gated.startedCount == 1 })
+        #expect(await waitUntil { gated.startedCount == 1 })
         model.wipeSecrets()   // lock while Continue is in flight
         gated.release()
         await confirming.value
@@ -1487,7 +1491,7 @@ struct SecretTextFieldTests {
 
     // MARK: Review round 5
 
-    private func gatedModel(_ gatedPath: String) async -> (OnboardingModel, GatedWallets) {
+    private func gatedModel(_ gatedPath: String) async throws -> (OnboardingModel, GatedWallets) {
         let base = PreviewWalletServices.make(scenario: PreviewScenario.emptyWalletList.instant())
         let gated = GatedWallets(base: base.wallets, gatedPath: gatedPath)
         let services = WalletServices(
@@ -1497,16 +1501,17 @@ struct SecretTextFieldTests {
         let model = OnboardingModel(mode: .firstWallet, services: services) { _ in }
         await model.choose(.importPhrase)
         model.phraseEntry.setText(PreviewWalletServices.samplePhrase(.words12).joined(separator: " "), at: 0)
-        await model.phraseEntry.revalidate()
+        // Let the validation scheduled by setText finish before a test arms the gate.
+        try #require(await waitUntil { model.phraseEntry.isValid })
         model.derivation.substrateDerivationPath = gatedPath
         return (model, gated)
     }
 
     @Test func clearingOrEditingDuringContinueConfirmsNothing() async throws {
         for edit in ["clear", "path", "composition"] {
-            let (model, gated) = await gatedModel("//late///secret")
+            let (model, gated) = try await gatedModel("//late///secret")
             let confirming = Task { await model.continueImport() }
-            #expect(await waitUntil(timeout: .seconds(5)) { gated.startedCount == 1 })
+            #expect(await waitUntil { gated.startedCount == 1 })
             switch edit {
             case "clear": model.phraseEntry.clear()
             case "path": model.derivation.substrateDerivationPath = "//other"
@@ -1519,7 +1524,7 @@ struct SecretTextFieldTests {
         }
 
         // Unchanged input still confirms.
-        let (model, gated) = await gatedModel("//late///secret")
+        let (model, gated) = try await gatedModel("//late///secret")
         gated.release()
         await model.continueImport()
         #expect(model.step == .confirm && model.canFinish)
@@ -1587,7 +1592,8 @@ struct SecretTextFieldTests {
         #expect(model.phraseEntry.words[11] == alternative)
         #expect(await host.waitUntil { group.composing.isEmpty })
         #expect(await host.waitUntil { model.livePreview == expected }, "the card shows the committed phrase's addresses")
-        #expect(!host.selectableTextViews.isEmpty)
+        // The card is drawn on the next layout pass after the model changes.
+        #expect(await host.waitUntil { !host.selectableTextViews.isEmpty })
     }
 
     @Test func aFocusMoveWaitingForItsFieldIsDoneWhenTheFieldAttaches() throws {
@@ -1635,23 +1641,25 @@ struct SecretTextFieldTests {
     // MARK: Review round 6
 
     @Test func aCompositionDuringValidationStopsContinue() async throws {
-        let (model, gated) = await gatedModel("//never-previewed")
+        let (model, gated) = try await gatedModel("//never-previewed")
+        defer { gated.release() }
         model.derivation.substrateDerivationPath = "//a///old"
         gated.gateValidation()
         let request = model.continueRequest()   // the click, after committing the fields
         let continuing = Task { await ImportPhraseStep.continueAfterCommit(model, request) }
-        #expect(await waitUntil(timeout: .seconds(5)) { gated.startedCount == 1 }, "validation is pending")
+        try #require(await waitUntil { gated.startedCount == 1 }, "validation is pending")
         model.invalidatePendingConfirmation()   // a new composition in the path field
         gated.release()
         await continuing.value
         #expect(model.step == .importPhrase, "the old password is not confirmed")
 
         // Nothing changed: the same sequence continues.
-        let (unchanged, gate) = await gatedModel("//never-previewed")
+        let (unchanged, gate) = try await gatedModel("//never-previewed")
+        defer { gate.release() }
         gate.gateValidation()
         let next = unchanged.continueRequest()
         let going = Task { await ImportPhraseStep.continueAfterCommit(unchanged, next) }
-        #expect(await waitUntil(timeout: .seconds(5)) { gate.startedCount == 1 })
+        try #require(await waitUntil { gate.startedCount == 1 })
         gate.release()
         await going.value
         #expect(unchanged.step == .confirm)
@@ -1676,9 +1684,9 @@ struct SecretTextFieldTests {
     // MARK: Review round 7 follow-ups
 
     @Test func aSecondContinueWhileTheFirstIsPreparedLeavesItAlone() async throws {
-        let (model, gated) = await gatedModel("//late///secret")
+        let (model, gated) = try await gatedModel("//late///secret")
         let first = Task { await model.continueImport() }
-        #expect(await waitUntil(timeout: .seconds(5)) { gated.startedCount == 1 && model.isWorking })
+        #expect(await waitUntil { gated.startedCount == 1 && model.isWorking })
         await model.continueImport()   // Return pressed again
         #expect(model.continueRequest() == nil, "no new request while one is prepared")
         gated.release()

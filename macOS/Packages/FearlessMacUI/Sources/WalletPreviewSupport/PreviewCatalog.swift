@@ -26,63 +26,81 @@ public enum PreviewCatalog {
         )
     }
 
+    public static let sora = Chain(
+        id: .soraMainnet, name: "SORA 2", ecosystem: .substrate, isTestnet: false, ss58Prefix: 69,
+        nativeAssetID: .native(.soraMainnet), explorer: Explorer(
+            name: "SoraMetrics", transactionURLTemplate: "https://sorametrics.org/sorav2?tab=extrinsics&q={hash}",
+            accountURLTemplate: "https://sorametrics.org/sorav2?tab=balance&address={address}"
+        ),
+        iconName: "SORA", accentHex: "#EE2233", sortOrder: 0
+    )
     public static let polkadot = Chain(
         id: "91b171bb158e2d3848fa23a9f1c25182fb8e20313b2c1eb49219da7a70ce90c3",
         name: "Polkadot", ecosystem: .substrate, isTestnet: false, ss58Prefix: 0,
         nativeAssetID: .native("91b171bb158e2d3848fa23a9f1c25182fb8e20313b2c1eb49219da7a70ce90c3"),
-        explorer: subscan("polkadot"), iconName: "Polkadot", accentHex: "#E6007A", sortOrder: 0
+        explorer: subscan("polkadot"), iconName: "Polkadot", accentHex: "#E6007A", sortOrder: 1
     )
     public static let polkadotAssetHub = Chain(
         id: "68d56f15f85d3136970ec16946040bc1752654e906147f7e43e9d539d7c3de2f",
         name: "Polkadot Asset Hub", ecosystem: .substrate, isTestnet: false, ss58Prefix: 0,
         nativeAssetID: .native("68d56f15f85d3136970ec16946040bc1752654e906147f7e43e9d539d7c3de2f"),
-        explorer: subscan("assethub-polkadot"), iconName: "Assethub", accentHex: "#86198F", sortOrder: 1
+        explorer: subscan("assethub-polkadot"), iconName: "Assethub", accentHex: "#86198F", sortOrder: 2
     )
     public static let kusama = Chain(
         id: "b0a8d493285c2df73290dfb7e61f870f17b41801197a149ca93654499ea3dafe",
         name: "Kusama", ecosystem: .substrate, isTestnet: false, ss58Prefix: 2,
         nativeAssetID: .native("b0a8d493285c2df73290dfb7e61f870f17b41801197a149ca93654499ea3dafe"),
-        explorer: subscan("kusama"), iconName: "Kusama", accentHex: "#2B2B33", sortOrder: 2
+        explorer: subscan("kusama"), iconName: "Kusama", accentHex: "#2B2B33", sortOrder: 3
     )
     public static let kusamaAssetHub = Chain(
         id: "48239ef607d7928874027a43a67689209727dfb3d3dc5e5b03a39bdc2eda771a",
         name: "Kusama Asset Hub", ecosystem: .substrate, isTestnet: false, ss58Prefix: 2,
         nativeAssetID: .native("48239ef607d7928874027a43a67689209727dfb3d3dc5e5b03a39bdc2eda771a"),
-        explorer: subscan("assethub-kusama"), iconName: "Assethub", accentHex: "#4B4B57", sortOrder: 3
+        explorer: subscan("assethub-kusama"), iconName: "Assethub", accentHex: "#4B4B57", sortOrder: 4
     )
     public static let westend = Chain(
         id: "e143f23803ac50e8f6f8e62695d1ce9e4e1d68aa36c1cd2cfd15340213f3423e",
         name: "Westend", ecosystem: .substrate, isTestnet: true, ss58Prefix: 42,
         nativeAssetID: .native("e143f23803ac50e8f6f8e62695d1ce9e4e1d68aa36c1cd2cfd15340213f3423e"),
-        explorer: subscan("westend"), iconName: "Westend", accentHex: "#DA68A7", sortOrder: 4
+        explorer: subscan("westend"), iconName: "Westend", accentHex: "#DA68A7", sortOrder: 5
     )
     public static let ethereum = Chain(
         id: "eip155:1", name: "Ethereum", ecosystem: .evm, isTestnet: false, evmChainID: 1,
         nativeAssetID: .native("eip155:1"),
-        explorer: etherscan("Etherscan", "etherscan.io"), iconName: "Ethereum", accentHex: "#627EEA", sortOrder: 5
+        explorer: etherscan("Etherscan", "etherscan.io"), iconName: "Ethereum", accentHex: "#627EEA", sortOrder: 6
     )
     public static let bnbSmartChain = Chain(
         id: "eip155:56", name: "BNB Smart Chain", ecosystem: .evm, isTestnet: false, evmChainID: 56,
         nativeAssetID: .native("eip155:56"),
-        explorer: etherscan("BscScan", "bscscan.com"), iconName: "bnbchain", accentHex: "#C99400", sortOrder: 6
+        explorer: etherscan("BscScan", "bscscan.com"), iconName: "bnbchain", accentHex: "#C99400", sortOrder: 7
     )
     public static let polygon = Chain(
         id: "eip155:137", name: "Polygon", ecosystem: .evm, isTestnet: false, evmChainID: 137,
         nativeAssetID: .native("eip155:137"),
-        explorer: etherscan("PolygonScan", "polygonscan.com"), iconName: "Polygon", accentHex: "#8247E5", sortOrder: 7
+        explorer: etherscan("PolygonScan", "polygonscan.com"), iconName: "Polygon", accentHex: "#8247E5", sortOrder: 8
     )
     public static let sepolia = Chain(
         id: "eip155:11155111", name: "Sepolia", ecosystem: .evm, isTestnet: true, evmChainID: 11_155_111,
         nativeAssetID: .native("eip155:11155111"),
-        explorer: etherscan("Etherscan", "sepolia.etherscan.io"), iconName: "Ethereum", accentHex: "#8A93B2", sortOrder: 8
+        explorer: etherscan("Etherscan", "sepolia.etherscan.io"), iconName: "Ethereum", accentHex: "#8A93B2", sortOrder: 9
+    )
+
+    public static let solana = Chain(
+        id: .solanaMainnet, name: "Solana", ecosystem: .solana, isTestnet: false,
+        nativeAssetID: .native(.solanaMainnet),
+        explorer: etherscan("Solana Explorer", "explorer.solana.com"), iconName: "Solana", accentHex: "#9945FF", sortOrder: 10
     )
 
     public static let chains: [Chain] = [
-        polkadot, polkadotAssetHub, kusama, kusamaAssetHub, westend, ethereum, bnbSmartChain, polygon, sepolia
+        sora, polkadot, polkadotAssetHub, kusama, kusamaAssetHub, westend, ethereum, bnbSmartChain, polygon, sepolia, solana
     ]
 
     // MARK: Assets
 
+    public static let xor = Asset(
+        id: sora.nativeAssetID, symbol: "XOR", name: "SORA", decimals: 18, kind: .native,
+        priceID: "sora", existentialDeposit: .zero(decimals: 18), iconName: "SORA", tokenIconName: "XOR"
+    )
     public static let dot = Asset(
         id: polkadot.nativeAssetID, symbol: "DOT", name: "Polkadot", decimals: 10, kind: .native,
         priceID: "polkadot", existentialDeposit: amount("1", 10), iconName: "Polkadot", tokenIconName: "DOT"
@@ -140,9 +158,14 @@ public enum PreviewCatalog {
         priceID: nil, iconName: "Ethereum", tokenIconName: "ETH"
     )
 
+    public static let sol = Asset(
+        id: solana.nativeAssetID, symbol: "SOL", name: "Solana", decimals: 9, kind: .native,
+        priceID: "solana", iconName: "Solana", tokenIconName: "SOL"
+    )
+
     public static let assets: [Asset] = [
-        dot, dotAssetHub, usdtAssetHub, usdcAssetHub, ksm, ksmAssetHub, wnd,
-        eth, usdtEthereum, usdcEthereum, bnb, pol, sepoliaETH
+        xor, dot, dotAssetHub, usdtAssetHub, usdcAssetHub, ksm, ksmAssetHub, wnd,
+        eth, usdtEthereum, usdcEthereum, bnb, pol, sepoliaETH, sol
     ]
 
     static func chain(_ id: ChainID) -> Chain? {
@@ -162,6 +185,8 @@ public enum PreviewCatalog {
         }
         let list: [ChainNode?]
         switch chainID {
+        case sora.id:
+            list = [node("SORA Ministry of Finance", "wss://ws.mof.sora.org"), node("SORA Ministry of Finance 2", "wss://mof2.sora.org")]
         case polkadot.id:
             list = [node("Parity", "wss://rpc.polkadot.io"), node("IBP 1", "wss://rpc.ibp.network/polkadot"), node("Dwellir", "wss://polkadot-rpc.n.dwellir.com")]
         case polkadotAssetHub.id:
@@ -178,6 +203,8 @@ public enum PreviewCatalog {
             list = [node("BNB Chain", "https://bsc-dataseed.bnbchain.org"), node("PublicNode", "https://bsc-rpc.publicnode.com")]
         case polygon.id:
             list = [node("PublicNode", "https://polygon-bor-rpc.publicnode.com"), node("Polygon", "https://polygon-rpc.com")]
+        case solana.id:
+            list = [node("Solana Mainnet Beta", "https://api.mainnet-beta.solana.com"), node("PublicNode", "https://solana-rpc.publicnode.com")]
         case sepolia.id:
             list = [node("PublicNode", "https://ethereum-sepolia-rpc.publicnode.com")]
         default:

@@ -430,7 +430,10 @@ struct AddressPreviewCard: View {
             if let evm = preview.evm {
                 row(name: "Ethereum", iconName: "Ethereum", accent: "#627EEA", address: evm)
             }
-            if preview.substrate == nil, preview.evm == nil {
+            if let solana = preview.solana {
+                row(name: "Solana", iconName: "Solana", accent: "#9945FF", address: solana)
+            }
+            if preview.substrate == nil, preview.evm == nil, preview.solana == nil {
                 Text("No address could be derived.").foregroundStyle(.secondary)
             }
         }
@@ -485,7 +488,7 @@ struct ImportSeedStep: View {
     var body: some View {
         StepScaffold(
             title: "Import a Raw Seed",
-            subtitle: "A raw seed (Polkadot ecosystem) or private key (Ethereum) is 32 bytes written as 64 hexadecimal characters. A seed gives one account, not both.",
+            subtitle: "Choose the network and enter its 32-byte seed or private key as 64 hexadecimal characters.",
             compact: compact
         ) {
             VStack(alignment: .leading, spacing: 14) {
@@ -723,7 +726,15 @@ struct WatchOnlyStep: View {
                         .autocorrectionDisabled()
                         .accessibilityLabel("Ethereum address")
                 }
-                Text("Enter one or both.")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Solana address").font(.callout.weight(.medium))
+                    TextField("Base58 address", text: $model.watchSolanaAddress)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(.body, design: .monospaced))
+                        .autocorrectionDisabled()
+                        .accessibilityLabel("Solana address")
+                }
+                Text("Enter at least one address.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if let error = model.errorMessage {
@@ -774,6 +785,9 @@ struct ConfirmStep: View {
                         .onSubmit { Task { await model.finish() } }
                         .accessibilityLabel("Wallet name")
                 }
+                if !model.accountChoices.isEmpty {
+                    AccountChoiceList(model: model)
+                }
                 if let preview = model.addressPreview {
                     AddressPreviewCard(preview: preview)
                 }
@@ -794,6 +808,70 @@ struct ConfirmStep: View {
                 .disabled(!model.canFinish)
         }
         .onAppear { nameFocused = true }
+    }
+}
+
+/// Review L8: earlier Fearless browser extensions read a non-ASCII
+/// derivation password differently, so the phrase opens more than one
+/// Polkadot account. The current rule is listed first and preselected.
+struct AccountChoiceList: View {
+    let model: OnboardingModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Choose your Polkadot account")
+                .font(.callout.weight(.medium))
+            Text("Earlier Fearless browser extensions read this password differently, so the phrase opens more than one account. Choose the one that holds your funds.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(model.accountChoices, id: \.passwordRule) { candidate in
+                choice(candidate)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Choose your Polkadot account")
+    }
+
+    private func choice(_ candidate: WalletImportCandidate) -> some View {
+        let selected = model.selectedPasswordRule == candidate.passwordRule
+        return Button {
+            model.chooseAccount(candidate.passwordRule)
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
+                    .font(.body)
+                    .foregroundStyle(selected ? AnyShapeStyle(BrandColor.accent) : AnyShapeStyle(.secondary))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(candidate.passwordRule.title).font(.callout.weight(.semibold))
+                    Text(candidate.passwordRule.detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let substrate = candidate.preview.substrate {
+                        Text(AddressFormat.grouped(substrate))
+                            .font(.system(.caption, design: .monospaced))
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(10)
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .background(BrandColor.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(selected ? AnyShapeStyle(BrandColor.accent) : AnyShapeStyle(Color.primary.opacity(0.10)), lineWidth: selected ? 1.5 : 0.5)
+        )
+        .disabled(model.isWorking)
+        .accessibilityLabel(candidate.passwordRule.title)
+        .accessibilityValue(candidate.preview.substrate.map { AddressFormat.grouped($0) } ?? "")
+        .accessibilityHint(candidate.passwordRule.detail)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }
 

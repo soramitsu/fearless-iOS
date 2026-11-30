@@ -74,6 +74,20 @@ struct SendFormTests {
         #expect(model.maxSendable == amount("750.4843", 10), "without keep-alive only the fee is held back")
     }
 
+    @Test func soraDraftUsesXorPrecisionAndHasNoKeepAliveOption() async throws {
+        let fixture = try await Fixture.make()
+        let model = fixture.sendModel(asset: PreviewCatalog.xor)
+        model.recipientText = PreviewSampleData.bob.sora
+        model.amountText = "1.123456789012345678"
+        await model.prepareNow()
+        #expect(model.chain?.supportsKeepAlive == false)
+        #expect(model.isRecipientValid)
+        #expect(model.preparation?.request.keepAlive == false)
+        #expect(model.preparation?.request.amount.units == "1123456789012345678")
+        model.selectAsset(PreviewCatalog.dot.id)
+        #expect(model.chain?.supportsKeepAlive == true)
+    }
+
     @Test func aCompleteDraftCanBeReviewed() async throws {
         let fixture = try await Fixture.make()
         let model = fixture.sendModel()
@@ -211,7 +225,7 @@ struct SendFormTests {
         await model.prepareNow()
         #expect(model.isRecipientWrongNetwork, "a Polkadot address is not valid on Ethereum")
         #expect(!model.isSubstrate)
-        #expect(model.rowsByChain.first?.chain.id == PreviewCatalog.polkadot.id)
+        #expect(model.rowsByChain.first?.chain.id == PreviewCatalog.sora.id)
     }
 }
 
@@ -373,11 +387,11 @@ struct ReceiveTests {
         let chains = fixture.store.chains(for: fixture.wallet, includeTestnets: false)
         let model = ReceiveModel(wallet: fixture.wallet, chains: chains, assets: fixture.store.assets, initialChainID: nil, services: fixture.services)
         #expect(model.state == .loading)
-        #expect(model.chain?.id == PreviewCatalog.polkadot.id)
+        #expect(model.chain?.id == PreviewCatalog.sora.id)
         await model.load()
-        #expect(model.address == PreviewSampleData.alice.polkadot)
-        #expect(model.explorerURL?.absoluteString == "https://polkadot.subscan.io/account/\(PreviewSampleData.alice.polkadot)")
-        #expect(model.warning == "Send only DOT on the Polkadot network to this address. Anything sent from another network may be lost.")
+        #expect(model.address == PreviewSampleData.alice.sora)
+        #expect(model.explorerURL?.absoluteString == "https://sorametrics.org/sorav2?tab=balance&address=\(PreviewSampleData.alice.sora)")
+        #expect(model.warning == "Send only XOR on the SORA 2 network to this address. Anything sent from another network may be lost.")
 
         await model.select(PreviewCatalog.kusama.id)
         #expect(model.address == PreviewSampleData.alice.kusama)

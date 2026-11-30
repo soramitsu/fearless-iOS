@@ -65,6 +65,7 @@ struct AssetsView: View {
                     Text("All").tag(Ecosystem?.none)
                     Text("Polkadot").tag(Ecosystem?.some(.substrate))
                     Text("Ethereum & EVM").tag(Ecosystem?.some(.evm))
+                    Text("Solana").tag(Ecosystem?.some(.solana))
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()

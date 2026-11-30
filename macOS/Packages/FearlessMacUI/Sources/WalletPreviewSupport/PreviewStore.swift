@@ -42,6 +42,7 @@ actor PreviewStore {
             wallets = scenario.vault == .uninitialized ? [] : PreviewSampleData.standardWallets(now: now)
             balances = scenario.vault == .uninitialized ? [:] : PreviewSampleData.standardBalances()
             activity = scenario.vault == .uninitialized ? [] : PreviewSampleData.standardActivity(now: now)
+                + PreviewSampleData.olderActivity(count: scenario.olderHistoryCount, now: now)
         }
     }
 
@@ -138,9 +139,11 @@ actor PreviewStore {
     }
 
     func add(_ candidate: StoredWallet) throws -> Wallet {
+        // Like the engine: a duplicate adds no account an existing wallet lacks.
         if let existing = wallets.first(where: { existing in
-            (candidate.substrateAccount != nil && existing.substrateAccount == candidate.substrateAccount)
-                || (candidate.evmAddress != nil && existing.evmAddress?.lowercased() == candidate.evmAddress?.lowercased())
+            (candidate.substrateAccount == nil || existing.substrateAccount == candidate.substrateAccount)
+                && (candidate.evmAddress == nil || existing.evmAddress?.lowercased() == candidate.evmAddress?.lowercased())
+                && (candidate.wallet.account(for: .solana) == nil || existing.wallet.account(for: .solana)?.publicKey == candidate.wallet.account(for: .solana)?.publicKey)
         }) {
             throw WalletError.duplicateWallet(existing: existing.wallet.id)
         }
@@ -191,16 +194,36 @@ actor PreviewStore {
         balances[walletID]?[asset]
     }
 
-    func history(of walletID: WalletID, assets: [AssetID]?) -> ActivityPage {
-        let unavailable = Dictionary(uniqueKeysWithValues: scenario.historyUnavailableChains.map { chainID in
+    /// One page of history, newest first. Pages continue after the last entry
+    /// of the previous page (by time, then id), so new transfers never shift them.
+    func history(of walletID: WalletID, assets: [AssetID]?, before cursor: ActivityCursor?, limit: Int) throws -> ActivityPage {
+        let filter = assets.map { $0.map(\.description).sorted() }
+        let position = try cursor.map { cursor in
+            guard let position = try? JSONDecoder().decode(PreviewHistoryPosition.self, from: cursor.state),
+                  position.wallet == walletID.rawValue, position.assets == filter else {
+                throw WalletError.unknown("This Activity page belongs to another view. Refresh Activity.")
+            }
+            return position
+        }
+        let unavailable = position != nil ? [:] : Dictionary(uniqueKeysWithValues: scenario.historyUnavailableChains.map { chainID in
             (chainID, "\(PreviewCatalog.chain(chainID)?.name ?? "This network")'s history service did not answer.")
         })
-        let items = activity
+        let remaining = activity
             .filter { $0.walletID == walletID }
             .filter { assets?.contains($0.assetID) ?? true }
             .filter { !scenario.historyUnavailableChains.contains($0.assetID.chainID) }
-            .sorted { $0.timestamp > $1.timestamp }
-        return ActivityPage(items: items, unavailable: unavailable)
+            .map { (key: PreviewHistoryPosition.key($0), item: $0) }
+            .sorted { $0.key > $1.key }
+            .filter { entry in position.map { entry.key < ($0.timestamp, $0.id) } ?? true }
+        let page = remaining.prefix(max(limit, 1))
+        let next = remaining.count > page.count ? page.last.map { last in
+            PreviewHistoryPosition(wallet: walletID.rawValue, assets: filter, timestamp: last.key.0, id: last.key.1)
+        } : nil
+        return try ActivityPage(
+            items: page.map(\.item),
+            unavailable: unavailable,
+            nextCursor: next.map { try ActivityCursor(state: JSONEncoder().encode($0)) }
+        )
     }
 
     /// Records a submitted transfer as pending and returns its made-up hash.
@@ -251,7 +274,7 @@ actor PreviewStore {
         guard let chain = PreviewCatalog.chain(chainID) else { throw WalletError.unsupportedChain }
         let scheme = url.scheme?.lowercased() ?? ""
         let allowed: Set<String> = chain.ecosystem == .substrate ? ["wss", "ws"] : ["https", "http", "wss", "ws"]
-        guard allowed.contains(scheme), url.host != nil else {
+        guard (chain.ecosystem != .solana || url.scheme == "https"), allowed.contains(scheme), url.host != nil else {
             let schemes = allowed.sorted().map { $0 + "://" }.joined(separator: " or ")
             throw WalletError.network("The address must start with " + schemes + ".")
         }
@@ -269,5 +292,17 @@ actor PreviewStore {
     func removeCustomNode(_ node: ChainNode, for chainID: ChainID) {
         customNodes[chainID]?.removeAll { $0.id == node.id }
         if selectedNodes[chainID]?.id == node.id { selectedNodes[chainID] = nil }
+    }
+}
+
+/// What the preview keeps in an `ActivityCursor`: the last entry of the page.
+private struct PreviewHistoryPosition: Codable {
+    let wallet: UUID
+    let assets: [String]?
+    let timestamp: Double
+    let id: String
+
+    static func key(_ item: ActivityItem) -> (Double, String) {
+        (item.timestamp.timeIntervalSince1970, item.id)
     }
 }

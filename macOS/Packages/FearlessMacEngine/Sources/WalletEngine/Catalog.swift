@@ -2,20 +2,29 @@ import Foundation
 import WalletCore
 
 struct Catalog: ChainCatalogServicing {
+    var network: NetworkServices? = nil
     struct Token: Decodable {
         let key, name, symbol: String
         let decimals: Int
         let priceID, minimum: String?
     }
 
-    struct History: Decodable { let type, url: String }
+    struct History: Decodable {
+        let type, url: String
+        var archiveURL: URL? = nil
+    }
     struct SigningPins: Decodable {
-        let balances, keepAlive, allowDeath: UInt8
-        let assets, assetKeepAlive: UInt8?
+        let balances, keepAlive, allowDeath: UInt8?
+        let assets, assetKeepAlive, soraTransfer: UInt8?
         let extensions: [String]
     }
 
     struct Network: Decodable {
+        var ecosystem: Ecosystem {
+            if id == .solanaMainnet { return .solana }
+            return evmID == nil ? .substrate : .evm
+        }
+
         let id: ChainID
         let name, icon, accent: String
         let prefix: UInt16?
@@ -29,7 +38,7 @@ struct Catalog: ChainCatalogServicing {
     }
 
     /// Tokens with a coloured icon in `remote-config/production/icons/tokens/coloured/`.
-    static let colouredTokenIcons: Set<String> = ["DOT", "KSM", "WND", "ETH", "BNB", "POL", "USDT", "USDC"]
+    static let colouredTokenIcons: Set<String> = ["XOR", "VAL", "PSWAP", "DOT", "KSM", "WND", "ETH", "BNB", "POL", "USDT", "USDC", "SOL"]
 
     static let networks: [Network] = {
         guard let url = Bundle.module.url(forResource: "catalog", withExtension: "json"),
@@ -48,7 +57,7 @@ struct Catalog: ChainCatalogServicing {
             Chain(
                 id: network.id,
                 name: network.name,
-                ecosystem: network.evmID == nil ? .substrate : .evm,
+                ecosystem: network.ecosystem,
                 isTestnet: network.testnet,
                 ss58Prefix: network.prefix,
                 evmChainID: network.evmID,
@@ -62,22 +71,42 @@ struct Catalog: ChainCatalogServicing {
     }
 
     func assets() async -> [Asset] {
-        Self.networks.flatMap { network in network.assets.map { token in
-            let id = AssetID(chainID: network.id, key: token.key)
-            let kind: AssetKind = id.isNative ? .native : token.key.hasPrefix("asset:") ?
-                .substrateAsset(id: String(token.key.dropFirst(6))) : .erc20(contract: String(token.key.dropFirst(6)))
-            return Asset(
-                id: id,
-                symbol: token.symbol,
-                name: token.name,
-                decimals: token.decimals,
-                kind: kind,
-                priceID: token.priceID,
-                existentialDeposit: token.minimum.flatMap { TokenAmount(units: $0, decimals: token.decimals) },
-                iconName: id.isNative ? network.icon : nil,
-                isStablecoin: !id.isNative,
-                tokenIconName: Self.colouredTokenIcons.contains(token.symbol) ? token.symbol : nil
-            )
-        } }
+        let registry = await network?.catalogRegistry() ?? SoraAssetRegistry.bundled
+        return Self.networks.flatMap { network -> [Asset] in
+            if network.id == .soraMainnet {
+                let known = Dictionary(uniqueKeysWithValues: network.assets.map { ($0.key, $0) })
+                return registry.tokens.map { token in
+                    let id = token.assetID
+                    let trusted = known[id.key]
+                    return Asset(id: id, symbol: token.symbol, name: token.name, decimals: token.decimals,
+                                 kind: id.isNative ? .native : .substrateAsset(id: token.id), priceID: trusted?.priceID,
+                                 existentialDeposit: .zero(decimals: token.decimals), iconName: id.isNative ? network.icon : nil,
+                                 tokenIconName: trusted?.symbol)
+                }
+            }
+            return network.assets.map { token in
+                let id = AssetID(chainID: network.id, key: token.key)
+                let kind: AssetKind
+                if id.isNative {
+                    kind = .native
+                } else if token.key.hasPrefix("asset:") {
+                    kind = .substrateAsset(id: String(token.key.dropFirst(6)))
+                } else {
+                    kind = .erc20(contract: String(token.key.dropFirst(6)))
+                }
+                return Asset(
+                    id: id,
+                    symbol: token.symbol,
+                    name: token.name,
+                    decimals: token.decimals,
+                    kind: kind,
+                    priceID: token.priceID,
+                    existentialDeposit: token.minimum.flatMap { TokenAmount(units: $0, decimals: token.decimals) },
+                    iconName: id.isNative ? network.icon : nil,
+                    isStablecoin: !id.isNative,
+                    tokenIconName: Self.colouredTokenIcons.contains(token.symbol) ? token.symbol : nil
+                )
+            }
+        }
     }
 }

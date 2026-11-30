@@ -18,6 +18,8 @@ final class WalletKeysTests: XCTestCase {
         struct Expected: Decodable {
             struct Substrate: Decodable { let publicKeyHex, polkadotAddress: String }
             struct EVM: Decodable { let address: String }
+            struct Solana: Decodable { let publicKeyHex, address, derivationPath: String }
+            let solana: Solana
             let substrate: Substrate
             let evm: EVM
         }
@@ -37,6 +39,10 @@ final class WalletKeysTests: XCTestCase {
             XCTAssertEqual(substrate.publicKey.toHex(), test.expected.substrate.publicKeyHex)
             XCTAssertEqual(try WalletKeys.address(substrate, prefix: 0), test.expected.substrate.polkadotAddress)
             XCTAssertEqual(try WalletKeys.address(evm, prefix: nil), test.expected.evm.address)
+            let solana = try XCTUnwrap(wallet.accounts.first { $0.ecosystem == .solana })
+            XCTAssertEqual(solana.publicKey.toHex(), test.expected.solana.publicKeyHex)
+            XCTAssertEqual(try WalletKeys.address(solana, prefix: nil), test.expected.solana.address)
+            XCTAssertEqual(solana.derivationPath, test.expected.solana.derivationPath)
             XCTAssertNil(substrate.derivationPath)
             XCTAssertEqual(evm.derivationPath, DerivationOptions.defaultEVMPath)
             let entropy = try XCTUnwrap(wallet.secret?.entropy)

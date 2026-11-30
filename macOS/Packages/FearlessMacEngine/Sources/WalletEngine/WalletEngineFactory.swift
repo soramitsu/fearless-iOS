@@ -66,12 +66,18 @@ public enum WalletEngineFactory {
         return WalletServices(
             vault: store,
             wallets: store,
-            catalog: Catalog(),
+            catalog: Catalog(network: network),
             nodes: network,
             balances: network,
             prices: network,
             transfers: network,
-            activity: network
+            activity: network,
+            polkaswap: network,
+            solanaDApps: network,
+            evmDApps: store,
+            evmTransactions: network,
+            irohaConnect: store,
+            tonAccounts: store
         )
     }
 }

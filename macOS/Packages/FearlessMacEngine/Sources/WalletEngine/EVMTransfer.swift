@@ -7,7 +7,8 @@ import WalletCore
 struct EVMTransfer {
     let chain: UInt64
     var nonce: BigUInt
-    let gas, feeCap: BigUInt
+    var gas: BigUInt
+    let feeCap: BigUInt
     let priority: BigUInt?
     let to: Data
     let value: BigUInt

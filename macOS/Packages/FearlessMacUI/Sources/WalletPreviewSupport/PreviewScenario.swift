@@ -61,6 +61,8 @@ public struct PreviewScenario: Sendable {
     public var pricesFail: Bool
     /// The app password of the sample vault (ignored for `.uninitialized`).
     public var password: String
+    /// Older entries added to the main wallet's history, so it spans several pages.
+    public var olderHistoryCount: Int
 
     public init(
         vault: VaultStart = .unlocked,
@@ -71,7 +73,8 @@ public struct PreviewScenario: Sendable {
         latency: Latency = .realistic,
         biometrics: BiometricsAvailability = .available,
         pricesFail: Bool = false,
-        password: String = PreviewWalletServices.samplePassword
+        password: String = PreviewWalletServices.samplePassword,
+        olderHistoryCount: Int = 0
     ) {
         self.vault = vault
         self.wallets = wallets
@@ -82,6 +85,7 @@ public struct PreviewScenario: Sendable {
         self.biometrics = biometrics
         self.pricesFail = pricesFail
         self.password = password
+        self.olderHistoryCount = olderHistoryCount
     }
 
     /// Unlocked, three wallets, everything healthy.
@@ -101,6 +105,8 @@ public struct PreviewScenario: Sendable {
     public static let transferFailsAtInclusion = PreviewScenario(transferOutcome: .failsAtInclusion)
     /// Transfers are broadcast, then the node connection is lost before they are confirmed.
     public static let transferOutcomeUnknown = PreviewScenario(transferOutcome: .outcomeUnknownAfterBroadcast)
+    /// The main wallet has 254 history entries: three pages of 100.
+    public static let longHistory = PreviewScenario(olderHistoryCount: 240)
 
     /// The same scenario answering at once.
     public func instant() -> PreviewScenario {

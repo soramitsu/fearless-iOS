@@ -96,7 +96,7 @@ struct SendFormView: View {
                     assetSection
                     recipientSection
                     amountSection
-                    if model.isSubstrate { keepAliveSection }
+                    if model.chain?.supportsKeepAlive == true { keepAliveSection }
                     feeSection
                     ForEach(model.generalMessages) { message in
                         InlineMessage(message.text, kind: .error, boxed: true) {
@@ -128,7 +128,9 @@ struct SendFormView: View {
     // MARK: Asset
 
     private var assetSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let soraSymbols = Dictionary(grouping: model.rows.filter { $0.chain.id == .soraMainnet },
+                                     by: { $0.asset.symbol.lowercased() })
+        return VStack(alignment: .leading, spacing: 6) {
             FieldLabel("Asset")
             HStack(spacing: 10) {
                 if let row = model.selectedRow {
@@ -141,7 +143,8 @@ struct SendFormView: View {
                     ForEach(model.rowsByChain, id: \.chain.id) { group in
                         Section(group.chain.name) {
                             ForEach(group.rows) { row in
-                                Text(pickerTitle(row)).tag(AssetID?.some(row.id))
+                                Text(pickerTitle(row, showID: (soraSymbols[row.asset.symbol.lowercased()]?.count ?? 0) > 1))
+                                    .tag(AssetID?.some(row.id))
                             }
                         }
                     }
@@ -165,9 +168,13 @@ struct SendFormView: View {
         }
     }
 
-    private func pickerTitle(_ row: AssetRow) -> String {
-        guard let transferable = row.transferable, !balancesHidden else { return "\(row.asset.symbol) on \(row.chain.name)" }
-        return "\(row.asset.symbol) — \(transferable.formatted(maximumFractionDigits: 4)) available"
+    private func pickerTitle(_ row: AssetRow, showID: Bool) -> String {
+        var label = row.asset.symbol
+        if showID, let id = row.soraCurrencyID {
+            label += " · " + row.asset.name + " · " + id
+        }
+        guard let transferable = row.transferable, !balancesHidden else { return "\(label) on \(row.chain.name)" }
+        return "\(label) — \(transferable.formatted(maximumFractionDigits: 4)) available"
     }
 
     // MARK: Recipient

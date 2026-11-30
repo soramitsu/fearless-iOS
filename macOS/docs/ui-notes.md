@@ -19,7 +19,7 @@ only through `WalletCore.WalletServices` and never imports the engine.
 cd macOS/Packages/FearlessMacUI
 swift build --scratch-path .build-fable
 swift test --scratch-path .build-fable
-swift run --scratch-path .build-fable FearlessMacDemo [--scenario first-run|locked|empty|balance-failure|transfer-fails] [--slow] [--touch-id]
+swift run --scratch-path .build-fable FearlessMacDemo [--scenario first-run|locked|empty|balance-failure|transfer-fails|long-history] [--slow] [--touch-id]
 swift run --scratch-path .build-fable FearlessMacSnapshots <folder> [--only portfolio,send-review] [--sizes 1280x820] [--appearance dark] -AppleLanguages "(en)" -AppleLocale en_US
 ```
 
@@ -48,16 +48,24 @@ Window "Fearless Wallet" (one window, min 900 × 600, default 1180 × 760)
 │  ├─ Check backup      3 positions for 12 words, 4 for longer phrases; or Back Up Later
 │  ├─ Import phrase     12–24 fields, autocomplete, paste of a whole phrase, Advanced, address preview
 │  ├─ Import seed / JSON (file importer and drag and drop) / Watch-only
-│  └─ Name and confirm  addresses the wallet will have, then it is stored
-├─ Lock                 password, Touch ID when enabled, Forgot password → typed ERASE
+│  └─ Name and confirm  addresses the wallet will have, then it is stored; a phrase whose
+│                       ///password earlier extensions read differently lists each Polkadot
+│                       account ("All Fearless apps" first and preselected)
+├─ Lock                 password, Touch ID when enabled (asked for once per lock when the
+│                       window is key; never in snapshots), Forgot password → typed ERASE.
+│                       The one automatic offer is spent only when a prompt starts: losing
+│                       focus or opening the erase sheet while availability loads keeps it
 └─ Main                 NavigationSplitView
-   ├─ Sidebar           wallet switcher (menu), Portfolio, Assets, Activity, Networks, sync dial, Lock
+   ├─ Sidebar           wallet switcher (menu), Portfolio, Assets, Activity, Polkaswap, Networks, sync dial, Lock
    ├─ Portfolio         backup banner, total with 24 h change, allocation, top holdings, networks, recent activity
    ├─ Assets            sortable table (Asset, Network, Price, 24h, Balance, Value) + inspector
-   ├─ Activity          sortable table (Date, Type, Asset, Amount, From / To, Status) + inspector
+   ├─ Activity          sortable table (Date, Type, Asset, Amount, From / To, Status) + inspector,
+   │                    Load Older in a bottom bar while older pages exist
+   ├─ Polkaswap         SORA 2 swap quote, review, approval and transaction status
    ├─ Networks          table of networks with sync state + inspector with the node editor
    └─ Sheets            Send (form → review → progress: final, failed or "sent, confirmation pending"),
-                        Receive, Add Wallet, Back Up (words, plus key type and paths when the wallet needs them)
+                        Receive, Add Wallet, Back Up (words, plus key type, paths and password rule when the wallet needs them;
+                        when paper cannot record the Polkadot path exactly, a warning and Export JSON Backup instead)
 Settings (⌘,)           General · Security · Wallets · Networks
 Menu bar extra          total, copy address, Receive, Open, Lock (off by default)
 Acknowledgements        Help ▸ Acknowledgements: font licence, icon credits
@@ -79,7 +87,7 @@ About                   standard About panel
 | ⇧⌘H | Hide Balances | View |
 | ⌃⌘S | Show or hide the sidebar | View |
 | ⌃⌘I | Show or hide the inspector | View |
-| ⌥⌘1 … ⌥⌘4 | Portfolio, Assets, Activity, Networks | View |
+| ⌥⌘1 … ⌥⌘5 | Portfolio, Assets, Activity, Networks, Polkaswap | View |
 | ⌘F | Search | Edit |
 | ⌘, | Settings | App |
 | ⏎ / ⎋ | Default / cancel button of a step or sheet | |
@@ -147,6 +155,25 @@ check before sending again. A stream that ends without any verdict is shown
 the same way. The seal is never gold or ember for something the app does
 not know.
 
+**History in pages.** Activity loads the newest page (100 entries) and
+shows a bottom bar under the table, like a Mac list's footer: how far back
+the list goes ("Showing activity since …") and a Load Older button that
+appends the next page. Loading is explicit, not triggered by scrolling: the
+table sorts by any column, so its last row is not always the oldest, and a
+narrow filter would otherwise page through a whole history on its own.
+Filters, search and sorting apply to every loaded page. Refresh (⌘R, a
+sent transfer, a settings change) starts from the newest page again, and a
+page that arrives after a refresh or a wallet switch is dropped. A network
+that fails on an older page gets its own banner whose Retry loads the next
+page again; a failure on the newest page keeps the Retry that refreshes.
+When the last page has loaded the bar says "All activity is shown."
+A refresh that fails while entries are shown keeps them and their place
+for Load Older, and says so in a banner above the table with its own
+Retry; the table's error state is only for a failure with nothing loaded.
+Networks without a history feed get one calm note that names them ("…:
+Activity lists only transfers sent from this Mac."), testnets only while
+they are shown, and no Retry: asking again would not change the answer.
+
 **Sync dial.** Balances are fetched per network (one `balances` call per
 chain, in parallel), so the dial can show real answers out of real totals
 and a failing network is reported inline without delaying the others.
@@ -193,6 +220,50 @@ effort; not every recorder honours it) and tell the user to stop sharing. Lockin
 drops wallets, balances, history, open sheets and typed passwords at once,
 before the vault confirms.
 
+**A late approval publishes nothing.** Revealing a phrase and exporting a
+keystore wait for the vault (a password check, a Touch ID prompt). The
+sheet can be cancelled, locked away, pointed at another wallet or replaced
+by another sheet meanwhile. `WalletsSettingsModel` counts those events; an
+approval that returns under a later count is stale, and its phrase,
+keystore or error is dropped without being stored or shown. The app model
+ends a sheet's secrets however the sheet goes, including when a menu
+command opens another sheet over it. A save panel left open cannot save a
+later export under its own file name.
+
+**The backup password is confirmed byte for byte.** The JSON keystore is
+sealed with the export password's exact UTF-8 bytes (scrypt), and opens only
+with them. Swift's `==` calls two spellings of one accented letter equal (ä
+as one code point, or a + ◌̈), so the export sheet compares the password and
+its confirmation with `ExactText.same` and says they must match exactly
+otherwise. A keystore, being approved or ready to save, belongs to the
+account and the exact bytes the sheet held when approval began: other bytes
+in either field, or another account, disown the approval and drop a ready
+keystore (wiped), so a keystore sealed with earlier bytes is never "ready"
+and a save panel opened for it saves nothing. Writing the same bytes back
+(a field ending its editing) keeps it.
+
+**Paper is not always enough.** Derivation reads the Polkadot path byte for
+byte, and a restore from paper types what the paper shows. Only printable
+ASCII (U+0021–U+007E) is sure to come back as the same bytes: one spelling on
+every keyboard, read alike by every password rule. Anything else may not:
+an accent has a precomposed and a decomposed spelling (`//café///é` read by
+NFKD does not open from a decomposed retyping), a space does not show how
+many there are, and a control or zero-width character does not show at all.
+The Ethereum `///password` is a BIP-39 passphrase read as NFKD, which folds
+accents but keeps a zero-width character, so the same rule applies to it.
+So the backup sheet asks for a written copy of the settings only when both
+paths are printable ASCII (`PaperBackup`). Otherwise it gives one warning,
+naming the account (or both) that the words and settings may not restore,
+and one action, Export JSON Backup, which opens the encrypted export of that
+account (the Polkadot one when both are at risk; the sheet can switch) in
+the same sheet. The engine's `Fix102EngineRetypingTests` derive each refused
+case from its retyped path and show that no import candidate opens it.
+
+**The fee is always in view.** A fee can be paid in a token the user has
+hidden in Settings (ETH under a USDC transfer). Send looks the fee token up
+among its rows and, failing that, in the whole catalog. A transfer whose fee
+cannot be shown cannot be reviewed or approved; the form says so.
+
 **Snapshots use the window server's picture.** The brief asked for
 `bitmapImageRepForCachingDisplay` / `cacheDisplay`. On this macOS the
 sidebar, inspector and toolbar live in system material layers that
@@ -226,23 +297,35 @@ Windows are placed far outside every display; nothing appears on screen.
 ## Known gaps
 
 - English only. No string catalog yet.
-- Sidebar selection is the system accent (blue by default) until the app
-  target ships an `AccentColor`.
 - The welcome and launch use the crest and the solar figure. The kit's
   video hero, launch flight and sounds are not ported.
-- Touch ID is not requested automatically when the lock screen appears; the
-  user presses its button.
 - The About panel shows the version of the bundle that hosts it, so the
   demo (no bundle) shows none.
 - Numeric table columns are right-aligned but their headers are not:
   `TableColumn.alignment` needs macOS 15.
 - Passwords and phrases are Swift strings while they are on screen; they are
   cleared from the models as soon as they are used but cannot be zeroed.
-- The history is loaded in one call and filtered in memory (see the
-  contract request for paging).
-- No hardware wallet, staking, swap, NFT or WalletConnect screens.
+- Search and filters cover the loaded pages only; older entries need Load
+  Older first. Pages do not load on scroll.
+- WalletConnect has a dedicated window for pairing, website approvals and session management. Hardware wallet, staking and NFT screens are outside this UI.
 - VoiceOver was reviewed in code, not in a full audit with the screen
   reader running.
+
+## Polkaswap
+
+Open **Wallet → Polkaswap** in the sidebar or **View → Polkaswap** (⌥⌘5).
+Search either token selector by name, symbol or SORA asset ID. The selectors
+use Polkaswap’s public token whitelist. A token appears when its listed ID
+and decimal precision match the SORA 2 registry. The wallet can read its
+last verified list offline. Use **Refresh whitelist** to check for changes.
+The Assets table uses the same list for SORA 2. Enter the amount to pay
+and choose the maximum slippage. **Get quote** checks whether a route exists for that
+pair and amount. Review both asset IDs, the DEX ID, expected and minimum
+return, estimated XOR network fee and expiry before approving.
+A wallet with a Substrate account can request a quote. Signing wallets can
+approve it with the app password or enabled Touch ID. The result shows the
+transaction hash when broadcast and follows it through finality. Open
+**Activity** to find a submitted swap again.
 
 ## Contract requests and updates
 
@@ -257,7 +340,14 @@ the coordinator the same day:
    check passes, and the reminder reads `wallet.isBackedUp` alone.
 2. **Fee and maximum for an incomplete draft.** Guaranteed by the doc
    comment of `prepare`; "Max" calls it with the draft as it stands.
-3. **History in pages.** Deferred; the UI loads everything in one call.
+3. **History in pages.** Applied on 2026-11-24 as
+   `activity(of:assets:before:limit:)` with an opaque `ActivityCursor` and
+   `ActivityPage.nextCursor`. `ActivityStore` keeps the loaded pages, merges
+   a later page by id (every page carries the current copy of the transfers
+   sent from this Mac, so a resolved one replaces its pending copy) and
+   drops stale pages by generation. The preview services page too
+   (`PreviewScenario.longHistory`: 254 entries, three pages; demo
+   `--scenario long-history`, snapshot `activity-long-history`).
 4. **Icon name for tokens.** Applied as `Asset.tokenIconName`. The asset
    icon uses it first, then a bundled token icon matching the ticker, then
    the chain glyph, then a monogram.

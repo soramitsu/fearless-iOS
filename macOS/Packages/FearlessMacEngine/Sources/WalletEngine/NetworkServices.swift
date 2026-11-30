@@ -7,14 +7,29 @@ struct NodePreferences: Codable {
 }
 
 extension EngineStore {
+    /// The user's node choices. Every RPC consults them, so nodes.json is read
+    /// once and kept until it changes here. A failed read is not kept: the
+    /// next call reads the file again, as before.
     func preferences() -> NodePreferences {
-        (try? files.read(NodePreferences.self, "nodes.json")) ?? NodePreferences()
+        if let nodePreferences {
+            return nodePreferences
+        }
+        nodePreferenceReads += 1
+        do {
+            let value = try files.read(NodePreferences.self, "nodes.json") ?? NodePreferences()
+            nodePreferences = value
+            return value
+        } catch {
+            return NodePreferences()
+        }
     }
 
     func editPreferences(_ edit: (inout NodePreferences) -> Void) throws {
         var value = try files.read(NodePreferences.self, "nodes.json") ?? NodePreferences()
         edit(&value)
+        nodePreferences = nil
         try files.write(value, "nodes.json")
+        nodePreferences = value
     }
 }
 
@@ -25,28 +40,44 @@ struct SubmissionNotSent: Error {
 actor NetworkServices: NodeServicing {
     let store: EngineStore
     let session: URLSession
+    // Exact public transaction details are immutable once indexed. Share them across wallets and pages.
+    let soraDetailCache = NSCache<NSString, NSData>()
     let tracking: TrackingSchedule
     private var sockets: [ChainID: RPCSocket] = [:]
     private var verified: [ChainID: [URL: Date]] = [:]
     private var coolingDown: [ChainID: [URL: Date]] = [:]
+    var soraRegistry: SoraAssetRegistry?
+    var soraRegistryTask: Task<SoraAssetRegistry, Error>?
+    var soraRegistryUntil = ContinuousClock.now
+    var websiteTransactionReviews: [UUID: PreparedWebsiteTransaction] = [:]
+    var swapReviews: [UUID: PolkaswapReview] = [:]
     var reviewedFees: [TransferRequest: FeeReview] = [:]
     var priceCache: [String: AssetPrice] = [:]
     var runtimes: [ChainID: SubstrateRuntime] = [:]
     var loading: [ChainID: (UInt64, Task<SubstrateRuntime, Error>)] = [:]
 
     init(store: EngineStore, session: URLSession, tracking: TrackingSchedule = .init()) {
+        soraDetailCache.totalCostLimit = 4 * 1024 * 1024
         self.tracking = tracking
         self.store = store; self.session = session
     }
 
     func nodes(for chainID: ChainID) async -> [ChainNode] {
-        guard let network = try? Catalog.chain(chainID) else { return [] }
-        return network.nodes + (await store.preferences().custom[chainID.rawValue] ?? [])
+        await endpoints(chainID).all
     }
 
     func selectedNode(for chainID: ChainID) async -> ChainNode? {
-        let url = await store.preferences().selected[chainID.rawValue]
-        return await nodes(for: chainID).first { $0.url == url }
+        await endpoints(chainID).selected
+    }
+
+    /// The network's nodes and the user's pick among them, from one look at
+    /// the preferences.
+    private func endpoints(_ chainID: ChainID) async -> (all: [ChainNode], selected: ChainNode?) {
+        guard let network = try? Catalog.chain(chainID) else { return ([], nil) }
+        let preferences = await store.preferences()
+        let all = network.nodes + (preferences.custom[chainID.rawValue] ?? [])
+        let url = preferences.selected[chainID.rawValue]
+        return (all, all.first { $0.url == url })
     }
 
     func selectNode(_ node: ChainNode?, for chainID: ChainID) async {
@@ -61,6 +92,9 @@ actor NetworkServices: NodeServicing {
         let chain = try Catalog.chain(chainID)
         guard ["wss", "https"].contains(url.scheme?.lowercased()), url.host != nil, url.user == nil,
               url.password == nil else { throw WalletError.network("Enter a secure RPC endpoint for this network.") }
+        guard chain.ecosystem != .solana || url.scheme == "https" else {
+            throw WalletError.network("Enter an HTTPS Solana RPC endpoint.")
+        }
         try await check(url, chain, isolated: true)
         if let existing = await nodes(for: chainID).first(where: { $0.url == url }) {
             return existing
@@ -85,16 +119,16 @@ actor NetworkServices: NodeServicing {
         await sockets.removeValue(forKey: chainID)?.close()
     }
 
-    private func ordered(_ id: ChainID) async -> [ChainNode] {
-        let all = await nodes(for: id)
-        let selected = await selectedNode(for: id)
+    /// The nodes to try, in order, and whether the user pinned one.
+    private func ordered(_ id: ChainID) async -> (nodes: [ChainNode], pinned: Bool) {
+        let (all, selected) = await endpoints(id)
         if let selected {
-            return [selected]
+            return ([selected], true)
         }
         let priority = all
         let cooling = coolingDown[id] ?? [:]
-        return priority.filter { (cooling[$0.url] ?? .distantPast) < Date() } +
-            priority.filter { (cooling[$0.url] ?? .distantPast) >= Date() }
+        return (priority.filter { (cooling[$0.url] ?? .distantPast) < Date() } +
+            priority.filter { (cooling[$0.url] ?? .distantPast) >= Date() }, false)
     }
 
     func socket(_ url: URL, _ chain: ChainID, forWatch: Bool = false) async -> RPCSocket {
@@ -131,6 +165,10 @@ actor NetworkServices: NodeServicing {
             "params": params
         ])
         let (data, response) = try await session.data(for: req)
+        if chain == .solanaMainnet, let http = response as? HTTPURLResponse,
+           http.statusCode == 429 || (500 ... 599).contains(http.statusCode) {
+            throw WalletError.network("Solana RPC endpoint is temporarily unavailable.")
+        }
         guard let http = response as? HTTPURLResponse,
               let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any], obj["id"] as? Int == 1 else {
             throw WalletError.network("Invalid response from the RPC endpoint.")
@@ -145,9 +183,13 @@ actor NetworkServices: NodeServicing {
     }
 
     private func check(_ url: URL, _ chain: Catalog.Network, isolated: Bool = false) async throws {
-        let evm = chain.evmID != nil
-        let method = evm ? "eth_chainId" : "chain_getBlockHash"
-        let params: [Any] = evm ? [] : [0]
+        let method: String
+        let params: [Any]
+        switch chain.ecosystem {
+        case .solana: (method, params) = ("getGenesisHash", [])
+        case .evm: (method, params) = ("eth_chainId", [])
+        case .substrate: (method, params) = ("chain_getBlockHash", [0])
+        }
         let value: Any
         if isolated, url.scheme == "wss" {
             // Probing a candidate must leave an active transfer subscription on the selected node intact.
@@ -157,18 +199,26 @@ actor NetworkServices: NodeServicing {
         } else {
             value = try await call(url, chain.id, method, params, 6)
         }
+        if chain.ecosystem == .solana {
+            guard value as? String == Self.solanaMainnetGenesis else {
+                throw WalletError.network("Endpoint belongs to a different Solana cluster.")
+            }
+            return
+        }
         let expected = chain.evmID.map { "0x" + String($0, radix: 16) } ?? ("0x" + chain.id.rawValue)
         guard (value as? String)?.lowercased() == expected
         else { throw WalletError.network("Endpoint belongs to a different network.") }
     }
 
-    func rpc(_ id: ChainID, _ method: String, _ params: [Any] = [], write: Bool = false) async throws -> Any {
+    func rpc(_ id: ChainID, _ method: String, _ params: [Any] = [], write: Bool = false,
+             beforeWrite: (@Sendable () async throws -> Void)? = nil) async throws -> Any {
         let chain = try Catalog.chain(id)
         let deadline = Date().addingTimeInterval(15)
-        var endpoints = await ordered(id)
+        let route = await ordered(id)
+        var endpoints = route.nodes
         // HTTPS supports compression for the large metadata response. Keep multiplexed
         // WebSockets for interactive calls and honor an explicitly selected endpoint.
-        if method == "state_getMetadata", await selectedNode(for: id) == nil {
+        if method == "state_getMetadata", !route.pinned {
             endpoints = endpoints.filter { $0.url.scheme == "https" } + endpoints.filter { $0.url.scheme != "https" }
         }
         for (index, node) in endpoints.enumerated() {
@@ -179,6 +229,10 @@ actor NetworkServices: NodeServicing {
                 if write || (verified[id]?[node.url] ?? .distantPast) < Date() {
                     try await check(node.url, chain)
                     verified[id, default: [:]][node.url] = Date().addingTimeInterval(60)
+                }
+                if let beforeWrite {
+                    do { try await beforeWrite() }
+                    catch { throw SubmissionNotSent(reason: .transferRejected("The website request is no longer approved.")) }
                 }
                 startedRequest = true
                 return try await call(
@@ -191,10 +245,11 @@ actor NetworkServices: NodeServicing {
                         index == endpoints.count - 1 || method == "state_getMetadata" ? 15 : 6
                     )
                 )
-            } catch is CancellationError { throw CancellationError() }
+            } catch let unsent as SubmissionNotSent { throw unsent }
+            catch is CancellationError { throw CancellationError() }
             catch let error as URLError where error.code == .cancelled { throw CancellationError() }
             catch let fault as RPCFault where startedRequest {
-                if write, method == "eth_sendRawTransaction" {
+                if write, method == "eth_sendRawTransaction" || method == "sendTransaction" {
                     throw fault
                 }
                 throw WalletError.network(fault.message)
@@ -219,7 +274,7 @@ actor NetworkServices: NodeServicing {
 
     func watch(_ id: ChainID, extrinsic: String) async throws -> RPCSocket.Subscription {
         _ = try Catalog.chain(id)
-        let endpoints = await ordered(id)
+        let endpoints = await ordered(id).nodes
         if endpoints.count == 1, endpoints.first?.url.scheme != "wss" {
             throw SubmissionNotSent(reason: .network("Select a secure WebSocket node to submit on this network."))
         }

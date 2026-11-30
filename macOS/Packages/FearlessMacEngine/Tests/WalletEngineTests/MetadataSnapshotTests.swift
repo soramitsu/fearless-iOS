@@ -4,7 +4,7 @@ import XCTest
 @testable import WalletEngine
 
 final class MetadataSnapshotTests: XCTestCase {
-    func testCapturedMetadataMatchesAllFiveVerifiedRuntimes() throws {
+    func testCapturedMetadataMatchesAllVerifiedRuntimes() throws {
         let snapshots = MetadataSnapshot.all
         XCTAssertEqual(
             Set(snapshots.map(\.genesis)),
@@ -40,11 +40,11 @@ extension MetadataSnapshotTests {
             let pins = try XCTUnwrap(Catalog.chain(id).signing)
             let address = Data(repeating: 2, count: 32)
             let context = SubstrateRuntime.SigningContext(sender: address, nonce: 1, height: 1, block: "0x" + snapshot.genesis)
-            for keep in [true, false] {
+            for keep in pins.soraTransfer == nil ? [true, false] : [false] {
                 _ = try runtime.builder(dest: address, asset: .native(id), amount: 99999, keepAlive: keep, context: context)
             }
             XCTAssertEqual(pins.assets, runtime.metadata.getModuleIndex("Assets"))
-            if pins.assets != nil {
+            if pins.assetKeepAlive != nil {
                 _ = try runtime.builder(
                     dest: address,
                     asset: AssetID(chainID: id, key: "asset:1337"),

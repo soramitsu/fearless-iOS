@@ -65,23 +65,67 @@ extension NetworkServices: BalanceServicing {
         return amount
     }
 
-    func funds(_ asset: AssetID, address: String, at fixedBlock: String? = nil) async throws -> Funds {
+    /// A finalized block and the runtime verified at it, shared by every
+    /// asset of one network in a balance refresh.
+    struct BlockContext {
+        let block: String
+        let runtime: SubstrateRuntime
+    }
+
+    func blockContext(_ id: ChainID) async throws -> BlockContext {
+        let block = try await blockHash(id)
+        return try await BlockContext(block: block, runtime: runtime(id, block: block))
+    }
+
+    /// The current head of an EVM network as a block number, for every
+    /// balance read of one refresh or preparation, so ETH and token balances
+    /// come from one block. ("finalized" lags about 13 minutes on Ethereum.)
+    func evmHead(_ id: ChainID) async throws -> String {
+        try await "0x" + String(Self.quantity(rpc(id, "eth_blockNumber")), radix: 16)
+    }
+
+    /// `fixedBlock` is a Substrate block hash or an EVM block number; without
+    /// it a Substrate read takes the finalized head and an EVM read "latest".
+    func funds(
+        _ asset: AssetID,
+        address: String,
+        at fixedBlock: String? = nil,
+        context: BlockContext? = nil
+    ) async throws -> Funds {
         let chain = try Catalog.chain(asset.chainID)
-        guard chain.assets.contains(where: { $0.key == asset.key }) else { throw WalletError.unsupportedAsset }
+        let soraToken = chain.id == .soraMainnet ? await catalogRegistry().byWalletID[asset] : nil
+        guard chain.id == .soraMainnet ? soraToken != nil : chain.assets.contains(where: { $0.key == asset.key }) else { throw WalletError.unsupportedAsset }
+        if chain.ecosystem == .solana {
+            let account = try await solanaAccount(address, on: chain.id)
+            let total = BigUInt(account?.lamports ?? 0)
+            return Funds(free: total, total: total, transferable: account?.canTransferSOL == true ? total : 0,
+                         minimum: 0, exists: account != nil)
+        }
         if let prefix = chain.prefix {
             let block: String
-            if let fixedBlock {
-                block = fixedBlock
+            let rt: SubstrateRuntime
+            if let context {
+                block = context.block
+                rt = context.runtime
             } else {
-                block = try await blockHash(chain.id)
+                if let fixedBlock {
+                    block = fixedBlock
+                } else {
+                    block = try await blockHash(chain.id)
+                }
+                rt = try await runtime(chain.id, block: block)
             }
-            let rt = try await runtime(chain.id, block: block)
             let key = try SS58AddressFactory().accountId(fromAddress: address, type: prefix)
             if asset.isNative {
                 return try await Funds.system(
                     value(rt, chain.id, block: block, module: "System", name: "Account", keys: [key]),
                     minimum: rt.existentialDeposit
                 )
+            }
+            if let token = soraToken {
+                let record = try await value(rt, chain.id, block: block, module: "Tokens", name: "Accounts",
+                                             keys: [key, token.currencyID])
+                return try Funds.soraToken(record)
             }
             guard var index = UInt32(asset.key.dropFirst(6))?.littleEndian else { throw WalletError.unsupportedAsset }
             let encoded = withUnsafeBytes(of: &index) { Data($0) }
@@ -108,14 +152,15 @@ extension NetworkServices: BalanceServicing {
             return try await Funds.asset(holder, details: record, frozen: frozen, held: held)
         }
         let result: Any
+        let block = fixedBlock ?? "latest"
         if asset.isNative {
-            result = try await rpc(chain.id, "eth_getBalance", [address, "latest"])
+            result = try await rpc(chain.id, "eth_getBalance", [address, block])
         } else {
             let input = "0x70a08231" + String(repeating: "0", count: 24) + address.dropFirst(2)
             result = try await rpc(
                 chain.id,
                 "eth_call",
-                [["to": String(asset.key.dropFirst(6)), "data": input], "latest"]
+                [["to": String(asset.key.dropFirst(6)), "data": input], block]
             )
             guard (result as? String)?.count == 66 else { throw WalletError.network("Invalid ERC-20 balance.") }
         }
@@ -151,22 +196,52 @@ extension NetworkServices: BalanceServicing {
     }
 
     func balances(of walletID: WalletID, assets: [AssetID]) async -> [AssetID: Result<AssetBalance, WalletError>] {
-        await withTaskGroup(of: (AssetID, Result<AssetBalance, WalletError>).self) { group in
-            for id in Set(assets) {
+        let ids = Set(assets)
+        // The assets of one Substrate network read one finalized block, so the head,
+        // the runtime version and the code hash are fetched once for all of them.
+        // Those of one EVM network read one head block, so ETH and its tokens agree.
+        var contexts: [ChainID: Task<BlockContext, Error>] = [:]
+        var heads: [ChainID: Task<String, Error>] = [:]
+        for (chainID, members) in Dictionary(grouping: ids, by: \.chainID) where members.count > 1 {
+            guard let chain = try? Catalog.chain(chainID) else { continue }
+            if chain.prefix != nil {
+                contexts[chainID] = Task { try await self.blockContext(chainID) }
+            } else if chain.evmID != nil {
+                heads[chainID] = Task { try await self.evmHead(chainID) }
+            }
+        }
+        defer {
+            for context in contexts.values {
+                context.cancel()
+            }
+            for head in heads.values {
+                head.cancel()
+            }
+        }
+        let soraIDs = ids.filter { $0.chainID == .soraMainnet && !$0.isNative }
+        let batched = soraIDs.count > 4 ? soraIDs : []
+        let soraRegistry = ids.contains { $0.chainID == .soraMainnet } ? await catalogRegistry() : nil
+        let soraContext = contexts[.soraMainnet]
+        async let soraBalances = accountTokenBalances(batched, wallet: walletID, registry: soraRegistry, context: soraContext)
+        var results = await withTaskGroup(of: (AssetID, Result<AssetBalance, WalletError>).self) { group in
+            for id in ids.subtracting(batched) {
+                let context = contexts[id.chainID]
+                let head = heads[id.chainID]
                 group.addTask {
                     do {
-                        guard let token = try Catalog.chain(id.chainID).assets.first(where: { $0.key == id.key })
+                        let chain = try Catalog.chain(id.chainID)
+                        guard let decimals = chain.id == .soraMainnet ? soraRegistry?.byWalletID[id]?.decimals : chain.assets.first(where: { $0.key == id.key })?.decimals
                         else { throw WalletError.unsupportedAsset }
                         let funds = try await Self.boundedFunds {
                             let address = try await self.store.address(of: walletID, on: id.chainID)
                             try Task.checkCancellation()
-                            return try await self.funds(id, address: address)
+                            return try await self.funds(id, address: address, at: head?.value, context: context?.value)
                         }
                         return try (id, .success(AssetBalance(
                             assetID: id,
-                            total: Self.amount(funds.total, decimals: token.decimals),
-                            transferable: Self.amount(funds.transferable, decimals: token.decimals),
-                            locked: Self.amount(funds.total - funds.transferable, decimals: token.decimals)
+                            total: Self.amount(funds.total, decimals: decimals),
+                            transferable: Self.amount(funds.transferable, decimals: decimals),
+                            locked: Self.amount(funds.total - funds.transferable, decimals: decimals)
                         )))
                     } catch { return (id, .failure(error as? WalletError ?? .network("Could not decode the balance.")))
                     }
@@ -178,5 +253,7 @@ extension NetworkServices: BalanceServicing {
             }
             return results
         }
+        results.merge(await soraBalances) { existing, _ in existing }
+        return results
     }
 }

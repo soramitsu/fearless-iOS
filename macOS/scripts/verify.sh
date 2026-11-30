@@ -23,6 +23,7 @@ run() {
 }
 
 run walletcore-test swift test --package-path "$here/Packages/WalletCore" --scratch-path "$here/.build-verify/core"
+run solana-connect-test swift test --package-path "$here/Packages/FearlessMacConnect" --scratch-path "$here/.build-verify/connect"
 run ui-test swift test --package-path "$here/Packages/FearlessMacUI" --scratch-path "$here/.build-verify/ui"
 run engine-test swift test --package-path "$here/Packages/FearlessMacEngine" --scratch-path "$here/.build-verify/engine"
 run xcodegen xcodegen --spec "$here/project.yml" --project "$here"

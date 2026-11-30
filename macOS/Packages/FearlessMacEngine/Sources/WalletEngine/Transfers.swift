@@ -24,8 +24,13 @@ struct TransferCapacity {
 enum Quote {
     case substrate(SubstrateRuntime, ExtrinsicBuilder, WalletCore.CryptoType, BigUInt, MortalTransfer)
     case evm(EVMTransfer)
+    case solana(message: Data, fee: UInt64, validity: SolanaBlockhashValidity)
     var cost: BigUInt {
-        switch self { case let .substrate(_, _, _, fee, _): return fee; case let .evm(tx): return tx.cost }
+        switch self {
+        case let .substrate(_, _, _, fee, _): return fee
+        case let .evm(tx): return tx.cost
+        case let .solana(_, fee, _): return BigUInt(fee)
+        }
     }
 }
 
@@ -47,15 +52,25 @@ extension NetworkServices: TransferServicing {
         sender: String,
         type: WalletCore.CryptoType,
         amount: BigUInt,
-        block: String
+        block: String, soraAsset: PolkaswapAsset?
     ) async throws -> Quote {
         guard let prefix = chain.prefix, amount.bitWidth <= 128 else { throw WalletError.unsupportedAsset }
         let rt = try await runtime(chain.id, block: block)
-        guard let header = try await rpc(chain.id, "chain_getHeader", [block]) as? [String: Any],
+        let context = try await signingContext(chain.id, sender: sender, prefix: prefix, block: block)
+        let builder = try rt.builder(
+            dest: SS58AddressFactory().accountId(fromAddress: req.recipient, type: prefix),
+            asset: req.assetID, amount: amount, keepAlive: req.keepAlive, context: context, soraAsset: soraAsset
+        )
+        let fee = try await substrateFee(rt, builder: builder, type: type, id: chain.id, block: block)
+        return .substrate(rt, builder, type, fee, MortalTransfer(nonce: context.nonce, birth: context.height))
+    }
+
+    func signingContext(_ id: ChainID, sender: String, prefix: UInt16, block: String) async throws -> SubstrateRuntime.SigningContext {
+        guard let header = try await rpc(id, "chain_getHeader", [block]) as? [String: Any],
               let number = header["number"], let height = try UInt64(exactly: Self.quantity(number)) else {
             throw WalletError.network("Missing block height.")
         }
-        let index = try await rpc(chain.id, "system_accountNextIndex", [sender])
+        let index = try await rpc(id, "system_accountNextIndex", [sender])
         let nonce: UInt32?
         if let text = index as? String, text.hasPrefix("0x") {
             nonce = UInt32(text.dropFirst(2), radix: 16)
@@ -63,32 +78,25 @@ extension NetworkServices: TransferServicing {
             nonce = index as? UInt32
         }
         guard let nonce else { throw WalletError.network("Invalid account nonce.") }
-        let ss58 = SS58AddressFactory()
-        let builder = try rt.builder(
-            dest: ss58.accountId(fromAddress: req.recipient, type: prefix),
-            asset: req.assetID,
-            amount: amount,
-            keepAlive: req.keepAlive,
-            context: .init(
-                sender: ss58.accountId(fromAddress: sender, type: prefix),
-                nonce: nonce,
-                height: height,
-                block: block
-            )
-        )
+        return try .init(sender: SS58AddressFactory().accountId(fromAddress: sender, type: prefix),
+                         nonce: nonce, height: height, block: block)
+    }
+
+    func substrateFee(_ rt: SubstrateRuntime, builder: ExtrinsicBuilder, type: WalletCore.CryptoType,
+                      id: ChainID, block: String) async throws -> BigUInt {
         let tx = try rt.encode(builder, crypto: type, signature: Data(repeating: 0, count: type == .ecdsa ? 65 : 64))
         let hex = tx.toHex(includePrefix: true)
         let fee: BigUInt
-        if let info = try? await rpc(chain.id, "payment_queryInfo", [hex, block]) as? [String: Any],
+        if let info = try? await rpc(id, "payment_queryInfo", [hex, block]) as? [String: Any],
            let str = info["partialFee"] as? String, let result = BigUInt(str) {
             fee = result
         } else {
             // Modern nodes expose TransactionPaymentApi through state_call. SCALE query_info returns
-            // WeightV2, DispatchClass, then Balance (u128 on the five supported Substrate networks).
+            // WeightV2, DispatchClass, then the native u128 Balance.
             var length = UInt32(tx.count).littleEndian
             let input = tx + withUnsafeBytes(of: &length) { Data($0) }
             guard let raw = try await rpc(
-                chain.id,
+                id,
                 "state_call",
                 ["TransactionPaymentApi_query_info", input.toHex(includePrefix: true), block]
             ) as? String else {
@@ -102,15 +110,16 @@ extension NetworkServices: TransferServicing {
             guard dispatch <= 2, decoder.remained == 16 else { throw WalletError.network("Unexpected fee format.") }
             fee = BigUInt(Data(data.suffix(16).reversed()))
         }
-        return .substrate(rt, builder, type, fee, MortalTransfer(nonce: nonce, birth: height))
+        return fee
     }
 
     private func evaluate(_ req: TransferRequest, review: FeeReview? = nil) async -> (TransferPreparation, Result<Quote, WalletError>) {
         var result = TransferPreparation(request: req, fee: nil, issues: [], maxSendable: nil)
         do {
             let chain = try Catalog.chain(req.assetID.chainID)
-            guard let token = chain.assets.first(where: { $0.key == req.assetID.key }), let native = chain.assets.first,
-                  req.amount.decimals == token.decimals,
+            let soraAsset = chain.id == .soraMainnet ? await catalogRegistry().byWalletID[req.assetID] : nil
+            guard let decimals = chain.id == .soraMainnet ? soraAsset?.decimals : chain.assets.first(where: { $0.key == req.assetID.key })?.decimals,
+                  let native = chain.assets.first, req.amount.decimals == decimals,
                   let amount = BigUInt(req.amount.units) else { throw WalletError.unsupportedAsset }
             let wallet = try await store.wallet(req.walletID)
             if wallet.isWatchOnly {
@@ -143,8 +152,14 @@ extension NetworkServices: TransferServicing {
             var normalized = req
             normalized.recipient = dest
             let block = chain.prefix != nil ? try await blockHash(chain.id) : nil
-            let balance = try await funds(req.assetID, address: sender, at: block)
-            result.maxSendable = try Self.amount(balance.transferable, decimals: token.decimals)
+            if let soraAsset, !req.assetID.isNative, let block { try await verifyAsset(soraAsset, at: block) }
+            // A token transfer also reads the native fee balance: both at one EVM head.
+            var balanceBlock = block
+            if chain.evmID != nil, !req.assetID.isNative {
+                balanceBlock = try await evmHead(chain.id)
+            }
+            let balance = try await funds(req.assetID, address: sender, at: balanceBlock)
+            result.maxSendable = try Self.amount(balance.transferable, decimals: decimals)
             if amount > balance.transferable, let available = result.maxSendable {
                 result.issues.append(.insufficientBalance(available: available))
             }
@@ -157,7 +172,7 @@ extension NetworkServices: TransferServicing {
                    req.assetID.isNative ? recipient.free + amount < balance.minimum : !recipient.exists {
                     try result.issues.append(.belowExistentialDeposit(minimum: Self.amount(
                         balance.minimum,
-                        decimals: token.decimals
+                        decimals: decimals
                     )))
                 }
             }
@@ -170,8 +185,12 @@ extension NetworkServices: TransferServicing {
                         sender: sender,
                         type: account.cryptoType,
                         amount: quantity,
-                        block: block
+                        block: block, soraAsset: soraAsset
                     )
+                }
+                if chain.ecosystem == .solana {
+                    guard let lamports = UInt64(exactly: quantity) else { throw WalletError.unsupportedAsset }
+                    return try await solanaQuote(chain.id, sender: sender, recipient: dest, lamports: lamports)
                 }
                 return try await .evm(evmQuote(normalized, chain: chain, sender: sender, amount: quantity))
             }
@@ -189,7 +208,7 @@ extension NetworkServices: TransferServicing {
             let feeBalance = req.assetID.isNative ? balance : try await funds(
                 .native(chain.id),
                 address: sender,
-                at: block
+                at: balanceBlock
             )
             let keep = chain.prefix != nil && (req.keepAlive || !req.assetID.isNative)
             let capacity = TransferCapacity(
@@ -203,7 +222,20 @@ extension NetworkServices: TransferServicing {
                 result.issues.append(.insufficientBalanceForFee(fee: fee))
             }
             let cost = req.assetID.isNative ? quote.cost : 0
-            if review == nil, capacity.maximum > 0 {
+            if chain.ecosystem == .solana, recipientIsValid, !amount.isZero, amount <= capacity.maximum {
+                // A system account may close at zero, but a transfer must not
+                // leave either account with a new rent-paying balance.
+                let minimum = try await BigUInt(Self.solanaInteger(rpc(chain.id, "getMinimumBalanceForRentExemption", [0])))
+                let remainder = capacity.maximum - amount
+                if remainder > 0, remainder < minimum {
+                    result.issues.append(.wouldReapSender(minimumRemaining: try Self.amount(minimum, decimals: decimals)))
+                }
+                let recipientBalance = try await solanaRecipientBalance(dest, on: chain.id)
+                if recipientBalance + amount < minimum {
+                    result.issues.append(.belowExistentialDeposit(minimum: try Self.amount(minimum, decimals: decimals)))
+                }
+            }
+            if review == nil, capacity.maximum > 0, chain.ecosystem != .solana {
                 let candidateFee = capacity.maximum == quotedAmount ? quote.cost : try? await freshQuote(capacity.maximum).cost
                 if let candidateFee {
                     let bufferedFee = candidateFee + (candidateFee + 19) / 20
@@ -214,23 +246,27 @@ extension NetworkServices: TransferServicing {
                         request: req,
                         preserveAsset: keep
                     )
-                    result.maxSendable = try Self.amount(min(capacity.maximum, conservative.maximum), decimals: token.decimals)
+                    result.maxSendable = try Self.amount(min(capacity.maximum, conservative.maximum), decimals: decimals)
                 } else {
                     result.maxSendable = nil
                 }
             } else {
-                result.maxSendable = try Self.amount(capacity.maximum, decimals: token.decimals)
+                result.maxSendable = try Self.amount(capacity.maximum, decimals: decimals)
             }
             if keep, amount + cost > balance.preserved, amount + cost <= balance.transferable {
                 try result.issues.append(.wouldReapSender(minimumRemaining: Self.amount(
                     balance.minimum,
-                    decimals: token.decimals
+                    decimals: decimals
                 )))
             }
             return (result, .success(quote))
         } catch {
             let failure = error as? WalletError ?? .network("Could not prepare transfer.")
-            result.issues.append(failure == .unsupportedAsset ? .unsupportedAsset : .network(failure.localizedDescription))
+            switch failure {
+            case let .invalidAddress(reason): result.issues.append(.invalidRecipient(reason))
+            case .unsupportedAsset: result.issues.append(.unsupportedAsset)
+            default: result.issues.append(.network(failure.localizedDescription))
+            }
             result.maxSendable = nil
             return (result, .failure(failure))
         }
@@ -247,12 +283,21 @@ extension NetworkServices: TransferServicing {
         return result
     }
 
+    /// What a submission holds from before it reads the nonce until the node
+    /// accepts it: the sender account on the network, since the node counts
+    /// nonces per account and several wallets can hold one account (the
+    /// Substrate paths and password rules of one phrase share its EVM account).
+    func transferSlot(_ request: TransferRequest) async throws -> String {
+        let id = request.assetID.chainID
+        return try await id.rawValue + "/" + store.address(of: request.walletID, on: id)
+    }
+
     func submit(
         _ request: TransferRequest,
         approval: UserApproval
     ) async throws -> AsyncThrowingStream<TransferProgress, Error> {
         let id = request.assetID.chainID
-        let slot = request.walletID.description + "/" + id.rawValue
+        let slot = try await transferSlot(request)
         let owner = try await store.beginTransfer(slot)
         do {
             guard let reviewed = reviewedFees[request], reviewed.expires > .now else {
@@ -266,6 +311,7 @@ extension NetworkServices: TransferServicing {
             if case .substrate = quote, let selected = await selectedNode(for: id), selected.url.scheme != "wss" {
                 throw WalletError.network("Select a secure WebSocket node to submit on this network.")
             }
+            var solanaValidity: SolanaBlockhashValidity?
             let mortality: MortalTransfer?
             let bytes: Data
             let hash: String
@@ -280,6 +326,26 @@ extension NetworkServices: TransferServicing {
                 )
                 bytes = try rt.encode(builder, crypto: type, signature: sig)
                 hash = try bytes.blake2b32().toHex(includePrefix: true)
+            case let .solana(message, _, validity):
+                let recipient = request.recipient.trimmingCharacters(in: .whitespacesAndNewlines)
+                let pending = try await store.localTransfers(shownIn: request.walletID).filter {
+                    $0.item.status == .pending && $0.item.assetID == request.assetID &&
+                        $0.item.counterparty?.trimmingCharacters(in: .whitespacesAndNewlines) == recipient && $0.item.amount == request.amount
+                }
+                if !pending.isEmpty {
+                    await reconcile(pending)
+                    let pendingIDs = Set(pending.map { $0.item.id })
+                    if try await store.localTransfers(shownIn: request.walletID).contains(where: {
+                        pendingIDs.contains($0.item.id) && $0.item.status != .failed
+                    }) {
+                        throw WalletError.transferRejected("A matching Solana payment is in Activity. Check its status before sending again.")
+                    }
+                }
+                solanaValidity = validity
+                mortality = nil
+                let signature = try await store.sign(message, walletID: request.walletID, ecosystem: .solana, approval: approval)
+                bytes = try SolanaWire.transaction(message: message, signature: signature)
+                hash = SolanaWire.base58(signature)
             case let .evm(tx):
                 mortality = nil
                 let sig = try await store.sign(
@@ -303,40 +369,49 @@ extension NetworkServices: TransferServicing {
                 timestamp: Date(),
                 status: .pending,
                 hash: hash,
-                explorerURL: chain.explorer?.transactionURL(hash: hash)
+                explorerURL: chain.explorer?.transactionURL(hash: hash),
+                assetSymbol: id == .soraMainnet ? await catalogRegistry().byWalletID[request.assetID]?.symbol : nil
             )
             guard reviewed.expires > .now, reviewedFees[request]?.id == reviewed.id else {
                 throw WalletError.transferRejected("The fee review expired or changed. Review the transfer again.")
             }
             reviewedFees[request] = nil
-            try await store.record(item, mortality: mortality)
-            let pair = AsyncThrowingStream<TransferProgress, Error>.makeStream()
-            pair.continuation.yield(.signed)
-            // Finish tracking even if the view that requested the send is dismissed.
-            Task {
-                do {
-                    let fee = try await broadcast(bytes, item: item, chain: chain, updates: pair.continuation) {
-                        await self.store.endTransfer(slot, owner: owner)
-                    }
-                    _ = try? await store.update(item, status: .success, actualFee: fee)
-                    pair.continuation.yield(.finalized)
-                } catch let unsent as SubmissionNotSent {
-                    try? await store.discardUnsent(item)
-                    await store.endTransfer(slot, owner: owner)
-                    pair.continuation.finish(throwing: unsent.reason)
-                    return
-                } catch {
-                    if case WalletError.transferRejected = error {
-                        _ = try? await store.update(item, status: .failed)
-                        pair.continuation.yield(.failed(reason: error.localizedDescription))
-                    } else {
-                        pair.continuation.yield(.outcomeUnknown(reason: error.localizedDescription))
-                    }
-                }
-                await store.endTransfer(slot, owner: owner)
-                pair.continuation.finish()
-            }
-            return pair.stream
+            return try await trackSubmission(bytes, item: item, chain: chain, slot: slot, owner: owner,
+                                             mortality: mortality, solanaValidity: solanaValidity)
         } catch { await store.endTransfer(slot, owner: owner); throw error }
+    }
+
+    func trackSubmission(_ bytes: Data, item: ActivityItem, chain: Catalog.Network, slot: String, owner: UUID,
+                         mortality: MortalTransfer?, solanaValidity: SolanaBlockhashValidity? = nil, approvedGeneration: UInt64? = nil,
+                         beforeWrite: (@Sendable () async throws -> Void)? = nil) async throws
+        -> AsyncThrowingStream<TransferProgress, Error> {
+        try await store.record(item, mortality: mortality, solanaValidity: solanaValidity, approvedGeneration: approvedGeneration)
+        let pair = AsyncThrowingStream<TransferProgress, Error>.makeStream()
+        pair.continuation.yield(.signed)
+        // Finish tracking even if the view that requested the send is dismissed.
+        Task {
+            do {
+                let fee = try await broadcast(bytes, item: item, chain: chain, updates: pair.continuation, solanaValidity: solanaValidity, beforeWrite: beforeWrite) {
+                    await self.store.endTransfer(slot, owner: owner)
+                }
+                _ = try? await store.update(item, status: .success, actualFee: fee)
+                pair.continuation.yield(.finalized)
+            } catch let unsent as SubmissionNotSent {
+                try? await store.discardUnsent(item)
+                await store.endTransfer(slot, owner: owner)
+                pair.continuation.finish(throwing: unsent.reason)
+                return
+            } catch {
+                if case WalletError.transferRejected = error {
+                    _ = try? await store.update(item, status: .failed)
+                    pair.continuation.yield(.failed(reason: error.localizedDescription))
+                } else {
+                    pair.continuation.yield(.outcomeUnknown(reason: error.localizedDescription))
+                }
+            }
+            await store.endTransfer(slot, owner: owner)
+            pair.continuation.finish()
+        }
+        return pair.stream
     }
 }

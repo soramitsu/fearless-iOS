@@ -94,10 +94,10 @@ So the two public entry points are fixed:
   source-available licences count as closed). Every dependency must name its
   source and licence.
 
-## Supported networks (first release)
+## Supported networks
 
 Curated from `remote-config/production/chains/v13/chains.json`, keeping only
-nodes that answer: Polkadot, Polkadot Asset Hub, Kusama, Kusama Asset Hub,
+nodes that answer: SORA 2 (XOR), Polkadot, Polkadot Asset Hub, Kusama, Kusama Asset Hub,
 Westend (testnet), Ethereum, BNB Smart Chain, Polygon, Sepolia (testnet);
 assets: native tokens plus USDT/USDC on Asset Hub and Ethereum.
 
@@ -124,12 +124,8 @@ assets: native tokens plus USDT/USDC on Asset Hub and Ethereum.
 
 ## Known gaps (first release)
 
-- Importing a phrase whose Substrate derivation password was created under
-  an older Fearless normalisation rule (NFC / as typed, non-ASCII passwords
-  only) restores the NFKD account only. Needs a `DerivationOptions` rule field;
-  request in `build/reports/macos-desktop/codex-engine-fixes/L8-contract-request.md`.
-- History is not paged; chains without a working indexer show only transfers
-  sent from this Mac.
+- Chains without a working indexer show only transfers sent from this Mac.
 - Touch ID needs a build signed with the team's provisioning profile
   (data-protection keychain); ad-hoc builds offer the password only.
-- No staking, swaps, dApp connections or TON/Bitcoin yet.
+- The SORA portfolio and swap selectors use the public Polkaswap whitelist. A bundled snapshot supports offline use. Refresh matches the public list against finalized SORA asset IDs and decimal precision, then replaces the cached snapshot. Polkaswap supplies the display names and symbols. The bundled snapshot uses whitelist commit `aac95ad873dce1797ff018ffc537afcc08569cab`. [Upstream whitelist](https://github.com/sora-xor/polkaswap-token-whitelist-config/blob/master/whitelist.json). Wallet balance sync pages the holder’s Tokens.Accounts keys. Polkaswap compares exact-input quotes across registered DEXes, binds the chosen DEX and minimum output to approval, and uses the same account lock and finality tracking as transfers.
+- No staking, dApp connections or TON/Bitcoin yet.

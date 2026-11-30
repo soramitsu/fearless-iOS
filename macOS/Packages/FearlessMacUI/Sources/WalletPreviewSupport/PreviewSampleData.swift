@@ -16,13 +16,15 @@ struct StoredWallet: Sendable {
 
     func address(on chain: Chain) -> String? {
         switch chain.ecosystem {
+        case .solana:
+            return wallet.account(for: .solana).map { PreviewAddressCodec.base58Encode(Array($0.publicKey)) }
         case .evm:
             return evmAddress
         case .substrate:
             guard let substrateAccount else { return nil }
             let prefix = chain.ss58Prefix ?? 42
             if let known = substrateAddresses[prefix] { return known }
-            return PreviewAddressCodec.base58Encode([UInt8(truncatingIfNeeded: prefix)] + substrateAccount + [0x50, 0x56])
+            return PreviewAddressCodec.substrateAddress(account: substrateAccount, prefix: prefix)
         }
     }
 }
@@ -46,28 +48,32 @@ public enum PreviewSampleData {
     /// Substrate development accounts: public key and address per SS58 prefix.
     struct DevAccount: Sendable {
         let publicKeyHex: String
+        let sora: String
         let polkadot: String
         let kusama: String
         let generic: String
 
-        var addresses: [UInt16: String] { [0: polkadot, 2: kusama, 42: generic] }
+        var addresses: [UInt16: String] { [69: sora, 0: polkadot, 2: kusama, 42: generic] }
         var publicKey: [UInt8] { PreviewBIP39.bytes(fromHex: publicKeyHex) }
     }
 
     static let alice = DevAccount(
         publicKeyHex: "d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+        sora: "cnWHXYTKQwMV96ZuTKbqTA23FuPcmWjrDyLNzCXYL92G9tmtm",
         polkadot: "15oF4uVJwmo4TdGW7VfQxNLavjCXviqxT9S1MgbjMNHr6Sp5",
         kusama: "HNZata7iMYWmk5RvZRTiAsSDhV8366zq2YGb3tLH5Upf74F",
         generic: "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY"
     )
     static let bob = DevAccount(
         publicKeyHex: "8eaf04151687736326c9fea17e25fc5287613693c912909cb226aa4794f26a48",
+        sora: "cnUiNGP9GodVEwZQwtfsWQg8HoYbt4CStUWEf9AQf53Lv7nRs",
         polkadot: "14E5nqKAp3oAJcmzgZhUD2RcptBeUBScxKHgJKU4HPNcKVf3",
         kusama: "FoQJpPyadYccjavVdTWxpxU7rUEaYhfLCPwXgkfD6Zat9QP",
         generic: "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty"
     )
     static let charlie = DevAccount(
         publicKeyHex: "90b5ab205c6974c9ea841be688864633dc9ca8a357843eeacf2314649965fe22",
+        sora: "cnUm2LZHK8dNsaApcRTTqQLaadgHG3WKjuHVzgAhmMSXSRCLv",
         polkadot: "14Gjs1TD93gnwEBfDMHoCgsuf1s2TVKUP6Z1qKmAZnZ8cW5q",
         kusama: "Fr4NzY1udSFFLzb2R3qxVQkwz9cZraWkyfH4h3mVVk7BK7P",
         generic: "5FLSigC9HGRKVhB9FiEo4Y3koPsNmBmLJbpXg2mp1hXcS59Y"
@@ -96,7 +102,8 @@ public enum PreviewSampleData {
                     id: mainWalletID, name: "Main Wallet", origin: .mnemonic,
                     accounts: [
                         WalletAccount(ecosystem: .substrate, cryptoType: .sr25519, publicKey: Data(alice.publicKey), derivationPath: "//polkadot"),
-                        WalletAccount(ecosystem: .evm, cryptoType: .ecdsa, publicKey: evmBytes(evmAccount0), derivationPath: "m/44'/60'/0'/0/1")
+                        WalletAccount(ecosystem: .evm, cryptoType: .ecdsa, publicKey: evmBytes(evmAccount0), derivationPath: "m/44'/60'/0'/0/1"),
+                        WalletAccount(ecosystem: .solana, cryptoType: .ed25519, publicKey: Data(repeating: 1, count: 32), derivationPath: "m/44'/501'/0'/0'")
                     ],
                     createdAt: now.addingTimeInterval(-210 * day), isBackedUp: true
                 ),
@@ -110,7 +117,8 @@ public enum PreviewSampleData {
                     id: savingsWalletID, name: "Savings", origin: .created,
                     accounts: [
                         WalletAccount(ecosystem: .substrate, cryptoType: .sr25519, publicKey: Data(bob.publicKey), derivationPath: nil),
-                        WalletAccount(ecosystem: .evm, cryptoType: .ecdsa, publicKey: evmBytes(evmAccount1), derivationPath: DerivationOptions.defaultEVMPath)
+                        WalletAccount(ecosystem: .evm, cryptoType: .ecdsa, publicKey: evmBytes(evmAccount1), derivationPath: DerivationOptions.defaultEVMPath),
+                        WalletAccount(ecosystem: .solana, cryptoType: .ed25519, publicKey: Data(repeating: 2, count: 32), derivationPath: "m/44'/501'/0'/0'")
                     ],
                     createdAt: now.addingTimeInterval(-12 * day), isBackedUp: false
                 ),
@@ -208,6 +216,32 @@ public enum PreviewSampleData {
     static func fakeHash(_ seed: Int) -> String {
         let pattern = String(format: "%04x", (seed &* 0x9E37 &+ 0x1F2E) & 0xFFFF)
         return "0x" + String(repeating: pattern, count: 16)
+    }
+
+    /// Older entries of the main wallet, one every 31 hours before the standard
+    /// ones, so a long history spans several pages.
+    static func olderActivity(count: Int, now: Date) -> [ActivityItem] {
+        let c = PreviewCatalog.self
+        let start: TimeInterval = 25 * 86_400
+        return (0 ..< max(count, 0)).map { index in
+            let seed = 5_001 + index
+            let hash = fakeHash(seed)
+            let (asset, direction, units, counterparty): (Asset, ActivityDirection, String, String?) = switch index % 4 {
+            case 0: (c.dot, .incoming, "\(12 + index % 9).5", charlie.polkadot)
+            case 1: (c.ksm, .outgoing, "0.\(25 + index % 50)", bob.kusama)
+            case 2: (c.dot, .other, "1.\(1_000 + index)", nil)
+            default: (c.dot, .outgoing, "\(3 + index % 7)", bob.polkadot)
+            }
+            return ActivityItem(
+                id: "preview-older-\(index)", walletID: mainWalletID, assetID: asset.id, direction: direction,
+                counterparty: counterparty, amount: c.amount(units, asset.decimals),
+                fee: direction == .outgoing ? c.amount(asset.id == c.ksm.id ? "0.000533" : "0.0157", asset.decimals) : nil,
+                timestamp: now.addingTimeInterval(-(start + Double(index) * 31 * 3_600)),
+                status: index % 23 == 7 ? .failed : .success,
+                hash: hash, explorerURL: c.chain(asset.chainID)?.explorer?.transactionURL(hash: hash),
+                title: direction == .other ? "Staking reward" : nil
+            )
+        }
     }
 
     static func standardActivity(now: Date) -> [ActivityItem] {

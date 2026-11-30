@@ -1,5 +1,63 @@
 [
   {
+    "id": "7e4e32d0feafd4f9c9414b0be86373f9a1efa904809b683453a9af6856d38ad5",
+    "name": "SORA 2",
+    "signing": {"assets": 21, "soraTransfer": 1, "extensions": ["CheckSpecVersion", "CheckTxVersion", "CheckGenesis", "CheckMortality", "CheckNonce", "ChargeTransactionPayment"]},
+    "prefix": 69,
+    "evmID": null,
+    "testnet": false,
+    "icon": "SORA",
+    "accent": "#EE2233",
+    "assets": [
+      {
+        "key": "native",
+        "name": "SORA",
+        "symbol": "XOR",
+        "decimals": 18,
+        "priceID": "sora",
+        "minimum": "0"
+      },
+      {
+        "key": "sora:VAL",
+        "name": "SORA Validator Token",
+        "symbol": "VAL",
+        "decimals": 18,
+        "priceID": "sora-validator-token",
+        "minimum": "0"
+      },
+      {
+        "key": "sora:PSWAP",
+        "name": "Polkaswap",
+        "symbol": "PSWAP",
+        "decimals": 18,
+        "priceID": "polkaswap",
+        "minimum": "0"
+      }
+    ],
+    "nodes": [
+      {
+        "name": "SORA Ministry of Finance",
+        "url": "wss://ws.mof.sora.org",
+        "isCustom": false
+      },
+      {
+        "name": "SORA Ministry of Finance 2",
+        "url": "wss://mof2.sora.org",
+        "isCustom": false
+      }
+    ],
+    "history": {
+      "type": "sora",
+      "url": "https://pi.soramitsu.io/graphql",
+      "archiveURL": "https://sorametrics.org"
+    },
+    "explorer": {
+      "name": "SoraMetrics",
+      "transactionURLTemplate": "https://sorametrics.org/sorav2?tab=extrinsics&q={hash}",
+      "accountURLTemplate": "https://sorametrics.org/sorav2?tab=balance&address={address}"
+    }
+  },
+  {
     "id": "91b171bb158e2d3848fa23a9f1c25182fb8e20313b2c1eb49219da7a70ce90c3",
     "name": "Polkadot",
     "signing": {"balances": 5, "keepAlive": 3, "allowDeath": 0, "extensions": ["CheckSpecVersion", "CheckTxVersion", "CheckGenesis", "CheckMortality", "CheckNonce", "ChargeTransactionPayment", "CheckMetadataHash"]},
@@ -103,8 +161,8 @@
       }
     ],
     "history": {
-      "type": "giantsquid",
-      "url": "https://squid.subsquid.io/gs-main-statemint/graphql"
+      "type": "subquery",
+      "url": "https://subquery-history-polkadot-ah-prod.novasama-tech.org/"
     },
     "explorer": {
       "name": "Subscan",
@@ -200,8 +258,8 @@
       }
     ],
     "history": {
-      "type": "giantsquid",
-      "url": "https://squid-statemine-api.squid.tachi.soramitsu.co.jp/graphql"
+      "type": "subquery",
+      "url": "https://subquery-history-kusama-ah-prod.novasama-tech.org/"
     },
     "explorer": {
       "name": "Subscan",
@@ -250,7 +308,10 @@
         "isCustom": false
       }
     ],
-    "history": null,
+    "history": {
+      "type": "subquery",
+      "url": "https://subquery-history-westend-prod.novasama-tech.org/"
+    },
     "explorer": {
       "name": "Subscan",
       "transactionURLTemplate": "https://westend.subscan.io/extrinsic/{hash}",
@@ -309,8 +370,8 @@
       }
     ],
     "history": {
-      "type": "oklink",
-      "url": "https://www.oklink.com/api/v5/explorer/address/transaction-list?chainShortName=ETH"
+      "type": "blockscout",
+      "url": "https://eth.blockscout.com/api/v2/addresses"
     },
     "explorer": {
       "name": "Oklink",
@@ -359,8 +420,8 @@
       }
     ],
     "history": {
-      "type": "oklink",
-      "url": "https://www.oklink.com/api/v5/explorer/address/transaction-list?chainShortName=BSC"
+      "type": "ledger",
+      "url": "https://explorers.api.live.ledger.com/blockchain/v4/bnb/address"
     },
     "explorer": {
       "name": "Oklink",
@@ -399,8 +460,8 @@
       }
     ],
     "history": {
-      "type": "oklink",
-      "url": "https://www.oklink.com/api/v5/explorer/address/transaction-list?chainShortName=POLYGON"
+      "type": "ledger",
+      "url": "https://explorers.api.live.ledger.com/blockchain/v4/matic/address"
     },
     "explorer": {
       "name": "Oklink",
@@ -424,6 +485,18 @@
         "decimals": 18,
         "priceID": null,
         "minimum": null
+      },
+      {
+        "key": "erc20:0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14",
+        "name": "Wrapped Ether",
+        "symbol": "WETH",
+        "decimals": 18
+      },
+      {
+        "key": "erc20:0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238",
+        "name": "USD Coin",
+        "symbol": "USDC",
+        "decimals": 6
       }
     ],
     "nodes": [
@@ -433,11 +506,51 @@
         "isCustom": false
       }
     ],
-    "history": null,
+    "history": {
+      "type": "blockscout",
+      "url": "https://eth-sepolia.blockscout.com/api/v2/addresses"
+    },
     "explorer": {
       "name": "Etherscan",
       "transactionURLTemplate": "https://sepolia.etherscan.io/tx/{hash}",
       "accountURLTemplate": "https://sepolia.etherscan.io/address/{address}"
+    }
+  },
+  {
+    "id": "solana:mainnet",
+    "name": "Solana",
+    "testnet": false,
+    "icon": "Solana",
+    "accent": "#9945FF",
+    "assets": [
+      {
+        "key": "native",
+        "name": "Solana",
+        "symbol": "SOL",
+        "decimals": 9,
+        "priceID": "solana"
+      }
+    ],
+    "nodes": [
+      {
+        "name": "Solana Mainnet Beta",
+        "url": "https://api.mainnet-beta.solana.com",
+        "isCustom": false
+      },
+      {
+        "name": "PublicNode",
+        "url": "https://solana-rpc.publicnode.com",
+        "isCustom": false
+      }
+    ],
+    "history": {
+      "type": "solana-rpc",
+      "url": "https://api.mainnet-beta.solana.com"
+    },
+    "explorer": {
+      "name": "Solana Explorer",
+      "transactionURLTemplate": "https://explorer.solana.com/tx/{hash}",
+      "accountURLTemplate": "https://explorer.solana.com/address/{address}"
     }
   }
 ]

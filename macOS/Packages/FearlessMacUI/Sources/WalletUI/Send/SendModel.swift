@@ -30,6 +30,10 @@ final class SendModel: Identifiable {
     /// Assets the wallet can send from, with their balances.
     private(set) var rows: [AssetRow]
     private(set) var assetID: AssetID?
+    /// Tokens fees were quoted in, by ID. The picker's rows leave out assets
+    /// hidden in Settings, but a hidden token (ETH under a USDC transfer)
+    /// still pays the fee, so these come from the whole catalog when needed.
+    private var feeAssets: [AssetID: Asset] = [:]
 
     var recipientText = "" {
         didSet { if recipientText != oldValue { recipientEdited() } }
@@ -109,13 +113,9 @@ final class SendModel: Identifiable {
 
     /// Rows grouped by network for the asset picker.
     var rowsByChain: [(chain: Chain, rows: [AssetRow])] {
-        var order: [ChainID] = []
-        var groups: [ChainID: (chain: Chain, rows: [AssetRow])] = [:]
-        for row in rows {
-            if groups[row.chain.id] == nil { order.append(row.chain.id) }
-            groups[row.chain.id, default: (row.chain, [])].rows.append(row)
-        }
-        return order.compactMap { groups[$0] }
+        Dictionary(grouping: rows, by: \.chain)
+            .map { (chain: $0.key, rows: $0.value) }
+            .sorted { $0.chain.sortOrder < $1.chain.sortOrder }
     }
 
     func selectAsset(_ id: AssetID) {
@@ -292,7 +292,7 @@ final class SendModel: Identifiable {
             assetID: assetID,
             recipient: recipient,
             amount: parsedAmount ?? .zero(decimals: asset.decimals),
-            keepAlive: isSubstrate ? keepAlive : true
+            keepAlive: chain?.supportsKeepAlive == true ? keepAlive : nil
         )
     }
 
@@ -302,9 +302,20 @@ final class SendModel: Identifiable {
         let generation = prepareGeneration
         isPreparing = true
         let result = await services.transfers.prepare(request)
+        if let fee = result.fee { await rememberFeeAsset(fee.assetID) }
         guard generation == prepareGeneration else { return }
         preparation = result
         isPreparing = false
+    }
+
+    /// Looks the fee token up once: among the rows, else in the whole catalog.
+    private func rememberFeeAsset(_ id: AssetID) async {
+        guard feeAssets[id] == nil else { return }
+        if let listed = rows.first(where: { $0.id == id })?.asset {
+            feeAssets[id] = listed
+        } else if let known = await services.catalog.assets().first(where: { $0.id == id }) {
+            feeAssets[id] = known
+        }
     }
 
     /// Validates the recipient and prepares the draft now, and waits for both.
@@ -370,7 +381,11 @@ final class SendModel: Identifiable {
     }
 
     var generalMessages: [IssueMessage] {
-        issueMessages.filter { $0.field == .general }
+        var messages = issueMessages.filter { $0.field == .general }
+        if isFeeUnreadable {
+            messages.append(IssueMessage(field: .general, text: "The network fee of this transfer cannot be shown, so the transfer cannot be sent. Try again.", isRetryable: true))
+        }
+        return messages
     }
 
     /// Every issue of the latest preparation as text.
@@ -384,12 +399,19 @@ final class SendModel: Identifiable {
 
     var feeAsset: Asset? {
         guard let fee = preparation?.fee ?? submittedFee else { return nil }
-        return rows.first { $0.id == fee.assetID }?.asset
+        return feeAssets[fee.assetID] ?? rows.first { $0.id == fee.assetID }?.asset
     }
 
     var feeText: String? {
         guard let fee = preparation?.fee, let feeAsset else { return nil }
-        return Money.token(fee.amount, symbol: feeAsset.symbol, maximumFractionDigits: 8, locale: locale)
+        let precision = feeAsset.chainID == .solanaMainnet ? feeAsset.decimals : 8
+        return Money.token(fee.amount, symbol: feeAsset.symbol, maximumFractionDigits: precision, locale: locale)
+    }
+
+    /// True when the engine quoted a fee in a token the catalog does not
+    /// know, so the fee cannot be put in front of the user.
+    private var isFeeUnreadable: Bool {
+        !isPreparing && preparation?.fee != nil && feeText == nil
     }
 
     var feeFiatText: String? {
@@ -402,7 +424,8 @@ final class SendModel: Identifiable {
     var canReview: Bool {
         guard let preparation, let request = draftRequest, !isPreparing, !isValidatingRecipient else { return false }
         guard isRecipientValid, let amount = parsedAmount, !amount.isZero else { return false }
-        return preparation.request == request && preparation.canSubmit
+        // Nothing is reviewed or approved without its fee in view.
+        return preparation.request == request && preparation.canSubmit && feeText != nil
     }
 
     // MARK: Review and approval
@@ -427,8 +450,10 @@ final class SendModel: Identifiable {
         stage = .form
     }
 
-    var canApproveWithPassword: Bool { !approvalPassword.isEmpty && !isSubmitting }
-    var canApproveWithBiometrics: Bool { biometrics == .enabled && !isSubmitting }
+    /// The review can be approved: it shows a fee and nothing is being submitted.
+    var canApprove: Bool { feeText != nil && !isSubmitting }
+    var canApproveWithPassword: Bool { !approvalPassword.isEmpty && canApprove }
+    var canApproveWithBiometrics: Bool { biometrics == .enabled && canApprove }
 
     func approveWithPassword() async {
         guard canApproveWithPassword else { return }
@@ -442,7 +467,7 @@ final class SendModel: Identifiable {
 
     /// Signs and submits once. A second call while one is running is ignored.
     private func submit(_ approval: UserApproval) async {
-        guard !isSubmitting, stage == .review, let request = preparation?.request, preparation?.canSubmit == true else { return }
+        guard canApprove, stage == .review, let request = preparation?.request, preparation?.canSubmit == true else { return }
         isSubmitting = true
         approvalError = nil
         do {

@@ -37,7 +37,7 @@ final class OnboardingModel: Identifiable {
 
         var detail: String {
             switch self {
-            case .create: return "Get a new recovery phrase for Polkadot and Ethereum accounts."
+            case .create: return "Get a new recovery phrase for Polkadot, Ethereum and Solana accounts."
             case .importPhrase: return "12 to 24 words from Fearless or another wallet."
             case .importSeed: return "A 32-byte seed or private key as hex."
             case .importJSON: return "A keystore file exported from Polkadot.js or Fearless."
@@ -128,11 +128,20 @@ final class OnboardingModel: Identifiable {
     var jsonPassword = ""
     var watchSubstrateAddress = ""
     var watchEVMAddress = ""
+    var watchSolanaAddress = ""
     var derivation = DerivationOptions.standard
 
     // Confirm
     var walletName: String
     private(set) var addressPreview: WalletAddressPreview?
+    /// The accounts a recovery phrase can open when earlier Fearless
+    /// clients read its Substrate `///password` differently (review L8):
+    /// empty unless there is a choice; the current rule first.
+    private(set) var accountChoices: [WalletImportCandidate] = []
+    /// The password rule of the account that will be imported; nil until a
+    /// source is confirmed. Stored (and so observed) because `pendingSource`
+    /// is not.
+    private(set) var selectedPasswordRule: SubstratePasswordRule?
     @ObservationIgnored private var pendingSource: WalletImportSource?
     /// Bumped by every preview request and by Continue, so a preview that
     /// finishes late never replaces a newer one or the confirmation's.
@@ -204,6 +213,7 @@ final class OnboardingModel: Identifiable {
         case .watchOnly:
             return !watchSubstrateAddress.trimmingCharacters(in: .whitespaces).isEmpty
                 || !watchEVMAddress.trimmingCharacters(in: .whitespaces).isEmpty
+                || !watchSolanaAddress.trimmingCharacters(in: .whitespaces).isEmpty
         default: return false
         }
     }
@@ -215,6 +225,19 @@ final class OnboardingModel: Identifiable {
 
     var canFinish: Bool {
         step == .confirm && !walletName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pendingSource != nil && !isWorking
+    }
+
+    /// Picks which of `accountChoices` to import. The words, paths and key
+    /// type stay exactly as confirmed; only the password rule changes.
+    func chooseAccount(_ rule: SubstratePasswordRule) {
+        guard step == .confirm, !isWorking, case .mnemonic? = pendingSource, let source = pendingSource,
+              var options = source.derivationOptions,
+              let candidate = accountChoices.first(where: { $0.passwordRule == rule }) else { return }
+        options.substratePasswordRule = rule
+        pendingSource = source.replacingOptions(options)
+        selectedPasswordRule = rule
+        addressPreview = candidate.preview
+        errorMessage = nil
     }
 
     // MARK: Navigation
@@ -230,7 +253,13 @@ final class OnboardingModel: Identifiable {
         // A confirmation being prepared belongs to the step being left, and
         // the source confirmed is dropped with the Confirm step.
         confirmationGeneration += 1
-        if step == .confirm { pendingSource = nil }
+        if step == .confirm {
+            // The phrase step's preview is of the options on screen, the first candidate's.
+            if let first = accountChoices.first { addressPreview = first.preview }
+            pendingSource = nil
+            selectedPasswordRule = nil
+            accountChoices = []
+        }
         // Leaving the phrase hides it again; leaving the Touch ID offer declines it.
         isPhraseRevealed = false
         if step == .biometrics { clearPassword() }
@@ -253,6 +282,8 @@ final class OnboardingModel: Identifiable {
         addressPreview = nil
         addressPreviewKey = nil
         pendingSource = nil
+        selectedPasswordRule = nil
+        accountChoices = []
         errorMessage = nil
         if !vaultInitialized {
             go(to: .password)
@@ -424,7 +455,9 @@ final class OnboardingModel: Identifiable {
         case .watchOnly:
             let substrate = watchSubstrateAddress.trimmingCharacters(in: .whitespacesAndNewlines)
             let evm = watchEVMAddress.trimmingCharacters(in: .whitespacesAndNewlines)
-            return .watchOnly(substrateAddress: substrate.isEmpty ? nil : substrate, evmAddress: evm.isEmpty ? nil : evm)
+            let solana = watchSolanaAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+            return .watchOnly(substrateAddress: substrate.isEmpty ? nil : substrate, evmAddress: evm.isEmpty ? nil : evm,
+                              solanaAddress: solana.isEmpty ? nil : solana)
         default:
             return nil
         }
@@ -501,8 +534,8 @@ final class OnboardingModel: Identifiable {
             return ExactText.same(hex1, hex2) && ecosystem1 == ecosystem2 && sameOptions(options1, options2)
         case let (.json(data1, password1), .json(data2, password2)):
             return data1 == data2 && ExactText.same(password1, password2)
-        case let (.watchOnly(substrate1, evm1), .watchOnly(substrate2, evm2)):
-            return sameOptional(substrate1, substrate2) && sameOptional(evm1, evm2)
+        case let (.watchOnly(substrate1, evm1, solana1), .watchOnly(substrate2, evm2, solana2)):
+            return sameOptional(substrate1, substrate2) && sameOptional(evm1, evm2) && sameOptional(solana1, solana2)
         default:
             return false
         }
@@ -525,12 +558,30 @@ final class OnboardingModel: Identifiable {
         isWorking = true
         defer { isWorking = false }
         do {
-            let preview = try await services.wallets.previewAddresses(for: source)
+            // A recovery phrase may open more than one account (review L8);
+            // every other source opens exactly the one it describes.
+            let candidates: [WalletImportCandidate]
+            if case .mnemonic = source {
+                candidates = try await services.wallets.importCandidates(for: source)
+            } else {
+                candidates = try await [WalletImportCandidate(
+                    options: source.derivationOptions ?? .standard,
+                    preview: services.wallets.previewAddresses(for: source)
+                )]
+            }
             // Cleared, edited, left or wiped meanwhile: nothing is confirmed.
             guard confirmationIsCurrent(generation, source: source, startStep: startStep, current: current) else { return }
-            addressPreview = preview
+            guard let first = candidates.first else { throw WalletError.unknown("No account could be derived.") }
+            addressPreview = first.preview
             addressPreviewKey = key
+            if case .mnemonic = source, let options = source.derivationOptions,
+               ExactDerivationOptions(first.options) == ExactDerivationOptions(options) {
+                accountChoices = candidates.count > 1 ? candidates : []
+            } else {
+                accountChoices = []
+            }
             pendingSource = source
+            selectedPasswordRule = source.derivationOptions?.substratePasswordRule
             go(to: .confirm)
         } catch {
             guard confirmationIsCurrent(generation, source: source, startStep: startStep, current: current) else { return }
@@ -602,6 +653,8 @@ final class OnboardingModel: Identifiable {
         previewGeneration += 1
         addressPreview = nil
         addressPreviewKey = nil
+        accountChoices = []
+        selectedPasswordRule = nil
     }
 
     func wipeSecrets() {

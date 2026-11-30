@@ -46,15 +46,18 @@ public final class KeychainSecretStore: WalletConnectSecretStore, @unchecked Sen
     private let service: String
     private let account: String
     private let accessGroup: String?
+    private let usesDataProtectionKeychain: Bool
 
     public init(
         service: String = KeychainSecretStore.defaultService,
         account: String = KeychainSecretStore.defaultAccount,
-        accessGroup: String?
+        accessGroup: String?,
+        usesDataProtectionKeychain: Bool = true
     ) {
         self.service = service
         self.account = account
         self.accessGroup = accessGroup
+        self.usesDataProtectionKeychain = usesDataProtectionKeychain
     }
 
     private func baseQuery() -> [CFString: Any] {
@@ -62,7 +65,7 @@ public final class KeychainSecretStore: WalletConnectSecretStore, @unchecked Sen
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,
             kSecAttrAccount: account,
-            kSecUseDataProtectionKeychain: true
+            kSecUseDataProtectionKeychain: usesDataProtectionKeychain
         ]
         if let accessGroup {
             query[kSecAttrAccessGroup] = accessGroup
@@ -88,15 +91,14 @@ public final class KeychainSecretStore: WalletConnectSecretStore, @unchecked Sen
 
     public func saveSecrets(_ data: Data) throws {
         let query = baseQuery()
-        let attributes: [CFString: Any] = [
-            kSecValueData: data,
-            kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        ]
+        var attributes: [CFString: Any] = [kSecValueData: data]
+        if usesDataProtectionKeychain {
+            attributes[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        }
         var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
         if status == errSecItemNotFound {
             var add = query
-            add[kSecValueData] = data
-            add[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            add.merge(attributes) { _, newValue in newValue }
             status = SecItemAdd(add as CFDictionary, nil)
         }
         guard status == errSecSuccess else {

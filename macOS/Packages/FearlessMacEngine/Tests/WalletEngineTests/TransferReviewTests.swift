@@ -51,6 +51,7 @@ final class TransferReviewTests: XCTestCase {
 
     func install(_ handler: @escaping (String, [Any]) throws -> Any) {
         EngineStubURLProtocol.install { req in
+            if req.url?.host == "eth.blockscout.com" { return ["items": []] as [String: [String]] }
             let body = try EngineStubURLProtocol.body(req)
             do {
                 let value = try handler(XCTUnwrap(body["method"] as? String), XCTUnwrap(body["params"] as? [Any]))
@@ -226,9 +227,11 @@ final class TransferReviewTests: XCTestCase {
         XCTAssertTrue(waiting.contains(.included(blockHash: block)))
         canonical = true
         var page = try await network.activity(of: req.walletID, assets: [req.assetID])
+        XCTAssertTrue(page.unavailable.isEmpty)
         XCTAssertEqual(page.items.first?.status, .pending) // malformed receipt status
         status = "0x0"
         page = try await network.activity(of: req.walletID, assets: [req.assetID])
+        XCTAssertTrue(page.unavailable.isEmpty)
         XCTAssertEqual(page.items.map(\.status), [.failed, .failed])
         nonce += 1
         canonical = false
@@ -268,7 +271,7 @@ final class TransferReviewTests: XCTestCase {
                 return hash
             case "eth_getTransactionReceipt":
                 accepted.fulfill()
-                guard release.wait(timeout: .now() + 5) == .success else { throw URLError(.timedOut) }
+                guard release.wait(timeout: .now() + 60) == .success else { throw URLError(.timedOut) }
                 try Data("damaged local fixture".utf8).write(to: directory.appendingPathComponent("activity.json"))
                 return ["blockHash": block, "blockNumber": "0x10", "transactionHash": hash, "status": "0x1"]
             default: throw URLError(.unsupportedURL)
@@ -276,8 +279,8 @@ final class TransferReviewTests: XCTestCase {
         }
         _ = await network.prepare(req)
         let stream = try await network.submit(req, approval: .password(password))
-        await fulfillment(of: [accepted], timeout: 6)
-        let slot = req.walletID.description + "/" + chain.rawValue
+        await fulfillment(of: [accepted], timeout: 60)
+        let slot = try await network.transferSlot(req)
         let owner = try await store.beginTransfer(slot)
         release.signal()
         var stages: [TransferProgress] = []

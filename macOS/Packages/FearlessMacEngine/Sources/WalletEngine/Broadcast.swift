@@ -74,13 +74,23 @@ extension NetworkServices {
         item: ActivityItem,
         chain: Catalog.Network,
         updates: AsyncThrowingStream<TransferProgress, Error>.Continuation,
+        solanaValidity: SolanaBlockhashValidity? = nil,
+        beforeWrite: (@Sendable () async throws -> Void)? = nil,
         accepted: () async -> Void
     ) async throws -> TokenAmount? {
         guard let hash = item.hash else { throw WalletError.storage("Missing transaction hash.") }
+        if chain.ecosystem == .solana {
+            try await submitSolana(bytes, hash: hash, on: chain.id)
+            await accepted()
+            updates.yield(.broadcast(hash: hash, explorerURL: item.explorerURL))
+            return try await pollFinality(until: Date().addingTimeInterval(tracking.evmDeadline)) {
+                try await self.solanaFinality(hash, on: chain.id, validity: solanaValidity)
+            }
+        }
         let hex = bytes.toHex(includePrefix: true)
         if chain.evmID != nil {
             do {
-                guard let remote = try await rpc(chain.id, "eth_sendRawTransaction", [hex], write: true) as? String,
+                guard let remote = try await rpc(chain.id, "eth_sendRawTransaction", [hex], write: true, beforeWrite: beforeWrite) as? String,
                       remote.lowercased() == hash else {
                     throw WalletError.network("Unexpected transaction hash. Check the explorer before retrying.")
                 }

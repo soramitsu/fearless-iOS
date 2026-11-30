@@ -257,7 +257,7 @@ struct AppModelTests {
         #expect(app.toast?.text == "Ethereum address copied")
         app.section = .portfolio
         await app.copyAddress()
-        #expect(pasteboard.string(forType: .string) == PreviewSampleData.alice.polkadot)
+        #expect(pasteboard.string(forType: .string) == PreviewSampleData.alice.sora)
     }
 
     @Test func lockingClearsACopiedPhrase() async throws {
@@ -329,6 +329,29 @@ struct LockTests {
         let plain = LockModel(vault: PreviewWalletServices.make(scenario: PreviewScenario(vault: .locked).instant()).vault)
         await plain.load()
         #expect(!plain.canUseBiometrics)
+    }
+
+    @Test func touchIDIsAskedForOnceWhenTheLockScreenIsFrontmost() async {
+        let (model, services) = makeModel()
+        await model.offerTouchIDIfFrontmost(false)
+        #expect(!model.offeredTouchIDAutomatically, "a background window never prompts")
+        #expect(await services.vault.state() == .locked)
+        await model.offerTouchIDIfFrontmost(true)
+        #expect(model.offeredTouchIDAutomatically)
+        #expect(await services.vault.state() == .unlocked)
+    }
+
+    @Test func touchIDIsNotAskedForAgainOrWithoutEnrolment() async {
+        let (model, services) = makeModel()
+        model.beginErase()
+        await model.offerTouchIDIfFrontmost(true)
+        #expect(!model.offeredTouchIDAutomatically, "not over the erase sheet")
+        model.cancelErase()
+        await services.vault.lock()
+
+        let plain = LockModel(vault: PreviewWalletServices.make(scenario: PreviewScenario(vault: .locked).instant()).vault)
+        await plain.offerTouchIDIfFrontmost(true)
+        #expect(!plain.offeredTouchIDAutomatically, "Touch ID is not enabled")
     }
 
     @Test func erasingNeedsTheTypedWord() async {

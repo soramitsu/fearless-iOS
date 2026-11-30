@@ -403,7 +403,9 @@ extension WalletConnectClient {
             return
         }
         let pairing = state.pairings.remove(at: index)
+        let cancelled = state.proposals.filter { $0.pairingTopic == topic }
         state.proposals.removeAll { $0.pairingTopic == topic }
+        for proposal in cancelled { emit(.proposalExpired(id: proposal.id)) }
         state.forgottenTopics.append(topic)
         persist()
 

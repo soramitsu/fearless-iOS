@@ -5,6 +5,9 @@ import SSFUtils
 import WalletCore
 
 struct SubstrateRuntime {
+    // SORA predefined asset 0 starts with the AssetId32 predefined-asset tag 2.
+    static let soraXor = Data([2]) + Data(repeating: 0, count: 31)
+
     let metadata: RuntimeMetadata
     let registry: TypeRegistryCatalog
     let spec, transaction: UInt32
@@ -17,7 +20,7 @@ struct SubstrateRuntime {
         metadata = try RuntimeMetadata(scaleDecoder: ScaleDecoder(data: data))
         registry = try TypeRegistryCatalog.createFromTypeDefinition(
             Data(#"{"types":{"Index":"u32","Balance":"u128"}}"#.utf8), runtimeMetadata: metadata,
-            usedRuntimePaths: ["System": ["Account", "Events"], "Assets": ["Account", "Asset"], "Balances": []]
+            usedRuntimePaths: ["System": ["Account", "Events"], "Assets": ["Account", "Asset"], "Balances": [], "Tokens": ["Accounts"]]
         )
     }
 
@@ -71,14 +74,63 @@ struct SubstrateRuntime {
 
     func builder(
         dest: Data, asset: AssetID, amount: BigUInt, keepAlive: Bool,
-        context: SigningContext
+        context: SigningContext, soraAsset: PolkaswapAsset? = nil
     ) throws -> ExtrinsicBuilder {
+        guard dest.count == 32, let pins = try Catalog.chain(asset.chainID).signing else {
+            throw WalletError.transferRejected("Unsupported transfer encoding.")
+        }
+        let builder = try signingBuilder(chainID: asset.chainID, context: context)
+        let destination = try MultiAddress.accoundId(dest).toScaleCompatibleJSON()
+        let call: RuntimeCall<[String: JSON]>
+        let expected = ScaleEncoder()
+        if let variant = pins.soraTransfer, let pallet = pins.assets {
+            guard let token = soraAsset ?? SoraAssetRegistry.bundled.byWalletID[asset], token.assetID == asset, amount.bitWidth <= 128 else { throw WalletError.unsupportedAsset }
+            guard !keepAlive else {
+                throw WalletError.transferRejected("SORA 2 transfers do not have a keep-alive option.")
+            }
+            let currency = token.currencyID
+            call = try RuntimeCall(
+                moduleName: "Assets", callName: "transfer",
+                args: ["asset_id": CurrencyId.soraAsset(id: currency.toHex()).toScaleCompatibleJSON(),
+                       "to": dest.toScaleCompatibleJSON(), "amount": .stringValue(String(amount))]
+            )
+            expected.appendRaw(data: Data([pallet, variant]) + currency + dest)
+            let value = amount.serialize()
+            expected.appendRaw(data: Data(value.reversed()) + Data(repeating: 0, count: 16 - value.count))
+        } else {
+            if asset.isNative, let pallet = pins.balances, let variant = keepAlive ? pins.keepAlive : pins.allowDeath {
+                expected.appendRaw(data: Data([pallet, variant]))
+                call = RuntimeCall(
+                    moduleName: "Balances",
+                    callName: keepAlive ? "transfer_keep_alive" : "transfer_allow_death",
+                    args: ["dest": destination, "value": .stringValue(String(amount))]
+                )
+            } else if asset.key.hasPrefix("asset:"), let index = UInt32(asset.key.dropFirst(6)),
+                      let pallet = pins.assets, let variant = pins.assetKeepAlive {
+                expected.appendRaw(data: Data([pallet, variant]))
+                try BigUInt(index).encode(scaleEncoder: expected)
+                call = RuntimeCall(
+                    moduleName: "Assets",
+                    callName: "transfer_keep_alive",
+                    args: ["id": .stringValue(String(index)), "target": destination, "amount": .stringValue(String(amount))]
+                )
+            } else {
+                throw WalletError.unsupportedAsset
+            }
+            expected.appendRaw(data: Data([0]) + dest)
+            try amount.encode(scaleEncoder: expected)
+        }
+        return try adding(call, to: builder, expected: expected.encode())
+    }
+
+    func signingBuilder(chainID: ChainID, context: SigningContext) throws -> ExtrinsicBuilder {
         // The Native v4 builder handles the named data-bearing extensions below. Extra extensions
         // are safe to omit only if both their explicit and implicit SCALE types occupy zero bytes.
         guard let ext = metadata.extrinsic as? RuntimeMetadataV14.ExtrinsicMetadata else {
             throw WalletError.transferRejected("Unsupported extrinsic metadata.")
         }
-        guard dest.count == 32, let pins = try Catalog.chain(asset.chainID).signing, ext.version == 4 else {
+        guard context.sender.count == 32, ext.version == 4,
+              let pins = try Catalog.chain(chainID).signing else {
             throw WalletError.transferRejected("Unsupported transfer encoding.")
         }
         var order: [String] = []
@@ -95,43 +147,46 @@ struct SubstrateRuntime {
         guard order == pins.extensions else {
             throw WalletError.transferRejected("Unexpected signed extension order.")
         }
-        let builder = try ExtrinsicBuilder(
+        if chainID == .soraMainnet { try validateSoraExtrinsic(ext) }
+        return try ExtrinsicBuilder(
             specVersion: spec,
             transactionVersion: transaction,
-            genesisHash: "0x" + asset.chainID.rawValue
+            genesisHash: "0x" + chainID.rawValue
         )
         .with(address: MultiAddress.accoundId(context.sender)).with(nonce: context.nonce)
         .with(era: .mortal(period: 64, phase: context.height % 64), blockHash: context.block)
-        let destination = try MultiAddress.accoundId(dest).toScaleCompatibleJSON()
-        let call: RuntimeCall<[String: JSON]>
-        let expected = ScaleEncoder()
-        if asset.isNative {
-            expected.appendRaw(data: Data([pins.balances, keepAlive ? pins.keepAlive : pins.allowDeath]))
-            call = RuntimeCall(
-                moduleName: "Balances",
-                callName: keepAlive ? "transfer_keep_alive" : "transfer_allow_death",
-                args: ["dest": destination, "value": .stringValue(String(amount))]
-            )
-        } else if asset.key.hasPrefix("asset:"), let index = UInt32(asset.key.dropFirst(6)) {
-            guard let pallet = pins.assets, let variant = pins.assetKeepAlive else { throw WalletError.unsupportedAsset }
-            expected.appendRaw(data: Data([pallet, variant]))
-            try BigUInt(index).encode(scaleEncoder: expected)
-            call = RuntimeCall(
-                moduleName: "Assets",
-                callName: "transfer_keep_alive",
-                args: ["id": .stringValue(String(index)), "target": destination, "amount": .stringValue(String(amount))]
-            )
-        } else {
-            throw WalletError.unsupportedAsset
-        }
-        expected.appendRaw(data: Data([0]) + dest)
-        try amount.encode(scaleEncoder: expected)
+    }
+
+    func adding(_ call: RuntimeCall<[String: JSON]>, to builder: ExtrinsicBuilder, expected: Data) throws -> ExtrinsicBuilder {
         let dynamic = encoder()
         try dynamic.append(json: call.toScaleCompatibleJSON(), type: GenericType.call.name)
-        guard try dynamic.encode() == expected.encode() else {
-            throw WalletError.transferRejected("Runtime transfer call differs from the reviewed encoding.")
+        guard try dynamic.encode() == expected else {
+            let operation = call.callName == "swap" ? "swap" : "transfer"
+            throw WalletError.transferRejected("Runtime " + operation + " call differs from the reviewed encoding.")
         }
         return try builder.adding(call: call)
+    }
+
+    private func validateSoraExtrinsic(_ ext: RuntimeMetadataV14.ExtrinsicMetadata) throws {
+        let resolver = metadata.schemaResolver
+        let params = try resolver.typeMetadata(for: ext.type).params
+        let address = params.first { $0.name == "Address" }?.type
+        let signature = params.first { $0.name == "Signature" }?.type
+        // SORA's custom payment extension encodes the same compact tip as the standard one.
+        guard try resolver.typeMetadata(for: address).path.joined(separator: "::") == KnownType.addressId32.name,
+              try resolver.typeMetadata(for: signature).path.joined(separator: "::") == KnownType.signature.name,
+              let fee = ext.signedExtensions.first(where: { $0.identifier == "ChargeTransactionPayment" }),
+              try isEmpty(fee.additionalSigned) else {
+            throw WalletError.transferRejected("Unsupported SORA 2 signed extrinsic.")
+        }
+        let charge = try resolver.typeMetadata(for: fee.type)
+        guard charge.path == ["xor_fee", "extension", "ChargeTransactionPayment"],
+              case let .composite(payment) = charge.def, payment.fields.count == 1,
+              let tip = payment.fields.first, tip.name == "tip",
+              case let .compact(compact) = try resolver.typeMetadata(for: tip.type).def,
+              try resolver.typeMetadata(for: compact.type).def == .primitive(.u128) else {
+            throw WalletError.transferRejected("Unsupported SORA 2 fee extension.")
+        }
     }
 
     private func isEmpty(_ index: BigUInt, depth: Int = 0) throws -> Bool {

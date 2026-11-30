@@ -34,6 +34,11 @@ struct WindowChrome: NSViewRepresentable {
         guard let view = nsView as? ChromeView, view.style != style else { return }
         view.style = style
         view.apply()
+        // Leaving the main window removes its navigation title in the same
+        // update, and SwiftUI's title bridge then writes the title back as
+        // visible after this view has hidden it: the lock screen kept the
+        // last section's name. Apply once more after the update finishes.
+        DispatchQueue.main.async { [weak view] in view?.apply() }
     }
 
     final class ChromeView: NSView {

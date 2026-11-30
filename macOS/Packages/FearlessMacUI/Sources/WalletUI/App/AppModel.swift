@@ -1,7 +1,9 @@
 import AppKit
 import DesignSystem
 import Foundation
+import IrohaConnect
 import Observation
+import SolanaConnect
 import WalletCore
 
 /// The app's state: vault phase, wallets, the selected wallet's data,
@@ -11,6 +13,9 @@ import WalletCore
 public final class AppModel {
     public let services: WalletServices
     public let settings: AppSettings
+    public let tonWebsites: TonWebsitesModel?
+    public let iroha: IrohaConnectModel?
+    public let connections: SolanaConnectModel?
 
     let portfolio: PortfolioStore
     let activity: ActivityStore
@@ -23,14 +28,49 @@ public final class AppModel {
     private(set) var wallets: [Wallet] = []
     private(set) var walletsLoaded = false
     private(set) var walletsError: String?
-    private(set) var selectedWalletID: WalletID?
+    private(set) var polkaswap: PolkaswapModel?
+    private(set) var selectedWalletID: WalletID? {
+        didSet {
+            guard oldValue != selectedWalletID else { return }
+            tonWebsites?.selectionChanged()
+            polkaswap?.invalidate()
+            polkaswap = selectedWallet.map { wallet in
+                PolkaswapModel(wallet: wallet, services: services, onWhitelistUpdate: { [weak self] in
+                    guard let self, self.selectedWalletID == wallet.id, self.isUnlocked else { return }
+                    await self.portfolio.refreshIfCatalogChanged(wallet: wallet, fiat: self.settings.fiat,
+                                                                 includeTestnets: self.settings.showTestnets)
+                }) { [weak self] in
+                    guard let self, self.selectedWalletID == wallet.id, self.isUnlocked else { return }
+                    await self.refresh()
+                }
+            }
+        }
+    }
     private(set) var onboarding: OnboardingModel?
     private(set) var lockModel: LockModel
     private(set) var toast: Toast?
 
-    var section: SidebarSection = .portfolio
+    var section: SidebarSection = .portfolio {
+        didSet {
+            if oldValue == .polkaswap, section != .polkaswap { polkaswap?.leaveReview() }
+        }
+    }
     var searchText = ""
-    var sheet: SheetRoute?
+    var sheet: SheetRoute? {
+        // However a sheet goes (closed, locked away, or replaced because a
+        // menu command opened another), what it held goes with it: typed
+        // secrets, a revealed phrase, an approval that is still running.
+        didSet {
+            if sheet != nil, section == .polkaswap { polkaswap?.leaveReview() }
+            guard let oldValue, oldValue.id != sheet?.id else { return }
+            switch oldValue {
+            case .send(let model): model.cancelObservation()
+            case .addWallet(let model): model.wipeSecrets()
+            case .backup(let model): model.finishSecretAction()
+            case .receive: break
+            }
+        }
+    }
     var selectedAssetID: AssetID?
     var selectedActivityID: String?
     var selectedNetworkID: ChainID?
@@ -44,7 +84,11 @@ public final class AppModel {
 
     /// - Parameter clipboard: where "Copy Address" writes; the general
     ///   pasteboard unless a test supplies its own.
-    public init(services: WalletServices, settings: AppSettings? = nil, clipboard: Clipboard? = nil) {
+    public init(services: WalletServices, settings: AppSettings? = nil, clipboard: Clipboard? = nil,
+                connections: SolanaConnectModel? = nil, iroha: IrohaConnectModel? = nil, tonWebsites: TonWebsitesModel? = nil) {
+        self.iroha = iroha
+        self.tonWebsites = tonWebsites
+        self.connections = connections
         let settings = settings ?? AppSettings()
         self.services = services
         self.settings = settings
@@ -106,6 +150,9 @@ public final class AppModel {
     func handle(_ state: VaultState) async {
         let previous = vaultState
         vaultState = state
+        if state != .unlocked { tonWebsites?.vaultChanged(state) }
+        if let connections { Task { await connections.vaultChanged(state) } }
+        if state != .unlocked { await iroha?.vaultChanged(state) }
         switch state {
         case .uninitialized:
             clearSensitiveState()
@@ -152,8 +199,8 @@ public final class AppModel {
     private func clearSensitiveState() {
         // Every lock path, including ones the vault starts: a copied phrase goes too.
         clipboard.clearConcealed()
-        if case .send(let model) = sheet { model.cancelObservation() }
-        if case .addWallet(let model) = sheet { model.wipeSecrets() }
+        // Address codes are public, but nothing of the wallet stays drawn after a lock.
+        QRCode.forgetDrawnCodes()
         onboarding?.wipeSecrets()
         sheet = nil
         portfolio.reset()
@@ -179,12 +226,21 @@ public final class AppModel {
     func loadWallets() async {
         do {
             let loaded = try await services.wallets.wallets()
+            iroha?.walletsChanged(Set(loaded.map(\.id)))
             wallets = loaded
             walletsLoaded = true
             walletsError = nil
             if selectedWallet == nil {
                 let remembered = loaded.first { $0.id.description == settings.selectedWalletID }
                 selectedWalletID = (remembered ?? loaded.first)?.id
+            }
+            // Setup unlocks the vault before it creates the first wallet. Keep a cold-launch
+            // link queued until an account can be chosen in the main interface.
+            if isUnlocked {
+                let websiteState: VaultState = loaded.isEmpty || onboarding != nil ? .locked : .unlocked
+                tonWebsites?.walletsChanged(Set(loaded.filter(\.hasRecoveryPhrase).map(\.id)))
+                tonWebsites?.vaultChanged(websiteState)
+                await iroha?.vaultChanged(websiteState)
             }
         } catch {
             walletsError = ErrorText.message(for: error)
@@ -214,6 +270,7 @@ public final class AppModel {
     private func walletsChanged() async {
         let before = selectedWalletID
         await loadWallets()
+        await connections?.reconcileAccounts()
         if selectedWallet == nil {
             selectedWalletID = wallets.first?.id
         }
@@ -362,9 +419,6 @@ public final class AppModel {
     }
 
     func dismissSheet() {
-        if case .send(let model) = sheet { model.cancelObservation() }
-        if case .addWallet(let model) = sheet { model.wipeSecrets() }
-        if case .backup(let model) = sheet { model.finishSecretAction() }
         sheet = nil
     }
 

@@ -149,6 +149,7 @@ final class LiveGallery {
         inputs.importWords = words
         await shoot(.onboardingPhraseImport, .dark)
         await shoot(.onboardingConfirm, .dark)
+        await shoot(.onboardingAccountChoice, .dark)
 
         do {
             _ = try await services.wallets.addWallet(name: "Public test vector", source: .mnemonic(words: words, options: .standard))

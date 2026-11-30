@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import IrohaCrypto
 import SSFCrypto
@@ -30,6 +31,15 @@ struct WalletSecret: Codable {
         let path: String?
         let publicKey: Data
         let secretKey: Data
+        /// How the path's `///password` salted a Substrate phrase account, as
+        /// the rule's raw value. Nil means `.nfkd`, which records written
+        /// before the rule existed used. Kept as text so a rule a later version
+        /// adds reads as unknown instead of failing the whole vault decode.
+        var passwordRule: String?
+
+        var rule: WalletCore.SubstratePasswordRule? {
+            passwordRule.flatMap(WalletCore.SubstratePasswordRule.init(rawValue:))
+        }
 
         func account() throws -> WalletAccount {
             let identifier = ecosystem == .evm ? try publicKey.ethereumAddressFromPublicKey() : publicKey
@@ -45,23 +55,58 @@ struct WalletSecret: Codable {
         try keys.map { try $0.account() }
     }
 
+    func universalWalletKey(children: [UInt32]) throws -> Curve25519.Signing.PrivateKey {
+        guard let entropy else { throw WalletError.invalidMnemonic }
+        let phrase = try IRMnemonicCreator().mnemonic(fromEntropy: entropy).allWords().joined(separator: " ")
+        // Universal accounts use BIP39 with the Substrate path password, falling back to EVM.
+        let substratePath = keys.first { $0.ecosystem == .substrate }?.path ?? ""
+        let evmPath = keys.first { $0.ecosystem == .evm }?.path ?? ""
+        let substratePassword = try WalletKeys.junctions(substratePath, ethereum: false).password
+        let evmPassword = try WalletKeys.junctions(evmPath, ethereum: true).password
+        let password = [substratePassword, evmPassword].compactMap { $0 }.first { !$0.isEmpty } ?? ""
+        return try HardenedEd25519.derive(mnemonic: phrase, passphrase: password, children: children)
+    }
+
+    mutating func provisionSolanaAccount() throws {
+        guard !keys.contains(where: { $0.ecosystem == .solana }) else { return }
+        let derived = try universalWalletKey(children: [44, 501, 0, 0])
+        keys.append(Key(ecosystem: .solana, type: .ed25519, path: "m/44'/501'/0'/0'",
+                        publicKey: derived.publicKey.rawRepresentation, secretKey: derived.rawRepresentation))
+    }
+
+    func proveIrohaConnection(_ challenge: IrohaConnectionChallenge) throws -> IrohaConnectionProof {
+        let key = try universalWalletKey(children: [44, 617, 0, 0])
+        let publicKey = key.publicKey.rawRepresentation
+        let accountID = try IrohaAddressCodec.encode(
+            publicKeyHex: publicKey.map { String(format: "%02x", $0) }.joined(),
+            chainDiscriminant: challenge.network.addressPrefix
+        )
+        let signature = try key.signature(for: challenge.preimage(accountID: accountID))
+        return IrohaConnectionProof(accountID: accountID, publicKey: publicKey, signature: signature)
+    }
+
     func mnemonicBackup() throws -> MnemonicBackup {
         guard let entropy,
               let substrate = keys.first(where: { $0.ecosystem == .substrate }),
               let evm = keys.first(where: { $0.ecosystem == .evm }), let evmPath = evm.path else {
             throw WalletError.invalidMnemonic
         }
+        // A rule from a later version: the words alone would restore another account.
+        if substrate.passwordRule != nil, substrate.rule == nil {
+            throw WalletError.unknown("A newer version of Fearless imported this wallet. Update Fearless to view its backup.")
+        }
         return try MnemonicBackup(
             words: IRMnemonicCreator().mnemonic(fromEntropy: entropy).allWords(),
             options: DerivationOptions(
                 substrateCryptoType: substrate.type, substrateDerivationPath: substrate.path ?? "",
-                evmDerivationPath: evmPath
+                evmDerivationPath: evmPath, substratePasswordRule: substrate.rule ?? .nfkd
             )
         )
     }
 
     func exportJSON(ecosystem: Ecosystem, name: String, password: String) throws -> Data {
         guard PasswordPolicy.isAcceptable(password) else { throw WalletError.passwordTooWeak }
+        guard ecosystem != .solana else { throw WalletError.unsupportedChain }
         guard let key = keys.first(where: { $0.ecosystem == ecosystem }) else { throw WalletError.unsupportedChain }
         let address = try WalletKeys.address(key.account(), prefix: 42)
         // Polkadot.js writes the NaCl Ed25519 secret as seed || public key.
@@ -84,6 +129,13 @@ struct WalletSecret: Codable {
     /// For Substrate, the extrinsic encoder owns the >256-byte payload rule.
     func sign(_ payload: Data, ecosystem: Ecosystem) throws -> Data {
         guard let key = keys.first(where: { $0.ecosystem == ecosystem }) else { throw WalletError.unsupportedChain }
+        if ecosystem == .solana {
+            let privateKey = try Curve25519.Signing.PrivateKey(rawRepresentation: key.secretKey)
+            guard privateKey.publicKey.rawRepresentation == key.publicKey else {
+                throw WalletError.storage("The Solana signing key does not match this account.")
+            }
+            return try privateKey.signature(for: payload)
+        }
         if ecosystem == .substrate, key.type == .ecdsa {
             // Match fearless/Common/Crypto/SigningWrapperProtocol.signEcdsa exactly.
             let privateKey = try SECPrivateKey(rawData: key.secretKey)
@@ -119,7 +171,10 @@ enum WalletKeys {
     private static func resolve(_ source: WalletImportSource) throws -> Imported {
         switch source {
         case let .created(words, options):
-            let restored = try resolve(.mnemonic(words: words, options: options))
+            // A phrase made on this Mac always salts its password by NFKD.
+            var current = options
+            current.substratePasswordRule = .nfkd
+            let restored = try resolve(.mnemonic(words: words, options: current))
             return (restored.accounts, restored.secret, .created)
         case let .mnemonic(words, options):
             let phrase = words.joined(separator: " ")
@@ -128,15 +183,19 @@ enum WalletKeys {
                 throw WalletError.invalidMnemonic
             }
             let path = options.substrateDerivationPath
-            let substrateJunctions = try junctions(path, ethereum: false)
-            let subSeed = try SeedFactory().deriveSeed(from: phrase, password: substrateJunctions.password ?? "").seed
-                .miniSeed
-            let substrate = try substrateKey(
+            let rule = options.substratePasswordRule
+            let reading = try SubstrateReading(path, rule: rule)
+            let subSeed = try miniSeed(phrase: phrase, entropy: mnemonic.entropy(), password: reading.password, rule: rule)
+            var substrate = try substrateKey(
                 seed: subSeed,
                 type: options.substrateCryptoType,
-                junctions: substrateJunctions,
+                junctions: reading.junctions,
                 path: path
             )
+            // Only a rule that reads the junctions or the salt differently is worth recording.
+            if try !reading.derivesLike(SubstrateReading(path, rule: .nfkd)) {
+                substrate.passwordRule = rule.rawValue
+            }
             let evmJunctions = try junctions(options.evmDerivationPath, ethereum: true)
             let evmSeed = try BIP32SeedFactory().deriveSeed(from: phrase, password: evmJunctions.password ?? "").seed
             let ethPair = try BIP32KeypairFactory().createKeypairFromSeed(
@@ -154,7 +213,11 @@ enum WalletKeys {
         case let .seed(hex, ecosystem, options):
             guard let seed = strictHex(hex, bytes: 32) else { throw WalletError.invalidSeed }
             let key: Key
-            if ecosystem == .evm {
+            if ecosystem == .solana {
+                let privateKey = try Curve25519.Signing.PrivateKey(rawRepresentation: seed)
+                key = Key(ecosystem: .solana, type: .ed25519, path: nil,
+                          publicKey: privateKey.publicKey.rawRepresentation, secretKey: seed)
+            } else if ecosystem == .evm {
                 let pair = try SECKeyFactory().derive(fromPrivateKey: SECPrivateKey(rawData: seed))
                 key = Key(
                     ecosystem: .evm,
@@ -175,7 +238,7 @@ enum WalletKeys {
             return try imported(keys: [key], rawSeed: seed, origin: .seed)
         case let .json(data, password):
             return try imported(keys: [readJSON(data, password: password)], origin: .json)
-        case let .watchOnly(substrate, evm):
+        case let .watchOnly(substrate, evm, solana):
             var accounts: [WalletAccount] = []
             if let substrate {
                 let decoded = try decodeSS58(substrate)
@@ -196,9 +259,98 @@ enum WalletKeys {
                     derivationPath: nil
                 ))
             }
+            if let solana {
+                guard let publicKey = SolanaWire.decode(solana) else {
+                    throw WalletError.invalidAddress("Enter a valid Solana address.")
+                }
+                accounts.append(WalletAccount(ecosystem: .solana, cryptoType: .ed25519,
+                                              publicKey: publicKey, derivationPath: nil))
+            }
             guard !accounts.isEmpty else { throw WalletError.invalidAddress("Enter at least one address.") }
             return (accounts, nil, .watchOnly)
         }
+    }
+
+    /// The source's own options first, which is exactly what importing the
+    /// source stores, then each other rule (in the order nfkd, nfc, as typed)
+    /// that opens a different Substrate account (recovery phrases only).
+    static func candidates(_ source: WalletImportSource) throws -> [(options: DerivationOptions, accounts: [WalletAccount])] {
+        guard case let .mnemonic(words, options) = source else {
+            var own = source.derivationOptions ?? .standard
+            if case .created = source { own.substratePasswordRule = .nfkd }
+            return try [(own, importSource(source).accounts)]
+        }
+        let path = options.substrateDerivationPath
+        var listed = try [(options: options, accounts: importSource(source).accounts)]
+        var readings = try [SubstrateReading(path, rule: options.substratePasswordRule)]
+        for rule in WalletCore.SubstratePasswordRule.allCases where rule != options.substratePasswordRule {
+            // A rule that reads the path like a listed one opens that one's account.
+            guard let reading = try? SubstrateReading(path, rule: rule),
+                  !readings.contains(where: reading.derivesLike) else { continue }
+            readings.append(reading)
+            var ruled = options
+            ruled.substratePasswordRule = rule
+            guard let accounts = try? importSource(.mnemonic(words: words, options: ruled)).accounts,
+                  !listed.contains(where: { substrateKey(of: $0.accounts) == substrateKey(of: accounts) })
+            else { continue }
+            listed.append((ruled, accounts))
+        }
+        return listed
+    }
+
+    private static func substrateKey(of accounts: [WalletAccount]) -> Data? {
+        accounts.first { $0.ecosystem == .substrate }?.publicKey
+    }
+
+    /// How a password rule reads a Substrate derivation path. The browser
+    /// extension 4.2 (@polkadot/util-crypto 14 `keyExtractSuri`) normalised
+    /// the whole secret URI to NFC, so `.nfc` reads the junctions from the
+    /// NFC path too; `.nfkd` (iOS, Android) and `.asTyped` (extension 3.0)
+    /// read them exactly as typed.
+    private struct SubstrateReading {
+        let junctions: JunctionResult
+        /// Compared as bytes: Swift `==` treats canonically equivalent strings as equal.
+        let salt: Data
+
+        var password: String {
+            junctions.password ?? ""
+        }
+
+        init(_ path: String, rule: WalletCore.SubstratePasswordRule) throws {
+            let read = rule == .nfc ? path.precomposedStringWithCanonicalMapping : path
+            junctions = try WalletKeys.junctions(read, ethereum: false)
+            salt = WalletKeys.saltPassword(junctions.password ?? "", rule: rule)
+        }
+
+        /// The same chain codes and salt open the same account under every signing scheme.
+        func derivesLike(_ other: SubstrateReading) -> Bool {
+            junctions.chaincodes == other.junctions.chaincodes && salt == other.salt
+        }
+    }
+
+    private static func saltPassword(_ password: String, rule: WalletCore.SubstratePasswordRule) -> Data {
+        switch rule {
+        case .nfkd: return Data(password.decomposedStringWithCompatibilityMapping.utf8)
+        case .nfc: return Data(password.precomposedStringWithCanonicalMapping.utf8)
+        case .asTyped: return Data(password.utf8)
+        }
+    }
+
+    /// The 32-byte Substrate mini secret. `.nfkd` is the derivation Fearless
+    /// has always used (`SeedFactory`); the others salt with the bytes as read.
+    /// Follows fearless/Common/Model/SubstratePasswordRule.swift.
+    private static func miniSeed(
+        phrase: String,
+        entropy: Data,
+        password: String,
+        rule: WalletCore.SubstratePasswordRule
+    ) throws -> Data {
+        let salted = saltPassword(password, rule: rule)
+        if salted == saltPassword(password, rule: .nfkd) {
+            return try SeedFactory().deriveSeed(from: phrase, password: password).seed.miniSeed
+        }
+        let salt = Data("mnemonic".utf8) + salted
+        return try IRBIP39KeyDeriviation().deriveKey(from: entropy, salt: salt, length: 64).miniSeed
     }
 
     private static func imported(
@@ -207,11 +359,12 @@ enum WalletKeys {
         rawSeed: Data? = nil,
         origin: WalletOrigin
     ) throws -> Imported {
-        let secret = WalletSecret(entropy: entropy, rawSeed: rawSeed, keys: keys)
+        var secret = WalletSecret(entropy: entropy, rawSeed: rawSeed, keys: keys)
+        if entropy != nil { try secret.provisionSolanaAccount() }
         return try (secret.accounts(), secret, origin)
     }
 
-    private static func junctions(_ path: String, ethereum: Bool) throws -> JunctionResult {
+    fileprivate static func junctions(_ path: String, ethereum: Bool) throws -> JunctionResult {
         var nativePath = path
         if ethereum, path == "m" {
             nativePath = ""
@@ -379,6 +532,10 @@ enum WalletKeys {
     }
 
     static func address(_ account: WalletAccount, prefix: UInt16?) throws -> String {
+        if account.ecosystem == .solana {
+            guard account.publicKey.count == 32 else { throw WalletError.invalidAddress("Invalid Solana public key.") }
+            return SolanaWire.base58(account.publicKey)
+        }
         if account.ecosystem == .evm {
             return try checksum(account.publicKey)
         }
@@ -389,6 +546,9 @@ enum WalletKeys {
     static func validate(_ address: String, on chain: Catalog.Network) -> RecipientValidation {
         if address.isEmpty {
             return .empty
+        }
+        if chain.ecosystem == .solana {
+            return SolanaWire.decode(address) == nil ? .invalid(reason: "Enter a valid Solana address.") : .valid(normalized: address)
         }
         do {
             if chain.evmID != nil {

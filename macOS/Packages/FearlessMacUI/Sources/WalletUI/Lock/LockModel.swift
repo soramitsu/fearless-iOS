@@ -18,6 +18,11 @@ final class LockModel {
     /// Incremented on every wrong password; drives the shake.
     private(set) var failedAttempts = 0
     private(set) var biometrics: BiometricsAvailability = .unavailable(reason: "")
+    @ObservationIgnored private var hasLoaded = false
+    /// True once this lock screen asked for Touch ID without a click.
+    private(set) var offeredTouchIDAutomatically = false
+    /// Whether the lock screen was frontmost when the view last said.
+    @ObservationIgnored private var isFrontmost = false
 
     var isShowingErase = false
     var eraseConfirmation = ""
@@ -34,6 +39,26 @@ final class LockModel {
 
     func load() async {
         biometrics = await vault.biometricsAvailability()
+        hasLoaded = true
+    }
+
+    /// Asks for Touch ID once per lock, as soon as the lock screen is in the
+    /// key window of the active app: a Mac that wakes, or a window brought
+    /// forward, opens with one touch. A dismissed prompt is not repeated;
+    /// the button and the password stay. A new lock makes a new model.
+    ///
+    /// A focus change can cancel the availability check. After the prompt
+    /// starts, focus belongs to macOS until the user answers.
+    func offerTouchIDIfFrontmost(_ isFrontmost: Bool) async {
+        self.isFrontmost = isFrontmost
+        guard isFrontmost, !offeredTouchIDAutomatically, !isShowingErase else { return }
+        if !hasLoaded {
+            await load()
+        }
+        guard !Task.isCancelled, self.isFrontmost, !isShowingErase,
+              canUseBiometrics, !isWorking, !offeredTouchIDAutomatically else { return }
+        offeredTouchIDAutomatically = true
+        await unlockWithBiometrics()
     }
 
     func unlockWithPassword() async {

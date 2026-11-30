@@ -72,6 +72,7 @@ public enum ActivityDirection: String, Codable, Sendable, Hashable {
     case outgoing
     case incoming
     case selfTransfer
+    case swap
     case other
 }
 
@@ -96,6 +97,8 @@ public struct ActivityItem: Identifiable, Hashable, Codable, Sendable {
     public var explorerURL: URL?
     /// Short label for `.other` items (e.g. "Staking reward").
     public var title: String?
+    public var assetSymbol: String?
+    public var swapOutputAssetID: AssetID?
 
     public init(
         id: String,
@@ -109,7 +112,9 @@ public struct ActivityItem: Identifiable, Hashable, Codable, Sendable {
         status: ActivityStatus,
         hash: String?,
         explorerURL: URL?,
-        title: String? = nil
+        title: String? = nil,
+        assetSymbol: String? = nil,
+        swapOutputAssetID: AssetID? = nil
     ) {
         self.id = id
         self.walletID = walletID
@@ -123,16 +128,55 @@ public struct ActivityItem: Identifiable, Hashable, Codable, Sendable {
         self.hash = hash
         self.explorerURL = explorerURL
         self.title = title
+        self.assetSymbol = assetSymbol
+        self.swapOutputAssetID = swapOutputAssetID
+    }
+}
+
+/// Where the next, older page of a wallet's history starts.
+///
+/// Opaque: only the service that returned it reads `state`. The UI keeps it
+/// and passes it back unchanged with the same wallet and asset filter.
+public struct ActivityCursor: Hashable, Sendable {
+    /// The service's own encoding of the position. Never read or built by the UI.
+    public let state: Data
+
+    public init(state: Data) {
+        self.state = state
     }
 }
 
 public struct ActivityPage: Hashable, Sendable {
-    public var items: [ActivityItem]
-    /// Chains whose history could not be loaded, with a short user-facing reason.
-    public var unavailable: [ChainID: String]
+    /// Rows the page asks for when the caller does not say.
+    public static let defaultLimit = 100
 
-    public init(items: [ActivityItem], unavailable: [ChainID: String] = [:]) {
+    /// Newest first. Every page holds the current record of each transfer
+    /// sent from this Mac that the wallet lists, so a later page repeats the
+    /// `id` of such an item returned on an earlier page; the copy on the later
+    /// page replaces the earlier one (a pending transfer that turned final
+    /// between pages, for example).
+    public var items: [ActivityItem]
+    /// Chains whose history could not be loaded for this page, with a short
+    /// user-facing reason. Asking again can work.
+    public var unavailable: [ChainID: String]
+    /// Chains of the wallet and asset filter that have no history feed the
+    /// service can read. Their history holds only transfers sent from this
+    /// Mac, and asking again gives the same answer, so they are not in
+    /// `unavailable`.
+    public var localOnly: Set<ChainID>
+    /// Pass to `ActivityServicing.activity(of:assets:before:limit:)` for the
+    /// next, older page; nil when no network has older rows.
+    public var nextCursor: ActivityCursor?
+
+    public init(
+        items: [ActivityItem],
+        unavailable: [ChainID: String] = [:],
+        localOnly: Set<ChainID> = [],
+        nextCursor: ActivityCursor? = nil
+    ) {
         self.items = items
         self.unavailable = unavailable
+        self.localOnly = localOnly
+        self.nextCursor = nextCursor
     }
 }

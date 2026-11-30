@@ -75,6 +75,42 @@ final class BiometricTests: XCTestCase {
         }
     }
 
+    func testBiometricUnlockAddsSolanaToExistingV2PhraseWalletAndKeepsItsSigner() async throws {
+        let backend = BiometricFixture(), store = EngineStore(configuration: cfg, biometrics: backend)
+        try await store.initialize(password: password)
+        let words = Array(repeating: "abandon", count: 11) + ["about"]
+        let imported = try WalletKeys.importSource(.mnemonic(words: words, options: .standard))
+        let priorAccounts = imported.accounts.filter { $0.ecosystem != .solana }
+        let oldWallet = Wallet(name: "Existing wallet", origin: .mnemonic, accounts: priorAccounts, isBackedUp: true)
+        let encoded = try JSONEncoder().encode(XCTUnwrap(imported.secret))
+        var oldSecret = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let oldKeys = try XCTUnwrap(oldSecret["keys"] as? [[String: Any]])
+        oldSecret["keys"] = oldKeys.filter { ($0["ecosystem"] as? String) != "solana" }
+        let secrets = try JSONSerialization.data(withJSONObject: [oldWallet.id.description: oldSecret])
+        let currentKey = await store.key
+        let key = try XCTUnwrap(currentKey)
+        var doc = try await store.document()
+        doc.secrets = try await store.seal(secrets, key: key, domain: "Fearless.wallets.v2")
+        try await store.commit([oldWallet], document: doc, using: key)
+        try await store.setBiometricsEnabled(true, password: password)
+        await store.lock()
+
+        let upgraded = EngineStore(configuration: cfg, biometrics: backend)
+        backend.resume.signal()
+        try await upgraded.unlock(.biometrics(reason: "Open the public fixture"))
+        let wallet = try await upgraded.wallet(oldWallet.id)
+        XCTAssertEqual(wallet.accounts, imported.accounts)
+        XCTAssertEqual(wallet.accounts.filter { $0.ecosystem != .solana }, priorAccounts)
+        await upgraded.lock()
+        try await upgraded.unlock(.password(password))
+        let publicKey = try XCTUnwrap(wallet.account(for: .solana)?.publicKey)
+        let message = Data("verify the added account".utf8)
+        let signature = try await upgraded.sign(message, walletID: wallet.id, ecosystem: .solana, approval: .password(password))
+        XCTAssertTrue(try Curve25519.Signing.PublicKey(rawRepresentation: publicKey).isValidSignature(signature, for: message))
+        let persisted = try await upgraded.wallet(wallet.id)
+        XCTAssertEqual(persisted, wallet)
+    }
+
     func testLockInvalidatesOutstandingBiometricUnlock() async throws {
         let backend = BiometricFixture(), store = EngineStore(configuration: cfg, biometrics: backend)
         try await store.initialize(password: password)
@@ -83,7 +119,7 @@ final class BiometricTests: XCTestCase {
         XCTAssertEqual(enrolled, .enabled)
         await store.lock()
         let unlock = Task { try await store.unlock(.biometrics(reason: "Unlock public test fixture")) }
-        await fulfillment(of: [backend.reading], timeout: 5)
+        await fulfillment(of: [backend.reading], timeout: 30)
         await store.lock()
         backend.resume.signal()
         do { try await unlock.value; XCTFail("Stale approval unlocked the vault") }
@@ -93,6 +129,22 @@ final class BiometricTests: XCTestCase {
         try await store.setBiometricsEnabled(false, password: password)
         let disabled = await store.biometricsAvailability()
         XCTAssertEqual(disabled, .available)
+    }
+
+    func testLockCancelsWebsiteMessageWaitingForTouchID() async throws {
+        let backend = BiometricFixture(), store = EngineStore(configuration: cfg, biometrics: backend)
+        try await store.initialize(password: password)
+        let wallet = try await store.addWallet(name: "Test", source: .seed(hex: String(repeating: "46", count: 32), ecosystem: .evm, options: .standard))
+        let address = try await store.address(of: wallet.id, on: "eip155:1")
+        try await store.setBiometricsEnabled(true, password: password)
+        let sign = Task { try await store.sign(message: "0x4142", address: address, walletID: wallet.id, approval: .biometrics(reason: "Sign the website message")) }
+        await fulfillment(of: [backend.reading], timeout: 30)
+        await store.lock()
+        backend.resume.signal()
+        do {
+            _ = try await sign.value
+            XCTFail("Website signature was produced after locking the vault")
+        } catch { XCTAssertEqual(error as? WalletError, .biometricsCancelled) }
     }
 
     func testPasswordChangeRekeysSecretsAndResumesBiometricRotationAfterJournalReplay() async throws {

@@ -53,8 +53,15 @@ enum DerivationPath {
 
 /// Byte-for-byte text comparison. Swift's `==` treats canonically
 /// equivalent strings (é and e + ◌́) as equal, but derivation encodes a path
-/// as UTF-8, so the two give different accounts.
-enum ExactText {
+/// as UTF-8, so the two give different accounts. As an observed value,
+/// it also publishes edits that change only a string's UTF-8 representation.
+struct ExactText: Equatable {
+    let value: String
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        same(lhs.value, rhs.value)
+    }
+
     static func same(_ lhs: String, _ rhs: String) -> Bool {
         lhs.utf8.elementsEqual(rhs.utf8)
     }
@@ -70,6 +77,7 @@ struct ExactDerivationOptions: Equatable {
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.options.substrateCryptoType == rhs.options.substrateCryptoType
+            && lhs.options.substratePasswordRule == rhs.options.substratePasswordRule
             && ExactText.same(lhs.options.substrateDerivationPath, rhs.options.substrateDerivationPath)
             && ExactText.same(lhs.options.evmDerivationPath, rhs.options.evmDerivationPath)
     }

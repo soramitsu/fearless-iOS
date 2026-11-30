@@ -35,7 +35,7 @@ final class LiveTests: XCTestCase {
             let refreshed = await svc.balances.balances(of: wallet.id, assets: retry)
             balances.merge(refreshed) { _, latest in latest }
         }
-        XCTAssertEqual(balances.count, 13)
+        XCTAssertEqual(balances.count, 14)
         for asset in assets {
             do {
                 let balance = try XCTUnwrap(balances[asset.id]).get()
@@ -71,5 +71,43 @@ final class LiveTests: XCTestCase {
         let page = try await svc.activity.activity(of: wallet.id, assets: relayAssets)
         XCTAssertTrue(page.unavailable.isEmpty, "Relay history unavailable: \(page.unavailable)")
         XCTAssertTrue(page.items.contains { $0.assetID == relayAssets.first && $0.direction == .incoming })
+    }
+
+    func testReadOnlyRelayHistoryPagesMatchOneLongPage() async throws {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment["FEARLESS_LIVE_TESTS"] == "1",
+            "Read-only public indexer smoke is opt-in."
+        )
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        var config = WalletEngineConfiguration.default
+        config.storageDirectory = root
+        config.keychainService = UUID().uuidString
+        let svc = WalletEngineFactory.makeLiveServices(configuration: config)
+        // A public Kusama account with a few dozen transfers and no recent activity.
+        let wallet = try await svc.wallets.addWallet(name: "Public Kusama account", source: .watchOnly(
+            substrateAddress: "HNZata7iMYWmk5RvZRTiAsSDhV8366zq2YGb3tLH5Upf74F", evmAddress: nil
+        ))
+        let chains = await svc.catalog.chains()
+        let kusama = try XCTUnwrap(chains.first { $0.name == "Kusama" }).nativeAssetID
+        let whole = try await svc.activity.activity(of: wallet.id, assets: [kusama], before: nil, limit: 100)
+        XCTAssertTrue(whole.unavailable.isEmpty, "\(whole.unavailable)")
+        XCTAssertNil(whole.nextCursor)
+        XCTAssertGreaterThan(whole.items.count, 20)
+        var paged: [ActivityItem] = []
+        var cursor: ActivityCursor?
+        var pages = 0
+        repeat {
+            let page = try await svc.activity.activity(of: wallet.id, assets: [kusama], before: cursor, limit: 10)
+            XCTAssertTrue(page.unavailable.isEmpty, "\(page.unavailable)")
+            paged += page.items
+            cursor = page.nextCursor
+            pages += 1
+        } while cursor != nil && pages < 20
+        print("Live history: \(whole.items.count) rows in one page, \(paged.count) rows in \(pages) pages of 10.")
+        XCTAssertNil(cursor)
+        XCTAssertEqual(paged.count, whole.items.count)
+        XCTAssertEqual(Set(paged.map(\.id)), Set(whole.items.map(\.id)))
+        XCTAssertEqual(paged.map(\.timestamp), paged.map(\.timestamp).sorted(by: >))
     }
 }

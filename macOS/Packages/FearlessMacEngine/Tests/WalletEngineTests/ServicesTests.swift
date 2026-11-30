@@ -5,8 +5,12 @@ import WalletCore
 import XCTest
 @testable import WalletEngine
 
-final class EngineStubURLProtocol: URLProtocol {
-    struct Response { let status: Int; let body: Any }
+class EngineStubURLProtocol: URLProtocol {
+    struct Response {
+        let status: Int
+        let body: Any
+        var headers: [String: String]? = nil
+    }
     private static let lock = NSLock()
     private static var responder: ((URLRequest) throws -> Any)?
     static func install(_ respond: @escaping (URLRequest) throws -> Any) {
@@ -31,7 +35,7 @@ final class EngineStubURLProtocol: URLProtocol {
                 url: XCTUnwrap(request.url),
                 statusCode: custom?.status ?? 200,
                 httpVersion: "HTTP/1.1",
-                headerFields: nil
+                headerFields: custom?.headers
             ))
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: data)
@@ -88,8 +92,12 @@ final class ServicesTests: XCTestCase {
     func testCatalogAndNetworkPreferences() async throws {
         let svc = services(), bsc = ChainID("eip155:56")
         let chains = await svc.catalog.chains(), assets = await svc.catalog.assets()
-        XCTAssertEqual(Set(chains.map(\.id)).count, 9)
-        XCTAssertEqual(Set(assets.map(\.id)).count, 13)
+        XCTAssertEqual(chains.first?.id, .soraMainnet)
+        XCTAssertEqual(Set(chains.map(\.id)).count, 11)
+        XCTAssertEqual(Set(assets.map(\.id)).count, 16 + SoraAssetRegistry.bundled.tokens.count)
+        let sepoliaAssets = assets.filter { $0.id.chainID == ChainID("eip155:11155111") }
+        XCTAssertEqual(sepoliaAssets.first { $0.symbol == "USDC" }?.decimals, 6)
+        XCTAssertEqual(sepoliaAssets.first { $0.symbol == "WETH" }?.decimals, 18)
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -129,6 +137,7 @@ final class ServicesTests: XCTestCase {
         let releaseReceipt = DispatchSemaphore(value: 0)
         var acceptedHash: String?
         EngineStubURLProtocol.install { req in
+            if req.url?.host == "explorers.api.live.ledger.com" { return ["data": []] as [String: [String]] }
             let body = try EngineStubURLProtocol.body(req)
             let value: Any
             switch body["method"] as? String {
@@ -190,7 +199,8 @@ final class ServicesTests: XCTestCase {
         XCTAssertEqual(activity.items.first?.hash, acceptedHash)
         XCTAssertEqual(activity.items.first?.status, .success)
         XCTAssertEqual(activity.items.first?.fee?.units, "10500000000000")
-        XCTAssertNotNil(activity.unavailable[bsc])
+        XCTAssertTrue(activity.unavailable.isEmpty)
+        XCTAssertTrue(activity.localOnly.isEmpty)
     }
 
     func testERC20FeeQuoteUsesTokenCalldataAndNativeGas() async throws {
@@ -225,7 +235,10 @@ final class ServicesTests: XCTestCase {
             case "eth_getTransactionCount": result = "0x1"
             case "eth_getBlockByNumber": result = ["baseFeePerGas": "0xa"]
             case "eth_maxPriorityFeePerGas": result = "0x2"
-            case "eth_getBalance": result = "0x200000"
+            case "eth_blockNumber": result = "0x10"
+            case "eth_getBalance":
+                XCTAssertEqual(params.last as? String, "0x10", "the fee balance is read at the token balance's block")
+                result = "0x200000"
             default: throw URLError(.unsupportedURL)
             }
             return ["id": 1, "jsonrpc": "2.0", "result": result] as [String: Any]

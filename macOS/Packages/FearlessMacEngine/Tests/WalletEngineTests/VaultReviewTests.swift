@@ -28,13 +28,17 @@ final class VaultReviewTests: XCTestCase {
         let composed = typed.precomposedStringWithCanonicalMapping
         let options = DerivationOptions(substrateCryptoType: .ed25519, substrateDerivationPath: "//hard///fixture")
         let imported = try WalletKeys.importSource(.mnemonic(words: words, options: options))
-        let legacyAccounts = imported.accounts.map { account -> WalletAccount in
+        let legacyAccounts = imported.accounts.filter { $0.ecosystem != .solana }.map { account -> WalletAccount in
             var old = account
             old.derivationPath = nil
             return old
         }
         let record = Wallet(name: "Fixture", origin: .mnemonic, accounts: legacyAccounts, isBackedUp: true)
-        let secrets = try JSONEncoder().encode([record.id.description: XCTUnwrap(imported.secret)])
+        let encoded = try JSONEncoder().encode(XCTUnwrap(imported.secret))
+        var oldSecret = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let oldKeys = try XCTUnwrap(oldSecret["keys"] as? [[String: Any]])
+        oldSecret["keys"] = oldKeys.filter { ($0["ecosystem"] as? String) != "solana" }
+        let secrets = try JSONSerialization.data(withJSONObject: [record.id.description: oldSecret])
         for cost in [1 << 15, 1 << 16] {
             let store = EngineStore(configuration: configuration)
             let key = SymmetricKey(size: .bits256)

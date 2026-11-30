@@ -86,8 +86,46 @@ struct PreviewWalletService: WalletServicing {
         let candidate = try Self.candidate(name: "Preview", source: source, now: Date())
         return WalletAddressPreview(
             substrate: candidate.address(on: PreviewCatalog.polkadot),
-            evm: candidate.evmAddress
+            evm: candidate.evmAddress,
+            solana: candidate.address(on: PreviewCatalog.solana)
         )
+    }
+
+    /// Like the engine: a phrase whose Substrate password reads differently
+    /// under NFC or as typed offers one made-up account per distinct rule.
+    func importCandidates(for source: WalletImportSource) async throws -> [WalletImportCandidate] {
+        guard case let .mnemonic(words, options) = source else {
+            return try await [WalletImportCandidate(options: source.derivationOptions ?? .standard, preview: previewAddresses(for: source))]
+        }
+        var candidates: [WalletImportCandidate] = []
+        for rule in Self.distinctPasswordRules(options.substrateDerivationPath) {
+            var ruled = options
+            ruled.substratePasswordRule = rule
+            try await candidates.append(WalletImportCandidate(options: ruled, preview: previewAddresses(for: .mnemonic(words: words, options: ruled))))
+        }
+        if let own = candidates.firstIndex(where: { $0.passwordRule == options.substratePasswordRule }), own != 0 {
+            candidates.insert(candidates.remove(at: own), at: 0)
+        }
+        return candidates
+    }
+
+    /// The rules that read the `///password` of `path` to different bytes.
+    static func distinctPasswordRules(_ path: String) -> [SubstratePasswordRule] {
+        guard let range = path.range(of: "///") else { return [.nfkd] }
+        let password = String(path[range.upperBound...])
+        guard !password.isEmpty else { return [.nfkd] }
+        var salts: [[UInt8]] = []
+        return SubstratePasswordRule.allCases.filter { rule in
+            let salt: [UInt8]
+            switch rule {
+            case .nfkd: salt = Array(password.decomposedStringWithCompatibilityMapping.utf8)
+            case .nfc: salt = Array(password.precomposedStringWithCanonicalMapping.utf8)
+            case .asTyped: salt = Array(password.utf8)
+            }
+            guard !salts.contains(salt) else { return false }
+            salts.append(salt)
+            return true
+        }
     }
 
     func addWallet(name: String, source: WalletImportSource) async throws -> Wallet {
@@ -132,6 +170,7 @@ struct PreviewWalletService: WalletServicing {
         try await store.check(approval)
         let wallet = try await store.stored(id)
         guard !wallet.wallet.isWatchOnly else { throw WalletError.watchOnly }
+        guard ecosystem != .solana else { throw WalletError.unsupportedChain }
         let chain = ecosystem == .substrate ? PreviewCatalog.polkadot : PreviewCatalog.ethereum
         guard let address = wallet.address(on: chain) else { throw WalletError.unsupportedChain }
         let object: [String: Any] = [
@@ -164,7 +203,8 @@ struct PreviewWalletService: WalletServicing {
         case let .created(words, options), let .mnemonic(words, options):
             guard PreviewBIP39.validate(words) == .valid else { throw WalletError.invalidMnemonic }
             let normalized = words.map { $0.lowercased() }.joined(separator: " ")
-            let seed = Data((normalized + "|" + options.substrateCryptoType.rawValue + "|" + options.substrateDerivationPath).utf8)
+            let rule = options.substratePasswordRule == .nfkd ? "" : "|" + options.substratePasswordRule.rawValue
+            let seed = Data((normalized + "|" + options.substrateCryptoType.rawValue + "|" + options.substrateDerivationPath + rule).utf8)
             let evmSeed = Data((normalized + "|" + options.evmDerivationPath).utf8)
             let account = Array(SHA256.hash(data: seed))
             let evm = PreviewAddressCodec.fakeEVMAddress(seed: evmSeed)
@@ -173,7 +213,8 @@ struct PreviewWalletService: WalletServicing {
                     name: name, origin: phraseOrigin,
                     accounts: [
                         WalletAccount(ecosystem: .substrate, cryptoType: options.substrateCryptoType, publicKey: Data(account), derivationPath: publicDerivationPath(options.substrateDerivationPath)),
-                        WalletAccount(ecosystem: .evm, cryptoType: .ecdsa, publicKey: Data(PreviewBIP39.bytes(fromHex: String(evm.dropFirst(2)))), derivationPath: options.evmDerivationPath)
+                        WalletAccount(ecosystem: .evm, cryptoType: .ecdsa, publicKey: Data(PreviewBIP39.bytes(fromHex: String(evm.dropFirst(2)))), derivationPath: options.evmDerivationPath),
+                        WalletAccount(ecosystem: .solana, cryptoType: .ed25519, publicKey: Data(SHA256.hash(data: Data((normalized + "|solana").utf8))), derivationPath: "m/44'/501'/0'/0'")
                     ],
                     // A phrase made on this Mac is not backed up yet; an imported one is.
                     createdAt: now, isBackedUp: phraseOrigin == .mnemonic
@@ -187,6 +228,14 @@ struct PreviewWalletService: WalletServicing {
             guard digits.count == 64, digits.allSatisfy(\.isHexDigit) else { throw WalletError.invalidSeed }
             let seed = Data((digits + "|" + options.substrateCryptoType.rawValue).utf8)
             switch ecosystem {
+            case .solana:
+                let publicKey = Data(SHA256.hash(data: Data((digits + "|solana").utf8)))
+                return StoredWallet(
+                    wallet: Wallet(name: name, origin: .seed,
+                                   accounts: [WalletAccount(ecosystem: .solana, cryptoType: .ed25519, publicKey: publicKey, derivationPath: nil)],
+                                   createdAt: now, isBackedUp: true),
+                    substrateAccount: nil, substrateAddresses: [:], evmAddress: nil, phrase: nil
+                )
             case .substrate:
                 let account = Array(SHA256.hash(data: seed))
                 return StoredWallet(
@@ -226,10 +275,9 @@ struct PreviewWalletService: WalletServicing {
                     substrateAccount: nil, substrateAddresses: [:], evmAddress: address, phrase: nil
                 )
             }
-            guard let bytes = PreviewAddressCodec.base58Decode(address), bytes.count == 35 else {
+            guard let account = PreviewAddressCodec.substrateParts(address)?.account else {
                 throw WalletError.invalidJSON("its address is not valid.")
             }
-            let account = Array(bytes[1..<33])
             return StoredWallet(
                 wallet: Wallet(
                     name: name, origin: .json,
@@ -238,17 +286,17 @@ struct PreviewWalletService: WalletServicing {
                 ),
                 substrateAccount: account, substrateAddresses: [:], evmAddress: nil, phrase: nil
             )
-        case let .watchOnly(substrateAddress, evmAddress):
+        case let .watchOnly(substrateAddress, evmAddress, solanaAddress):
             let substrate = substrateAddress?.trimmingCharacters(in: .whitespacesAndNewlines)
             let evm = evmAddress?.trimmingCharacters(in: .whitespacesAndNewlines)
             var accounts: [WalletAccount] = []
             var account: [UInt8]?
             if let substrate, !substrate.isEmpty {
-                guard let bytes = PreviewAddressCodec.base58Decode(substrate), bytes.count == 35, (46...49).contains(substrate.count) else {
+                guard let decoded = PreviewAddressCodec.substrateParts(substrate) else {
                     throw WalletError.invalidAddress("That is not a valid Polkadot-ecosystem address.")
                 }
-                account = Array(bytes[1..<33])
-                accounts.append(WalletAccount(ecosystem: .substrate, cryptoType: .sr25519, publicKey: Data(bytes[1..<33]), derivationPath: nil))
+                account = decoded.account
+                accounts.append(WalletAccount(ecosystem: .substrate, cryptoType: .sr25519, publicKey: Data(decoded.account), derivationPath: nil))
             }
             var evmValue: String?
             if let evm, !evm.isEmpty {
@@ -257,6 +305,12 @@ struct PreviewWalletService: WalletServicing {
                 }
                 evmValue = evm
                 accounts.append(WalletAccount(ecosystem: .evm, cryptoType: .ecdsa, publicKey: Data(PreviewBIP39.bytes(fromHex: String(evm.dropFirst(2)))), derivationPath: nil))
+            }
+            if let address = solanaAddress, !address.isEmpty {
+                guard address.utf8.count <= 44, let key = PreviewAddressCodec.base58Decode(address), key.count == 32 else {
+                    throw WalletError.invalidAddress("Enter a valid Solana address.")
+                }
+                accounts.append(WalletAccount(ecosystem: .solana, cryptoType: .ed25519, publicKey: Data(key), derivationPath: nil))
             }
             guard !accounts.isEmpty else { throw WalletError.invalidAddress("Enter at least one address to watch.") }
             return StoredWallet(
@@ -340,9 +394,9 @@ struct PreviewPriceService: PriceServicing {
 struct PreviewActivityService: ActivityServicing {
     let store: PreviewStore
 
-    func activity(of walletID: WalletID, assets: [AssetID]?) async throws -> ActivityPage {
+    func activity(of walletID: WalletID, assets: [AssetID]?, before cursor: ActivityCursor?, limit: Int) async throws -> ActivityPage {
         await store.pause(scale: 1.2)
         _ = try await store.stored(walletID)
-        return await store.history(of: walletID, assets: assets)
+        return try await store.history(of: walletID, assets: assets, before: cursor, limit: limit)
     }
 }

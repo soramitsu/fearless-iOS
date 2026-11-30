@@ -29,6 +29,12 @@ struct SendReviewView: View {
                                 }
                             }
                             Divider()
+                            if let id = row.soraCurrencyID {
+                                ReviewRow("Asset ID") {
+                                    SoraAssetIDText(id: id)
+                                }
+                                Divider()
+                            }
                             ReviewRow("Network fee") {
                                 VStack(alignment: .trailing, spacing: 1) {
                                     Text(model.feeText ?? "—").monospacedDigit()
@@ -41,7 +47,7 @@ struct SendReviewView: View {
                             ReviewRow("Total") {
                                 Text(totalText(request, row)).fontWeight(.semibold).monospacedDigit()
                             }
-                            if model.isSubstrate {
+                            if row.chain.supportsKeepAlive {
                                 Divider()
                                 ReviewRow("Account") {
                                     Text(request.keepAlive ? "Kept open after the transfer" : "May be closed by this transfer")
@@ -62,7 +68,7 @@ struct SendReviewView: View {
                                 isWorking: model.isSubmitting,
                                 error: model.approvalError,
                                 actionTitle: "Approve",
-                                canSubmit: !model.isSubmitting,
+                                canSubmit: model.canApprove,
                                 submitPassword: { Task { await model.approveWithPassword() } },
                                 submitBiometrics: { Task { await model.approveWithBiometrics() } }
                             )

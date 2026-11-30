@@ -11,11 +11,13 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "1.0.1"
-    CURRENT_PROJECT_VERSION: "2026.11.25"
+    CURRENT_PROJECT_VERSION: "2026.11.30"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     DEAD_CODE_STRIPPING: YES
 packages:
+  FearlessMacConnect:
+    path: Packages/FearlessMacConnect
   WalletCore:
     path: Packages/WalletCore
   FearlessMacUI:
@@ -31,7 +33,23 @@ targets:
         excludes:
           - "Info.plist"
           - "*.entitlements"
+    preBuildScripts:
+      - name: Verify WalletConnect release configuration
+        basedOnDependencyAnalysis: false
+        shell: /bin/bash
+        script: |
+          if [[ "$CONFIGURATION" == Release && ! "${FL_WALLET_CONNECT_PROJECT_ID:-}" =~ ^[[:xdigit:]]{32}$ ]]; then
+            echo "error: Set FL_WALLET_CONNECT_PROJECT_ID for the WalletConnect relay in Config/WalletConnect.local.xcconfig or the build settings." >&2
+            exit 1
+          fi
+    configFiles:
+      Debug: Config/WalletConnect.xcconfig
+      Release: Config/WalletConnect.xcconfig
     dependencies:
+      - package: FearlessMacConnect
+        product: SolanaConnect
+      - package: FearlessMacConnect
+        product: IrohaConnect
       - package: WalletCore
       - package: FearlessMacUI
         product: WalletUI
