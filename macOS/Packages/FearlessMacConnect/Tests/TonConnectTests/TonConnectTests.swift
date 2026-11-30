@@ -1,4 +1,6 @@
 import Foundation
+import ImageIO
+import WebsiteQR
 import TweetNacl
 import XCTest
 @testable import TonConnect
@@ -19,6 +21,20 @@ func link(_ base: String = "tc://", peer: String = peerID, proof: String? = nil,
 }
 
 final class TonConnectTests: XCTestCase {
+    func testDenseWebsiteQRFromARealBrowserScreenshot() throws {
+        // Original TONSWAP testnet pixels and position, with the surrounding website removed.
+        let file = try XCTUnwrap(Bundle.module.url(forResource: "tonswap-testnet", withExtension: "png",
+                                                   subdirectory: "Fixtures"))
+        let source = try XCTUnwrap(CGImageSourceCreateWithURL(file as CFURL, nil))
+        let pixels = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let fileCodes = try WebsiteQRCode.payloads(file: file)
+        XCTAssertEqual(fileCodes.count, 1)
+        XCTAssertEqual(try WebsiteQRCode.payloads(in: pixels), fileCodes)
+        let request = try TonConnectRequest.parse(XCTUnwrap(fileCodes.first))
+        XCTAssertEqual(request.manifestURL.absoluteString, "https://test.tonswap.org/tonconnect-manifest.json")
+        XCTAssertNil(request.requestedNetwork)
+    }
+
     func testBrowserAndUniversalLinksParseTheSameAddressRequest() throws {
         for base in ["tc://", "fearless-tc://", "fearless://ton-connect", "fearless:///ton-connect",
                      "https://fearlesswallet.io/ton-connect", "https://app.tonkeeper.com/ton-connect",

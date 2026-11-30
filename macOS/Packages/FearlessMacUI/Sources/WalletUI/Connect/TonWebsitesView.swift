@@ -30,9 +30,9 @@ struct TonWebsitesView: View {
                         ForEach(model.sessions, id: \.id) { session in
                             HStack {
                                 VStack(alignment: .leading) {
-                                    Text(verbatim: session.site)
+                                    Text(verbatim: session.site).textSelection(.enabled)
                                     Text("TON \(session.network.displayName)").font(.caption)
-                                    Text(verbatim: session.address).font(.caption.monospaced())
+                                    Text(verbatim: session.address).font(.caption.monospaced()).textSelection(.enabled)
                                 }
                                 Spacer()
                                 Button("Disconnect") { Task { await model.disconnect(session.id) } }
@@ -46,7 +46,6 @@ struct TonWebsitesView: View {
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minWidth: 460, minHeight: 360)
-        .textSelection(.enabled)
         .onChange(of: model.proposal?.request.clientID) { password = "" }
         .onChange(of: app.selectedWalletID) { password = "" }
         .onChange(of: app.isUnlocked) { if !app.isUnlocked { clear() } }
@@ -67,7 +66,7 @@ struct TonWebsitesView: View {
     private func confirmation(_ proposal: TonConnectProposal) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(proposal.request.proofPayload == nil ? "Share your TON address?" : "Sign in with your TON wallet?").font(.title2.bold())
-            Text(verbatim: proposal.site).font(.headline)
+            Text(verbatim: proposal.site).font(.headline).textSelection(.enabled)
             Text(proposal.request.proofPayload == nil
                  ? "This website will receive your TON address and public key."
                  : "This website will receive your TON address and a signed proof that you control it.").foregroundStyle(.secondary)
@@ -86,7 +85,8 @@ struct TonWebsitesView: View {
                 ForEach(app.wallets) { Text($0.name).tag(Optional($0.id)) }
             }.disabled(model.busy)
             if identityWallet == app.selectedWalletID, let identity {
-                Text(verbatim: identity.displayAddress(on: model.network)).font(.callout.monospaced())
+                Text(verbatim: identity.displayAddress(on: model.network))
+                    .font(.callout.monospaced()).textSelection(.enabled)
                 if proposal.request.proofPayload != nil {
                     ApprovalField(password: $password, canUseBiometrics: biometrics, isWorking: model.busy, error: nil,
                                   actionTitle: "Sign in", canSubmit: !model.busy,
