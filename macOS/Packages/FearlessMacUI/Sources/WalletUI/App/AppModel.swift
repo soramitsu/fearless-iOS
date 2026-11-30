@@ -144,7 +144,7 @@ public final class AppModel {
         let previous = vaultState
         vaultState = state
         if let connections { Task { await connections.vaultChanged(state) } }
-        await iroha?.vaultChanged(state)
+        if state != .unlocked { await iroha?.vaultChanged(state) }
         switch state {
         case .uninitialized:
             clearSensitiveState()
@@ -225,6 +225,11 @@ public final class AppModel {
             if selectedWallet == nil {
                 let remembered = loaded.first { $0.id.description == settings.selectedWalletID }
                 selectedWalletID = (remembered ?? loaded.first)?.id
+            }
+            // Setup unlocks the vault before it creates the first wallet. Keep a cold-launch
+            // link queued until an account can be chosen in the main interface.
+            if isUnlocked {
+                await iroha?.vaultChanged(loaded.isEmpty || onboarding != nil ? .locked : .unlocked)
             }
         } catch {
             walletsError = ErrorText.message(for: error)

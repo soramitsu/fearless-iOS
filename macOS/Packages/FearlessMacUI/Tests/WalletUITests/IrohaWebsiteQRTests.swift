@@ -3,6 +3,7 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 @preconcurrency import ScreenCaptureKit
 import IrohaConnect
+import WalletPreviewSupport
 import WebsiteQR
 import XCTest
 @testable import WalletUI
@@ -29,6 +30,21 @@ final class IrohaWebsiteQRTests: XCTestCase {
         XCTAssertThrowsError(try select(["https://example.org"]))
         XCTAssertThrowsError(try select([walletURI, canonical.replacingOccurrences(of: "IiIiIi", with: "JiIiIi")]))
         XCTAssertThrowsError(try select([walletURI.replacingOccurrences(of: "role=wallet", with: "role=app")]))
+    }
+
+    @MainActor
+    func testBrowserLinkWaitsForFirstWalletDuringSetup() async {
+        for scenario: PreviewScenario in [.firstRun, .emptyWalletList] {
+            let services = PreviewWalletServices.make(scenario: scenario)
+            let pairing = IrohaConnectModel(services: services)
+            let app = AppModel(services: services, settings: makeSettings(), iroha: pairing)
+            await pairing.open(walletURI)
+            if scenario.vault == .uninitialized { await app.handle(.uninitialized) }
+            await app.handle(.unlocked)
+            XCTAssertTrue(pairing.hasPendingLink)
+            XCTAssertEqual(pairing.phase, .idle)
+            XCTAssertNil(pairing.failure)
+        }
     }
 
     @MainActor
