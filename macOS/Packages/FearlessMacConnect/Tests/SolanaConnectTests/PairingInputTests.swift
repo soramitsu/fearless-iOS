@@ -2,7 +2,6 @@ import AppKit
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import ImageIO
-@preconcurrency import ScreenCaptureKit
 import UniformTypeIdentifiers
 import XCTest
 @testable import SolanaConnect
@@ -42,15 +41,7 @@ final class PairingInputTests: XCTestCase {
         window.orderBack(nil)
         window.display()
         defer { window.close() }
-        // Resolve only this test process's synthetic QR window, including when it is occluded.
-        let content = try await SCShareableContent.currentProcess
-        let source = try XCTUnwrap(content.windows.first { $0.windowID == CGWindowID(window.windowNumber) })
-        let filter = SCContentFilter(desktopIndependentWindow: source)
-        let config = SCStreamConfiguration()
-        config.width = Int(filter.contentRect.width * CGFloat(filter.pointPixelScale))
-        config.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))
-        config.showsCursor = false
-        let captured = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        let captured = try await TestWindowCapture.image(of: window)
         XCTAssertEqual(try PairingInput.qr(in: captured), uri)
     }
 

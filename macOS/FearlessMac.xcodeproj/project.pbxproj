@@ -7,15 +7,16 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		3E704008212C16BF705768A4 /* WalletEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 1A146D8D32D704FDE7CB6747 /* WalletEngine */; };
 		4437C0BD07249EAD1BE35B0F /* AppEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9E731D72C3EFE111594F6EA /* AppEnvironment.swift */; };
 		5E7029CAC8D6741E8ADB6791 /* SolanaConnect in Frameworks */ = {isa = PBXBuildFile; productRef = C6A24D19D634D65BD91F3C33 /* SolanaConnect */; };
 		6A0D85F74312873E63AEA264 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = EC4F95A241AA35E8EE7FD759 /* PrivacyInfo.xcprivacy */; };
 		7689FEE56F16913115A87E54 /* FearlessMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2DD85A12631EB432EC09199 /* FearlessMacApp.swift */; };
-		7EB3119CE1A7014B8A4E1B82 /* WalletEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 1A146D8D32D704FDE7CB6747 /* WalletEngine */; };
+		7EB3119CE1A7014B8A4E1B82 /* WalletUI in Frameworks */ = {isa = PBXBuildFile; productRef = 45D9BE4FDDF94A389E18F20B /* WalletUI */; };
 		9D7EC62BB91F0B1011D18F43 /* FearlessMacLaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E386C977536793C058726CC6 /* FearlessMacLaunchTests.swift */; };
 		AD305C9BC87480B333AF32A6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0471B5B420F72D65C0DA9498 /* Assets.xcassets */; };
-		B0871F19B48E54D7AA4DCC25 /* WalletCore in Frameworks */ = {isa = PBXBuildFile; productRef = AC835030C9CFD825B7DC5074 /* WalletCore */; };
-		DCC2D99C3B521689B3BD9FB1 /* WalletUI in Frameworks */ = {isa = PBXBuildFile; productRef = 45D9BE4FDDF94A389E18F20B /* WalletUI */; };
+		B0871F19B48E54D7AA4DCC25 /* IrohaConnect in Frameworks */ = {isa = PBXBuildFile; productRef = 70CFD24CEAB0A3D45F881523 /* IrohaConnect */; };
+		DCC2D99C3B521689B3BD9FB1 /* WalletCore in Frameworks */ = {isa = PBXBuildFile; productRef = AC835030C9CFD825B7DC5074 /* WalletCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -49,9 +50,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				5E7029CAC8D6741E8ADB6791 /* SolanaConnect in Frameworks */,
-				B0871F19B48E54D7AA4DCC25 /* WalletCore in Frameworks */,
-				DCC2D99C3B521689B3BD9FB1 /* WalletUI in Frameworks */,
-				7EB3119CE1A7014B8A4E1B82 /* WalletEngine in Frameworks */,
+				B0871F19B48E54D7AA4DCC25 /* IrohaConnect in Frameworks */,
+				DCC2D99C3B521689B3BD9FB1 /* WalletCore in Frameworks */,
+				7EB3119CE1A7014B8A4E1B82 /* WalletUI in Frameworks */,
+				3E704008212C16BF705768A4 /* WalletEngine in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -135,6 +137,7 @@
 			name = FearlessMac;
 			packageProductDependencies = (
 				C6A24D19D634D65BD91F3C33 /* SolanaConnect */,
+				70CFD24CEAB0A3D45F881523 /* IrohaConnect */,
 				AC835030C9CFD825B7DC5074 /* WalletCore */,
 				45D9BE4FDDF94A389E18F20B /* WalletUI */,
 				1A146D8D32D704FDE7CB6747 /* WalletEngine */,
@@ -540,6 +543,10 @@
 		45D9BE4FDDF94A389E18F20B /* WalletUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = WalletUI;
+		};
+		70CFD24CEAB0A3D45F881523 /* IrohaConnect */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = IrohaConnect;
 		};
 		AC835030C9CFD825B7DC5074 /* WalletCore */ = {
 			isa = XCSwiftPackageProductDependency;
