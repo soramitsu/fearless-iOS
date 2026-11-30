@@ -4,23 +4,6 @@ import SSFModels
 import SSFUtils
 import WalletCore
 
-extension PolkaswapAsset {
-    init?(id: AssetID) {
-        guard let token = Self.allCases.first(where: { $0.assetID == id }) else { return nil }
-        self = token
-    }
-
-    var currencyID: Data {
-        let code: UInt8
-        switch self {
-        case .xor: code = 0
-        case .val: code = 4
-        case .pswap: code = 5
-        }
-        return Data([2, 0, code]) + Data(repeating: 0, count: 29)
-    }
-}
-
 struct PolkaswapReview {
     let quote: PolkaswapQuote
     let deadline: ContinuousClock.Instant
@@ -29,7 +12,10 @@ struct PolkaswapReview {
 
 extension PolkaswapRequest {
     func checkedInput() throws -> BigUInt {
-        guard input != output, (1...500).contains(slippageBps), amount.decimals == input.decimals,
+        guard input.decimals > 0, output.decimals > 0 else {
+            throw WalletError.unknown("SORA supports transfers of indivisible tokens, but its liquidity proxy cannot swap them.")
+        }
+        guard input.id != output.id, (1...500).contains(slippageBps), amount.decimals == input.decimals,
               !amount.isZero, amount.units.count <= 39, let value = BigUInt(amount.units), value.bitWidth <= 128 else {
             throw WalletError.unknown("Choose two different assets, a positive amount and slippage between 0.01% and 5%.")
         }
@@ -38,22 +24,23 @@ extension PolkaswapRequest {
 }
 
 extension SubstrateRuntime {
-    func swapBuilder(_ request: PolkaswapRequest, minimum: BigUInt, context: SigningContext) throws -> ExtrinsicBuilder {
+    func swapBuilder(_ request: PolkaswapRequest, minimum: BigUInt, dexID: UInt32, context: SigningContext) throws -> ExtrinsicBuilder {
         let input = try request.checkedInput()
         guard minimum > 0, minimum.bitWidth <= 128 else { throw WalletError.unknown("Invalid minimum swap output.") }
         let swapAmount = JSON.arrayValue([.stringValue("WithDesiredInput"), .dictionaryValue([
             "desired_amount_in": .stringValue(String(input)), "min_amount_out": .stringValue(String(minimum))
         ])])
         let call = try RuntimeCall(moduleName: "LiquidityProxy", callName: "swap", args: [
-            "dex_id": JSON.stringValue("0"),
+            "dex_id": JSON.stringValue(String(dexID)),
             "input_asset_id": CurrencyId.soraAsset(id: request.input.currencyID.toHex()).toScaleCompatibleJSON(),
             "output_asset_id": CurrencyId.soraAsset(id: request.output.currencyID.toHex()).toScaleCompatibleJSON(),
             "swap_amount": swapAmount, "selected_source_types": .arrayValue([]),
             "filter_mode": .arrayValue([.stringValue("Disabled"), .null])
         ])
-        // Pinned SORA 2 LiquidityProxy.swap (26,0), DEX 0 (u32), two AssetId32 values,
+        // Pinned SORA 2 LiquidityProxy.swap (26,0), reviewed DEX (u32), two AssetId32 values,
         // WithDesiredInput (0), two u128 balances, empty sources and Disabled (0).
-        var bytes = Data([26, 0, 0, 0, 0, 0]) + request.input.currencyID + request.output.currencyID + Data([0])
+        var dex = dexID.littleEndian
+        var bytes = Data([26, 0]) + withUnsafeBytes(of: &dex) { Data($0) } + request.input.currencyID + request.output.currencyID + Data([0])
         for amount in [input, minimum] {
             let bigEndian = amount.serialize()
             bytes.append(contentsOf: bigEndian.reversed())
@@ -65,16 +52,51 @@ extension SubstrateRuntime {
 }
 
 extension NetworkServices: PolkaswapServicing {
-    private func outputAmount(_ request: PolkaswapRequest, block: String) async throws -> BigUInt {
-        let params: [Any] = [0, request.input.currencyID.toHex(includePrefix: true),
+    private func outputAmount(_ request: PolkaswapRequest, dexID: UInt32, block: String) async throws -> BigUInt? {
+        let params: [Any] = [dexID, request.input.currencyID.toHex(includePrefix: true),
                              request.output.currencyID.toHex(includePrefix: true), request.amount.units,
                              "WithDesiredInput", [String](), "Disabled", block]
         let reply = try await rpc(.soraMainnet, "liquidityProxy_quote", params)
-        guard let value = (reply as? [String: Any])?["amount"] as? String,
-              let quantity = Self.swapUnits(value), quantity > 0 else {
-            throw WalletError.unknown("Polkaswap has no quote for this amount and pair.")
+        if reply is NSNull { return nil }
+        guard let value = (reply as? [String: Any])?["amount"] as? String, let quantity = Self.swapUnits(value) else {
+            throw WalletError.network("Invalid SORA quote response.")
         }
-        return quantity
+        return quantity > 0 ? quantity : nil
+    }
+
+    private func bestQuote(_ request: PolkaswapRequest, block: String) async throws -> (dex: UInt32, output: BigUInt) {
+        guard let ids = try await rpc(.soraMainnet, "dexManager_listDEXIds", [block]) as? [UInt32] else {
+            throw WalletError.network("Could not read the SORA DEX list.")
+        }
+        // Individual DEXes can have no route. Keep successful quotes and compare exact output units.
+        return try await withThrowingTaskGroup(of: (UInt32, Result<BigUInt?, Error>).self) { group in
+            for dex in Set(ids) {
+                group.addTask {
+                    do { return try await (dex, .success(self.outputAmount(request, dexID: dex, block: block))) }
+                    catch { return (dex, .failure(error)) }
+                }
+            }
+            var best: (dex: UInt32, output: BigUInt)?
+            var failure: Error?
+            for try await (dex, result) in group {
+                switch result {
+                case let .success(output?):
+                    if best.map({ output > $0.output || (output == $0.output && dex < $0.dex) }) ?? true { best = (dex, output) }
+                case let .failure(error): failure = error
+                case .success(nil): break
+                }
+            }
+            try Task.checkCancellation()
+            if let best { return best }
+            if let failure { throw failure }
+            throw WalletError.unknown("Polkaswap has no liquidity route for this pair and amount.")
+        }
+    }
+
+    private func verifyPair(_ request: PolkaswapRequest, at block: String) async throws {
+        async let input: Void = verifyAsset(request.input, at: block)
+        async let output: Void = verifyAsset(request.output, at: block)
+        _ = try await (input, output)
     }
 
     private static func swapUnits(_ value: String) -> BigUInt? {
@@ -91,13 +113,13 @@ extension NetworkServices: PolkaswapServicing {
         let fee: BigUInt
     }
 
-    private func prepareSwap(_ request: PolkaswapRequest, sender: String, minimum: BigUInt, block: String) async throws -> PreparedSwap {
+    private func prepareSwap(_ request: PolkaswapRequest, sender: String, minimum: BigUInt, dexID: UInt32, block: String) async throws -> PreparedSwap {
         let id = ChainID.soraMainnet
         guard let account = try await store.wallet(request.walletID).account(for: .substrate),
               let prefix = try Catalog.chain(id).prefix else { throw WalletError.unsupportedChain }
         let rt = try await runtime(id, block: block)
         let context = try await signingContext(id, sender: sender, prefix: prefix, block: block)
-        let builder = try rt.swapBuilder(request, minimum: minimum, context: context)
+        let builder = try rt.swapBuilder(request, minimum: minimum, dexID: dexID, context: context)
         let fee = try await substrateFee(rt, builder: builder, type: account.cryptoType, id: id, block: block)
         return PreparedSwap(runtime: rt, builder: builder, crypto: account.cryptoType,
                             mortality: MortalTransfer(nonce: context.nonce, birth: context.height), fee: fee)
@@ -110,15 +132,16 @@ extension NetworkServices: PolkaswapServicing {
         let deadline = ContinuousClock.now.advanced(by: .seconds(90))
         let expiresAt = Date().addingTimeInterval(90)
         let block = try await blockHash(.soraMainnet)
-        let output = try await outputAmount(request, block: block)
+        try await verifyPair(request, at: block)
+        let (dexID, output) = try await bestQuote(request, block: block)
         // Round the output floor up to the next smallest unit to respect the user's tolerance.
         let minimum = (output * BigUInt(10_000 - request.slippageBps) + 9_999) / 10_000
-        let prepared = try await prepareSwap(request, sender: sender, minimum: minimum, block: block)
+        let prepared = try await prepareSwap(request, sender: sender, minimum: minimum, dexID: dexID, block: block)
         let quote = try PolkaswapQuote(id: UUID(), request: request,
                                        expectedOutput: Self.amount(output, decimals: request.output.decimals),
                                        minimumOutput: Self.amount(minimum, decimals: request.output.decimals),
                                        networkFee: Self.amount(prepared.fee, decimals: PolkaswapAsset.xor.decimals),
-                                       expiresAt: expiresAt)
+                                       expiresAt: expiresAt, dexID: dexID)
         try Task.checkCancellation()
         guard generation == (await store.generation), deadline > .now else { throw Self.reviewAgain }
         swapReviews = swapReviews.filter { $0.value.deadline > .now && $0.value.generation == generation }
@@ -131,7 +154,7 @@ extension NetworkServices: PolkaswapServicing {
     private func usable(_ asset: PolkaswapAsset, sender: String, block: String) async throws -> BigUInt {
         let value = try await rpc(.soraMainnet, "assets_usableBalance", [sender, asset.currencyID.toHex(includePrefix: true), block])
         guard let digits = (value as? [String: Any])?["balance"] as? String, let result = Self.swapUnits(digits) else {
-            throw WalletError.network("Could not read the available " + asset.rawValue + " balance.")
+            throw WalletError.network("Could not read the available " + asset.symbol + " balance.")
         }
         return result
     }
@@ -152,16 +175,16 @@ extension NetworkServices: PolkaswapServicing {
                 throw WalletError.network("Select a secure WebSocket node to submit a swap.")
             }
             let block = try await blockHash(id)
-            let output = try await outputAmount(request, block: block)
-            guard output >= minimum else { throw Self.reviewAgain }
-            let prepared = try await prepareSwap(request, sender: sender, minimum: minimum, block: block)
+            try await verifyPair(request, at: block)
+            guard let output = try await outputAmount(request, dexID: quote.dexID, block: block), output >= minimum else { throw Self.reviewAgain }
+            let prepared = try await prepareSwap(request, sender: sender, minimum: minimum, dexID: quote.dexID, block: block)
             guard try Self.amount(prepared.fee, decimals: PolkaswapAsset.xor.decimals) <= quote.networkFee else {
                 throw WalletError.unknown("The network fee increased. Review a new quote.")
             }
             let funds = try await usable(request.input, sender: sender, block: block)
-            let required = try request.checkedInput() + (request.input == .xor ? prepared.fee : 0)
-            guard funds >= required else { throw WalletError.unknown("Insufficient " + request.input.rawValue + " for this swap.") }
-            if request.input != .xor, try await usable(.xor, sender: sender, block: block) < prepared.fee {
+            let required = try request.checkedInput() + (request.input.assetID.isNative ? prepared.fee : 0)
+            guard funds >= required else { throw WalletError.unknown("Insufficient " + request.input.symbol + " for this swap.") }
+            if !request.input.assetID.isNative, try await usable(.xor, sender: sender, block: block) < prepared.fee {
                 throw WalletError.unknown("Insufficient XOR to pay the network fee.")
             }
             try Task.checkCancellation()
@@ -175,7 +198,8 @@ extension NetworkServices: PolkaswapServicing {
                                         direction: .swap, counterparty: nil, amount: request.amount,
                                         fee: Self.amount(prepared.fee, decimals: PolkaswapAsset.xor.decimals), timestamp: Date(),
                                         status: .pending, hash: hash, explorerURL: chain.explorer?.transactionURL(hash: hash),
-                                        title: "Polkaswap " + request.input.rawValue + " → " + request.output.rawValue)
+                                        title: "Polkaswap " + request.input.symbol + " → " + request.output.symbol,
+                                        assetSymbol: request.input.symbol, swapOutputAssetID: request.output.assetID)
             try Task.checkCancellation()
             guard review.deadline > .now, swapReviews.removeValue(forKey: quote.id) != nil else { throw Self.reviewAgain }
             return try await trackSubmission(bytes, item: item, chain: chain, slot: slot, owner: owner,

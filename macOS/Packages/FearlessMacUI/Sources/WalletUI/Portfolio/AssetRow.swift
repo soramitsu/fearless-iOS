@@ -57,12 +57,17 @@ struct AssetRow: Identifiable, Equatable {
         return (0, min(4, asset.decimals))
     }
 
+    var soraCurrencyID: String? {
+        PolkaswapAsset.currencyID(for: asset.id)
+    }
+
     func matches(_ query: String) -> Bool {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !needle.isEmpty else { return true }
         return asset.symbol.lowercased().contains(needle)
             || asset.name.lowercased().contains(needle)
             || chain.name.lowercased().contains(needle)
+            || soraCurrencyID?.localizedCaseInsensitiveContains(needle) == true
     }
 }
 

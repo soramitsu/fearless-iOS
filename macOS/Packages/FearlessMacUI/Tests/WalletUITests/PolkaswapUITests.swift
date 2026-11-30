@@ -12,21 +12,45 @@ import WalletCore
         let approvalGate: CovM1Gate?
         let approvalEntered = CovM1Gate()
         let approvalExited = CovM1Gate()
+        let dexID: UInt32
+        let onDiscovery: @Sendable () async -> Void
+        private var cached = PolkaswapAsset.builtIns
+        var whitelist: Result<[PolkaswapAsset], WalletError> = .success(PolkaswapAsset.builtIns)
+        var quoteError: WalletError?
         let events: [TransferProgress]
         private(set) var approvals: [UserApproval] = []
+        private(set) var manualRefreshes = 0
 
-        init(quoteGate: CovM1Gate? = nil, approvalGate: CovM1Gate? = nil,
+        init(quoteGate: CovM1Gate? = nil, approvalGate: CovM1Gate? = nil, dexID: UInt32 = 0,
+             onDiscovery: @escaping @Sendable () async -> Void = {},
              events: [TransferProgress] = [.signed, .broadcast(hash: "0xabcd", explorerURL: nil), .included(blockHash: nil), .finalized]) {
+            self.dexID = dexID
+            self.onDiscovery = onDiscovery
             self.quoteGate = quoteGate
             self.approvalGate = approvalGate
             self.events = events
         }
 
+        func cachedAssets() async -> [PolkaswapAsset] { cached }
+
+        func assets(refresh: Bool) async throws -> [PolkaswapAsset] {
+            if refresh { manualRefreshes += 1 }
+            await onDiscovery()
+            let listed = try whitelist.get()
+            cached = listed
+            return listed
+        }
+        func setWhitelist(_ result: Result<[PolkaswapAsset], WalletError>) { whitelist = result }
+        func seedCache(_ listed: [PolkaswapAsset]) { cached = listed }
+        func rejectQuotes(with error: WalletError) { quoteError = error }
+
         func quote(_ request: PolkaswapRequest) async throws -> PolkaswapQuote {
             if let quoteGate { await quoteGate.wait() }
+            if let quoteError { throw quoteError }
             return PolkaswapQuote(
-                id: UUID(), request: request, expectedOutput: amount("2", 18), minimumOutput: amount("1.99", 18),
-                networkFee: amount("0.01", 18), expiresAt: .now.addingTimeInterval(90)
+                id: UUID(), request: request, expectedOutput: amount("2", request.output.decimals),
+                minimumOutput: amount(request.output.decimals >= 2 ? "1.99" : "1", request.output.decimals),
+                networkFee: amount("0.01", 18), expiresAt: .now.addingTimeInterval(90), dexID: dexID
             )
         }
 
@@ -44,14 +68,36 @@ import WalletCore
         }
     }
 
-    private func services(_ swap: SwapService) -> WalletServices {
+    private actor TestCatalog: ChainCatalogServicing {
+        private var items: [Asset]
+        init(_ tokens: [PolkaswapAsset]) {
+            items = tokens.map(Self.asset)
+        }
+        func replace(with tokens: [PolkaswapAsset]) { items = tokens.map(Self.asset) }
+        func chains() async -> [Chain] { [PreviewCatalog.sora] }
+        func assets() async -> [Asset] { items }
+
+        nonisolated private static func asset(_ token: PolkaswapAsset) -> Asset {
+            Asset(id: token.assetID, symbol: token.symbol, name: token.name, decimals: token.decimals,
+                  kind: token.id == PolkaswapAsset.xor.id ? .native : .substrateAsset(id: token.id))
+        }
+    }
+
+    private func token(_ byte: String, symbol: String, name: String, decimals: Int) throws -> PolkaswapAsset {
+        try #require(PolkaswapAsset(id: "0x" + String(repeating: byte, count: 32),
+                                   symbol: symbol, name: name, decimals: decimals))
+    }
+
+    private func services(_ swap: SwapService, catalog: (any ChainCatalogServicing)? = nil) -> WalletServices {
         let preview = PreviewWalletServices.make(scenario: .init(latency: .none, biometrics: .enabled))
-        return WalletServices(vault: preview.vault, wallets: preview.wallets, catalog: preview.catalog,
+        return WalletServices(vault: preview.vault, wallets: preview.wallets, catalog: catalog ?? preview.catalog,
                               nodes: preview.nodes, balances: preview.balances, prices: preview.prices,
                               transfers: preview.transfers, activity: preview.activity, polkaswap: swap)
     }
 
     private func review(_ model: PolkaswapModel) async throws -> PolkaswapQuote {
+        await model.loadAssets()
+        try #require(await waitUntil { model.assets.count >= 2 })
         model.amountText = "1"
         model.requestQuote()
         try #require(await waitUntil { model.stage == .review })
@@ -82,10 +128,144 @@ import WalletCore
         #expect(model.stage == .form && model.quote == nil && model.amountText.isEmpty)
     }
 
+    @Test func duplicateSymbolsHaveDistinctSearchResultsAndExactReviewedUnits() async throws {
+        let left = try token("ab", symbol: "USD", name: "Dollar A", decimals: 6)
+        let right = try token("cd", symbol: "USD", name: "Dollar B", decimals: 8)
+        let service = SwapService(dexID: 4)
+        await service.setWhitelist(.success([.xor, left, right]))
+        let (app, _) = try await CovM1Make.startedApp(services: services(service))
+        let model = try #require(app.polkaswap)
+        await model.loadAssets()
+        #expect(Set(PolkaswapAssetPicker.filtered(model.assets, matching: " usd ").map(\.id)) == [left.id, right.id])
+        #expect(PolkaswapAssetPicker.filtered(model.assets, matching: right.id.uppercased()) == [right])
+        #expect(PolkaswapAssetPicker.filtered(model.assets, matching: "dollar a") == [left])
+        model.input = left
+        model.output = right
+        model.amountText = "1.1234567"
+        #expect(model.request == nil)
+        model.amountText = "1.123456"
+        model.requestQuote()
+        try #require(await waitUntil { model.stage == .review })
+        let quote = try #require(model.quote)
+        #expect(quote.request.input.id == left.id && quote.request.output.id == right.id)
+        #expect(quote.request.amount.units == "1123456")
+        #expect(quote.minimumOutput.decimals == 8 && quote.expectedOutput.units == "200000000")
+        let window = CovM1Window(PolkaswapView(model: model, availableInput: nil, openExplorer: { _ in }))
+        defer { window.close() }
+        try #require(await window.waitFor("Review swap"))
+        #expect(window.contains(left.id) && window.contains(right.id))
+        #expect(window.contains("DEX ID, 4"))
+    }
+
+    @Test func indivisibleAndUnroutedTokensHaveDistinctFeedback() async throws {
+        let indivisible = try token("34", symbol: "UN", name: "Undivided", decimals: 0)
+        let service = SwapService()
+        await service.setWhitelist(.success([.xor, .val, indivisible]))
+        let (app, _) = try await CovM1Make.startedApp(services: services(service))
+        let model = try #require(app.polkaswap)
+        await model.loadAssets()
+        model.input = indivisible
+        model.amountText = "1"
+        #expect(model.assets.contains(indivisible) && model.parsedAmount?.units == "1")
+        let picker = CovM1Window(PolkaswapAssetPicker(title: "You pay", selection: .constant(indivisible), assets: model.assets))
+        defer { picker.close() }
+        try #require(await picker.waitFor("Indivisible"))
+        #expect(model.pairIssue?.contains("indivisible") == true && model.request == nil)
+        model.requestQuote()
+        #expect(model.stage == .form)
+        model.input = .xor
+        model.output = .val
+        #expect(model.pairIssue == nil && model.request != nil)
+        await service.rejectQuotes(with: .unknown("No route for this pair and amount."))
+        model.requestQuote()
+        try #require(await waitUntil { model.error?.contains("No route") == true })
+        #expect(model.stage == .form && model.quote == nil)
+    }
+
+    @Test func offlineWhitelistExcludesUnlistedCatalogTokensAndRemovalClearsReview() async throws {
+        let cached = try token("ef", symbol: "SIX", name: "Six decimals", decimals: 6)
+        let unlisted = try token("ee", symbol: "SIX", name: "Six decimals", decimals: 6)
+        let catalog = TestCatalog([.xor, cached, unlisted])
+        let service = SwapService()
+        await service.seedCache([.xor, cached])
+        await service.setWhitelist(.failure(.network("Temporarily offline")))
+        let (app, _) = try await CovM1Make.startedApp(services: services(service, catalog: catalog))
+        let model = try #require(app.polkaswap)
+        await model.loadAssets()
+        #expect(model.whitelistState.errorMessage?.contains("offline") == true)
+        #expect(Set(model.assets) == [.xor, cached])
+        try #require(await waitUntil { app.portfolio.catalogLoaded })
+        #expect(app.portfolio.asset(unlisted.assetID) == nil)
+        #expect(model.input == .xor && model.output == cached)
+        _ = try await review(model)
+        model.password = "typed"
+        await service.setWhitelist(.success([.xor, .pswap]))
+        // The wallet catalog still has both unlisted IDs. Neither may leak through after refresh.
+        await catalog.replace(with: [.xor, .pswap, cached, unlisted])
+        await model.loadAssets(refresh: true)
+        #expect(model.stage == .form && model.quote == nil && model.password.isEmpty)
+        #expect(model.output == .pswap && !model.assets.contains(cached))
+        #expect(app.portfolio.asset(PolkaswapAsset.pswap.assetID) != nil)
+        #expect(app.portfolio.asset(cached.assetID) == nil && app.portfolio.asset(unlisted.assetID) == nil)
+    }
+
+    @Test func aLargeWhitelistRemainsSearchableThroughItsLastAsset() async throws {
+        let tokens = try (0..<1000).map { index in
+            try #require(PolkaswapAsset(id: "0x" + String(repeating: "0", count: 60) + String(format: "%04x", index),
+                                       symbol: "T", name: "Token \(index)", decimals: 6))
+        }
+        let service = SwapService()
+        await service.setWhitelist(.success(tokens))
+        let (app, _) = try await CovM1Make.startedApp(services: services(service))
+        let model = try #require(app.polkaswap)
+        await model.loadAssets()
+        #expect(model.assets.count == 1000)
+        let last = try #require(tokens.last)
+        #expect(PolkaswapAssetPicker.filtered(model.assets, matching: last.id) == [last])
+    }
+
+    @Test func portfolioShowsCachedBalancesWhileCheckingForNewTokens() async throws {
+        let new = try token("be", symbol: "NEW", name: "New token", decimals: 6)
+        let gate = CovM1Gate()
+        let catalog = TestCatalog([.xor])
+        let service = SwapService(onDiscovery: {
+            await gate.wait()
+            await catalog.replace(with: [.xor, new])
+        })
+        await service.setWhitelist(.success([.xor, new]))
+        let injected = services(service, catalog: catalog)
+        let wallet = try #require(try await injected.wallets.wallets().first)
+        let store = PortfolioStore(services: injected)
+        await store.refresh(wallet: wallet, fiat: .usd, includeTestnets: false)
+        #expect(store.assets.map(\.id) == [PolkaswapAsset.xor.assetID])
+        #expect(!store.isRefreshing && store.balances[PolkaswapAsset.xor.assetID]?.balance != nil)
+        await gate.open()
+        try #require(await waitUntil { store.asset(new.assetID) != nil && !store.isRefreshing })
+        let row = try #require(store.rows(for: wallet).first { $0.id == new.assetID })
+        #expect(row.soraCurrencyID == new.id && row.matches(new.id.uppercased()))
+    }
+
+    @Test func archivedSwapKeepsItsSymbolAndBothAssetIDs() async throws {
+        let token = try token("de", symbol: "OLD", name: "Archived", decimals: 4)
+        let item = ActivityItem(id: "historic", walletID: WalletID(), assetID: token.assetID, direction: .swap,
+                                counterparty: nil, amount: amount("1", 4), fee: nil, timestamp: .now,
+                                status: .success, hash: nil, explorerURL: nil, title: "OLD → VAL",
+                                assetSymbol: token.symbol, swapOutputAssetID: PolkaswapAsset.val.assetID)
+        let row = ActivityRow(item: item, asset: nil, chain: PreviewCatalog.sora)
+        #expect(row.symbol == "OLD")
+        let (app, _) = try await CovM1Make.unlockedApp()
+        let window = CovM1Window(ActivityInspector(app: app, row: row))
+        defer { window.close() }
+        try #require(await window.waitFor("Output asset ID"))
+        #expect(window.contains(token.id) && window.contains(PolkaswapAsset.val.id))
+    }
+
     @Test func editingAQuoteInFlightDiscardsLateResult() async throws {
         let gate = CovM1Gate()
         let (app, _) = try await CovM1Make.startedApp(services: services(SwapService(quoteGate: gate)))
         let model = try #require(app.polkaswap)
+        await model.loadAssets()
+        try #require(await waitUntil { model.assets.count >= 2 })
         model.amountText = "1"
         model.requestQuote()
         #expect(model.stage == .quoting)
@@ -162,12 +342,24 @@ import WalletCore
     }
 
     @Test func swapPaneReviewsAmountsThenFinalizesOnlyAfterApproval() async throws {
-        let (app, _) = try await CovM1Make.startedApp(services: services(SwapService()))
+        let service = SwapService()
+        let (app, _) = try await CovM1Make.startedApp(services: services(service))
         app.section = .polkaswap
         let model = try #require(app.polkaswap)
         let window = CovM1Window(MainView(app: app))
         defer { window.close() }
-        try #require(await window.waitFor("Swap tokens"))
+        try #require(await window.waitFor("Get quote"))
+        try #require(await window.settle {
+            model.whitelistState == .loaded && window.button("Refresh whitelist")?.enabled == true
+        })
+        #expect(await service.manualRefreshes == 0)
+        try #require(await window.press("Refresh whitelist"))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(20))
+        while await service.manualRefreshes == 0, ContinuousClock.now < deadline {
+            await window.pump()
+        }
+        let refreshes = await service.manualRefreshes
+        #expect(refreshes == 1)
         model.amountText = "1"
         try #require(await window.press("Get quote"))
         try #require(await window.waitFor("Review swap"))
