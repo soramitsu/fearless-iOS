@@ -110,11 +110,19 @@ final class WalletsSettingsModel {
     var exportEcosystem: Ecosystem = .substrate {
         didSet { if exportEcosystem != oldValue { exportInputsChanged() } }
     }
-    var exportPassword = "" {
-        didSet { if !ExactText.same(exportPassword, oldValue) { exportInputsChanged() } }
+    private var passwordText = ExactText(value: "") {
+        didSet { if passwordText != oldValue { exportInputsChanged() } }
     }
-    var exportPasswordConfirmation = "" {
-        didSet { if !ExactText.same(exportPasswordConfirmation, oldValue) { exportInputsChanged() } }
+    private var confirmationText = ExactText(value: "") {
+        didSet { if confirmationText != oldValue { exportInputsChanged() } }
+    }
+    var exportPassword: String {
+        get { passwordText.value }
+        set { passwordText = ExactText(value: newValue) }
+    }
+    var exportPasswordConfirmation: String {
+        get { confirmationText.value }
+        set { confirmationText = ExactText(value: newValue) }
     }
     /// The exported keystore, waiting for the save panel.
     private(set) var exportedJSON: Data?
