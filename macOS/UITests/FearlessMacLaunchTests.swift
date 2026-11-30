@@ -129,7 +129,7 @@ final class FearlessMacLaunchTests: XCTestCase {
         XCTAssertTrue(web.staticTexts["Website disconnected."].waitForExistence(timeout: 30))
     }
 
-    /// Browser fixtures contain unmodified screenshots of the sites' live wallet pickers.
+    /// Browser fixtures contain screenshots or the exact link from a named wallet picker.
     /// A browser observer acknowledges each address and network before the wallet disconnects.
     @MainActor
     func testTonWebsiteQRWithLiveBrowsers() async throws {
@@ -141,6 +141,8 @@ final class FearlessMacLaunchTests: XCTestCase {
             let domain: String
             let network: String
             let proof: Bool
+            let deepLink: Bool?
+            let fixedNetwork: Bool?
         }
         let folder = URL(fileURLWithPath: path, isDirectory: true)
         let websites = try JSONDecoder().decode([Website].self, from: Data(contentsOf: folder.appending(path: "sites.json")))
@@ -152,17 +154,32 @@ final class FearlessMacLaunchTests: XCTestCase {
         let web = app.windows["TON Connect"]
         app.windows["main"].buttons["TON Connect"].click()
         for site in websites {
-            let image = folder.appending(path: site.id + ".png")
+            let fixture = folder.appending(path: site.id + (site.deepLink == true ? ".url" : ".png"))
             NSLog("TON_NATIVE_READY %@", site.id)
             let readyDeadline = Date.now.addingTimeInterval(60)
-            while !FileManager.default.fileExists(atPath: image.path), Date.now < readyDeadline {
+            while !FileManager.default.fileExists(atPath: fixture.path), Date.now < readyDeadline {
                 try await Task.sleep(for: .milliseconds(200))
             }
-            XCTAssertTrue(FileManager.default.fileExists(atPath: image.path), "The browser did not display a fresh QR for " + site.domain)
-            chooseQRImage(image, in: web)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: fixture.path), "Missing browser handoff for " + site.domain)
+            if site.deepLink == true {
+                let link = try String(contentsOf: fixture, encoding: .utf8)
+                let url = try XCTUnwrap(URL(string: link))
+                XCTAssertEqual(url.scheme, "fearless-tc")
+                let instance = try runningTestApplication()
+                XCTAssertTrue(NSWorkspace.shared.urlsForApplications(toOpen: url).contains(instance))
+                let config = NSWorkspace.OpenConfiguration()
+                config.allowsRunningApplicationSubstitution = false
+                config.environment = app.launchEnvironment
+                config.arguments = app.launchArguments
+                _ = try await NSWorkspace.shared.open([url], withApplicationAt: instance, configuration: config)
+            } else {
+                chooseQRImage(fixture, in: web)
+            }
             let domain = web.staticTexts.matching(NSPredicate(format: "value == %@ OR label == %@", site.domain, site.domain)).firstMatch
             XCTAssertTrue(domain.waitForExistence(timeout: 30), site.id)
-            if site.network == "-3" {
+            if site.fixedNetwork == true {
+                XCTAssertTrue(web.staticTexts[site.network == "-3" ? "Testnet" : "Mainnet"].exists)
+            } else if site.network == "-3" {
                 let testnet = web.radioButtons["Testnet"]
                 XCTAssertTrue(testnet.waitForExistence(timeout: 8))
                 testnet.click()
