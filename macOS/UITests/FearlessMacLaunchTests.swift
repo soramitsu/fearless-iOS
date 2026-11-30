@@ -145,11 +145,20 @@ final class FearlessMacLaunchTests: XCTestCase {
         let folder = URL(fileURLWithPath: path, isDirectory: true)
         let websites = try JSONDecoder().decode([Website].self, from: Data(contentsOf: folder.appending(path: "sites.json")))
         XCTAssertFalse(websites.isEmpty)
+        if let option = app.launchArguments.firstIndex(of: "-NSNavLastRootDirectory") {
+            app.launchArguments[option + 1] = folder.path
+        }
         let password = try createDisposablePhraseWallet()
         let web = app.windows["TON Connect"]
         app.windows["main"].buttons["TON Connect"].click()
         for site in websites {
             let image = folder.appending(path: site.id + ".png")
+            NSLog("TON_NATIVE_READY %@", site.id)
+            let readyDeadline = Date.now.addingTimeInterval(60)
+            while !FileManager.default.fileExists(atPath: image.path), Date.now < readyDeadline {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            XCTAssertTrue(FileManager.default.fileExists(atPath: image.path), "The browser did not display a fresh QR for " + site.domain)
             chooseQRImage(image, in: web)
             let domain = web.staticTexts.matching(NSPredicate(format: "value == %@ OR label == %@", site.domain, site.domain)).firstMatch
             XCTAssertTrue(domain.waitForExistence(timeout: 30), site.id)
