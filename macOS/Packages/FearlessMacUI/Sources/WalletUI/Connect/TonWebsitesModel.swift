@@ -15,6 +15,7 @@ public final class TonWebsitesModel {
     private(set) var proposal: TonConnectProposal?
     private(set) var sessions: [TonConnectSession] = []
     private(set) var busy = false
+    private(set) var presentation = 0
     var notice: String?
     var failure: String?
 
@@ -68,6 +69,12 @@ public final class TonWebsitesModel {
             guard version == generation else { return }
             try transport.removeSessions(except: Set(wallets.filter(\.hasRecoveryPhrase).map(\.id)))
         } catch { if version == generation { failure = error.localizedDescription } }
+    }
+
+    // Present after Launch Services finishes activating the main window for this URL.
+    func openFromBrowser(_ url: URL) async {
+        presentation += 1
+        await open(url.absoluteString)
     }
 
     func open(_ input: String) async {

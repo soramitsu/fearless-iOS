@@ -14,6 +14,7 @@ public struct FearlessScenes: Scene {
     static let acknowledgementsWindowID = "acknowledgements"
 
     private let connections: SolanaConnectModel?
+    private let tonWebsites: TonWebsitesModel?
     @State private var store: SceneModelStore
     @Environment(\.openWindow) private var openWindow
     static let tonWindowID = "ton-connect"
@@ -25,12 +26,14 @@ public struct FearlessScenes: Scene {
     /// re-evaluated; building a model each time made launch loop.
     public init(services: WalletServices, connections: SolanaConnectModel? = nil, tonWebsites: TonWebsitesModel? = nil) {
         self.connections = connections
+        self.tonWebsites = tonWebsites
         _store = State(initialValue: SceneModelStore { AppModel(services: services, connections: connections, tonWebsites: tonWebsites) })
     }
 
     /// For the demo and tests: scenes over an existing model.
     public init(model: AppModel) {
         connections = model.connections
+        tonWebsites = model.tonWebsites
         _store = State(initialValue: SceneModelStore { model })
     }
 
@@ -43,9 +46,7 @@ public struct FearlessScenes: Scene {
                 .onAppear { app.start() }
                 .onOpenURL { url in
                     if Self.isTonLink(url), let ton = app.tonWebsites {
-                        openWindow(id: Self.tonWindowID)
-                        NSApp.activate(ignoringOtherApps: true)
-                        Task { await ton.open(url.absoluteString) }
+                        Task { await ton.openFromBrowser(url) }
                         return
                     }
                     guard let connections = app.connections else { return }
@@ -54,6 +55,11 @@ public struct FearlessScenes: Scene {
                 }
         }
         .handlesExternalEvents(matching: ["*"])
+        .onChange(of: tonWebsites?.presentation) { _, _ in
+            openWindow(id: Self.tonWindowID)
+            NSApp.activate(ignoringOtherApps: true)
+            NSApp.windows.first { $0.identifier?.rawValue == Self.tonWindowID }?.makeKeyAndOrderFront(nil)
+        }
         .onChange(of: connections?.presentation) { _, _ in
             openWindow(id: Self.connectionsWindowID)
             NSApp.activate(ignoringOtherApps: true)
