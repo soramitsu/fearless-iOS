@@ -21,7 +21,7 @@ final class ReceiveModel: Identifiable {
 
     private(set) var chainID: ChainID?
     private(set) var state: AddressState = .loading
-    /// Symbols of the assets this network carries, for the warning line.
+    /// Unique symbols in the selected network’s catalog order.
     private(set) var assetSymbols: [String] = []
     @ObservationIgnored private let assets: [Asset]
 
@@ -57,11 +57,14 @@ final class ReceiveModel: Identifiable {
         return AddressFormat.webURL(chain.explorer?.accountURL(address: address))
     }
 
-    /// "Send only DOT, USDT and USDC on Polkadot Asset Hub to this address."
+    var showsAssetList: Bool { assetSymbols.count > 3 }
+
+    /// Keep short lists inline. Larger catalogs are available from the sheet.
     var warning: String {
         guard let chain else { return "" }
         let list: String
         switch assetSymbols.count {
+        case _ where showsAssetList: list = "supported assets"
         case 0: list = "assets"
         case 1: list = assetSymbols[0]
         default: list = assetSymbols.dropLast().joined(separator: ", ") + " and " + (assetSymbols.last ?? "")

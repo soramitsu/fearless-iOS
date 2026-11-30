@@ -9,14 +9,16 @@ struct ReceiveSheet: View {
     let onClose: () -> Void
 
     @State private var copied = false
+    @State private var showingAssets = false
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                WalletAvatar(wallet: model.wallet, size: 26)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Receive").font(.headline).accessibilityAddTraits(.isHeader)
+                WalletAvatar(wallet: model.wallet, size: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Receive").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     Text("To \(model.wallet.name)").font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1).help(model.wallet.name)
                 }
                 Spacer()
                 networkPicker
@@ -25,12 +27,17 @@ struct ReceiveSheet: View {
             .padding(.vertical, 12)
             Divider()
 
-            VStack(spacing: 14) {
-                content
-                InlineMessage(model.warning, kind: .warning, boxed: true)
+            ScrollView {
+                VStack(spacing: 16) {
+                    content
+                    if model.address != nil {
+                        networkNotice
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity)
             }
-            .padding(20)
-            .frame(maxHeight: .infinity, alignment: .top)
+            .scrollBounceBehavior(.basedOnSize)
 
             Divider()
             HStack {
@@ -54,8 +61,35 @@ struct ReceiveSheet: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
         }
-        .frame(width: 460, height: 600)
+        .frame(width: 460)
+        .frame(minHeight: 320, idealHeight: 564, maxHeight: 564)
         .task { await model.load() }
+    }
+
+    private var networkNotice: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(BrandColor.warning)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(model.warning)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("Warning: \(model.warning)")
+                if model.showsAssetList {
+                    Button("View \(model.assetSymbols.count) supported assets") { showingAssets = true }
+                        .buttonStyle(.link)
+                        .font(.callout)
+                        .accessibilityLabel("Supported assets")
+                        .popover(isPresented: $showingAssets) {
+                            ReceiveAssetList(network: model.chain?.name ?? "", symbols: model.assetSymbols)
+                        }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private var networkPicker: some View {
@@ -92,9 +126,7 @@ struct ReceiveSheet: View {
             .frame(minHeight: 330)
         case .loaded(let address):
             QRCodeView(address)
-                .frame(width: 236, height: 236)
-                .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
-                .padding(.top, 4)
+                .frame(width: 208, height: 208)
             VStack(spacing: 8) {
                 Text("Your \(model.chain?.name ?? "") address")
                     .font(.callout)
@@ -121,5 +153,40 @@ struct ReceiveSheet: View {
                 .controlSize(.large)
             }
         }
+    }
+}
+
+private struct ReceiveAssetList: View {
+    let network: String
+    let symbols: [String]
+
+    @State private var search = ""
+
+    var body: some View {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = query.isEmpty ? symbols : symbols.filter { $0.localizedCaseInsensitiveContains(query) }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("\(network) assets").font(.headline).accessibilityAddTraits(.isHeader)
+            TextField("Search symbols", text: $search)
+                .textFieldStyle(.roundedBorder)
+            if matches.isEmpty {
+                Text("No matching assets").foregroundStyle(.secondary)
+                Spacer()
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3),
+                              alignment: .leading, spacing: 10) {
+                        ForEach(matches, id: \.self) { symbol in
+                            Text(verbatim: symbol)
+                                .font(.callout.monospaced())
+                                .textSelection(.enabled)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 300, height: 250)
     }
 }
