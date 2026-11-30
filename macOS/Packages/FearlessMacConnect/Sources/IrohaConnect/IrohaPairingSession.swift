@@ -42,11 +42,12 @@ public enum IrohaPairingInput {
     }
 
     static func handoff(_ input: String) throws -> IrohaConnectWalletURI {
-        let prefix = "fearless://connect?"
-        let canonical = input.prefix(prefix.count).lowercased() == prefix
-            ? "irohaconnect://connect?" + input.dropFirst(prefix.count)
-            : input
-        let link = try IrohaConnectWalletURI.parse(canonical, expectedNetwork: nil)
+        guard input.utf8.count <= 4096, let query = input.firstIndex(of: "?"),
+              ["fearless://connect", "iroha://connect", "irohaconnect://connect"].contains(input[..<query].lowercased()) else {
+            throw IrohaConnectError.invalidURI
+        }
+        let canonical = "irohaconnect://connect" + input[query...]
+        let link = try IrohaConnectWalletURI.parse(canonical, expectedNetwork: nil, allowedNodes: IrohaConnectNetwork.allCases.map(\.rawValue))
         guard link.nonce.contains(where: { $0 != 0 }), link.appPublicKey.contains(where: { $0 != 0 }) else {
             throw IrohaConnectError.invalidURI
         }
@@ -63,6 +64,7 @@ final class IrohaPairingSession {
     }
 
     let handoff: IrohaConnectWalletURI
+    let network: IrohaConnectNetwork
     private let crypto: IrohaConnectCryptoContext
     private enum State { case awaitingOpen, review, approved }
     private var state = State.awaitingOpen
@@ -71,6 +73,10 @@ final class IrohaPairingSession {
     private var serverSequence: UInt64 = 1
 
     init(_ handoff: IrohaConnectWalletURI, ephemeralPrivateKey: Data? = nil) throws {
+        guard let network = IrohaConnectNetwork(rawValue: handoff.nodeURL.absoluteString) else {
+            throw IrohaConnectError.unsupportedNode
+        }
+        self.network = network
         self.handoff = handoff
         crypto = try IrohaConnectCryptoContext(handoff: handoff, ephemeralPrivateKey: ephemeralPrivateKey)
     }
@@ -113,10 +119,10 @@ final class IrohaPairingSession {
 
     func challenge() throws -> IrohaConnectionChallenge {
         guard state == .review else { throw IrohaConnectError.invalidState }
-        let network = handoff.networkID.bytes
+        let networkBytes = handoff.networkID.bytes
         let relay = Data("iroha-connect|relay-auth|v1".utf8) + handoff.sessionID + Data(handoff.relayToken.utf8)
-        return try IrohaConnectionChallenge(networkID: network,
-            constraintsHash: (IrohaConnectWireCodec.encodeConstraints(networkID: network) as NSData).blake2b(32),
+        return try IrohaConnectionChallenge(network: network, networkID: networkBytes,
+            constraintsHash: (IrohaConnectWireCodec.encodeConstraints(networkID: networkBytes) as NSData).blake2b(32),
             sessionID: handoff.sessionID, appPublicKey: handoff.appPublicKey, walletPublicKey: crypto.walletPublicKey,
             permissionsHash: (IrohaConnectWireCodec.encodePermissionsValue(IrohaConnectWireCodec.accountOnly) as NSData).blake2b(32),
             relayHash: Data(SHA256.hash(data: relay)))

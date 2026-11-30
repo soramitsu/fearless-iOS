@@ -19,11 +19,11 @@ final class IrohaWebsiteQRTests: XCTestCase {
     }
 
     private let walletURI = "irohaconnect://connect?" +
-        "sid=yjnfVXnZeSYGYZRtmaP7falZC6w04-qu9eQ-9dBsDvQ&" +
-        "network_id=hash%3A82531CE8EAE8BFF6BEECA4698BFD13A3BC8BEC5F0EE0D23D428C97FC17AB0F3B%233E94&" +
+        "sid=kyHxW9CQDbITIuKDCD-acERtuu_2dgidKXKil0kKmv0&" +
+        "network_id=hash%3A92BA5E1F9D6327C0CF8591C9F879D9F2F2A87C2B43EFEC86B3717138B6719BD3%23FE85&" +
         "app_pk=ew1H2TQn-DERYHgcfHM_2J-IlwrvSQ2KoO4ZpMuKGxQ&" +
         "nonce=EREREREREREREREREREREQ&v=1&role=wallet&" +
-        "node=https%3A%2F%2Ftaira.sora.org&" +
+        "node=https%3A%2F%2Fminamoto.sora.org&" +
         "token=IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI&" +
         "relay=REREREREREREREREREREREREREREREREREREREREREQ"
 

@@ -5,8 +5,8 @@ import WalletCore
 public enum IrohaConnectPhase: Equatable {
     case idle
     case connecting
-    case review(site: String)
-    case connected(site: String, account: String)
+    case review(site: String, network: IrohaConnectNetwork)
+    case connected(site: String, account: String, network: IrohaConnectNetwork)
 }
 
 @Observable @MainActor
@@ -19,7 +19,7 @@ public final class IrohaConnectModel {
     public var hasPendingLink: Bool { pending != nil }
 
     private let signer: (any IrohaConnectSigning)?
-    private let verifyNetwork: @Sendable (IrohaConnectNetworkID) async throws -> Void
+    private let verifyNetwork: @Sendable (IrohaConnectNetwork, IrohaConnectNetworkID) async throws -> Void
     private let socketFactory: (IrohaConnectWalletURI) -> any IrohaSocket
     private var vault: VaultState?
     private var pending: IrohaConnectWalletURI?
@@ -30,10 +30,10 @@ public final class IrohaConnectModel {
     private var approvingWallet: WalletID?
 
     public convenience init(services: WalletServices) {
-        self.init(signer: services.irohaConnect, verifyNetwork: TairaNetworkIdentity.verify, socketFactory: IrohaRelaySocket.init)
+        self.init(signer: services.irohaConnect, verifyNetwork: IrohaNetworkDiscovery.verify, socketFactory: IrohaRelaySocket.init)
     }
 
-    init(signer: (any IrohaConnectSigning)?, verifyNetwork: @escaping @Sendable (IrohaConnectNetworkID) async throws -> Void,
+    init(signer: (any IrohaConnectSigning)?, verifyNetwork: @escaping @Sendable (IrohaConnectNetwork, IrohaConnectNetworkID) async throws -> Void,
          socketFactory: @escaping (IrohaConnectWalletURI) -> any IrohaSocket) {
         self.signer = signer
         self.verifyNetwork = verifyNetwork
@@ -83,7 +83,7 @@ public final class IrohaConnectModel {
     }
 
     public func approve(walletID: WalletID, approval: UserApproval) async {
-        guard vault == .unlocked, !busy, case let .review(site) = phase, let session, let socket, let signer else { return }
+        guard vault == .unlocked, !busy, case let .review(site, network) = phase, let session, let socket, let signer else { return }
         busy = true
         failure = nil
         approvingWallet = walletID
@@ -96,7 +96,7 @@ public final class IrohaConnectModel {
             do {
                 try await socket.send(frame)
                 guard self.session === session else { return }
-                phase = .connected(site: site, account: proof.accountID)
+                phase = .connected(site: site, account: proof.accountID, network: network)
                 scheduleTimeout(seconds: 900, message: "The Iroha Connect session expired.")
             } catch {
                 if self.session === session { finish(failure: Self.relayFailure) }
@@ -136,7 +136,7 @@ public final class IrohaConnectModel {
         scheduleTimeout(seconds: 25, message: "The website did not send a pairing request. Create a fresh link and try again.")
         reader = Task { [weak self, verifyNetwork, socketFactory] in
             do {
-                try await verifyNetwork(link.networkID)
+                try await verifyNetwork(session.network, link.networkID)
                 guard self?.session === session, !Task.isCancelled else { return }
                 let socket = socketFactory(link)
                 self?.socket = socket
@@ -145,7 +145,7 @@ public final class IrohaConnectModel {
                     guard let self, self.session === session else { return }
                     switch try session.receive(data) {
                     case let .review(site):
-                        phase = .review(site: site)
+                        phase = .review(site: site, network: session.network)
                         presentation += 1
                         scheduleTimeout(seconds: 90, message: "The website connection request expired.")
                     case let .reply(frame): try await socket.send(frame)
@@ -158,7 +158,7 @@ public final class IrohaConnectModel {
             } catch {
                 guard let self, self.session === session else { return }
                 let message = (error as? IrohaConnectError)?.localizedDescription
-                    ?? (error as? TairaNetworkIdentity.Failure)?.localizedDescription
+                    ?? (error as? IrohaNetworkDiscovery.Failure)?.localizedDescription
                     ?? Self.relayFailure
                 finish(failure: message)
             }

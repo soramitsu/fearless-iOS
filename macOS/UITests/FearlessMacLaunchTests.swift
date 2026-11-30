@@ -275,17 +275,32 @@ final class FearlessMacLaunchTests: XCTestCase {
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 30))
         let instance = try runningTestApplication()
         let window = app.windows["Iroha Connect"]
-        let fixture = "irohaconnect://connect?" +
-            "sid=yjnfVXnZeSYGYZRtmaP7falZC6w04-qu9eQ-9dBsDvQ&" +
-            "network_id=hash%3A82531CE8EAE8BFF6BEECA4698BFD13A3BC8BEC5F0EE0D23D428C97FC17AB0F3B%233E94&" +
-            "app_pk=ew1H2TQn-DERYHgcfHM_2J-IlwrvSQ2KoO4ZpMuKGxQ&" +
-            "nonce=EREREREREREREREREREREQ&v=1&role=wallet&node=https%3A%2F%2Ftaira.sora.org&" +
-            "token=IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI&relay=REREREREREREREREREREREREREREREREREREREREREQ"
+        func fixture(scheme: String, node: String, networkID: String, sid: String) throws -> URL {
+            var link = URLComponents()
+            link.scheme = scheme
+            link.host = "connect"
+            link.queryItems = [
+                URLQueryItem(name: "sid", value: sid), URLQueryItem(name: "network_id", value: networkID),
+                URLQueryItem(name: "app_pk", value: "ew1H2TQn-DERYHgcfHM_2J-IlwrvSQ2KoO4ZpMuKGxQ"),
+                URLQueryItem(name: "nonce", value: "EREREREREREREREREREREQ"), URLQueryItem(name: "v", value: "1"),
+                URLQueryItem(name: "role", value: "wallet"), URLQueryItem(name: "node", value: "https://" + node),
+                URLQueryItem(name: "token", value: "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI"),
+                URLQueryItem(name: "relay", value: "REREREREREREREREREREREREREREREREREREREREREQ")
+            ]
+            return try XCTUnwrap(link.url)
+        }
+        let minamoto = try fixture(scheme: "irohaconnect", node: "minamoto.sora.org",
+            networkID: "hash:92BA5E1F9D6327C0CF8591C9F879D9F2F2A87C2B43EFEC86B3717138B6719BD3#FE85",
+            sid: "kyHxW9CQDbITIuKDCD-acERtuu_2dgidKXKil0kKmv0")
+        let taira = try fixture(scheme: "iroha", node: "taira.sora.org",
+            networkID: "hash:4978D0BD15FC32B834672B27BBD8A03653B1DF060A1EEE7E9374D29AF3886D91#6774",
+            sid: "AmTA6hpVeJeYeLqmZ-aowogb985j4chD5RyLDuFD6fE")
+        var targeted = try XCTUnwrap(URLComponents(url: minamoto, resolvingAgainstBaseURL: false))
+        targeted.scheme = "fearless"
         let types = try XCTUnwrap(Bundle(url: instance)?.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]])
         let schemes = types.flatMap { $0["CFBundleURLSchemes"] as? [String] ?? [] }
-        for scheme in ["iroha", "irohaconnect", "fearless"] {
-            XCTAssertTrue(schemes.contains(scheme))
-            let link = try XCTUnwrap(URL(string: fixture.replacingOccurrences(of: "irohaconnect:", with: scheme + ":")))
+        for link in [taira, minamoto, try XCTUnwrap(targeted.url)] {
+            XCTAssertTrue(schemes.contains(try XCTUnwrap(link.scheme)))
             _ = try await NSWorkspace.shared.open([link], withApplicationAt: instance, configuration: .init())
             XCTAssertTrue(window.buttons["Cancel Pairing"].waitForExistence(timeout: 15))
             window.buttons["Cancel Pairing"].click()
@@ -294,7 +309,7 @@ final class FearlessMacLaunchTests: XCTestCase {
         XCTAssertTrue(window.buttons["Open Fearless Wallet"].exists)
 
         let generator = CIFilter.qrCodeGenerator()
-        generator.message = Data(fixture.utf8)
+        generator.message = Data(minamoto.absoluteString.utf8)
         let qr = try XCTUnwrap(generator.outputImage).transformed(by: .init(scaleX: 6, y: 6))
         let canvas = qr.composited(over: CIImage(color: .white).cropped(to: qr.extent.insetBy(dx: -24, dy: -24)))
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(String(UUID().uuidString.prefix(8)) + ".png")

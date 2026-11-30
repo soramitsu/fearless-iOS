@@ -61,7 +61,8 @@ provide their own Fearless link independently of that listing.
 
 ## Connect an Iroha website
 
-Choose **Iroha Connect** on a website that supports Taira. Its **Open Wallet**
+Choose **Iroha Connect** on a website using **Minamoto Mainnet** (`https://minamoto.sora.org`)
+or **Taira Testnet** (`https://taira.sora.org`). Its **Open Wallet**
 link can launch Fearless on the Mac through `irohaconnect://connect` or
 `iroha://connect`. Websites should link to the wallet URI for the session
 registered with Torii. To target Fearless directly, set the Iroha Connect web
@@ -70,9 +71,10 @@ the same session parameters. To use a QR code, open **Iroha Connect** in the Fea
 sidebar and choose **Scan Screen** or **Open QR Image**. You can also paste
 the wallet URI there.
 
-Review the website, choose a recovery phrase wallet, and approve with the app
-password or Touch ID. Fearless shares the wallet’s Taira address and a signed
-proof of account control. The session grants no transaction or message signing
+Review the website and network, choose a recovery phrase wallet, and approve with the app
+password or Touch ID. The link selects the network, which Fearless verifies against the
+corresponding Torii node. Fearless shares the network’s I105 address (`sora…` for
+Minamoto or `test…` for Taira) and a signed proof of account control. The session grants no transaction or message signing
 permissions. Use **Disconnect** in the same window to end the session.
 
 ## Connect a website with WalletConnect

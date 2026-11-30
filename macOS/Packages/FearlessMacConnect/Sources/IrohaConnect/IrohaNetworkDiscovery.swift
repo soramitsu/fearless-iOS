@@ -1,21 +1,22 @@
 import Foundation
+import WalletCore
 
-enum TairaNetworkIdentity {
+enum IrohaNetworkDiscovery {
     enum Failure: LocalizedError {
         case unavailable, mismatch
 
         var errorDescription: String? {
             switch self {
-            case .unavailable: "Could not verify the Taira network. Check your internet connection and try again."
-            case .mismatch: "This website link uses a different Taira network. Request a new link from the website."
+            case .unavailable: "Could not verify the Iroha network. Check your internet connection and try again."
+            case .mismatch: "This website link does not match the selected network. Request a new link from the website."
             }
         }
     }
 
     /// Testnet resets change the deployment ID. Cross-check the advertised identity with its
     /// genesis block, using only the wallet's configured origin, before opening an authenticated socket.
-    static func verify(_ network: IrohaConnectNetworkID) async throws {
-        guard let origin = URL(string: IrohaConnectWalletURI.tairaNodeLiteral) else { throw Failure.unavailable }
+    static func verify(_ deployment: IrohaConnectNetwork, _ network: IrohaConnectNetworkID) async throws {
+        guard let origin = URL(string: deployment.rawValue) else { throw Failure.unavailable }
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
@@ -26,7 +27,7 @@ enum TairaNetworkIdentity {
         do {
             async let capabilities = read(origin.appending(path: "v1/accounts/capabilities"), using: session)
             async let genesis = read(origin.appending(path: "v1/explorer/blocks/1"), using: session)
-            try await validate(network: network, capabilities: capabilities, genesis: genesis)
+            try await validate(deployment: deployment, network: network, capabilities: capabilities, genesis: genesis)
         } catch let error as Failure {
             throw error
         } catch {
@@ -34,7 +35,7 @@ enum TairaNetworkIdentity {
         }
     }
 
-    static func validate(network: IrohaConnectNetworkID, capabilities: Data, genesis: Data) throws {
+    static func validate(deployment: IrohaConnectNetwork, network: IrohaConnectNetworkID, capabilities: Data, genesis: Data) throws {
         struct Capabilities: Decodable {
             let network_id: String
             let network_prefix: Int
@@ -55,7 +56,7 @@ enum TairaNetworkIdentity {
         }
         let advertised = try JSONDecoder().decode(Capabilities.self, from: capabilities)
         let block = try JSONDecoder().decode(Genesis.self, from: genesis)
-        guard advertised.network_prefix == 369, advertised.network_id == network.literal,
+        guard advertised.network_prefix == deployment.addressPrefix, advertised.network_id == network.literal,
               block.height == 1, block.isRoot, block.hash == network.literal else { throw Failure.mismatch }
     }
 

@@ -19,12 +19,12 @@ struct IrohaWebsitesView: View {
                     case .connecting:
                         ProgressView("Waiting for the website…")
                         Button("Cancel") { model.disconnect() }
-                    case let .review(site):
-                        approval(site: site)
-                    case let .connected(site, account):
+                    case let .review(site, network):
+                        approval(site: site, network: network)
+                    case let .connected(site, account, network):
                         Text("Connected website").font(.title2.bold())
                         Text(verbatim: site).font(.headline)
-                        Text("Taira account").foregroundStyle(.secondary)
+                        Text("\(network.displayName) account").foregroundStyle(.secondary)
                         Text(verbatim: account).font(.body.monospaced()).textSelection(.enabled)
                         Button("Disconnect") { model.disconnect() }
                     }
@@ -54,7 +54,7 @@ struct IrohaWebsitesView: View {
 
     private var pairing: some View {
         WebsitePairingForm(
-            instructions: "Choose Iroha Connect on the website. Open its wallet link, scan the code in a browser window, or choose a saved QR image.",
+            instructions: "On a Minamoto Mainnet or Taira Testnet website, choose Iroha Connect. Open its wallet link, scan the QR code on screen, or choose a saved QR image.",
             placeholder: "Iroha Connect pairing link",
             selectQR: IrohaPairingInput.selectQR,
             connect: model.open,
@@ -62,9 +62,9 @@ struct IrohaWebsitesView: View {
         ).id(app.isUnlocked)
     }
 
-    private func approval(site: String) -> some View {
+    private func approval(site: String, network: IrohaConnectNetwork) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Share your Taira account?").font(.title2.bold())
+            Text("Share your \(network.displayName) account?").font(.title2.bold())
             Text("Website reported by the connection").foregroundStyle(.secondary)
             Text(verbatim: site).font(.headline).textSelection(.enabled)
             Text("The website can read your public address and verify that this wallet controls it.")
@@ -77,7 +77,7 @@ struct IrohaWebsitesView: View {
                 ApprovalField(password: $password, canUseBiometrics: biometric, isWorking: model.busy, error: nil,
                               actionTitle: "Allow Connection", canSubmit: !model.busy,
                               submitPassword: { approve(.password(password)) },
-                              submitBiometrics: { approve(.biometrics(reason: "Connect your Taira account to the reviewed website")) })
+                              submitBiometrics: { approve(.biometrics(reason: "Connect your \(network.displayName) account to the reviewed website")) })
                 Button("Allow Connection") { approve(.password(password)) }
                     .buttonStyle(.borderedProminent).disabled(password.isEmpty || model.busy)
             } else {

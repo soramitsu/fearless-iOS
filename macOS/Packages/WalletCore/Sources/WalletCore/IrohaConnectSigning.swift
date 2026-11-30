@@ -1,5 +1,25 @@
 import Foundation
 
+/// Canonical Torii origins and I105 address discriminants supported by the Mac wallet.
+public enum IrohaConnectNetwork: String, CaseIterable, Sendable {
+    case minamoto = "https://minamoto.sora.org"
+    case taira = "https://taira.sora.org"
+
+    public var displayName: String {
+        switch self {
+        case .minamoto: "Minamoto Mainnet"
+        case .taira: "Taira Testnet"
+        }
+    }
+
+    public var addressPrefix: Int {
+        switch self {
+        case .minamoto: 753
+        case .taira: 369
+        }
+    }
+}
+
 public enum IrohaConnectionApprovalError: LocalizedError, Equatable {
     case invalidChallenge
     case requiresRecoveryPhrase
@@ -7,13 +27,14 @@ public enum IrohaConnectionApprovalError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .invalidChallenge: "Invalid Iroha Connect approval challenge."
-        case .requiresRecoveryPhrase: "Choose a recovery phrase wallet to connect to Taira."
+        case .requiresRecoveryPhrase: "Choose a recovery phrase wallet to use Iroha Connect."
         }
     }
 }
 
 /// The only message a website connection may ask the vault to sign.
 public struct IrohaConnectionChallenge: Sendable {
+    public let network: IrohaConnectNetwork
     private let networkID: Data
     private let constraintsHash: Data
     private let sessionID: Data
@@ -22,8 +43,9 @@ public struct IrohaConnectionChallenge: Sendable {
     private let permissionsHash: Data
     private let relayHash: Data
 
-    public init(networkID: Data, constraintsHash: Data, sessionID: Data, appPublicKey: Data,
+    public init(network: IrohaConnectNetwork = .taira, networkID: Data, constraintsHash: Data, sessionID: Data, appPublicKey: Data,
                 walletPublicKey: Data, permissionsHash: Data, relayHash: Data) {
+        self.network = network
         self.networkID = networkID
         self.constraintsHash = constraintsHash
         self.sessionID = sessionID

@@ -79,7 +79,7 @@ struct WalletSecret: Codable {
         let publicKey = key.publicKey.rawRepresentation
         let accountID = try IrohaAddressCodec.encode(
             publicKeyHex: publicKey.map { String(format: "%02x", $0) }.joined(),
-            chainDiscriminant: IrohaAddressCodec.tairaDiscriminant
+            chainDiscriminant: challenge.network.addressPrefix
         )
         let signature = try key.signature(for: challenge.preimage(accountID: accountID))
         return IrohaConnectionProof(accountID: accountID, publicKey: publicKey, signature: signature)
